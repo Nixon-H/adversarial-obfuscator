@@ -84,7 +84,14 @@ def test_internal_method_renamed_with_flag():
     assert "def compute(" in out  # externally used: preserved
     ns = {}
     exec(compile(out, "<t>", "exec"), ns)
-    assert ns["w"].compute(5) == 12 if "w" in ns else True
+    # The module-level instance is itself renamed by the obfuscator, so
+    # find it structurally: exactly one namespace member carries the
+    # preserved public ``compute`` method, and calling it must still
+    # produce the correct result through the renamed internal helper.
+    workers = [v for v in ns.values()
+               if not isinstance(v, type) and callable(getattr(v, "compute", None))]
+    assert len(workers) == 1, "renamed Worker instance not found in namespace"
+    assert workers[0].compute(5) == 12
 
 
 def test_internal_rename_output_still_runs():

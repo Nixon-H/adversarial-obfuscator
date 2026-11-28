@@ -297,7 +297,10 @@ def empty():
     assert "empty" in scan
     assert scan["calc"]["block_count"] >= 1
     assert scan["calc"]["has_control_flow"] is True
-    assert scan["empty"]["instruction_count"] >= 0
+    # every compiled function carries at least its terminator, so the
+    # count is strictly positive -- never the vacuous >= 0
+    assert scan["empty"]["instruction_count"] >= 1
+    assert scan["empty"]["has_control_flow"] is False
 
 
 def test_ir_scanner_call_detection():
@@ -332,11 +335,8 @@ def check(x):
     return 0
 """
     ir_module = compile_py_to_ir(source, "ctrl_mod")
-    for func in ir_module.functions:
-        cls = classify_function(func)
-        if func.name == "check":
-            assert cls == "control"
-            break
+    check = next(f for f in ir_module.functions if f.name == "check")
+    assert classify_function(check) == "control"
 
 
 def test_func_classify_dispatch():
@@ -348,10 +348,11 @@ def run(v):
     return v + 1
 """
     ir_module = compile_py_to_ir(source, "disp_mod")
-    for func in ir_module.functions:
-        cls = classify_function(func)
-        if func.name == "dispatcher" or func.name == "run":
-            assert cls in ("dispatch", "arithmetic", "general")
+    classes = {func.name: classify_function(func) for func in ir_module.functions}
+    # deterministic contract: a call-only function is 'dispatch', a pure
+    # integer-add function is 'arithmetic'
+    assert classes["dispatcher"] == "dispatch"
+    assert classes["run"] == "arithmetic"
 
 
 # =========================================================================

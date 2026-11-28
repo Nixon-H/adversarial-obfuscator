@@ -93,7 +93,7 @@ def test_no_star_imports_remain_in_the_core_package():
         tree = ast.parse(open(path, encoding="utf-8").read())
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and any(
-                    n == "*" for n in node.names):
+                    n.name == "*" for n in node.names):
                 offenders.append("%s:%d" % (fn, node.lineno))
     assert not offenders, ("star imports remain in the core package: %r"
                            % (offenders,))

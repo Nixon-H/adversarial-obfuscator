@@ -4,15 +4,18 @@ The loader template contains {placeholders}; for testing we substitute a
 dummy key and exec everything up to _exec_fallback (which needs the real
 blob wiring), then test _ct_unmarshal / _nyser_loads directly.
 """
+import os
 import re
 
 import pytest
 
 from obfuscator.nyser import dumps
 
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 
 def _load_fragment():
-    src = open("obfuscator/core/pipeline.py").read()
+    src = open(os.path.join(_REPO_ROOT, "obfuscator", "core", "pipeline.py")).read()
     m = re.search(r"loader_template = r'''(.*?)'''", src, re.DOTALL)
     assert m, "loader_template not found"
     tpl = m.group(1)

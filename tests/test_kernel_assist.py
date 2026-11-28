@@ -136,8 +136,11 @@ class TestMemoryGuard:
         guard = MemoryGuard()
         mv = guard.allocate_guarded_page()
         guard.close()
-        if mv is not None:
-            assert guard._closed is True
+        # the allocation is not optional: a None here means the feature
+        # is dead, and the old ``if mv is not None`` guard then asserted
+        # nothing at all
+        assert mv is not None
+        assert guard._closed is True
 
     def test_memory_guard_double_close(self):
         """Close twice is safe."""
@@ -177,7 +180,9 @@ class TestMemoryGuard:
         """Protecting invalid address returns False (no crash)."""
         guard = MemoryGuard()
         result = guard.protect_region(0x1, 4096)
-        assert isinstance(result, bool)
+        # the docstring's contract, pinned: the null page is never
+        # mprotect-able, so this is False, not merely "a bool"
+        assert result is False
         guard.close()
 
     def test_memory_guard_unprotect_no_crash(self):
@@ -206,12 +211,15 @@ class TestTraceMonitor:
         monitor = TraceMonitor()
         maps = monitor.read_memory_maps()
         assert isinstance(maps, list)
-        if maps:
-            entry = maps[0]
-            assert "addr_start" in entry
-            assert "addr_end" in entry
-            assert "perms" in entry
-            assert "pathname" in entry
+        # a live Linux process always has memory mappings; an empty list
+        # means the parse failed, and the old ``if maps:`` guard then
+        # silently skipped every real assertion
+        assert maps, "no memory mappings parsed from /proc/self/maps"
+        entry = maps[0]
+        assert "addr_start" in entry
+        assert "addr_end" in entry
+        assert "perms" in entry
+        assert "pathname" in entry
         monitor.close()
 
     def test_trace_monitor_get_process_status(self):
@@ -219,7 +227,10 @@ class TestTraceMonitor:
         monitor = TraceMonitor()
         status = monitor.get_process_status()
         assert isinstance(status, dict)
-        assert "Name" in status or "Pid" in status or len(status) >= 0
+        # /proc/self/status always carries Name and Pid on Linux; the old
+        # ``or len(status) >= 0`` disjunct was true for every dict.
+        assert "Name" in status
+        assert "Pid" in status
         monitor.close()
 
     def test_trace_monitor_trace_syscalls(self):

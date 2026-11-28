@@ -233,8 +233,8 @@ def _sources_text():
         encoding="utf-8").read()
 
 
-def test_unlicensed_anchor_placeholder_is_skipped():
-    """An all-zero anchor (unlicensed build) must NOT arm the check."""
+def _extract_armed_guard():
+    """The keyed-anchor armed-check line exactly as emitted in sources.py."""
     src = _sources_text()
     i = src.find("# Keyed anchor.")
     assert i != -1, "keyed anchor block not found in sources.py"
@@ -242,17 +242,40 @@ def test_unlicensed_anchor_placeholder_is_skipped():
     block = src[i:j]
     m = re.search(r"if \{VAR_KEYED_ANCHOR\}[^\n]*\n", block)
     assert m, "armed-check line not found"
-    assert '.strip("0")' in m.group(0), (
+    return m.group(0)
+
+
+def _guard_fires(guard_line, anchor):
+    """Evaluate the template's guard with the anchor substituted in.
+
+    The emitted artefact substitutes {VAR_KEYED_ANCHOR} with the anchor
+    as a quoted literal; reproducing that substitution here is what makes
+    the arming semantics a test of the template rather than of Python.
+    """
+    condition = guard_line.strip().removeprefix("if ").removesuffix(":")
+    expr = condition.replace("{VAR_KEYED_ANCHOR}", repr(anchor))
+    return bool(eval(expr))  # noqa: S307 - test-local template expression
+
+
+def test_unlicensed_anchor_placeholder_is_skipped():
+    """An all-zero anchor (unlicensed build) must NOT arm the check."""
+    guard = _extract_armed_guard()
+    assert '.strip("0")' in guard, (
         "the armed-check must treat the 64-zero placeholder as absent; "
         "otherwise every unlicensed artefact dies at import")
-    anchor = "0" * 64
-    assert not (anchor and anchor.strip("0")), "placeholder armed the check"
+    assert not _guard_fires(guard, "0" * 64), "placeholder armed the check"
 
 
 def test_licensed_anchor_arms_the_check():
-    """A real anchor (licence-bound build) must arm the check."""
+    """A real anchor (licence-bound build) must arm the check.
+
+    Same extracted guard as the unlicensed case: the semantics are
+    evaluated against the template's own expression, not a copy of it.
+    """
+    guard = _extract_armed_guard()
     anchor = "b7b063835c1deef6" + "0" * 48
-    assert anchor and anchor.strip("0"), "a real anchor must arm the check"
+    assert _guard_fires(guard, anchor), (
+        "a real anchor no longer arms the template's keyed-anchor check")
 
 
 def test_anchor_slot_still_present_in_template():

@@ -20,6 +20,10 @@ from vm.interpreter import VMInterpreter
 
 SEED = "00" * 16
 
+import os as _os
+_REPO_ROOT = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+_HELLO = _os.path.join(_REPO_ROOT, "examples", "hello.py")
+
 
 def _compile(tmp_path, name="bc.json"):
     source = tmp_path / "input.py"
@@ -60,7 +64,7 @@ def test_run_fails_closed_without_key(tmp_path):
 def test_compile_requires_seed_or_key_out(tmp_path):
     out = str(tmp_path / "unrecoverable.json")
     with pytest.raises(SystemExit, match="--seed or --key-out"):
-        vm_main(["compile", "examples/hello.py", "-o", out,
+        vm_main(["compile", _HELLO, "-o", out,
                  "--functions", "main"])
     assert not __import__("os").path.exists(out)
 
@@ -97,7 +101,7 @@ def test_run_tampered_container_returns_clear_authentication_error(tmp_path, cap
 def test_compile_rejects_missing_target_without_writing_container(tmp_path):
     out = str(tmp_path / "missing-target.json")
     with pytest.raises(SystemExit):
-        vm_main(["compile", "examples/hello.py", "-o", out,
+        vm_main(["compile", _HELLO, "-o", out,
                  "--functions", "does_not_exist", "--seed", SEED])
     assert not __import__("os").path.exists(out)
 

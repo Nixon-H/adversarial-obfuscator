@@ -45,8 +45,9 @@ def bench_extract_imports():
     test_content = "\n".join(
         f"import module_{i}\nfrom pkg_{i} import func_{i}" for i in range(100)
     )
-    tmp_file = "/tmp/_bench_imports.py"
-    with open(tmp_file, "w") as f:
+    import tempfile
+    fd, tmp_file = tempfile.mkstemp(suffix="_bench_imports.py")
+    with os.fdopen(fd, "w") as f:
         f.write(test_content)
 
     start = time.perf_counter()

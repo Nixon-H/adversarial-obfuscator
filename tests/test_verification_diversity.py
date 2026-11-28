@@ -30,9 +30,11 @@ class TestStaticVerify:
         analyzer = VerificationDiversityAnalyzer()
         results = analyzer.static_verify()
         assert isinstance(results, list)
-        if results:
-            assert "module" in results[0]
-            assert "status" in results[0]
+        # the real repository always has phases to scan; an empty list is
+        # a regression, not a case the old ``if results:`` guard may hide
+        assert results, "static_verify returned no records on the real tree"
+        assert "module" in results[0]
+        assert "status" in results[0]
 
     def test_static_verify_finds_phases(self):
         analyzer = VerificationDiversityAnalyzer()
@@ -44,7 +46,8 @@ class TestStaticVerify:
         analyzer = VerificationDiversityAnalyzer()
         analyzer.phases_dir = os.path.join(tmpdir, "nonexistent")
         results = analyzer.static_verify()
-        assert len(results) == 0 or results[0].get("status") in ("missing_init", "cannot_load")
+        assert len(results) == 1
+        assert results[0].get("status") in ("missing_init", "cannot_load")
 
 
 class TestRuntimeVerify:
@@ -150,8 +153,8 @@ class TestAdversarialVerify:
         analyzer = VerificationDiversityAnalyzer()
         results = analyzer.adversarial_verify()
         assert isinstance(results, list)
-        if results:
-            assert results[0]["adversarial_inputs_tested"] >= 4
+        assert results, "adversarial_verify returned no records on the real tree"
+        assert results[0]["adversarial_inputs_tested"] >= 4
 
 
 class TestDisagreements:
@@ -216,7 +219,10 @@ class TestNegativeCases:
         analyzer.phases_dir = tmpdir
         results = analyzer.run_all()
         total = sum(len(v) for v in results["per_strategy_results"].values())
-        assert total == 0 or total >= 0
+        # the honest empty-tree result: one static record reporting the
+        # missing package, nothing else -- never a vacuous tautology
+        assert total == 1
+        assert results["per_strategy_results"]["static"][0]["status"] == "missing_init"
 
     def test_no_phases_init_graceful(self, tmpdir):
         phases_dir = os.path.join(tmpdir, "phases")

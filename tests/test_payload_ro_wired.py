@@ -1,19 +1,20 @@
-"""AI-BIN-001: the RO-after-load sealing API must actually be called.
+"""AI-BIN-001 follow-up: payload RO protection must be honest, not theatrical.
 
-Found by the binary-security audit: `section_split.py` documents and tests a
-read-only-after-load capability (`protect_after_load`, `seal_joined`,
-`stream_join_sealed`) that re-mprotects the joined plaintext PROT_READ — and
-**nothing in the shipped loader called it**. Grep across `obfuscator/` found zero
-production callers: the mitigation was implemented, described as present, and
-unreachable.
+History, pinned so neither regression returns:
 
-A documented control nobody invokes is worse than an undocumented gap, because
-it stops the next person looking.
-
-The fix wires the protection into the one place the whole cleartext payload is
-contiguous before exec — the loader's join branch — best-effort, with a flag that
-records whether it actually took effect so "not applied" is distinguishable from
-"applied".
+1. `section_split.py` documented a read-only-after-load capability and nothing
+   in the shipped loader called it (the original AI-BIN-001).
+2. The first wiring mprotect'ed pages derived from ``id(bytearray)+32`` --
+   which is not the object data pointer on any supported Python.  When it
+   "worked" it write-protected object headers and unrelated pymalloc pages
+   and crashed the interpreter; when it did not, it only looked like a
+   mitigation.  Audit shard A1 (commit fa47682) removed it as unsafe.
+3. The correct contract, pinned here: the loader never page-protects
+   addresses derived from ``id()``, ``_NX_PAYLOAD_RO`` records the truth
+   (``False`` -- the mitigation is absent, and "absent" is distinguishable
+   from "applied"), and the actually-safe API (a dedicated anonymous mmap
+   that owns its pages, ``seal_joined`` / ``stream_join_sealed``) stays
+   available in section_split for callers that can use it.
 """
 import os
 import sys
@@ -30,60 +31,95 @@ def _loader_source():
     return src
 
 
-def test_the_loader_attempts_read_only_protection():
-    """The emitted loader must call mprotect on the joined payload."""
+def test_the_loader_never_mprotects_id_derived_addresses():
+    """The unsafe wiring must not return: id() is not a data pointer."""
     src = _loader_source()
-    assert "mprotect" in src, (
-        "the emitted loader never mprotects the joined payload; the documented "
-        "read-only-after-load mitigation is unreachable, which is AI-BIN-001")
+    # No non-comment emitted line may combine id() with a page-protection
+    # call.  (The explanatory comment mentions both, which is fine -- it
+    # is why the lines are filtered.)
+    for line in src.splitlines():
+        if "mprotect" in line and "id(" in line and not line.strip().startswith("#"):
+            raise AssertionError(
+                "id()-derived mprotect call reappeared in the loader: %r"
+                % line.strip())
+
+
+def test_no_live_mprotect_call_site_in_the_loader():
+    """There is no safe way to page-protect one arbitrary CPython object.
+
+    A call form (not the explanatory comment) must not exist: something
+    like ``ctypes ...mprotect(`` reaching the joined payload is exactly
+    the theatrical mitigation that either crashed the loader or did
+    nothing.
+    """
+    src = _loader_source()
+    code_lines = [ln for ln in src.splitlines()
+                  if not ln.strip().startswith("#")]
+    calls = [ln for ln in code_lines
+             if "mprotect(" in ln and "mprotect'ed" not in ln]
+    assert not calls, (
+        "the loader grew a live mprotect call again; the safe contract is "
+        "a dedicated mmap that owns its pages (seal_joined), never a "
+        "heap-object page protect: %r" % (calls,))
+
+
+def test_payload_ro_flag_records_the_truth():
+    """``_NX_PAYLOAD_RO`` distinguishes 'applied' from 'not applied'.
+
+    Since the in-place mitigation is unsafe, the honest value in the
+    emitted loader is False -- a future safe wiring must set it True only
+    when protection really took effect.
+    """
+    src = _loader_source()
     assert "_NX_PAYLOAD_RO" in src, (
         "the loader does not record whether RO protection took effect, so "
         "'not applied' cannot be distinguished from 'applied'")
+    assert 'globals()["_NX_PAYLOAD_RO"] = False' in src, (
+        "the loader must honestly record that in-place RO protection is "
+        "absent rather than claiming a mitigation that does nothing")
 
 
-def test_ro_protection_is_best_effort_not_fatal():
-    """Hardening must never break a legitimate artefact."""
+def test_the_explanatory_comment_stays():
+    """The next person must find the reasoning, not re-wire the bug."""
     src = _loader_source()
-    idx = src.find("_NX_PAYLOAD_RO")
-    window = src[max(0, idx - 2600):idx + 400]
-    assert "except Exception" in window, (
-        "the RO block has no exception guard; a platform without mprotect "
-        "would fail the load")
-    assert "False" in window, (
-        "there is no failure branch recording that RO was not applied")
+    assert "deliberately not attempted" in src, (
+        "the comment explaining why RO-after-load is not wired in place "
+        "was removed; without it the unsafe wiring gets re-added")
 
 
-def test_ro_uses_prot_read_not_exec():
-    """The protection is read-only; it must not request an executable page.
-
-    The first occurrence of "mprotect" in the emitted source is in the
-    explanatory comment, so this searches for the CALL form
-    (`_nx_ro_libc.mprotect(`) rather than the bare word.
-    """
-    src = _loader_source()
-    idx = src.find("_nx_ro_libc.mprotect(")
-    assert idx != -1, (
-        "no mprotect call site found in the emitted loader")
-    # The full call including its argument list.
-    tail = src[idx:idx + 400]
-    assert "_nx_ro_ct.c_size_t(_nx_ro_len), 1)" in tail, (
-        "the mprotect call does not pass PROT_READ (1) as its third argument; "
-        "found: %r" % tail[:200])
-    assert "PROT_EXEC" not in tail, (
-        "the mprotect call region mentions PROT_EXEC; the joined payload must "
-        "never be made executable in place")
-    assert "PROT_WRITE" not in tail, (
-        "the mprotect call region mentions PROT_WRITE; the point is to REMOVE "
-        "write access")
+def test_the_safe_dedicated_mmap_api_exists():
+    """The correct construction stays available: a dedicated anonymous
+    mmap owns its pages, so protecting it cannot write-protect unrelated
+    heap objects."""
+    from obfuscator.section_split import seal_joined, stream_join_sealed  # noqa: F401
+    import inspect
+    from obfuscator import section_split as ss
+    # seal_joined delegates the allocation to _alloc_private; the dedicated
+    # mapping must come from mmap, not the shared object heap.
+    alloc_src = inspect.getsource(ss._alloc_private)
+    assert "mmap" in alloc_src, (
+        "the sealed section no longer allocates a dedicated mapping; "
+        "protecting a shared-heap buffer in place is the unsafe pattern")
 
 
-def test_a_production_caller_exists_in_the_loader_path():
-    """Pin the actual regression: the API had zero production callers."""
-    import subprocess
-    out = subprocess.run(
-        ["grep", "-rn", "mprotect", "--include=*.py",
-         os.path.join(ROOT, "obfuscator", "core", "pipeline.py")],
-        capture_output=True, text=True, timeout=60).stdout
-    assert out.strip(), (
-        "pipeline.py contains no mprotect reference, so no shipped artefact "
-        "can apply read-only protection to its payload")
+def test_seal_joined_actually_seals(tmp_path):
+    """Behavioral pin: sealing copies the plaintext into a dedicated
+    mapping, keeps it readable, and reports the truth on .readonly."""
+    from obfuscator import section_split as ss
+    sealed = ss.seal_joined(bytearray(b"payload"))
+    assert bytes(sealed) == b"payload"
+    if ss.mprotect_available():
+        # Linux/glibc: the dedicated mapping is really hardened, and the
+        # flag says so -- never a silent no-op reported as a mitigation.
+        assert sealed.readonly is True
+    else:
+        assert sealed.readonly is False
+    # A join through the sealed path must round-trip the plaintext.
+    key = bytes(range(32))
+    payload = b"\x00" + b"z" * 2000
+    from obfuscator.section_split import pack_json
+    js, _ = pack_json(payload, sections=3, key=key)
+    import json
+    pack = json.loads(js.decode("utf-8"))
+    joined = ss.stream_join_sealed(pack, key)
+    assert bytes(joined) == payload

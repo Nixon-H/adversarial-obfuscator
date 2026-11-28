@@ -150,7 +150,6 @@ def test_the_package_states_the_review_is_not_performed():
     assert "NOT PERFORMED" in text, (
         "the package must state up front that no independent review has "
         "happened, or it reads as a completed review")
-    assert "not" in text.lower()
     assert "What the maintainers are NOT claiming" in text, (
         "the package must keep its explicit non-claims section")
 

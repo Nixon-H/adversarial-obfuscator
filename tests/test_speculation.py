@@ -5,6 +5,8 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 
 class TestSpeculationObfuscator:
     """
@@ -98,13 +100,13 @@ class TestSpeculationPipeline:
     Positive test cases for speculationpipeline.
     """
     def test_spec_flag_wired_in_build(self):
-        with open("scripts/build.py") as f:
+        with open(os.path.join(_REPO_ROOT, "scripts", "build.py")) as f:
             content = f.read()
         assert "speculation_obfuscation" in content
         assert "transforms" in content  # --transforms speculation
 
     def test_spec_flag_wired_in_phase01(self):
-        with open("scripts/phases/phase01_obfuscate.py") as f:
+        with open(os.path.join(_REPO_ROOT, "scripts", "phases", "phase01_obfuscate.py")) as f:
             content = f.read()
         assert "speculation_obfuscation" in content
 

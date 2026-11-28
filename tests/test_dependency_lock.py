@@ -17,30 +17,53 @@ REQUIREMENTS = os.path.join(ROOT, "requirements.txt")
 LOCK = os.path.join(ROOT, "requirements.lock")
 
 
+def _split_marker(line):
+    """Split ``pkg==1.0; python_version < "3.12"`` into the requirement
+    part and the environment marker (or None)."""
+    req, sep, marker = line.partition(";")
+    return req.strip(), (marker.strip() if sep else None)
+
+
 def _requirements():
-    """The direct requirements, as (name, specifier) pairs."""
+    """The direct requirements, as (name, specifier, exact) triples.
+
+    ``exact`` records whether the requirement used ``==`` -- partition()
+    strips the separator, so the information has to be captured here or
+    the version-agreement check below can never fire.  Environment
+    markers are stripped rather than evaluated: the lock is compiled
+    universal, so every pin in requirements.txt must appear in it
+    regardless of which interpreter runs this test.
+    """
     out = []
     with open(REQUIREMENTS, encoding="utf-8") as fh:
         for raw in fh:
             line = raw.split("#")[0].strip()
             if not line or line.startswith("-"):
                 continue
-            name, _, spec = line.partition("==")
-            if not spec:
-                name, _, spec = line.partition(">=")
-            out.append((name.strip().lower(), spec.strip()))
+            req, _marker = _split_marker(line)
+            name, sep, spec = req.partition("==")
+            exact = bool(sep)
+            if not exact:
+                name, _, spec = req.partition(">=")
+            out.append((name.strip().lower(), spec.strip(), exact))
     return out
 
 
 def _locked():
-    """The locked (name, version) pairs."""
+    """The locked entries: name -> list of pinned versions.
+
+    A name can appear more than once with disjoint environment markers
+    (the numpy per-python-version pins), so last-one-wins is not a
+    correct model of the file.
+    """
     out = {}
     with open(LOCK, encoding="utf-8") as fh:
         for raw in fh:
             line = raw.split("#")[0].strip()
             m = re.match(r"^([A-Za-z0-9_.\-]+)==([^\s;\\]+)", line)
             if m:
-                out[m.group(1).lower().replace("_", "-")] = m.group(2)
+                key = m.group(1).lower().replace("_", "-")
+                out.setdefault(key, []).append(m.group(2))
     return out
 
 
@@ -53,14 +76,14 @@ def test_the_lock_exists():
 def test_every_direct_requirement_is_in_the_lock():
     locked = _locked()
     missing = []
-    for name, spec in _requirements():
+    for name, spec, exact in _requirements():
         key = name.replace("_", "-")
         if key not in locked:
             missing.append("%s==%s" % (name, spec))
             continue
-        if spec.startswith("==") and locked[key] != spec:
-            missing.append("%s: requirements.txt says %s, the lock says %s"
-                           % (name, spec, locked[key]))
+        if exact and spec not in locked[key]:
+            missing.append("%s: requirements.txt says ==%s, the lock pins %s"
+                           % (name, spec, ["==%s" % v for v in locked[key]]))
     assert not missing, (
         "requirements.txt and requirements.lock disagree -- regenerate the "
         "lock with `make lock`: %r" % (missing,))
