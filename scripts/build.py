@@ -2036,35 +2036,23 @@ in config/default.json.
             {"enabled": True, "applied_in": "encrypt-stage"}, indent=2))
         log("MICROJIT", f"Config written to {jit_config_path}")
     elif _microjit_on:
-        # skip_encrypt leaves plaintext .text, so the rewrite can still be
-        # applied directly -- length- and boundary-preserving by contract.
-        _target = obj_output if os.path.exists(obj_output) else enc_output
-        try:
-            from encrypt.elf import ELFParser
-            from irgen.microjit import rewrite_text_section
-            with open(_target, "rb") as _f:
-                _elf = ELFParser(_f.read())
-            _idx, _tsec = _elf.get_text_section()
-            _tdata = _elf.section_data(_tsec)
-            _new, _rep = rewrite_text_section(
-                _tdata, _stage_seed(opts),
-                anchors=_elf.get_text_anchors(_tsec),
-                text_addr=_tsec["addr"],
-                load_range=_elf.load_vaddr_range())
-            _elf.replace_text(_new, add_stub_size=0)
-            _elf.save(_target, mode=os.stat(_target).st_mode & 0o777)
-            atomic_write(jit_config_path, json.dumps(
-                {"enabled": True, "applied_in": "direct",
-                 "substituted_insns": _rep["substituted_insns"],
-                 "bytes_changed": _rep["bytes_changed"],
-                 "byte_change_coverage": _rep["byte_change_coverage"]},
-                indent=2))
-            log("MICROJIT", f"Rewrote {_rep['substituted_insns']} insns "
-                            f"({_rep['bytes_changed']}B, "
-                            f"{100*_rep['byte_change_coverage']:.1f}% of .text) "
-                            f"in {_target}")
-        except Exception as e:
-            log("ERROR", f"MicroJIT direct rewrite failed: {e}")
+        # MicroJIT is not a standalone post-pass over ciphertext, nor a
+        # plaintext-object mutation outside the encryption pipeline.  Its
+        # semantic insertion point is INSIDE Stage 5: rewrite the plaintext
+        # .text immediately before AEAD sealing, so the decryptor restores the
+        # transformed bytes.  With encrypt skipped there is no encrypt-phase
+        # artifact for that insertion point.  In the common skip combination
+        # (--skip llvmgen encrypt) there is no ELF at all; trying to open
+        # build/encrypted.o here made an explicitly unencrypted obfuscation-only
+        # build fail.  Skip honestly and record the reason instead of either
+        # fabricating success or treating a missing artifact as a phase error.
+        log("SKIP", "MicroJIT skipped: encrypt phase is disabled; the .text "
+                    "rewrite is defined only inside encryption before AEAD sealing")
+        atomic_write(jit_config_path, json.dumps(
+            {"enabled": True,
+             "applied": False,
+             "skipped_reason": "encrypt phase disabled"}, indent=2))
+        log("MICROJIT", f"Config written to {jit_config_path}")
     else:
         atomic_write(jit_config_path, json.dumps(
             {"enabled": False}, indent=2))

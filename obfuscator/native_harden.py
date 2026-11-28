@@ -503,23 +503,63 @@ def verify_pe_bytes(data):
     if not data or data[:2] != b"MZ":
         return out
     try:
+        # Structural length validation comes before ANY field-driven parse.
+        # ``struct.unpack_from`` only proves that the exact bytes this parser
+        # reads are present.  That is not enough for a PE: a buffer missing the
+        # tail of the declared optional header still contains Magic,
+        # DllCharacteristics and the low data-directory entries, so the old
+        # parser accepted a structurally truncated image whenever the missing
+        # byte was past the last field it happened to consume.  A verifier for
+        # a security feature must fail closed unless every byte the COFF header
+        # declares as part of those headers is actually in the buffer.
+        if len(data) < 0x40:
+            out["error"] = "PE parse failed: truncated DOS header"
+            return out
         e_lfanew = struct.unpack_from("<I", data, 0x3C)[0]
+        if e_lfanew < 0x40:
+            out["error"] = "PE parse failed: PE header overlaps the DOS header"
+            return out
+        if e_lfanew + 4 > len(data):
+            out["error"] = "PE parse failed: truncated PE signature"
+            return out
         if data[e_lfanew:e_lfanew + 4] != b"PE\0\0":
             return out
         coff = e_lfanew + 4
+        coff_end = coff + 20
+        if coff_end > len(data):
+            out["error"] = "PE parse failed: truncated COFF header"
+            return out
         num_sections = struct.unpack_from("<H", data, coff + 2)[0]
         opt_size = struct.unpack_from("<H", data, coff + 16)[0]
-        opt = coff + 20
+        opt = coff_end
+        opt_end = opt + opt_size
+        if opt_size < 2:
+            out["error"] = "PE parse failed: optional header too small for magic"
+            return out
+        if opt_end > len(data):
+            out["error"] = "PE parse failed: truncated optional header"
+            return out
         magic = struct.unpack_from("<H", data, opt)[0]
         if magic == 0x20B:      # PE32+
             dll_off = opt + 70
             num_dirs_off = opt + 108
             dirs_off = opt + 112
+            fixed_opt_size = 112
+            dirs_rel_off = 112
         elif magic == 0x10B:    # PE32
             dll_off = opt + 70
             num_dirs_off = opt + 92
             dirs_off = opt + 96
+            fixed_opt_size = 96
+            dirs_rel_off = 96
         else:
+            return out
+        if opt_size < fixed_opt_size:
+            out["error"] = "PE parse failed: optional header too small for fixed fields"
+            return out
+        num_dirs = struct.unpack_from("<I", data, num_dirs_off)[0]
+        if num_dirs and opt_size < dirs_rel_off + num_dirs * 8:
+            out["error"] = "PE parse failed: optional header too small for data directories"
             return out
         dll = struct.unpack_from("<H", data, dll_off)[0]
         out.update({
@@ -532,7 +572,6 @@ def verify_pe_bytes(data):
         })
         # Security directory (index 4) = Authenticode; debug directory = 6;
         # load config = 10 (the one that makes CFG real).
-        num_dirs = struct.unpack_from("<I", data, num_dirs_off)[0]
         if num_dirs > 4:
             sec_size = struct.unpack_from("<I", data, dirs_off + 4 * 8 + 4)[0]
             # A certificate table EXISTING is not a signature that VERIFIES
