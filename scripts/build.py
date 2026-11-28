@@ -1965,9 +1965,25 @@ in config/default.json.
                 if isinstance(fn, _ast_rop.FunctionDef):
                     chain = compiler.compile(fn)
                     disperser = PayloadDisperser()
-                    dispersed = disperser.disperse(chain)
-                    disperser.save_runtime_source(dispersed, rop_key, rop_runtime_path)
-                    log("ROP", f"Runtime source written to {rop_runtime_path} ({len(chain.entries)} gadgets)")
+                    # X3: indirection-table dispersion is the default
+                    # strengthening.  disperse() cannot re-space a chain
+                    # (position-sensitive entries — the honest
+                    # NotImplementedError path); routing control-flow
+                    # entries through a jmp-thunk table disperses the
+                    # chain's byte signature without breaking semantics.
+                    # Config escape hatch: rop.indirection=false restores
+                    # the spacing-passthrough + plain runtime source.
+                    if rop_cfg.get("indirection", True):
+                        indirected = disperser.remap_through_indirection_table(chain)
+                        disperser.save_indirected_runtime_source(
+                            indirected, rop_key, rop_runtime_path)
+                        log("ROP", f"Indirected runtime source written to {rop_runtime_path} "
+                                   f"({len(chain.entries)} entries, "
+                                   f"{len(indirected.slot_map)} indirected)")
+                    else:
+                        dispersed = disperser.disperse(chain)
+                        disperser.save_runtime_source(dispersed, rop_key, rop_runtime_path)
+                        log("ROP", f"Runtime source written to {rop_runtime_path} ({len(chain.entries)} gadgets)")
                     break
         except Exception as e:
             log("ERROR", f"ROP runtime source generation failed: {e}")
