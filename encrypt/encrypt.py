@@ -28,6 +28,18 @@ from . import elf as elfmod
 from . import stub as stubmod
 
 
+def _validated_sizes(block_size: int, text_size: int | None,
+                     original_text_size: int) -> int:
+    """Return the encrypted prefix length after rejecting nonsensical sizes."""
+    if block_size <= 0:
+        raise ValueError("block_size must be positive")
+    if text_size is None:
+        return original_text_size
+    if text_size <= 0:
+        raise ValueError("text_size must be positive")
+    return min(text_size, original_text_size)
+
+
 def encrypt_binary(input_path: str, output_path: str,
                    seed: bytes | None = None,
                    block_size: int = 64,
@@ -73,14 +85,13 @@ def encrypt_binary(input_path: str, output_path: str,
 
     elf = elfmod.ELFParser(data)
     idx, text_sec = elf.get_text_section()
-    text_data = elf.section_data(text_sec)
-    if text_size is not None:
-        text_data = text_data[:text_size]
-        text_sec['size'] = len(text_data)
-        elf._set_shdr_field(idx, 'size', len(text_data))
+    full_text_data = elf.section_data(text_sec)
     text_addr = text_sec['addr']
-    text_size = len(text_data)
+    text_size = _validated_sizes(block_size, text_size, len(full_text_data))
+    text_data = full_text_data[:text_size]
 
+    # The entry can legitimately live in the unencrypted tail when callers
+    # encrypt only a prefix, so validate it against the original section.
     entry_offset_in_text = elf.get_entry_offset_in_text()
 
     blocks = _split_blocks(text_data, block_size)
@@ -138,7 +149,8 @@ def encrypt_binary(input_path: str, output_path: str,
         block_index=0,
     )
 
-    elf.replace_text(encrypted_text, add_stub_size=0)
+    elf.replace_text(
+        encrypted_text + full_text_data[text_size:], add_stub_size=0)
     if rodata_plan['size']:
         elf.replace_rodata_span(rodata_plan['addr'], encrypted_rodata)
     new_entry = elf.add_load_segment(stub, load_plan)
@@ -380,14 +392,11 @@ def encrypt_binary_per_block(input_path: str, output_path: str,
 
     elf = elfmod.ELFParser(data)
     idx, text_sec = elf.get_text_section()
-    text_data = elf.section_data(text_sec)
-    if text_size is not None:
-        text_data = text_data[:text_size]
-        text_sec['size'] = len(text_data)
-        elf._set_shdr_field(idx, 'size', len(text_data))
+    full_text_data = elf.section_data(text_sec)
     text_addr = text_sec['addr']
+    text_size = _validated_sizes(block_size, text_size, len(full_text_data))
+    text_data = full_text_data[:text_size]
     entry_offset_in_text = elf.get_entry_offset_in_text()
-
 
     blocks = _split_blocks(text_data, block_size)
     num_blocks = len(blocks)
@@ -428,17 +437,19 @@ def encrypt_binary_per_block(input_path: str, output_path: str,
         final_text_parts.append(stub)
         final_text_parts.append(encrypted)
 
-    new_text = b''.join(final_text_parts)
-    new_text += b'\x00' * ((len(text_data) - len(new_text)) % 0x1000)
+    new_text = (b''.join(final_text_parts)
+                + full_text_data[text_size:])
+    new_text += b'\x00' * ((len(full_text_data) - len(new_text)) % 0x1000)
     new_entry = text_addr
 
-    elf.replace_text(new_text, add_stub_size=len(new_text) - len(text_data))
+    elf.replace_text(
+        new_text, add_stub_size=len(new_text) - len(full_text_data))
     elf.set_entry_point(new_entry)
     _write_key_file(runtime_key_path, runtime_key)
 
     metadata = _build_shadorenc_metadata(block_size, num_blocks,
                                          len(text_data), entry_offset_in_text,
-                                         len(new_text) - len(text_data),
+                                         len(new_text) - len(full_text_data),
                                          degradation_config,
                                          enable_exec_guard=False)
     elf.add_shadorenc_section(metadata)
@@ -451,7 +462,7 @@ def encrypt_binary_per_block(input_path: str, output_path: str,
         'entry_point': hex(new_entry),
         'original_entry': hex(text_addr + entry_offset_in_text),
         'text_size': len(text_data),
-        'stub_total': len(new_text) - len(text_data),
+        'stub_total': len(new_text) - len(full_text_data),
         'key_file': runtime_key_path,
         'confidentiality': 'ChaCha20-Poly1305 with separate 0600 runtime key file',
     }

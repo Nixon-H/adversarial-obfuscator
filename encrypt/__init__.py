@@ -130,7 +130,9 @@ def main(argv=None):
         print(f'Encrypted {result["num_blocks"]} blocks ({result["block_size"]}B each)')
         print(f'  Entry point:   {result["entry_point"]}')
         print(f'  Original text: {result["text_size"]} bytes')
-        print(f'  Stub size:     {result["stub_size"]} bytes')
+        stub_bytes = result.get('stub_size', result.get('stub_total'))
+        if stub_bytes is not None:
+            print(f'  Stub size:     {stub_bytes} bytes')
         print(f'  Key file:      {result["key_file"]} (distribute with the artifact)')
         if result.get('rodata_encrypted'):
             print(f'  .rodata:       {result["rodata_size"]} bytes encrypted')
