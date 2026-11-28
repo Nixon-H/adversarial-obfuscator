@@ -11,6 +11,7 @@ import json
 import os
 import shutil
 import sys
+import tarfile
 import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -490,33 +491,21 @@ def test_bundle_integrity_fail():
         from obfuscator.core.archive_safety import extract_tar_confined
         extract_tar_confined(bundle_path, extracted_dir, mode="r:gz")
 
-        contents = os.listdir(extracted_dir)
-        if contents:
-            bundle_content_dir = os.path.join(extracted_dir, contents[0])
-            manifest_path = os.path.join(bundle_content_dir, "manifest.json")
-            if os.path.isfile(manifest_path):
-                with open(manifest_path) as f:
-                    manifest = json.load(f)
-                manifest["manifest_sha256"] = "0" * 64
-                with open(manifest_path, "w") as f:
-                    json.dump(manifest, f)
+        bundle_content_dir = os.path.join(extracted_dir, "bundle_data")
+        manifest_path = os.path.join(bundle_content_dir, "manifest.json")
+        assert os.path.isfile(manifest_path), "test fixture lacks the manifest it tampers"
+        with open(manifest_path) as f:
+            manifest = json.load(f)
+        manifest["manifest_sha256"] = "0" * 64
+        with open(manifest_path, "w") as f:
+            json.dump(manifest, f)
 
-            old_dir = os.getcwd()
-            os.chdir(extracted_dir)
-            try:
-                if os.path.isdir(bundle_content_dir):
-                    shutil.make_archive(os.path.join(tmpdir, "tampered_bundle"), "gztar", bundle_content_dir)
-                else:
-                    for d in os.listdir(extracted_dir):
-                        dp = os.path.join(extracted_dir, d)
-                        if os.path.isdir(dp):
-                            shutil.make_archive(os.path.join(tmpdir, "tampered_bundle"), "gztar", dp)
-                            break
-                tampered_path = os.path.join(tmpdir, "tampered_bundle.tar.gz")
-                result = ReproducibilityBundle.verify_bundle(tampered_path)
-                assert result["valid"] is False
-                assert "integrity" in result.get("error", "").lower() or "mismatch" in result.get("error", "").lower() or "sha256" in result.get("error", "").lower()
-            finally:
-                os.chdir(old_dir)
+        tampered_path = os.path.join(tmpdir, "tampered_bundle.tar.gz")
+        with tarfile.open(tampered_path, "w:gz") as tar:
+            tar.add(bundle_content_dir, arcname="bundle_data")
+        result = ReproducibilityBundle.verify_bundle(tampered_path)
+        assert result["valid"] is False
+        error = result.get("error", "").lower()
+        assert "integrity" in error or "mismatch" in error or "sha256" in error
     finally:
         shutil.rmtree(tmpdir)
