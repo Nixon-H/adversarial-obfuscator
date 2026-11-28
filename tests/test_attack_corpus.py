@@ -137,10 +137,11 @@ class TestAttackCorpus:
     def test_build_attack_corpus_function(self):
         from scripts.attack_corpus.corpus import build_attack_corpus
         result = build_attack_corpus()
-        assert "corpus_entries" in result
-        assert "total_attacks" in result
-        assert "severity_distribution" in result
-        assert isinstance(result["corpus_entries"], int)
+        assert result["corpus_entries"] > 0, (
+            "the repository scan found no attack entries; an empty result "
+            "would make the corpus report meaningless")
+        assert result["total_attacks"] == result["corpus_entries"]
+        assert sum(result["severity_distribution"].values()) == result["corpus_entries"]
 
     def test_oversized_generated_test_artifact_is_bounded(self, monkeypatch):
         from scripts.attack_corpus import corpus as corpus_module
@@ -193,10 +194,10 @@ class TestAttackCorpusNegative:
             corpus.scan_codebase(td)
             assert len(corpus.entries) == 0
 
-    def test_missing_attack_report(self):
+    def test_missing_attack_report(self, tmp_path):
         from scripts.attack_corpus.corpus import AttackCorpus
         corpus = AttackCorpus()
-        corpus.scan_attack_report("/tmp/nonexistent_report.md")
+        corpus.scan_attack_report(str(tmp_path / "nonexistent_report.md"))
         assert len(corpus.entries) == 0
 
     def test_empty_test_directory(self):
