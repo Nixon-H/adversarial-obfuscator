@@ -14,7 +14,6 @@ import json
 import os
 import ssl
 import sys
-import tempfile
 import threading
 
 import pytest
@@ -58,9 +57,9 @@ class _MockRPCHandler(http.server.BaseHTTPRequestHandler):
 
 
 @pytest.fixture(scope="module")
-def mock_rpc():
+def mock_rpc(tmp_path_factory):
     """Self-signed HTTPS mock JSON-RPC server; yields (rpc_url, server)."""
-    work = tempfile.mkdtemp()
+    work = str(tmp_path_factory.mktemp("chain-gate-rpc"))
     cert = os.path.join(work, "cert.pem")
     key = os.path.join(work, "key.pem")
     import subprocess
@@ -81,12 +80,15 @@ def mock_rpc():
 
     old_cert = os.environ.get("SSL_CERT_FILE")
     os.environ["SSL_CERT_FILE"] = cert
-    yield f"https://localhost:{port}", srv
-    srv.shutdown()
-    if old_cert is not None:
-        os.environ["SSL_CERT_FILE"] = old_cert
-    else:
-        os.environ.pop("SSL_CERT_FILE", None)
+    try:
+        yield f"https://localhost:{port}", srv
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        if old_cert is not None:
+            os.environ["SSL_CERT_FILE"] = old_cert
+        else:
+            os.environ.pop("SSL_CERT_FILE", None)
 
 
 def test_chain_owner_of_returns_correct_owner(mock_rpc):
@@ -97,10 +99,14 @@ def test_chain_owner_of_returns_correct_owner(mock_rpc):
 
 def test_chain_owner_of_detects_wrong_owner(mock_rpc):
     rpc_url, srv = mock_rpc
-    srv.mock_owner = "0x" + "ee" * 20
-    owner = chain_owner_of(rpc_url, _CONTRACT, _TOKEN_ID, _CHAIN_ID)
-    assert owner != _OWNER
-    srv.mock_owner = _OWNER  # restore
+    wrong_owner = "0x" + "ee" * 20
+    srv.mock_owner = wrong_owner
+    try:
+        owner = chain_owner_of(rpc_url, _CONTRACT, _TOKEN_ID, _CHAIN_ID)
+        assert owner == wrong_owner
+        assert owner != _OWNER
+    finally:
+        srv.mock_owner = _OWNER
 
 
 def test_chain_owner_of_enforces_https():

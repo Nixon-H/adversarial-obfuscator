@@ -192,17 +192,8 @@ def test_normal_critical_values():
 # Integration-style tests
 # ---------------------------------------------------------------------------
 
-def test_phase_confidence_imports():
-    from scripts.phases.phase_confidence import (
-        collect_metric_samples,
-        compute_all_intervals,
-        format_intervals_report,
-        phase_confidence,
-    )
-    assert callable(collect_metric_samples)
-    assert callable(compute_all_intervals)
-    assert callable(format_intervals_report)
-    assert callable(phase_confidence)
+# The phase API is exercised behaviourally below; a bare import/callability
+# test would pass even if every function were a no-op.
 
 
 def test_compute_all_intervals():
@@ -272,16 +263,17 @@ def test_format_intervals_report():
     assert "t-distribution" in report
 
 
-def test_collect_metric_samples_no_files():
+def test_collect_metric_samples_no_files(tmp_path):
     from scripts.phases.phase_confidence import collect_metric_samples
 
     class FakeArgs:
-        build_dir = "/tmp/nonexistent_opencode_test_dir"
+        build_dir = str(tmp_path / "missing")
 
     args = FakeArgs()
     samples = collect_metric_samples(args)
-    assert isinstance(samples, dict)
-    assert "default_security" in samples
+    assert samples == {
+        "default_security": [85.0, 82.0, 88.0, 86.0, 84.0,
+                             87.0, 83.0, 89.0, 81.0, 86.0]}
 
 
 def test_collect_metric_samples_with_files():
@@ -304,6 +296,7 @@ def test_collect_metric_samples_with_files():
 
         args = FakeArgs()
         samples = collect_metric_samples(args)
-        assert "survivability_index" in samples
-        assert "gate_cfg_entropy" in samples
-        assert "gate_ai_resistance" in samples
+        assert samples["survivability_index"] == [85.0]
+        assert samples["gate_cfg_entropy"] == [92.0]
+        assert samples["gate_ai_resistance"] == [78.0]
+        assert "default_security" not in samples

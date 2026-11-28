@@ -203,7 +203,11 @@ def test_native_stub_fails_closed_on_tampering(tmp_path, part):
         key_path.write_bytes(b"x" * 32)
 
     run = _run_stub(text_ct, built)
-    assert run.returncode not in (0, 42), (run.returncode, run.stderr[-500:])
+    # The authenticated stub exits through its fail-closed authentication
+    # path (6). Accepting any non-zero status would also accept a Python
+    # harness failure or a crash, neither of which proves authentication.
+    assert run.returncode == 6, (run.returncode, run.stderr[-500:])
+    assert b"Traceback" not in run.stderr
 
 
 @pytest.mark.skipif(
@@ -215,14 +219,17 @@ def test_native_stub_requires_the_separate_key_file(tmp_path):
     text_ct, built, _, _, _, key_path = _stub_material(tmp_path, text)
     key_path.unlink()
     run = _run_stub(text_ct, built)
-    assert run.returncode not in (0, 42)
+    # Missing key material is the stub's open/read failure path (1), not a
+    # generic harness error.
+    assert run.returncode == 1, (run.returncode, run.stderr[-500:])
+    assert b"Traceback" not in run.stderr
 
 
-def test_aead_compilation_is_cached_per_structural_layout():
+def test_aead_compilation_is_cached_per_structural_layout(tmp_path):
     from encrypt import stub
 
     stub._compile_aead_template.cache_clear()
-    path = "/tmp/artifact.key"
+    path = str(tmp_path / "artifact.key")
     stub.make_stub_aead(64, 0, path, b"\x01" * 12, b"\x02" * 16, -70)
     stub.make_stub_aead(
         64, 0, path, b"\x03" * 12, b"\x04" * 16, -70, block_index=9,

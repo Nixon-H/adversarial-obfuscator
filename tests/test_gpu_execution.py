@@ -39,7 +39,8 @@ class TestGPUExecutor:
         kernel = ex.generate_kernel("add")
         kernel["args"] = [1]
         results = ex.execute_kernel(kernel)
-        assert len(results) >= 1
+        assert len(results) == 4
+        assert results[0] == 2
 
     def test_execute_xor_kernel(self):
         from scripts.gpu.gpu_execution import GPUExecutor
@@ -48,7 +49,8 @@ class TestGPUExecutor:
         kernel = ex.generate_kernel("xor")
         kernel["args"] = [0xFF]
         results = ex.execute_kernel(kernel)
-        assert len(results) >= 1
+        assert len(results) == 4
+        assert results[0] == 0
 
     def test_execute_mix_kernel(self):
         from scripts.gpu.gpu_execution import GPUExecutor
@@ -57,7 +59,7 @@ class TestGPUExecutor:
         kernel = ex.generate_kernel("mix")
         kernel["args"] = [42]
         results = ex.execute_kernel(kernel)
-        assert len(results) >= 1
+        assert len(results) == 4
 
     def test_execute_all(self):
         from scripts.gpu.gpu_execution import GPUExecutor
@@ -68,7 +70,7 @@ class TestGPUExecutor:
         k2 = ex.generate_kernel("xor")
         k2["args"] = [0xFF]
         total = ex.execute_all()
-        assert total >= 2
+        assert total == 8
 
     def test_get_thread_result(self):
         from scripts.gpu.gpu_execution import GPUExecutor
@@ -80,10 +82,11 @@ class TestGPUExecutor:
         assert ex.get_thread_result(0) != 0
         assert ex.get_thread_result(999) == 0
 
-    def test_gpu_process_fragment(self):
-        from scripts.gpu.gpu_execution import gpu_process_fragment
+    def test_gpu_process_fragment(self, monkeypatch):
+        from scripts.gpu import gpu_execution
+        monkeypatch.setattr(gpu_execution, "is_gpu_available", lambda: False)
         data = b"\x01\x02\x03\x04\x05\x06\x07\x08"
-        result = gpu_process_fragment(data, "mix")
+        result = gpu_execution.gpu_process_fragment(data, "mix")
         assert len(result) == len(data)
         assert result != data
 
@@ -109,3 +112,4 @@ class TestGPUExecutor:
         ex = GPUExecutor(use_gpu=False)
         kernel = ex.compile_fragment(b"\x01\x02\x03\x04", "encrypt")
         assert kernel["type"] == "encrypt"
+        assert kernel["args"] == [4]

@@ -29,6 +29,10 @@ if ROOT not in sys.path:
 from obfuscator.core import utils as nutils  # noqa: E402
 
 
+class FakeHTTPError(Exception):
+    """The fake transport's equivalent of requests.HTTPError."""
+
+
 class _Response:
     """A minimal stand-in for a requests.Response."""
 
@@ -47,11 +51,10 @@ class _Response:
         # GitHubBuildFarm._get_username calls this after every fetch;
         # the fake must implement it or the farm tests cannot construct
         # the farm at all.  requests.HTTPError may be absent in these
-        # tests (the module is faked), so raise a plain exception with
-        # the same name the callers catch.
+        # tests (the module is faked), so raise the local equivalent of
+        # requests.HTTPError.
         if self.status_code >= 400:
-            error = type("HTTPError", (Exception,), {})
-            raise error(f"HTTP {self.status_code}")
+            raise FakeHTTPError(f"HTTP {self.status_code}")
 
 
 def test_retry_after_honours_the_header():
@@ -180,7 +183,7 @@ def test_download_artifacts_checks_the_status_code(monkeypatch, tmp_path):
     farm = nutils.GitHubBuildFarm("token")
     farm.username = "u"
     farm.repo_name = "r"
-    with pytest.raises(Exception):
+    with pytest.raises(FakeHTTPError, match="HTTP 403"):
         farm.download_artifacts(1, str(tmp_path))
     assert not list(tmp_path.iterdir())
 
@@ -268,7 +271,9 @@ def test_upload_file_waits_out_a_rate_limit(monkeypatch, tmp_path):
     put_statuses = [429, 201]
 
     def _fake_put(*_a, **_k):
-        return _Response(put_statuses.pop(0) if put_statuses else 201)
+        status = put_statuses.pop(0) if put_statuses else 201
+        headers = {"Retry-After": "7"} if status == 429 else {}
+        return _Response(status, headers)
 
     fake_requests = types.ModuleType("requests")
     fake_requests.get = lambda *a, **k: _Response(404)
@@ -281,8 +286,9 @@ def test_upload_file_waits_out_a_rate_limit(monkeypatch, tmp_path):
     farm.username = "u"
     farm.repo_name = "r"
     assert farm.upload_file(str(src), "payload.py") is True
-    # The rate-limited attempt must have waited for the server's answer.
-    assert any(s >= 0 for s in slept)
+    # The rate-limited attempt must have waited exactly for the server's
+    # Retry-After answer; a fixed/default backoff no longer passes.
+    assert slept == [7.0]
 
 
 def test_create_disposable_repo_does_not_post_when_repo_exists(monkeypatch):

@@ -73,6 +73,8 @@ def test_cloudflare_worker_bindings_use_secret_text(monkeypatch):
     captured = {}
 
     class DummyResponse:
+        status = 200
+
         def __enter__(self):
             return self
 

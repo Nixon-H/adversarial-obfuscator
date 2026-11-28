@@ -28,33 +28,39 @@ class TestSurvivabilityIndexExtended:
     """
     def test_watermark_survival(self):
         index = SurvivabilityIndex()
-        score = index.measure_watermark_survival(WATERMARKED)
-        assert isinstance(score, float)
-        assert 0.0 <= score <= 1.0
+        # WATERMARKED matches two probe patterns (the comment and the
+        # __watermark__ reference), which the probe scores as partial
+        # survival; an unwatermarked input must not receive a neutral pass.
+        assert index.measure_watermark_survival(WATERMARKED) == 0.6
+        assert index.measure_watermark_survival("def main():\n    return 1\n") == 0.0
 
     def test_vm_recovery(self):
         index = SurvivabilityIndex()
-        score = index.measure_vm_opcode_recovery("OP_ADD = 1\nOP_SUB = 2\n")
-        assert isinstance(score, float)
-        assert 0.0 <= score <= 1.0
+        assert index.measure_vm_opcode_recovery("OP_ADD = 1\nOP_SUB = 2\n") == 0.0
+        assert index.measure_vm_opcode_recovery("OP_X1 = 1\nOP_X2 = 2\n") == 1.0
+        assert index.measure_vm_opcode_recovery("no opcode table here") == 0.0
 
     def test_cfg_reconstruction(self):
         index = SurvivabilityIndex()
-        score = index.measure_cfg_reconstruction(CFG_SRC)
-        assert isinstance(score, float)
-        assert 0.0 <= score <= 1.0
+        # The plain fixture is fully reconstructible, so resistance is zero;
+        # an input with no measurable blocks must fail closed to zero rather
+        # than receiving a neutral score.
+        assert index.measure_cfg_reconstruction(CFG_SRC) == 0.0
+        assert index.measure_cfg_reconstruction("") == 0.0
 
     def test_fragment_isolation(self):
         index = SurvivabilityIndex()
-        score = index.measure_fragment_isolation("frag_start_0\ndef main(): pass")
-        assert isinstance(score, float)
-        assert 0.0 <= score <= 1.0
+        assert index.measure_fragment_isolation(
+            "frag_start_0\ndef main(): pass") == 1.0
+        assert index.measure_fragment_isolation("def main(): pass") == 0.0
 
     def test_combined_index(self):
         index = SurvivabilityIndex()
         result = index.measure(WATERMARKED, {'layers': {'watermark': True, 'vm_opcode': False, 'cfg': False, 'fragment': False}})
         assert isinstance(result, SurvivabilityResult)
-        assert 0.0 <= result.combined_index <= 1.0
+        assert result.active_layers == ["watermark"]
+        assert result.watermark_survival == 0.6
+        assert result.combined_index == 0.6
 
     def test_combined_all_layers(self):
         index = SurvivabilityIndex()

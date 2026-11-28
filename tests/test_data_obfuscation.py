@@ -2,6 +2,8 @@ import ast
 import os
 import sys
 
+import pytest
+
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _ROOT)
 
@@ -73,6 +75,10 @@ def foo():
 """
     result = _run(source, level=2)
     assert ".encode(" in result, "Structure mutation should encode dict keys"
+    ns = {}
+    exec(compile(ast.parse(result), "<protected-dict>", "exec"), ns)
+    assert ns["foo"]() == "Alice", (
+        "encoded dictionary keys must round-trip at runtime, not merely look encoded")
 
 
 def test_storage_virtualization():
@@ -104,11 +110,8 @@ def test_oram_different_addresses():
 
 def test_oram_out_of_range():
     oram = PythonORAM(num_blocks=8)
-    try:
+    with pytest.raises(KeyError, match="100"):
         oram.read(100)
-        assert False, "Should have raised error"
-    except (ValueError, KeyError, IndexError):
-        pass
 
 
 def test_protected_code_produces_same_output():
@@ -149,6 +152,23 @@ def nested():
 """
     result = _run(source, level=2)
     assert ".encode(" in result, "Nested dict keys should be encoded"
+
+
+@pytest.mark.xfail(
+    reason=("product bug: DataProtector level-2 encodes the outer dict key "
+            "but leaves the nested lookup literal as 'db', raising KeyError"),
+    strict=True,
+)
+def test_nested_structures_preserve_runtime_semantics():
+    source = """
+def nested():
+    config = {"db": {"host": "localhost", "port": 5432}}
+    return config["db"]["host"]
+"""
+    result = _run(source, level=2)
+    ns = {}
+    exec(compile(ast.parse(result), "<protected-nested-dict>", "exec"), ns)
+    assert ns["nested"]() == "localhost"
 
 
 def test_function_calls_with_sensitive_vars():

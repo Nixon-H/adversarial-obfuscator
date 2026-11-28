@@ -101,7 +101,9 @@ class TestFeatureEffectivenessScorerPositive:
         )
         result = scorer.compute_feature_effectiveness()
         has_impact = any(s["has_impact_metric"] for s in result["per_feature_scores"])
-        assert isinstance(has_impact, bool)
+        assert has_impact is True, (
+            "no shipped feature carries an impact metric; the discovery or "
+            "metric scan is not measuring the repository")
 
     def test_some_features_have_tests(self):
         scorer = FeatureEffectivenessScorer(
@@ -109,7 +111,9 @@ class TestFeatureEffectivenessScorerPositive:
         )
         result = scorer.compute_feature_effectiveness()
         has_tests = any(s["tests_found"] for s in result["per_feature_scores"])
-        assert isinstance(has_tests, bool)
+        assert has_tests is True, (
+            "no shipped feature was linked to a test; the test linkage scan "
+            "is not measuring the repository")
 
     def test_low_impact_features_list(self):
         scorer = FeatureEffectivenessScorer(
@@ -161,7 +165,9 @@ class TestFeatureEffectivenessScorerNegative:
         _make_file(tmpdir, "bad.py", "this is not python {{{")
         scorer = FeatureEffectivenessScorer(scripts_dir=str(tmpdir))
         result = scorer.compute_feature_effectiveness()
-        assert result["total_features"] >= 0
+        assert result["total_features"] == 0
+        assert result["per_feature_scores"] == []
+        assert result["overall_score"] == 0.0
 
     def test_no_low_impact_when_empty(self, tmpdir):
         scorer = FeatureEffectivenessScorer(scripts_dir=str(tmpdir))

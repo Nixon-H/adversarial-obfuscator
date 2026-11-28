@@ -40,11 +40,12 @@ def test_name_overlap_uses_union_not_bitwise_or_of_lengths():
     # name_overlap with the union is 4/8 = 0.5; bitwise-or len gives 4/12.
     # type_sim and func_sim are identical for both trees here, so compare
     # against the expected composite directly.
-    assert isinstance(obscurity, float)
-    # Recompute what the correct overlap must be: union{8 names} = 8.
-    # If the bitwise bug were present the overlap term would be smaller,
-    # inflating obscurity. The exact value depends on type similarity, so
-    # test the invariant: overlap uses union semantics.
+    # The fixture is exact: name overlap 4/8 = 0.5; AST type similarity is
+    # (Module 1/1 plus four node categories at 4/8) / 5 = 0.6; there are no
+    # functions, so function similarity is 0. The correct composite is
+    # 1 - (0.4*0.5 + 0.3*0.6) = 0.62. The bitwise-OR defect used denominator
+    # 12 instead and inflated the score to about 0.6867.
+    assert obscurity == pytest.approx(0.62)
     src = ast.parse(original)
     names = {n.id for n in ast.walk(src) if isinstance(n, ast.Name)}
     assert len(names) == 8  # sanity of the fixture
@@ -314,24 +315,76 @@ def test_angr_section_names_compared_as_str():
     assert '".rodata", ".strtab", ".text"' in src
 
 
-def test_angr_string_extraction_logic_works_on_str_sections():
-    """Simulate the scan loop over a fake section named with str: strings
-    must actually be recovered."""
+def test_angr_string_extraction_logic_works_on_str_sections(tmp_path, monkeypatch):
+    """Drive ``run_angr_attack`` with a fake cle section whose name is str.
+
+    The regression was invisible to a reimplementation of the scan loop: the
+    production comparison itself must see ``\".rodata\"`` as a str and recover
+    the printable NUL-terminated strings.
+    """
+    import types
+    import scripts.redteam.angr_runner as ar
+
     class FakeSection:
-        def __init__(self, name, data):
-            self.name = name
-            self._data = data
+        name = ".rodata"
 
-        def data(self):
-            return self._data
+        @staticmethod
+        def data():
+            return b"\x00hello world\x00aaaa\x00bb\x00"
 
-    sec = FakeSection(".rodata", b"\x00hello world\x00aaaa\x00bb\x00")
-    assert isinstance(sec.name, str)
-    # replicate the fixed comparison
-    sec_name = sec.name
-    if isinstance(sec_name, bytes):
-        sec_name = sec_name.decode("utf-8", errors="replace")
-    assert sec_name in (".rodata", ".strtab", ".text")
+    class FakeCfg:
+        functions = {"f": object()}
+
+    class FakeAnalyses:
+        @staticmethod
+        def CFGFast():
+            return FakeCfg()
+
+    class FakeObject:
+        sections = [FakeSection()]
+
+    class FakeLoader:
+        main_object = FakeObject()
+
+    class FakeSimulationManager:
+        active = [object()]
+        deadended = []
+
+        def run(self, n=0):
+            assert n == 10
+
+    class FakeFactory:
+        @staticmethod
+        def entry_state(**kwargs):
+            return object()
+
+        @staticmethod
+        def simulation_manager(state):
+            return FakeSimulationManager()
+
+    class FakeProject:
+        entry = 0x1000
+        loader = FakeLoader()
+        analyses = FakeAnalyses()
+        factory = FakeFactory()
+
+        def __init__(self, binary_path, auto_load_libs=False):
+            assert binary_path == "fake-binary"
+            assert auto_load_libs is False
+
+    fake_angr = types.ModuleType("angr")
+    fake_angr.Project = FakeProject
+    fake_angr.options = types.SimpleNamespace(
+        unicorn=object(), LAZY_SOLVES=object())
+    monkeypatch.setitem(sys.modules, "angr", fake_angr)
+
+    result = ar.run_angr_attack("fake-binary", str(tmp_path))
+
+    assert result["status"] == "completed"
+    assert result["strings_recovered"] == ["hello world", "aaaa"]
+    assert result["cfg_recovered"] is True
+    assert result["num_functions_found"] == 1
+    assert result["symbolic_paths"] == 1
 
 
 # ---------------------------------------------------------------------------

@@ -62,6 +62,9 @@ def _execute(code: str) -> str:
         result = subprocess.run(
             [sys.executable, tmp], capture_output=True, text=True, timeout=10
         )
+        if result.returncode != 0:
+            raise AssertionError(
+                "generated program exited %d: %s" % (result.returncode, result.stderr[-1000:]))
         return result.stdout
     finally:
         os.unlink(tmp)
@@ -106,6 +109,11 @@ class TestAttentionPoisonInjector:
         injector.visit(tree)
         code = ast.unparse(tree)
         ast.parse(code)
+        # A one-statement body is deliberately left alone: there is no real
+        # statement sequence to fan out, and wrapping a bare pass would only
+        # add noise without exercising the transform.
+        assert code == ast.unparse(ast.parse(EMPTY_FUNC))
+        assert injector.output_ast_nodes == 0
 
     def test_handles_return(self):
         injector = AttentionPoisonInjector(fan_out=10)
@@ -127,10 +135,12 @@ class TestAttentionPoisonInjector:
 
     def test_fan_out_zero(self):
         injector = AttentionPoisonInjector(fan_out=0)
-        tree = ast.parse(SIMPLE_3STMT)
+        tree = ast.parse(SEMANTIC_SRC)
         injector.visit(tree)
         code = ast.unparse(tree)
         ast.parse(code)
+        assert _execute(code) == _execute(SEMANTIC_SRC)
+        assert "_nx_d0_" not in code, "fan_out=0 still emitted dummy branches"
 
     def test_multiple_functions(self):
         src = """
@@ -151,3 +161,7 @@ def bar():
         ast.parse(code)
         assert "def foo" in code
         assert "def bar" in code
+        ns = {}
+        exec(compile(code, "<attention-multi>", "exec"), ns)
+        assert ns["foo"]() == 3
+        assert ns["bar"]() == 200

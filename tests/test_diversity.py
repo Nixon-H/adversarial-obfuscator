@@ -29,6 +29,19 @@ def main():
     print(result)
 """
 
+DIFFERENT_SHAPE_SRC = """
+def scan(values):
+    total = 0
+    for value in values:
+        if value % 2:
+            total += value
+        else:
+            total -= 1
+    while total > 10:
+        total -= 3
+    return total
+"""
+
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -96,6 +109,9 @@ class TestDiversityGenerator:
         with open(paths[1]) as f: tree_b = ast.parse(f.read())
         sim = compute_cfg_similarity(tree_a, tree_b)
         assert 0.0 <= sim <= 1.0, f"cfg_similarity out of range: {sim}"
+        assert compute_cfg_similarity(tree_a, tree_a) == 1.0
+        assert compute_cfg_similarity(
+            ast.parse(SIMPLE_SRC), ast.parse(DIFFERENT_SHAPE_SRC)) < 1.0
 
     def test_ast_similarity_between_variants(self, tmpdir):
         paths, _ = _generate_n(tmpdir, n=2)
@@ -103,6 +119,9 @@ class TestDiversityGenerator:
         with open(paths[1]) as f: tree_b = ast.parse(f.read())
         sim = compute_ast_similarity(tree_a, tree_b)
         assert 0.0 <= sim <= 1.0, f"ast_similarity out of range: {sim}"
+        assert compute_ast_similarity(tree_a, tree_a) == 1.0
+        assert compute_ast_similarity(
+            ast.parse(SIMPLE_SRC), ast.parse(DIFFERENT_SHAPE_SRC)) < 1.0
 
     def test_fingerprinting_unique_for_different_variants(self, tmpdir):
         """The fingerprint must be a faithful hash of AST structure, not of variant identity.
@@ -208,8 +227,10 @@ class TestDiversityGenerator:
         assert os.path.exists(report_path)
         with open(report_path) as f:
             report = json.load(f)
-        assert "num_variants" in report
-        assert "fingerprints" in report
+        assert report["num_variants"] == 2
+        assert report["num_pairs"] == 1
+        assert len(report["fingerprints"]) == 2
+        assert report["unique_fingerprints"] >= 1
 
     def test_edge_case_n_equals_1(self, tmpdir):
         paths, _ = _generate_n(tmpdir, n=1)
@@ -231,11 +252,18 @@ class TestDiversityGenerator:
         with open(paths[1]) as f: tree_b = ast.parse(f.read())
         sim = compute_ir_similarity(tree_a, tree_b)
         assert 0.0 <= sim <= 1.0
+        assert compute_ir_similarity(tree_a, tree_a) == 1.0
+        assert compute_ir_similarity(
+            ast.parse(SIMPLE_SRC), ast.parse(DIFFERENT_SHAPE_SRC)) < 1.0
 
     def test_bytecode_similarity_between_variants(self, tmpdir):
         paths, _ = _generate_n(tmpdir, n=2)
         sim = compute_bytecode_similarity(paths[0], paths[1])
         assert 0.0 <= sim <= 1.0
+        assert compute_bytecode_similarity(paths[0], paths[0]) == 1.0
+        different = _write_source(
+            tmpdir, name="different.py", content=DIFFERENT_SHAPE_SRC)
+        assert compute_bytecode_similarity(paths[0], different) < 1.0
 
     def test_diversitymetrics_compare_api(self, tmpdir):
         paths, _ = _generate_n(tmpdir, n=2)
@@ -258,9 +286,11 @@ class TestDiversityGenerator:
         result = generate_variant(SIMPLE_SRC, 0, {"master_seed": 42})
         assert isinstance(result, str)
         ast.parse(result)
+        assert result != SIMPLE_SRC, (
+            "variant generation returned the input unmodified; no transform ran")
 
     def test_diversity_between_two_variants_is_positive(self, tmpdir):
-        paths, _ = _generate_n(tmpdir, n=2)
+        paths, _ = _generate_n(tmpdir, n=2, master_seed=4242)
         dm = DiversityMetrics()
         result = dm.compare(paths[0], paths[1])
         div = result["overall_diversity"]
