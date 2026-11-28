@@ -95,7 +95,7 @@ def test_missing_runtime_shard_cannot_decrypt_the_fallback(monkeypatch):
     assert ns["BLOB_KEY"] != bound
     ciphertext = base64.b85decode(ns["FALLBACK_BLOB"])
     wrong_plain = ns["_xor_decrypt"](ciphertext, ns["BLOB_KEY"])
-    with pytest.raises(Exception):
+    with pytest.raises(zlib.error):
         zlib.decompress(wrong_plain)
 
 

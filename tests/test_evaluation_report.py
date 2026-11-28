@@ -4,7 +4,6 @@ Tests for unified evaluation report (Phase 4).
 import json  # noqa: F401 (this line binds a name used by an embedded template)
 import os
 import sys
-import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -28,81 +27,48 @@ if __name__ == "__main__":
 """
 
 
+def _source(path):
+    path.write_text(SAMPLE_OBFUSCATED, encoding="utf-8")
+    return str(path)
+
+
 class TestRuntimeOverhead:
-    """
-    TestRuntimeOverhead
-    
-    Positive test cases for runtimeoverhead.
-    """
-    def test_measure_execution_time(self):
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:
-            f.write(SAMPLE_OBFUSCATED)
-            f.flush()
-            try:
-                result = measure_runtime_overhead(f.name, f.name, iterations=2)
-                assert result["overhead_ratio"] > 0
-                assert "mean" in result["unprotected"]
-                assert "mean" in result["protected"]
-            finally:
-                os.unlink(f.name)
+    def test_measure_execution_time(self, tmp_path):
+        source = _source(tmp_path / "sample.py")
+        result = measure_runtime_overhead(source, source, iterations=2)
+        assert result["overhead_ratio"] > 0
+        assert "mean" in result["unprotected"]
+        assert "mean" in result["protected"]
 
 
 class TestBinarySize:
-    """
-    TestBinarySize
-    
-    Positive test cases for binarysize.
-    """
-    def test_measure_size(self):
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:
-            f.write(SAMPLE_OBFUSCATED)
-            f.flush()
-            try:
-                result = measure_binary_size(f.name)
-                assert result["bytes"] > 0
-                assert result["exists"]
-            finally:
-                os.unlink(f.name)
+    def test_measure_size(self, tmp_path):
+        source = _source(tmp_path / "sample.py")
+        result = measure_binary_size(source)
+        assert result["bytes"] > 0
+        assert result["exists"]
 
-    def test_size_overhead(self):
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f1:
-            f1.write(SAMPLE_OBFUSCATED)
-            f1.flush()
-            with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f2:
-                f2.write(SAMPLE_OBFUSCATED * 2)
-                f2.flush()
-                try:
-                    result = measure_size_overhead(f1.name, f2.name)
-                    assert result["overhead_ratio"] > 1.0
-                    assert result["unprotected"]["bytes"] > 0
-                    assert result["protected"]["bytes"] > result["unprotected"]["bytes"]
-                finally:
-                    os.unlink(f1.name)
-                    os.unlink(f2.name)
+    def test_size_overhead(self, tmp_path):
+        small = _source(tmp_path / "small.py")
+        large_path = tmp_path / "large.py"
+        large_path.write_text(SAMPLE_OBFUSCATED * 2, encoding="utf-8")
+        result = measure_size_overhead(small, str(large_path))
+        assert result["overhead_ratio"] > 1.0
+        assert result["unprotected"]["bytes"] > 0
+        assert result["protected"]["bytes"] > result["unprotected"]["bytes"]
 
 
 class TestUnifiedReport:
-    """
-    TestUnifiedReport
-    
-    Positive test cases for unifiedreport.
-    """
-    def test_generate_report(self):
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:
-            f.write(SAMPLE_OBFUSCATED)
-            f.flush()
-            out_path = os.path.join(tempfile.gettempdir(), "test_eval_report.json")
-            try:
-                report = generate_evaluation_report(
-                    obfuscated_source_path=f.name,
-                    original_source_path=f.name,
-                    output_path=out_path,
-                )
-                assert isinstance(report, dict)
-                assert "metrics" in report
-                assert "summary" in report
-                assert report["summary"]["total_metrics"] == 9
-            finally:
-                os.unlink(f.name)
-                if os.path.exists(out_path):
-                    os.unlink(out_path)
+    def test_generate_report(self, tmp_path):
+        source = _source(tmp_path / "sample.py")
+        out_path = str(tmp_path / "test_eval_report.json")
+        report = generate_evaluation_report(
+            obfuscated_source_path=source,
+            original_source_path=source,
+            output_path=out_path,
+        )
+        assert isinstance(report, dict)
+        assert "metrics" in report
+        assert "summary" in report
+        assert report["summary"]["total_metrics"] == 9
+        assert os.path.exists(out_path)

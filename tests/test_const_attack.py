@@ -132,11 +132,20 @@ def test_empty_subset_is_not_measurable():
 
 # --- sensitivity: the instrument can see hiding ------------------------
 
-def test_unfold_constants_lowers_int_recovery(tmp_path):
+def test_unfold_constants_preserves_semantics_without_shadowable_sum(tmp_path):
+    """The unfolder must not regain bytecode hiding by breaking `sum` users.
+
+    The old sensitivity test expected a `sum([parts])` rewrite to survive
+    compilation. That rewrite was semantically wrong: payload code may
+    shadow the builtin ``sum``. The fixed transform emits arithmetic instead,
+    so this test pins the contract that matters first — the transform really
+    fires, emits no shadowable builtin call, and preserves program behaviour.
+    """
+    import ast
+
     src_path = tmp_path / "literal_rich.py"
     src_path.write_text(_fixture_source(), encoding="utf-8")
-    source = _fixture_source()
-    source_prof = K.extract(source)
+    source_prof = K.extract(_fixture_source())
     assert len(source_prof["by_tag"]["i"]) == len(PRIMES)
 
     # Control: renaming alone must not move the literal pool.
@@ -144,19 +153,36 @@ def test_unfold_constants_lowers_int_recovery(tmp_path):
     s_int, n_int, hits = K.score(source_prof, K.extract(c0), tag="i")
     assert (s_int, n_int, hits) == (1.0, len(PRIMES), len(PRIMES))
 
-    # 30% of eligible ints are rewritten; only the `sum([parts])` branch
-    # survives bytecode constant folding, so ~10% of the pool moves per
-    # build. Four seeds make a zero-move run astronomically unlikely.
-    seen = []
+    saw_unfolded_arithmetic = False
     for seed in (7001, 7002, 7003, 7004):
         built = _build(src_path, {"unfold_constants": True}, seed)
-        s_int, _, _ = K.score(source_prof, K.extract(built), tag="i")
-        s_str, n_str, _ = K.score(source_prof, K.extract(built), tag="s")
-        seen.append(s_int)
+        assert "sum(" not in built
+        saw_unfolded_arithmetic |= any(
+            isinstance(node, ast.BinOp) for node in ast.walk(ast.parse(built)))
+
+        # A poisoned module-global ``sum`` must have no effect: correct
+        # unfolding may not resolve that builtin at all. Renaming hides the
+        # source names and adversarial passes may add no-arg decoys, so look
+        # for the two observable results rather than assuming exact names or
+        # an exact function population.
+        ns = {"sum": lambda values: 999}
+        exec(compile(built, "<const-unfold>", "exec"), ns)
+        results = []
+        for key, value in ns.items():
+            if key == "sum" or key.startswith("__") or not callable(value):
+                continue
+            try:
+                results.append(value())
+            except TypeError:
+                pass
+        assert PRIMES in results
+        assert "alpha-beta-gamma" in results
+
         # Specificity control: no arm touches string literals.
+        s_str, n_str, _ = K.score(source_prof, K.extract(built), tag="s")
         assert n_str == 1
         assert abs(s_str - 1.0) < 1e-12
-    assert min(seen) < 1.0
+    assert saw_unfolded_arithmetic, "unfold_constants never fired"
 
 
 def test_rebuild_same_seed_is_deterministic(tmp_path):

@@ -10,7 +10,6 @@ import json
 import os
 import sys
 import subprocess
-import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -35,23 +34,19 @@ class TestClassifyFeatures:
         )
         assert result.returncode == 0
 
-    def test_classify_script_outputs_json(self):
-        out_path = os.path.join(tempfile.gettempdir(), "test_feature_classification.json")
-        try:
-            result = subprocess.run(
-                [sys.executable, "scripts/classify_features.py", "--output", out_path],
-                capture_output=True, text=True, timeout=180,
-            )
-            assert result.returncode == 0
-            assert os.path.exists(out_path)
-            with open(out_path) as f:
-                report = json.load(f)
-            assert "summary" in report
-            assert "features" in report
-            assert report["summary"]["total"] == 129
-        finally:
-            if os.path.exists(out_path):
-                os.unlink(out_path)
+    def test_classify_script_outputs_json(self, tmp_path):
+        out_path = str(tmp_path / "test_feature_classification.json")
+        result = subprocess.run(
+            [sys.executable, "scripts/classify_features.py", "--output", out_path],
+            capture_output=True, text=True, timeout=180,
+        )
+        assert result.returncode == 0
+        assert os.path.exists(out_path)
+        with open(out_path) as f:
+            report = json.load(f)
+        assert "summary" in report
+        assert "features" in report
+        assert report["summary"]["total"] == 129
 
     def test_all_features_classified(self):
         report = _report()

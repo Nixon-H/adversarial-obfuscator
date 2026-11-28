@@ -125,11 +125,12 @@ class TestCheckerLoadSaveBaseline:
         baseline_path = os.path.join(
             os.path.dirname(__file__), "..", "config", "baseline_report.json"
         )
-        if os.path.exists(baseline_path):
-            checker = RegressionChecker(baseline_path)
-            assert len(checker.baseline) > 0
-            assert "build_success" in checker.baseline
-            assert float(checker.baseline["build_success"]) == 1.0
+        assert os.path.exists(baseline_path), (
+            "the committed baseline fixture is required; otherwise this test passes vacuously")
+        checker = RegressionChecker(baseline_path)
+        assert len(checker.baseline) > 0
+        assert "build_success" in checker.baseline
+        assert float(checker.baseline["build_success"]) == 1.0
 
     def test_checker_load_baseline_missing(self):
         from scripts.security_regression.checker import RegressionChecker
@@ -162,9 +163,10 @@ class TestCheckerLoadSaveBaseline:
         baseline_path = os.path.join(
             os.path.dirname(__file__), "..", "config", "baseline_report.json"
         )
-        if os.path.exists(baseline_path):
-            metrics = load_baseline(baseline_path)
-            assert "build_success" in metrics
+        assert os.path.exists(baseline_path), (
+            "the committed baseline fixture is required; otherwise this test passes vacuously")
+        metrics = load_baseline(baseline_path)
+        assert "build_success" in metrics
 
     def test_update_baseline_function(self):
         from scripts.security_regression.checker import update_baseline

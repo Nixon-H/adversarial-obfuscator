@@ -96,23 +96,15 @@ class TestProtectionROIEnginePositive:
             assert "roi" in f
             assert "is_net_negative" in f
 
-    def test_some_features_positive(self):
-        engine = ProtectionROIEngine(
-            scripts_dir=os.path.join(os.path.dirname(__file__), "..", "scripts")
-        )
-        result = engine.compute_protection_roi()
-        positive = [f for f in result["per_feature_roi"] if not f["is_net_negative"]]
-        assert isinstance(positive, list)
-
     def test_top_roi_sorted(self):
         engine = ProtectionROIEngine(
             scripts_dir=os.path.join(os.path.dirname(__file__), "..", "scripts")
         )
         result = engine.compute_protection_roi()
         top = result["top_roi_features"]
-        if len(top) > 1:
-            for i in range(len(top) - 1):
-                assert top[i]["roi"] >= top[i + 1]["roi"]
+        assert len(top) > 1
+        for i in range(len(top) - 1):
+            assert top[i]["roi"] >= top[i + 1]["roi"]
 
     def test_single_feature_roi(self, tmpdir):
         code = (
@@ -168,10 +160,9 @@ class TestProtectionROIEngineNegative:
         _make_file(tmpdir, "bad.py", "this is not python {{{")
         engine = ProtectionROIEngine(scripts_dir=str(tmpdir))
         result = engine.compute_protection_roi()
-        assert result["total_features"] >= 0
-        for f in result["per_feature_roi"]:
-            if "bad" in f["feature_name"]:
-                assert f["loc"] == 0
+        matches = [f for f in result["per_feature_roi"] if f["feature_name"] == "bad"]
+        assert len(matches) == 1
+        assert matches[0]["loc"] == 0
 
     def test_no_net_negative_when_empty(self, tmpdir):
         engine = ProtectionROIEngine(scripts_dir=str(tmpdir))

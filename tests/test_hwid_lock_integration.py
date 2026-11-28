@@ -10,6 +10,8 @@ import json
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from obfuscator.core.pipeline import generate_hybrid_loader_script
@@ -66,23 +68,16 @@ def test_inline_unlock_disabled_is_passthrough():
 
 
 def test_inline_unlock_wrong_hwid_raises():
-
-    real_pack = lock_payload(b"secret", "some-other-host")
+    other_hwid = "not-" + _hwid()
+    real_pack = lock_payload(b"secret", other_hwid)
     blob = json.dumps(real_pack, sort_keys=True).encode("utf-8")
     loader_src, _, _ = generate_hybrid_loader_script(
         {"windows": "", "linux": "", "darwin": ""}, b"", "00" * 32,
         hwid_lock=True,
     )
     unlock = _extract_unlock(loader_src)
-    # Locked for a different HWID: tag check must fail on this host
-    # (unless this host's derived HWID happens to equal that string).
-    if _hwid() == "some-other-host":
-        return
-    try:
+    with pytest.raises(ValueError):
         unlock(blob)
-    except ValueError:
-        return
-    raise AssertionError("expected ValueError for wrong hwid")
 
 
 def test_inline_unlock_tampered_raises():
@@ -95,11 +90,8 @@ def test_inline_unlock_tampered_raises():
         hwid_lock=True,
     )
     unlock = _extract_unlock(loader_src)
-    try:
+    with pytest.raises(ValueError):
         unlock(blob)
-    except ValueError:
-        return
-    raise AssertionError("expected ValueError for tampered data")
 
 
 def test_inline_unlock_matches_reference_unlock():

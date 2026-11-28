@@ -19,7 +19,7 @@ from obfuscator.cloudflare_remote import (  # noqa: E402
     main as cloudflare_remote_main, write_cloudflare_worker,
     write_customer_provisioning, write_master_provisioning,
 )
-from obfuscator.remote_exec import split_module, sign_request  # noqa: E402
+from obfuscator.remote_exec import RemoteError, split_module, sign_request  # noqa: E402
 from obfuscator.totp import new_base32_secret, totp_code  # noqa: E402
 
 MASTER_HEX = "aa" * 32
@@ -254,7 +254,7 @@ def test_customer_credential_derivation_is_deterministic_and_independent():
     assert first["totp_primary_secret"] != other["totp_primary_secret"]
     assert first["totp_primary_secret"] != first["totp_secondary_secret"]
     assert len(first["hmac_secret"]) == 64
-    with pytest.raises(Exception, match="customer identity"):
+    with pytest.raises(RemoteError, match="customer identity"):
         derive_customer_credentials(MASTER_HEX, "bad customer")
     with pytest.raises(ValueError, match="master secret"):
         derive_customer_credentials("aa", "acme")
@@ -752,9 +752,9 @@ def _enrol(worker, phone, customer=CUSTOMER, token_index=0, tamper=False):
     token = derive_enrol_tokens(MASTER_HEX, customer)[token_index]["token"]
     attestation, client_data = phone.enrolment(customer, token)
     if tamper:
-        # Rebinding the attestation to a different message invalidates the
-        # proof: the challenge no longer matches the enrolment canonical form.
-        attestation2, client_data = phone.enrolment(customer, token + "ff")
+        # Rebinding the client proof to a different message invalidates the
+        # enrolment: the challenge no longer matches the canonical form.
+        _attestation, client_data = phone.enrolment(customer, token + "ff")
     doc = {
         "type": "enrol", "version": 1, "customer": customer, "token": token,
         "attestation": attestation, "clientDataJSON": client_data,
@@ -1048,10 +1048,10 @@ def test_get_requests_serve_the_approval_page(tmp_path, monkeypatch):
     class GetRequest:
         method = "GET"
 
-    asyncio.run(worker.fetch(GetRequest()))
-    # The fake Response constructor does not model the real runtime; check the
-    # page constant directly for the enrolment/signing surface instead.
-    page = module._APPROVAL_PAGE
+    response = asyncio.run(worker.fetch(GetRequest()))
+    assert isinstance(response, _FakeResponse)
+    assert isinstance(response.body, str)
+    page = response.body
     assert "nixon-remote-approval-v1" in page
     assert "nixon-remote-enrol-v1" in page
     assert "credentials.create" in page
