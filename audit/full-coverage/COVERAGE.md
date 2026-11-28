@@ -114,9 +114,17 @@ STATUS:
   execution-verified (blobs run pre/post rewrite across seeds, LCG fuzz).
   236/236 lib tests; randomization unconditional in polymorphic_jit_compile.
   REMAINING GAP (X6 candidate, operator decision pending): the primitive is
-  correct but no artifact-production path invokes it — build.py's microjit
-  phase is theatrical (writes a seed JSON, transforms nothing) and
-  encrypt.py's enable_microjit embeds seed metadata nothing consumes.
+  correct but no artifact-production path invokes it — RESOLVED by X6 via
+  the build-time path (the Rust JIT remains the primitive for the future
+  load-bearing native-runtime path, per docs/RUNTIME_DECISION.md).
+- X6: JIT artifact integration — DONE on master. Build-time polymorphic
+  .text rewriting wired into encrypt before AEAD sealing, DEFAULT ON with
+  --no-microjit escape hatch. Two soundness bugs root-caused in the engine
+  (0F-map opcode corruption — static-binary segfault class; false decode
+  resumption fabricating instruction boundaries). Execution-verified:
+  encrypted+transformed artifacts byte-identical output across seeds and
+  binaries incl. stripped/static; per-build diversity proven. Theater
+  removed: build.py seed-JSON phase honest, write-only metadata deleted.
 - X2: legacy keyed-stub → AEAD migration — DONE on master (fbba3e8).
   ChaCha20-Poly1305 authenticate-before-decrypt in the compiled stub; legacy
   generators removed (fail-closed shims); atomic 0600 key sidecars; key
