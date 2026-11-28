@@ -72,8 +72,10 @@ _SHDR_FIELD_OFFSETS_32 = {
 
 _PHDR_FIELD_OFFSETS_64 = {'type': 0, 'flags': 1, 'offset': 2, 'vaddr': 3,
                            'paddr': 4, 'filesz': 5, 'memsz': 6, 'align': 7}
-_PHDR_FIELD_OFFSETS_32 = {'type': 0, 'flags': 1, 'offset': 2, 'vaddr': 3,
-                           'paddr': 4, 'filesz': 5, 'memsz': 6, 'align': 7}
+# ELF32 uses a different program-header order from ELF64: flags is the
+# seventh word, after filesz/memsz, not the second word.
+_PHDR_FIELD_OFFSETS_32 = {'type': 0, 'offset': 1, 'vaddr': 2, 'paddr': 3,
+                           'filesz': 4, 'memsz': 5, 'flags': 6, 'align': 7}
 
 
 class ELFParser:
@@ -184,16 +186,9 @@ class ELFParser:
 
     def _parse_phdr(self, data, offset):
         fields = struct.unpack_from(self._phdr_fmt, data, offset)
-        return {
-            'type': fields[0],
-            'flags': fields[1],
-            'offset': fields[2],
-            'vaddr': fields[3],
-            'paddr': fields[4],
-            'filesz': fields[5],
-            'memsz': fields[6],
-            'align': fields[7],
-        }
+        indexes = (_PHDR_FIELD_OFFSETS_64 if self.is_64
+                   else _PHDR_FIELD_OFFSETS_32)
+        return {name: fields[index] for name, index in indexes.items()}
 
     def section_name(self, section):
         if self._shstrtab is not None and section['name_idx'] < len(self._shstrtab):
@@ -251,8 +246,20 @@ class ELFParser:
         may run across several adjacent sections.  Length is preserved, so
         no offset, vaddr or relocation moves.
         """
-        for idx, sec in self.get_rodata_sections():
+        sections = self.get_rodata_sections()
+        rodata_end = max((sec['addr'] + sec['size'] for _, sec in sections),
+                         default=0)
+        end_addr = start_addr + len(new_data)
+        for idx, sec in sections:
             if sec['addr'] <= start_addr < sec['addr'] + sec['size']:
+                if end_addr > rodata_end:
+                    raise ValueError("rodata span extends beyond the .rodata* range")
+                for other in self.sections:
+                    if any(other is ro for _, ro in sections) or other['size'] == 0:
+                        continue
+                    if (other['addr'] < end_addr
+                            and start_addr < other['addr'] + other['size']):
+                        raise ValueError("rodata span overlaps a non-.rodata section")
                 file_off = sec['offset'] + (start_addr - sec['addr'])
                 if file_off + len(new_data) > len(self.data):
                     raise ValueError("rodata span extends beyond the file")
@@ -355,6 +362,14 @@ class ELFParser:
     def _get_phdr_fields(self, idx):
         offset = self.e_phoff + idx * self._phdr_size
         return list(struct.unpack_from(self._phdr_fmt, self.data, offset))
+
+    def _pack_phdr(self, ph):
+        indexes = (_PHDR_FIELD_OFFSETS_64 if self.is_64
+                   else _PHDR_FIELD_OFFSETS_32)
+        fields = [0] * 8
+        for name, index in indexes.items():
+            fields[index] = ph[name]
+        return struct.pack(self._phdr_fmt, *fields)
 
     def _set_phdr_field(self, idx, field_name, value):
         fi = self._phdr_field_index(field_name)
@@ -472,11 +487,7 @@ class ELFParser:
                 ph['filesz'] = table_size
                 ph['memsz'] = table_size
 
-        table = b''.join(
-            struct.pack(self._phdr_fmt, ph['type'], ph['flags'], ph['offset'],
-                        ph['vaddr'], ph['paddr'], ph['filesz'], ph['memsz'],
-                        ph['align'])
-            for ph in phdrs)
+        table = b''.join(self._pack_phdr(ph) for ph in phdrs)
         if len(table) != table_size:
             raise ValueError("program header table size mismatch")
 
