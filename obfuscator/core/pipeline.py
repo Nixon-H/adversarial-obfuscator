@@ -6,6 +6,7 @@ from .utils import (
     check_dependencies, enable_log_redirect, fast_xor_bytes, next_h
 )
 from .transforms import get_random_var_name, stego_wrap_output
+from .artifact_aead import CORE_NONCE_SIZE, seal_core_payload
 from .sources import (
     ANTI_DECOMPILER_SOURCE, ANTI_EMULATOR_SOURCE, ANTI_FRIDA_SOURCE, ANTI_SANDBOX_SOURCE,
     ANTMAN_SOURCE, API_HASH_SOURCE, ATTRITION_WARFARE_SOURCE, BLOCKCHAIN_LICENSE_SOURCE,
@@ -6812,7 +6813,7 @@ def _VERIFY_INTEGRITY():
             raw = VARS["MAGIC"] + zip_bytes
             entropy_marker = os.urandom(16)
             padded_raw = inject_entropy_tlv(raw, entropy_marker)
-            key = getattr(args, '_inner_key', None) or os.urandom(32); nonce = os.urandom(16)
+            key = getattr(args, '_inner_key', None) or os.urandom(32); nonce = os.urandom(CORE_NONCE_SIZE)
             # The artefact carries the RAW key; the loader re-applies this
             # mask at run time from the customer salt or the licence token's
             # key_material.  Encryption below uses the masked key, so an
@@ -6840,13 +6841,21 @@ def _VERIFY_INTEGRITY():
                     b"nx-customer:" + _seal_salt.encode()).digest()
                 encryption_key = bytes([
                     _a ^ _b for _a, _b in zip(encryption_key, _plm)])
-            # Loader-compatibility: the artifact-side decryptors (CIPHER_SOURCE
-            # XOR-stream, hybrid _xor_decrypt) have no AES-CTR inverse, and the
-            # loader must stay stdlib-only (cryptography is build-time-only).
-            # Force the XOR-stream construction here so build output is always
-            # loader-readable; AES-CTR stays available via encrypt_payload for
-            # non-artifact uses (binding envelopes, dispersal).
-            core_blob = lzma.compress(encrypt_payload(padded_raw, encryption_key, nonce, use_aes_ctr=False))
+            # Artifact-core sealing is authenticated end to end.  Compress
+            # first, then seal the compressed bytes as ciphertext||tag; the
+            # embedded stdlib-only ChaCha20-Poly1305 decryptor verifies the
+            # tag before releasing even compressed plaintext.  There is no
+            # XOR fallback here: if the build-time cryptography backend is
+            # unavailable the build must fail rather than ship an
+            # unauthenticated artifact.  AES-CTR/XOR encrypt_payload remains
+            # available only for separate non-core uses.
+            compressed_core_plaintext = lzma.compress(padded_raw)
+            try:
+                core_blob = seal_core_payload(
+                    encryption_key, nonce, compressed_core_plaintext)
+            except (RuntimeError, ValueError) as _core_aead_exc:
+                raise SystemExit(
+                    "artifact core AEAD sealing failed: %s" % (_core_aead_exc,))
             mid_buf = io.BytesIO()
             with zipfile.ZipFile(mid_buf, 'w', zipfile.ZIP_DEFLATED) as z: z.writestr("payload", Nixon_Enc_onion(core_blob, recipe_in))
             outer_encoded = Nixon_Enc_onion(mid_buf.getvalue(), recipe_out)
