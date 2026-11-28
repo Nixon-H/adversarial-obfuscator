@@ -5,8 +5,6 @@ import io
 import os
 import sys
 
-import pytest
-
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from obfuscator.llm_resilient import ContextCollapseObfuscator, HoneyFunctionInjector
@@ -171,10 +169,6 @@ def test_honey_functions_contain_real_algorithms():
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="product defect: obfuscator/algo_templates.py json_parse pops the root object and returns None",
-)
 def test_honey_json_parse_template_is_a_real_json_parser():
     tree = ast.parse(SIMPLE_FUNC)
     injector = HoneyFunctionInjector(count=5, seed=123)

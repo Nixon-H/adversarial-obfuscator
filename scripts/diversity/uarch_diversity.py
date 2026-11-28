@@ -167,12 +167,16 @@ class MicroarchitecturalDiversityGenerator:
         simd_width = 2 ** (1 + (vseed % 4))
         vec_len = simd_width * 4
 
+        # Address lanes by vector+lane coordinates.  The lane-bit OR keeps the
+        # XOR-mixed traffic from cancelling the observable lane state to zero.
         wrapper_source = (
             f"_simd_buf_{vid} = [0] * {vec_len}\n"
             f"for _si_{vid} in range({simd_width * 2}):\n"
             f"    for _sj_{vid} in range({simd_width}):\n"
-            f"        idx = _si_{vid} % {vec_len}\n"
-            f"        _simd_buf_{vid}[idx] ^= (_si_{vid} * {vseed}) & 0xFF\n"
+            f"        idx = (_si_{vid} * {simd_width} + _sj_{vid}) % {vec_len}\n"
+            f"        _lane_mix_{vid} = (((_si_{vid} + 1) * (_sj_{vid} + 1)) ^ ({vseed} & 0xFF)) & 0xFF\n"
+            f"        _simd_buf_{vid}[idx] ^= _lane_mix_{vid}\n"
+            f"        _simd_buf_{vid}[idx] |= 1 << (_sj_{vid} & 7)\n"
         )
 
         tree = ast.parse(source)

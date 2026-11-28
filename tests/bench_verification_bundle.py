@@ -11,8 +11,6 @@ import shutil
 import sys
 import tempfile
 
-import pytest
-
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from scripts.verification_bundle.hasher import (
@@ -89,10 +87,6 @@ def test_bench_manifest_builder(benchmark):
     assert result["file_count"] == 500
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="collector glob matcher never matches benchmark/*.json because it treats the glob as a literal prefix",
-)
 def test_bench_collector_small(benchmark):
     tmpdir = tempfile.mkdtemp()
     try:
@@ -101,7 +95,8 @@ def test_bench_collector_small(benchmark):
         result = benchmark(collector.collect_all)
         assert result["benchmarks"] == 13
         assert result["traces"] == 12
-        assert result["proof_artifacts"] == 12
+        # range(50) emits thirteen i % 4 == 1 proof files: 1, 5, ..., 49.
+        assert result["proof_artifacts"] == 13
         assert result["attack_artifacts"] == 12
         assert result["total_entries"] == (
             result["source_references"] + result["benchmarks"] + result["traces"]
@@ -111,10 +106,6 @@ def test_bench_collector_small(benchmark):
         shutil.rmtree(tmpdir)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="collector glob matcher never matches benchmark/*.json because it treats the glob as a literal prefix",
-)
 def test_bench_collector_large(benchmark):
     tmpdir = tempfile.mkdtemp()
     try:
