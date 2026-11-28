@@ -62,26 +62,22 @@ class TestSurvivabilityIndex:
     def test_watermark_survival_returns_float(self):
         index = SurvivabilityIndex()
         result = index.measure_watermark_survival(WATERMARKED_SRC)
-        assert isinstance(result, float)
-        assert 0.0 <= result <= 1.0
+        assert result == 1.0
 
     def test_vm_opcode_recovery_range(self):
         index = SurvivabilityIndex()
         result = index.measure_vm_opcode_recovery(VM_OPCODE_SRC)
-        assert isinstance(result, float)
-        assert 0.0 <= result <= 1.0
+        assert result == 0.0  # every opcode in this fixture is canonical
 
     def test_cfg_reconstruction_jaccard(self):
         index = SurvivabilityIndex()
         identical = index.measure_cfg_reconstruction(CFG_SRC)
-        assert isinstance(identical, float)
-        assert 0.0 <= identical <= 1.0
+        assert identical == 0.0  # normalizing the input changes no CFG block
 
     def test_fragment_isolation_symmetric(self):
         index = SurvivabilityIndex()
         result = index.measure_fragment_isolation(FRAGMENT_SRC)
-        assert isinstance(result, float)
-        assert 0.0 <= result <= 1.0
+        assert result == 1.0  # frag_start_* names are not detected boundaries
 
     def test_combined_index_in_range(self):
         index = SurvivabilityIndex()
@@ -129,35 +125,32 @@ class TestSurvivabilityProbes:
     """
     def test_probe_watermark_finds_markers(self):
         score = probe_watermark(WATERMARKED_SRC)
-        assert score >= 0.6
+        assert score == 1.0
 
     def test_probe_watermark_no_markers_low(self):
         score = probe_watermark(NO_WATERMARK_SRC)
-        assert score <= 0.5
+        assert score == 0.0
 
     def test_probe_vm_opcodes_returns_float(self):
         score = probe_vm_opcodes(VM_OPCODE_SRC)
-        assert isinstance(score, float)
-        assert 0.0 <= score <= 1.0
+        assert score == 0.0
 
     def test_probe_vm_opcodes_empty(self):
         score = probe_vm_opcodes("")
-        assert isinstance(score, float)
+        assert score == 0.0
 
     def test_probe_cfg_identical_cfgs(self):
         score = probe_cfg(CFG_SRC)
-        assert isinstance(score, float)
-        assert 0.0 <= score <= 1.0
+        assert score == 0.0
 
     def test_probe_cfg_empty(self):
         score = probe_cfg("")
-        assert isinstance(score, float)
+        assert score == 0.0
 
     def test_probe_fragments_returns_float(self):
         score = probe_fragments(FRAGMENT_SRC)
-        assert isinstance(score, float)
-        assert 0.0 <= score <= 1.0
+        assert score == 1.0
 
     def test_probe_fragments_no_fragments(self):
         score = probe_fragments(NO_WATERMARK_SRC)
-        assert isinstance(score, float)
+        assert score == 0.0

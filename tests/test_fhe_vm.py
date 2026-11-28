@@ -149,7 +149,8 @@ class TestBGVScheme:
         for _ in range(5):
             if scheme.error_tracker and not scheme.error_tracker.is_exhausted():
                 ct_a = scheme.mul(ct_a, ct_b)
-        assert scheme.error_tracker is None or scheme.error_tracker.ops_since_reset > 0
+        assert scheme.error_tracker is not None
+        assert scheme.error_tracker.is_exhausted()
 
 
 # =========================================================================
@@ -495,11 +496,15 @@ class TestFHEExecutor:
         executor = FHEExecutor()
         circuit = FHECircuit("bad")
         i1 = circuit.new_gate('input')
-        i2 = circuit.new_gate('input')
-        circuit.new_gate('mul', [i1, i2])
-        circuit.set_output(i1)
-        result = executor.run_full_pipeline(circuit, [1, 1])
-        assert result['success']
+        # The second operand is deliberately absent from the circuit, so
+        # evaluation must fail and run_full_pipeline must use its fail-closed
+        # error-reporting path instead of fabricating a successful result.
+        bad = circuit.new_gate('add', [i1, 999])
+        circuit.set_output(bad)
+        result = executor.run_full_pipeline(circuit, [1])
+        assert result['success'] is False
+        assert result['result'] is None
+        assert result['error']
 
 
 # =========================================================================

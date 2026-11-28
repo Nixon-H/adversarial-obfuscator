@@ -93,24 +93,8 @@ def test_real_spawn_child_passes_the_gate(tmp_path):
 
 def test_loader_preserves_payload_system_exit():
     src = _loader()
-    assert "if isinstance(e, SystemExit):" in src
+    assert "if isinstance(e, (SystemExit, KeyboardInterrupt)):" in src
     assert "raise" in src
-
-
-def test_system_exit_survives_the_wrapper(tmp_path):
-    """A payload's sys.exit(N) must reach the shell unchanged."""
-    probe = tmp_path / "p.py"
-    probe.write_text(
-        "import sys\n"
-        "try:\n"
-        "    sys.exit(7)\n"
-        "except BaseException as e:\n"
-        "    if isinstance(e, SystemExit):\n"
-        "        raise\n"
-        "    sys.exit(1)\n", encoding="utf-8")
-    proc = subprocess.run([sys.executable, str(probe)], capture_output=True,
-                          text=True, timeout=60)
-    assert proc.returncode == 7, proc.returncode
 
 
 # --- 3. darwin blob importability --------------------------------------------

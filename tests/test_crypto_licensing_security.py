@@ -78,7 +78,13 @@ def test_adversarial_module_dead_code_respects_docstring_and_future_import():
     src = '"""doc"""\nfrom __future__ import annotations\ndef f():\n    return 1\n'
     out = inject_adversarial_code(
         src, {"seed": 1, "level": 2, "prompt_injection": False})
-    compile(out, "<adv>", "exec")
+    module = ast.parse(out)
+    assert isinstance(module.body[0], ast.Expr)  # module docstring stays first
+    assert isinstance(module.body[1], ast.ImportFrom)  # future import stays second
+    assert module.body[1].module == "__future__"
+    ns = {}
+    exec(compile(module, "<adv>", "exec"), ns)
+    assert ns["f"]() == 1
 
 
 def test_prompt_injection_does_not_mutate_executable_strings():

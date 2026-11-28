@@ -17,11 +17,13 @@ class TestCodeGenome:
         assert isinstance(best, CodeGenome)
         assert len(best.statements) > 0
 
-    def test_evolve_improves_fitness(self):
+    def test_evolve_best_fitness_is_monotonic(self):
         from scripts.evolution.code_genome import evolve
         source = "a = 1\nb = 2\nc = a + b\n"
         best, fitness, history = evolve(source, generations=10, population_size=20)
-        assert fitness >= 0.0
+        recorded = [score for _generation, score in history]
+        assert recorded == sorted(recorded)
+        assert fitness == recorded[-1]
 
     def test_history_length(self):
         from scripts.evolution.code_genome import evolve
@@ -53,9 +55,12 @@ class TestCodeGenome:
 
     def test_mutation_rate_zero_no_change(self):
         from scripts.evolution.code_genome import evolve
-        source = "x = 1\ny = 2\nz = x + y\n"
-        best, fitness, history = evolve(source, generations=5, population_size=10, mutation_rate=0.0)
-        assert best is not None
+        # A one-statement genome isolates mutation from crossover: crossover
+        # copies a genome this small unchanged, so any difference in the winner
+        # can only come from a mutation that mutation_rate=0.0 forbids.
+        best, fitness, history = evolve(
+            "x = 1\n", generations=5, population_size=10, mutation_rate=0.0)
+        assert best.to_source() == "x = 1"
 
     def test_population_size_effects(self):
         from scripts.evolution.code_genome import evolve
@@ -79,7 +84,7 @@ class TestCodeGenome:
         evolver = CodeGenomeEvolver(seed=42)
         g = CodeGenome(statements=ast.parse("x = 1\ny = x + 1\n", mode="exec").body)
         score = evolver.fitness_semantic(g)
-        assert score >= 0.0
+        assert score == 1.0
 
     def test_fitness_performance(self):
         from scripts.evolution.code_genome import CodeGenomeEvolver, CodeGenome

@@ -75,9 +75,14 @@ def test_the_watermark_flag_arms_the_loader_watermark_gate(tmp_path):
          "--exclude", "rea"],  # hermetic: no network for shield reports
         capture_output=True, text=True, timeout=2400, env=env, cwd=str(tmp_path))
     assert proc.returncode == 0, proc.stdout[-2000:] + proc.stderr[-2000:]
-    # The gate is armed: the emitted loader carries the message.
-    built = [p for p in os.listdir(str(tmp_path)) if p.endswith(".py")]
-    assert built, "the build produced no output"
+    # The gate is armed: the shipped loader itself carries the message. The
+    # input p.py is intentionally excluded -- counting every *.py in cwd made
+    # this check pass even when the build emitted no artifact at all.
+    candidates = list(tmp_path.glob("dist-staging/p-*/p_protected.py"))
+    assert candidates, "the build produced no shipped loader"
+    loader_text = candidates[0].read_text(encoding="utf-8", errors="replace")
+    assert "_NX_WATERMARK_GATE" in loader_text
+    assert "_NX_WATERMARK_MSG = 'W'" in loader_text
 
 
 @pytest.mark.nixon_timeout(180)
@@ -91,5 +96,9 @@ def test_the_lock_hwid_flag_does_not_warn(tmp_path):
         [sys.executable, "-m", "obfuscator.core.pipeline", "build",
          str(source), "--access", "lock-hwid=W", "--skip-cloud"],
         capture_output=True, text=True, timeout=2400, env=env, cwd=str(tmp_path))
-    assert "deprecated" not in proc.stdout + proc.stderr, (
+    combined = proc.stdout + proc.stderr
+    assert proc.returncode == 0, proc.stdout[-2000:] + proc.stderr[-2000:]
+    assert list(tmp_path.glob("dist-staging/p-*/p_protected.py")), (
+        "the lock-hwid build produced no shipped loader")
+    assert "deprecated" not in combined, (
         "--lock-hwid must not warn about a deprecation it does not have")

@@ -127,15 +127,20 @@ class TestRuntimeTruthMonitorPositive:
         result = monitor.record_runtime_truth()
         assert isinstance(result["gaps"], list)
 
-    def test_build_flag_detection(self):
-        monitor = RuntimeTruthMonitor(
-            scripts_dir=os.path.join(os.path.dirname(__file__), "..", "scripts")
-        )
+    def test_build_flag_detection(self, tmpdir):
+        phases_dir = os.path.join(tmpdir, "phases")
+        os.makedirs(phases_dir, exist_ok=True)
+        with open(os.path.join(phases_dir, "phase_x.py"), "w") as f:
+            f.write("def phase_x(opts):\n    assert opts\n")
+        with open(os.path.join(tmpdir, "build.py"), "w") as f:
+            f.write(
+                'parser.add_argument("--enable-x")\n'
+                "def main():\n"
+                "    phase_x(opts)\n"
+            )
+        monitor = RuntimeTruthMonitor(scripts_dir=str(tmpdir))
         result = monitor.record_runtime_truth()
-        has_flags = any(
-            intent.get("enabled_by_flag") for intent in result["intended_execution"]
-        )
-        assert isinstance(has_flags, bool)
+        assert result["intended_execution"][0]["enabled_by_flag"] == "enable_x"
 
     def test_assertion_counting(self):
         monitor = RuntimeTruthMonitor(
@@ -201,7 +206,8 @@ class TestRuntimeTruthMonitorNegative:
         monitor = RuntimeTruthMonitor(scripts_dir=str(tmpdir))
         result = monitor.record_runtime_truth()
         gaps = [g for g in result["gaps"] if "missing_phase_file" in g.get("gap_type", "")]
-        assert isinstance(gaps, list)
+        assert gaps
+        assert gaps[0]["phase_name"] == "phase_missing_test"
 
 
 class TestPhaseIntegration:

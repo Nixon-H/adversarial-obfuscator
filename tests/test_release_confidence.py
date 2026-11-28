@@ -14,6 +14,8 @@ import os
 import sys
 import tempfile
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 
@@ -68,7 +70,7 @@ class TestReleaseConfidenceScorer:
                 json.dump(data, f)
             scorer = ReleaseConfidenceScorer(td)
             score = scorer.score_attack_results()
-            assert 0.0 <= score <= 1.0
+            assert score == pytest.approx(0.6)
 
     def test_score_attack_results_from_markdown(self):
         from scripts.release_confidence.scorer import ReleaseConfidenceScorer
@@ -77,7 +79,7 @@ class TestReleaseConfidenceScorer:
                 f.write("**CRITICAL** issue\n**HIGH** risk\n")
             scorer = ReleaseConfidenceScorer(td)
             score = scorer.score_attack_results()
-            assert 0.0 <= score <= 1.0
+            assert score == pytest.approx(0.15)
 
     def test_score_regression_from_markdown(self):
         from scripts.release_confidence.scorer import ReleaseConfidenceScorer
@@ -137,8 +139,8 @@ class TestReleaseConfidenceScorer:
                 json.dump({"overall_score": 100.0}, f)
             scorer = ReleaseConfidenceScorer(td)
             result = scorer.compute()
-            assert result.confidence_score > 0
-            assert result.confidence_grade in ("A", "B", "C", "D", "F")
+            assert result.confidence_score == 100.0
+            assert result.confidence_grade == "A"
 
     def test_grade_boundaries(self):
         from scripts.release_confidence.scorer import ReleaseConfidenceScorer
@@ -169,8 +171,8 @@ class TestReleaseConfidenceNegative:
         with tempfile.TemporaryDirectory() as td:
             scorer = ReleaseConfidenceScorer(td)
             result = scorer.compute()
-            assert result.confidence_score >= 0
-            assert isinstance(result.confidence_grade, str)
+            assert result.confidence_score == 20.0
+            assert result.confidence_grade == "F"
 
     def test_corrupted_json_handling(self):
         from scripts.release_confidence.scorer import ReleaseConfidenceScorer

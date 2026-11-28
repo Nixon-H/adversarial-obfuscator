@@ -39,9 +39,9 @@ def test_no_rewind():
 def test_chain_length_increases():
     tk = TemporalKey()
     e0 = tk.get_current_epoch()
-    tk.derive_key(0)
+    tk.derive_key(1)
     e1 = tk.get_current_epoch()
-    assert e1 >= e0
+    assert e1 == e0 + 1
 
 
 def test_reseed_resets_epoch():

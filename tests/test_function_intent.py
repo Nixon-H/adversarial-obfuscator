@@ -37,10 +37,21 @@ def test_misleading_names():
 
 def test_signature_swapped():
     obf = FunctionIntentObfuscator(seed=42)
-    tree = ast.parse(SAMPLE_CODE)
-    tree = obf.obfuscate_intent(tree)
-    code = ast.unparse(tree)
-    compile(code, "<test>", "exec")
+    src = """
+def _mix(first, second):
+    return first * 10 + second
+
+out = _mix(1, 2)
+"""
+    original = ast.parse(src).body[0]
+    original_params = [arg.arg for arg in original.args.args]
+    tree = obf.obfuscate_intent(ast.parse(src))
+    func = tree.body[0]
+    swapped_params = [arg.arg for arg in func.args.args]
+    assert swapped_params != original_params
+    ns = {}
+    exec(compile(ast.unparse(tree), "<test>", "exec"), ns)
+    assert ns["out"] == 12
 
 
 def test_fake_docstrings():
@@ -107,15 +118,17 @@ def test_name_map_updated():
 
 
 def test_valid_python_output():
-    obf = FunctionIntentObfuscator(seed=42)
     examples = [
-        "def add(a, b): return a + b",
-        "def check(value): return value is True",
-        "def keygen(): return 42",
-        "def decode(msg): return msg.lower()",
+        ("def add(a, b): return a + b", (2, 3), 5),
+        ("def check(value): return value is True", (False,), False),
+        ("def keygen(): return 42", (), 42),
+        ("def decode(msg): return msg.lower()", ("HI",), "hi"),
     ]
-    for src in examples:
-        tree = ast.parse(src)
-        tree = obf.obfuscate_intent(tree)
+    for src, args, expected in examples:
+        obf = FunctionIntentObfuscator(seed=42)
+        tree = obf.obfuscate_intent(ast.parse(src))
         code = ast.unparse(tree)
-        compile(code, "<test>", "exec")
+        ns = {}
+        exec(compile(code, "<test>", "exec"), ns)
+        func_name = tree.body[0].name
+        assert ns[func_name](*args) == expected

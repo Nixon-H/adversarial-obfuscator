@@ -21,11 +21,17 @@ def test_aes_throughput():
     nonce = b"\x00" * 8
     data = b"X" * 1000
 
-    aes256_ctr_keystream(key, nonce, len(data))
+    stream = aes256_ctr_keystream(key, nonce, len(data))
+    assert len(stream) == len(data)
+    assert stream != data
+    assert stream == aes256_ctr_keystream(key, nonce, len(data))
 
     pt = b"Y" * 16
+    ciphertext = aes256_encrypt_block(pt, key)
+    assert len(ciphertext) == 16
+    assert ciphertext != pt
     for _ in range(100):
-        aes256_encrypt_block(pt, key)
+        assert aes256_encrypt_block(pt, key) == ciphertext
 
 
 def test_pipeline_phases_timing():

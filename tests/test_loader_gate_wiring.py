@@ -87,8 +87,12 @@ def test_tls_ca_placeholder_is_substituted_before_emission():
     ``_nx_ca = {tls_ca_b64}`` -- a set display that raised NameError the
     moment the key fetch built its TLS context, and that Cython rejected."""
     assert "{tls_ca_b64}" in sources.TLS_CTX_SOURCE
-    rendered = sources.TLS_CTX_SOURCE.replace("{tls_ca_b64}", "''")
-    assert "{tls_ca_b64}" not in rendered
+    pipeline = open(
+        os.path.join(os.path.dirname(sources.__file__), "pipeline.py"),
+        encoding="utf-8").read()
+    assert "TLS_CTX_SOURCE.replace('{tls_ca_b64}', tls_ca_b64)" in pipeline, (
+        "the build context must substitute the CA bundle placeholder; "
+        "otherwise the emitted loader carries a literal brace expression")
 
 
 def test_no_corrupted_stdlib_aliases_in_the_templates():
