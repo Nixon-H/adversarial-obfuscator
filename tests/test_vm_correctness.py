@@ -87,8 +87,12 @@ def test_prove_execution_trace():
 
 def test_invalid_bytecode_rejected():
     prover = VMCorrectnessProver(timeout_ms=30000)
-    proof = prover.prove_execution_trace(b"\x00", {"r0": 0})
-    assert proof.equivalent is False or proof.solver_time_ms >= 0
+    # Empty input is the rejected case: `equivalent is False or
+    # solver_time_ms >= 0` could not fail at all, since a timing is never
+    # negative -- and b"\x00" is one decodable opcode, not invalid input.
+    proof = prover.prove_execution_trace(b"", {"r0": 0})
+    assert proof.equivalent is False
+    assert "bytecode too short" in str(proof.counterexample)
 
 
 def test_proof_certificate_format():
