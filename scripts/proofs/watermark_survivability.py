@@ -166,17 +166,27 @@ class WatermarkSurvivabilityProver:
             if (k.startswith("wm_") or k.startswith("wm_renamed_")) and isinstance(v, z3.BitVecRef)
         }
 
-        common_keys = set(before_wm.keys()) & set(after_wm.keys())
-        for key in common_keys:
-            solver.add(before_wm[key] == after_wm[key])
+        missing_keys = sorted(set(before_wm.keys()) - set(after_wm.keys()))
+        if missing_keys:
+            return False, {"missing_keys": missing_keys}
+        if not before_wm:
+            return False, {"error": "no bit-vector watermark keys to verify"}
+
+        # Preservation is a universal property: every reachable value of every
+        # watermark field must be unchanged.  The old check merely asked whether
+        # the before/after values could agree for *some* assignment to free
+        # variables (SAT), so a transform such as wm ^ symbolic_state passed
+        # whenever one lucky state value made the sides equal.  Ask for a
+        # counterexample instead; UNSAT proves invariant preservation.
+        inequalities = [before_wm[key] != after_wm[key] for key in before_wm]
+        solver.add(z3.Or(*inequalities))
 
         result = solver.check()
-
-        # Fail closed: only a definitive sat proves the watermark survived.
-        # unknown/timeout and unsat both mean "not proven preserved".
-        if result == z3.sat:
+        if result == z3.unsat:
             return True, None
-        return False, {}
+        if result == z3.sat:
+            return False, {"error": "watermark value is not invariant for all inputs"}
+        return False, {"error": f"solver returned {result}"}
 
     def prove_survives_pass(
         self, watermark: str, transformation: Transformation
@@ -184,9 +194,10 @@ class WatermarkSurvivabilityProver:
         start = time.time()
 
         before = self._encode_watermark_in_state(watermark)
+        before_snapshot = dict(before)
         after = transformation.fn(before)
 
-        survived, ce = self._check_watermark_preserved(before, after, watermark)
+        survived, ce = self._check_watermark_preserved(before_snapshot, after, watermark)
         elapsed = (time.time() - start) * 1000
 
         proof = WatermarkProof(
@@ -206,10 +217,15 @@ class WatermarkSurvivabilityProver:
         start = time.time()
 
         state = self._encode_watermark_in_state(watermark)
+        initial_state = dict(state)
 
         intermediate_proofs: list[WatermarkProof] = []
         for t in pipeline:
-            before_state = state
+            # Copy the pre-image: a transformation is allowed to mutate and
+            # return the same dict, and comparing two references to that one
+            # mutated object would make every destructive transform look
+            # preserving.
+            before_state = dict(state)
             state = t.fn(state)
             survived_step, _ = self._check_watermark_preserved(before_state, state, watermark)
             step_proof = WatermarkProof(
@@ -224,34 +240,8 @@ class WatermarkSurvivabilityProver:
 
         pipeline_name = " -> ".join(t.name for t in pipeline)
 
-        h = int(hashlib.sha256(watermark.encode()).hexdigest(), 16)
-
-        solver = z3.Solver()
-        solver.set("timeout", self.timeout_ms)
-
-        for k in ["wm_value"]:
-            if k in state:
-                expected = z3.BitVecVal(h & ((1 << BITWIDTH) - 1), BITWIDTH)
-                solver.add(state[k] == expected)
-
-        for i in range(4):
-            key = f"wm_block_{i}"
-            if key in state:
-                expected = z3.BitVecVal((h >> (i * 16)) & 0xFFFF, BITWIDTH)
-                solver.add(state[key] == expected)
-
-        for i in range(8):
-            key = f"wm_byte_{i}"
-            if key in state:
-                expected = z3.BitVecVal((h >> (i * 8)) & 0xFF, BITWIDTH)
-                solver.add(state[key] == expected)
-
-        result = solver.check()
         elapsed = (time.time() - start) * 1000
-
-        # Fail closed: only a definitive sat proves survival. unknown
-        # and timeout previously counted as "survived" (audit round 2).
-        survived = result == z3.sat
+        survived, ce = self._check_watermark_preserved(initial_state, state, watermark)
 
         proof = WatermarkProof(
             pass_name="watermark_survivability_pipeline",
@@ -259,6 +249,7 @@ class WatermarkSurvivabilityProver:
             transformation=pipeline_name,
             survived=survived,
             solver_time_ms=elapsed,
+            counterexample=ce,
         )
         self.proofs.append(proof)
         return proof
@@ -289,15 +280,19 @@ def _opaque_predicate_transform(state: dict) -> dict:
 
 
 def _cfg_flatten_z3_transform(state: dict) -> dict:
-    """CFG flattening via Z3: introduce state variable and dispatch.
-    Each wm value gets routed through a state machine:
-    state = (state * 7 + 3) % 16; wm_val = wm_val ^ state"""
+    """CFG flattening via Z3: route through state and decode on extraction.
+
+    A semantics-preserving encoding may temporarily xor the watermark with
+    the dispatcher state, but the observable watermark is the decoded value
+    ``(wm ^ state) ^ state``.  A one-way xor without the decoding step is a
+    watermark-corrupting transform and the strict checker rejects it.
+    """
     ns = dict(state)
     for k, v in ns.items():
         if isinstance(v, z3.BitVecRef) and k == "wm_value":
             state_var = z3.BitVec("_cfg_state", BITWIDTH)
             new_state = (state_var * z3.BitVecVal(7, BITWIDTH) + z3.BitVecVal(3, BITWIDTH)) % z3.BitVecVal(16, BITWIDTH)
-            ns[k] = v ^ new_state
+            ns[k] = (v ^ new_state) ^ new_state
     return ns
 
 
@@ -330,7 +325,8 @@ def _cfg_flatten_transform(state: dict) -> dict:
     for k in list(ns.keys()):
         if isinstance(ns[k], z3.BitVecRef) and k.startswith("wm_"):
             s = z3.BitVec("_cfg_s", BITWIDTH)
-            ns[k] = ns[k] ^ ((s * z3.BitVecVal(7, BITWIDTH) + z3.BitVecVal(3, BITWIDTH)) % z3.BitVecVal(16, BITWIDTH))
+            state_xor = ((s * z3.BitVecVal(7, BITWIDTH) + z3.BitVecVal(3, BITWIDTH)) % z3.BitVecVal(16, BITWIDTH))
+            ns[k] = (ns[k] ^ state_xor) ^ state_xor
     return ns
 
 

@@ -109,6 +109,13 @@ class SSAToFHECircuit:
         param_index = 0
         for param_name, _ in function.params:
             self._param_indices[param_name] = param_index
+            # Create every parameter gate in declaration order.  Lazy creation
+            # made circuit input order depend on first-use order, so
+            # ``return b - a'' was compiled to the same circuit as
+            # ``return a - b''.  Unused parameters are harmless inputs and
+            # preserve positional calling conventions.
+            gid = self.circuit.new_gate('input')
+            self._param_to_gate[param_index] = gid
             param_index += 1
         block = function.blocks[0]
         for inst in block.instructions:
@@ -197,14 +204,22 @@ class SSAToFHECircuit:
                 gid = self.circuit.new_gate('const', value=val)
                 self._value_map[op.id] = gid
                 return gid
-            gid = self.circuit.new_gate('input')
-            self._value_map[op.id] = gid
+            param_name = (op.name or '').lstrip('%')
+            if param_name in self._param_indices:
+                param_idx = self._param_indices[param_name]
+                gid = self._param_to_gate[param_idx]
+                self._value_map[op.id] = gid
+                return gid
+            raise ValueError(
+                f"unresolved IR operand {op.name or op.id!r}; refusing to invent a fresh input"
+            )
+        if isinstance(op, (int,)):
+            gid = self.circuit.new_gate('const', value=int(op) % self._get_t_modulus())
             return gid
-        if isinstance(op, str):
-            gid = self.circuit.new_gate('input')
+        if isinstance(op, str) and self._is_numeric_str(op):
+            gid = self.circuit.new_gate('const', value=int(op) % self._get_t_modulus())
             return gid
-        gid = self.circuit.new_gate('input')
-        return gid
+        raise ValueError(f"unsupported IR operand {op!r}; refusing to invent a fresh input")
 
     def _is_constant_inst(self, inst: IrInstruction) -> bool:
         try:

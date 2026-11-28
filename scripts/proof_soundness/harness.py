@@ -227,8 +227,14 @@ class ProofSoundnessHarness:
                     )
                     test.actual_rejected = not proof.equivalent
                 except AttributeError:
-                    prover.prove_all_instructions()
-                    test.actual_rejected = True
+                    # Unsupported inputs are not evidence of soundness.  The
+                    # previous fallback ran prove_all_instructions() and then
+                    # unconditionally marked the mutation rejected, fabricating
+                    # a passing soundness test without inspecting either input.
+                    test.actual_rejected = False
+                    test.error_message = (
+                        "vm_correctness does not support source-level mutation input"
+                    )
             elif test.target_proof == "fragment_safety":
                 test.actual_rejected = False
                 test.error_message = "Fragment safety requires Fragment objects"
