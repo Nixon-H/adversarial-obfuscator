@@ -50,19 +50,35 @@ def test_each_call_graph_table_gets_its_own_name():
     # input-aware: pass one binds `_nx_ftable`; pass two sees that binding in
     # its input and must choose a different name.
     import ast as _ast
+    import random as _random
     from obfuscator.core.transforms import CallGraphObfuscator
     src = (
         "def work(x):\n"
         "    return sum([x, 1])\n"
         "print(work(len([1, 2])))\n"
     )
-    tree1 = _ast.parse(src)
-    a = CallGraphObfuscator()
-    a.visit(tree1)
-    out1 = _ast.unparse(_ast.fix_missing_locations(tree1))
-    assert a.table_var in out1, "first pass must bind its table in the module"
+    # The transform fires per call site with p=0.3 from the global RNG, so
+    # unseeded runs are inherently flaky.  Sweep seeds until pass one actually
+    # indirects a call — at least one seed in this range MUST fire (a transform
+    # that never fires is dead, not unlucky), then the pass-two collision
+    # contract is exercised deterministically from that state.
+    out1 = None
+    a = None
+    for seed in range(60):
+        _random.seed(seed)
+        tree1 = _ast.parse(src)
+        a = CallGraphObfuscator()
+        a.visit(tree1)
+        candidate = _ast.unparse(_ast.fix_missing_locations(tree1))
+        if a.table_var in candidate:
+            out1 = candidate
+            break
+    assert out1 is not None, (
+        "no seed in range(60) indirected any call — the transform is dead, "
+        "not unlucky")
 
     tree2 = _ast.parse(out1)
+    _random.seed(12345)
     b = CallGraphObfuscator()
     b.visit(tree2)
     out2 = _ast.unparse(_ast.fix_missing_locations(tree2))
