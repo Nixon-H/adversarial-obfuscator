@@ -13,7 +13,8 @@ is `python3 scripts/transfer/artefact_gate.py`.
 import importlib.util
 import os
 import sys
-import tempfile
+import ast
+import asyncio
 
 import pytest
 
@@ -27,38 +28,85 @@ from scripts.transfer.external_tasks import (  # noqa: E402
 STRESS = os.path.join(os.path.dirname(__file__), "..", "scripts", "transfer", "corpus", "fixtures", "stress.py")
 
 
-def _run(source, label, props):
+def _top_level_defs(source):
+    return [
+        node.name for node in ast.parse(source).body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+    ]
+
+
+def _load_obfuscated(source, label, artefact_dir):
+    """Generate, compile, and import one artefact; return (module, code)."""
     code = generate_variant(source, 0, {"master_seed": 4242})
-    td = tempfile.mkdtemp(prefix="nxk_gate_test_")
-    path = os.path.join(td, "artefact.py")
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(code)
-    compile(code, path, "exec")            # 1. parses
+    path = artefact_dir / ("artefact_%s.py" % label)
+    path.write_text(code, encoding="utf-8")
+    compile(code, str(path), "exec")       # 1. parses
     spec = importlib.util.spec_from_file_location("gate_%s" % label, path)
+    assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)           # 2. imports (runs module-level code)
-    funcs = [v for v in vars(mod).values() if callable(v) and not isinstance(v, type)]
-    assert funcs, "%s: no callables survived obfuscation" % label
-    for fn in funcs:
-        for prop in props:
-            try:
-                prop(fn)                   # 3. exercises
-            except NameError as exc:
-                pytest.fail("%s: NameError when exercising: %s" % (label, exc))
-            except Exception:
-                continue
+    return mod, code
+
+
+def _run_external(source, label, props, artefact_dir):
+    mod, _code = _load_obfuscated(source, label, artefact_dir)
+    target = EXT_TASKS[label]["target"]
+    fn = vars(mod).get(target)
+    assert callable(fn), "%s: target callable %r did not survive obfuscation" % (label, target)
+    for index, prop in enumerate(props):
+        try:
+            outcome = prop(fn)             # 3. exercises the intended function
+        except NameError as exc:
+            pytest.fail("%s: NameError when exercising: %s" % (label, exc))
+        assert outcome is True, (
+            "%s: semantic property %d was false for %s" % (label, index, target))
 
 
 @pytest.mark.parametrize("task_name", sorted(EXT_TASKS))
-def test_external_artefact_runs(task_name):
-    _run(module_source(task_name), task_name, EXT_TASKS[task_name]["props"])
+def test_external_artefact_runs(task_name, tmp_path):
+    _run_external(module_source(task_name), task_name,
+                  EXT_TASKS[task_name]["props"], tmp_path)
 
 
-def test_stress_artefact_runs():
+def test_stress_artefact_runs(tmp_path):
     with open(STRESS, encoding="utf-8") as f:
         source = f.read()
     compile(source, STRESS, "exec")        # the fixture must be valid first
-    _run(source, "stress", [lambda f: True])
+    mod, code = _load_obfuscated(source, "stress", tmp_path)
+
+    # The stress fixture has no export list, so the renamer changes its public
+    # names.  Definition order is part of the renamer's semantic contract;
+    # use it to probe the same constructs under their obfuscated names.
+    original_names = _top_level_defs(source)
+    variant_names = _top_level_defs(code)
+    assert len(variant_names) == len(original_names)
+    assert variant_names != original_names
+    name_map = dict(zip(original_names, variant_names))
+
+    holder_cls = vars(mod)[name_map["Holder"]]
+    holder = holder_cls()
+    holder.slot = 7
+    assert holder.slot == 7
+
+    slow_square = vars(mod)[name_map["slow_square"]]
+    assert slow_square(9) == 81
+    assert slow_square(9) == 81  # the decorator cache must remain callable
+
+    squares = vars(mod)[name_map["squares"]]
+    assert list(squares(4)) == [0, 1, 4, 9]
+
+    running_sum = vars(mod)[name_map["running_sum"]]
+    assert list(running_sum([1, 2, 3])) == [1, 3, 6]
+
+    gather_two = vars(mod)[name_map["gather_two"]]
+    assert asyncio.run(gather_two(2, 3)) == 10
+
+    grouped = vars(mod)[name_map["grouped"]]
+    assert grouped([]) == 0
+    assert grouped([1, 2]) == 3
+
+    walrus_count = vars(mod)[name_map["walrus_count"]]
+    assert walrus_count([1, 2, 3, 4, 5]) == 6
 
 
 def test_stress_fixture_is_valid_python():

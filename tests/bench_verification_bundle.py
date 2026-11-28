@@ -11,6 +11,8 @@ import shutil
 import sys
 import tempfile
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from scripts.verification_bundle.hasher import (
@@ -27,11 +29,13 @@ def _populate_build_dir(path: str, num_files: int = 100) -> None:
     os.makedirs(path, exist_ok=True)
     proofs_dir = os.path.join(path, "proofs")
     os.makedirs(proofs_dir, exist_ok=True)
+    benchmark_dir = os.path.join(path, "benchmark")
+    os.makedirs(benchmark_dir, exist_ok=True)
     redteam_dir = os.path.join(path, "redteam")
     os.makedirs(redteam_dir, exist_ok=True)
     for i in range(num_files):
         if i % 4 == 0:
-            fpath = os.path.join(path, f"benchmark_{i}.json")
+            fpath = os.path.join(benchmark_dir, f"benchmark_{i}.json")
             with open(fpath, "w") as f:
                 json.dump({"mean": i, "std": i * 0.1}, f)
         elif i % 4 == 1:
@@ -85,24 +89,46 @@ def test_bench_manifest_builder(benchmark):
     assert result["file_count"] == 500
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="collector glob matcher never matches benchmark/*.json because it treats the glob as a literal prefix",
+)
 def test_bench_collector_small(benchmark):
     tmpdir = tempfile.mkdtemp()
     try:
         _populate_build_dir(tmpdir, 50)
         collector = ArtifactCollector(tmpdir)
         result = benchmark(collector.collect_all)
-        assert result["total_entries"] >= 0
+        assert result["benchmarks"] == 13
+        assert result["traces"] == 12
+        assert result["proof_artifacts"] == 12
+        assert result["attack_artifacts"] == 12
+        assert result["total_entries"] == (
+            result["source_references"] + result["benchmarks"] + result["traces"]
+            + result["proof_artifacts"] + result["attack_artifacts"]
+        )
     finally:
         shutil.rmtree(tmpdir)
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="collector glob matcher never matches benchmark/*.json because it treats the glob as a literal prefix",
+)
 def test_bench_collector_large(benchmark):
     tmpdir = tempfile.mkdtemp()
     try:
         _populate_build_dir(tmpdir, 500)
         collector = ArtifactCollector(tmpdir)
         result = benchmark(collector.collect_all)
-        assert result["total_entries"] >= 0
+        assert result["benchmarks"] == 125
+        assert result["traces"] == 125
+        assert result["proof_artifacts"] == 125
+        assert result["attack_artifacts"] == 125
+        assert result["total_entries"] == (
+            result["source_references"] + result["benchmarks"] + result["traces"]
+            + result["proof_artifacts"] + result["attack_artifacts"]
+        )
     finally:
         shutil.rmtree(tmpdir)
 
@@ -114,8 +140,10 @@ def test_bench_bundler_small(benchmark):
         _populate_build_dir(build_dir, 20)
         output_dir = os.path.join(tmpdir, "output")
         bundler = VerificationBundler(build_dir, output_dir)
+        expected = ArtifactCollector(build_dir).collect_all()["total_entries"]
         result = benchmark(bundler.build_bundle)
-        assert result["file_count"] >= 0
+        assert result["file_count"] == expected
+        assert result["total_files"] == expected
     finally:
         shutil.rmtree(tmpdir)
 
@@ -127,8 +155,10 @@ def test_bench_bundler_large(benchmark):
         _populate_build_dir(build_dir, 500)
         output_dir = os.path.join(tmpdir, "output")
         bundler = VerificationBundler(build_dir, output_dir)
+        expected = ArtifactCollector(build_dir).collect_all()["total_entries"]
         result = benchmark(bundler.build_bundle)
-        assert result["file_count"] >= 0
+        assert result["file_count"] == expected
+        assert result["total_files"] == expected
     finally:
         shutil.rmtree(tmpdir)
 
@@ -154,7 +184,9 @@ def test_bench_bundler_empty(benchmark):
         os.makedirs(build_dir)
         output_dir = os.path.join(tmpdir, "output")
         bundler = VerificationBundler(build_dir, output_dir)
+        expected = ArtifactCollector(build_dir).collect_all()["total_entries"]
         result = benchmark(bundler.build_bundle)
-        assert result["file_count"] >= 0
+        assert result["file_count"] == expected
+        assert result["total_files"] == expected
     finally:
         shutil.rmtree(tmpdir)

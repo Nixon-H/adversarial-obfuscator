@@ -213,7 +213,7 @@ def test_per_block_mode_uses_authenticated_stubs_and_a_private_sidecar(tmp_path)
     key_path = Path(result["key_file"])
     artifact = output.read_bytes()
     assert result["confidentiality"].startswith("ChaCha20-Poly1305")
-    assert artifact.count(stubmod.STUB_MAGIC) >= result["num_blocks"]
+    assert artifact.count(stubmod.STUB_MAGIC) == result["num_blocks"]
     assert key_path.read_bytes() not in artifact
     assert stat.S_IMODE(key_path.stat().st_mode) == 0o600
 
@@ -251,7 +251,7 @@ def test_atomic_key_write_never_exposes_partial_bytes_at_the_final_path(
     monkeypatch.setattr(encmod.os, "write", short_write)
     encmod._write_key_file(str(path), key)
 
-    assert writes > 1
+    assert writes == 5  # ceil(32 key bytes / 7-byte short writes)
     assert path.read_bytes() == key
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert not list(tmp_path.glob(".artifact.key.tmp-*"))
