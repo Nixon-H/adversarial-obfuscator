@@ -20,14 +20,21 @@ Dependencies:
 - irgen.compile (IrModule, IrFunction, IrBlock, IrInstruction, IrValue, IrType)
 
 Embedding channels:
-1. Metadata function (primary) — block labels encode message bits
-2. CFG shape — block ordering parity encodes bits
+1. CFG chain (primary, redesigned 2026-11 for audit item X4) — bits are
+   encoded in the branching skeleton of a chain of diamond/nested-diamond
+   cell gadgets threaded through the host function's control flow, with a
+   keyed HMAC checksum.  See scripts/watermark/cfg_chain.py for the design.
+   This channel survives register renaming, block-list permutation,
+   dependency-respecting instruction reordering, constant folding, dead
+   code elimination, and basic-block merging.
+2. Metadata function — block labels encode message bits (exact but
+   fragile: renaming destroys it; retained as an independent redundancy)
 3. SSA phi-node — incoming value ordering encodes bits
 4. MBA identities — choice of algebraic identity encodes bits
 5. Fragmentation — function split points encode bits
 
 Security properties:
-- Resilience: Redundant across 5 orthogonal channels
+- Resilience: Redundant across independent channels
 - Stealth: No dead code, all modifications are structural
 - Binding: Watermark is embedded in IR structure, not data constants
   (removing it requires semantic-preserving structural change)
@@ -38,6 +45,11 @@ import struct
 from typing import Optional
 
 from irgen.compile import IrModule, IrFunction, IrBlock, IrInstruction, IrValue, IrType
+from scripts.watermark.cfg_chain import (
+    DEFAULT_KEY,
+    embed_chain,
+    extract_chain_message,
+)
 
 # ---------------------------------------------------------------------------
 # Bit encoding helpers
@@ -163,53 +175,23 @@ def _extract_from_metadata_labels(module: IrModule) -> Optional[str]:
 
 
 # ---------------------------------------------------------------------------
-# 2. CFG Shape Watermark (block ordering)
+# 2. CFG Chain Watermark (branching-skeleton topology)
 # ---------------------------------------------------------------------------
-
-def embed_cfg_watermark(func: IrFunction, bits: list[int], seed: int):
-    """Embed watermark bits into CFG block ordering.
-
-    For each block (except entry), the parity of its position in the
-    function's block list encodes a watermark bit.
-    """
-    if len(func.blocks) < 2 or not bits:
-        return
-
-    n = min(len(bits), len(func.blocks) - 1)
-
-    for idx in range(n):
-        bit = bits[idx]
-        block_idx = idx + 1
-        if block_idx >= len(func.blocks):
-            break
-
-        current_pos = block_idx
-        desired_parity = bit
-
-        if current_pos % 2 != desired_parity:
-            swap_pos = current_pos + 1
-            if swap_pos < len(func.blocks):
-                func.blocks[current_pos], func.blocks[swap_pos] = (
-                    func.blocks[swap_pos],
-                    func.blocks[current_pos],
-                )
-            elif current_pos > 1:
-                func.blocks[current_pos], func.blocks[current_pos - 1] = (
-                    func.blocks[current_pos - 1],
-                    func.blocks[current_pos],
-                )
-
-
-def extract_cfg_watermark(func: IrFunction, num_bits: int) -> list[int]:
-    """Extract watermark bits from CFG block ordering parity."""
-    bits: list[int] = []
-    for idx in range(num_bits):
-        block_idx = idx + 1
-        if block_idx >= len(func.blocks):
-            bits.append(0)
-        else:
-            bits.append(block_idx % 2)
-    return bits
+#
+# The retired channel encoded bits in the parity of a block's position in
+# the function's block list.  That design was incoherent: position parity
+# is a function of the index itself, so extraction always read the fixed
+# alternating pattern 1,0,1,0,... no matter what was embedded (the channel
+# did not measurably vary with the watermark), and any block-list
+# permutation -- a semantics-preserving transform -- scrambled whatever was
+# written.  The replacement lives in scripts/watermark/cfg_chain.py: bits
+# are encoded in the branching skeleton of chained diamond/nested-diamond
+# cell gadgets, extraction is a keyed graph traversal, and the channel is
+# invariant under renaming, block permutation, instruction reordering,
+# constant folding, dead-code elimination, and block merging.  The chain
+# is embedded once per module (in the largest non-watermark function) by
+# embed_watermark below, after all other channels have run so that no
+# sibling channel rearranges it.
 
 
 # ---------------------------------------------------------------------------
@@ -452,25 +434,30 @@ def extract_fragmentation_watermark(module: IrModule, num_bits: int) -> list[int
 # Main embedding API
 # ---------------------------------------------------------------------------
 
-def embed_watermark(module: IrModule, message: str) -> IrModule:
+def embed_watermark(module: IrModule, message: str, key=None) -> IrModule:
     """Embed a watermark message into IR structural decisions.
 
     The message is encoded redundantly across:
-      - CFG block ordering parity
+      - CFG cell-chain topology (primary channel, keyed; see cfg_chain.py)
       - Phi-node incoming value ordering
       - MBA algebraic identities
       - Function fragmentation layout
       - Dedicated metadata function with label-encoded blocks
+
+    The CFG chain is embedded LAST: it must not be rearranged by the
+    sibling channels (fragmentation in particular moves blocks between
+    functions).  ``key`` keys the chain channel's HMAC checksum; the
+    default key is used when none is supplied.
     """
     bits = message_to_bits(message)
     seed = _seed64(message)
 
     for func in module.functions:
-        embed_cfg_watermark(func, bits, seed)
         embed_ssa_phi_watermark(func, bits, seed)
         embed_mba_watermark(func, bits, seed)
 
     embed_fragmentation_watermark(module, bits, seed)
+    embed_chain(module, message, key or DEFAULT_KEY)
     _add_watermark_metadata(module, message)
 
     return module
@@ -480,14 +467,20 @@ def embed_watermark(module: IrModule, message: str) -> IrModule:
 # Extraction API
 # ---------------------------------------------------------------------------
 
-def extract_watermark(module: IrModule) -> Optional[str]:
+def extract_watermark(module: IrModule, key=None) -> Optional[str]:
     """Extract watermark message from IR structural decisions.
 
-    Primary: metadata function blocks (fast, exact)
-    Fallback: structural analysis (resilient to metadata removal)
+    Primary: CFG cell-chain topology (keyed, survives semantics-preserving
+             transforms including renaming)
+    Fallback: metadata function labels (exact but destroyed by renaming),
+              then structural majority voting over the remaining channels.
 
     Returns the extracted message, or None if no watermark found.
     """
+    msg = extract_chain_message(module, key or DEFAULT_KEY)
+    if msg is not None:
+        return msg
+
     msg = _extract_from_metadata_labels(module)
     if msg is not None:
         return msg
@@ -517,12 +510,12 @@ def _extract_from_structure(module: IrModule) -> Optional[str]:
     all_bit_votes: dict[int, list[int]] = {}
 
     for func in module.functions:
-        cfg_bits = extract_cfg_watermark(func, 256)
+        # The retired CFG parity channel is deliberately not voted here:
+        # it read index parity, a fixed alternating pattern independent of
+        # the watermark, so every vote it cast was noise.  The topological
+        # chain channel is extracted before this fallback ever runs.
         phi_bits = extract_ssa_phi_watermark(func, 256)
         mba_bits = extract_mba_watermark(func, 256)
-
-        for idx, bit in enumerate(cfg_bits):
-            all_bit_votes.setdefault(idx, []).append(bit)
 
         for idx, bit in enumerate(phi_bits):
             all_bit_votes.setdefault(idx, []).append(bit)
@@ -551,9 +544,9 @@ def _extract_from_structure(module: IrModule) -> Optional[str]:
     return result if result else None
 
 
-def verify_watermark(module: IrModule, expected: str) -> bool:
+def verify_watermark(module: IrModule, expected: str, key=None) -> bool:
     """Verify that the IR module contains the expected watermark."""
-    extracted = extract_watermark(module)
+    extracted = extract_watermark(module, key)
     if extracted is None:
         return False
     clean_expected = expected.rstrip("\x00")
