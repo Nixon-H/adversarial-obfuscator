@@ -17,6 +17,7 @@ Security Relevance:
 
 from __future__ import annotations
 
+import glob
 import json  # noqa: F401 (this line binds a name used by an embedded template)
 import os
 from typing import Any
@@ -49,7 +50,13 @@ class ArtifactCollector:
         self._attack_artifacts: list[dict] = []
 
     def collect_all(self) -> dict[str, Any]:
-        """Run all collectors and return a summary dict with categorized entries."""
+        """Run all collectors and return a snapshot summary dict with categorized entries."""
+        self._entries = []
+        self._source_refs = []
+        self._benchmarks = []
+        self._traces = []
+        self._proof_artifacts = []
+        self._attack_artifacts = []
         self._collect_source_references()
         self._collect_benchmarks()
         self._collect_traces()
@@ -58,26 +65,14 @@ class ArtifactCollector:
         return self.summary()
 
     def _walk_and_match(self, patterns: set[str]) -> list[str]:
-        """Walk build_dir and return file paths matching any pattern in the set (glob-based)."""
-        matched = []
-        for root, _dirs, files in os.walk(self.build_dir):
-            for fn in files:
-                fpath = os.path.join(root, fn)
-                rel = os.path.relpath(fpath, self.build_dir)
-                for pat in patterns:
-                    if "/" in pat:
-                        prefix = pat.split("**")[0].rstrip("/")
-                        if rel.startswith(prefix) and rel.endswith(".json"):
-                            matched.append(fpath)
-                            break
-                        if prefix and rel.startswith(prefix):
-                            matched.append(fpath)
-                            break
-                    else:
-                        if fn == pat or fn.endswith(pat.strip("*")):
-                            matched.append(fpath)
-                            break
-        return matched
+        """Return files below build_dir matching any relative glob pattern."""
+        matched = set()
+        for pat in patterns:
+            for rel in glob.glob(pat, root_dir=self.build_dir, recursive=True):
+                fpath = os.path.normpath(os.path.join(self.build_dir, rel))
+                if os.path.isfile(fpath):
+                    matched.add(fpath)
+        return sorted(matched)
 
     def _collect_source_references(self) -> None:
         """Walk known source directories (scripts, obfuscator, irgen, etc.) and collect matching source files."""

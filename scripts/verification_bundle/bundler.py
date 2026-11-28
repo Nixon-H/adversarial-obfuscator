@@ -55,6 +55,8 @@ class VerificationBundler:
         Returns the manifest data dict including the bundle SHA-256.
         """
         collection = self.collector.collect_all()
+        # Each bundle manifest is scoped to one collection run.
+        self.manifest_builder = ManifestBuilder()
         os.makedirs(self.output_dir, exist_ok=True)
         bundle_name = f"verification_bundle_{int(time.time())}.tar.gz"
         bundle_path = os.path.join(self.output_dir, bundle_name)
