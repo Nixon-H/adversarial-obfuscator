@@ -1241,6 +1241,7 @@ logs, or test reports.
 | `NIXON_SOURCE_COMMIT` | Explicit 40-hex source revision for VCS-less builds (Docker source `COPY`, sdists). Used only when `git rev-parse HEAD` is unavailable; `GITHUB_SHA` is the CI fallback. It is provenance metadata, not secret material |
 | `NIXON_KEY_SALT`, `NIXON_OBF_KEY` | Key-derivation inputs |
 | `NIXON_FARM_ID` | Farm identity |
+| `NIXON_FARM_REPO_PUBLIC` | When `=1`, disposable build-farm repositories are created PUBLIC so GitHub-hosted Actions minutes are free; default is private. Only safe because farm repos carry ciphertext, never secrets. |
 | `NIXON_LAST_TRANSFORMS` | Records the transform set applied |
 | `NIXON_PORT_ENTANGLE_SEED` | CPU-port entanglement seed |
 | `NIXON_KERNEL_FAST_DEBUG` | Kernel-fast diagnostics |
