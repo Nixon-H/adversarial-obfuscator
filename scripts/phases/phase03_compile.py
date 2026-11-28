@@ -82,7 +82,11 @@ def phase_cross_compile(targets_str):
         log("CROSS", f"Building for {triple}...")
         try:
             run(['cargo', 'build', '--release', '--target', triple], cwd=RELAY_DIR, timeout=1800)
-            src = os.path.join(RELAY_DIR, "target", triple, "release", "orbital-relay")
+            # Windows targets produce orbital-relay.exe; looking for the
+            # extensionless name reports a successful build as "binary not
+            # found" (a false failure) on every Windows cross-compile.
+            ext = ".exe" if "windows" in triple else ""
+            src = os.path.join(RELAY_DIR, "target", triple, "release", "orbital-relay" + ext)
             if os.path.exists(src):
                 ext = ".exe" if "windows" in triple else ""
                 dst = os.path.join(BUILD_DIR, f"orbital-relay-{t}{ext}")
