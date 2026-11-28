@@ -1,4 +1,11 @@
+import ast
+import hashlib
+import os
 import struct
+import sys
+import time
+
+import pytest
 
 from scripts.transfer.measure import mann_whitney_u
 from scripts.distributed.cross_process import CrossProcessBinder
@@ -73,3 +80,322 @@ def test_multi_binary_erasure_roundtrip_preserves_padding_and_missing_shares():
     fragments = [b"abcdef", b"xyz"]
     binaries, _ = dist.distribute(fragments, 4, threshold=2)
     assert dist.reconstruct(binaries[:2]) == fragments
+
+
+# ── extended._spawn_timed: timeout must fire, pipes must not deadlock ──
+
+def test_spawn_timed_hanging_child_times_out():
+    from scripts.transfer.extended import _spawn_timed
+    t0 = time.perf_counter()
+    rc, dt, peak, out, err = _spawn_timed(
+        [sys.executable, "-c", "import time; time.sleep(300)"], 2)
+    wall = time.perf_counter() - t0
+    assert err == b"timeout"
+    assert rc is None and dt is None
+    # Must return near the deadline, never hang in wait4 forever.
+    assert wall < 15
+
+
+def test_spawn_timed_pipe_filling_child_does_not_deadlock():
+    from scripts.transfer.extended import _spawn_timed
+    # 8 MiB of stdout far exceeds any pipe buffer: a pipe-based reader
+    # that waits for process exit before draining deadlocks here.
+    count = 8 * 1024 * 1024
+    rc, dt, peak, out, err = _spawn_timed(
+        [sys.executable, "-c",
+         "import sys; sys.stdout.write('x' * %d)" % count], 20)
+    assert rc == 0
+    assert len(out) == count
+
+
+def test_spawn_timed_pipe_fill_then_hang_times_out():
+    from scripts.transfer.extended import _spawn_timed
+    t0 = time.perf_counter()
+    rc, dt, peak, out, err = _spawn_timed(
+        [sys.executable, "-c",
+         "import sys, time; sys.stdout.write('x' * 4194304);"
+         " sys.stdout.flush(); time.sleep(300)"], 2)
+    wall = time.perf_counter() - t0
+    assert err == b"timeout"
+    assert wall < 15
+
+
+# ── fragment_migration: platform-aware multiprocess migration ──
+
+def test_migrate_multiprocess_from_nonzero_platform_succeeds():
+    # Regression: the obsolete _dst_migrate hardcoded the source
+    # platform to 0 (X86) in key/MAC derivation, so migrations whose
+    # source was ARM or WASM always failed verification.
+    from scripts.distributed.fragment_migration import (
+        FragmentMigrator, Platform)
+    fm = FragmentMigrator(mode="multiprocess")
+    variants = {
+        Platform.ARM: b"\x00\x00\x00\x00",
+        Platform.X86: b"\x90\x90\xc3",
+        Platform.WASM: b"\x61\x73\x6d\x01",
+    }
+    fragment = fm.create_fragment(0, variants)  # current = ARM
+    assert fragment.current_platform == Platform.ARM
+    migrated = fm.atomic_migrate(fragment, Platform.X86)
+    assert migrated is not None
+    assert migrated.current_platform == Platform.X86
+    assert migrated.migration_count == 1
+    # Chain a second hop so neither direction is the accidental X86 case.
+    migrated2 = fm.atomic_migrate(migrated, Platform.WASM)
+    assert migrated2.current_platform == Platform.WASM
+    assert migrated2.migration_count == 2
+
+
+def test_migrate_multiprocess_missing_target_variant_rolls_back():
+    from scripts.distributed.fragment_migration import (
+        FragmentMigrator, Platform)
+    fm = FragmentMigrator(mode="multiprocess")
+    fragment = fm.create_fragment(0, {Platform.X86: b"\x90"})
+    result = fm.atomic_migrate(fragment, Platform.ARM)
+    assert result.current_platform == Platform.X86
+    assert result.migration_count == 0
+
+
+def test_migrate_multiprocess_corrupted_target_checksum_rolls_back():
+    from scripts.distributed.fragment_migration import (
+        FragmentMigrator, Platform)
+    fm = FragmentMigrator(mode="multiprocess")
+    fragment = fm.create_fragment(
+        0, {Platform.X86: b"\x90", Platform.ARM: b"\x00\x00"})
+    for v in fragment.variants:
+        if v.platform == Platform.ARM:
+            v.checksum = b"\x00" * 32  # no longer matches the code
+    result = fm.atomic_migrate(fragment, Platform.ARM)
+    assert result.current_platform == Platform.X86
+    assert result.migration_count == 0
+
+
+# ── dist_attestation: worker lifetime must span idle gaps ──
+
+def test_attest_node_worker_survives_idle_gap_beyond_timeout():
+    # Regression: the worker used to exit after challenge_timeout + 1
+    # idle seconds, so any node whose first/next challenge arrived
+    # later failed every subsequent valid attestation.
+    import multiprocessing
+    from scripts.distributed.dist_attestation import (
+        AttestationChallenge, _attest_node)
+    ctx = multiprocessing.get_context("spawn")
+    in_q, out_q = ctx.Queue(), ctx.Queue()
+    challenge_timeout = 0.2
+    secret = os.urandom(32)
+    proc = ctx.Process(
+        target=_attest_node,
+        args=(1, secret, in_q, out_q, challenge_timeout, 3))
+    proc.start()
+    try:
+        # Stay idle well beyond the old challenge_timeout + 1 suicide
+        # window, then deliver a valid challenge.
+        time.sleep(challenge_timeout + 1.4)
+        pair_secret = os.urandom(32)
+        data = struct.pack(">II", 0, 1) + b"\x00" * 16
+        sig = hashlib.sha256(pair_secret + data).digest()
+        challenge = AttestationChallenge(
+            challenger_id=0, challenge_data=data + sig,
+            timestamp=time.time(), deadline=time.time() + 30)
+        in_q.put((challenge, 1, pair_secret))
+        response = out_q.get(timeout=10)
+        assert response.success is True
+    finally:
+        try:
+            in_q.put(None)
+        except Exception:
+            pass
+        proc.join(timeout=5)
+        if proc.is_alive():
+            proc.terminate()
+            proc.join(timeout=2)
+
+
+def test_attestation_multiprocess_small_timeout_all_pairs_pass():
+    from scripts.distributed.dist_attestation import DistributedAttestation
+    da = DistributedAttestation(
+        num_nodes=4, challenge_timeout=1.0, mode="multiprocess")
+    results = da.run_pairwise_attestation()
+    assert len(results) == 6
+    assert all(results.values()), results
+    assert not da.is_self_destructed()
+
+
+# ── vm_cluster: control flow exactness + fail-closed partitioning ──
+
+def _call_ret_program():
+    return [
+        {"op": "loadi", "rd": "r0", "val": 1},   # 0
+        {"op": "call", "addr": 3},               # 1: push ret=2, jump to 3
+        {"op": "loadi", "rd": "r1", "val": 5},   # 2: return point
+        {"op": "loadi", "rd": "r2", "val": 7},   # 3: function body
+        {"op": "ret"},                           # 4
+    ]
+
+
+def test_vm_call_lands_on_exact_target_not_plus_one():
+    from scripts.distributed.vm_cluster import DistributedVMExecutor
+    vm = DistributedVMExecutor()
+    vm.load_program(_call_ret_program())
+    vm.step()  # pc 0 -> 1
+    assert vm.state.program_counter == 1
+    vm.step()  # call at 1: must land exactly on 3, not 4
+    assert vm.state.program_counter == 3
+    vm.step()  # function body at 3 -> fall through to 4
+    assert vm.state.program_counter == 4
+    vm.step()  # ret: must resume exactly at return address 2
+    assert vm.state.program_counter == 2
+
+
+def test_vm_call_ret_final_state_is_correct():
+    from scripts.distributed.vm_cluster import DistributedVMExecutor
+    vm = DistributedVMExecutor()
+    vm.load_program(_call_ret_program())
+    vm.run()
+    assert vm.state.registers["r0"] == 1
+    assert vm.state.registers["r2"] == 7
+    assert vm.state.registers["r1"] == 5
+
+
+def test_vm_multiprocess_follows_control_flow_like_sequential():
+    from scripts.distributed.vm_cluster import DistributedVMExecutor
+    seq = DistributedVMExecutor()
+    seq.load_program(_call_ret_program())
+    seq.run()
+    par = DistributedVMExecutor(mode="multiprocess")
+    par.load_program(_call_ret_program())
+    state = par.run()
+    assert state.registers["r1"] == 5
+    assert state.registers["r2"] == 7
+    assert state.registers["r0"] == seq.state.registers["r0"]
+
+
+def test_vm_run_multiprocess_partitioned_fails_closed():
+    from scripts.distributed.vm_cluster import DistributedVMExecutor
+    vm = DistributedVMExecutor(mode="multiprocess")
+    vm.load_program([{"op": "loadi", "rd": "r0", "val": 1}])
+    with pytest.raises(NotImplementedError):
+        vm.run_multiprocess_partitioned()
+
+
+# ── rop_compiler: fail loudly instead of silently-wrong chains ──
+
+def _rop_compiler():
+    from scripts.rop import GadgetFinder, RopCompiler
+    finder = GadgetFinder()
+    finder.find_gadgets()
+    return RopCompiler(finder=finder)
+
+
+def test_rop_multiplication_compiles_to_real_gadget_not_zero():
+    compiler = _rop_compiler()
+    tree = ast.parse("def f():\n    x = 6 * 7\n    return x")
+    chain = compiler.compile(tree.body[0])
+    from scripts.rop.rop_compiler import TRAP_PLACEHOLDER
+    assert compiler._var_map["x"] == 42
+    assert compiler.warnings == []
+    assert TRAP_PLACEHOLDER not in chain.entries
+
+
+def test_rop_division_fails_loud_not_compiled_as_addition():
+    compiler = _rop_compiler()
+    tree = ast.parse("def f():\n    x = 100 / 5\n    return x")
+    chain = compiler.compile(tree.body[0])
+    from scripts.rop.rop_compiler import TRAP_PLACEHOLDER
+    assert any("unsupported-binop:Div" in w for w in compiler.warnings)
+    assert TRAP_PLACEHOLDER in chain.entries
+
+
+def test_rop_augassign_unsupported_op_fails_loud():
+    compiler = _rop_compiler()
+    tree = ast.parse("def f():\n    x = 10\n    x %= 3\n    return x")
+    chain = compiler.compile(tree.body[0])
+    from scripts.rop.rop_compiler import TRAP_PLACEHOLDER
+    assert any("unsupported-augassign:Mod" in w for w in compiler.warnings)
+    assert TRAP_PLACEHOLDER in chain.entries
+
+
+def test_rop_control_flow_constructs_fail_loud():
+    from scripts.rop.rop_compiler import TRAP_PLACEHOLDER
+    cases = [
+        ("def f(x):\n    if x:\n        x = 1\n    return x", "If"),
+        ("def f(x):\n    for i in range(3):\n        x = i\n    return x", "For"),
+        ("def f(x):\n    while x:\n        x = 0\n    return x", "While"),
+    ]
+    for src, node_name in cases:
+        compiler = _rop_compiler()
+        chain = compiler.compile(ast.parse(src).body[0])
+        assert any(
+            "uncompilable-control-flow:%s" % node_name in w
+            for w in compiler.warnings), (node_name, compiler.warnings)
+        assert TRAP_PLACEHOLDER in chain.entries
+
+
+def test_rop_control_flow_strict_mode_raises():
+    compiler = _rop_compiler()
+    compiler.strict = True
+    tree = ast.parse("def f(x):\n    if x:\n        x = 1\n    return x")
+    with pytest.raises(NotImplementedError):
+        compiler.compile(tree.body[0])
+
+
+def test_rop_invert_fails_loud_not_passthrough():
+    compiler = _rop_compiler()
+    tree = ast.parse("def f():\n    x = ~5\n    return x")
+    compiler.compile(tree.body[0])
+    assert any("unsupported-unaryop:Invert" in w for w in compiler.warnings)
+
+
+def test_disperse_passes_through_already_spaced_chain_unchanged():
+    from scripts.rop import GadgetFinder, PayloadDisperser, RopChain
+    finder = GadgetFinder()
+    finder.find_gadgets()
+    entries = [0x401000, 5, 0x401020, 7, 0x4010F0]
+    chain = RopChain(list(entries), source_func="spaced")
+    out = PayloadDisperser(finder).disperse(chain, gap_min=16)
+    assert out.entries == entries  # values AND order preserved
+
+
+def test_disperse_refuses_to_corrupt_close_entries():
+    from scripts.rop import GadgetFinder, PayloadDisperser, RopChain
+    finder = GadgetFinder()
+    finder.find_gadgets()
+    # Consecutive entries 2 bytes apart cannot be honestly re-spaced:
+    # any output satisfying the gap constraint is fabricated.
+    chain = RopChain([0x401000, 0x401002, 0x401004], source_func="close")
+    with pytest.raises(NotImplementedError):
+        PayloadDisperser(finder).disperse(chain, gap_min=16)
+
+
+# ── hybrid_protection: honest isolation check, no queue deadlock ──
+
+def test_gpu_memory_isolation_passes_on_zeroed_memory_and_restores():
+    from scripts.gpu.hybrid_protection import HybridProtector
+    hp = HybridProtector()
+    before = bytes(hp.gpu_executor.global_mem[:64])
+    assert before == b"\x00" * 64  # fresh executor: previously false-failed
+    assert hp.verify_gpu_memory_isolation() is True
+    assert bytes(hp.gpu_executor.global_mem[:64]) == before
+
+
+def test_gpu_memory_isolation_preserves_existing_data():
+    from scripts.gpu.hybrid_protection import HybridProtector
+    hp = HybridProtector()
+    hp.gpu_executor.global_mem[:64] = b"\xAB" * 64
+    assert hp.verify_gpu_memory_isolation() is True
+    assert bytes(hp.gpu_executor.global_mem[:64]) == b"\xAB" * 64
+
+
+def test_hybrid_execute_multiprocess_large_output_no_deadlock():
+    from scripts.gpu.hybrid_protection import HybridProtector
+    hp = HybridProtector()
+    hp.cpu_control_flow = ["branch_a", "loop_b"]
+    # GPU results are memory-sized (64 KiB) plus pickle framing — right
+    # at the pipe-buffer boundary where join-before-drain deadlocks.
+    payload = bytes(range(256)) * 1024  # 256 KiB input
+    t0 = time.perf_counter()
+    cpu_result, gpu_result = hp.hybrid_execute_multiprocess({"test": 1}, payload)
+    wall = time.perf_counter() - t0
+    assert isinstance(cpu_result, int)
+    assert len(gpu_result) > 0
+    assert wall < 30
