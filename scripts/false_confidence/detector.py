@@ -268,32 +268,42 @@ class FalseConfidenceDetector:
         self.results: List[ConfidencePattern] = []
 
     def scan_for_pattern(self, pattern: ConfidencePattern) -> List[ConfidencePattern]:
-        """Search all .py files under scan_root for a single ConfidencePattern."""
+        """Search all .py files under scan_root for a single ConfidencePattern.
+
+        scan_root may be a single .py file or a directory. (os.walk on a
+        file path silently yields nothing, which previously made single-file
+        scans report a vacuously clean result.)
+        """
         matches: List[ConfidencePattern] = []
         compiled = re.compile(pattern.pattern_regex, re.MULTILINE)
-        for dirpath, _, filenames in os.walk(self.scan_root):
-            for fname in filenames:
-                if not fname.endswith(".py"):
-                    continue
-                fpath = os.path.join(dirpath, fname)
-                try:
-                    with open(fpath, "r", encoding="utf-8", errors="ignore") as f:
-                        content = f.read()
-                except Exception as _fe:
-                    import logging as _lg
-                    _lg.warning(f"Cannot scan {fpath} for false confidence: {_fe}")
-                    continue
-                for m in compiled.finditer(content):
-                    line_num = content[: m.start()].count("\n") + 1
-                    matches.append(ConfidencePattern(
-                        pattern_name=pattern.pattern_name,
-                        pattern_regex=pattern.pattern_regex,
-                        severity=pattern.severity,
-                        description=pattern.description,
-                        suggested_fix=pattern.suggested_fix,
-                        file_match=fpath,
-                        line_number=line_num,
-                    ))
+        if os.path.isfile(self.scan_root):
+            candidates = [self.scan_root] if self.scan_root.endswith(".py") else []
+        else:
+            candidates = [
+                os.path.join(dirpath, fname)
+                for dirpath, _, filenames in os.walk(self.scan_root)
+                for fname in filenames
+                if fname.endswith(".py")
+            ]
+        for fpath in candidates:
+            try:
+                with open(fpath, "r", encoding="utf-8", errors="ignore") as f:
+                    content = f.read()
+            except Exception as _fe:
+                import logging as _lg
+                _lg.warning(f"Cannot scan {fpath} for false confidence: {_fe}")
+                continue
+            for m in compiled.finditer(content):
+                line_num = content[: m.start()].count("\n") + 1
+                matches.append(ConfidencePattern(
+                    pattern_name=pattern.pattern_name,
+                    pattern_regex=pattern.pattern_regex,
+                    severity=pattern.severity,
+                    description=pattern.description,
+                    suggested_fix=pattern.suggested_fix,
+                    file_match=fpath,
+                    line_number=line_num,
+                ))
         return matches
 
     def scan_all(self) -> DetectionResult:

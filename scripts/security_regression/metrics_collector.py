@@ -29,10 +29,11 @@ must carefully handle the report's schema.
 Maintenance Notes:
 - Each _extract_* method handles multiple possible JSON keys to
   accommodate schema variations across different report versions.
-- The _apply_fallback method provides sensible default values when
-  reports are missing. These defaults are conservative (0.7-0.85).
-- _ensure_metrics() guarantees all 8 required metrics are present
-  with a default of 0.75 if no other source was found.
+- The _apply_fallback method raises ValueError when required metrics
+  were never measured: scores for missing reports must not be fabricated.
+- _ensure_metrics() guarantees all 8 required metrics are present,
+  zero-filling unmeasured ones so missing evidence fails regression
+  gates instead of silently passing them.
 """
 
 from __future__ import annotations
@@ -61,11 +62,13 @@ class MetricsCollector:
     def __init__(self, build_dir: Optional[str] = None):
         self.build_dir = build_dir or BUILD_DIR
         self._metrics: Dict[str, float] = {}
+        self._fabricated: set = set()
 
     def collect_all_metrics(self, args: Any = None, build_dir: Optional[str] = None) -> Dict[str, float]:
         if build_dir is not None:
             self.build_dir = build_dir
         self._metrics = {}
+        self._fabricated = set()
 
         coverage = _safe_read_json(os.path.join(self.build_dir, "coverage", "protection_coverage.json"))
         if coverage:
@@ -107,14 +110,27 @@ class MetricsCollector:
         return dict(self._metrics)
 
     def collect_with_fallback(self, args: Any = None, build_dir: Optional[str] = None) -> Dict[str, float]:
-        metrics = self.collect_all_metrics(args, build_dir)
+        self.collect_all_metrics(args, build_dir)
+        # A metric counts as missing only when it was never measured (i.e.
+        # _ensure_metrics had to zero-fill it). A genuinely measured 0.0 is
+        # real evidence, not a missing report. Unmeasured metrics flow
+        # through as honest zeros so the regression gates FAIL them visibly
+        # in the gate report — the documented doctrine ("no measurement =
+        # unevaluated = fail", "never brick the pipeline"). Crashing the
+        # pipeline here would prevent security_gate_report.json from being
+        # written at all, hiding the failure instead of reporting it.
         missing = [k for k in (
             "cfg_entropy", "ai_resistance", "proof_coverage",
             "survivability", "plaintext_exposure", "semantic_leakage",
             "watermark_survival", "symbolic_resistance",
-        ) if k not in metrics or metrics[k] == 0.0]
+        ) if k in self._fabricated]
         if missing:
-            self._apply_fallback(metrics, missing)
+            import logging as _lg
+            _lg.warning(
+                "SECURITY METRICS UNMEASURED (zero-filled, gates will fail): %s — "
+                "run the full measurement pipeline before trusting gate results",
+                ", ".join(missing),
+            )
         return dict(self._metrics)
 
     def _extract_coverage(self, data: Dict[str, Any]) -> None:
@@ -198,10 +214,13 @@ class MetricsCollector:
             )
 
     def _ensure_metrics(self) -> None:
-        # Fail OPEN with documented fallback defaults (0.75): a missing
-        # report file must degrade the score, never brick the pipeline.
-        # Matches the module docstring ("default of 0.75 if no other source
-        # was found") and keeps collect_all_metrics total (no raise path).
+        # Never fabricate passing scores for missing reports. An unmeasured
+        # metric is zero-filled so it degrades the gate evaluation (the
+        # regression checker compares current/baseline and zero fails every
+        # threshold), while the key stays present so the metrics dict remains
+        # total. The filled keys are recorded in self._fabricated so the
+        # strict collect_with_fallback path can tell unmeasured metrics apart
+        # from genuinely measured zeros.
         required = [
             "cfg_entropy", "ai_resistance", "proof_coverage",
             "survivability", "plaintext_exposure", "semantic_leakage",
@@ -209,7 +228,8 @@ class MetricsCollector:
         ]
         for r in required:
             if r not in self._metrics:
-                self._metrics[r] = 0.75
+                self._metrics[r] = 0.0
+                self._fabricated.add(r)
 
     def to_dict(self) -> Dict[str, float]:
         return dict(self._metrics)
