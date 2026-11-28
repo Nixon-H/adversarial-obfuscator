@@ -75,32 +75,32 @@ class TestGuidedDiversity:
         assert 0 in generations_seen
         assert 1 in generations_seen
 
-    def test_guided_improves_scores(self, tmpdir):
+    def test_guided_scores_do_not_collapse(self, tmpdir):
         src = _write_source(tmpdir)
         out = os.path.join(tmpdir, "evolved5")
         gen = GuidedDiversityGenerator(population_size=5, generations=2)
         gen.evolve(src, out)
         history = gen.get_history()
-        if len(history) >= 2:
-            # Later generation should generally have competitive scores.
-            # The two means were computed but never compared, so this
-            # test asserted nothing about the scores at all.
-            gen0_mean = history[0].get("mean_score", 0)
-            gen1_mean = history[1].get("mean_score", 0)
-            assert gen1_mean >= gen0_mean * 0.5, (gen0_mean, gen1_mean)
+        assert len(history) >= 2
+        # Evolution is stochastic, so this is not a strict improvement
+        # guarantee; it is a regression fence against score collapse.
+        gen0_mean = history[0].get("mean_score", 0)
+        gen1_mean = history[1].get("mean_score", 0)
+        assert gen1_mean >= gen0_mean * 0.5, (gen0_mean, gen1_mean)
 
     def test_each_variant_valid_python(self, tmpdir):
         src = _write_source(tmpdir)
         out = os.path.join(tmpdir, "evolved6")
         gen = GuidedDiversityGenerator(population_size=3, generations=1)
         paths = gen.evolve(src, out)
+        assert paths, "evolve returned no variants"
         for p in paths:
-            if os.path.exists(p):
-                with open(p) as f:
-                    try:
-                        ast.parse(f.read())
-                    except SyntaxError as e:
-                        pytest.fail(f"Invalid Python: {p}: {e}")
+            assert os.path.exists(p), f"evolve returned missing variant path: {p}"
+            with open(p) as f:
+                try:
+                    ast.parse(f.read())
+                except SyntaxError as e:
+                    pytest.fail(f"Invalid Python: {p}: {e}")
 
     def test_evolution_history_saved(self, tmpdir):
         src = _write_source(tmpdir)
