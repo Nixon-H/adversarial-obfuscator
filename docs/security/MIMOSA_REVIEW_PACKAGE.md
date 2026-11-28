@@ -81,7 +81,7 @@ while assembling this package. The 2026-11-22 scan reports
 
 ```
 core/transforms.py (67)
-  ✗ 高危  命令白名单策略违反  L2507
+  ✗ 高危  命令白名单策略违反  L2690
 ```
 
 i.e. *command allowlist policy violation* — a class absent from the
@@ -108,8 +108,8 @@ lumps together three genuinely different things:
 
 * `pipeline.py` — four outbound calls that now pass through `checked_url()`;
 * `sources.py` — the geofence gate's hardcoded endpoint list, **emitted into
-  the artefact** rather than called by the build (7 hits: L2149, L2782, L2843,
-  L2861, L2929, L3150, L3166);
+  the artefact** rather than called by the build (7 hits: L2173, L2806, L2867,
+  L2885, L2953, L3174, L3190);
 * `licensing.py:420` — an RPC URL taken from the **signed licence payload**,
   HTTPS-enforced, contained by the signature rather than a host allowlist.
 
@@ -150,7 +150,7 @@ baseline says so in those words.
    are there sites where "own output" could be influenced by the payload's
    **input** rather than its source?
 6. How many of the 916 high findings are prose false positives like
-   `section_split.py:30` and `transforms.py:2507`? A sample-based estimate is
+   `section_split.py:30` and `transforms.py:2690`? A sample-based estimate is
    enough to say whether the bucket is directionally right or badly inflated.
 7. Is the medium `marshal.loads` item reachable under any threat model the
    product actually claims? The maintainers say only if an attacker can write
