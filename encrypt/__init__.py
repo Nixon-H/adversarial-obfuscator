@@ -92,6 +92,9 @@ def main(argv=None):
                             help='Use per-block stubs (may break cross-block jumps)')
     enc_parser.add_argument('--rodata', action='store_true',
                             help='Also encrypt .rodata in place (string literals)')
+    enc_parser.add_argument('--no-microjit', dest='microjit',
+                            action='store_false', default=True,
+                            help='Disable polymorphic .text rewriting (default: on)')
 
     pack_parser = sub.add_parser('pack', help='Pack a file into NIX container')
     pack_parser.add_argument('input', help='Input file to encrypt')
@@ -121,12 +124,14 @@ def main(argv=None):
             result = _encrypt.encrypt_binary_per_block(
                 args.input, args.output,
                 seed=args.seed, block_size=args.block_size,
+                enable_microjit=args.microjit,
             )
         else:
             result = _encrypt.encrypt_binary(
                 args.input, args.output,
                 seed=args.seed, block_size=args.block_size,
                 encrypt_rodata=args.rodata,
+                enable_microjit=args.microjit,
             )
         print(f'Encrypted {result["num_blocks"]} blocks ({result["block_size"]}B each)')
         print(f'  Entry point:   {result["entry_point"]}')
@@ -134,6 +139,13 @@ def main(argv=None):
         stub_bytes = result.get('stub_size', result.get('stub_total'))
         if stub_bytes is not None:
             print(f'  Stub size:     {stub_bytes} bytes')
+        mj = result.get('microjit') or {}
+        if mj.get('applied'):
+            print(f'  MicroJIT:      {mj.get("substituted_insns", 0)} insns rewritten, '
+                  f'{mj.get("bytes_changed", 0)} bytes changed '
+                  f'({100.0 * mj.get("byte_change_coverage", 0.0):.1f}% of .text)')
+        elif mj.get('skipped_reason') and mj.get('skipped_reason') != 'disabled':
+            print(f'  MicroJIT:      skipped ({mj["skipped_reason"]})')
         print(f'  Key file:      {result["key_file"]} (distribute with the artifact)')
         if result.get('rodata_encrypted'):
             print(f'  .rodata:       {result["rodata_size"]} bytes encrypted')

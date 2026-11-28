@@ -19,6 +19,7 @@ Dependencies:
       encrypt.elf, encrypt.stub
 """
 
+import hashlib
 import os
 import struct
 import tempfile
@@ -27,6 +28,56 @@ from . import aes
 from . import chacha20poly1305 as aead
 from . import elf as elfmod
 from . import stub as stubmod
+
+EM_X86_64 = 62
+
+
+def _microjit_seed(seed: bytes) -> int:
+    """Per-build polymorphism seed, deterministic in the build seed.
+
+    The transform is reproducible when the caller supplies a build seed
+    and diverse when the seed is auto-generated, matching the rest of the
+    pipeline's reproducibility contract.
+    """
+    digest = hashlib.sha256(b"microjit-textpol\x00" + seed).digest()
+    return int.from_bytes(digest[:8], "little")
+
+
+def _polymorph_text(elf, text_data: bytes, text_addr: int,
+                    seed: bytes) -> tuple:
+    """Rewrite .text plaintext with boundary-preserving polymorphs.
+
+    Runs before AEAD sealing: the ciphertext is length-identical to the
+    plaintext either way, and the runtime stub decrypts whatever was
+    sealed, so the decryption path needs no changes.  Only x86-64 ELF
+    images carry x86-64 machine code; anything else passes through
+    untouched (fail closed) with the reason recorded in the report.
+    """
+    report = {"applied": False, "seed": _microjit_seed(seed)}
+    if not elf.is_64 or elf.e_machine != EM_X86_64:
+        report["skipped_reason"] = "not an x86-64 ELF"
+        return text_data, report
+    try:
+        from irgen.microjit import rewrite_text_section
+    except ImportError:
+        report["skipped_reason"] = "irgen.microjit unavailable"
+        return text_data, report
+    _idx, text_sec = elf.get_text_section()
+    anchors = elf.get_text_anchors(text_sec)
+    new_data, stats = rewrite_text_section(
+        text_data, report["seed"],
+        anchors=[a for a in anchors if a < len(text_data)],
+        text_addr=text_addr,
+        load_range=elf.load_vaddr_range(),
+    )
+    if len(new_data) != len(text_data):
+        # Length preservation is a hard precondition of the AEAD layout:
+        # the ciphertext must occupy the same section bytes as plaintext.
+        report["skipped_reason"] = "length change refused"
+        return text_data, report
+    report.update(stats)
+    report["applied"] = True
+    return new_data, report
 
 
 def _validated_sizes(block_size: int, text_size: int | None,
@@ -48,7 +99,7 @@ def encrypt_binary(input_path: str, output_path: str,
                    text_size: int | None = None,
                    degradation_config: dict | None = None,
                    enable_exec_guard: bool = False,
-                   enable_microjit: bool = False,
+                   enable_microjit: bool = True,
                    encrypt_rodata: bool = False) -> dict:
     """
     Encrypt blocks in the compiled binary.
@@ -68,7 +119,10 @@ def encrypt_binary(input_path: str, output_path: str,
         bulk_mode: If True, use single-stub bulk decrypt (safe for linked binaries).
         text_size: If set, only encrypt the first text_size bytes of .text.
         degradation_config: Optional dict specifying degradation trigger parameters.
-        enable_microjit: If True, embed JIT seed in metadata for polymorphic reassembly.
+        enable_microjit: If True (default), polymorphically rewrite the .text
+            plaintext before sealing, seeded deterministically from ``seed``.
+            The rewrite is length- and boundary-preserving, so the ciphertext
+            layout and decryption path are unaffected.  Pass False to disable.
         encrypt_rodata: If True, also encrypt .rodata in place and extend the
             stub to decrypt it.  Skipped (with a logged reason) when the
             section is absent or shares a page with .text, because restoring
@@ -112,6 +166,15 @@ def encrypt_binary(input_path: str, output_path: str,
             raise ValueError("NIXON_ENC_RUNTIME_KEY must be 32 bytes")
     else:
         runtime_key = os.urandom(32)
+
+    # ---- polymorphic .text rewrite (pre-seal) ----------------------------
+    # The plaintext is rewritten before AEAD sealing; the ciphertext length
+    # is unchanged, and the stub decrypts whatever was sealed, so the
+    # decryption path needs no changes.
+    microjit_report = {"applied": False, "skipped_reason": "disabled"}
+    if enable_microjit:
+        text_data, microjit_report = _polymorph_text(elf, text_data,
+                                                     text_addr, seed)
 
     # ---- optional .rodata encryption -------------------------------------
     rodata_plan = _plan_rodata_encryption(elf, encrypt_rodata,
@@ -160,13 +223,6 @@ def encrypt_binary(input_path: str, output_path: str,
 
     _write_key_file(runtime_key_path, runtime_key)
 
-    if enable_microjit:
-        microjit_seed = int.from_bytes(os.urandom(4), 'little')
-        if degradation_config:
-            degradation_config['microjit_seed'] = microjit_seed
-        else:
-            degradation_config = {'microjit_seed': microjit_seed}
-
     metadata = _build_shadorenc_metadata(block_size, num_blocks,
                                          text_size, entry_offset_in_text,
                                          len(stub), degradation_config,
@@ -183,6 +239,7 @@ def encrypt_binary(input_path: str, output_path: str,
         'text_size': text_size,
         'stub_size': len(stub),
         'enable_microjit': enable_microjit,
+        'microjit': microjit_report,
         'key_file': runtime_key_path,
         'confidentiality': 'ChaCha20-Poly1305 with separate 0600 runtime key file',
         'rodata_size': rodata_plan['size'],
@@ -390,7 +447,8 @@ def encrypt_binary_per_block(input_path: str, output_path: str,
                               seed: bytes | None = None,
                               block_size: int = 64,
                               text_size: int | None = None,
-                              degradation_config: dict | None = None) -> dict:
+                              degradation_config: dict | None = None,
+                              enable_microjit: bool = True) -> dict:
     """
     Per-block encryption with individual stubs before each block.
     WARNING: This mode changes .text layout which can break cross-block
@@ -414,6 +472,11 @@ def encrypt_binary_per_block(input_path: str, output_path: str,
     text_size = _validated_sizes(block_size, text_size, len(full_text_data))
     text_data = full_text_data[:text_size]
     entry_offset_in_text = elf.get_entry_offset_in_text()
+
+    microjit_report = {"applied": False, "skipped_reason": "disabled"}
+    if enable_microjit:
+        text_data, microjit_report = _polymorph_text(elf, text_data,
+                                                     text_addr, seed)
 
     blocks = _split_blocks(text_data, block_size)
     num_blocks = len(blocks)
@@ -480,6 +543,8 @@ def encrypt_binary_per_block(input_path: str, output_path: str,
         'original_entry': hex(text_addr + entry_offset_in_text),
         'text_size': len(text_data),
         'stub_total': len(new_text) - len(full_text_data),
+        'enable_microjit': enable_microjit,
+        'microjit': microjit_report,
         'key_file': runtime_key_path,
         'confidentiality': 'ChaCha20-Poly1305 with separate 0600 runtime key file',
     }

@@ -305,6 +305,62 @@ class ELFParser:
                 f"{text_sec['addr'] + text_sec['size']:#x})")
         return off
 
+    def load_vaddr_range(self):
+        """``(lo, hi)`` span of all PT_LOAD virtual addresses, or None."""
+        lo = hi = None
+        for ph in self.program_headers:
+            if ph['type'] != PT_LOAD or ph['memsz'] == 0:
+                continue
+            start = ph['vaddr']
+            end = ph['vaddr'] + ph['memsz']
+            lo = start if lo is None else min(lo, start)
+            hi = end if hi is None else max(hi, end)
+        if lo is None:
+            return None
+        return lo, hi
+
+    def get_text_anchors(self, text_sec):
+        """Verified instruction-boundary offsets inside .text.
+
+        Anchors come from the static symbol table: STT_FUNC, STT_GNU_IFUNC
+        and STT_NOTYPE symbols whose st_value lands in .text.  The ELF entry
+        point is included when it resolves inside the section.  Stripped
+        binaries simply yield few or no anchors; the caller's region model
+        must not depend on their presence.
+        """
+        base = text_sec['addr']
+        size = text_sec['size']
+        anchors = set()
+        entry_off = self.e_entry - base
+        if 0 <= entry_off < size:
+            anchors.add(entry_off)
+
+        sym_types = {0, 2, 10}   # NOTYPE, FUNC, GNU_IFUNC
+        for sec in self.sections:
+            if sec['type'] != 2:            # SHT_SYMTAB
+                continue
+            if self.is_64:
+                fmt, fallback_entsize = '<IBBHQQ', 24
+            else:
+                fmt, fallback_entsize = '<IIIBBH', 16
+            entsize = sec['entsize'] or fallback_entsize
+            count = sec['size'] // entsize if entsize else 0
+            for n in range(count):
+                offset = sec['offset'] + n * entsize
+                if offset + struct.calcsize(fmt) > len(self.data):
+                    break
+                fields = struct.unpack_from(fmt, self.data, offset)
+                if self.is_64:
+                    _name, st_info, _other, _shndx, st_value, _sz = fields
+                else:
+                    _name, st_value, _sz, st_info, _other, _shndx = fields
+                if (st_info & 0xF) not in sym_types:
+                    continue
+                off = st_value - base
+                if 0 <= off < size:
+                    anchors.add(off)
+        return sorted(anchors)
+
     def replace_text(self, new_text_data: bytes, add_stub_size: int = 0):
         idx, text_sec = self.get_text_section()
         old_size = text_sec['size']

@@ -2021,13 +2021,53 @@ in config/default.json.
     # Stage 5.6: MicroJIT — Polymorphic Reassembly
     # =========================================================================
 
-    if opts.microjit or phase2_cfg.get("features", {}).get("microjit", False):
-        log("MICROJIT", "Applying polymorphic micro-JIT reassembly...")
-        jit_seed = secrets.randbits(64)
-        jit_config_path = os.path.join(BUILD_DIR, "microjit_config.json")
-        atomic_write(jit_config_path, json.dumps({"jit_seed": jit_seed, "enabled": True}, indent=2))
-        log("MICROJIT", f"MicroJIT seed: {jit_seed:#018x}, config written to {jit_config_path}")
+    _microjit_on = (opts.microjit
+                    or phase2_cfg.get("features", {}).get("microjit", True))
+    jit_config_path = os.path.join(BUILD_DIR, "microjit_config.json")
+    if _microjit_on and not opts.skip_encrypt:
+        # The polymorphic .text rewrite is applied in-band by the encrypt
+        # stage on the plaintext before AEAD sealing (encrypt_binary's
+        # enable_microjit default is on; phase04 only passes
+        # --no-microjit when this same config flag disables it).  There is
+        # nothing left to transform here: .text is ciphertext by now.
+        log("MICROJIT", "Polymorphic .text rewrite applied inside Stage 5 "
+                        "encryption (pre-seal, seeded from the build seed)")
+        atomic_write(jit_config_path, json.dumps(
+            {"enabled": True, "applied_in": "encrypt-stage"}, indent=2))
+        log("MICROJIT", f"Config written to {jit_config_path}")
+    elif _microjit_on:
+        # skip_encrypt leaves plaintext .text, so the rewrite can still be
+        # applied directly -- length- and boundary-preserving by contract.
+        _target = obj_output if os.path.exists(obj_output) else enc_output
+        try:
+            from encrypt.elf import ELFParser
+            from irgen.microjit import rewrite_text_section
+            with open(_target, "rb") as _f:
+                _elf = ELFParser(_f.read())
+            _idx, _tsec = _elf.get_text_section()
+            _tdata = _elf.section_data(_tsec)
+            _new, _rep = rewrite_text_section(
+                _tdata, _stage_seed(opts),
+                anchors=_elf.get_text_anchors(_tsec),
+                text_addr=_tsec["addr"],
+                load_range=_elf.load_vaddr_range())
+            _elf.replace_text(_new, add_stub_size=0)
+            _elf.save(_target, mode=os.stat(_target).st_mode & 0o777)
+            atomic_write(jit_config_path, json.dumps(
+                {"enabled": True, "applied_in": "direct",
+                 "substituted_insns": _rep["substituted_insns"],
+                 "bytes_changed": _rep["bytes_changed"],
+                 "byte_change_coverage": _rep["byte_change_coverage"]},
+                indent=2))
+            log("MICROJIT", f"Rewrote {_rep['substituted_insns']} insns "
+                            f"({_rep['bytes_changed']}B, "
+                            f"{100*_rep['byte_change_coverage']:.1f}% of .text) "
+                            f"in {_target}")
+        except Exception as e:
+            log("ERROR", f"MicroJIT direct rewrite failed: {e}")
     else:
+        atomic_write(jit_config_path, json.dumps(
+            {"enabled": False}, indent=2))
         log("SKIP", "MicroJIT not enabled")
 
     # =========================================================================

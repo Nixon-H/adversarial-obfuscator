@@ -1183,6 +1183,660 @@ class MicroJITEngine:
         return mapping
 
 
+# ---- Artifact-safe .text rewriting ----
+#
+# The transforms above (register remapping, reordering, NOP insertion,
+# stack-offset shifting) are sound only for self-contained code blobs whose
+# live register and frame state is fully known.  Whole-.text rewriting is a
+# different problem: the section holds many functions, alignment padding,
+# and bytes that may be reached as indirect branch targets or read as
+# embedded data.  The rewrite below is therefore restricted to
+# boundary-preserving, per-instruction equivalent re-encodings:
+#
+#   * Every substituted byte sequence has exactly the same length and the
+#     same semantics as the instruction it replaces.  No byte moves, no
+#     instruction is added or removed, so every offset that was a valid
+#     entry point stays a valid instruction boundary.  Correctness does not
+#     depend on knowing the set of indirect branch targets, which is the
+#     property cross-instruction rewrites cannot prove on whole .text.
+#   * Substitution runs only inside regions where the exact decoder
+#     accounts for every byte, starting from a verified boundary: the
+#     section start, an ELF symbol, or a padding-delimited aligned
+#     resumption point (for stripped artifacts).  On a decode failure the
+#     region closes and scanning resumes at the next verified boundary.
+#   * Bytes that look like embedded data (absolute-pointer or rel32 jump
+#     table runs) are carved out and passed through untouched; no
+#     instruction overlapping a carved span is substituted.
+#   * Filler bytes (alignment padding) are re-sledded only when unreachable
+#     on the linear path -- after an unconditional terminator.
+#   * Anything else passes through unchanged.  Failing closed here means
+#     honest partial coverage, not a zero-coverage pass-through.
+#
+# Deliberately not done on this path, and why:
+#   * Register renaming needs per-function live-in/live-out knowledge
+#     (the System V ABI makes argument/return registers live across block
+#     boundaries) and reordering changes byte positions, which a mid-span
+#     indirect target would observe.  Neither is provable on whole .text.
+#   * Length-changing encodings are impossible: the AEAD ciphertext must
+#     occupy the same section bytes as the plaintext.
+#
+# xor r,r <-> sub r,r and shl r,1 <-> add r,r are accepted despite the
+# strictly-undefined AF flag after xor/shl: every implementation yields
+# identical observable state, and where the original left AF undefined the
+# substitute merely makes it determinate.
+
+
+# Reversible ALU/MOV opcode pairs: the +0 form encodes ``op r/m, r`` and
+# the +2 form encodes ``op r, r/m``.  With mod=3 both operands are
+# registers, so swapping the opcode plus the ModRM fields yields an
+# equal-length encoding of the identical operation.
+_TEXT_DIR_PAIRS = {
+    0x00: 0x02, 0x02: 0x00, 0x01: 0x03, 0x03: 0x01,   # add
+    0x08: 0x0A, 0x0A: 0x08, 0x09: 0x0B, 0x0B: 0x09,   # or
+    0x10: 0x12, 0x12: 0x10, 0x11: 0x13, 0x13: 0x11,   # adc
+    0x18: 0x1A, 0x1A: 0x18, 0x19: 0x1B, 0x1B: 0x19,   # sbb
+    0x20: 0x22, 0x22: 0x20, 0x21: 0x23, 0x23: 0x21,   # and
+    0x28: 0x2A, 0x2A: 0x28, 0x29: 0x2B, 0x2B: 0x29,   # sub
+    0x30: 0x32, 0x32: 0x30, 0x31: 0x33, 0x33: 0x31,   # xor
+    0x38: 0x3A, 0x3A: 0x38, 0x39: 0x3B, 0x3B: 0x39,   # cmp
+    0x88: 0x8A, 0x8A: 0x88, 0x89: 0x8B, 0x8B: 0x89,   # mov
+}
+
+# Symmetric register-register operations: swapping the ModRM reg and rm
+# fields yields a different encoding of the identical operation.
+_TEXT_SYMMETRIC = frozenset((0x84, 0x85, 0x86, 0x87))
+
+# 0F-map load/store pairs that are also symmetric under mod=3: the +0 form
+# encodes ``op xmm, xmm/m`` and the +1 form ``op xmm/m, xmm`` -- with two
+# register operands either spelling describes the same move.
+_TEXT_SSE_PAIRS = {
+    0x10: 0x11, 0x11: 0x10,   # movups
+    0x28: 0x29, 0x29: 0x28,   # movaps
+    0x6F: 0x7F, 0x7F: 0x6F,   # movdqa / movdqu
+}
+
+# xor/sub register-zeroing opcode groups, split by operand width.
+_TEXT_ZEROING_BYTE = (0x28, 0x2A, 0x30, 0x32)   # sub/xor r8 forms
+_TEXT_ZEROING_WIDE = (0x29, 0x2B, 0x31, 0x33)   # sub/xor r16/32/64 forms
+
+# shl r,1 <-> add r,r opcode groups, split by operand width.
+_TEXT_SHL_BYTE = 0xD0
+_TEXT_SHL_WIDE = 0xD1
+_TEXT_ADD_BYTE = (0x00, 0x02)
+_TEXT_ADD_WIDE = (0x01, 0x03)
+
+# Bytes that constitute alignment filler when unreachable: single-byte
+# nop, int3, and zero padding (which decodes pairwise as add [rax],al).
+_TEXT_PADDING_BYTES = frozenset((0x00, 0x90, 0xCC))
+
+
+def _swap_rex_r_b(rex: int) -> int:
+    """REX with the R and B extension bits exchanged; W/X preserved."""
+    return 0x40 | (rex & 0x0A) | ((rex & 0x01) << 2) | ((rex & 0x04) >> 2)
+
+
+def _opcode_byte_pos(meta: dict) -> int:
+    """Absolute offset of the byte that carries the instruction opcode.
+
+    ``meta["opcode_pos"]`` indexes the FIRST byte of the opcode sequence,
+    which is the 0x0F map selector for multi-byte opcode maps; the actual
+    opcode lives one (0F) or two (0F38/0F3A) bytes later.
+    """
+    if meta["map"] == 0:
+        return meta["opcode_pos"]
+    if meta["map"] == 0x0F:
+        return meta["opcode_pos"] + 1
+    return meta["opcode_pos"] + 2
+
+
+def _edit_instruction(code: bytes, meta: dict,
+                      opcode: int | None = None,
+                      modrm: int | None = None,
+                      rex: int | None = None) -> bytes:
+    """Re-emit one decoded instruction with edited opcode/ModRM/REX bytes."""
+    off = meta["start"]
+    out = bytearray(code[off:off + meta["length"]])
+    if rex is not None and meta["rex_pos"] >= 0:
+        out[meta["rex_pos"] - off] = rex
+    if opcode is not None:
+        out[_opcode_byte_pos(meta) - off] = opcode
+    if modrm is not None:
+        out[meta["modrm_pos"] - off] = modrm
+    return bytes(out)
+
+
+def _full_regs_equal(meta: dict) -> bool:
+    """True when ModRM reg and rm fields name the same register (mod=3)."""
+    modrm = meta["modrm"]
+    rex = meta["rex"]
+    reg = ((modrm >> 3) & 7) + (8 if rex & 0x04 else 0)
+    rm = (modrm & 7) + (8 if rex & 0x01 else 0)
+    return reg == rm
+
+
+def _direction_swap(code: bytes, meta: dict) -> bytes | None:
+    """Encode ``op r,r`` in the opposite direction form."""
+    opcode = meta["opcode"]
+    modrm = meta["modrm"]
+    paired = _TEXT_DIR_PAIRS[opcode]
+    reg_low = (modrm >> 3) & 7
+    rm_low = modrm & 7
+    new_modrm = 0xC0 | (rm_low << 3) | reg_low
+    new_rex = _swap_rex_r_b(meta["rex"]) if meta["rex"] else None
+    return _edit_instruction(code, meta, opcode=paired,
+                             modrm=new_modrm, rex=new_rex)
+
+
+def _symmetric_swap(code: bytes, meta: dict) -> bytes:
+    """Encode a symmetric op (test/xchg) with its operands exchanged."""
+    modrm = meta["modrm"]
+    new_modrm = 0xC0 | ((modrm & 7) << 3) | ((modrm >> 3) & 7)
+    new_rex = _swap_rex_r_b(meta["rex"]) if meta["rex"] else None
+    return _edit_instruction(code, meta, modrm=new_modrm, rex=new_rex)
+
+
+def _mov_operands(meta: dict) -> tuple[int, int]:
+    """Return ``(dst, src)`` full register numbers for a mod=3 mov."""
+    modrm = meta["modrm"]
+    rex = meta["rex"]
+    reg = ((modrm >> 3) & 7) + (8 if rex & 0x04 else 0)
+    rm = (modrm & 7) + (8 if rex & 0x01 else 0)
+    if meta["opcode"] == 0x89:          # mov r/m, r : rm=dst, reg=src
+        return rm, reg
+    return reg, rm                      # mov r, r/m : reg=dst, rm=src
+
+
+def _mov_to_lea(code: bytes, meta: dict) -> bytes | None:
+    """``mov reg,reg`` -> ``lea dst,[src]`` when the base encodes mod=00."""
+    dst, src = _mov_operands(meta)
+    src_low = src & 7
+    if src_low in (4, 5):
+        # rsp/r12 need a SIB byte and rbp/r13 need a disp32 under mod=00;
+        # both grow the instruction, so this substitution is not expressible.
+        return None
+    new_modrm = ((dst & 7) << 3) | src_low          # mod=00, reg=dst, rm=src
+    rex = meta["rex"]
+    if rex or dst >= 8 or src >= 8:
+        new_rex = 0x40 | (rex & 0x08)
+        if dst >= 8:
+            new_rex |= 0x04
+        if src >= 8:
+            new_rex |= 0x01
+    else:
+        new_rex = None
+    return _edit_instruction(code, meta, opcode=0x8D,
+                             modrm=new_modrm, rex=new_rex)
+
+
+def _lea_to_mov(code: bytes, meta: dict) -> list[bytes]:
+    """``lea dst,[src]`` -> both ``mov dst,src`` direction encodings."""
+    modrm = meta["modrm"]
+    rex = meta["rex"]
+    dst = ((modrm >> 3) & 7) + (8 if rex & 0x04 else 0)
+    src = (modrm & 7) + (8 if rex & 0x01 else 0)
+    out = []
+    # mov r64, r/m64 (8B): reg=dst, rm=src
+    new_rex = 0x40 | (rex & 0x08)
+    if dst >= 8:
+        new_rex |= 0x04
+    if src >= 8:
+        new_rex |= 0x01
+    out.append(_edit_instruction(
+        code, meta, opcode=0x8B,
+        modrm=0xC0 | ((dst & 7) << 3) | (src & 7),
+        rex=new_rex if rex or dst >= 8 or src >= 8 else None))
+    # mov r/m64, r64 (89): reg=src, rm=dst
+    new_rex = 0x40 | (rex & 0x08)
+    if src >= 8:
+        new_rex |= 0x04
+    if dst >= 8:
+        new_rex |= 0x01
+    out.append(_edit_instruction(
+        code, meta, opcode=0x89,
+        modrm=0xC0 | ((src & 7) << 3) | (dst & 7),
+        rex=new_rex if rex or dst >= 8 or src >= 8 else None))
+    return out
+
+
+def _zeroing_sub_xors(code: bytes, meta: dict) -> list[bytes]:
+    """Equivalent xor/sub self-ops of the same operand width."""
+    opcode = meta["opcode"]
+    group = (_TEXT_ZEROING_BYTE if opcode in _TEXT_ZEROING_BYTE
+             else _TEXT_ZEROING_WIDE)
+    out = []
+    for alt in group:
+        if alt == opcode:
+            continue
+        out.append(_edit_instruction(code, meta, opcode=alt))
+    return out
+
+
+def _shl_to_add(code: bytes, meta: dict) -> list[bytes]:
+    """``shl r,1`` -> ``add r,r`` encodings of the same width."""
+    opcode = meta["opcode"]
+    modrm = meta["modrm"]
+    rex = meta["rex"]
+    operand = (modrm & 7) + (8 if rex & 0x01 else 0)
+    group = _TEXT_ADD_BYTE if opcode == _TEXT_SHL_BYTE else _TEXT_ADD_WIDE
+    new_modrm = 0xC0 | ((operand & 7) << 3) | (operand & 7)
+    out = []
+    for alt in group:
+        rex_w = rex & 0x08
+        new_rex = 0x40 | rex_w | (0x04 if operand >= 8 else 0) \
+            | (0x01 if operand >= 8 else 0)
+        out.append(_edit_instruction(
+            code, meta, opcode=alt, modrm=new_modrm,
+            rex=new_rex if rex or operand >= 8 else None))
+    return out
+
+
+def _add_self_to_shl(code: bytes, meta: dict) -> bytes:
+    """``add r,r`` -> ``shl r,1`` of the same operand width."""
+    opcode = meta["opcode"]
+    modrm = meta["modrm"]
+    rex = meta["rex"]
+    operand = ((modrm >> 3) & 7) + (8 if rex & 0x04 else 0)
+    new_opcode = _TEXT_SHL_BYTE if opcode in _TEXT_ADD_BYTE \
+        else _TEXT_SHL_WIDE
+    new_modrm = 0xE0 | (operand & 7)            # reg field = 4 (SHL)
+    new_rex = 0x40 | (rex & 0x08) | (0x01 if operand >= 8 else 0)
+    return _edit_instruction(
+        code, meta, opcode=new_opcode, modrm=new_modrm,
+        rex=new_rex if rex or operand >= 8 else None)
+
+
+def _nop_width_preserves_register(meta: dict) -> bool:
+    """True when the operand width makes a self-copy a genuine no-op.
+
+    A 32-bit register write zeroes the upper half of the 64-bit register,
+    so ``mov eax,eax`` is NOT a nop: it truncates rax.  64-bit, 16-bit and
+    8-bit writes leave every bit they do not touch unchanged, which makes
+    the self-copy a genuine nop at those widths.
+    """
+    if meta["rex"] & 0x08:
+        return True                    # 64-bit write: full register
+    if meta["operand_16"]:
+        return True                    # 16-bit write: upper bits untouched
+    return False                       # 32-bit write zero-extends
+
+
+def _is_nop_equivalent(meta: dict) -> bool:
+    """True for instructions that architecturally do nothing."""
+    opcode = meta["opcode"]
+    if meta["map"] == 0:
+        if opcode == 0x90:
+            # xchg eax,eax -- a nop unless REX.B points it at r8.
+            return not (meta["rex"] & 0x01)
+        modrm = meta["modrm"]
+        if modrm is None or (modrm >> 6) != 3:
+            if opcode == 0x8D and modrm is not None and (modrm >> 6) == 0:
+                rm_low = modrm & 7
+                if rm_low not in (4, 5):
+                    # lea reg,[reg] self-copy; the width rule above applies.
+                    return _full_regs_equal(meta) \
+                        and _nop_width_preserves_register(meta)
+            return False
+        if opcode in (0x88, 0x8A):       # 8-bit self-move: always a nop
+            return _full_regs_equal(meta)
+        if opcode in (0x89, 0x8B, 0x87):
+            return _full_regs_equal(meta) \
+                and _nop_width_preserves_register(meta)
+        if opcode == 0x86:               # 8-bit xchg self: always a nop
+            return _full_regs_equal(meta)
+        return False
+    if meta["map"] == 0x0F:
+        # Multi-byte NOP / hint-NOP space.  0x1E is excluded: it carries
+        # endbr64/rdsspq, which are semantically load-bearing under CET IBT.
+        return opcode in (0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1F)
+    return False
+
+
+def _is_unconditional_terminator(meta: dict) -> bool:
+    """True when execution provably never falls through this instruction."""
+    opcode = meta["opcode"]
+    if meta["map"] == 0:
+        if opcode in (0xC2, 0xC3, 0xCA, 0xCB,          # ret / retf
+                      0xE9, 0xEB,                      # jmp rel
+                      0xCC, 0xCD, 0xCF,                # int3/int/iret
+                      0xF4):                           # hlt
+            return True
+        if opcode == 0xFF and meta["modrm_reg"] in (4, 5):
+            return True                                # jmp r/m
+        return False
+    if meta["map"] == 0x0F and opcode == 0x0B:
+        return True                                    # ud2
+    return False
+
+
+def _looks_like_function_start(code: bytes, pos: int) -> bool:
+    """Prologue-grade evidence that ``pos`` is a true instruction boundary.
+
+    endbr64 is emitted only at valid indirect-branch landing pads, and the
+    classic ``push rbp; mov rbp,rsp`` pair essentially never appears inside
+    an instruction stream by coincidence.  Either one at an aligned address
+    is strong evidence of a function start.
+    """
+    if code[pos:pos + 4] in (b"\xf3\x0f\x1e\xfa", b"\xf3\x0f\x1e\xfb"):
+        return True                                   # endbr64/endbr32
+    if code[pos:pos + 4] == b"\x55\x48\x89\xe5":
+        return True                    # push rbp; mov rbp,rsp
+    if code[pos:pos + 4] == b"\x55\x48\x8b\xec":
+        return True                    # push rbp; mov rbp,rsp (8B form)
+    return False
+
+
+def _padding_run_before(code: bytes, pos: int) -> int:
+    """Length of the padding-alphabet byte run ending exactly at ``pos``."""
+    length = 0
+    while pos - length - 1 >= 0 \
+            and code[pos - length - 1] in _TEXT_PADDING_BYTES:
+        length += 1
+    return length
+
+
+def _decode_run(code: bytes, start: int) -> tuple[list, int]:
+    """Decode a maximal exact instruction run from ``start``."""
+    metas = []
+    pos = start
+    n = len(code)
+    while pos < n:
+        meta = _decode_x86_instruction(code, pos)
+        if meta is None:
+            break
+        metas.append(meta)
+        pos += meta["length"]
+    return metas, pos
+
+
+def _aligned_resume(code: bytes, fail_pos: int) -> int | None:
+    """Find the next anchor-free decode boundary after a decode failure.
+
+    Resuming at the wrong byte produces false instruction boundaries, and
+    substituting inside them corrupts real instructions.  A resumption
+    candidate is therefore accepted only with function-start-grade
+    evidence: 16-byte alignment (the linker function alignment) plus either
+
+    * an endbr64/classic-prologue signature at the candidate, or
+    * a padding run of at least 4 bytes immediately before it -- compiler
+      alignment filler is never emitted inside a function body, so a long
+      filler run ending exactly at an aligned address is inter-function.
+
+    Two decodable instructions at the candidate are additionally required
+    so a single coincidental decode cannot anchor a region.
+    """
+    n = len(code)
+    pos = ((fail_pos + 16) // 16) * 16
+    while pos < n:
+        meta = _decode_x86_instruction(code, pos)
+        if meta is not None:
+            boundary = _looks_like_function_start(code, pos) \
+                or _padding_run_before(code, pos) >= 4
+            if boundary and _decode_x86_instruction(
+                    code, pos + meta["length"]) is not None:
+                return pos
+        pos += 16
+    return None
+
+
+def _carve_data_spans(code: bytes, text_addr: int,
+                      load_lo: int, load_hi: int) -> list[tuple[int, int]]:
+    """Detect embedded jump-table runs so substitution can exclude them.
+
+    Two run shapes cover the table idioms compilers emit:
+
+    * absolute-pointer tables: >=2 consecutive 8-byte values inside the
+      image's PT_LOAD vaddr range;
+    * rel32 offset tables: >=3 consecutive aligned 4-byte values whose
+      implied targets (relative to a table base at the run start) land
+      inside .text.
+
+    False positives only withhold substitution on a few instructions --
+    the safe direction.  Spans are returned as half-open byte ranges.
+    """
+    n = len(code)
+    text_end = text_addr + n
+    carved: list[tuple[int, int]] = []
+
+    pos = 0
+    while pos + 8 <= n:
+        value = int.from_bytes(code[pos:pos + 8], "little")
+        if load_lo <= value < load_hi:
+            end = pos + 8
+            while end + 8 <= n:
+                nxt = int.from_bytes(code[end:end + 8], "little")
+                if not (load_lo <= nxt < load_hi):
+                    break
+                end += 8
+            if end - pos >= 16:
+                carved.append((pos, end))
+            pos = end
+        else:
+            pos += 8
+
+    pos = 0
+    while pos + 4 <= n:
+        table_base = text_addr + pos
+        value = int.from_bytes(code[pos:pos + 4], "little", signed=True)
+        if text_addr <= table_base + value < text_end and value != 0:
+            end = pos + 4
+            while end + 4 <= n:
+                nxt = int.from_bytes(code[end:end + 4], "little",
+                                     signed=True)
+                if not (text_addr <= table_base + nxt < text_end
+                        and nxt != 0):
+                    break
+                end += 4
+            if end - pos >= 12:
+                carved.append((pos, end))
+            pos = end
+        else:
+            pos += 4
+
+    carved.sort()
+    merged: list[list[int]] = []
+    for start, end in carved:
+        if merged and start <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    return [(s, e) for s, e in merged]
+
+
+def _in_carved(offset: int, carved: list[tuple[int, int]]) -> bool:
+    for start, end in carved:
+        if start <= offset < end:
+            return True
+        if offset < start:
+            break
+    return False
+
+
+def _instruction_alternates(code: bytes, meta: dict) -> list[bytes]:
+    """All equal-length equivalent encodings of a decoded instruction."""
+    opcode = meta["opcode"]
+    modrm = meta["modrm"]
+    alts: list[bytes] = []
+    if meta["map"] == 0 and modrm is not None and (modrm >> 6) == 3:
+        if opcode in _TEXT_DIR_PAIRS:
+            swapped = _direction_swap(code, meta)
+            if swapped is not None:
+                alts.append(swapped)
+        if opcode in _TEXT_SYMMETRIC:
+            alts.append(_symmetric_swap(code, meta))
+        if opcode in (0x89, 0x8B):
+            lea = _mov_to_lea(code, meta)
+            if lea is not None:
+                alts.append(lea)
+        if opcode in _TEXT_ZEROING_BYTE + _TEXT_ZEROING_WIDE \
+                and _full_regs_equal(meta):
+            alts.extend(_zeroing_sub_xors(code, meta))
+        if opcode in _TEXT_ADD_BYTE + _TEXT_ADD_WIDE \
+                and _full_regs_equal(meta):
+            alts.append(_add_self_to_shl(code, meta))
+        if opcode in (_TEXT_SHL_BYTE, _TEXT_SHL_WIDE) \
+                and ((modrm >> 3) & 7) == 4:
+            alts.extend(_shl_to_add(code, meta))
+    if meta["map"] == 0 and opcode == 0x8D and modrm is not None \
+            and (modrm >> 6) == 0 and (modrm & 7) not in (4, 5):
+        alts.extend(_lea_to_mov(code, meta))
+    if meta["map"] == 0x0F and modrm is not None and (modrm >> 6) == 3 \
+            and opcode in _TEXT_SSE_PAIRS:
+        alts.append(_edit_instruction(
+            code, meta, opcode=_TEXT_SSE_PAIRS[opcode],
+            modrm=0xC0 | ((modrm & 7) << 3) | ((modrm >> 3) & 7),
+            rex=_swap_rex_r_b(meta["rex"]) if meta["rex"] else None))
+    # The REX.X bit only extends the SIB index.  On an instruction that
+    # carries a REX byte but uses no SIB byte the bit is architecturally
+    # ignored, so toggling it costs nothing and yields a distinct encoding
+    # of the identical instruction.
+    if meta["rex"] and meta["sib_pos"] < 0:
+        alts.append(_edit_instruction(code, meta,
+                                      rex=meta["rex"] ^ 0x02))
+    return alts
+
+
+def rewrite_text_section(code: bytes, seed: int, *,
+                         anchors: tuple | list | frozenset | set = (),
+                         text_addr: int = 0,
+                         load_range: tuple[int, int] | None = None) -> tuple:
+    """Polymorphically rewrite x86-64 .text bytes in place.
+
+    ``anchors`` are byte offsets inside ``code`` that are verified
+    instruction boundaries (ELF symbols, the entry point).  ``load_range``
+    is the image's ``(lo, hi)`` PT_LOAD vaddr span used for embedded
+    pointer-table carving; ``text_addr`` is the section vaddr.
+
+    Returns ``(new_code, report)``.  ``new_code`` always has the same
+    length as ``code``; untransformable bytes pass through unchanged.
+    """
+    rng = random.Random(seed)
+    n = len(code)
+    out = bytearray(code)
+    report = {
+        "text_bytes": n,
+        "anchors": 0,
+        "regions": 0,
+        "decoded_bytes": 0,
+        "unknown_bytes": 0,
+        "carved_data_bytes": 0,
+        "substituted_insns": 0,
+        "sledded_filler_bytes": 0,
+        "nop_substituted": 0,
+        "bytes_changed": 0,
+    }
+    if not code:
+        return bytes(out), report
+
+    if load_range is None:
+        load_lo, load_hi = 0, 0
+    else:
+        load_lo, load_hi = load_range
+    carved = (_carve_data_spans(code, text_addr, load_lo, load_hi)
+              if load_hi > load_lo else [])
+    report["carved_data_bytes"] = sum(e - s for s, e in carved)
+
+    anchor_set = {a for a in anchors if 0 < a < n}
+
+    # Region scan: maximal exact decode runs from verified boundaries.
+    regions = []
+    pos = 0
+    while pos < n:
+        metas, end = _decode_run(code, pos)
+        if metas:
+            regions.append((pos, metas, end))
+        if end >= n:
+            break
+        # Resume at the next symbol anchor strictly past the failure, or at
+        # a padding-delimited aligned boundary for stripped artifacts.
+        resume = None
+        candidates = sorted(a for a in anchor_set if a > end)
+        for cand in candidates:
+            if _decode_x86_instruction(code, cand) is not None:
+                resume = cand
+                break
+        if resume is None:
+            resume = _aligned_resume(code, end)
+        if resume is None or resume <= pos:
+            break
+        pos = resume
+    report["regions"] = len(regions)
+    report["anchors"] = len(anchor_set)
+    decoded = sum(end - start for start, _m, end in regions)
+    report["decoded_bytes"] = decoded
+    report["unknown_bytes"] = n - decoded
+
+    for start, metas, end in regions:
+        for meta in metas:
+            i_start = meta["start"]
+            i_end = i_start + meta["length"]
+            if _in_carved(i_start, carved):
+                continue
+            original = bytes(code[i_start:i_end])
+            nop_equiv = _is_nop_equivalent(meta)
+            alternates = _instruction_alternates(code, meta)
+            if nop_equiv:
+                engine = MicroJITEngine(rng.randrange(1 << 62))
+                sled = engine.generate_nop_sled(meta["length"])
+                alternates.extend(
+                    t for t in _NOP_TEMPLATES
+                    if len(t) == meta["length"] and t != original)
+                if sled != original:
+                    alternates.append(sled)
+            if alternates:
+                choice = rng.choice(alternates + [original])
+                if choice != original:
+                    out[i_start:i_end] = choice
+                    report["substituted_insns"] += 1
+                    if nop_equiv:
+                        report["nop_substituted"] += 1
+        # Re-sled unreachable filler after each unconditional terminator.
+        # The sled spans whole instructions so every byte boundary stays a
+        # real instruction boundary, and sledded spans never overlap.
+        sledded_upto = 0
+        for meta in metas:
+            if not _is_unconditional_terminator(meta):
+                continue
+            p = meta["start"] + meta["length"]
+            if p >= end or p < sledded_upto \
+                    or code[p] not in _TEXT_PADDING_BYTES:
+                continue
+            q = p
+            while q < end and code[q] in _TEXT_PADDING_BYTES:
+                q += 1
+            # Extend the sled over any decoded instruction that straddles
+            # the padding run's end (a lone zero pairs with the next byte).
+            sled_end = q
+            for m2 in metas:
+                m2_end = m2["start"] + m2["length"]
+                if m2["start"] < q < m2_end:
+                    sled_end = m2_end
+            # The run is filler only when it behaves like compiler
+            # alignment padding: it must end exactly at an aligned address
+            # or at a verified anchor.  Otherwise the "padding" could be
+            # reachable code (or data) and the bytes stay untouched.
+            if q % 16 != 0 and q not in anchor_set:
+                continue
+            if _in_carved(p, carved):
+                continue
+            engine = MicroJITEngine(rng.randrange(1 << 62))
+            sled_len = sled_end - p
+            if sled_len <= 0:
+                continue
+            fillers = [engine.generate_nop_sled(sled_len),
+                       b"\x90" * sled_len,
+                       b"\xcc" * sled_len]
+            sled = rng.choice(fillers)
+            out[p:sled_end] = sled
+            sledded_upto = sled_end
+            report["sledded_filler_bytes"] += sled_len
+
+    report["bytes_changed"] = sum(
+        1 for a, b in zip(code, out) if a != b)
+    report["decoded_coverage"] = decoded / n
+    report["byte_change_coverage"] = report["bytes_changed"] / n
+    return bytes(out), report
+
+
 # ---- CLI ----
 
 def _cli_generate_prologue(args: list[str]):
