@@ -188,6 +188,7 @@ def test_cosmetic_bool_for_int_rejected_as_type_error():
     ([SC, "encrypt", "block_size"], -64),
     ([SC, "encrypt", "cipher"], "xor"),          # weaker-than-shipped cipher
     ([SC, "encrypt", "cipher"], "aes-128-cbc"),
+    ([SC, "encrypt", "cipher"], "aes-256-ctr"),  # pre-AEAD-migration cipher
     ([SC, "runtime", "tee", "tee_type"], "rot13"),
     ([SC, "irgen", "bitslicing", "word_size"], 12),
     ([SC, "llvmgen", "ollvm_passes"], ["bcf", "evil"]),

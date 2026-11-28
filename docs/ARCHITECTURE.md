@@ -76,7 +76,7 @@ payload.py
   ├─ phase_watermark_embedding     IR-level watermark (BCH)
   ├─ phase_llvm_codegen            Nixon IR → LLVM IR → object; OLLVM passes
   ├─ phase_rop_compile             ROP-oriented compilation (opt-in)
-  ├─ phase_encrypt_binary          per-block AES-256-CTR + ELF patch
+  ├─ phase_encrypt_binary          AEAD (ChaCha20-Poly1305) encryption + ELF patch
   ├─ phase_vm_compile              VM bytecode for crown-jewel functions
   ├─ phase_jit_generate            encrypted JIT templates
   ├─ phase_compile_relay           Rust relay (native launcher)
@@ -140,8 +140,9 @@ fragmentation, and the VM compiler.
 
 ### 3.4 Encryption and runtime
 
-`encrypt/` implements per-block AES-256-CTR encryption with an ELF patcher and
-decryptor stub. `runtime/` is a Rust runtime (decryption, integrity, memory
+`encrypt/` implements AEAD (ChaCha20-Poly1305) encryption of `.text`/`.rodata`
+with an ELF patcher and an authenticate-before-decrypt stub; key material is
+published as a mode-0600 sidecar and wiped before payload entry. `runtime/` is a Rust runtime (decryption, integrity, memory
 scrubbing); `relay/` is a Rust launcher. The current judgement on the Rust
 runtime is in [`RUNTIME_DECISION.md`](RUNTIME_DECISION.md): it is **not
 load-bearing** for the source emitter.
@@ -256,7 +257,7 @@ obfuscator/            AST transforms, lowering, loader-gate emitters,
 obfuscator/core/       pipeline.py (packed emitter), transforms.py, sources.py
 irgen/                 Nixon IR: compiler, optimizer, passes, watermark, VM input
 llvmgen/               LLVM IR codegen and OLLVM passes
-encrypt/               per-block AES-256-CTR, ELF patcher, stub
+encrypt/               ChaCha20-Poly1305 AEAD, ELF patcher, stub
 vm/                    VM ISA, bytecode compiler, interpreter
 runtime/ relay/        Rust runtime and launcher
 native/                C/C++ core, SIMD VM, platform stubs
