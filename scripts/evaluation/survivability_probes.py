@@ -1,6 +1,7 @@
 import ast
 import os
 import re
+from collections import Counter
 from typing import Set
 
 _CANONICAL_OPCODES: Set[str] = {
@@ -49,7 +50,7 @@ def probe_watermark(artifact) -> float:
             return 1.0
         if found >= 1:
             return 0.6
-        return 0.2
+        return 0.0
 
     if isinstance(artifact, str):
         text = artifact
@@ -69,7 +70,7 @@ def probe_watermark(artifact) -> float:
         return 1.0
     if found >= 1:
         return 0.6
-    return 0.2
+    return 0.0
 
 
 def probe_vm_opcodes(artifact) -> float:
@@ -267,12 +268,15 @@ def _extract_cfg_blocks(artifact) -> set:
     except SyntaxError:
         return set()
 
-    blocks = set()
+    # Compare CFG shape, not source coordinates. ast.unparse() removes
+    # comments and blank lines, so line numbers differ even when normalization
+    # did not change the control flow at all.
+    blocks = Counter()
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            blocks.add(('func', node.name, node.lineno))
+            blocks[('func', node.name)] += 1
         elif isinstance(node, (ast.If, ast.For, ast.While, ast.Try, ast.With)):
-            blocks.add(('ctrl', type(node).__name__, node.lineno))
+            blocks[('ctrl', type(node).__name__)] += 1
     return blocks
 
 

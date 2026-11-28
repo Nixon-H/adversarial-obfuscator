@@ -728,7 +728,23 @@ def run(args: argparse.Namespace) -> dict:
         elif status == "ok" and not answer_complete:
             status = "truncated"
         parsed = _extract_json(answer)
-        score = _score(answer, parsed)
+        if status == "ok":
+            score = _score(answer, parsed)
+        else:
+            # Invalid trials must not masquerade as successful resistance.
+            # recall=0/cracked=False would be interpreted as a defensive win
+            # even though no valid model answer exists.
+            score = {
+                "names_recovered": [],
+                "name_count": None,
+                "recall": None,
+                "purpose_markers": [],
+                "purpose_recovered": None,
+                "secrets_reported": None,
+                "refused": None,
+                "cracked": None,
+                "confidence": None,
+            }
         # The shared scorer treats a purpose with >=3 markers as recovered.
         # For a packed loader that can be true while symbol recall is zero; keep
         # both numbers so the report does not hide the distinction.

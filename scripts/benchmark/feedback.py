@@ -151,7 +151,9 @@ class BenchmarkFeedbackAnalyzer:
             except (json.JSONDecodeError, IOError):
                 history = []
         history.append(profile.to_dict())
-        os.makedirs(os.path.dirname(history_path), exist_ok=True)
+        parent = os.path.dirname(history_path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
         with open(history_path, "w") as f:
             json.dump(history, f, indent=2)
 

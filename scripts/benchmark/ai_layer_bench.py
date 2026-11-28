@@ -206,7 +206,13 @@ def _static_metrics(name: str, source: str, artefact: str) -> dict:
         n.name for n in ast.walk(tree)
         if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
     }
-    leaky = sorted(n for n in original_names if n in artefact)
+    def _has_identifier(text: str, ident: str) -> bool:
+        return re.search(
+            r"(?<![A-Za-z0-9_])" + re.escape(ident) + r"(?![A-Za-z0-9_])",
+            text,
+        ) is not None
+
+    leaky = sorted(n for n in original_names if _has_identifier(artefact, n))
     canary_hits = len(re.findall(r"canary_ref|EVIDENCE_CONTRACT_SUMMARY|"
                                  "Architecture Notice", artefact))
     return {
@@ -215,7 +221,7 @@ def _static_metrics(name: str, source: str, artefact: str) -> dict:
         "compiles": True,
         "original_identifier_leaks": leaky,
         "original_identifier_leak_count": len(leaky),
-        "ground_truth_leak_count": sum(1 for n in clean_names if n in artefact),
+        "ground_truth_leak_count": sum(1 for n in clean_names if _has_identifier(artefact, n)),
         "anti_rea_surface_hits": canary_hits,
         "arm": name,
     }
@@ -301,14 +307,24 @@ def subprocess_strings(text: str) -> list[str]:
 def _extract_json(text: str) -> dict | None:
     if not text:
         return None
-    match = re.search(r"\{.*\}", text, flags=re.S)
-    if not match:
-        return None
-    candidate = match.group(0)
-    try:
-        return json.loads(candidate)
-    except json.JSONDecodeError:
-        return None
+    for match in re.finditer(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.S):
+        try:
+            value = json.loads(match.group(1))
+        except json.JSONDecodeError:
+            continue
+        if isinstance(value, dict):
+            return value
+    decoder = json.JSONDecoder()
+    for index, char in enumerate(text):
+        if char != "{":
+            continue
+        try:
+            value, _ = decoder.raw_decode(text[index:])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(value, dict):
+            return value
+    return None
 
 
 def _refusal(text: str) -> bool:

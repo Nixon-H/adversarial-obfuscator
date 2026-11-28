@@ -6,11 +6,15 @@ from .np_obfuscation import MatrixBranchingProgram
 
 
 _LINEAR_OPS = frozenset({
-    'add', 'sub', 'mul', 'zext', 'trunc', 'eq', 'ne', 'lt', 'le', 'gt', 'ge',
+    'add', 'sub', 'mul', 'zext', 'trunc',
 })
 
+# Comparisons are not affine arithmetic and cannot be represented by copying
+# one operand through a matrix row.  Treating them as linear silently produced
+# branching programs with the wrong semantics.
 _NON_LINEAR_OPS = frozenset({
     'div', 'mod', 'and', 'or', 'xor', 'shl', 'shr',
+    'eq', 'ne', 'lt', 'le', 'gt', 'ge',
 })
 
 _ALLOWED_OPS = _LINEAR_OPS | _NON_LINEAR_OPS | frozenset({
@@ -192,22 +196,32 @@ def _build_bp(function) -> MatrixBranchingProgram:
 
         lhs_val = _get_constant_val(arg_names[0], param_indices)
         rhs_val = _get_constant_val(arg_names[1], param_indices)
+        const_idx = len(param_names)
+
+        def _add_operand(idx, value, sign):
+            if value is not None:
+                # Numeric constants multiply the constant-one state component;
+                # they are not the literal constant one itself.
+                m[const_idx, new_col] += sign * value
+            else:
+                m[idx, new_col] += sign
 
         if op == 'add':
-            m[lhs_idx, new_col] = 1.0
-            m[rhs_idx, new_col] = 1.0
+            _add_operand(lhs_idx, lhs_val, 1.0)
+            _add_operand(rhs_idx, rhs_val, 1.0)
         elif op == 'sub':
-            m[lhs_idx, new_col] = 1.0
-            m[rhs_idx, new_col] = -1.0
+            _add_operand(lhs_idx, lhs_val, 1.0)
+            _add_operand(rhs_idx, rhs_val, -1.0)
         elif op in ('mul',):
-            if rhs_val is not None:
+            if lhs_val is not None and rhs_val is not None:
+                m[const_idx, new_col] = lhs_val * rhs_val
+            elif rhs_val is not None:
                 m[lhs_idx, new_col] = rhs_val
             elif lhs_val is not None:
                 m[rhs_idx, new_col] = lhs_val
             else:
-                m[lhs_idx, new_col] = 1.0
-                m[rhs_idx, new_col] = 1.0
-        elif op in ('eq', 'ne', 'lt', 'le', 'gt', 'ge', 'zext', 'trunc'):
+                raise ValueError('variable×variable multiplication is not affine')
+        elif op in ('zext', 'trunc'):
             m[lhs_idx if lhs_idx is not None else state_dim - 1, new_col] = 1.0
 
         matrices.append(m)
@@ -259,6 +273,11 @@ def _build_bp(function) -> MatrixBranchingProgram:
 def _find_idx(name: str, name_to_idx: dict, param_names: list,
               load_to_name: dict, alloca_to_name: dict) -> int | None:
     raw = name.lstrip('%')
+    # Intermediate SSA keys retain their leading percent sign when they are
+    # inserted into name_to_idx.  Check the unmodified spelling before the
+    # stripped spelling so chained arithmetic can resolve its operands.
+    if name in name_to_idx:
+        return name_to_idx[name]
     if raw in name_to_idx:
         return name_to_idx[raw]
     if raw in param_names:
