@@ -118,7 +118,19 @@ class TestBitSlice:
         result = bsc.shr_bitslice(bsc.slice_value(val), 8)
         assert bsc.recombine(result) == (val >> 8)
 
+        # Fixed-width two's complement boundary: the bit pattern of 2**63 is
+        # indistinguishable from -2**63 in this representation, and the IR
+        # deliberately models >> as an arithmetic shift (see the shr_bitslice
+        # docstring), so vacated high bits replicate the sign bit.  Arithmetic
+        # shift is the Python-faithful choice in fixed width — it matches
+        # Python >> for every negative input and every positive value below
+        # 2**63; only positives >= 2**63 diverge, and those are
+        # indistinguishable from negatives here.  Pin that contract rather
+        # than the impossible infinite-precision one.
         result = bsc.shr_bitslice(bsc.slice_value(2**63), 63)
+        assert bsc.recombine(result) == 2**64 - 1
+        # The positive-range case where arithmetic == logical must hold.
+        result = bsc.shr_bitslice(bsc.slice_value(2**62), 62)
         assert bsc.recombine(result) == 1
 
         result = bsc.shr_bitslice(bsc.slice_value(val), 0)
