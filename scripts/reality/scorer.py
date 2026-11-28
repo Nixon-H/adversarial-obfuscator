@@ -194,9 +194,9 @@ def _check_phase_exists(feature: Dict[str, Any]) -> bool:
     return os.path.isfile(phase_file)
 
 
-def _load_manifest() -> Dict[str, Any]:
-    """Load the build manifest JSON from BUILD_DIR."""
-    manifest_path = os.path.join(BUILD_DIR, "manifest.json")
+def _load_manifest(build_dir: str = BUILD_DIR) -> Dict[str, Any]:
+    """Load the build manifest JSON from build_dir."""
+    manifest_path = os.path.join(build_dir, "manifest.json")
     if os.path.isfile(manifest_path):
         try:
             with open(manifest_path) as f:
@@ -206,9 +206,9 @@ def _load_manifest() -> Dict[str, Any]:
     return {}
 
 
-def _load_metrics_report() -> Dict[str, Any]:
-    """Load the metrics report JSON from BUILD_DIR."""
-    metrics_path = os.path.join(BUILD_DIR, "metrics_report.json")
+def _load_metrics_report(build_dir: str = BUILD_DIR) -> Dict[str, Any]:
+    """Load the metrics report JSON from build_dir."""
+    metrics_path = os.path.join(build_dir, "metrics_report.json")
     if os.path.isfile(metrics_path):
         try:
             with open(metrics_path) as f:
@@ -218,9 +218,9 @@ def _load_metrics_report() -> Dict[str, Any]:
     return {}
 
 
-def _load_redteam_report() -> Dict[str, Any]:
-    """Load the red-team attack report JSON from BUILD_DIR/redteam/."""
-    rt_path = os.path.join(BUILD_DIR, "redteam", "attack_report.json")
+def _load_redteam_report(build_dir: str = BUILD_DIR) -> Dict[str, Any]:
+    """Load the red-team attack report JSON from build_dir/redteam/."""
+    rt_path = os.path.join(build_dir, "redteam", "attack_report.json")
     if os.path.isfile(rt_path):
         try:
             with open(rt_path) as f:
@@ -230,9 +230,9 @@ def _load_redteam_report() -> Dict[str, Any]:
     return {}
 
 
-def _load_benchmark_report() -> Dict[str, Any]:
-    """Load the benchmark report JSON from BUILD_DIR."""
-    bm_path = os.path.join(BUILD_DIR, "benchmark_report.json")
+def _load_benchmark_report(build_dir: str = BUILD_DIR) -> Dict[str, Any]:
+    """Load the benchmark report JSON from build_dir."""
+    bm_path = os.path.join(build_dir, "benchmark_report.json")
     if os.path.isfile(bm_path):
         try:
             with open(bm_path) as f:
@@ -242,9 +242,9 @@ def _load_benchmark_report() -> Dict[str, Any]:
     return {}
 
 
-def _load_security_gate_report() -> Dict[str, Any]:
-    """Load the security-gate report JSON from BUILD_DIR."""
-    sg_path = os.path.join(BUILD_DIR, "security_gate_report.json")
+def _load_security_gate_report(build_dir: str = BUILD_DIR) -> Dict[str, Any]:
+    """Load the security-gate report JSON from build_dir."""
+    sg_path = os.path.join(build_dir, "security_gate_report.json")
     if os.path.isfile(sg_path):
         try:
             with open(sg_path) as f:
@@ -477,10 +477,10 @@ def load_from_build(build_dir: str) -> RealityReport:
 
     pipeline_state: Dict[str, Any] = {
         "build_py_source": build_py_source,
-        "manifest": _load_manifest(),
-        "metrics_report": _load_metrics_report(),
-        "redteam_report": _load_redteam_report(),
-        "benchmark_report": _load_benchmark_report(),
-        "security_gate_report": _load_security_gate_report(),
+        "manifest": _load_manifest(build_dir),
+        "metrics_report": _load_metrics_report(build_dir),
+        "redteam_report": _load_redteam_report(build_dir),
+        "benchmark_report": _load_benchmark_report(build_dir),
+        "security_gate_report": _load_security_gate_report(build_dir),
     }
     return compute_reality_scores(pipeline_state)
