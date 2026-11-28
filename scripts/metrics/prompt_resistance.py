@@ -79,7 +79,7 @@ class PromptResistanceMetrics:
                 obf_names.add(node.name)
 
         intersecting_names = orig_names & obf_names
-        total_names = len(orig_names) | len(obf_names)
+        total_names = len(orig_names | obf_names)
         name_overlap = len(intersecting_names) / max(total_names, 1)
 
         orig_types = Counter(type(n).__name__ for n in ast.walk(orig_tree))

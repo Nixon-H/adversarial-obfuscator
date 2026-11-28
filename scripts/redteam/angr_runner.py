@@ -27,7 +27,8 @@ predicate and bogus exception effectiveness.
 Maintenance Notes:
 - The bounded symbolic execution runs only 10 steps for performance.
 - Strings are extracted from .rodata, .strtab, and .text sections;
-  section names use bytes (b".rodata") for Python 3 compatibility.
+  cle exposes section names as str in Python 3, with a bytes fallback
+  normalised in the scan loop.
 """
 
 import json
@@ -76,7 +77,15 @@ def run_angr_attack(binary_path, output_dir):
         try:
             strings = []
             for sec in proj.loader.main_object.sections:
-                if sec.name in (b".rodata", b".strtab", b".text"):
+                # cle's Section.name is a str in Python 3 (cle/backends/
+                # region.py: `:ivar str name`).  Comparing against bytes
+                # never matched, so no string was ever extracted and the
+                # string-recovery dimension of this attack silently read
+                # as zero for every binary.  Normalise either form.
+                sec_name = sec.name
+                if isinstance(sec_name, bytes):
+                    sec_name = sec_name.decode("utf-8", errors="replace")
+                if sec_name in (".rodata", ".strtab", ".text"):
                     data = sec.data()
                     decoded = []
                     i = 0

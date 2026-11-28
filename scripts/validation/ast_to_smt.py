@@ -113,6 +113,16 @@ class ASTToSMT:
     def __init__(self):
         self.z3_vars: dict[str, z3.BitVecRef] = {}
         self._output_var: z3.BitVecRef | None = None
+        # Assignments per name along the current control-flow path.  The
+        # encoding constrains ONE z3 variable per name, so a second
+        # assignment on the same path adds a second equality on the same
+        # variable -- `x = 1; x = x + 1` yields `x == 1 /\ x == x + 1`,
+        # which is UNSAT, and an UNSAT formula makes the equivalence
+        # solver answer "equivalent" for ANY pair of programs.  That
+        # vacuously false-certified transformations (verified: two
+        # programs returning different constants came back equivalent).
+        # Non-SSA code cannot be modelled by this encoding: decline.
+        self._assign_counts: dict[str, int] = {}
 
     def _ensure_var(self, name: str) -> z3.BitVecRef:
         if name not in self.z3_vars:
@@ -137,17 +147,46 @@ class ASTToSMT:
     def _translate_stmt(self, stmt: ast.AST):
         if isinstance(stmt, ast.Assign):
             return self._translate_assign(stmt)
+        elif isinstance(stmt, ast.AnnAssign):
+            # `x: int = 5` is an assignment; a bare `x: int` binds nothing.
+            if stmt.value is not None:
+                return self._translate_assign(stmt)
+            return None
         elif isinstance(stmt, ast.Return):
             return self._translate_return(stmt)
         elif isinstance(stmt, ast.If):
             return self._translate_if(stmt)
         elif isinstance(stmt, ast.Expr):
-            return self._translate_expr(stmt.value)
+            # An expression statement imposes NO constraint: `x` on its own
+            # line does not mean `x != 0`.  It used to be And-ed into the
+            # formula as `value != 0`, which contradicted preceding
+            # assignments (`x = 0` then `x` gave `x == 0 /\ x != 0` -- UNSAT,
+            # hence vacuous "equivalent" proofs).  The expression is still
+            # translated so unmodelable constructs decline, but its value
+            # is not a fact about the program.
+            if isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str):
+                # Docstrings are semantically inert here, not unmodelable
+                # data: skipping them must not force a decline.
+                return None
+            self._translate_expr(stmt.value)
+            return None
         elif isinstance(stmt, ast.Pass):
             return None
         elif isinstance(stmt, ast.FunctionDef):
             return self._translate_function(stmt)
-        return None
+        elif isinstance(stmt, (ast.Import, ast.ImportFrom)):
+            # Module objects have no bit-vector encoding, but any USE of the
+            # imported object (attribute access, calls into it) hits the
+            # expression-level decline, so the binding itself may be dropped.
+            return None
+        # Every other statement type (For, While, AugAssign, Try, With,
+        # Delete, Raise, Assert, ClassDef, Global, ...) changes program
+        # semantics in ways this encoding cannot model.  Silently dropping
+        # them truncated the program: `x = 1; x += 5; return x` was proven
+        # equal to `x = 1; return x` because the AugAssign vanished.  The
+        # proof must DECLINE.
+        raise _SmtUnsupported(
+            "unsupported statement: %s" % type(stmt).__name__)
 
     def _translate_function(self, node: ast.FunctionDef) -> z3.BoolRef:
         body_asserts = []
@@ -160,11 +199,27 @@ class ASTToSMT:
 
     def _translate_assign(self, node: ast.Assign) -> z3.BoolRef | None:
         val = self._translate_expr(node.value)
+        raw_targets = node.targets if isinstance(node, ast.Assign) else [node.target]
         targets = []
-        for t in node.targets:
+        for t in raw_targets:
             if isinstance(t, ast.Name):
+                count = self._assign_counts.get(t.id, 0) + 1
+                if count > 1:
+                    # A second assignment along the same path would add a
+                    # second equality on the SAME z3 variable, making the
+                    # formula unsatisfiable -- and unsat reads back as
+                    # "equivalent" in the checker.  Decline instead.
+                    raise _SmtUnsupported(
+                        "reassignment of %r requires SSA encoding" % (t.id,))
+                self._assign_counts[t.id] = count
                 var = self._ensure_var(t.id)
                 targets.append(var == val)
+            else:
+                # Tuple unpacking, subscript and attribute stores all bind or
+                # mutate state this encoding cannot represent; dropping them
+                # silently truncated the program's semantics.
+                raise _SmtUnsupported(
+                    "unsupported assignment target: %s" % type(t).__name__)
         return z3.And(*[_as_bool(_x) for _x in targets]) if targets else None
 
     def _translate_return(self, node: ast.Return):
@@ -179,6 +234,12 @@ class ASTToSMT:
 
         prev_output = self._output_var
 
+        # Assignment counts are path-scoped: a name assigned in ONE branch is
+        # not reassigned when the OTHER branch also assigns it (the branches
+        # are mutually exclusive), but it IS assigned-on-some-path afterwards,
+        # so a later assignment in the shared continuation is a reassignment.
+        base_counts = dict(self._assign_counts)
+
         self._output_var = None
         then_asserts = []
         for stmt in node.body:
@@ -186,7 +247,9 @@ class ASTToSMT:
             if r is not None:
                 then_asserts.append(r)
         then_output = self._output_var
+        then_counts = self._assign_counts
 
+        self._assign_counts = dict(base_counts)
         self._output_var = None
         else_asserts = []
         for stmt in node.orelse:
@@ -194,6 +257,16 @@ class ASTToSMT:
             if r is not None:
                 else_asserts.append(r)
         else_output = self._output_var
+        else_counts = self._assign_counts
+
+        merged_counts = dict(base_counts)
+        for name in set(then_counts) | set(else_counts):
+            merged_counts[name] = max(
+                then_counts.get(name, 0),
+                else_counts.get(name, 0),
+                base_counts.get(name, 0),
+            )
+        self._assign_counts = merged_counts
 
         if then_output is not None and else_output is not None:
             self._output_var = z3.If(cond_bool, then_output, else_output)
@@ -301,6 +374,7 @@ class ASTToSMT:
 
     def _translate_compare(self, node: ast.Compare) -> z3.BitVecRef:
         left = self._translate_expr(node.left)
+        conds = []
         for op, comparator in zip(node.ops, node.comparators):
             right = self._translate_expr(comparator)
             if isinstance(op, ast.Eq):
@@ -319,8 +393,20 @@ class ASTToSMT:
                 # In/NotIn/Is/IsNot and anything else have no faithful
                 # bit-vector encoding; `==` was a false equivalence.
                 raise _SmtUnsupported(type(op).__name__)
-            left = z3.If(cond, z3.BitVecVal(1, BITWIDTH), z3.BitVecVal(0, BITWIDTH))
-        return left
+            conds.append(cond)
+            # Python chains comparisons: `a < b < c` is `(a < b) and (b < c)`.
+            # The next comparison must start from the RAW comparator value,
+            # not from the 0/1 result of the previous one.  Feeding the
+            # booleanised result forward compared `1` or `0` against c, so
+            # e.g. `0 < 5 < 3` modelled as `(0<5)=1 then 1<3` = true while
+            # Python evaluates it false -- a wrong-semantics encoding that
+            # both false-certified rewrites and false-refuted correct ones.
+            left = right
+        if len(conds) == 1:
+            final = conds[0]
+        else:
+            final = z3.And(*conds)
+        return z3.If(final, z3.BitVecVal(1, BITWIDTH), z3.BitVecVal(0, BITWIDTH))
 
     def _translate_ifexp(self, node: ast.IfExp) -> z3.BitVecRef:
         cond = self._translate_expr(node.test)
