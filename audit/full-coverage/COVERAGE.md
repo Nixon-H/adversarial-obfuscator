@@ -30,3 +30,73 @@ do not commit (orchestrator commits after verification).
 | B4 | scripts/proofs + artifacts + lint + reachability | ~7800 | QUEUED | - |
 | B5 | scripts/metrics + validation + ci + remaining subdirs | ~8000 | QUEUED | - |
 | B6 | scripts/*.py root files incl build.py | ~45000? | QUEUED | - |
+
+
+## scripts/ partition (B1–B8, ~90k lines, corpus vendored code excluded)
+
+- B1: top-level scripts/*.py (12,217) + payload/ + environment/ + dispersal/ + whitebox/ + poly/ (~13k)
+- B2: phases/ + artifacts/ + fragment/ + synthesis/ (~12.1k) — build-phase machinery
+- B3: transfer/ (ex-corpus) + distributed/ + rop/ + kernel_assist/ + gpu/ (~12.5k) — native/transfer/distributed
+- B4: benchmark/ + evaluation/ + adversarial_bench/ + benchmark_integrity/ + reproducibility/ + longitudinal_tracking/ + io_research/ (~9.4k) — benchmark tooling
+- B5: proofs/ + proof_soundness/ + proof_coverage/ + zk_state/ + fhe_vm/ + invariant_engine/ + verification_bundle/ + verification_diversity/ + verifier/ + certificates/ (~10.2k) — proof/verification machinery
+- B6: metrics/ + validation/ + ci/ + lint/ + reachability/ + redteam/ + attack_replay/ + attack_corpus/ + attack_surface/ + exposure/ + leakage/ + manipulation_detector/ + threat_coverage/ (~12.8k) — analysis/redteam/CI
+- B7: self_audit/ + independent_audit/ + audit_drift/ + claim_auditor/ + security_regression/ + security_debt/ + trust_boundary/ + runtime_truth/ + false_confidence/ + silent_fallback/ + assumptions/ + reality/ + confidence/ + coverage/ + evidence/ + evidence_completeness/ (~6.5k) — evidence-confidence cluster
+- B8: knowledge_graph/ + knowledge_base/ + data_obfuscation/ + diversity/ + evolution/ + optimizer/ + binding/ + conflicts/ + classification/ + feature_effectiveness/ + feature_retirement/ + protection_roi/ + dependency_graph/ + release_confidence/ + preservation/ + runtime/ + self_critique/ + fuzz/ + watermark/ + provenance/ (~13.4k) — knowledge/feature-optimization cluster
+
+
+## Follow-up shard (queued after B8)
+
+- B9: B3 leftover confirmed-but-unfixed findings — transfer/vm_attack.py parser mismatch with current VM emissions (4 pre-existing test failures), transfer/extended.py wait4 deadlock, distributed/fragment_migration.py obsolete _dst_migrate path, distributed/dist_attestation.py worker lifetime race, distributed/vm_cluster.py off-by-one PC + incorrect multiprocess partitioning, rop/rop_compiler.py missing multiplication gadget + linear-control-flow semantics, gpu/hybrid_protection.py queue join-before-drain deadlock + mutating verify. Details in /home/nixon/absmax-tmp/shard-b3-findings-notes.md
+
+
+## Gap shard + deliberate exclusions (final accounting)
+
+- G1: encrypt/*.py (Python crypto package — C1 covered encrypt's C side only) + native/test_core_abi.py + native/test_payload_header.py (~1.5k)
+- EXCLUDED as non-project material: docs/research/ (archived experiment inputs/outputs), archive/ python (third-party samples + generated obfuscated sweep outputs), .originals/ (backup copies of audited files), build/ + adversarial_output/ (generated artifacts), ci-artifacts/ (probe fixtures), re-bench copied workspaces (results data — tools/ audited in D2)
+- tests/ (557 files): NOT line-by-line audited as a scope decision — test-encoded wrong contracts were found and fixed where the audit touched them (test_native_lowering boolop semantics, test_security_gates fabrication contract). Full test-tree audit would double the campaign; flagged to operator as a decision point.
+
+
+## CAMPAIGN COMPLETE (2026-11-28)
+
+All shards landed on master. Final tally: **292 confirmed bugs fixed**, each with regression tests.
+
+| Shard | Scope | Bugs |
+|---|---|---:|
+| A1 | core/pipeline.py | 11 |
+| C1 | native C + encrypt C side | 5 |
+| A2 | core/sources.py | 9 |
+| R1 | Rust runtime crate | 15 |
+| A3 | transforms + utils | 25 |
+| A4 | remote-exec/cloudflare/webpush | 7 |
+| A5 | loader-security modules | 12 |
+| A6 | crypto/licensing/dataflow misc | 17 |
+| D2 | re-bench/tools + pydeobsbench | 16 |
+| D1 | irgen + llvmgen + vm | 26 |
+| A7 | remaining obfuscator modules | 14 |
+| — | hwid-lock crypto (parent-fixed, shard-blocked) | 1 |
+| D3 | audit/ + examples/ + root misc | 12 |
+| R2 | relay + archive/relay_net Rust | 6 |
+| B1 | scripts top-level | 5 |
+| B2 | build phases | 9 |
+| B3 | transfer/distributed/gpu/kernel | 10 |
+| B4 | benchmark tooling | 25 |
+| B5 | proof/verification machinery | 17 |
+| B6 | redteam/CI/analysis | 14 |
+| B7 | evidence-confidence meta-layer | 8 |
+| B8 | knowledge/feature-optimization | 14 |
+| B9 | B3 leftover cleanup | 7 |
+| G1 | encrypt crypto package + native tests | 7 |
+
+Every fix independently verified by the parent before committing:
+compile checks, regression suites, neighboring suites, diffstat-vs-report
+consistency, lint cleanliness. Tests renamed to content-descriptive files.
+Legacy tests encoding wrong contracts inverted where found (boolop phi i1,
+security-gate fabrication, impossible disperse spacing).
+
+Documented architectural limitations (not bugs, need redesign):
+- semantic_watermark CFG-parity channel design-incoherent
+- vm_cluster partitioned multiprocess — honest NotImplementedError
+- rop disperse re-spacing impossible — honest NotImplementedError
+- audit_drift vacuous in production by admitted design
+- legacy keyed-stub encryption scheme is legacy-grade, not AEAD-grade
+- JIT register randomization conservatively disabled (needs real decoder)
