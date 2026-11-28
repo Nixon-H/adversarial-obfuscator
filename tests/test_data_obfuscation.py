@@ -154,21 +154,20 @@ def nested():
     assert ".encode(" in result, "Nested dict keys should be encoded"
 
 
-@pytest.mark.xfail(
-    reason=("product bug: DataProtector level-2 encodes the outer dict key "
-            "but leaves the nested lookup literal as 'db', raising KeyError"),
-    strict=True,
-)
 def test_nested_structures_preserve_runtime_semantics():
     source = """
 def nested():
     config = {"db": {"host": "localhost", "port": 5432}}
     return config["db"]["host"]
 """
-    result = _run(source, level=2)
-    ns = {}
-    exec(compile(ast.parse(result), "<protected-nested-dict>", "exec"), ns)
-    assert ns["nested"]() == "localhost"
+    # The pre-fix product encoded the outer dict key but never rewrote the
+    # inner subscript of a nested chain (visit_Subscript did not recurse),
+    # so the lookup raised KeyError. Pin exact semantics at every level.
+    for level in (1, 2, 3):
+        result = _run(source, level=level)
+        ns = {}
+        exec(compile(ast.parse(result), "<protected-nested-dict>", "exec"), ns)
+        assert ns["nested"]() == "localhost", f"level {level} broke nested lookup"
 
 
 def test_function_calls_with_sensitive_vars():

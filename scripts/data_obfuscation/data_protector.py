@@ -775,6 +775,15 @@ class DataProtector:
                 return stmts
 
             def visit_Subscript(self, node: ast.Subscript) -> ast.AST:
+                # Recurse FIRST: without generic_visit the transformer never
+                # descends into the subscript's value, so the innermost
+                # subscript of a nested chain (config["db"]["host"]) kept its
+                # plaintext key while the dict literal's key was encoded —
+                # a guaranteed KeyError at runtime. Bottom-up rewriting is
+                # also semantically correct here: the innermost lookup (the
+                # one directly on the dict variable) is rewritten; outer
+                # lookups index into nested values whose keys are plaintext.
+                self.generic_visit(node)
                 if (isinstance(node.slice, ast.Constant) and
                         isinstance(node.slice.value, str) and
                         self._is_local_dict(node.value)):
