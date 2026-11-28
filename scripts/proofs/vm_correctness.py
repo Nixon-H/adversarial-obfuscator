@@ -146,7 +146,13 @@ def verify_certificate_dict(cert: dict, key: bytes | None = None) -> bool:
         key = _os.environ.get("NIXON_PROOF_HMAC_KEY", "").encode()
     expected = (_hm.new(key, raw.encode(), hashlib.sha256).hexdigest()
                 if key else hashlib.sha256(raw.encode()).hexdigest())
-    return _hm.compare_digest(tag, expected)
+    if not _hm.compare_digest(tag, expected):
+        return False
+    # Integrity alone is not validity: an authentic certificate that records
+    # a negative equivalence verdict must still fail verification.  Without
+    # this gate a prover-generated counterexample certificate verified as
+    # True merely because its tag was correct.
+    return cert["equivalence_proof"]["equivalent"] is True
 
 
 class VMCorrectnessProver:
@@ -467,8 +473,6 @@ class VMCorrectnessProver:
         max_steps = 100
 
         while pos < len(bytecode) and step < max_steps:
-            if pos + 1 > len(bytecode):
-                break
             opcode_byte = bytecode[pos]
             op_name = OPCODE_NAMES.get(opcode_byte, None)
             if op_name is None:
@@ -482,8 +486,38 @@ class VMCorrectnessProver:
                 self.proofs.append(proof)
                 return proof
 
+            instruction_widths = {
+                "NOP": 1,
+                "HALT": 1,
+                "ADD": 4,
+                "SUB": 4,
+                "MUL": 4,
+                "XOR": 4,
+                "AND": 4,
+                "OR": 4,
+                "MOV": 3,
+                "CMP": 3,
+                "JMP": 2,
+            }
+            width = instruction_widths.get(op_name)
+            if width is not None and pos + width > len(bytecode):
+                proof = VmProof(
+                    pass_name="vm_execution_trace",
+                    opcode="trace",
+                    equivalent=False,
+                    solver_time_ms=(time.time() - start) * 1000,
+                    counterexample={
+                        "error": (
+                            f"truncated {op_name} instruction at offset {pos}: "
+                            f"need {width} bytes, have {len(bytecode) - pos}"
+                        )
+                    },
+                )
+                self.proofs.append(proof)
+                return proof
+
             def read_i(off: int) -> int:
-                return bytecode[pos + off] if pos + off < len(bytecode) else 0
+                return bytecode[pos + off]
 
             if op_name == "NOP":
                 ir_next = s_ir

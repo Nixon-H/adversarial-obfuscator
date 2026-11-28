@@ -115,21 +115,64 @@ def _build_renaming(
     return mapping
 
 
+def _first_function_params(tree: ast.AST) -> List[str]:
+    for node in getattr(tree, "body", []):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            return [arg.arg for arg in node.args.args]
+    return []
+
+
 def _normalize_names(
     source_before: str, source_after: str,
 ) -> Tuple[str, str]:
+    """Normalize only externally visible function parameters.
+
+    Local temporaries do not need alpha-renaming: once they are namespaced
+    per program, their defining constraints determine their values.  The old
+    implementation also guessed a renaming for free inputs by sorting their
+    names.  That guess could turn a non-commutative operand swap into a
+    proof-passing "renaming".  Positional function parameters are the only
+    input correspondence available in this API.
+    """
     tree_before = ast.parse(source_before, mode="exec")
     tree_after = ast.parse(source_after, mode="exec")
-    before_store = _collect_store_names(tree_before)
-    after_store = _collect_store_names(tree_after)
-    before_load = _collect_load_names(tree_before)
-    after_load = _collect_load_names(tree_after)
-    mapping = _build_renaming(before_store, after_store, before_load, after_load)
+    before_params = _first_function_params(tree_before)
+    after_params = _first_function_params(tree_after)
+    mapping: Dict[str, str] = {}
+    if before_params and after_params and len(before_params) == len(after_params):
+        mapping = {dst: src for src, dst in zip(before_params, after_params)}
     if mapping:
         normalizer = NameNormalizer(mapping)
         normalizer.visit(tree_after)
         ast.fix_missing_locations(tree_after)
     return source_before, ast.unparse(tree_after)
+
+
+def _multiply_assigned_names(tree: ast.AST) -> Set[str]:
+    counts: Dict[str, int] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            counts[node.id] = counts.get(node.id, 0) + 1
+    return {name for name, count in counts.items() if count > 1}
+
+
+class _LocalNameSpacer(ast.NodeTransformer):
+    """Give program-local assigned names a proof-side namespace.
+
+    ASTToSMT uses source names directly as Z3 symbols.  Without namespacing,
+    a local temporary in one program can capture a free input of the other
+    when the two happen to share a spelling, producing vacuously strong
+    constraints and false equivalences.
+    """
+
+    def __init__(self, local_names: Set[str], namespace: str):
+        self.local_names = local_names
+        self.namespace = namespace
+
+    def visit_Name(self, node: ast.Name):
+        if node.id in self.local_names:
+            node.id = f"__pco_{self.namespace}_{node.id}"
+        return node
 
 
 def _same_name_count(
@@ -172,10 +215,50 @@ class SemanticPreservationProver:
     ) -> PreservationProof:
         start = time.time()
         try:
-            if _same_name_count(source_before, source_after):
-                _, source_after = _normalize_names(source_before, source_after)
+            # Validate syntax before any identity shortcut.  Byte-identical
+            # invalid Python is not a semantics-preserving transformation; it
+            # is simply unverifiable input and must fail closed.
             tree_before = ast.parse(source_before, mode="exec")
+            tree_after_original = ast.parse(source_after, mode="exec")
+
+            if source_before == source_after:
+                # Identity is semantics-preserving even when the individual
+                # valid program uses constructs outside the translatable
+                # subset; no SMT model is needed to prove a program equal to
+                # itself.
+                elapsed = (time.time() - start) * 1000
+                result = PreservationProof(
+                    equivalent=True,
+                    transformation_type=transformation_type,
+                    solver_time_ms=elapsed,
+                )
+                self.proofs.append(result)
+                return result
+
+            _, source_after = _normalize_names(source_before, source_after)
             tree_after = ast.parse(source_after, mode="exec")
+            # Keep the original parse result live until this point so syntax
+            # validation cannot be optimized away or accidentally skipped.
+            del tree_after_original
+
+            reassigned = (_multiply_assigned_names(tree_before)
+                          | _multiply_assigned_names(tree_after))
+            if reassigned:
+                raise ValueError(
+                    "reassignment is outside the supported SMT subset: "
+                    + ",".join(sorted(reassigned))
+                )
+
+            # Namespace program-local temporaries independently.  Otherwise a
+            # local in one program can capture a same-spelled free input in
+            # the other and constrain that input unintentionally.
+            before_locals = _collect_store_names(tree_before)
+            after_locals = _collect_store_names(tree_after)
+            tree_before = _LocalNameSpacer(before_locals, "before").visit(tree_before)
+            tree_after = _LocalNameSpacer(after_locals, "after").visit(tree_after)
+            ast.fix_missing_locations(tree_before)
+            ast.fix_missing_locations(tree_after)
+
             t_before = ASTToSMT()
             t_after = ASTToSMT()
             f_before = t_before.translate(tree_before)

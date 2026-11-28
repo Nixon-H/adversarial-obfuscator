@@ -127,6 +127,8 @@ class CircuitEvaluator:
                 values[gid] = (values[gate.operands[0]] - values[gate.operands[1]]) % self.scheme.params.t
             elif gate.gate_type == 'mul':
                 values[gid] = (values[gate.operands[0]] * values[gate.operands[1]]) % self.scheme.params.t
+            elif gate.gate_type == 'output':
+                values[gid] = values[gate.operands[0]]
         if circuit.output_gate is not None:
             return values.get(circuit.output_gate, 0)
         return 0
@@ -150,6 +152,8 @@ class CircuitEvaluator:
                 ct_values[gid] = self.scheme.sub(ct_values[gate.operands[0]], ct_values[gate.operands[1]])
             elif gate.gate_type == 'mul':
                 ct_values[gid] = self.scheme.mul(ct_values[gate.operands[0]], ct_values[gate.operands[1]])
+            elif gate.gate_type == 'output':
+                ct_values[gid] = ct_values[gate.operands[0]]
         if circuit.output_gate is not None and circuit.output_gate in ct_values:
             return ct_values[circuit.output_gate]
         return self.scheme.encrypt(0)
@@ -172,7 +176,10 @@ class CircuitEvaluator:
             gate = circuit.gates[gid]
             for dep_gid, dep_gate in circuit.gates.items():
                 if dep_gid != gid and gid in dep_gate.operands:
-                    in_degree[dep_gid] -= 1
+                    # Multiplicity matters: add %x, %x contributes two input
+                    # edges.  Decrementing only once strands the dependent gate
+                    # outside the topological order and makes it evaluate as 0.
+                    in_degree[dep_gid] -= dep_gate.operands.count(gid)
                     if in_degree[dep_gid] == 0:
                         queue.append(dep_gid)
         return order

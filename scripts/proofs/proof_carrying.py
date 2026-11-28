@@ -233,13 +233,22 @@ class ProofCarryingObfuscator:
             proof_json = json.loads(json_str)
             proof_json["ir_hash"] = ir_hash
             proof_json["ir_length"] = len(ir_function)
+            # The constant self-identity query above is only an infrastructure
+            # smoke test.  It does not model the named transformation and is
+            # therefore not evidence that the transformation preserves
+            # semantics.  Keep the artifact useful for hash-chain integrity,
+            # but fail closed instead of stamping it as a validated proof.
+            proof_json["equivalent"] = False
+            proof_json["error"] = (
+                "identity self-proof does not establish the named transformation"
+            )
             c = emit_certificate(
                 pass_name=t_name,
                 input_text=ir_function,
                 output_text=ir_function,
                 equivalence_proof=proof_json,
                 duration_ms=cert.solver_time_ms,
-                validated=cert.equivalent,
+                validated=False,
             )
             certs.append(c)
 

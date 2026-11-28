@@ -109,10 +109,19 @@ class ProofCoverageScanner:
         functions_covered = 0
 
         if mod is not None and self.z3_ok:
-            has_proof = True
-            proof_type = "z3"
-            if hasattr(mod, class_name):
-                proof_validated = check_proof_validity(module_path)
+            prover_cls = getattr(mod, class_name, None)
+            has_required_entrypoint = (
+                prover_cls is not None
+                and callable(getattr(prover_cls, method_name, None))
+            )
+            has_proof = has_required_entrypoint
+            proof_type = "z3" if has_required_entrypoint else "none"
+            if has_required_entrypoint:
+                proof_validated = check_proof_validity(
+                    module_path,
+                    class_name=class_name,
+                    method_name=method_name,
+                )
             functions_covered = functions_total if proof_validated else 0
         elif mod is not None:
             has_proof = True
@@ -205,7 +214,11 @@ class ProofCoverageScanner:
             pc.has_proof = True
             if pc.proof_type == "none":
                 pc.proof_type = "z3"
-            pc.proof_validated = check_proof_validity("scripts.proofs.watermark_survivability")
+            pc.proof_validated = check_proof_validity(
+                "scripts.proofs.watermark_survivability",
+                class_name="WatermarkSurvivabilityProver",
+                method_name="prove_survives_pass",
+            )
             if pc.proof_validated:
                 pc.functions_covered = total
         return pc
@@ -223,7 +236,11 @@ class ProofCoverageScanner:
             pc.has_proof = True
             if pc.proof_type == "none":
                 pc.proof_type = "z3"
-            pc.proof_validated = check_proof_validity("scripts.proofs.fragment_safety")
+            pc.proof_validated = check_proof_validity(
+                "scripts.proofs.fragment_safety",
+                class_name="FragmentSafetyProver",
+                method_name="prove_fragment_chain",
+            )
             if pc.proof_validated:
                 pc.functions_covered = 2
         return pc
@@ -241,7 +258,11 @@ class ProofCoverageScanner:
             pc.has_proof = True
             if pc.proof_type == "none":
                 pc.proof_type = "z3"
-            pc.proof_validated = check_proof_validity("scripts.proofs.mutation_safety")
+            pc.proof_validated = check_proof_validity(
+                "scripts.proofs.mutation_safety",
+                class_name="MutationSafetyProver",
+                method_name="prove_mutation",
+            )
             if pc.proof_validated:
                 pc.functions_covered = 2
         return pc
@@ -259,7 +280,11 @@ class ProofCoverageScanner:
             pc.has_proof = True
             if pc.proof_type == "none":
                 pc.proof_type = "z3"
-            pc.proof_validated = check_proof_validity("scripts.proofs.jit_reassembly")
+            pc.proof_validated = check_proof_validity(
+                "scripts.proofs.jit_reassembly",
+                class_name="JITReassemblyProver",
+                method_name="prove_fragment",
+            )
             if pc.proof_validated:
                 pc.functions_covered = 2
         return pc
