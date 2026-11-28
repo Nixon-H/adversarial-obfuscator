@@ -127,23 +127,11 @@ class DistributedDiversityPool:
             if self._variant_generator:
                 code = self._variant_generator(vid, variant_seed)
             else:
-                rng = random.Random(int.from_bytes(variant_seed[:8], "big"))
-                lines = base_source.split("\n")
-                varied_lines = []
-                for line in lines:
-                    if line.strip().startswith("#"):
-                        varied_lines.append(line)
-                    elif "=" in line and rng.random() < 0.3:
-                        parts = line.split("=", 1)
-                        new_var = f"_{vid:x}_{rng.randint(0, 2**32):x}_" + parts[0].strip()
-                        varied_lines.append(f"    {new_var} ={parts[1]}")
-                    else:
-                        varied_lines.append(line)
-
-                varied_lines = self._reorder_independent_statements(varied_lines, rng)
-                varied_lines = self._insert_nops(varied_lines, rng)
-                varied_lines = self._split_var_declaration(varied_lines, rng)
-                code = "\n".join(varied_lines)
+                # Conservative built-in diversity: textual renaming/reordering
+                # is not semantics-preserving without scope-aware analysis.
+                # Use a unique comment; custom structural diversity can be
+                # supplied through variant_generator.
+                code = base_source.rstrip("\n") + "\n# nx-variant-%d\n" % vid
 
             if code == base_source:
                 # Guarantee distinct variants.  Renaming (p=0.3 per
