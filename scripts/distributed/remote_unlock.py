@@ -115,7 +115,7 @@ class RemoteUnlockServer:
         token_data = struct.pack(">I", fragment_id) + client_id + struct.pack(">d", time.time())
         token = hashlib.sha256(self.server_secret + token_data).digest()
         expires_at = time.time() + self.token_ttl
-        sig_data = token + struct.pack(">d", expires_at)
+        sig_data = struct.pack(">I", fragment_id) + token + struct.pack(">d", expires_at)
         signature = hmac.new(self.server_secret, sig_data, hashlib.sha256).digest()
         ut = UnlockToken(
             fragment_id=fragment_id,
@@ -130,7 +130,7 @@ class RemoteUnlockServer:
     def verify_token(self, token: UnlockToken) -> bool:
         if time.time() > token.expires_at:
             return False
-        sig_data = token.token + struct.pack(">d", token.expires_at)
+        sig_data = struct.pack(">I", token.fragment_id) + token.token + struct.pack(">d", token.expires_at)
         expected = hmac.new(self.server_secret, sig_data, hashlib.sha256).digest()
         return hmac.compare_digest(token.signature, expected)
 
