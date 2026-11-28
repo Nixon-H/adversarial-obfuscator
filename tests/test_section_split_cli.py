@@ -31,7 +31,7 @@ if __name__ == "__main__":
 '''
 
 
-def _build(source, cwd, extra=()):
+def _build(source, cwd, extra=(), env_extra=None):
     # Section-split tests verify the section pack, stream walker and
     # moving decryption, NOT the recursive packaging depth.  layers=2
     # keeps the build under the test timeout while still exercising every
@@ -39,6 +39,8 @@ def _build(source, cwd, extra=()):
     env = dict(os.environ)
     env["NIXON_LOG_REDIRECT"] = "0"
     env["PYTHONPATH"] = REPO_ROOT + os.pathsep + env.get("PYTHONPATH", "")
+    if env_extra:
+        env.update(env_extra)
     return subprocess.run(
         [sys.executable, "-m", "obfuscator.core.pipeline", "build", source,
          "--in-place", "--package", "layers=2"] + list(extra),
@@ -112,10 +114,15 @@ def test_section_split_flag_changes_the_artifact(tmp_path):
     plain_dir, plain_run, plain_source = _prepare(tmp_path, "plain")
     split_dir, split_run, split_source = _prepare(tmp_path, "split")
 
+    # The artifacts otherwise differ simply because obfuscation is randomised;
+    # a byte comparison alone would pass even if the flag were swallowed.
+    # NX_BUILD_SEED makes the two builds reproducible, so any remaining byte
+    # difference is attributable to the section-split control.
+    seeded = {"NX_BUILD_SEED": "424242"}
     assert _build(str(plain_source), str(plain_run),
-                  ["--no-section-split"]).returncode == 0
+                  ["--no-section-split"], env_extra=seeded).returncode == 0
     assert _build(str(split_source), str(split_run),
-                  ["--section-count", "4"]).returncode == 0
+                  ["--section-count", "4"], env_extra=seeded).returncode == 0
 
     plain = open(_packed_artifact(plain_dir), "rb").read()
     split = open(_packed_artifact(split_dir), "rb").read()
