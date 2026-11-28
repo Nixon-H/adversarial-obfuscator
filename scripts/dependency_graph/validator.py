@@ -125,11 +125,58 @@ class DependencyGraphValidator:
                     for alias in node.names:
                         imports.append(alias.name)
                 elif isinstance(node, ast.ImportFrom):
-                    if node.module:
+                    if node.level and node.level > 0:
+                        # Relative import: resolve against the importing
+                        # module's own package so it can match a graph node.
+                        # `from . import b` in scripts/pkg/a.py means
+                        # scripts.pkg.b; `from .detector import x` means
+                        # scripts.pkg.detector. Previously these were either
+                        # dropped (module is None for `from . import x`) or
+                        # recorded bare as `detector`, which never matches a
+                        # dotted node name -- circular imports written in the
+                        # usual relative style were invisible.
+                        pkg_parts = self._module_name_from_path(file_path).split(".")[:-1]
+                        strip = node.level - 1
+                        if strip:
+                            pkg_parts = pkg_parts[:-strip] if strip <= len(pkg_parts) else []
+                        base = ".".join(pkg_parts)
+                        if node.module:
+                            imports.append(f"{base}.{node.module}" if base else node.module)
+                        else:
+                            for alias in node.names:
+                                if alias.name == "*":
+                                    continue
+                                imports.append(f"{base}.{alias.name}" if base else alias.name)
+                    elif node.module:
                         imports.append(node.module)
         except (SyntaxError, UnicodeDecodeError):
             pass
         return imports
+
+    @staticmethod
+    def _resolve_node(imp: str, nodes: set[str]) -> str | None:
+        """Resolve an imported dotted name to a graph node.
+
+        Exact match first, then `imp.__init__` (importing a package means
+        importing its __init__), then progressively strip trailing
+        components (`from scripts.pkg.mod import X` yields scripts.pkg.mod,
+        but when only scripts.pkg exists as a package the dependency is on
+        the package). The previous matcher reduced every import to its first
+        component (`imp.split(".")[0]` -- always "scripts") and compared with
+        endswith("/x"), which never matched a dotted node name, so no edge
+        was ever resolved: zero cycles and depth 0 everywhere.
+        """
+        candidate = imp
+        while candidate:
+            if candidate in nodes:
+                return candidate
+            init_name = candidate + ".__init__"
+            if init_name in nodes:
+                return init_name
+            if "." not in candidate:
+                return None
+            candidate = candidate.rsplit(".", 1)[0]
+        return None
 
     def _build_graph(self) -> dict[str, list[str]]:
         """
@@ -179,14 +226,10 @@ class DependencyGraphValidator:
         def dfs(node: str, path: list[str], visited: set[str], rec_stack: set[str]):
             visited.add(node)
             rec_stack.add(node)
+            node_set = set(sorted_nodes)
             for neighbor in graph.get(node, []):
-                neighbor = neighbor.split(".")[0]
-                full_neighbor = None
-                for gn in sorted_nodes:
-                    if gn.endswith(f"/{neighbor}") or gn.endswith(f".{neighbor}") or gn == neighbor:
-                        full_neighbor = gn
-                        break
-                if full_neighbor is None:
+                full_neighbor = self._resolve_node(neighbor, node_set)
+                if full_neighbor is None or full_neighbor == node:
                     continue
                 if full_neighbor not in visited:
                     cycle = dfs(full_neighbor, path + [full_neighbor], visited, rec_stack)
@@ -225,15 +268,11 @@ class DependencyGraphValidator:
         adj: dict[str, list[str]] = {node: [] for node in graph}
 
         sorted_nodes = sorted(graph.keys())
+        node_set = set(sorted_nodes)
         for node, deps in graph.items():
             for dep in deps:
-                dep_base = dep.split(".")[0]
-                full_dep = None
-                for gn in sorted_nodes:
-                    if gn.endswith(f"/{dep_base}") or gn.endswith(f".{dep_base}") or gn == dep_base:
-                        full_dep = gn
-                        break
-                if full_dep and full_dep in adj:
+                full_dep = self._resolve_node(dep, node_set)
+                if full_dep and full_dep != node and full_dep in adj:
                     adj[full_dep].append(node)
                     in_degree[node] = in_degree.get(node, 0) + 1
 
