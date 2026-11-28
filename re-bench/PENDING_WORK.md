@@ -80,3 +80,18 @@ and the embedded loader verifier. The v4 validation artifacts were built with
 the OLD scheme — they still self-consistently unlock, but they carry the weak
 construction. Rebuild all three variants before phone validation so the
 validated artifacts are the strong-scheme ones.
+
+## Strengthening phase landed — rebuild rationale now threefold (2026-11-28)
+
+Since the hwid-lock note above, the X-series landed on master:
+- X2: artifact encryption migrated to AEAD (ChaCha20-Poly1305,
+  authenticate-before-decrypt) — pre-migration artifacts are legacy-grade
+  ciphertext regardless of the hwid-lock scheme.
+- X3/X4: ROP indirection dispersion and the CFG-chain watermark channel are
+  now ON BY DEFAULT in their build paths — a rebuild picks them up free.
+- X6 (in progress): build-time polymorphic .text rewriting wired into the
+  encrypt path — when it lands, artifacts gain per-build machine-code
+  diversity.
+Recommendation: wait for X6, then rebuild all three variants once, so the
+phone-validated artifacts carry every fix and every strengthening feature in
+a single validation pass.
