@@ -378,7 +378,11 @@ class TestPayloadDisperser:
     
     Positive test cases for payloaddisperser.
     """
-    def test_disperse_no_two_adjacent_entries_close(self):
+    def test_disperse_unsatisfiable_spacing_raises_honestly(self):
+        # Pigeonhole: 10 entries spanning only 32 bytes can never all be
+        # 16 apart — no permutation of the input satisfies the constraint.
+        # The old implementation fabricated unrelated entries to pass;
+        # the honest contract is NotImplementedError.
         finder = GadgetFinder()
         finder.find_gadgets()
         chain = RopChain(
@@ -387,22 +391,20 @@ class TestPayloadDisperser:
             source_func="disperse_test",
         )
         disperser = PayloadDisperser(finder)
-        dispersed = disperser.disperse(chain, gap_min=16)
-        assert len(dispersed.entries) == len(chain.entries)
-        for i in range(1, len(dispersed.entries)):
-            gap = abs(dispersed.entries[i] - dispersed.entries[i - 1])
-            assert gap >= 16, (
-                f"Entries {i - 1} and {i} are only {gap} bytes apart "
-                f"(0x{dispersed.entries[i - 1]:x} and 0x{dispersed.entries[i]:x})"
-            )
+        import pytest
+        with pytest.raises(NotImplementedError):
+            disperser.disperse(chain, gap_min=16)
 
     def test_disperse_preserves_entry_count(self):
+        # A chain already satisfying the spacing constraint passes through
+        # unchanged — entry count and values preserved exactly.
         finder = GadgetFinder()
         finder.find_gadgets()
-        chain = RopChain([0x401000, 0x401002, 0x401004])
+        chain = RopChain([0x401000, 0x401020, 0x401100])
         disperser = PayloadDisperser(finder)
         out = disperser.disperse(chain)
         assert len(out.entries) == len(chain.entries)
+        assert out.entries == chain.entries
 
     def test_disperse_single_entry_unchanged(self):
         finder = GadgetFinder()

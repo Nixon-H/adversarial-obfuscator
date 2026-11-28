@@ -151,48 +151,33 @@ class FragmentMigrator:
         return result
 
     def _migrate_multiprocess(self, fragment: MigratingFragment, target_platform: Platform) -> Optional[MigratingFragment]:
-        encrypted_state, mac = self.serialize_state_for_migration(fragment, target_platform)
-        src_out = _ctx().Queue()
-        dst_in = _ctx().Queue()
-        dst_out = _ctx().Queue()
+        # Delegate to the corrected platform-aware path. The previous
+        # implementation ran the obsolete _src_migrate/_dst_migrate
+        # workers, whose key/MAC derivation hardcoded the source
+        # platform to 0 (X86): every migration originating on ARM or
+        # WASM failed verification, and no target-variant validation
+        # happened before reporting success.
+        return self.migrate_multiprocess(fragment, target_platform)
 
-        from_plat = int(fragment.current_platform)
-        to_plat = int(target_platform)
-        secret = self.migration_secret
+    def _target_variant_valid(self, fragment: MigratingFragment, target_platform: Platform) -> bool:
+        """Target variant must exist and match its recorded checksum.
 
-        src_process = _ctx().Process(
-            target=_src_migrate, args=(fragment.fragment_id, from_plat, encrypted_state, mac, src_out),
-        )
-        dst_process = _ctx().Process(
-            target=_dst_migrate, args=(fragment.fragment_id, to_plat, secret, dst_in, dst_out),
-        )
-        src_process.start()
-        dst_process.start()
-
-        payload = src_out.get(timeout=10)
-        dst_in.put(payload)
-        success = dst_out.get(timeout=10)
-
-        src_process.join(timeout=2)
-        dst_process.join(timeout=2)
-        if success:
-            return MigratingFragment(
-                fragment_id=fragment.fragment_id,
-                variants=fragment.variants,
-                current_platform=target_platform,
-                state=fragment.state,
-                migration_count=fragment.migration_count + 1,
-            )
-
-        return MigratingFragment(
-            fragment_id=fragment.fragment_id,
-            variants=fragment.variants,
-            current_platform=fragment.current_platform,
-            state=fragment.state,
-            migration_count=fragment.migration_count,
-        )
+        Mirrors the validation in :meth:`migrate`; without it the
+        multiprocess path reported success for migrations onto missing
+        or corrupted variants.
+        """
+        target_variant = None
+        for v in fragment.variants:
+            if v.platform == target_platform:
+                target_variant = v
+                break
+        if target_variant is None:
+            return False
+        return hashlib.sha256(target_variant.code).digest() == target_variant.checksum
 
     def migrate_multiprocess(self, fragment: MigratingFragment, target_platform: Platform) -> Optional[MigratingFragment]:
+        if not self._target_variant_valid(fragment, target_platform):
+            return self.rollback(fragment)
         encrypted_state, mac = self.serialize_state_for_migration(fragment, target_platform)
 
         req_queue = _ctx().Queue()
@@ -208,25 +193,34 @@ class FragmentMigrator:
         src.start()
         dst.start()
 
-        result = resp_queue.get(timeout=10)
+        result = None
+        try:
+            result = resp_queue.get(timeout=10)
+        except Exception:
+            # Queue timeout/error is a migration failure, not an
+            # exception the caller must catch: fall through to rollback.
+            result = None
 
         src.join(timeout=2)
         dst.join(timeout=2)
-        if result.get("success", False):
+        for proc in (src, dst):
+            if proc.is_alive():
+                # Workers are blocked on queue primitives; terminate so
+                # a failed migration cannot leak processes.
+                try:
+                    proc.terminate()
+                except Exception:
+                    pass
+                proc.join(timeout=2)
+        if isinstance(result, dict) and result.get("success", False):
             restored = result.get("restored")
-            if restored:
+            if restored is not None:
                 restored.variants = fragment.variants
                 restored.current_platform = target_platform
                 restored.migration_count = fragment.migration_count + 1
                 return restored
 
-        return MigratingFragment(
-            fragment_id=fragment.fragment_id,
-            variants=fragment.variants,
-            current_platform=fragment.current_platform,
-            state=fragment.state,
-            migration_count=fragment.migration_count,
-        )
+        return self.rollback(fragment)
 
     def rollback(self, original: MigratingFragment) -> MigratingFragment:
         return MigratingFragment(
@@ -236,10 +230,6 @@ class FragmentMigrator:
             state=original.state,
             migration_count=original.migration_count,
         )
-
-
-def _src_migrate(fragment_id: int, from_platform: int, encrypted_state: bytes, mac: bytes, out_queue):
-    out_queue.put((encrypted_state, mac))
 
 
 def _platform_src_migrate(fragment_id: int, from_platform: int, to_platform: int,
@@ -298,16 +288,3 @@ def _platform_dst_migrate(fragment_id: int, to_platform: int,
         out_queue.put({"success": False, "restored": None})
         return
     out_queue.put({"success": True, "restored": restored})
-
-
-def _dst_migrate(fragment_id: int, to_platform: int, migration_secret: bytes, in_queue, out_queue):
-    import hashlib
-    import struct
-    msg = in_queue.get(timeout=10)
-    if msg is None:
-        out_queue.put(False)
-        return
-    encrypted_state, mac = msg
-    key = hashlib.sha256(migration_secret + struct.pack(">III", fragment_id, 0, to_platform)).digest()
-    expected_mac = hashlib.sha256(key + encrypted_state + struct.pack(">II", 0, to_platform)).digest()
-    out_queue.put(mac == expected_mac)
