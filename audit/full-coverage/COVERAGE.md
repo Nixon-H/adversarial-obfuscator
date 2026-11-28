@@ -100,3 +100,30 @@ Documented architectural limitations (not bugs, need redesign):
 - audit_drift vacuous in production by admitted design
 - legacy keyed-stub encryption scheme is legacy-grade, not AEAD-grade
 - JIT register randomization conservatively disabled (needs real decoder)
+
+
+## Strengthening phase (2026-11-28) — architectural limitations triage
+
+Operator decision: fix the limitations that genuinely strengthen artifacts.
+
+IN PROGRESS / DONE:
+- X1: JIT register randomization — correct implementation (exact decoder
+  port + ABI-safe rewriting + execution-verified testing). The old code was
+  never 'working polymorphism' — it corrupted immediates, RSP/RBP, and
+  decode sync. Nothing to re-enable; correct implementation is new work.
+- X2: legacy keyed-stub → AEAD migration — authenticated encryption as the
+  default for new artifacts. Primitives already vector-verified correct.
+- X3: ROP dispersion via indirection table — correct mechanism for the goal
+  re-spacing could never achieve (entries are position-sensitive).
+- X4: semantic watermark CFG channel redesign — needs a channel whose bits
+  survive semantics-preserving transforms yet vary measurably with the
+  watermark.
+
+PERMANENT WON'T-FIX (documented with reasoning):
+- partitioned vm_cluster multiprocess: correct execution needs cross-host
+  dependency analysis (a redesign) for a fringe feature. Honest
+  NotImplementedError is the correct state — cost high, strength gain zero.
+- audit_drift vacuity: operations/meta tooling, not artifact strength.
+  Exists as honest noise; fixing requires a report-naming contract redesign
+  with zero obfuscation-strength benefit. Revisit only if the dashboard is
+  ever used operationally.
