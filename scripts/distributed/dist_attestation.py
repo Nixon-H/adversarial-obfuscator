@@ -248,31 +248,45 @@ class DistributedAttestation:
             p.start()
 
         results = {}
-        for i in range(self.num_nodes):
-            for j in range(i + 1, self.num_nodes):
-                if self._self_destructed:
-                    results[(i, j)] = False
-                    continue
+        try:
+            for i in range(self.num_nodes):
+                for j in range(i + 1, self.num_nodes):
+                    if self._self_destructed:
+                        results[(i, j)] = False
+                        continue
 
-                challenge = self.create_challenge(i, j)
-                if challenge is None:
-                    results[(i, j)] = False
-                    continue
+                    challenge = self.create_challenge(i, j)
+                    if challenge is None:
+                        results[(i, j)] = False
+                        continue
 
-                pair_secret = self._derive_pair_secret(i, j)
-                in_queues[j].put((challenge, j, pair_secret))
+                    pair_secret = self._derive_pair_secret(i, j)
+                    in_queues[j].put((challenge, j, pair_secret))
 
+                    try:
+                        response = out_queues[j].get(timeout=self.challenge_timeout + 2)
+                        verified = self.verify_response(i, response)
+                        results[(i, j)] = verified
+                    except Exception:
+                        results[(i, j)] = False
+        finally:
+            # Shut the workers down explicitly: they block on their
+            # input queue until the None sentinel arrives (an idle
+            # timeout would race with pairs scheduled later — a worker
+            # whose first challenge arrives after the timeout would
+            # already have exited, cascading false attestation failures).
+            for nid in range(self.num_nodes):
                 try:
-                    response = out_queues[j].get(timeout=self.challenge_timeout + 2)
-                    verified = self.verify_response(i, response)
-                    results[(i, j)] = verified
+                    in_queues[nid].put(None)
                 except Exception:
-                    results[(i, j)] = False
-
-        for p in processes:
-            if p.is_alive():
-                p.terminate()
-                p.join(timeout=1)
+                    pass
+            for p in processes:
+                p.join(timeout=self.challenge_timeout + 2)
+                if p.is_alive():
+                    # Cleanup fallback only: a worker that failed to
+                    # consume its sentinel is force-terminated.
+                    p.terminate()
+                    p.join(timeout=1)
 
         any_failed = not all(results.values())
         if any_failed:
@@ -326,8 +340,14 @@ def _attest_node(node_id: int, secret: bytes, in_queue, out_queue,
 
     failed = 0
     while True:
+        # Block indefinitely: the coordinator owns worker lifetime via
+        # the None sentinel. Timing out idle workers is unsound — pairs
+        # are processed sequentially, so a worker's next challenge can
+        # legitimately arrive long after challenge_timeout + 1 seconds
+        # of idleness, and an exited worker silently fails every later
+        # valid attestation for its node.
         try:
-            msg = in_queue.get(timeout=challenge_timeout + 1)
+            msg = in_queue.get()
         except Exception:
             return
 

@@ -33,8 +33,8 @@ class Gadget:
     __slots__ = ("address", "size", "instructions", "category")
 
     CATEGORIES = frozenset({
-        "pop", "mov", "add", "sub", "xor", "and", "or", "load", "store",
-        "call", "syscall", "jmp", "cmp", "nop", "other",
+        "pop", "mov", "add", "sub", "mul", "xor", "and", "or", "load",
+        "store", "call", "syscall", "jmp", "cmp", "nop", "other",
     })
 
     def __init__(self, address: int, size: int,
@@ -143,6 +143,13 @@ _SYNTHETIC_GADGETS: list[Gadget] = [
     Gadget(0x40107E, 3, ["xor rax, rax", "ret"], "xor"),
     Gadget(0x401081, 3, ["and rax, rdi", "ret"], "and"),
     Gadget(0x401084, 3, ["or rax, rdi", "ret"], "or"),
+    # imul is the two-operand x86-64 multiply; the substring-based
+    # pattern search matches "mul rax, rdi" inside "imul rax, rdi".
+    # Without these, multiplication found no gadget and the compiler
+    # silently folded the result to zero.
+    Gadget(0x401100, 4, ["imul rax, rdi", "ret"], "mul"),
+    Gadget(0x401104, 4, ["imul rax, rsi", "ret"], "mul"),
+    Gadget(0x401108, 4, ["imul rax, rbx", "ret"], "mul"),
     Gadget(0x401087, 3, ["shl rax, cl", "ret"], "other"),
     Gadget(0x40108A, 3, ["shr rax, cl", "ret"], "other"),
     # --- cmp;ret ---
@@ -532,17 +539,16 @@ class RopCompiler:
     def _compile_augassign(self, node: ast.AugAssign):
         lhs_val = self._var_map.get(node.target.id, 0)
         rhs_val = self._resolve_expr(node.value)
-        op = type(node.op).__name__.lower().replace("add", "add").replace("sub", "sub")
-        if "add" in op:
-            result = self._emit_binop(lhs_val, rhs_val, "add")
-        elif "sub" in op:
-            result = self._emit_binop(lhs_val, rhs_val, "sub")
-        elif "mult" in op:
-            result = self._emit_binop(lhs_val, rhs_val, "mul")
-        elif "xor" in op:
-            result = self._emit_binop(lhs_val, rhs_val, "xor")
+        op_name = type(node.op).__name__
+        gadget_op = self._AST_BINOP_TO_GADGET.get(op_name)
+        if gadget_op is not None:
+            result = self._emit_binop(lhs_val, rhs_val, gadget_op)
         else:
-            result = lhs_val + rhs_val
+            # Unsupported augmented operator (Div/Mod/Pow/shifts/...):
+            # the previous fall-through folded it as ADDITION. Fail
+            # loud instead of silently miscompiling.
+            self._fail_uncompilable("unsupported-augassign:%s" % op_name)
+            result = 0
         self._var_map[node.target.id] = result
 
     # ── Return ────────────────────────────────────────────────
@@ -585,40 +591,27 @@ class RopCompiler:
             return node.func.attr
         return ""
 
-    # ── If ────────────────────────────────────────────────────
+    # ── If / For / While ─────────────────────────────────────
+    #
+    # A linear ROP chain has no control-flow primitive: conditional or
+    # repeated execution cannot be expressed without a conditional-jump
+    # gadget model this compiler does not implement. The previous
+    # versions emitted BOTH branches of an if unconditionally and loop
+    # bodies exactly once — chains that were treated as successfully
+    # compiled while encoding semantics unrelated to the source. Correct
+    # compilation being impossible, these constructs fail loudly.
 
     def _compile_if(self, node: ast.If):
-        cond_val = self._resolve_expr(node.test)
-        self._emit_pop_rax(cond_val)
-
-        test_g = self.finder.find("test rax, rax")
-        if test_g:
-            self._chain.append_addr(test_g.address)
-
-        nop_ret = self.finder.find("ret")
-        sink = nop_ret.address if nop_ret else 0x4010F0
-
-        for stmt in node.body:
-            self._compile_stmt(stmt)
-
-        for stmt in node.orelse:
-            self._compile_stmt(stmt)
-
-        self._chain.append_addr(sink)
-
-    # ── For / While (minimal) ─────────────────────────────────
+        self._fail_uncompilable(
+            "uncompilable-control-flow:%s" % type(node).__name__)
 
     def _compile_for(self, node: ast.For):
-        for stmt in node.body:
-            self._compile_stmt(stmt)
-        nop_ret = self.finder.find("ret")
-        self._chain.append_addr(nop_ret.address if nop_ret else 0x4010F0)
+        self._fail_uncompilable(
+            "uncompilable-control-flow:%s" % type(node).__name__)
 
     def _compile_while(self, node: ast.While):
-        for stmt in node.body:
-            self._compile_stmt(stmt)
-        nop_ret = self.finder.find("ret")
-        self._chain.append_addr(nop_ret.address if nop_ret else 0x4010F0)
+        self._fail_uncompilable(
+            "uncompilable-control-flow:%s" % type(node).__name__)
 
     # ── IR instruction compilation ────────────────────────────
 
@@ -647,12 +640,17 @@ class RopCompiler:
         elif opcode == "icmp":
             self._compile_ir_icmp(instr)
         elif opcode in ("br", "jmp"):
-            pass
+            # IR control flow was silently dropped, linearizing every
+            # path — the same failure mode as AST-level if/for/while.
+            self._fail_uncompilable("uncompilable-ir-control-flow:%s" % opcode)
         elif opcode in ("zext", "sext", "trunc", "ptrtoint", "inttoptr"):
             self._compile_ir_conv(instr)
         elif opcode in ("nop", "unreachable"):
             pass
         else:
+            # Unknown IR opcodes previously zero-folded their result,
+            # fabricating values for every downstream user.
+            self._fail_uncompilable("unsupported-ir-opcode:%s" % opcode)
             result = instr.get("result")
             if result:
                 self._var_map[result] = 0
@@ -684,21 +682,51 @@ class RopCompiler:
             self._chain.append_addr(pop.address)
             self._chain.append_imm(value)
 
+    # Compile-time fold for the operations the gadget database can
+    # express. Anything outside this table has no correct compilation
+    # and must fail loudly rather than fold to a fabricated value.
+    _FOLDABLE_BINOPS = {
+        "add": lambda a, b: a + b,
+        "sub": lambda a, b: a - b,
+        "mul": lambda a, b: a * b,
+        "xor": lambda a, b: a ^ b,
+        "and": lambda a, b: a & b,
+        "or": lambda a, b: a | b,
+    }
+
+    def _fail_uncompilable(self, detail: str):
+        """Record an uncompilable construct and poison the chain.
+
+        Same contract as _fallback_compile for constructs that surface
+        mid-expression rather than as whole AST nodes: a warning is
+        recorded, strict mode raises, and the emitted int3 trap means
+        the chain can never execute silently-wrong semantics.
+        """
+        self.warnings.append(detail)
+        self.fallback_count += 1
+        logger.warning(
+            "RopCompiler: %s in %r — emitting trap placeholder",
+            detail, getattr(self._chain, "source_func", ""),
+        )
+        if self.strict:
+            raise NotImplementedError(
+                f"RopCompiler strict mode: {detail}"
+            )
+        self._chain.append_imm(TRAP_PLACEHOLDER)
+
     def _emit_binop(self, lhs: int, rhs: int, op: str) -> int:
         alu_g = self.finder.find_alu(op, "rax", "rdi")
-        if alu_g:
+        fold = self._FOLDABLE_BINOPS.get(op)
+        if alu_g is not None and fold is not None:
             self._emit_pop_imm("rax", lhs)
             self._emit_pop_imm("rdi", rhs)
             self._chain.append_addr(alu_g.address)
-            result = (lhs + rhs) if op == "add" else (
-                (lhs - rhs) if op == "sub" else (
-                    (lhs * rhs) if op == "mul" else (lhs ^ rhs)
-                )
-            )
-            return result & 0xFFFFFFFFFFFFFFFF
-        xor_g = self.finder.find_alu("xor", "rax", "rax")
-        if xor_g:
-            self._chain.append_addr(xor_g.address)
+            return fold(lhs, rhs) & 0xFFFFFFFFFFFFFFFF
+        # No gadget for this operation: correct compilation is
+        # impossible. The previous fallback emitted an xor-zeroing
+        # gadget and folded the result to 0 — every multiplication
+        # compiled to a chain that produces zero. Fail loud instead.
+        self._fail_uncompilable("missing-alu-gadget:%s" % op)
         return 0
 
     def _compile_ir_binary(self, op: str, instr: dict):
@@ -767,6 +795,13 @@ class RopCompiler:
 
     # ── expression helpers ────────────────────────────────────
 
+    # Python AST operator class name -> gadget operation. Operators not
+    # in this table have no correct compilation in this chain model.
+    _AST_BINOP_TO_GADGET = {
+        "Add": "add", "Sub": "sub", "Mult": "mul",
+        "BitXor": "xor", "BitAnd": "and", "BitOr": "or",
+    }
+
     def _resolve_expr(self, node: ast.AST) -> int:
         if isinstance(node, ast.Constant):
             return node.value if isinstance(node.value, int) else hash(str(node.value)) & 0xFFFFFFFF
@@ -776,21 +811,25 @@ class RopCompiler:
             lhs = self._resolve_expr(node.left)
             rhs = self._resolve_expr(node.right)
             op_name = type(node.op).__name__
-            if "Add" in op_name:
-                return self._emit_binop(lhs, rhs, "add")
-            if "Sub" in op_name:
-                return self._emit_binop(lhs, rhs, "sub")
-            if "Mult" in op_name:
-                return self._emit_binop(lhs, rhs, "mul")
-            if "Xor" in op_name:
-                return self._emit_binop(lhs, rhs, "xor")
-            return lhs + rhs
+            gadget_op = self._AST_BINOP_TO_GADGET.get(op_name)
+            if gadget_op is not None:
+                return self._emit_binop(lhs, rhs, gadget_op)
+            # Div/Mod/Pow/FloorDiv/shifts/matmul have no correct chain
+            # compilation here. The previous fallback returned lhs+rhs,
+            # silently compiling division or modulo as ADDITION.
+            self._fail_uncompilable("unsupported-binop:%s" % op_name)
+            return 0
         if isinstance(node, ast.UnaryOp):
             val = self._resolve_expr(node.operand)
             op_name = type(node.op).__name__
             if "USub" in op_name:
                 return (-val) & 0xFFFFFFFFFFFFFFFF
-            return val
+            if "UAdd" in op_name:
+                return val  # unary plus is the identity — exact
+            # Not/Invert previously passed the operand through
+            # unchanged, silently dropping the operation.
+            self._fail_uncompilable("unsupported-unaryop:%s" % op_name)
+            return 0
         if isinstance(node, ast.Call):
             return 0
         return 0
@@ -819,49 +858,43 @@ class PayloadDisperser:
             self.finder.find_gadgets()
 
     def disperse(self, chain: RopChain, gap_min: int = 16) -> RopChain:
-        """Re-arrange the chain so consecutive entries are never closer
-        than *gap_min* bytes apart."""
+        """Return the chain if it already satisfies the dispersion spacing.
+
+        Re-spacing a compiled chain is NOT implementable in this
+        execution model, and the previous implementation pretended
+        otherwise: it replaced every entry — including the embedded
+        immediate values — with unrelated gadget-database addresses,
+        so the "dispersed" chain was semantically unrelated to the
+        input (irreversibly so: the original entries were lost). A ROP
+        chain is a position-sensitive sequence of interleaved gadget
+        addresses and immediates consumed in stack order; no
+        substitution, reordering, or re-spacing of its entries preserves
+        what it executes. Correct dispersion of the chain BYTES is a
+        placement concern, already covered honestly by scatter_to_blobs
+        (data placement) and remap_through_indirection_table (explicit
+        table encoding with the reversal map returned to the caller).
+
+        Chains shorter than two entries need no dispersion. Longer
+        chains that already satisfy the spacing constraint are returned
+        unchanged; anything else raises — fail closed rather than emit
+        a chain that executes unrelated gadgets.
+        """
         if len(chain.entries) < 2:
             return chain
 
-        gadgets_by_addr = {g.address: g for g in self.finder.all_gadgets}
-        scatter_addrs = sorted(gadgets_by_addr.keys())
+        if all(abs(chain.entries[i] - chain.entries[i - 1]) >= gap_min
+               for i in range(1, len(chain.entries))):
+            result = RopChain(source_func=chain.source_func)
+            result.entries = list(chain.entries)
+            result.gadget_map = dict(chain.gadget_map)
+            return result
 
-        if len(scatter_addrs) < len(chain.entries):
-            filler = [
-                0x401000 + (i * 0x100)
-                for i in range(len(chain.entries) - len(scatter_addrs))
-            ]
-            scatter_addrs = sorted(scatter_addrs + filler)
-
-        rng = random.Random(hash(tuple(chain.entries)))
-
-        def gap_ok(candidate: int, prev: int | None) -> bool:
-            if prev is None:
-                return True
-            return abs(candidate - prev) >= gap_min
-
-        dispersed = []
-        prev_addr: int | None = None
-        usable = list(scatter_addrs)
-
-        for orig_entry in chain.entries:
-            rng.shuffle(usable)
-            chosen = None
-            for addr in usable:
-                if gap_ok(addr, prev_addr):
-                    chosen = addr
-                    break
-            if chosen is None:
-                chosen = usable[0]
-            dispersed.append(chosen)
-            prev_addr = chosen
-
-        result = RopChain(source_func=chain.source_func)
-        result.entries = dispersed
-        result.gadget_map = dict(chain.gadget_map)
-
-        return result
+        raise NotImplementedError(
+            "disperse cannot re-space a ROP chain without corrupting it: "
+            "entries are position-sensitive interleaved addresses and "
+            "immediates. Use scatter_to_blobs (byte placement) or "
+            "remap_through_indirection_table (explicit table encoding) "
+            "instead.")
 
     def remap_through_indirection_table(
         self, chain: RopChain, table_base: int = 0x200000

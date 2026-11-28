@@ -160,31 +160,73 @@ def _spawn_timed(cmd, timeout):
 
     Peak RSS via os.wait4 rusage (ru_maxrss, KB on Linux) — practical,
     documented approximation, not laboratory calorimetry.
+
+    Timeout and deadlock discipline: stdout/stderr go to temporary
+    files, not pipes — a child can write unlimited output without
+    needing a reader, so the pipe-fill deadlock is impossible by
+    construction. The blocking os.wait4 runs in a daemon reaper
+    thread; the parent joins it with the timeout. A child that never
+    exits is killed and reported as a timeout instead of hanging the
+    parent forever in wait4 (the previous version blocked in wait4
+    before any timeout logic ran, so timeout never fired).
     """
+    import tempfile
+    import threading
     import time as _t
     t0 = _t.perf_counter()
+    out_f = tempfile.TemporaryFile()
+    err_f = tempfile.TemporaryFile()
     try:
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE)
+        proc = subprocess.Popen(cmd, stdout=out_f, stderr=err_f)
+    except Exception:
+        out_f.close()
+        err_f.close()
+        raise
+    reaped = {}
+
+    def _reap():
         try:
             _, status, rusage = os.wait4(proc.pid, 0)
-            dt = _t.perf_counter() - t0
-            out, err = proc.communicate(timeout=timeout)
-            rc = os.waitstatus_to_exitcode(status)
-            peak = getattr(rusage, "ru_maxrss", None)
-            try:
-                peak = int(peak) if peak is not None else None
-            except Exception:
-                peak = None
-            return rc, dt, peak, out, err
+            reaped["status"] = status
+            reaped["rusage"] = rusage
+            reaped["dt"] = _t.perf_counter() - t0
+        except Exception as exc:  # pathological; re-raised in parent
+            reaped["error"] = exc
+
+    reaper = threading.Thread(target=_reap, daemon=True)
+    reaper.start()
+    reaper.join(timeout)
+    if reaper.is_alive():
+        # Child outlived the deadline: kill it, give the kernel a
+        # bounded moment to reap, then report the timeout regardless —
+        # a child stuck in uninterruptible sleep must not hang the
+        # measurement either (the daemon thread dies with the process).
+        try:
+            proc.kill()
         except Exception:
-            try:
-                proc.kill()
-            except Exception:
-                pass
-            raise
-    except subprocess.TimeoutExpired:
+            pass
+        reaper.join(min(5.0, max(timeout, 1.0)))
+        out_f.close()
+        err_f.close()
         return None, None, None, b"", b"timeout"
+    if "error" in reaped:
+        out_f.close()
+        err_f.close()
+        raise reaped["error"]
+    dt = reaped["dt"]
+    rc = os.waitstatus_to_exitcode(reaped["status"])
+    peak = getattr(reaped["rusage"], "ru_maxrss", None)
+    try:
+        peak = int(peak) if peak is not None else None
+    except Exception:
+        peak = None
+    out_f.seek(0)
+    err_f.seek(0)
+    out = out_f.read()
+    err = err_f.read()
+    out_f.close()
+    err_f.close()
+    return rc, dt, peak, out, err
 
 
 def perf_probe(module_path, demo_argv_sets, timeout=120, repeats=2):
