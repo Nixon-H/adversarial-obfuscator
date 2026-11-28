@@ -170,7 +170,7 @@ SCHEMA = {
         "list", [], True, elem="str"),
     # --- encryption ------------------------------------------------------
     "shadow_compiler.encrypt.rodata.enabled": _BOOL_SEC(True),
-    "shadow_compiler.encrypt.cipher": _F("str", "aes-256-ctr", True,
+    "shadow_compiler.encrypt.cipher": _F("str", "chacha20-poly1305", True,
                                          required=True,
                                          choices=CIPHER_KNOWN),
     # block_size feeds _split_blocks (encrypt/encrypt.py:135): 0 crashes
