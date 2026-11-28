@@ -48,7 +48,32 @@ def phase_encrypt_binary(input_o, output_enc):
     cmd = [sys.executable, "-m", "encrypt", "encrypt", input_o, "-o", output_enc]
     if _rodata_encryption_enabled():
         cmd.append("--rodata")
+    if not _microjit_rewriting_enabled():
+        cmd.append("--no-microjit")
     run(cmd)
+
+
+def _microjit_rewriting_enabled():
+    """Read ``shadow_compiler.advanced_protection.features.microjit``.
+
+    Defaults to True: the polymorphic .text rewrite inside the encrypt
+    stage is boundary- and length-preserving, so enabling it cannot break
+    the artifact layout.  Setting the feature to false is the escape
+    hatch.
+    """
+    try:
+        with open(os.path.join(ROOT, "config", "default.json"),
+                  encoding="utf-8") as f:
+            cfg = json.load(f)
+        return bool(
+            cfg.get("shadow_compiler", {})
+            .get("advanced_protection", {})
+            .get("features", {})
+            .get("microjit", True)
+        )
+    except Exception as e:  # config is optional; never fail the build over it
+        log("ENCRYPT", f"  microjit config unreadable ({e}); defaulting to enabled")
+        return True
 
 
 def _rodata_encryption_enabled():
