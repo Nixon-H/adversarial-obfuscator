@@ -276,18 +276,27 @@ def test_simd_vm_upstream_test_binary_passes(tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_template_wipes_key_material():
-    """The empty asm barrier that used to 'protect' the key zeroed nothing.
-    The fixed template performs volatile byte wipes of both key and poly_key
-    after their last use and before control transfers to the payload."""
+    """The template must wipe caller- and helper-owned key material.
+
+    The original empty asm barrier zeroed nothing.  The migrated template uses
+    volatile byte wipes for the sidecar key and Poly1305 key block before the
+    payload, and also wipes helper-frame ChaCha state/keystream objects where
+    raw key material would otherwise survive below the payload's stack frame.
+    """
     with open(os.path.join(ENCRYPT, "stub_aead_template.c"), encoding="utf-8") as f:
         src = f.read()
-    barrier = src.index('__asm__ volatile(""')
+    barrier = src.index('__asm__ volatile(""', src.index("secure_wipe(key"))
     before_barrier = src[:barrier]
-    assert "volatile u8 *vk" in before_barrier, "key wipe missing before tail jump"
-    assert "volatile u8 *vp" in before_barrier, "poly_key wipe missing before tail jump"
-    assert "sizeof(key)" in before_barrier and "sizeof(poly_key)" in before_barrier
-    # the wipe must come AFTER the last crypto use (the chacha_xor decrypt call)
-    assert src.index("chacha_xor(key") < src.index("volatile u8 *vk")
+    assert "secure_wipe(key, sizeof(key))" in before_barrier
+    assert "secure_wipe(poly_key, sizeof(poly_key))" in before_barrier
+    assert "secure_wipe(state, sizeof(state))" in src
+    assert "secure_wipe(initial, sizeof(initial))" in src
+    assert "secure_wipe(stream, sizeof(stream))" in src
+    assert "secure_wipe(mac, mac_length)" in src
+    assert "WIPE_U128(d0); WIPE_U128(d1); WIPE_U128(d2);" in src
+    # the caller-owned wipe must come AFTER the last crypto use (the
+    # chacha_xor decrypt call)
+    assert src.index("chacha_xor(key") < src.index("secure_wipe(key, sizeof(key))")
 
 
 @needs_gcc

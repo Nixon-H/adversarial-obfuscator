@@ -1,10 +1,8 @@
 """Canonical crypto vectors and regression tests for the ``encrypt`` package."""
 
-import os
 import shutil
 import struct
 import subprocess
-import sys
 
 import pytest
 
@@ -316,110 +314,20 @@ def test_cli_per_block_reports_stub_total_instead_of_crashing(monkeypatch, capsy
 
 
 # ---------------------------------------------------------------------------
-# Native legacy-stub security regressions
+# Legacy native-stub regression boundary
 # ---------------------------------------------------------------------------
 
 
-def _linux_x86_64():
-    return sys.platform.startswith("linux") and os.uname().machine == "x86_64"
+def test_legacy_keyed_stub_api_fails_closed_after_the_aead_migration():
+    """The old probes tested a scheme that no longer exists for good reason.
 
+    G1 fixed memory wiping in the legacy masked-keystream stub, but even a
+    perfectly wiped masked keystream still has no keyed authentication and is
+    exposed by known plaintext.  The migration therefore removes the generator
+    instead of keeping it as a stealth downgrade.  AEAD execution, tamper,
+    wrong-key and stack-residue probes live in tests/test_aead_migration.py.
+    """
+    from encrypt.stub import make_stub_with_keystream
 
-@pytest.mark.skipif(not _linux_x86_64(), reason="native stub is Linux x86-64")
-def test_keyed_stub_wipes_runtime_key_before_entering_payload(tmp_path):
-    key_path = tmp_path / "artifact.key"
-    key = b"\xA5" * 32
-    key_path.write_bytes(key)
-    child = r'''
-import ctypes
-import mmap
-import sys
-from encrypt.stub import make_stub_with_keystream
-
-key_path = {key_path!r}
-key = open(key_path, "rb").read()
-# OR all four key qwords left in the payload red zone.  The correct wipe
-# makes this zero; even one surviving nonzero key byte makes it nonzero.
-text = (
-    b"\x48\x8b\x44\x24\xd8"  # mov rax, [rsp-40]
-    b"\x48\x0b\x44\x24\xe0"  # or  rax, [rsp-32]
-    b"\x48\x0b\x44\x24\xe8"  # or  rax, [rsp-24]
-    b"\x48\x0b\x44\x24\xf0"  # or  rax, [rsp-16]
-    b"\xc3"
-) + b"\x90" * 43
-ks = bytes((i * 13 + 1) & 255 for i in range(64))
-masked = bytes(k ^ key[i % 32] for i, k in enumerate(ks))
-ciphertext = bytes(a ^ b for a, b in zip(text, ks))
-stub = make_stub_with_keystream(64, 0, masked, key_path=key_path)
-mm = mmap.mmap(
-    -1, 4096, prot=mmap.PROT_READ | mmap.PROT_WRITE | mmap.PROT_EXEC
-)
-mm.write(ciphertext + stub)
-addr = ctypes.addressof(ctypes.c_char.from_buffer(mm))
-fn = ctypes.CFUNCTYPE(ctypes.c_uint64)(addr + 64)
-residue = fn()
-del fn
-mm.close()
-sys.exit(1 if residue else 0)
-'''.format(key_path=str(key_path))
-
-    run = subprocess.run(
-        [sys.executable, "-c", child], capture_output=True, text=True, timeout=10
-    )
-    assert run.returncode == 0, run.stderr[-400:]
-
-
-@pytest.mark.skipif(not _linux_x86_64(), reason="native stub is Linux x86-64")
-def test_keyed_rodata_stub_restores_rodata_read_only_not_executable(tmp_path):
-    key_path = tmp_path / "artifact.key"
-    key = bytes((i * 19 + 7) & 0xFF for i in range(32))
-    key_path.write_bytes(key)
-    child = r'''
-import ctypes
-import mmap
-import sys
-from encrypt.stub import make_stub_with_keystream
-
-key_path = {key_path!r}
-key = open(key_path, "rb").read()
-text = b"\xb8\x2a\x00\x00\x00\xc3" + b"\x90" * 58
-rodata = b"R" * 32
-ks = bytes((i * 7 + 3) & 255 for i in range(64))
-roks = bytes((i * 11 + 5) & 255 for i in range(32))
-mask = lambda stream: bytes(v ^ key[i % 32] for i, v in enumerate(stream))
-ciphertext = bytes(a ^ b for a, b in zip(text, ks))
-ro_ciphertext = bytes(a ^ b for a, b in zip(rodata, roks))
-stub_off = 64
-ro_off = 4096
-stub = make_stub_with_keystream(
-    64, 0, mask(ks), text_base_delta=-70, key_path=key_path,
-    rodata_size=32, rodata_base_delta=ro_off - (stub_off + 6),
-    rodata_keystream=mask(roks),
-)
-blob = bytearray(8192)
-blob[:64] = ciphertext
-blob[stub_off:stub_off + len(stub)] = stub
-blob[ro_off:ro_off + 32] = ro_ciphertext
-mm = mmap.mmap(
-    -1, 8192, prot=mmap.PROT_READ | mmap.PROT_WRITE | mmap.PROT_EXEC
-)
-mm.write(blob)
-addr = ctypes.addressof(ctypes.c_char.from_buffer(mm))
-fn = ctypes.CFUNCTYPE(ctypes.c_int)(addr + stub_off)
-ok = fn() == 42 and bytes(mm[ro_off:ro_off + 32]) == rodata
-perms = []
-for line in open("/proc/self/maps"):
-    parts = line.split()
-    start, end = (int(value, 16) for value in parts[0].split("-"))
-    if start < addr + 8192 and end > addr:
-        perms.append((start - addr, parts[1]))
-text_ok = any(start == 0 and perm.startswith("r-x") for start, perm in perms)
-ro_ok = any(start == 4096 and perm.startswith("r--") for start, perm in perms)
-del fn
-mm.close()
-sys.exit(0 if ok and text_ok and ro_ok else 1)
-'''.format(key_path=str(key_path))
-
-    run = subprocess.run(
-        [sys.executable, "-c", child], capture_output=True, text=True, timeout=10
-    )
-    assert run.returncode == 0, run.stderr[-400:]
+    with pytest.raises(ValueError, match="legacy masked-keystream"):
+        make_stub_with_keystream(64, 0, b"\0" * 64)

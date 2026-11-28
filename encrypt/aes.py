@@ -1,8 +1,11 @@
 """AES-256 implementation (pure Python).
 
-Provides AES-256 encryption/decryption primitives including key expansion,
-CTR mode keystream generation, and per-block key derivation for the
-binary encryption pipeline.
+Provides AES-256 encryption/decryption primitives including key expansion and
+CTR mode keystream generation.  These primitives are still used inside the
+encrypt-then-MAC NIX container and by non-ELF fragment/test subsystems; they
+are no longer ELF artifact encryption primitives.  ELF artifacts use
+ChaCha20-Poly1305 from ``encrypt.chacha20poly1305``.  Seed generation remains
+here for compatibility and produces only a reproducibility/build identifier.
 
 Public API:
     - aes256_encrypt_block(plaintext, key) -> bytes
