@@ -10,13 +10,14 @@ import os
 import sys
 import time
 import json
-import tempfile
+
+import pytest
 
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from scripts.zk_state.sigma_protocol import (
-    SigmaProver, SigmaVerifier, generate_parameters,
+    SigmaProver, SigmaVerifier, GroupParameters,
 )
 from scripts.zk_state.state_machine import StateMachine
 from scripts.zk_state.prover import StateBoundProver
@@ -29,9 +30,26 @@ from scripts.zk_state.state_config import ZKStateConfig, load_config, check_prer
 # =========================================================================
 
 
-def test_sigma_protocol():
+@pytest.fixture(scope="module")
+def sigma_params():
+    """Use the fixed RFC 2409 1024-bit safe-prime group.
+
+    These tests exercise sigma-protocol algebra and replay/state logic, not
+    random prime generation. Generating fresh safe primes made this module
+    take minutes without adding meaningful coverage.
+    """
+    p = int(("FFFFFFFF FFFFFFFF C90FDAA2 2168C234 C4C6628B 80DC1CD1"
+             "29024E08 8A67CC74 020BBEA6 3B139B22 514A0879 8E3404DD"
+             "EF9519B3 CD3A431B 302B0A6D F25F1437 4FE1356D 6D51C245"
+             "E485B576 625E7EC6 F44C42E9 A637ED6B 0BFF5CB6 F406B7ED"
+             "EE386BFB 5A899FA5 AE9F2411 7C4B1FE6 49286651 ECE65381"
+             "FFFFFFFF FFFFFFFF").replace(" ", ""), 16)
+    return GroupParameters(p=p, q=(p - 1) // 2, g=4)
+
+
+def test_sigma_protocol(sigma_params):
     """Positive test: prover creates a valid proof, verifier accepts."""
-    params = generate_parameters(1024)
+    params = sigma_params
     prover = SigmaProver(params)
     verifier = SigmaVerifier(params)
 
@@ -49,9 +67,9 @@ def test_sigma_protocol():
     assert valid, "Sigma protocol proof should be valid"
 
 
-def test_sigma_protocol_invalid():
+def test_sigma_protocol_invalid(sigma_params):
     """Negative test: invalid proof is rejected."""
-    params = generate_parameters(1024)
+    params = sigma_params
     prover = SigmaProver(params)
     verifier = SigmaVerifier(params)
 
@@ -64,9 +82,9 @@ def test_sigma_protocol_invalid():
     assert not valid, "Proof should be invalid for different state commitment"
 
 
-def test_sigma_protocol_tampered():
+def test_sigma_protocol_tampered(sigma_params):
     """Negative test: tampered proof is rejected."""
-    params = generate_parameters(1024)
+    params = sigma_params
     prover = SigmaProver(params)
     verifier = SigmaVerifier(params)
 
@@ -86,21 +104,23 @@ def test_sigma_protocol_tampered():
 # =========================================================================
 
 
-def test_state_machine_transition():
+def test_state_machine_transition(sigma_params):
     """Positive test: valid state transition is accepted."""
-    sm = StateMachine(initial_state=42)
+    sm = StateMachine(initial_state=42, group=sigma_params)
+    initial_commitment = sm.get_state_commitment()
     state_proof = sm.transition(100)
 
-    assert sm.get_state_commitment() is not None
+    assert sm.get_state_commitment() == state_proof.state_commitment
+    assert state_proof.state_commitment != initial_commitment
     assert state_proof.nonce == 1
 
     valid = sm.verify_transition(state_proof)
     assert valid, "Valid transition should be accepted"
 
 
-def test_state_machine_invalid_transition():
+def test_state_machine_invalid_transition(sigma_params):
     """Negative test: invalid transition (wrong secret) is rejected."""
-    params = generate_parameters(1024)
+    params = sigma_params
     sm = StateMachine(initial_state=42, group=params)
 
     from scripts.zk_state.sigma_protocol import SigmaProver
@@ -127,9 +147,9 @@ def test_state_machine_invalid_transition():
     assert not valid, "Invalid transition should be rejected"
 
 
-def test_state_machine_replay():
+def test_state_machine_replay(sigma_params):
     """Negative test: replay attack is detected."""
-    sm = StateMachine(initial_state=42)
+    sm = StateMachine(initial_state=42, group=sigma_params)
     state_proof = sm.transition(100)
 
     valid_first = sm.verify_transition(state_proof)
@@ -144,9 +164,9 @@ def test_state_machine_replay():
     assert not valid_copy, "Direct replay of a copy should also be rejected"
 
 
-def test_state_machine_wrong_state_commitment():
+def test_state_machine_wrong_state_commitment(sigma_params):
     """Negative test: proof with a different state commitment (same secret key) is rejected."""
-    params = generate_parameters(1024)
+    params = sigma_params
     prover = SigmaProver(params)
     secret, public_key = prover.generate_keypair()
 
@@ -170,9 +190,9 @@ def test_state_machine_wrong_state_commitment():
     assert not valid, "Proof with wrong state commitment should be rejected"
 
 
-def test_cross_verifier_replay():
+def test_cross_verifier_replay(sigma_params):
     """Negative test: proof from one SM is rejected by another SM with same key."""
-    params = generate_parameters(1024)
+    params = sigma_params
     prover = SigmaProver(params)
     secret, public_key = prover.generate_keypair()
 
@@ -192,14 +212,17 @@ def test_cross_verifier_replay():
 # =========================================================================
 
 
-def test_phase_zk_state_runs():
+def test_phase_zk_state_runs(tmp_path, monkeypatch, sigma_params):
     """Integration test: phase_zk_state with --zk-state=True returns valid manifest."""
     from scripts.phases.phase_zk_state import phase_zk_state
+    import scripts.zk_state.sigma_protocol as sigma_module
+    monkeypatch.setattr(sigma_module, "generate_parameters",
+                        lambda bits=1024: sigma_params)
 
     class FakeArgs:
         zk_state = True
         zk_state_config = ""
-        build_dir = "/tmp"
+        build_dir = str(tmp_path)
 
     manifest = phase_zk_state(FakeArgs())
     assert manifest is not None, "Should return a manifest when enabled"
@@ -224,9 +247,9 @@ def test_phase_zk_state_disabled():
 # =========================================================================
 
 
-def test_prover_verifier_roundtrip():
+def test_prover_verifier_roundtrip(sigma_params):
     """Positive test: full prover → verifier roundtrip works."""
-    prover = StateBoundProver()
+    prover = StateBoundProver(group=sigma_params)
     verifier = StateBoundVerifier(group=prover.group)
 
     state = 0xCAFE
@@ -241,9 +264,9 @@ def test_prover_verifier_roundtrip():
     assert result.latency_ms >= 0.0, "Latency should be non-negative"
 
 
-def test_prover_invalid_state():
+def test_prover_invalid_state(sigma_params):
     """Negative test: invalid state is rejected by verifier."""
-    prover = StateBoundProver()
+    prover = StateBoundProver(group=sigma_params)
     verifier = StateBoundVerifier(group=prover.group)
 
     state = 0xCAFE
@@ -255,9 +278,9 @@ def test_prover_invalid_state():
     assert not result.state_match, "State should not match"
 
 
-def test_verifier_replay_detection():
+def test_verifier_replay_detection(sigma_params):
     """Positive test: replay detection works."""
-    prover = StateBoundProver()
+    prover = StateBoundProver(group=sigma_params)
     verifier = StateBoundVerifier(group=prover.group)
 
     state = 0xCAFE
@@ -311,27 +334,26 @@ def test_config_disabled():
     assert config.enabled is False
 
 
-def test_config_from_file():
+def test_config_from_file(tmp_path):
     """Test loading config from a JSON file."""
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
-        json.dump({"state_file": "/tmp/zk.state", "require_online": True, "proof_cache_size": 50}, f)
-        config_path = f.name
+    state_file = str(tmp_path / "zk.state")
+    config_path = str(tmp_path / "zk-config.json")
+    with open(config_path, "w", encoding="utf-8") as f:
+        json.dump({"state_file": state_file, "require_online": True,
+                   "proof_cache_size": 50}, f)
 
-    try:
-        class FakeArgs:
-            zk_state = True
-            zk_state_config = config_path
+    class FakeArgs:
+        zk_state = True
+        zk_state_config = config_path
 
-        config = load_config(FakeArgs())
-        assert config.enabled is True
-        assert config.state_file == "/tmp/zk.state"
-        assert config.require_online is True
-        assert config.proof_cache_size == 50
-    finally:
-        os.unlink(config_path)
+    config = load_config(FakeArgs())
+    assert config.enabled is True
+    assert config.state_file == state_file
+    assert config.require_online is True
+    assert config.proof_cache_size == 50
 
 
-def test_offline_mode():
+def test_offline_mode(sigma_params):
     """Test that ZK state works in offline mode (no state file)."""
     class FakeArgs:
         zk_state = True
@@ -341,7 +363,7 @@ def test_offline_mode():
     assert config.enabled is True
     assert config.state_file == ""
 
-    prover = StateBoundProver()
+    prover = StateBoundProver(group=sigma_params)
     verifier = StateBoundVerifier(group=prover.group)
 
     state = 42
