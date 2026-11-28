@@ -124,15 +124,24 @@ class PlaintextExposureMetric:
         return max(0.0, min(100.0, raw_score))
 
     def _compute_max_contiguous_exposure(self) -> int:
-        """Find the longest continuous plaintext exposure window in nanoseconds."""
+        """Find the longest continuous plaintext exposure window in nanoseconds.
+
+        Windows are matched per (component, function) pair — the same keying
+        ExposureTracker.get_exposure_duration uses.  They were previously
+        matched by data_hash, but instrumentors record the appearance with
+        the plaintext bytes and the disappearance with the encrypted bytes,
+        so the hashes never agreed and EVERY window reported zero contiguity.
+        """
         events = self._tracker.get_events()
-        active_starts: Dict[str, int] = {}
+        active_starts: Dict[tuple, int] = {}
         max_duration = 0
         for ev in events:
+            key = (ev.component, ev.function)
             if ev.event_type == ExposureEventType.PLAINTEXT_APPEARS:
-                active_starts[ev.data_hash] = ev.timestamp_ns
+                if key not in active_starts:
+                    active_starts[key] = ev.timestamp_ns
             elif ev.event_type == ExposureEventType.PLAINTEXT_DISAPPEARS:
-                start = active_starts.pop(ev.data_hash, None)
+                start = active_starts.pop(key, None)
                 if start is not None:
                     duration = ev.timestamp_ns - start
                     if duration > max_duration:

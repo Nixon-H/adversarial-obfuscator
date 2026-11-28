@@ -167,7 +167,12 @@ class AttackSurfaceEnumerator:
             lines = self._read_lines(file_path)
             for i, line in enumerate(lines, 1):
                 stripped = line.strip()
-                if "add_argument" in stripped and "parser.add_argument" not in stripped:
+                # Every argparse registration is a CLI entry point.  The old
+                # guard excluded the canonical `parser.add_argument` form, so
+                # whether a definition was counted depended on the VARIABLE
+                # NAME of the parser -- and the project's own CLI (build.py,
+                # which uses `parser.add_argument` throughout) was invisible.
+                if "add_argument" in stripped:
                     if "--" in stripped:
                         entries.append(AttackSurfaceEntry(
                             category="cli",
