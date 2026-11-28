@@ -133,8 +133,14 @@ class TestCryptoFragmentBinder:
         assert bound.is_bound()
 
     def test_unbound_fragment_not_bound(self):
+        # Binding state exists only on BoundFragment: a plain Fragment has
+        # no is_bound at all, and a BoundFragment with empty ciphertext
+        # reports not-bound.
         frag = Fragment(fragment_id="0", payload=b"")
-        assert not hasattr(frag, 'is_bound') or not frag.is_bound()
+        assert not hasattr(frag, "is_bound")
+        empty_bound = BoundFragment(
+            fragment_id="0", payload_ciphertext=b"", binding_identity="ctx")
+        assert not empty_bound.is_bound()
 
     def test_metadata_preserved(self):
         frag = Fragment(fragment_id="0", payload=b"data", metadata={"key": "value"})
