@@ -41,15 +41,44 @@ def test_stego_bootstrap_decodes_utf8_not_latin1():
     assert ".decode(\"utf-8\")" in bootstrap or ".decode('utf-8')" in bootstrap
 
 
-# --- the call-graph table must not be clobbered by a second instance -------
+# --- the call-graph table must not be clobbered by a second pass -----------
 def test_each_call_graph_table_gets_its_own_name():
+    # Contract: two sequential transform passes over the SAME module must not
+    # collide table names — the later assignment would silently replace the
+    # earlier one and call sites would resolve to the wrong builtin
+    # (observed as "can't concat int to bytes").  Naming is deterministic and
+    # input-aware: pass one binds `_nx_ftable`; pass two sees that binding in
+    # its input and must choose a different name.
+    import ast as _ast
     from obfuscator.core.transforms import CallGraphObfuscator
+    src = (
+        "def work(x):\n"
+        "    return sum([x, 1])\n"
+        "print(work(len([1, 2])))\n"
+    )
+    tree1 = _ast.parse(src)
     a = CallGraphObfuscator()
+    a.visit(tree1)
+    out1 = _ast.unparse(_ast.fix_missing_locations(tree1))
+    assert a.table_var in out1, "first pass must bind its table in the module"
+
+    tree2 = _ast.parse(out1)
     b = CallGraphObfuscator()
-    assert a.table_var != b.table_var, (
-        "two instances emitting the same table name means the later assignment "
-        "silently replaces the earlier one and call sites resolve to the wrong "
-        "builtin (observed as 'can't concat int to bytes')")
+    b.visit(tree2)
+    out2 = _ast.unparse(_ast.fix_missing_locations(tree2))
+    assert b.table_var != a.table_var, (
+        "second pass over the same module must not reuse the first pass's "
+        "table name — the later assignment would silently replace the earlier "
+        "one and call sites resolve to the wrong builtin "
+        "(observed as 'can't concat int to bytes')")
+    assert a.table_var in out2, "first pass's table must survive the second pass"
+    # Note: pass two only emits a table binding when it indirects new calls;
+    # the non-collision contract is what matters — pass two RESERVED a
+    # non-colliding name (`_nx_ftable_2`) even though it had nothing to emit.
+    # Executability is the end-to-end contract: both tables live in one
+    # namespace and the program still runs correctly.
+    ns = {}
+    exec(compile(out2, "<two-pass>", "exec"), ns)
 
 
 # --- the JIT template must see module globals ------------------------------
