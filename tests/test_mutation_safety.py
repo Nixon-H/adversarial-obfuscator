@@ -16,7 +16,7 @@ def test_prove_sequence():
     m1 = "%a = %y + 1\n%z = %a * 2\nret %z"
     m2 = "%a = %y + 1\n%z = %a + %a\nret %z"
     proof = prover.prove_mutation_sequence(original, [m1, m2])
-    assert proof.equivalent is not None
+    assert proof.equivalent is True
     assert proof.pass_name == "mutation_sequence"
 
 
@@ -25,7 +25,7 @@ def test_invalid_mutation_rejected():
     original = "%x = %y + 1\n%z = %x * 2\nret %z"
     mutated = "%x = %y + 999\n%z = %x * 2\nret %z"
     proof = prover.prove_mutation(original, mutated)
-    assert proof.equivalent is False or proof.solver_time_ms >= 0
+    assert proof.equivalent is False
 
 
 def test_logs_stats():
@@ -60,7 +60,7 @@ def test_different_computation():
     original = "%r = %a + 1\nret %r"
     mutated = "%r = %a + 2\nret %r"
     proof = prover.prove_mutation(original, mutated)
-    assert proof.equivalent is True or proof.equivalent is False
+    assert proof.equivalent is False
 
 
 def test_empty_sequence():

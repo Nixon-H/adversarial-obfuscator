@@ -47,14 +47,15 @@ def test_fingerprint_invisible_to_humans():
     assert "anthropic" not in code.lower()
 
 
-def test_fingerprint_survives_obfuscation():
+def test_fingerprint_survives_unparse_compile_and_execution():
     fp = LLMFingerprinter(seed=42)
     tree = ast.parse(SAMPLE_CODE)
     tree = fp.embed_fingerprint(tree, "claude")
     code = ast.unparse(tree)
-    detected = fp.detect_fingerprint(code)
-    assert detected == "claude"
-    compile(code, "<test>", "exec")
+    assert fp.detect_fingerprint(code) == "claude"
+    ns = {}
+    exec(compile(code, "<test>", "exec"), ns)
+    assert ns["process"](6) == 12
 
 
 def test_fingerprint_unknown_model():
@@ -76,7 +77,9 @@ def test_fingerprint_valid_python():
         tree = ast.parse(SAMPLE_CODE)
         tree = fp.embed_fingerprint(tree, model)
         code = ast.unparse(tree)
-        compile(code, "<test>", "exec")
+        ns = {}
+        exec(compile(code, "<test>", "exec"), ns)
+        assert ns["process"](6) == 12
 
 
 def test_fingerprint_supported_models():

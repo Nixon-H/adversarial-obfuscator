@@ -305,7 +305,7 @@ def test_credentials_are_read_from_the_environment_only(monkeypatch):
 def test_a_missing_key_file_raises_rather_than_signing(tmp_path):
     ac = _authenticode()
     cert, _key = _make_cert(tmp_path)
-    with pytest.raises(Exception):
+    with pytest.raises(ac.AuthenticodeError):
         ac.sign_pe(_pe(), cert, str(tmp_path / "nope.pem"))
 
 

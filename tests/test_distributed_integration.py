@@ -248,16 +248,25 @@ class TestRemoteUnlockIntegration:
     def test_network_unlock_decrypts(self):
         server = RemoteUnlockServer(token_ttl=5.0)
         port = server.start()
+        try:
+            client = RemoteUnlockClient()
+            client.connect("127.0.0.1", port, server)
 
-        client = RemoteUnlockClient()
-        client.connect("127.0.0.1", port, server)
+            # Issue one real token through the network path, then pin the
+            # unlock call to that token. That keeps the test an integration
+            # test while making the expected plaintext knowable.
+            token = client.request_unlock(0)
+            assert token is not None
+            key = client.derive_key(0, token)
+            assert key is not None
+            plaintext = b"fragment payload"
+            encrypted = bytes(a ^ b for a, b in zip(plaintext, key))
+            client.request_unlock = lambda fragment_id: token
 
-        encrypted = bytes([0xAB, 0xCD, 0xEF, 0x01])
-        decrypted = client.unlock_fragment(0, encrypted)
-        assert decrypted is not None
-        assert decrypted != encrypted
-
-        server.stop()
+            decrypted = client.unlock_fragment(0, encrypted)
+            assert decrypted == plaintext
+        finally:
+            server.stop()
 
 
 # ===========================================================================
@@ -324,8 +333,8 @@ class TestFragmentMigrationIntegration:
         fragment = fm.create_fragment(0, variants)
         migrated = fm.atomic_migrate(fragment, Platform.ARM)
         assert migrated is not None
-        assert migrated.current_platform == Platform.ARM or migrated.current_platform == Platform.X86
-        assert migrated.migration_count >= 0
+        assert migrated.current_platform == Platform.ARM
+        assert migrated.migration_count == fragment.migration_count + 1
 
 
 # ===========================================================================

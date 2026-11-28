@@ -216,11 +216,13 @@ def test_unparseable_bytes_never_read_as_hardened(blob):
     assert nh.check(report, "windows")["ok"] is False
 
 
-def test_a_truncated_pe_does_not_raise():
+def test_a_structurally_truncated_pe_fails_closed():
     full = _pe(PE_HARDENED)
-    for cut in (2, 4, 0x84, 0x90, len(full) - 1):
+    for cut in (2, 4, 0x84, 0x90):
         report = nh.verify_pe_bytes(full[:cut])
-        assert report["valid"] is False or report["kind"] == "pe"
+        assert report["valid"] is False
+        assert report["aslr"] is False and report["dep"] is False
+        assert nh.check(report, "windows")["ok"] is False
 
 
 # ── Mach-O: PIE, heap/stack execution, code signature ────────────────────

@@ -44,13 +44,18 @@ class TestSsaMutation:
             {"opcode": "store", "operands": ["%r", "%s"]},
         ]
         variants = generate_ssa_variants("sem_test", ir, 4)
+        commutative = {"add", "mul", "and", "or", "xor", "eq", "ne"}
         for v in variants:
-            commutative_count = sum(
-                1 for i in v["instructions"]
-                if i["opcode"] in {"add", "mul", "and", "or", "xor", "eq", "ne"}
-                and len(i.get("operands", [])) >= 2
-            )
-            assert commutative_count >= 2, "Should preserve commutative operations"
+            assert len(v["instructions"]) == len(ir)
+            for original, mutated in zip(ir, v["instructions"]):
+                assert mutated["opcode"] == original["opcode"]
+                original_ops = original["operands"]
+                mutated_ops = mutated["operands"]
+                if original["opcode"] in commutative:
+                    swapped = [original_ops[1], original_ops[0]] + original_ops[2:]
+                    assert mutated_ops in (original_ops, swapped)
+                else:
+                    assert mutated_ops == original_ops
 
     def test_deterministic_given_same_name(self):
         from irgen.ssa_mutation import generate_ssa_variants
