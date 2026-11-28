@@ -57,8 +57,12 @@ def _is_pure_call(node):
                        or dotted.startswith("pathlib.")
                        or dotted in ("ast.unparse", "ast.dump", "ast.dumps")):
             return True
-        if dotted and dotted.split(".")[0] == "np":
-            return True
+        # NOTE: numpy is deliberately NOT blanket-pure.  `np.save` writes
+        # files, `np.random.shuffle` mutates its argument in place, and even
+        # `np.random.permutation(...)` consumes RNG state -- deleting such a
+        # statement changes program behaviour (the RNG stream shifts for
+        # every consumer after it), which is exactly the class of removal
+        # this tool exists to avoid.  Unknown calls are kept.
         # A method is only known-pure when the receiver is a literal of a
         # type whose methods cannot have side effects.
         if isinstance(func.value, _LITERAL_TYPES):

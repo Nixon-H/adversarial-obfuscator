@@ -92,6 +92,15 @@ def main():
                     continue
                 if not any((node.lineno, n) in targets for n in names):
                     continue
+                flagged = [n for n in names if (node.lineno, n) in targets]
+                if len(names) > 1 and len(flagged) != len(names):
+                    # Multi-target assignment (`x = y = 5`) where only SOME
+                    # targets are unused.  Dropping the statement unbinds the
+                    # targets that ARE used downstream -- ruff's own fix for
+                    # this case rewrites to the used targets only.  Rewriting
+                    # multi-target assignments is out of scope for a line-based
+                    # edit, so skip rather than break the file.
+                    continue
                 if is_call(node.value):
                     # keep the call, drop the binding
                     text = ast.unparse(node.value)

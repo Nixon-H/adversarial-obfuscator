@@ -272,6 +272,37 @@ def _find_honey_functions(tree):
     return honey_count
 
 
+def _eval_const_compare(op, left, right):
+    """
+    _eval_const_compare
+
+    Purpose:
+    Evaluate a single comparison operator on two constant operands.
+    Returns True/False when the operator is a standard comparison,
+    None when it cannot be evaluated (in/is/unknown operators).
+
+    Inputs:
+    - op (ast.cmpop): the comparison operator
+    - left, right: constant operand values (int/bool)
+
+    Outputs:
+    - bool | None: the constant truth value, or None if undecidable
+    """
+    if isinstance(op, ast.Eq):
+        return left == right
+    if isinstance(op, ast.NotEq):
+        return left != right
+    if isinstance(op, ast.Lt):
+        return left < right
+    if isinstance(op, ast.LtE):
+        return left <= right
+    if isinstance(op, ast.Gt):
+        return left > right
+    if isinstance(op, ast.GtE):
+        return left >= right
+    return None
+
+
 def _count_unreachable_blocks(tree):
     """
     _count_unreachable_blocks
@@ -291,9 +322,18 @@ def _count_unreachable_blocks(tree):
         if isinstance(node, ast.If):
             if isinstance(node.test, ast.Compare):
                 try:
-                    if isinstance(node.test.left, ast.Constant) and isinstance(node.test.comparators[0], ast.Constant):
+                    if len(node.test.ops) == 1 and isinstance(node.test.left, ast.Constant) and isinstance(node.test.comparators[0], ast.Constant):
                         if isinstance(node.test.left.value, (int, bool)) and isinstance(node.test.comparators[0].value, (int, bool)):
-                            if node.test.left.value != node.test.comparators[0].value:
+                            # The operator decides truth, not mere inequality of
+                            # the operands: `if 1 != 2:` is constant-TRUE (its
+                            # body always runs), while `if 1 == 2:` is dead.
+                            # Comparing values alone counted live code as dead.
+                            result = _eval_const_compare(
+                                node.test.ops[0],
+                                node.test.left.value,
+                                node.test.comparators[0].value,
+                            )
+                            if result is False:
                                 unreachable += 1
                 except (IndexError, AttributeError):
                     pass
@@ -400,11 +440,16 @@ def _expr_depth(node, depth=0):
     """
     if depth > 50:
         return depth
-    max_child = 0
+    # Maximum depth is the deepest level REACHED, not the sum of the current
+    # level and the child's returned depth. The old `depth + max_child`
+    # double-counted every intermediate level, growing quadratically along
+    # chains: a plain `self.x.y.z` attribute chain (true depth 3) returned 10,
+    # which tripped the depth>5 opaque-predicate heuristic on ordinary code.
+    max_child = depth
     for child in ast.iter_child_nodes(node):
         child_depth = _expr_depth(child, depth + 1)
         max_child = max(max_child, child_depth)
-    return depth + max_child
+    return max_child
 
 
 def _mba_depth(tree):

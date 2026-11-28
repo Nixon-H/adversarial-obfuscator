@@ -248,9 +248,16 @@ def _compute_security_score(report):
 
     if report.symbolic_result:
         if report.symbolic_result.get("status") == "completed":
-            rec = report.symbolic_result.get("recovery_rate", 0)
-            s = (1.0 - rec) * 100
-            scores.append(s)
+            # The symbolic runner is a SYNTHETIC SELF-TEST: its constraints
+            # are a fixed toy system, never extracted from the target
+            # binary, so the result measures that Z3 runs -- not binary
+            # resistance.  It carries synthetic_self_test precisely so this
+            # aggregator excludes it; folding it in added a constant
+            # noise term (a fixed 25/100) to every combined score.
+            if not report.symbolic_result.get("synthetic_self_test"):
+                rec = report.symbolic_result.get("recovery_rate", 0)
+                s = (1.0 - rec) * 100
+                scores.append(s)
 
     if scores:
         return sum(scores) / len(scores), len(scores)
@@ -280,7 +287,10 @@ def _find_weakest_link(report):
         conf = report.llm_result.get("confidence_level", 0)
         link_scores["llm"] = (1.0 - conf) * 100
     if report.symbolic_result and report.symbolic_result.get("status") == "completed":
-        link_scores["symbolic"] = (1.0 - report.symbolic_result.get("recovery_rate", 0)) * 100
+        # Synthetic toy constraints are not evidence about the target
+        # binary; they must not be able to become the weakest link.
+        if not report.symbolic_result.get("synthetic_self_test"):
+            link_scores["symbolic"] = (1.0 - report.symbolic_result.get("recovery_rate", 0)) * 100
 
     if not link_scores:
         return "no_attacks_ran"
@@ -311,7 +321,8 @@ def _generate_recommendations(report):
         recommendations.append("ADD intent obfuscation: LLM recovered original algorithm intent")
         recommendations.append(f"  Guessed algorithm: {report.llm_result.get('original_algorithm_guessed')}")
 
-    if report.symbolic_result and report.symbolic_result.get("path_count", 0) > 0:
+    if (report.symbolic_result and report.symbolic_result.get("path_count", 0) > 0
+            and not report.symbolic_result.get("synthetic_self_test")):
         recommendations.append("ADD opaque predicates: symbolic execution solved constraints")
         recommendations.append("INCREASE MBA complexity: Z3-based symbolic execution found paths")
 
