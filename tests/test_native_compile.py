@@ -28,11 +28,8 @@ def _python_includes():
     bridge. core-cpp itself uses `python3-config --includes`, so probe
     the same way.
     """
-    try:
-        import sysconfig
-        inc = sysconfig.get_paths().get("include")
-    except Exception:
-        inc = None
+    import sysconfig
+    inc = sysconfig.get_paths().get("include")
     return ["-I" + inc] if inc else []
 
 
@@ -43,7 +40,7 @@ def _has_python_h():
             input=b"#include <Python.h>\n",
             capture_output=True, timeout=5,
         )
-    except (FileNotFoundError, subprocess.TimeoutExpired):
+    except FileNotFoundError:
         return False
     return result.returncode == 0
 
@@ -67,7 +64,8 @@ def test_simd_vm_c():
 
 def test_archived_targets_are_gone():
     """A stale target is how the corpus creeps back."""
-    makefile = open(os.path.join(MAKEFILE_DIR, "Makefile")).read()
+    with open(os.path.join(MAKEFILE_DIR, "Makefile"), encoding="utf-8") as handle:
+        makefile = handle.read()
     for target in ("stub-linux:", "stub-win:", "vm-stub:", "microjit-so:",
                    "crypto-chain:", "gpu-stub-c:", "self-healing-c:",
                    "struct-random-c:"):

@@ -44,7 +44,7 @@ def test_anchor_line_carries_three_placeholders():
     line = next(
         (l for l in template.splitlines() if "__HMAC_ANCHOR__" in l), None)
     assert line is not None, "HMAC anchor line disappeared from the template"
-    assert line.count('"0' * 1) >= 0  # placeholder is {dummy_hmac}, not zeros
+    assert line.count("{dummy_") == 2
     assert "{dummy_hmac}" in line
     assert "{dummy_keyed}" in line
     assert "{VAR_KEYED_ANCHOR}" in line

@@ -22,30 +22,26 @@ def test_intent_obscurity_increases():
     m = PromptResistanceMetrics()
     low_obs = m.measure_intent_obscurity(SIMPLE_ORIG, SIMPLE_ORIG)
     high_obs = m.measure_intent_obscurity(SIMPLE_ORIG, SIMPLE_PROTECTED)
-    assert high_obs >= low_obs, (
-        f"Expected obscurity to increase, got {high_obs} vs {low_obs}"
-    )
+    assert (low_obs, high_obs) == (0.0, 0.7)
 
 
 def test_semantic_recoverability_decreases():
     m = PromptResistanceMetrics()
     recoverable = m.measure_semantic_recoverability("def process(x): return x * 2")
     less_recoverable = m.measure_semantic_recoverability("def _nx_a1b2(b): return b * 2")
-    assert less_recoverable <= recoverable + 1e-9
+    assert (recoverable, less_recoverable) == (0.45, 0.2)
 
 
 def test_prompt_resistance_score():
     m = PromptResistanceMetrics()
     score = m.compute_prompt_resistance_score(SIMPLE_ORIG, SIMPLE_PROTECTED)
-    assert 0 <= score <= 100, f"Score {score} out of range"
+    assert score == 74.0
 
 
 def test_identity_transformation_low_resistance():
     m = PromptResistanceMetrics()
     score = m.compute_prompt_resistance_score(SIMPLE_ORIG, SIMPLE_ORIG)
-    assert score < 50, (
-        f"Identity transformation should give low resistance, got {score}"
-    )
+    assert score == 25.33
 
 
 def test_different_code_higher_resistance():
@@ -63,18 +59,17 @@ def compress_buffer(x_buf, y_tmp):
 """
     identity_score = m.compute_prompt_resistance_score(orig, orig)
     obf_score = m.compute_prompt_resistance_score(orig, obf)
-    assert obf_score > identity_score, (
-        f"Obfuscated {obf_score} should have higher resistance than identity {identity_score}"
-    )
+    assert identity_score == 12.0
+    assert obf_score == 67.3
 
 
 def test_measure_intent_obscurity_range():
     m = PromptResistanceMetrics()
     obs = m.measure_intent_obscurity(SIMPLE_ORIG, SIMPLE_PROTECTED)
-    assert 0.0 <= obs <= 1.0
+    assert obs == 0.7
 
 
 def test_measure_semantic_recoverability_range():
     m = PromptResistanceMetrics()
     rec = m.measure_semantic_recoverability(SIMPLE_ORIG)
-    assert 0.0 <= rec <= 1.0
+    assert rec == 0.3666666666666667
