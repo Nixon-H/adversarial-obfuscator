@@ -286,7 +286,12 @@ class TestNegative:
     """
     Negative tests: double registration, empty capabilities, weird names.
     """
-    def test_negative_no_double_register(self):
+    def test_negative_double_register_records_both_entries(self):
+        # Contract pin: identical duplicate registrations are recorded as
+        # distinct entries — the tracker is an append-only audit log, not a
+        # deduplicating registry. (Audit-flagged contract decision: the
+        # behavior is legitimate; the old name "no_double_register" asserted
+        # the opposite of what the test pins.)
         t = AssumptionTracker()
         t.register_assumption("F", "A", "OS")
         t.register_assumption("F", "A", "OS")
