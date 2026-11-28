@@ -32,6 +32,9 @@ Maintenance Notes:
   of magnitude.
 - The `enabled` flag on SecurityGate allows temporarily disabling
   gates without removing their definitions.
+- Gates fail CLOSED on invalid references: a missing, zero, or negative
+  baseline makes the gate unevaluatable, and unevaluatable is failed.
+  Establish baselines with --update-baseline after a measured build.
 """
 
 from __future__ import annotations
@@ -66,14 +69,12 @@ class GateResult:
             return
         if self.baseline_value > 0:
             self.delta_ratio = (self.current_value / self.baseline_value) - 1.0
-        else:
-            # Zero baseline is uninformative (division undefined): fail OPEN
-            # rather than bricking the pipeline on a missing reference.
-            self.delta_ratio = 0.0
-        if self.baseline_value > 0:
             self.passed = (self.current_value / self.baseline_value) >= self.threshold_ratio
-        else:
-            self.passed = True
+        # Non-positive baseline is an invalid reference for a ratio gate:
+        # the comparison is unevaluatable. passed is left exactly as the
+        # caller constructed it — security gates fail CLOSED on missing
+        # references, so correct callers construct passed=False. There is
+        # no legitimate path in which an unevaluatable gate passes.
 
 
 @dataclass
@@ -86,17 +87,24 @@ class SecurityGate:
 
     def check(self, baseline_value: float, current_value: float) -> GateResult:
         if baseline_value <= 0:
-            # Fail OPEN on uninformative baseline (see GateResult).
+            # Fail CLOSED on invalid baseline. A ratio gate with a
+            # non-positive reference cannot be evaluated; for a security
+            # control, unevaluatable means unsafe. The baseline is reported
+            # honestly (not overwritten with the current value).
             return GateResult(
                 gate_name=self.name,
                 metric_name=self.metric_name,
-                baseline_value=current_value,
+                baseline_value=baseline_value,
                 current_value=current_value,
                 delta_ratio=0.0,
                 threshold_ratio=self.threshold_ratio,
-                passed=True,
+                passed=False,
                 severity=self.severity,
-                message=f"PASS (zero baseline for '{self.metric_name}'; fail-open)",
+                message=(
+                    f"UNEVALUATED: invalid baseline ({baseline_value}) for "
+                    f"'{self.metric_name}' — re-establish with --update-baseline "
+                    "after a fully measured build"
+                ),
             )
         ratio = current_value / baseline_value
         delta = ratio - 1.0
