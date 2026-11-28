@@ -79,7 +79,7 @@ def run_program(prog_entry, out_dir, n_per_arm, attack_arms=("static",),
                 costs[key] = {"build_time_s": round(dt_build, 3),
                               "size_bytes": size,
                               "vm_virtualized": cov[0], "vm_eligible": cov[1],
-                              "perf": perf}
+                              "perf": perf, "gate_passed": ok}
                 if not ok:
                     excluded.append({"path": dst, "arm": arm,
                                      "gate_detail": detail})
@@ -225,8 +225,8 @@ def render_experiment_markdown(rep):
         L.append("- %s: n=%d build=%.2fs size=%.0fB vm=%s/%s gate-pass=%d/%d" % (
             arm, len(ks), bt, sz,
             sum(vv) if vv else "?", sum(ve) if ve else "?",
-            len([k for k in costs if k.startswith(arm + ":")]),
-            rep.get("n_per_arm", 0)))
+            sum(1 for k in ks if costs[k].get("gate_passed")),
+            len(ks)))
     for arm, data in rep.get("arms", {}).items():
         L.append("")
         L.append("## arm: %s" % arm)

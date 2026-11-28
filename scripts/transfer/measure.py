@@ -196,7 +196,12 @@ def mann_whitney_u(x, y):
     var = n1 * n2 / 12.0 * ((n + 1) - t_sum / (n * (n - 1)) if n > 1 else 0.0)
     if var <= 0:
         return u, 1.0
-    z = (u - mu + (0.5 if u < mu else -0.5)) / math.sqrt(var)
+    if u < mu:
+        z = (u - mu + 0.5) / math.sqrt(var)
+    elif u > mu:
+        z = (u - mu - 0.5) / math.sqrt(var)
+    else:
+        z = 0.0
     p = math.erfc(abs(z) / math.sqrt(2.0))
     return u, min(max(p, 0.0), 1.0)
 

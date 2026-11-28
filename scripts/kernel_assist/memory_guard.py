@@ -159,7 +159,7 @@ class MemoryGuard:
                 buf = os.read(uffd, 32)
                 if len(buf) < 32:
                     continue
-                event = struct.unpack("=QQQBBxxxx", buf)
+                event = struct.unpack("=QQQBBxxxxxx", buf)
                 msg = {
                     "event": event[0],
                     "arg": event[1],

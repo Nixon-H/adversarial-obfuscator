@@ -240,15 +240,15 @@ class CrossProcessBinder:
         h = hmac.new(key, state, hashlib.sha256).digest()
         return source + h
 
-    def receive_state(self, chain: CrossProcessChain, pid: int, fragment_id: int, state: bytes) -> Optional[bytes]:
-        if not self.verify_process_binding(chain, pid, fragment_id):
+    def receive_state(self, chain: CrossProcessChain, from_pid: int, to_pid: int, fragment_id: int, state: bytes) -> Optional[bytes]:
+        if not self.verify_process_binding(chain, from_pid, fragment_id):
             return None
         if len(state) < 32:
             return None
         data = state[:-32]
         received_mac = state[-32:]
-        expected_sm_name = self._shared_memory_name(pid, pid)
-        key = hashlib.sha256(self.shared_secret + struct.pack(">II", pid, pid)).digest()
+        expected_sm_name = self._shared_memory_name(from_pid, to_pid)
+        key = hashlib.sha256(self.shared_secret + struct.pack(">II", from_pid, to_pid)).digest()
         expected_mac = hmac.new(key, data + expected_sm_name.encode(), hashlib.sha256).digest()
         if not hmac.compare_digest(received_mac, expected_mac):
             return None

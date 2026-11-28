@@ -49,7 +49,7 @@ __kernel void decrypt(__global ulong *data, __global ulong *key, int n) {
     int tid = get_global_id(0);
     if (tid < n) {
         ulong k = key[tid % 4];
-        data[tid] = data[tid] * 0x9E3779B97F4A7C15UL;
+        data[tid] = data[tid] * 0x5F7A0EA7E59B19BDUL;
         data[tid] = data[tid] ^ k;
     }
 }
@@ -101,7 +101,7 @@ def _simulate_kernel_decrypt(data: List[int], key: List[int]) -> List[int]:
     result = []
     for tid, val in enumerate(data):
         k = key[tid % 4]
-        val = (val * 0x9E3779B97F4A7C15) & 0xFFFFFFFFFFFFFFFF
+        val = (val * 6879827495036328381) & 0xFFFFFFFFFFFFFFFF
         val ^= k
         result.append(val)
     return result
