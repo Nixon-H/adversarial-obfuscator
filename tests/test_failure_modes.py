@@ -16,6 +16,39 @@ if ROOT not in sys.path:
 
 # --- D3: z3 absence must NOT break the build import closure -----------------
 
+def _probe_without_z3(probe_body):
+    """Run `probe_body` in a fresh interpreter where `import z3` fails.
+
+    The no-z3 scenario is a machine where z3 was never installed, and that
+    is what the subprocess reproduces: ``sys.modules['z3'] = None`` before
+    anything else makes every ``import z3`` raise ImportError, exactly like
+    an absent package.  Running this in-process instead leaked the broken
+    module objects: anything imported during the z3-less window (the fresh
+    scripts.z3_optional caching the _MissingZ3 stand-in, the
+    scripts.validation/* modules bound to it) stayed in sys.modules after
+    the test and made every later z3 proof test fail with the stand-in's
+    RuntimeError -- the suite order decided whether the proof tests passed.
+    """
+    import subprocess
+    probe = (
+        "import sys\n"
+        "sys.modules['z3'] = None  # 'import z3' now raises ImportError\n"
+        "sys.path.insert(0, %r)\n" % ROOT
+        + probe_body
+    )
+    env = {k: v for k, v in os.environ.items()}
+    env["NIXON_LOG_REDIRECT"] = "0"
+    proc = subprocess.run([sys.executable, "-c", probe],
+                          capture_output=True, text=True, env=env,
+                          timeout=120)
+    assert proc.returncode == 0, (
+        "no-z3 probe failed:\nstdout: %s\nstderr: %s"
+        % (proc.stdout[-1500:], proc.stderr[-2500:]))
+    assert "PROBE-OK" in proc.stdout, (
+        "no-z3 probe did not reach completion:\nstdout: %s\nstderr: %s"
+        % (proc.stdout[-1500:], proc.stderr[-2500:]))
+
+
 def test_z3_absence_does_not_break_the_build_import_closure():
     """Without z3, the build CLI must still import.
 
@@ -25,53 +58,32 @@ def test_z3_absence_does_not_break_the_build_import_closure():
     every build.  The import is now guarded and the proof entry points
     raise a clear error when they are actually reached.
     """
-    import importlib
-    purged = {}
-    for name in list(sys.modules):
-        # scripts.z3_optional caches the real z3 the first time it is
-        # imported, so it has to be purged too -- otherwise the result
-        # depends on what ran before this test.
-        if (name == "z3" or name.startswith("scripts.validation")
-                or name == "scripts.z3_optional"):
-            purged[name] = sys.modules.pop(name)
-    sys.modules["z3"] = None  # 'import z3' now raises ImportError
-    try:
-        smt = importlib.import_module("scripts.validation.smt_validator")
-        assert smt is not None
-        build = importlib.import_module("scripts.build")
-        assert build is not None
-    finally:
-        sys.modules.pop("z3", None)
-        for name, mod in purged.items():
-            if name != "z3":
-                sys.modules[name] = mod
+    _probe_without_z3(
+        "import importlib\n"
+        "smt = importlib.import_module('scripts.validation.smt_validator')\n"
+        "assert smt is not None\n"
+        "build = importlib.import_module('scripts.build')\n"
+        "assert build is not None\n"
+        "print('PROBE-OK')\n"
+    )
 
 
 def test_z3_absence_raises_a_clear_error_at_the_proof_entry_point():
     """The proof path must fail with a message, not an AttributeError."""
-    import importlib
-    purged = {}
-    for name in list(sys.modules):
-        # scripts.z3_optional caches the real z3 the first time it is
-        # imported, so it has to be purged too -- otherwise the result
-        # depends on what ran before this test.
-        if (name == "z3" or name.startswith("scripts.validation")
-                or name == "scripts.z3_optional"):
-            purged[name] = sys.modules.pop(name)
-    sys.modules["z3"] = None
-    try:
-        ir_to_smt = importlib.import_module("scripts.validation.ir_to_smt")
-        # The stand-in raises when z3 is actually used, not when the
-        # module is imported: importing must stay cheap, using must
-        # fail with a message.
-        with pytest.raises(RuntimeError) as exc:
-            ir_to_smt.IRToSMT()._bv("x")
-        assert "z3" in str(exc.value).lower()
-    finally:
-        sys.modules.pop("z3", None)
-        for name, mod in purged.items():
-            if name != "z3":
-                sys.modules[name] = mod
+    _probe_without_z3(
+        "import importlib\n"
+        "ir_to_smt = importlib.import_module('scripts.validation.ir_to_smt')\n"
+        "# The stand-in raises when z3 is actually used, not when the\n"
+        "# module is imported: importing must stay cheap, using must\n"
+        "# fail with a message.\n"
+        "try:\n"
+        "    ir_to_smt.IRToSMT()._bv('x')\n"
+        "except RuntimeError as exc:\n"
+        "    assert 'z3' in str(exc).lower(), str(exc)\n"
+        "else:\n"
+        "    raise SystemExit('using z3-less proof path raised nothing')\n"
+        "print('PROBE-OK')\n"
+    )
 
 
 # --- D7: corrupted config fails closed ---------------------------------------

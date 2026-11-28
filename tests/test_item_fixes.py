@@ -111,13 +111,19 @@ def test_adaptive_classifier_loop_exists():
 
 # ── Item 60: SMT validation ───────────────────────────────────────────
 def test_smt_validator_real_z3():
+    # z3 is an optional dependency; without it the proof cannot run at all.
+    import pytest
+    pytest.importorskip("z3")
     from scripts.validation.smt_validator import SMTValidator
     from irgen.compile import compile_py_to_ir
     source = "def f(x, y): return x + y"
     ir_module = compile_py_to_ir(source)
     validator = SMTValidator(timeout_ms=30000)
     result = validator.validate_source_vs_ir(source, ir_module)
-    assert result.equivalent or result.error
+    # A trivially identity-preserving lowering must PROVE equivalent --
+    # `or result.error` let a failed proof pass as long as it failed noisily.
+    assert result.equivalent, (
+        "identity lowering not proven equivalent: %r" % (result.error,))
 
 
 # ── Item 64: Challenge-response ───────────────────────────────────────
@@ -135,9 +141,10 @@ def test_challenge_response_roundtrip():
     challenge = cr.create_challenge("peer1")
     response = cr.respond_to_challenge("peer1", challenge)
     assert response is not None
-    if response.success:
-        verified = cr.verify_response(challenge, response)
-        assert verified
+    # A valid in-time challenge must succeed -- the old `if response.success`
+    # guard let a failing responder skip the verification assertion entirely.
+    assert response.success
+    assert cr.verify_response(challenge, response)
 
 
 def test_challenge_response_pairwise():

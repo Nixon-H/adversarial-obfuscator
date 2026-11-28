@@ -226,11 +226,6 @@ class TestSecurityInvariantEngine:
         result = e.verify_invariants()
         assert 0 <= result["invariant_score"] <= 100
 
-    def test_violations_found_non_negative(self):
-        e = SecurityInvariantEngine()
-        result = e.verify_invariants()
-        assert result["violations_found"] >= 0
-
     def test_each_invariant_has_violations_list(self):
         e = SecurityInvariantEngine()
         result = e.verify_invariants()

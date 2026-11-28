@@ -195,7 +195,9 @@ class TestDetector:
         _make_file(tmpdir, "clean.py", code)
         detector = FalseConfidenceDetector(str(tmpdir))
         result = detector.scan_all()
-        assert result.total_count < 5  # maybe mock all patterns match
+        assert result.total_count == 0, (
+            "clean code flagged: %r"
+            % [(p.pattern_name, p.line_number) for p in result.patterns_found])
 
     def test_scan_non_python_files_ignored(self, tmpdir):
         _make_file(tmpdir, "data.txt", "TODO: implement\n")
