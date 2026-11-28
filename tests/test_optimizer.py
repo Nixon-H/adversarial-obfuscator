@@ -185,8 +185,12 @@ class TestCostOptimizer:
 
     def test_all_functions_get_at_least_ast_rename(self, optimizer, sample_functions, all_passes):
         result = optimizer.optimize(sample_functions, all_passes)
+        assert result, "optimize produced no assignments"
         for fn_name, passes in result.items():
-            assert 'ast_rename' in passes or len(passes) > 0
+            # the baseline contract pinned by the sibling tests: every
+            # function carries at least ast_rename -- never the vacuous
+            # 'or len(passes) > 0' that any non-empty list satisfied
+            assert 'ast_rename' in passes
 
     def test_optimizer_handles_empty_functions(self, optimizer):
         result = optimizer.optimize([], [])
@@ -216,7 +220,8 @@ class TestCostOptimizer:
         report = optimizer.generate_report(sample_functions, result)
         assert report.startswith('┌')
         assert report.endswith('┘')
-        assert '%' in report or 'sec=' in report
+        assert '%' in report
+        assert 'sec=' in report
 
 
 class TestProtectionCosts:

@@ -62,16 +62,23 @@ def test_jit_wrapped_function_can_read_a_module_global():
         "    return b\n"
         "print('g:', use())\n"
     )
-    # dynamic_code is probabilistic per function; retry until it fires.
-    for _ in range(40):
+    # dynamic_code is probabilistic per function, but deterministic per
+    # RNG seed: reseeding before each attempt makes the sweep repeatable.
+    # At least one seed in this range MUST fire (6, 7, 13, 15 and 26 do
+    # today) -- a transform that never fires is dead, not unlucky, so this
+    # fails rather than skipping.
+    import random
+    fired = False
+    for seed in range(40):
+        random.seed(seed)
         out, _o = apply_ast_mutation(src, {"opt_level": 5, "dynamic_code": True})
         if "_nx_tmpl_" in out:
+            fired = True
             assert "dict(globals())" in out, (
                 "the JIT namespace must include module globals, or any function "
                 "referencing a global raises NameError inside the template")
             assert _run(out) == _run(src)
-            return
-    pytest.skip("the JIT transform never fired on this input")
+    assert fired, "the JIT transform never fired in 40 seeded attempts"
 
 
 # --- injected statements must not precede a scope declaration -------------
