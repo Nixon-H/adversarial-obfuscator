@@ -1,5 +1,38 @@
 # Pending work tracker
 
+## Artifact rebuild state (v5, 2026-11-29)
+
+All three phone-validation artifacts were rebuilt from current master
+(carries the hwid-lock fix, X2 AEAD migration, X3 ROP indirection, X4
+watermark chain, X6 build-time .text polymorphism, and all audit fixes):
+
+- absolute: sha16 39c0c47ab2157e20, 3,442,228 bytes
+- maximum-local: sha16 28757b32baf11298, 2,658,932 bytes
+- maximum-cloud: sha16 b9bd31b89aa13926, 726,107 bytes — FARMLESS
+  SUBSTITUTE, see below. Smaller because the maximum-cloud package spec
+  carries no stego layer (unlike maximum-local); structurally verified
+  equivalent otherwise.
+
+Verification applied to all three: manifest hash+size match, secrets
+alignment, valid syntax, fresh runtime.licence, operator bundle present,
+nx-hwid-lock-auth-v1 marker embedded, AEAD markers present, and an
+execution smoke that launches the artifact, passes hwid+licence binding,
+AEAD-decrypts, executes the native module, and reaches the
+remote-approval gate (exit 79 "remote approval was not completed before
+the timeout" is the CORRECT surfaced behavior with no phone approving —
+everything verifiable without the physical phone passes).
+
+maximum-cloud farmless substitution — the Nixon-H GitHub account is
+Actions-restricted: a trivial echo-hello workflow on a public repo
+(Nixon-H/actions-probe-tmp, run 46190396263) has queued with no runner
+since 2026-11-29 — kept as evidence for a GitHub support ticket. The
+farm only adds Windows/macOS blobs; the Linux .so is built locally in
+all cases, so the substitute is execution-identical for Linux phone
+validation. OWNER ACTION: contact GitHub support about the Actions
+restriction; once lifted, rebuild maximum-cloud with the farm for the
+full cross-OS artifact. NIXON_FARM_REPO_PUBLIC=1 is implemented but
+does not help — the restriction is account-level, not billing.
+
 ## Waiting on the phone (plug in vivo V2338 USB when ready)
 
 1. Artifact end-to-end validation ×3 — one biometric approval each:
