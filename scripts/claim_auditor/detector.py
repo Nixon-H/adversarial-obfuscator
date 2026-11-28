@@ -308,43 +308,54 @@ class ClaimDetector:
         self.matches: List[ClaimMatch] = []
 
     def scan_for_pattern(self, pattern: ClaimPattern) -> List[ClaimMatch]:
-        """Search all eligible files for a single ClaimPattern; return matching ClaimMatch list."""
+        """Search all eligible files for a single ClaimPattern; return matching ClaimMatch list.
+
+        scan_root may be a single file or a directory. (os.walk on a file
+        path silently yields nothing, which previously made single-file
+        scans report a vacuously clean result.)
+        """
         matches: List[ClaimMatch] = []
         try:
             compiled = re.compile(pattern.pattern_regex, re.MULTILINE)
         except re.error:
             return matches
-        for dirpath, _, filenames in os.walk(self.scan_root):
-            for fname in filenames:
-                if not fname.endswith((".py", ".rs", ".c", ".cpp", ".h", ".hpp",
-                                      ".md", ".rst", ".txt", ".json", ".yaml", ".yml")):
-                    continue
-                fpath = os.path.join(dirpath, fname)
-                try:
-                    with open(fpath, "r", encoding="utf-8", errors="replace") as f:
-                        content = f.read()
-                except Exception:
-                    continue
-                for m in compiled.finditer(content):
-                    line_num = content[: m.start()].count("\n") + 1
-                    line_start = content.rfind("\n", 0, m.start())
-                    line_end = content.find("\n", m.end())
-                    if line_start == -1:
-                        line_start = 0
-                    if line_end == -1:
-                        line_end = len(content)
-                    line_content = content[line_start:line_end].strip()
-                    matches.append(ClaimMatch(
-                        claim_text=pattern.claim_text,
-                        pattern_regex=pattern.pattern_regex,
-                        category=pattern.category,
-                        severity=pattern.severity,
-                        description=pattern.description,
-                        evidence_hint=pattern.evidence_hint,
-                        file_match=fpath,
-                        line_number=line_num,
-                        line_content=line_content,
-                    ))
+        extensions = (".py", ".rs", ".c", ".cpp", ".h", ".hpp",
+                      ".md", ".rst", ".txt", ".json", ".yaml", ".yml")
+        if os.path.isfile(self.scan_root):
+            candidates = [self.scan_root] if self.scan_root.endswith(extensions) else []
+        else:
+            candidates = [
+                os.path.join(dirpath, fname)
+                for dirpath, _, filenames in os.walk(self.scan_root)
+                for fname in filenames
+                if fname.endswith(extensions)
+            ]
+        for fpath in candidates:
+            try:
+                with open(fpath, "r", encoding="utf-8", errors="replace") as f:
+                    content = f.read()
+            except Exception:
+                continue
+            for m in compiled.finditer(content):
+                line_num = content[: m.start()].count("\n") + 1
+                line_start = content.rfind("\n", 0, m.start())
+                line_end = content.find("\n", m.end())
+                if line_start == -1:
+                    line_start = 0
+                if line_end == -1:
+                    line_end = len(content)
+                line_content = content[line_start:line_end].strip()
+                matches.append(ClaimMatch(
+                    claim_text=pattern.claim_text,
+                    pattern_regex=pattern.pattern_regex,
+                    category=pattern.category,
+                    severity=pattern.severity,
+                    description=pattern.description,
+                    evidence_hint=pattern.evidence_hint,
+                    file_match=fpath,
+                    line_number=line_num,
+                    line_content=line_content,
+                ))
         return matches
 
     def scan_all(self) -> ClaimAuditResult:

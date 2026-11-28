@@ -31,7 +31,7 @@ import sys
 import time
 from typing import Dict, List, Optional
 
-_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, _ROOT)
 
 from scripts.common import BUILD_DIR

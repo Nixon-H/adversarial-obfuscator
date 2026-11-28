@@ -77,27 +77,57 @@ class IndependentAuditor:
             content = f.read()
         tree = ast.parse(content)
         imports: set[str] = set()
+        imported_modules: set[str] = set()
         calls: set[str] = set()
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom):
+                if node.module:
+                    imported_modules.add(node.module)
                 for alias in node.names:
                     imports.add(alias.name if alias.asname is None else alias.asname)
             elif isinstance(node, ast.Import):
                 for alias in node.names:
                     imports.add(alias.name if alias.asname is None else alias.asname)
+                    imported_modules.add(alias.name)
             elif isinstance(node, ast.Call):
                 if isinstance(node.func, ast.Name):
                     calls.add(node.func.id)
                 elif isinstance(node.func, ast.Attribute):
                     calls.add(node.func.attr)
+        # Phase entry-point functions often differ from their module names
+        # (e.g. phase01_obfuscate.py defines phase_obfuscate()), so matching
+        # only the module name against called/imported symbols produces false
+        # "unreachable" verdicts for correctly wired phases. The reliable
+        # signal is the module path itself: `from scripts.phases.phaseX import ...`
+        # records scripts.phases.phaseX as an imported module. As a secondary
+        # signal, parse each phase file for its defined function names and
+        # check those against build.py's call/import references.
         phase_dir = os.path.join(self.scripts_dir, "phases")
         if os.path.isdir(phase_dir):
             for fname in sorted(os.listdir(phase_dir)):
                 if fname.endswith(".py") and fname != "__init__.py":
                     fpath = os.path.join(phase_dir, fname)
                     phase_name = fname.replace(".py", "")
-                    func_name = phase_name.replace("phase_", "phase_")
-                    reachable = func_name in calls or func_name in imports
+                    module_referenced = any(
+                        mod.split(".")[-1] == phase_name for mod in imported_modules
+                    )
+                    defined_functions: set[str] = set()
+                    try:
+                        with open(fpath, encoding="utf-8") as pf:
+                            phase_tree = ast.parse(pf.read())
+                        defined_functions = {
+                            n.name for n in phase_tree.body
+                            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+                            and n.name.startswith("phase_")
+                        }
+                    except (SyntaxError, OSError, UnicodeDecodeError):
+                        pass
+                    reachable = (
+                        module_referenced
+                        or phase_name in calls
+                        or phase_name in imports
+                        or bool(defined_functions & (calls | imports))
+                    )
                     findings.append({
                         "phase": phase_name,
                         "file": fpath,
