@@ -235,7 +235,9 @@ def test_collector_empty_build_dir():
     with tempfile.TemporaryDirectory() as td:
         collector = ArtifactCollector(td)
         summary = collector.collect_all()
-        assert summary["total_entries"] >= 0
+        # the collector inventories the repository source tree even when
+        # the build dir is empty -- never the trivially-true >= 0
+        assert summary["total_entries"] > 0
         assert "entries" in summary
 
 
@@ -244,9 +246,14 @@ def test_collector_with_source_files():
         src = os.path.join(td, "source.py")
         with open(src, "w") as f:
             f.write("x = 1")
-        collector = ArtifactCollector(td)
+        # a payload file is collected only through payload_path; a stray
+        # file in the build dir is not a repository source reference
+        collector = ArtifactCollector(td, payload_path=src)
         summary = collector.collect_all()
-        assert summary["total_entries"] >= 0
+        assert summary["total_entries"] > 0
+        assert any(e["archive_rel"] == "sources/source.py"
+                   for e in summary["entries"]), \
+            "payload_path file missing from the collected entries"
 
 
 def test_collector_with_benchmark():
@@ -379,7 +386,9 @@ def test_bundler_no_build_artifacts():
         output_dir = os.path.join(td, "output")
         bundler = VerificationBundler(build_dir, output_dir)
         manifest = bundler.build_bundle()
-        assert manifest["file_count"] >= 0
+        # the bundle always carries the repository source inventory, so
+        # file_count is never zero -- >= 0 was vacuous
+        assert manifest["file_count"] > 0
         assert os.path.isfile(manifest["bundle_path"])
         ok, errors = bundler.verify_bundle()
         assert ok is True

@@ -85,8 +85,11 @@ class TestThreatCoverageMapper:
             mapper.build_coverage()
             uncovered = mapper.get_uncovered_threats()
             assert isinstance(uncovered, list)
-            if uncovered:
-                assert "missing" in uncovered[0]
+            # an empty tree has no coverage at all, so the uncovered list
+            # is never empty here -- the old ``if uncovered:`` guard let a
+            # broken empty result skip the real assertion
+            assert uncovered, "no uncovered threats in an empty tree"
+            assert "missing" in uncovered[0]
 
     def test_coverage_score(self):
         from scripts.threat_coverage.mapper import ThreatCoverageMapper
@@ -169,9 +172,9 @@ class TestThreatCoverageNegative:
             mapper = ThreatCoverageMapper(td)
             mapper.build_coverage()
             re_entry = [e for e in mapper.coverage if e.threat == "reverse_engineering"]
-            if re_entry:
-                assert bool(re_entry[0].features)  # has features
-                assert not re_entry[0].metrics  # no metrics
+            assert re_entry, "reverse_engineering missing from coverage map"
+            assert bool(re_entry[0].features)  # has features
+            assert not re_entry[0].metrics  # no metrics
 
     def test_coverage_score_zero_when_empty(self):
         from scripts.threat_coverage.mapper import ThreatCoverageMapper
