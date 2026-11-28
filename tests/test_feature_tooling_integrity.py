@@ -265,11 +265,13 @@ class TestStageIrLlvm:
         # x = -1 (all bits set): unsigned x < 1 is FALSE, so output must be 0.
         s.add(formula)
         s.add(x == z3.BitVecVal(-1, 64) if x.size() == 64 else x == -1)
-        if s.check() == z3.sat:
-            m = s.model()
-            out = m.eval(output_var, model_completion=True)
-            assert out.as_long() == 0, (
-                "icmp ult treated as signed: x=-1 reported < 1")
+        # The formula must be satisfiable at all -- an unsat formula would
+        # otherwise skip the real assertion below and pass vacuously.
+        assert s.check() == z3.sat, "icmp ult encoding is unsatisfiable at x=-1"
+        m = s.model()
+        out = m.eval(output_var, model_completion=True)
+        assert out.as_long() == 0, (
+            "icmp ult treated as signed: x=-1 reported < 1")
 
 
 class TestProvenancePoisoner:

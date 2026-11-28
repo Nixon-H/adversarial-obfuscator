@@ -71,7 +71,8 @@ def test_malformed_static_prefix_fails_closed():
 
 def test_static_fp_binds_and_unbinds():
     pack = lock_payload(b"static-secret", _FP)
-    assert set(pack) == {"salt", "nonce", "data"}
+    # Encrypt-then-MAC pack: the ciphertext carries a keyed HMAC (v2 format).
+    assert set(pack) == {"salt", "nonce", "data", "mac", "v"}
     assert unlock_payload(pack, _FP) == b"static-secret"
     # Uppercase form canonicalizes to the same key/material.
     assert unlock_payload(pack, _FP_UPPER) == b"static-secret"

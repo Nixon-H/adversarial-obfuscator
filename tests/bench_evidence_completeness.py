@@ -29,12 +29,14 @@ def bench_full_scoring():
 
 
 def bench_scan_file():
+    import tempfile
     scorer = EvidenceCompletenessScorer()
     test_content = "\n".join(
         f"# This is a provably secure system {i}" for i in range(1000)
     )
-    tmp_file = "/tmp/_bench_scan.py"
-    with open(tmp_file, "w") as f:
+    # Not a hardcoded /tmp path: this host's /tmp can be full (ENOSPC).
+    fd, tmp_file = tempfile.mkstemp(suffix="_bench_scan.py")
+    with os.fdopen(fd, "w") as f:
         f.write(test_content)
 
     start = time.perf_counter()

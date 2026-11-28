@@ -206,14 +206,18 @@ class TestComputeFeatureReality:
         pipeline_state = {"build_py_source": ""}
         feat = {"name": "NoEvidence", "module": None, "class": None, "cli_flag": "", "phase": ""}
         fr = compute_feature_reality(feat, pipeline_state)
-        assert fr.reality_score >= 0
+        # A feature with zero evidence bottoms out at zero -- `>= 0` was
+        # true of every score by construction and could not fail.
+        assert fr.reality_score == 0.0
 
     def test_penalty_no_metrics(self):
         pipeline_state = {"build_py_source": "", "metrics_report": {}}
         feat = {"name": "NoMetrics", "module": None, "class": None, "cli_flag": "", "phase": ""}
         fr = compute_feature_reality(feat, pipeline_state)
         assert "metrics_data" in fr.missing_evidence
-        assert fr.reality_score <= fr.reality_score
+        # `fr.reality_score <= fr.reality_score` was a tautology. With every
+        # evidence channel missing the penalties bottom the score out at 0.
+        assert fr.reality_score == 0.0
 
     def test_real_feature_cfg_flattening(self):
         with open(os.path.join(os.path.dirname(__file__), "..", "scripts", "build.py")) as f:

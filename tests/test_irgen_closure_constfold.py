@@ -74,7 +74,15 @@ def test_assignment_inside_conditional_block_resolves_for_closure():
 def test_inner_function_constants_do_not_leak_outward():
     """The pre-scan must not descend into nested functions -- an inner
     binding is not the enclosing scope's constant.
+
+    The old body was ``try: compile; except Exception: pass`` -- it could
+    not fail at all.  There is a real contract on both modes instead:
+    non-strict compilation must NOT bake inner's ``7`` into sibling (the
+    leak shape), and strict mode must reject the genuinely unresolvable
+    read.
     """
+    import pytest
+    from irgen.compile import ir_module_to_text, UnresolvedNameError
     src = (
         "def outer():" + chr(10)
         + "    def inner():" + chr(10)
@@ -84,7 +92,9 @@ def test_inner_function_constants_do_not_leak_outward():
         + "        return k" + chr(10)
         + "    return inner()" + chr(10)
     )
-    try:
-        compile_py_to_ir(src)
-    except Exception:
-        pass  # strict mode may reject k in sibling -- that is correct
+    module = compile_py_to_ir(src)
+    sibling_ir = ir_module_to_text(module).split("func @sibling", 1)[1]
+    assert "ret i32 7" not in sibling_ir, (
+        "inner's k = 7 leaked into sibling through the constant pre-scan")
+    with pytest.raises(UnresolvedNameError):
+        compile_py_to_ir(src, strict=True)
