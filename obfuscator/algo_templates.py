@@ -104,58 +104,168 @@ _REAL_ALGO_SOURCES = {
         result[i] = data[i] ^ key[i % key_len]
     return bytes(result)
 """,
-    "json_parse": """def {name}(text):
-    stack = []
-    current = None
-    key = None
-    i = 0
-    while i < len(text):
-        c = text[i]
-        if c in ' \\t\\n\\r':
-            i += 1
-            continue
-        if c == '{':
-            obj = {}
-            if isinstance(current, list):
-                current.append(obj)
-            elif isinstance(current, dict) and key is not None:
-                current[key] = obj
-            stack.append(current)
-            current = obj
-            key = None
-        elif c == '}':
-            current = stack.pop()
-        elif c == '[':
-            arr = []
-            if isinstance(current, list):
-                current.append(arr)
-            elif isinstance(current, dict) and key is not None:
-                current[key] = arr
-            stack.append(current)
-            current = arr
-        elif c == ']':
-            current = stack.pop()
-        elif c == '"':
-            j = i + 1
-            while j < len(text):
-                if text[j] == '"' and text[j-1] != '\\\\':
-                    break
-                j += 1
-            val = text[i+1:j]
-            if isinstance(current, dict):
-                if key is None:
-                    key = val
+    "json_parse": r"""def {name}(text):
+    length = len(text)
+
+    def skip_ws(pos):
+        while pos < length and text[pos] in ' \t\n\r':
+            pos += 1
+        return pos
+
+    def parse_string(pos):
+        if pos >= length or text[pos] != '"':
+            raise ValueError('expected string')
+        pos += 1
+        chars = []
+        while pos < length:
+            ch = text[pos]
+            if ch == '"':
+                return ''.join(chars), pos + 1
+            if ch == '\\':
+                pos += 1
+                if pos >= length:
+                    raise ValueError('unterminated escape')
+                esc = text[pos]
+                escapes = {
+                    '"': '"',
+                    '\\': '\\',
+                    '/': '/',
+                    'b': '\b',
+                    'f': '\f',
+                    'n': '\n',
+                    'r': '\r',
+                    't': '\t',
+                }
+                if esc == 'u':
+                    digits = text[pos + 1:pos + 5]
+                    if len(digits) != 4 or any(
+                            digit not in '0123456789abcdefABCDEF' for digit in digits):
+                        raise ValueError('invalid unicode escape')
+                    codepoint = int(digits, 16)
+                    next_pos = pos + 5
+                    if 0xD800 <= codepoint <= 0xDBFF and text[next_pos:next_pos + 2] == '\\u':
+                        low_digits = text[next_pos + 2:next_pos + 6]
+                        if len(low_digits) == 4 and all(
+                                digit in '0123456789abcdefABCDEF' for digit in low_digits):
+                            low = int(low_digits, 16)
+                            if 0xDC00 <= low <= 0xDFFF:
+                                codepoint = (
+                                    0x10000
+                                    + ((codepoint - 0xD800) << 10)
+                                    + (low - 0xDC00)
+                                )
+                                next_pos += 6
+                    chars.append(chr(codepoint))
+                    pos = next_pos
+                elif esc in escapes:
+                    chars.append(escapes[esc])
+                    pos += 1
                 else:
-                    current[key] = val
-                    key = None
-            elif isinstance(current, list):
-                current.append(val)
-            i = j
-        elif c == ':':
-            pass
-        elif c == ',':
-            pass
-        i += 1
-    return current
+                    raise ValueError('invalid escape')
+            else:
+                if ord(ch) < 0x20:
+                    raise ValueError('unescaped control character')
+                chars.append(ch)
+                pos += 1
+        raise ValueError('unterminated string')
+
+    def parse_number(pos):
+        start = pos
+        if text[pos] == '-':
+            pos += 1
+        if pos >= length:
+            raise ValueError('invalid number')
+        if text[pos] == '0':
+            pos += 1
+        elif '1' <= text[pos] <= '9':
+            pos += 1
+            while pos < length and '0' <= text[pos] <= '9':
+                pos += 1
+        else:
+            raise ValueError('invalid number')
+        if pos < length and text[pos] == '.':
+            pos += 1
+            if pos >= length or not '0' <= text[pos] <= '9':
+                raise ValueError('invalid number')
+            while pos < length and '0' <= text[pos] <= '9':
+                pos += 1
+        if pos < length and text[pos] in 'eE':
+            pos += 1
+            if pos < length and text[pos] in '+-':
+                pos += 1
+            if pos >= length or not '0' <= text[pos] <= '9':
+                raise ValueError('invalid number')
+            while pos < length and '0' <= text[pos] <= '9':
+                pos += 1
+        raw = text[start:pos]
+        if '.' in raw or 'e' in raw or 'E' in raw:
+            return float(raw), pos
+        return int(raw), pos
+
+    def parse_array(pos):
+        pos += 1
+        values = []
+        pos = skip_ws(pos)
+        if pos < length and text[pos] == ']':
+            return values, pos + 1
+        while True:
+            value, pos = parse_value(pos)
+            values.append(value)
+            pos = skip_ws(pos)
+            if pos < length and text[pos] == ',':
+                pos += 1
+                continue
+            if pos < length and text[pos] == ']':
+                return values, pos + 1
+            raise ValueError('expected comma or closing bracket')
+
+    def parse_object(pos):
+        pos += 1
+        values = {}
+        pos = skip_ws(pos)
+        if pos < length and text[pos] == '}':
+            return values, pos + 1
+        while True:
+            pos = skip_ws(pos)
+            key, pos = parse_string(pos)
+            pos = skip_ws(pos)
+            if pos >= length or text[pos] != ':':
+                raise ValueError('expected colon')
+            value, pos = parse_value(pos + 1)
+            values[key] = value
+            pos = skip_ws(pos)
+            if pos < length and text[pos] == ',':
+                pos += 1
+                continue
+            if pos < length and text[pos] == '}':
+                return values, pos + 1
+            raise ValueError('expected comma or closing brace')
+
+    def parse_value(pos):
+        pos = skip_ws(pos)
+        if pos >= length:
+            raise ValueError('expected JSON value')
+        ch = text[pos]
+        if ch == '"':
+            return parse_string(pos)
+        if ch == '{':
+            return parse_object(pos)
+        if ch == '[':
+            return parse_array(pos)
+        if ch == '-' or '0' <= ch <= '9':
+            return parse_number(pos)
+        if text.startswith('true', pos):
+            return True, pos + 4
+        if text.startswith('false', pos):
+            return False, pos + 5
+        if text.startswith('null', pos):
+            return None, pos + 4
+        raise ValueError('expected JSON value')
+
+    result, pos = parse_value(0)
+    pos = skip_ws(pos)
+    if pos != length:
+        raise ValueError('trailing data')
+    return result
 """,
 }
