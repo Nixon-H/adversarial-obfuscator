@@ -149,22 +149,40 @@ def _parse_llvm_ir_smt(llvm_ir: str) -> tuple[z3.BoolRef, list[z3.BitVecRef], z3
                     cond = (lhs == rhs)
                 elif predicate == "ne":
                     cond = (lhs != rhs)
-                elif predicate in ("slt", "ult"):
+                # z3's <, <=, >, >= on BitVecs are SIGNED comparisons;
+                # LLVM's ult/ule/ugt/uge are unsigned. Conflating them
+                # inverted the proof result for any icmp over values with
+                # the high bit set (e.g. `icmp ult i64 %x, 0` is false for
+                # every x, but signed x < 0 is true for negative inputs).
+                elif predicate == "slt":
                     cond = lhs < rhs
-                elif predicate in ("sle", "ule"):
+                elif predicate == "ult":
+                    cond = z3.ULT(lhs, rhs)
+                elif predicate == "sle":
                     cond = lhs <= rhs
-                elif predicate in ("sgt", "ugt"):
+                elif predicate == "ule":
+                    cond = z3.ULE(lhs, rhs)
+                elif predicate == "sgt":
                     cond = lhs > rhs
-                elif predicate in ("sge", "uge"):
+                elif predicate == "ugt":
+                    cond = z3.UGT(lhs, rhs)
+                elif predicate == "sge":
                     cond = lhs >= rhs
+                elif predicate == "uge":
+                    cond = z3.UGE(lhs, rhs)
                 else:
                     cond = (lhs == rhs)
                 z3_vars[result_name] = z3.If(cond, z3.BitVecVal(1, BITWIDTH), z3.BitVecVal(0, BITWIDTH))
 
-        elif opcode == "select" and len(parts) >= 5:
-            cond = _resolve_val(parts[1], z3_vars)
-            tval = _resolve_val(parts[3], z3_vars)
-            fval = _resolve_val(parts[4], z3_vars)
+        elif opcode == "select" and len(parts) >= 7:
+            # `select i1 %cond, i64 %a, i64 %b` -- the type tokens interleave
+            # with the operands, so the operands are at indices 2/4/6, not
+            # 1/3/4. At 1/3/4 the condition resolved to the type token `i1`
+            # (never a z3 var), so the select result was never bound and the
+            # downstream `ret` had no output variable.
+            cond = _resolve_val(parts[2], z3_vars)
+            tval = _resolve_val(parts[4], z3_vars)
+            fval = _resolve_val(parts[6], z3_vars)
             if cond is not None and tval is not None and fval is not None and result_name:
                 z3_vars[result_name] = z3.If(cond != 0, tval, fval)
 

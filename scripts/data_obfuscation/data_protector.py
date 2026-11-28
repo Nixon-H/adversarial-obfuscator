@@ -143,7 +143,17 @@ def _int_safe_names(func, candidates) -> set:
     arg_names = {a.arg for a in func.args.args}
     int_only_args = {n for n in (set(candidates) & arg_names)
                      if _arg_int_only(func, n)}
-    alive = (set(candidates) & top_level) | int_only_args
+    # A multi-target assignment `a = b = 5` is int-safe as a VALUE, but the
+    # ORAM write path emits exactly one slot write per statement, so the
+    # second target silently kept its plain binding while its reads moved
+    # into the never-written slot. Such names must stay ordinary locals.
+    multi_target_names = set()
+    for _stmt in ast.walk(func):
+        if isinstance(_stmt, ast.Assign) and len(_stmt.targets) > 1:
+            for _t in _stmt.targets:
+                if isinstance(_t, ast.Name):
+                    multi_target_names.add(_t.id)
+    alive = ((set(candidates) & top_level) | int_only_args) - multi_target_names
     while True:
         dropped = set()
         for name in alive:
@@ -374,11 +384,18 @@ class DataProtector:
 
     def protect(self, tree: ast.AST) -> ast.AST:
         tree = copy.deepcopy(tree)
+        # Structure mutation must run BEFORE the ORAM pass. The ORAM pass
+        # splices the inlined oram_sim library into the module; when mutation
+        # ran afterwards it rewrote the library's own dict literals
+        # (`{"id": ..., "data": ...}` in access()) with XOR-encrypted keys,
+        # while the corresponding `block["id"]` reads were never rewritten
+        # (the loop variable owns no dict literal), so every ORAM access
+        # died with KeyError: 'id' -- 100% of level-3 artefacts.
+        if self.level >= 2:
+            tree = self._mutate_structures(tree)
         if self.level >= 3:
             tree = self._virtualize_storage(tree)
             tree = self._oram_protect(tree)
-        if self.level >= 2:
-            tree = self._mutate_structures(tree)
         if self.level >= 1 and self.level < 3:
             tree = self._randomize_layout(tree)
         ast.fix_missing_locations(tree)
@@ -453,6 +470,59 @@ class DataProtector:
                     if len(vars_in_function) < 2:
                         return node
 
+                # Same filters the storage-virtualization pass applies --
+                # this pass has the exact same failure modes without them:
+                # a nested scope that reads the binding cannot see a slot
+                # living in the outer frame (NameError), a `for`/`with`/
+                # `except` binding has a second write path the rewriter does
+                # not rewrite (slot and real local diverge), and a
+                # multi-target assignment `a = b = 5` only rewrites the first
+                # target (the other name silently reads the wrong slot).
+                _nested_reads = set()
+                for _child in ast.walk(node):
+                    if _child is node:
+                        continue
+                    if isinstance(_child, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                           ast.Lambda, ast.ClassDef)):
+                        for _n in ast.walk(_child):
+                            if isinstance(_n, ast.Name) and isinstance(_n.ctx, ast.Load):
+                                _nested_reads.add(_n.id)
+                if _nested_reads:
+                    vars_in_function = [v for v in vars_in_function if v not in _nested_reads]
+                _handled_targets = set()
+                for _stmt in node.body:
+                    if isinstance(_stmt, ast.Assign):
+                        for _t in _stmt.targets:
+                            if isinstance(_t, ast.Name):
+                                _handled_targets.add(id(_t))
+                    elif isinstance(_stmt, (ast.AugAssign, ast.AnnAssign)):
+                        if isinstance(_stmt.target, ast.Name):
+                            _handled_targets.add(id(_stmt.target))
+                _other_stores = set()
+                for _n in ast.walk(node):
+                    if (isinstance(_n, ast.Name)
+                            and isinstance(_n.ctx, (ast.Store, ast.Del))
+                            and id(_n) not in _handled_targets):
+                        _other_stores.add(_n.id)
+                    elif isinstance(_n, ast.ExceptHandler) and _n.name:
+                        _other_stores.add(_n.name)
+                    elif isinstance(_n, (ast.MatchAs, ast.MatchStar)) and _n.name:
+                        _other_stores.add(_n.name)
+                    elif isinstance(_n, ast.MatchMapping) and _n.rest:
+                        _other_stores.add(_n.rest)
+                if _other_stores:
+                    vars_in_function = [v for v in vars_in_function if v not in _other_stores]
+                _multi_target = set()
+                for _n in ast.walk(node):
+                    if isinstance(_n, ast.Assign) and len(_n.targets) > 1:
+                        for _t in _n.targets:
+                            if isinstance(_t, ast.Name):
+                                _multi_target.add(_t.id)
+                if _multi_target:
+                    vars_in_function = [v for v in vars_in_function if v not in _multi_target]
+                if len(vars_in_function) < 2:
+                    return node
+
                 rng = self.parent._rng
                 nvars = len(vars_in_function)
 
@@ -515,62 +585,38 @@ class DataProtector:
                         ctx=ast.Load(),
                     )
 
-                for stmt in node.body:
-                    if isinstance(stmt, ast.Assign):
-                        has_target = False
-                        for t in stmt.targets:
-                            if isinstance(t, ast.Name) and t.id in var_to_idx:
-                                has_target = True
-                                break
-                        if has_target:
-                            new_assigns = []
-                            for t in stmt.targets:
-                                if isinstance(t, ast.Name) and t.id in var_to_idx:
-                                    idx = var_to_idx[t.id]
-                                    new_rhs = self._rewrite_rvalue(
-                                        stmt.value, var_to_idx, _indirect_read,
-                                    )
-                                    store = ast.Assign(
-                                        targets=[
-                                            ast.Subscript(
-                                                value=ast.Name(id=vars_name, ctx=ast.Load()),
-                                                slice=ast.Subscript(
-                                                    value=ast.Subscript(
-                                                        value=ast.Name(id=layout_table_name, ctx=ast.Load()),
-                                                        slice=ast.Name(id=layout_name, ctx=ast.Load()),
-                                                        ctx=ast.Load(),
-                                                    ),
-                                                    slice=ast.Constant(value=idx),
-                                                    ctx=ast.Load(),
-                                                ),
-                                                ctx=ast.Store(),
-                                            )
-                                        ],
-                                        value=new_rhs,
-                                    )
-                                    new_assigns.append(store)
-                                else:
-                                    new_assigns.append(stmt)
-                            body.extend(new_assigns)
-                        else:
-                            body.append(stmt)
+                def _indirect_write(varname: str, rhs: ast.AST) -> ast.stmt:
+                    idx = var_to_idx[varname]
+                    return ast.Assign(
+                        targets=[
+                            ast.Subscript(
+                                value=ast.Name(id=vars_name, ctx=ast.Load()),
+                                slice=ast.Subscript(
+                                    value=ast.Subscript(
+                                        value=ast.Name(id=layout_table_name, ctx=ast.Load()),
+                                        slice=ast.Name(id=layout_name, ctx=ast.Load()),
+                                        ctx=ast.Load(),
+                                    ),
+                                    slice=ast.Constant(value=idx),
+                                    ctx=ast.Load(),
+                                ),
+                                ctx=ast.Store(),
+                            )
+                        ],
+                        value=rhs,
+                    )
 
-                    elif isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call):
-                        call = stmt.value
-                        call.args = [
-                            self._rewrite_rvalue(a, var_to_idx, _indirect_read)
-                            for a in call.args
-                        ]
-                        body.append(stmt)
-
-                    elif isinstance(stmt, ast.Return):
-                        stmt.value = self._rewrite_rvalue(
-                            stmt.value, var_to_idx, _indirect_read,
-                        )
-                        body.append(stmt)
-
-                    else:
-                        body.append(stmt)
+                # The previous hand-written rewrite here covered only plain
+                # Assign / bare-Expr-call / Return at the TOP level of the
+                # body, so a read in any other position -- inside an `if`
+                # test, a `while` loop, a nested expression tree, a
+                # subscript target like `d[k] = v` after `d` moved into a
+                # slot -- kept the original spelling while the binding was
+                # gone, and the artefact died with NameError (or worse,
+                # silently kept working on a stale local). Use the generic
+                # recursive rewriter, exactly like storage virtualization.
+                rewriter = _StorageRewriter(var_to_idx, _indirect_read, _indirect_write)
+                body.extend(rewriter.visit(stmt) for stmt in node.body)
 
                 layout_switch = ast.Assign(
                     targets=[ast.Name(id=layout_name, ctx=ast.Store())],
@@ -667,6 +713,16 @@ class DataProtector:
                         (isinstance(node.value, ast.Call) and
                          isinstance(node.value.func, ast.Name) and
                          node.value.func.id == "dict")):
+                    if isinstance(node.value, ast.Name) and node.value.id in self._dict_names:
+                        # `alias = d` where `d` owns an encrypted-key dict:
+                        # the alias refers to the SAME dict object, so its
+                        # subscripts must be encrypted too. Without this the
+                        # alias's reads kept plaintext keys and every lookup
+                        # raised KeyError.
+                        for t in node.targets:
+                            if isinstance(t, ast.Name):
+                                self._dict_names.add(t.id)
+                        return self.generic_visit(node)
                     # A name rebound to a non-dict no longer owns a local
                     # dict, so its subscripts must keep plaintext keys.
                     for t in node.targets:
@@ -857,6 +913,19 @@ class DataProtector:
                 if _other_stores:
                     vars_found = [v for v in vars_found if v not in _other_stores]
 
+                # A multi-target assignment `a = b = 5` rewrites only the
+                # first matching target into a slot write; the second name
+                # then binds the RHS as a plain local while its reads are
+                # rewritten to the never-written slot -- reads of it returned
+                # the zero-filled slot instead of the assigned value.
+                _multi_target = set()
+                for _n in ast.walk(node):
+                    if isinstance(_n, ast.Assign) and len(_n.targets) > 1:
+                        for _t in _n.targets:
+                            if isinstance(_t, ast.Name):
+                                _multi_target.add(_t.id)
+                if _multi_target:
+                    vars_found = [v for v in vars_found if v not in _multi_target]
                 if not vars_found:
                     return node
 
@@ -961,6 +1030,18 @@ class DataProtector:
                     v for v in func_sensitive
                     if v in _int_safe_names(node, func_sensitive)
                 ]
+                # Never virtualize a name a NESTED function declares
+                # `nonlocal`/`global`: moving the binding into an ORAM slot
+                # removes the name the inner `nonlocal` refers to, and the
+                # module dies at import with "SyntaxError: no binding for
+                # nonlocal '<name>' found". The layout pass has this filter;
+                # this pass was missing it.
+                _captured = set()
+                for _child in ast.walk(node):
+                    if _child is not node and isinstance(_child, (ast.Nonlocal, ast.Global)):
+                        _captured.update(_child.names)
+                if _captured:
+                    func_sensitive = [v for v in func_sensitive if v not in _captured]
                 if not func_sensitive:
                     return node
 
