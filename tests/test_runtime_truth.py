@@ -140,7 +140,51 @@ class TestRuntimeTruthMonitorPositive:
             )
         monitor = RuntimeTruthMonitor(scripts_dir=str(tmpdir))
         result = monitor.record_runtime_truth()
-        assert result["intended_execution"][0]["enabled_by_flag"] == "enable_x"
+        # Corrected contract: the call is a BARE unconditional statement —
+        # nothing gates it, so enabled_by_flag is honestly None. The old
+        # assertion pinned the proximity heuristic, which correlated calls
+        # with distant parser.add_argument lines and reported noise.
+        assert result["intended_execution"][0]["enabled_by_flag"] is None
+
+    def test_guarded_call_detects_controlling_flag(self, tmpdir):
+        phases_dir = os.path.join(tmpdir, "phases")
+        os.makedirs(phases_dir, exist_ok=True)
+        with open(os.path.join(phases_dir, "phase_x.py"), "w") as f:
+            f.write("def phase_x(opts):\n    assert opts\n")
+        with open(os.path.join(tmpdir, "build.py"), "w") as f:
+            f.write(
+                'parser.add_argument("--enable-x")\n'
+                "def main():\n"
+                "    if opts.enable_x:\n"
+                "        phase_x(opts)\n"
+            )
+        monitor = RuntimeTruthMonitor(scripts_dir=str(tmpdir))
+        result = monitor.record_runtime_truth()
+        flagged = [i for i in result["intended_execution"] if i["phase_name"] == "phase_x"]
+        assert flagged, "guarded phase_x call not detected"
+        assert flagged[0]["enabled_by_flag"] == "enable_x"
+
+    def test_nested_if_test_call_uses_outer_guard(self, tmpdir):
+        # Real build.py shape: `if opts.security_gates:` wrapping
+        # `if not phase_security_gates(opts): sys.exit(1)`. The inner If's
+        # test CONTAINS the call — it does not control it; the controlling
+        # guard is the outer one.
+        phases_dir = os.path.join(tmpdir, "phases")
+        os.makedirs(phases_dir, exist_ok=True)
+        with open(os.path.join(phases_dir, "phase_g.py"), "w") as f:
+            f.write("def phase_g(opts):\n    return True\n")
+        with open(os.path.join(tmpdir, "build.py"), "w") as f:
+            f.write(
+                "def main():\n"
+                "    if opts.enable_g:\n"
+                "        if not phase_g(opts):\n"
+                "            sys.exit(1)\n"
+            )
+        monitor = RuntimeTruthMonitor(scripts_dir=str(tmpdir))
+        result = monitor.record_runtime_truth()
+        flagged = [i for i in result["intended_execution"] if i["phase_name"] == "phase_g"]
+        assert flagged, "nested phase_g call not detected"
+        assert flagged[0]["enabled_by_flag"] == "enable_g"
 
     def test_assertion_counting(self):
         monitor = RuntimeTruthMonitor(
