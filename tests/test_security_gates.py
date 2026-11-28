@@ -16,6 +16,20 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+GATE_METRICS = (
+    "cfg_entropy", "ai_resistance", "proof_coverage",
+    "survivability", "plaintext_exposure", "semantic_leakage",
+    "watermark_survival", "symbolic_resistance",
+)
+
+
+def _write_baseline(values):
+    """Write a controlled gate baseline fixture; returns its path."""
+    fd, path = tempfile.mkstemp(suffix=".json")
+    with os.fdopen(fd, "w") as f:
+        json.dump(values, f)
+    return path
+
 
 class TestGateAndResultDataclasses:
     """
@@ -122,23 +136,25 @@ class TestCheckerLoadSaveBaseline:
     """
     def test_checker_load_baseline(self):
         from scripts.security_regression.checker import RegressionChecker
-        baseline_path = os.path.join(
-            os.path.dirname(__file__), "..", "config", "baseline_report.json"
-        )
-        assert os.path.exists(baseline_path), (
-            "the committed baseline fixture is required; otherwise this test passes vacuously")
-        checker = RegressionChecker(baseline_path)
-        assert len(checker.baseline) > 0
-        assert "build_success" in checker.baseline
-        assert float(checker.baseline["build_success"]) == 1.0
+        values = {k: 0.8 for k in GATE_METRICS}
+        path = _write_baseline(values)
+        try:
+            checker = RegressionChecker(path)
+            assert len(checker.baseline) == len(GATE_METRICS)
+            for k in GATE_METRICS:
+                assert checker.baseline[k] == pytest.approx(0.8)
+        finally:
+            os.unlink(path)
 
     def test_checker_load_baseline_missing(self):
         from scripts.security_regression.checker import RegressionChecker
         with tempfile.NamedTemporaryFile(suffix=".json") as f:
             path = f.name + ".nonexistent"
+        # A missing baseline file must yield an empty baseline — never
+        # fabricated reference values. Every gate then reports UNEVALUATED
+        # and fails closed (pinned in TestNegative).
         checker = RegressionChecker(path)
-        assert "cfg_entropy" in checker.baseline
-        assert "ai_resistance" in checker.baseline
+        assert checker.baseline == {}
 
     def test_checker_save_baseline(self):
         from scripts.security_regression.checker import RegressionChecker
@@ -160,13 +176,14 @@ class TestCheckerLoadSaveBaseline:
 
     def test_load_baseline_function(self):
         from scripts.security_regression.checker import load_baseline
-        baseline_path = os.path.join(
-            os.path.dirname(__file__), "..", "config", "baseline_report.json"
-        )
-        assert os.path.exists(baseline_path), (
-            "the committed baseline fixture is required; otherwise this test passes vacuously")
-        metrics = load_baseline(baseline_path)
-        assert "build_success" in metrics
+        path = _write_baseline({"cfg_entropy": 0.83})
+        try:
+            metrics = load_baseline(path)
+            assert metrics["cfg_entropy"] == pytest.approx(0.83)
+        finally:
+            os.unlink(path)
+        # Missing file -> empty dict, no fabricated defaults
+        assert load_baseline(path) == {}
 
     def test_update_baseline_function(self):
         from scripts.security_regression.checker import update_baseline
@@ -192,11 +209,15 @@ class TestCheckerGateCheck:
     def test_checker_gate_pass(self):
         from scripts.security_regression.checker import RegressionChecker
         from scripts.security_regression.gate import SecurityGate, GateSeverity
-        checker = RegressionChecker()
-        gate = SecurityGate("Test", "test_metric", 0.9, GateSeverity.BLOCKER)
-        result = checker.check_gate(gate, 0.95)
-        assert result.passed is True
-        assert result.current_value == 0.95
+        path = _write_baseline({"test_metric": 1.0})
+        try:
+            checker = RegressionChecker(path)
+            gate = SecurityGate("Test", "test_metric", 0.9, GateSeverity.BLOCKER)
+            result = checker.check_gate(gate, 0.95)
+            assert result.passed is True
+            assert result.current_value == 0.95
+        finally:
+            os.unlink(path)
 
     def test_checker_gate_fail(self):
         from scripts.security_regression.checker import RegressionChecker
@@ -215,7 +236,7 @@ class TestCheckerGateCheck:
 
     def test_checker_check_all_gates(self):
         from scripts.security_regression.checker import RegressionChecker
-        metrics = {
+        current = {
             "cfg_entropy": 0.95,
             "ai_resistance": 0.90,
             "proof_coverage": 0.92,
@@ -225,10 +246,17 @@ class TestCheckerGateCheck:
             "watermark_survival": 0.93,
             "symbolic_resistance": 0.87,
         }
-        checker = RegressionChecker()
-        results = checker.check_all_gates(metrics)
-        assert len(results) == 8
-        assert all(r.passed for r in results)
+        # Real evaluation requires a real reference: baseline at or below
+        # current/threshold so every gate genuinely passes.
+        baseline = {k: v for k, v in current.items()}
+        path = _write_baseline(baseline)
+        try:
+            checker = RegressionChecker(path)
+            results = checker.check_all_gates(current)
+            assert len(results) == 8
+            assert all(r.passed for r in results), [r.message for r in results if not r.passed]
+        finally:
+            os.unlink(path)
 
     def test_checker_has_blockers(self):
         from scripts.security_regression.checker import RegressionChecker
@@ -269,8 +297,12 @@ class TestCheckRegressionGates:
             "watermark_survival": 0.93,
             "symbolic_resistance": 0.87,
         }
-        report = check_regression_gates(metrics)
-        assert report.all_passed is True
+        path = _write_baseline(dict(metrics))
+        try:
+            report = check_regression_gates(metrics, baseline_path=path)
+            assert report.all_passed is True, [g.message for g in report.gates if not g.passed]
+        finally:
+            os.unlink(path)
 
 
 class TestMetricsCollector:
@@ -368,6 +400,85 @@ class TestGateReport:
         assert d["gate_count"] == 1
 
 
+class TestFailClosedDoctrine:
+    """Regression guards for the fail-closed doctrine: a security gate whose
+    reference or measurement is missing must NEVER pass. The pre-fix
+    implementation failed open in four places (missing baseline file ->
+    fabricated 0.75 defaults; missing baseline key -> pass; zero baseline ->
+    pass; baseline_value overwritten with current value in reports)."""
+
+    def test_no_baseline_file_all_gates_unevaluated_fail(self):
+        from scripts.security_regression.checker import RegressionChecker
+        with tempfile.NamedTemporaryFile(suffix=".json") as f:
+            missing = f.name + ".nonexistent"
+        checker = RegressionChecker(missing)
+        current = {k: 0.99 for k in GATE_METRICS}
+        results = checker.check_all_gates(current)
+        assert len(results) == 8
+        for r in results:
+            assert r.passed is False, f"{r.gate_name} failed open"
+            assert "UNEVALUATED" in r.message
+
+    def test_partial_baseline_missing_keys_fail_closed(self):
+        from scripts.security_regression.checker import RegressionChecker
+        # Baseline with only one metric: the other seven gates must fail
+        # closed even when their current values are perfect.
+        path = _write_baseline({"cfg_entropy": 0.9})
+        try:
+            checker = RegressionChecker(path)
+            current = {k: 0.99 for k in GATE_METRICS}
+            results = checker.check_all_gates(current)
+            by_metric = {r.metric_name: r for r in results}
+            assert by_metric["cfg_entropy"].passed is True
+            for k in GATE_METRICS:
+                if k != "cfg_entropy":
+                    assert by_metric[k].passed is False, f"{k} failed open"
+        finally:
+            os.unlink(path)
+
+    def test_negative_baseline_fails_closed(self):
+        from scripts.security_regression.checker import RegressionChecker
+        from scripts.security_regression.gate import SecurityGate, GateSeverity
+        path = _write_baseline({"test_metric": -0.5})
+        try:
+            checker = RegressionChecker(path)
+            gate = SecurityGate("Test", "test_metric", 0.9, GateSeverity.BLOCKER)
+            result = checker.check_gate(gate, 0.99)
+            assert result.passed is False
+            assert "UNEVALUATED" in result.message
+        finally:
+            os.unlink(path)
+
+    def test_no_fabricated_default_metrics_constant(self):
+        # DEFAULT_BASELINE_METRICS was the fabrication vector: invented 0.75
+        # references substituted for measurement. It must not come back.
+        import scripts.security_regression.checker as checker_mod
+        assert not hasattr(checker_mod, "DEFAULT_BASELINE_METRICS")
+
+    def test_unevaluated_report_does_not_fabricate_baseline_value(self):
+        from scripts.security_regression.checker import RegressionChecker
+        from scripts.security_regression.gate import SecurityGate, GateSeverity
+        checker = RegressionChecker()
+        checker.baseline = {}
+        gate = SecurityGate("Test", "test_metric", 0.9, GateSeverity.BLOCKER)
+        result = checker.check_gate(gate, 0.95)
+        # The old fail-open path overwrote baseline_value with the current
+        # value, making reports indistinguishable from genuine passes.
+        assert result.baseline_value == 0.0
+        assert result.current_value == 0.95
+
+    def test_collector_does_not_read_longitudinal_baseline(self):
+        # Regression guard for the circular derivation: the collector used
+        # to read config/baseline_report.json (the longitudinal-tracking
+        # file) and derive ai_resistance from feature_count — the baseline
+        # file inflating the very measurements compared against it.
+        from scripts.security_regression.metrics_collector import MetricsCollector
+        import inspect
+        src = inspect.getsource(MetricsCollector.collect_all_metrics)
+        assert "baseline_report" not in src
+        assert not hasattr(MetricsCollector, "_extract_baseline")
+
+
 class TestNegative:
     """
     TestNegative
@@ -381,8 +492,13 @@ class TestNegative:
         from scripts.security_regression.gate import SecurityGate, GateSeverity
         gate = SecurityGate("Test", "test_metric", 0.9, GateSeverity.BLOCKER)
         result = checker.check_gate(gate, 0.95)
-        assert result.passed is True
-        assert result.baseline_value == 0.95
+        # FAIL CLOSED: no reference means unevaluated, and unevaluated is
+        # failed — regardless of how good the current value looks. The old
+        # fail-open contract also fabricated baseline_value=current; the
+        # honest report shows baseline 0.0.
+        assert result.passed is False
+        assert result.baseline_value == 0.0
+        assert "UNEVALUATED" in result.message
 
     def test_missing_metrics(self):
         from scripts.security_regression.checker import RegressionChecker
@@ -418,10 +534,16 @@ class TestNegative:
     def test_zero_threshold(self):
         from scripts.security_regression.checker import RegressionChecker
         from scripts.security_regression.gate import SecurityGate, GateSeverity
-        checker = RegressionChecker()
-        gate = SecurityGate("Test", "test_metric", 0.0, GateSeverity.BLOCKER)
-        result = checker.check_gate(gate, 0.0)
-        assert result.passed is True
+        path = _write_baseline({"test_metric": 1.0})
+        try:
+            checker = RegressionChecker(path)
+            gate = SecurityGate("Test", "test_metric", 0.0, GateSeverity.BLOCKER)
+            # A zero threshold is a degenerate no-op gate — any current
+            # value meets it — but evaluation still requires a real baseline.
+            result = checker.check_gate(gate, 0.0)
+            assert result.passed is True
+        finally:
+            os.unlink(path)
 
     def test_zero_baseline_value(self):
         from scripts.security_regression.checker import RegressionChecker
@@ -430,7 +552,11 @@ class TestNegative:
         checker.baseline = {"test_metric": 0.0}
         gate = SecurityGate("Test", "test_metric", 0.9, GateSeverity.BLOCKER)
         result = checker.check_gate(gate, 0.5)
-        assert result.passed is True
+        # A zero baseline is an invalid reference for a ratio gate: the
+        # comparison cannot be evaluated, so the gate fails closed instead
+        # of passing vacuously.
+        assert result.passed is False
+        assert "UNEVALUATED" in result.message
 
     def test_generate_report_all_fail(self):
         from scripts.security_regression.report import generate_gate_report
@@ -443,18 +569,25 @@ class TestNegative:
         assert report.all_passed is False
         assert "BLOCKER" in report.summary
 
-    def test_phase_security_gates_disabled(self):
+    def test_phase_security_gates_empty_build_fails_closed(self):
+        # Renamed from test_phase_security_gates_disabled: the phase itself
+        # has no disable path — the `if opts.security_gates` gate lives in
+        # build.py — and the old test passed only because gates failed open
+        # on every missing reference. The honest contract for an empty
+        # build dir: every metric is unmeasured (zero-filled) and either
+        # the baseline is missing (UNEVALUATED fail) or positive (zero
+        # current fails the ratio) — BLOCKERs fail either way.
         from scripts.phases.phase_security_gates import phase_security_gates
         import tempfile
         tmp_build = tempfile.mkdtemp()
         class Args:
-            security_gates = False
+            security_gates = True
             update_baseline = False
-            gate_threshold = 0.0
+            gate_threshold = None
             build_dir = tmp_build
         try:
             result = phase_security_gates(Args())
-            assert result is True
+            assert result is False
         finally:
             import shutil
             shutil.rmtree(tmp_build, ignore_errors=True)
@@ -493,7 +626,10 @@ class TestPhaseSecurityGates:
 
         try:
             result = phase_security_gates(Args())
-            assert isinstance(result, bool)
+            # Deterministic fail-closed: empty build dir means zero
+            # measured metrics; whether the baseline is absent (UNEVALUATED)
+            # or positive (ratio failure), BLOCKER gates fail.
+            assert result is False
         finally:
             import shutil
             shutil.rmtree(tmp_build, ignore_errors=True)

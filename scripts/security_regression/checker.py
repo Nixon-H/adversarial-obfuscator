@@ -31,8 +31,10 @@ below acceptable levels. The build pipeline must reject the build
 if any BLOCKER gate fails.
 
 Maintenance Notes:
-- The baseline path defaults to config/baseline_report.json relative
-  to the project root. If missing, DEFAULT_BASELINE_METRICS are used.
+- The baseline path defaults to config/security_gate_baseline.json
+  relative to the project root. If missing, every gate reports
+  UNEVALUATED and fails closed; establish the baseline with
+  --update-baseline after a fully measured build.
 - Each gate compares the ratio current/baseline against the gate's
   threshold_ratio (e.g., 0.9 means the current value must be at
   least 90% of the baseline).
@@ -51,18 +53,12 @@ from .report import GateReport, generate_gate_report  # noqa: F401 (this line bi
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-# Documented fallback defaults (see module docstring): used when the
-# baseline file is missing, so a fresh checkout still evaluates gates.
-DEFAULT_BASELINE_METRICS: Dict[str, float] = {
-    "cfg_entropy": 0.75,
-    "ai_resistance": 0.75,
-    "proof_coverage": 0.75,
-    "survivability": 0.75,
-    "plaintext_exposure": 0.75,
-    "semantic_leakage": 0.75,
-    "watermark_survival": 0.75,
-    "symbolic_resistance": 0.75,
-}
+# There are deliberately NO fallback default baseline metrics. The previous
+# 0.75-shaped constants were fabricated references: comparing a measured
+# build against invented numbers produces noise, not regression evidence.
+# A missing baseline means the gates are unevaluated — and unevaluated
+# security gates fail closed until an operator establishes a real baseline
+# with --update-baseline after a measured build.
 
 DEFAULT_GATES: List[SecurityGate] = [
     SecurityGate("CFG Entropy", "cfg_entropy", 0.9, GateSeverity.BLOCKER),
@@ -78,9 +74,13 @@ DEFAULT_GATES: List[SecurityGate] = [
 
 def load_baseline(path: Optional[str] = None) -> Dict[str, float]:
     if path is None:
-        path = os.path.join(_ROOT, "config", "baseline_report.json")
+        # Dedicated gate baseline — NOT config/baseline_report.json, which
+        # belongs to the longitudinal-tracking subsystem and never contained
+        # gate metric names (every gate silently failed open on the
+        # namespace mismatch).
+        path = os.path.join(_ROOT, "config", "security_gate_baseline.json")
     if not os.path.exists(path):
-        return dict(DEFAULT_BASELINE_METRICS)
+        return {}
     with open(path) as f:
         data = json.load(f)
     metrics: Dict[str, float] = {}
@@ -107,11 +107,10 @@ class RegressionChecker:
     def __init__(self, baseline_path: Optional[str] = None):
         self.baseline_path = baseline_path
         self.baseline = load_baseline(baseline_path)
-        if not self.baseline:
-            raise FileNotFoundError(
-                f"Baseline file not found at {baseline_path}. "
-                "Baseline is required for gate evaluation."
-            )
+        # An empty baseline is an honest operational state (nothing
+        # established yet): each gate then reports UNEVALUATED and fails
+        # closed individually, so the report shows exactly what is missing
+        # instead of crashing before the report exists.
         self.gates: List[SecurityGate] = list(DEFAULT_GATES)
 
     def load_baseline(self, path: str) -> Dict[str, float]:
@@ -124,39 +123,30 @@ class RegressionChecker:
         self.baseline = dict(metrics)
 
     def check_gate(self, gate: SecurityGate, current_value: float) -> GateResult:
-        # No baseline reference for this metric: fail OPEN (pass) with the
-        # current value as its own baseline, so a missing baseline entry
-        # can never brick a build. Rationale: gates guard regressions vs a
-        # known-good reference; with no reference there is nothing to
-        # regress from. Missing-baseline visibility is the job of
-        # check_all_gates/report (which marks unevaluated metrics).
+        # No baseline reference for this metric: fail CLOSED. The old
+        # fail-open rationale ("no reference = nothing to regress from")
+        # inverted the security posture: for a security control, an
+        # unevaluatable gate is a failed gate, because the alternative is
+        # that any build — however degraded — passes whenever the baseline
+        # is absent, incomplete, or misconfigured. The honest states of a
+        # regression gate are: evaluated-pass, evaluated-fail, unevaluated.
+        # Unevaluated fails closed and says how to fix it.
         if gate.metric_name not in self.baseline:
             return GateResult(
                 gate_name=gate.name,
                 metric_name=gate.metric_name,
-                baseline_value=current_value,
+                baseline_value=0.0,
                 current_value=current_value,
                 delta_ratio=0.0,
                 threshold_ratio=gate.threshold_ratio,
-                passed=True,
+                passed=False,
                 severity=gate.severity,
-                message=f"PASS (no baseline for '{gate.metric_name}'; fail-open)",
+                message=(
+                    f"UNEVALUATED: no baseline for '{gate.metric_name}' — "
+                    "establish one with --update-baseline after a measured build"
+                ),
             )
         baseline_value = self.baseline[gate.metric_name]
-        if baseline_value == 0:
-            # Zero baseline is uninformative (division undefined): fail OPEN
-            # the same way rather than raising and bricking the pipeline.
-            return GateResult(
-                gate_name=gate.name,
-                metric_name=gate.metric_name,
-                baseline_value=current_value,
-                current_value=current_value,
-                delta_ratio=0.0,
-                threshold_ratio=gate.threshold_ratio,
-                passed=True,
-                severity=gate.severity,
-                message=f"PASS (zero baseline for '{gate.metric_name}'; fail-open)",
-            )
         return gate.check(baseline_value, current_value)
 
     def check_all_gates(self, current_metrics: Dict[str, float]) -> List[GateResult]:
@@ -169,9 +159,8 @@ class RegressionChecker:
             if gate.metric_name not in current_metrics:
                 # Metric absent from this run: FAIL CLOSED (passed=False,
                 # current 0.0) so missing measurements are visible as
-                # failures, not silently passed. (Contrast with check_gate's
-                # fail-open on missing BASELINE: no reference = nothing to
-                # regress from; no measurement = unevaluated = fail.)
+                # failures, not silently passed. The same doctrine applies
+                # on the baseline side: no reference = unevaluated = fail.
                 from .gate import GateResult as _GR
                 results.append(_GR(
                     gate_name=gate.name,
