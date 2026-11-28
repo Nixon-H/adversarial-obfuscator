@@ -11,6 +11,25 @@ import secrets
 import random as _random
 
 
+def _module_prologue_index(tree: ast.Module) -> int:
+    """Return the index after a module docstring and ``__future__`` imports.
+
+    Kept local so this pass does not import ``obfuscator.core``'s heavyweight
+    package facade when it is used outside the classic pipeline.
+    """
+    at = 0
+    if (tree.body
+            and isinstance(tree.body[0], ast.Expr)
+            and isinstance(tree.body[0].value, ast.Constant)
+            and isinstance(tree.body[0].value.value, str)):
+        at = 1
+    while (at < len(tree.body)
+           and isinstance(tree.body[at], ast.ImportFrom)
+           and tree.body[at].module == "__future__"):
+        at += 1
+    return at
+
+
 class ReasoningLoopInjector:
     """Injects circular call graphs that are only resolvable at runtime."""
 
@@ -18,7 +37,24 @@ class ReasoningLoopInjector:
         self._rng = _random.Random(seed) if seed is not None else secrets.SystemRandom()
 
     def inject_loop(self, tree: ast.AST, depth: int = 5) -> ast.AST:
-        """Wrap each function with a circular call chain of given depth."""
+        """Wrap each function with a circular call chain of given depth.
+
+        Trap definitions are module infrastructure and must be bound before
+        the first module-level statement that can invoke an instrumented
+        victim function.  The old insertion rule searched for the last
+        Import/ImportFrom anywhere in the module body.  That rule is only
+        valid for a contiguous import header: provenance poisoning legally
+        appends self-contained fake API/protocol sections whose imports occur
+        after payload execution statements.  Putting traps after those late
+        imports therefore produced def-after-use artifacts and a NameError at
+        import time.  Use the module-prologue insertion point instead, then
+        advance only through the contiguous leading import block: the
+        defs land where ordinary import-header infrastructure belongs, but
+        always before the first non-import executable statement.  The circular
+        victim references inside trap bodies are still resolved only when the
+        trap chain runs, by which time the victim definition has executed, so
+        moving the defs earlier does not weaken or flatten the reasoning loop.
+        """
         if not isinstance(tree, ast.Module):
             return tree
 
@@ -26,19 +62,19 @@ class ReasoningLoopInjector:
         if not funcs:
             return tree
 
+        insert_idx = _module_prologue_index(tree)
+        while (insert_idx < len(tree.body)
+               and isinstance(tree.body[insert_idx], (ast.Import, ast.ImportFrom))):
+            insert_idx += 1
         for func in funcs:
             if depth < 2:
                 continue
             chain = self._build_chain(func.name, depth)
             trap_funcs = self._build_trap_functions(chain, func)
             self._inject_trap_into_func(func, chain)
-            import_idx = 0
-            for j, stmt in enumerate(tree.body):
-                if isinstance(stmt, (ast.Import, ast.ImportFrom)):
-                    import_idx = j + 1
             for tf in trap_funcs:
-                tree.body.insert(import_idx, tf)
-                import_idx += 1
+                tree.body.insert(insert_idx, tf)
+                insert_idx += 1
 
         ast.fix_missing_locations(tree)
         return tree
