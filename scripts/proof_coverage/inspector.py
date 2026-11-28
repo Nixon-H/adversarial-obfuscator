@@ -112,17 +112,26 @@ def probe_z3_availability() -> Tuple[bool, Optional[str]]:
         return False, str(e)
 
 
-def check_proof_validity(proof_module: str) -> bool:
+def check_proof_validity(
+    proof_module: str,
+    class_name: Optional[str] = None,
+    method_name: Optional[str] = None,
+) -> bool:
     try:
         mod = importlib.import_module(proof_module)
         for name in dir(mod):
             obj = getattr(mod, name)
-            if isinstance(obj, type) and "Prover" in name:
-                try:
-                    obj(timeout_ms=5000)
-                    return True
-                except Exception:
-                    continue
+            if not (isinstance(obj, type) and "Prover" in name):
+                continue
+            if class_name is not None and name != class_name:
+                continue
+            if method_name is not None and not callable(getattr(obj, method_name, None)):
+                continue
+            try:
+                obj(timeout_ms=5000)
+                return True
+            except Exception:
+                continue
         return False
     except (ImportError, AttributeError):
         return False

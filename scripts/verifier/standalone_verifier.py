@@ -17,6 +17,8 @@ Dependencies:
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 from dataclasses import dataclass
 from typing import List
@@ -46,6 +48,19 @@ class StandaloneVerifier:
         self.reader = BinaryReader()
         self.re_verify_proofs = re_verify_proofs
 
+    @staticmethod
+    def _pre_embedding_binary_bytes(binary_path: str) -> bytes:
+        with open(binary_path, "rb") as f:
+            data = f.read()
+        # Both production embedders append exactly "\n# <START>:...".  The
+        # pre-image is everything before that introducer, not merely
+        # everything before START (which would retain the "\n# " bytes).
+        introducer = b"\n# " + BinaryReader.PROOF_START
+        start = data.find(introducer)
+        if start >= 0:
+            return data[:start]
+        return data
+
     def verify(self, binary_path: str) -> VerificationResult:
         errors = []
         try:
@@ -71,42 +86,91 @@ class StandaloneVerifier:
                 passed=False, certificates=[],
                 chain_valid=False, errors=["Empty certificate chain"],
             )
+
+        expected_binary_hash = None
+        if isinstance(chain_data, dict):
+            value = chain_data.get("binary_hash")
+            if isinstance(value, str):
+                expected_binary_hash = value
+        elif isinstance(chain_data, list):
+            values = [
+                c.get("binary_hash")
+                for c in chain_data
+                if isinstance(c, dict) and isinstance(c.get("binary_hash"), str)
+            ]
+            if values and len(values) == len(chain_data) and len(set(values)) == 1:
+                expected_binary_hash = values[0]
+        if expected_binary_hash is None:
+            errors.append("Proof section lacks a binary hash binding")
+        else:
+            actual_binary_hash = hashlib.sha256(
+                self._pre_embedding_binary_bytes(binary_path)
+            ).hexdigest()
+            if not hmac.compare_digest(actual_binary_hash, expected_binary_hash):
+                errors.append("Binary hash does not match proof-section binding")
+
         chain_valid = chain.validate_chain()
         if not chain_valid:
             errors.append("Hash chain integrity check failed")
+
+        # A certificate that itself records a negative validation verdict is
+        # not valid evidence, even when its hashes happen to link.  Hash-only
+        # chain checking is useful for tamper evidence, but it must not turn an
+        # explicitly failed proof into a verification pass.
+        for cert in chain.certificates:
+            if cert.validated is not True:
+                errors.append(
+                    f"Certificate for {cert.pass_name} records validated=False"
+                )
+
         if self.re_verify_proofs:
-            for cert in chain.certificates:
-                proof = cert.equivalence_proof
-                solver_result = proof.get("solver_result", "") if proof else ""
-                if not proof:
-                    errors.append(
-                        f"Certificate for {cert.pass_name} has no proof data"
+            # Re-verification must be bound to the expressions recorded by the
+            # prover.  Replaying the certificate's free-form `formulas` is
+            # unsound: `(assert false)` is trivially UNSAT and therefore made
+            # every forged certificate pass.  Likewise, a stored
+            # solver_result string is only an attestation, not a re-run.
+            try:
+                from scripts.proofs.proof_carrying import (
+                    ProofCarryingObfuscator,
+                    ProofCertificate,
+                )
+                proof_checker = ProofCarryingObfuscator(timeout_ms=30000)
+            except Exception as e:
+                errors.append(f"SMT re-verification unavailable: {e}")
+                proof_checker = None
+                ProofCertificate = None
+
+            if proof_checker is not None:
+                for cert in chain.certificates:
+                    proof = cert.equivalence_proof
+                    if not isinstance(proof, dict) or not proof:
+                        errors.append(
+                            f"Certificate for {cert.pass_name} has no proof data"
+                        )
+                        continue
+                    payload = proof.get("proof") if isinstance(proof.get("proof"), dict) else proof
+                    required = ("original_expr", "transformed_expr", "input_names", "input_size")
+                    if not isinstance(payload, dict) or not all(payload.get(key) for key in required):
+                        errors.append(
+                            f"Certificate for {cert.pass_name} lacks expression-bound proof data"
+                        )
+                        continue
+                    proof_cert = ProofCertificate(
+                        transformation_name=cert.pass_name,
+                        equivalent=cert.validated,
+                        solver_time_ms=cert.duration_ms,
+                        proof_json=payload,
                     )
-                    continue
-                formulas = proof.get("formulas")
-                if formulas:
                     try:
-                        import z3
-                        solver = z3.Solver()
-                        solver.set("timeout", 30000)
-                        for f_str in formulas:
-                            parsed = z3.parse_smt2_string(f_str)
-                            solver.add(*parsed)
-                        result = solver.check()
-                        proven = (result == z3.unsat)
-                        if not proven:
-                            errors.append(
-                                f"Certificate for {cert.pass_name} failed SMT re-verification (result: {result})"
-                            )
+                        verified = proof_checker.verify_certificate(proof_cert)
                     except Exception as e:
                         errors.append(
                             f"Certificate for {cert.pass_name} SMT re-verification error: {e}"
                         )
-                else:
-                    proven = (solver_result == "unsat")
-                    if not proven:
+                        continue
+                    if not verified:
                         errors.append(
-                            f"Certificate for {cert.pass_name} failed stored proof check"
+                            f"Certificate for {cert.pass_name} failed expression-bound SMT re-verification"
                         )
         passed = chain_valid and len(errors) == 0
         return VerificationResult(

@@ -217,10 +217,18 @@ def generate_parameters(bits: int = 2048) -> GroupParameters:
             if not _is_probable_prime(p_candidate):
                 candidate += 2
                 continue
-            if _is_probable_prime(q) and pow(2, 2, p_candidate) == 1:
-                g = 2
-            else:
-                g = 4
+            if not _is_probable_prime(q):
+                # p = 2q + 1 being prime is not enough: a composite q is not
+                # a safe-prime subgroup order and can make discrete logs
+                # tractable.  The previous branch still returned such a group
+                # (with g=4), so almost every generated "safe prime" was not
+                # actually a safe prime.
+                candidate += 2
+                continue
+            g = 4
+            if pow(g, q, p_candidate) != 1:
+                candidate += 2
+                continue
             return GroupParameters(p=p_candidate, q=q, g=g)
         except Exception:
             candidate += 2

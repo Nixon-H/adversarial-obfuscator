@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from scripts.z3_optional import z3
+from scripts.proofs.ir_smt import compare_ir_programs
 
 BITWIDTH = 64
 
@@ -269,8 +270,10 @@ class JITReassemblyProver:
         Prove the JIT output is equivalent to the fragment IR.
 
         Security-critical path:
-        Both IR snippets are canonicalized, renamed with distinct suffixes,
-        translated to Z3, then checked for inequality. UNSAT proves equality.
+        Both snippets are parsed with the shared precedence-correct IR
+        front-end.  Free inputs retain their original names across the two
+        programs; the solver searches for any input where the observable
+        outputs differ.  UNSAT proves equality.
         """
 
         start = time.time()
@@ -278,14 +281,7 @@ class JITReassemblyProver:
         jit_hash = hashlib.sha256(jit_code.encode()).hexdigest()[:16]
 
         try:
-            ir_canon = _canonicalize_ir(fragment_ir)
-            jit_canon = _canonicalize_ir(jit_code)
-
-            ir_renamed = _rename_defs(ir_canon, "_ir")
-            jit_renamed = _rename_defs(jit_canon, "_jit")
-
-            ir_formula, ir_inputs, ir_output = _ir_block_to_z3(ir_renamed)
-            jit_formula, jit_inputs, jit_output = _ir_block_to_z3(jit_renamed)
+            comparison = compare_ir_programs(fragment_ir, jit_code, self.timeout_ms)
         except Exception as e:
             elapsed = (time.time() - start) * 1000
             proof = JITProof(
@@ -299,93 +295,15 @@ class JITReassemblyProver:
             self.proofs.append(proof)
             return proof
 
-        ir_defs = _collect_defs(ir_canon)
-        jit_defs = _collect_defs(jit_canon)
-        all_defs = ir_defs | jit_defs
-
-        all_inputs = list(set(ir_inputs + jit_inputs))
-
-        solver = z3.Solver()
-        solver.set("timeout", self.timeout_ms)
-        solver.add(ir_formula)
-        solver.add(jit_formula)
-
-        if not all_defs:
-            elapsed = (time.time() - start) * 1000
-            solver_result = solver.check()
-            if solver_result == z3.unsat:
-                equiv = False
-                ce = {"error": "Formulas unsatisfiable (contradictory)"}
-            elif solver_result == z3.sat:
-                equiv = True
-                ce = None
-            else:
-                equiv = False
-                ce = {"error": f"Solver returned {solver_result}"}
-            proof = JITProof(
-                pass_name="jit_fragment",
-                fragment_ir_hash=ir_hash,
-                jit_code_hash=jit_hash,
-                equivalent=equiv,
-                solver_time_ms=elapsed,
-                counterexample=ce,
-            )
-            self.proofs.append(proof)
-            return proof
-
-        var_diffs = []
-        for v in all_defs:
-            var_diffs.append(
-                z3.BitVec(v + "_ir", BITWIDTH) != z3.BitVec(v + "_jit", BITWIDTH)
-            )
-
-        solver.add(z3.Or(*var_diffs))
-
-        result = solver.check()
         elapsed = (time.time() - start) * 1000
-
-        if result == z3.unsat:
-            proof = JITProof(
-                pass_name="jit_fragment",
-                fragment_ir_hash=ir_hash,
-                jit_code_hash=jit_hash,
-                equivalent=True,
-                solver_time_ms=elapsed,
-            )
-        elif result == z3.sat:
-            m = solver.model()
-            ce = {}
-            for inp in all_inputs[:5]:
-                try:
-                    ce[str(inp)] = m.eval(inp, model_completion=True).as_long()
-                except (AttributeError, TypeError):
-                    ce[str(inp)] = str(m.eval(inp, model_completion=True))
-            for v in sorted(all_defs):
-                try:
-                    ir_val = m.eval(z3.BitVec(v + "_ir", BITWIDTH), model_completion=True)
-                    jit_val = m.eval(z3.BitVec(v + "_jit", BITWIDTH), model_completion=True)
-                    ce[f"ir_{v}"] = ir_val.as_long()
-                    ce[f"jit_{v}"] = jit_val.as_long()
-                except (AttributeError, TypeError):
-                    pass
-            proof = JITProof(
-                pass_name="jit_fragment",
-                fragment_ir_hash=ir_hash,
-                jit_code_hash=jit_hash,
-                equivalent=False,
-                solver_time_ms=elapsed,
-                counterexample=ce,
-            )
-        else:
-            proof = JITProof(
-                pass_name="jit_fragment",
-                fragment_ir_hash=ir_hash,
-                jit_code_hash=jit_hash,
-                equivalent=False,
-                solver_time_ms=elapsed,
-                counterexample={"error": "solver unknown"},
-            )
-
+        proof = JITProof(
+            pass_name="jit_fragment",
+            fragment_ir_hash=ir_hash,
+            jit_code_hash=jit_hash,
+            equivalent=comparison.equivalent,
+            solver_time_ms=elapsed,
+            counterexample=comparison.counterexample,
+        )
         self.proofs.append(proof)
         return proof
 
@@ -458,121 +376,21 @@ class JITReassemblyProver:
 
     def prove_reassembly(self, fragments: list[str], original_ir: str) -> JITProof:
         """
-        Prove that reassembling a list of fragment IRs yields output
-        equivalent to the original IR.
+        Prove that reassembling fragment IRs yields output equivalent to the
+        original IR.
 
-        Security-critical path:
-        Fragments may be reordered, duplicated, or dropped during
-        reassembly. This proof catches omissions or insertions.
+        Fragments are concatenated in the supplied order and compared as one
+        straight-line program.  Observable outputs (or the final definition in
+        legacy ret-less snippets) are compared over shared free inputs.
         """
 
         start = time.time()
-
         combined_frag_hash = hashlib.sha256("|".join(fragments).encode()).hexdigest()[:16]
         orig_hash = hashlib.sha256(original_ir.encode()).hexdigest()[:16]
 
         try:
             frag_combined = "\n".join(fragments)
-            frag_canon = _canonicalize_ir(frag_combined)
-            orig_canon = _canonicalize_ir(original_ir)
-
-            frag_constraints, orig_constraints, joint_vars = self._build_joint_formula(
-                frag_canon, orig_canon
-            )
-
-            frag_formula = z3.And(*frag_constraints) if frag_constraints else z3.BoolVal(True)
-            orig_formula = z3.And(*orig_constraints) if orig_constraints else z3.BoolVal(True)
-
-            frag_defs = _collect_defs(frag_canon)
-            orig_defs = _collect_defs(orig_canon)
-            all_defs = frag_defs | orig_defs
-
-            solver = z3.Solver()
-            solver.set("timeout", self.timeout_ms)
-            solver.add(frag_formula)
-            solver.add(orig_formula)
-
-            if not all_defs:
-                elapsed = (time.time() - start) * 1000
-                # Fail-closed: no variable definitions means there is
-                # nothing to compare — a vacuous True would certify empty
-                # IR as "equivalent". Report non-equivalence with the
-                # reason instead.
-                proof = JITProof(
-                    pass_name="jit_reassembly",
-                    fragment_ir_hash=combined_frag_hash,
-                    jit_code_hash=orig_hash,
-                    equivalent=False,
-                    solver_time_ms=elapsed,
-                    counterexample={"error": "no variable definitions to compare (empty IR?)"},
-                )
-                self.proofs.append(proof)
-                return proof
-
-            # Compare frag output vs orig output (with _o suffix)
-            var_diffs = []
-            for v in all_defs:
-                frag_var_name = v
-                orig_var_name = v + "_o"
-                if frag_var_name in joint_vars and orig_var_name in joint_vars:
-                    var_diffs.append(joint_vars[frag_var_name] != joint_vars[orig_var_name])
-
-            if not var_diffs:
-                elapsed = (time.time() - start) * 1000
-                # Fail-closed: no comparable output pairs (e.g. disjoint
-                # variable namespaces) — certifying True would bless an
-                # unchecked reassembly. Report non-equivalence instead.
-                proof = JITProof(
-                    pass_name="jit_reassembly",
-                    fragment_ir_hash=combined_frag_hash,
-                    jit_code_hash=orig_hash,
-                    equivalent=False,
-                    solver_time_ms=elapsed,
-                    counterexample={"error": "no comparable variable pairs between fragments and original"},
-                )
-                self.proofs.append(proof)
-                return proof
-
-            solver.add(z3.Or(*var_diffs))
-
-            result = solver.check()
-            elapsed = (time.time() - start) * 1000
-
-
-            if result == z3.unsat:
-                proof = JITProof(
-                    pass_name="jit_reassembly",
-                    fragment_ir_hash=combined_frag_hash,
-                    jit_code_hash=orig_hash,
-                    equivalent=True,
-                    solver_time_ms=elapsed,
-                )
-            elif result == z3.sat:
-                m = solver.model()
-                ce = {}
-                for v_name in list(joint_vars.keys())[:10]:
-                    try:
-                        val = m.eval(joint_vars[v_name], model_completion=True)
-                        ce[v_name] = val.as_long() if hasattr(val, 'as_long') else str(val)
-                    except (AttributeError, TypeError):
-                        pass
-                proof = JITProof(
-                    pass_name="jit_reassembly",
-                    fragment_ir_hash=combined_frag_hash,
-                    jit_code_hash=orig_hash,
-                    equivalent=False,
-                    solver_time_ms=elapsed,
-                    counterexample=ce,
-                )
-            else:
-                proof = JITProof(
-                    pass_name="jit_reassembly",
-                    fragment_ir_hash=combined_frag_hash,
-                    jit_code_hash=orig_hash,
-                    equivalent=False,
-                    solver_time_ms=elapsed,
-                    counterexample={"error": "solver unknown"},
-                )
+            comparison = compare_ir_programs(frag_combined, original_ir, self.timeout_ms)
         except Exception as e:
             elapsed = (time.time() - start) * 1000
             proof = JITProof(
@@ -583,6 +401,17 @@ class JITReassemblyProver:
                 solver_time_ms=elapsed,
                 counterexample={"error": str(e)},
             )
+            self.proofs.append(proof)
+            return proof
 
+        elapsed = (time.time() - start) * 1000
+        proof = JITProof(
+            pass_name="jit_reassembly",
+            fragment_ir_hash=combined_frag_hash,
+            jit_code_hash=orig_hash,
+            equivalent=comparison.equivalent,
+            solver_time_ms=elapsed,
+            counterexample=comparison.counterexample,
+        )
         self.proofs.append(proof)
         return proof
