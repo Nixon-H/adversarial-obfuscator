@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from scripts.audit_drift.detector import (
     AuditDriftDetector,
     detect_audit_drift,
+    record_baseline,
 )
 
 
@@ -112,7 +113,11 @@ class TestDetectDrift:
     
     Positive test cases for detectdrift.
     """
-    def test_drift_detected_when_no_report(self, tmpdir):
+    def test_no_baseline_means_detection_impossible_not_fake_drift(self, tmpdir):
+        # The old vacuous contract: every file always "drifted" because no
+        # per-file report ever existed. The honest contract: without a
+        # recorded baseline, detection is impossible — empty verdicts and
+        # baseline_present False, never fabricated drift.
         scripts_dir = os.path.join(tmpdir, "scripts")
         os.makedirs(scripts_dir)
         _make_file(os.path.join(scripts_dir, "feature.py"), "def f():\n    pass\n")
@@ -122,29 +127,71 @@ class TestDetectDrift:
         detector.scripts_dir = scripts_dir
         detector.build_dir = build_dir
         detector.hash_source_files()
-        detector.inventory_reports()
         drifted = detector.detect_drift()
-        assert len(drifted) >= 1
-        assert any("feature" in str(d["source_file"]) for d in drifted)
+        assert drifted == []
+        assert detector.baseline_present is False
 
-    def test_no_drift_with_matching_report(self, tmpdir):
+    def test_file_absent_from_baseline_is_never_audited(self, tmpdir):
+        scripts_dir = os.path.join(tmpdir, "scripts")
+        os.makedirs(scripts_dir)
+        build_dir = os.path.join(tmpdir, "build")
+        os.makedirs(build_dir)
+        # Baseline records an empty tree; the file appears after the audit
+        # and is therefore unaudited.
+        record_baseline(root_dir=tmpdir, build_dir=build_dir)
+        _make_file(os.path.join(scripts_dir, "feature.py"), "def f():\n    pass\n")
+        detector = AuditDriftDetector(root_dir=tmpdir)
+        detector.scripts_dir = scripts_dir
+        detector.build_dir = build_dir
+        detector.hash_source_files()
+        drifted = detector.detect_drift()
+        assert any(d["status"] == "never_audited" and "feature" in d["source_file"] for d in drifted)
+
+    def test_matching_baseline_hash_means_no_drift(self, tmpdir):
+        scripts_dir = os.path.join(tmpdir, "scripts")
+        os.makedirs(scripts_dir)
+        _make_file(os.path.join(scripts_dir, "feature.py"), "def f():\n    pass\n")
+        build_dir = os.path.join(tmpdir, "build")
+        record_baseline(root_dir=tmpdir, build_dir=build_dir)
+        detector = AuditDriftDetector(root_dir=tmpdir)
+        detector.scripts_dir = scripts_dir
+        detector.build_dir = build_dir
+        detector.hash_source_files()
+        drifted = detector.detect_drift()
+        assert not [d for d in drifted if "feature" in str(d["source_file"])]
+
+    def test_changed_content_is_drifted_since_baseline(self, tmpdir):
         scripts_dir = os.path.join(tmpdir, "scripts")
         os.makedirs(scripts_dir)
         fpath = os.path.join(scripts_dir, "feature.py")
         _make_file(fpath, "def f():\n    pass\n")
         build_dir = os.path.join(tmpdir, "build")
-        os.makedirs(build_dir)
+        record_baseline(root_dir=tmpdir, build_dir=build_dir)
+        _make_file(fpath, "def f():\n    return 1  # changed after audit\n")
         detector = AuditDriftDetector(root_dir=tmpdir)
         detector.scripts_dir = scripts_dir
         detector.build_dir = build_dir
-        source_hash = detector.hash_source_files()["scripts/feature.py"]["hash"]
-        report_path = os.path.join(build_dir, "scripts_feature_report.json")
-        with open(report_path, "w") as f:
-            json.dump({"source_hash": source_hash, "sha256": source_hash}, f)
-        detector.inventory_reports()
+        detector.hash_source_files()
         drifted = detector.detect_drift()
-        feature_drift = [d for d in drifted if "feature" in str(d["source_file"])]
-        assert len(feature_drift) == 0 or all(d["status"] == "no_corresponding_report" for d in feature_drift if "feature" in str(d["source_file"]))
+        hits = [d for d in drifted if "feature" in str(d["source_file"])]
+        assert len(hits) == 1
+        assert hits[0]["status"] == "drifted_since_baseline"
+        assert hits[0]["baseline_hash"] != hits[0]["current_hash"]
+
+    def test_deleted_file_is_reported(self, tmpdir):
+        scripts_dir = os.path.join(tmpdir, "scripts")
+        os.makedirs(scripts_dir)
+        fpath = os.path.join(scripts_dir, "gone.py")
+        _make_file(fpath, "x = 1")
+        build_dir = os.path.join(tmpdir, "build")
+        record_baseline(root_dir=tmpdir, build_dir=build_dir)
+        os.unlink(fpath)
+        detector = AuditDriftDetector(root_dir=tmpdir)
+        detector.scripts_dir = scripts_dir
+        detector.build_dir = build_dir
+        detector.hash_source_files()
+        drifted = detector.detect_drift()
+        assert any(d["status"] == "deleted_since_audit" and "gone" in d["source_file"] for d in drifted)
 
     def test_drift_status_contains_info(self, tmpdir):
         scripts_dir = os.path.join(tmpdir, "scripts")
@@ -171,41 +218,51 @@ class TestStalenessScore:
     
     Positive test cases for stalenessscore.
     """
-    def test_score_100_when_no_sources(self, tmpdir):
-        detector = AuditDriftDetector(root_dir=tmpdir)
-        score = detector.compute_staleness_score()
-        assert score == 0.0 or score == 100.0
-
-    def test_score_reduced_by_drift(self, tmpdir):
+    def test_no_baseline_scores_zero_honestly(self, tmpdir):
         scripts_dir = os.path.join(tmpdir, "scripts")
         os.makedirs(scripts_dir)
         _make_file(os.path.join(scripts_dir, "a.py"), "x = 1")
+        detector = AuditDriftDetector(root_dir=tmpdir)
+        detector.scripts_dir = scripts_dir
+        detector.build_dir = os.path.join(tmpdir, "build")
+        os.makedirs(detector.build_dir)
+        detector.hash_source_files()
+        detector.detect_drift()
+        assert detector.compute_staleness_score() == 0.0
+
+    def test_full_match_scores_100(self, tmpdir):
+        scripts_dir = os.path.join(tmpdir, "scripts")
+        os.makedirs(scripts_dir)
+        _make_file(os.path.join(scripts_dir, "a.py"), "x = 1")
+        build_dir = os.path.join(tmpdir, "build")
+        record_baseline(root_dir=tmpdir, build_dir=build_dir)
+        detector = AuditDriftDetector(root_dir=tmpdir)
+        detector.scripts_dir = scripts_dir
+        detector.build_dir = build_dir
+        detector.hash_source_files()
+        detector.detect_drift()
+        assert detector.compute_staleness_score() == 100.0
+
+    def test_score_reduced_in_proportion_to_drift(self, tmpdir):
+        scripts_dir = os.path.join(tmpdir, "scripts")
+        os.makedirs(scripts_dir)
+        fpath = os.path.join(scripts_dir, "a.py")
+        _make_file(fpath, "x = 1")
         _make_file(os.path.join(scripts_dir, "b.py"), "y = 2")
+        build_dir = os.path.join(tmpdir, "build")
+        record_baseline(root_dir=tmpdir, build_dir=build_dir)
+        _make_file(fpath, "x = 2  # drifted")
         detector = AuditDriftDetector(root_dir=tmpdir)
         detector.scripts_dir = scripts_dir
-        detector.build_dir = os.path.join(tmpdir, "build")
-        os.makedirs(detector.build_dir)
+        detector.build_dir = build_dir
         detector.hash_source_files()
-        detector.inventory_reports()
         detector.detect_drift()
         score = detector.compute_staleness_score()
-        assert score < 100.0
-
-    def test_score_between_0_and_100(self, tmpdir):
-        scripts_dir = os.path.join(tmpdir, "scripts")
-        os.makedirs(scripts_dir)
-        _make_file(os.path.join(scripts_dir, "a.py"), "x = 1")
-        detector = AuditDriftDetector(root_dir=tmpdir)
-        detector.scripts_dir = scripts_dir
-        detector.build_dir = os.path.join(tmpdir, "build")
-        os.makedirs(detector.build_dir)
-        detector.hash_source_files()
-        detector.inventory_reports()
-        detector.detect_drift()
-        score = detector.compute_staleness_score()
-        assert 0 <= score <= 100
+        assert 0.0 < score < 100.0
 
 
+# =========================================================================
+# Top-Level Function Tests
 # =========================================================================
 # Top-Level Function Tests
 # =========================================================================
@@ -219,7 +276,7 @@ class TestTopLevelFunction:
     def test_detect_audit_drift_returns_dict(self):
         result = detect_audit_drift()
         assert isinstance(result, dict)
-        for key in ("source_snapshot", "report_inventory", "drifted_files", "staleness_score", "total_source_files", "total_reports", "total_drifted"):
+        for key in ("source_snapshot", "drifted_files", "staleness_score", "total_source_files", "total_drifted", "baseline_present", "drifted_since_baseline", "never_audited", "deleted_since_audit"):
             assert key in result
 
     def test_drift_with_empty_dirs(self, tmpdir):
@@ -238,26 +295,42 @@ class TestNegativeCases:
     
     Negative test cases — exercises error handling and edge cases for negativecases.
     """
-    def test_no_false_drift_with_matching_reports(self, tmpdir):
+    def test_record_then_unchanged_tree_produces_zero_drift(self, tmpdir):
         scripts_dir = os.path.join(tmpdir, "scripts")
         os.makedirs(scripts_dir)
         _make_file(os.path.join(scripts_dir, "a.py"), "a = 1")
         _make_file(os.path.join(scripts_dir, "b.py"), "b = 2")
         build_dir = os.path.join(tmpdir, "build")
-        os.makedirs(build_dir)
+        record_baseline(root_dir=tmpdir, build_dir=build_dir)
         detector = AuditDriftDetector(root_dir=tmpdir)
         detector.scripts_dir = scripts_dir
         detector.build_dir = build_dir
         detector.hash_source_files()
-        for rel, info in detector.source_snapshot.items():
-            report_name = rel.replace("/", "_").replace(".py", "_report.json")
-            report_path = os.path.join(build_dir, report_name)
-            with open(report_path, "w") as f:
-                json.dump({"hash": info["hash"]}, f)
+        drifted = detector.detect_drift()
+        assert drifted == []
+
+    def test_per_file_report_files_do_not_substitute_for_baseline(self, tmpdir):
+        # The old contract treated report-file existence as evidence. It is
+        # not: only the hash baseline matters. Planting matching reports must
+        # not suppress never_audited verdicts.
+        scripts_dir = os.path.join(tmpdir, "scripts")
+        os.makedirs(scripts_dir)
+        _make_file(os.path.join(scripts_dir, "a.py"), "a = 1")
+        build_dir = os.path.join(tmpdir, "build")
+        os.makedirs(build_dir)
+        record_baseline(root_dir=tmpdir, build_dir=build_dir)
+        # new file appears after baseline; plant a fake report for it
+        npath = os.path.join(scripts_dir, "new.py")
+        _make_file(npath, "n = 1")
+        with open(os.path.join(build_dir, "scripts_new_report.json"), "w") as f:
+            json.dump({"hash": "anything"}, f)
+        detector = AuditDriftDetector(root_dir=tmpdir)
+        detector.scripts_dir = scripts_dir
+        detector.build_dir = build_dir
+        detector.hash_source_files()
         detector.inventory_reports()
         drifted = detector.detect_drift()
-        non_matching = [d for d in drifted if d["source_file"] in detector.source_snapshot]
-        assert len(non_matching) == 0
+        assert any(d["status"] == "never_audited" and "new" in d["source_file"] for d in drifted)
 
     def test_non_py_files_not_hashed(self, tmpdir):
         scripts_dir = os.path.join(tmpdir, "scripts")

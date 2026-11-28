@@ -147,37 +147,84 @@ class AuditDriftDetector:
         except Exception:
             return False
 
+    def load_baseline(self) -> dict | None:
+        """
+        load_baseline
+
+        Purpose:
+        Loads the audit baseline manifest (build/audit_baseline.json) if it
+        exists. The baseline is the ONLY meaningful reference for drift:
+        per-file hashes recorded at audit completion time.
+
+        Outputs:
+        The manifest dict, or None when no baseline has been recorded.
+        """
+        path = os.path.join(self.build_dir, "audit_baseline.json")
+        if not os.path.isfile(path):
+            self.baseline = None
+            return None
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                manifest = json.load(f)
+            if not isinstance(manifest, dict) or not isinstance(manifest.get("files"), dict):
+                self.baseline = None
+                return None
+            self.baseline = manifest
+            return manifest
+        except Exception:
+            self.baseline = None
+            return None
+
     def detect_drift(self) -> list[dict]:
         """
         detect_drift
 
         Purpose:
-        For each source file, computes the expected report name and checks
-        whether it exists in the report inventory. Files with no corresponding
-        report are marked as drifted.
+        Compares current source-file hashes against the recorded audit
+        baseline. A file is drifted when its hash differs from the baseline,
+        never-audited when absent from the baseline, and deleted when the
+        baseline names it but it no longer exists on disk.
 
-        Inputs:
-        None (reads self.source_snapshot and self.report_inventory)
+        Honest absence contract: when no baseline has been recorded, drift
+        detection is IMPOSSIBLE — the method returns an empty list and sets
+        self.baseline_present False rather than fabricating per-file verdicts
+        from report-file existence (the old vacuous contract, under which
+        every file always 'drifted').
 
         Outputs:
-        List of dicts with source_file, current_hash, matching_report,
-        report_exists, status.
+        List of per-file dicts with source_file, current_hash, status.
         """
         self.drifted_files = []
         if not self.source_snapshot:
             self.hash_source_files()
-        if not self.report_inventory:
-            self.inventory_reports()
-        report_files = {r["file"] for r in self.report_inventory}
+        baseline = self.load_baseline()
+        self.baseline_present = baseline is not None
+        if baseline is None:
+            return self.drifted_files
+        baseline_files = baseline.get("files", {})
         for rel_path, info in self.source_snapshot.items():
-            report_name = rel_path.replace("/", "_").replace(".py", "_report.json")
-            if report_name not in report_files and report_name.replace("_report", "") not in " ".join(report_files):
+            entry = baseline_files.get(rel_path)
+            if entry is None:
                 self.drifted_files.append({
                     "source_file": rel_path,
                     "current_hash": info["hash"],
-                    "matching_report": report_name,
-                    "report_exists": report_name in report_files,
-                    "status": "no_corresponding_report",
+                    "baseline_hash": None,
+                    "status": "never_audited",
+                })
+            elif entry.get("hash") != info["hash"]:
+                self.drifted_files.append({
+                    "source_file": rel_path,
+                    "current_hash": info["hash"],
+                    "baseline_hash": entry.get("hash"),
+                    "status": "drifted_since_baseline",
+                })
+        for rel_path in baseline_files:
+            if rel_path not in self.source_snapshot:
+                self.drifted_files.append({
+                    "source_file": rel_path,
+                    "current_hash": None,
+                    "baseline_hash": baseline_files[rel_path].get("hash"),
+                    "status": "deleted_since_audit",
                 })
         return self.drifted_files
 
@@ -186,25 +233,64 @@ class AuditDriftDetector:
         compute_staleness_score
 
         Purpose:
-        Calculates a 0-100 staleness score based on the ratio of drifted
-        files and report availability.
+        100.0 = every current source file matches the audit baseline.
+        Drifted and never-audited files each reduce the score in proportion
+        to their share of the tree. Files deleted since the audit do not
+        reduce the score (they cannot introduce unaudited behavior) but are
+        still reported.
 
-        Inputs:
-        None
-
-        Outputs:
-        Float between 0.0 (fully stale) and 100.0 (fully current).
+        Honest absence contract: with no baseline there is NO evidence of
+        currency, so the score is 0.0 — never a fabricated middle value.
         """
+        if not getattr(self, "baseline_present", False):
+            return 0.0
         total_sources = len(self.source_snapshot)
         if total_sources == 0:
-            return 0.0
-        drifted = len(self.drifted_files)
-        report_count = len(self.report_inventory)
-        score = 100.0
-        score -= (drifted / max(total_sources, 1)) * 50.0
-        if report_count == 0 and total_sources > 0:
-            score -= 30.0
+            return 100.0
+        unaudited = sum(
+            1 for d in self.drifted_files
+            if d["status"] in ("drifted_since_baseline", "never_audited")
+        )
+        score = 100.0 * (total_sources - unaudited) / total_sources
         return max(0.0, round(score, 2))
+
+
+BASELINE_FILENAME = "audit_baseline.json"
+
+
+def record_baseline(root_dir: str | None = None, build_dir: str | None = None) -> dict:
+    """
+    record_baseline
+
+    Purpose:
+    Records the audit baseline manifest: per-file SHA-256 hashes of the
+    scripts/ tree at audit completion time. This is THE reference the drift
+    detector compares against — without it detection is impossible.
+
+    Inputs:
+    root_dir — repo root override; build_dir — output directory override
+
+    Outputs:
+    The manifest dict (also written atomically to build/audit_baseline.json).
+    """
+    import time
+    detector = AuditDriftDetector(root_dir=root_dir, build_dir=build_dir)
+    snapshot = detector.hash_source_files()
+    manifest = {
+        "version": 1,
+        "recorded_at": time.time(),
+        "files": {
+            path: {"hash": info["hash"], "size": info["size"]}
+            for path, info in snapshot.items()
+        },
+    }
+    os.makedirs(detector.build_dir, exist_ok=True)
+    out_path = os.path.join(detector.build_dir, BASELINE_FILENAME)
+    tmp_path = out_path + ".tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(manifest, f, indent=2, sort_keys=True)
+    os.replace(tmp_path, out_path)
+    return manifest
 
 
 def detect_audit_drift(root_dir: str | None = None) -> dict:
@@ -215,33 +301,43 @@ def detect_audit_drift(root_dir: str | None = None) -> dict:
     Convenience function that creates an AuditDriftDetector and runs the full
     drift detection pipeline.
 
-    Inputs:
-    root_dir — optional root directory override
-
     Outputs:
-    Dict with source_snapshot, report_inventory, drifted_files,
-    staleness_score, and totals.
-
-    Security:
-    Module entry point for F185.
+    Dict with source_snapshot, drifted_files, staleness_score, baseline
+    provenance, and totals. baseline_present=False means detection was
+    impossible — no verdicts are fabricated in that state.
     """
     detector = AuditDriftDetector(root_dir=root_dir)
     source_snapshot = detector.hash_source_files()
-    report_inventory = detector.inventory_reports()
+    detector.inventory_reports()
     drifted_files = detector.detect_drift()
     staleness_score = detector.compute_staleness_score()
+    baseline = getattr(detector, "baseline", None)
     return {
+        "baseline_present": bool(getattr(detector, "baseline_present", False)),
+        "baseline_recorded_at": baseline.get("recorded_at") if baseline else None,
         "source_snapshot": {
             path: {"hash": info["hash"][:16], "size": info["size"]}
             for path, info in source_snapshot.items()
         },
-        "report_inventory": [
-            {"file": r["file"], "size": r["size"], "has_source_hashes": r["has_source_hashes"]}
-            for r in report_inventory
-        ],
         "drifted_files": drifted_files,
         "staleness_score": staleness_score,
         "total_source_files": len(source_snapshot),
-        "total_reports": len(report_inventory),
         "total_drifted": len(drifted_files),
+        "drifted_since_baseline": sum(1 for d in drifted_files if d["status"] == "drifted_since_baseline"),
+        "never_audited": sum(1 for d in drifted_files if d["status"] == "never_audited"),
+        "deleted_since_audit": sum(1 for d in drifted_files if d["status"] == "deleted_since_audit"),
     }
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    if "--record" in _sys.argv:
+        m = record_baseline()
+        print("baseline recorded: %d files" % len(m["files"]))
+    else:
+        r = detect_audit_drift()
+        if not r["baseline_present"]:
+            print("no audit baseline recorded — run with --record after completing audits")
+        print("staleness: %.1f/100  drifted: %d  never-audited: %d  deleted: %d" % (
+            r["staleness_score"], r["drifted_since_baseline"],
+            r["never_audited"], r["deleted_since_audit"]))
