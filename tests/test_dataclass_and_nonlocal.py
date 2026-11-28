@@ -151,6 +151,8 @@ def test_a_capturing_closure_is_transformed_only_when_its_free_names_are_injecta
         "def cached(fn):\n"
         "    store = {}\n"
         "    def wrapper(*args):\n"
+        "        a = 1\n"
+        "        b = a + 1\n"
         "        if args not in store:\n"
         "            store[args] = fn(*args)\n"
         "        return store[args]\n"
@@ -165,7 +167,7 @@ def test_a_capturing_closure_is_transformed_only_when_its_free_names_are_injecta
     ns = {}
     exec(compile(out, "<closure-jit>", "exec"), ns)
     assert ns["RESULT"] == 9, "the transformed closure must still compute correctly"
-    assert "sq(3)" not in out or "_ns[" in out, "the closure should have been wrapped"
+    assert "_ns['fn']" in out, "the Python JIT path must inject the captured name"
 
     writes_nonlocal = (
         "def make_counter():\n"

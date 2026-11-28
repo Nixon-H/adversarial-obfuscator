@@ -80,11 +80,13 @@ class TestKnowledgeBaseBenchmarks:
         kc = benchmark(run)
         assert "coverage_pct" in kc
 
-    def test_bench_empty_dir(self, benchmark):
+    def test_bench_empty_dir(self, benchmark, tmp_path):
         from scripts.knowledge_base.database import SecurityKnowledgeBase
 
+        missing = tmp_path / "nonexistent_kb"
+
         def run():
-            kb = SecurityKnowledgeBase("/tmp/nonexistent_kb")
+            kb = SecurityKnowledgeBase(str(missing))
             kb.build()
             return len(kb.entries)
 
