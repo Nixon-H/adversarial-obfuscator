@@ -201,14 +201,22 @@ class PathORAM:
         self.stash.extend(path_blocks)
 
         old_data = None
+        found = False
         for block in self.stash:
             if block["id"] == address:
                 old_data = block["data"]
+                found = True
                 if new_data is not None:
                     block["data"] = new_data
                 break
 
-        if old_data is None:
+        # `old_data is None` conflated "block not in stash" with "block
+        # present whose data is None" (an address written with new_data=None,
+        # or never written at all and appended as None on its first read).
+        # In the second case the loop below appended a DUPLICATE block for
+        # the same id on every subsequent read, so the stash grew without
+        # bound and the two copies could diverge.
+        if not found:
             new_block = {"id": address, "data": new_data}
             self.stash.append(new_block)
         # Remap on every access (not only on stash hit): repeated accesses

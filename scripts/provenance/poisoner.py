@@ -1,6 +1,5 @@
 import ast
 import random
-import secrets
 
 from .storylines import get_all_storylines
 
@@ -17,7 +16,7 @@ class ProvenancePoisoner:
 
     def __init__(self, seed: int | None = None):
         self._rng = random.Random(seed) if seed is not None else random.Random()
-        self._salt_var = f"_NX_POISON_SALT_{secrets.token_hex(4)}"
+        self._salt_var = "_NX_POISON_SALT_%08x" % self._rng.getrandbits(32)
         self._salt_value = self._rng.randint(0, 2**32)
         self._injected_func_names: set[str] = set()
 
@@ -332,7 +331,7 @@ def _nx_proto_decapsulate(session):
             if not node.body:
                 continue
 
-            dead_var = f"_nx_check_{secrets.token_hex(4)}"
+            dead_var = "_nx_check_%08x" % self._rng.getrandbits(32)
 
             opaque_test = ast.Compare(
                 left=ast.BinOp(

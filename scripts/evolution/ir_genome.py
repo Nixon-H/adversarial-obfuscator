@@ -53,14 +53,14 @@ class IrInstruction:
             | (self.rs1 & 0xFF) << 8
             | (self.rs2 & 0xFF)
         )
-        return struct.pack(">I", packed) + struct.pack(">h", self.imm & 0xFFFF)
+        return struct.pack(">I", packed) + struct.pack(">H", self.imm & 0xFFFF)
 
     @classmethod
     def decode(cls, data: bytes, offset: int = 0) -> Tuple[IrInstruction, int]:
         if offset + 6 > len(data):
             raise ValueError("Not enough data to decode IrInstruction")
         packed = struct.unpack_from(">I", data, offset)[0]
-        imm = struct.unpack_from(">h", data, offset + 4)[0]
+        imm = struct.unpack_from(">H", data, offset + 4)[0]
         opcode = (packed >> 24) & 0xFF
         rd = (packed >> 16) & 0xFF
         rs1 = (packed >> 8) & 0xFF
