@@ -127,7 +127,13 @@ STATUS:
   of real jmp rel32 encodings; immediates inline; exact roundtrip.
   ChainExecutor-proven preservation; zero gadget-address bytes at any offset.
   ON BY DEFAULT in the --rop path; indirection=false escape hatch.
-- X4: semantic watermark CFG channel redesign — IN PROGRESS.
+- X4: semantic watermark CFG channel redesign — DONE on master. Branching-
+  skeleton chain channel (diamond/nested-diamond cells, topology-read order,
+  HMAC-keyed checksum gating) replaces the incoherent parity channel.
+  Survives the project's real semantics-preserving transforms (proven by
+  extraction after optimize/rename/reorder/permute/MBA + fuzz pipelines);
+  honestly absent on non-watermarked input. Fatal to it: CFG flattening,
+  cross-function fragmentation through the chain — documented.
 - X5: audit_drift — DONE on master (6bcf688). Real hash-baseline comparison
   replaces the vacuous per-file-report existence check: --record writes
   build/audit_baseline.json; drift/never-audited/deleted statuses; no
