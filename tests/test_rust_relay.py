@@ -6,8 +6,10 @@ when it has not been built, like the other toolchain-gated tests in this
 suite -- a missing build artifact is not a defect, and failing on it
 made the suite red for anyone who had not run ``make relay`` first.
 """
-import subprocess
 import os
+import re
+import subprocess
+
 import pytest
 
 RELAY_BIN = os.path.join(os.path.dirname(__file__), "..", "build", "orbital-relay")
@@ -16,6 +18,8 @@ RELAY_BIN = os.path.join(os.path.dirname(__file__), "..", "build", "orbital-rela
 def _relay_bin():
     if not os.path.exists(RELAY_BIN):
         pytest.skip("relay binary not built (run `make relay`)")
+    assert os.path.isfile(RELAY_BIN), f"relay path is not a file: {RELAY_BIN}"
+    assert os.access(RELAY_BIN, os.X_OK), f"relay binary is not executable: {RELAY_BIN}"
     return RELAY_BIN
 
 
@@ -27,9 +31,12 @@ def test_relay_binary_exists():
 def test_relay_help():
     result = subprocess.run([_relay_bin(), "--help"], capture_output=True, text=True, timeout=10)
     assert result.returncode == 0
-    assert "Usage:" in result.stdout or "Usage" in result.stdout
+    assert "usage:" in result.stdout.lower()
+    assert "--payload" in result.stdout
+    assert "--serve-remote" in result.stdout
 
 
 def test_relay_version():
     result = subprocess.run([_relay_bin(), "--version"], capture_output=True, text=True, timeout=10)
     assert result.returncode == 0
+    assert re.fullmatch(r"orbital-relay \d+\.\d+\.\d+\n?", result.stdout), result.stdout

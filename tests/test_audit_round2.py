@@ -113,10 +113,11 @@ def test_apply_ast_mutation_strict_raises(monkeypatch):
     # silently missing.
     with pytest.raises(SystemExit, match="unobfuscated source"):
         S.apply_ast_mutation(src, {}, strict=True)
-    # non-strict keeps the legacy warn-and-return behaviour
-    monkeypatch.setattr(S, "ScopeAnalyzer", S.ScopeAnalyzer.__mro__[1])
+    # Non-strict keeps the legacy warn-and-return-input behaviour.  Leave the
+    # exploding analyzer installed: restoring it here would merely test the
+    # normal transform path while claiming to test the fallback.
     out, _ = S.apply_ast_mutation(src, {}, strict=False)
-    assert out
+    assert out == src
 
 
 # ── wired transforms ────────────────────────────────────────────────────
@@ -376,13 +377,9 @@ def test_loader_transforms_parse_and_default():
          "function-intent", "speculation"]))
     assert a.tx_data is True and a.tx_data_level == 2
     assert a.tx_function_intent is True and a.tx_speculation is True
-    try:
+    with pytest.raises(SystemExit):
         apply_unified_specs(parser.parse_args(
             ["build", "x.py", "--transforms", "nope"]))
-    except SystemExit:
-        pass
-    else:
-        raise AssertionError("unknown transform accepted")
 
 
 def test_loader_transforms_runner_changes_and_preserves():
@@ -409,14 +406,11 @@ def test_loader_transforms_marker_guard():
     src = "def f():\n    s = '_NX_PART_NATIVE_DICT_PLACEHOLDER'\n    return s\n"
     args = argparse.Namespace(tx_data=True, tx_data_level=3,
                               tx_function_intent=False, tx_speculation=False)
-    try:
-        out = _run_loader_transforms(src, args)
-        # The marker MUST survive the loader transforms: build_project fails
-        # closed (SystemExit) when a pass consumes it, so a surviving marker
-        # here is the required behaviour, not an optional one.
-        assert "_NX_PART_NATIVE_DICT_PLACEHOLDER" in out
-    except SystemExit as e:
-        assert "marker" in str(e) or "transform" in str(e)
+    out = _run_loader_transforms(src, args)
+    # The marker MUST survive the loader transforms: build_project fails
+    # closed (SystemExit) when a pass consumes it.  A SystemExit here is a
+    # failure, not an alternative successful outcome.
+    assert "_NX_PART_NATIVE_DICT_PLACEHOLDER" in out
 
 
 def test_vm_certificate_verifier_detects_tampering():
@@ -447,8 +441,17 @@ def test_vm_compile_container_has_no_key_material(tmp_path):
 
     container = json.loads(out.read_text())
     assert "key" not in container and "seed" not in container
-    assert container.get("encrypted") is True
-    assert set(container) >= {"bytecode", "num_functions", "bytecode_size"}
+    assert set(container) == {
+        "bytecode", "encrypted", "num_functions", "bytecode_size",
+        "functions", "function_offsets",
+    }
+    assert container["encrypted"] is True
+    assert container["num_functions"] == 1
+    assert container["functions"] == ["add"]
+    assert container["function_offsets"] == {"add": 0}
+    assert container["bytecode_size"] == 446
+    assert len(container["bytecode"]) == 892
+    assert all(c in "0123456789abcdef" for c in container["bytecode"])
 
     # No key material is persisted unless --key-out is passed explicitly:
     # seed -> key, so a stored seed beside the ciphertext is a self-contained
@@ -475,8 +478,11 @@ def test_vm_compile_key_out_writes_key_only_0600(tmp_path):
 
     mode = stat.S_IMODE(os.stat(key_out).st_mode)
     assert mode == 0o600, oct(mode)
-    text = open(key_out).read()
-    assert "key=" in text
+    with open(key_out, encoding="utf-8") as handle:
+        text = handle.read()
+    assert text == (
+        "key=9f9f5111f7b27a781f1f1ddde5ebc2dd2b796bfc7365c9c28b548e564176929f\n"
+    )
     assert "seed=" not in text, "the seed must never be persisted (seed -> key)"
 
 

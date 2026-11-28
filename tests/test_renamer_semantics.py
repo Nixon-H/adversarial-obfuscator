@@ -55,6 +55,24 @@ def check(source, probe, seed=7):
     assert got == want, "want %r got %r" % (want, got)
 
 
+def test_rename_pass_actually_renames_a_simple_top_level_function():
+    """The semantic checks would also pass if renaming became a no-op."""
+    src = textwrap.dedent("""\
+        def total(xs):
+            s = 0
+            for v in xs:
+                s = s + v
+            return s
+        """)
+    code = generate_variant(src, 0, {"master_seed": 7, "pass_sets": [PASSES]})
+    names = _top_defs(code)
+    assert names != ["total"]
+    assert len(names) == 1
+    ns = {}
+    exec(compile(code, "<variant>", "exec"), ns)
+    assert ns[names[0]]([1, 2, 3]) == 6
+
+
 def test_for_target():
     src = textwrap.dedent("""\
         def total(xs):
@@ -291,7 +309,9 @@ def test_module_order_preserved():
     code = generate_variant(src, 0, {"master_seed": 7, "pass_sets": [PASSES]})
     ns2 = {}
     exec(compile(code, "<variant>", "exec"), ns2)  # NameError here = reorder bug
-    assert 55 in ns2.values()
+    result_bindings = [(name, value) for name, value in ns2.items() if value == 55]
+    assert len(result_bindings) == 1
+    assert result_bindings[0][0] != "RESULT", "the module result binding was not renamed"
 
 
 def test_module_binding_use_agreement():

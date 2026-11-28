@@ -20,6 +20,8 @@ sys.path.insert(0, _ROOT)
 
 def test_artefact_write_sites_use_newline_exact():
     """Every Python-artefact write in the emission path pins newline=""."""
+    import ast
+
     sites = [
         ("obfuscator/core/pipeline.py", "loader_path"),
         ("obfuscator/core/pipeline.py", "_hy_out"),
@@ -29,18 +31,31 @@ def test_artefact_write_sites_use_newline_exact():
         ("obfuscator/core/pipeline.py", "src_path"),
         ("obfuscator/core/sources.py", "final_output"),
     ]
-    missing = []
+    trees = {}
     for rel, var in sites:
-        src_text = open(os.path.join(_ROOT, rel), encoding="utf-8").read()
-        idx = src_text.find("open(" + var)
-        assert idx >= 0, "%s: write site for %s not found" % (rel, var)
-        call = src_text[idx:src_text.find(")", idx)]
-        if "newline" not in call:
-            missing.append("%s open(%s...)" % (rel, var))
-    assert not missing, "artefact writes missing newline='': " + ", ".join(missing)
+        if rel not in trees:
+            trees[rel] = ast.parse(
+                open(os.path.join(_ROOT, rel), encoding="utf-8").read(),
+                filename=rel,
+            )
+        matches = []
+        for node in ast.walk(trees[rel]):
+            if not (isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Name)
+                    and node.func.id == "open"
+                    and node.args):
+                continue
+            if ast.unparse(node.args[0]) != var:
+                continue
+            keywords = {kw.arg: kw.value for kw in node.keywords}
+            newline = keywords.get("newline")
+            matches.append(
+                isinstance(newline, ast.Constant) and newline.value == "")
+        assert len(matches) == 1, "%s: expected exactly one open(%s...) site" % (rel, var)
+        assert matches[0], "%s open(%s...) missing newline=''" % (rel, var)
 
 
-def test_lf_exact_write_roundtrip_invariant():
+def test_lf_exact_write_roundtrip_invariant(tmp_path):
     """The invariant itself: bytes written with newline='' survive disk exactly.
 
     Simulates what Windows text mode would do by contrast: a default-mode
@@ -128,10 +143,10 @@ def test_self_critique_reads_are_utf8_exact():
     assert not bare, "bare open() reads in engine.py: " + ", ".join(bare)
 
 
-def test_validate_catalogued_as_bare_flag():
+def test_validate_catalogued_as_bare_flag(monkeypatch):
     """nargs='?' flags must invoke bare: the catalogue passed sample '2' to
     --validate, which the builder correctly rejects."""
-    sys.path.insert(0, os.path.join(_ROOT, "scripts", "ci"))
+    monkeypatch.syspath_prepend(os.path.join(_ROOT, "scripts", "ci"))
     from flag_catalogue import catalogue  # noqa: E402
     entries = {e["flag"]: e for e in catalogue()}
     v = entries.get("--validate")
@@ -140,19 +155,17 @@ def test_validate_catalogued_as_bare_flag():
         "optional-value flags must be invoked bare, got %r" % v["argv"]
 
 
-def test_blocked_decision_does_not_require_artefact(tmp_path):
+def test_blocked_decision_does_not_require_artefact(tmp_path, monkeypatch):
     """blocked_before_workspace must record a fail-closed decision without
     touching the artefact: it crashed when the artefact was absent, which
     is exactly the CI-checkout case it exists for."""
-    sys.path.insert(0, os.path.join(_ROOT, "re-bench", "tools"))
-    try:
-        import ai_bench  # noqa: E402
-    except Exception:
-        import pytest
-        pytest.skip("ai_bench not importable here")
+    monkeypatch.syspath_prepend(os.path.join(_ROOT, "re-bench", "tools"))
+    import ai_bench  # noqa: E402
     import inspect
     sig = inspect.signature(ai_bench.blocked_before_workspace)
-    assert sig is not None  # existence pin; behaviour covered in test_ai_benchmark_harness
+    assert list(sig.parameters) == ["variant", "scenario", "model", "attempt", "reason"]
+    # Behaviour is covered in test_ai_benchmark_harness; executing it here
+    # would write benchmark evidence into re-bench state.
 
 
 # ── 5. section-split registration + shadow-build lane structure ────────
@@ -165,7 +178,10 @@ def test_section_split_positive_form_registered():
         [sys.executable, "-m", "obfuscator.core.pipeline", "build",
          "/nonexistent/probe.py", "--section-split", "--section-count", "2"],
         capture_output=True, text=True, timeout=60, cwd=_ROOT)
-    assert "unrecognized arguments" not in (r.stderr or "")
+    combined = (r.stdout or "") + (r.stderr or "")
+    assert "unrecognized arguments" not in combined
+    assert r.returncode == 1
+    assert "Source file not found: /nonexistent/probe.py" in combined
 
 
 def test_shadow_build_stage1_skips_manual_stages():
@@ -201,7 +217,10 @@ def test_stego_flag_is_registered():
         [sys.executable, "-m", "obfuscator.core.pipeline", "build",
          "/nonexistent/probe.py", "--stego"],
         capture_output=True, text=True, timeout=60, cwd=_ROOT)
-    assert "unrecognized arguments" not in (r.stderr or "")
+    combined = (r.stdout or "") + (r.stderr or "")
+    assert "unrecognized arguments" not in combined
+    assert r.returncode == 1
+    assert "Source file not found: /nonexistent/probe.py" in combined
 
 
 def test_release_upload_includes_everything_publish_reads():
