@@ -18,7 +18,17 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from scripts.rop import GadgetFinder, RopCompiler, PayloadDisperser, Gadget, RopChain
+from scripts.rop import (
+    ChainExecutionError,
+    ChainExecutor,
+    Gadget,
+    GadgetFinder,
+    IndirectedChain,
+    PayloadDisperser,
+    RopChain,
+    RopCompiler,
+)
+from scripts.rop.rop_compiler import TRAP_PLACEHOLDER
 
 
 # =========================================================================
@@ -423,16 +433,29 @@ class TestPayloadDisperser:
         assert len(out.entries) == 0
 
     def test_remap_through_indirection_table(self):
+        # Well-formed chain: pop rax 0x42; pop rbx 0x43; ret sink.
+        # (The previous version of this test used three consecutive pop
+        # gadget addresses — a structurally malformed chain whose second
+        # and third entries are immediates/truncated pops under the real
+        # execution model, and it asserted the old value-keyed mapping.)
         finder = GadgetFinder()
         finder.find_gadgets()
-        chain = RopChain([0x401000, 0x401002, 0x401004])
+        chain = RopChain([0x401000, 0x42, 0x401002, 0x43, 0x4010F0])
         disperser = PayloadDisperser(finder)
-        scrambled, mapping = disperser.remap_through_indirection_table(chain, 0x200000)
-        assert len(scrambled.entries) == len(chain.entries)
-        assert len(mapping) == len(chain.entries)
-        for orig, table_slot in mapping.items():
-            assert orig in chain.entries
-            assert table_slot >= 0x200000
+        ind = disperser.remap_through_indirection_table(chain, 0x200000, seed=1)
+        assert isinstance(ind, IndirectedChain)
+        assert len(ind.chain.entries) == len(chain.entries)
+        # Position-keyed slot map: one slot per control-flow entry
+        # (positions 0, 2, 4); immediates (1, 3) are never remapped.
+        assert sorted(ind.slot_map) == [0, 2, 4]
+        for pos, slot in ind.slot_map.items():
+            assert slot >= 0x200000
+            assert ind.chain.entries[pos] == slot
+        assert ind.chain.entries[1] == 0x42
+        assert ind.chain.entries[3] == 0x43
+        # The reversal map is faithful: resolving the thunks reproduces
+        # the input chain exactly.
+        assert ind.resolve_entries() == chain.entries
 
     def test_scatter_to_blobs(self):
         finder = GadgetFinder()
@@ -477,6 +500,339 @@ class TestPayloadDisperser:
 
 
 # =========================================================================
+# ChainExecutor tests — structural execution used to prove preservation
+# =========================================================================
+
+def _compiled_chain(source: str):
+    """Compile source's first FunctionDef into a RopChain."""
+    finder = GadgetFinder()
+    finder.find_gadgets()
+    compiler = RopCompiler(finder=finder)
+    tree = ast.parse(source)
+    func = next(n for n in tree.body if isinstance(n, ast.FunctionDef))
+    return compiler.compile(func), finder
+
+
+class TestChainExecutor:
+    """The executor simulates ret-driven chain execution against the
+    gadget database.  It exists so dispersion transforms can be proven
+    semantics-preserving rather than assumed."""
+
+    def test_execute_simple_chain(self):
+        # pop rax 0x2A; ret sink — final state must hold rax=0x2A.
+        finder = GadgetFinder()
+        finder.find_gadgets()
+        chain = RopChain([0x401000, 0x2A, 0x4010F0])
+        state = ChainExecutor(finder).execute(chain)
+        assert state["registers"]["rax"] == 0x2A
+        assert state["steps"] == 2
+
+    def test_execute_compiled_chain(self):
+        chain, finder = _compiled_chain(
+            "def f(a, b):\n    x = a + b\n    y = x ^ 0xFF\n    return y")
+        state = ChainExecutor(finder).execute(chain)
+        # The compiler binds unknown args to 0: (0+0)^0xFF = 0xFF.
+        assert state["registers"]["rax"] == 0xFF
+        assert state["registers"]["rdi"] == 0xFF
+
+    def test_execute_load_store(self):
+        finder = GadgetFinder()
+        finder.find_gadgets()
+        compiler = RopCompiler(finder=finder)
+        ir_func = {
+            "name": "@mem",
+            "blocks": [{
+                "label": "entry",
+                "instructions": [
+                    {"opcode": "store", "value": "0x55", "ptr": "0x9000"},
+                    {"opcode": "load", "result": "%v", "ptr": "0x9000"},
+                ],
+                "terminator": {"opcode": "ret", "void": True,
+                               "type": "void"},
+            }],
+        }
+        compiler.compile_ir_function(ir_func)
+        state = ChainExecutor(finder).execute(compiler.chain)
+        assert state["memory"].get(0x9000) == 0x55
+
+    def test_execute_unknown_target_fails_loud(self):
+        finder = GadgetFinder()
+        finder.find_gadgets()
+        chain = RopChain([0x401000, 1, 0xDEADBEEF])
+        with pytest.raises(ChainExecutionError) as ei:
+            ChainExecutor(finder).execute(chain)
+        assert ei.value.position == 2
+
+    def test_execute_pivot_gadget_fails_loud(self):
+        finder = GadgetFinder()
+        finder.find_gadgets()
+        # xchg rax, rsp is a stack pivot: outside the linear chain model.
+        chain = RopChain([0x4010C0, 0x4010F0])
+        with pytest.raises(ChainExecutionError):
+            ChainExecutor(finder).execute(chain)
+
+
+# =========================================================================
+# Indirection table tests — X3 dispersion mechanism
+# =========================================================================
+
+class TestIndirection:
+    """remap_through_indirection_table: the honest dispersion mechanism.
+
+    Properties under test:
+      a) semantics — original and indirected chains execute to identical
+         machine states (ChainExecutor decodes the real thunk bytes).
+      b) dispersion — no gadget address survives in the indirected chain
+         bytes; slot order is decorrelated from execution order; output
+         varies with the seed.
+      c) fail-closed — malformed chains, un-encodable distances, and
+         stack pivots raise instead of producing corrupt output.
+    """
+
+    def test_semantics_preserved_compiled_chain(self):
+        chain, finder = _compiled_chain(
+            "def f(a, b):\n    x = a + b\n    y = x ^ 0xFF\n    return y")
+        ind = PayloadDisperser(finder).remap_through_indirection_table(
+            chain, seed=7)
+        ex = ChainExecutor(finder)
+        before = ex.execute(chain)
+        after = ex.execute(ind.chain, indirection=ind)
+        # Machine-state equality modulo step accounting.
+        for key in ("registers", "memory", "flags", "events"):
+            assert after[key] == before[key], f"{key} diverged"
+
+    def test_semantics_preserved_ir_chain(self):
+        finder = GadgetFinder()
+        finder.find_gadgets()
+        compiler = RopCompiler(finder=finder)
+        ir_func = {
+            "name": "@work",
+            "blocks": [{
+                "label": "entry",
+                "instructions": [
+                    {"result": "%0", "opcode": "mul", "type": "i32",
+                     "operands": ["6", "7"]},
+                    {"result": "%1", "opcode": "add", "type": "i32",
+                     "operands": ["%0", "5"]},
+                    {"result": "%2", "opcode": "sub", "type": "i32",
+                     "operands": ["%1", "2"]},
+                ],
+                "terminator": {"opcode": "ret", "void": False,
+                               "type": "i32", "value": "%2"},
+            }],
+        }
+        compiler.compile_ir_function(ir_func)
+        chain = compiler.chain
+        ind = PayloadDisperser(finder).remap_through_indirection_table(
+            chain, seed=11)
+        ex = ChainExecutor(finder)
+        before = ex.execute(chain)
+        after = ex.execute(ind.chain, indirection=ind)
+        assert after["registers"] == before["registers"]
+        # 6*7+5-2 = 45
+        assert after["registers"]["rax"] == 45
+
+    def test_roundtrip_resolve_exact(self):
+        chain, finder = _compiled_chain(
+            "def f():\n    x = 10\n    x += 5\n    return x")
+        ind = PayloadDisperser(finder).remap_through_indirection_table(
+            chain, seed=3)
+        assert ind.resolve_entries() == chain.entries
+
+    def test_no_gadget_addresses_in_chain_bytes(self):
+        # The dispersion claim: byte-signature matching on the chain
+        # fails because NO original control-flow value survives.
+        chain, finder = _compiled_chain(
+            "def f(a, b):\n    x = a + b\n    y = x ^ 0xFF\n    return y")
+        ind = PayloadDisperser(finder).remap_through_indirection_table(
+            chain, seed=5)
+        blob = ind.chain.to_bytes()
+        for pos, kind in enumerate(ind.kinds):
+            if kind == RopChain.KIND_ADDR:
+                orig = chain.entries[pos].to_bytes(8, "little")
+                assert orig not in blob, (
+                    f"control-flow value {chain.entries[pos]:#x} still "
+                    f"present in indirected chain")
+        # Stronger: no synthetic gadget address appears anywhere in the
+        # emitted chain bytes (immediates here are small values).
+        for g in finder.all_gadgets:
+            assert g.address.to_bytes(8, "little") not in blob
+
+    def test_every_thunk_decodes_to_original_gadget(self):
+        chain, finder = _compiled_chain("def f():\n    return 42")
+        ind = PayloadDisperser(finder).remap_through_indirection_table(
+            chain, seed=9)
+        for pos, slot in ind.slot_map.items():
+            target = IndirectedChain.decode_thunk(
+                ind.table_bytes, ind.table_base, slot)
+            assert target == chain.entries[pos]
+
+    def test_immediates_never_remapped(self):
+        chain, finder = _compiled_chain(
+            "def f(a, b):\n    x = a + b\n    return x")
+        ind = PayloadDisperser(finder).remap_through_indirection_table(
+            chain, seed=2)
+        for pos, kind in enumerate(ind.kinds):
+            if kind == RopChain.KIND_IMM:
+                assert ind.chain.entries[pos] == chain.entries[pos]
+                assert pos not in ind.slot_map
+
+    def test_repeated_gadgets_get_distinct_slots(self):
+        # The old value-keyed mapping collapsed repeated gadget addresses
+        # and could not be reversed.  Position-keyed slots must not.
+        finder = GadgetFinder()
+        finder.find_gadgets()
+        # pop rax 1; pop rax 2; ret — the pop rax gadget repeats.
+        chain = RopChain([0x401000, 1, 0x401000, 2, 0x4010F0])
+        ind = PayloadDisperser(finder).remap_through_indirection_table(
+            chain, seed=4)
+        slots = [ind.slot_map[0], ind.slot_map[2]]
+        assert slots[0] != slots[1]
+        # Both resolve to the same original gadget; the repetition is
+        # preserved faithfully.
+        for pos in (0, 2):
+            target = IndirectedChain.decode_thunk(
+                ind.table_bytes, ind.table_base, ind.slot_map[pos])
+            assert target == 0x401000
+        assert ind.resolve_entries() == chain.entries
+
+    def test_slot_order_decorrelated_from_execution_order(self):
+        # If slots were allocated in chain order the chain would be a
+        # monotonically increasing run of table pointers — a signature of
+        # its own.  Shuffled assignment must break that.
+        chain, finder = _compiled_chain(
+            "def f(a, b):\n    x = a + b\n    y = x ^ 0xFF\n    return y")
+        ind = PayloadDisperser(finder).remap_through_indirection_table(
+            chain, seed=7)
+        assert len(ind.slot_map) >= 4, "test needs several cf entries"
+        ordered_slots = [ind.slot_map[p] for p in sorted(ind.slot_map)]
+        assert ordered_slots != sorted(ordered_slots), (
+            "slot sequence still ordered — dispersion incomplete")
+        # And the set of slots is exactly one per cf position.
+        assert len(set(ind.slot_map.values())) == len(ind.slot_map)
+
+    def test_seed_determinism_and_diversity(self):
+        chain, finder = _compiled_chain(
+            "def f(a, b):\n    x = a + b\n    y = x ^ 0xFF\n    return y")
+        d = PayloadDisperser(finder)
+        a = d.remap_through_indirection_table(chain, seed=17)
+        b = d.remap_through_indirection_table(chain, seed=17)
+        c = d.remap_through_indirection_table(chain, seed=18)
+        assert a.chain.entries == b.chain.entries
+        assert a.table_bytes == b.table_bytes
+        # Different seed => different byte signature, same semantics.
+        assert a.chain.entries != c.chain.entries
+        assert c.resolve_entries() == chain.entries
+
+    def test_table_bytes_are_real_jmp_thunks(self):
+        chain, finder = _compiled_chain("def f():\n    return 1")
+        ind = PayloadDisperser(finder).remap_through_indirection_table(
+            chain, seed=0)
+        for pos, slot in ind.slot_map.items():
+            off = slot - ind.table_base
+            assert ind.table_bytes[off] == 0xE9  # jmp rel32 opcode
+            # Padding bytes are int3 traps — landing mid-slot faults.
+            for pad in range(off + 5, off + ind.slot_size):
+                assert ind.table_bytes[pad] == TRAP_PLACEHOLDER
+
+    def test_kinds_inference_on_untracked_chain(self):
+        finder = GadgetFinder()
+        finder.find_gadgets()
+        d = PayloadDisperser(finder)
+        chain = RopChain([0x401000, 0x42, 0x401002, 0x43, 0x4010F0])
+        assert not chain.kinds_valid()  # built without tracking
+        assert d.infer_entry_kinds(chain) == [
+            "addr", "imm", "addr", "imm", "addr"]
+        ind = d.remap_through_indirection_table(chain, seed=6)
+        assert ind.resolve_entries() == chain.entries
+
+    def test_compiler_tracked_kinds_match_inference(self):
+        # Compile-time kind tracking and structural inference must agree
+        # on chains where both apply — the two mechanisms cross-check.
+        chain, finder = _compiled_chain(
+            "def f(a, b):\n    x = a + b\n    return x")
+        assert chain.kinds_valid()
+        inferred = PayloadDisperser(finder).infer_entry_kinds(chain)
+        assert inferred == chain.kinds
+
+    def test_fail_closed_unknown_control_flow(self):
+        finder = GadgetFinder()
+        finder.find_gadgets()
+        chain = RopChain([0x401000, 1, 0xDEADBEEF])
+        with pytest.raises(ValueError, match="not a gadget"):
+            PayloadDisperser(finder).remap_through_indirection_table(chain)
+
+    def test_fail_closed_truncated_chain(self):
+        finder = GadgetFinder()
+        finder.find_gadgets()
+        # pop rax consumes a word past the end — structurally malformed.
+        chain = RopChain([0x401000])
+        with pytest.raises(ValueError, match="truncated"):
+            PayloadDisperser(finder).infer_entry_kinds(chain)
+
+    def test_fail_closed_rel32_range(self):
+        finder = GadgetFinder()
+        finder.find_gadgets()
+        chain = RopChain([0x401000, 1, 0x4010F0])
+        with pytest.raises(ValueError, match="jmp rel32 range"):
+            PayloadDisperser(finder).remap_through_indirection_table(
+                chain, table_base=0x7F00000000)
+
+    def test_fail_closed_slot_too_small(self):
+        finder = GadgetFinder()
+        finder.find_gadgets()
+        chain = RopChain([0x401000, 1, 0x4010F0])
+        with pytest.raises(ValueError, match="jmp rel32 thunk"):
+            PayloadDisperser(finder).remap_through_indirection_table(
+                chain, slot_size=4)
+
+    def test_fail_closed_stack_pivot_gadget(self):
+        finder = GadgetFinder()
+        finder.find_gadgets()
+        # xchg rax, rsp pivots: inference cannot model the cursor.
+        chain = RopChain([0x4010C0, 0x401002])
+        with pytest.raises(ValueError, match="linear chain model"):
+            PayloadDisperser(finder).infer_entry_kinds(chain)
+
+    def test_trap_poisoned_chain_fails_identically(self):
+        # A chain poisoned by uncompilable constructs must fail loud at
+        # the SAME position whether indirected or not — indirection
+        # preserves the fail-loud contract, it does not launder it.
+        chain, finder = _compiled_chain(
+            "def f():\n    x = 1\n    import os\n    return x")
+        assert TRAP_PLACEHOLDER in chain.entries
+        ind = PayloadDisperser(finder).remap_through_indirection_table(
+            chain, seed=8)
+        ex = ChainExecutor(finder)
+        with pytest.raises(ChainExecutionError) as e1:
+            ex.execute(chain)
+        with pytest.raises(ChainExecutionError) as e2:
+            ex.execute(ind.chain, indirection=ind)
+        assert e1.value.position == e2.value.position
+
+    def test_runtime_source_indirected(self):
+        chain, finder = _compiled_chain("def f():\n    return 7")
+        d = PayloadDisperser(finder)
+        ind = d.remap_through_indirection_table(chain, seed=1)
+        source = d.generate_indirected_runtime_source(ind, b"k" * 32)
+        assert "rop_exec.h" in source
+        assert "rop_load_and_exec_indirect" in source
+        assert "_rop_enc_table" in source
+        assert "_ROP_TABLE_BASE" in source
+
+    def test_indirected_table_slots_not_in_chain_order(self):
+        # Two remaps of the same chain with different seeds share no
+        # slot sequence: diversity across builds.
+        chain, finder = _compiled_chain(
+            "def f(a, b):\n    x = a + b\n    y = x ^ 0xFF\n    return y")
+        d = PayloadDisperser(finder)
+        a = d.remap_through_indirection_table(chain, seed=21)
+        b = d.remap_through_indirection_table(chain, seed=22)
+        assert a.chain.to_bytes() != b.chain.to_bytes()
+        assert a.resolve_entries() == b.resolve_entries() == chain.entries
+
+
+# =========================================================================
 # Integration tests
 # =========================================================================
 
@@ -498,9 +854,41 @@ class TestIntegration:
         dispersed = disperser.disperse(chain, gap_min=16)
         assert len(dispersed.entries) == len(chain.entries)
 
+        # The default strengthening path: indirection-table dispersion.
+        # Executing both forms must yield identical machine state, and
+        # the indirected chain bytes must carry no gadget signature.
+        ind = disperser.remap_through_indirection_table(chain, seed=13)
+        ex = ChainExecutor(finder)
+        before = ex.execute(chain)
+        after = ex.execute(ind.chain, indirection=ind)
+        for state_key in ("registers", "memory", "flags", "events"):
+            assert after[state_key] == before[state_key]
+        for g in finder.all_gadgets:
+            assert g.address.to_bytes(8, "little") not in ind.chain.to_bytes()
+
         encrypted, key = disperser.encrypt_chain(chain)
         decrypted = PayloadDisperser.decrypt_chain(encrypted, key)
         assert decrypted == chain.entries
+
+    def test_build_path_indirection_is_semantics_preserving(self):
+        """Mirror of the build.py default --rop path: compile -> remap
+        through the indirection table -> runtime source.  The artifact
+        bytes (chain + table) contain no gadget addresses."""
+        finder = GadgetFinder()
+        finder.find_gadgets()
+        compiler = RopCompiler(finder=finder)
+        tree = ast.parse("def license_check(user_key):\n    return user_key ^ 0xABCD")
+        chain = compiler.compile(tree.body[0])
+
+        disperser = PayloadDisperser(finder)
+        ind = disperser.remap_through_indirection_table(chain)
+        src = disperser.generate_indirected_runtime_source(
+            ind, b"\xAA" * 32)
+        assert "rop_load_and_exec_indirect" in src
+
+        ex = ChainExecutor(finder)
+        assert (ex.execute(ind.chain, indirection=ind)["registers"]
+                == ex.execute(chain)["registers"])
 
     def test_sample_rop_chain_produced(self):
         """Produce a sample ROP chain for a simple function and verify
