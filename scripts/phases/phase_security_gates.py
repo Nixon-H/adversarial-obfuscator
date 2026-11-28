@@ -83,9 +83,26 @@ def phase_security_gates(args: Any) -> bool:
     log("SECURITY_GATES", f"Gate report saved to {report_path}")
 
     if getattr(args, "update_baseline", False):
-        baseline_path = os.path.join(_ROOT, "config", "baseline_report.json")
-        update_baseline(baseline_path, current_metrics)
-        log("SECURITY_GATES", f"Baseline updated at {baseline_path}")
+        # Dedicated gate baseline — config/baseline_report.json belongs to
+        # the longitudinal-tracking subsystem. Only metrics that were
+        # genuinely measured may enter the baseline: recording zero-filled
+        # unmeasured metrics would poison the reference with invalid zeros
+        # (which then fail closed forever). Measured-zero is real evidence
+        # and is recorded; unmeasured-zero is not.
+        measured = {
+            k: v for k, v in current_metrics.items()
+            if k not in getattr(collector, "_fabricated", set())
+        }
+        baseline_path = os.path.join(_ROOT, "config", "security_gate_baseline.json")
+        update_baseline(baseline_path, measured)
+        unmeasured = sorted(set(current_metrics) - set(measured))
+        log("SECURITY_GATES", f"Baseline updated at {baseline_path} ({len(measured)} measured metrics)")
+        if unmeasured:
+            log("SECURITY_GATES", f"WARNING: unmeasured metrics NOT recorded in baseline: {', '.join(unmeasured)}")
+    has_unevaluated = any(not r.passed and "UNEVALUATED" in r.message for r in results)
+    if has_unevaluated:
+        log("SECURITY_GATES", "Some gates are UNEVALUATED (no valid baseline) — "
+                              "run a fully measured build with --update-baseline to establish the reference")
 
     if checker.has_blockers(results):
         failed_blockers = [r for r in results if r.severity == GateSeverity.BLOCKER and not r.passed]

@@ -98,10 +98,6 @@ class MetricsCollector:
         if benchmark:
             self._extract_benchmark(benchmark)
 
-        baseline = _safe_read_json(os.path.join(_ROOT, "config", "baseline_report.json"))
-        if baseline:
-            self._extract_baseline(baseline)
-
         survivability = _safe_read_json(os.path.join(self.build_dir, "survivability_report.json"))
         if survivability:
             self._extract_survivability(survivability)
@@ -189,13 +185,6 @@ class MetricsCollector:
                         self._metrics["symbolic_resistance"] = float(rs)
                 elif sr is not None:
                     self._metrics["symbolic_resistance"] = float(sr)
-
-    def _extract_baseline(self, data: Dict[str, Any]) -> None:
-        for key in ("build_success_rate", "test_pass_rate"):
-            if key in data:
-                pass
-        if "feature_count" in data:
-            self._metrics.setdefault("ai_resistance", min(1.0, float(data["feature_count"]) / 155.0))
 
     def _extract_survivability(self, data: Dict[str, Any]) -> None:
         if isinstance(data, dict):
