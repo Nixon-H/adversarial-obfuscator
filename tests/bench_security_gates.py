@@ -43,10 +43,14 @@ class TestSecurityGatesBenchmarks:
         import shutil
         shutil.rmtree(d, ignore_errors=True)
 
-    def test_gate_check_time_single(self, benchmark):
+    def test_gate_check_time_single(self, baseline_file, benchmark):
         from scripts.security_regression.checker import RegressionChecker
         from scripts.security_regression.gate import SecurityGate, GateSeverity
-        checker = RegressionChecker()
+        # the checker must be given a real baseline: without one every gate
+        # correctly reports UNEVALUATED and fails closed, so the old
+        # baseline-less construction only passed when leftover repo state
+        # happened to provide config/security_gate_baseline.json
+        checker = RegressionChecker(baseline_file)
         gate = SecurityGate("CFG Entropy", "cfg_entropy", 0.9, GateSeverity.BLOCKER)
 
         def run():

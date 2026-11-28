@@ -334,15 +334,18 @@ class TestMultiHost:
         assert result is not None
         assert result["callee"] == "func_b"
 
-    def test_host_assignment_randomization(self):
+    def test_host_assignment_is_deterministic_round_robin(self):
+        # assign_functions pins host_id = fid % num_hosts regardless of
+        # the deployment seed (the seed keys the RPC channels, not the
+        # placement).  Both executors must agree, and the placement must
+        # be the round-robin one.
         me1 = MultiHostExecutor(num_hosts=3, deployment_seed=123)
         me2 = MultiHostExecutor(num_hosts=3, deployment_seed=456)
         fns = [("f1", "a"), ("f2", "b"), ("f3", "c"), ("f4", "d")]
-        hf1 = me1.assign_functions(fns)
-        me2.assign_functions(fns)
-        ids1 = [h.host_id for h in hf1]
-        # Different seeds may produce different assignments
-        assert ids1 is not None
+        ids1 = [h.host_id for h in me1.assign_functions(fns)]
+        ids2 = [h.host_id for h in me2.assign_functions(fns)]
+        assert ids1 == [0, 1, 2, 0]
+        assert ids1 == ids2
 
     def test_semantic_preservation(self):
         me = MultiHostExecutor(num_hosts=2)
@@ -459,7 +462,10 @@ class TestFragmentMigration:
         fragment = fm.create_fragment(0, variants)
         migrated = fm.atomic_migrate(fragment, Platform.ARM)
         assert migrated is not None
-        assert migrated.current_platform == Platform.ARM or migrated.current_platform == Platform.X86
+        # Same success contract as the simulation path: the target
+        # variant is valid, so the migration lands on ARM exactly once.
+        assert migrated.current_platform == Platform.ARM
+        assert migrated.migration_count == 1
 
 
 # ===========================================================================
@@ -723,11 +729,15 @@ class TestRecoveryPrevention:
         erp = ExecutionRecoveryPreventer(num_nodes=5)
         ops = [f"op_{i}" for i in range(20)]
         partitions = erp.partition_algorithm(ops)
+        assert len(partitions) == 5
         for nid, slice_data in partitions.items():
             recovered = erp.attempt_reconstruct_from_single_node(nid)
-            if recovered:
-                recovered_ops = recovered.split("\n")
-                assert len(recovered_ops) < len(ops)
+            # every node holds a fragment after partitioning, so the
+            # reconstruction always succeeds -- the guard is on what it
+            # recovers, never on whether it recovers anything
+            assert recovered is not None
+            recovered_ops = recovered.split("\n")
+            assert len(recovered_ops) < len(ops)
 
     def test_traffic_indistinguishable(self):
         erp = ExecutionRecoveryPreventer(num_nodes=3)
@@ -804,22 +814,28 @@ class TestRecoveryPrevention:
         assert result is True
 
     def test_traffic_entropy_matters(self):
+        # A zero-entropy real payload next to sha256 noise payloads:
+        # entropy_ratio and freq_ratio collapse to 0, so the combined
+        # ratio cannot reach the 0.6 indistinguishability threshold.
         erp = ExecutionRecoveryPreventer(num_nodes=3)
         noise = erp.generate_noise_traffic(density=10)
         real = [erp.generate_real_traffic(0, 1, b"\x00" * 32)]
         erp.mix_traffic(real, noise)
         ok, ratio = erp.is_traffic_indistinguishable()
-        assert isinstance(ok, bool)
-        assert 0.0 <= ratio <= 1.0
+        assert ok is False
+        assert ratio < 0.6
 
     def test_real_traffic_distinguishable_length(self):
+        # A 5-byte real payload next to 32-byte noise: length_ratio is
+        # 5/32 and a single real message gives freq_ratio 0, so the
+        # combined ratio stays far below the indistinguishable line.
         erp = ExecutionRecoveryPreventer(num_nodes=3)
         noise = erp.generate_noise_traffic(density=10)
-        # Real traffic with very different length
         real = [erp.generate_real_traffic(0, 1, b"SHORT")]
         erp.mix_traffic(real, noise)
         ok, ratio = erp.is_traffic_indistinguishable()
-        assert isinstance(ok, bool)
+        assert ok is False
+        assert ratio < 0.6
 
     def test_multiprocess_functional(self):
         erp = ExecutionRecoveryPreventer(num_nodes=3, mode="simulation")
