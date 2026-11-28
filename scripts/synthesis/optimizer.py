@@ -69,8 +69,14 @@ class ProtectionOptimizer:
             for prereq in cost.prerequisites:
                 # A prerequisite must be PRESENT: the old check inverted
                 # this and rejected every plan that satisfied its prereqs
-                # (audit round 2).
-                if prereq not in pset:
+                # (audit round 2). ``skip_*`` entries are legacy inverse
+                # flags (see costs.py): violated only when the skip flag
+                # itself is in the plan — never when it is merely absent,
+                # which made every IR-dependent protection unselectable.
+                if prereq.startswith("skip_"):
+                    if prereq in pset:
+                        return False
+                elif prereq not in pset:
                     return False
         return True
 
@@ -141,7 +147,11 @@ class ProtectionOptimizer:
             if name in self._base_protections:
                 continue
             overhead_cost = cost.overhead_percent
-            size_cost = (cost.size_multiplier - 1.0) * 100
+            # Budget below is discretized at (max_size - 1) * 200, so the
+            # per-item size cost must use the same *200 scale. At *100 the
+            # effective size budget was doubled and the DP could select
+            # protections whose combined size cost is twice the limit.
+            size_cost = (cost.size_multiplier - 1.0) * 200
             combined_cost = overhead_cost + size_cost
             if combined_cost <= 0:
                 combined_cost = 0.1

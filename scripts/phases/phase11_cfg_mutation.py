@@ -40,25 +40,33 @@ def phase_cfg_mutation(ir_module_path, num_variants=4):
     log("CFG_MUTATION", f"Generating {num_variants} CFG orderings per function")
     try:
         from llvmgen.lower import NixonIRParser
-        parser = NixonIRParser()
-        ir_mod = parser.parse_file(ir_module_path)
+        with open(ir_module_path, encoding="utf-8") as f:
+            ir_text = f.read()
+        # NixonIRParser takes the IR text in its constructor and parse()
+        # returns a dict model (no parse_file method, no attribute access):
+        # module["functions"] is a list of {"name", "blocks", ...} dicts.
+        # The old no-arg construction raised TypeError before anything ran,
+        # so this phase never produced a single variant.
+        parser = NixonIRParser(ir_text)
+        ir_mod = parser.parse()
     except Exception as e:
         log("SKIP", f"CFG mutation could not parse IR: {e}")
         return
 
     variant_data = {}
-    for func in ir_mod.functions:
-        num_blocks = len(getattr(func, 'blocks', []))
+    for func in ir_mod.get("functions", []):
+        func_name = func.get("name", "")
+        num_blocks = len(func.get("blocks", []))
         if num_blocks < 2:
-            log("CFG_MUTATION", f"  {func.name}: {num_blocks} block(s), skipping")
+            log("CFG_MUTATION", f"  {func_name}: {num_blocks} block(s), skipping")
             continue
-        orderings = _generate_orderings(num_blocks, num_variants, func.name)
-        variant_data[func.name] = {
+        orderings = _generate_orderings(num_blocks, num_variants, func_name)
+        variant_data[func_name] = {
             "num_blocks": num_blocks,
             "num_variants": num_variants,
             "orderings": orderings,
         }
-        log("CFG_MUTATION", f"  {func.name}: {num_blocks} blocks, {num_variants} variants")
+        log("CFG_MUTATION", f"  {func_name}: {num_blocks} blocks, {num_variants} variants")
 
     out_path = os.path.join(BUILD_DIR, "cfg_mutation_variants.json")
     with open(out_path, "w", encoding='utf-8') as f:

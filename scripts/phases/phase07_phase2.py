@@ -189,12 +189,20 @@ def phase_watermark_embedding(ir_module, config):
     log("WATERMARK", "Embedding IR watermark (via import)")
     try:
         from irgen.watermark import generate_watermark
-        from llvmgen.lower import NixonIRParser
-        parser = NixonIRParser()
-        parser.parse_file(ir_module)
+        # The NixonIRParser validation parse that used to be here raised
+        # TypeError at construction (the parser requires the IR text and
+        # has no parse_file method), so the watermark was never generated.
+        # The parse result was never consumed; watermark generation does
+        # not depend on it.
+        # The old default was b"default" (bytes) yet .encode() — a str-only
+        # method — was called on it, so any config without a string
+        # build_seed crashed before the watermark was ever generated.
+        _seed = config.get("build_seed", "default")
+        if isinstance(_seed, str):
+            _seed = _seed.encode()
         wm, meta = generate_watermark(
             customer_id=b"default",
-            build_id=config.get("build_seed", b"default").encode()[:16],
+            build_id=_seed[:16],
         )
         log("WATERMARK", f"Watermark generated: {len(wm)} bytes, meta={meta}")
         wm_path = os.path.join(BUILD_DIR, "watermark_meta.json")
@@ -224,9 +232,21 @@ def phase_vm_compile(ir_module, config):
     log("VM_COMPILE", "Compiling crown jewel functions to VM bytecode (via import)")
     try:
         from vm.bytecode_compiler import compile_to_bytecode
-        from llvmgen.lower import NixonIRParser
-        parser = NixonIRParser()
-        ir_mod = parser.parse_file(ir_module)
+        # compile_to_bytecode needs IrFunction objects (irgen.compile object
+        # model), which only exist when compiling Python source — there is
+        # no lossless IR-text -> IrModule parser in the tree (vm/__main__.py
+        # rejects IR text input for the same reason, and irgen.watermark's
+        # load_ir drops instruction operands, which miscompiles). The old
+        # code crashed constructing NixonIRParser() with no arguments, so
+        # this phase never produced any bytecode at all.
+        with open(ir_module, encoding="utf-8") as f:
+            input_text = f.read()
+        if input_text.lstrip().startswith("module @") or "\nfunc @" in input_text:
+            log("SKIP", "VM compile requires Python source, not lowered IR text "
+                        "(compile the Python payload directly)")
+            return
+        from irgen.compile import compile_py_to_ir
+        ir_mod = compile_py_to_ir(input_text)
         for func in ir_mod.functions:
             bc = compile_to_bytecode(func)
             log("VM_COMPILE", f"  Compiled {func.name}: {len(bc)} bytes")
