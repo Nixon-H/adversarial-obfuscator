@@ -124,6 +124,8 @@ def compare_environments(env_a: Dict[str, str], env_b: Dict[str, str]) -> Tuple[
     differences: Dict[str, Tuple[Any, Any]] = {}
     all_keys = set(env_a.keys()) | set(env_b.keys())
     for key in sorted(all_keys):
+        if key == "timestamp":
+            continue
         va = env_a.get(key)
         vb = env_b.get(key)
         if va != vb:

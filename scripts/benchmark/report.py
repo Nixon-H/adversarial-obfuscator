@@ -212,7 +212,7 @@ Original: {escape(results.get('_original_path', 'N/A'))}
 {RADAR_CHART_JS}
 const radarMetrics = {json.dumps(metric_labels)};
 const radarData = {radar_data};
-radarData.forEach(d => drawRadar('radar', radarMetrics, [d.values]));
+radarData.forEach(d => drawRadar('radar', radarMetrics, [d]));
 </script>
 </body>
 </html>"""

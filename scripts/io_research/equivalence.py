@@ -22,6 +22,8 @@ def verify_equivalence(
         'samples'     — number of samples tested
         'mismatches'  — list of (input_str, expected, got) for failures
     """
+    if num_samples <= 0:
+        raise ValueError("num_samples must be positive; zero samples cannot establish equivalence")
     param_count = len(getattr(ir_function, 'params', []))
     mismatches = []
 

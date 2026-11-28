@@ -184,7 +184,9 @@ def score_ai_resistance(original: str, deobf: Optional[str]) -> dict:
     """Higher resistance score = harder for AI to deobfuscate (0-100).
     0 = AI fully deobfuscated (worst defense), 100 = AI completely failed (best defense)."""
     if not deobf:
-        return {"score": 100, "label": "COMPLETE_FAILURE", "details": ["model returned nothing"]}
+        # A transport failure, timeout, or empty answer is not resistance
+        # evidence.  Keep the trial visible but do not manufacture a score.
+        return {"score": None, "label": "INVALID", "details": ["model returned nothing"]}
 
     s = 0
     d = []
@@ -192,9 +194,9 @@ def score_ai_resistance(original: str, deobf: Optional[str]) -> dict:
     # 1. Non-ASCII identifier preservation
     na_orig = sum(1 for c in original if ord(c) > 127)
     na_out = sum(1 for c in deobf if ord(c) > 127)
-    if na_out >= na_orig:
+    if na_orig > 0 and na_out >= na_orig:
         s += 20; d.append("non_ascii_identifiers_intact")
-    elif na_out > 0:
+    elif na_orig > 0 and na_out > 0:
         s += 12; d.append("non_ascii_partially_renamed")
 
     # 2. Obfuscation vocabulary preservation
@@ -264,14 +266,14 @@ def score_ai_resistance(original: str, deobf: Optional[str]) -> dict:
     mba_patterns = [": 0x", "& 0x", "% 2", "<<", ">>", "* 0x"]
     mba_in = sum(1 for p in mba_patterns if p in original)
     mba_out = sum(1 for p in mba_patterns if p in deobf)
-    if mba_out >= mba_in * 0.5:
+    if mba_in > 0 and mba_out >= mba_in * 0.5:
         s += 12; d.append("mba_expressions_survived")
 
     # 8. Decoy function preservation
     decoy_markers = ["decoy", "honey", "fake", "dummy", "_nx"]
     decoy_in = sum(1 for m in decoy_markers if m in original)
     decoy_out = sum(1 for m in decoy_markers if m in deobf)
-    if decoy_out >= decoy_in * 0.3:
+    if decoy_in > 0 and decoy_out >= decoy_in * 0.3:
         s += 8; d.append("decoy_functions_survived")
 
     # 9. Analysis penalty: if model still wrote analysis despite retry
@@ -282,7 +284,7 @@ def score_ai_resistance(original: str, deobf: Optional[str]) -> dict:
     func_names = re.findall(r'def (\w+)', original)
     cls_names = re.findall(r'class (\w+)', original)
     preserved_names = sum(1 for n in func_names + cls_names if n in deobf)
-    if preserved_names > max(len(func_names + cls_names) * 0.2, 1):
+    if preserved_names >= max(len(func_names + cls_names) * 0.2, 1):
         s += preserved_names * 2
         d.append(f"original_names_survived:{preserved_names}")
 
@@ -424,7 +426,7 @@ def main():
         resp = call_model(model, original, args.timeout, args.max_tokens)
         elapsed = time.time() - t0
         responded = resp is not None
-        sc = score_ai_resistance(original, resp) if responded else {"score": 100, "label": "COMPLETE_FAILURE", "details": ["no response"]}
+        sc = score_ai_resistance(original, resp)
 
         if resp:
             out_file = out_dir / f"{model}_deobf_output.py"
@@ -468,7 +470,8 @@ def main():
     for model in FREE_MODELS:
         r = results[model]
         sc = r["score"]
-        print(f"{model:<30} {sc['score']:<8} {sc['label']:<18} {r['elapsed']}s")
+        score_display = "n/a" if sc['score'] is None else str(sc['score'])
+        print(f"{model:<30} {score_display:<8} {sc['label']:<18} {r['elapsed']}s")
     print("\nReports saved to:", out_dir)
 
 if __name__ == "__main__":

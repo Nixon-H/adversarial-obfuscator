@@ -115,9 +115,8 @@ class LongitudinalTracker:
     Created on demand; track_longitudinal_security() drives the analysis.
     """
     def __init__(self, config_dir: str | None = None):
-        self.config_dir = config_dir or os.path.join(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config"
-        )
+        self._default_config = config_dir is None
+        self.config_dir = config_dir or os.path.join(_ROOT, "config")
 
     def track_longitudinal_security(self) -> dict[str, Any]:
         """
@@ -264,7 +263,12 @@ class LongitudinalTracker:
         Outputs:
         CurrentMetrics dataclass.
         """
-        scripts_dir = os.path.dirname(self.config_dir)
+        if self._default_config:
+            scripts_dir = os.path.join(_ROOT, "scripts")
+        else:
+            # Tests and embedded callers pass a scratch config root; retain
+            # the historical behavior of scanning relative to that root.
+            scripts_dir = os.path.dirname(self.config_dir)
         test_count = self._count_tests(scripts_dir)
 
         cli_flag_count = self._count_cli_flags(scripts_dir)
