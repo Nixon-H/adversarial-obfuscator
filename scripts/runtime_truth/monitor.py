@@ -88,15 +88,18 @@ class GapAnalysis:
 
 # Keywords that indicate assertion/validation logic in phase files.
 ASSERTION_KEYWORDS = {"assert", "verify", "validate", "check", "ensure", "confirm", "test"}
+# Validation-shaped constructs. The old list included `if not x:` and bare
+# `log(`/`logging.x` — patterns that match virtually every Python file, so
+# has_validations was True everywhere and measured nothing. These are
+# shaped like validation: raising errors, hard exits, explicit failure
+# returns, and error/warning-level failure signalling.
 VALIDATION_PATTERNS = [
-    r"assert\s+",
-    r"if\s+not\s+\w+\s*:",
-    r"raise\s+\w+Error",
-    r"logging\.\w+",
-    r"log\s*\(",
-    r"print\s*\(.*err",
-    r"print\s*\(.*fail",
-    r"print\s*\(.*warn",
+    r"raise\s+\w*(Error|Exception)",
+    r"sys\.exit\s*\(",
+    r"return\s+False\b",
+    r"print\s*\(.*(err|fail|warn)",
+    r"log(?:ging)?\.(?:error|warning|critical)\s*\(",
+    r"_?log\s*\([^)]*(?:ERROR|FAIL|error|fail)",
 ]
 
 
@@ -180,14 +183,27 @@ class RuntimeTruthMonitor:
         _parse_intended_execution
 
         Purpose:
-        Parses build.py to extract all phase_* function calls and their
-        associated CLI flag gating.
+        Parses build.py to extract phase_* function calls and the CLI flag
+        that gates each one.
 
-        Inputs:
-        None
+        Method (rewritten after the audit found the old model detected zero
+        enabled flags on the real tree):
 
-        Outputs:
-        List of IntendedExecution entries.
+        1. The known phase-function names are collected by parsing every
+           phases/phase*.py module for FunctionDefs — the old model compared
+           call names against FILE names filtered by startswith("phase_"),
+           which silently excluded every numbered phaseNN_xxx.py module.
+        2. Every ast.Call node in build.py is examined, not only bare
+           expression statements — real call sites are predominantly nested
+           inside `if not phase_x(opts):` tests and assignments, which the
+           old Expr-only walk never reaches.
+        3. Enablement is derived from the actual guard structure: walking up
+           the parent chain, the nearest enclosing If whose test references
+           opts.<flag>/args.<flag> — with the call site inside the If body,
+           not inside the test itself — is the controlling flag. The old
+           model instead flagged proximity to parser.add_argument lines,
+           which are clustered far away in the argument-parsing section and
+           correlate with nothing.
         """
         build_path = os.path.join(self.scripts_dir, "build.py")
         intended: list[IntendedExecution] = []
@@ -201,77 +217,92 @@ class RuntimeTruthMonitor:
         except (SyntaxError, OSError):
             return intended
 
-        phase_calls = set()
+        # 1. Known phase functions from the phases directory (any module
+        #    starting with "phase", numbered or not).
+        phase_functions: set[str] = set()
         phases_dir = os.path.join(self.scripts_dir, "phases")
         if os.path.isdir(phases_dir):
             for fname in os.listdir(phases_dir):
-                if fname.startswith("phase_") and fname.endswith(".py"):
-                    phase_name = fname[:-3]
-                    phase_calls.add(phase_name)
+                if not (fname.startswith("phase") and fname.endswith(".py")):
+                    continue
+                fpath = os.path.join(phases_dir, fname)
+                try:
+                    with open(fpath, encoding="utf-8") as f:
+                        ftree = ast.parse(f.read(), filename=fpath)
+                    for fnode in ftree.body:
+                        if isinstance(fnode, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                            if fnode.name.startswith("phase"):
+                                phase_functions.add(fnode.name)
+                except (SyntaxError, OSError):
+                    continue
 
-        flag_map = self._build_flag_map(source)
-
+        # 2. Parent map for guard-chain analysis.
+        parent: dict[int, ast.AST] = {}
         for node in ast.walk(tree):
-            if not isinstance(node, ast.Expr):
-                continue
-            if not isinstance(node.value, ast.Call):
-                continue
-            call = node.value
-            if not isinstance(call.func, ast.Name):
-                continue
-            func_name = call.func.id
-            if func_name in phase_calls:
-                enabled_by = None
-                for flag_name, flag_lines in flag_map.items():
-                    if any(abs(node.lineno - fl) < 50 for fl in flag_lines):
-                        enabled_by = flag_name
-                        break
-                intended.append(IntendedExecution(
-                    phase_name=func_name,
-                    line_number=node.lineno,
-                    call_expression=f"{func_name}(...)",
-                    enabled_by_flag=enabled_by,
-                ))
+            for child in ast.iter_child_nodes(node):
+                parent[id(child)] = node
 
-        # Also check for patterns like "phase_xxx(opts)" or "phase_xxx("
-        for match in re.finditer(
-            r"(phase_\w+)\s*\((?:\s*opts|\s*args|\s*[^)]*)\)",
-            source,
-        ):
-            pname = match.group(1)
-            if pname not in {i.phase_name for i in intended}:
-                line_no = source[:match.start()].count("\n") + 1
-                intended.append(IntendedExecution(
-                    phase_name=pname,
-                    line_number=line_no,
-                    call_expression=match.group(0),
-                ))
+        def _flags_in_test(test: ast.AST) -> list[str]:
+            flags: list[str] = []
+            for n in ast.walk(test):
+                if (isinstance(n, ast.Attribute)
+                        and isinstance(n.value, ast.Name)
+                        and n.value.id in ("opts", "args")):
+                    flags.append(n.attr)
+            return flags
 
+        def _controlling_flag(call_node: ast.AST) -> str | None:
+            node = call_node
+            while id(node) in parent:
+                p = parent[id(node)]
+                if isinstance(p, ast.If):
+                    # The guard must CONTROL the call: the call has to be in
+                    # the body/orelse. A call inside the test itself (e.g.
+                    # `if not phase_x(opts):`) is not gated by that If.
+                    in_test = any(n is node for n in ast.walk(p.test))
+                    if not in_test:
+                        flags = _flags_in_test(p.test)
+                        if flags:
+                            return flags[0]
+                node = p
+            return None
+
+        seen: set[tuple[str, int]] = set()
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            fname = None
+            for cand in (
+                func.id if isinstance(func, ast.Name) else None,
+                func.attr if isinstance(func, ast.Attribute) else None,
+            ):
+                if cand is None:
+                    continue
+                # Syntactic detection: anything called as phase_* in build.py
+                # is an intended execution — even when no phase module defines
+                # it, because that absence is exactly what the
+                # missing_phase_file gap exists to report. (The
+                # phase_functions set is therefore not a filter; it only
+                # documents which phases do exist.)
+                if cand.startswith("phase"):
+                    fname = cand
+                    break
+            if fname is None:
+                continue
+            key = (fname, node.lineno)
+            if key in seen:
+                continue
+            seen.add(key)
+            intended.append(IntendedExecution(
+                phase_name=fname,
+                line_number=node.lineno,
+                call_expression=f"{fname}(...)",
+                enabled_by_flag=_controlling_flag(node),
+            ))
+
+        intended.sort(key=lambda i: i.line_number)
         return intended
-
-    def _build_flag_map(self, source: str) -> dict[str, list[int]]:
-        """
-        _build_flag_map
-
-        Purpose:
-        Extracts CLI flag names and their line numbers from build.py's
-        parser.add_argument() calls.
-
-        Inputs:
-        source — raw source text of build.py
-
-        Outputs:
-        Dict mapping flag_name -> list of line numbers where it appears.
-        """
-        flag_map: dict[str, list[int]] = {}
-        for match in re.finditer(
-            r'parser\.add_argument\(["\']-{1,2}(\w[\w-]*)["\']',
-            source,
-        ):
-            flag_name = match.group(1).replace("-", "_")
-            line_no = source[:match.start()].count("\n") + 1
-            flag_map.setdefault(flag_name, []).append(line_no)
-        return flag_map
 
     def _gather_actual_evidence(
         self, intended: list[IntendedExecution]
@@ -399,15 +430,13 @@ class RuntimeTruthMonitor:
                     description=f"Phase {intent.phase_name} has no assertions or validations "
                                 f"(0 assertions, 0 validation keywords)",
                 ))
-            elif ev.assertion_count == 0:
-                gaps.append(GapAnalysis(
-                    phase_name=intent.phase_name,
-                    intended=True,
-                    has_evidence=True,
-                    gap_type="low_assertion",
-                    description=f"Phase {intent.phase_name} has no assertions "
-                                f"(only pattern-based validations)",
-                ))
+            # NOTE: the old "low_assertion" gap type was removed. It fired
+            # whenever a phase had zero ast.Assert statements — but asserts
+            # are the wrong validation mechanism for production pipeline
+            # code (stripped under python -O, no structured error paths),
+            # so virtually every phase was permanently "gapped" and the
+            # truth score measured the doctrine, not reality. Validation
+            # presence is judged by validation-shaped constructs only.
 
         return gaps
 
