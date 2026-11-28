@@ -170,7 +170,7 @@ def test_loader_fragment_parses_310_and_verdicts():
     assert f(_deltas=d) is False
     assert f(_deltas=[]) is False
     assert f(_deltas=[0] * 32) is False
-    assert f(_deltas=None, _samples=8) in (True, False)  # live path: no crash
+    assert isinstance(f(_deltas=None, _samples=8), bool)  # live path: no crash
 
 
 def test_loader_fragment_never_raises():

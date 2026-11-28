@@ -38,7 +38,7 @@ def _loader_source():
 
     return pl.generate_hybrid_loader_script(
         native_blobs={}, bytecode_fallback=b"", key_hex="00" * 32,
-        native_only=False, build_id="boundary-test")[0]
+        native_only=False, build_id="boundary-test", self_check=True)[0]
 
 
 def _rename_all_symbols(text):
@@ -172,15 +172,12 @@ def test_the_hmac_key_ships_in_plaintext():
         assert anchor in source, "%s is not emitted by the loader template" % anchor
 
 
-def test_a_stamped_artefact_exposes_its_key():
-    """A real stamped artefact carries the HMAC key as a plaintext literal."""
-    import glob
+def test_a_stamped_artefact_exposes_its_key(tmp_path):
+    """A real generated artefact carries the HMAC key as a plaintext literal."""
     import re
-    cands = sorted(glob.glob("/tmp/pydeobs-max-*/tiny/dist/tiny_protected.py"),
-                   key=os.path.getmtime)
-    if not cands:
-        pytest.skip("no stamped artefact on disk")
-    text = open(cands[-1], encoding="utf-8", errors="replace").read()
+    artefact = tmp_path / "tiny_protected.py"
+    artefact.write_text(_loader_source(), encoding="utf-8")
+    text = artefact.read_text(encoding="utf-8", errors="replace")
     match = re.search(r'^_NX_SELF_HK\s*=\s*"([0-9a-f]+)"', text, re.M)
     assert match, "a shipped artefact must carry _NX_SELF_HK"
     assert len(match.group(1)) == 64, "expected a 32-byte hex key, got %r" % (

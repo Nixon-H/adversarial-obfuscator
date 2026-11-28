@@ -63,12 +63,11 @@ def test_tampered_build_id_fails():
     ns = {"__name__": "build_id_tampered"}
     exec(compile(tampered, "<build_id_tampered>", "exec"), ns)
     assert ns.get("BLOB_KEY") != derive_effective_key(_RAW_KEY, "bid-good")
-    try:
+    import pytest
+    with pytest.raises(SystemExit) as exc:
         ns["_nx_cfi_mark"]("enter")
         ns["_exec_fallback"]()
-    except BaseException:
-        return  # SystemExit from the loader's except path counts as failure
-    raise AssertionError("tampered build_id should fail decrypt")
+    assert exc.value.code != 0
 
 
 def test_deterministic_with_fixed_build_id():
