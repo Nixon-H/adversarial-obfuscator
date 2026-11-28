@@ -102,10 +102,6 @@ class TestMicroarchitecturalDiversity:
         _original_semantics_survive(ns)
         assert len(ns["_simd_buf_0"]) == 8
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="product defect: scripts/diversity/uarch_diversity.py XORs the same SIMD lane an even number of times, so the buffer is always zero",
-    )
     def test_simd_usage_variant_actually_mutates_lanes(self, monkeypatch):
         import scripts.diversity.uarch_diversity as uarch
         monkeypatch.setattr(uarch, "_CPU_VENDOR", "intel")
