@@ -366,9 +366,16 @@ def knowledge_graph_data() -> dict:
         for a in ATTACK_VECTORS
     ]
     targets = sorted({t for a in ATTACK_VECTORS for t in a.get("targets", [])})
+    # attack_vectors/targets must be dict-shaped: generate_attack_surface_diagram
+    # calls .get("name")/.get("severity") on every entry. As plain strings
+    # (ids) the module's own default graph crashed its own diagram generation
+    # with AttributeError when passed to generate_all().
     return {
         "threats": threats,
-        "attack_vectors": [a.get("id", "") for a in ATTACK_VECTORS],
-        "targets": targets,
+        "attack_vectors": [
+            {"name": a.get("name", a.get("id", "unknown")), "severity": "unknown"}
+            for a in ATTACK_VECTORS
+        ],
+        "targets": [{"name": t} for t in targets],
         "mitigations": [],
     }

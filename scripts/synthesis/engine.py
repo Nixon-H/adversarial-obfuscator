@@ -124,7 +124,19 @@ class SynthesisEngine:
                 # REQUIRES violation: the protection is enabled but its
                 # prerequisite is missing (the old check flagged the
                 # satisfied case instead).
-                if prereq not in protections_set:
+                # ``skip_*`` entries are legacy inverse flags (see
+                # costs.py): "skip_irgen" means the feature requires IR
+                # generation to be *active*, i.e. the skip flag must not
+                # be set. Plans never carry pipeline skip flags, so the
+                # inverse prerequisite is satisfied unless the skip flag
+                # itself is in the plan. Treated as a positive required
+                # feature it could never be satisfied — which made
+                # fhe_vm/vm_protection/watermark/state_isa/oram
+                # unselectable in every synthesized plan.
+                if prereq.startswith("skip_"):
+                    if prereq in protections_set:
+                        conflicts.append((p, prereq))
+                elif prereq not in protections_set:
                     conflicts.append((p, prereq))
         return conflicts
 

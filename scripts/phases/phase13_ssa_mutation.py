@@ -45,15 +45,25 @@ def phase_ssa_mutation(ir_path=None, num_variants=4):
     functions_ir = {}
     if ir_path and os.path.exists(ir_path):
         try:
-            from irgen.compile import compile_py_to_ir
+            # ir_path is a lowered .ir file: feeding its text to
+            # compile_py_to_ir (a *Python* parser) raised SyntaxError on
+            # every real input, so this phase never produced variants.
+            # NixonIRParser is the IR-text parser; it yields a dict model
+            # whose per-block instructions already carry opcode/operands.
+            from llvmgen.lower import NixonIRParser
             with open(ir_path, encoding='utf-8') as f:
-                source = f.read()
-            ir_mod = compile_py_to_ir(source)
-            for func in getattr(ir_mod, 'functions', []):
-                functions_ir[func.name] = [
-                    {"opcode": instr.opcode, "operands": list(instr.operands)}
-                    for instr in getattr(func, 'instructions', [])
-                ]
+                ir_text = f.read()
+            ir_mod = NixonIRParser(ir_text).parse()
+            for func in ir_mod.get("functions", []):
+                instrs = []
+                for block in func.get("blocks", []):
+                    for instr in block.get("instructions", []):
+                        instrs.append({
+                            "opcode": instr.get("opcode", "nop"),
+                            "operands": list(instr.get("operands") or []),
+                        })
+                if instrs:
+                    functions_ir[func.get("name", "")] = instrs
         except Exception as e:
             log("SKIP", f"Could not parse IR for SSA mutation: {e}")
             return
