@@ -23,21 +23,20 @@ class TestHybridBenchmark:
         hb = HybridBenchmark()
         low = hb.estimate({'cfg_entropy': {'entropy_ratio': 1.0}})
         high = hb.estimate({'cfg_entropy': {'entropy_ratio': 10.0}, 'protected_mba_depth': 20, 'fragment_count': 50})
-        assert high['success_probability'] <= low['success_probability']
+        assert high['success_probability'] < low['success_probability']
 
     def test_cost_estimate(self):
         hb = HybridBenchmark()
         result = hb.estimate({'cfg_entropy': {'entropy_ratio': 2.0}})
         assert 'cost_estimate' in result
-        assert result['cost_estimate'] > 0
-        assert isinstance(result['cost_estimate'], float)
+        assert result['cost_estimate'] == 3490.0
 
     def test_hybrid_vs_ai_only(self):
         hb = HybridBenchmark()
         result = hb.estimate({'cfg_entropy': {'entropy_ratio': 3.0}, 'protected_mba_depth': 5})
         assert 'ai_only' in result
         assert result['ai_only']['time_estimate'] < result['time_estimate']
-        assert result['ai_only']['success_probability'] <= result['success_probability']
+        assert result['ai_only']['success_probability'] < result['success_probability']
 
     def test_phases_structure(self):
         hb = HybridBenchmark()
@@ -53,4 +52,4 @@ class TestHybridBenchmark:
         idx = hb._compute_complexity_index({'cfg_entropy': {'entropy_ratio': 1.0}, 'cyclomatic_complexity': {'complexity_ratio': 1.0}})
         assert idx == 0.0
         idx2 = hb._compute_complexity_index({'cfg_entropy': {'entropy_ratio': 3.0}, 'protected_mba_depth': 5})
-        assert idx2 > 0
+        assert idx2 == 6.5

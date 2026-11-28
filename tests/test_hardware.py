@@ -22,7 +22,7 @@ class TestHPC:
             ["cargo", "test", "--lib", "--", "hpc::tests", "--nocapture"],
             cwd=RUNTIME_DIR, capture_output=True, text=True, timeout=60,
         )
-        assert result.returncode == 0 or "ok" in result.stdout
+        assert result.returncode == 0
 
     def test_hpc_tsc(self):
         result = subprocess.run(
