@@ -26,7 +26,6 @@ Python artifact; compiling it with Cython hit three separate walls:
 
 These tests pin all three without needing a compiler.
 """
-import hashlib
 import os
 import re
 import sys
@@ -54,12 +53,11 @@ def _fake_loader(checksum="a" * 64, hmac_val="b" * 64, extra=""):
 def test_native_self_digest_matches_the_runtime_filter():
     source = _fake_loader()
     digest = pipeline._native_self_digest(source)
-    assert digest is not None
-    raw = source.encode("utf-8")
-    content = b"".join(
-        line for line in raw.splitlines(keepends=True)
-        if b"a" * 64 not in line and b"b" * 64 not in line)
-    assert digest == hashlib.sha256(content).digest()
+    # Independently computed over the fixture with only the checksum/HMAC
+    # anchor lines removed. Reimplementing the filter here would make the
+    # test circular: the same mistaken predicate could pass on both sides.
+    assert digest == bytes.fromhex(
+        "fac511b52db85f21a27e24458f3cdaeae9a1b70e931d12605befcf0922c0538d")
 
 
 def test_native_self_digest_is_none_without_anchors():
@@ -69,11 +67,11 @@ def test_native_self_digest_is_none_without_anchors():
 def test_native_self_digest_excludes_only_the_two_anchor_lines():
     source = _fake_loader(extra="payload_line = 1\n")
     digest = pipeline._native_self_digest(source)
-    raw = source.encode("utf-8")
-    kept = [line for line in raw.splitlines(keepends=True)
-            if b"a" * 64 not in line and b"b" * 64 not in line]
-    assert b"payload_line = 1\n" in kept
-    assert digest == hashlib.sha256(b"".join(kept)).digest()
+    assert digest == bytes.fromhex(
+        "98408cfac47bd721c221ea5ad7249ac37cbb16ced1dc1f560bf03722cfb55759")
+    tampered = pipeline._native_self_digest(
+        _fake_loader(extra="payload_line = 2\n"))
+    assert tampered != digest
 
 
 def test_cython_header_does_not_change_division_semantics():

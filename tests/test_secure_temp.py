@@ -13,7 +13,8 @@ from obfuscator.secure_temp import (
 )
 
 
-def test_write_read_roundtrip():
+def test_write_read_roundtrip(tmp_path, monkeypatch):
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path))
     data = b"hello-secure-world\x00\xff"
     path = secure_write_temp(data, ".bin")
     try:
@@ -24,7 +25,8 @@ def test_write_read_roundtrip():
             os.unlink(path)
 
 
-def test_mode_is_0600():
+def test_mode_is_0600(tmp_path, monkeypatch):
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path))
     path = secure_write_temp(b"x", ".bin")
     try:
         mode = stat.S_IMODE(os.stat(path).st_mode)
@@ -34,8 +36,13 @@ def test_mode_is_0600():
             os.unlink(path)
 
 
-def test_purge_removes_only_old_matching_prefix():
-    tmpdir = tempfile.gettempdir()
+def test_purge_removes_only_old_matching_prefix(tmp_path, monkeypatch):
+    # Isolate the system-temp scan: the production helper otherwise purges
+    # every stale ``_nx_`` entry in the shared host temporary directory, which
+    # makes this test race with unrelated builds and lets their files satisfy
+    # the removal count.
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path))
+    tmpdir = str(tmp_path)
     # old matching file -> should be removed
     old_path = secure_write_temp(b"old", ".purge")
     old_name = os.path.basename(old_path)
@@ -53,7 +60,7 @@ def test_purge_removes_only_old_matching_prefix():
         os.utime(other, (ancient, ancient))
         try:
             n = purge_stale(prefix="_nx_", max_age_s=3600)
-            assert n >= 1
+            assert n == 1
             assert not os.path.exists(old_path)
             assert os.path.exists(fresh_path)
             assert os.path.exists(other)

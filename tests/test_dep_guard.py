@@ -47,15 +47,30 @@ def test_the_known_transitives_are_pinned():
         assert name in lock, "%s is not pinned" % name
 
 
-def test_version_comparison_reports_drift_not_a_bare_boolean():
+def test_version_comparison_reports_drift_not_a_bare_boolean(monkeypatch):
+    import importlib.metadata as md
+    versions = {"alpha": "1.0", "beta": "2.0"}
+
+    def fake_version(name):
+        if name not in versions:
+            raise md.PackageNotFoundError(name)
+        return versions[name]
+
+    monkeypatch.setattr(md, "version", fake_version)
+    lock = {
+        "alpha": {"version": "1.0", "hashes": ["0" * 64]},
+        "beta": {"version": "1.5", "hashes": ["0" * 64]},
+        "gamma": {"version": "3.0", "hashes": ["0" * 64]},
+    }
     report = dep_guard.check_installed(
-        packages=("cryptography", "cython", "requests", "setuptools"))
-    assert report["checked"] == 4
-    # Every row must name the package and say what differs; a bare False gives
-    # an operator nothing to act on.
-    for row in report["mismatched"]:
-        assert {"name", "want", "have"} <= set(row)
-    assert set(report) >= {"ok", "checked", "matched", "mismatched", "missing"}
+        lock=lock, packages=("alpha", "beta", "gamma"))
+    assert report["checked"] == 3
+    assert report["matched"] == ["alpha"]
+    assert report["mismatched"] == [
+        {"name": "beta", "want": "1.5", "have": "2.0"}]
+    assert report["missing"] == [
+        {"name": "gamma", "reason": "not installed", "want": "3.0"}]
+    assert report["ok"] is False
 
 
 def test_a_package_outside_the_lock_is_reported_missing():
@@ -90,25 +105,57 @@ def test_record_digest_accepts_hex_and_rejects_other_algos(tmp_path):
     assert dep_guard._record_digest("sha384=abc", "", str(target)) is None
 
 
-def test_record_verification_runs_on_a_real_distribution():
-    result = dep_guard.verify_record("cryptography")
-    assert result.get("error") is None, result.get("error")
-    assert result["checked"] > 0, "no files were checked"
-    assert result["failed"] == 0, result["bad"]
+def test_record_verification_uses_distribution_rows(tmp_path, monkeypatch):
+    """RECORD verification must inspect the distribution's own file list."""
+    import base64
+    import hashlib
+    import importlib.metadata as md
+
+    body = b"payload = 1\n"
+    root = tmp_path / "dist-root"
+    root.mkdir()
+    (root / "mod.py").write_bytes(body)
+    digest = base64.urlsafe_b64encode(
+        hashlib.sha256(body).digest()).decode().rstrip("=")
+
+    class FakeDist:
+        def read_text(self, name):
+            assert name == "RECORD"
+            return "mod.py,sha256=%s,%d\n" % (digest, len(body))
+
+        def locate_file(self, rel):
+            return str(root / rel)
+
+    monkeypatch.setattr(md, "distribution", lambda name: FakeDist())
+    result = dep_guard.verify_record("fake-dist")
+    assert "error" not in result or result["error"] is None
+    assert result["checked"] == 1
+    assert result["failed"] == 0
+
+    (root / "mod.py").write_bytes(b"payload = 2\n")
+    result = dep_guard.verify_record("fake-dist")
+    assert result["checked"] == 1
+    assert result["failed"] == 1
+    assert result["bad"] == ["mod.py"]
 
 
-def test_guard_can_warn_instead_of_failing():
-    """The default build path must not hard-fail on a patch-level bump."""
-    report = dep_guard.guard_build(packages=("cython",), fail=False)
-    assert "ok" in report
+def test_guard_can_warn_instead_of_failing(monkeypatch):
+    """fail=False returns the drift report instead of raising."""
+    import importlib.metadata as md
+    monkeypatch.setattr(md, "version", lambda name: "2.0")
+    lock = {"fakepkg": {"version": "1.0", "hashes": ["0" * 64]}}
+    report = dep_guard.guard_build(lock=lock, packages=("fakepkg",), fail=False)
+    assert report["ok"] is False
+    assert report["mismatched"] == [
+        {"name": "fakepkg", "want": "1.0", "have": "2.0"}]
 
 
-def test_guard_refuses_when_asked_and_explains_why():
+def test_guard_refuses_when_asked_and_explains_why(monkeypatch):
     """With fail=True the message must name the drift, not just say no."""
-    # Find a package that is genuinely drifted on this machine, if any; else
-    # assert the mechanism by forcing a bogus expectation.
-    fake_lock = {"cython": {"version": "0.0.1", "hashes": ["0" * 64]}}
+    import importlib.metadata as md
+    monkeypatch.setattr(md, "version", lambda name: "2.0")
+    fake_lock = {"fakepkg": {"version": "0.0.1", "hashes": ["0" * 64]}}
     with pytest.raises(RuntimeError) as excinfo:
-        dep_guard.guard_build(lock=fake_lock, packages=("cython",), fail=True)
+        dep_guard.guard_build(lock=fake_lock, packages=("fakepkg",), fail=True)
     message = str(excinfo.value)
-    assert "0.0.1" in message and "cython" in message
+    assert "0.0.1" in message and "fakepkg" in message and "2.0" in message

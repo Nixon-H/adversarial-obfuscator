@@ -82,8 +82,13 @@ def test_chain_is_order_count_and_key_sensitive():
 
 
 def test_wrong_expected_value_is_rejected():
+    # Use a well-formed non-zero chain for the wrong key. Reusing the all-zero
+    # value here would duplicate the zeroed-slot test and could pass even if
+    # the implementation only special-cased zero.
+    wrong_key_chain = expected_chain("cd" * 32)
+    assert wrong_key_chain != expected_chain("ab" * 32)
     with pytest.raises(SystemExit):
-        _verify(CFI_TAGS, chain_value="0" * 64)
+        _verify(CFI_TAGS, chain_value=wrong_key_chain)
 
 
 def test_zeroed_slot_fails_closed():
