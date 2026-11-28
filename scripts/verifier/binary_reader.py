@@ -18,6 +18,8 @@ Dependencies:
 from __future__ import annotations
 
 import base64
+import hashlib
+import json
 import re
 
 
@@ -64,6 +66,25 @@ class BinaryReader:
         raise ValueError(f"No proof section found in {binary_path}")
 
     def inject_proof_section(self, binary_path: str, proof_data: bytes):
+        # When the payload is a certificate-chain JSON document, bind it to
+        # the exact pre-embedding binary bytes.  StandaloneVerifier rejects
+        # chain payloads without this binding; non-JSON opaque payloads are
+        # left byte-for-byte unchanged for the generic reader/writer API.
+        with open(binary_path, "rb") as f:
+            binary_content = f.read()
+        binary_hash = hashlib.sha256(binary_content).hexdigest()
+        try:
+            chain_data = json.loads(proof_data.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            chain_data = None
+        if isinstance(chain_data, dict) and isinstance(chain_data.get("certificates"), list):
+            chain_data["binary_hash"] = binary_hash
+            proof_data = json.dumps(chain_data).encode("utf-8")
+        elif isinstance(chain_data, list) and all(isinstance(c, dict) for c in chain_data):
+            for cert in chain_data:
+                cert["binary_hash"] = binary_hash
+            proof_data = json.dumps(chain_data).encode("utf-8")
+
         proof_b64 = base64.b64encode(proof_data).decode("ascii")
         marker = self.PROOF_START.decode("ascii")
         end = self.PROOF_END.decode("ascii")

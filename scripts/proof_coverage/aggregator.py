@@ -53,10 +53,20 @@ def compute_overall_score(
         if pc is None:
             continue
         total_weight += weight
+        if pc.functions_total > 0:
+            coverage_ratio = pc.functions_covered / pc.functions_total
+        elif pc.coverage_percent > 0.0:
+            coverage_ratio = pc.coverage_percent / 100.0
+        else:
+            # Legacy stage-level records carry no function denominator.  Keep
+            # their historical binary meaning, but never use it to inflate a
+            # record that does contain partial function coverage.
+            coverage_ratio = 1.0
+        coverage_ratio = max(0.0, min(1.0, coverage_ratio))
         if pc.has_proof and pc.proof_validated:
-            weighted_score += weight * 1.0
+            weighted_score += weight * coverage_ratio
         elif pc.has_proof:
-            weighted_score += weight * 0.5
+            weighted_score += weight * 0.5 * coverage_ratio
     if total_weight == 0.0:
         return 0.0
     return (weighted_score / total_weight) * 100.0

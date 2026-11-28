@@ -132,13 +132,27 @@ def verify_equivalence(original_ir, fhe_circuit: FHECircuit,
     scheme.keygen()
     evaluator = CircuitEvaluator(scheme)
 
-    if test_inputs is None:
-        test_inputs = []
-        import random
-        for _ in range(10):
-            test_inputs.append([random.randint(0, params.t - 1) for _ in range(len(fhe_circuit.input_gates))])
-
     num_inputs = len(fhe_circuit.input_gates)
+    input_space_size = params.t ** num_inputs
+    exhaustive_limit = 10000
+
+    if test_inputs is None:
+        if input_space_size <= exhaustive_limit:
+            import itertools
+            test_inputs = [
+                list(values)
+                for values in itertools.product(range(params.t), repeat=num_inputs)
+            ]
+        else:
+            # Large input spaces cannot be exhaustively tested by enumeration.
+            # These samples are still useful diagnostics, but they must not be
+            # reported as a proof of equivalence.
+            import random
+            test_inputs = [
+                [random.randint(0, params.t - 1) for _ in range(num_inputs)]
+                for _ in range(100)
+            ]
+
     failures = 0
     total = 0
     details = []
@@ -160,11 +174,23 @@ def verify_equivalence(original_ir, fhe_circuit: FHECircuit,
             'equivalent': equivalent,
         })
 
+    covered_inputs = {
+        tuple((inp[:num_inputs] + [0] * max(0, num_inputs - len(inp))))
+        for inp in test_inputs
+    }
+    coverage_complete = len(covered_inputs) >= input_space_size
+
     return {
         'total': total,
         'failures': failures,
         'passed': total - failures,
-        'equivalent': failures == 0,
+        # Sample agreement is not universal equivalence.  The positive proof
+        # verdict is reserved for complete coverage of the finite plaintext
+        # input domain; sample-only outcomes remain diagnostic evidence.
+        'equivalent': failures == 0 and coverage_complete,
+        'sample_equivalent': failures == 0,
+        'coverage_complete': coverage_complete,
+        'input_space_size': input_space_size,
         'details': details,
     }
 

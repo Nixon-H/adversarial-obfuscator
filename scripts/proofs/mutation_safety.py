@@ -24,6 +24,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from scripts.z3_optional import z3
+from scripts.proofs.ir_smt import compare_ir_programs
 
 BITWIDTH = 64
 
@@ -253,8 +254,9 @@ class MutationSafetyProver:
         Prove that a single mutation preserves semantics.
 
         Security-critical path:
-        Canonicalize and rename both IRs with disambiguating suffixes,
-        translate to Z3, then search for a model where any output differs.
+        Parse both straight-line IR programs with one precedence-correct
+        parser, keep free input variables shared under their original names,
+        and search for any input on which the observable outputs differ.
         UNSAT = equivalent for all inputs.
         """
 
@@ -263,14 +265,7 @@ class MutationSafetyProver:
         mut_hash = hashlib.sha256(mutated.encode()).hexdigest()[:16]
 
         try:
-            orig_canon = _canonicalize_ir(original)
-            mut_canon = _canonicalize_ir(mutated)
-
-            orig_renamed = _rename_defs(orig_canon, "_o")
-            mut_renamed = _rename_defs(mut_canon, "_m")
-
-            orig_formula, orig_inputs, orig_output = _formula_from_ir(orig_renamed)
-            mut_formula, mut_inputs, mut_output = _formula_from_ir(mut_renamed)
+            comparison = compare_ir_programs(original, mutated, self.timeout_ms)
         except Exception as e:
             elapsed = (time.time() - start) * 1000
             self.stats["total"] += 1
@@ -286,109 +281,22 @@ class MutationSafetyProver:
             self.proofs.append(proof)
             return proof
 
-        orig_defs = _collect_defs(orig_canon)
-        mut_defs = _collect_defs(mut_canon)
-        all_defs = orig_defs | mut_defs
-
-        all_inputs = list(set(orig_inputs + mut_inputs))
-
-        solver = z3.Solver()
-        solver.set("timeout", self.timeout_ms)
-        solver.add(orig_formula)
-        solver.add(mut_formula)
-
-        if not all_defs:
-            elapsed = (time.time() - start) * 1000
-            fwd = z3.Solver()
-            fwd.set("timeout", self.timeout_ms)
-            fwd.add(orig_formula)
-            fwd.add(mut_formula)
-            result_fwd = fwd.check()
-            elapsed2 = (time.time() - start) * 1000
-            if result_fwd == z3.unsat:
-                self.stats["total"] += 1
-                self.stats["total_time_ms"] += elapsed2
-                proof = MutationProof(
-                    pass_name="mutation_safety",
-                    original_hash=orig_hash,
-                    mutated_hash=mut_hash,
-                    equivalent=False,
-                    solver_time_ms=elapsed2,
-                    counterexample={"error": "formulas together unsatisfiable"},
-                )
-                self.proofs.append(proof)
-                return proof
-            self.stats["total"] += 1
-            self.stats["total_time_ms"] += elapsed2
-            proof = MutationProof(
-                pass_name="mutation_safety",
-                original_hash=orig_hash,
-                mutated_hash=mut_hash,
-                equivalent=True,
-                solver_time_ms=elapsed2,
-            )
-            self.proofs.append(proof)
-            return proof
-
-        var_diffs = []
-        for v in all_defs:
-            var_diffs.append(
-                z3.BitVec(v + "_o", BITWIDTH) != z3.BitVec(v + "_m", BITWIDTH)
-            )
-
-        solver.add(z3.Or(*var_diffs))
-
-        result = solver.check()
         elapsed = (time.time() - start) * 1000
-
         self.stats["total"] += 1
         self.stats["total_time_ms"] += elapsed
-
-        if result == z3.unsat:
+        if comparison.equivalent:
             self.stats["equivalent"] += 1
-            proof = MutationProof(
-                pass_name="mutation_safety",
-                original_hash=orig_hash,
-                mutated_hash=mut_hash,
-                equivalent=True,
-                solver_time_ms=elapsed,
-            )
-        elif result == z3.sat:
-            self.stats["nonequivalent"] += 1
-            m = solver.model()
-            ce = {}
-            for inp in all_inputs[:5]:
-                try:
-                    ce[str(inp)] = m.eval(inp, model_completion=True).as_long()
-                except (AttributeError, TypeError):
-                    ce[str(inp)] = str(m.eval(inp, model_completion=True))
-            for v in sorted(all_defs):
-                try:
-                    orig_val = m.eval(z3.BitVec(v + "_o", BITWIDTH), model_completion=True)
-                    mut_val = m.eval(z3.BitVec(v + "_m", BITWIDTH), model_completion=True)
-                    ce[f"orig_{v}"] = orig_val.as_long()
-                    ce[f"mut_{v}"] = mut_val.as_long()
-                except (AttributeError, TypeError):
-                    pass
-            proof = MutationProof(
-                pass_name="mutation_safety",
-                original_hash=orig_hash,
-                mutated_hash=mut_hash,
-                equivalent=False,
-                solver_time_ms=elapsed,
-                counterexample=ce,
-            )
         else:
             self.stats["nonequivalent"] += 1
-            proof = MutationProof(
-                pass_name="mutation_safety",
-                original_hash=orig_hash,
-                mutated_hash=mut_hash,
-                equivalent=False,
-                solver_time_ms=elapsed,
-                counterexample={"error": "solver unknown"},
-            )
 
+        proof = MutationProof(
+            pass_name="mutation_safety",
+            original_hash=orig_hash,
+            mutated_hash=mut_hash,
+            equivalent=comparison.equivalent,
+            solver_time_ms=elapsed,
+            counterexample=comparison.counterexample,
+        )
         self.proofs.append(proof)
         return proof
 
