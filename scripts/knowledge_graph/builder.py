@@ -343,6 +343,8 @@ def graph_to_json(graph: KnowledgeGraph) -> str:
 
 def graph_to_graphml(graph: KnowledgeGraph) -> str:
     import io
-    buf = io.StringIO()
+    # graphml is written as UTF-8 BYTES by networkx, so a StringIO
+    # buffer dies with TypeError: string argument expected, got bytes.
+    buf = io.BytesIO()
     graph.to_graphml(buf)
-    return buf.getvalue()
+    return buf.getvalue().decode("utf-8")

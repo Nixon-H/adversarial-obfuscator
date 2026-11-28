@@ -57,7 +57,12 @@ class CostOptimizer:
         total_cpu, total_size, total_sec = self._compute_costs(functions, assignment,
                                                                 function_weights, total_weight)
 
-        if total_cpu > self.max_overhead or total_size > self.max_size_mult - 1.0:
+        # total_cpu/total_size are weight-SCALED totals (same units as
+        # cpu_budget/size_budget), not plain fractions -- comparing them
+        # against self.max_overhead (a fraction) made the tighten pass fire
+        # whenever total_weight > 1, i.e. always, shrinking the protection
+        # assignment far below the configured overhead budget.
+        if total_cpu > cpu_budget or total_size > size_budget:
             assignment = self._tighten_budget(functions, valid_passes, assignment,
                                               function_weights, cpu_budget, size_budget)
 

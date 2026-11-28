@@ -190,7 +190,6 @@ class SecurityKnowledgeBase:
                     "--grep=fix",
                     "--grep=Fix",
                     "--grep=FIX",
-                    "--all-match",
                     "-50",
                 ],
                 capture_output=True,
