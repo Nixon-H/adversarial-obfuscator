@@ -26,8 +26,13 @@ class TestAttackCorpusBenchmarks:
             fpath = os.path.join(tmpdir, f"deob_{i}.py")
             with open(fpath, "w") as f:
                 f.write(f"# deobfuscation function {i}\n")
+        # scan_test_files only scans the <root>/tests/ subtree, so the
+        # attack-test files must live there -- at the root they are never
+        # seen and the scan benchmark measures an empty scan.
+        tests_sub = os.path.join(tmpdir, "tests")
+        os.makedirs(tests_sub, exist_ok=True)
         for i in range(5):
-            fpath = os.path.join(tmpdir, f"test_adversarial_{i}.py")
+            fpath = os.path.join(tests_sub, f"test_adversarial_{i}.py")
             with open(fpath, "w") as f:
                 f.write(f"def test_attack_{i}():\n    pass\n")
         yield tmpdir
@@ -54,7 +59,9 @@ class TestAttackCorpusBenchmarks:
             return len(corpus.entries)
 
         count = benchmark(run)
-        assert count >= 0
+        # All five adversarial test files must be found -- `>= 0` passed on
+        # the always-empty scan this fixture used to produce.
+        assert count == 5
 
     def test_bench_classify_entries(self, corp_dir, benchmark):
         from scripts.attack_corpus.corpus import AttackCorpus
