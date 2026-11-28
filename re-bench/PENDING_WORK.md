@@ -33,6 +33,24 @@ restriction; once lifted, rebuild maximum-cloud with the farm for the
 full cross-OS artifact. NIXON_FARM_REPO_PUBLIC=1 is implemented but
 does not help — the restriction is account-level, not billing.
 
+## Open design decisions for the owner (2026-11-29)
+
+1. LLM redteam lane fail posture: test_adversarial_seal_integrity's
+   end-to-end build fails closed when the optional LLM redteam lane
+   cannot reach the network. Correct behavior is plausibly different
+   per build type: benchmark evidence builds should fail (missing lane
+   = missing evidence), production artifact builds should degrade
+   gracefully with the lane's unavailability recorded in build evidence.
+   Needs owner decision before implementation.
+2. X6 microjit in the unified pipeline: X6 applies to the classic
+   encrypt.py ELF path only; the unified pipeline (which builds the
+   phone artifacts) has no microjit wiring. Wiring it means applying
+   the transform to embedded .so blobs pre-embedding — a feature
+   project. X7 (AEAD for the unified pipeline) is in progress first.
+3. GitHub Actions restriction: account-level, owner must contact
+   GitHub support (probe evidence in Nixon-H/actions-probe-tmp).
+   Blocks farm builds AND all CI workflows on the repo.
+
 ## Waiting on the phone (plug in vivo V2338 USB when ready)
 
 1. Artifact end-to-end validation ×3 — one biometric approval each:
