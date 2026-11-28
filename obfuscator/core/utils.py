@@ -1127,10 +1127,26 @@ class GitHubBuildFarm:
         try:
             existing=requests.get(repo_url,headers=self.headers,proxies=self.proxies,verify=True, timeout=_GITHUB_REQUEST_TIMEOUT)
             if getattr(existing,'status_code',None)==200:
+                want_private = os.environ.get("NIXON_FARM_REPO_PUBLIC") != "1"
+                try:
+                    is_private = bool(existing.json().get("private", True))
+                except Exception:
+                    is_private = True
+                if is_private != want_private:
+                    requests.patch(repo_url,headers=self.headers,json={"private":want_private},proxies=self.proxies,verify=True, timeout=_GITHUB_REQUEST_TIMEOUT)
                 return True
         except Exception:
             pass
-        data={"name":self.repo_name,"private":True,"auto_init":True}
+        # Visibility: private by default — the uploaded payload is sensitive
+        # in general. Operators may deliberately choose a public repo with
+        # NIXON_FARM_REPO_PUBLIC=1 (public repos consume no private Actions
+        # minutes); that exposes the payload for the build's lifetime, so it
+        # is an explicit env opt-in with a loud warning, never the default.
+        _public = os.environ.get("NIXON_FARM_REPO_PUBLIC") == "1"
+        if _public:
+            print(" [!] [Cloud] NIXON_FARM_REPO_PUBLIC=1: farm repo will be PUBLIC — "
+                  "payload material is world-visible until the disposable repo is deleted")
+        data={"name":self.repo_name,"private":not _public,"auto_init":True}
         r=requests.post(f"{self.base_url}/user/repos",headers=self.headers,json=data,proxies=self.proxies,verify=True, timeout=_GITHUB_REQUEST_TIMEOUT)
         if r.status_code==201:
             return True
