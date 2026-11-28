@@ -1,4 +1,5 @@
 import sys, os, zipfile, base64, io, shutil, tempfile, random, hashlib, lzma, struct, time, json, uuid, inspect, platform, marshal, secrets, ctypes, importlib.util, atexit, warnings, zlib, codecs, string, dis, types, traceback, gc, ast, socket, threading, concurrent.futures, logging  # noqa: F401 (this line binds a name used by an embedded template)
+from .artifact_aead import PURE_PYTHON_AEAD_SOURCE
 from .utils import (
     FUNC_DECOY_XFORM, FUNC_FAKE_DEC, FUNC_FAKE_ENC, FUNC_GC_RESTORE, FUNC_GC_SHIELD, FUNC_HIDE_OBJ,
     FUNC_NEXT_H, FUNC_PIPE_WRAP, FUNC_PROT_EXEC, FUNC_REM_ENT, FUNC_SEC_WIPE, FUNC_STACK_XOR,
@@ -1287,7 +1288,7 @@ _VARS_MAP = {
     "METHOD_FULL_SANDBOX_CHECK": "FULL_SBX",
     "PAYLOAD": "DATA", "NONCE": "NONCE", "PART_A": "KEY_A", "PART_B": "KEY_B",
     "S0_A": "S0_A", "S0_B": "S0_B", "RECIPE_IN": "LAYERS_IN", "RECIPE_OUT": "LAYERS_OUT",
-    "CIPHER_CLS": "XOR_STREAM", "LOADER_CLS": "MEM_LDR", "VM_CLS": "TITAN_VM",
+    "CIPHER_CLS": "CHACHA20_POLY1305", "LOADER_CLS": "MEM_LDR", "VM_CLS": "TITAN_VM",
     "HW_LOCK": "HW_ID", "EXP_DATE": "EXP", "STR_TABLE": "STR_TBL", "CHECKSUM": "SIG",
     "ENC_BLOB": "E_BLB", "EK_A": "EK_A", "EK_B": "EK_B", "FUNC_TBL_INIT": "T_INIT", "FUNC_EXTRACT_WIPE": "EX_WP",
     "NET_URL": "URL", "HMAC_SIG": "HMAC", "NATIVE_BLOB": "NATIVE_LIB",
@@ -1765,19 +1766,50 @@ cdef class NativeVM:
                 return res
             else: pc += 1
         return None'''
-CIPHER_SOURCE = r'''class {CIPHER_CLS}:
+# The artifact core cipher is authenticated.  The helper implementation is
+# the exact stdlib-only source cross-checked in obfuscator.core.artifact_aead;
+# do not replace it with an unauthenticated stream wrapper.  The class-level
+# shim exists because the loader template historically instantiates a cipher
+# object.  It deliberately terminates with status 6 on any authentication or
+# envelope failure: this is a terminal tamper path, not a recoverable payload
+# error, and plaintext must never be released first.
+CIPHER_SOURCE = PURE_PYTHON_AEAD_SOURCE + r'''
+class {CIPHER_CLS}:
     def __init__(self, key):
-        self.key = key
+        self.key = bytes(key)
+
+    def _fail_closed(self):
+        try:
+            import sys as _nx_aead_sys
+            _nx_aead_sys.stderr.write("artifact core authentication failed\n")
+            _nx_aead_sys.stderr.flush()
+        except Exception:
+            pass
+        import os as _nx_aead_os
+        _nx_aead_os._exit(6)
+        raise SystemExit(6)
+
+    def encrypt(self, data, nonce):
+        try:
+            poison_offset = globals().get(b''.__class__([95, 78, 88, 95, 80, 79, 73, 83, 79, 78]).decode(), 0)
+            adjusted_key = bytes([_b ^ poison_offset for _b in self.key])
+            return _nx_aead_seal(
+                adjusted_key, bytes(nonce), bytes(data), NX_ARTIFACT_CORE_AAD)
+        except Exception:
+            self._fail_closed()
+
     def decrypt(self, data, nonce):
-        out = bytearray(data)
-        l = len(out)
-        poison_offset = globals().get(b''.__class__([95, 78, 88, 95, 80, 79, 73, 83, 79, 78]).decode(), 0)
-        adjusted_key = bytes([b ^ poison_offset for b in self.key])
-        k_h = _nixon_ハッシュ해시.sha256(adjusted_key + nonce).digest()
-        for i in range(0, l):
-            if i % 32 == 0: k_h = _nixon_ハッシュ해시.sha256(k_h + str(i).encode()).digest()
-            out[i] ^= k_h[i % 32]
-        return bytes(out)'''
+        try:
+            # Preserve the anti-tracer key-poison hook from the legacy shim.
+            # A nonzero poison makes the AEAD key wrong, which is now a hard
+            # authentication failure rather than silent plaintext corruption.
+            poison_offset = globals().get(b''.__class__([95, 78, 88, 95, 80, 79, 73, 83, 79, 78]).decode(), 0)
+            adjusted_key = bytes([_b ^ poison_offset for _b in self.key])
+            return _nx_aead_open_envelope(
+                adjusted_key, bytes(nonce), bytes(data), NX_ARTIFACT_CORE_AAD)
+        except Exception:
+            self._fail_closed()
+'''
 WHITEBOX_AES_SBOX = [
     0x63, 0x7c, 0x77, 0x7b, 0xf2, 0x6b, 0x6f, 0xc5, 0x30, 0x01, 0x67, 0x2b, 0xfe, 0xd7, 0xab, 0x76,
     0xca, 0x82, 0xc9, 0x7d, 0xfa, 0x59, 0x47, 0xf0, 0xad, 0xd4, 0xa2, 0xaf, 0x9c, 0xa4, 0x72, 0xc0,
@@ -7208,7 +7240,7 @@ def {FUNC_FETCH_CRITICAL}(auth_input):
         session_token = bytes.fromhex("{SESSION_TOKEN}")
         cipher = {VAR_CIPHER_CLS}(session_token)
         nonce = _nixon_シークレット시크릿.token_bytes(12)
-        enc_pass = cipher.decrypt(auth_input.encode(), nonce)
+        enc_pass = cipher.encrypt(auth_input.encode(), nonce)
         pub_key = {NTRU_PUB_KEY}
         N = 509; Q = 2048
         m_poly = [0] * N
@@ -7399,10 +7431,12 @@ def {FUNC_BOOT}():
         ctx['h'] = {FUNC_NEXT_H}(ctx['h'], 5)
         return S_DEC1
     def {FUNC_STATE_DEC1}():
-        if len(ctx.get("raw_enc", b"")) > 0: 
-            try: ctx["raw"] = _nixon_圧縮압축.decompress(ctx["raw_enc"])
-            except: pass
-        ctx["raw"] = _nixon_エルゼット압축.decompress(ctx["raw_enc"])
+        # The core blob is now compressed plaintext sealed inside
+        # ChaCha20-Poly1305.  Do not decompress before authentication: the
+        # bytes at this stage are still the AEAD envelope (ciphertext||tag),
+        # and the VM state must verify the tag before producing even the
+        # compressed plaintext.
+        ctx["raw"] = ctx["raw_enc"]
         ctx['h'] = {FUNC_NEXT_H}(ctx['h'], 6)
         return S_VM
     def {FUNC_STATE_VM}():
@@ -7418,7 +7452,11 @@ def {FUNC_BOOT}():
         k_dec = bytes([a ^ b ^ c for a, b, c in zip(k_final, time_salt, prov_salt)])
         ctx["raw"], _fake_flag = {FUNC_DECOY_XFORM}(ctx["raw"])
         cip = {VAR_CIPHER_CLS}(k_dec)
-        ctx["dec_padded"] = cip.decrypt(ctx["raw"], {VAR_NONCE})
+        # decrypt() authenticates the ciphertext||tag envelope before it
+        # returns anything.  Only after that point may the loader decompress
+        # the authenticated plaintext and hand it to the entropy/magic layer.
+        _nx_authenticated_compressed = cip.decrypt(ctx["raw"], {VAR_NONCE})
+        ctx["dec_padded"] = _nixon_エルゼット압축.decompress(_nx_authenticated_compressed)
         ctx['h'] = {FUNC_NEXT_H}(ctx['h'], 7)
         return S_PAD
     def {FUNC_STATE_PAD}():

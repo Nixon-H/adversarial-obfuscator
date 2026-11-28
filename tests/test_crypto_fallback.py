@@ -2,53 +2,28 @@
 
 Scope: ``obfuscator/core/pipeline.py`` selection + encryption paths
 (``_check_aes_ctr`` / ``Nixon_Enc_AES_CTR`` / ``Nixon_Enc_blob`` /
-``encrypt_payload``) versus what the emitted artifact LOADER can decrypt
-(``CIPHER_SOURCE.decrypt`` in ``obfuscator/core/sources.py`` — a SHA-256
-keystream XOR, i.e. the inverse of ``Nixon_Enc_blob`` — and the hybrid
-loader ``_xor_decrypt`` repeating-key XOR, ``pipeline.py:1543``).
+``encrypt_payload``) for their remaining non-artifact uses, plus the boundary
+between those legacy streams and the authenticated artifact-core decryptor.
 
 Python 3.10 compatible (no match statements, no PEP 604 annotations).
 
-Documented FINDINGS (see also the final report):
-  F1 (critical, fixed): with ``cryptography`` installed (it is pinned in
-      ``requirements.txt``), ``encrypt_payload`` defaulted to real AES-CTR,
-      but NO emitted loader template implements AES-CTR decryption
-      (``sources.py`` contains zero ``cryptography``/``Crypto.Cipher``
-      references). The loader's ``NixonCipher.decrypt`` only inverts the
-      XOR-stream ``Nixon_Enc_blob`` construction, so an AES-CTR core blob
-      is NOT loader-readable (lands in ``S_PAD`` "Magic Mismatch",
-      ``sources.py:6269``). The XOR "fallback" is the only
-      loader-compatible construction.
-  F1 (fixed): ``encrypt_payload`` defaulted to real AES-CTR when
-      ``cryptography`` was installed, but NO emitted loader template
-      implements AES-CTR decryption — an AES-CTR core blob was NOT
-      loader-readable (``S_PAD`` "Magic Mismatch"). The legacy
-      ``build_project`` call site now forces ``use_aes_ctr=False`` with
-      rationale comment (``pipeline.py``), since the loader must stay
-      stdlib-only. AES-CTR remains available for non-artifact uses.
-  F2 (fixed): ``CIPHER_SOURCE`` (the XOR-stream decryptor) was canonically
-      labeled ``"AES_GCM"`` in ``_VARS_MAP["CIPHER_CLS"]``
-      (``sources.py:830``); renamed to ``"XOR_STREAM"``. Emitted class
-      names were already randomized so artifacts never carried the
-      literal string.
-  F3: the ``Nixon_Enc_*`` blob layer has NO integrity tag (CTR malleability
-      proven below). Blob integrity exists only (a) at build time for the
-      whole artifact file (``pipeline.py:2850`` HMAC seal), (b) for string
-      tables (8-byte HMAC, ``pipeline.py:249`` verified at
-      ``sources.py:5556``), and (c) as a plaintext MAGIC-prefix format
-      check (``sources.py:6269-6273``) — none of which is a MAC over the
-      ``encrypt_payload`` ciphertext. (The ChaCha20 string subsystem
-      ``obfuscator/chacha20.py`` *is* AEAD; it is a separate path.)
-  F4: ``Nixon_Enc_AES_CTR``/``Nixon_Enc_blob`` perform NO key/nonce
-      validation: key/nonce are hashed (``sha256(key+nonce)``), so short
-      keys and long nonces are silently absorbed (entropy reduction, no
-      error), and empty plaintext yields ``b""``. Non-bytes inputs raise a
-      bare ``TypeError`` from ``bytes()/hashlib``, not a ``ValueError``.
+Current migration boundary:
+  * artifact core blobs are NOT encrypted with ``encrypt_payload``.  They are
+    compressed and then sealed as ChaCha20-Poly1305 ``ciphertext || tag``;
+    the embedded loader decryptor is stdlib-only and fails closed with status
+    6 before releasing plaintext (see tests/test_x7_unified_aead.py);
+  * ``Nixon_Enc_AES_CTR`` and ``Nixon_Enc_blob`` remain legacy/non-core
+    primitives.  They have no AEAD tag and are deliberately not presented as
+    artifact-core encryption;
+  * ``Nixon_Enc_AES_CTR``/``Nixon_Enc_blob`` perform no key/nonce validation:
+    key/nonce are hashed (``sha256(key+nonce)``), so short keys and long
+    nonces are silently absorbed.  Non-bytes inputs raise a bare TypeError.
 """
 
 import hashlib
 import inspect
 import os
+import subprocess
 import sys
 
 import pytest
@@ -125,21 +100,31 @@ def _reference_nixon_aes_ctr(data, key, nonce):
 
 
 def _loader_cipher_decrypt(data, key, nonce):
-    """The REAL emitted loader decrypt path (``CIPHER_SOURCE`` template).
+    """The REAL emitted artifact-core decrypt path (``CIPHER_SOURCE``).
 
-    The template carries a ``{CIPHER_CLS}`` placeholder and reads the
-    ``_nixon_...`` hashlib alias plus the ``_NX_POISON`` offset global;
-    both are provided here exactly as the loader does (offset 0 default).
+    The template is self-contained and stdlib-only.  Invalid envelopes call
+    ``os._exit(6)`` by design, so use this in-process helper only for a valid
+    envelope; negative authentication tests belong in a subprocess.
     """
-    import re
-    g = {"hashlib": hashlib}
-    # Bind every _nixon_* module-global alias the template reads (the exact
-    # non-ASCII identifier is extracted programmatically — never retyped).
-    for alias in set(re.findall(r"_nixon_\w+", CIPHER_SOURCE)):
-        g.setdefault(alias, hashlib)
     ns = {}
-    exec(CIPHER_SOURCE.replace("{CIPHER_CLS}", "NixonCipher"), g, ns)  # noqa: S102
+    exec(CIPHER_SOURCE.replace("{CIPHER_CLS}", "NixonCipher"), ns)  # noqa: S102
     return ns["NixonCipher"](bytes(key)).decrypt(bytes(data), bytes(nonce))
+
+
+def _loader_cipher_decrypt_subprocess(data, key, nonce):
+    """Run the emitted decryptor out of process and return CompletedProcess."""
+    program = """
+from obfuscator.core.sources import CIPHER_SOURCE
+ns = {}
+exec(CIPHER_SOURCE.replace('{CIPHER_CLS}', 'NixonCipher'), ns)
+plain = ns['NixonCipher'](%r).decrypt(%r, %r)
+print(plain.hex())
+""" % (bytes(key), bytes(data), bytes(nonce))
+    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    env = dict(os.environ)
+    env["PYTHONPATH"] = repo_root + os.pathsep + env.get("PYTHONPATH", "")
+    return subprocess.run([sys.executable, "-c", program], cwd=repo_root,
+                          env=env, capture_output=True, text=True, timeout=20)
 
 
 @pytest.fixture
@@ -317,39 +302,41 @@ class TestFallbackHonesty:
         assert (P.encrypt_payload(data, key, nonce, use_aes_ctr=False)
                 == P.Nixon_Enc_blob(data, key, nonce))
 
-    def test_loader_decrypts_fallback_blob(self):
-        # (b) roundtrip through the REAL emitted loader decrypt path
+    def test_loader_decrypts_authenticated_core_envelope(self):
+        # Round-trip through the REAL emitted loader decrypt path
         # (CIPHER_SOURCE template exec'd as the loader executes it).
-        key, nonce = b"K" * 32, b"N" * 16
-        data = b"loader-compat probe payload \x00\x01\x02" * 16
-        blob = P.Nixon_Enc_blob(data, key, nonce)
-        assert _loader_cipher_decrypt(blob, key, nonce) == data
+        from obfuscator.core.artifact_aead import seal_core_payload
 
-    def test_aes_ctr_blob_is_not_loader_readable(self):
-        # FINDING F1 (critical, fixed at the call site): AES-CTR ciphertext
-        # does NOT decrypt under the loader's NixonCipher (XOR-stream).
-        # ``encrypt_payload`` (pipeline.py:415-419) still defaults to AES-CTR
-        # for non-artifact uses, so this incompatibility is pinned here —
-        # and the legacy ``build_project`` core-blob call site forces
-        # ``use_aes_ctr=False`` (see test_legacy_core_blob_forces_xor below).
-        key, nonce = b"K" * 32, b"N" * 16
+        key, nonce = b"K" * 32, b"N" * 12
+        data = b"loader-compat probe payload \x00\x01\x02" * 16
+        envelope = seal_core_payload(key, nonce, data)
+        assert len(envelope) == len(data) + 16
+        assert _loader_cipher_decrypt(envelope, key, nonce) == data
+
+    def test_aes_ctr_blob_is_rejected_by_loader_aead(self):
+        # AES-CTR remains a non-core primitive.  If such a stream is passed
+        # to the artifact-core loader it is not plaintext-at-all: it is an
+        # unauthenticated envelope and the loader terminates with status 6.
+        key, nonce = b"K" * 32, b"N" * 12
         data = b"aes-loader-mismatch probe payload" * 4
         ct = P.Nixon_Enc_AES_CTR(data, key, nonce)
-        assert ct != P.Nixon_Enc_blob(data, key, nonce)  # distinct ciphers
-        assert _loader_cipher_decrypt(ct, key, nonce) != data
+        proc = _loader_cipher_decrypt_subprocess(ct, key, nonce)
+        assert proc.returncode == 6
+        assert "artifact core authentication failed" in proc.stderr
+        assert data.hex() not in proc.stdout
 
-    def test_legacy_core_blob_forces_xor(self):
-        # Regression lock for the F1 fix: the legacy build_project
-        # core-blob encryption MUST NOT take the AES branch, because no
-        # emitted loader template can invert AES-CTR (loader is stdlib-only).
-        import re
+    def test_artifact_core_blob_uses_compress_then_aead(self):
+        # Regression lock for the migration: the artifact core must not take
+        # either encrypt_payload stream branch.  It is compressed first and
+        # then sealed as an authenticated ciphertext||tag envelope.
         src = open(os.path.join(os.path.dirname(__file__), "..",
                                 "obfuscator", "core", "pipeline.py")).read()
-        m = re.search(r"core_blob\s*=\s*lzma\.compress\(encrypt_payload\((.*?)\)\)",
-                      src)
-        assert m, "legacy core_blob call site moved — relocate this lock"
-        assert "use_aes_ctr=False" in m.group(1), (
-            "legacy core blob must force XOR-stream (loader has no AES inverse)")
+        compress_at = src.index(
+            "compressed_core_plaintext = lzma.compress(padded_raw)")
+        seal_at = src.index("core_blob = seal_core_payload(", compress_at)
+        core_slice = src[compress_at:seal_at]
+        assert "encrypt_payload" not in core_slice
+        assert "use_aes_ctr=False" not in core_slice
 
     def test_hybrid_xor_loader_path_roundtrips(self):
         # The hybrid FALLBACK_BLOB path uses repeating-key XOR on both
@@ -372,14 +359,12 @@ class TestFallbackHonesty:
         assert "AES" not in hybrid_src
 
     def test_cipher_cls_source_label_is_honest(self):
-        # FINDING F2 (fixed): the XOR-stream cipher class was canonically
-        # labeled "AES_GCM" (_VARS_MAP, sources.py:830), presenting XOR-stream
-        # output as AES-GCM to auditors. Renamed to "XOR_STREAM".
-        # Emitted identifiers are randomized (utils.py:281
-        # get_random_var_name), so built artifacts never carried the literal
-        # string either way — but the source-level name is now honest.
-        assert _VARS_MAP["CIPHER_CLS"] == "XOR_STREAM"
-        assert "AES" not in CIPHER_SOURCE  # ...while the code itself is XOR
+        # The canonical source label must name the construction actually
+        # embedded in artifacts.  Emitted identifiers are randomized, but the
+        # source-level audit vocabulary is still meaningful.
+        assert _VARS_MAP["CIPHER_CLS"] == "CHACHA20_POLY1305"
+        assert "AES" not in CIPHER_SOURCE
+        assert "ChaCha20-Poly1305" in CIPHER_SOURCE
 
 
 # ===========================================================================
