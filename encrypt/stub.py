@@ -285,7 +285,7 @@ def _build_code_keyed(with_rodata: bool = False):
         code += b'\x48\x81\xe6\x00\xf0\xff\xff'    # and rsi, -4096
         code += b'\x48\x81\xe7\x00\xf0\xff\xff'    # and rdi, -4096
         code += b'\x48\x29\xfe'                    # sub rsi, rdi
-        code += b'\xba\x05\x00\x00\x00'            # mov edx, 5
+        code += b'\xba\x01\x00\x00\x00'            # mov edx, 1 (PROT_READ)
         code += b'\xb8\x0a\x00\x00\x00'            # mov eax, 10
         code += b'\x0f\x05'                        # syscall
 
@@ -300,6 +300,15 @@ def _build_code_keyed(with_rodata: bool = False):
             'ro_keystream': off_ro_ks + 3,
             'ro_restore': off_ro_restore + 2,
         })
+
+    # Wipe the 32-byte runtime key before releasing the stack frame.  The
+    # payload starts with the key bytes otherwise still sitting in its red
+    # zone, directly below the entry stack pointer.
+    code += b'\x31\xc0'                        # xor eax, eax
+    code += b'\x48\x89\x04\x24'                # mov [rsp], rax
+    code += b'\x48\x89\x44\x24\x08'            # mov [rsp+8], rax
+    code += b'\x48\x89\x44\x24\x10'            # mov [rsp+16], rax
+    code += b'\x48\x89\x44\x24\x18'            # mov [rsp+24], rax
 
     # ---- restore stack, mprotect RX, jump to the original entry ----
     code += b'\x48\x83\xc4\x20'                # add rsp, 32
