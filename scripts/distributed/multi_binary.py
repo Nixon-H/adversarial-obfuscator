@@ -30,7 +30,7 @@ except ImportError:
 _GF256_EXP = [0] * 512
 _GF256_LOG = [0] * 256
 
-_p = 0x11B
+_p = 0x11D
 _v = 1
 for _i in range(255):
     _GF256_EXP[_i] = _v
@@ -148,6 +148,7 @@ class EncryptedFragment:
     iv: bytes
     key_id: int
     next_fragment_id: int
+    original_len: int = 0
 
 
 @dataclass
@@ -255,6 +256,7 @@ class MultiBinaryDistributor:
                     iv=iv,
                     key_id=bid,
                     next_fragment_id=fid + 1 if fid + 1 < len(fragments) else 0xFFFFFFFF,
+                    original_len=len(frag_data),
                 )
                 assignments[bid].append(ef)
             # Every binary holds a share of every fragment, so the map
@@ -286,6 +288,7 @@ class MultiBinaryDistributor:
             buf += struct.pack(">I", len(ef.iv)) + ef.iv
             buf += struct.pack(">I", ef.key_id)
             buf += struct.pack(">I", len(ef.encrypted_data)) + ef.encrypted_data
+            buf += struct.pack(">I", ef.original_len)
         return buf
 
     def reconstruct(self, binaries: List[bytes], threshold: Optional[int] = None) -> List[bytes]:
@@ -306,7 +309,7 @@ class MultiBinaryDistributor:
                 key = self._derive_cross_key(ef.binary_id, (ef.binary_id + 1) % index.binary_count)
                 plain = self._decrypt_fragment(ef, key)
                 if plain is not None and 0 <= fid < len(all_frags):
-                    all_frags[fid].append((ef.share_index, plain))
+                    all_frags[fid].append((ef.share_index, plain, ef.original_len))
 
         use_erasure = index.threshold < index.binary_count
         result = []
@@ -316,7 +319,7 @@ class MultiBinaryDistributor:
             if use_erasure:
                 if len(shares) < index.threshold:
                     raise ValueError(f"fragment {fid}: need {index.threshold} shares, have {len(shares)}")
-                decoded = _erasure_decode(shares, index.threshold, len(shares[0][1]))
+                decoded = _erasure_decode([(i,d) for i,d,_ in shares], index.threshold, shares[0][2])
             else:
                 decoded = shares[0][1]
             result.append(decoded)
@@ -372,7 +375,9 @@ class MultiBinaryDistributor:
             offset += 4
             enc_data = binary[offset:offset+enc_len]
             offset += enc_len
-            frags.append(EncryptedFragment(fid, binary_id, share_index, enc_data, iv, key_id, nfid))
+            olen = struct.unpack(">I", binary[offset:offset+4])[0]
+            offset += 4
+            frags.append(EncryptedFragment(fid, binary_id, share_index, enc_data, iv, key_id, nfid, olen))
         return frags
 
     def _decrypt_fragment(self, ef: EncryptedFragment, key: bytes) -> Optional[bytes]:

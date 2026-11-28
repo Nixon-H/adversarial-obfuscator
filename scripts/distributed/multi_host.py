@@ -263,7 +263,7 @@ class MultiHostExecutor:
         pairs = []
         for _ in range(nedges):
             edge = CallGraphEdge.deserialize(data[offset:])
-            offset += 17 + (len(edge.rpc_key) if edge.rpc_key else 0)
+            offset += 13 + (len(edge.rpc_key) if edge.rpc_key else 0)
             pairs.append((edge.caller_id, edge.callee_id))
         executor.build_call_graph(pairs)
         return executor
