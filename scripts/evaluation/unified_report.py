@@ -163,7 +163,8 @@ def collect_runtime_overhead(unprotected_path: Optional[str], protected_path: Op
 def collect_binary_size_overhead(unprotected_path: Optional[str], protected_path: Optional[str]) -> Dict:
     """Collect binary size overhead metrics."""
     from scripts.evaluation.binary_size import measure_size_overhead
-    if unprotected_path and protected_path:
+    if (unprotected_path and protected_path
+            and os.path.exists(unprotected_path) and os.path.exists(protected_path)):
         try:
             result = measure_size_overhead(unprotected_path, protected_path)
             return {"binary_size_overhead": result, "status": "measured"}

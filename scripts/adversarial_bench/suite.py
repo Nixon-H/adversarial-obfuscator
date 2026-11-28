@@ -36,6 +36,7 @@ class AdversarialTestSuite:
         self.tests: List[AdversarialTest] = []
         self.results: List[Dict[str, Any]] = []
         self._start_time: float = 0.0
+        self._elapsed_ms: float = 0.0
 
     def load_tests(self, generator: AdversarialBenchGenerator, count: int = 20) -> None:
         """Load tests from a generator into this suite."""
@@ -90,6 +91,7 @@ class AdversarialTestSuite:
         for test in self.tests:
             record = self.run_test(test, pipeline)
             self.results.append(record)
+        self._elapsed_ms = (time.perf_counter() - self._start_time) * 1000
 
         vulnerabilities = [r for r in self.results if r["vulnerability_detected"]]
         failing_targets = list(set(r["target_system"] for r in vulnerabilities))
@@ -119,7 +121,7 @@ class AdversarialTestSuite:
             "vulnerabilities_found": len(vulnerabilities),
             "vulnerability_rate": round(len(vulnerabilities) / max(len(self.results), 1) * 100, 2),
             "failing_targets": list(set(r["target_system"] for r in vulnerabilities)),
-            "total_elapsed_ms": round((time.perf_counter() - self._start_time) * 1000, 2),
+            "total_elapsed_ms": round(self._elapsed_ms, 2),
             "by_system": {},
         }
 

@@ -94,13 +94,13 @@ class EconomicAttackModel:
                 'cost_vs_value_ratio': float('inf'),
                 'break_even': False,
             }
-        ratio = total_value / total_cost
+        ratio = total_cost / total_value if total_value > 0 else float('inf')
         return {
             'software_value': software_value,
             'ip_value': ip_value,
             'total_value': total_value,
             'cost_vs_value_ratio': round(ratio, 4),
-            'break_even': ratio >= 1.0,
+            'break_even': ratio <= 1.0,
         }
 
     def _attacker_decision(self, total_cost: float, break_even: dict) -> str:

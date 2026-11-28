@@ -19,13 +19,15 @@ def measure_size_overhead(unprotected_path: str, protected_path: str) -> Dict:
     """Measure size overhead as (protected_size / unprotected_size)."""
     unprotected = measure_binary_size(unprotected_path)
     protected = measure_binary_size(protected_path)
-    if unprotected["bytes"] > 0:
+    if unprotected["exists"] and protected["exists"] and unprotected["bytes"] > 0:
         ratio = protected["bytes"] / unprotected["bytes"]
+        percentage = (ratio - 1.0) * 100
     else:
-        ratio = float('inf')
+        ratio = None
+        percentage = None
     return {
         "unprotected": unprotected,
         "protected": protected,
         "overhead_ratio": ratio,
-        "overhead_percentage": (ratio - 1.0) * 100,
+        "overhead_percentage": percentage,
     }

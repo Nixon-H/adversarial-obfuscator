@@ -6,6 +6,8 @@ requires that this unvalidated number must not silently select protection
 passes. This module centralises that gate so every adaptive control path uses
 the same policy.
 """
+import math
+
 MINIMUM_VALIDATION_SAMPLE_SIZE = 30
 MINIMUM_SPEARMAN_RHO = 0.5
 
@@ -50,11 +52,12 @@ def validated_for_control(results):
         rho = float(meta.get("spearman_rho", meta.get("correlation", 0.0)))
     except (TypeError, ValueError):
         return False
-    if rho < MINIMUM_SPEARMAN_RHO:
+    if not math.isfinite(rho) or rho < MINIMUM_SPEARMAN_RHO:
         return False
     if "ci_lower" in meta:
         try:
-            if float(meta.get("ci_lower")) <= 0.0:
+            ci_lower = float(meta.get("ci_lower"))
+            if not math.isfinite(ci_lower) or ci_lower <= 0.0:
                 return False
         except (TypeError, ValueError):
             return False
