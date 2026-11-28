@@ -1713,9 +1713,6 @@ class InstructionSubstitutor(ast.NodeTransformer):
                     comparators=[ast.Constant(value=0)]
                 )
         return node
-_NX_FTABLE_SERIAL = 0
-
-
 def _scope_safe_insert_index(body):
     """Where a new statement may be inserted without breaking a scope declaration.
 
@@ -1740,24 +1737,48 @@ class CallGraphObfuscator(ast.NodeTransformer):
         self.func_table = {}
         self._builtin_aliases = {}
         self._shadowed_names = set()
-        # One table name per INSTANCE. The transform can run more than once over
-        # the same module (a second optimisation pass), and two instances both
-        # emitting `_nx_ftable` meant the later assignment silently replaced the
-        # earlier one: a call site written for `bytes` then resolved through a
-        # table whose entry 0 was `sum`, so a key that should have been bytes
-        # became an int and the artefact died with
-        #   "TypeError: can't concat int to bytes".
-        # Found by isolating --adaptive; the failure is silent at build time
-        # because each table is individually well-formed.
-        global _NX_FTABLE_SERIAL
-        _NX_FTABLE_SERIAL += 1
-        suffix = "" if _NX_FTABLE_SERIAL == 1 else "_%d" % _NX_FTABLE_SERIAL
-        self.table_var = '_nx_ftable' + suffix
+        # The table name is chosen in visit_Module from the input tree, not
+        # from a process-global serial.  A global serial made the output depend
+        # on how many unrelated generations had run earlier in the same Python
+        # process, breaking the same-seed reproducibility contract.
+        self.table_var = '_nx_ftable'
         self.func_counter = 0
+    @staticmethod
+    def _table_name_for(node):
+        """First `_nx_ftable*` name not already present in this module tree.
+
+        The transform can run more than once over the same module (a second
+        optimisation pass), and two instances both emitting `_nx_ftable` meant
+        the later assignment silently replaced the earlier one: a call site
+        written for `bytes` then resolved through a table whose entry 0 was
+        `sum`, so a key that should have been bytes became an int and the
+        artefact died with
+          "TypeError: can't concat int to bytes".
+        Found by isolating --adaptive; the failure is silent at build time
+        because each table is individually well-formed.
+
+        Deriving the suffix from the module being rewritten preserves that
+        collision avoidance without process state: the first pass deterministically
+        uses `_nx_ftable`; a second pass sees that binding (and its call-site
+        loads) in the input and deterministically uses `_nx_ftable_2`, and so
+        on. Generated variants are independent modules, so identical names in
+        two independent artefacts do not share a namespace.
+        """
+        occupied = _all_bound_names(node)
+        occupied.update(
+            n.id for n in ast.walk(node) if isinstance(n, ast.Name))
+        serial = 1
+        while True:
+            suffix = "" if serial == 1 else "_%d" % serial
+            candidate = '_nx_ftable' + suffix
+            if candidate not in occupied:
+                return candidate
+            serial += 1
     def visit_Module(self, node):
         # Never indirect a builtin name the payload binds itself: `sum = ...`
         # makes `sum(...)` a user call, not a call to builtins.sum.
         self._shadowed_names = _all_bound_names(node)
+        self.table_var = self._table_name_for(node)
         self.generic_visit(node)
         if self.func_table:
             table_items = [
@@ -1970,6 +1991,20 @@ class VariableSplitter(ast.NodeTransformer):
             )
         return node
 class ConstantUnfolder(ast.NodeTransformer):
+    """Rewrites small integer constants as arithmetic expressions.
+
+    HONEST EFFICACY NOTE: this transform is source-level cosmetics only.
+    CPython's peephole optimizer constant-folds all three rewrite methods
+    (addition chains, shift+add, xor) back into the original constant at
+    compile time — verified: `x = (5 + 2 + 1)`, `x = ((2 << 2) + 0)` and
+    `x = (9 ^ 1)` all compile to a constant pool containing exactly `8`.
+    The value of this transform is therefore limited to source-shaped
+    artifacts (it changes what a reader of the *source* sees), not to
+    anything inspecting bytecode. Bytecode-effective constant hiding
+    requires constant encryption with runtime decoding — a different
+    feature, deliberately not faked here.
+    """
+
     def __init__(self):
         self.unfold_count = 0
         self.max_unfolds = 500
