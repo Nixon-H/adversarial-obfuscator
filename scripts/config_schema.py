@@ -113,11 +113,13 @@ OLLVM_KNOWN_PASSES = ("bcf", "bogus", "fla", "flatten", "sub", "substitute",
 # Valid TEE types, verified against scripts/build.py --tee-type choices.
 TEE_KNOWN_TYPES = ("software", "sgx", "sev", "apple")
 
-# The only cipher with a matching implementation (encrypt/encrypt.py,
-# AES-256-CTR). Nothing in-tree reads this key today, so a wrong value is
-# currently inert — but a future reader must never silently honor a weaker
-# cipher, so unknown values are rejected fail-closed (conservative).
-CIPHER_KNOWN = ("aes-256-ctr",)
+# The only cipher with a matching implementation (encrypt/encrypt.py —
+# ChaCha20-Poly1305 AEAD since the legacy masked-keystream removal).
+# Nothing in-tree reads this key today, so a wrong value is currently
+# inert — but a future reader must never silently honor a weaker cipher,
+# so unknown values are rejected fail-closed (conservative). aes-256-ctr
+# itself is now weaker-than-shipped and correctly rejected.
+CIPHER_KNOWN = ("chacha20-poly1305",)
 
 SCHEMA = {
     # --- top-level metadata ---------------------------------------------
