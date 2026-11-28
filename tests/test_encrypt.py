@@ -288,19 +288,6 @@ def test_binary_encrypt_decrypt_roundtrip():
     assert result == payload, "Binary round-trip mismatch"
 
 
-def test_seed_reproducibility():
-    """Same seed must produce identical deterministic transforms."""
-    import random
-    r1 = random.Random(12345)
-    r2 = random.Random(12345)
-    r3 = random.Random(99999)
-    seq1 = [r1.random() for _ in range(20)]
-    seq2 = [r2.random() for _ in range(20)]
-    seq3 = [r3.random() for _ in range(20)]
-    assert seq1 == seq2, "Same seed Random produced different sequences"
-    assert seq1 != seq3, "Different seed Random produced same sequence"
-
-
 # The in-process legacy shellcode execution tests were removed with the
 # unauthenticated masked-keystream format.  End-to-end AEAD execution,
 # tamper, wrong-key, and memory-hygiene coverage lives in

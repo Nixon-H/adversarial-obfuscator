@@ -56,7 +56,7 @@ def test_attention_poison_skips_multi_return():
     # Non-tail Return present -> body must be left structurally unchanged.
     rets = [n for n in out.body[0].body if isinstance(n, ast.Return)]
     assert len(rets) == 2
-    assert ast.dump(out) == before or len(out.body[0].body) == 4
+    assert ast.dump(out) == before
 
 
 def test_attention_poison_single_tail_return_ok():
