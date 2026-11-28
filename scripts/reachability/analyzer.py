@@ -388,9 +388,27 @@ class ReachabilityAnalyzer:
         if not cli_flag and not phase_name and not implementation_module:
             all_found = False
 
+        # `any_missing` is exactly `not all_found`, so the original
+        # if/elif/else never reached UNREACHABLE: a feature with EVERY
+        # declared link missing was reported PARTIALLY_REACHABLE -- false
+        # confidence in dead protections, the exact blind spot this
+        # analysis exists to remove.  Count what was actually found among
+        # the declared dimensions: nothing found means UNREACHABLE.
+        declared_found = 0
+        if cli_flag and cli_flag_found:
+            declared_found += 1
+        if phase_name and phase_found:
+            declared_found += 1
+        if implementation_module and implementation_found:
+            declared_found += 1
+        if feature_info.get("runtime_file") and runtime_paths:
+            declared_found += 1
+        if feature_info.get("test_file") and test_files:
+            declared_found += 1
+
         if all_found:
             status = ReachabilityStatus.REACHABLE
-        elif any_missing:
+        elif any_missing and declared_found > 0:
             status = ReachabilityStatus.PARTIALLY_REACHABLE
         else:
             status = ReachabilityStatus.UNREACHABLE
