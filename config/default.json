@@ -51,7 +51,7 @@
       }
     },
     "encrypt": {
-      "cipher": "aes-256-ctr",
+      "cipher": "chacha20-poly1305",
       "block_size": 64,
       "rodata": {
         "enabled": true
