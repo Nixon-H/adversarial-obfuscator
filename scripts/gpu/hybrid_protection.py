@@ -141,10 +141,30 @@ class HybridProtector:
         return bytes(b & 0xFF for b in result)
 
     def verify_gpu_memory_isolation(self) -> bool:
-        gpu_mem_before = bytes(self.gpu_executor.global_mem[:64])
-        self.gpu_executor.global_mem[:64] = b"\x00" * 64
-        gpu_mem_after = bytes(self.gpu_executor.global_mem[:64])
-        return gpu_mem_before != gpu_mem_after
+        """Non-destructive isolation check.
+
+        Writes a random canary into this executor's memory, verifies
+        the readback matches (the write took effect), and verifies a
+        freshly created executor does not observe the canary (memory
+        is per-instance, not shared state). The original bytes are
+        restored afterwards. The previous version zeroed the first 64
+        bytes permanently and returned False whenever memory already
+        was zero — it both destroyed guest data and false-failed on
+        every fresh executor.
+        """
+        import os
+        canary = os.urandom(64)
+        original = bytes(self.gpu_executor.global_mem[:64])
+        try:
+            self.gpu_executor.global_mem[:64] = canary
+            if bytes(self.gpu_executor.global_mem[:64]) != canary:
+                return False
+            other = GPUExecutor(use_gpu=self.gpu_executor.use_gpu)
+            if bytes(other.global_mem[:64]) == canary:
+                return False
+            return True
+        finally:
+            self.gpu_executor.global_mem[:64] = original
 
     def _mprotect_segment(self, addr: int, size: int, prot: int) -> bool:
         try:
@@ -198,17 +218,30 @@ class HybridProtector:
         )
         cpu_proc.start()
         gpu_proc.start()
-        cpu_proc.join(timeout=30)
-        gpu_proc.join(timeout=30)
 
-        cpu_result = self.seed
-        gpu_result = crypto_data
-        while not result_queue.empty():
-            tag, val = result_queue.get()
-            if tag == "cpu":
-                cpu_result = val
-            elif tag == "gpu":
-                gpu_result = val
+        # Drain BEFORE joining: a worker whose result exceeds the pipe
+        # buffer blocks inside result_queue.put and never exits, so the
+        # previous join-then-drain order deadlocked the parent whenever
+        # the GPU output was large. Each worker produces exactly one
+        # tagged message; collect both, then reap.
+        results = {}
+        for _ in range(2):
+            try:
+                tag, val = result_queue.get(timeout=30)
+                results[tag] = val
+            except Exception:
+                # A worker died without reporting (or exceeded the
+                # timeout): stop waiting and clean up below.
+                break
+
+        for proc in (cpu_proc, gpu_proc):
+            proc.join(timeout=5)
+            if proc.is_alive():
+                proc.terminate()
+                proc.join(timeout=2)
+
+        cpu_result = results.get("cpu", self.seed)
+        gpu_result = results.get("gpu", crypto_data)
         return cpu_result, gpu_result
 
     def get_cpu_trace(self) -> List[str]:

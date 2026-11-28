@@ -22,13 +22,20 @@ import ast
 OPS = ("CONST", "LOAD", "STORE", "ADD", "SUB", "MUL", "DIV", "MOD",
        "POW", "NEG", "NOT", "EQ", "NE", "LT", "LE", "GT", "GE",
        "IS", "ISNOT", "AND", "OR", "JMP", "JMP_FALSE", "POP", "RETURN",
-       "RANGE", "ITER_NEXT", "BUILD_TUPLE", "UNPACK", "BUILD_LIST")
+       "RANGE", "ITER_NEXT", "BUILD_TUPLE", "UNPACK", "BUILD_LIST",
+       "IADD", "ISUB", "IMUL", "IDIV", "IMOD", "IPOW")
 
 _BINOP = {ast.Add: "ADD", ast.Sub: "SUB", ast.Mult: "MUL",
-            ast.Div: "DIV", ast.Mod: "MOD", ast.Pow: "POW",
-            ast.Eq: "EQ", ast.NotEq: "NE", ast.Lt: "LT", ast.LtE: "LE",
-            ast.Gt: "GT", ast.GtE: "GE", ast.Is: "IS", ast.IsNot: "ISNOT"}
+            ast.Div: "DIV", ast.Mod: "MOD", ast.Pow: "POW"}
+_CMPOP = {ast.Eq: "EQ", ast.NotEq: "NE", ast.Lt: "LT", ast.LtE: "LE",
+          ast.Gt: "GT", ast.GtE: "GE", ast.Is: "IS", ast.IsNot: "ISNOT"}
 _BOOLOP = {ast.And: "AND", ast.Or: "OR"}
+
+# VM-A in-place ops are emitted as operator-module calls
+# (_stack.append(_nx_vmop.iadd(_a,_b))): the operator names are fixed
+# by Python's operator module, so this mapping is exact.
+_NX_VMOP = {"iadd": "IADD", "isub": "ISUB", "imul": "IMUL",
+            "itruediv": "IDIV", "imod": "IMOD", "ipow": "IPOW"}
 
 
 def _is_pop(node):
@@ -95,11 +102,15 @@ def _match_a(stmts):
             if not args:
                 continue
             arg = args[0]
-            # Hardening A4: masked CONST arg is (t[1][0] ^ t[1][1]).
-            # Exact shape: VM bodies are emitted after all expression
-            # passes, so no MBA wrapping is possible here.
-            if (isinstance(arg, ast.BinOp)
-                    and isinstance(arg.op, ast.BitXor)):
+            # Hardening A4: masked CONST arg is (t[1][0] ^ t[1][1]),
+            # possibly wrapped in the type-checking IfExp the unmask
+            # template emits. Exact shape: VM bodies are emitted after
+            # all expression passes, so no MBA wrapping is possible here.
+            xor_arg = arg
+            if isinstance(arg, ast.IfExp):
+                xor_arg = arg.body
+            if (isinstance(xor_arg, ast.BinOp)
+                    and isinstance(xor_arg.op, ast.BitXor)):
                 return "CONST"
             if isinstance(arg, ast.Subscript):
                 # LOAD indexes _slots[...] (value is the Name); CONST
@@ -108,11 +119,55 @@ def _match_a(stmts):
                         and arg.value.id == "_slots"):
                     return "LOAD"
                 return "CONST"
+            if isinstance(arg, ast.Name):
+                # Staged LOAD: `_v = _slots[...]` earlier in the body,
+                # then `_stack.append(_v)` (the unbound-local check
+                # sits between them). The staging assignment shape is
+                # unique to LOAD: no other branch loads a slot into a
+                # temporary and appends that temporary.
+                for prev in stmts:
+                    if (isinstance(prev, ast.Assign)
+                            and len(prev.targets) == 1
+                            and isinstance(prev.targets[0], ast.Name)
+                            and prev.targets[0].id == arg.id
+                            and isinstance(prev.value, ast.Subscript)
+                            and isinstance(prev.value.value, ast.Name)
+                            and prev.value.value.id == "_slots"):
+                        return "LOAD"
+            if isinstance(arg, ast.Call):
+                # In-place ops route through the operator module:
+                # _stack.append(_nx_vmop.iadd(_a,_b)).
+                if (isinstance(arg.func, ast.Attribute)
+                        and isinstance(arg.func.value, ast.Name)
+                        and arg.func.value.id == "_nx_vmop"
+                        and arg.func.attr in _NX_VMOP):
+                    return _NX_VMOP[arg.func.attr]
+                if isinstance(arg.func, ast.Name):
+                    # BUILD_TUPLE/BUILD_LIST/RANGE are distinguished by
+                    # the OUTER constructor call in the append, never by
+                    # the presence of a nested range(): the build bodies
+                    # contain `range(_m)` inside their comprehension, so
+                    # first-call-in-walk-order classification is fragile.
+                    if arg.func.id == "tuple":
+                        return "BUILD_TUPLE"
+                    if arg.func.id == "list":
+                        return "BUILD_LIST"
+                    if (arg.func.id == "iter" and arg.args
+                            and isinstance(arg.args[0], ast.Call)
+                            and isinstance(arg.args[0].func, ast.Name)
+                            and arg.args[0].func.id == "range"):
+                        return "RANGE"
             if isinstance(arg, ast.UnaryOp):
                 if isinstance(arg.op, ast.Not):
                     return "NOT"
                 if isinstance(arg.op, ast.USub):
                     return "NEG"
+            # Comparisons are Compare nodes, not BinOps: classifying
+            # them through the binop table silently dropped every
+            # EQ/NE/LT/... branch to the pop fallback.
+            if (isinstance(arg, ast.Compare) and len(arg.ops) == 1
+                    and type(arg.ops[0]) in _CMPOP):
+                return _CMPOP[type(arg.ops[0])]
             if isinstance(arg, ast.BinOp) and type(arg.op) in _BINOP:
                 return _BINOP[type(arg.op)]
             if isinstance(arg, ast.BoolOp) and type(arg.op) in _BOOLOP:
@@ -125,19 +180,23 @@ def _match_a(stmts):
     blob = ast.dump(ast.Module(body=blob_stmts, type_ignores=[]))
     if "too many values to unpack" in blob:
         return "UNPACK"
-    for node in ast.walk(ast.Module(body=blob_stmts, type_ignores=[])):
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-            if node.func.id == "range":
-                return "RANGE"
-            if node.func.id == "tuple":
-                return "BUILD_TUPLE"
-            if node.func.id == "list":
-                return "BUILD_LIST"
+    # POP is exact: after `_pc += 1` bookkeeping is stripped, the branch
+    # is exactly `_stack.pop()` expression statements. Anything else
+    # (arithmetic bodies also contain bare pop CALLS inside their pop
+    # staging assigns) is NOT a pop: classifying by the mere presence of
+    # a pop call misclassified every unrecognized branch as POP, so the
+    # gate kept passing on garbage maps. Unmatched shapes return None
+    # and fail the gate loudly instead.
+    saw_pop = False
     for sub in blob_stmts:
-        for node in ast.walk(sub):
-            if isinstance(node, ast.Call) and _is_pop(node):
-                return "POP"
-    return None
+        if (isinstance(sub, ast.Expr) and _is_pop(sub.value)
+                and isinstance(sub.value.func.value, ast.Name)
+                and sub.value.func.value.id == "_stack"
+                and not sub.value.args):
+            saw_pop = True
+        else:
+            return None
+    return "POP" if saw_pop else None
 
 
 # VM-B handler-table values -> canonical op.
@@ -152,6 +211,11 @@ _B_DIRECT = {
 _B_WORKER = {
     "_h_arith": {"add": "ADD", "sub": "SUB", "mul": "MUL", "div": "DIV",
                  "mod": "MOD", "pow": "POW"},
+    # VM-B routes in-place ops through a separate parametrized worker
+    # using the SAME selector words as _h_arith; the worker identity,
+    # not the word, carries the in-place semantics.
+    "_h_inplace": {"add": "IADD", "sub": "ISUB", "mul": "IMUL",
+                   "div": "IDIV", "mod": "IMOD", "pow": "IPOW"},
     "_h_cmp": {"eq": "EQ", "ne": "NE", "lt": "LT", "le": "LE",
                "gt": "GT", "ge": "GE", "is": "IS", "isnot": "ISNOT"},
     "_h_bool": {"and": "AND", "or": "OR"},
@@ -208,14 +272,18 @@ def _parse_a(func_node, source):
         return None
     num2op, unmatched = {}, 0
     for num, body in branches:
-        # Strip trailing `_pc += 1` bookkeeping before matching.
-        while (body and isinstance(body[-1], ast.Expr)
-               and isinstance(body[-1].value, ast.BinOp)):
-            last = body[-1].value
-            if (isinstance(last.left, ast.Name) and last.left.id == "_pc"
+        # Strip trailing `_pc += 1` bookkeeping before matching. The
+        # emission is an augmented assignment (`_pc += 1` parses to
+        # AugAssign, not Expr(BinOp)); the previous check never matched
+        # anything, leaving bookkeeping noise in every branch body.
+        while body:
+            last = body[-1]
+            if (isinstance(last, ast.AugAssign)
+                    and isinstance(last.target, ast.Name)
+                    and last.target.id == "_pc"
                     and isinstance(last.op, ast.Add)
-                    and isinstance(last.right, ast.Constant)
-                    and last.right.value == 1):
+                    and isinstance(last.value, ast.Constant)
+                    and last.value.value == 1):
                 body = body[:-1]
             else:
                 break

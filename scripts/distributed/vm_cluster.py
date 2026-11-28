@@ -196,9 +196,22 @@ class DistributedVMExecutor:
             self.state.program_counter += 1
             return self.state.program_counter < len(self._instructions)
 
+        op = inst.get("op", "nop")
+        stack_len_before = len(self.state.stack)
         self._execute_on_host(host_id, inst)
 
-        self.state.program_counter += 1
+        # Control-flow ops (call/ret) write the program counter
+        # themselves: the pushed return address is the instruction after
+        # the call, and ret pops exactly that address. Advancing the pc
+        # unconditionally here resumed one instruction late after every
+        # call/ret (the call target's first instruction was skipped).
+        # Only the fall-through case advances sequentially — including
+        # ret with an empty stack, which transfers no control. (A pure
+        # pc-before/after equality check would misfire on the degenerate
+        # `call` that targets its own address.)
+        control_flow = op == "call" or (op == "ret" and stack_len_before > 0)
+        if not control_flow:
+            self.state.program_counter += 1
         if self.state.program_counter % 2 == 0:
             self._synchronize()
 
@@ -229,78 +242,80 @@ class DistributedVMExecutor:
             p.start()
             processes.append(p)
 
-        for step_idx, inst in enumerate(instructions):
-            hid = step_idx % num_hosts
-            in_queues[hid].put(("execute", inst, state.serialize()))
-            try:
-                msg = out_queues[hid].get(timeout=5)
-                if msg and msg[0] == "result":
-                    state = VMPartitionedState.deserialize(msg[1])
-            except Exception:
-                pass
-            if step_idx % 2 == 0:
-                for e in sync_events.values():
-                    e.set()
-                    e.clear()
+        # Drive execution by the program counter, exactly like step():
+        # the previous loop enumerated instructions linearly and ignored
+        # control flow entirely, so any program using call/ret executed
+        # every instruction in layout order — a silently wrong result.
+        try:
+            step_idx = 0
+            while state.program_counter < len(instructions):
+                pc_before = state.program_counter
+                inst = instructions[pc_before]
+                hid = pc_before % num_hosts
+                op = inst.get("op", "nop")
+                stack_len_before = len(state.stack)
+                in_queues[hid].put(("execute", inst, state.serialize()))
+                try:
+                    msg = out_queues[hid].get(timeout=5)
+                except Exception as exc:
+                    raise RuntimeError(
+                        "distributed VM worker %d did not answer: execution "
+                        "state is unrecoverable, refusing to fabricate "
+                        "results" % hid) from exc
+                if not msg or msg[0] != "result":
+                    raise RuntimeError(
+                        "distributed VM worker %d returned a malformed "
+                        "reply" % hid)
+                state = VMPartitionedState.deserialize(msg[1])
+                # Same control-flow discipline as step(): only the
+                # fall-through case advances the program counter.
+                control_flow = op == "call" or (
+                    op == "ret" and stack_len_before > 0)
+                if not control_flow:
+                    state.program_counter += 1
+                if step_idx % 2 == 0:
+                    for e in sync_events.values():
+                        e.set()
+                        e.clear()
+                step_idx += 1
+        finally:
+            for hid in range(num_hosts):
+                try:
+                    in_queues[hid].put(None)
+                except Exception:
+                    pass
 
-        for hid in range(num_hosts):
-            in_queues[hid].put(None)
-
-        for p in processes:
-            p.join(timeout=1)
+            for p in processes:
+                p.join(timeout=2)
+                if p.is_alive():
+                    p.terminate()
+                    p.join(timeout=1)
 
         self.state = state
         return self.state
 
     def run_multiprocess_partitioned(self) -> VMPartitionedState:
-        instructions = list(self._instructions)
-        state = self.state
-        num_hosts = 3
+        """Architecturally incorrect — fails closed instead of fabricating.
 
-        partitions = {hid: [] for hid in range(num_hosts)}
-        for step_idx, inst in enumerate(instructions):
-            hid = step_idx % num_hosts
-            partitions[hid].append(inst)
-
-        in_queues = {hid: _ctx().Queue() for hid in range(num_hosts)}
-        out_queues = {hid: _ctx().Queue() for hid in range(num_hosts)}
-        sync_events = {hid: mp.Event() for hid in range(num_hosts)}
-        barrier_event = mp.Event()
-        processes = []
-
-        for hid in range(num_hosts):
-            p = _ctx().Process(
-                target=_vm_partition_worker,
-                args=(hid, partitions[hid], in_queues[hid], out_queues[hid], sync_events, barrier_event),
-            )
-            p.start()
-            processes.append(p)
-
-        for hid in range(num_hosts):
-            in_queues[hid].put(("init", state.serialize()))
-
-        for _ in range(max(len(p) for p in partitions.values()) if any(partitions.values()) else 1):
-            for hid in range(num_hosts):
-                if hid < len(instructions):
-                    sync_events[hid].set()
-            barrier_event.set()
-            barrier_event.clear()
-            for hid in range(num_hosts):
-                try:
-                    msg = out_queues[hid].get(timeout=5)
-                    if msg and msg[0] == "result":
-                        state = VMPartitionedState.deserialize(msg[1])
-                except Exception:
-                    pass
-
-        for hid in range(num_hosts):
-            in_queues[hid].put(None)
-
-        for p in processes:
-            p.join(timeout=1)
-
-        self.state = state
-        return self.state
+        The design partitioned instructions round-robin across workers
+        and had each worker execute its whole partition independently on
+        a private state snapshot, once per barrier round, while the
+        parent merged whichever full-state snapshots arrived last. Every
+        cross-partition data dependency (registers written on one host,
+        read on another — the common case) was violated, instructions
+        were executed max-partition-length times rather than once, and
+        the merge order was nondeterministic. No minimal repair exists:
+        correct partitioned execution needs per-instruction dependency
+        synchronization, which is exactly what run_multiprocess already
+        provides by round-tripping the whole state through the parent
+        on every step. Use run_multiprocess (mode="multiprocess"), which
+        preserves the sequential semantics including control flow.
+        """
+        raise NotImplementedError(
+            "run_multiprocess_partitioned cannot execute correctly: "
+            "partitions have cross-host data dependencies this design "
+            "cannot synchronize. Use run_multiprocess (mode="
+            "'multiprocess'), which is dependency-correct.")
 
     def simulate_host_failure(self, host_id: int):
         self._host_failures[host_id] = True
@@ -399,33 +414,3 @@ def _vm_exec_stack(state: VMPartitionedState, inst: Dict):
     elif op == "ret":
         if state.stack:
             state.program_counter = state.stack.pop()
-
-
-def _vm_partition_worker(host_id: int, partition: List[Dict], in_queue, out_queue,
-                         sync_events, barrier_event):
-    state = None
-    while True:
-        try:
-            msg = in_queue.get(timeout=5)
-        except Exception:
-            break
-        if msg is None:
-            break
-        cmd = msg[0]
-        if cmd == "init":
-            state = VMPartitionedState.deserialize(msg[1])
-            continue
-        if state is None:
-            break
-        barrier_event.wait(timeout=5)
-        barrier_event.clear()
-        for inst in partition:
-            op = inst.get("op", "nop")
-            if op in ("loadi", "add", "sub", "mul", "mov"):
-                _vm_exec_registers(state, inst)
-            elif op in ("load", "store"):
-                _vm_exec_memory(state, inst)
-            elif op in ("push", "pop", "call", "ret"):
-                _vm_exec_stack(state, inst)
-            state.sync_counter += 1
-        out_queue.put(("result", state.serialize()))
