@@ -3,8 +3,14 @@
 Classes:
     GadgetFinder     — Synthetic gadget database modelling what the binary will contain.
     RopCompiler      — Translates IR functions / Python snippets into ROP chains.
-    PayloadDisperser — Splits & scrambles chains so no two consecutive gadgets
-                       reside at adjacent addresses.
+    PayloadDisperser — Byte-level dispersion: routes chain control-flow
+                       entries through a real jmp-thunk indirection table
+                       (remap_through_indirection_table), scatters blobs,
+                       encrypts at rest.
+    IndirectedChain  — Result of the indirection remap: rewritten chain +
+                       materialised thunk table + position-keyed slot map.
+    ChainExecutor    — Structural chain simulator used to prove semantic
+                       preservation across dispersion transforms.
 """
 
 import ast
@@ -55,15 +61,28 @@ class Gadget:
 
 class RopChain:
     """A compiled ROP chain — a sequence of gadget addresses and inline
-    immediate values that will be placed on the stack to emulate a function."""
+    immediate values that will be placed on the stack to emulate a function.
 
-    __slots__ = ("entries", "source_func", "gadget_map")
+    Entry kinds: every entry is either a control-flow word (``"addr"`` —
+    consumed by a ``ret`` as a jump target) or an inline immediate
+    (``"imm"`` — consumed raw by a ``pop`` gadget).  The distinction is
+    semantically load-bearing: control-flow words may be routed through an
+    indirection table, immediates may not (nothing dereferences them at
+    runtime).  ``kinds`` is parallel to ``entries`` when known; it is empty
+    for chains whose structure was not tracked (e.g. ``from_bytes``).
+    """
+
+    __slots__ = ("entries", "source_func", "gadget_map", "kinds")
+
+    KIND_ADDR = "addr"
+    KIND_IMM = "imm"
 
     def __init__(self, entries: list[int] | None = None,
-                 source_func: str = ""):
+                 source_func: str = "", kinds: list[str] | None = None):
         self.entries = entries or []
         self.source_func = source_func
         self.gadget_map: dict[int, Gadget] = {}
+        self.kinds: list[str] = list(kinds) if kinds is not None else []
 
     @property
     def size_bytes(self) -> int:
@@ -73,11 +92,18 @@ class RopChain:
     def gadget_count(self) -> int:
         return len(self.entries)
 
+    def kinds_valid(self) -> bool:
+        """True when ``kinds`` covers every entry with a known kind."""
+        return (len(self.kinds) == len(self.entries)
+                and all(k in (self.KIND_ADDR, self.KIND_IMM) for k in self.kinds))
+
     def append_addr(self, addr: int):
         self.entries.append(addr & 0xFFFFFFFFFFFFFFFF)
+        self.kinds.append(self.KIND_ADDR)
 
     def append_imm(self, value: int):
         self.entries.append(value & 0xFFFFFFFFFFFFFFFF)
+        self.kinds.append(self.KIND_IMM)
 
     def to_bytes(self) -> bytes:
         return b"".join(v.to_bytes(8, "little") for v in self.entries)
@@ -840,16 +866,352 @@ class RopCompiler:
 
 
 # ──────────────────────────────────────────────
-# 3. PayloadDisperser
+# 3. Indirection table support objects
+# ──────────────────────────────────────────────
+
+_MASK64 = 0xFFFFFFFFFFFFFFFF
+
+# x86-64 unconditional relative jump: E9 cd — jmp rel32, where the target
+# is rip+5+rel32 (rip at the end of the 5-byte instruction).  This is the
+# only encoding the indirection table uses; decoding it is exact.
+JMP_REL32_OPCODE = 0xE9
+JMP_REL32_LEN = 5
+
+# Indirection table slot size: a 5-byte jmp rel32 thunk padded with int3
+# so that landing anywhere past the jump faults instead of running slack.
+INDIRECTION_SLOT_SIZE = 8
+
+# Register operands that overwrite the stack pointer and therefore break
+# the linear chain-cursor execution model.  "r4" is rsp's numeric alias in
+# gadgets decoded from real binaries (_decode_one names registers r0-r7).
+_STACK_OPERANDS = ("rsp", "r4")
+
+
+class ChainExecutionError(RuntimeError):
+    """Raised when a ROP chain cannot be executed or simulated honestly.
+
+    Carries the chain position and offending entry value when known so
+    tests can compare failure behaviour across transformations.
+    """
+
+    def __init__(self, message: str, position: int | None = None,
+                 value: int | None = None):
+        super().__init__(message)
+        self.position = position
+        self.value = value
+
+
+def _split_instr(instr: str) -> tuple[str, list[str]]:
+    """Split "mov [rdi], rax" into ("mov", ["[rdi]", "rax"])."""
+    parts = instr.replace(",", " , ").split()
+    op = parts[0] if parts else ""
+    operands = [p for p in parts[1:] if p != ","]
+    return op, operands
+
+
+def _touches_stack(instr: str) -> bool:
+    """True for instructions that break the linear chain-cursor model:
+    a net rsp change the cursor cannot account for, or a transfer of
+    control away from the chain.
+
+    Ordinary chain consumption (``pop rX`` into a non-stack register,
+    ``ret`` advancing the cursor) does not count — that IS the model.
+    ``call`` is net-zero under the callee-returns contract, so it stays
+    inside the model.  Everything else touching rsp (destination writes,
+    push, leave/enter) or jumping away breaks it.
+    """
+    op, operands = _split_instr(instr.lower())
+    if op in ("leave", "enter", "push", "pushf", "pushfq",
+              "pusha", "pushad"):
+        return True
+    if op.startswith("j"):
+        # jmp and all conditional jumps (jz/jnz/jbe/...) take control
+        # away from the chain cursor.
+        return True
+    if op == "ret":
+        # ret imm16 drops extra stack words beyond the cursor's tracking.
+        return bool(operands)
+    if op == "xchg":
+        return any(o in _STACK_OPERANDS for o in operands)
+    if op == "pop":
+        # pop rsp pivots; pop rX is ordinary chain consumption.
+        return operands[0] in _STACK_OPERANDS if operands else False
+    if operands and operands[0] in _STACK_OPERANDS:
+        # Any other destination write to rsp (mov rsp, add rsp, imul rsp…).
+        return True
+    return False
+
+
+def _chain_effect(instrs: list[str]) -> tuple[int, bool]:
+    """Chain-cursor effect of a gadget: (data words consumed, breaks flow).
+
+    A gadget consumes one extra chain word per ``pop`` it executes before
+    its final ``ret``; everything else about the chain layout it leaves
+    alone.  Instructions that overwrite rsp or jump away make the linear
+    execution model inapplicable — the caller must fail closed.
+    """
+    pops = 0
+    breaks = False
+    for instr in instrs:
+        op, _ = _split_instr(instr.lower())
+        if op == "pop":
+            pops += 1
+        if _touches_stack(instr):
+            breaks = True
+    return pops, breaks
+
+
+class IndirectedChain:
+    """Result of routing a chain through the indirection table.
+
+    Attributes:
+        chain       — the rewritten RopChain: every control-flow entry is
+                      the address of a table slot, immediates are unchanged.
+        table_bytes — executable thunk table blob; each slot is a real
+                      x86-64 ``jmp rel32`` encoding forwarding to the
+                      original gadget, padded with int3.
+        table_base  — address the table is placed at in the binary.
+        slot_size   — bytes per slot.
+        slot_map    — position-keyed map: chain index -> slot address.
+                      (Position-keyed, NOT value-keyed: repeated gadget
+                      addresses each get their own slot, so the mapping is
+                      a faithful reversal of the transformation.)
+        kinds       — entry kinds used for the transformation.
+
+    Honest security scope: indirection is dispersion, not secrecy.  An
+    attacker who recovers both the chain and the table can reconstruct the
+    original chain — the protection is that neither byte-level gadget
+    signatures nor the chain's execution order appear anywhere in the
+    artifact bytes, so static signature/pattern matching fails.
+    """
+
+    __slots__ = ("chain", "table_bytes", "table_base", "slot_size",
+                 "slot_map", "kinds")
+
+    def __init__(self, chain: RopChain, table_bytes: bytes, table_base: int,
+                 slot_size: int, slot_map: dict[int, int], kinds: list[str]):
+        self.chain = chain
+        self.table_bytes = table_bytes
+        self.table_base = table_base
+        self.slot_size = slot_size
+        self.slot_map = slot_map
+        self.kinds = kinds
+
+    @staticmethod
+    def decode_thunk(table_bytes: bytes, table_base: int,
+                     slot_addr: int) -> int:
+        """Resolve a thunk slot address to its jump target.  Raises
+        ValueError when the slot is out of range or not a jmp rel32."""
+        off = slot_addr - table_base
+        if off < 0 or off + JMP_REL32_LEN > len(table_bytes):
+            raise ValueError(
+                f"slot {slot_addr:#x} outside indirection table")
+        if table_bytes[off] != JMP_REL32_OPCODE:
+            raise ValueError(
+                f"slot {slot_addr:#x} is not a jmp rel32 thunk")
+        rel32 = int.from_bytes(table_bytes[off + 1:off + 5], "little",
+                               signed=True)
+        return (slot_addr + JMP_REL32_LEN + rel32) & _MASK64
+
+    def resolve_entries(self) -> list[int]:
+        """Reconstruct the pre-indirection entries by following thunks at
+        every remapped control-flow position.  Must reproduce the input
+        chain exactly for a correct transformation."""
+        out = list(self.chain.entries)
+        for pos in self.slot_map:
+            out[pos] = self.decode_thunk(self.table_bytes, self.table_base,
+                                         self.chain.entries[pos])
+        return out
+
+    def __repr__(self) -> str:
+        return (f"IndirectedChain({len(self.chain.entries)} entries, "
+                f"{len(self.slot_map)} indirected, "
+                f"table {len(self.table_bytes)}B @ {self.table_base:#x})")
+
+
+class ChainExecutor:
+    """Structural simulator executing a ROP chain against the gadget
+    database — the design-time stand-in for the runtime pivot.
+
+    The executor models the chain cursor exactly the way ``ret``-driven
+    execution consumes it: each control-flow word selects a gadget, every
+    ``pop`` inside the gadget consumes the next chain word raw, and the
+    cursor advances.  When an :class:`IndirectedChain` is supplied,
+    control-flow words are first resolved through the real thunk bytes —
+    exercising the same decode path the silicon would.
+
+    It exists to prove semantic preservation: a transformation is correct
+    iff original and transformed chains produce identical machine states.
+    Anything outside the linear chain model (stack pivots, jmp, int3,
+    unknown gadgets) raises ChainExecutionError — fail loud, never guess.
+    """
+
+    def __init__(self, finder: GadgetFinder):
+        self.finder = finder
+        if not self.finder.all_gadgets:
+            self.finder.find_gadgets()
+        self._by_addr = {g.address: g for g in self.finder.all_gadgets}
+
+    def execute(self, chain: RopChain | list[int],
+                indirection: IndirectedChain | None = None,
+                max_steps: int = 10000) -> dict:
+        entries = chain.entries if isinstance(chain, RopChain) else list(chain)
+        regs: dict[str, int] = {}
+        mem: dict[int, int] = {}
+        flags = {"zf": 0, "sf": 0}
+        events: list[tuple] = []
+
+        def rget(r: str) -> int:
+            return regs.get(r, 0)
+
+        pc = 0
+        steps = 0
+        while pc < len(entries):
+            steps += 1
+            if steps > max_steps:
+                raise ChainExecutionError(
+                    f"step budget {max_steps} exhausted — refusing to "
+                    f"simulate a possible loop", position=pc)
+            raw = entries[pc]
+            if indirection is not None:
+                try:
+                    target = IndirectedChain.decode_thunk(
+                        indirection.table_bytes, indirection.table_base, raw)
+                except ValueError as e:
+                    raise ChainExecutionError(
+                        f"position {pc}: control-flow entry {raw:#x} does not "
+                        f"resolve through the indirection table: {e}",
+                        position=pc, value=raw) from e
+            else:
+                target = raw
+            gadget = self._by_addr.get(target)
+            if gadget is None:
+                raise ChainExecutionError(
+                    f"position {pc}: no gadget at {target:#x} — chain would "
+                    f"fault here (this is the intended fail-loud behaviour "
+                    f"for trap-poisoned chains)", position=pc, value=target)
+
+            consumed = 0
+            for instr in gadget.instructions:
+                op, operands = _split_instr(instr.lower())
+                if op == "ret":
+                    break  # control returns to the chain cursor
+                if op == "nop":
+                    continue
+                if op == "pop":
+                    consumed += 1
+                    idx = pc + consumed
+                    if idx >= len(entries):
+                        raise ChainExecutionError(
+                            f"position {pc}: pop consumes past end of chain",
+                            position=pc)
+                    # Data words are consumed RAW — never indirected.
+                    regs[operands[0]] = entries[idx] & _MASK64
+                    continue
+                if op == "mov":
+                    dst, src = operands
+                    if dst.startswith("[") and dst.endswith("]"):
+                        mem[rget(dst[1:-1])] = rget(src)
+                    elif src.startswith("[") and src.endswith("]"):
+                        regs[dst] = mem.get(rget(src[1:-1]), 0)
+                    else:
+                        regs[dst] = rget(src)
+                    continue
+                if op in ("add", "sub", "xor", "and", "or", "imul"):
+                    a, b = rget(operands[0]), rget(operands[1])
+                    if op == "add":
+                        v = a + b
+                    elif op == "sub":
+                        v = a - b
+                    elif op == "xor":
+                        v = a ^ b
+                    elif op == "and":
+                        v = a & b
+                    elif op == "or":
+                        v = a | b
+                    else:
+                        v = a * b  # imul: low 64 bits after masking
+                    regs[operands[0]] = v & _MASK64
+                    continue
+                if op in ("shl", "shr"):
+                    amount = regs.get("rcx", 0) & 0x3F  # cl, x86 masks to 6 bits
+                    a = rget(operands[0])
+                    regs[operands[0]] = ((a << amount) if op == "shl"
+                                         else (a >> amount)) & _MASK64
+                    continue
+                if op == "cmp":
+                    a, b = rget(operands[0]), rget(operands[1])
+                    diff = (a - b) & _MASK64
+                    flags["zf"] = int(diff == 0)
+                    flags["sf"] = (diff >> 63) & 1
+                    continue
+                if op == "test":
+                    a, b = rget(operands[0]), rget(operands[1])
+                    v = (a & b) & _MASK64
+                    flags["zf"] = int(v == 0)
+                    flags["sf"] = (v >> 63) & 1
+                    continue
+                if op == "syscall":
+                    events.append(("syscall", rget("rax")))
+                    continue
+                if op == "call":
+                    # Design-time contract: the callee returns, so linear
+                    # chain execution resumes at the gadget's own ret.
+                    # The invocation is recorded, not simulated.
+                    events.append(("call", rget(operands[0])))
+                    continue
+                if op == "xchg":
+                    if any(o in _STACK_OPERANDS for o in operands):
+                        raise ChainExecutionError(
+                            f"position {pc}: {instr!r} pivots the stack — "
+                            f"outside the linear chain model",
+                            position=pc)
+                    a, b = operands
+                    regs[a], regs[b] = rget(b), rget(a)
+                    continue
+                # int3/db/leave/jmp/jcc/ret-imm/anything unmodelled:
+                raise ChainExecutionError(
+                    f"position {pc}: cannot honestly execute {instr!r} "
+                    f"(gadget {target:#x})", position=pc, value=target)
+            pc += consumed + 1
+
+        return {
+            "registers": dict(regs),
+            "memory": dict(mem),
+            "flags": dict(flags),
+            "events": list(events),
+            "steps": steps,
+        }
+
+
+# ──────────────────────────────────────────────
+# 4. PayloadDisperser
 # ──────────────────────────────────────────────
 
 class PayloadDisperser:
-    """Splits a ROP chain across the binary address space and scrambles
-    the gadget indices so that no two consecutive entries in the chain
-    point to adjacent addresses.
+    """Disperses a compiled ROP chain's byte signature without touching
+    its semantics.
 
-    This prevents static analysis from trivially following the "stack trace"
-    of the ROP chain by inspection.
+    Mechanisms, in order of strength:
+
+      remap_through_indirection_table — the default strengthening path.
+        Every control-flow entry is replaced with the address of a
+        jmp-thunk table slot; the chain's gadget-address signature
+        disappears at rest and in memory, while execution is preserved
+        exactly (ret -> thunk -> gadget).  Immediates stay inline —
+        semantic necessity, since pops consume raw stack words.
+
+      scatter_to_blobs — splits the serialized chain into blobs for
+        placement at different offsets (data placement only; blobs are
+        reassembled before execution).
+
+      encrypt_chain — XOR-at-rest encryption composed with the above;
+        the runtime loader decrypts before the pivot.
+
+      disperse — the legacy re-spacing API.  It cannot re-space a chain
+        without corrupting it (entries are position-sensitive) and now
+        only passes through chains that already satisfy their gap
+        constraint, failing closed otherwise.
     """
 
     def __init__(self, finder: GadgetFinder | None = None):
@@ -886,6 +1248,7 @@ class PayloadDisperser:
                for i in range(1, len(chain.entries))):
             result = RopChain(source_func=chain.source_func)
             result.entries = list(chain.entries)
+            result.kinds = list(chain.kinds)
             result.gadget_map = dict(chain.gadget_map)
             return result
 
@@ -896,24 +1259,159 @@ class PayloadDisperser:
             "remap_through_indirection_table (explicit table encoding) "
             "instead.")
 
+    def infer_entry_kinds(self, chain: RopChain) -> list[str]:
+        """Determine control-flow vs immediate entries by simulating the
+        chain cursor against the gadget database.
+
+        Chains built by RopCompiler carry kinds already; this is the
+        fallback for chains constructed without tracking (RopChain([...]),
+        from_bytes).  Inference is exact because the chain model is
+        linear: each control-flow word selects a gadget, each ``pop``
+        inside it consumes the next word as data.  It fails closed —
+        raises ValueError — when a control-flow word is not a known
+        gadget, when the chain is truncated mid-pop, or when a gadget
+        leaves the linear model (stack pivot, jmp, ret imm16).  Guessing
+        kinds here would silently corrupt the remap the same way the old
+        implementation corrupted every chain it touched.
+        """
+        entries = chain.entries
+        kinds: list[str | None] = [None] * len(entries)
+        by_addr = {g.address: g for g in self.finder.all_gadgets}
+        i = 0
+        while i < len(entries):
+            if kinds[i] is not None:
+                raise ValueError(
+                    f"malformed chain: entry {i} is reachable as both "
+                    f"control-flow and data")
+            gadget = by_addr.get(entries[i])
+            if gadget is None:
+                raise ValueError(
+                    f"cannot infer chain structure: entry {i} "
+                    f"({entries[i]:#x}) is consumed as a control-flow word "
+                    f"but is not a gadget address in the database")
+            pops, breaks = _chain_effect(gadget.instructions)
+            if breaks:
+                raise ValueError(
+                    f"cannot infer chain structure: gadget at {entries[i]:#x} "
+                    f"({gadget.signature!r}) leaves the linear chain model "
+                    f"(stack pivot, jump, or ret imm16)")
+            kinds[i] = RopChain.KIND_ADDR
+            for k in range(1, pops + 1):
+                pos = i + k
+                if pos >= len(entries):
+                    raise ValueError(
+                        f"truncated chain: gadget at {entries[i]:#x} pops "
+                        f"beyond the last entry")
+                if kinds[pos] is not None:
+                    raise ValueError(
+                        f"malformed chain: entry {pos} is reachable as "
+                        f"both data and control-flow")
+                kinds[pos] = RopChain.KIND_IMM
+            i += pops + 1
+        # Every position was classified: the cursor visits index 0, and
+        # each gadget's pop-consumed words are marked before advancing.
+        return [k for k in kinds if k is not None]
+
+    def _entry_kinds(self, chain: RopChain) -> list[str]:
+        """Kinds for a chain: compiler-tracked when valid, else inferred.
+        A kinds array whose length drifted from entries is treated as
+        absent — partial tracking is worse than honest inference."""
+        if chain.kinds_valid():
+            return list(chain.kinds)
+        return self.infer_entry_kinds(chain)
+
     def remap_through_indirection_table(
-        self, chain: RopChain, table_base: int = 0x200000
-    ) -> tuple[RopChain, dict[int, int]]:
-        """Replace each gadget address with a pointer into a scrambled
-        indirection table.  Returns (scrambled_chain, address_map)."""
-        rng = random.Random(hash(tuple(chain.entries)))
-        indices = list(range(len(chain.entries)))
-        rng.shuffle(indices)
+        self, chain: RopChain, table_base: int = 0x200000,
+        seed: int | None = None, slot_size: int = INDIRECTION_SLOT_SIZE,
+    ) -> IndirectedChain:
+        """Route every control-flow entry through a jump-thunk indirection
+        table — real dispersion, not re-spacing.
 
-        mapping: dict[int, int] = {}
-        out = RopChain(source_func=chain.source_func)
+        Mechanism (the classic jmp-thunk / displacement table): the chain
+        is left positionally intact.  Each control-flow word — a gadget
+        address consumed by ``ret`` — is replaced with the address of a
+        table slot holding a real x86-64 ``jmp rel32`` encoding that
+        forwards to the original gadget.  Execution then runs
+        ``ret -> thunk -> gadget -> ret -> next word`` — semantically
+        identical with one extra unconditional jump per gadget.
 
-        for i, orig_addr in enumerate(chain.entries):
-            table_slot = table_base + indices[i] * 8
-            mapping[orig_addr] = table_slot
-            out.append_addr(table_slot)
+        Why this is the honest version of what the old code pretended:
+          - ONLY control-flow entries are remapped.  The previous
+            implementation indirected immediates too, which is semantic
+            corruption — a ``pop`` consumes the next stack word raw and
+            nothing at runtime dereferences it.
+          - The slot map is POSITION-keyed.  The old value-keyed dict
+            collapsed repeated gadget addresses (``pop rax; ret`` appears
+            in nearly every compiled chain), making reversal impossible.
+          - The table is actually materialised as bytes — real ``E9``
+            encodings whose rel32 fields are computed from the placement
+            addresses, decodable by the silicon and by decode_thunk().
+          - Slot assignment is shuffled (seeded RNG) so the chain's slot
+            sequence does not mirror execution order — a sorted run of
+            table pointers would itself be a recognisable signature.
 
-        return out, mapping
+        The transformation's fail-closed checks: every gadget must be
+        within signed-rel32 range (±2 GiB) of its slot or there is no
+        encoding; slot_size must fit a jmp; no control-flow entry may
+        already lie inside the table region (ambiguous resolution);
+        chain structure must be determinable.
+
+        Returns an IndirectedChain; resolve_entries() reconstructs the
+        input exactly, and ChainExecutor verifies the machine states.
+        """
+        if slot_size < JMP_REL32_LEN:
+            raise ValueError(
+                f"slot_size {slot_size} cannot hold a {JMP_REL32_LEN}-byte "
+                f"jmp rel32 thunk")
+        if not 0 <= table_base <= _MASK64:
+            raise ValueError(f"table_base {table_base:#x} out of range")
+        entries = chain.entries
+        kinds = self._entry_kinds(chain)
+
+        cf_positions = [i for i, k in enumerate(kinds)
+                        if k == RopChain.KIND_ADDR]
+        table_size = len(cf_positions) * slot_size
+        table_end = table_base + table_size
+        if table_end - 1 > _MASK64:
+            raise ValueError(
+                f"indirection table at {table_base:#x} with {table_size} "
+                f"bytes overruns the 64-bit address space")
+        for pos in cf_positions:
+            if table_base <= entries[pos] < table_end:
+                raise ValueError(
+                    f"control-flow entry {pos} ({entries[pos]:#x}) already "
+                    f"inside the indirection table region — refusing to "
+                    f"build ambiguous resolution")
+
+        # Shuffled slot assignment: chain order does not predict slot
+        # order, so the emitted chain carries no sequential signature.
+        slot_ids = list(range(len(cf_positions)))
+        random.Random(seed).shuffle(slot_ids)
+
+        table = bytearray(table_size)
+        slot_map: dict[int, int] = {}
+        out_entries = list(entries)
+        for pos, sid in zip(cf_positions, slot_ids):
+            slot_addr = table_base + sid * slot_size
+            rel32 = entries[pos] - (slot_addr + JMP_REL32_LEN)
+            if not -(1 << 31) <= rel32 < (1 << 31):
+                raise ValueError(
+                    f"no encoding: gadget {entries[pos]:#x} is out of "
+                    f"jmp rel32 range of table slot {slot_addr:#x} "
+                    f"(distance {rel32}) — pick a closer table_base")
+            off = sid * slot_size
+            table[off] = JMP_REL32_OPCODE
+            table[off + 1:off + 5] = rel32.to_bytes(4, "little", signed=True)
+            for pad in range(off + JMP_REL32_LEN, off + slot_size):
+                table[pad] = TRAP_PLACEHOLDER
+            out_entries[pos] = slot_addr
+            slot_map[pos] = slot_addr
+
+        out = RopChain(out_entries, source_func=chain.source_func,
+                       kinds=list(kinds))
+        out.gadget_map = dict(chain.gadget_map)
+        return IndirectedChain(out, bytes(table), table_base, slot_size,
+                               slot_map, list(kinds))
 
     def scatter_to_blobs(
         self, chain: RopChain, chunk_size: int = 4
@@ -968,6 +1466,73 @@ uint64_t rop_run_chain(void) {{
 
     def save_runtime_source(self, chain: RopChain, key: bytes, output_path: str):
         source = self.generate_runtime_source(chain, key)
+        with open(output_path, "w") as f:
+            f.write(source)
+        return output_path
+
+    @staticmethod
+    def _xor_bytes(data: bytes, key: bytes) -> bytes:
+        return bytes(data[j] ^ key[j % len(key)] for j in range(len(data)))
+
+    def generate_indirected_runtime_source(
+            self, indirection: IndirectedChain, key: bytes) -> str:
+        """Generate C source for an indirection-table-dispersed chain.
+
+        Runtime contract (design-time simulation — rop_exec.h provides the
+        pivot primitive): the loader decrypts the thunk table into
+        executable memory at the recorded table base, decrypts the chain
+        into scratch, and pivots.  Every control-flow word in the chain is
+        a slot pointer; each slot is a ``jmp rel32`` thunk forwarding to
+        the real gadget.  Gadget addresses never appear in the chain
+        bytes — neither at rest nor in memory at run time — so contiguous
+        byte-signature matching on the chain fails.  Execution needs no
+        kind metadata: the chain is self-consistent because pop gadgets
+        consume raw immediates exactly where the compiler left them.
+        """
+        ind = indirection
+        enc_chain = self._xor_bytes(ind.chain.to_bytes(), key)
+        enc_table = self._xor_bytes(ind.table_bytes, key)
+        n = len(ind.chain.entries)
+        return f'''/* Auto-generated ROP chain runtime - indirection-table dispersed */
+/* Runtime contract (design-time simulation):
+ *  1. Decrypt _rop_enc_table into EXECUTABLE memory mapped at
+ *     _ROP_TABLE_BASE: each {ind.slot_size}-byte slot is a jmp rel32 thunk
+ *     that forwards to the real gadget address.
+ *  2. Decrypt _rop_enc_chain into _rop_scratch.
+ *  3. Pivot rsp to _rop_scratch and retire into the first entry.
+ *     Control-flow entries hold table slot pointers, so execution runs
+ *     ret -> thunk -> gadget.  Gadget addresses never appear in the
+ *     chain bytes, at rest or in memory.  Immediates stay inline and are
+ *     consumed raw by pop gadgets — exactly as compiled.
+ */
+#include <stdint.h>
+#include <stddef.h>
+#include "rop_exec.h"
+
+#define _ROP_TABLE_BASE ((uint64_t){ind.table_base:#x}ULL)
+#define _ROP_SLOT_SIZE  ((size_t){ind.slot_size})
+#define _ROP_CHAIN_LEN  ((size_t){n})
+
+static const uint8_t _rop_enc_chain[] = {{ {', '.join(f"0x{b:02x}" for b in enc_chain)} }};
+static const uint8_t _rop_enc_table[] = {{ {', '.join(f"0x{b:02x}" for b in enc_table)} }};
+static const uint8_t _rop_key[32] = {{ {', '.join(f"0x{b:02x}" for b in key)} }};
+
+uint64_t rop_run_chain(void) {{
+    uint64_t _rop_scratch[{n}];
+    return rop_load_and_exec_indirect(
+        _rop_enc_chain, sizeof(_rop_enc_chain),
+        _rop_enc_table, sizeof(_rop_enc_table), _ROP_TABLE_BASE,
+        _ROP_SLOT_SIZE,
+        _rop_key,
+        _rop_scratch, _ROP_CHAIN_LEN
+    );
+}}
+'''
+
+    def save_indirected_runtime_source(
+            self, indirection: IndirectedChain, key: bytes,
+            output_path: str):
+        source = self.generate_indirected_runtime_source(indirection, key)
         with open(output_path, "w") as f:
             f.write(source)
         return output_path

@@ -1,3 +1,21 @@
-from .rop_compiler import GadgetFinder, RopCompiler, PayloadDisperser, Gadget, RopChain
+from .rop_compiler import (
+    ChainExecutionError,
+    ChainExecutor,
+    Gadget,
+    GadgetFinder,
+    IndirectedChain,
+    PayloadDisperser,
+    RopChain,
+    RopCompiler,
+)
 
-__all__ = ["GadgetFinder", "RopCompiler", "PayloadDisperser", "Gadget", "RopChain"]
+__all__ = [
+    "ChainExecutionError",
+    "ChainExecutor",
+    "Gadget",
+    "GadgetFinder",
+    "IndirectedChain",
+    "PayloadDisperser",
+    "RopChain",
+    "RopCompiler",
+]
