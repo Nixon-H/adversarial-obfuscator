@@ -1,7 +1,11 @@
 """Tests for LLM-resilient AST obfuscation passes."""
 import ast
+import contextlib
+import io
 import os
 import sys
+
+import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -17,42 +21,54 @@ def greet(name):
 
 def test_context_collapse_produces_valid_python():
     tree = ast.parse(SIMPLE_FUNC)
-    obf = ContextCollapseObfuscator(depth=5, dead_vars=10)
+    obf = ContextCollapseObfuscator(depth=5, dead_vars=10, seed=123)
     result = obf.obfuscate(tree)
     code = ast.unparse(result)
     compile(code, "<test>", "exec")
     assert isinstance(result, ast.Module)
+    ns = {}
+    exec(code, ns)
+    assert ns["greet"]("world") == "hello world"
 
 
 def test_context_collapse_has_deep_nesting():
     tree = ast.parse(SIMPLE_FUNC)
-    obf = ContextCollapseObfuscator(depth=10, dead_vars=10)
+    depth = 10
+    obf = ContextCollapseObfuscator(depth=depth, dead_vars=10, seed=123)
     result = obf.obfuscate(tree)
-    func_def = None
-    for stmt in result.body:
-        if isinstance(stmt, ast.FunctionDef):
-            func_def = stmt
-            break
-    assert func_def is not None, "FunctionDef not found"
+    func_def = next(
+        stmt for stmt in result.body if isinstance(stmt, ast.FunctionDef))
 
-    def count_nested_ifs(node, max_depth=0):
-        for child in ast.walk(node):
-            if isinstance(child, ast.If):
-                max_depth += 1
-        return max_depth
+    outer_if = next(stmt for stmt in func_def.body if isinstance(stmt, ast.If))
 
-    if_count = count_nested_ifs(func_def)
-    assert if_count >= 5, f"Expected at least 5 if statements, got {if_count}"
+    def nested_if_depth(stmt):
+        depth_seen = 0
+        node = stmt
+        while isinstance(node, ast.If):
+            depth_seen += 1
+            assert len(node.body) == 1
+            node = node.body[0]
+        return depth_seen
+
+    # Ten wrappers from _build_nested_if, plus four guard checks inside the
+    # wrapped try body.  The old count was only a lower bound and did not
+    # measure nesting at all.
+    assert nested_if_depth(outer_if) == depth
+    if_count = sum(isinstance(child, ast.If) for child in ast.walk(func_def))
+    assert if_count == depth + 4
 
 
 def test_context_collapse_string_encoding():
     tree = ast.parse('x = "secret_message"')
-    obf = ContextCollapseObfuscator(depth=2, dead_vars=5)
+    obf = ContextCollapseObfuscator(depth=2, dead_vars=5, seed=123)
     result = obf.obfuscate(tree)
     code = ast.unparse(result)
     assert "b64decode" in code, "Expected base64.b64decode call"
+    assert "c2VjcmV0X21lc3NhZ2U=" in code
     assert "secret_message" not in code, "String should be base64 encoded"
-    compile(code, "<test>", "exec")
+    ns = {}
+    exec(code, ns)
+    assert ns["x"] == "secret_message"
 
 
 def test_context_collapse_execution_preserves_semantics():
@@ -63,76 +79,124 @@ def greet(name):
 print(greet("world"))
 """
     tree = ast.parse(src)
-    obf = ContextCollapseObfuscator(depth=4, dead_vars=5)
+    obf = ContextCollapseObfuscator(depth=4, dead_vars=5, seed=123)
     tree = obf.obfuscate(tree)
     code = ast.unparse(tree)
-    compile(code, "<test>", "exec")
+    ns = {}
+    stdout = io.StringIO()
+    with contextlib.redirect_stdout(stdout):
+        exec(code, ns)
+    assert stdout.getvalue() == "hello world\n"
+    assert ns["greet"]("world") == "hello world"
 
 
 def test_context_collapse_dead_vars_present():
     tree = ast.parse(SIMPLE_FUNC)
-    obf = ContextCollapseObfuscator(depth=3, dead_vars=20)
+    dead_vars = 20
+    obf = ContextCollapseObfuscator(depth=3, dead_vars=dead_vars, seed=123)
     result = obf.obfuscate(tree)
     code = ast.unparse(result)
-    dc_count = code.count("_nx_dc_")
-    assert dc_count >= 5, f"Expected dead variable references, got {dc_count}"
+    # Each dead variable is assigned once; all but the last are read once by
+    # the next chain step.  With seed 123 the first link is pinned exactly.
+    assert code.count("_nx_dc_") == 2 * dead_vars - 1
+    assert "_nx_dc_0_7672 = 1144839923" in code
 
 
 def test_context_collapse_guard_vars_present():
     tree = ast.parse(SIMPLE_FUNC)
-    obf = ContextCollapseObfuscator(depth=3, dead_vars=5)
+    obf = ContextCollapseObfuscator(depth=3, dead_vars=5, seed=123)
     result = obf.obfuscate(tree)
     code = ast.unparse(result)
-    # Assert against the pool the obfuscator actually samples from.  The
-    # list here used to be a hand-copied subset of six, while the pool grew
-    # to ten and the obfuscator samples four: about one run in 210 picked
-    # none of the six and the test failed.  That is the flake that reddened
-    # a docs-only commit in CI.
-    from obfuscator.llm_resilient import _GUARD_VAR_POOL
-
-    found_guard = any(gv in code for gv in _GUARD_VAR_POOL)
-    assert found_guard, "No guard variable from the pool found in output"
+    # Fixed-seed pin: this sample is exact, rather than a circular check
+    # against the same production pool being tested.
+    expected = [
+        "_nx_gc_enabled",
+        "_nx_hw_bound",
+        "_nx_crypto_init",
+        "_nx_integrity_ok",
+    ]
+    assert obf._guard_vars == expected
+    for guard in expected:
+        assert f"{guard} = True" in code
+        assert f"if not {guard}:" in code
 
 
 def test_honey_function_injector_adds_functions():
     tree = ast.parse(SIMPLE_FUNC)
-    injector = HoneyFunctionInjector(count=3)
+    injector = HoneyFunctionInjector(count=3, seed=123)
     result = injector.inject(tree)
-    func_names = []
-    for stmt in result.body:
-        if isinstance(stmt, ast.FunctionDef):
-            func_names.append(stmt.name)
+    func_names = [stmt.name for stmt in result.body if isinstance(stmt, ast.FunctionDef)]
     honey_funcs = [n for n in func_names if "_nx_honey_" in n]
-    assert len(honey_funcs) >= 1, f"Expected honey functions, got {func_names}"
+    assert len(honey_funcs) == 3
+    assert len(set(honey_funcs)) == 3
+    assert "greet" in func_names
 
 
 def test_honey_functions_are_valid_python():
     tree = ast.parse(SIMPLE_FUNC)
-    injector = HoneyFunctionInjector(count=5)
+    injector = HoneyFunctionInjector(count=5, seed=123)
     result = injector.inject(tree)
     code = ast.unparse(result)
-    compile(code, "<test>", "exec")
+    ns = {}
+    exec(code, ns)
+    assert ns["greet"]("world") == "hello world"
+    assert sum(name.startswith("_nx_honey_") for name in ns) == 5
 
 
 def test_honey_functions_contain_real_algorithms():
     tree = ast.parse(SIMPLE_FUNC)
-    injector = HoneyFunctionInjector(count=5)
+    injector = HoneyFunctionInjector(count=5, seed=123)
     result = injector.inject(tree)
     code = ast.unparse(result)
-    algo_keywords = ["table", "poly", "sbox", "rcon", "crc", "buffer"]
-    found = any(kw in code for kw in algo_keywords)
-    assert found, "No real algorithm keywords found in honey functions"
+    ns = {}
+    exec(code, ns)
+    honey = {name: fn for name, fn in ns.items() if name.startswith("_nx_honey_")}
+    assert {name.split("_")[3] for name in honey} == {
+        "xor", "crc32", "json", "aes", "base64",
+    }
+
+    by_algo = {}
+    for name, fn in honey.items():
+        for algo in ("xor_block", "crc32", "json_parse", "aes_key_schedule", "base64_decode"):
+            if f"_nx_honey_{algo}_" in name:
+                by_algo[algo] = fn
+    assert by_algo["xor_block"](b"abc", b"\x01") == b"`cb"
+    assert by_algo["crc32"](b"123456789") == 0xCBF43926
+    assert by_algo["base64_decode"]("aGVsbG8=") == b"hello"
+    schedule = by_algo["aes_key_schedule"](bytes(16))
+    assert len(schedule) == 44
+    assert schedule[:5] == [
+        [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0],
+        [0x62, 0x63, 0x63, 0x63],
+    ]
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="product defect: obfuscator/algo_templates.py json_parse pops the root object and returns None",
+)
+def test_honey_json_parse_template_is_a_real_json_parser():
+    tree = ast.parse(SIMPLE_FUNC)
+    injector = HoneyFunctionInjector(count=5, seed=123)
+    ns = {}
+    exec(ast.unparse(injector.inject(tree)), ns)
+    json_fn = next(fn for name, fn in ns.items()
+                   if name.startswith("_nx_honey_json_parse_"))
+    assert json_fn('{"a":"b"}') == {"a": "b"}
 
 
 def test_both_passes_compose():
     tree = ast.parse(SIMPLE_FUNC)
-    obf = ContextCollapseObfuscator(depth=5, dead_vars=10)
+    obf = ContextCollapseObfuscator(depth=5, dead_vars=10, seed=123)
     tree = obf.obfuscate(tree)
-    injector = HoneyFunctionInjector(count=3)
+    injector = HoneyFunctionInjector(count=3, seed=123)
     tree = injector.inject(tree)
     code = ast.unparse(tree)
-    compile(code, "<test>", "exec")
+    ns = {}
+    exec(code, ns)
     assert isinstance(tree, ast.Module)
+    assert ns["greet"]("world") == "hello world"
+    assert sum(name.startswith("_nx_honey_") for name in ns) == 3
 
 
 def test_multiple_functions_all_obfuscated():
@@ -144,10 +208,14 @@ def bar():
     return "beta"
 """
     tree = ast.parse(source)
-    obf = ContextCollapseObfuscator(depth=4, dead_vars=5)
+    obf = ContextCollapseObfuscator(depth=4, dead_vars=5, seed=123)
     result = obf.obfuscate(tree)
     func_defs = [s for s in result.body if isinstance(s, ast.FunctionDef)]
     assert len(func_defs) == 2
     code = ast.unparse(result)
     assert "alpha" not in code, "String 'alpha' should be encoded"
     assert "beta" not in code, "String 'beta' should be encoded"
+    ns = {}
+    exec(code, ns)
+    assert ns["foo"]() == "alpha"
+    assert ns["bar"]() == "beta"

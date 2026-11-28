@@ -36,7 +36,7 @@ class TestSecurityKnowledgeBase:
             kb = SecurityKnowledgeBase(td)
             kb.scan_assumptions()
             assumptions = [e for e in kb.entries if e.category == "assumption"]
-            assert len(assumptions) >= 2
+            assert len(assumptions) == 2
 
     def test_scan_failures(self):
         from scripts.knowledge_base.database import SecurityKnowledgeBase
@@ -48,7 +48,7 @@ class TestSecurityKnowledgeBase:
             kb = SecurityKnowledgeBase(td)
             kb.scan_failures()
             failures = [e for e in kb.entries if e.category == "failure_pattern"]
-            assert len(failures) >= 1
+            assert len(failures) == 1
 
     def test_scan_attack_discoveries(self):
         from scripts.knowledge_base.database import SecurityKnowledgeBase
@@ -59,7 +59,7 @@ class TestSecurityKnowledgeBase:
             kb = SecurityKnowledgeBase(td)
             kb.scan_attack_discoveries()
             attacks = [e for e in kb.entries if e.category == "attack_discovery"]
-            assert len(attacks) >= 2
+            assert len(attacks) == 2
 
     def test_scan_verification_history(self):
         from scripts.knowledge_base.database import SecurityKnowledgeBase
@@ -71,7 +71,7 @@ class TestSecurityKnowledgeBase:
             kb = SecurityKnowledgeBase(td)
             kb.scan_verification_history()
             verifs = [e for e in kb.entries if e.category == "verification_history"]
-            assert len(verifs) >= 1
+            assert len(verifs) == 1
 
     def test_scan_regressions(self):
         from scripts.knowledge_base.database import SecurityKnowledgeBase
@@ -83,7 +83,8 @@ class TestSecurityKnowledgeBase:
             kb = SecurityKnowledgeBase(td)
             kb.scan_regressions()
             regs = [e for e in kb.entries if e.category == "regression"]
-            assert len(regs) >= 1
+            assert len(regs) == 1
+            assert regs[0].title == "Regression scan: 2 pass, 1 fail"
 
     def test_build(self):
         from scripts.knowledge_base.database import SecurityKnowledgeBase
@@ -102,7 +103,7 @@ class TestSecurityKnowledgeBase:
                 json.dump({"overall_coverage": 100.0}, f)
             kb = SecurityKnowledgeBase(td)
             kb.build()
-            assert len(kb.entries) >= 3
+            assert len(kb.entries) == 3
 
     def test_knowledge_coverage(self):
         from scripts.knowledge_base.database import SecurityKnowledgeBase
@@ -114,7 +115,7 @@ class TestSecurityKnowledgeBase:
             kb = SecurityKnowledgeBase(td)
             kb.build()
             kc = kb.knowledge_coverage()
-            assert kc["covered_categories"] >= 1
+            assert kc["covered_categories"] == 1
             assert kc["total_categories"] == 6
 
     def test_build_knowledge_base_function(self):

@@ -1,4 +1,5 @@
 import os
+import platform
 import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -16,15 +17,13 @@ def test_probe_python_version():
 def test_probe_os():
     engine = PolyEngine()
     os_name = engine.probe_os()
-    assert isinstance(os_name, str)
-    assert len(os_name) > 0
+    assert os_name == platform.system().lower()
 
 
 def test_probe_architecture():
     engine = PolyEngine()
     arch = engine.probe_architecture()
-    assert isinstance(arch, str)
-    assert len(arch) > 0
+    assert arch == platform.machine().lower()
 
 
 def test_probe_cpu_features():
@@ -76,7 +75,10 @@ def test_encrypt_for_environment():
     assert "iv" in result
     assert "fingerprint" in result
     assert "decrypt_code" in result
-    assert len(result["decrypt_code"]) > 0
+    assert len(result["ciphertext"]) == len(plaintext)
+    assert len(result["iv"]) == 16
+    assert len(result["fingerprint"]) == 32
+    compile(result["decrypt_code"], "<poly-decrypt>", "exec")
 
 
 def test_generate_decrypt_code_has_guards():

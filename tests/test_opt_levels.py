@@ -16,20 +16,18 @@ def test_l0_all_false():
 def test_l4_is_superset_of_l1():
     l1 = resolve(1)
     l4 = resolve(4)
-    for flag in ALL_FLAGS:
-        if l1[flag]:
-            assert l4[flag] is True, f"L4 dropped L1 flag {flag}"
+    assert {flag for flag in ALL_FLAGS if l1[flag]} <= {
+        flag for flag in ALL_FLAGS if l4[flag]
+    }
 
 
 def test_monotonic_each_level_superset_of_previous():
-    for lvl in range(0, 5):
-        cur = resolve(lvl)
-        nxt = resolve(lvl + 1)
-        for flag in ALL_FLAGS:
-            if cur[flag]:
-                assert nxt[flag] is True, f"L{lvl+1} dropped L{lvl} flag {flag}"
-        # each step must add at least one flag (except L0->..., check total growth)
-    totals = [sum(1 for v in resolve(l).values() if v) for l in range(6)]
+    enabled = [
+        {flag for flag in ALL_FLAGS if resolve(lvl)[flag]} for lvl in range(6)
+    ]
+    for lvl, (cur, nxt) in enumerate(zip(enabled, enabled[1:])):
+        assert cur <= nxt, f"L{lvl+1} dropped L{lvl} flags {sorted(cur - nxt)}"
+    totals = [len(flags) for flags in enabled]
     assert totals == sorted(totals)
     assert totals[-1] == len(ALL_FLAGS)  # L5 enables everything
 

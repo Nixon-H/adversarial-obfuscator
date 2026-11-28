@@ -64,7 +64,7 @@ class TestThreatCoverageBenchmarks:
             return len(mapper._features_cache)
 
         n = benchmark(run)
-        assert n > 0
+        assert n == 10
 
     def test_bench_empty_dir(self, benchmark):
         from scripts.threat_coverage.mapper import ThreatCoverageMapper

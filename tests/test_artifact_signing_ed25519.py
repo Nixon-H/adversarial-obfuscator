@@ -41,8 +41,9 @@ def test_ed25519_roundtrip_with_public_key_only(tmp_path, farm_key):
     meta = A.default_metadata(extra={"farm": "farm-a"})
     sig = A.sign_artifact_ed25519(path, farm_key, meta)
     assert sig["algo"] == A.ED25519_ALGO
-    assert sig["key_id"]
+    assert set(sig) == {"algo", "sig", "key_id", "metadata", "file"}
     pub = bytes.fromhex(A.ed25519_public_hex(farm_key))
+    assert sig["key_id"] == A.ed25519_key_id(pub)
     assert A.verify_artifact(path, pub, sig) is True
 
 
@@ -130,7 +131,7 @@ def test_public_key_resolution_ignores_garbage():
     assert A.resolve_ed25519_public_keys(env) == {}
 
 
-def test_private_key_resolution(farm_key):
+def test_private_key_resolution():
     """The private key is read from its env var."""
     env = {A.ED25519_PRIVATE_KEY_ENV: "00" * 32}
     assert A.resolve_ed25519_private_key(env) is not None
@@ -240,5 +241,5 @@ def test_zip_sidecars_need_a_key_to_verify_at_all(tmp_path, monkeypatch, farm_ke
 
     monkeypatch.delenv(A.ED25519_PUBLIC_KEY_ENV, raising=False)
     monkeypatch.delenv(A.ED25519_KEYS_ENV, raising=False)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="key must be non-empty bytes"):
         A.verify_zip_sidecars(str(zip_path), None)

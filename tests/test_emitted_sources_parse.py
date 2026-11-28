@@ -62,6 +62,20 @@ def _is_cython(text):
 def _source_constants():
     names = [n for n in dir(sources)
              if n.endswith("_SOURCE") or n.endswith("_SOURCE_BODY")]
+    # Guard against a vacuous zero-parameter parametrization and against the
+    # security-critical templates disappearing silently.  New templates do not
+    # need to update this test; removing one of these load-bearing ones does.
+    required = {
+        "ANTMAN_SOURCE",
+        "INTEGRITY_CHECK_SOURCE",
+        "KEY_SHARD_SOURCE",
+        "LOADER_HEAD",
+        "LOADER_BODY",
+    }
+    present = set(names) | {"LOADER_HEAD", "LOADER_BODY"}
+    missing = required - present
+    assert not missing, "required emitted-source templates missing: %s" % sorted(missing)
+    assert len(names) >= 90, "only %d source templates discovered" % len(names)
     return sorted(names)
 
 

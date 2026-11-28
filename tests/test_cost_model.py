@@ -30,9 +30,14 @@ class TestCostModel:
         assert isinstance(result.dynamic_analysis_hours, float)
         assert isinstance(result.deobfuscation_hours, float)
         assert isinstance(result.total_hours, float)
-        assert isinstance(result.confidence_interval, tuple)
-        assert len(result.confidence_interval) == 2
-        assert isinstance(result.cost_class, str)
+        assert result.confidence_interval == (480.8, 721.2)
+        assert result.cost_class == "extreme"
+        assert (
+            result.static_analysis_hours,
+            result.dynamic_analysis_hours,
+            result.deobfuscation_hours,
+            result.total_hours,
+        ) == (285.0, 235.0, 81.0, 601.0)
 
     def test_hours_non_negative(self):
         model = ReverseEngineeringCostModel()
@@ -46,10 +51,12 @@ class TestCostModel:
             'antidebug_layers': 0,
         }
         result = model.estimate(metrics)
-        assert result.static_analysis_hours >= 0
-        assert result.dynamic_analysis_hours >= 0
-        assert result.deobfuscation_hours >= 0
-        assert result.total_hours >= 0
+        assert (
+            result.static_analysis_hours,
+            result.dynamic_analysis_hours,
+            result.deobfuscation_hours,
+            result.total_hours,
+        ) == (0.0, 0.0, 0.0, 0.0)
 
     def test_monotonic_increasing(self):
         model = ReverseEngineeringCostModel()
@@ -68,9 +75,10 @@ class TestCostModel:
         high_metrics['fragment_count'] = 20
         high_metrics['antidebug_layers'] = 5
         high = model.estimate(high_metrics)
-        assert high.total_hours >= low.total_hours
-        assert high.static_analysis_hours >= low.static_analysis_hours
-        assert high.dynamic_analysis_hours >= low.dynamic_analysis_hours
+        assert high.static_analysis_hours == 0.0
+        assert high.dynamic_analysis_hours == 650.0
+        assert high.total_hours == 650.0
+        assert low.total_hours == 0.0
 
     def test_zero_protection_near_zero(self):
         model = ReverseEngineeringCostModel()
@@ -84,7 +92,7 @@ class TestCostModel:
             'antidebug_layers': 0,
         }
         result = model.estimate(metrics)
-        assert result.total_hours < 1.0
+        assert result.total_hours == 0.0
         assert result.cost_class == "trivial"
 
     def test_extreme_inputs_extreme_class(self):
@@ -100,7 +108,7 @@ class TestCostModel:
         }
         result = model.estimate(metrics)
         assert result.cost_class == "extreme"
-        assert result.total_hours > 100
+        assert result.total_hours == 7729.0
 
     def test_calibration_data_keys(self):
         expected_keys = {'ollvm_fla', 'tigress_opaque', 'vm_protected', 'ollvm_sub', 'mba_obfuscation'}
@@ -110,7 +118,10 @@ class TestCostModel:
             assert 'source' in entry
             assert 'hours' in entry
             assert isinstance(entry['hours'], (int, float))
-            assert entry['hours'] > 0
+            assert entry['hours'] == {
+                'ollvm_fla': 40, 'tigress_opaque': 60, 'vm_protected': 120,
+                'ollvm_sub': 30, 'mba_obfuscation': 50,
+            }[key]
 
     def test_estimate_from_benchmark_accepts_dict(self):
         model = ReverseEngineeringCostModel()
@@ -122,7 +133,7 @@ class TestCostModel:
         }
         result = model.estimate_from_benchmark(results)
         assert isinstance(result, CostBreakdown)
-        assert result.total_hours > 0
+        assert result.total_hours == 355.5
 
     def test_confidence_interval_symmetric(self):
         model = ReverseEngineeringCostModel()
@@ -137,5 +148,4 @@ class TestCostModel:
         }
         result = model.estimate(metrics)
         low, high = result.confidence_interval
-        assert low <= result.total_hours <= high
-        assert high - result.total_hours >= result.total_hours - low
+        assert (low, result.total_hours, high) == (396.8, 496.0, 595.2)

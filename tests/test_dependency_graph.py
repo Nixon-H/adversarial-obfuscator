@@ -66,9 +66,7 @@ class TestDependencyGraphValidator:
     def test_module_name_from_path(self):
         v = DependencyGraphValidator()
         name = v._module_name_from_path("/home/user/project/scripts/foo/bar.py")
-        assert "scripts" in name
-        assert "foo" in name
-        assert "bar" in name
+        assert name.endswith("scripts.foo.bar")
 
     def test_extract_imports_standard(self, tmp_path):
         v = DependencyGraphValidator()
@@ -76,9 +74,7 @@ class TestDependencyGraphValidator:
         with open(tmp_file, "w") as f:
             f.write("import os\nimport sys\nfrom collections import defaultdict\n")
         imports = v._extract_imports(tmp_file)
-        assert "os" in imports
-        assert "sys" in imports
-        assert "collections" in imports
+        assert sorted(imports) == ["collections", "os", "sys"]
 
     def test_extract_imports_empty(self, tmp_path):
         v = DependencyGraphValidator()
@@ -106,19 +102,25 @@ class TestDependencyGraphValidator:
         v = DependencyGraphValidator()
         graph = {"a": ["b"], "b": ["c"], "c": []}
         cycles = v._find_cycles(graph)
-        assert isinstance(cycles, list)
+        assert cycles == []
 
     def test_find_cycles_with_cycle(self):
         v = DependencyGraphValidator()
         graph = {"scripts.a": ["scripts.b"], "scripts.b": ["scripts.c"], "scripts.c": ["scripts.a"]}
         cycles = v._find_cycles(graph)
-        assert isinstance(cycles, list)
+        # Current implementation emits the same cycle once per participating
+        # node; pin that behaviour explicitly rather than accepting any list.
+        assert cycles == [
+            ["scripts.a", "scripts.b", "scripts.c", "scripts.a"],
+            ["scripts.b", "scripts.c", "scripts.a", "scripts.b"],
+            ["scripts.c", "scripts.a", "scripts.b", "scripts.c"],
+        ]
 
     def test_compute_depth(self):
         v = DependencyGraphValidator()
         graph = {"scripts.a": ["scripts.b"], "scripts.b": ["scripts.c"], "scripts.c": []}
         depth = v._compute_depth(graph)
-        assert isinstance(depth, dict)
+        assert depth == {"scripts.a": 2, "scripts.b": 1, "scripts.c": 0}
 
     def test_compute_circular_score_no_cycles(self):
         v = DependencyGraphValidator()
@@ -130,7 +132,7 @@ class TestDependencyGraphValidator:
         v = DependencyGraphValidator()
         graph = {"a": ["b"], "b": ["c"], "c": ["a"], "d": []}
         score = v._compute_circular_score(graph, [["a", "b", "c", "a"]])
-        assert score > 0.0
+        assert score == 85.0
 
     def test_validate_dependency_graph_returns_dict(self):
         v = DependencyGraphValidator()

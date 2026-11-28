@@ -35,13 +35,16 @@ def _compute_func(n: int = 1000) -> int:
 
 class TestBenchDetector:
     def test_bench_detector_init(self, benchmark):
-        def _run():
-            return detect_kernel_capabilities()
-        benchmark(_run)
+        caps = benchmark(detect_kernel_capabilities)
+        assert isinstance(caps, KernelCapabilities)
+        assert set(caps.to_dict()) == {"userfaultfd", "seccomp", "ebpf", "memfd", "mlock"}
+        assert all(isinstance(v, bool) for v in caps.to_dict().values())
 
     def test_bench_detector_to_dict(self, benchmark):
         caps = detect_kernel_capabilities()
-        benchmark(caps.to_dict)
+        data = benchmark(caps.to_dict)
+        assert isinstance(data, dict)
+        assert set(data) == {"userfaultfd", "seccomp", "ebpf", "memfd", "mlock"}
 
 
 class TestBenchMemoryGuard:
@@ -87,21 +90,23 @@ class TestBenchTraceMonitor:
 class TestBenchExecutor:
     def test_bench_executor_plain(self, benchmark):
         ex = KernelAssistedExecutor()
-        benchmark(ex.execute_plain, _empty_func)
+        assert benchmark(ex.execute_plain, _empty_func) == 42
 
     def test_bench_executor_monitored(self, benchmark):
         ex = KernelAssistedExecutor()
-        benchmark(
+        result = benchmark(
             ex.execute_with_monitoring,
             _compute_func,
             100,
             enable_memory_guard=True,
             enable_tracing=True,
         )
+        assert getattr(result, "result", result) == 328350
 
     def test_bench_executor_init(self, benchmark):
         benchmark(KernelAssistedExecutor)
 
     def test_bench_executor_supported_features(self, benchmark):
         ex = KernelAssistedExecutor()
-        benchmark(ex.supported_features)
+        features = benchmark(ex.supported_features)
+        assert features == ["seccomp", "ebpf", "memfd", "mlock"]

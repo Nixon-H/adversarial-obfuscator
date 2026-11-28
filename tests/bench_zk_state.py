@@ -35,7 +35,8 @@ def test_bench_sigma_proof_generation(benchmark, bench_params):
     prover = SigmaProver(bench_params)
     secret, _ = prover.generate_keypair()
     state_commitment = 0xABCD
-    benchmark(prover.prove_state, state_commitment, secret)
+    proof = benchmark(prover.prove_state, state_commitment, secret)
+    assert SigmaVerifier(bench_params).verify_state(proof, state_commitment) is True
 
 
 def test_bench_sigma_verification(benchmark, bench_params):
@@ -44,7 +45,8 @@ def test_bench_sigma_verification(benchmark, bench_params):
     secret, _ = prover.generate_keypair()
     state_commitment = 0xABCD
     proof = prover.prove_state(state_commitment, secret)
-    benchmark(verifier.verify_state, proof, state_commitment)
+    verdict = benchmark(verifier.verify_state, proof, state_commitment)
+    assert verdict is True
 
 
 def test_bench_state_machine_transition(benchmark, bench_params):
@@ -65,14 +67,16 @@ def test_bench_proof_serialization_size(benchmark, bench_params):
 
     def _serialize():
         import json
-        json.dumps({
+        return json.dumps({
             "commitment": proof.commitment,
             "challenge": proof.challenge,
             "response": proof.response,
             "public_key": proof.public_key,
         })
 
-    benchmark(_serialize)
+    encoded = benchmark(_serialize)
+    assert isinstance(encoded, str)
+    assert len(encoded) > 100
 
 
 def test_bench_full_roundtrip(benchmark):
@@ -83,6 +87,9 @@ def test_bench_full_roundtrip(benchmark):
 
     def _run():
         p = prover.prove_execution(inputs, state)
-        verifier.verify_execution(p, state)
+        return verifier.verify_execution(p, state)
 
-    benchmark(_run)
+    result = benchmark(_run)
+    assert result.valid is True
+    assert result.state_match is True
+    assert result.replay_safe is True

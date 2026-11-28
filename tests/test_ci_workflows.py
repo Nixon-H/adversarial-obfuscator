@@ -116,24 +116,32 @@ def test_one_workflow_owns_the_push_trigger_and_calls_all_the_others():
     }
     assert called, "the merged workflow calls nothing"
 
-    # Everything callable must be called, except the entry point itself.
-    others = {
-        ".github/workflows/" + n for n in os.listdir(WORKFLOWS)
-        if n.endswith(".yml") and n != "all-checks.yml"
-    }
-    missing = others - called
-    assert not missing, "workflows never reached from a push: %s" % sorted(missing)
+    # Every callable verification workflow must be called, except the entry
+    # point itself.  Repository-automation workflows (labeler, stale, greetings,
+    # dependency review, scorecard) are event-specific rather than verification
+    # tiers and intentionally are not workflow_call jobs.
+    callable_others = set()
+    for n in os.listdir(WORKFLOWS):
+        if not n.endswith(".yml") or n == "all-checks.yml":
+            continue
+        data = yaml.safe_load(open(os.path.join(WORKFLOWS, n), encoding="utf-8"))
+        on = data.get(True) or data.get("on") or {}
+        if isinstance(on, dict) and "workflow_call" in on:
+            callable_others.add(".github/workflows/" + n)
+    missing = callable_others - called
+    assert not missing, "callable workflows never reached from a push: %s" % sorted(missing)
 
-    # And no other file may still claim the push trigger, or a push runs twice.
+    # Callable verification tiers must not independently trigger on push, or a
+    # push runs them twice. Non-callable repository automation may keep its own
+    # domain trigger.
     for name in sorted(os.listdir(WORKFLOWS)):
         if not name.endswith(".yml") or name == "all-checks.yml":
             continue
         data = yaml.safe_load(open(os.path.join(WORKFLOWS, name), encoding="utf-8"))
         on = data.get(True) or data.get("on") or {}
-        if isinstance(on, dict):
+        if isinstance(on, dict) and "workflow_call" in on:
             assert "push" not in on, (
                 "%s still triggers on push; the merged workflow owns that" % name)
-            assert "workflow_call" in on, "%s is not callable from the entry point" % name
 
 
 def test_every_tier_runs_on_every_push():
@@ -164,12 +172,16 @@ def test_every_tier_runs_on_every_push():
         job["uses"][2:] for job in umbrella["jobs"].values()
         if str(job.get("uses", "")).startswith("./.")
     }
-    others = {
-        ".github/workflows/" + n for n in os.listdir(WORKFLOWS)
-        if n.endswith(".yml") and n != "all-checks.yml"
-    }
-    assert not (others - called), (
-        "unreachable from a push: %s" % sorted(others - called))
+    callable_others = set()
+    for n in os.listdir(WORKFLOWS):
+        if not n.endswith(".yml") or n == "all-checks.yml":
+            continue
+        data = yaml.safe_load(open(os.path.join(WORKFLOWS, n), encoding="utf-8"))
+        trig = data.get(True) or data.get("on") or {}
+        if isinstance(trig, dict) and "workflow_call" in trig:
+            callable_others.add(".github/workflows/" + n)
+    assert not (callable_others - called), (
+        "unreachable from a push: %s" % sorted(callable_others - called))
 
     # No dead dispatch input left behind.
     inputs = (on.get("workflow_dispatch") or {}).get("inputs") or {}

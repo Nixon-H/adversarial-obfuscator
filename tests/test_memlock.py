@@ -31,26 +31,18 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from obfuscator.memlock import emit_snippet  # noqa: E402
 
 
-def _module():
+def _module(tmp_path):
     """Import the emitted snippet as a real module."""
     import importlib.util
-    import tempfile
 
-    fd, path = tempfile.mkstemp(prefix="mlock-", suffix=".py")
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write(emit_snippet())
-    try:
-        spec = importlib.util.spec_from_file_location("mlock_mod", path)
-        if spec is None or spec.loader is None:
-            raise RuntimeError("could not load the emitted memlock snippet")
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        return mod
-    finally:
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
+    path = tmp_path / "mlock_mod.py"
+    path.write_text(emit_snippet(), encoding="utf-8")
+    spec = importlib.util.spec_from_file_location("mlock_mod", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("could not load the emitted memlock snippet")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def _vmlck_kb():
@@ -64,18 +56,18 @@ def _vmlck_kb():
     return None
 
 
-def test_snippet_compiles_and_exposes_the_api():
+def test_snippet_compiles_and_exposes_the_api(tmp_path):
     src = emit_snippet()
     compile(src, "<memlock>", "exec")
-    mod = _module()
+    mod = _module(tmp_path)
     for name in ("_nx_mlock", "_nx_munlock_all", "_nx_mlock_report"):
         assert hasattr(mod, name), "%s missing" % name
 
 
 @pytest.mark.skipif(_vmlck_kb() is None, reason="no VmLck on this platform")
-def test_mlock_actually_pins_pages():
+def test_mlock_actually_pins_pages(tmp_path):
     """The control must move VmLck, not silently no-op."""
-    mod = _module()
+    mod = _module(tmp_path)
     before = _vmlck_kb()
     buf = bytearray(b"KEY-MATERIAL" * 400)
     assert mod._nx_mlock(buf) is True
@@ -84,30 +76,32 @@ def test_mlock_actually_pins_pages():
     after = _vmlck_kb()
     assert during > before, "VmLck did not rise (before=%r during=%r)" % (
         before, during)
-    assert after <= during, "VmLck did not fall after munlock"
+    assert after == before, (
+        "VmLck did not return to its pre-lock value after munlock "
+        "(before=%r during=%r after=%r)" % (before, during, after))
 
 
-def test_immutable_and_empty_buffers_are_refused_not_crashed():
+def test_immutable_and_empty_buffers_are_refused_not_crashed(tmp_path):
     """bytes cannot be locked in place; the call must fail soft."""
-    mod = _module()
+    mod = _module(tmp_path)
     assert mod._nx_mlock(b"immutable") is False
     assert mod._nx_mlock(bytearray()) is False
     assert mod._nx_mlock("not a buffer") is False
 
 
-def test_report_counts_successes_and_failures():
-    mod = _module()
+def test_report_counts_successes_and_failures(tmp_path):
+    mod = _module(tmp_path)
     buf = bytearray(4096)
     locked = mod._nx_mlock(buf)
     mod._nx_mlock(b"nope")
     report = mod._nx_mlock_report()
     mod._nx_munlock_all()
-    assert report["locked"] >= (1 if locked else 0)
-    assert report["failed"] >= 1
+    assert report["locked"] == (1 if locked else 0)
+    assert report["failed"] == 1
 
 
-def test_unlock_is_safe_when_nothing_was_locked():
-    mod = _module()
+def test_unlock_is_safe_when_nothing_was_locked(tmp_path):
+    mod = _module(tmp_path)
     mod._nx_munlock_all()  # must not raise
     assert mod._nx_mlock_report()["locked"] == 0
 

@@ -9,7 +9,6 @@ import json
 import os
 import shutil
 import sys
-import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -58,45 +57,52 @@ def _build_large_source(path: str, num_lines: int = 10000) -> str:
     return fpath
 
 
-def test_bench_full_reproducibility_analysis(benchmark):
-    tmpdir = tempfile.mkdtemp()
+def test_bench_full_reproducibility_analysis(benchmark, tmp_path):
+    tmpdir = str(tmp_path)
     try:
         _build_artifact_dir(tmpdir, 50)
         result = benchmark(compute_reproducibility, tmpdir)
-        assert result.overall_score >= 0.0
+        assert 0.0 < result.overall_score <= 100.0
+        assert len(result.results) == 50
         assert len(result.results) == 50
     finally:
         shutil.rmtree(tmpdir)
 
 
 def test_bench_environment_snapshot(benchmark):
-    benchmark(snapshot_environment)
+    env = benchmark(snapshot_environment)
+    assert {"python_version", "os", "hostname", "packages"} <= set(env)
 
 
 def test_bench_environment_fingerprint(benchmark):
     env = snapshot_environment()
-    benchmark(environment_fingerprint, env)
+    fingerprint = benchmark(environment_fingerprint, env)
+    assert len(fingerprint) == 64
+    assert fingerprint == environment_fingerprint(env)
 
 
 def test_bench_compare_environments(benchmark):
     env_a = snapshot_environment()
     env_b = dict(env_a)
     env_b["hostname"] = "other-host"
-    benchmark(compare_environments, env_a, env_b)
+    comparison = benchmark(compare_environments, env_a, env_b)
+    identical, differences = comparison
+    assert identical is False
+    assert differences == {"hostname": (env_a["hostname"], "other-host")}
 
 
-def test_bench_check_result_reproducibility(benchmark):
-    tmpdir = tempfile.mkdtemp()
+def test_bench_check_result_reproducibility(benchmark, tmp_path):
+    tmpdir = str(tmp_path)
     try:
         fpath = _build_large_source(tmpdir, 5000)
         result = benchmark(check_result_reproducibility, fpath)
-        assert result.reproducibility_score >= 0.0
+        assert 0.0 < result.reproducibility_score <= 100.0
     finally:
         shutil.rmtree(tmpdir)
 
 
-def test_bench_check_attack_reproducibility(benchmark):
-    tmpdir = tempfile.mkdtemp()
+def test_bench_check_attack_reproducibility(benchmark, tmp_path):
+    tmpdir = str(tmp_path)
     try:
         fpath = os.path.join(tmpdir, "attack_report.json")
         data = {
@@ -114,8 +120,8 @@ def test_bench_check_attack_reproducibility(benchmark):
         shutil.rmtree(tmpdir)
 
 
-def test_bench_large_artifact_dir(benchmark):
-    tmpdir = tempfile.mkdtemp()
+def test_bench_large_artifact_dir(benchmark, tmp_path):
+    tmpdir = str(tmp_path)
     try:
         _build_artifact_dir(tmpdir, 200)
         result = benchmark(compute_reproducibility, tmpdir)

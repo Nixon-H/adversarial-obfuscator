@@ -17,6 +17,18 @@ def main():
 """
 
 
+
+def _exec_variant(code):
+    ns = {}
+    exec(compile(code, "<uarch-variant>", "exec"), ns)
+    return ns
+
+
+def _original_semantics_survive(ns):
+    assert ns["add"](2, 3) == 5
+    assert callable(ns["main"])
+
+
 class TestMicroarchitecturalDiversity:
     """
     TestMicroarchitecturalDiversity
@@ -26,94 +38,138 @@ class TestMicroarchitecturalDiversity:
     def test_detect_microarchitecture(self):
         from scripts.diversity.uarch_diversity import detect_microarchitecture
         info = detect_microarchitecture()
-        assert "arch" in info
-        assert "vendor" in info
-        assert "emulator" in info
-        assert "cache_line" in info
+        assert set(info) == {
+            "arch", "vendor", "model", "emulator", "cache_line", "has_rdtsc",
+            "flags", "has_avx2", "has_avx512", "has_sse4_1", "has_aes",
+            "has_sha", "has_bmi2",
+        }
+        assert info["cache_line"] == 64
+        assert isinstance(info["flags"], list)
+        assert info["arch"]
+        assert info["vendor"]
 
     def test_select_variant_for_uarch(self):
         from scripts.diversity.uarch_diversity import select_variant_for_uarch
         variants = {"intel": "intel_code", "amd": "amd_code", "default": "default_code"}
-        result = select_variant_for_uarch(variants)
-        assert result in variants.values()
+        assert select_variant_for_uarch(variants, {"vendor": "intel"}) == "intel_code"
+        assert select_variant_for_uarch(variants, {"vendor": "amd"}) == "amd_code"
+        assert select_variant_for_uarch(variants, {"vendor": "arm"}) == "default_code"
+        assert select_variant_for_uarch({}, {"vendor": "arm"}) == ""
 
-    def test_generate_cache_pattern_variant(self):
-        from scripts.diversity.uarch_diversity import MicroarchitecturalDiversityGenerator
-        gen = MicroarchitecturalDiversityGenerator(seed=42)
+    def test_generate_cache_pattern_variant(self, monkeypatch):
+        import scripts.diversity.uarch_diversity as uarch
+        monkeypatch.setattr(uarch, "_CPU_VENDOR", "intel")
+        gen = uarch.MicroarchitecturalDiversityGenerator(seed=42)
         result = gen.generate_cache_pattern_variant(SIMPLE_SRC)
-        assert "_uarch_cache_pattern_" in result
-        assert "def add" in result
+        assert "def _uarch_cache_pattern_0():" in result
+        assert "_uarch_cache_pattern_0()" in result
+        ns = _exec_variant(result)
+        _original_semantics_survive(ns)
+        assert callable(ns["_uarch_cache_pattern_0"])
 
-    def test_generate_branch_pattern_variant(self):
-        from scripts.diversity.uarch_diversity import MicroarchitecturalDiversityGenerator
-        gen = MicroarchitecturalDiversityGenerator(seed=42)
+    def test_generate_branch_pattern_variant(self, monkeypatch):
+        import scripts.diversity.uarch_diversity as uarch
+        monkeypatch.setattr(uarch, "_CPU_VENDOR", "intel")
+        gen = uarch.MicroarchitecturalDiversityGenerator(seed=42)
         result = gen.generate_branch_pattern_variant(SIMPLE_SRC)
-        assert "_bp_acc_" in result
-        assert "def add" in result
+        assert "_bp_acc_0 = 10824960022067104320" in result
+        ns = _exec_variant(result)
+        _original_semantics_survive(ns)
+        assert ns["_bp_acc_0"] == 0x4ACC29C30CA90E79
 
-    def test_generate_tlb_pressure_variant(self):
-        from scripts.diversity.uarch_diversity import MicroarchitecturalDiversityGenerator
-        gen = MicroarchitecturalDiversityGenerator(seed=42)
+    def test_generate_tlb_pressure_variant(self, monkeypatch):
+        import scripts.diversity.uarch_diversity as uarch
+        monkeypatch.setattr(uarch, "_CPU_VENDOR", "intel")
+        gen = uarch.MicroarchitecturalDiversityGenerator(seed=42)
         result = gen.generate_tlb_pressure_variant(SIMPLE_SRC)
-        assert "_tlb_buf_" in result
-        assert "bytearray" in result
+        assert "_tlb_buf_0 = bytearray(16384)" in result
+        ns = _exec_variant(result)
+        _original_semantics_survive(ns)
+        buf = ns["_tlb_buf_0"]
+        assert len(buf) == 16384
+        assert [(i, buf[i]) for i in (2624, 6720, 10816, 14912)] == [
+            (2624, 64), (6720, 65), (10816, 66), (14912, 67),
+        ]
+        assert sum(1 for value in buf if value) == 4
 
-    def test_generate_simd_usage_variant(self):
-        from scripts.diversity.uarch_diversity import MicroarchitecturalDiversityGenerator
-        gen = MicroarchitecturalDiversityGenerator(seed=42)
+    def test_generate_simd_usage_variant(self, monkeypatch):
+        import scripts.diversity.uarch_diversity as uarch
+        monkeypatch.setattr(uarch, "_CPU_VENDOR", "intel")
+        gen = uarch.MicroarchitecturalDiversityGenerator(seed=42)
         result = gen.generate_simd_usage_variant(SIMPLE_SRC)
-        assert "_simd_buf_" in result
-        assert "range" in result
+        assert "_simd_buf_0 = [0] * 8" in result
+        ns = _exec_variant(result)
+        _original_semantics_survive(ns)
+        assert len(ns["_simd_buf_0"]) == 8
+
+    @pytest.mark.xfail(
+        strict=True,
+        reason="product defect: scripts/diversity/uarch_diversity.py XORs the same SIMD lane an even number of times, so the buffer is always zero",
+    )
+    def test_simd_usage_variant_actually_mutates_lanes(self, monkeypatch):
+        import scripts.diversity.uarch_diversity as uarch
+        monkeypatch.setattr(uarch, "_CPU_VENDOR", "intel")
+        for seed in (0, 1, 2, 42, 99):
+            gen = uarch.MicroarchitecturalDiversityGenerator(seed=seed)
+            ns = _exec_variant(gen.generate_simd_usage_variant(SIMPLE_SRC))
+            assert any(ns["_simd_buf_0"]), f"SIMD buffer is all zero for seed {seed}"
 
     def test_generate_all_variant_types(self):
         from scripts.diversity.uarch_diversity import MicroarchitecturalDiversityGenerator
         gen = MicroarchitecturalDiversityGenerator(seed=42)
         variants = gen.generate_all_variant_types(SIMPLE_SRC)
+        assert set(variants) == {"cache", "branch", "tlb", "simd"}
         assert len(variants) == 4
-        assert "cache" in variants
-        assert "branch" in variants
-        assert "tlb" in variants
-        assert "simd" in variants
 
     def test_generate_uarch_aware_variants(self):
         from scripts.diversity.uarch_diversity import MicroarchitecturalDiversityGenerator
         gen = MicroarchitecturalDiversityGenerator(seed=42)
         result = gen.generate_uarch_aware_variants(SIMPLE_SRC)
-        assert "all" in result
-        assert "selected" in result
-        assert "uarch" in result
+        assert set(result) == {
+            "all", "selected", "selected_type", "uarch", "variant_counter",
+        }
+        assert result["variant_counter"] == 4
+        assert result["selected"] == result["all"][result["selected_type"]]
+        assert result["uarch"] is gen.uarch_info
 
     def test_uarch_fingerprint(self):
         from scripts.diversity.uarch_diversity import MicroarchitecturalDiversityGenerator
         gen = MicroarchitecturalDiversityGenerator(seed=42)
         fp = gen.uarch_fingerprint(SIMPLE_SRC)
-        assert "cache_access_density" in fp
-        assert "branch_density" in fp
-        assert "instruction_count" in fp
+        assert fp == {
+            "cache_access_density": 0.0,
+            "branch_density": 0.0,
+            "tlb_pressure": 0.0,
+            "simd_usage": 0.0,
+            "loop_nesting": 0,
+            "instruction_count": 38,
+        }
 
     def test_uarch_aware_distance(self):
         from scripts.diversity.uarch_diversity import MicroarchitecturalDiversityGenerator
         gen = MicroarchitecturalDiversityGenerator(seed=42)
         src2 = SIMPLE_SRC + "\n# extra comment\n"
         dist = gen.uarch_aware_distance(SIMPLE_SRC, src2)
-        assert 0.0 <= dist <= 1.0
+        assert dist == 0.0
 
     def test_source_similarity(self):
         from scripts.diversity.uarch_diversity import MicroarchitecturalDiversityGenerator
         gen = MicroarchitecturalDiversityGenerator(seed=42)
         sim = gen.source_similarity("a b c", "a b d")
-        assert 0.0 <= sim <= 1.0
+        assert sim == 0.5
+        assert gen.source_similarity("", "") == 1.0
+        assert gen.source_similarity("a", "b") == 0.0
 
     def test_variants_produce_valid_python(self):
-        import ast
         from scripts.diversity.uarch_diversity import MicroarchitecturalDiversityGenerator
         gen = MicroarchitecturalDiversityGenerator(seed=42)
         variants = gen.generate_all_variant_types(SIMPLE_SRC)
         for vtype, vcode in variants.items():
             try:
-                ast.parse(vcode)
+                ns = _exec_variant(vcode)
             except SyntaxError as e:
                 pytest.fail(f"Variant {vtype} is not valid Python: {e}")
+            _original_semantics_survive(ns)
 
     def test_different_seeds_different_variants(self):
         from scripts.diversity.uarch_diversity import MicroarchitecturalDiversityGenerator

@@ -10,7 +10,7 @@ def test_requirements_evm_exact_pins_and_hash_lock():
     assert direct == [
         "eth-tester==0.14.0b1",
         "py-evm==0.12.1b1",
-        "py-solc-x==2.0.5",
+        "py-solc-x==2.1.0",
     ]
     for package in direct:
         name, version = package.split("==", 1)

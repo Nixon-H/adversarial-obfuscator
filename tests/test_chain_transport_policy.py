@@ -14,8 +14,11 @@ The fix admits plain HTTP ONLY for a loopback LITERAL. These tests pin both
 directions, because a policy that only gets tested in the permissive direction
 is how an SSRF-shaped hole gets introduced.
 """
+import io
+import json
 import os
 import sys
+import urllib.request as urllib_request
 
 import pytest
 
@@ -27,6 +30,24 @@ from obfuscator.licensing import chain_owner_of  # noqa: E402
 ADDR = "0x" + "ab" * 20
 
 
+def _rpc_response(result):
+    class Response(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            self.close()
+            return False
+
+    return Response(json.dumps(
+        {"jsonrpc": "2.0", "id": 1, "result": result}
+    ).encode("utf-8"))
+
+
+def _owner_word():
+    return "0x" + "0" * 24 + "cd" * 20
+
+
 # ── the loopback policy, tested through the real entry point ──────────────
 
 @pytest.mark.parametrize("url", [
@@ -35,7 +56,7 @@ ADDR = "0x" + "ab" * 20
     "http://127.1.2.3:8545",
     "http://[::1]:8545",
 ])
-def test_loopback_http_is_accepted_for_simulation(url):
+def test_loopback_http_is_accepted_for_simulation(url, monkeypatch):
     """Loopback literals must reach the RPC layer, not be refused on scheme.
 
     The assertion is about the TRANSPORT POLICY, not about whether a node
@@ -52,16 +73,18 @@ def test_loopback_http_is_accepted_for_simulation(url):
     local stub was running -- an assumption about the environment dressed up as
     a policy test.
     """
-    try:
-        chain_owner_of(url, ADDR, 1)
-    except ValueError as exc:
-        assert "must use HTTPS" not in str(exc), (
-            "loopback %r was refused by the transport policy; a local chain "
-            "speaks plain HTTP and must be simulatable" % (url,))
-    except Exception:                   # noqa: BLE001
-        pass                            # connection refused etc. -- admitted
-    # Falling through without raising is also a pass: the policy admitted the
-    # URL and a local node answered.
+    # Hermetic transport double: reaching urlopen proves that the transport
+    # policy admitted the loopback URL. No live node or network state is
+    # involved, so this cannot pass merely because nobody is listening.
+    requested = []
+
+    def fake_urlopen(req, timeout):
+        requested.append((req.full_url, timeout))
+        return _rpc_response(_owner_word())
+
+    monkeypatch.setattr(urllib_request, "urlopen", fake_urlopen)
+    assert chain_owner_of(url, ADDR, 1) == "0x" + "cd" * 20
+    assert requested == [(url, 20)]
 
 
 @pytest.mark.parametrize("url", [
@@ -91,15 +114,19 @@ def test_non_loopback_plain_http_is_refused(url):
         "%r was refused for the wrong reason: %s" % (url, exc.value))
 
 
-def test_https_is_always_accepted():
+def test_https_is_always_accepted(monkeypatch):
     """HTTPS must never be refused on transport grounds."""
-    try:
-        chain_owner_of("https://ethereum-rpc.publicnode.com", ADDR, 1)
-    except ValueError as exc:
-        assert "must use HTTPS" not in str(exc), (
-            "an https endpoint was refused on transport grounds")
-    except Exception:                   # noqa: BLE001
-        pass                            # no network in the gate -- fine
+    url = "https://ethereum-rpc.publicnode.com"
+    requested = []
+
+    class Opener:
+        def open(self, req, timeout):
+            requested.append((req.full_url, timeout))
+            return _rpc_response(_owner_word())
+
+    monkeypatch.setattr(urllib_request, "build_opener", lambda *_h: Opener())
+    assert chain_owner_of(url, ADDR, 1) == "0x" + "cd" * 20
+    assert requested == [(url, 20)]
 
 
 def test_a_bad_contract_address_is_still_refused():

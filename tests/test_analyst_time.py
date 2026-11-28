@@ -24,7 +24,10 @@ z = x + y
     assert "dynamic_analysis_hours" in result
     assert "deobfuscation_hours" in result
     assert "total_hours" in result
-    assert result["total_hours"] > 0
+    assert result["static_analysis_hours"] == 3.5
+    assert result["dynamic_analysis_hours"] == 0.5
+    assert result["deobfuscation_hours"] == 1.6
+    assert result["total_hours"] == 5.6
     assert "confidence_interval" in result
     assert "cost_class" in result
 
@@ -87,7 +90,8 @@ y = 2
     assert result["hourly_rate"] == 50.0
     assert "adjusted_hours" in result
     assert "estimated_cost" in result
-    assert result["adjusted_hours"] >= result["total_hours"]
+    assert result["adjusted_hours"] == 11.2
+    assert result["adjusted_hours"] == 2.0 * result["total_hours"]
 
 
 def test_estimate_with_skill_senior():
@@ -97,7 +101,8 @@ def test_estimate_with_skill_senior():
     result = estimator.estimate_with_skill(orig, prot, skill_level="senior")
     assert result["skill_level"] == "senior"
     assert result["hourly_rate"] == 200.0
-    assert result["adjusted_hours"] <= result["total_hours"]
+    assert result["adjusted_hours"] == 2.8
+    assert result["adjusted_hours"] == 0.5 * result["total_hours"]
 
 
 def test_estimate_with_skill_mid():
@@ -121,7 +126,7 @@ if True:
 """
     result = estimator.estimate_with_skill(orig, prot, skill_level="mid")
     assert "coffman_factor" in result
-    assert result["coffman_factor"] >= 1.0
+    assert result["coffman_factor"] == 1.0
     assert "cost_model_hours" in result
 
 
