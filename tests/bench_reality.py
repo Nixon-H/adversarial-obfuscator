@@ -19,7 +19,7 @@ class TestRealityScoreBenchmarks:
         build_py_path = os.path.join(
             os.path.dirname(__file__), "..", "scripts", "build.py"
         )
-        with open(build_py_path) as f:
+        with open(build_py_path, encoding="utf-8") as f:
             build_py_source = f.read()
         return {"build_py_source": build_py_source}
 
@@ -27,7 +27,7 @@ class TestRealityScoreBenchmarks:
         from scripts.reality.scorer import compute_reality_scores
         report = benchmark(compute_reality_scores, full_build_py_state)
         assert report is not None
-        assert len(report.feature_scores) > 0
+        assert len(report.feature_scores) == 48
 
     def test_bench_single_feature_computation(self, benchmark, full_build_py_state):
         from scripts.reality.scorer import compute_feature_reality
@@ -52,19 +52,24 @@ class TestRealityScoreBenchmarks:
                   for i in range(50)}
         report = RealityReport(feature_scores=scores)
         result = benchmark(aggregate_reality_score, report)
-        assert 0 <= result <= 100
+        assert result == 45.0
 
     def test_bench_grade_conversion(self, benchmark):
         from scripts.reality.scorer import score_to_grade
         def run_grades():
-            for s in range(0, 101):
-                score_to_grade(float(s))
-            return True
-        result = benchmark(run_grades)
-        assert result is True
+            return [score_to_grade(float(s)) for s in range(0, 101)]
+        grades = benchmark(run_grades)
+        assert len(grades) == 101
+        assert grades[0] == "F"
+        assert grades[39] == "D"
+        assert grades[40] == "D"
+        assert grades[50] == "C"
+        assert grades[80] == "B"
+        assert grades[90] == "A"
+        assert grades[100] == "A"
 
-    def test_bench_load_from_build_empty(self, benchmark):
+    def test_bench_load_from_build_empty(self, benchmark, tmp_path):
         from scripts.reality.scorer import load_from_build
-        report = benchmark(load_from_build, "/tmp/nonexistent_build_dir_xyz")
+        report = benchmark(load_from_build, str(tmp_path / "missing-build"))
         assert report is not None
-        assert len(report.feature_scores) > 0
+        assert len(report.feature_scores) == 48

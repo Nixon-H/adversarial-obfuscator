@@ -177,11 +177,11 @@ def test_protect_hook_spy_is_invoked():
     assert size == len(buf)
 
 
-def test_seal_uses_memory_guard_helper_when_injected():
+def test_seal_uses_memory_guard_helper_when_injected(monkeypatch):
     """The existing MemoryGuard helper covers raw buffers (spy double)."""
     try:
         from scripts.kernel_assist.memory_guard import MemoryGuard
-    except Exception as exc:
+    except ImportError as exc:
         pytest.skip("MemoryGuard helper unavailable: %s" % (exc,))
     guard = MemoryGuard()
     try:
@@ -192,7 +192,8 @@ def test_seal_uses_memory_guard_helper_when_injected():
             calls.append((addr, size))
             return orig(addr, size)
 
-        sealed = seal_joined(bytearray(PAYLOAD), protect=spy)
+        monkeypatch.setattr(guard, "protect_region", spy)
+        sealed = seal_joined(bytearray(PAYLOAD), protect=guard.protect_region)
         try:
             assert bytes(sealed.view) == PAYLOAD
             # The helper path was exercised exactly once with the

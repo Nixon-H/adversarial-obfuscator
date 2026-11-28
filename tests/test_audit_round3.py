@@ -101,11 +101,16 @@ def test_watermark_block_is_not_its_own_successor():
     block.set_terminator("ret", operands=[])
 
     wm.embed_watermark(module, b"\x01", {"build_seed": "s"})
-    for blk in func.blocks:
-        if (blk.label.startswith("_wm_") and blk.terminator is not None
-                and blk.terminator.opcode == "br"):
-            assert len(blk.terminator.operands) >= 3
-            assert blk.terminator.operands[1] != blk.label
+    branches = [
+        blk for blk in func.blocks
+        if blk.label.startswith("_wm_") and blk.terminator is not None
+        and blk.terminator.opcode == "br"
+    ]
+    assert len(branches) == 8
+    for blk in branches:
+        assert len(blk.terminator.operands) == 3
+        assert blk.terminator.operands[1] != blk.label
+        assert blk.terminator.operands[1] == blk.terminator.operands[2]
 
 
 def test_microjit_pins_stack_pointers():
@@ -197,12 +202,16 @@ def test_chaff_rotate_avoids_shift_by_width():
     a = IrValue(IrType.i32(), "%a")
     b = IrValue(IrType.i32(), "%b")
     gen._emit_rotl(block, IrType.i32(), a, b)
-    # No constant operand may equal the bit width (32) for a shift.
-    for inst in block.instructions:
-        if inst.opcode in ("shl", "shr"):
-            for op in inst.operands:
-                if getattr(op, "name", "").isdigit():
-                    assert int(op.name) < 32
+    # The shifts use masked variable amounts rather than raw constants.  Pin
+    # the exact shape: two shifts, variable shift operands, and both masks at
+    # 31 so a shift-by-width can never be emitted.
+    shifts = [inst for inst in block.instructions if inst.opcode in ("shl", "shr")]
+    assert [inst.opcode for inst in shifts] == ["shl", "shr"]
+    shift_names = [getattr(inst.operands[1], "name", "") for inst in shifts]
+    assert all(name.startswith("%") and len(name) > 1 for name in shift_names)
+    assert len(set(shift_names)) == 2
+    masks = [inst for inst in block.instructions if inst.opcode == "and"]
+    assert [getattr(inst.operands[1], "name", "") for inst in masks] == ["31", "31"]
 
 
 # ---- scripts -------------------------------------------------------------
