@@ -196,13 +196,33 @@ def generate_coverage_map(ir_module, pipeline_state=None):
             tracker = globals_dict.get("tracker") if isinstance(globals_dict, dict) else None
             if tracker:
                 fn_tracker_state = tracker.get_function_state(name)
+                applied_list = fn_tracker_state.get("applied", [])
+                skipped_map = fn_tracker_state.get("skipped", {})
                 for pname in PROTECTION_NAMES:
-                    if pname in fn_tracker_state.get("applied", []):
+                    if pname in applied_list:
                         fn_cov.protections[pname] = True
                         fn_cov.protection_details[pname] = fn_tracker_state.get("details", {}).get(pname, {})
-                    if pname in fn_tracker_state.get("skipped", []):
-                        fn_cov.uncovered_paths.append(f"{pname}: {fn_tracker_state['skipped'][pname]}")
-        fn_cov.uncovered_paths = _find_uncovered(fn_cov)
+                    elif pname in skipped_map:
+                        # A recorded skip is measured evidence that the
+                        # protection pass did NOT transform this function.
+                        # It must override the CLI-flag inference above —
+                        # otherwise every function in a flag-enabled build
+                        # is reported as protected even when the pass
+                        # explicitly skipped it.
+                        fn_cov.protections[pname] = False
+                    if pname in skipped_map:
+                        fn_cov.uncovered_paths.append(f"{pname}: {skipped_map[pname]}")
+        # Preserve tracker-recorded skip reasons instead of overwriting them:
+        # the reason string ("too small", "no control flow") is the audit
+        # value of the skip record. Generic messages are added only for
+        # absent protections that have no recorded explanation.
+        explained = {entry.split(":", 1)[0] for entry in fn_cov.uncovered_paths}
+        generic_uncovered = [
+            f"No {pname} protection applied"
+            for pname, applied in fn_cov.protections.items()
+            if not applied and pname not in explained
+        ]
+        fn_cov.uncovered_paths = fn_cov.uncovered_paths + generic_uncovered
         functions[name] = fn_cov
     total = len(functions)
     covered = sum(1 for f in functions.values() if f.coverage_count() > 0)

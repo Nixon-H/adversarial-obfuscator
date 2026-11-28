@@ -113,8 +113,12 @@ class RuntimeTruthMonitor:
     Created on demand; record_runtime_truth() drives the full analysis.
     """
     def __init__(self, scripts_dir: str | None = None):
-        self.scripts_dir = scripts_dir or os.path.join(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"
+        # scripts/runtime_truth/monitor.py -> two dirnames up is the scripts/
+        # directory itself. (The previous code appended another "scripts"
+        # component, producing the nonexistent scripts/scripts and silently
+        # emptying every scan that relied on the default.)
+        self.scripts_dir = scripts_dir or os.path.dirname(
+            os.path.dirname(os.path.abspath(__file__))
         )
 
     def record_runtime_truth(self, build_dir: str | None = None) -> dict[str, Any]:
@@ -291,9 +295,33 @@ class RuntimeTruthMonitor:
         if not os.path.isdir(phases_dir):
             return evidence
 
+        # Intended executions are keyed by the *called function* name, which
+        # often differs from the module file name (phase_obfuscate() lives in
+        # phase01_obfuscate.py). Build a function-name -> file map by parsing
+        # each phase module once, so evidence is gathered from the file that
+        # actually implements the called phase function rather than being
+        # reported as a false "missing_phase_file" gap.
+        function_file_map: dict[str, str] = {}
+        for fname in os.listdir(phases_dir):
+            # Numbered phase modules are named phaseNN_xxx.py — a plain
+            # startswith("phase_") filter silently excludes all of them.
+            if not (fname.startswith("phase") and fname.endswith(".py")):
+                continue
+            fpath = os.path.join(phases_dir, fname)
+            try:
+                with open(fpath, encoding="utf-8") as f:
+                    ftree = ast.parse(f.read(), filename=fpath)
+                for fnode in ftree.body:
+                    if isinstance(fnode, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        function_file_map.setdefault(fnode.name, fpath)
+            except (SyntaxError, OSError):
+                continue
+
         for intent in intended:
             phase_file = os.path.join(phases_dir, f"{intent.phase_name}.py")
             if not os.path.exists(phase_file):
+                phase_file = function_file_map.get(intent.phase_name, "")
+            if not phase_file or not os.path.exists(phase_file):
                 continue
             try:
                 with open(phase_file, encoding="utf-8") as f:

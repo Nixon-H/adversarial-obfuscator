@@ -171,6 +171,28 @@ def audit_source(scan_root: str) -> ClaimAuditResult:
 
 
 def audit_file(file_path: str) -> ClaimAuditResult:
-    """Run a claim audit on a single file (or directory if path is a dir)."""
-    scan_root = os.path.dirname(os.path.abspath(file_path)) if os.path.isfile(file_path) else file_path
-    return audit_source(scan_root)
+    """Run a claim audit on a single file (or directory if path is a dir).
+
+    Claim detection is scoped to the file itself — not its parent directory.
+    (The previous implementation scanned every sibling file, attributing
+    their claims to an audit of this one file.) Evidence is still
+    cross-referenced across the containing directory tree, since evidence
+    for a file's claims legitimately lives in neighboring files.
+    """
+    if os.path.isdir(file_path):
+        return audit_source(file_path)
+    detector = ClaimDetector(file_path)
+    result = detector.scan_all()
+    evidence_root = os.path.dirname(os.path.abspath(file_path))
+    evidence_map: Dict[int, Dict[str, bool]] = {}
+    supported = 0
+    for i, m in enumerate(result.matches):
+        ev = check_evidence(m, evidence_root)
+        evidence_map[i] = ev
+        if any(ev.values()):
+            supported += 1
+    result.supported_count = supported
+    result.unsupported_count = result.total_claims - supported
+    result.evidence_summary = evidence_map
+    result.score = compute_claim_score(result.matches, evidence_map)
+    return result

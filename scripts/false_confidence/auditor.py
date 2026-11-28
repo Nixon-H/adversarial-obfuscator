@@ -87,12 +87,15 @@ def audit_benchmarks(path: str) -> DetectionResult:
 
 
 def audit_all(paths: List[str]) -> Dict[str, DetectionResult]:
-    """Audit multiple paths; results keyed by path."""
+    """Audit multiple paths; results keyed by path.
+
+    File paths are scanned themselves — not their parent directory. (The
+    previous dirname() substitution scanned every sibling file and attributed
+    the combined findings to the one file being audited.)
+    """
     results: Dict[str, DetectionResult] = {}
     for path in paths:
-        if os.path.isfile(path):
-            results[path] = audit_source(os.path.dirname(path))
-        elif os.path.isdir(path):
+        if os.path.isfile(path) or os.path.isdir(path):
             results[path] = audit_source(path)
     return results
 

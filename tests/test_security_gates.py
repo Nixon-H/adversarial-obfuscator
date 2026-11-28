@@ -298,7 +298,10 @@ class TestMetricsCollector:
                          "survivability", "plaintext_exposure", "semantic_leakage",
                          "watermark_survival", "symbolic_resistance"):
                 assert key in metrics
-                assert metrics[key] > 0
+                # Honest-zero contract: an empty directory has no measurements,
+                # so the collector must report 0.0 (which fails gates VISIBLY)
+                # rather than fabricating 0.75 == the passing baseline.
+                assert metrics[key] == 0.0
         finally:
             import shutil
             shutil.rmtree(tmpdir, ignore_errors=True)
