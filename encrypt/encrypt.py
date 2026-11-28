@@ -1,9 +1,9 @@
 """Binary encryption pipeline — Stage 4.
 
-Obfuscates compiled ELF binaries block-by-block using AES-256-CTR. Supports
-two modes: bulk (single stub, safe for linked executables) and per-block
-(individual stubs, for relocatable objects). Embeds decryption metadata
-in a `.shadorenc` ELF section.
+Obfuscates compiled ELF binaries using authenticated ChaCha20-Poly1305
+encryption. Supports two modes: bulk (single stub, safe for linked
+executables) and per-block (individual stubs, for relocatable objects).
+Embeds decryption metadata in a `.shadorenc` ELF section.
 
 Confidentiality note: bulk and per-block modes use ChaCha20-Poly1305 with a
 random per-artifact/per-block nonce and a 32-byte runtime key stored only in a
@@ -15,12 +15,13 @@ Public API:
     - encrypt_binary_per_block(input_path, output_path, seed, block_size, ...) -> dict
 
 Dependencies:
-    - encrypt.aes, encrypt.elf, encrypt.stub
+    - encrypt.aes (seed generation only), encrypt.chacha20poly1305,
+      encrypt.elf, encrypt.stub
 """
 
 import os
 import struct
-import hashlib
+import tempfile
 
 from . import aes
 from . import chacha20poly1305 as aead
@@ -61,7 +62,8 @@ def encrypt_binary(input_path: str, output_path: str,
     Args:
         input_path: Path to the compiled ELF binary.
         output_path: Path to write the encrypted binary.
-        seed: 32-byte seed for key derivation. Auto-generated if None.
+        seed: 32-byte reproducibility/build identifier. Auto-generated if None.
+            It is not cryptographic key material.
         block_size: Block size in bytes (default 64).
         bulk_mode: If True, use single-stub bulk decrypt (safe for linked binaries).
         text_size: If set, only encrypt the first text_size bytes of .text.
@@ -112,7 +114,7 @@ def encrypt_binary(input_path: str, output_path: str,
         runtime_key = os.urandom(32)
 
     # ---- optional .rodata encryption -------------------------------------
-    rodata_plan = _plan_rodata_encryption(elf, seed, encrypt_rodata,
+    rodata_plan = _plan_rodata_encryption(elf, encrypt_rodata,
                                           runtime_key=runtime_key)
     # The AEAD path below seals this plaintext together with .text; it never
     # embeds a keystream, so there is no masked-keystream/key-reuse surface.
@@ -194,33 +196,7 @@ def encrypt_binary(input_path: str, output_path: str,
     return result
 
 
-_RODATA_DOMAIN = b"nixon-rodata-v1"
-
-
-def _rodata_keystream(seed: bytes, size: int) -> bytes:
-    """Derive a keystream for .rodata, domain-separated from .text.
-
-    Retained for the legacy keyed-stub API (``make_stub_with_keystream``),
-    which embeds an XOR-masked keystream.  The shipped AEAD path does **not**
-    use this: it seals .rodata plaintext as part of the authenticated
-    ChaCha20-Poly1305 stream, so the runtime key is used exactly once, as the
-    AEAD key.  Masking a keystream with that same key (as the legacy stub
-    does) would let anyone who knows a stretch of .rodata plaintext recover
-    the key and decrypt .text as well.
-    """
-    out = bytearray()
-    counter = 0
-    while len(out) < size:
-        blk_key = hashlib.sha256(
-            seed + _RODATA_DOMAIN + counter.to_bytes(8, "little")).digest()
-        nonce = hashlib.sha256(blk_key + b"ro").digest()[:8]
-        take = min(4096, size - len(out))
-        out += aes.aes256_ctr_keystream(blk_key, nonce, take)
-        counter += 1
-    return bytes(out[:size])
-
-
-def _plan_rodata_encryption(elf, seed: bytes, enabled: bool,
+def _plan_rodata_encryption(elf, enabled: bool,
                             runtime_key: bytes = b"") -> dict:
     """Decide whether .rodata can be encrypted, and prepare the ciphertext.
 
@@ -311,11 +287,23 @@ def _plan_rodata_encryption(elf, seed: bytes, enabled: bool,
 
 
 def _write_key_file(path: str, key: bytes) -> None:
-    """Create a private key file without following or replacing any path."""
+    """Create a private key file atomically without replacing any path.
+
+    The key is first written and fsynced in a same-directory temporary file
+    that is never visible at the artifact's documented ``.key`` path.  A hard
+    link then publishes the complete file atomically; ``link(2)`` fails rather
+    than replacing an existing regular file or symlink.  This closes the
+    partial-write observer race that a direct O_EXCL write would leave while
+    preserving the no-overwrite property.
+    """
     if len(key) != 32:
         raise ValueError("Runtime key must be 32 bytes")
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(path, flags, 0o600)
+
+    final_path = os.path.abspath(path)
+    directory = os.path.dirname(final_path) or "."
+    basename = os.path.basename(final_path)
+    fd, temp_path = tempfile.mkstemp(prefix=f".{basename}.tmp-", dir=directory)
+    target_created = False
     try:
         os.fchmod(fd, 0o600)
         view = memoryview(key)
@@ -325,8 +313,37 @@ def _write_key_file(path: str, key: bytes) -> None:
                 raise OSError("Short write while creating runtime key file")
             view = view[written:]
         os.fsync(fd)
-    finally:
         os.close(fd)
+        fd = None
+
+        try:
+            os.link(temp_path, final_path)
+            target_created = True
+            # fsync the directory after publishing so the key artifact is
+            # durable on the same boundary as the encrypted ELF write.
+            dir_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+            dir_fd = os.open(directory, dir_flags)
+            try:
+                os.fsync(dir_fd)
+            finally:
+                os.close(dir_fd)
+        except BaseException:
+            if target_created:
+                try:
+                    os.unlink(final_path)
+                except OSError:
+                    pass
+            raise
+    finally:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        try:
+            os.unlink(temp_path)
+        except OSError:
+            pass
 
 
 def _source_mode(path: str) -> int:
@@ -350,10 +367,10 @@ def _build_shadorenc_metadata(block_size: int,
                                stub_size: int,
                                degradation_config: dict | None = None,
                                enable_exec_guard: bool = False) -> bytes:
-    # The seed is deliberately NOT written here. The decryptor stub carries the
-    # keystream it needs; storing the seed beside the ciphertext would hand a
-    # reader the ability to derive every block key. The detector's finding is
-    # correct for the old layout; this is the layout fix.
+    # The seed is deliberately NOT written here.  In the AEAD layout it is a
+    # reproducibility/build identifier only, not key material; the ciphertext
+    # is opened with the separate sidecar key and the artifact carries only
+    # nonce/tag/authenticated header metadata.
     data = b''
     data += struct.pack('<I', 0x4E4958)
     data += struct.pack('<I', 2)

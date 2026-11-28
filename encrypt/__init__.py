@@ -1,8 +1,8 @@
-"""Encryption module — Stage 4 post-link per-block encryption.
+"""Encryption module — Stage 4 post-link authenticated encryption.
 
 Provides the CLI (`python -m encrypt`) and re-exports the public API for
-ELF binary encryption (bulk or per-block), NIX container packing/unpacking,
-and AES-256 seed generation.
+ELF binary encryption (bulk or per-block ChaCha20-Poly1305), authenticated
+NIX container packing/unpacking, and AES-256 seed generation.
 
 Public API:
     - encrypt_binary(input, output, seed, block_size, ...) -> dict
@@ -84,7 +84,8 @@ def main(argv=None):
     enc_parser.add_argument('-o', '--output', required=True,
                             help='Output encrypted binary path')
     enc_parser.add_argument('--seed', type=lambda x: bytes.fromhex(x),
-                            help='32-byte hex seed for key derivation')
+                            help='32-byte hex reproducibility/build identifier '
+                                 '(not key material)')
     enc_parser.add_argument('--block-size', type=int, default=64,
                             help='Encryption block size (default: 64)')
     enc_parser.add_argument('--per-block', action='store_true',

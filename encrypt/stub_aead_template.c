@@ -8,6 +8,20 @@ typedef __uint128_t u128;
 
 #define ARRAY_LEN(a) (sizeof(a) / sizeof((a)[0]))
 
+/* Volatile byte stores are observable side effects, so GCC cannot eliminate
+ * these wipes as dead stores.  Every helper that materialises key material in
+ * a local object wipes that object before returning; callers still wipe their
+ * own key buffers because earlier register/stack spills can never be proven
+ * absent in portable C. */
+static inline void secure_wipe(void *ptr, u64 length) {
+    volatile u8 *p = (volatile u8 *)ptr;
+    for (u64 i = 0; i < length; ++i) p[i] = 0;
+    __asm__ volatile("" : : : "memory");
+}
+
+#define WIPE_U64(x) do { *(volatile u64 *)&(x) = 0; } while (0)
+#define WIPE_U128(x) secure_wipe(&(x), sizeof(x))
+
 static const u8 aead_header[64] __attribute__((section(".rodata.aead.0"), aligned(1), used)) = { @HEADER@ };
 static const u8 aead_nonce[12] __attribute__((section(".rodata.aead.1"), aligned(1), used)) = { @NONCE@ };
 static const u8 aead_tag[16] __attribute__((section(".rodata.aead.2"), aligned(1), used)) = { @TAG@ };
@@ -81,6 +95,9 @@ static void chacha_block(const u8 key[32], const u8 nonce[12], u32 counter,
         QR(state[3], state[4], state[9], state[14]);
     }
     for (int i = 0; i < 16; ++i) store32_le(output + i * 4, state[i] + initial[i]);
+    /* ``initial`` contains the caller's raw ChaCha key in plaintext words. */
+    secure_wipe(state, sizeof(state));
+    secure_wipe(initial, sizeof(initial));
 }
 
 static void chacha_xor(const u8 key[32], const u8 nonce[12], u8 *data, u64 length,
@@ -92,6 +109,9 @@ static void chacha_xor(const u8 key[32], const u8 nonce[12], u8 *data, u64 lengt
         if (chunk > 64) chunk = 64;
         for (u64 i = 0; i < chunk; ++i) data[offset + i] ^= stream[i];
     }
+    /* A keystream block is not the raw key, but it decrypts the artifact and
+     * is therefore key-equivalent material for this artifact's lifetime. */
+    secure_wipe(stream, sizeof(stream));
 }
 
 static void poly1305(const u8 *message, u64 length, const u8 one_time_key[32],
@@ -123,6 +143,9 @@ static void poly1305(const u8 *message, u64 length, const u8 one_time_key[32],
         d1 += c; c = (u64)(d1 >> 44); h1 = (u64)d1 & mask44;
         d2 += c; c = (u64)(d2 >> 42); h2 = (u64)d2 & mask42;
         h0 += c * 5; c = h0 >> 44; h0 &= mask44; h1 += c;
+        WIPE_U64(n0); WIPE_U64(n1);
+        WIPE_U128(d0); WIPE_U128(d1); WIPE_U128(d2);
+        WIPE_U64(c);
     }
     u64 c;
     c = h1 >> 44; h1 &= mask44; h2 += c;
@@ -147,6 +170,18 @@ static void poly1305(const u8 *message, u64 length, const u8 one_time_key[32],
     h1 = (h1 >> 20) | (h2 << 24);
     store64_le(tag, h0);
     store64_le(tag + 8, h1);
+    /* The first half of the Poly1305 one-time key is present in t0/t1 (and
+     * the second in pad0/pad1 in limb form).  Volatile scalar wipes erase the
+     * canonical C objects and loop temporaries; copies already spilled to
+     * registers or unmanaged stack slots cannot be proven absent in portable
+     * C, so this remains a best-effort hardening measure. */
+    WIPE_U64(t0); WIPE_U64(t1);
+    WIPE_U64(r0); WIPE_U64(r1); WIPE_U64(r2);
+    WIPE_U64(s1); WIPE_U64(s2);
+    WIPE_U64(pad0); WIPE_U64(pad1);
+    WIPE_U64(h0); WIPE_U64(h1); WIPE_U64(h2);
+    WIPE_U64(g0); WIPE_U64(g1); WIPE_U64(g2);
+    WIPE_U64(c);
 }
 
 static int constant_time_equal(const u8 *a, const u8 *b, u64 length) {
@@ -217,6 +252,9 @@ __attribute__((used, noinline)) static int decrypt_and_jump(u64 base, u64 saved_
     chacha_xor(key, aead_nonce, mac + 64, total, 1);
     for (u64 i = 0; i < text_size; ++i) ((u8 *)text_base)[i] = mac[64 + i];
     for (u64 i = 0; i < rodata_size; ++i) ((u8 *)rodata_base)[i] = mac[64 + text_size + i];
+    /* The scratch buffer contains plaintext after chacha_xor.  Wipe it even
+     * though munmap immediately releases the pages. */
+    secure_wipe(mac, mac_length);
     sys_call3(11, (long)mac, mac_length, 0); /* munmap */
     if (rodata_size) {
         u64 ro_page = rodata_base & ~0xfffULL;
@@ -225,17 +263,14 @@ __attribute__((used, noinline)) static int decrypt_and_jump(u64 base, u64 saved_
     }
     u64 text_only_end = (text_base + text_size + 0xfff) & ~0xfffULL;
     sys_call6(10, text_page, text_only_end - text_page, 5, 0, 0, 0);
-    /* Wipe the runtime key and the Poly1305 one-time key before jumping into
-     * the payload: the sidecar key is the artifact's only secret and must not
-     * survive in stack memory past its last use. Volatile byte stores so the
-     * compiler cannot elide the wipes (the empty asm barrier that used to be
-     * here constrained nothing and zeroed nothing). */
-    {
-        volatile u8 *vk = (volatile u8 *)key;
-        for (u64 i = 0; i < sizeof(key); ++i) vk[i] = 0;
-        volatile u8 *vp = (volatile u8 *)poly_key;
-        for (u64 i = 0; i < sizeof(poly_key); ++i) vp[i] = 0;
-    }
+    /* Wipe every caller-owned object that carries key material before jumping
+     * into the payload.  Helpers wipe their own local key/keystream objects
+     * before returning; these wipes cover the sidecar key itself, the complete
+     * ChaCha block that supplied the Poly1305 one-time key, and the expected
+     * authentication tag copy. */
+    secure_wipe(expected, sizeof(expected));
+    secure_wipe(poly_key, sizeof(poly_key));
+    secure_wipe(key, sizeof(key));
     __asm__ volatile("" : : : "memory");
     typedef int (*entry_fn)(void);
     entry_fn target = (entry_fn)(text_base + entry);

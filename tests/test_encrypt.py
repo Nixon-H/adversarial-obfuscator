@@ -1,5 +1,4 @@
 import os
-import platform
 import shutil
 import subprocess
 import sys
@@ -13,7 +12,7 @@ from encrypt.aes import (
     derive_block_key, expand_key_to_keystream,
 )
 from encrypt.elf import ELFParser
-from encrypt.stub import make_stub_xor_decrypt, make_stub_with_keystream, stub_size
+from encrypt.stub import make_stub_aead, make_stub_with_keystream, stub_size
 from encrypt.container import container_info, pack_bytes, unpack_bytes
 from encrypt.encrypt import encrypt_binary, encrypt_binary_per_block, _split_blocks
 
@@ -113,28 +112,30 @@ class TestELF:
 
 
 class TestStub:
-    """
-    TestStub
-    
-    Positive test cases for stub.
-    """
-    def test_stub_generation(self):
-        stub = make_stub_xor_decrypt(text_size=64, original_entry=0,
-                                     keystream=b"\x00" * 64)
-        assert len(stub) == stub_size(64)
+    """Positive and migration-boundary tests for the AEAD-only stub API."""
 
-    def test_stub_requires_keystream(self):
-        with pytest.raises(ValueError, match="keystream"):
-            make_stub_xor_decrypt(text_size=64, original_entry=0)
+    def test_aead_stub_generation(self):
+        key_path = "/tmp/artifact.key"
+        stub = make_stub_aead(
+            text_size=64,
+            original_entry=0,
+            key_path=key_path,
+            nonce=b"\x01" * 12,
+            tag=b"\x02" * 16,
+            text_base_delta=-70,
+        )
+        assert len(stub) == stub_size(64, len(key_path) + 1, aead=True)
 
-    def test_stub_with_keystream(self):
-        ks = b"\xAB" * 128
-        stub = make_stub_with_keystream(text_size=128, original_entry=16, keystream=ks)
-        assert len(stub) == stub_size(128)
+    def test_legacy_stub_generation_fails_closed(self):
+        """The default flip intentionally removed unauthenticated stub output."""
+        with pytest.raises(ValueError, match="legacy masked-keystream"):
+            make_stub_with_keystream(
+                text_size=128, original_entry=16, keystream=b"\xAB" * 128
+            )
 
-    def test_stub_size_calculation(self):
-        assert stub_size(64) == stub_size(64)
-        assert stub_size(128) - stub_size(64) == 64
+    def test_aead_stub_size_requires_a_key_path(self):
+        with pytest.raises(ValueError, match="sidecar key path"):
+            stub_size(64)
 
 
 class TestContainer:
@@ -300,72 +301,10 @@ def test_seed_reproducibility():
     assert seq1 != seq3, "Different seed Random produced same sequence"
 
 
-@pytest.mark.skipif(
-    not (sys.platform.startswith("linux") and platform.machine() == "x86_64"),
-    reason="stub is x86-64 Linux shellcode",
-)
-def test_stub_executes_and_decrypts():
-    """The stub must decrypt its text and jump to the original entry."""
-    import ctypes
-    import mmap
-
-    text = b"\xb8\x2a\x00\x00\x00\xc3" + b"\x90" * 58  # mov eax,42; ret
-    ks = bytes(range(64))
-    ct = bytes(a ^ b for a, b in zip(text, ks))
-    stub = make_stub_with_keystream(64, 0, ks)
-    blob = ct + stub
-
-    mm = mmap.mmap(-1, 4096,
-                   prot=mmap.PROT_READ | mmap.PROT_WRITE | mmap.PROT_EXEC)
-    mm.write(blob)
-    addr = ctypes.addressof(ctypes.c_char.from_buffer(mm))
-    fn = ctypes.CFUNCTYPE(ctypes.c_int)(addr + 64)
-    assert fn() == 42
-    assert bytes(mm[:64]) == text
-    mm.close()
-
-
-@pytest.mark.skipif(
-    not (sys.platform.startswith("linux") and platform.machine() == "x86_64"),
-    reason="stub is x86-64 Linux shellcode",
-)
-def test_keyed_stub_executes_and_decrypts(tmp_path):
-    """The keyed stub unmasks the keystream from the runtime key file."""
-    import ctypes
-    import mmap
-
-    text = b"\xb8\x2a\x00\x00\x00\xc3" + b"\x90" * 58
-    ks = os.urandom(64)
-    key = os.urandom(32)
-    masked = bytes(k ^ key[i % 32] for i, k in enumerate(ks))
-    key_path = tmp_path / "enc.key"
-    key_path.write_bytes(key)
-
-    stub = make_stub_with_keystream(64, 0, masked, key_path=str(key_path))
-    ct = bytes(a ^ b for a, b in zip(text, ks))
-    blob = ct + stub
-
-    mm = mmap.mmap(-1, 4096,
-                   prot=mmap.PROT_READ | mmap.PROT_WRITE | mmap.PROT_EXEC)
-    mm.write(blob)
-    addr = ctypes.addressof(ctypes.c_char.from_buffer(mm))
-    fn = ctypes.CFUNCTYPE(ctypes.c_int)(addr + 64)
-    assert fn() == 42
-    assert bytes(mm[:64]) == text
-    mm.close()
-
-
-def test_keyed_stub_does_not_embed_the_raw_keystream(tmp_path):
-    """The embedded bytes are keystream XOR runtime key, not the keystream."""
-    ks = os.urandom(64)
-    key = os.urandom(32)
-    masked = bytes(k ^ key[i % 32] for i, k in enumerate(ks))
-    key_path = tmp_path / "enc.key"
-    key_path.write_bytes(key)
-    stub = make_stub_with_keystream(64, 0, masked, key_path=str(key_path))
-    assert ks not in stub
-    assert masked in stub
-    assert key not in stub
+# The in-process legacy shellcode execution tests were removed with the
+# unauthenticated masked-keystream format.  End-to-end AEAD execution,
+# tamper, wrong-key, and memory-hygiene coverage lives in
+# tests/test_aead_migration.py and tests/test_crypto_chacha20poly1305.py.
 
 
 @pytest.mark.skipif(shutil.which("gcc") is None, reason="gcc not available")
