@@ -32,13 +32,14 @@ class TestEconomicAttackModel:
         result = model.analyze(metrics)
         assert 'break_even_analysis' in result
         be = result['break_even_analysis']
-        assert 'break_even' in be
-        assert 'cost_vs_value_ratio' in be
+        assert be['total_value'] == 300000
+        assert be['cost_vs_value_ratio'] == 0.0225
+        assert be['break_even'] is True
 
     def test_attacker_decision(self):
         model = EconomicAttackModel()
         result = model.analyze({'total_hours': 1000})
-        assert result['attacker_decision'] in ('profitable', 'marginal', 'not worth it')
+        assert result['attacker_decision'] == 'marginal'
 
     def test_different_rate_scenarios(self):
         model = EconomicAttackModel()
@@ -51,7 +52,7 @@ class TestEconomicAttackModel:
         hours = model._extract_re_hours({'total_hours': 42})
         assert hours == 42.0
         hours2 = model._extract_re_hours({'cfg_entropy': {'entropy_ratio': 2.0}})
-        assert hours2 > 0
+        assert hours2 == 100.0
 
     def test_scenario_analysis(self):
         model = EconomicAttackModel()
