@@ -131,6 +131,11 @@ def _do_fuse_shim():
     return shim._nxk_fuse(_fuse_k1, _fuse_k2)
 
 
+def _do_globals_shim():
+    g = shim._nxk_globals()
+    return g is not None and isinstance(g, dict)
+
+
 def _eq(a, b):
     # type: (Any, Any) -> bool
     if isinstance(a, float) and isinstance(b, float):
@@ -233,7 +238,7 @@ def _cases():
         lambda: nx._nxk_str_upper(_S))
     add("string", "str.lower", lambda: _S.lower(),
         lambda: nx._nxk_str_lower(_S))
-    add("string", "str.strip", lambda: _SP.strip() or "  hi  ".strip(),
+    add("string", "str.strip", lambda: "  hi  ".strip(),
         lambda: nx._nxk_str_strip("  hi  "))
     add("string", "str.lstrip", lambda: "  hi".lstrip(),
         lambda: nx._nxk_str_lstrip("  hi"))
@@ -332,8 +337,7 @@ def _cases():
         lambda: sorted(nx._nxk_vars(_WithAttr())))
     add("service", "dir", lambda: dir([]), lambda: nx._nxk_dir([]), nativargs=([],))
     add("service", "globals", lambda: isinstance(globals(), dict),
-        lambda: nx._nxk_globals() is not None and
-        isinstance(nx._nxk_globals(), dict))
+        _do_globals_shim)
     add("service", "locals", lambda: locals(),
         lambda: nx._nxk_locals(), check=_dict_check)
     add("service", "compile",
@@ -668,10 +672,12 @@ def run_benchmark(n=DEFAULT_N, repeats=DEFAULT_REPEATS,
         fams.setdefault(r["family"], []).append(r)
     summary = {}
     for fam, rows in fams.items():
-        ratios = [r["ratio"] for r in rows]
+        ratios = [r["ratio"] for r in rows if r["ok"]]
         summary[fam] = {"ops": len(rows),
+                        "valid_ops": len(ratios),
                         "geomean": _geomean(ratios),
-                        "min": min(ratios), "max": max(ratios),
+                        "min": min(ratios) if ratios else float("nan"),
+                        "max": max(ratios) if ratios else float("nan"),
                         "all_ok": all(r["ok"] for r in rows)}
     meta = {"python": platform.python_version(),
             "platform": platform.platform(),
@@ -717,6 +723,7 @@ def format_markdown(bundle):
         if _has_native:
             _nratios = [r["native_ratio"] for r in results
                         if r["family"] == fam and "native_ratio" in r
+                        and r.get("native_ok") is True
                         and isinstance(r["native_ratio"], float)
                         and math.isfinite(r["native_ratio"])
                         and r["native_ratio"] > 0]

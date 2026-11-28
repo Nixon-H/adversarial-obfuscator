@@ -137,7 +137,7 @@ class LLMEvaluator:
                     data = resp.json()
                     msg = data["choices"][0]["message"]
                     text = msg.get("content") or msg.get("reasoning") or msg.get("reasoning_content") or ""
-                    return self._parse_llm_response(text)
+                    return self._parse_llm_response(text, code)
             except (httpx.RequestError, httpx.HTTPStatusError) as exc:
                 logging.warning(
                     "Tor retry %d/%d for %s — error %s, rotating identity",
@@ -167,7 +167,7 @@ Code to evaluate:
 {code[:4000]}
 ```"""
 
-    def _parse_llm_response(self, text: str) -> dict:
+    def _parse_llm_response(self, text: str, code: str) -> dict:
         import re
         json_match = re.search(r'\{[^{}]*"decompilation_success"[^{}]*\}', text, re.DOTALL)
         if json_match:
@@ -175,7 +175,9 @@ Code to evaluate:
                 return json.loads(json_match.group(0))
             except (json.JSONDecodeError, KeyError):
                 pass
-        return self._estimate_from_static(text, "unknown")
+        # Fallback estimates describe the protected artifact, not the length
+        # of whatever prose the model happened to emit.
+        return self._estimate_from_static(code, "unknown")
 
     def _estimate_from_static(self, code: str, model: str) -> dict:
         """Fallback when API calls fail: estimate from code complexity.

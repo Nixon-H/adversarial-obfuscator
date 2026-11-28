@@ -10,7 +10,7 @@ def measure_execution_time(script_path: str, iterations: int = 3) -> Dict:
     times = []
     for _ in range(iterations):
         start = time.perf_counter()
-        subprocess.run([sys.executable, script_path], capture_output=True, timeout=30)
+        subprocess.run([sys.executable, script_path], capture_output=True, timeout=30, check=True)
         elapsed = time.perf_counter() - start
         times.append(elapsed)
     return {

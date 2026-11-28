@@ -148,16 +148,16 @@ def main():
         return {"error": "no response"}
 
     with ThreadPoolExecutor(max_workers=4) as pool:
-        futures = {pool.submit(test_one, m, n, c): m for m in models for n, c in samples.items()}
+        futures = {
+            pool.submit(test_one, m, n, c): (m, n)
+            for m in models for n, c in samples.items()
+        }
         for fut in as_completed(futures):
-            model = futures[fut]
-            results.setdefault(model, {})
-            for n in samples:
-                if model not in results or n not in results.get(model, {}):
-                    try:
-                        results[model][n] = fut.result() if model in str(fut) else None
-                    except Exception as e:
-                        results.setdefault(model, {})[n] = {"error": str(e)}
+            model, sample_name = futures[fut]
+            try:
+                results.setdefault(model, {})[sample_name] = fut.result()
+            except Exception as e:
+                results.setdefault(model, {})[sample_name] = {"error": str(e)}
 
     print("\n" + "=" * 60)
     print(f"{'Model':<30} {'Score':<8} {'Time':<8} {'Chars':<8}")

@@ -25,6 +25,7 @@ applies additional protection passes targeting that weakness.
 import ast
 import math
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -196,7 +197,9 @@ def measure_static_analysis_resistance(protected_source: str) -> dict:
                     capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
                 )
                 for line in result.stdout.split("\n"):
-                    if "warning" in line.lower() or "error" in line.lower():
+                    # Pylint diagnostics use severity codes (C/R/W/E/F); they
+                    # normally do not contain the words "warning" or "error".
+                    if re.match(r"^\S+\.py:\d+:\d+:\s*[CRWEF]\d+:", line):
                         count += 1
             elif tool == "mypy":
                 result = subprocess.run(
@@ -204,7 +207,9 @@ def measure_static_analysis_resistance(protected_source: str) -> dict:
                     capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
                 )
                 for line in result.stdout.split("\n"):
-                    if "error" in line.lower():
+                    # Count only per-diagnostic mypy lines. The summary
+                    # ("Found 1 error...") is not another diagnostic.
+                    if re.match(r"^\S+\.py:\d+(?::\d+)?:\s*error:", line):
                         count += 1
             elif tool == "bandit":
                 result = subprocess.run(
@@ -305,7 +310,10 @@ def measure_decompilation_resistance(protected_source: str) -> dict:
             break
 
     if decompiler_success:
-        score = max(0.0, 1.0 - score_sum)
+        # A successful decompilation is a failed resistance measurement. The
+        # old inversion gave a perfect score precisely when no anti-decompiler
+        # constructs were present and decompilation succeeded.
+        score = 0.0
     else:
         score = min(1.0, score_sum + 0.3)
 
