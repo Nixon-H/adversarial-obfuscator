@@ -632,8 +632,10 @@ def main(argv=None) -> int:
         metavar="KEY=VALUE",
         help=(
             "bind the licence to an ERC-721 token: contract=0x... "
-            "token-id=1 owner=0x... [rpc=https://...] [chain-id=1] "
-            "[explorer=https://...]"
+            "token-id=1 owner=0x... chain-id=1 [rpc=https://...] "
+            "[explorer=https://...]  (contract, token-id, owner and "
+            "chain-id are required: the chain metadata is signed, so the "
+            "chain id must be explicit rather than silently defaulted)"
         ),
     )
     p_issue.add_argument(

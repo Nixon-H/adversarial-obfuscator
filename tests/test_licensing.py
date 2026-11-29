@@ -171,6 +171,29 @@ class TestCli:
         assert result.returncode == 0, result.stderr
         assert result.stdout.strip() == lic.public_key_hex(private)
 
+    def test_issue_chain_requires_chain_id(self, tmp_path):
+        """--chain without chain-id must fail: the help text no longer
+        brackets chain-id as optional, because the signed chain metadata
+        must name the chain explicitly (a defaulted chain id would be an
+        attacker-meaningful ambiguity signed into the token)."""
+        seed = "00" * 32
+        result = self._run(
+            "issue", "--key-hex", seed, "--customer", "acme",
+            "--chain", "contract=0x" + "a" * 40, "token-id=1",
+            "owner=0x" + "b" * 40)
+        assert result.returncode == 1
+        assert "chain_id" in result.stderr
+
+    def test_issue_chain_help_matches_required_fields(self):
+        """The help text must not advertise chain-id as optional: it is
+        required by parse_chain_spec (pinned by
+        test_parse_chain_spec_requires_explicit_chain_id)."""
+        result = self._run("issue", "--help")
+        assert result.returncode == 0
+        flat = " ".join(result.stdout.split())
+        assert "chain-id=1 [" in flat  # required, outside the optional brackets
+        assert "[chain-id" not in flat
+
 
 class TestHwidFailClosed:
     """A machine binding must not disappear when the verifier is lazy.

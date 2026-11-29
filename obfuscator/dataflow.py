@@ -15,7 +15,6 @@ import hashlib
 import json
 import os
 import random as _random
-import sys
 from typing import Optional
 
 
@@ -737,15 +736,15 @@ def _verify_semantics_preserved(tree: ast.Module) -> ast.Module:
 
 
 # ─── CLI ─────────────────────────────────────────────────────────────────────
+#
+# The subcommand handlers consume the namespace parsed by main() directly.
+# They used to re-parse ``sys.argv[2:]`` with a second, duplicated set of
+# parsers: every flag was declared twice, the namespace main() produced was
+# never read, and the two copies drifted -- ``split --help`` rendered the
+# flag list WITHOUT the help text (main()'s bare declarations win the
+# ``--help`` race, the documented copies in the handlers never ran).
 
-def _cli_encode(args: list[str]):
-    parser = argparse.ArgumentParser(description="Encode variables with affine transform")
-    parser.add_argument("source", help="Source Python file")
-    parser.add_argument("-o", "--output", required=True, help="Output file")
-    parser.add_argument("--vars", required=True, help="Comma-separated variable names")
-    parser.add_argument("--seed", type=lambda s: bytes.fromhex(s), default=None)
-    pargs = parser.parse_args(args)
-
+def _cli_encode(pargs):
     with open(pargs.source) as f:
         source = f.read()
 
@@ -762,15 +761,7 @@ def _cli_encode(args: list[str]):
     print(f"Output: {pargs.output}")
 
 
-def _cli_split(args: list[str]):
-    parser = argparse.ArgumentParser(description="Split variable across storage")
-    parser.add_argument("source", help="Source Python file")
-    parser.add_argument("-o", "--output", required=True, help="Output file")
-    parser.add_argument("--var", required=True, help="Variable name to split")
-    parser.add_argument("--parts", type=int, default=2, help="Number of parts (default: 2)")
-    parser.add_argument("--seed", type=lambda s: bytes.fromhex(s), default=None)
-    pargs = parser.parse_args(args)
-
+def _cli_split(pargs):
     with open(pargs.source) as f:
         source = f.read()
 
@@ -786,16 +777,7 @@ def _cli_split(args: list[str]):
     print(f"Output: {pargs.output}")
 
 
-def _cli_pipeline(args: list[str]):
-    parser = argparse.ArgumentParser(description="Run full data-flow obfuscation pipeline")
-    parser.add_argument("source", help="Source Python file")
-    parser.add_argument("-o", "--output", required=True, help="Output file")
-    parser.add_argument("--vars", help="Comma-separated sensitive variables (auto-detect if omitted)")
-    parser.add_argument("--method", choices=["affine", "mba", "split"], default="affine")
-    parser.add_argument("--parts", type=int, default=2)
-    parser.add_argument("--seed", type=lambda s: bytes.fromhex(s), default=None)
-    pargs = parser.parse_args(args)
-
+def _cli_pipeline(pargs):
     with open(pargs.source) as f:
         source = f.read()
 
@@ -820,41 +802,53 @@ def _cli_pipeline(args: list[str]):
     print(f"Output: {pargs.output}")
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Nixon Advanced Protection — Data-Flow Obfuscation"
     )
     subparsers = parser.add_subparsers(dest="command")
 
-    enc_parser = subparsers.add_parser("encode", help="Affine-encode variables")
+    enc_parser = subparsers.add_parser(
+        "encode", help="Affine-encode variables",
+        description="Encode variables with affine transform")
     enc_parser.add_argument("source", help="Source Python file")
     enc_parser.add_argument("-o", "--output", required=True, help="Output file")
     enc_parser.add_argument("--vars", required=True, help="Comma-separated variable names")
-    enc_parser.add_argument("--seed", type=lambda s: bytes.fromhex(s), default=None)
+    enc_parser.add_argument("--seed", type=lambda s: bytes.fromhex(s), default=None,
+                            help="hex-encoded seed bytes (default: random)")
 
-    split_parser = subparsers.add_parser("split", help="Split variable across storage")
+    split_parser = subparsers.add_parser(
+        "split", help="Split variable across storage",
+        description="Split variable across storage")
     split_parser.add_argument("source", help="Source Python file")
     split_parser.add_argument("-o", "--output", required=True, help="Output file")
     split_parser.add_argument("--var", required=True, help="Variable name to split")
-    split_parser.add_argument("--parts", type=int, default=2)
-    split_parser.add_argument("--seed", type=lambda s: bytes.fromhex(s), default=None)
+    split_parser.add_argument("--parts", type=int, default=2,
+                              help="Number of parts (default: 2)")
+    split_parser.add_argument("--seed", type=lambda s: bytes.fromhex(s), default=None,
+                              help="hex-encoded seed bytes (default: random)")
 
-    pipe_parser = subparsers.add_parser("pipeline", help="Full data-flow obfuscation pipeline")
+    pipe_parser = subparsers.add_parser(
+        "pipeline", help="Full data-flow obfuscation pipeline",
+        description="Run full data-flow obfuscation pipeline")
     pipe_parser.add_argument("source", help="Source Python file")
     pipe_parser.add_argument("-o", "--output", required=True, help="Output file")
-    pipe_parser.add_argument("--vars", help="Comma-separated sensitive variables")
+    pipe_parser.add_argument("--vars",
+                             help="Comma-separated sensitive variables (auto-detect if omitted)")
     pipe_parser.add_argument("--method", choices=["affine", "mba", "split"], default="affine")
-    pipe_parser.add_argument("--parts", type=int, default=2)
-    pipe_parser.add_argument("--seed", type=lambda s: bytes.fromhex(s), default=None)
+    pipe_parser.add_argument("--parts", type=int, default=2,
+                             help="Number of parts for --method split (default: 2)")
+    pipe_parser.add_argument("--seed", type=lambda s: bytes.fromhex(s), default=None,
+                             help="hex-encoded seed bytes (default: random)")
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.command == "encode":
-        _cli_encode(sys.argv[2:])
+        _cli_encode(args)
     elif args.command == "split":
-        _cli_split(sys.argv[2:])
+        _cli_split(args)
     elif args.command == "pipeline":
-        _cli_pipeline(sys.argv[2:])
+        _cli_pipeline(args)
     else:
         parser.print_help()
 
