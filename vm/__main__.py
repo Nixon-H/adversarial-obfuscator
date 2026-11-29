@@ -51,8 +51,12 @@ def main(argv: Optional[list[str]] = None) -> int:
     if argv is None:
         argv = sys.argv[1:]
 
-    cfg = _load_config()
-    phase2_enabled = cfg.get("shadow_compiler", {}).get("advanced_protection", cfg.get("shadow_compiler", {}).get("phase2", {})).get("enabled", False)
+    # Master gate via the canonical resolution layer (shadow_config),
+    # reached through the vm.vm_isa wrapper so this package has exactly
+    # one delegating copy. The union rule: advanced_protection.enabled
+    # OR phase2.enabled (see shadow_config.DOCUMENTED_PRECEDENCE).
+    from .vm_isa import _phase2_enabled as _canonical_gate
+    phase2_enabled = _canonical_gate()
 
     parser = argparse.ArgumentParser(
         prog="python -m vm",

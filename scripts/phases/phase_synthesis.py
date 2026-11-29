@@ -44,7 +44,7 @@ def phase_synthesis(args) -> ProtectionPlan:
     """
     enabled = getattr(args, "synthesis", False)
     if not enabled:
-        log("SYNTHESIS", "Protection synthesis disabled (use --synthesis to enable)")
+        log("SYNTHESIS", "Protection synthesis disabled (use --research synthesis to enable)")
         return None
 
     target_security = getattr(args, "synthesis_target_security", 70.0)

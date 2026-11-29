@@ -426,7 +426,7 @@ def _apply_rea_shields(opts):
 _AUDIT_CATALOG = {'analyst-time': 'analyst_time', 'assumptions-report': 'assumptions_report', 'attack-corpus': 'attack_corpus', 'attack-surface': 'attack_surface', 'audit-drift': 'audit_drift', 'benchmark': 'benchmark', 'benchmark-integrity': 'benchmark_integrity', 'benchmark-report': 'benchmark_report', 'capture-attacks': 'capture_attacks', 'claim-audit': 'claim_audit', 'classify': 'classify', 'classify-features': 'classify_features', 'confidence-interval': 'confidence_interval', 'context-saturation': 'context_saturation', 'cost-model': 'cost_model', 'coverage-map': 'coverage_map', 'dependency-graph': 'dependency_graph', 'embed-proof': 'embed_proof', 'emit-certificates': 'emit_certificates', 'eval-summary': 'eval_summary', 'evaluate': 'evaluate', 'evidence-completeness': 'evidence_completeness', 'evidence-ledger': 'evidence_ledger', 'feature-effectiveness': 'feature_effectiveness', 'generate-artifacts': 'generate_artifacts', 'independent-audit': 'independent_audit', 'invariant-engine': 'invariant_engine', 'knowledge-base': 'knowledge_base', 'knowledge-graph': 'knowledge_graph', 'longitudinal-tracking': 'longitudinal_tracking', 'metrics': 'metrics', 'multi-tool': 'multi_tool', 'plaintext-exposure': 'plaintext_exposure', 'proof-carrying': 'proof_carrying', 'proof-coverage': 'proof_coverage', 'proof-soundness': 'proof_soundness', 'protection-roi': 'protection_roi', 'prove-fragments': 'prove_fragments', 'prove-vm': 'prove_vm', 'reachability-report': 'reachability_report', 'reality-score': 'reality_score', 'release-confidence': 'release_confidence', 'replay-attacks': 'replay_attacks', 'reproducibility-score': 'reproducibility_score', 'retirement-report': 'retirement_report', 'runtime-truth': 'runtime_truth', 'security-debt': 'security_debt', 'security-gates': 'security_gates', 'semantic-leakage': 'semantic_leakage', 'silent-fallback': 'silent_fallback', 'survivability': 'survivability', 'threat-coverage': 'threat_coverage', 'trust-boundary': 'trust_boundary', 'update-baseline': 'update_baseline', 'verification-bundle': 'verification_bundle', 'verification-diversity': 'verification_diversity', 'verify-jit': 'verify_jit', 'verify-mba': 'verify_mba', 'verify-mutations': 'verify_mutations', 'verify-preservation': 'verify_preservation', 'verify-preservation-formal': 'verify_preservation_formal', 'verify-watermark': 'verify_watermark', 'verify-watermark-survivability': 'verify_watermark_survivability', 'self-audit': 'self_audit'}
 _AUDIT_PARAMS = {'attack-store': 'build/attacks', 'artifacts-output': 'build/artifacts', 'benchmark-model': None, 'confidence-level': 0.95, 'coverage-output': None, 'gate-threshold': None, 'knowledge-graph-output': None, 'max-cpu-overhead': 20.0, 'max-size-mult': 3.0, 'min-resilience': None, 'min-security': 0.5, 'require-live-features': None, 'verification-bundle-output': None}
 _RESEARCH_CATALOG = {'adaptive': 'adaptive', 'adaptive-adversarial': 'adaptive_adversarial', 'adaptive-classifier-loop': 'adaptive_classifier_loop', 'adversarial-bench': 'adversarial_bench', 'adversarial-loop': 'adversarial_loop', 'ai-guided-diversity': 'ai_guided_diversity', 'apply-synthesis': 'apply_synthesis', 'attestation': 'attestation', 'cfg-mutation': 'cfg_mutation', 'challenge-response': 'challenge_response', 'class-dispatch': 'class_dispatch', 'code-genome': 'code_genome', 'cpu-port': 'cpu_port', 'cross-process': 'cross_process', 'crypto-binding': 'crypto_binding', 'dist-attestation': 'dist_attestation', 'dist-diversity': 'dist_diversity', 'dist-watermark': 'dist_watermark', 'distributed-vm': 'distributed_vm', 'ephemeral-isa': 'ephemeral_isa', 'fhe-vm': 'fhe_vm', 'flow-entangle': 'flow_entangle', 'fragment': 'fragment', 'fragment-migration': 'fragment_migration', 'gpu-execution': 'gpu_execution', 'gpu-hybrid': 'gpu_hybrid', 'history-bound-decryption': 'history_bound_decryption', 'hpc': 'hpc', 'hpc-key': 'hpc_key', 'io-research': 'io_research', 'kernel-assist': 'kernel_assist', 'llm-fingerprint': 'llm_fingerprint', 'micro-fragment': 'micro_fragment', 'microjit': 'microjit', 'multi-binary': 'multi_binary', 'multi-host': 'multi_host', 'oram': 'oram', 'payload-dispersal': 'payload_dispersal', 'per-exec-recompile': 'per_exec_recompile', 'poly-engine': 'poly_engine', 'recovery-prevention': 'recovery_prevention', 'remote-unlock': 'remote_unlock', 'rolling-keys': 'rolling_keys', 'rop': 'rop', 'self-healing': 'self_healing', 'sgx': 'sgx', 'simd-vm': 'simd_vm', 'ssa-mutation': 'ssa_mutation', 'state-isa': 'state_isa', 'synthesis': 'synthesis', 'tee': 'tee', 'temporal-keys': 'temporal_keys', 'uarch-diversity': 'uarch_diversity', 'uarch-watermark': 'uarch_watermark', 'zk-state': 'zk_state', 'proof-aware-optimizer': 'proof_aware_optimizer'}
-_RESEARCH_PARAMS = {'adversarial-bench-count': 20, 'cfg-mutation-variants': 4, 'class-dispatch-count': 4, 'deobfuscation-threshold': 0.7, 'dispersal-slices': 3, 'dist-attestation-nodes': 5, 'dist-diversity-nodes': 4, 'dist-diversity-rotation': 3600.0, 'dist-diversity-variants': 8, 'dist-watermark-shares': 5, 'distributed-mode': 'simulation', 'diversity': None, 'diversity-dir': 'build/variants', 'diversity-threshold': 0.3, 'evolution-generations': 3, 'evolution-iterations': 1, 'fingerprint-model': 'gpt', 'fhe-vm-functions': None, 'fragment-functions': None, 'fragment-size': 5, 'genome-generations': 50, 'genome-population': 30, 'io-research-functions': None, 'kernel-assist-features': None, 'micro-fragment-size': 64, 'multi-binary-num': 4, 'multi-host-count': 3, 'recovery-prevention-nodes': 5, 'remote-unlock-ttl': 30.0, 'ssa-variants': 4, 'state-isa-history-len': 8, 'synthesis-max-overhead': 50.0, 'synthesis-max-size': 3.0, 'synthesis-output': None, 'synthesis-target-security': 70.0, 'tee-type': 'software', 'temporal-window': 60.0, 'zk-state-config': None, 'diversity-report': None}
+_RESEARCH_PARAMS = {'adversarial-bench-count': 20, 'cfg-mutation-variants': 4, 'class-dispatch-count': 4, 'deobfuscation-threshold': 0.7, 'dispersal-slices': 3, 'dist-attestation-nodes': 5, 'dist-diversity-nodes': 4, 'dist-diversity-rotation': 3600.0, 'dist-diversity-variants': 8, 'dist-watermark-shares': 5, 'distributed-mode': 'simulation', 'diversity': 0, 'diversity-dir': 'build/variants', 'diversity-threshold': 0.3, 'evolution-generations': 3, 'evolution-iterations': 1, 'fingerprint-model': 'gpt', 'fhe-vm-functions': None, 'fragment-functions': None, 'fragment-size': 5, 'genome-generations': 50, 'genome-population': 30, 'io-research-functions': None, 'kernel-assist-features': None, 'micro-fragment-size': 64, 'multi-binary-num': 4, 'multi-host-count': 3, 'recovery-prevention-nodes': 5, 'remote-unlock-ttl': 30.0, 'ssa-variants': 4, 'state-isa-history-len': 8, 'synthesis-max-overhead': 50.0, 'synthesis-max-size': 3.0, 'synthesis-output': None, 'synthesis-target-security': 70.0, 'tee-type': 'software', 'temporal-window': 60.0, 'zk-state-config': None, 'diversity-report': None}
 _SKIP_CATALOG = {'conflict': 'skip_conflict_check', 'obfuscate': 'skip_obfuscate', 'irgen': 'skip_irgen', 'llvmgen': 'skip_llvmgen', 'encrypt': 'skip_encrypt', 'relay': 'skip_relay', 'extras': 'skip_extras'}
 _REA_FAMILIES = ("poison", "honey", "decoy", "attention", "traps",
                  "storyline", "llm-resilient", "red-team", "self-critique",
@@ -1336,7 +1336,7 @@ in config/default.json.
                 import traceback
                 traceback.print_exc()
     else:
-        log("SKIP", "Adaptive protection not enabled (use --adaptive)")
+        log("SKIP", "Adaptive protection not enabled (use --research adaptive)")
 
     # =========================================================================
     # Stage 0.7: Pre-Obfuscation AST Passes (Attention Poison, Decoy APIs)
@@ -1523,7 +1523,7 @@ in config/default.json.
             poison_input = obfuscated_output
             phase_provenance_poison(poison_input, obfuscated_output, opts)
         else:
-            log("SKIP", "Provenance poisoning not requested (no --provenance-poison/--poison-* flag)")
+            log("SKIP", "Provenance poisoning disabled by the anti-REA gate (selective control: --exclude rea.poison)")
     else:
         log("SKIP", "Provenance poisoning skipped (not enabled)")
 
@@ -1574,7 +1574,7 @@ in config/default.json.
             except Exception as e:
                 log("ERROR", f"Storyline injection failed: {e}")
         else:
-            log("SKIP", "Multi-agent deception not enabled (use --multi-agent-deception)")
+            log("SKIP", "Multi-agent deception disabled by the anti-REA gate (selective control: --exclude rea.multi-agent)")
 
         # ===================================================================
         # Stage 1.8: LLM Fingerprint Embedding (Item 73)
@@ -1602,7 +1602,7 @@ in config/default.json.
             except Exception as e:
                 log("ERROR", f"LLM fingerprinting failed: {e}")
         else:
-            log("SKIP", "LLM fingerprinting not enabled (use --llm-fingerprint)")
+            log("SKIP", "LLM fingerprinting not enabled (use --research llm-fingerprint)")
 
         # ===================================================================
         # Stage 1.9: Reasoning-Loop Traps (Item 75)
@@ -1625,7 +1625,7 @@ in config/default.json.
             except Exception as e:
                 log("ERROR", f"Reasoning traps failed: {e}")
         else:
-            log("SKIP", "Reasoning traps not enabled (use --reasoning-traps)")
+            log("SKIP", "Reasoning traps disabled by the anti-REA gate (selective control: --exclude rea.traps)")
 
         # ===================================================================
         # Stage 1.10: Function Intent Obfuscation (Item 78)
@@ -1648,7 +1648,7 @@ in config/default.json.
             except Exception as e:
                 log("ERROR", f"Function intent obfuscation failed: {e}")
         else:
-            log("SKIP", "Function intent obfuscation not enabled (use --function-intent)")
+            log("SKIP", "Function intent obfuscation not enabled (use --transforms function-intent)")
 
     # =========================================================================
     # Stage 2: Advanced Protection — Classification Pass
@@ -1688,7 +1688,7 @@ in config/default.json.
         else:
             log("SKIP", "Adaptive classifier loop skipped (no scratch copy)")
     else:
-        log("SKIP", "Adaptive classifier loop not enabled (use --adaptive-classifier-loop)")
+        log("SKIP", "Adaptive classifier loop not enabled (use --research adaptive-classifier-loop)")
 
     # =========================================================================
     # Stage 2b: Provenance Removal
@@ -1795,7 +1795,7 @@ in config/default.json.
         except Exception as e:
             log("LEAKAGE", f"Error computing semantic leakage: {e}")
     else:
-        log("SKIP", "Semantic leakage measurement not enabled (use --semantic-leakage)")
+        log("SKIP", "Semantic leakage measurement not enabled (use --audit semantic-leakage)")
 
     # =========================================================================
     # Stage 3b: Semantic Watermarking (on IR)
@@ -2068,7 +2068,7 @@ in config/default.json.
         except Exception as e:
             log("ERROR", f"Poly-engine failed: {e}")
     else:
-        log("SKIP", "Poly-engine not enabled (use --poly-engine)")
+        log("SKIP", "Poly-engine not enabled (use --research poly-engine)")
 
     # =========================================================================
     # Item 50: Micro-Fragment Execution
@@ -2083,7 +2083,7 @@ in config/default.json.
         except Exception as e:
             log("ERROR", f"Micro-fragment execution failed: {e}")
     else:
-        log("SKIP", "Micro-fragment execution not enabled (use --micro-fragment)")
+        log("SKIP", "Micro-fragment execution not enabled (use --research micro-fragment)")
 
     # =========================================================================
     # Micro-JIT Fragment Reassembly: decrypt -> execute -> wipe
@@ -2110,7 +2110,7 @@ in config/default.json.
         # above is the live part of this feature.
         log("FRAGMENT", "  microjit native backend archived (was never loaded)")
     else:
-        log("SKIP", "Fragment reassembly not enabled (use --fragment)")
+        log("SKIP", "Fragment reassembly not enabled (use --research fragment)")
 
     # =========================================================================
     # ORAM: Oblivious RAM Controller (post-encryption, pre-VM)
@@ -2290,7 +2290,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Crypto binding not enabled (use --crypto-binding)")
+        log("SKIP", "Crypto binding not enabled (use --research crypto-binding)")
 
     # =========================================================================
     # Item 63: Whitebox-Flow Entanglement
@@ -2315,7 +2315,7 @@ in config/default.json.
         except Exception as e:
             log("ERROR", f"Flow entanglement failed: {e}")
     else:
-        log("SKIP", "Whitebox-flow entanglement not enabled (use --flow-entangle)")
+        log("SKIP", "Whitebox-flow entanglement not enabled (use --research flow-entangle)")
 
     # =========================================================================
     # Challenge-Response: standalone protocol
@@ -2352,7 +2352,7 @@ in config/default.json.
         log("ATTESTATION", "native/attestation.c retired; canonical: runtime/src/sw_attestation.rs")
         phase2_cfg.setdefault("extras", {}).setdefault("features", {})["attestation"] = True
     else:
-        log("SKIP", "Attestation not enabled (use --attestation)")
+        log("SKIP", "Attestation not enabled (use --research attestation)")
 
     # =========================================================================
     # Optional Extras (anti-debug, packing, timing checks, etc.)
@@ -2380,7 +2380,7 @@ in config/default.json.
     elif opts.cfg_mutation and opts.skip_irgen:
         log("SKIP", "CFG mutation skipped (requires IR; --skip irgen set)")
     else:
-        log("SKIP", "CFG mutation not enabled (use --cfg-mutation)")
+        log("SKIP", "CFG mutation not enabled (use --research cfg-mutation)")
 
     if opts.class_dispatch:
         log("CLASS_DISPATCH", f"Class dispatch enabled ({opts.class_dispatch_count} classes)")
@@ -2397,7 +2397,7 @@ in config/default.json.
         except Exception as e:
             log("ERROR", f"Temporal key evolution failed: {e}")
     else:
-        log("SKIP", "Temporal key evolution not enabled (use --temporal-keys)")
+        log("SKIP", "Temporal key evolution not enabled (use --research temporal-keys)")
 
     if opts.rolling_keys:
         log("ROLLING_KEYS", "Rolling key schedules enabled")
@@ -2804,7 +2804,7 @@ in config/default.json.
             binary_path = obfuscated_output
         phase_redteam(opts, binary_path, opts.payload)
     else:
-        log("SKIP", "Red team pipeline not enabled (use --red-team)")
+        log("SKIP", "Red team pipeline disabled by the anti-REA gate (selective control: --exclude rea.red-team)")
 
     # =========================================================================
     # Feature 154: Attack Replay Framework
@@ -2817,7 +2817,7 @@ in config/default.json.
         opts.binary_path = binary_path
         phase_attack_replay(opts)
     else:
-        log("SKIP", "Attack replay not enabled (use --capture-attacks or --replay-attacks)")
+        log("SKIP", "Attack replay not enabled (use --audit capture-attacks or --audit replay-attacks)")
 
     # =========================================================================
     # Embed Proof into packaged artifact
@@ -2969,7 +2969,7 @@ in config/default.json.
         except Exception as e:
             log("ERROR", f"Context saturation metrics failed: {e}")
     else:
-        log("SKIP", "Context saturation metrics not enabled (use --context-saturation)")
+        log("SKIP", "Context saturation metrics not enabled (use --audit context-saturation)")
 
     # Prompt Resistance Metrics (Item 77)
     if opts.prompt_resistance:
@@ -3011,7 +3011,7 @@ in config/default.json.
         except Exception as e:
             log("ERROR", f"Prompt resistance metrics failed: {e}")
     else:
-        log("SKIP", "Prompt resistance metrics not enabled (use --prompt-resistance)")
+        log("SKIP", "Prompt resistance metrics disabled by the anti-REA gate (selective control: --exclude rea.prompt)")
 
     # Benchmark
     if opts.benchmark:
@@ -3102,7 +3102,7 @@ in config/default.json.
         except Exception as e:
             log("ANALYST_TIME", f"Analyst time estimation failed: {e}")
     else:
-        log("SKIP", "Analyst time estimation not enabled (use --analyst-time)")
+        log("SKIP", "Analyst time estimation not enabled (use --audit analyst-time)")
 
     # Evaluation Research: Reverse Engineering Cost Model
     cost_model_result = None
@@ -3288,7 +3288,7 @@ in config/default.json.
         except Exception as e:
             log("ERROR", f"Payload dispersal failed: {e}")
     else:
-        log("SKIP", "Payload dispersal not enabled (use --payload-dispersal)")
+        log("SKIP", "Payload dispersal not enabled (use --research payload-dispersal)")
 
     # Item 115: Cross-Platform Fragment Migration
     if opts.fragment_migration:
@@ -3487,7 +3487,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Unified evaluation report not enabled (use --evaluate)")
+        log("SKIP", "Unified evaluation report not enabled (use --audit evaluate)")
 
     # Adaptive Adversarial Rewriting (based on benchmark feedback)
     if opts.adaptive_adversarial:
@@ -3563,7 +3563,7 @@ in config/default.json.
         except Exception as e:
             log("ERROR", f"Adaptive rewriting failed: {e}")
     else:
-        log("SKIP", "Adaptive adversarial rewriting not enabled (use --adaptive-adversarial)")
+        log("SKIP", "Adaptive adversarial rewriting not enabled (use --research adaptive-adversarial)")
 
     # AI-Guided Diversity Generation
     if opts.ai_guided_diversity:
@@ -3580,7 +3580,7 @@ in config/default.json.
         except Exception as e:
             log("ERROR", f"Guided diversity generation failed: {e}")
     else:
-        log("SKIP", "AI-guided diversity not enabled (use --ai-guided-diversity)")
+        log("SKIP", "AI-guided diversity not enabled (use --research ai-guided-diversity)")
 
     # Diversity generation
     if opts.diversity is not None and opts.diversity > 0:
@@ -3672,7 +3672,7 @@ in config/default.json.
         except Exception as e:
             log("ERROR", f"Proof-carrying obfuscation failed: {e}")
     else:
-        log("SKIP", "Proof-carrying obfuscation not enabled (use --proof-carrying)")
+        log("SKIP", "Proof-carrying obfuscation not enabled (use --audit proof-carrying)")
 
     # Item 61: Formal Semantic Preservation Proofs
     if opts.verify_preservation_formal:
@@ -3703,7 +3703,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Formal preservation proof not enabled (use --verify-preservation-formal)")
+        log("SKIP", "Formal preservation proof not enabled (use --audit verify-preservation-formal)")
 
     if opts.prove_vm:
         log("PROOF", "Running VM correctness proofs (Item 92)...")
@@ -3953,13 +3953,13 @@ in config/default.json.
     if opts.proof_coverage:
         phase_proof_coverage(opts)
     else:
-        log("SKIP", "Proof coverage report not enabled (use --proof-coverage)")
+        log("SKIP", "Proof coverage report not enabled (use --audit proof-coverage)")
 
     # Proof Soundness Harness (Feature 174)
     if opts.proof_soundness:
         phase_proof_soundness(opts)
     else:
-        log("SKIP", "Proof soundness harness not enabled (use --proof-soundness)")
+        log("SKIP", "Proof soundness harness not enabled (use --audit proof-soundness)")
 
     # =========================================================================
     # Hardware Research Integration (Items 125-129)
@@ -3972,22 +3972,22 @@ in config/default.json.
     if opts.tee:
         phase_tee(tee_type=opts.tee_type)
     else:
-        log("SKIP", "TEE not enabled (use --tee)")
+        log("SKIP", "TEE not enabled (use --research tee)")
 
     if opts.sgx:
         phase_sgx()
     else:
-        log("SKIP", "SGX not enabled (use --sgx)")
+        log("SKIP", "SGX not enabled (use --research sgx)")
 
     if opts.cpu_port:
         phase_cpu_port(seed=opts.randomization_seed)
     else:
-        log("SKIP", "CPU port not enabled (use --cpu-port)")
+        log("SKIP", "CPU port not enabled (use --research cpu-port)")
 
     if opts.gpu_hybrid:
         phase_gpu_hybrid()
     else:
-        log("SKIP", "GPU hybrid not enabled (use --gpu-hybrid)")
+        log("SKIP", "GPU hybrid not enabled (use --research gpu-hybrid)")
 
     # Item 125: GPU Fragment Execution
     if opts.gpu_execution:
@@ -4013,7 +4013,7 @@ in config/default.json.
         except Exception as e:
             log("ERROR", f"GPU execution failed: {e}")
     else:
-        log("SKIP", "GPU execution not enabled (use --gpu-execution)")
+        log("SKIP", "GPU execution not enabled (use --research gpu-execution)")
 
     # Item 126: CPU/GPU Hybrid Protection
     if opts.gpu_hybrid:
@@ -4037,7 +4037,7 @@ in config/default.json.
         except Exception as e:
             log("ERROR", f"CPU/GPU hybrid failed: {e}")
     else:
-        log("SKIP", "CPU/GPU hybrid not enabled (use --cpu-gpu-hybrid)")
+        log("SKIP", "CPU/GPU hybrid not enabled (use --research gpu-hybrid)")
 
     # Item 122: Microarchitectural Watermark
     if opts.uarch_watermark:
@@ -4062,7 +4062,7 @@ in config/default.json.
         except Exception as e:
             log("ERROR", f"UARCH watermark failed: {e}")
     else:
-        log("SKIP", "UARCH watermark not enabled (use --uarch-watermark)")
+        log("SKIP", "UARCH watermark not enabled (use --research uarch-watermark)")
 
     # Item 129: Microarchitectural Diversity Generation
     if opts.uarch_diversity:
@@ -4094,7 +4094,7 @@ in config/default.json.
         except Exception as e:
             log("ERROR", f"UARCH diversity generation failed: {e}")
     else:
-        log("SKIP", "UARCH diversity not enabled (use --uarch-diversity)")
+        log("SKIP", "UARCH diversity not enabled (use --research uarch-diversity)")
 
     # ZK State-Bound Execution
     if opts.zk_state:
@@ -4109,7 +4109,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "ZK state-bound execution not enabled (use --zk-state)")
+        log("SKIP", "ZK state-bound execution not enabled (use --research zk-state)")
 
     # Plaintext Exposure Metric (Feature 151)
     if opts.plaintext_exposure:
@@ -4126,7 +4126,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Plaintext exposure metric not enabled (use --plaintext-exposure)")
+        log("SKIP", "Plaintext exposure metric not enabled (use --audit plaintext-exposure)")
 
     # Protection Coverage Map (Feature 147) — after ALL protection stages
     coverage_map_result = None
@@ -4138,9 +4138,9 @@ in config/default.json.
         coverage_map_result = phase_coverage(opts, ir_module, pipeline_state)
     else:
         if not opts.coverage_map:
-            log("SKIP", "Coverage map not enabled (use --coverage-map)")
+            log("SKIP", "Coverage map not enabled (use --audit coverage-map)")
         elif ir_module is None:
-            log("SKIP", "No IR module available for coverage map (use --coverage-map with IR-enabled pipeline)")
+            log("SKIP", "No IR module available for coverage map (use --audit coverage-map with IR-enabled pipeline)")
 
     # Security Regression Gates (Feature 146)
     if opts.security_gates:
@@ -4148,7 +4148,7 @@ in config/default.json.
             log("SECURITY_GATES", "BLOCKER gates failed — exiting with error")
             sys.exit(1)
     else:
-        log("SKIP", "Security gates not enabled (use --security-gates)")
+        log("SKIP", "Security gates not enabled (use --audit security-gates)")
 
     # Security Knowledge Graph (Feature 149) — after coverage + conflict stages
     if opts.knowledge_graph:
@@ -4163,7 +4163,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Security knowledge graph not enabled (use --knowledge-graph)")
+        log("SKIP", "Security knowledge graph not enabled (use --audit knowledge-graph)")
 
     # Protection Synthesis Engine (Feature 150)
     if opts.synthesis:
@@ -4175,7 +4175,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Protection synthesis not enabled (use --synthesis)")
+        log("SKIP", "Protection synthesis not enabled (use --research synthesis)")
 
     # Adversarial Benchmark Generator (Feature 175)
     if opts.adversarial_bench:
@@ -4187,7 +4187,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Adversarial benchmark not enabled (use --adversarial-bench)")
+        log("SKIP", "Adversarial benchmark not enabled (use --research adversarial-bench)")
 
     # Feature classification (Phase 5)
     if opts.classify_features:
@@ -4226,13 +4226,13 @@ in config/default.json.
     if opts.reproducibility_score:
         phase_reproducibility(opts)
     else:
-        log("SKIP", "Reproducibility score not enabled (use --reproducibility-score)")
+        log("SKIP", "Reproducibility score not enabled (use --audit reproducibility-score)")
 
     # Research Artifact Generator (Feature 155) — ABSOLUTE END of pipeline
     if opts.generate_artifacts:
         phase_artifacts(opts, locals().get("_all_metrics"))
     else:
-        log("SKIP", "Artifact generation not enabled (use --generate-artifacts)")
+        log("SKIP", "Artifact generation not enabled (use --audit generate-artifacts)")
 
     # Reality Score (Feature 167) — after all metrics stages
     if opts.reality_score:
@@ -4244,7 +4244,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Reality score not enabled (use --reality-score)")
+        log("SKIP", "Reality score not enabled (use --audit reality-score)")
 
     # Security Debt Index (Feature 170) — after all other stages
     if opts.security_debt:
@@ -4255,7 +4255,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Security debt index not enabled (use --security-debt)")
+        log("SKIP", "Security debt index not enabled (use --audit security-debt)")
 
     # Evidence Ledger (Feature 168) — after all other stages
     if opts.evidence_ledger:
@@ -4267,7 +4267,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Evidence ledger not enabled (use --evidence-ledger)")
+        log("SKIP", "Evidence ledger not enabled (use --audit evidence-ledger)")
 
     # Independent Verification Bundle (Feature 177) — after all other stages
     if opts.verification_bundle:
@@ -4278,7 +4278,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Verification bundle not enabled (use --verification-bundle)")
+        log("SKIP", "Verification bundle not enabled (use --audit verification-bundle)")
 
     # Feature 169: Reachability Coverage Report
     if opts.reachability_report:
@@ -4290,7 +4290,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Reachability report not enabled (use --reachability-report)")
+        log("SKIP", "Reachability report not enabled (use --audit reachability-report)")
 
     # False Confidence Detector (Feature 173) — audit only, no payload required
     if opts.false_confidence_audit:
@@ -4298,7 +4298,7 @@ in config/default.json.
         if result and result.critical_count > 0:
             log("FALSE_CONFIDENCE", f"{result.critical_count} critical issues found — review recommended")
     else:
-        log("SKIP", "False confidence audit not enabled (use --false-confidence-audit)")
+        log("SKIP", "False confidence audit disabled by the anti-REA gate (selective control: --exclude rea.false-confidence)")
 
     # Claim Auditor (Feature 172) — scan for unsupported security claims
     if opts.claim_audit:
@@ -4306,7 +4306,7 @@ in config/default.json.
         if result and result.critical_count > 0:
             log("CLAIM_AUDIT", f"{result.critical_count} critical unsupported claims — review recommended")
     else:
-        log("SKIP", "Claim audit not enabled (use --claim-audit)")
+        log("SKIP", "Claim audit not enabled (use --audit claim-audit)")
 
     # Feature 179: Security Confidence Interval
     if opts.confidence_interval:
@@ -4317,7 +4317,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Confidence interval not enabled (use --confidence-interval)")
+        log("SKIP", "Confidence interval not enabled (use --audit confidence-interval)")
 
     # Feature 180: Self-Audit Agent — final pipeline stage
     if opts.self_audit:
@@ -4328,7 +4328,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Self-audit not enabled (use --self-audit)")
+        log("SKIP", "Self-audit not enabled (use --audit self-audit)")
 
     # Feature 171: Assumption Tracker — absolute end of pipeline
     if opts.assumptions_report:
@@ -4339,7 +4339,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Assumption report not enabled (use --assumptions-report)")
+        log("SKIP", "Assumption report not enabled (use --audit assumptions-report)")
 
     # Feature 176: Feature Retirement Framework — after all other analysis
     if opts.retirement_report:
@@ -4351,7 +4351,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Retirement report not enabled (use --retirement-report)")
+        log("SKIP", "Retirement report not enabled (use --audit retirement-report)")
 
     # Feature 186: Trust Boundary Mapper
     if opts.trust_boundary:
@@ -4362,7 +4362,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Trust boundary mapping not enabled (use --trust-boundary)")
+        log("SKIP", "Trust boundary mapping not enabled (use --audit trust-boundary)")
 
     # Feature 187: Evidence Completeness Score
     if opts.evidence_completeness:
@@ -4373,7 +4373,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Evidence completeness not enabled (use --evidence-completeness)")
+        log("SKIP", "Evidence completeness not enabled (use --audit evidence-completeness)")
 
     # Feature 188: Dependency Graph Validation
     if opts.dependency_graph:
@@ -4384,7 +4384,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Dependency graph validation not enabled (use --dependency-graph)")
+        log("SKIP", "Dependency graph validation not enabled (use --audit dependency-graph)")
 
     # Feature 189: Attack Surface Enumerator
     if opts.attack_surface:
@@ -4395,7 +4395,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Attack surface enumeration not enabled (use --attack-surface)")
+        log("SKIP", "Attack surface enumeration not enabled (use --audit attack-surface)")
 
     # Feature 190: Security Invariant Engine
     if opts.invariant_engine:
@@ -4406,7 +4406,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Invariant engine not enabled (use --invariant-engine)")
+        log("SKIP", "Invariant engine not enabled (use --audit invariant-engine)")
 
     # Feature 181: Independent Auditor Mode
     if opts.independent_audit:
@@ -4417,7 +4417,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Independent auditor not enabled (use --independent-audit)")
+        log("SKIP", "Independent auditor not enabled (use --audit independent-audit)")
 
     # Feature 182: Metric Manipulation Detector
     if opts.manipulation_detector:
@@ -4428,7 +4428,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Manipulation detector not enabled (use --manipulation-detector)")
+        log("SKIP", "Manipulation detector disabled by the anti-REA gate (selective control: --exclude rea.manipulation)")
 
     # Feature 183: Benchmark Integrity Framework
     if opts.benchmark_integrity:
@@ -4439,7 +4439,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Benchmark integrity not enabled (use --benchmark-integrity)")
+        log("SKIP", "Benchmark integrity not enabled (use --audit benchmark-integrity)")
 
     # Feature 184: Verification Diversity
     if opts.verification_diversity:
@@ -4450,7 +4450,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Verification diversity not enabled (use --verification-diversity)")
+        log("SKIP", "Verification diversity not enabled (use --audit verification-diversity)")
 
     # Feature 185: Audit Drift Detection
     if opts.audit_drift:
@@ -4461,7 +4461,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Audit drift detection not enabled (use --audit-drift)")
+        log("SKIP", "Audit drift detection not enabled (use --audit audit-drift)")
 
     # Feature 191: Silent Fallback Detector
     if opts.silent_fallback:
@@ -4472,7 +4472,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Silent fallback detector not enabled (use --silent-fallback)")
+        log("SKIP", "Silent fallback detector not enabled (use --audit silent-fallback)")
 
     # Feature 192: Runtime Truth Monitor
     if opts.runtime_truth:
@@ -4483,7 +4483,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Runtime truth monitor not enabled (use --runtime-truth)")
+        log("SKIP", "Runtime truth monitor not enabled (use --audit runtime-truth)")
 
     # Feature 193: Feature Effectiveness Score
     if opts.feature_effectiveness:
@@ -4494,7 +4494,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Feature effectiveness not enabled (use --feature-effectiveness)")
+        log("SKIP", "Feature effectiveness not enabled (use --audit feature-effectiveness)")
 
     # Feature 194: Protection ROI Engine
     if opts.protection_roi:
@@ -4505,7 +4505,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Protection ROI not enabled (use --protection-roi)")
+        log("SKIP", "Protection ROI not enabled (use --audit protection-roi)")
 
     # Feature 195: Longitudinal Security Tracking
     if opts.longitudinal_tracking:
@@ -4516,7 +4516,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Longitudinal tracking not enabled (use --longitudinal-tracking)")
+        log("SKIP", "Longitudinal tracking not enabled (use --audit longitudinal-tracking)")
 
     # Feature 196: Attack Corpus
     if opts.attack_corpus:
@@ -4527,7 +4527,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Attack corpus not enabled (use --attack-corpus)")
+        log("SKIP", "Attack corpus not enabled (use --audit attack-corpus)")
 
     # Feature 197: Release Confidence Score
     if opts.release_confidence:
@@ -4538,7 +4538,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Release confidence not enabled (use --release-confidence)")
+        log("SKIP", "Release confidence not enabled (use --audit release-confidence)")
 
     # Feature 198: Formal Threat Coverage
     if opts.threat_coverage:
@@ -4549,7 +4549,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Threat coverage not enabled (use --threat-coverage)")
+        log("SKIP", "Threat coverage not enabled (use --audit threat-coverage)")
 
     # Feature 199: Security Knowledge Base
     if opts.knowledge_base:
@@ -4560,7 +4560,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Knowledge base not enabled (use --knowledge-base)")
+        log("SKIP", "Knowledge base not enabled (use --audit knowledge-base)")
 
     # Feature 200: Self-Critique Engine
     if opts.self_critique:
@@ -4571,7 +4571,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Self-critique not enabled (use --self-critique)")
+        log("SKIP", "Self-critique disabled by the anti-REA gate (selective control: --exclude rea.self-critique)")
 
     if _scripts_common.ERROR_COUNT:
         log("ERROR", f"Pipeline incomplete: {_scripts_common.ERROR_COUNT} phase error(s); refusing successful exit")

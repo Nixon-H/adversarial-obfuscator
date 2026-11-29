@@ -47,7 +47,7 @@ def phase_security_debt(args: Any) -> Optional[dict]:
     """
     enabled = getattr(args, "security_debt", False)
     if not enabled:
-        log("SECURITY_DEBT", "Security debt index disabled (use --security-debt)")
+        log("SECURITY_DEBT", "Security debt index disabled (use --audit security-debt)")
         return None
 
     log("SECURITY_DEBT", "Computing security debt index...")

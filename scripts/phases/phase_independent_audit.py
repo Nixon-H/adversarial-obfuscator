@@ -47,7 +47,7 @@ def phase_independent_audit(args: Any) -> dict | None:
     """
     enabled = getattr(args, "independent_audit", False)
     if not enabled:
-        log("AUDIT", "Independent auditor disabled (use --independent-audit)")
+        log("AUDIT", "Independent auditor disabled (use --audit independent-audit)")
         return None
     result = independent_audit()
     os.makedirs(BUILD_DIR, exist_ok=True)

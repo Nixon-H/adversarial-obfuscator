@@ -47,7 +47,7 @@ def phase_audit_drift(args: Any) -> dict | None:
     """
     enabled = getattr(args, "audit_drift", False)
     if not enabled:
-        log("DRIFT", "Audit drift detector disabled (use --audit-drift)")
+        log("DRIFT", "Audit drift detector disabled (use --audit audit-drift)")
         return None
     log("DRIFT", "Detecting audit drift...")
     result = detect_audit_drift()

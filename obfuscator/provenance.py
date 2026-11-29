@@ -12,7 +12,36 @@ import re
 import struct
 from typing import Any
 
-_PHASE2_ENABLED = True
+def _import_time_phase2_default() -> bool:
+    """Resolve the master gate once, at import time, through the canonical
+    layer (shadow_config). Falls back to True -- the historical static
+    default of this module -- if the canonical layer itself is
+    unavailable, preserving the legacy import-time-snapshot semantics.
+    """
+    try:
+        from shadow_config import phase2_enabled as _canonical
+    except ImportError:
+        import sys as _sys
+        _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if _root not in _sys.path:
+            _sys.path.insert(0, _root)
+        try:
+            from shadow_config import phase2_enabled as _canonical
+        except ImportError:
+            return True
+    try:
+        return _canonical()
+    except Exception:
+        return True
+
+
+# Module-level snapshot of the canonical master gate. The gates in this
+# module historically read a static True constant and tests rebind this
+# name, so it stays a plain mutable module global -- but it is now
+# INITIALIZED from the canonical resolution layer instead of being
+# hard-coded, which is what makes the config file actually govern this
+# module (previously it never did).
+_PHASE2_ENABLED = _import_time_phase2_default()
 
 _CONFIG_PATH = os.path.join(
     os.path.dirname(os.path.dirname(__file__)), "config", "default.json"
@@ -20,10 +49,30 @@ _CONFIG_PATH = os.path.join(
 
 
 def _phase2_enabled() -> bool:
+    """Check if phase2 (advanced protection) is enabled in config.
+
+    Delegates to shadow_config.phase2_enabled(), the canonical
+    resolution layer shared by every consumer package (union of the
+    advanced_protection/phase2 master switches; see
+    shadow_config.DOCUMENTED_PRECEDENCE). Kept as a module-level
+    wrapper: tests and needle tooling patch this name. On any
+    resolution failure this falls back to the import-time snapshot
+    (_PHASE2_ENABLED), preserving this module's historical lenient
+    fallback direction.
+    """
     try:
-        with open(_CONFIG_PATH) as f:
-            cfg = json.load(f)
-        return cfg.get("shadow_compiler", {}).get("advanced_protection", cfg.get("shadow_compiler", {}).get("phase2", {})).get("enabled", False)
+        from shadow_config import phase2_enabled as _canonical
+    except ImportError:  # direct-script invocation without repo root on sys.path
+        import sys as _sys
+        _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if _root not in _sys.path:
+            _sys.path.insert(0, _root)
+        try:
+            from shadow_config import phase2_enabled as _canonical
+        except ImportError:
+            return _PHASE2_ENABLED
+    try:
+        return _canonical()
     except Exception as _e:
         import logging as _lg
         _lg.warning(f"Config load failed, using defaults: {_e}")

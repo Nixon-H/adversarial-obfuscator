@@ -31,21 +31,29 @@ Dependencies:
 
 from __future__ import annotations
 import hashlib
-import json
 import os
 import struct
 
 
 
 def _phase2_enabled() -> bool:
-    """Check if phase2 (advanced protection) is enabled in config."""
-    config_path = os.path.join(os.path.dirname(__file__), "..", "config", "default.json")
+    """Check if phase2 (advanced protection) is enabled in config.
+
+    Delegates to shadow_config.phase2_enabled(), the canonical
+    resolution layer shared by every consumer package (union of the
+    advanced_protection/phase2 master switches; see
+    shadow_config.DOCUMENTED_PRECEDENCE). Kept as a module-level
+    wrapper: tests and needle tooling patch this name.
+    """
     try:
-        with open(config_path) as f:
-            cfg = json.load(f)
-        return cfg.get("shadow_compiler", {}).get("advanced_protection", cfg.get("shadow_compiler", {}).get("phase2", {})).get("enabled", False)
-    except (FileNotFoundError, json.JSONDecodeError):
-        return False
+        from shadow_config import phase2_enabled as _canonical
+    except ImportError:  # direct-script invocation without repo root on sys.path
+        import sys as _sys
+        _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if _root not in _sys.path:
+            _sys.path.insert(0, _root)
+        from shadow_config import phase2_enabled as _canonical
+    return _canonical()
 
 
 _L1_OPCODES = [

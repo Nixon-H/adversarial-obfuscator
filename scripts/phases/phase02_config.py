@@ -83,6 +83,20 @@ def load_advanced_protection_config(opts) -> dict:
         advanced = default.get("shadow_compiler", {}).get("advanced_protection", {})
         fallback = default.get("shadow_compiler", {}).get("phase2", {})
         cfg = advanced if advanced else fallback
+        if cfg:
+            # Master-gate coherence with the canonical layer
+            # (shadow_config, rule R1): the pipeline-wide enabled flag is
+            # the union of the two master switches, so this pipeline
+            # config cannot disagree with the per-module
+            # _phase2_enabled() gates when the namespaces conflict
+            # (advanced_protection.enabled=false + phase2.enabled=true
+            # resolves ON in both places). In the shipped config both
+            # switches are true, so default builds are unaffected.
+            try:
+                from shadow_config import master_enabled as _canonical_master
+                cfg["enabled"] = bool(_canonical_master(default))
+            except ImportError:
+                pass
     else:
         log("CONFIG", "WARN: default config not found at %s "
                       "-- continuing with empty feature set" % DEFAULT_CONFIG)
