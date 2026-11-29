@@ -521,72 +521,22 @@ def _mba_chain_wrap(expr: ast.AST, depth: int = 2, rng=None) -> ast.AST:
     return current
 
 
-def mba_encode_value(value: int, seed: bytes, context: str) -> ast.Expr:
-    C1 = _derive_u64(seed, f"{context}_C1")
-    S1 = _derive_u64(seed, f"{context}_S1") % 64
-    M1 = _derive_u64(seed, f"{context}_M1")
-    M2 = _derive_u64(seed, f"{context}_M2")
-
-    mul_expr = ast.BinOp(
-        left=ast.Constant(value=value & 0xFFFFFFFFFFFFFFFF),
-        op=ast.Mult(),
-        right=ast.Constant(value=C1),
-    )
-
-    shift_left = ast.BinOp(
-        left=ast.Constant(value=value & 0xFFFFFFFFFFFFFFFF),
-        op=ast.LShift(),
-        right=ast.Constant(value=S1),
-    )
-    shift_right = ast.BinOp(
-        left=ast.Constant(value=value & 0xFFFFFFFFFFFFFFFF),
-        op=ast.RShift(),
-        right=ast.Constant(value=64 - S1),
-    )
-    rotate = ast.BinOp(
-        left=shift_left,
-        op=ast.BitOr(),
-        right=shift_right,
-    )
-
-    xor_expr = ast.BinOp(
-        left=mul_expr,
-        op=ast.BitXor(),
-        right=rotate,
-    )
-
-    and_expr = ast.BinOp(
-        left=ast.Constant(value=value & 0xFFFFFFFFFFFFFFFF),
-        op=ast.BitAnd(),
-        right=ast.Constant(value=M1),
-    )
-
-    or_expr = ast.BinOp(
-        left=ast.Constant(value=value & 0xFFFFFFFFFFFFFFFF),
-        op=ast.BitOr(),
-        right=ast.Constant(value=M2),
-    )
-
-    sub_expr = ast.BinOp(
-        left=and_expr,
-        op=ast.Sub(),
-        right=or_expr,
-    )
-
-    final = ast.BinOp(
-        left=xor_expr,
-        op=ast.Add(),
-        right=sub_expr,
-    )
-
-    rng = _random.Random(bytes(seed) + context.encode("utf-8", "surrogatepass"))
-    return _mba_chain_wrap(final, depth=rng.randint(1, 2), rng=rng)
+# mba_encode_value() was deleted 2026-11-29: it produced an arbitrary
+# nonlinear function of the input rather than an identity-preserving MBA
+# encoding (mba_encode_value(42, ...) evaluated to ~3.8e20, not 42), the
+# module itself documented that using it would miscompile, and nothing in
+# the tree called it.  The live constant-obfuscation path is
+# _mba_chain_wrap(), which wraps the ORIGINAL expression in semantics-
+# preserving identities.
 
 
 # ─── 4. Affine State Encoder (for VM state) ──────────────────────────────────
 
 class AffineStateEncoder:
     def __init__(self, seed: bytes, num_registers: int = 16):
+        if not _phase2_enabled():
+            raise RuntimeError(
+                "Advanced Protection (dataflow obfuscation) is disabled in config")
         self.num_registers = num_registers
         # Odd: A must be invertible mod 2**64 or decode() is broken.
         self.A = [(self._derive_u64(seed, f"A_{i}") | 1)
@@ -655,6 +605,14 @@ def obfuscate_dataflow(
     ast_tree: ast.Module,
     config: dict,
 ) -> ast.Module:
+    if not _phase2_enabled():
+        # Same contract as irgen/mutation.py: the master switch in
+        # config/default.json is real for every phase-2 transform.  The phase
+        # runner (scripts/phases/phase07_phase2.py) catches the raise and logs
+        # it as SKIP, so a disabled build degrades cleanly instead of silently
+        # shipping the transform the operator turned off.
+        raise RuntimeError(
+            "Advanced Protection (dataflow obfuscation) is disabled in config")
     sensitive_vars: list[str] = config.get("sensitive_vars", [])
     if not sensitive_vars:
         sensitive_vars = _auto_detect_sensitive_vars(ast_tree)
@@ -674,7 +632,7 @@ def obfuscate_dataflow(
     else:
         tree = ast_tree
 
-    tree = _verify_semantics_preserved(tree)
+    tree = _verify_structural_integrity(ast_tree, tree)
     return tree
 
 
@@ -731,7 +689,58 @@ def _extract_constant(node: ast.AST) -> Optional[int]:
     return None
 
 
+def _verify_structural_integrity(original: ast.Module, tree: ast.Module) -> ast.Module:
+    """Structural corruption gate for the transform pipeline.
+
+    This is NOT semantic equivalence verification -- proving two arbitrary
+    Python programs equivalent is undecidable, and the predecessor of this
+    function claimed the semantics-verification name while being a pure
+    pass-through (``return tree``), which is worse than no check at all.
+    What IS decidable and worth enforcing:
+
+    * the transformed tree must compile (catches malformed AST structure);
+    * every top-level function/class the input defined must still be there
+      (the transforms may ADD encoder helpers, they may never DROP user code);
+    * every module-level import in the input must survive.
+
+    A violation means the transform corrupted the payload: fail the build.
+    """
+    try:
+        compile(tree, "<dataflow-output>", "exec")
+    except Exception as exc:
+        raise RuntimeError(
+            f"dataflow transform produced uncompilable output: {exc}") from exc
+
+    def _toplevel_defs(mod):
+        return {n.name for n in mod.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+
+    def _imports(mod):
+        names = set()
+        for n in mod.body:
+            if isinstance(n, ast.Import):
+                names.update(a.name for a in n.names)
+            elif isinstance(n, ast.ImportFrom):
+                names.add(n.module or "")
+        return names
+
+    missing_defs = _toplevel_defs(original) - _toplevel_defs(tree)
+    missing_imports = _imports(original) - _imports(tree)
+    if missing_defs or missing_imports:
+        raise RuntimeError(
+            "dataflow transform dropped user code: "
+            f"missing defs={sorted(missing_defs)} missing imports={sorted(missing_imports)}")
+    return tree
+
+
+# Backwards-compatible alias name retained for any external caller of the old
+# pass-through; new code should use _verify_structural_integrity directly.
 def _verify_semantics_preserved(tree: ast.Module) -> ast.Module:
+    """DEPRECATED pass-through kept for API compatibility.
+
+    The name overpromised: semantic preservation is undecidable in general
+    and this function never checked anything.  The honest gate is
+    _verify_structural_integrity(), wired inside obfuscate_dataflow().
+    """
     return tree
 
 
