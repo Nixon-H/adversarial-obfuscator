@@ -616,3 +616,56 @@ def test_microjit_group3_rexw_test_immediate_is_never_imm64():
     meta = _decode_x86_instruction(bytes.fromhex("6648f7c005000000"), 0)
     assert meta is not None
     assert meta["imm_size"] == 4
+
+
+# Near branches in 64-bit mode ignore both the 66h operand-size prefix and
+# REX.W for length purposes: hardware always consumes a 4-byte rel32.
+# Verified on real hardware; capstone agrees, objdump's rel16 decoding of
+# these forms is wrong.  The operand-size prefix must still apply to data
+# instructions, so these pins are branch-specific.
+_BRANCH_REL32_CASES = [
+    ("e801000000", 5, 4),                 # call rel32
+    ("e901000000", 5, 4),                 # jmp rel32
+    ("0f8401000000", 6, 4),               # jz rel32
+    ("0f8f01000000", 6, 4),               # jg rel32
+    ("66e801000000", 6, 4),               # 66h call -- still rel32, not rel16
+    ("66e901000000", 6, 4),               # 66h jmp  -- still rel32, not rel16
+    ("660f8401000000", 7, 4),             # 66h jz   -- still rel32, not rel16
+    ("660f8f01000000", 7, 4),             # 66h jg   -- still rel32, not rel16
+    ("f366e801000000", 7, 4),             # inert f3 + 66h call -- rel32
+]
+
+
+@pytest.mark.parametrize("hexcode,length,imm_size", _BRANCH_REL32_CASES)
+def test_microjit_near_branch_always_rel32(hexcode, length, imm_size):
+    from irgen.microjit import _decode_x86_instruction
+
+    meta = _decode_x86_instruction(bytes.fromhex(hexcode), 0)
+    assert meta is not None
+    assert meta["length"] == length
+    assert meta["imm_size"] == imm_size
+
+
+def test_microjit_branch_rel32_stream_boundary():
+    """A mis-sized 66h branch immediate desynchronizes the whole stream."""
+    from irgen.microjit import _instruction_boundaries
+
+    # 66 e9 01 00 00 00 then 90: with the correct rel32 length the nop lands
+    # at offset 6; the old rel16 decode would have placed it inside the imm.
+    code = bytes.fromhex("66e90100000090")
+    assert _instruction_boundaries(code) == [0, 6, 7]
+
+
+def test_microjit_operand16_still_applies_to_data_immediates():
+    """Control: the branch fix must not leak into data-instruction sizing."""
+    from irgen.microjit import _decode_x86_instruction
+
+    for hexcode, imm_size in (
+        ("66050000", 2),        # add ax, imm16 -- operand-size applies
+        ("662d0000", 2),        # sub ax, imm16
+        ("66b80000", 2),        # mov ax, imm16
+        ("66680000", 2),        # push imm16
+    ):
+        meta = _decode_x86_instruction(bytes.fromhex(hexcode), 0)
+        assert meta is not None
+        assert meta["imm_size"] == imm_size
