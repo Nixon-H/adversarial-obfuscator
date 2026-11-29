@@ -31,7 +31,7 @@ from typing import Any
 _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, _ROOT)
 
-from scripts.common import BUILD_DIR, atomic_write, log
+from scripts.common import atomic_write, log
 from scripts.security_regression import (
     RegressionChecker,
     MetricsCollector,
@@ -68,7 +68,13 @@ def phase_security_gates(args: Any) -> bool:
             gate.threshold_ratio = max(0.0, min(1.0, gate_threshold))
 
     results = checker.check_all_gates(current_metrics)
-    report = generate_gate_report(results, BUILD_DIR)
+    # Write the report into the same build directory the metrics were
+    # collected from. Writing to the global BUILD_DIR unconditionally meant
+    # any invocation with a different build_dir (tests, out-of-tree probe
+    # builds) overwrote the real build's gate evidence with foreign results.
+    # For real builds collector.build_dir IS BUILD_DIR, so behavior there
+    # is unchanged.
+    report = generate_gate_report(results, collector.build_dir)
 
     text = format_report_text(report)
     print()
@@ -78,7 +84,7 @@ def phase_security_gates(args: Any) -> bool:
     log("SECURITY_GATES", report.summary)
 
     report_json = json.dumps(report.to_dict(), indent=2)
-    report_path = os.path.join(BUILD_DIR, "security_gate_report.json")
+    report_path = os.path.join(collector.build_dir, "security_gate_report.json")
     atomic_write(report_path, report_json)
     log("SECURITY_GATES", f"Gate report saved to {report_path}")
 
