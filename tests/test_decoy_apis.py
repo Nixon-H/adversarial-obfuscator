@@ -135,6 +135,20 @@ def main():
         assert "xor_block" in _REAL_ALGO_SOURCES
         assert "json_parse" in _REAL_ALGO_SOURCES
 
+    def test_algo_templates_compile_under_strict_irgen(self):
+        # The shadow-compiler native build compiles the fully-obfuscated
+        # output in strict mode, so every template injected into that
+        # output must stay within the IR-representable subset: no closures
+        # over non-literal locals, no tuple-unpacking assignment targets.
+        # The json_parse template regressed on this once (closures over
+        # ``text``/``length`` plus ``value, pos = ...`` unpacking) and only
+        # CI caught it -- this test is the local contract.
+        from irgen.compile import compile_py_to_ir
+
+        for key, template in _REAL_ALGO_SOURCES.items():
+            source = template.replace("{name}", "probe_fn")
+            compile_py_to_ir(source, strict=True)  # raises on violation
+
     def test_decoy_bodies_have_no_unescaped_braces(self):
         # The templates carry str.format escapes ({{ -> {) but are filled
         # with str.replace, so the escapes must be undone.  Leaving them
