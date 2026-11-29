@@ -32,7 +32,6 @@ Dependencies:
 """
 
 import hashlib
-import json
 import os
 import random
 import re
@@ -44,13 +43,21 @@ _CONFIG_PATH = os.path.join(
 )
 _PHASE2_ENABLED = True
 try:
-    with open(_CONFIG_PATH) as _f:
-        _cfg = json.load(_f)
-    _PHASE2_ENABLED = bool(
-        _cfg.get("shadow_compiler", {})
-        .get("advanced_protection", _cfg.get("shadow_compiler", {}).get("phase2", {}))
-        .get("enabled", False)
-    )
+    # Import-time snapshot of the canonical master gate (shadow_config
+    # resolves the union of the advanced_protection/phase2 master
+    # switches; see shadow_config.DOCUMENTED_PRECEDENCE). The snapshot
+    # structure is unchanged: gates in this module read the module
+    # global, and any failure to resolve leaves the historical
+    # fail-open default in place.
+    try:
+        from shadow_config import phase2_enabled as _canonical_gate
+    except ImportError:
+        import sys as _sys
+        _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if _root not in _sys.path:
+            _sys.path.insert(0, _root)
+        from shadow_config import phase2_enabled as _canonical_gate
+    _PHASE2_ENABLED = bool(_canonical_gate())
 except Exception:
     pass
 

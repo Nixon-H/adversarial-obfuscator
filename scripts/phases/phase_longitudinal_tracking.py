@@ -47,7 +47,7 @@ def phase_longitudinal_tracking(args: Any) -> Optional[dict]:
     """
     enabled = getattr(args, "longitudinal_tracking", False)
     if not enabled:
-        log("LONGITUDINAL_TRACKING", "Longitudinal security tracking disabled (use --longitudinal-tracking)")
+        log("LONGITUDINAL_TRACKING", "Longitudinal security tracking disabled (use --audit longitudinal-tracking)")
         return None
 
     log("LONGITUDINAL_TRACKING", "Tracking longitudinal security metrics...")

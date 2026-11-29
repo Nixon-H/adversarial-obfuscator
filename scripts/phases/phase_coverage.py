@@ -44,7 +44,7 @@ def phase_coverage(args, ir_module, pipeline_state=None):
     """
     enabled = getattr(args, "coverage_map", False)
     if not enabled:
-        log("COVERAGE", "Protection coverage map disabled (use --coverage-map to enable)")
+        log("COVERAGE", "Protection coverage map disabled (use --audit coverage-map to enable)")
         return None
 
     if ir_module is None:

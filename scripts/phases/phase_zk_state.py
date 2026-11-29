@@ -50,7 +50,7 @@ def phase_zk_state(args, ir_module=None):
     """
     enabled = getattr(args, "zk_state", False)
     if not enabled:
-        log("ZK_STATE", "ZK state-bound execution disabled (use --zk-state to enable)")
+        log("ZK_STATE", "ZK state-bound execution disabled (use --research zk-state to enable)")
         return None
 
     log("ZK_STATE", "ZK state-bound execution enabled (RESEARCH)")

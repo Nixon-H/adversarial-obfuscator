@@ -144,24 +144,160 @@ class ReachabilityAnalyzer:
             self._build_source = f.read()
         self._build_tree = ast.parse(self._build_source)
 
+    def _literal_catalog(self, name: str) -> dict:
+        """Return a literal dict/tuple assignment from the build.py AST."""
+        self._ensure_build_parsed()
+        for node in ast.walk(self._build_tree):
+            targets = []
+            value = None
+            if isinstance(node, ast.Assign):
+                targets = list(node.targets)
+                value = node.value
+            elif isinstance(node, ast.AnnAssign):
+                targets = [node.target]
+                value = node.value
+            if not any(isinstance(t, ast.Name) and t.id == name for t in targets):
+                continue
+            try:
+                literal = ast.literal_eval(value)
+            except (ValueError, TypeError, SyntaxError):
+                return {}
+            if isinstance(literal, dict):
+                return literal
+            if isinstance(literal, (tuple, list, set)):
+                return {item: item for item in literal}
+        return {}
+
+    def _catalog_key_lines(self, catalog_name: str, key: str) -> List[str]:
+        """Locate ``key`` in a literal string-keyed build.py catalog."""
+        self._ensure_build_parsed()
+        paths = []
+        for node in ast.walk(self._build_tree):
+            if not isinstance(node, ast.Assign) or not isinstance(node.value, ast.Dict):
+                continue
+            names = [t.id for t in node.targets if isinstance(t, ast.Name)]
+            if catalog_name not in names:
+                continue
+            for key_node in node.value.keys:
+                if isinstance(key_node, ast.Constant) and key_node.value == key:
+                    paths.append(f"build.py:{key_node.lineno or node.lineno}")
+        return paths
+
+    def _literal_in_apply_namespaces(self, literal: str) -> Optional[int]:
+        """Line number for a string literal inside _apply_build_namespaces."""
+        self._ensure_build_parsed()
+        for node in ast.walk(self._build_tree):
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            if node.name != "_apply_build_namespaces":
+                continue
+            for child in ast.walk(node):
+                if isinstance(child, ast.Constant) and child.value == literal:
+                    return child.lineno
+        return None
+
+    def _trace_report_namespace(self, namespace: str, item: str) -> List[str]:
+        """Resolve ``--audit``/``--research`` names and key=value parameters."""
+        catalog_name = {"--audit": "_AUDIT_CATALOG", "--research": "_RESEARCH_CATALOG"}.get(namespace)
+        params_name = {"--audit": "_AUDIT_PARAMS", "--research": "_RESEARCH_PARAMS"}.get(namespace)
+        if not catalog_name:
+            return []
+        if "=" in item:
+            key = item.split("=", 1)[0].strip().replace("_", "-")
+            if key in self._literal_catalog(params_name):
+                return self._catalog_key_lines(params_name, key)
+            return []
+        item = item.strip()
+        if item in self._literal_catalog(catalog_name):
+            return self._catalog_key_lines(catalog_name, item)
+        return []
+
+    def _trace_packaged_value(self, item: str) -> List[str]:
+        """Resolve one value of the multi-value ``--package`` option."""
+        low = item.strip().lower()
+        values = {"all", "everything", "pytoc", "pyinstaller"}
+        prefixes = ("pytoc-out=", "python-dll=", "rust-exe=", "cross=")
+        if low in values:
+            line = self._literal_in_apply_namespaces(low)
+            return [f"build.py:{line}"] if line else []
+        for prefix in prefixes:
+            if low.startswith(prefix):
+                line = self._literal_in_apply_namespaces(prefix)
+                return [f"build.py:{line}"] if line else []
+        return []
+
+    def _trace_transform_value(self, item: str) -> List[str]:
+        """Resolve one value of the multi-value ``--transforms`` option."""
+        low = item.strip().lower()
+        values = {"data", "function-intent", "speculation", "struct"}
+        prefixes = ("data-level=", "struct-level=", "seed=")
+        if low in values:
+            line = self._literal_in_apply_namespaces(low)
+            return [f"build.py:{line}"] if line else []
+        for prefix in prefixes:
+            if low.startswith(prefix):
+                line = self._literal_in_apply_namespaces(prefix)
+                return [f"build.py:{line}"] if line else []
+        return []
+
+    def _trace_exclusion_value(self, item: str) -> List[str]:
+        """Resolve one family of the multi-value ``--exclude`` option."""
+        low = item.strip().lower()
+        if low in {"advanced-protection", "rea"}:
+            line = self._literal_in_apply_namespaces(low)
+            return [f"build.py:{line}"] if line else []
+        if low.startswith("rea."):
+            family = low[4:]
+            if family in self._literal_catalog("_REA_FAMILIES"):
+                line = self._literal_in_apply_namespaces("rea.")
+                # The family names are tuple elements, not separate branch
+                # literals.  The catalogue line is precise enough evidence.
+                return self._catalog_key_lines("_REA_FAMILIES", family) or (
+                    [f"build.py:{line}"] if line else [])
+            return []
+        if low.startswith("transforms."):
+            transform = low[len("transforms."):]
+            # These keys are the literal keys of the exclusion-to-dest map in
+            # _apply_build_namespaces.  Require the literal to exist there so
+            # a renamed exclusion cannot keep scoring by accident.
+            if self._literal_in_apply_namespaces(transform) is not None:
+                return [f"build.py:{self._literal_in_apply_namespaces(transform)}"]
+        return []
+
     def trace_cli_flag(self, flag: str) -> List[str]:
         """Search build.py for the registration that makes ``flag`` reachable.
 
-        Dash-form options are matched against argparse registrations.  The
-        build CLI also owns a staged form, ``--skip <stage>``, whose stage
-        names live in ``_SKIP_CATALOG``; the retired dash forms
-        (``--skip-irgen`` and friends) no longer exist, so a staged flag is
-        resolved through the catalogue instead of being reported missing.
+        The build CLI has three kinds of control surface:
+
+        * direct argparse options (``--payload``, ``--no-cfg-flatten``);
+        * staged/multi-value namespaces (``--skip``, ``--audit``,
+          ``--research``, ``--package``, ``--transforms``, ``--exclude``);
+        * key=value parameters inside the audit/research namespaces.
+
+        Exactness matters: matching a argparse ``dest`` previously made the
+        retired positive spellings (for example ``--cfg-flatten``) appear to
+        exist because the live disable flag uses ``dest="cfg_flatten"``.
+        Direct flags therefore only match literal option strings.
 
         Returns a list of "build.py:<lineno>" strings for each match.
         """
         self._ensure_build_parsed()
         if not flag:
             return []
-        if flag.startswith("--skip ") and len(flag.split()) == 2:
-            return self._trace_skip_stage(flag.split()[1].strip().lower())
+        parts = flag.split()
+        if len(parts) == 2:
+            namespace, item = parts
+            if namespace == "--skip":
+                return self._trace_skip_stage(item.strip().lower())
+            if namespace in {"--audit", "--research"}:
+                return self._trace_report_namespace(namespace, item)
+            if namespace == "--package":
+                return self._trace_packaged_value(item)
+            if namespace == "--transforms":
+                return self._trace_transform_value(item)
+            if namespace == "--exclude":
+                return self._trace_exclusion_value(item)
         paths = []
-        flag_clean = flag.lstrip("-").replace("-", "_")
         for node in ast.walk(self._build_tree):
             if isinstance(node, ast.Call):
                 func = node.func
@@ -170,29 +306,18 @@ class ReachabilityAnalyzer:
                         if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
                             if arg.value == flag:
                                 paths.append(f"build.py:{node.lineno}")
-                    for kw in node.keywords:
-                        if kw.arg == "dest" and isinstance(kw.value, ast.Constant):
-                            if kw.value.value == flag_clean:
-                                paths.append(f"build.py:{node.lineno}")
         return paths
 
     def _trace_skip_stage(self, stage: str) -> List[str]:
-        """Resolve ``--skip <stage>`` against build.py's _SKIP_CATALOG."""
+        """Resolve ``--skip <stage>`` against build.py's stage handling."""
         if not stage:
             return []
-        paths = []
-        for node in ast.walk(self._build_tree):
-            if not isinstance(node, ast.Assign):
-                continue
-            names = [t.id for t in node.targets if isinstance(t, ast.Name)]
-            if "_SKIP_CATALOG" not in names or not isinstance(node.value, ast.Dict):
-                continue
-            for key, value in zip(node.value.keys, node.value.values):
-                if isinstance(key, ast.Constant) and key.value == stage:
-                    paths.append(f"build.py:{key.lineno if key.lineno else node.lineno}")
-                    if isinstance(value, ast.Constant):
-                        paths.append(f"build.py:{value.lineno}")
-        return paths
+        if stage == "generate-payload-h":
+            line = self._literal_in_apply_namespaces(stage)
+            return [f"build.py:{line}"] if line else []
+        if stage in self._literal_catalog("_SKIP_CATALOG"):
+            return self._catalog_key_lines("_SKIP_CATALOG", stage)
+        return []
 
     def trace_phase(self, phase_name: str) -> Optional[str]:
         """Search the build.py AST for calls referencing the given phase name.
@@ -212,56 +337,65 @@ class ReachabilityAnalyzer:
         return None
 
     def trace_import_chain(self, module_name: str) -> List[str]:
-        """Resolve the import chain for a dotted module name using importlib + AST.
+        """Resolve a dotted module and its imports using importlib + AST.
 
-        BFS-walks transitive imports and returns human-readable resolution
-        strings like "module -> /path/to/file.py".
+        The first entry always resolves the exact dotted ``module_name``.
+        The previous implementation resolved only its top-level package, so
+        ``scripts.phases.definitely_missing`` scored as present whenever the
+        ``scripts`` package existed.  Transitive imports are exact dotted
+        names as well (including relative imports) and are capped so a large
+        standard-library dependency graph cannot make analysis unbounded.
         """
         if not module_name:
             return []
         chain = []
         seen = set()
         queue = [module_name]
-        while queue:
+        max_modules = 32
+        while queue and len(seen) < max_modules:
             name = queue.pop(0)
             if name in seen:
                 continue
             seen.add(name)
-            top = name.split(".")[0]
-            origin = None
-            spec = None
             try:
-                spec = importlib.util.find_spec(top)
-            except Exception:
-                pass
-            if spec is not None:
-                origin = spec.origin
-                if origin is None:
-                    origin_str = "(built-in)"
-                else:
-                    origin_str = origin
-                is_file = origin is not None and os.path.isfile(origin)
-                chain.append(f"{name} -> {origin_str}")
-                if is_file:
-                    try:
-                        with open(origin, encoding="utf-8") as f:
-                            src = f.read()
-                        tree = ast.parse(src)
-                        for node in ast.walk(tree):
-                            if isinstance(node, ast.Import):
-                                for alias in node.names:
-                                    qname = alias.name
-                                    if qname not in seen:
-                                        queue.append(qname.split(".")[0])
-                            elif isinstance(node, ast.ImportFrom):
-                                if node.module:
-                                    base = node.module.split(".")[0]
-                                    if base not in seen:
-                                        queue.append(base)
-                    except Exception:
-                        pass
-            else:
+                spec = importlib.util.find_spec(name)
+            except Exception as exc:
+                chain.append(f"{name} -> ERROR: {exc}")
+                continue
+            if spec is None:
                 chain.append(f"{name} -> NOT FOUND")
+                continue
+
+            origin = spec.origin
+            origin_str = origin if origin is not None else "(namespace)"
+            chain.append(f"{name} -> {origin_str}")
+            if origin is None or not os.path.isfile(origin):
+                continue
+
+            try:
+                with open(origin, encoding="utf-8") as f:
+                    src = f.read()
+                tree = ast.parse(src)
+            except Exception:
+                continue
+
+            package_context = name if spec.submodule_search_locations else name.rpartition(".")[0]
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        if alias.name not in seen:
+                            queue.append(alias.name)
+                elif isinstance(node, ast.ImportFrom):
+                    if node.level:
+                        relative = "." * node.level + (node.module or "")
+                        try:
+                            base = importlib.util.resolve_name(relative, package_context)
+                        except ImportError:
+                            continue
+                    else:
+                        base = node.module or ""
+                    if base and base not in seen:
+                        queue.append(base)
         return chain
 
     def trace_runtime_path(self, feature_name: str) -> List[str]:

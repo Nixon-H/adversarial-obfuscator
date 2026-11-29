@@ -47,7 +47,7 @@ def phase_protection_roi(args: Any) -> Optional[dict]:
     """
     enabled = getattr(args, "protection_roi", False)
     if not enabled:
-        log("PROTECTION_ROI", "Protection ROI engine disabled (use --protection-roi)")
+        log("PROTECTION_ROI", "Protection ROI engine disabled (use --audit protection-roi)")
         return None
 
     log("PROTECTION_ROI", "Computing protection ROI...")

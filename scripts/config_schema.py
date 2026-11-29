@@ -573,6 +573,30 @@ def check_conflicts(clean):
                    "every downstream gate reads the master switch, so the "
                    "build will emit an unprotected artifact")
 
+    # 1b. Same feature key enabled in one protection namespace but
+    #     disabled in another: the canonical resolution layer
+    #     (shadow_config, rule R3) resolves these by union -- true
+    #     anywhere wins -- so the disabling copy is dead config that
+    #     misleads whoever wrote it. (The historical microjit instance of
+    #     this conflict was resolved in favour of enabled: the transform
+    #     is real, wired and tested -- see shadow_config rule R5.)
+    _feat_values = {}
+    for section in ("advanced_protection", "phase2", "phase2_extras"):
+        feats = sc.get(section, {}).get("features", {})
+        if not isinstance(feats, dict):
+            continue
+        for key, value in feats.items():
+            if isinstance(value, bool):
+                _feat_values.setdefault(key, {})[section] = value
+    for key in sorted(_feat_values):
+        per_ns = _feat_values[key]
+        if len(per_ns) > 1 and len(set(per_ns.values())) > 1:
+            detail = ", ".join("%s=%s" % (ns, per_ns[ns]) for ns in sorted(per_ns))
+            out.append("conflict: feature %r is enabled in one namespace "
+                       "but disabled in another (%s) -- canonical "
+                       "resolution is union (enabled wins); the disabling "
+                       "copy is dead config" % (key, detail))
+
     # 2. VM subsystem off while VM features requested: build.py gates
     #    phase_vm_compile on phase2_cfg.features.vm, independent of
     #    vm.enabled -> inconsistent posture signal.
