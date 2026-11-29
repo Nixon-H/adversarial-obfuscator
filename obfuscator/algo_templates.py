@@ -105,27 +105,25 @@ _REAL_ALGO_SOURCES = {
     return bytes(result)
 """,
     "json_parse": r"""def {name}(text):
-    length = len(text)
+    def skip_ws(text, state):
+        while state[0] < len(text) and text[state[0]] in ' \t\n\r':
+            state[0] += 1
 
-    def skip_ws(pos):
-        while pos < length and text[pos] in ' \t\n\r':
-            pos += 1
-        return pos
-
-    def parse_string(pos):
-        if pos >= length or text[pos] != '"':
+    def parse_string(text, state):
+        if state[0] >= len(text) or text[state[0]] != '"':
             raise ValueError('expected string')
-        pos += 1
+        state[0] += 1
         chars = []
-        while pos < length:
-            ch = text[pos]
+        while state[0] < len(text):
+            ch = text[state[0]]
             if ch == '"':
-                return ''.join(chars), pos + 1
+                state[0] += 1
+                return ''.join(chars)
             if ch == '\\':
-                pos += 1
-                if pos >= length:
+                state[0] += 1
+                if state[0] >= len(text):
                     raise ValueError('unterminated escape')
-                esc = text[pos]
+                esc = text[state[0]]
                 escapes = {
                     '"': '"',
                     '\\': '\\',
@@ -137,12 +135,12 @@ _REAL_ALGO_SOURCES = {
                     't': '\t',
                 }
                 if esc == 'u':
-                    digits = text[pos + 1:pos + 5]
+                    digits = text[state[0] + 1:state[0] + 5]
                     if len(digits) != 4 or any(
                             digit not in '0123456789abcdefABCDEF' for digit in digits):
                         raise ValueError('invalid unicode escape')
                     codepoint = int(digits, 16)
-                    next_pos = pos + 5
+                    next_pos = state[0] + 5
                     if 0xD800 <= codepoint <= 0xDBFF and text[next_pos:next_pos + 2] == '\\u':
                         low_digits = text[next_pos + 2:next_pos + 6]
                         if len(low_digits) == 4 and all(
@@ -156,115 +154,122 @@ _REAL_ALGO_SOURCES = {
                                 )
                                 next_pos += 6
                     chars.append(chr(codepoint))
-                    pos = next_pos
+                    state[0] = next_pos
                 elif esc in escapes:
                     chars.append(escapes[esc])
-                    pos += 1
+                    state[0] += 1
                 else:
                     raise ValueError('invalid escape')
             else:
                 if ord(ch) < 0x20:
                     raise ValueError('unescaped control character')
                 chars.append(ch)
-                pos += 1
+                state[0] += 1
         raise ValueError('unterminated string')
 
-    def parse_number(pos):
-        start = pos
-        if text[pos] == '-':
-            pos += 1
-        if pos >= length:
+    def parse_number(text, state):
+        start = state[0]
+        if text[state[0]] == '-':
+            state[0] += 1
+        if state[0] >= len(text):
             raise ValueError('invalid number')
-        if text[pos] == '0':
-            pos += 1
-        elif '1' <= text[pos] <= '9':
-            pos += 1
-            while pos < length and '0' <= text[pos] <= '9':
-                pos += 1
+        if text[state[0]] == '0':
+            state[0] += 1
+        elif '1' <= text[state[0]] <= '9':
+            state[0] += 1
+            while state[0] < len(text) and '0' <= text[state[0]] <= '9':
+                state[0] += 1
         else:
             raise ValueError('invalid number')
-        if pos < length and text[pos] == '.':
-            pos += 1
-            if pos >= length or not '0' <= text[pos] <= '9':
+        if state[0] < len(text) and text[state[0]] == '.':
+            state[0] += 1
+            if state[0] >= len(text) or not '0' <= text[state[0]] <= '9':
                 raise ValueError('invalid number')
-            while pos < length and '0' <= text[pos] <= '9':
-                pos += 1
-        if pos < length and text[pos] in 'eE':
-            pos += 1
-            if pos < length and text[pos] in '+-':
-                pos += 1
-            if pos >= length or not '0' <= text[pos] <= '9':
+            while state[0] < len(text) and '0' <= text[state[0]] <= '9':
+                state[0] += 1
+        if state[0] < len(text) and text[state[0]] in 'eE':
+            state[0] += 1
+            if state[0] < len(text) and text[state[0]] in '+-':
+                state[0] += 1
+            if state[0] >= len(text) or not '0' <= text[state[0]] <= '9':
                 raise ValueError('invalid number')
-            while pos < length and '0' <= text[pos] <= '9':
-                pos += 1
-        raw = text[start:pos]
+            while state[0] < len(text) and '0' <= text[state[0]] <= '9':
+                state[0] += 1
+        raw = text[start:state[0]]
         if '.' in raw or 'e' in raw or 'E' in raw:
-            return float(raw), pos
-        return int(raw), pos
+            return float(raw)
+        return int(raw)
 
-    def parse_array(pos):
-        pos += 1
+    def parse_array(text, state):
+        state[0] += 1
         values = []
-        pos = skip_ws(pos)
-        if pos < length and text[pos] == ']':
-            return values, pos + 1
+        skip_ws(text, state)
+        if state[0] < len(text) and text[state[0]] == ']':
+            state[0] += 1
+            return values
         while True:
-            value, pos = parse_value(pos)
-            values.append(value)
-            pos = skip_ws(pos)
-            if pos < length and text[pos] == ',':
-                pos += 1
+            values.append(parse_value(text, state))
+            skip_ws(text, state)
+            if state[0] < len(text) and text[state[0]] == ',':
+                state[0] += 1
                 continue
-            if pos < length and text[pos] == ']':
-                return values, pos + 1
+            if state[0] < len(text) and text[state[0]] == ']':
+                state[0] += 1
+                return values
             raise ValueError('expected comma or closing bracket')
 
-    def parse_object(pos):
-        pos += 1
+    def parse_object(text, state):
+        state[0] += 1
         values = {}
-        pos = skip_ws(pos)
-        if pos < length and text[pos] == '}':
-            return values, pos + 1
+        skip_ws(text, state)
+        if state[0] < len(text) and text[state[0]] == '}':
+            state[0] += 1
+            return values
         while True:
-            pos = skip_ws(pos)
-            key, pos = parse_string(pos)
-            pos = skip_ws(pos)
-            if pos >= length or text[pos] != ':':
+            skip_ws(text, state)
+            key = parse_string(text, state)
+            skip_ws(text, state)
+            if state[0] >= len(text) or text[state[0]] != ':':
                 raise ValueError('expected colon')
-            value, pos = parse_value(pos + 1)
-            values[key] = value
-            pos = skip_ws(pos)
-            if pos < length and text[pos] == ',':
-                pos += 1
+            state[0] += 1
+            values[key] = parse_value(text, state)
+            skip_ws(text, state)
+            if state[0] < len(text) and text[state[0]] == ',':
+                state[0] += 1
                 continue
-            if pos < length and text[pos] == '}':
-                return values, pos + 1
+            if state[0] < len(text) and text[state[0]] == '}':
+                state[0] += 1
+                return values
             raise ValueError('expected comma or closing brace')
 
-    def parse_value(pos):
-        pos = skip_ws(pos)
-        if pos >= length:
+    def parse_value(text, state):
+        skip_ws(text, state)
+        if state[0] >= len(text):
             raise ValueError('expected JSON value')
-        ch = text[pos]
+        ch = text[state[0]]
         if ch == '"':
-            return parse_string(pos)
+            return parse_string(text, state)
         if ch == '{':
-            return parse_object(pos)
+            return parse_object(text, state)
         if ch == '[':
-            return parse_array(pos)
+            return parse_array(text, state)
         if ch == '-' or '0' <= ch <= '9':
-            return parse_number(pos)
-        if text.startswith('true', pos):
-            return True, pos + 4
-        if text.startswith('false', pos):
-            return False, pos + 5
-        if text.startswith('null', pos):
-            return None, pos + 4
+            return parse_number(text, state)
+        if text.startswith('true', state[0]):
+            state[0] += 4
+            return True
+        if text.startswith('false', state[0]):
+            state[0] += 5
+            return False
+        if text.startswith('null', state[0]):
+            state[0] += 4
+            return None
         raise ValueError('expected JSON value')
 
-    result, pos = parse_value(0)
-    pos = skip_ws(pos)
-    if pos != length:
+    state = [0]
+    result = parse_value(text, state)
+    skip_ws(text, state)
+    if state[0] != len(text):
         raise ValueError('trailing data')
     return result
 """,
