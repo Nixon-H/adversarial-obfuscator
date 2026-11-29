@@ -178,7 +178,7 @@ echo 'print("hello-nixon")' > /tmp/hello.py
 
 NIXON_LOG_REDIRECT=0 timeout 300 python3 scripts/build.py \
   --payload /tmp/hello.py -o /tmp/qs_hello.py --force-output \
-  --skip-irgen --skip-llvmgen --skip-encrypt --skip-relay --skip-extras
+  --skip irgen llvmgen encrypt relay extras
 
 NIXON_LOG_REDIRECT=0 timeout 60 python3 build/hello_obfuscated.py
 # hello-nixon
@@ -187,7 +187,7 @@ NIXON_LOG_REDIRECT=0 timeout 60 python3 build/hello_obfuscated.py
 Measured: about one second; ~15 KB artefact from a 21-byte source at the
 default `--opt-level 4`. Level 0 disables the 17 ladder transforms but still
 runs always-on passes, so it is **not** byte-identical through the CLI.
-`--skip-obfuscate` is the byte-identical path: verified on a 2,635-byte
+`--skip obfuscate` is the byte-identical path: verified on a 2,635-byte
 payload, 2,635 bytes out, `diff` clean.
 
 ### 5.2 Packed loader build
@@ -195,7 +195,7 @@ payload, 2,635 bytes out, `diff` clean.
 ```bash
 NIXON_LOG_REDIRECT=0 PYTHONPATH=$PWD \
   python3 -m obfuscator.core.pipeline build /tmp/hello.py \
-    --skip-cloud --layers 25
+    --skip-cloud --package layers=25
 
 python3 /tmp/dist/hello_protected.py
 ```
@@ -203,9 +203,9 @@ python3 /tmp/dist/hello_protected.py
 The packed build writes to `<dirname(source)>/dist/`, not the current
 directory and not `build/`. For `/tmp/hello.py`, that is
 `/tmp/dist/hello_protected.py` (verified 2026-11-10: 58 s, 2.8 MB). Without
-`--layers 25`, the default is 100 packaging layers; loader defaults then took
+`--package layers=25`, the default is 100 packaging layers; loader defaults then took
 **387 s** on a 2,635-byte payload. Its flags do not overlap with `build.py`'s;
-the equivalent of `--skip-extras` is `--skip-cloud`.
+the equivalent of `--skip extras` is `--skip-cloud`.
 
 ### 5.3 Maximum-security build
 
@@ -223,9 +223,9 @@ NIXON_LOG_REDIRECT=0 PYTHONPATH=$PWD \
     --anti-rea-level maximum \
     --section-count 6 \
     --watermark NX-MAX-001 \
-    --trial 7d \
-    --licence-token payload.licence \
-    --layers 25
+    --access trial=7d \
+    --licence token=payload.licence \
+    --package layers=25
 ```
 
 Measured on a 2,635-byte payload: **69–99 s**, **1.46–8.25 MB** (size varies
@@ -237,7 +237,7 @@ anti-REA-maximum configuration **did not finish in 600 s** — see
 **387 s** and 3.55 MB. Output includes `nixon_core.so` and a self-signed
 `Nixon_Security_Root.cer`; it is written to `<dirname(source)>/dist/`.
 
-**Known gap in this command:** `--trial` and `--hwid-lock` are accepted here
+**Known gap in this command:** `--access trial=...` and `--access hwid-lock` are accepted here
 but did **not** reach the standard packed-loader artefact in the measured
 builds (`MAXIMUM_SECURITY.md` §6.9). The licence token is the binding that is
 verified to fire.
@@ -264,7 +264,7 @@ fires on its own inability to check is not a gate.
 | Tests | **Mostly** | Some tests are host-sensitive; CI covers 3.10–3.14 |
 | Product build, no seed | **No, by design** | ~3,650 `secrets` draws per build |
 | Product build with `--seed` | **Yes** | Same payload, tool version and flags produce identical bytes (verified) |
-| `--skip-obfuscate` | **Yes** | Byte-identical copy of the payload |
+| `--skip obfuscate` | **Yes** | Byte-identical copy of the payload |
 | Packed loader | **No** | Blob keys, string keys, timestamps and packaging draws remain random |
 
 ### 6.1 The build-reproducibility caveat
@@ -288,8 +288,9 @@ transformer never ran its `secrets` patch. [`SEED_ARCHITECTURE.md`](SEED_ARCHITE
 records the experiment and the fix.
 
 `docs/CHANGELOG.md` carries a dated correction to its old "the flag is gone"
-entry. `--randomization-seed` remains accepted by `scripts/build.py` and seeds
-structure randomisation, speculation, and the CPU-port phase.
+entry. The retired `--randomization-seed` spelling no longer exists; the live
+input is `--transforms seed=N` on `scripts/build.py`, which seeds structure
+randomisation, speculation, and the CPU-port phase.
 
 ### 6.2 Why the packed loader is not byte-reproducible — a decision, not a gap
 

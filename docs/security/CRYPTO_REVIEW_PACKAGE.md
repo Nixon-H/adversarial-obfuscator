@@ -14,6 +14,15 @@ Target commit: `8b4cb91503e46637295e0046d833b80f3cd42173`
 Source file: `obfuscator/section_split.py`
 Related: `obfuscator/pack_state.py`, `obfuscator/core/pipeline.py` (loader emission)
 
+> **This package is pinned to a historical commit.** It describes the tree as
+> of `8b4cb915`, **not** current master. In particular the AES-GCM envelope
+> helpers it references (`seal_aead` / `open_aead` / `derive_aead_key` in
+> `obfuscator/core/pipeline.py`) were **deleted on 2026-11-29** after an audit
+> showed zero production consumers, and the artifact core is now sealed with
+> the stdlib-runtime ChaCha20-Poly1305 construction in
+> `obfuscator/core/artifact_aead.py` (fail-closed, no XOR fallback). Read every
+> `file:line` pin below as a pin into that commit, not into the live tree.
+
 ---
 
 ## 1. What the construction is for, and its threat model
@@ -44,7 +53,7 @@ scope unless X is something this construction was supposed to withhold.
 The loader runs on customer machines that may have no `cryptography` wheel
 and no compiler. The section path therefore cannot depend on AES-GCM even
 though `obfuscator/core/pipeline.py` has an AEAD helper for other paths
-(`seal_aead` / `open_aead`, used where the dependency is available). What is
+(`seal_aead` / `open_aead`, used where the dependency is available — these helpers existed at the pinned commit and were deleted 2026-11-29; see the banner). What is
 available unconditionally is `hashlib.sha256` and `hmac`.
 
 So the construction is built from SHA-256 and HMAC-SHA256 only:

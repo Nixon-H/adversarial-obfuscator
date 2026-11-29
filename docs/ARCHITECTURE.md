@@ -121,7 +121,8 @@ ladder owns enablement. Level 0 is asserted by
 `--lowering` rewrites covered call sites to `_nxk_*` kernel calls across 20
 families and a verified 140 operations. The registry is in
 `obfuscator/lowering.py`; the pure-Python reference kernel is
-`obfuscator/lowering_shim.py`; the native kernel is emitted on the `--pytoc`
+`obfuscator/lowering_shim.py`; the native kernel is emitted on the
+`--package pytoc`
 path (`obfuscator/kernel_gen.py`). Lowered artefacts require the shim on
 `PYTHONPATH`; the default build does not.
 
@@ -287,7 +288,7 @@ subsystems is authoritative.
 | Packed loader | Implemented; the licensing/gates path | `tests/test_licence_binding.py`, `test_split_bootstrap.py` |
 | Counter-REA / deception | Implemented, on by default | `tests/test_anti_rea.py` and related |
 | Runtime gates | Implemented; client-side by construction | `THREAT_MODEL.md` status per row |
-| Native backends (`--pytoc`, PyInstaller) | Best-effort; never fail the build | `tests/test_pytoc.py`, `test_pyinstaller_spec.py` |
+| Native backends (`--package pytoc`, `--package pyinstaller`) | Best-effort; never fail the build | `tests/test_pytoc.py`, `test_pyinstaller_spec.py` |
 | FHE/ORAM/ZK/GPU/TEE/SGX | Research-only; not on default path | Flags exist; not evaluated |
 | Synthesis planner | Research scaffold; gains are hand-assigned | `scripts/synthesis/costs.py` |
 

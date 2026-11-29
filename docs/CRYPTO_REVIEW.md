@@ -4,6 +4,21 @@
 code and this document are the same party. It is recorded because "no review"
 was worse than a scoped one; an external review remains open.
 
+> **Superseded in part (2026-11-29).** The payload-blob row below describes the
+> AES-256-CTR/fast-XOR streams as they existed at the review date. Those
+> streams (`encrypt_payload`, `Nixon_Enc_AES_CTR`, `Nixon_Enc_blob`,
+> `_check_aes_ctr`) — and the AES-256-GCM envelope cluster — were deleted on
+> 2026-11-29 after an audit showed zero production consumers. The current
+> artifact core is sealed with the ChaCha20-Poly1305 construction in
+> `obfuscator/core/artifact_aead.py`: RFC 8439 AEAD over the LZMA-compressed
+> payload, `ciphertext ‖ 16-byte tag`, a 12-byte nonce stored in the loader
+> beside the key, AAD `nixon-artifact-core-v1`, a stdlib-only pure-Python
+> decryptor embedded in the loader that verifies the tag before releasing
+> plaintext, and **no fallback** — a build host without `cryptography` fails
+> the build rather than downgrading. The inventory row is corrected inline;
+> the surrounding analysis of *key placement* (§2) is unaffected, because the
+> key-beside-ciphertext ceiling is independent of the cipher.
+
 Scope: the hybrid loader's payload encryption, the string cipher, section
 sealing, licence binding, and the key-material paths that touch them.
 
@@ -13,7 +28,7 @@ sealing, licence binding, and the key-material paths that touch them.
 
 | Layer | Primitive | Key source | Authentication |
 |---|---|---|---|
-| Payload blob | AES-256-CTR when `cryptography` is importable; fast-XOR fallback | Per-build blob key from `os.urandom`, split into two XOR shares and salted with `sha256(build_id)` | Loader integrity check on `nixon_core.so`; payload tag depends on path |
+| Payload blob | **Superseded 2026-11-29** — was AES-256-CTR/fast-XOR; now ChaCha20-Poly1305 RFC 8439 AEAD (`obfuscator/core/artifact_aead.py`), LZMA-compressed payload sealed as `ciphertext ‖ 16-byte tag`, 12-byte nonce beside the key, **no fallback** | Per-build blob key from `os.urandom`, split into two XOR shares and salted with `sha256(build_id)` | Poly1305 tag verified (constant-time) before any plaintext is released; loader integrity check on `nixon_core.so` |
 | String literals | ChaCha20 + HMAC-SHA256 (truncated 16-byte tag) | Per-string key from `secrets`, embedded in the artefact | HMAC tag verified before decrypt |
 | Section split | AES/CTR-equivalent seal with per-section nonce | Same effective loader key | `HMAC(key||nonce, part)` per section; `compare_digest` both sides |
 | Licence binding | Ed25519 signature at issue/verify; `key_material` masks payload key | Token `key_material` (issuer-derived, shipped in signed token) | Signature verified outside the artefact; loader uses material as capability |
@@ -85,7 +100,7 @@ verified during the build; the loader does not reimplement Ed25519.
 
 ### 2.7 Chain secret no longer touches disk (fixed)
 
-`--crypto-binding` wrote `build/chain_secret.bin`; the only reader used it to
+`--research crypto-binding` wrote `build/chain_secret.bin`; the only reader used it to
 decide whether to log that it was withholding it. The secret now stays in the
 builder's memory.
 

@@ -9,7 +9,10 @@ one category does not buy the others.
 Companion documents:
 
 - [`FLAG_AUDIT.md`](FLAG_AUDIT.md) — every flag, its parser, default, and
-  primary objective, generated from the live parsers.
+  primary objective. **Historical**: it records the pre-consolidation
+  per-knob spellings, which were retired in favour of the
+  `--research`/`--audit`/`--package`/`--transforms`/`--access`/`--licence`
+  namespaces; [`CLI.md`](CLI.md) is the live reference.
 - [`SEED_ARCHITECTURE.md`](SEED_ARCHITECTURE.md) — seeds vs key material.
 - [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) — measured configuration matrix.
 - [`../THREAT_MODEL.md`](../THREAT_MODEL.md) — attacker-by-attacker evidence.
@@ -51,16 +54,16 @@ implementation (regex over `opts.<dest>`, `args.<dest>`, `getattr(...)`,
 | **324 unique flags** across the two parsers (270 build, 79 loader, 25 shared names) | [`FLAG_AUDIT.md`](FLAG_AUDIT.md) |
 | Every option except `--version`/`--help` has at least one static consumer | consumer trace; see table |
 | **6 flags are metadata-only**: their phase writes a config file that no runtime component reads | `class_dispatch_config.json`, `ssa_mutation_variants.json`, `state_isa_config.json`, `per_exec_recompile_config.json`, `self_healing_config.json`; the Rust modules were archived |
-| **2 flags are inert**: `--temporal-keys` (metadata nothing reads, ~24 s) and `--crypto-binding` (build-time validation only) | phase logs; CLI notes |
-| **9 loader-only flags are accepted and ignored by `build.py`**: trial, hwid, hwid-lock, hostguard, kod, no-snapshot, no-stdlib-audit, vm-threshold, customer-salt (refused) | parser help and consumer trace |
+| **2 flags are inert**: `--research temporal-keys` (metadata nothing reads, ~24 s) and `--research crypto-binding` (build-time validation only) | phase logs; CLI notes |
+| **Loader-only gates do not exist on `build.py`**: `--access` is a hard refusal there (`SystemExit` with a pointer to the loader CLI), and the retired per-knob spellings (`--trial`, `--hwid`, `--kod`, ...) are unrecognized arguments on both parsers — the live spellings are `--access`/`--licence` sub-options on the loader | parser help and consumer trace |
 | **`--watermark` means two different things** | build.py: IR watermark; loader: loader HMAC watermark gate |
 | **Loader output is next to the payload**, not in `./dist` | `/tmp/hello.py` → `/tmp/dist/hello_protected.py` (verified) |
 | **`--opt-level 0` is not a byte-identical copy** | 2,635-byte payload → 6,282 bytes; rename/checksums/string sealing still run |
-| **`--skip-obfuscate` is the true copy path** | 2,635 → 2,635 bytes, `diff` clean |
-| **`--fast` and `--strict-detections` share one dest** | last flag on the command line wins; order-dependent |
-| **`--hwid-lock` without `--hwid` is silently disabled** | `pipeline.py` passes `hwid_lock=(flag and bool(hwid))` |
-| **`--licence token=` overrides `--customer-salt`** | the token's `key_material` becomes the customer salt |
-| **`--section-count` has no effect with `--native-only`** | section split needs a fallback payload; code skips it |
+| **`--skip obfuscate` is the true copy path** | 2,635 → 2,635 bytes, `diff` clean |
+| **`--fast` and `--strict-detections` share one dest** (loader) | last flag on the command line wins; order-dependent |
+| **`--access hwid-lock` without `--access hwid=...` is a hard refusal** | `pipeline.py` exits: `refusing to ship an unlocked artefact` |
+| **`--licence token=FILE` overrides `--licence salt=STRING`** | the token's `key_material` becomes the customer salt |
+| **`--section-count` has no effect with `--package native-only`** (loader) | section split needs a fallback payload; code skips it |
 
 ---
 
@@ -71,20 +74,23 @@ Everything else is verification, reporting, research, or operational.
 
 ### 3.1 Static and semantic obfuscation
 
-`--opt-level 0..5` · `--lowering` · `--phase2` · `--phase2-only` ·
-`--advanced-protection` · `--advanced-protection-only` · `--data-obfuscation` ·
-`--data-obf-level` · `--speculation-obfuscation` · `--struct-randomization` ·
-`--randomization-level` · `--ssa-variants` · `--cfg-mutation-variants` ·
-`--class-dispatch-count` · `--function-intent` · `--poly-engine` ·
+`--opt-level 0..5` · `--lowering` · `--exclude advanced-protection` (the
+phase-2/advanced-protection passes are ON by default; there are no
+`--phase2`/`--advanced-protection` flags) · `--transforms data` ·
+`--transforms data-level=N` · `--transforms speculation` ·
+`--transforms struct` · `--transforms struct-level=N` ·
+`--research ssa-variants=N` · `--research cfg-mutation-variants=N` ·
+`--research class-dispatch-count=N` · `--transforms function-intent` ·
+`--research poly-engine` ·
 `--no-cfg-flatten` · `--no-opaque-predicates` · `--no-bogus-exceptions` ·
 `--no-mba-subs` · `--no-fragment-strings` · `--no-unicode-ids` ·
-`--seed` · `--randomization-seed` · `--build-id`
+`--seed` · `--transforms seed=N` · `--build-id`
 
-**Wiring.** The ladder and lowering are live and run. `--ssa-variants`,
-`--cfg-mutation-variants`, `--class-dispatch-count`, `--state-isa`,
-`--per-exec-recompile`, `--self-healing` are metadata-only: the phase writes a
-JSON file and no runtime component reads it. `--function-intent` and
-`--poly-engine` are experimental.
+**Wiring.** The ladder and lowering are live and run. `--research ssa-mutation`,
+`--research cfg-mutation`, `--research class-dispatch`, `--research state-isa`,
+`--research per-exec-recompile`, `--research self-healing` are metadata-only:
+the phase writes a JSON file and no runtime component reads it.
+`--transforms function-intent` and `--research poly-engine` are experimental.
 
 **Evidence.** Build and run verified on the representative payload. Semantic
 lowering parity is tested (`tests/test_lowering_parity_141.py`); shim overhead
@@ -93,19 +99,24 @@ exists for any of these.**
 
 ### 3.2 Anti-analysis, counter-REA, and deception
 
-`--anti-rea` · `--anti-rea-level` · `--no-anti-rea` · `--exclude-rea` ·
-`--exclude-rea-compliance` · `--exclude-rea-cognitive` · `--exclude-rea-bio` ·
-`--poison-*` · `--decoy-apis` · `--decoy-api-count` · `--honey-functions` ·
-`--reasoning-traps` · `--trap-depth` · `--prompt-resistance` ·
-`--attention-poison` · `--llm-resilient*` · `--multi-agent-deception` ·
-`--storyline-count` · `--manipulation-detector` · `--false-confidence-audit` ·
-`--self-critique` · `--red-team` · `--adversarial-injection` ·
-`--adversarial-level` · `--adaptive-adversarial`
+`--anti-rea` (loader) · `--anti-rea-level` · `--no-anti-rea` ·
+`--exclude-rea` / `--exclude-rea-compliance` / `--exclude-rea-cognitive` /
+`--exclude-rea-bio` (loader) · `--exclude rea` / `--exclude rea.FAMILY`
+(`build.py`; families `poison`, `honey`, `decoy`, `attention`, `traps`,
+`storyline`, `llm-resilient`, `red-team`, `self-critique`, `manipulation`,
+`prompt`, `false-confidence`, `multi-agent`, `adversarial`) ·
+`--research adaptive-adversarial`
 
-**Wiring.** The base shields and classifier bait are on by default in the
-**packed loader** (`anti_rea=True`, level `balanced`). `build.py` does not
-expose `--anti-rea`/`--anti-rea-level`; its `--adversarial-injection` runs a
-different phase. `--no-anti-rea` overrides the level regardless of order.
+The individual deception knobs (API poison, decoy APIs, honey functions,
+reasoning traps, prompt resistance, attention poison, multi-agent deception,
+…) have **no per-feature flags** — the retired per-knob spellings were
+removed in the CLI consolidation; the layers are default-on and steered only
+through the level and the exclusion families above.
+
+**Wiring.** The shields are on by default at level `maximum` in **both**
+pipelines; `--anti-rea-level` only lowers the intensity. A bare `--anti-rea`
+exists only on the loader and is a no-op (the default is already on);
+`--no-anti-rea` is the disable switch in both pipelines.
 
 **Evidence.** Builds and runs. The effect on an analyst is **not measured**. The
 BLA paper's numbers do not transfer automatically; no study here reproduces
@@ -113,36 +124,53 @@ them.
 
 ### 3.3 Runtime integrity and anti-tamper
 
-`--strict-detections` · `--fast` · `--no-snapshot` · `--no-stdlib-audit` ·
-`--no-audit-hook-plant` · `--attestation` · `--challenge-response` ·
-`--rolling-keys` · `--history-bound-decryption` · `--state-isa` ·
-`--invariant-engine` · `--self-destruct`/`--one-shot` · `--kod` ·
-`--hostguard` · `--driver-check` · `--temporal-keys` · `--crypto-binding` ·
-`--section-split` · `--section-count`
+`--strict-detections` (loader) · `--fast` (loader) ·
+`--exclude integrity.snapshot` / `--exclude integrity.stdlib-audit` /
+`--exclude integrity.audit-hook` (loader opt-outs) · `--research attestation` ·
+`--research challenge-response` ·
+`--research rolling-keys` · `--research history-bound-decryption` ·
+`--research state-isa` ·
+`--audit invariant-engine` · `--access one-shot` (loader) · `--access kod` ·
+`--access hostguard` · `--access driver-check` · `--research temporal-keys` ·
+`--research crypto-binding` ·
+`--section-split` / `--no-section-split` (loader) · `--section-count` (loader)
 
 **Wiring.** Frozen-stdlib snapshot, stdlib audit, audit-hook detector and
 traceback suppression are on by default in the loader. `--fast` flips
-detections to warn-only and lowers noise; it is a reduced posture. `--kod`
-arms kill-on-detect. `--driver-check` is read-only enumeration.
-`--temporal-keys` is inert; `--crypto-binding` is build-time only.
+detections to warn-only and lowers noise; it is a reduced posture.
+`--access kod` arms kill-on-detect. `--access driver-check` is read-only
+enumeration. `--research temporal-keys` is inert; `--research crypto-binding`
+is build-time only.
 `--section-split` is on by default in the loader but needs a fallback payload;
-it is skipped under `--native-only`.
+it is skipped under `--package native-only`.
 
 **Evidence.** Unit and adversarial tests exist; hosted artifact probes cover
 strip/tamper cases. No independent evaluation of bypass resistance.
 
 ### 3.4 Cryptographic protection and key handling
 
-`--sign-key-env` · `--customer-salt` · `--licence token=` ·
+`--sign-key-env` · `--licence salt=STRING` (loader) · `--licence token=FILE` ·
 `--licence env-only` · `--licence bootstrap-encrypted` · `--licence chain` ·
-`--section-split` ·
-`--shards` (loader) · encrypted payload/string paths (no user flag)
+`--section-split` (loader) ·
+`--web3 shards=URL1,URL2` (loader) · encrypted payload/string paths (no user flag)
 
-**Wiring.** Blob encryption uses AES-CTR when `cryptography` is available and
-fast-XOR as a fallback; string encryption uses ChaCha20+HMAC; section seals use
-HMAC. Keys come from `secrets`/`os.urandom`. The build id salts the effective
-key but is public; the customer salt/licence key material is a capability, not
-a server secret.
+**Wiring.** The artifact core is sealed with the ChaCha20-Poly1305 (RFC 8439)
+construction in `obfuscator/core/artifact_aead.py`: the payload is
+LZMA-compressed first, then sealed as `ciphertext ‖ 16-byte Poly1305 tag`
+under a random 32-byte key, with the 12-byte nonce stored in the loader beside
+the key and the fixed AAD `nixon-artifact-core-v1`. The build side requires
+the `cryptography` package — if it is missing the build **fails** rather than
+downgrading, and the runtime decryptor embedded in the loader is a small
+stdlib-only pure-Python implementation of the same construction that verifies
+the tag (constant-time comparison) **before** releasing even compressed
+plaintext. There is no fallback path: the earlier AES-CTR/fast-XOR blob
+streams and the AES-256-GCM envelope cluster were deleted on 2026-11-29 after
+an audit showed zero production consumers. String sealing uses ChaCha20
+(`obfuscator/string_crypto.py`; the loader's `--transforms string-key-env=NAME`
+can derive the key from an environment variable instead of shipping it);
+section seals use HMAC. Keys come from `secrets`/`os.urandom`. The build id
+salts the effective key but is public; the customer salt/licence key material
+is a capability, not a server secret.
 
 **Evidence.** Execution verified (default, sectioned, licence-bound). The
 sealed-section tag was changed from an unkeyed digest to HMAC after an audit
@@ -151,26 +179,35 @@ the scheme as "secure" beyond "the client can decrypt it".
 
 ### 3.5 Licensing, hardware binding, and access gates
 
-`--licence token=` · `--licence env-only` · `--customer-salt` · `--trial` ·
-`--expire` · `--hwid` · `--hwid-lock` · `--lock-hwid` · `--name-gate` ·
-`--rename-internal` · `--bind-mac` · `--allow-countries` ·
-`--block-countries` · `--allow-regions` · `--block-regions` · `--webhook` ·
-`--remote-unlock` · `--one-shot` · `--kod` · `--hostguard` · `--driver-check`
+`--licence token=FILE` · `--licence env-only` · `--licence salt=STRING` ·
+`--access trial=SPEC` · `--access expire=YYYY-MM-DD` · `--access hwid=STR` ·
+`--access hwid-lock` · `--access lock-hwid=STR` · `--access name-gate` ·
+`--access rename-internal` · `--access bind-mac` ·
+`--access allow-countries=US,DE` · `--access block-countries=RU` ·
+`--access allow-regions=R1` · `--access block-regions=R2` ·
+`--access webhook=URL` · `--research remote-unlock` · `--access one-shot` ·
+`--access kod` · `--access hostguard` · `--access driver-check`
+(all on the packed loader)
 
-**Wiring.** These are loader-only (or loader-first). `build.py` accepts several
-but ignores them; `--customer-salt` is refused with a message.
-`--hwid-lock` requires `--hwid` or is silently disabled.
-`--licence token=` subsumes `--customer-salt`. The licence gate is spelled
-through the unified `--licence` flag (`token=` / `env-only` /
+**Wiring.** These are loader-only. `build.py` does not accept them at all:
+`--access` is a hard refusal there, and the retired per-knob spellings are
+unrecognized arguments.
+`--access hwid-lock` requires `--access hwid=...` — the loader refuses to
+build otherwise.
+`--licence token=FILE` subsumes `--licence salt=STRING`. The licence gate is
+spelled through the unified `--licence` flag (`token=` / `env-only` /
 `bootstrap-encrypted` / `chain`) since 2026-11-12, when the per-knob
-`licence-` prefixed spellings were removed.
+`licence-` prefixed spellings were removed; the access gates followed the
+same consolidation into `--access` sub-options.
 All access gates are opt-in — none runs without its flag.
 
-**Enforced as of 2026-11-12 (previously accepted-but-ignored):** `--expire`
+**Enforced as of 2026-11-12 (previously accepted-but-ignored):**
+`--access expire=YYYY-MM-DD`
 now arms a real deadline gate — the boot sequence compares the wall clock to
 the embedded date and follows the sibling-gate pattern (hash-chain divergence
 in signal mode, exit under `--strict-detections`); before this the date sat in
-`VAR_EXP_DATE` unread. `--block-countries` / `--block-regions` now arm the
+`VAR_EXP_DATE` unread. `--access block-countries=...` /
+`--access block-regions=...` now arm the
 geofence: the loader's `Geofence` class takes the blocked lists and rejects a
 matching location, where previously only allow-lists were enforced and the
 blocked values were substituted into the template but read by nothing.
@@ -195,7 +232,8 @@ and pins the canonical payload hash, so a forged token with the same
 This is access control, **not** reverse-engineering resistance: the code is
 still readable.
 
-**Measured defect.** `--trial 1s` and `--hwid … --hwid-lock` did **not** reach
+**Measured defect.** `--access trial=1s` and `--access hwid=... hwid-lock`
+did **not** reach
 the standard packed-loader artefact: both builds still ran past expiry / on the
 wrong identity, and the gate symbols were absent
 ([`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §6.9). Treat trial/HWID as wired
@@ -203,41 +241,54 @@ into the hybrid-loader path only until that is fixed.
 
 ### 3.6 Watermarking and provenance
 
-`--watermark` · `--verify-watermark` · `--verify-watermark-survivability` ·
-`--dist-watermark` · `--dist-watermark-shares` · `--provenance-poison` ·
-`--provenance-replace` · `--poison-level` · `--llm-fingerprint` ·
-`--fingerprint-model` · `--uarch-watermark`
+`--watermark` · `--audit verify-watermark` ·
+`--audit verify-watermark-survivability` ·
+`--research dist-watermark` · `--research dist-watermark-shares=N` ·
+`--research llm-fingerprint` · `--research fingerprint-model=NAME` ·
+`--research uarch-watermark` · provenance poison/replacement (no direct
+flags — they ride the default-on counter-REA `poison` family)
 
 **Wiring.** `--watermark` on `build.py` embeds an IR watermark; with
-`--skip-irgen` it logs a conflict and the string is **not** present in the
+`--skip irgen` it logs a conflict and the string is **not** present in the
 artifact (verified: `grep` count 0). On the loader it is an HMAC-tagged runtime
-gate. `--provenance-poison` is provenance obfuscation, not a watermark.
+gate. Provenance poisoning is provenance obfuscation, not a watermark.
 
 **Evidence.** Watermark gate tests and hosted strip/tamper probes exist.
 Survivability is a research instrument, not a guarantee.
 
 ### 3.7 Packaging and native compilation
 
-`--pytoc` · `--pyinstaller-spec` · `--native` · `--native-only` · `--compile` ·
-`--auto` · `--cross` · `--layers` · `--zips` · `--stego` · `--rust-exe` ·
-`--python-dll` · `--generate-payload-h` · `--simd-vm` · `--portable`
+`--package pytoc` / `--package pyinstaller` / `--package cross=TARGETS` /
+`--package rust-exe=PATH` / `--package python-dll=PATH` (`build.py`) ·
+`--package native` / `--package native-only` / `--package compile` /
+`--package cloud` / `--package layers=N` / `--package zips=N` /
+`--package stego` / `--package portable` (packed loader — same flag name,
+different sub-options) · payload-in-C-header stage (`build.py`; on by
+default, off via `--skip generate-payload-h`) · `--research simd-vm`
 
-**Wiring.** `--pytoc` and `--pyinstaller-spec` are best-effort and never fail
-the build. `--native-only` requires the cloud farm and disables the fallback and
-section split. `--layers` is the dominant build-time cost (100 default;
-25 makes a hardened build practical).
+**Wiring.** `--package pytoc` and `--package pyinstaller` are best-effort and
+never fail the build. `--package native-only` requires the cloud farm and
+disables the fallback and section split. Recursive layers are the dominant
+build-time cost (interactive default 100; `--package all` uses 25, which makes
+a hardened build practical).
 
 **Evidence.** Builds and runs; no measurement that native packaging resists
 analysis better than source obfuscation.
 
 ### 3.8 Verification and formal assurance
 
-`--validate` · `--validate-fail` · `--verify-preservation` ·
-`--verify-preservation-formal` · `--verify-mutations` · `--verify-jit` ·
-`--verify-mba` · `--prove-vm` · `--prove-fragments` · `--proof-coverage` ·
-`--proof-soundness` · `--verification-bundle` · `--evidence-ledger` ·
-`--confidence-interval` · `--security-gates` · `--require-live-features` ·
-`--claim-audit` · `--self-audit` · `--independent-audit` · `--red-team`
+`--validate` / `--validate fail` · `--audit verify-preservation` ·
+`--audit verify-preservation-formal` · `--audit verify-mutations` ·
+`--audit verify-jit` ·
+`--audit verify-mba` · `--audit prove-vm` · `--audit prove-fragments` ·
+`--audit proof-coverage` ·
+`--audit proof-soundness` · `--audit verification-bundle` ·
+`--audit evidence-ledger` ·
+`--audit confidence-interval` · `--audit security-gates` ·
+`--audit require-live-features=LIST` ·
+`--audit claim-audit` · `--audit self-audit` · `--audit independent-audit` ·
+red-team reports (no direct flag — the `red-team` counter-REA family is
+default-on; `--exclude rea.red-team` turns it off)
 
 **Wiring.** Live. These check the build or produce evidence.
 
@@ -247,42 +298,44 @@ to reverse.
 
 ### 3.9 Research-only and experimental
 
-`--fhe-vm` · `--oram` · `--sgx` · `--tee` · `--gpu` · `--hpc` ·
-`--kernel-assist` · `--cpu-port` · `--uarch-diversity` · `--code-genome` ·
-`--synthesis` · `--diversity` · `--adversarial-bench` · `--adversarial-loop` ·
-`--adaptive-classifier-loop` · `--classify` · `--io-research`
+`--research fhe-vm` · `--research oram` · `--research sgx` · `--research tee` ·
+`--research gpu-execution` / `--research gpu-hybrid` · `--research hpc` ·
+`--research kernel-assist` · `--research cpu-port` ·
+`--research uarch-diversity` · `--research code-genome` ·
+`--research synthesis` · `--research diversity=N` ·
+`--research adversarial-bench` · `--research adversarial-loop` ·
+`--research adaptive-classifier-loop` · `--audit classify` ·
+`--research io-research`
 
-**Wiring.** Flags exist and some phases run, but they are not on the default
-path and have no security evaluation. `--code-genome` is real but expensive
-(1,500 evaluations at defaults; did not finish in 300 s on a three-line file).
+**Wiring.** Names exist and some phases run, but they are not on the default
+path and have no security evaluation. `--research code-genome` is real but
+expensive (1,500 evaluations at defaults; did not finish in 300 s on a
+three-line file).
 
 ---
 
 ## 4. Cross-pipeline audit
 
-The two parsers share 25 flag names. Shared name does **not** mean shared
-behaviour.
+A handful of flag names exist on both parsers. Shared name does **not** mean
+shared behaviour — and most loader gates have no `build.py` spelling at all.
 
 | Flag | `build.py` | Packed loader | Difference that matters |
 |---|---|---|---|
-| `--cfg-flatten`, `--opaque-predicates`, `--bogus-exceptions`, `--mba-subs`, `--fragment-strings`, `--unicode-ids` | default **True**; bare flag is a no-op, use `--no-*` | default **None**; resolved from `--opt-level` (full set if absent) | Same name, different default and switch polarity |
+| `--no-cfg-flatten`, `--no-opaque-predicates`, `--no-bogus-exceptions`, `--no-mba-subs`, `--no-fragment-strings`, `--no-unicode-ids` | the six AST transforms default **on**; these are the only spellings — there are no bare positive flags | not exposed individually; resolved from `--opt-level` (full set if absent) | Different granularity |
 | `--opt-level` | default **4** | default **None** = full set (O5-equivalent) | `--opt-level 5` is redundant on the loader; meaningful on `build.py` |
 | `--watermark` | IR watermark; needs IR | HMAC-tagged loader watermark gate | Different mechanism, different failure mode |
-| `--trial` | accepted, **ignored** | trial gate | Loader only |
-| `--hwid`, `--hwid-lock` | accepted, **ignored** | HWID binding; lock requires `--hwid` | Loader only; lock silently disabled without hwid |
-| `--hostguard`, `--kod` | accepted, **ignored** | hostguard snippet / kill-on-detect | Loader only |
-| `--no-snapshot`, `--no-stdlib-audit` | accepted, **ignored** | disarm the loader gates | Loader only |
-| `--vm-threshold` | accepted, **ignored** | VM-score verdict threshold | Loader only |
-| `--customer-salt` | **refused** with guidance | per-customer key mask | Build.py has no payload key |
-| `--licence token=` | **not accepted** (unrecognized) | key bound to token | Packed loader only |
-| `--driver-check` | emits read-only BYOVD gate | loader gate | Both, different emission |
-| `--split-bootstrap` | emits split bootstrap | loader path | Both |
+| `--access ...` | **refused**: hard `SystemExit` with a pointer to the loader CLI | the live gate namespace: `hwid=STR hwid-lock lock-hwid=STR trial=SPEC expire=DATE bind-mac one-shot kod hostguard driver-check name-gate rename-internal allow/block-countries=… allow/block-regions=… webhook=URL net-url=URL vm-threshold=N` | Loader only; the retired per-knob spellings (`--trial`, `--hwid`, `--kod`, ...) are unrecognized arguments on **both** parsers |
+| `--licence token=FILE` | **not accepted** (unrecognized) | key bound to token; `salt=STRING` is the per-customer mask | Packed loader only — `build.py` has no payload key |
+| `--exclude ...` | `rea` / `rea.FAMILY` (14 families), `advanced-protection`, `transforms.X` | `rea` / `rea.compliance` / `rea.cognitive` / `rea.bio`, `integrity.snapshot` / `integrity.stdlib-audit` / `integrity.audit-hook` | Same flag name, different family vocabularies |
+| `--package ...` | `pytoc` `pyinstaller` `cross=` `rust-exe=` `python-dll=` `pytoc-out=` | `native` `native-only` `compile` `cloud` `layers=N` `zips=N` `stego` `portable` | Same flag name, disjoint sub-options |
+| `--transforms ...` | `data` `data-level=N` `function-intent` `speculation` `struct` `struct-level=N` `seed=N` | `data` `data-level=N` `function-intent` `speculation` `remote` `remote-bundle=` `remote-cloudflare=` `string-key-env=` — **no** `struct`/`seed` | Same flag name, overlapping but different sub-options |
+| `--no-split-bootstrap` | does not exist (unrecognized) | opt-OUT of the default-on Shamir split bootstrap | Loader only; there is no positive `--split-bootstrap` anywhere — split bootstrap ships by default |
 | `--lowering` | source lowering; shim required | loader lowering | Both; deployment requirement |
-| `--name-gate`, `--rename-internal` | emits | loader path | Both |
-| `--output` | staging path; final `build/<name>_obfuscated.py` | output next to source: `<dirname(source)>/dist/` | Different conventions |
+| `--output` / positional | `-o` is a staging path; final `build/<name>_obfuscated.py` | output next to source: `<dirname(source)>/dist/` | Different conventions |
 | `--payload` | payload flag | `build` subcommand takes a positional `source` | Parser-level name collision |
 
-The full per-flag table is [`FLAG_AUDIT.md`](FLAG_AUDIT.md).
+The full per-flag table is [`FLAG_AUDIT.md`](FLAG_AUDIT.md) (a historical,
+pre-consolidation audit — its spellings are the retired ones).
 
 ---
 
@@ -305,7 +358,7 @@ means the call graph reaches the code; it is **not** artefact evidence and
 | Watermark | Yes | Both | Tests | Strip/tamper probes | No | **Implemented; survivability research** |
 | Packaging / native | Yes | Best-effort | Tests | Build/run | No | **Implemented, best-effort** |
 | Metadata-only mutation flags | Phase writes JSON | **No runtime consumer** | Build only | No | No | **Inert / metadata-only** |
-| `--temporal-keys`, `--crypto-binding` | Yes | Build | Build only | No runtime effect | No | **Inert / build-time only** |
+| `--research temporal-keys`, `--research crypto-binding` | Yes | Build | Build only | No runtime effect | No | **Inert / build-time only** |
 | Seeds / reproducibility | Yes | Build | Unit | Measured | No | **Source emitter deterministic with `--seed`; loader partial** |
 | Verification / proofs | Yes | Build | Yes | N/A | No | **Assurance, not protection** |
 
@@ -327,8 +380,9 @@ diagnostics, not protections.
   analysis.
 - **Verification, proofs, coverage, evidence ledgers.** These assure the builder
   that a transformation preserved behaviour. They do not execute on the target.
-- **Report-only flags** (`--metrics`, `--survivability`, `--protection-roi`,
-  `--claim-audit`). They produce evidence, not protection.
+- **Report-only flags** (`--audit metrics`, `--audit survivability`,
+  `--audit protection-roi`, `--audit claim-audit`). They produce evidence, not
+  protection.
 - **Inert and metadata-only flags.** They produce files nothing reads.
 - **Packaging alone**, without a measured attacker study. A native form is a
   different artefact class, not a demonstrated resistance gain.
@@ -346,10 +400,11 @@ diagnostics, not protections.
    is first-party.
 3. **No measurement of counter-REA/deception effect** beyond the bounded probe.
 4. **Trial/HWID gates did not reach the standard packed-loader artefact.**
-   Measured in [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §6.9: `--trial 1s`
-   and `--hwid … --hwid-lock` builds still ran past expiry / on the wrong
+   Measured in [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §6.9:
+   `--access trial=1s`
+   and `--access hwid=... hwid-lock` builds still ran past expiry / on the wrong
    identity, and the gate symbols were absent from the artefact.
 5. **Size is not a proxy for protection**: repeated builds of the same config
    varied from 1.46 MB to 8.25 MB.
-6. **The seven dead-code features are still in `--help`**; a reader can mistake
-   their metadata for runtime protection.
+6. **The seven dead-code features still have `--research` names**; a reader can
+   mistake their metadata for runtime protection.
