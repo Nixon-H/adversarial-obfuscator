@@ -108,8 +108,8 @@ lumps together three genuinely different things:
 
 * `pipeline.py` — four outbound calls that now pass through `checked_url()`;
 * `sources.py` — the geofence gate's hardcoded endpoint list, **emitted into
-  the artefact** rather than called by the build (7 hits: L2173, L2806, L2867,
-  L2885, L2953, L3174, L3190);
+  the artefact** rather than called by the build (7 hits: L2205, L2838, L2899,
+  L2917, L2985, L3206, L3222);
 * `licensing.py:420` — an RPC URL taken from the **signed licence payload**,
   HTTPS-enforced, contained by the signature rather than a host allowlist.
 
