@@ -9202,6 +9202,27 @@ def main():
                         dist_dir = os.path.join(os.path.dirname(os.path.abspath(payload)), "dist")
                         farm.download_artifacts(run_id, dist_dir)
                         print(f"\n[SUCCESS] Artifacts downloaded to: {dist_dir}")
+    except SystemExit as _build_se:
+        # OPERATOR-INPUT ERRORS MUST BE VISIBLE -- the same defect class as
+        # AI-BUILD-002 (2026-11-24), one layer up.  Dozens of build-time
+        # validators fail closed with `raise SystemExit("reason")`.  The
+        # interpreter prints that reason to stderr, but enable_log_redirect()
+        # dup2()s stderr into build.log whenever NIXON_LOG_REDIRECT is unset
+        # or 1 (the default), so the console showed a bare exit(1) with zero
+        # explanation -- measured 2026-11-29 on a licence-bound build missing
+        # NIXON_LICENCE_PUBLIC_KEY: rc=1 in ~1.3 s, console output ending at
+        # the SYSTEM CHECK banner, the reason only findable inside build.log.
+        # Echo the message through the saved console fd, then re-raise so the
+        # exit code (and the stderr copy in build.log) is exactly what the
+        # validator asked for.  sys.exit(0)/sys.exit(1) carry no string and
+        # stay quiet, matching their previous behaviour.
+        _build_se_msg = _build_se.code if isinstance(_build_se.code, str) else ""
+        if _build_se_msg:
+            try:
+                UI._out(f"\n {UI.RED}[FATAL] {_build_se_msg}{UI.RESET}")
+            except Exception:
+                pass
+        raise
     except KeyboardInterrupt: print("\n[-] Cancelled."); sys.exit(0)
     except Exception as e:
         with open("build_error.log", "w", encoding='utf-8') as f:
