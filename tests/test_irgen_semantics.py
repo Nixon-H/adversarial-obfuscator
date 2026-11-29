@@ -75,3 +75,34 @@ def test_chained_comparison_uses_the_previous_comparator():
     # Both results are combined with an AND.
     assert any(getattr(i, "opcode", "") == "and"
                for b in func.blocks for i in b.instructions)
+def _eq_insts(func):
+    return [i for b in func.blocks for i in b.instructions
+            if getattr(i, "opcode", "") == "eq"]
+
+
+def test_not_of_comparison_compares_in_the_operands_own_type():
+    """``not (a < b)`` compiles the operand as i1, not i32.
+
+    The unary-not emission hardcoded ``icmp eq i32 %x, 0``; applied to a
+    comparison result (i1) that is a type error llc rejects the whole
+    module for ("defined with type 'i1' but expected 'i32'").  Any payload
+    with ``if not <comparison>:`` therefore failed the native build --
+    the shadow-build CI lane caught it once honey templates compiled far
+    enough to expose it.
+    """
+    func = _func("def f(a, b):\n    if not (a < b):\n        return 1\n    return 0\n")
+    eqs = _eq_insts(func)
+    assert eqs, "expected the not-test's equality comparison"
+    assert any(i.ty.kind == "i1" for i in eqs), (
+        "the not-test icmp must be typed in the operand's own type: %r"
+        % ([(i.opcode, str(i.ty)) for i in eqs],))
+
+
+def test_not_of_integer_stays_i32():
+    func = _func("def f(a):\n    if not a:\n        return 1\n    return 0\n")
+    eqs = _eq_insts(func)
+    assert eqs
+    assert all(i.ty.kind == "i32" for i in eqs), (
+        "integer truthiness must stay i32: %r"
+        % ([str(i.ty) for i in eqs],))
+

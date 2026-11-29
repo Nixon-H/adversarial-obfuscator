@@ -625,6 +625,18 @@ class IrCompiler:
         # Names the IR could not resolve, and whether to fail on them.
         self.unresolved: list[str] = []
         self.strict = strict
+        # Lexical function scopes for nested definitions.  Nested Python
+        # functions are hoisted to module-level IR functions, so two
+        # same-named helpers in different parents (every recursive-descent
+        # parser template, once injected twice) collided as an LLVM
+        # "invalid redefinition" -- and worse, sibling calls bound to the
+        # LAST definition regardless of scope, a silent miscompilation.
+        # Each frame maps the python name to the mangled IR name; frames
+        # also carry the enclosing function's python name for mangling.
+        self._func_scope_stack: list[dict] = []
+        self._used_func_names: set = set()
+        self._defnode_mangled: dict = {}
+        self._mangle_counter = 0
 
     def _py_type_to_ir(self, val) -> IrType:
         """Map Python value types to IR types."""
@@ -913,6 +925,56 @@ class IrCompiler:
         self.current_block.set_terminator("unreachable")
         self.current_block = cont_block
 
+    def _mangle_nested_name(self, node, parent_pyname):
+        """Unique IR name for a nested function definition.
+
+        ``<parent>__<name>`` reads well in the IR and is unique whenever
+        the parent is; the counter suffix covers pathological same-parent
+        redefinition.  Top-level definitions keep their bare name, both
+        for backward compatibility and because module-level redefinition
+        is a separate, much rarer shape.
+        """
+        if parent_pyname is None and node.name not in self._used_func_names:
+            return node.name
+        base = node.name if parent_pyname is None else "%s__%s" % (parent_pyname, node.name)
+        candidate = base
+        while candidate in self._used_func_names:
+            self._mangle_counter += 1
+            candidate = "%s_%d" % (base, self._mangle_counter)
+        return candidate
+
+    def _prescan_nested_defs(self, stmts, frame, parent_pyname):
+        """Pre-register mangled names for nested defs visible in this body.
+
+        Calls are emitted as the callee's name string during body
+        compilation, so a sibling defined LATER in the same body (mutual
+        recursion between parser helpers is the common case) is only
+        resolvable if every sibling's mangled name is fixed up front.
+        The walker descends through control-flow statements but not into
+        nested function bodies: those are a scope of their own.
+        """
+        for st in stmts:
+            if isinstance(st, ast.FunctionDef):
+                if id(st) not in self._defnode_mangled:
+                    mangled = self._mangle_nested_name(st, parent_pyname)
+                    self._defnode_mangled[id(st)] = mangled
+                    self._used_func_names.add(mangled)
+                frame[st.name] = self._defnode_mangled[id(st)]
+            elif isinstance(st, (ast.AsyncFunctionDef, ast.Lambda)):
+                continue
+            else:
+                for child in ast.iter_child_nodes(st):
+                    if isinstance(child, ast.stmt):
+                        self._prescan_nested_defs([child], frame, parent_pyname)
+
+    def _resolve_func_name(self, func_name):
+        """The IR name a bare python call target refers to in this scope."""
+        for frame in reversed(self._func_scope_stack):
+            mapping = frame.get("defs", {})
+            if func_name in mapping:
+                return mapping[func_name]
+        return func_name
+
     def _compile_func_def(self, node: ast.FunctionDef):
         """
         Compile a function definition.
@@ -957,8 +1019,24 @@ class IrCompiler:
         # crypto helpers inside a function) get handles too.
         self._register_imports(node)
 
+        # Push this function's lexical frame and pre-register the mangled
+        # names of every nested def in the body BEFORE any statement
+        # compiles: forward references between siblings (mutual recursion
+        # in parser-style helpers) must resolve to the right instance.
+        parent_pyname = (self._func_scope_stack[-1]["pyname"]
+                         if self._func_scope_stack else None)
+        frame = {"pyname": node.name, "defs": {}}
+        self._func_scope_stack.append(frame)
+        self._prescan_nested_defs(node.body, frame["defs"], node.name)
+
+        if id(node) in self._defnode_mangled:
+            ir_name = self._defnode_mangled[id(node)]
+        else:
+            ir_name = self._mangle_nested_name(node, parent_pyname)
+            self._used_func_names.add(ir_name)
+
         ret_type = IrType.i32() if self._has_return_value(node) else IrType.void()
-        func = IrFunction(node.name, ret_type)
+        func = IrFunction(ir_name, ret_type)
         self.current_func = func
         self.symbols = {}
         self.break_targets = []
@@ -988,8 +1066,9 @@ class IrCompiler:
                 self.current_block.set_terminator('ret', operands=[IrType.i32(), IrValue.const_int(0)])
 
         self.module.functions.append(func)
-        self.compiled_functions[node.name] = func
+        self.compiled_functions[ir_name] = func
 
+        self._func_scope_stack.pop()
         self.current_func = old_func
         self.current_block = old_block
         self.symbols = old_symbols
@@ -1563,8 +1642,20 @@ class IrCompiler:
             zero = IrValue.const_int(0)
             return self.current_block.sub(IrType.i32(), zero, operand).result
         if isinstance(node.op, ast.Not):
-            zero = IrValue.const_int(0)
-            eq = self.current_block.eq(IrType.i32(), operand, zero)
+            # The icmp operand type must be the operand's own type: hardcoding
+            # i32 emitted `icmp eq i32 %i1value, 0` for any ``not`` applied to
+            # a comparison result, and llc rejects the module ("defined with
+            # type 'i1' but expected 'i32'").  ``not x`` is ``x == 0`` for the
+            # integer family this front end represents; anything else keeps
+            # the legacy i32 shape rather than changing semantics it never had.
+            if operand.type.kind in ('i1', 'i8', 'i16', 'i32', 'i64'):
+                operand_type = operand.type
+                zero = IrValue(operand_type)
+                zero.name = "0"
+            else:
+                operand_type = IrType.i32()
+                zero = IrValue.const_int(0)
+            eq = self.current_block.eq(operand_type, operand, zero)
             return eq.result
         if isinstance(node.op, ast.Invert):
             return self.current_block.xor(IrType.i32(), operand, IrValue.const_int(-1)).result
@@ -1820,10 +1911,11 @@ class IrCompiler:
             if func_name == "print":
                 self.current_block.call("__builtin_print", args, IrType.void())
                 return IrValue.const_int(0)
+            resolved_name = self._resolve_func_name(func_name)
             ret_type = IrType(BUILTIN_RETURN_TYPES.get(func_name, "i32"))
-            if func_name in self.compiled_functions:
-                ret_type = self.compiled_functions[func_name].return_type
-            call_inst = self.current_block.call(func_name, args, ret_type)
+            if resolved_name in self.compiled_functions:
+                ret_type = self.compiled_functions[resolved_name].return_type
+            call_inst = self.current_block.call(resolved_name, args, ret_type)
             return call_inst.result if ret_type.kind != 'void' else IrValue.const_int(0)
         elif isinstance(node.func, ast.Attribute):
             obj = self._compile_expr(node.func.value)

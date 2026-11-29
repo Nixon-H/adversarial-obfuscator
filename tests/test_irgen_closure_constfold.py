@@ -93,7 +93,9 @@ def test_inner_function_constants_do_not_leak_outward():
         + "    return inner()" + chr(10)
     )
     module = compile_py_to_ir(src)
-    sibling_ir = ir_module_to_text(module).split("func @sibling", 1)[1]
+    # Nested functions are mangled parent__child so that same-named
+    # helpers in different parents cannot collide at module scope.
+    sibling_ir = ir_module_to_text(module).split("func @outer__sibling", 1)[1]
     assert "ret i32 7" not in sibling_ir, (
         "inner's k = 7 leaked into sibling through the constant pre-scan")
     with pytest.raises(UnresolvedNameError):
