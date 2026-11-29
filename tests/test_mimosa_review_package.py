@@ -119,7 +119,7 @@ def test_sources_request_sites_are_inside_emitted_templates():
     """
     spans = _template_spans(SOURCES)
     assert spans, "sources.py no longer contains emitted template strings"
-    cited = [2173, 2806, 2867, 2885, 2953, 3174, 3190]
+    cited = [2205, 2838, 2899, 2917, 2985, 3206, 3222]
     for line in cited:
         text = _line(SOURCES, line)
         assert _SINK in text or _ALIASED in text, (
