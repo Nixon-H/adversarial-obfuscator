@@ -12,7 +12,9 @@ combined security score and identify weaknesses.
 
 Execution Context:
 Called from unified_attack.run_redteam_attack(). Requires angr to be
-installed (pip install angr). If unavailable, returns None gracefully.
+installed (pip install angr). If unavailable, returns an honest
+unavailability record (lane=unavailable, reason=tool-missing) instead of
+a measurement — never a fabricated result.
 
 Dependencies:
 - angr (optional, third-party)
@@ -36,6 +38,8 @@ import logging
 import os
 import time
 
+from .lane_status import unavailable_result, REASON_TOOL_MISSING
+
 log = logging.getLogger(__name__)
 
 
@@ -46,15 +50,26 @@ def run_angr_attack(binary_path, output_dir):
     Analyses: CFG reconstruction (CFGFast), function recovery, string
     extraction from rodata/strtab/text sections, and bounded symbolic
     execution (10 steps). Writes results to output_dir/angr_results.json.
-    Returns the result dict, or None if angr is not installed.
+    Returns the result dict. When angr is not installed the lane has
+    produced no measurement: the result is an honest unavailability
+    record (lane=unavailable, reason=tool-missing) — never fabricated.
     """
+    start = time.time()
     try:
         import angr
     except ImportError:
         log.warning("angr not installed, skipping angr attack")
-        return None
+        result = unavailable_result(
+            "angr", REASON_TOOL_MISSING,
+            "angr python package is not installed in this environment",
+            analysis_time_ms=(time.time() - start) * 1000,
+        )
+        os.makedirs(output_dir, exist_ok=True)
+        out_path = os.path.join(output_dir, "angr_results.json")
+        with open(out_path, "w") as f:
+            json.dump(result, f, indent=2, default=str)
+        return result
 
-    start = time.time()
     result = {
         "cfg_recovered": False,
         "num_functions_found": 0,

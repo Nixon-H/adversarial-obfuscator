@@ -439,6 +439,123 @@ def test_synthetic_symbolic_generates_no_recommendations():
 
 
 # ---------------------------------------------------------------------------
+# Lane unavailability — honest non-measurement, never fabricated evidence
+# ---------------------------------------------------------------------------
+
+def test_unavailable_lanes_excluded_from_combined_score():
+    """A lane whose tool is missing has produced NO measurement. Folding its
+    zero-valued fields into the score would read as 'the attacker fully
+    succeeded' — the most dangerous direction of measurement fraud. Only
+    status=completed may count."""
+    from scripts.redteam.unified_attack import _compute_security_score, RedTeamReport
+    report = RedTeamReport()
+    report.angr_result = {
+        "attack": "angr", "status": "unavailable", "lane": "unavailable",
+        "reason": "tool-missing",
+    }
+    report.llm_result = {
+        "attack": "llm", "status": "unavailable", "lane": "unavailable",
+        "reason": "tool-missing",
+    }
+    score, attacks = _compute_security_score(report)
+    assert score is None
+    assert attacks == 0
+
+
+def test_unavailable_lane_never_becomes_weakest_link():
+    from scripts.redteam.unified_attack import _find_weakest_link, RedTeamReport
+    report = RedTeamReport()
+    report.angr_result = {
+        "attack": "angr", "status": "unavailable", "lane": "unavailable",
+        "reason": "tool-missing",
+    }
+    assert _find_weakest_link(report) == "no_attacks_ran"
+
+
+def test_unavailable_binary_lanes_still_recommend_tool_install():
+    """The coverage-hole recommendation must survive the migration from
+    None-returns to unavailability records — it keys off the honest record."""
+    from scripts.redteam.unified_attack import _generate_recommendations, RedTeamReport
+    report = RedTeamReport()
+    for lane in ("angr", "ghidra", "binaryninja"):
+        setattr(report, f"{lane}_result" if lane != "binaryninja" else "bninja_result", {
+            "attack": lane, "status": "unavailable", "lane": "unavailable",
+            "reason": "tool-missing",
+        })
+    recs = _generate_recommendations(report)
+    assert any("INSTALL deobfuscation tools" in r for r in recs)
+
+
+def test_llm_lane_without_provider_is_unavailable_not_completed(monkeypatch):
+    """The static-AST fallback was measurement fraud: it reported
+    status=completed with a fixed confidence of 0.1 and real function names
+    although no LLM provider ever ran, and the fabricated 93/100 security
+    score then entered build evidence as if measured. Pin the honest shape:
+    unavailable, reasoned, and free of measurement keys."""
+    import tempfile
+    import os
+    from scripts.redteam.llm_runner import run_llm_attack
+    for var in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "DEEPSEEK_API_KEY"):
+        monkeypatch.delenv(var, raising=False)
+    out_dir = tempfile.mkdtemp()
+    src = os.path.join(out_dir, "target.py")
+    with open(src, "w") as f:
+        f.write("def add(a, b):\n    return a + b\n")
+    result = run_llm_attack(src, out_dir)
+    assert result["status"] == "unavailable"
+    assert result["lane"] == "unavailable"
+    assert result["reason"] == "tool-missing"
+    assert "intent_recovered" not in result
+    assert "confidence_level" not in result
+    assert "original_algorithm_guessed" not in result
+    # and the fabricated measurement must not persist in the evidence file
+    import json
+    with open(os.path.join(out_dir, "llm_results.json")) as f:
+        on_disk = json.load(f)
+    assert on_disk["status"] == "unavailable"
+    assert "confidence_level" not in on_disk
+
+
+def test_report_carries_lanes_unavailable_rollup():
+    """The aggregated report must state honestly which lanes could not
+    measure — 'unavailable' is reported, not silently dropped or zero-filled."""
+    from scripts.redteam.unified_attack import RedTeamReport
+    report = RedTeamReport()
+    report.lanes_unavailable = {"angr": "tool-missing", "llm": "network-unreachable"}
+    d = report.to_dict()
+    assert d["lanes_unavailable"] == {"angr": "tool-missing", "llm": "network-unreachable"}
+
+
+def test_phase_redteam_wires_binary_path_to_orchestrator(monkeypatch, tmp_path):
+    """phase_redteam received binary_path as a parameter but never forwarded
+    it: unified_attack reads args.binary_path, which build.py only sets later
+    for the attack-replay phase. Every binary lane therefore received None as
+    its target even when the analysis tools were installed — the lanes could
+    never measure anything. Pin the pass-through."""
+    import types
+    captured = {}
+
+    def fake_run_redteam_attack(args):
+        captured["binary_path"] = getattr(args, "binary_path", None)
+        captured["payload"] = getattr(args, "payload", None)
+        from scripts.redteam.unified_attack import RedTeamReport
+        return RedTeamReport(timestamp=1.0)
+
+    monkeypatch.setattr(
+        "scripts.redteam.unified_attack.run_redteam_attack", fake_run_redteam_attack)
+
+    from scripts.phases.phase_redteam import phase_redteam
+    args = types.SimpleNamespace(red_team_output=str(tmp_path), payload=None)
+    src = tmp_path / "payload.py"
+    src.write_text("print('x')\n")
+    args.payload = str(src)
+    args_binary = tmp_path / "artifact.py"
+    args_binary.write_text("print('y')\n")
+    phase_redteam(args, str(args_binary), str(src))
+    assert captured["binary_path"] == str(args_binary)
+
+
+# ---------------------------------------------------------------------------
 # scripts/lint/remove_pure_dead_statements.py — numpy is not pure
 # ---------------------------------------------------------------------------
 
