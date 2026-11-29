@@ -125,7 +125,8 @@ Every one of these is a test in `tests/test_licensing.py`:
     --chain contract=0x... token-id=1 owner=0x...
   ```
 
-  Optional fields are `rpc=https://...` and `chain-id=1`. If `rpc` is omitted,
+  `chain-id` is required: the chain metadata is signed into the token.
+  The only optional field is `rpc=https://...`; if `rpc` is omitted,
   the token uses a public Ethereum mainnet RPC endpoint.
 
   `--licence chain` makes the artefact require network access at run time. The
