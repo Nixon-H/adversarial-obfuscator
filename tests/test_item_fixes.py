@@ -30,41 +30,9 @@ def test_dynamic_code_generator_rust_jit():
     assert "RUNTIME_JIT_BIN" in wrapper
 
 
-# ── Item 31: AES-CTR ──────────────────────────────────────────────────
-def test_aes_ctr_encrypt_decrypt():
-    from obfuscator.core.pipeline import Nixon_Enc_AES_CTR
-    data = b"Hello, World! This is test data for AES-CTR encryption."
-    key = b"test_key_12345678"
-    nonce = b"nonce1234567890"
-    encrypted = Nixon_Enc_AES_CTR(data, key, nonce)
-    assert encrypted != data
-    assert len(encrypted) == len(data)
-    # Decrypt by encrypting again (CTR is symmetric)
-    decrypted = Nixon_Enc_AES_CTR(encrypted, key, nonce)
-    assert decrypted == data
-
-
-def test_aes_ctr_xor_fallback():
-    from obfuscator.core.pipeline import Nixon_Enc_AES_CTR, Nixon_Enc_blob
-    data = b"test data"
-    key = b"key"
-    nonce = b"nonce"
-    result = Nixon_Enc_AES_CTR(data, key, nonce)
-    xor_result = Nixon_Enc_blob(data, key, nonce)
-    # Both should produce different but valid encryptions
-    assert result != data
-    assert xor_result != data
-
-
-def test_encrypt_payload_with_flag():
-    from obfuscator.core.pipeline import encrypt_payload
-    data = b"test payload data"
-    key = b"secret_key_1234"
-    nonce = b"unique_nonce_123"
-    encrypted = encrypt_payload(data, key, nonce, use_aes_ctr=True)
-    assert encrypted != data
-    decrypted = encrypt_payload(encrypted, key, nonce, use_aes_ctr=True)
-    assert decrypted == data
+# Item 31 (AES-CTR/XOR build streams) was removed with the streams
+# themselves 2026-11-29: audit-verified zero production consumers.
+# The live artifact-core AEAD is covered in test_crypto_fallback.py.
 
 
 # ── Item 40: Relay attestation ────────────────────────────────────────
