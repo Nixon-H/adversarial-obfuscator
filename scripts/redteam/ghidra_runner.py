@@ -44,6 +44,8 @@ import subprocess
 import tempfile
 import time
 
+from .lane_status import unavailable_result, REASON_TOOL_MISSING
+
 log = logging.getLogger(__name__)
 
 
@@ -85,12 +87,21 @@ def _find_ghidra():
 
 
 def run_ghidra_attack(binary_path, output_dir):
+    start = time.time()
     ghidra_path = _find_ghidra()
     if not ghidra_path:
         log.warning("Ghidra not found (set GHIDRA_HOME), skipping Ghidra attack")
-        return None
+        result = unavailable_result(
+            "ghidra", REASON_TOOL_MISSING,
+            "Ghidra headless analyzer not found (set GHIDRA_HOME or GHIDRA_INSTALL_DIR)",
+            analysis_time_ms=(time.time() - start) * 1000,
+        )
+        os.makedirs(output_dir, exist_ok=True)
+        out_path = os.path.join(output_dir, "ghidra_results.json")
+        with open(out_path, "w") as f:
+            json.dump(result, f, indent=2, default=str)
+        return result
 
-    start = time.time()
     result = {
         "decompilation_quality": 0.0,
         "function_recovery_rate": 0.0,
@@ -101,6 +112,10 @@ def run_ghidra_attack(binary_path, output_dir):
         "error": None,
     }
 
+    # tmp_project must exist as a name before the try: if mkdtemp itself
+    # raises (e.g. a full TMPDIR), the finally block below would otherwise
+    # hit an UnboundLocalError and mask the real error.
+    tmp_project = ""
     try:
         tmp_project = tempfile.mkdtemp(prefix="ghidra_redteam_")
         project_name = "RedTeamProject"
@@ -150,7 +165,7 @@ def run_ghidra_attack(binary_path, output_dir):
         result["error"] = str(e)
         result["analysis_time_ms"] = (time.time() - start) * 1000
     finally:
-        if os.path.exists(tmp_project):
+        if tmp_project and os.path.exists(tmp_project):
             shutil.rmtree(tmp_project, ignore_errors=True)
 
     os.makedirs(output_dir, exist_ok=True)
