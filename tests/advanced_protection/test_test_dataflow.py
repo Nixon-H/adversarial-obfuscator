@@ -32,16 +32,6 @@ class TestDataflow:
         dec = affine_decode(enc, A, b)
         assert dec == x
 
-    def test_mba_encode_value_returns_ast(self):
-        from obfuscator.dataflow import mba_encode_value
-        result = mba_encode_value(42, b"test_seed", "ctx")
-        assert isinstance(result, ast.Expr) or isinstance(result, ast.BinOp) or isinstance(result, ast.AST)
-
-    def test_mba_encode_value_zero(self):
-        from obfuscator.dataflow import mba_encode_value
-        result = mba_encode_value(0, b"seed", "ctx")
-        assert isinstance(result, ast.AST)
-
     def test_affine_state_encoder_roundtrip(self, monkeypatch):
         from obfuscator.dataflow import AffineStateEncoder
         monkeypatch.setattr("obfuscator.dataflow._phase2_enabled", lambda: True)
@@ -84,3 +74,64 @@ class TestDataflow:
         tree = ast.parse("x = 42\ny = x + 1\n")
         result = split_value(tree, "x", 2, b"seed")
         assert isinstance(result, ast.Module)
+
+
+class TestHonestyFixes:
+    """Regression tests for the 2026-11-29 honesty pass: dead gate wired,
+    pass-through verification replaced, broken dead function deleted."""
+
+    def test_gate_blocks_obfuscate_dataflow_when_disabled(self, monkeypatch):
+        import ast as _ast
+        monkeypatch.setattr("obfuscator.dataflow._phase2_enabled", lambda: False)
+        from obfuscator.dataflow import obfuscate_dataflow
+        tree = _ast.parse("x = 1\n")
+        try:
+            obfuscate_dataflow(tree, {"sensitive_vars": ["x"]})
+            raise AssertionError("gate did not raise when disabled")
+        except RuntimeError as exc:
+            assert "disabled in config" in str(exc)
+
+    def test_gate_blocks_affine_encoder_when_disabled(self, monkeypatch):
+        monkeypatch.setattr("obfuscator.dataflow._phase2_enabled", lambda: False)
+        from obfuscator.dataflow import AffineStateEncoder
+        try:
+            AffineStateEncoder(b"seed", num_registers=4)
+            raise AssertionError("gate did not raise when disabled")
+        except RuntimeError as exc:
+            assert "disabled in config" in str(exc)
+
+    def test_structural_integrity_catches_dropped_user_function(self):
+        import ast as _ast
+        from obfuscator.dataflow import _verify_structural_integrity
+        original = _ast.parse("import os\ndef f():\n    return 1\n")
+        corrupted = _ast.parse("import os\n")  # f silently dropped
+        try:
+            _verify_structural_integrity(original, corrupted)
+            raise AssertionError("dropped function not detected")
+        except RuntimeError as exc:
+            assert "dropped user code" in str(exc)
+
+    def test_structural_integrity_accepts_added_helpers(self):
+        import ast as _ast
+        from obfuscator.dataflow import _verify_structural_integrity
+        original = _ast.parse("def f():\n    return 1\n")
+        transformed = _ast.parse("def _enc_helper():\n    return 0\ndef f():\n    return 1\n")
+        assert _verify_structural_integrity(original, transformed) is transformed
+
+    def test_structural_integrity_catches_uncompilable(self):
+        import ast as _ast
+        from obfuscator.dataflow import _verify_structural_integrity
+        original = _ast.parse("x = 1\n")
+        broken = _ast.Module(body=[_ast.Expr(value=_ast.Constant(value=1))], type_ignores=[])
+        broken.body[0].value = _ast.Name(id="")  # invalid empty identifier
+        try:
+            _verify_structural_integrity(original, broken)
+            raise AssertionError("uncompilable output not detected")
+        except RuntimeError:
+            pass
+
+    def test_mba_encode_value_is_gone(self):
+        import obfuscator.dataflow as d
+        assert not hasattr(d, "mba_encode_value"), (
+            "the mathematically broken dead function must not come back; "
+            "use _mba_chain_wrap on the original expression instead")
