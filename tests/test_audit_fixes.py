@@ -15,7 +15,7 @@ import sys
 import pytest
 
 from obfuscator import licensing
-from obfuscator.core.pipeline import encrypt_payload, generate_hybrid_loader_script
+from obfuscator.core.pipeline import generate_hybrid_loader_script
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))), "scripts"))
@@ -95,18 +95,45 @@ def test_no_trial_still_emits_disabled(tmp_path):
     assert '_NX_TRIAL_GATE = "DISABLED"' in src
 
 
-# ── M2: requested AES fails closed ──────────────────────────────────────
+# ── M2: a requested authenticated seal fails closed ─────────────────────
+# The M2 finding was originally pinned on the legacy encrypt_payload AES-CTR
+# selection.  Those streams were deleted 2026-11-29 (zero production
+# consumers); the live artifact-core seal is seal_core_payload, and the
+# property M2 exists for -- no silent downgrade when the backend is missing --
+# is pinned on it now.
 
-def test_requested_aes_without_backend_fails_closed(monkeypatch):
+
+def test_requested_aead_without_backend_fails_closed(monkeypatch):
+    # Simulate a build host with no cryptography package at all: the seal
+    # must fail closed (RuntimeError) rather than downgrade the artifact
+    # core to anything unauthenticated.
+    for mod in ("cryptography", "cryptography.hazmat",
+                "cryptography.hazmat.primitives",
+                "cryptography.hazmat.primitives.ciphers",
+                "cryptography.hazmat.primitives.ciphers.aead"):
+        monkeypatch.setitem(sys.modules, mod, None)
+    from obfuscator.core.artifact_aead import seal_core_payload
+    with pytest.raises(RuntimeError, match="refusing to downgrade"):
+        seal_core_payload(b"k" * 32, b"n" * 12, b"hello")
+
+
+def test_core_seal_refuses_wrong_key_size():
+    # The legacy XOR stream absorbed any input silently; the live seal
+    # validates, because a wrong-size key is a confused caller, not a
+    # deliberate choice.
+    from obfuscator.core.artifact_aead import seal_core_payload_pure
+    with pytest.raises(ValueError):
+        seal_core_payload_pure(b"short", b"n" * 12, b"hello")
+
+
+def test_no_xor_stream_remains_in_pipeline():
+    # Regression lock for the deletion: neither the legacy selector nor its
+    # two stream primitives may reappear -- the artifact core has exactly one
+    # construction and it is authenticated.
     import obfuscator.core.pipeline as pl
-    monkeypatch.setattr(pl, "_AES_CTR_AVAILABLE", False)
-    with pytest.raises(SystemExit, match="no AES backend"):
-        encrypt_payload(b"hello", b"k" * 32, b"n" * 16, use_aes_ctr=True)
-
-
-def test_deliberate_xor_stream_still_works():
-    out = encrypt_payload(b"hello", b"k" * 32, b"n" * 16, use_aes_ctr=False)
-    assert len(out) == 5
+    for name in ("encrypt_payload", "Nixon_Enc_AES_CTR", "Nixon_Enc_blob",
+                 "seal_aead", "open_aead", "derive_aead_key"):
+        assert not hasattr(pl, name), name + " resurrected in pipeline.py"
 
 
 # ── lows ────────────────────────────────────────────────────────────────
