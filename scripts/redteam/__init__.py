@@ -29,7 +29,11 @@ Maintenance Notes:
 - Adding a new attack runner requires: (1) a new _runner.py file,
   (2) an import here, (3) registration in unified_attack.__init__'s
   attacks_to_run list and _run_attack dispatch method.
-- Each runner must gracefully handle ImportError (tool not installed).
+- Each runner must gracefully handle ImportError (tool not installed)
+  by returning an honest unavailability record (lane=unavailable,
+  reason=tool-missing — see lane_status.py). A missing tool is not a
+  measurement and is never reported as one; it is also not artifact
+  insecurity and must never fail the build.
 """
 from .unified_attack import run_redteam_attack, RedTeamConfig, RedTeamReport
 from .angr_runner import run_angr_attack

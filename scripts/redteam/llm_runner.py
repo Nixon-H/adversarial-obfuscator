@@ -9,19 +9,21 @@ recovered by AI analysis.
 Architectural Role:
 Red-team attack runner that probes semantic obfuscation effectiveness.
 Attempts each configured LLM provider in priority order (OpenAI >
-Anthropic > DeepSeek). Falls back to static AST analysis when no API
-keys are available. Produces a JSON result with intent_recovered flag
-and confidence level.
+Anthropic > DeepSeek). Produces a JSON result with intent_recovered
+flag and confidence level.
 
 Execution Context:
 Called from unified_attack.run_redteam_attack(). Requires API keys
 via environment variables (OPENAI_API_KEY, ANTHROPIC_API_KEY,
-DEEPSEEK_API_KEY). Falls back to AST-based function name extraction
-when no keys are available.
+DEEPSEEK_API_KEY). When no provider can be reached the lane reports an
+honest unavailability record (lane=unavailable) — it does NOT fabricate
+a measurement. (The previous static-AST "fallback" reported a completed
+analysis with a fixed confidence of 0.1 without any LLM ever running;
+that was a fake measurement and has been removed.)
 
 Dependencies:
 - openai (optional), anthropic (optional), httpx (optional, for DeepSeek)
-- Standard library (json, logging, os, re, time, ast)
+- Standard library (json, logging, os, re, time)
 
 Security Relevance:
 LLM-based deobfuscation is an emerging threat to code obfuscation.
@@ -45,14 +47,22 @@ import os
 import re
 import time
 
+from .lane_status import (
+    unavailable_result,
+    REASON_TOOL_MISSING,
+    REASON_NETWORK_UNREACHABLE,
+)
+
 log = logging.getLogger(__name__)
 
 
 def _try_openai(source_excerpt, api_key):
+    """(measurement, None) on success, (None, error_detail) when the call was
+    attempted and failed, (None, None) when the openai SDK is not installed."""
     try:
         import openai
     except ImportError:
-        return None
+        return None, None
     try:
         client = openai.OpenAI(api_key=api_key)
         resp = client.chat.completions.create(
@@ -75,18 +85,20 @@ def _try_openai(source_excerpt, api_key):
         content = resp.choices[0].message.content
         json_match = re.search(r"\{.*\}", content, re.DOTALL)
         if json_match:
-            return json.loads(json_match.group(0))
-        return {"intent_recovered": False, "confidence_level": 0.0, "original_algorithm_guessed": "unknown", "deobfuscation_suggestions": []}
+            return json.loads(json_match.group(0)), None
+        return {"intent_recovered": False, "confidence_level": 0.0, "original_algorithm_guessed": "unknown", "deobfuscation_suggestions": []}, None
     except Exception as e:
         log.warning(f"OpenAI API call failed: {e}")
-        return None
+        return None, f"openai: {e}"
 
 
 def _try_anthropic(source_excerpt, api_key):
+    """(measurement, None) on success, (None, error_detail) when the call was
+    attempted and failed, (None, None) when the anthropic SDK is not installed."""
     try:
         import anthropic
     except ImportError:
-        return None
+        return None, None
     try:
         client = anthropic.Anthropic(api_key=api_key)
         resp = client.messages.create(
@@ -98,18 +110,20 @@ def _try_anthropic(source_excerpt, api_key):
         content = resp.content[0].text
         json_match = re.search(r"\{.*\}", content, re.DOTALL)
         if json_match:
-            return json.loads(json_match.group(0))
-        return {"intent_recovered": False, "confidence_level": 0.0, "original_algorithm_guessed": "unknown", "deobfuscation_suggestions": []}
+            return json.loads(json_match.group(0)), None
+        return {"intent_recovered": False, "confidence_level": 0.0, "original_algorithm_guessed": "unknown", "deobfuscation_suggestions": []}, None
     except Exception as e:
         log.warning(f"Anthropic API call failed: {e}")
-        return None
+        return None, f"anthropic: {e}"
 
 
 def _try_deepseek(source_excerpt, api_key):
+    """(measurement, None) on success, (None, error_detail) when the call was
+    attempted and failed, (None, None) when httpx is not installed."""
     try:
         import httpx
     except ImportError:
-        return None
+        return None, None
     try:
         resp = httpx.post(
             "https://api.deepseek.com/v1/chat/completions",
@@ -133,11 +147,11 @@ def _try_deepseek(source_excerpt, api_key):
         content = data["choices"][0]["message"]["content"]
         json_match = re.search(r"\{.*\}", content, re.DOTALL)
         if json_match:
-            return json.loads(json_match.group(0))
-        return {"intent_recovered": False, "confidence_level": 0.0, "original_algorithm_guessed": "unknown", "deobfuscation_suggestions": []}
+            return json.loads(json_match.group(0)), None
+        return {"intent_recovered": False, "confidence_level": 0.0, "original_algorithm_guessed": "unknown", "deobfuscation_suggestions": []}, None
     except Exception as e:
         log.warning(f"DeepSeek API call failed: {e}")
-        return None
+        return None, f"deepseek: {e}"
 
 
 def run_llm_attack(source_path, output_dir):
@@ -174,46 +188,76 @@ def run_llm_attack(source_path, output_dir):
     anthropic_key = os.environ.get("ANTHROPIC_API_KEY")
     deepseek_key = os.environ.get("DEEPSEEK_API_KEY")
 
+    if not (openai_key or anthropic_key or deepseek_key):
+        # No provider credentials at all: the lane cannot measure anything.
+        # Report unavailability honestly — never fabricate a measurement.
+        result = unavailable_result(
+            "llm", REASON_TOOL_MISSING,
+            "no LLM provider credentials configured "
+            "(OPENAI_API_KEY, ANTHROPIC_API_KEY, DEEPSEEK_API_KEY)",
+            analysis_time_ms=(time.time() - start) * 1000,
+        )
+        os.makedirs(output_dir, exist_ok=True)
+        out_path = os.path.join(output_dir, "llm_results.json")
+        with open(out_path, "w") as f:
+            json.dump(result, f, indent=2, default=str)
+        return result
+
     response_data = None
+    attempt_errors = []
 
     if openai_key:
-        response_data = _try_openai(excerpt, openai_key)
+        response_data, err = _try_openai(excerpt, openai_key)
         if response_data:
             result["provider_used"] = "openai"
+        elif err:
+            attempt_errors.append(err)
     if response_data is None and anthropic_key:
-        response_data = _try_anthropic(excerpt, anthropic_key)
+        response_data, err = _try_anthropic(excerpt, anthropic_key)
         if response_data:
             result["provider_used"] = "anthropic"
+        elif err:
+            attempt_errors.append(err)
     if response_data is None and deepseek_key:
-        response_data = _try_deepseek(excerpt, deepseek_key)
+        response_data, err = _try_deepseek(excerpt, deepseek_key)
         if response_data:
             result["provider_used"] = "deepseek"
+        elif err:
+            attempt_errors.append(err)
 
     if response_data:
         result["intent_recovered"] = response_data.get("intent_recovered", False)
         result["confidence_level"] = response_data.get("confidence_level", 0.0)
         result["original_algorithm_guessed"] = response_data.get("original_algorithm_guessed", "unknown")
         result["deobfuscation_suggestions"] = response_data.get("deobfuscation_suggestions", [])
+        result["analysis_time_ms"] = (time.time() - start) * 1000
+
+        os.makedirs(output_dir, exist_ok=True)
+        out_path = os.path.join(output_dir, "llm_results.json")
+        with open(out_path, "w") as f:
+            json.dump(result, f, indent=2, default=str)
+        return result
+
+    # No provider produced a measurement. This lane has no evidence:
+    # report unavailability honestly. The previous behaviour filled in a
+    # static AST walk of the source (function names, a fixed confidence of
+    # 0.1) and reported status "completed" — a fabricated measurement that
+    # entered the combined security score as if an LLM had actually
+    # analysed the artifact. Unavailable is reported, never zero-filled
+    # as if measured.
+    if attempt_errors:
+        detail = ("all configured LLM providers failed: "
+                  + "; ".join(attempt_errors)[:400])
     else:
-        import ast
-        try:
-            tree = ast.parse(source)
-            functions = [n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]
-            result["original_algorithm_guessed"] = ", ".join(functions[:5]) if functions else "unknown"
-            result["deobfuscation_suggestions"] = [
-                "No LLM provider available; use static analysis results",
-                f"Detected {len(functions)} functions in source",
-            ]
-            result["confidence_level"] = 0.1
-        except Exception as e:
-            result["deobfuscation_suggestions"] = [f"Static analysis fallback: {e}"]
-            result["confidence_level"] = 0.0
-
-    result["analysis_time_ms"] = (time.time() - start) * 1000
-
+        detail = ("no LLM provider SDK importable "
+                  "(openai/anthropic/httpx packages missing)")
+    result = unavailable_result(
+        "llm", REASON_NETWORK_UNREACHABLE if attempt_errors else REASON_TOOL_MISSING,
+        detail,
+        analysis_time_ms=(time.time() - start) * 1000,
+    )
     os.makedirs(output_dir, exist_ok=True)
     out_path = os.path.join(output_dir, "llm_results.json")
     with open(out_path, "w") as f:
         json.dump(result, f, indent=2, default=str)
-
     return result
