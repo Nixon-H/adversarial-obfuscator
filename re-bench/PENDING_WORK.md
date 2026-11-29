@@ -22,16 +22,25 @@ remote-approval gate (exit 79 "remote approval was not completed before
 the timeout" is the CORRECT surfaced behavior with no phone approving —
 everything verifiable without the physical phone passes).
 
-maximum-cloud farmless substitution — the Nixon-H GitHub account is
-Actions-restricted: a trivial echo-hello workflow on a public repo
-(Nixon-H/actions-probe-tmp, run 46190396263) has queued with no runner
-since 2026-11-29 — kept as evidence for a GitHub support ticket. The
-farm only adds Windows/macOS blobs; the Linux .so is built locally in
-all cases, so the substitute is execution-identical for Linux phone
-validation. OWNER ACTION: contact GitHub support about the Actions
-restriction; once lifted, rebuild maximum-cloud with the farm for the
-full cross-OS artifact. NIXON_FARM_REPO_PUBLIC=1 is implemented but
-does not help — the restriction is account-level, not billing.
+maximum-cloud farmless substitution — CORRECTED DIAGNOSIS
+(2026-11-29): the account is NOT hard-restricted. The echo probe on
+Nixon-H/actions-probe-tmp eventually executed after a ~20-minute
+queue (run 46190396263 completed success), and OSSF Scorecard /
+Dependency Review / Lint jobs execute successfully on the real repo.
+The observed behaviour is severe queue latency on a ~260-job matrix
+under free-tier runner concurrency, compounded by self-inflicted
+cancellations from rapid successive pushes (concurrency group with
+cancel-in-progress: true). The original farm failure was jobs queueing
+longer than the fixed 1800s polling deadline — now configurable via
+the farm-wait deadline env override (default 5400s). A genuine farm
+build of maximum-cloud is therefore feasible in principle; it has not
+been run yet, and the v6 maximum-cloud artifact remains the farmless
+substitute. The farm only adds Windows/macOS blobs; the Linux .so is
+built locally in all cases, so the substitute is execution-identical
+for Linux phone validation. OWNER ACTION: no support ticket needed
+unless gate runs show pathological latency (jobs never starting for
+hours on an empty queue); optionally rebuild maximum-cloud with the
+farm once the CI gate has drained.
 
 
 ## v6 artifact rebuild — 2026-11-29 (X7 AEAD + all audit fixes)
@@ -39,8 +48,9 @@ does not help — the restriction is account-level, not billing.
 Rebuilt with current master: X7 unified-pipeline AEAD (core blobs now
 ChaCha20-Poly1305, authenticate-before-decrypt, exit-6 tamper evidence),
 nested-dict fix, reasoning-trap ordering fix, P1/P2 product fixes,
-SystemExit loudness fix. maximum-cloud remains FARMLESS (GitHub account
-Actions-restricted). Licence sha256 matches recorded values per variant.
+SystemExit loudness fix. maximum-cloud remains FARMLESS (farm not yet
+run — queue-latency diagnosis corrected, genuine farm build now feasible
+but not yet attempted). Licence sha256 matches recorded values per variant.
 
 - `absolute`: sha256 `12949bdbe6608e7d…`, 3,363,681 bytes, smoke PASS (approval gate + mock-worker loopback through the X7 AEAD loader chain)
 - `maximum-local`: sha256 `f189213cf105dc5e…`, 2,607,164 bytes, smoke PASS (approval gate + mock-worker loopback through the X7 AEAD loader chain)
@@ -51,21 +61,28 @@ Rebuild driver with env reconstruction: /home/nixon/absmax-tmp/rebuild_v6.py
 
 ## Open design decisions for the owner (2026-11-29)
 
-1. LLM redteam lane fail posture: test_adversarial_seal_integrity's
-   end-to-end build fails closed when the optional LLM redteam lane
-   cannot reach the network. Correct behavior is plausibly different
-   per build type: benchmark evidence builds should fail (missing lane
-   = missing evidence), production artifact builds should degrade
-   gracefully with the lane's unavailability recorded in build evidence.
-   Needs owner decision before implementation.
+1. LLM redteam lane fail posture — IMPLEMENTED 2026-11-29: lanes now
+   report honest unavailability (lane/status: unavailable, reason:
+   tool-missing or network-unreachable) instead of fabricating
+   measurements; scoring counts only genuinely completed non-synthetic
+   lanes. RESIDUAL owner decision: the LLM lane analyzes opts.payload
+   (the original unobfuscated source) although its docstring describes
+   recovering intent from obfuscated source — changing the measurement
+   target changes semantics. See /home/nixon/absmax-tmp/cifix_notes.md.
 2. X6 microjit in the unified pipeline: X6 applies to the classic
    encrypt.py ELF path only; the unified pipeline (which builds the
    phone artifacts) has no microjit wiring. Wiring it means applying
    the transform to embedded .so blobs pre-embedding — a feature
-   project. X7 (AEAD for the unified pipeline) is in progress first.
-3. GitHub Actions restriction: account-level, owner must contact
-   GitHub support (probe evidence in Nixon-H/actions-probe-tmp).
-   Blocks farm builds AND all CI workflows on the repo.
+   project. X7 (AEAD for the unified pipeline) is COMPLETE and carried
+   in the v6 artifacts; the X6 gap remains open.
+3. strict-irgen representable subset: the native build compiles the
+   fully-obfuscated output in strict mode, which cannot represent
+   closures over non-literal locals or tuple-unpacking assignment
+   targets. All algo templates now comply (json_parse rewritten
+   2026-11-29 after the shadow-build CI lane caught it; contract test
+   added). Whether irgen should grow tuple unpacking as a feature —
+   user payloads using `a, b = f()` fail native builds today — is an
+   owner decision; documented pre-existing limitation, not a regression.
 
 ## Waiting on the phone (plug in vivo V2338 USB when ready)
 
