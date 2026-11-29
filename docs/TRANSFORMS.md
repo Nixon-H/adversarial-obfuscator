@@ -78,20 +78,29 @@ the only way to enable a transform; individual transforms are disabled with
 
 | Flag | Class | What it does | Status |
 |---|---|---|---|
-| `--ssa-mutation` | IR | SSA-level mutation variants | Experimental |
-| `--cfg-mutation` | CFG | CFG mutation variants | Experimental |
-| `--class-dispatch` | CFG | Class-based dispatch rewriting | Experimental |
-| `--struct-randomization` | DATA | Structure randomisation | Experimental |
-| `--speculation-obfuscation` | EXPR | Speculative-execution-shaped rewriting | Experimental |
-| `--data-obfuscation` | DATA | Storage virtualisation / inlining | Experimental; several defects fixed |
-| `--micro-fragment` | REP | Micro-fragmentation | Experimental |
-| `--fragment` | REP | Semantic fragmentation | Experimental |
-| `--per-exec-recompile` | REP | Recompile per execution | Experimental |
-| `--self-healing` | INT | Rebuild on tamper | Experimental |
+| `--research ssa-mutation` | IR | SSA-level mutation variants | Sidecar only — see note |
+| `--research cfg-mutation` | CFG | CFG mutation variants | Sidecar only — see note |
+| `--research class-dispatch` | CFG | Class-based dispatch rewriting | Sidecar only — see note |
+| `--transforms struct` | DATA | Structure randomisation (`struct-level=N` tunes intensity) | Experimental; `scripts/build.py` only |
+| `--transforms speculation` | EXPR | Speculative-execution-shaped rewriting | Experimental |
+| `--transforms data` | DATA | Storage virtualisation / inlining (`data-level=N` tunes intensity) | Experimental; several defects fixed |
+| `--research micro-fragment` | REP | Micro-fragmentation | Sidecar only — see note |
+| `--research fragment` | REP | Semantic fragmentation | Sidecar only — see note |
+| `--research per-exec-recompile` | REP | Recompile per execution | Sidecar only — see note |
+| `--research self-healing` | INT | Rebuild on tamper | Sidecar only — see note |
 
 These are not on the default path. "Experimental" here means the code exists
 and has tests, but it has not been evaluated against an attacker and has a
 history of edge-case defects.
+
+The `--research` rows are sidecar phases: each writes a JSON config into
+`build/`, and no pipeline stage or runtime loader reads it back (verified in
+`scripts/build.py`; the native runtime modules behind several of them were
+archived — see `tests/test_no_dead_code.py`). They document what a build
+would do; they do not change the artefact. The `--transforms` rows are real
+opt-in passes: `data` and `speculation` are accepted by both pipelines, while
+`struct` configures the LLVM/IR flow and stays `scripts/build.py`-only (the
+packed loader's `--transforms` refuses it).
 
 
 ### 2.2 Server-side split execution (`--transforms remote`)
@@ -270,10 +279,16 @@ native kernel and are **not reproduced** here. Lowered artefacts require
 ## 4. Counter-REA shields and deception
 
 Ported from [BLA](https://github.com/qybaihe/bla) and extended. On by default
-in the **packed loader** (`--anti-rea`, level `balanced`). `scripts/build.py`
-does not expose `--anti-rea`/`--anti-rea-level`; its `--adversarial-injection`
-is a different phase. A bare `--anti-rea` is therefore a no-op on the loader
-(default true); `--no-anti-rea` is the switch that matters.
+at level `maximum` in **both** pipelines. Both expose `--anti-rea-level`
+(`stealth`/`balanced`/`maximum` — pass it only to LOWER the intensity) and a
+disable switch (`--no-anti-rea`); the loader additionally accepts a bare
+`--anti-rea`, which is a no-op because the shields are already on. Fine-grained
+opt-outs are namespaced: `--exclude rea` or `--exclude rea.FAMILY` on
+`scripts/build.py` (families: `poison`, `honey`, `decoy`, `attention`,
+`traps`, `storyline`, `llm-resilient`, `red-team`, `self-critique`,
+`manipulation`, `prompt`, `false-confidence`, `multi-agent`, `adversarial`),
+and `--exclude rea.compliance`/`rea.cognitive`/`rea.bio` (or the
+`--exclude-rea*` shortcuts) on the packed loader.
 
 | Control | What it tries to do | Honest limit |
 |---|---|---|
@@ -287,13 +302,14 @@ is a different phase. A bare `--anti-rea` is therefore a no-op on the loader
 | Crash-trace decoys / diagnostic rabbit holes | Waste analyst time on false leads | Wastes an automated analyst's time too |
 | Classifier-directed bait (`--anti-rea-level`) | Intensity dial for the above | On by default; every combination is built and run in CI |
 
-Deception flags include `--poison-apis`, `--poison-imports`,
-`--poison-call-graph`, `--poison-paths`, `--poison-protocols`, `--poison-all`,
-`--decoy-apis`, `--honey-functions`, `--reasoning-traps`, `--trap-depth`,
-`--prompt-resistance`, `--attention-poison`, `--llm-resilient`,
-`--multi-agent-deception`, `--storyline-count`, `--provenance-poison`,
-`--manipulation-detector`, `--false-confidence-audit`, `--self-critique`,
-`--red-team`.
+The deception layers (API/import/call-graph/path/protocol poison, decoy APIs,
+honey functions, reasoning traps, prompt resistance, attention poison,
+LLM-resilient output, multi-agent deception, manipulation detector,
+false-confidence audit, self-critique, red team) have **no per-feature
+flags**: the retired per-knob spellings were removed in the CLI
+consolidation. They are default-on layers steered only through
+`--anti-rea-level` and the `--exclude rea.FAMILY` namespaces described
+above.
 
 These are **not measured against an adversary** in this repository. They are
 implemented and tested for "does the build still run"; their effect on an
@@ -309,25 +325,25 @@ increase whose security effect is unmeasured — see
 
 | Gate | Default | Off switch | What it checks |
 |---|---|---|---|
-| Frozen-stdlib snapshot | **on** | `NIXON_SNAPSHOT_OFF`, `--no-snapshot` | Stdlib files match a build-time snapshot |
-| Stdlib function audit | **on** | `NIXON_STDLIB_AUDIT_OFF`, `--no-stdlib-audit` | Called stdlib functions match fingerprints |
-| Audit-hook plant detector | **on** | `--no-audit-hook-plant` | Detects an injected audit hook |
+| Frozen-stdlib snapshot | **on** | `NIXON_SNAPSHOT_OFF`, `--exclude integrity.snapshot` (loader) | Stdlib files match a build-time snapshot |
+| Stdlib function audit | **on** | `NIXON_STDLIB_AUDIT_OFF`, `--exclude integrity.stdlib-audit` (loader) | Called stdlib functions match fingerprints |
+| Audit-hook plant detector | **on** | `--exclude integrity.audit-hook` (loader) | Detects an injected audit hook |
 | Loader traceback suppression | **on** | — | Hides paths and internals from tracebacks |
-| BYOVD driver check | off (`--driver-check`) | read-only | Enumerates loaded-driver names and compares against a public blocklist |
+| BYOVD driver check | off (`--access driver-check`, loader) | read-only | Enumerates loaded-driver names and compares against a public blocklist |
 
 Structural anti-tamper, all opt-in unless stated:
 
 | Flag | Mechanism | Status |
 |---|---|---|
-| `--section-split` (loader) | Shamir (n=3, k=2) threshold key + fragmented decoder | Implemented, tested |
-| `--rolling-keys` | Key evolution across sections | Experimental |
-| `--temporal-keys` | Time-window key evolution | **Inert** — produces metadata nothing reads; ~19 s of hashing |
-| `--history-bound-decryption` | Bind decryption to execution history | Experimental |
-| `--state-isa` | Per-build instruction encoding | Experimental |
-| `--attestation` | Remote attestation | Experimental |
-| `--challenge-response` | Challenge-response gate | Experimental |
-| `--crypto-binding` | Fragment binding chain | **Build-time validation only**; nothing decrypts at run time |
-| `--section-split` | Threshold sharing | Opt-in; in the loader path |
+| `--no-split-bootstrap` (loader) | Shamir (n=3, k=2) threshold key + fragmented decoder | Implemented, tested; **ON by default** — the flag opts out and ships the key as one string |
+| `--research rolling-keys` | Key evolution across sections | Experimental |
+| `--research temporal-keys` | Time-window key evolution | **Inert** — produces metadata nothing reads; ~19 s of hashing |
+| `--research history-bound-decryption` | Bind decryption to execution history | Experimental |
+| `--research state-isa` | Per-build instruction encoding | Experimental |
+| `--research attestation` | Remote attestation | Experimental |
+| `--research challenge-response` | Challenge-response gate | Experimental |
+| `--research crypto-binding` | Fragment binding chain | **Build-time validation only**; nothing decrypts at run time |
+| `--section-split` (loader) | Payload shipped as N sealed sections (`--section-count`, default 4) | Implemented, tested; **ON by default** in the packed loader — `--no-section-split` opts out |
 
 The inert and build-time-only flags are documented because a reader who finds
 them in `--help` would otherwise assume they protect something. Their rows in
@@ -339,23 +355,24 @@ them in `--help` would otherwise assume they protect something. Their rows in
 
 | Flag | Effect | Status |
 |---|---|---|
-| `--hwid` + `--hwid-lock` | Bind to a machine, or to a static `HWID:<hex>` | Implemented; loader only |
-| `--trial` (`90s 1m 1h 1d 1w 1mo`) | Expiry enforcement | Implemented; loader only |
-| `--watermark` + `--verify-watermark` | Semantic watermark in IR + refuse-to-run gate | Implemented; needs IR |
-| `--verify-watermark-survivability` | Probe whether the mark survives transforms | Research instrument |
-| `--name-gate` / `--rename-internal` | Per-build token map / rename proven-internal names | Opt-in |
-| `--licence-token PATH` | Signed Ed25519 token; payload key masked with it | Implemented; packed emitter only |
-| `--licence-env-only` | Require the token path from `NIXON_LICENCE`; no local-file search | Implemented; with `--licence-token` |
-| `--licence-bootstrap-encrypted` | Encrypt the loader string table with a token-derived key | Implemented; with `--licence-token` |
-| `--customer-salt` | Domain-separated per-customer mask | Implemented |
+| `--access hwid=STR hwid-lock` (loader) | Bind to a machine, or to a static `HWID:<hex>` | Implemented; loader only |
+| `--access trial=SPEC` (loader; specs like `90s`, `1m`, `1h`, `1d`, `1w`, `1mo`) | Expiry enforcement | Implemented; loader only |
+| `--watermark` + `--audit verify-watermark` | Semantic watermark in IR + refuse-to-run gate | Implemented; needs IR |
+| `--audit verify-watermark-survivability` | Probe whether the mark survives transforms | Research instrument |
+| `--access name-gate` / `--access rename-internal` (loader) | Per-build token map / rename proven-internal names | Opt-in |
+| `--licence token=FILE` (loader) | Signed Ed25519 token; payload key masked with it | Implemented; packed emitter only |
+| `--licence env-only` (loader) | Require the token path from `NIXON_LICENCE`; no local-file search | Implemented; with `--licence token=FILE` |
+| `--licence bootstrap-encrypted` (loader) | Encrypt the loader string table with a token-derived key | Implemented; with `--licence token=FILE` |
+| `--licence salt=STRING` (loader) | Domain-separated per-customer mask | Implemented |
 | `--sign-key-env VAR` | Signing key from the environment | Implemented |
-| `--embed-proof` / `--zk-state` / `--remote-unlock` | Proof / ZK / remote unlock | Research-only |
-| `--dist-watermark` / `--provenance-replace` | Distributed watermark / provenance replacement | Research-only |
+| `--audit embed-proof` / `--research zk-state` / `--research remote-unlock` | Proof / ZK / remote unlock | Research-only |
+| `--research dist-watermark` | Distributed watermark | Research-only |
+| provenance replacement | Replaces provenance metadata rather than stripping it | No direct flag — rides the default-on counter-REA `poison` family (`--exclude rea.poison` turns it off) |
 
 The licence token is the strongest client-side binding currently implemented:
-an artefact built with `--licence-token` derives its payload key from the
+an artefact built with `--licence token=FILE` derives its payload key from the
 token's key material, so an artefact without its token decrypts to garbage.
-`--licence-env-only` closes the easy bypass where the token is shipped beside
+`--licence env-only` closes the easy bypass where the token is shipped beside
 the artefact: the loader reads only `NIXON_LICENCE`, not `licence.json` /
 `licence.licence`. It is still a client-side check; [`LICENSING.md`](LICENSING.md)
 states the three things it does not do.
@@ -366,17 +383,17 @@ states the three things it does not do.
 
 | Flag | What it produces | Status |
 |---|---|---|
-| `--pytoc` | Cython-compiled payload | Best-effort; never fails the build |
-| `--pyinstaller-spec` | PyInstaller spec | Best-effort |
-| `--simd-vm` | C SIMD VM (SSE on x86, scalar fallback) | Implemented; opt-in |
-| `--fhe-vm` | FHE VM | Research-only |
-| `--oram` | ORAM storage backend | Research-only |
-| `--rop` | ROP-oriented compilation | Research-only |
-| `--sgx` / `--tee` | SGX / TEE partitioning | Research-only |
-| `--cross win,linux,macos,linux-arm` | Cross-compilation | Best-effort; needs toolchains |
-| `--payload-dispersal` / `--split-bootstrap` | Dispersed payload / split loader | Experimental |
-| `--generate-payload-h` | Embed payload in a C header | Implemented |
-| `--rust-exe` / `--python-dll` | Embed a Rust launcher / Python DLL | Implemented; build-host inputs |
+| `--package pytoc` | Cython-compiled payload | Best-effort; never fails the build |
+| `--package pyinstaller` | PyInstaller spec | Best-effort |
+| `--research simd-vm` | C SIMD VM (SSE on x86, scalar fallback) | Implemented; opt-in |
+| `--research fhe-vm` | FHE VM | Research-only |
+| `--research oram` | ORAM storage backend | Research-only |
+| `--research rop` | ROP-oriented compilation | Research-only |
+| `--research sgx` / `--research tee` | SGX / TEE partitioning | Research-only |
+| `--package cross=win,linux,macos,linux-arm` | Cross-compilation | Best-effort; needs toolchains |
+| `--research payload-dispersal` | Dispersed payload | Experimental |
+| payload-in-C-header stage | Embed payload in a C header | Implemented; **on by default** — `--skip generate-payload-h` turns it off |
+| `--package rust-exe=PATH` / `--package python-dll=PATH` | Embed a Rust launcher / Python DLL | Implemented; build-host inputs |
 
 ---
 
@@ -387,22 +404,22 @@ discovering it in the implementation:
 
 | Flag | Reality |
 |---|---|
-| `--temporal-keys` | **Inert.** Hashes metadata that nothing reads; its verifier proves nothing. ~24 s per build. |
-| `--crypto-binding` | **Build-time validation only.** The chain secret is not written to the artefact; nothing decrypts at run time. |
-| `--randomization-seed` / `SEED` | Seeds structure randomisation, speculation, and CPU-port phases. It does **not** make builds byte-reproducible; thousands of values are drawn from `secrets`. |
-| `--seed` | Reduces variation but is only partially wired: the CLI path does not pass it into `ObfuscationTransformer`, so string keys remain `secrets`-random. Same-seed builds differ by a few bytes. |
-| `--build-id` | Seeds the `--pytoc` lowering kernel only; recorded in the manifest. Not a whole-build seed. |
-| `--lock-hwid` | Registers a licence and seeds the polymorphic-map/VM RNG. It does **not** "seed the build deterministically" as its help says. |
+| `--research temporal-keys` | **Inert.** Hashes metadata that nothing reads; its verifier proves nothing. ~24 s per build. |
+| `--research crypto-binding` | **Build-time validation only.** The chain secret is not written to the artefact; nothing decrypts at run time. |
+| `--transforms seed=N` / `SEED` env | Seeds structure randomisation, speculation, and CPU-port phases. It does **not** make builds byte-reproducible; thousands of values are drawn from `secrets`. |
+| `--seed` | Seeds the source emitter only: with the same payload, tool version and flags the emitter output is byte-identical, but it does **not** make the packed loader reproducible, and it is not key material. |
+| `--build-id` | Seeds the `--package pytoc` lowering kernel only; recorded in the manifest. Not a whole-build seed. |
+| `--access lock-hwid=STR` (loader) | Registers a licence for the SHA-256 of the given HWID in the Cloudflare path and seeds the watermark. It is **not** a build-determinism seed. |
 | `--pin-structure` | Pins structure, not key material; two builds differed (1,882,254 / 1,882,385 bytes). |
-| `--cfg-mutation`, `--class-dispatch`, `--ssa-mutation`, `--state-isa`, `--per-exec-recompile`, `--self-healing` | **Metadata-only.** The phase writes a JSON config; the runtime modules were archived and no component reads it. |
+| `--research cfg-mutation`, `--research class-dispatch`, `--research ssa-mutation`, `--research state-isa`, `--research per-exec-recompile`, `--research self-healing` | **Metadata-only.** The phase writes a JSON config; the runtime modules were archived and no component reads it. |
 | `--watermark` + `--skip irgen` (build.py) | Logs a conflict and writes an IR watermark, but the watermark string is **not** in the emitted AST artefact (`grep` count 0). |
 | `--opt-level 0` | Disables the 17 ladder transforms, **not** the always-on passes. Not a copy; use `--skip obfuscate`. |
-| `--fast` + `--strict-detections` | Share one dest; the last flag on the command line wins. |
-| `--hwid-lock` without `--hwid` | Silently disabled (`hwid_lock = flag and bool(hwid)`). |
-| `--licence-token` + `--customer-salt` | The token's `key_material` overrides the salt. |
+| `--fast` + `--strict-detections` (loader) | Share one dest; the last flag on the command line wins. |
+| `--access hwid-lock` without `--access hwid=...` (loader) | **Hard refusal**: the build exits with `--access hwid-lock requires --access hwid=...; refusing to ship an unlocked artefact` — it is not silently disabled. |
+| `--licence token=FILE` + `--licence salt=STRING` (loader) | The token's `key_material` overrides the salt. |
 | `"vm"` pass name (research generator) | **No consumer.** The legacy generator's `vm` pass set entry enabled nothing. |
-| `--code-genome` | Real but expensive: defaults to 50 generations × 30 population = 1,500 fitness evaluations; did not finish in 300 s on a three-line file. With `--genome-generations 2 --genome-population 4` it takes 2 s. |
-| `--driver-check` | Read-only enumeration of the **host's** drivers, not protection of the artefact. |
+| `--research code-genome` | Real but expensive: defaults to 50 generations × 30 population = 1,500 fitness evaluations; did not finish in 300 s on a three-line file. With `--research code-genome genome-generations=2 genome-population=4` it takes 2 s. |
+| `--access driver-check` (loader) | Read-only enumeration of the **host's** drivers, not protection of the artefact. |
 
 ---
 

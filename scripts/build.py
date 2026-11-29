@@ -646,6 +646,21 @@ def _apply_build_namespaces(opts):
     return opts
 
 
+class _AccumulateOpts(argparse.Action):
+    """nargs='+' action that accumulates across repetitions.
+
+    Plain argparse semantics overwrite: ``--skip irgen --skip llvmgen``
+    silently discards ``irgen`` and skips only ``llvmgen`` -- documented
+    examples in the wild used the repeated form, so builds quietly ran
+    stages the user believed were skipped.  Repetition now extends.
+    """
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        current = getattr(namespace, self.dest, None) or []
+        merged = list(current) + list(values)
+        setattr(namespace, self.dest, merged)
+
+
 def main():
     """
     main
@@ -663,6 +678,9 @@ def main():
     """
     os.environ.setdefault("NIXON_LOG_REDIRECT", "0")
     _scripts_common.ERROR_COUNT = 0
+
+
+
     parser = argparse.ArgumentParser(
         description="Nixon Build Pipeline — Shadow Compiler Multi-Stage Architecture",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -951,7 +969,7 @@ in config/default.json.
                              "intensity (stealth or balanced)")
     parser.add_argument("--no-anti-rea", dest="anti_rea_off", action="store_true",
                         help="Disable every counter-REA/deception layer")
-    parser.add_argument("--package", nargs="+", default=None, metavar="OPT",
+    parser.add_argument("--package", nargs="+", action=_AccumulateOpts, default=None, metavar="OPT",
                         help="Packaging. All options: pytoc = compile the result "
                              "to a Cython .so; pytoc-out=PATH = where that .so "
                              "goes; pyinstaller = write a PyInstaller spec; "
@@ -962,7 +980,7 @@ in config/default.json.
                              "package with everything else: pytoc pyinstaller "
                              "cross=all targets plus every --transforms pass and "
                              "--validate fail")
-    parser.add_argument("--transforms", nargs="+", default=None, metavar="OPT",
+    parser.add_argument("--transforms", nargs="+", action=_AccumulateOpts, default=None, metavar="OPT",
                         help="Extra protection passes (off by default). Options: "
                              "data = obfuscate data layout, data-level=3 = 1-3 "
                              "intensity; function-intent = rename functions by "
@@ -974,26 +992,26 @@ in config/default.json.
                         metavar="[fail]",
                         help="Run SMT semantic validation; 'fail' also aborts the "
                              "build when validation fails")
-    parser.add_argument("--access", nargs="+", default=None, metavar="OPT",
+    parser.add_argument("--access", nargs="+", action=_AccumulateOpts, default=None, metavar="OPT",
                         help="Loader-only access gates (hwid, trial, kod, ...). This "
                              "native pipeline emits no packed loader, so --access is "
                              "refused here; use 'python3 -m obfuscator.core.pipeline "
                              "build --access ...' instead")
-    parser.add_argument("--audit", nargs="+", default=None, metavar="NAME",
+    parser.add_argument("--audit", nargs="+", action=_AccumulateOpts, default=None, metavar="NAME",
                         help="Run report/verification phases. Names are the old "
                              "flag names without '--' (e.g. reality-score, "
                              "security-gates, proof-coverage, verify-preservation); "
                              "'all' runs every report. key=value tunes a phase, "
                              "e.g. confidence-level=0.99 or gate-threshold=0.8")
-    parser.add_argument("--research", nargs="+", default=None, metavar="NAME",
+    parser.add_argument("--research", nargs="+", action=_AccumulateOpts, default=None, metavar="NAME",
                         help="Run experimental/sidecar phases (the ones that write "
                              "build/ metadata but do not change the artefact), e.g. "
                              "cfg-mutation, code-genome, tee, gpu-execution. "
                              "'all' runs every research phase")
-    parser.add_argument("--skip", nargs="+", default=None, metavar="STAGE",
+    parser.add_argument("--skip", nargs="+", action=_AccumulateOpts, default=None, metavar="STAGE",
                         help="Skip build stages: conflict, obfuscate, irgen, "
                              "llvmgen, encrypt, relay, extras, generate-payload-h")
-    parser.add_argument("--exclude", nargs="+", default=None, metavar="FAMILY",
+    parser.add_argument("--exclude", nargs="+", action=_AccumulateOpts, default=None, metavar="FAMILY",
                         help="Skip shield families. 'rea' turns every counter-REA "
                              "layer off; namespaced entries skip one: rea.poison, "
                              "rea.honey, rea.decoy, rea.attention, rea.traps, "

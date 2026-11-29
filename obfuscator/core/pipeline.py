@@ -8122,6 +8122,19 @@ def apply_unified_specs(args):
     return args
 
 
+class _AccumulateOpts(argparse.Action):
+    """nargs='+' action that accumulates across repetitions.
+
+    Plain argparse semantics overwrite: repeating --exclude/--access/etc.
+    silently discards every occurrence but the last.  Repetition now
+    extends, matching what users and documentation intuitively expect.
+    """
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        current = getattr(namespace, self.dest, None) or []
+        setattr(namespace, self.dest, list(current) + list(values))
+
+
 def build_parser():
     """Construct the pipeline CLI parser.
 
@@ -8130,6 +8143,8 @@ def build_parser():
     the contract, and a contract that cannot be introspected cannot
     be audited.
     """
+
+
     class ConsoleArgumentParser(argparse.ArgumentParser):
         def print_help(self, file=None):
             # ``_console`` lives in utils and a star import does
@@ -8173,7 +8188,7 @@ def build_parser():
                        help="Counter-REA shields: architecture-mirage chaff, canary "
                             "credentials, evidence-contract poison, a decoy call "
                             "graph and high-salience bait procedures (ON by default)")
-    build.add_argument('--exclude', nargs='+', default=None, metavar='FAMILY',
+    build.add_argument('--exclude', nargs='+', action=_AccumulateOpts, default=None, metavar='FAMILY',
                        help='Skip shield families: "rea" turns every bait layer '
                             'off; "rea.compliance", "rea.cognitive", "rea.bio" '
                             'skip one; "integrity.snapshot", '
@@ -8236,13 +8251,13 @@ def build_parser():
     build.add_argument('--private-key', help='Deployment key')
     build.add_argument('--cf-token', help='Cloudflare API Token (overrides the stored config)')
     build.add_argument('--cf-account', help='Cloudflare Account ID (overrides the stored config)')
-    build.add_argument('--web3', nargs='+', default=None, metavar='KEY=VALUE',
+    build.add_argument('--web3', nargs='+', action=_AccumulateOpts, default=None, metavar='KEY=VALUE',
                        help='Web3 configuration: one flag for RPC, explorer, '
                             'contract, deployment and key shards. Sub-options: '
                             'rpc=URL explorer=URL contract=ADDR shards=URL1,'
                             'URL2 deploy deploy-rpc=URL (the former per-knob '
                             'spellings were removed 2026-11-12)')
-    build.add_argument('--licence', nargs='+', default=None, metavar='KEY=VALUE',
+    build.add_argument('--licence', nargs='+', action=_AccumulateOpts, default=None, metavar='KEY=VALUE',
                        help='Licence configuration: one flag for the whole '
                             'licence gate. Sub-options: token=FILE = require '
                             'this signed token at run time (the token key '
@@ -8258,7 +8273,7 @@ def build_parser():
                             'table with a token key; chain = verify the signed '
                             'ERC-721 owner on-chain. Booleans may be bare or '
                             '=true/=false')
-    build.add_argument('--access', nargs='+', default=None, metavar='KEY=VALUE',
+    build.add_argument('--access', nargs='+', action=_AccumulateOpts, default=None, metavar='KEY=VALUE',
                        help='Access gates: one flag for HWID/trial/expiry, '
                             'hostile-host gates, geofence and alerting. '
                             'Sub-options: hwid=STR hwid-lock lock-hwid=STR '
@@ -8273,7 +8288,7 @@ def build_parser():
                             'picks, names, VM op-map) so two builds share a '
                             'structure. Debugging aid; key material is not '
                             'pinned, so artefacts are not byte-identical.')
-    build.add_argument('--transforms', nargs='+', default=None, metavar='OPT',
+    build.add_argument('--transforms', nargs='+', action=_AccumulateOpts, default=None, metavar='OPT',
                        help='Extra protection passes on the payload before '
                             'packing (off by default). Options: data = data-'
                             'layout obfuscation, data-level=N (1-3), function-'
@@ -8296,7 +8311,7 @@ def build_parser():
                             'BOTH build and run time; without it the default '
                             'inline key lets an analyst call the shipped '
                             'decoder and recover every string)')
-    build.add_argument('--package', nargs='+', default=None, metavar='OPT',
+    build.add_argument('--package', nargs='+', action=_AccumulateOpts, default=None, metavar='OPT',
                        help='Packaging and mode. All options: native = Cython '
                             'compile (the payload becomes a per-OS native blob: '
                             '.pyd/.so/.dylib) keeping the bytecode fallback; '
