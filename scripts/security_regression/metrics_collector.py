@@ -91,12 +91,22 @@ class MetricsCollector:
             self._extract_leakage(leakage)
 
         proof = _safe_read_json(os.path.join(self.build_dir, "proof_coverage", "proof_coverage_report.json"))
+        if proof is None:
+            # phase_proof_coverage writes the report at the build root
+            # (the path release_confidence and the knowledge base also
+            # read); the subdirectory layout is the legacy one. Same
+            # fallback pattern as the exposure report above.
+            proof = _safe_read_json(os.path.join(self.build_dir, "proof_coverage_report.json"))
         if proof:
             self._extract_proof_coverage(proof)
 
         benchmark = _safe_read_json(os.path.join(self.build_dir, "benchmark_report.json"))
         if benchmark:
             self._extract_benchmark(benchmark)
+
+        resilience = _safe_read_json(os.path.join(self.build_dir, "metrics_report.json"))
+        if resilience:
+            self._extract_resilience_metrics(resilience)
 
         survivability = _safe_read_json(os.path.join(self.build_dir, "survivability_report.json"))
         if survivability:
@@ -185,6 +195,33 @@ class MetricsCollector:
                         self._metrics["symbolic_resistance"] = float(rs)
                 elif sr is not None:
                     self._metrics["symbolic_resistance"] = float(sr)
+
+    def _extract_resilience_metrics(self, data: Dict[str, Any]) -> None:
+        # metrics_report.json is written by the `metrics` audit lane
+        # (ResilienceMetrics in scripts/metrics/resilience.py). It is the
+        # only producer of genuine cfg_entropy (AST control-flow entropy
+        # ratio original vs protected) and symbolic_resistance (z3-backed
+        # symbolic-execution resistance) measurements — the benchmark
+        # lane's report carries neither key. Only those two metrics are
+        # extracted here: ai_resistance keeps its benchmark/red-team
+        # semantics (the resilience `overall` is a different construct —
+        # a weighted static-resilience mix — and must not silently
+        # substitute for the AI-attack-resistance measurement).
+        if isinstance(data, dict):
+            entropy = data.get("cfg_entropy")
+            if isinstance(entropy, dict):
+                ratio = entropy.get("entropy_ratio")
+                if ratio is not None:
+                    self._metrics["cfg_entropy"] = float(ratio)
+            elif isinstance(entropy, (int, float)):
+                self._metrics["cfg_entropy"] = float(entropy)
+            sr = data.get("symbolic_resistance")
+            if isinstance(sr, dict):
+                rs = sr.get("resistance_score", sr.get("score"))
+                if rs is not None:
+                    self._metrics["symbolic_resistance"] = float(rs)
+            elif isinstance(sr, (int, float)):
+                self._metrics["symbolic_resistance"] = float(sr)
 
     def _extract_survivability(self, data: Dict[str, Any]) -> None:
         if isinstance(data, dict):

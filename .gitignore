@@ -108,6 +108,7 @@ builds/
 config/*
 !config/default.json
 !config/baseline_report.json
+!config/security_gate_baseline.json
 ci-artifacts/
 .originals/
 adversarial_output/

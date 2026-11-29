@@ -1,0 +1,11 @@
+{
+  "ai_resistance": 0.5095,
+  "plaintext_exposure": 0.0,
+  "semantic_leakage": 0.8095,
+  "proof_coverage": 1.0,
+  "cfg_entropy": 0.9368,
+  "symbolic_resistance": 0.9981,
+  "survivability": 0.32,
+  "watermark_survival": 0.6,
+  "timestamp": 1795932304.4357076
+}
