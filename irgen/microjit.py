@@ -416,7 +416,11 @@ def _decode_x86_instruction(code: bytes, offset: int) -> dict | None:
     has_modrm = False
     imm_kind: str | None = None
     rex_w = bool(rex & 0x08)
-    zsize = 2 if operand_16 else 4
+    # A z-immediate is imm16 only when the operand size is genuinely 16
+    # bits.  REX.W selects a 64-bit operand and overrides the 66h prefix,
+    # and a 64-bit operand still carries a sign-extended imm32 -- never
+    # imm64 -- so the immediate is 2 bytes only with 66h and no REX.W.
+    zsize = 2 if operand_16 and not rex_w else 4
 
     if map_id == 0:
         if opcode in _ONE_BYTE_MODRM:
