@@ -317,6 +317,16 @@ ALL_FEATURES = {
         "runtime_file": "port_entangle.rs",
         "test_file": "test_hardware2.py",
     },
+    "gpu_execution": {
+        "cli_flag": "--research gpu-execution",
+        # No phase_name: the GPU fragment execution logic is inline in
+        # build.py (the `if opts.gpu_execution:` block), not a phase
+        # function, so there is no phase call site to trace.
+        "phase_name": None,
+        "impl_module": "scripts.gpu.gpu_execution",
+        "runtime_file": None,
+        "test_file": "test_gpu_execution.py",
+    },
     "gpu_hybrid": {
         "cli_flag": "--research gpu-hybrid",
         "phase_name": "phase_gpu_hybrid",
