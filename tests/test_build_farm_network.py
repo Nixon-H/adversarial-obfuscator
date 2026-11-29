@@ -134,10 +134,14 @@ def test_trigger_and_wait_gives_up_at_the_deadline(monkeypatch):
         pass
 
     def _fake_get(url, *_a, **_k):
-        if str(url).rstrip("/").endswith("/user"):
+        u = str(url).rstrip("/")
+        if u.endswith("/user"):
             # The farm resolves the account name during construction.
             return _Response(200, payload={"login": "tester"})
-        if str(url).rstrip("/").endswith("/actions/runs"):
+        if u.endswith("/repos/u/r"):
+            # The dispatch targets the repo's actual default branch.
+            return _Response(200, payload={"default_branch": "main"})
+        if u.endswith("workflows/build.yml/runs"):
             # The pre-dispatch listing: let it succeed so the method reaches
             # its poll loop, where the zero deadline must stop it.
             return _Response(200, payload={"total_count": 0,
@@ -146,9 +150,14 @@ def test_trigger_and_wait_gives_up_at_the_deadline(monkeypatch):
         raise _Stop("polled too many times: the deadline guard did not "
                     "stop the loop")
 
+    def _fake_post(url, *_a, **_k):
+        if "dispatches" in str(url):
+            return _Response(204)
+        return _Response(200)
+
     fake_requests = types.ModuleType("requests")
     fake_requests.get = _fake_get
-    fake_requests.post = lambda *a, **k: _Response(200)
+    fake_requests.post = _fake_post
     fake_requests.put = lambda *a, **k: _Response(200)
     fake_requests.delete = lambda *a, **k: _Response(204)
     monkeypatch.setitem(sys.modules, "requests", fake_requests)
@@ -394,3 +403,119 @@ def test_build_parser_exposes_keep_farm_repo_as_explicit_opt_in():
     build = sub.choices['build']
     flattened = {x for a in build._actions for x in a.option_strings}
     assert '--keep-farm-repo' in flattened
+
+
+def _farm_transport(run_sequence, job_payload=None, dispatch_status=204,
+                    discovery_counts=None):
+    """Build a fake requests module driving trigger_and_wait.
+
+    ``run_sequence`` is the list of run-listing payloads returned in order
+    for the build.yml-pinned runs endpoint; ``job_payload`` is returned for
+    the jobs endpoint; the dispatch POST returns ``dispatch_status``.
+    Records every GET URL in ``discovery_counts['gets']``.
+    """
+    state = {"run_fetches": 0}
+    discovery_counts = discovery_counts if discovery_counts is not None else {}
+
+    def _fake_get(url, *_a, **_k):
+        u = str(url).rstrip("/")
+        discovery_counts.setdefault("gets", []).append(u)
+        if u.endswith("/user"):
+            return _Response(200, payload={"login": "tester"})
+        if u.endswith("/repos/u/r"):
+            return _Response(200, payload={"default_branch": "main"})
+        if u.endswith("workflows/build.yml/runs"):
+            idx = min(state["run_fetches"], len(run_sequence) - 1)
+            state["run_fetches"] += 1
+            return _Response(200, payload=run_sequence[idx])
+        if "/actions/runs/" in u and u.endswith("/jobs"):
+            return _Response(200, payload=job_payload or {"jobs": []})
+        if "/actions/runs/" in u:
+            # The run-status poll: mirror the newest sequence entry.
+            return _Response(200, payload=run_sequence[-1].get(
+                "run_status", {"status": "completed", "conclusion": "success"}))
+        return _Response(404)
+
+    def _fake_post(url, *_a, **_k):
+        if "dispatches" in str(url):
+            return _Response(dispatch_status)
+        return _Response(200)
+
+    fake_requests = types.ModuleType("requests")
+    fake_requests.get = _fake_get
+    fake_requests.post = _fake_post
+    fake_requests.put = lambda *a, **k: _Response(200)
+    fake_requests.delete = lambda *a, **k: _Response(204)
+    return fake_requests
+
+
+def _make_farm(monkeypatch, fake_requests):
+    monkeypatch.setitem(sys.modules, "requests", fake_requests)
+    monkeypatch.setattr(nutils.time, "sleep", lambda *_a: None)
+    farm = nutils.GitHubBuildFarm("token")
+    farm.username = "u"
+    farm.repo_name = "r"
+    return farm
+
+
+def test_run_discovery_is_pinned_to_the_build_workflow(monkeypatch):
+    """Decoy runs of OTHER workflows must not be picked as the build.
+
+    The farm repo is reused across builds; pushes fire any stale
+    push-triggered workflow still in it.  Run discovery pinned to
+    ``workflows/build.yml/runs`` never even sees those runs -- measured
+    2026-11-29 as a fast-failing decoy reading as a matrix failure while
+    the real matrix jobs were still queued.
+    """
+    seq = [
+        {"total_count": 0, "workflow_runs": []},                       # pre-dispatch
+        {"total_count": 1, "workflow_runs": [{"id": 7}],               # the run appears
+         "run_status": {"status": "completed", "conclusion": "success"}},
+    ]
+    rec = {}
+    farm = _make_farm(monkeypatch, _farm_transport(seq, discovery_counts=rec))
+    assert farm.trigger_and_wait() == 7
+    runs_polls = [u for u in rec["gets"] if "runs" in u and "/jobs" not in u]
+    assert runs_polls, "the discovery never polled the runs endpoint"
+    assert all("workflows/build.yml/runs" in u or "/actions/runs/7" in u
+               for u in runs_polls), (
+        "run discovery must be pinned to build.yml, got: %s" % runs_polls)
+
+
+def test_dispatch_failure_is_loud_and_immediate(monkeypatch, capsys):
+    """A non-204 dispatch used to be DISCARDED: the wait then timed out
+    five minutes later (or, worse, latched onto a decoy run).  It must
+    fail immediately with the HTTP status visible."""
+    seq = [{"total_count": 0, "workflow_runs": []}]
+    farm = _make_farm(monkeypatch, _farm_transport(seq, dispatch_status=422))
+    assert farm.trigger_and_wait() is None
+    out = capsys.readouterr().out
+    assert "dispatch FAILED" in out and "422" in out
+
+
+def test_failed_matrix_jobs_render_failure_not_eternal_queue(monkeypatch, capsys):
+    """A completed+failure job must surface as failure evidence.
+
+    Measured 2026-11-29: the state map had no failure branch, so failed
+    jobs rendered as queued forever; and the farm repo is deleted right
+    after the build, so the per-job dump at failure time is the ONLY
+    diagnostic that survives.
+    """
+    seq = [
+        {"total_count": 0, "workflow_runs": []},
+        {"total_count": 1, "workflow_runs": [{"id": 9}],
+         "run_status": {"status": "completed", "conclusion": "failure"}},
+    ]
+    jobs = {"jobs": [{
+        "name": "build-farm (windows-latest, payload.windows.exe)",
+        "status": "completed", "conclusion": "failure",
+        "started_at": None, "completed_at": None,
+        "steps": [{"name": "Build payload", "conclusion": "failure"},
+                  {"name": "Checkout", "conclusion": "success"}],
+    }]}
+    farm = _make_farm(monkeypatch, _farm_transport(seq, job_payload=jobs))
+    assert farm.trigger_and_wait() is None
+    out = capsys.readouterr().out
+    assert "Build FAILED on GitHub side" in out
+    assert "conclusion=failure" in out
+    assert "step 'Build payload': failure" in out
