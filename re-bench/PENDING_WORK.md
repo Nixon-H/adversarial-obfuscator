@@ -33,14 +33,15 @@ cancellations from rapid successive pushes (concurrency group with
 cancel-in-progress: true). The original farm failure was jobs queueing
 longer than the fixed 1800s polling deadline — now configurable via
 the farm-wait deadline env override (default 5400s). A genuine farm
-build of maximum-cloud is therefore feasible in principle; it has not
-been run yet, and the v6 maximum-cloud artifact remains the farmless
-substitute. The farm only adds Windows/macOS blobs; the Linux .so is
+build of maximum-cloud is therefore feasible in principle. SUPERSEDED
+2026-11-29: the genuine farm build has now RUN SUCCESSFULLY — see the
+v6 section below; the maximum-cloud artifact is the genuine cross-OS
+build, and the farmless substitute is archived. The farm only adds
+Windows/macOS blobs; the Linux .so is
 built locally in all cases, so the substitute is execution-identical
 for Linux phone validation. OWNER ACTION: no support ticket needed
 unless gate runs show pathological latency (jobs never starting for
-hours on an empty queue); optionally rebuild maximum-cloud with the
-farm once the CI gate has drained.
+hours on an empty queue).
 
 
 ## v6 artifact rebuild — 2026-11-29 (X7 AEAD + all audit fixes)
@@ -48,16 +49,29 @@ farm once the CI gate has drained.
 Rebuilt with current master: X7 unified-pipeline AEAD (core blobs now
 ChaCha20-Poly1305, authenticate-before-decrypt, exit-6 tamper evidence),
 nested-dict fix, reasoning-trap ordering fix, P1/P2 product fixes,
-SystemExit loudness fix. maximum-cloud remains FARMLESS (farm not yet
-run — queue-latency diagnosis corrected, genuine farm build now feasible
-but not yet attempted). Licence sha256 matches recorded values per variant.
+SystemExit loudness fix. maximum-cloud was initially FARMLESS and has
+since been replaced by the genuine farm build (see below). Licence
+sha256 matches recorded values per variant.
 
 - `absolute`: sha256 `12949bdbe6608e7d…`, 3,363,681 bytes, smoke PASS (approval gate + mock-worker loopback through the X7 AEAD loader chain)
 - `maximum-local`: sha256 `f189213cf105dc5e…`, 2,607,164 bytes, smoke PASS (approval gate + mock-worker loopback through the X7 AEAD loader chain)
-- `maximum-cloud`: sha256 `c569886342d0ec6b…`, 730,788 bytes, smoke PASS (approval gate + mock-worker loopback through the X7 AEAD loader chain)
+- `maximum-cloud`: sha256 `77432dc145e56840…`, 2,699,653 bytes, smoke PASS — **GENUINE FARM BUILD** (2026-11-29, run 46255494967: windows-latest + ubuntu-22.04 + macos-latest all success; pipeline verified 3 per-artifact runner attestations, windows/darwin blobs embedded from farm, linux built locally). Smoke evidence: launcher reaches approval gate with no traceback; mock-worker loopback POSTs function=seal_hex, receives approval_pending, polls type=poll, exits 79 loud at the approval-timeout ceiling; no-remote-env control exits 79 in under a second with the loud NIXON_REMOTE_URL message. The size jump vs the farmless build is the embedded multi-OS native blobs.
 
 v5 archived as artifact-v5-archive.py + dist-staging-v5-archive/ per variant.
-Rebuild driver with env reconstruction: /home/nixon/absmax-tmp/rebuild_v6.py
+The farmless v6 maximum-cloud is archived as artifact-v6farmless-archive.py +
+dist-staging-v6farmless-archive/ (sha256 `c569886342d0ec6b…`, 730,788 bytes).
+Rebuild driver with env reconstruction: /home/nixon/absmax-tmp/rebuild_v6.py;
+genuine farm driver: /home/nixon/absmax-tmp/farm_v6_cloud.py.
+
+Farm-build defects found and fixed en route (2026-11-29): run discovery in
+trigger_and_wait was not workflow-pinned (stale push-triggered decoy runs in
+the reused farm repo could read as matrix failures), the dispatch response
+was discarded (silent 422s), failure conclusions rendered as "queued"
+forever, and the C-transform validation probe on Windows used MinGW gcc
+without -DMS_WIN64 — which rejects even untransformed Cython output because
+CPython's pyconfig.h derives MS_WIN64/SIZEOF_VOID_P only inside the
+_MSC_VER block. All fixed with regression tests; failure paths now dump
+per-job/per-step evidence before the disposable repo is deleted.
 
 ## Open design decisions for the owner (2026-11-29)
 
