@@ -24,7 +24,6 @@ def _names_imported_from(tree, module_stem):
     names = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
-            level = getattr(node, "level", 0) or 0
             mod = node.module or ""
             # `from ._mod import x` (level 1, module "_mod") or
             # `from pkg._mod import x` (module "pkg._mod")
