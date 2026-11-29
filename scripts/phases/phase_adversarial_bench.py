@@ -46,7 +46,7 @@ def phase_adversarial_bench(args: Any) -> Optional[dict]:
     """
     enabled = getattr(args, "adversarial_bench", False)
     if not enabled:
-        log("ADV_BENCH", "Adversarial benchmark disabled (use --adversarial-bench)")
+        log("ADV_BENCH", "Adversarial benchmark disabled (use --research adversarial-bench)")
         return None
 
     count = getattr(args, "adversarial_bench_count", 20)

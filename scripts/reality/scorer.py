@@ -19,8 +19,10 @@ Security Relevance:
 
 from __future__ import annotations
 
+import ast
 import json
 import os
+import re
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -94,54 +96,54 @@ def score_to_grade(score: float) -> str:
 # Used as the ground-truth list for reality scoring.
 # ------------------------------------------------------------------ #
 FEATURE_REGISTRY: List[Dict[str, Any]] = [
-    {"name": "CFG Flattening", "module": "obfuscator.core", "class": None, "cli_flag": "--cfg-flatten", "phase": "phase01_obfuscate"},
-    {"name": "Opaque Predicates", "module": "obfuscator.core", "class": None, "cli_flag": "--opaque-predicates", "phase": "phase01_obfuscate"},
-    {"name": "MBA Substitutions", "module": "obfuscator.core", "class": None, "cli_flag": "--mba-subs", "phase": "phase01_obfuscate"},
-    {"name": "Bogus Exceptions", "module": "obfuscator.core", "class": None, "cli_flag": "--bogus-exceptions", "phase": "phase01_obfuscate"},
-    {"name": "String Fragmentation", "module": "obfuscator.core", "class": None, "cli_flag": "--fragment-strings", "phase": "phase01_obfuscate"},
+    {"name": "CFG Flattening", "module": "obfuscator.core", "class": None, "cli_flag": "--no-cfg-flatten", "phase": "phase01_obfuscate"},
+    {"name": "Opaque Predicates", "module": "obfuscator.core", "class": None, "cli_flag": "--no-opaque-predicates", "phase": "phase01_obfuscate"},
+    {"name": "MBA Substitutions", "module": "obfuscator.core", "class": None, "cli_flag": "--no-mba-subs", "phase": "phase01_obfuscate"},
+    {"name": "Bogus Exceptions", "module": "obfuscator.core", "class": None, "cli_flag": "--no-bogus-exceptions", "phase": "phase01_obfuscate"},
+    {"name": "String Fragmentation", "module": "obfuscator.core", "class": None, "cli_flag": "--no-fragment-strings", "phase": "phase01_obfuscate"},
     {"name": "SMT Validation", "module": "scripts.validation.smt_validator", "class": "SMTValidator", "cli_flag": "--validate", "phase": None},
-    {"name": "Adversarial Injection", "module": None, "class": None, "cli_flag": "--adversarial-injection", "phase": "phase09_adversarial"},
-    {"name": "Adversarial Loop", "module": None, "class": None, "cli_flag": "--adversarial-loop", "phase": "phase09_adversarial"},
-    {"name": "ROP Compilation", "module": "scripts.rop.rop_compiler", "class": "RopCompiler", "cli_flag": "--rop", "phase": "phase08_rop"},
-    {"name": "CFG Mutation", "module": None, "class": None, "cli_flag": "--cfg-mutation", "phase": "phase11_cfg_mutation"},
-    {"name": "Class Dispatch", "module": None, "class": None, "cli_flag": "--class-dispatch", "phase": "phase_class_dispatch"},
-    {"name": "Rolling Keys", "module": None, "class": None, "cli_flag": "--rolling-keys", "phase": "phase_rolling_keys"},
-    {"name": "SSA Mutation", "module": None, "class": None, "cli_flag": "--ssa-mutation", "phase": "phase13_ssa_mutation"},
-    {"name": "State ISA", "module": None, "class": None, "cli_flag": "--state-isa", "phase": "phase_state_isa"},
-    {"name": "Per-Exec Recompile", "module": None, "class": None, "cli_flag": "--per-exec-recompile", "phase": "phase14_per_exec_recompile"},
-    {"name": "Self-Healing", "module": None, "class": None, "cli_flag": "--self-healing", "phase": "phase15_self_healing"},
-    {"name": "Code Genome", "module": None, "class": None, "cli_flag": "--code-genome", "phase": "phase16_code_genome"},
+    {"name": "Adversarial Injection", "module": None, "class": None, "cli_flag": "--exclude rea.adversarial", "phase": "phase09_adversarial"},
+    {"name": "Adversarial Loop", "module": None, "class": None, "cli_flag": "--research adversarial-loop", "phase": "phase09_adversarial"},
+    {"name": "ROP Compilation", "module": "scripts.rop.rop_compiler", "class": "RopCompiler", "cli_flag": "--research rop", "phase": "phase08_rop"},
+    {"name": "CFG Mutation", "module": None, "class": None, "cli_flag": "--research cfg-mutation", "phase": "phase11_cfg_mutation"},
+    {"name": "Class Dispatch", "module": None, "class": None, "cli_flag": "--research class-dispatch", "phase": "phase_class_dispatch"},
+    {"name": "Rolling Keys", "module": None, "class": None, "cli_flag": "--research rolling-keys", "phase": "phase_rolling_keys"},
+    {"name": "SSA Mutation", "module": None, "class": None, "cli_flag": "--research ssa-mutation", "phase": "phase13_ssa_mutation"},
+    {"name": "State ISA", "module": None, "class": None, "cli_flag": "--research state-isa", "phase": "phase_state_isa"},
+    {"name": "Per-Exec Recompile", "module": None, "class": None, "cli_flag": "--research per-exec-recompile", "phase": "phase14_per_exec_recompile"},
+    {"name": "Self-Healing", "module": None, "class": None, "cli_flag": "--research self-healing", "phase": "phase15_self_healing"},
+    {"name": "Code Genome", "module": None, "class": None, "cli_flag": "--research code-genome", "phase": "phase16_code_genome"},
     {"name": "Structure Randomization", "module": None, "class": None, "cli_flag": "--transforms struct", "phase": "phase17_struct_random"},
-    {"name": "History-Bound Decryption", "module": None, "class": None, "cli_flag": "--history-bound-decryption", "phase": "phase12_history_bound"},
-    {"name": "HPC Integration", "module": None, "class": None, "cli_flag": "--hpc", "phase": "phase18_hpc"},
-    {"name": "HPC Key Derivation", "module": None, "class": None, "cli_flag": "--hpc-key", "phase": "phase19_hpc_key"},
-    {"name": "Emulator Detection", "module": None, "class": None, "cli_flag": "--hpc-detect", "phase": None},
-    {"name": "Hardware Entropy", "module": None, "class": None, "cli_flag": "--hw-entropy", "phase": None},
-    {"name": "Cache-Bound Execution", "module": None, "class": None, "cli_flag": "--cache-bound", "phase": None},
-    {"name": "Branch Entanglement", "module": None, "class": None, "cli_flag": "--branch-entangle", "phase": None},
-    {"name": "Multi-Core Entanglement", "module": None, "class": None, "cli_flag": "--multicore-entangle", "phase": None},
-    {"name": "TEE Partition", "module": None, "class": None, "cli_flag": "--tee", "phase": "phase25_tee"},
-    {"name": "SGX Enclave", "module": None, "class": None, "cli_flag": "--sgx", "phase": "phase26_sgx"},
-    {"name": "CPU Port", "module": None, "class": None, "cli_flag": "--cpu-port", "phase": "phase27_cpu_port"},
-    {"name": "GPU Hybrid", "module": None, "class": None, "cli_flag": "--gpu-hybrid", "phase": "phase28_gpu_hybrid"},
-    {"name": "Micro-Fragment", "module": "scripts.fragment.micro_fragment", "class": "MicroFragmentExecutor", "cli_flag": "--micro-fragment", "phase": "phase30_micro_fragment"},
-    {"name": "Poly-Engine", "module": "scripts.environment.poly_engine", "class": "EnvironmentalPolyEngine", "cli_flag": "--poly-engine", "phase": "phase31_poly_engine"},
-    {"name": "Temporal Keys", "module": "scripts.binding.temporal_key", "class": "TemporalKeyChain", "cli_flag": "--temporal-keys", "phase": "phase32_temporal_keys"},
-    {"name": "Payload Dispersal", "module": "scripts.payload.dispersal", "class": "PayloadDisperser", "cli_flag": "--payload-dispersal", "phase": "phase33_payload_dispersal"},
-    {"name": "FHE-VM", "module": None, "class": None, "cli_flag": "--fhe-vm", "phase": "phase_fhe_vm"},
-    {"name": "IO Research", "module": None, "class": None, "cli_flag": "--io-research", "phase": "phase_io_research"},
-    {"name": "Kernel Assist", "module": None, "class": None, "cli_flag": "--kernel-assist", "phase": "phase_kernel_assist"},
-    {"name": "ZK State", "module": None, "class": None, "cli_flag": "--zk-state", "phase": "phase_zk_state"},
-    {"name": "Proof Coverage", "module": None, "class": None, "cli_flag": "--proof-coverage", "phase": "phase_proof_coverage"},
-    {"name": "Semantic Leakage", "module": "scripts.phases.phase_leakage", "class": None, "cli_flag": "--semantic-leakage", "phase": "phase_leakage"},
-    {"name": "Plaintext Exposure", "module": "scripts.exposure.tracker", "class": "ExposureTracker", "cli_flag": "--plaintext-exposure", "phase": "phase_exposure"},
-    {"name": "Coverage Map", "module": "scripts.coverage.coverage_map", "class": None, "cli_flag": "--coverage-map", "phase": "phase_coverage"},
-    {"name": "Security Gates", "module": "scripts.security_regression", "class": "RegressionChecker", "cli_flag": "--security-gates", "phase": "phase_security_gates"},
-    {"name": "Knowledge Graph", "module": "scripts.knowledge_graph", "class": None, "cli_flag": "--knowledge-graph", "phase": "phase_knowledge_graph"},
-    {"name": "Synthesis Engine", "module": "scripts.synthesis", "class": "SynthesisEngine", "cli_flag": "--synthesis", "phase": "phase_synthesis"},
-    {"name": "Attack Replay", "module": "scripts.attack_replay.replay", "class": "AttackReplay", "cli_flag": "--capture-attacks", "phase": "phase_attack_replay"},
-    {"name": "Artifact Generator", "module": None, "class": None, "cli_flag": "--generate-artifacts", "phase": "phase_artifacts"},
-    {"name": "Red Team Pipeline", "module": None, "class": None, "cli_flag": "--anti-rea-level", "phase": "phase_redteam"},
+    {"name": "History-Bound Decryption", "module": None, "class": None, "cli_flag": "--research history-bound-decryption", "phase": "phase12_history_bound"},
+    {"name": "HPC Integration", "module": None, "class": None, "cli_flag": "--research hpc", "phase": "phase18_hpc"},
+    {"name": "HPC Key Derivation", "module": None, "class": None, "cli_flag": "--research hpc-key", "phase": "phase19_hpc_key"},
+    {"name": "Emulator Detection", "module": None, "class": None, "cli_flag": None, "phase": None},
+    {"name": "Hardware Entropy", "module": None, "class": None, "cli_flag": None, "phase": None},
+    {"name": "Cache-Bound Execution", "module": None, "class": None, "cli_flag": None, "phase": None},
+    {"name": "Branch Entanglement", "module": None, "class": None, "cli_flag": None, "phase": None},
+    {"name": "Multi-Core Entanglement", "module": None, "class": None, "cli_flag": None, "phase": None},
+    {"name": "TEE Partition", "module": None, "class": None, "cli_flag": "--research tee", "phase": "phase25_tee"},
+    {"name": "SGX Enclave", "module": None, "class": None, "cli_flag": "--research sgx", "phase": "phase26_sgx"},
+    {"name": "CPU Port", "module": None, "class": None, "cli_flag": "--research cpu-port", "phase": "phase27_cpu_port"},
+    {"name": "GPU Hybrid", "module": None, "class": None, "cli_flag": "--research gpu-hybrid", "phase": "phase28_gpu_hybrid"},
+    {"name": "Micro-Fragment", "module": "scripts.fragment.micro_fragment", "class": "MicroFragmentExecutor", "cli_flag": "--research micro-fragment", "phase": "phase30_micro_fragment"},
+    {"name": "Poly-Engine", "module": "scripts.environment.poly_engine", "class": "EnvironmentalPolyEngine", "cli_flag": "--research poly-engine", "phase": "phase31_poly_engine"},
+    {"name": "Temporal Keys", "module": "scripts.binding.temporal_key", "class": "TemporalKeyChain", "cli_flag": "--research temporal-keys", "phase": "phase32_temporal_keys"},
+    {"name": "Payload Dispersal", "module": "scripts.payload.dispersal", "class": "PayloadDisperser", "cli_flag": "--research payload-dispersal", "phase": "phase33_payload_dispersal"},
+    {"name": "FHE-VM", "module": None, "class": None, "cli_flag": "--research fhe-vm", "phase": "phase_fhe_vm"},
+    {"name": "IO Research", "module": None, "class": None, "cli_flag": "--research io-research", "phase": "phase_io_research"},
+    {"name": "Kernel Assist", "module": None, "class": None, "cli_flag": "--research kernel-assist", "phase": "phase_kernel_assist"},
+    {"name": "ZK State", "module": None, "class": None, "cli_flag": "--research zk-state", "phase": "phase_zk_state"},
+    {"name": "Proof Coverage", "module": None, "class": None, "cli_flag": "--audit proof-coverage", "phase": "phase_proof_coverage"},
+    {"name": "Semantic Leakage", "module": "scripts.phases.phase_leakage", "class": None, "cli_flag": "--audit semantic-leakage", "phase": "phase_leakage"},
+    {"name": "Plaintext Exposure", "module": "scripts.exposure.tracker", "class": "ExposureTracker", "cli_flag": "--audit plaintext-exposure", "phase": "phase_exposure"},
+    {"name": "Coverage Map", "module": "scripts.coverage.coverage_map", "class": None, "cli_flag": "--audit coverage-map", "phase": "phase_coverage"},
+    {"name": "Security Gates", "module": "scripts.security_regression", "class": "RegressionChecker", "cli_flag": "--audit security-gates", "phase": "phase_security_gates"},
+    {"name": "Knowledge Graph", "module": "scripts.knowledge_graph", "class": None, "cli_flag": "--audit knowledge-graph", "phase": "phase_knowledge_graph"},
+    {"name": "Synthesis Engine", "module": "scripts.synthesis", "class": "SynthesisEngine", "cli_flag": "--research synthesis", "phase": "phase_synthesis"},
+    {"name": "Attack Replay", "module": "scripts.attack_replay.replay", "class": "AttackReplay", "cli_flag": "--audit capture-attacks", "phase": "phase_attack_replay"},
+    {"name": "Artifact Generator", "module": None, "class": None, "cli_flag": "--audit generate-artifacts", "phase": "phase_artifacts"},
+    {"name": "Red Team Pipeline", "module": None, "class": None, "cli_flag": "--exclude rea.red-team", "phase": "phase_redteam"},
 ]
 
 
@@ -167,22 +169,115 @@ def _check_source_exists(module_path: str, class_name: Optional[str] = None) -> 
         return False
 
 
+def _literal_catalogs(build_py_source: str) -> Dict[str, Dict[str, Any]]:
+    """Extract literal CLI catalogs from build.py without importing it."""
+    try:
+        tree = ast.parse(build_py_source)
+    except SyntaxError:
+        return {}
+    catalogs: Dict[str, Dict[str, Any]] = {}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Assign):
+            continue
+        for target in node.targets:
+            if not isinstance(target, ast.Name) or not target.id.startswith(("_AUDIT", "_RESEARCH", "_REA")):
+                continue
+            try:
+                value = ast.literal_eval(node.value)
+            except (ValueError, TypeError, SyntaxError):
+                continue
+            if isinstance(value, dict):
+                catalogs[target.id] = value
+            elif isinstance(value, (tuple, list, set)):
+                catalogs[target.id] = {item: item for item in value}
+    return catalogs
+
+
 def _check_cli_flag_exists(feature: Dict[str, Any], build_py_source: str) -> bool:
-    """Return True if the feature's CLI flag string appears in build.py source."""
+    """Return True when the exact live CLI control resolves in build.py.
+
+    A substring search is not evidence: ``--cfg-flatten`` is a substring-shaped
+    neighbour of the real ``--no-cfg-flatten``, and retired flag names still
+    occur in prose.  Namespaced controls are resolved against the same literal
+    catalogs argparse applies.
+    """
     flag = feature.get("cli_flag", "")
     if not flag:
         return False
-    return flag in build_py_source
+    parts = flag.split()
+    catalogs = _literal_catalogs(build_py_source)
+    if len(parts) == 2:
+        namespace, item = parts
+        if namespace == "--audit":
+            key = item.split("=", 1)[0]
+            catalog = "_AUDIT_PARAMS" if "=" in item else "_AUDIT_CATALOG"
+            return key in catalogs.get(catalog, {})
+        if namespace == "--research":
+            key = item.split("=", 1)[0]
+            catalog = "_RESEARCH_PARAMS" if "=" in item else "_RESEARCH_CATALOG"
+            return key in catalogs.get(catalog, {})
+        if namespace == "--transforms":
+            return item in {"data", "function-intent", "speculation", "struct"}
+        if namespace == "--exclude" and item.startswith("rea."):
+            return item[4:] in catalogs.get("_REA_FAMILIES", {})
+        if namespace == "--package":
+            return item in {"all", "everything", "pytoc", "pyinstaller"} or item.startswith(
+                ("pytoc-out=", "python-dll=", "rust-exe=", "cross="))
+    pattern = r"add_argument\(\s*[\"']" + re.escape(flag) + r"[\"']"
+    return re.search(pattern, build_py_source) is not None
+
+
+def _cli_destination(flag: str, build_py_source: str) -> str:
+    """Map a live CLI control to the argparse destination build.py reads."""
+    parts = flag.split()
+    catalogs = _literal_catalogs(build_py_source)
+    if len(parts) == 2:
+        namespace, item = parts
+        if namespace == "--audit":
+            key = item.split("=", 1)[0].replace("_", "-")
+            if "=" in item:
+                return key.replace("-", "_")
+            return str(catalogs.get("_AUDIT_CATALOG", {}).get(key, ""))
+        if namespace == "--research":
+            key = item.split("=", 1)[0].replace("_", "-")
+            if "=" in item:
+                return key.replace("-", "_")
+            return str(catalogs.get("_RESEARCH_CATALOG", {}).get(key, ""))
+        if namespace == "--transforms":
+            return {
+                "data": "data_obfuscation",
+                "function-intent": "function_intent",
+                "speculation": "speculation_obfuscation",
+                "struct": "struct_randomization",
+            }.get(item, "")
+        if namespace == "--exclude" and item.startswith("rea."):
+            return {
+                "adversarial": "adversarial_injection",
+                "red-team": "red_team",
+                "poison": "provenance_poison",
+                "decoy": "decoy_apis",
+                "attention": "attention_poison",
+                "traps": "reasoning_traps",
+                "prompt": "prompt_resistance",
+                "multi-agent": "multi_agent_deception",
+            }.get(item[4:], "")
+    bare = flag.lstrip("-").replace("-", "_")
+    if bare.startswith("no_") and bare[3:] in {
+        "cfg_flatten", "opaque_predicates", "bogus_exceptions",
+        "mba_subs", "fragment_strings", "unicode_ids",
+    }:
+        return bare[3:]
+    return bare
 
 
 def _check_cli_wired(feature: Dict[str, Any], build_py_source: str) -> bool:
-    """Return True if the CLI flag var (opts.xxx) is referenced in build.py."""
+    """Return True if the CLI destination (opts.xxx) is referenced in build.py."""
     flag = feature.get("cli_flag", "")
     if not flag:
         phase_name = feature.get("phase", "")
         return phase_name in build_py_source if phase_name else False
-    flag_var = flag.lstrip("-").replace("-", "_")
-    return f"opts.{flag_var}" in build_py_source
+    flag_var = _cli_destination(flag, build_py_source)
+    return bool(flag_var) and f"opts.{flag_var}" in build_py_source
 
 
 def _check_phase_exists(feature: Dict[str, Any]) -> bool:

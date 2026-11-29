@@ -231,13 +231,81 @@ def _replace_in_file(filepath: Path, old: str, new: str) -> int:
 BACKUP_DIR = ROOT / ".originals"
 SOURCE_FILES = [TRANSFORMS, DATAFLOW, DECOY_APIS, ATTN_POISON, REASON_TRAPS]
 
+# Baseline needles for every patch applied below.  They do double duty: the
+# regression tests validate them against the real source files, and backup
+# reconciliation uses them to distinguish an unmutated source file from a
+# file carrying loop-applied knob values.  Keep these exactly in sync with
+# the _replace_in_file needles in apply_improvements().
+BASELINE_NEEDLES = {
+    "transforms.py": (
+        "random.randint(1000, 999999)",
+        "random.randint(100, 999999)",
+        "random.randint(1, 999999)",
+        "random.randint(2, min(9999, 9999))",
+        "k = random.randint(10, min(999, 999))",
+        "if len(node.body) > 2 and random.random() < 0.60:",
+        "if random.random() < 0.60:",
+        "elif random.random() < 0.54 and isinstance(node.right, ast.Constant) and isinstance(node.right.value, int):",
+        "self._use_safe_mode = True",
+    ),
+    "dataflow.py": (
+        "depth=rng.randint(1, 2)",
+        "rng.randint(1000, 9999999)",
+        "rng.randint(1, 9999999)",
+        "rng.randint(100, 9999999)",
+        "rng.randint(2, min(9999, 99999))",
+        "def __init__(self, seed: bytes, num_registers: int = 16):",
+    ),
+    "decoy_apis.py": (
+        "def __init__(self, count: int = 5, seed: int | None = None):",
+    ),
+    "attention_poison.py": (
+        "def __init__(self, fan_out: int = 0):",
+    ),
+    "reasoning_traps.py": (
+        "def inject_loop(self, tree: ast.AST, depth: int = 5) -> ast.AST:",
+    ),
+}
+
+
+def _matches_baseline_needles(fp: Path) -> bool:
+    """True when ``fp`` still has every unpatched needle for its file."""
+    needles = BASELINE_NEEDLES.get(fp.name, ())
+    if not needles:
+        return False
+    try:
+        text = fp.read_text()
+    except OSError:
+        return False
+    return all(needle in text for needle in needles)
+
 
 def _ensure_source_backups() -> None:
-    """Create immutable pre-mutation backups, failing closed on I/O errors."""
+    """Create immutable pre-mutation backups, failing closed on I/O errors.
+
+    ``.originals`` is deliberately outside git, so a backup can otherwise
+    survive for months while the tracked source evolves.  Restoring such a
+    backup silently deletes later security fixes and makes the dataflow
+    needles miss.  When the worktree file still contains *all* baseline
+    needles it is by definition not carrying loop-applied knob edits; in
+    that case refresh a divergent backup instead of preserving the stale
+    snapshot.  If even one needle is absent we leave the backup alone: the
+    worktree file may be a mutated loop output, and `_reset_source_files`
+    must be able to roll it back.
+    """
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     for fp in SOURCE_FILES:
         backup = BACKUP_DIR / fp.name
         if backup.exists():
+            try:
+                divergent = backup.read_bytes() != fp.read_bytes()
+            except OSError:
+                divergent = True
+            if divergent and _matches_baseline_needles(fp):
+                backup.chmod(0o644)
+                shutil.copy2(str(fp), str(backup))
+                backup.chmod(0o444)
+                logger.info("Refreshed evolved source backup %s", backup.name)
             continue
         shutil.copy2(str(fp), str(backup))
         backup.chmod(0o444)

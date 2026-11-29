@@ -47,7 +47,7 @@ def phase_manipulation_detector(args: Any) -> dict | None:
     """
     enabled = getattr(args, "manipulation_detector", False)
     if not enabled:
-        log("MANIPULATION", "Manipulation detector disabled (use --manipulation-detector)")
+        log("MANIPULATION", "Manipulation detector disabled (selectively controlled by --exclude rea.manipulation)")
         return None
     log("MANIPULATION", "Scanning for metric manipulation...")
     result = detect_metric_manipulation()

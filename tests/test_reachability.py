@@ -347,8 +347,8 @@ class TestFeatureMap:
 
     def test_cfg_mutation_feature(self):
         info = ALL_FEATURES["cfg_mutation"]
-        assert info["cli_flag"] == "--cfg-mutation"
-        assert info["runtime_file"] == "cfg_mutation.rs"
+        assert info["cli_flag"] == "--research cfg-mutation"
+        assert info["runtime_file"] is None  # no dedicated rust runtime file exists
 
     def test_reachability_report_consistency(self):
         report = generate_reachability_report()

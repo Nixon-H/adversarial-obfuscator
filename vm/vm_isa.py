@@ -29,7 +29,6 @@ opcode identification.
 """
 
 from __future__ import annotations
-import json
 import os
 import struct
 
@@ -38,25 +37,33 @@ def _phase2_enabled() -> bool:
     """
     Check whether Advanced Protection (Phase 2) is enabled in config.
 
-    Reads config/default.json from the project root (two levels up
-    from this file's directory). Looks for:
-      shadow_compiler.advanced_protection.enabled
+    Delegates to shadow_config.phase2_enabled(), the canonical
+    resolution layer shared by every consumer package. The master gate
+    is the union of the master switches:
+      shadow_compiler.advanced_protection.enabled OR
+      shadow_compiler.phase2.enabled
+    (see shadow_config.DOCUMENTED_PRECEDENCE). It resolves False if the
+    config file does not exist or is malformed JSON.
 
-    Falls back to False if the config file does not exist or is
-    malformed JSON.
+    Kept as a module-level wrapper: tests and needle tooling patch this
+    name (vm.interpreter re-exports it for the same reason).
 
     Security note: This is the master gate for all VM protection
     features. If an attacker modifies config/default.json to disable
-    Phase 2, all VM obfuscation is bypassed. The production pipeline
-    should embed this decision at build time, not read a runtime file.
+    Phase 2, all VM obfuscation is bypassed -- but the union rule means
+    they must flip BOTH master switches, not just one. The production
+    pipeline should embed this decision at build time, not read a
+    runtime file.
     """
-    config_path = os.path.join(os.path.dirname(__file__), "..", "config", "default.json")
     try:
-        with open(config_path) as f:
-            cfg = json.load(f)
-        return cfg.get("shadow_compiler", {}).get("advanced_protection", cfg.get("shadow_compiler", {}).get("phase2", {})).get("enabled", False)
-    except (FileNotFoundError, json.JSONDecodeError):
-        return False
+        from shadow_config import phase2_enabled as _canonical
+    except ImportError:  # direct-script invocation without repo root on sys.path
+        import sys as _sys
+        _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if _root not in _sys.path:
+            _sys.path.insert(0, _root)
+        from shadow_config import phase2_enabled as _canonical
+    return _canonical()
 
 
 class VMOperand:

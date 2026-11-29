@@ -54,23 +54,36 @@ def phase_encrypt_binary(input_o, output_enc):
 
 
 def _microjit_rewriting_enabled():
-    """Read ``shadow_compiler.advanced_protection.features.microjit``.
+    """Resolve the microjit feature through the canonical layer.
 
-    Defaults to True: the polymorphic .text rewrite inside the encrypt
-    stage is boundary- and length-preserving, so enabling it cannot break
-    the artifact layout.  Setting the feature to false is the escape
-    hatch.
+    Reads the union of ``features.microjit`` across all three protection
+    namespaces (advanced_protection/phase2/phase2_extras) via
+    shadow_config.feature_enabled -- true in ANY namespace resolves true,
+    so the escape hatch is setting the feature false in EVERY namespace
+    that carries it (see shadow_config.DOCUMENTED_PRECEDENCE, rule R3).
+
+    Defaults to True when no namespace carries the key or the config is
+    unreadable: the polymorphic .text rewrite inside the encrypt stage is
+    boundary- and length-preserving, so enabling it cannot break the
+    artifact layout.  microjit is the explicitly resolved conflict of the
+    namespace repair: it is a real, wired, tested transform (irgen/
+    microjit.py, encrypt/encrypt.py::_polymorph_text), so the canonical
+    answer in the shipped config is enabled (rule R5).
     """
     try:
-        with open(os.path.join(ROOT, "config", "default.json"),
-                  encoding="utf-8") as f:
-            cfg = json.load(f)
-        return bool(
-            cfg.get("shadow_compiler", {})
-            .get("advanced_protection", {})
-            .get("features", {})
-            .get("microjit", True)
-        )
+        from shadow_config import feature_enabled as _canonical_feature
+    except ImportError:  # direct-script invocation without repo root on sys.path
+        _root = os.path.dirname(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))))
+        if _root not in sys.path:
+            sys.path.insert(0, _root)
+        try:
+            from shadow_config import feature_enabled as _canonical_feature
+        except ImportError as e:
+            log("ENCRYPT", f"  microjit config unreadable ({e}); defaulting to enabled")
+            return True
+    try:
+        return bool(_canonical_feature(None, "microjit", default=True))
     except Exception as e:  # config is optional; never fail the build over it
         log("ENCRYPT", f"  microjit config unreadable ({e}); defaulting to enabled")
         return True
