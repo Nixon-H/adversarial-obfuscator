@@ -521,13 +521,22 @@ def _mba_chain_wrap(expr: ast.AST, depth: int = 2, rng=None) -> ast.AST:
     return current
 
 
-# mba_encode_value() was deleted 2026-11-29: it produced an arbitrary
-# nonlinear function of the input rather than an identity-preserving MBA
-# encoding (mba_encode_value(42, ...) evaluated to ~3.8e20, not 42), the
-# module itself documented that using it would miscompile, and nothing in
-# the tree called it.  The live constant-obfuscation path is
-# _mba_chain_wrap(), which wraps the ORIGINAL expression in semantics-
-# preserving identities.
+def mba_encode_value(value: int, seed: bytes, context: str) -> ast.Expr:
+    """Constant ``value`` as an opaque MBA-identity expression.
+
+    Exact by construction: every rewrite rule in ``_mba_chain_wrap`` is a
+    value-preserving identity over Python ints (add/subtract, xor/xor,
+    double-invert, bit-partition and the exact-multiple floor division all
+    hold for arbitrary precision, arbitrary sign), so the returned
+    expression evaluates to ``value`` for ANY int input -- unlike the
+    pre-2026-11-29 version, which built an arbitrary nonlinear function of
+    the input (it returned ~3.8e20 for 42) and masked to u64, corrupting
+    negatives and large values.  Deterministic per ``(seed, context)`` so
+    reproducible builds stay reproducible and distinct contexts encode the
+    same constant differently.
+    """
+    rng = _random.Random(bytes(seed) + context.encode("utf-8", "surrogatepass"))
+    return _mba_chain_wrap(ast.Constant(value=value), depth=rng.randint(1, 2), rng=rng)
 
 
 # ─── 4. Affine State Encoder (for VM state) ──────────────────────────────────

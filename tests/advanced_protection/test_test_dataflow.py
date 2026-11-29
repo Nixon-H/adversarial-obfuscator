@@ -130,8 +130,34 @@ class TestHonestyFixes:
         except RuntimeError:
             pass
 
-    def test_mba_encode_value_is_gone(self):
-        import obfuscator.dataflow as d
-        assert not hasattr(d, "mba_encode_value"), (
-            "the mathematically broken dead function must not come back; "
-            "use _mba_chain_wrap on the original expression instead")
+    def test_mba_encode_value_evaluates_exact(self):
+        """The pre-fix encoder returned ~3.8e20 for input 42 -- an arbitrary
+        nonlinear function, not an encoding.  The repaired construction is
+        exact for any int: zero, negatives, and values past u64 included."""
+        import ast as _ast
+        import random as _r
+        from obfuscator.dataflow import mba_encode_value
+        rng = _r.Random(7)
+        values = [0, 1, 42, -1, -42, 2**64, -(2**64), 10**30]
+        values += [rng.randint(-2**65, 2**65) for _ in range(20)]
+        for v in values:
+            expr = mba_encode_value(v, b"seed", "ctx")
+            e = _ast.fix_missing_locations(_ast.Expression(expr))
+            assert eval(compile(e, "<t>", "eval")) == v, f"encoding of {v} inexact"
+
+    def test_mba_encode_value_deterministic_and_context_sensitive(self):
+        import ast as _ast
+        from obfuscator.dataflow import mba_encode_value
+        a = _ast.dump(mba_encode_value(42, b"s", "c"))
+        b = _ast.dump(mba_encode_value(42, b"s", "c"))
+        c = _ast.dump(mba_encode_value(42, b"s", "other"))
+        assert a == b, "same seed+context must be reproducible"
+        assert a != c, "distinct contexts must encode distinctly"
+
+    def test_mba_encode_value_hides_the_literal(self):
+        """The point of the encoding: the bare constant must not appear
+        as a top-level literal in the emitted expression."""
+        import ast as _ast
+        from obfuscator.dataflow import mba_encode_value
+        expr = mba_encode_value(1337, b"s", "ctx")
+        assert not (isinstance(expr, _ast.Constant) and expr.value == 1337)

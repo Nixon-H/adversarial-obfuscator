@@ -266,6 +266,7 @@ def test_dataflow_mba_knobs_patch_the_rng_call_sites_that_exist(
     for path in (transforms, decoy_apis, attention_poison, reasoning_traps):
         path.write_text("", encoding="utf-8")
     dataflow.write_text("""\
+depth=rng.randint(1, 2)
 rng.randint(1000, 9999999)
 rng.randint(1, 9999999)
 rng.randint(100, 9999999)
@@ -284,10 +285,12 @@ def __init__(self, seed: bytes, num_registers: int = 16):
     monkeypatch.setattr(adversarial_loop, "BACKUP_DIR", tmp_path / "backups")
 
     knobs = adversarial_loop.KnobState()
+    knobs.mba_dataflow_depth = 6
     knobs.mba_dataflow_K_max = 123456789
     adversarial_loop.apply_improvements(knobs)
 
     patched = dataflow.read_text(encoding="utf-8")
+    assert "depth=rng.randint(3, 6)" in patched
     assert "rng.randint(1000, 123456789)" in patched
     assert "rng.randint(1, 123456789)" in patched
     assert "rng.randint(100, 123456789)" in patched
