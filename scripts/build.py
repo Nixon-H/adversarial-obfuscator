@@ -2422,22 +2422,11 @@ in config/default.json.
     # Item 122: Microarchitectural Watermark
     # =========================================================================
 
-    if opts.uarch_watermark:
-        log("UARCH_WATERMARK", "Embedding microarchitectural timing watermark (Item 122)...")
-        try:
-            from scripts.watermark.uarch_watermark import MicroarchitecturalWatermark
-            wm = MicroarchitecturalWatermark()
-            with open(opts.payload, encoding="utf-8") as f:
-                payload_source = f.read()
-            watermarked = wm.embed(payload_source, "NixonCorp")
-            wm_output = opts.output or obfuscated_output
-            with open(wm_output, "w", encoding='utf-8') as f:
-                f.write(watermarked)
-            log("UARCH_WATERMARK", f"Watermark embedded → {wm_output}")
-            detected = wm.detect_watermark_from_timing(watermarked, "NixonCorp")
-            log("UARCH_WATERMARK", f"Timing-based detection: {'PASS' if detected else 'FAIL'}")
-        except Exception as e:
-            log("ERROR", f"UARCH watermark failed: {e}")
+    # NOTE: the Item-122 uarch watermark runs once, later in the pipeline
+    # (the UARCH_WM block).  A copy/paste duplicate used to live here and
+    # overwrote opts.output/obfuscated_output with the watermarked ORIGINAL
+    # payload -- silently discarding every obfuscation transform applied up
+    # to this point whenever --research uarch-watermark was enabled.
 
     # =========================================================================
     # Item 125: GPU Fragment Execution
