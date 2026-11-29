@@ -455,8 +455,10 @@ def _decode_x86_instruction(code: bytes, offset: int) -> dict | None:
         if opcode in (0x04, 0x0C, 0x14, 0x1C, 0x24, 0x2C, 0x34, 0x3C, 0xA8):
             imm_kind = "imm8"
         elif opcode in (0x05, 0x0D, 0x15, 0x1D, 0x25, 0x2D, 0x35, 0x3D,
-                        0x68, 0xA9, 0xE8, 0xE9):
+                        0x68, 0xA9):
             imm_kind = "immz"
+        elif opcode in (0xE8, 0xE9):
+            imm_kind = "immrel"
         elif opcode == 0x6A or 0x70 <= opcode <= 0x7F or 0xE0 <= opcode <= 0xE7 \
                 or opcode in (0xEB, 0xCD):
             imm_kind = "imm8"
@@ -473,7 +475,7 @@ def _decode_x86_instruction(code: bytes, offset: int) -> dict | None:
     elif map_id == 0x0F:
         if opcode in _TWO_BYTE_NO_MODRM:
             if 0x80 <= opcode <= 0x8F:
-                imm_kind = "immz"
+                imm_kind = "immrel"
         elif _two_byte_has_modrm(opcode):
             has_modrm = True
             if opcode in (0x70, 0x71, 0x72, 0x73, 0xA4, 0xAC, 0xBA,
@@ -553,6 +555,12 @@ def _decode_x86_instruction(code: bytes, offset: int) -> dict | None:
         imm_size = 1
     elif imm_kind == "immz":
         imm_size = zsize
+    elif imm_kind == "immrel":
+        # Near branches (E8/E9, 0F 80-8F) in 64-bit mode ignore both the
+        # 66h operand-size prefix and REX.W for instruction-length purposes:
+        # hardware always consumes a 4-byte rel32.  Verified on real
+        # hardware; capstone agrees, objdump's rel16 decoding is wrong.
+        imm_size = 4
     elif imm_kind == "immv":
         imm_size = 8 if rex_w else zsize
     elif imm_kind == "imm16":
