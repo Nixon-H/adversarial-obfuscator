@@ -49,6 +49,7 @@ from .ghidra_runner import run_ghidra_attack
 from .bninja_runner import run_binaryninja_attack
 from .llm_runner import run_llm_attack
 from .symbolic_runner import run_symbolic_attack
+from .lane_status import is_unavailable
 
 logging.basicConfig(level=logging.WARNING)
 log = logging.getLogger(__name__)
@@ -89,6 +90,12 @@ class RedTeamReport:
     # treat None as "no evidence" (see attacks_run).
     combined_security_score: Optional[float] = None
     attacks_run: int = 0
+    # Honest lane-availability rollup: {lane_name: reason} for every lane
+    # that was attempted but could not measure (tool-missing,
+    # network-unreachable, target-missing). An unavailable lane is NOT
+    # evidence — it is excluded from the score, and it is NOT artifact
+    # insecurity — it must never fail the build.
+    lanes_unavailable: dict = field(default_factory=dict)
     weakest_link: str = ""
     recommendations: list = field(default_factory=list)
     attack_times_ms: dict = field(default_factory=dict)
@@ -102,6 +109,39 @@ class RedTeamReport:
         d["report_type"] = "autonomous_red_team"
         d["timestamp"] = self.timestamp or time.time()
         return d
+
+
+def _is_completed(result):
+    """True only when the lane produced an actual measurement."""
+    return isinstance(result, dict) and result.get("status") == "completed"
+
+
+def _lane_outcome(result):
+    """Human-readable honest outcome for a lane that did not measure."""
+    if result is None:
+        return "not run"
+    if is_unavailable(result):
+        detail = result.get("detail") or ""
+        suffix = f" — {detail}" if detail else ""
+        return f"unavailable ({result.get('reason', 'unknown')}){suffix}"
+    if result.get("status") == "failed":
+        return f"measurement failed: {result.get('error') or 'unknown error'}"
+    return f"inconclusive (status={result.get('status')})"
+
+
+def _collect_unavailable_lanes(report):
+    """Roll up {lane: reason} for every lane with an unavailability record."""
+    lanes = {}
+    for lane, result in (
+        ("angr", report.angr_result),
+        ("ghidra", report.ghidra_result),
+        ("binaryninja", report.bninja_result),
+        ("llm", report.llm_result),
+        ("symbolic", report.symbolic_result),
+    ):
+        if is_unavailable(result):
+            lanes[lane] = result.get("reason", "unknown")
+    return lanes
 
 
 def run_redteam_attack(args):
@@ -135,34 +175,34 @@ def run_redteam_attack(args):
         t0 = time.time()
         report.angr_result = run_angr_attack(binary_path, cfg.output_dir)
         attack_times["angr"] = (time.time() - t0) * 1000
-        if report.angr_result:
+        if _is_completed(report.angr_result):
             pipeline_log("REDTEAM", f"  angr: cfg={report.angr_result.get('cfg_recovered')}, "
                         f"functions={report.angr_result.get('num_functions_found')}, "
                         f"paths={report.angr_result.get('symbolic_paths')}")
         else:
-            pipeline_log("REDTEAM", "  angr: skipped (not available)")
+            pipeline_log("REDTEAM", f"  angr: {_lane_outcome(report.angr_result)}")
 
     if "ghidra" in cfg.attacks_to_run:
         pipeline_log("REDTEAM", "Running Ghidra analysis...")
         t0 = time.time()
         report.ghidra_result = run_ghidra_attack(binary_path, cfg.output_dir)
         attack_times["ghidra"] = (time.time() - t0) * 1000
-        if report.ghidra_result:
+        if _is_completed(report.ghidra_result):
             pipeline_log("REDTEAM", f"  Ghidra: decomp={report.ghidra_result.get('decompilation_quality')}, "
                         f"fn_recovery={report.ghidra_result.get('function_recovery_rate')}")
         else:
-            pipeline_log("REDTEAM", "  Ghidra: skipped (not available)")
+            pipeline_log("REDTEAM", f"  Ghidra: {_lane_outcome(report.ghidra_result)}")
 
     if "bninja" in cfg.attacks_to_run:
         pipeline_log("REDTEAM", "Running Binary Ninja analysis...")
         t0 = time.time()
         report.bninja_result = run_binaryninja_attack(binary_path, cfg.output_dir)
         attack_times["bninja"] = (time.time() - t0) * 1000
-        if report.bninja_result:
+        if _is_completed(report.bninja_result):
             pipeline_log("REDTEAM", f"  Binary Ninja: functions={report.bninja_result.get('function_count')}, "
                         f"strings={report.bninja_result.get('string_count')}")
         else:
-            pipeline_log("REDTEAM", "  Binary Ninja: skipped (not available)")
+            pipeline_log("REDTEAM", f"  Binary Ninja: {_lane_outcome(report.bninja_result)}")
 
     if "llm" in cfg.attacks_to_run:
         pipeline_log("REDTEAM", "Running LLM analysis...")
@@ -170,25 +210,29 @@ def run_redteam_attack(args):
         t0 = time.time()
         report.llm_result = run_llm_attack(source_path, cfg.output_dir)
         attack_times["llm"] = (time.time() - t0) * 1000
-        if report.llm_result:
+        if _is_completed(report.llm_result):
             pipeline_log("REDTEAM", f"  LLM: intent_recovered={report.llm_result.get('intent_recovered')}, "
                         f"confidence={report.llm_result.get('confidence_level')}, "
                         f"provider={report.llm_result.get('provider_used')}")
         else:
-            pipeline_log("REDTEAM", "  LLM: skipped (no valid source/config)")
+            pipeline_log("REDTEAM", f"  LLM: {_lane_outcome(report.llm_result)}")
 
     if "symbolic" in cfg.attacks_to_run:
         pipeline_log("REDTEAM", "Running symbolic analysis...")
         t0 = time.time()
         report.symbolic_result = run_symbolic_attack(binary_path, cfg.output_dir)
         attack_times["symbolic"] = (time.time() - t0) * 1000
-        if report.symbolic_result:
+        if _is_completed(report.symbolic_result):
             pipeline_log("REDTEAM", f"  Symbolic: constraints_solved={report.symbolic_result.get('constraints_solved')}, "
                         f"paths={report.symbolic_result.get('path_count')}")
         else:
-            pipeline_log("REDTEAM", "  Symbolic: skipped (not available)")
+            pipeline_log("REDTEAM", f"  Symbolic: {_lane_outcome(report.symbolic_result)}")
 
     report.attack_times_ms = attack_times
+    report.lanes_unavailable = _collect_unavailable_lanes(report)
+    if report.lanes_unavailable:
+        lanes = ", ".join(f"{k} ({v})" for k, v in sorted(report.lanes_unavailable.items()))
+        pipeline_log("REDTEAM", f"Lanes unavailable (honest non-measurement, non-fatal): {lanes}")
     report.combined_security_score, report.attacks_run = _compute_security_score(report)
     report.weakest_link = _find_weakest_link(report)
     report.recommendations = _generate_recommendations(report)
@@ -213,10 +257,14 @@ def _compute_security_score(report):
     Compute a combined security score from all attack results.
 
     Each attack is scored 0-100 (higher = more secure). The overall
-    score is the average of individual scores. Attacks that didn't
-    run are excluded. Returns (score_or_None, attacks_run): when no
-    attack completed there is no evidence, so the score is None
-    (fail-closed) instead of a fabricated 50.0.
+    score is the average of individual scores. Only lanes with
+    status "completed" — an actual measurement — are counted. Lanes
+    that were unavailable (tool-missing/network-unreachable) or failed
+    are excluded: unavailability is not evidence and is never folded
+    in as a zero (which would read as "attacker fully succeeded") nor
+    as a constant noise term. Returns (score_or_None, attacks_run):
+    when no attack completed there is no evidence, so the score is
+    None (fail-closed) instead of a fabricated 50.0.
     """
     scores = []
 
@@ -326,9 +374,23 @@ def _generate_recommendations(report):
         recommendations.append("ADD opaque predicates: symbolic execution solved constraints")
         recommendations.append("INCREASE MBA complexity: Z3-based symbolic execution found paths")
 
-    if report.angr_result is None and report.ghidra_result is None and report.bninja_result is None:
+    # Coverage recommendations key off honest unavailability records. A lane
+    # that is unavailable because its tool is missing means the report has a
+    # coverage hole the operator can close by installing the tool — that is
+    # operational guidance, not a measurement.
+    def _tool_missing_or_not_run(result):
+        if result is None:
+            return True
+        return is_unavailable(result) and result.get("reason") == "tool-missing"
+
+    if (_tool_missing_or_not_run(report.angr_result)
+            and _tool_missing_or_not_run(report.ghidra_result)
+            and _tool_missing_or_not_run(report.bninja_result)):
         recommendations.append("INSTALL deobfuscation tools (angr, Ghidra, Binary Ninja) for full red team coverage")
-    if report.llm_result and report.llm_result.get("provider_used") is None:
-        recommendations.append("CONFIGURE LLM API keys (OPENAI_API_KEY, ANTHROPIC_API_KEY, DEEPSEEK_API_KEY) for LLM-based deobfuscation")
+    if is_unavailable(report.llm_result):
+        if report.llm_result.get("reason") == "tool-missing":
+            recommendations.append("CONFIGURE LLM API keys (OPENAI_API_KEY, ANTHROPIC_API_KEY, DEEPSEEK_API_KEY) for LLM-based deobfuscation")
+        elif report.llm_result.get("reason") == "network-unreachable":
+            recommendations.append("LLM lane configured but every provider call failed — check network egress to the LLM APIs")
 
     return recommendations

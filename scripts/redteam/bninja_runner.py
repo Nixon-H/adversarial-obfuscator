@@ -36,6 +36,8 @@ import logging
 import os
 import time
 
+from .lane_status import unavailable_result, REASON_TOOL_MISSING
+
 log = logging.getLogger(__name__)
 
 
@@ -45,16 +47,27 @@ def run_binaryninja_attack(binary_path, output_dir):
 
     Loads the binary with BinaryViewType.get_view_of_file(), updates
     analysis, counts functions, and extracts strings. Writes results
-    to output_dir/bninja_results.json. Returns the result dict, or
-    None if Binary Ninja is not installed.
+    to output_dir/bninja_results.json. Returns the result dict. When
+    Binary Ninja is not installed the lane has produced no measurement:
+    the result is an honest unavailability record (lane=unavailable,
+    reason=tool-missing) — never fabricated.
     """
+    start = time.time()
     try:
         import binaryninja
     except ImportError:
         log.warning("binaryninja not installed, skipping Binary Ninja attack")
-        return None
+        result = unavailable_result(
+            "binaryninja", REASON_TOOL_MISSING,
+            "binaryninja python package is not installed in this environment",
+            analysis_time_ms=(time.time() - start) * 1000,
+        )
+        os.makedirs(output_dir, exist_ok=True)
+        out_path = os.path.join(output_dir, "bninja_results.json")
+        with open(out_path, "w") as f:
+            json.dump(result, f, indent=2, default=str)
+        return result
 
-    start = time.time()
     result = {
         "function_count": 0,
         "string_count": 0,

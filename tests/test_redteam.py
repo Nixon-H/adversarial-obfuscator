@@ -115,8 +115,15 @@ class TestAngrRunner:
         out_dir = tempfile.mkdtemp()
         try:
             result = run_angr_attack("/nonexistent/binary", out_dir)
-            if result is None:
-                pass
+            # The lane never returns None anymore: a missing tool is an
+            # honest unavailability record (lane=unavailable,
+            # reason=tool-missing), a present tool failing on a missing
+            # target is a measurement failure. Both are explicit, neither
+            # is a fabricated measurement.
+            assert result is not None
+            if result["status"] == "unavailable":
+                assert result["lane"] == "unavailable"
+                assert result["reason"] == "tool-missing"
             else:
                 assert result["status"] == "failed"
                 assert result["error"] is not None
@@ -142,8 +149,18 @@ class TestLLMRunner:
             import shutil
             shutil.rmtree(out_dir, ignore_errors=True)
 
-    def test_llm_runner_source_analysis(self):
+    def test_llm_runner_source_analysis(self, monkeypatch):
+        """No provider credentials: the lane must report honest unavailability.
+
+        The old contract asserted ``original_algorithm_guessed`` was present —
+        that key was filled by the static-AST fallback, a fabricated
+        measurement reported as ``status: completed`` with a hardcoded
+        confidence of 0.1 although no LLM ever ran. The fallback was removed:
+        unavailable is reported, never zero-filled as if measured.
+        """
         from scripts.redteam.llm_runner import run_llm_attack
+        for var in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "DEEPSEEK_API_KEY"):
+            monkeypatch.delenv(var, raising=False)
         out_dir = tempfile.mkdtemp()
         try:
             with tempfile.NamedTemporaryFile(suffix=".py", mode="w", delete=False) as f:
@@ -152,8 +169,74 @@ class TestLLMRunner:
             try:
                 result = run_llm_attack(src_path, out_dir)
                 assert result is not None
-                assert "original_algorithm_guessed" in result
+                assert result["status"] == "unavailable"
+                assert result["lane"] == "unavailable"
+                assert result["reason"] == "tool-missing"
+                # Anti-fabrication: an unavailable lane carries NO measurement
+                # keys — nothing downstream may read it as a measured value.
+                assert "intent_recovered" not in result
+                assert "confidence_level" not in result
+                assert "original_algorithm_guessed" not in result
                 assert os.path.exists(os.path.join(out_dir, "llm_results.json"))
+            finally:
+                os.unlink(src_path)
+        finally:
+            import shutil
+            shutil.rmtree(out_dir, ignore_errors=True)
+
+    def test_llm_runner_successful_provider_measurement(self, monkeypatch):
+        """A real provider response is still a completed measurement."""
+        from scripts.redteam import llm_runner
+        monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+        monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+        monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+        measurement = {
+            "intent_recovered": True,
+            "confidence_level": 0.8,
+            "original_algorithm_guessed": "addition",
+            "deobfuscation_suggestions": ["rename"],
+        }
+        monkeypatch.setattr(llm_runner, "_try_openai", lambda excerpt, key: (measurement, None))
+        out_dir = tempfile.mkdtemp()
+        try:
+            with tempfile.NamedTemporaryFile(suffix=".py", mode="w", delete=False) as f:
+                f.write("def add(a, b):\n    return a + b\n")
+                src_path = f.name
+            try:
+                result = llm_runner.run_llm_attack(src_path, out_dir)
+                assert result["status"] == "completed"
+                assert result["provider_used"] == "openai"
+                assert result["intent_recovered"] is True
+                assert result["confidence_level"] == 0.8
+            finally:
+                os.unlink(src_path)
+        finally:
+            import shutil
+            shutil.rmtree(out_dir, ignore_errors=True)
+
+    def test_llm_runner_all_providers_failed_is_unavailable_not_fake(self, monkeypatch):
+        """Credentials present but every provider call fails: honest
+        unavailability (network-unreachable), never a fabricated measurement."""
+        from scripts.redteam import llm_runner
+        monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+        monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+        monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+        monkeypatch.setattr(
+            llm_runner, "_try_openai",
+            lambda excerpt, key: (None, "openai: connection refused"))
+        out_dir = tempfile.mkdtemp()
+        try:
+            with tempfile.NamedTemporaryFile(suffix=".py", mode="w", delete=False) as f:
+                f.write("def add(a, b):\n    return a + b\n")
+                src_path = f.name
+            try:
+                result = llm_runner.run_llm_attack(src_path, out_dir)
+                assert result["status"] == "unavailable"
+                assert result["lane"] == "unavailable"
+                assert result["reason"] == "network-unreachable"
+                assert "connection refused" in result["detail"]
+                assert "intent_recovered" not in result
+                assert "confidence_level" not in result
             finally:
                 os.unlink(src_path)
         finally:
