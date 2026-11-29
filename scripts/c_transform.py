@@ -1253,22 +1253,55 @@ def transform_c(source: str, seed: bytes, *,
     return result
 
 
-def _syntax_ok(c_path: str) -> bool:
+def _gcc_target_64bit(gcc: str) -> bool:
+    """True when the gcc being invoked targets a 64-bit ABI."""
+    import subprocess as _sp
+    try:
+        proc = _sp.run([gcc, "-dM", "-E", "-"], input=b"",
+                       capture_output=True, timeout=30)
+        return b"__SIZEOF_POINTER__ 8" in proc.stdout
+    except Exception:
+        return True
+
+
+def _syntax_ok(c_path: str, stderr_capture=None) -> bool:
     """gcc -fsyntax-only gate. False only when gcc is present AND rejects
     the file; when gcc is absent the downstream compile step is the gate
-    anyway, so the transform does not second-guess it."""
+    anyway, so the transform does not second-guess it.
+
+    WINDOWS/MINGW CORRECTION (measured 2026-11-29 on the windows-latest
+    farm runner): CPython's Windows pyconfig.h derives MS_WIN64 -- and
+    with it SIZEOF_VOID_P 8 -- only inside the ``#ifdef _MSC_VER`` block,
+    and MinGW gcc does not define _MSC_VER.  SIZEOF_VOID_P therefore falls
+    to the 32-bit branch, Cython's deliberate compile-time assertion
+    ``1 / (SIZEOF_VOID_P == sizeof(void*))`` divides by zero, and EVERY
+    x64 translation unit -- including completely untransformed Cython
+    output -- "fails" this gate.  The transform was never the problem:
+    the validator was.  On a win32 host with a 64-bit gcc target we
+    define MS_WIN64 for the probe, which reproduces the header layout
+    the real MSVC compile sees.
+    """
     import shutil as _sh
     import subprocess as _sp
+    import sys as _sys
     import sysconfig as _sc
     gcc = _sh.which("gcc")
     if not gcc:
         return True
     py_inc = _sc.get_paths().get("include", "")
+    cmd = [gcc, "-fsyntax-only", "-std=c99"]
+    if _sys.platform == "win32" and _gcc_target_64bit(gcc):
+        cmd += ["-DMS_WIN64"]
+    cmd += ["-I", py_inc, c_path]
     try:
-        proc = _sp.run([gcc, "-fsyntax-only", "-std=c99", "-I", py_inc,
-                        c_path], capture_output=True, timeout=120)
+        proc = _sp.run(cmd, capture_output=True, timeout=120)
     except Exception:
         return True
+    if proc.returncode != 0 and stderr_capture is not None:
+        # The failure class matters: a validator/environment mismatch
+        # reads exactly like a transform bug without the compiler's own
+        # words.  Cap the capture; gcc errors repeat per translation unit.
+        stderr_capture.append(proc.stderr.decode("utf-8", "replace")[:1500])
     return proc.returncode == 0
 
 
@@ -1293,18 +1326,27 @@ def transform_file(path: str, seed: bytes, *,
         source = fh.read()
     dest = out_path or path
     attempts = 4
+    gcc_errors = []
     for attempt in range(attempts):
         use_seed = seed if attempt == 0 else hashlib.sha256(
             seed + b"/retry%d" % attempt).digest()
         result = transform_c(source, use_seed, **kwargs)
         with open(dest, "w", encoding="utf-8") as fh:
             fh.write(result.source)
-        if _syntax_ok(dest):
+        if _syntax_ok(dest, stderr_capture=gcc_errors):
             if attempt:
                 print("    [+] C transform: seed retry %d/%d verified valid"
                       % (attempt, attempts - 1))
             return result
+    detail = ""
+    if gcc_errors:
+        # The compiler's own first errors decide whether this is a
+        # transform defect or a validator/environment mismatch -- the two
+        # classes are indistinguishable without them (measured 2026-11-29:
+        # the Windows farm failure was the mingw/pyconfig sizeof mismatch,
+        # not malformed transform output).
+        detail = "\nFirst gcc diagnostic:\n" + gcc_errors[0]
     raise RuntimeError(
         "C transform produced syntactically invalid C on every seed "
         "attempt (%d). Refusing to ship malformed C -- this is a "
-        "transform bug, not a flaky build." % attempts)
+        "transform bug, not a flaky build.%s" % (attempts, detail))
