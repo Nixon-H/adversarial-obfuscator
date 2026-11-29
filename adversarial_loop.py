@@ -70,7 +70,6 @@ def _load_loop_config() -> dict:
 class KnobState:
     def __init__(self):
         self.mba_depth = 3
-        self.mba_dataflow_depth = 2
         self.predicate_prob = 0.60
         self.decoy_count = 5
         self.attention_fanout = 0
@@ -87,7 +86,6 @@ class KnobState:
         for sig in signals:
             if sig == "genuine_deobfuscation":
                 self.mba_depth = min(self.mba_depth + 5, 30)
-                self.mba_dataflow_depth = min(self.mba_dataflow_depth + 5, 30)
                 self.predicate_prob = min(self.predicate_prob + 0.15, 1.0)
             if sig == "decoded_mba":
                 self.mba_depth = min(self.mba_depth + 3, 30)
@@ -109,7 +107,6 @@ class KnobState:
                 self.llm_dead_vars = min(self.llm_dead_vars + 100, 1000)
         # Generic escalation: turn everything up a notch
         self.mba_depth = min(int(self.mba_depth * 1.3) + 1, 30)
-        self.mba_dataflow_depth = min(int(self.mba_dataflow_depth * 1.3) + 1, 30)
         self.predicate_prob = min(self.predicate_prob * 1.1 + 0.05, 1.0)
         self.decoy_count = min(int(self.decoy_count * 1.2) + 1, 50)
         self.attention_fanout = min(int(self.attention_fanout * 1.2) + 2, 200)
@@ -284,13 +281,6 @@ def apply_improvements(knobs: KnobState) -> int:
     changes += _replace_in_file(TRANSFORMS,
         "k = random.randint(10, min(999, 999))",
         f"k = random.randint(10, min(999, {knobs.mba_K_max//1000}))")
-
-    # 3. MBA dataflow: call-site depth in mba_encode_value
-    lo2 = max(1, knobs.mba_dataflow_depth // 2)
-    hi2 = knobs.mba_dataflow_depth
-    changes += _replace_in_file(DATAFLOW,
-        "depth=rng.randint(1, 2)",
-        f"depth=rng.randint({lo2}, {hi2})")
 
     # 4. MBA dataflow K ranges (the encoder-local RNG parameter is named rng)
     changes += _replace_in_file(DATAFLOW,
