@@ -210,7 +210,6 @@ class EvidenceLedger:
             ("Semantic preservation pipeline", "preservation", "correctness", "measured"),
             ("Proof-carrying equivalence", "proofs", "correctness", "measured"),
             ("Distributed fragment binding", "distributed", "security", "theoretical"),
-            ("Cache-bound execution isolation", "hardware", "security", "estimated"),
             ("Micro-JIT reassembly correctness", "microjit", "correctness", "measured"),
             ("Temporal key derivation", "binding", "security", "theoretical"),
             ("ZK state proof validity", "zk_state", "correctness", "measured"),
@@ -276,7 +275,6 @@ class EvidenceLedger:
             ("Semantic preservation pipeline", "tests/test_semantic_preservation.py"),
             ("Proof-carrying equivalence", "tests/test_proof_carrying.py"),
             ("Distributed fragment binding", "tests/test_distributed.py"),
-            ("Cache-bound execution isolation", "tests/test_hardware.py"),
             ("Micro-JIT reassembly correctness", "tests/test_microjit.py"),
             ("Temporal key derivation", "tests/test_crypto_binding.py"),
             ("ZK state proof validity", "tests/test_zk_state.py"),
@@ -319,7 +317,6 @@ class EvidenceLedger:
             ("Encrypted execution", "runtime/native_runtime.c"),
             ("VM opcode obfuscation", "vm/bytecode_compiler.py"),
             ("Fragment isolation", "runtime/fragment_runtime.c"),
-            ("Cache-bound execution isolation", "runtime/cache_bound.c"),
             ("Micro-JIT reassembly correctness", "native/microjit.c"),
             ("Distributed fragment binding", "runtime/fragment_runtime.c"),
         ]

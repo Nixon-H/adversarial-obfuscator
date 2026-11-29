@@ -59,11 +59,11 @@ class EvidenceCollector:
             "phase17_struct_random": ("Struct randomization coverage", "struct_random", "coverage"),
             "phase18_hpc": ("HPC counter integration", "hpc", "performance"),
             "phase19_hpc_key": ("HPC key derivation correctness", "hpc_key", "security"),
-            "phase20_hpc_detect": ("HPC emulator detection accuracy", "hpc_detect", "security"),
-            "phase21_hw_entropy": ("Hardware entropy loop quality", "hw_entropy", "performance"),
-            "phase22_cache_bound": ("Cache-bound execution isolation", "cache_bound", "security"),
-            "phase23_branch_entangle": ("Branch predictor entanglement", "branch_entangle", "security"),
-            "phase24_multicore_entangle": ("Multi-core timing entanglement", "multicore_entangle", "security"),
+            # phase20_hpc_detect … phase24_multicore_entangle are NOT here:
+            # those phases validated archived Rust modules (see
+            # tests/test_no_dead_code.py ARCHIVED_PHASES) and their files no
+            # longer exist. Registering a security claim for them presented
+            # the archive as shipped protection — false assurance.
             "phase25_tee": ("TEE partition integrity", "tee", "security"),
             "phase26_sgx": ("SGX enclave correctness", "sgx", "security"),
             "phase27_cpu_port": ("CPU port entanglement", "cpu_port", "security"),
@@ -111,7 +111,11 @@ class EvidenceCollector:
             "test_semantic_preservation": ("Semantic preservation pipeline", "preservation", "correctness", "measured"),
             "test_proof_carrying": ("Proof-carrying equivalence", "proofs", "correctness", "measured"),
             "test_distributed": ("Distributed fragment binding", "distributed", "security", "theoretical"),
-            "test_hardware": ("Cache-bound execution isolation", "hardware", "security", "estimated"),
+            # test_hardware is deliberately unmapped: it used to feed the
+            # "Cache-bound execution isolation" claim, but cache_bound is an
+            # archived Rust module whose cargo-filter tests matched zero
+            # tests while exiting green. The remaining hardware tests cover
+            # hpc/hpc_key, already claimed by phase18/phase19 above.
             "test_microjit": ("Micro-JIT reassembly correctness", "microjit", "correctness", "measured"),
             "test_crypto_binding": ("Temporal key derivation", "binding", "security", "theoretical"),
             "test_zk_state": ("ZK state proof validity", "zk_state", "correctness", "measured"),
@@ -168,7 +172,9 @@ class EvidenceCollector:
         runtime_claim_map: dict[str, tuple[str, str, str, str]] = {
             "native_runtime": ("Encrypted execution", "encrypt", "security", "measured"),
             "fragment_runtime": ("Fragment isolation", "fragment", "security", "measured"),
-            "cache_bound": ("Cache-bound execution isolation", "hardware", "security", "estimated"),
+            # cache_bound is deliberately unmapped: the module is archived
+            # (tests/test_no_dead_code.py ARCHIVED_RUST_MODULES), so any
+            # "Cache-bound execution isolation" claim sourced from it is false.
             "microjit": ("Micro-JIT reassembly correctness", "microjit", "correctness", "measured"),
             "attestation": ("Distributed fragment binding", "distributed", "security", "theoretical"),
         }

@@ -35,15 +35,28 @@ def phase_sgx():
     """
     log("SGX", "Running SGX enclave tests (requires Intel SGX SDK)")
     try:
+        # NOTE: tee_sgx.rs is a pure FFI wrapper with zero #[test]
+        # functions, so a bare tee_sgx::tests filter matches nothing and
+        # cargo still exits 0 -- a green run of nothing.  Parse the summary
+        # and require at least one executed test; zero matches is a failure
+        # of evidence, not a pass.
         result = subprocess.run(
             ["cargo", "test", "--features", "sgx", "--", "tee_sgx::tests", "--nocapture"],
             cwd=RUNTIME_DIR, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
         )
+        import re as _re
+        m = _re.search(r"test result: ok\. (\d+) passed", result.stdout)
+        executed = int(m.group(1)) if m else 0
         out_path = os.path.join(BUILD_DIR, "sgx_result.json")
         with open(out_path, "w", encoding='utf-8') as f:
-            json.dump({"returncode": result.returncode, "stdout": result.stdout[-500:], "stderr": result.stderr[-500:]}, f)
-        if result.returncode == 0:
-            log("SGX", "SGX tests passed")
+            json.dump({"returncode": result.returncode, "tests_executed": executed,
+                       "stdout": result.stdout[-500:], "stderr": result.stderr[-500:]}, f)
+        if result.returncode == 0 and executed >= 1:
+            log("SGX", f"SGX tests passed ({executed} executed)")
+        elif result.returncode == 0:
+            log("SGX", "cargo exited 0 but the filter matched ZERO tests -- "
+                       "a green run of nothing is not evidence (tee_sgx.rs "
+                       "currently has no #[test] functions)")
         else:
             log("SKIP", "SGX hardware not available (requires Intel SGX SDK)")
     except Exception as e:
