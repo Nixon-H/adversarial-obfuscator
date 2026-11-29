@@ -1120,195 +1120,16 @@ def generate_report(base_name, build_info, all_outputs):
             os.path.splitext(os.path.basename(base_name))[0] + '.report.json')
         with open(report_path, 'w', encoding='utf-8') as f: json.dump(report, f, indent=2)
     except Exception: pass
-def encrypt_payload(data, key, nonce, use_aes_ctr=True):
-    if use_aes_ctr is None:
-        use_aes_ctr = _check_aes_ctr()
-    if use_aes_ctr:
-        if not _check_aes_ctr():
-            # The caller explicitly asked for the AES seal: a silent
-            # downgrade to the XOR stream would be a confidentiality
-            # regression nobody was told about. Fail the build instead.
-            raise SystemExit(
-                "AES seal requested but no AES backend is available; "
-                "install 'cryptography' (or pass use_aes_ctr=False to "
-                "choose the XOR stream deliberately)")
-        return Nixon_Enc_AES_CTR(data, key, nonce)
-    return Nixon_Enc_blob(data, key, nonce)
-
-
-#: AEAD envelope layout: magic || 12-byte nonce || ciphertext+tag.
-#:
-#: The review asks for "authenticated encryption using AES-256-GCM or
-#: ChaCha20-Poly1305". AES-CTR (above) is confidential but NOT authenticated,
-#: so a modified payload decrypts to garbage and the only thing that notices is
-#: a later hash check. GCM makes tampering a decrypt-time failure with the tag
-#: covering the bytes that actually matter.
-#:
-#: The nonce is STORED IN THE ENVELOPE, which is what makes this safe to use as
-#: a general seal: a caller cannot accidentally reuse a nonce across two
-#: messages because there is no caller-supplied nonce to reuse. That was the
-#: binding requirement -- GCM nonce reuse is catastrophic (it leaks the
-#: authentication key), so the API must not let a caller cause it.
-AEAD_MAGIC = b"NXAEAD\x01"
-AEAD_NONCE_BYTES = 12
-
-
-def _aead_available():
-    """Is a GCM backend importable? Cached, like the AES-CTR probe."""
-    global _AEAD_AVAILABLE
-    try:
-        return _AEAD_AVAILABLE
-    except NameError:
-        pass
-    try:
-        from cryptography.hazmat.primitives.ciphers.aead import (  # noqa: F401
-            AESGCM)
-        _AEAD_AVAILABLE = True
-    except Exception:
-        try:
-            from Crypto.Cipher import AES  # noqa: F401
-            _AEAD_AVAILABLE = True
-        except Exception:
-            _AEAD_AVAILABLE = False
-    return _AEAD_AVAILABLE
-
-
-def derive_aead_key(key, salt=b""):
-    """AES-256 key from the build key.
-
-    A separate KDF label means the AEAD key and the CTR/XOR stream key are
-    different values even when derived from the same secret, which is the
-    "cryptographic separation between build-time and runtime secrets" the
-    review asks for: reuse across two constructions is how a break in one
-    becomes a break in the other.
-    """
-    return hashlib.sha256(b"nx-aead-key-v1:" + bytes(key) + bytes(salt)).digest()
-
-
-def seal_aead(data, key, *, aad=None, nonce=None):
-    """AES-256-GCM seal. Returns ``magic || nonce || ct||tag``.
-
-    ``aad`` binds context (a build id, a section index) without encrypting it, so
-    a ciphertext cannot be moved into a different slot. ``nonce`` exists ONLY for
-    the reproducibility path, where a seeded build must produce identical bytes;
-    when omitted a fresh 96-bit nonce is drawn from ``os.urandom``. That is the
-    correct default: every ordinary call gets a unique nonce for free.
-    """
-    if not _aead_available():
-        raise SystemExit(
-            "AEAD seal requested but no GCM backend is available; install "
-            "'cryptography' or 'pycryptodome'")
-    body = bytes(data)
-    if nonce is None:
-        nonce = os.urandom(AEAD_NONCE_BYTES)
-    nonce = bytes(nonce)
-    if len(nonce) != AEAD_NONCE_BYTES:
-        raise ValueError("AEAD nonce must be %d bytes, got %d"
-                         % (AEAD_NONCE_BYTES, len(nonce)))
-    aes_key = derive_aead_key(key)
-    try:
-        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-        sealed = AESGCM(aes_key).encrypt(nonce, body,
-                                         bytes(aad) if aad else None)
-    except ImportError:
-        from Crypto.Cipher import AES
-        cipher = AES.new(aes_key, AES.MODE_GCM, nonce=nonce)
-        if aad:
-            cipher.update(bytes(aad))
-        ct, tag = cipher.encrypt_and_digest(body)
-        sealed = ct + tag
-    return AEAD_MAGIC + nonce + sealed
-
-
-def open_aead(envelope, key, *, aad=None):
-    """Authenticated open. Raises ValueError on ANY tampering.
-
-    There is no "decrypt anyway and hope" branch: GCM's value is that the tag is
-    checked before the caller sees plaintext, so a failure here must be fatal to
-    the load, not a warning. Every backend failure is normalised to
-    :class:`ValueError` because ``cryptography`` raises its own
-    ``InvalidTag`` (an ``Exception`` subclass, NOT a ``ValueError``) while
-    pycryptodome raises ``ValueError``; a caller catching the documented type
-    must not silently miss one backend's tamper signal.
-    """
-    raw = bytes(envelope)
-    if not raw.startswith(AEAD_MAGIC):
-        raise ValueError("not an NX AEAD envelope")
-    rest = raw[len(AEAD_MAGIC):]
-    if len(rest) < AEAD_NONCE_BYTES + 16:
-        raise ValueError("AEAD envelope is truncated")
-    nonce, sealed = rest[:AEAD_NONCE_BYTES], rest[AEAD_NONCE_BYTES:]
-    aes_key = derive_aead_key(key)
-    try:
-        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-        try:
-            return AESGCM(aes_key).decrypt(nonce, sealed,
-                                           bytes(aad) if aad else None)
-        except Exception as exc:
-            # Only the authentication failure is expected here; anything else
-            # (bad key length, missing backend) still must not look like a
-            # successful open, so both become ValueError with the cause named.
-            raise ValueError("AEAD authentication failed: %s"
-                             % (type(exc).__name__,))
-    except ImportError:
-        from Crypto.Cipher import AES
-        cipher = AES.new(aes_key, AES.MODE_GCM, nonce=nonce)
-        if aad:
-            cipher.update(bytes(aad))
-        try:
-            return cipher.decrypt_and_verify(sealed[:-16], sealed[-16:])
-        except ValueError as exc:
-            raise ValueError("AEAD authentication failed: %s" % (exc,))
-
-
-_AES_CTR_AVAILABLE = None
-def _check_aes_ctr():
-    global _AES_CTR_AVAILABLE
-    if _AES_CTR_AVAILABLE is None:
-        try:
-            # An availability probe: the names are not used here, the
-            # import is the test.  Do not let a cleanup drop it -- without
-            # it this function always reports True and the loader claims
-            # AES-CTR support it does not have.
-            from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes  # noqa: F401
-            _AES_CTR_AVAILABLE = True
-        except ImportError:
-            try:
-                from Crypto.Cipher import AES  # noqa: F401
-                _AES_CTR_AVAILABLE = True
-            except ImportError:
-                _AES_CTR_AVAILABLE = False
-    return _AES_CTR_AVAILABLE
-
-def Nixon_Enc_AES_CTR(data, key, nonce):
-    """AES-256-CTR seal. The caller asked for AES by name: a missing
-    backend is a build failure, never a silent XOR downgrade."""
-    derived = hashlib.sha256(key + nonce).digest()
-    aes_key = derived[:32]
-    iv = hashlib.sha256(nonce + key).digest()[:16]
-    try:
-        from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-        cipher = Cipher(algorithms.AES(aes_key), modes.CTR(iv))
-        encryptor = cipher.encryptor()
-        return encryptor.update(bytes(data)) + encryptor.finalize()
-    except ImportError:
-        pass
-    try:
-        from Crypto.Cipher import AES
-        cipher = AES.new(aes_key, AES.MODE_CTR, nonce=b'', initial_value=int.from_bytes(iv, 'big'))
-        return cipher.encrypt(bytes(data))
-    except ImportError:
-        raise SystemExit(
-            "AES seal requested but no AES backend is available; install "
-            "'cryptography' (or call Nixon_Enc_blob deliberately for the "
-            "XOR stream)")
-
-def Nixon_Enc_blob(data, key, nonce):
-    out = bytearray(data); l = len(out); k_h = hashlib.sha256(key + nonce).digest()
-    for i in range(0, l):
-        if i % 32 == 0: k_h = hashlib.sha256(k_h + str(i).encode()).digest()
-        out[i] ^= k_h[i % 32]
-    return bytes(out)
+# The AES-256-GCM envelope system (seal_aead/open_aead/derive_aead_key,
+# AEAD_MAGIC/AEAD_NONCE_BYTES/_aead_available) and the AES-CTR/XOR streams
+# (encrypt_payload, Nixon_Enc_AES_CTR, Nixon_Enc_blob, _check_aes_ctr) were
+# deleted 2026-11-29: audit-verified zero production consumers anywhere in
+# the tree.  The artifact core is sealed with the stdlib-runtime
+# ChaCha20-Poly1305 construction in obfuscator/core/artifact_aead.py
+# (seal_core_payload/open_core_envelope_pure) -- an AEAD the emitted loader
+# can actually verify, which the deleted GCM cluster never could (the loader
+# is stdlib-only and AES-GCM needs the cryptography package, so the cluster
+# was unusable in the one place authenticated decryption matters).
 def Nixon_Enc_onion(data, recipe):
     curr = data
     for l in recipe:
@@ -5314,6 +5135,53 @@ def _verify_build_licence_document(document, public_key_hex, args):
     )
 
 
+def _anti_rea_ast_config(args):
+    """Resolve the counter-REA shield keys the payload-mutation dicts share.
+
+    One owner for five keys, because the build mutates the payload source in
+    independent places (the sectioned path's ``fallback_opts`` and the
+    non-sectioned ``ast_options``) and the exclusion flags must mean the same
+    thing on all of them -- a flag honoured on one path and ignored on the
+    one that actually ships is the dead-flag defect class all over again.
+    The native blob dict (``_native_ast_opts``) deliberately does not merge
+    these: bait through Cython + the C transform is a measured 45x compile
+    time regression, and a path that emits no bait already satisfies every
+    exclusion flag (see the comment there).
+
+    Composition (the flags are exclusion switches over a default-on feature):
+
+    * ``--no-anti-rea`` writes the same ``anti_rea`` dest ``--anti-rea``
+      writes, so the two compose as ordinary argparse last-one-wins; the
+      base shields (chaff, canaries, evidence poison, decoy call graph)
+      follow it.
+    * ``--exclude-rea`` lands on ``anti_rea_exclude_bait`` and turns off all
+      three classifier-directed bait layers at once.
+    * ``--exclude-rea-compliance`` / ``--exclude-rea-cognitive`` /
+      ``--exclude-rea-bio`` turn off one layer each (the compliance notices,
+      the cognitive-armor canaries, BLA's fabricated hazard-signal corpus
+      respectively) and combine with each other and with ``--exclude-rea``
+      by simple OR.
+    * the unified ``--exclude rea`` / ``--exclude rea.compliance`` /
+      ``rea.cognitive`` / ``rea.bio`` families write the very same dests in
+      ``apply_unified_specs``, so both spellings compose without any further
+      merging here.
+    """
+    exclude_all = bool(getattr(args, 'anti_rea_exclude_bait', False))
+    return {
+        'anti_rea': bool(getattr(args, 'anti_rea', True)),
+        'anti_rea_level': str(getattr(args, 'anti_rea_level', 'balanced')),
+        'anti_rea_compliance_bait': not (
+            exclude_all
+            or bool(getattr(args, 'anti_rea_exclude_compliance', False))),
+        'anti_rea_cognitive_armor': not (
+            exclude_all
+            or bool(getattr(args, 'anti_rea_exclude_cognitive', False))),
+        'anti_rea_classifier_bait': not (
+            exclude_all
+            or bool(getattr(args, 'anti_rea_exclude_bio', False))),
+    }
+
+
 def build_project(args):
     source = args.source
     if bool(getattr(args, 'hwid_lock', False)) and not str(
@@ -5594,6 +5462,21 @@ def build_project(args):
                 'lowering': str(getattr(args, 'lowering', '') or ''),
                 'hwid': str(getattr(args, 'hwid', '') or ''),
                 'trial_seconds': None,
+                # Counter-REA bait is deliberately NOT injected on this path
+                # (measured 2026-11-29): compiling the injected payload
+                # through Cython + the C transform cost 117.6 s and a 2.3 MB
+                # blob for a one-line payload, against 2.6 s and 122 KB
+                # unbaited -- the C-transform/gcc pipeline is superlinear on
+                # the inert decoy corpus, and the bait needs no protection
+                # because it IS the poison.  A 45x build-time regression is
+                # not a price a default-on feature may charge, so the native
+                # blob stays unbaited until the injection can bypass the
+                # heavy pipeline.  The flags lose nothing by it: an
+                # exclusion switch over a layer that is not emitted here is
+                # already satisfied, and the bytecode payloads (sectioned
+                # fallback and non-sectioned) -- the paths an analyst
+                # actually reaches plaintext on -- DO carry the bait, wired
+                # through the same resolver.
             }
             if _native_ast_opts.get('vm_dispatch') not in (None, 'a', 'b', 'alternate'):
                 raise SystemExit(
@@ -5921,6 +5804,15 @@ def build_project(args):
                 # proof is whole-module and only renames methods it can prove
                 # are unreachable from outside.
                 'rename_internal': True,
+                # Counter-REA shields on the sectioned path too: this is the
+                # dict that compiles the shipped payload here, and it carried
+                # no anti_rea keys at all -- so --no-anti-rea and the
+                # --exclude-rea* family were accepted and then ignored on the
+                # DEFAULT build path, and the default-on bait never reached
+                # the payload a successful analyst extracts.  Same shared
+                # resolver as ast_options/_native_ast_opts, so the flags mean
+                # the same thing everywhere.
+                **_anti_rea_ast_config(args),
             }
             fallback_opts['force_native'] = "False"
             # Phase-4 wiring: thread hwid/trial/macros into the fallback compile.
@@ -6371,22 +6263,16 @@ def _VERIFY_INTEGRITY():
         'temporal_redundancy': bool(getattr(args, 'strict_detections', True)),
         # Counter-REA shields (ported from BLA): poison, exhaust and muddle an
         # automated analyzer. On with the hardened profile; intensity follows
-        # --anti-rea-level.
-        'anti_rea': bool(getattr(args, 'anti_rea', True)),
-        'anti_rea_level': str(getattr(args, 'anti_rea_level', 'balanced')),
-        # Classifier-directed bait layers are ON by default (owner decision,
-        # 2026-11-08). --exclude-rea turns off all three; --exclude-rea-bio /
-        # --exclude-rea-cognitive / --exclude-rea-compliance turn off one each
-        # and combine. The base shields follow --anti-rea/--no-anti-rea.
-        'anti_rea_compliance_bait': not (
-            bool(getattr(args, 'anti_rea_exclude_bait', False))
-            or bool(getattr(args, 'anti_rea_exclude_compliance', False))),
-        'anti_rea_cognitive_armor': not (
-            bool(getattr(args, 'anti_rea_exclude_bait', False))
-            or bool(getattr(args, 'anti_rea_exclude_cognitive', False))),
-        'anti_rea_classifier_bait': not (
-            bool(getattr(args, 'anti_rea_exclude_bait', False))
-            or bool(getattr(args, 'anti_rea_exclude_bio', False))),
+        # --anti-rea-level.  Classifier-directed bait layers are ON by default
+        # (owner decision, 2026-11-08). --exclude-rea turns off all three;
+        # --exclude-rea-bio / --exclude-rea-cognitive / --exclude-rea-compliance
+        # turn off one each and combine. The base shields follow
+        # --anti-rea/--no-anti-rea.  One shared resolver: the same five keys
+        # are merged into the sectioned path's fallback_opts, so the flags
+        # mean the same thing on the default build as here (see
+        # _anti_rea_ast_config; the native blob path is exempt for the
+        # measured compile-time cost documented there).
+        **_anti_rea_ast_config(args),
         'func_transform': not getattr(args, 'native', False),
         'reflection': not getattr(args, 'native', False),
         'hwid': str(getattr(args, 'hwid', '') or ''),
@@ -6847,8 +6733,11 @@ def _VERIFY_INTEGRITY():
             # tag before releasing even compressed plaintext.  There is no
             # XOR fallback here: if the build-time cryptography backend is
             # unavailable the build must fail rather than ship an
-            # unauthenticated artifact.  AES-CTR/XOR encrypt_payload remains
-            # available only for separate non-core uses.
+            # unauthenticated artifact.  (The legacy AES-CTR/XOR
+            # encrypt_payload streams this note used to point at were
+            # deleted 2026-11-29: the claimed "separate non-core uses" never
+            # existed -- no binding-envelope or dispersal path consumed
+            # them.)
             compressed_core_plaintext = lzma.compress(padded_raw)
             try:
                 core_blob = seal_core_payload(
@@ -8467,7 +8356,13 @@ def build_parser():
     bf.add_argument('-h', '--help', action='help', default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     bf.add_argument('--payload', help='Path to payload script to upload')
     bf.add_argument('--resume', help='Resume waiting for a specific GitHub Run ID')
-    bf.add_argument('--exclude-android', action='store_true', help='Skip Android build')
+    # --exclude-android was removed 2026-11-29: it only ever configured the
+    # Nuitka cloud build's QEMU/android matrix entries, and the Nuitka farm
+    # was removed (commit 429a045) -- the surviving Cython matrix
+    # (windows-latest/ubuntu-22.04/macos-latest in
+    # GitHubBuildFarm.create_workflow) has no Android job to skip, so the
+    # flag parsed cleanly and controlled nothing.  A dead switch that claims
+    # a security-relevant effect is worse than no switch.
     bf.add_argument('--python', default=f"{sys.version_info.major}.{sys.version_info.minor}", help='Python version for GitHub Actions')
     bf.add_argument('--public', action='store_true', help='Public repo mode')
     bf.add_argument('--tor', action='store_true', help='Route build-farm traffic through Tor (default 127.0.0.1:9050; override via --tor-proxy or NIXON_TOR_PROXY)')
