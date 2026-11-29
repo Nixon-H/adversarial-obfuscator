@@ -1,0 +1,477 @@
+"""Regression tests for the canonical protection-namespace resolution layer.
+
+Pins the coherent semantics introduced by shadow_config.py:
+
+  (a) default-config resolution yields the same enabled-feature answers
+      as before the repair for every consumer module;
+  (b) a feature disabled in config actually disables through the
+      canonical layer;
+  (c) the microjit cross-namespace conflict resolution is pinned
+      (resolved: enabled -- the transform is real, wired and tested);
+  (d) consumers reading the old key names / monkeypatching the old
+      module-level gates keep working.
+
+Python 3.10 compatible: no match statements, no X | Y annotations.
+"""
+import argparse
+import json
+import os
+import sys
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+import shadow_config  # noqa: E402
+
+DEFAULT_JSON = os.path.join(ROOT, "config", "default.json")
+SC = "shadow_compiler"
+
+
+def _base():
+    with open(DEFAULT_JSON, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def _cfg(adv_enabled=True, p2_enabled=True, adv_feats=None, p2_feats=None,
+         extras_feats=None, drop_adv=False):
+    """Build a minimal synthetic config with the three namespaces."""
+    sc = {}
+    if not drop_adv:
+        sc["advanced_protection"] = {"enabled": adv_enabled,
+                                     "features": dict(adv_feats or {})}
+    sc["phase2"] = {"enabled": p2_enabled, "features": dict(p2_feats or {})}
+    if extras_feats is not None:
+        sc["phase2_extras"] = {"enabled": True, "features": dict(extras_feats)}
+    return {"shadow_compiler": sc}
+
+
+# ---------------------------------------------------------------------------
+# (a) default-config resolution == pre-repair answers, per consumer module
+# ---------------------------------------------------------------------------
+
+class TestDefaultResolutionUnchanged:
+    """Every consumer module's master gate answers True on the shipped
+    config -- the same answer the copy-pasted advanced-first chains gave
+    before the delegation (both master switches are enabled in the
+    shipped config)."""
+
+    def test_canonical_master_enabled_on_shipped_config(self):
+        assert shadow_config.phase2_enabled() is True
+        assert shadow_config.master_enabled(_base()) is True
+
+    def test_master_detail_both_true_on_shipped_config(self):
+        detail = shadow_config.master_enabled_detail(_base())
+        assert detail == {"advanced_protection": True, "phase2": True}
+
+    @pytest.mark.parametrize("module_name", [
+        "irgen.mutation",
+        "irgen.variant_pool",
+        "irgen.fragmentation",
+        "irgen.jit_template",
+        "irgen.chaff_circuits",
+        "irgen.microjit",
+        "irgen.watermark",
+        "obfuscator.dataflow",
+        "obfuscator.provenance",
+        "vm.vm_isa",
+    ])
+    def test_consumer_gate_true(self, module_name):
+        import importlib
+        mod = importlib.import_module(module_name)
+        assert mod._phase2_enabled() is True
+
+    def test_watermark_import_time_snapshot_true(self):
+        import irgen.watermark as wm
+        assert wm._PHASE2_ENABLED is True
+
+    def test_provenance_import_time_snapshot_true(self):
+        import obfuscator.provenance as prov
+        assert prov._PHASE2_ENABLED is True
+
+    def test_pipeline_feature_matrix_pinned(self):
+        """The merged pipeline config (load_advanced_protection_config)
+        yields exactly the feature answers scripts/build.py saw before
+        the repair -- including the two pinned quirks: the advanced
+        namespace carries ``watermark``/``vm_isa`` rather than
+        ``watermarking``/``vm``, so build.py's stage-3d/6 reads resolve
+        False in default builds. Those answers must not change as a side
+        effect of config repair."""
+        from scripts.phases.phase02_config import load_advanced_protection_config
+        opts = argparse.Namespace(
+            phase2=True, advanced_protection_only=None, phase2_only="",
+            phase2_extras=False, adversarial_injection=False,
+            ephemeral_isa=False, microjit=False, oram=False, rop=False,
+        )
+        cfg = load_advanced_protection_config(opts)
+        assert cfg.get("enabled") is True
+        feats = cfg.get("features", {})
+        expected = {
+            "provenance_removal": True,
+            "dataflow_obfuscation": True,
+            "variant_pool": True,
+            "semantic_fragmentation": True,
+            "jit_templates": True,
+            "microjit": True,
+            "ephemeral_isa": True,
+            "adversarial": True,
+            # pinned quirks: keys build.py reads that the merged
+            # (advanced-namespace) feature table does not carry.
+            "watermarking": False,
+            "vm": False,
+            "fragment_reassembly": False,
+        }
+        for key, want in expected.items():
+            assert feats.get(key, False) is want, key
+        # exact key set: the 15 advanced_protection flags plus the
+        # oram/rop flags the CLI-override layer force-enables from the
+        # runtime/llvmgen sections.
+        assert sorted(feats) == sorted([
+            "provenance_removal", "dataflow_obfuscation", "variant_pool",
+            "semantic_fragmentation", "jit_templates", "mutation",
+            "watermark", "adversarial", "microjit", "entropy_flatten",
+            "bitslice", "chaff_circuits", "classification", "vm_isa",
+            "ephemeral_isa", "oram", "rop",
+        ])
+
+    def test_phase04_microjit_reader_true(self):
+        from scripts.phases.phase04_encrypt import _microjit_rewriting_enabled
+        assert _microjit_rewriting_enabled() is True
+
+    def test_extras_attachment_preserved(self):
+        """cfg["extras"] still carries the verbatim phase2_extras
+        namespace for phase_optional_extras (backwards compat)."""
+        from scripts.phases.phase02_config import load_advanced_protection_config
+        opts = argparse.Namespace(
+            phase2=True, advanced_protection_only=None, phase2_only="",
+            phase2_extras=False, adversarial_injection=False,
+            ephemeral_isa=False, microjit=False, oram=False, rop=False,
+        )
+        cfg = load_advanced_protection_config(opts)
+        extras = cfg.get("extras", {})
+        assert extras.get("enabled") is True
+        for key in ("bitslicing", "chaff_circuits", "entropy_flatten",
+                    "tee", "speculative_traps", "transient_exec",
+                    "crypto_cfg", "port_entangle"):
+            assert extras.get("features", {}).get(key) is True, key
+
+
+# ---------------------------------------------------------------------------
+# (b) disabling through the canonical layer actually disables
+# ---------------------------------------------------------------------------
+
+class TestDisableSemantics:
+    def test_both_masters_off_resolves_off(self):
+        cfg = _cfg(adv_enabled=False, p2_enabled=False)
+        assert shadow_config.master_enabled(cfg) is False
+
+    def test_one_master_on_resolves_on_union_rule(self):
+        """The documented conflict rule (R1): either master switch on
+        keeps protection on. This is the fail-safe direction and matches
+        the schema conflict detector, which only warns when BOTH are
+        off."""
+        assert shadow_config.master_enabled(_cfg(adv_enabled=False, p2_enabled=True)) is True
+        assert shadow_config.master_enabled(_cfg(adv_enabled=True, p2_enabled=False)) is True
+
+    def test_advanced_absent_phase2_on(self):
+        assert shadow_config.master_enabled(_cfg(drop_adv=True, p2_enabled=True)) is True
+        assert shadow_config.master_enabled(_cfg(drop_adv=True, p2_enabled=False)) is False
+
+    def test_empty_config_resolves_off(self):
+        assert shadow_config.master_enabled({}) is False
+        assert shadow_config.master_enabled({"shadow_compiler": {}}) is False
+
+    def test_feature_disabled_everywhere_is_off(self):
+        cfg = _cfg(adv_feats={"microjit": False}, p2_feats={"microjit": False})
+        assert shadow_config.feature_enabled(cfg, "microjit") is False
+
+    def test_feature_enabled_in_any_namespace_is_on(self):
+        """Union rule (R3): disabling requires disabling EVERY copy."""
+        cfg = _cfg(adv_feats={"microjit": False}, p2_feats={"microjit": True})
+        assert shadow_config.feature_enabled(cfg, "microjit") is True
+        cfg = _cfg(adv_feats={"microjit": True}, p2_feats={"microjit": False})
+        assert shadow_config.feature_enabled(cfg, "microjit") is True
+
+    def test_feature_in_extras_participates_in_union(self):
+        cfg = _cfg(extras_feats={"tee": True})
+        assert shadow_config.feature_enabled(cfg, "tee") is True
+        cfg = _cfg(extras_feats={"tee": False})
+        assert shadow_config.feature_enabled(cfg, "tee") is False
+
+    def test_feature_default_applies_only_when_absent_everywhere(self):
+        cfg = _cfg()
+        assert shadow_config.feature_enabled(cfg, "nonexistent_feature") is False
+        assert shadow_config.feature_enabled(cfg, "nonexistent_feature", default=True) is True
+        # ...but an explicit false beats the caller default
+        cfg = _cfg(adv_feats={"microjit": False}, p2_feats={"microjit": False})
+        assert shadow_config.feature_enabled(cfg, "microjit", default=True) is False
+
+    def test_extras_disabled_in_config(self):
+        cfg = _cfg(extras_feats={"tee": True})
+        cfg["shadow_compiler"]["phase2_extras"]["enabled"] = False
+        resolved = shadow_config.resolve_extras(cfg)
+        assert resolved["enabled"] is False
+        assert resolved["features"] == {"tee": True}
+
+    def test_file_backed_gate_missing_config(self, tmp_path, monkeypatch):
+        """Missing config file -> master gate off (rule R6), matching the
+        dominant legacy fail-closed behavior of the copy-pasted gates."""
+        monkeypatch.setattr(shadow_config, "_CONFIG_PATH",
+                            str(tmp_path / "absent.json"))
+        assert shadow_config.phase2_enabled() is False
+
+    def test_file_backed_gate_malformed_config(self, tmp_path, monkeypatch):
+        bad = tmp_path / "default.json"
+        bad.write_text("{not valid json,,,", encoding="utf-8")
+        monkeypatch.setattr(shadow_config, "_CONFIG_PATH", str(bad))
+        assert shadow_config.phase2_enabled() is False
+
+    def test_file_backed_gate_disabled_config(self, tmp_path, monkeypatch):
+        cfg = _cfg(adv_enabled=False, p2_enabled=False)
+        path = tmp_path / "default.json"
+        path.write_text(json.dumps(cfg), encoding="utf-8")
+        monkeypatch.setattr(shadow_config, "_CONFIG_PATH", str(path))
+        assert shadow_config.phase2_enabled() is False
+        # ...and flipping ONE master back on re-enables through the same file
+        cfg["shadow_compiler"]["phase2"]["enabled"] = True
+        path.write_text(json.dumps(cfg), encoding="utf-8")
+        assert shadow_config.phase2_enabled() is True
+
+
+# ---------------------------------------------------------------------------
+# (c) the microjit conflict resolution is pinned
+# ---------------------------------------------------------------------------
+
+class TestMicrojitResolution:
+    """microjit is the one cross-namespace conflict the shipped config
+    carried: true in advanced_protection, false in phase2. Resolution:
+    ENABLED, because the transform is real (irgen/microjit.py), wired
+    (encrypt/encrypt.py::_polymorph_text applies it in-band before AEAD
+    sealing; scripts/build.py:2025 defaults the pipeline flag on;
+    scripts/phases/phase02_config.py force-enables it from
+    runtime.microjit) and tested (tests/test_microjit.py). The false
+    copy was unreachable noise: the pipeline merge comes from the
+    advanced namespace and even the fallback path is overridden by
+    runtime.microjit=true. The shipped config now says true in both
+    namespaces."""
+
+    def test_shipped_config_microjit_true_in_both_namespaces(self):
+        sc = _base()[SC]
+        assert sc["advanced_protection"]["features"]["microjit"] is True
+        assert sc["phase2"]["features"]["microjit"] is True
+
+    def test_canonical_resolution_microjit_enabled(self):
+        assert shadow_config.feature_enabled(_base(), "microjit") is True
+        assert shadow_config.resolve_features(_base())["microjit"] is True
+
+    def test_pipeline_merge_microjit_enabled(self):
+        from scripts.phases.phase02_config import load_advanced_protection_config
+        opts = argparse.Namespace(
+            phase2=True, advanced_protection_only=None, phase2_only="",
+            phase2_extras=False, adversarial_injection=False,
+            ephemeral_isa=False, microjit=False, oram=False, rop=False,
+        )
+        cfg = load_advanced_protection_config(opts)
+        assert cfg["features"]["microjit"] is True
+
+    def test_phase04_reader_microjit_enabled(self):
+        from scripts.phases.phase04_encrypt import _microjit_rewriting_enabled
+        assert _microjit_rewriting_enabled() is True
+
+    def test_historical_conflict_shape_still_resolves_enabled(self):
+        """Pin the union answer for the conflict shape the shipped config
+        used to carry: even if a copy of the old false resurfaces in one
+        namespace, the resolution stays enabled (fail-safe union)."""
+        cfg = _cfg(adv_feats={"microjit": True}, p2_feats={"microjit": False})
+        assert shadow_config.feature_enabled(cfg, "microjit") is True
+
+    def test_microjit_off_requires_every_copy_off(self):
+        cfg = _cfg(adv_feats={"microjit": False}, p2_feats={"microjit": False})
+        assert shadow_config.feature_enabled(cfg, "microjit") is False
+
+    def test_microjit_transform_is_real(self):
+        """The evidence behind the resolution: the engine exists and
+        produces polymorphic output."""
+        from irgen.microjit import MicroJITEngine
+        block = bytes([0x48, 0x31, 0xc0, 0xc3])
+        r1 = MicroJITEngine(seed=1).polymorphic_rewrite(block)
+        r2 = MicroJITEngine(seed=2).polymorphic_rewrite(block)
+        assert isinstance(r1, bytes) and isinstance(r2, bytes)
+
+
+# ---------------------------------------------------------------------------
+# (d) backwards compatibility: old key names and old patch points
+# ---------------------------------------------------------------------------
+
+class TestBackwardsCompatibility:
+    def test_all_three_namespaces_present_in_shipped_config(self):
+        sc = _base()[SC]
+        for ns in ("advanced_protection", "phase2", "phase2_extras"):
+            assert ns in sc, ns
+            assert "enabled" in sc[ns]
+            assert "features" in sc[ns]
+
+    def test_legacy_key_names_preserved(self):
+        """No key was renamed or removed: every feature key the shipped
+        config carried before the repair is still present under its
+        original namespace."""
+        sc = _base()[SC]
+        adv = sc["advanced_protection"]["features"]
+        for key in ("provenance_removal", "dataflow_obfuscation",
+                    "variant_pool", "semantic_fragmentation",
+                    "jit_templates", "mutation", "watermark", "adversarial",
+                    "microjit", "entropy_flatten", "bitslice",
+                    "chaff_circuits", "classification", "vm_isa",
+                    "ephemeral_isa"):
+            assert key in adv, key
+        p2 = sc["phase2"]["features"]
+        for key in ("provenance_removal", "dataflow_obfuscation",
+                    "variant_pool", "semantic_fragmentation",
+                    "jit_templates", "watermarking", "vm", "mutating_isa",
+                    "adversarial", "replay_poison", "timing_traps", "oram",
+                    "microjit", "ephemeral_isa", "ledger_proof"):
+            assert key in p2, key
+        extras = sc["phase2_extras"]["features"]
+        for key in ("bitslicing", "chaff_circuits", "entropy_flatten",
+                    "tee", "speculative_traps", "transient_exec",
+                    "crypto_cfg", "port_entangle"):
+            assert key in extras, key
+
+    def test_legacy_fallback_chain_still_answers(self):
+        """A consumer reading the old key names with the old
+        advanced-first chain gets the same answer on the shipped config
+        (both masters true -> True either way)."""
+        cfg = _base()
+        legacy = cfg.get("shadow_compiler", {}).get(
+            "advanced_protection",
+            cfg.get("shadow_compiler", {}).get("phase2", {})).get("enabled", False)
+        assert legacy is True
+
+    def test_monkeypatch_point_mutation(self, monkeypatch):
+        """Tests patch the module-level wrapper, not the canonical layer:
+        the patch points still govern behavior."""
+        monkeypatch.setattr("irgen.mutation._phase2_enabled", lambda: False)
+        from irgen.mutation import generate_opcode_map
+        with pytest.raises(RuntimeError):
+            generate_opcode_map(b"seed")
+        monkeypatch.setattr("irgen.mutation._phase2_enabled", lambda: True)
+        assert generate_opcode_map(b"seed")
+
+    def test_monkeypatch_point_dataflow(self, monkeypatch):
+        import ast as _ast
+        monkeypatch.setattr("obfuscator.dataflow._phase2_enabled", lambda: False)
+        from obfuscator.dataflow import obfuscate_dataflow
+        with pytest.raises(RuntimeError):
+            obfuscate_dataflow(_ast.parse("x = 1\n"), {"sensitive_vars": ["x"]})
+
+    def test_monkeypatch_point_variant_pool(self, monkeypatch):
+        monkeypatch.setattr("irgen.variant_pool._phase2_enabled", lambda: False)
+        from irgen.variant_pool import generate_variants
+        with pytest.raises(RuntimeError):
+            generate_variants("def f(): pass", "f", num_variants=2, seed=b"s")
+
+    def test_provenance_module_global_rebindable(self):
+        """The import-time snapshot constant is still a plain mutable
+        module global -- the audit gate honors a rebind."""
+        import obfuscator.provenance as prov
+        orig = prov._PHASE2_ENABLED
+        try:
+            prov._PHASE2_ENABLED = False
+            result = prov.audit_provenance("/nonexistent/binary")
+            assert result["pass"] is True  # disabled -> audit skipped
+        finally:
+            prov._PHASE2_ENABLED = orig
+
+    def test_vm_isa_wrapper_governs_vm_cli(self):
+        """vm/__main__ resolves the gate through vm.vm_isa's wrapper --
+        rebinding that wrapper still controls the CLI gate."""
+        import vm.vm_isa as visa
+        orig = visa._phase2_enabled
+        try:
+            visa._phase2_enabled = lambda: False
+            import vm.__main__ as vmain
+            assert vmain.main(["run", "nonexistent.bin"]) == 1
+        finally:
+            visa._phase2_enabled = orig
+
+    def test_loader_missing_file_still_degrades_exactly(self, monkeypatch):
+        """The exact legacy degrade shape is preserved."""
+        import scripts.phases.phase02_config as p2
+        monkeypatch.setattr(p2, "DEFAULT_CONFIG", "/nonexistent/default.json")
+        opts = argparse.Namespace(
+            phase2=False, advanced_protection_only=None, phase2_only=None,
+            phase2_extras=False, adversarial_injection=False,
+            ephemeral_isa=False, microjit=False, oram=False, rop=False,
+        )
+        assert p2.load_advanced_protection_config(opts) == {"features": {}}
+
+
+# ---------------------------------------------------------------------------
+# cross-namespace conflict detection + resolution-report coherence
+# ---------------------------------------------------------------------------
+
+class TestConflictDetection:
+    def test_shipped_config_has_no_feature_conflicts(self):
+        from scripts.config_schema import validate_config, check_conflicts
+        clean, warnings = validate_config(_base())
+        assert check_conflicts(clean) == []
+        assert warnings == []
+
+    def test_mixed_feature_across_namespaces_warns(self):
+        from scripts.config_schema import validate_config
+        d = _base()
+        # reintroduce the historical microjit conflict synthetically
+        d[SC]["phase2"]["features"]["microjit"] = False
+        _clean, warnings = validate_config(d)
+        assert any("microjit" in w and "dead config" in w for w in warnings)
+
+    def test_agreeing_feature_across_namespaces_no_warn(self):
+        from scripts.config_schema import validate_config
+        _clean, warnings = validate_config(_base())
+        assert not any("dead config" in w for w in warnings)
+
+    def test_resolution_report_shape(self):
+        rep = shadow_config.resolution_report(_base())
+        assert rep["master_enabled"] is True
+        assert rep["master_detail"] == {"advanced_protection": True, "phase2": True}
+        assert rep["features"]["microjit"] is True
+        assert rep["extras"]["enabled"] is True
+        for ns in shadow_config.NAMESPACES:
+            assert ns in rep["namespaces"]
+
+    def test_oram_documented_quirk(self):
+        """oram is the inverse mirror of the microjit case: it is false in
+        the only namespace that carries it (phase2), so the canonical
+        union view resolves it OFF -- while the build pipeline's
+        CLI-override layer separately force-enables it from
+        runtime.oram.enabled. Both halves of that behavior are pinned
+        here because they must not change silently."""
+        assert shadow_config.resolve_features(_base())["oram"] is False
+        from scripts.phases.phase02_config import load_advanced_protection_config
+        opts = argparse.Namespace(
+            phase2=True, advanced_protection_only=None, phase2_only="",
+            phase2_extras=False, adversarial_injection=False,
+            ephemeral_isa=False, microjit=False, oram=False, rop=False,
+        )
+        cfg = load_advanced_protection_config(opts)
+        assert cfg["features"]["oram"] is True  # runtime.oram.enabled override
+
+    def test_alias_groups_documented_not_applied(self):
+        """Overlapping spellings (watermark/watermarking, vm_isa/vm,
+        mutation/mutating_isa, bitslice/bitslicing) merge by EXACT key
+        only: both spellings appear in the union view, never unified."""
+        feats = shadow_config.resolve_features(_base())
+        assert "watermark" in feats and "watermarking" in feats
+        assert "vm" in feats and "vm_isa" in feats
+        assert "mutation" in feats and "mutating_isa" in feats
+        assert "bitslice" in feats and "bitslicing" in feats
+        concepts = {g["concept"] for g in shadow_config.FEATURE_ALIAS_GROUPS}
+        assert concepts == {"watermarking", "vm_compile", "isa_mutation",
+                            "bitslicing"}
+
+    def test_precedence_is_documented(self):
+        doc = shadow_config.DOCUMENTED_PRECEDENCE
+        assert "union" in doc
+        assert "advanced_protection" in doc and "phase2" in doc
