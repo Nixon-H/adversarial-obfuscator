@@ -506,3 +506,113 @@ def test_microjit_reorder_preserves_register_dependencies():
                 decoded.append(instruction)
             offset += length
         assert decoded == expected
+
+
+# =========================================================================
+# Test x86 group-3 (F6/F7) decoder immediates
+# =========================================================================
+
+# TEST forms (ModRM reg field 0 or 1) carry an immediate; every other
+# group-3 operation (NOT/NEG/MUL/IMUL/DIV/IDIV, reg field 2-7) carries none.
+# (hex bytes, expected length, expected immediate size, immediate offset)
+_GROUP3_TEST_CASES = [
+    ("f6c005", 3, 1, 2),                  # test al, 5
+    ("f6c805", 3, 1, 2),                  # test al, 5 (reg=1 alias)
+    ("f7c005000000", 6, 4, 2),            # test eax, 5
+    ("f7c805000000", 6, 4, 2),            # test eax, 5 (reg=1 alias)
+    ("66f7c00500", 5, 2, 3),              # test ax, 5
+    ("48f7c005000000", 7, 4, 3),          # test rax, 5 -- imm32, never imm64
+    ("6648f7c005000000", 8, 4, 4),        # test rax, 5 -- REX.W overrides 66h
+    ("6648f7c805000000", 8, 4, 4),        # test rax, 5 (reg=1 alias, 66+REX.W)
+    ("4866f7c00500", 6, 2, 4),            # test ax, 5 -- inert REX before 66h
+    ("f70005000000", 6, 4, 2),            # test dword [rax], 5
+    ("f7450805000000", 7, 4, 3),          # test dword [rbp+8], 5
+    ("f7042405000000", 7, 4, 3),          # test dword [rsp], 5 (SIB)
+    ("6648f70005000000", 8, 4, 4),        # test qword [rax], 5 (66+REX.W)
+]
+
+
+@pytest.mark.parametrize("hexcode,length,imm_size,imm_offset", _GROUP3_TEST_CASES)
+def test_microjit_group3_test_forms_carry_immediate(hexcode, length, imm_size, imm_offset):
+    from irgen.microjit import _decode_x86_instruction
+
+    meta = _decode_x86_instruction(bytes.fromhex(hexcode), 0)
+    assert meta is not None
+    assert meta["length"] == length
+    assert meta["imm_size"] == imm_size
+    assert meta["imm_offset"] == imm_offset
+
+
+@pytest.mark.parametrize("hexcode,length", [
+    ("f6d0", 2), ("f6d8", 2), ("f6e0", 2), ("f6e8", 2),
+    ("f6f0", 2), ("f6f8", 2),
+    ("f7d0", 2), ("f7d8", 2), ("f7e0", 2), ("f7e8", 2),
+    ("f7f0", 2), ("f7f8", 2),
+    ("48f7d0", 3),                        # not rax
+    ("66f7d0", 3),                        # not ax
+    ("6648f7d0", 4),                      # not rax -- prefixes add no immediate
+    ("f710", 2),                          # not dword [rax]
+    ("f75008", 3),                        # not dword [rax+8] (disp8)
+    ("f79008000000", 6),                  # not dword [rax+8] (disp32)
+    ("f69508000000", 6),                  # not dword [rbp+disp32]
+])
+def test_microjit_group3_non_test_forms_have_no_immediate(hexcode, length):
+    from irgen.microjit import _decode_x86_instruction
+
+    meta = _decode_x86_instruction(bytes.fromhex(hexcode), 0)
+    assert meta is not None
+    assert meta["length"] == length
+    assert meta["imm_size"] == 0
+    assert meta["imm_offset"] == -1
+
+
+@pytest.mark.parametrize("hexcode", [
+    "f7c005",                # test eax, imm32 truncated after one imm byte
+    "6648f7c00500",          # 66+REX.W test rax: imm32 required, only 2 present
+    "48f7c0050000",          # test rax: imm32 required, only 3 present
+    "f6c0",                  # test al with the imm8 missing entirely
+])
+def test_microjit_group3_truncated_immediate_fails_closed(hexcode):
+    from irgen.microjit import _decode_x86_instruction, _instruction_length
+
+    assert _decode_x86_instruction(bytes.fromhex(hexcode), 0) is None
+    assert _instruction_length(bytes.fromhex(hexcode), 0) == 0
+
+
+@pytest.mark.parametrize("hexcode,boundaries", [
+    # test eax, 5 ; mov eax, 1 ; ret
+    ("f7c005000000" "b801000000" "c3", [0, 6, 11, 12]),
+    # not eax ; mov eax, 1 ; ret -- the trailing bytes must not be
+    # swallowed as a phantom immediate of the NOT.
+    ("f7d0" "b801000000" "c3", [0, 2, 7, 8]),
+    # 66+REX.W test rax, 5 ; mov eax, 1 ; ret -- regression: REX.W
+    # overrides 66h, so the immediate is imm32 and the boundary is 8.
+    ("6648f7c005000000" "b801000000" "c3", [0, 8, 13, 14]),
+    # not al ; nop ; ret
+    ("f6d0" "90" "c3", [0, 2, 3, 4]),
+    # test al, 5 ; nop ; ret
+    ("f6c005" "90" "c3", [0, 3, 4, 5]),
+    # not dword [rbp+8] ; mov eax, 1 ; ret
+    ("f75508" "b801000000" "c3", [0, 3, 8, 9]),
+    # test dword [rbp+8], 5 ; mov eax, 1 ; ret
+    ("f7450805000000" "b801000000" "c3", [0, 7, 12, 13]),
+])
+def test_microjit_group3_stream_boundaries(hexcode, boundaries):
+    from irgen.microjit import _fully_decodable, _instruction_boundaries
+
+    code = bytes.fromhex(hexcode)
+    assert _fully_decodable(code)
+    assert _instruction_boundaries(code) == boundaries
+
+
+def test_microjit_group3_rexw_test_immediate_is_never_imm64():
+    """REX.W test uses a sign-extended imm32; no x86 encoding has imm64 here."""
+    from irgen.microjit import _decode_x86_instruction
+
+    meta = _decode_x86_instruction(bytes.fromhex("48f7c005000000"), 0)
+    assert meta is not None
+    assert meta["imm_size"] == 4
+    # Even with REX.W plus the operand-size prefix the immediate stays imm32.
+    meta = _decode_x86_instruction(bytes.fromhex("6648f7c005000000"), 0)
+    assert meta is not None
+    assert meta["imm_size"] == 4
