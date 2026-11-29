@@ -209,3 +209,93 @@ def test_scan_c_structure_ignores_string_braces():
     # string's `}` desynced depth it would read depth 1 or negative.
     assert recs[2]["injectable"] is True
     assert recs[2]["depth"] == 2
+
+
+def test_syntax_probe_defines_ms_win64_on_win32_x64(monkeypatch, tmp_path):
+    """mingw gcc cannot derive MS_WIN64 itself (measured 2026-11-29).
+
+    CPython's Windows pyconfig.h activates MS_WIN64 -- and SIZEOF_VOID_P 8
+    with it -- only inside the _MSC_VER block, and MinGW gcc never defines
+    _MSC_VER.  Without the probe-side -DMS_WIN64, Cython's compile-time
+    sizeof assertion divides by zero for EVERY x64 translation unit, so
+    the gate rejected even untransformed Cython output on windows-latest.
+    """
+    import scripts.c_transform as ct
+
+    seen = {}
+
+    def _run(cmd, **kw):
+        seen["cmd"] = list(cmd)
+
+        class _P:
+            returncode = 0
+            stdout = b""
+            stderr = b""
+        return _P()
+
+    monkeypatch.setattr(ct, "_gcc_target_64bit", lambda _gcc: True)
+    import shutil, subprocess
+    monkeypatch.setattr(shutil, "which", lambda _n: "/usr/bin/gcc")
+    monkeypatch.setattr(subprocess, "run", _run)
+    # sys is imported locally inside _syntax_ok; it is the same module
+    # object, so patching platform here is what the probe sees.
+    import sys as real_sys
+    monkeypatch.setattr(real_sys, "platform", "win32")
+
+    probe = tmp_path / "x.c"
+    probe.write_text("int x;\n")
+    assert ct._syntax_ok(str(probe)) is True
+    assert "-DMS_WIN64" in seen["cmd"], (
+        "the win32/x64 probe must define MS_WIN64: %s" % seen["cmd"])
+
+
+def test_syntax_probe_omits_ms_win64_off_windows(monkeypatch, tmp_path):
+    """The define is a Windows-header correction only; Linux/gcc must
+    probe the translation unit exactly as before."""
+    import scripts.c_transform as ct
+
+    seen = {}
+
+    def _run(cmd, **kw):
+        seen["cmd"] = list(cmd)
+
+        class _P:
+            returncode = 0
+            stdout = b""
+            stderr = b""
+        return _P()
+
+    import shutil, subprocess
+    monkeypatch.setattr(shutil, "which", lambda _n: "/usr/bin/gcc")
+    monkeypatch.setattr(subprocess, "run", _run)
+    import sys as real_sys
+    monkeypatch.setattr(real_sys, "platform", "linux")
+
+    probe = tmp_path / "x.c"
+    probe.write_text("int x;\n")
+    assert ct._syntax_ok(str(probe)) is True
+    assert "-DMS_WIN64" not in seen["cmd"]
+
+
+def test_syntax_probe_captures_gcc_stderr_on_failure(monkeypatch, tmp_path):
+    """A rejection without the compiler's own words is undiagnosable:
+    validator/environment mismatches read exactly like transform bugs
+    (the Windows farm failure class)."""
+    import scripts.c_transform as ct
+
+    def _run(cmd, **kw):
+        class _P:
+            returncode = 1
+            stdout = b""
+            stderr = b"x.c:1:5: error: some specific gcc complaint\n"
+        return _P()
+
+    import shutil, subprocess
+    monkeypatch.setattr(shutil, "which", lambda _n: "/usr/bin/gcc")
+    monkeypatch.setattr(subprocess, "run", _run)
+
+    probe = tmp_path / "x.c"
+    probe.write_text("int x;\n")
+    capture = []
+    assert ct._syntax_ok(str(probe), stderr_capture=capture) is False
+    assert capture and "some specific gcc complaint" in capture[0]
