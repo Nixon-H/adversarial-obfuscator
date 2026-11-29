@@ -13,9 +13,21 @@ pasted verbatim. For the complete flag reference see
 | `python3 scripts/build.py --payload P` | a **native** binary (obfuscate → IR → LLVM → encrypt → Rust relay) | shipping a compiled artifact |
 | `python3 -m obfuscator.core.pipeline build P` | the **hybrid Python loader** | the loader-level gates (trial, HWID lock, KOD, driver check, split-bootstrap) |
 
-The loader gates only exist in the loader: `scripts/build.py` accepts
-those flags for backward compatibility and now says plainly that it
-ignored them. Sections 3, 4 and 8 below therefore use the loader CLI.
+The loader gates only exist in the loader. `scripts/build.py` does NOT
+accept them, in two different ways:
+
+- `--access ...` is a hard refusal: the build exits before doing anything
+  with the message
+
+  ```text
+  --access configures the packed loader; run: python3 -m obfuscator.core.pipeline build --access ...
+  ```
+
+- the retired per-knob spellings (`--hwid`, `--trial`, `--rename-internal`,
+  `--no-split-bootstrap`, ...) are not in its parser at all, so argparse
+  fails with `error: unrecognized arguments`.
+
+Sections 3, 4 and 8 below therefore use the loader CLI.
 
 ## 1. Minimal build (verified)
 
@@ -29,7 +41,7 @@ but library import paths without that `setdefault` still redirect).
 echo 'print("hello-nixon")' > /tmp/hello.py
 NIXON_LOG_REDIRECT=0 timeout 300 python3 scripts/build.py \
   --payload /tmp/hello.py -o /tmp/qs_hello.py --force-output \
-  --skip irgen --skip llvmgen --skip encrypt --skip relay --skip extras
+  --skip irgen llvmgen encrypt relay extras
 # [   OBFUSCATE] Done: 1.1KB (was 0.0KB)
 # [     PACKAGE]   Payload: /home/nixon/Projects/adversarial-obfuscator/build/hello_obfuscated.py
 #   Build artifacts: /home/nixon/Projects/adversarial-obfuscator/build/
@@ -38,8 +50,13 @@ NIXON_LOG_REDIRECT=0 timeout 60 python3 build/hello_obfuscated.py
 # hello-nixon
 ```
 
-Remove `--skip-*` to run the full IR/LLVM/encrypt/relay stages (needs
-`cargo`, `g++`, `llc`).
+`--skip` takes its stage names as space-separated tokens in ONE flag. This
+matters: repeating `--skip` overwrites the earlier tokens instead of adding
+to them, so `--skip irgen --skip llvmgen` skips only `llvmgen` and the IR
+stage still runs (the same is true of the other multi-token flags —
+`--package`, `--transforms`, `--research`, `--audit`, `--exclude`). Drop the
+skips to run the full IR/LLVM/encrypt/relay stages (needs `cargo`, `g++`,
+`llc`).
 
 ## 2. Semantic lowering (`--lowering`)
 
@@ -54,7 +71,7 @@ Default `''` = disabled. Value is a CSV with three forms
 ```bash
 NIXON_LOG_REDIRECT=0 timeout 300 python3 scripts/build.py \
   --payload /tmp/hello.py -o /tmp/out3.py --force-output \
-  --skip irgen --skip llvmgen --skip encrypt --skip relay --skip extras \
+  --skip irgen llvmgen encrypt relay extras \
   --lowering io,scalar
 # [         OPT] Semantic lowering families: io,scalar
 # [    LOWERING] Semantic lowering: 15 families, 11 call sites
@@ -88,28 +105,32 @@ Vendor-native 0.19x–1.56x figures are not reproduced in-repo.
 
 ```bash
 NIXON_LOG_REDIRECT=0 timeout 300 python3 -m obfuscator.core.pipeline build \
-  /tmp/hello.py --access trial=7d 7d
+  /tmp/hello.py --access trial=7d
 ```
 
 Spec format (`obfuscator/macros.py: parse_trial`): number+unit pairs such
 as `90s`, `1w2d`, `1mo1hr`. Units: `s m h d w mo` — **`m` = minute,
 `mo` = month**. Empty string = disabled. Garbage raises `ValueError`
-(`tests/test_macros.py`, `tests/test_trial_bind.py`).
+(`tests/test_macros.py`, `tests/test_trial_bind.py`). `trial` takes a
+value: a bare `--access trial` (no `=`) is refused, and any token that is
+not a known sub-option — e.g. a stray second `7d` — is refused as an
+unknown sub-option rather than ignored.
 
-This is a LOADER gate. `scripts/build.py --access trial=7d 7d` is accepted but
-ignored by that pipeline, and it now says so:
+This is a LOADER gate. `scripts/build.py --access trial=7d` does not run
+at all: the native pipeline exits before building with
 
 ```text
-[        WARN] These flags configure the HYBRID LOADER and are ignored by this native pipeline: trial period
-[        WARN] Use `python3 -m obfuscator.core.pipeline build` for the loader build path.
+--access configures the packed loader; run: python3 -m obfuscator.core.pipeline build --access ...
 ```
 
-## 4. HWID binding (`--hwid` + `--access hwid-lock`)
+## 4. HWID binding (`--access hwid=... hwid-lock`)
 
 > These are LOADER gates: they apply to
 > `python3 -m obfuscator.core.pipeline build`, not to
 > `scripts/build.py` (which emits a native binary and no hybrid loader).
-> The native pipeline reports them as ignored.
+> On the native pipeline `--access` is refused outright (see section 3),
+> and the retired bare `--hwid` spelling is an unrecognized argument on
+> both build CLIs.
 
 Two modes (`obfuscator/hwid_lock.py`):
 
@@ -121,12 +142,13 @@ Two modes (`obfuscator/hwid_lock.py`):
 ```bash
 NIXON_LOG_REDIRECT=0 timeout 300 python3 -m obfuscator.core.pipeline build \
   /tmp/hello.py \
-  --hwid HWID:9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c \
-  --access hwid-lock
+  --access hwid=HWID:9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c hwid-lock
 ```
 
-These are LOADER gates: the native pipeline ignores them and reports
-that it did (see the warning in section 3).
+`hwid-lock` is a boolean sub-option and requires `hwid=...` in the same
+build: the loader refuses to ship an unlocked artefact otherwise
+(`--access hwid-lock requires --access hwid=...`). The native pipeline
+accepts neither spelling (see the refusal in section 3).
 
 Malformed `HWID:`-prefixed values raise `ValueError`
 (`tests/test_hwid_static.py`, `tests/test_hwid_lock.py`).
@@ -141,7 +163,7 @@ Malformed `HWID:`-prefixed values raise `ValueError`
 ```bash
 NIXON_LOG_REDIRECT=0 timeout 300 python3 scripts/build.py \
   --payload /tmp/hello.py -o /tmp/stage_hw.py --force-output \
-  --skip irgen --skip llvmgen --skip encrypt --skip relay --skip extras \
+  --skip irgen llvmgen encrypt relay extras \
   --watermark testmark-123
 #  1. skip_irgen <-> watermark (requires)
 #     Semantic watermarking operates on IR; --skip irgen disables IR
@@ -161,7 +183,7 @@ verifies after embedding (`tests/test_watermark.py`).
 ```bash
 NIXON_LOG_REDIRECT=0 timeout 300 python3 scripts/build.py \
   --payload /tmp/hello.py -o /tmp/out2.py --force-output \
-  --skip irgen --skip llvmgen --skip encrypt --skip relay --skip extras \
+  --skip irgen llvmgen encrypt relay extras \
   --diagnostic
 # [         OPT] DIAGNOSTIC BUILD (not for release)
 # [  PROVENANCE] Provenance removal loaded for 20 bytes (diagnostic only)
@@ -179,43 +201,52 @@ Both are best-effort and never fail the build
 ```bash
 NIXON_LOG_REDIRECT=0 timeout 300 python3 scripts/build.py \
   --payload /tmp/hello.py -o /tmp/stage_hw.py --force-output \
-  --skip irgen --skip llvmgen --skip encrypt --skip relay --skip extras \
+  --skip irgen llvmgen encrypt relay extras \
   --package pyinstaller
 # [         OPT] PyInstaller .spec generation requested (best-effort)
 # build/hello_obfuscated.spec   (alongside the packaged payload)
 ```
 
-`--package pytoc [--package pytoc-out=PATH PATH]` compiles the obfuscated output to a native
+`--package pytoc [pytoc-out=PATH]` compiles the obfuscated output to a native
 extension via Cython (default output: alongside `-o` as
 `<out>_pytoc.<so/pyd>`); missing toolchain = skipped, build continues.
+`--package` takes its options as space-separated tokens in ONE flag —
+repeating `--package` overwrites the earlier tokens instead of adding to
+them.
 
 `--package all` (alias `everything`) is the one-flag maximum: it packages
 with everything else — `pytoc pyinstaller cross=win,linux,macos,linux-arm`
 plus every opt-in `--transforms` pass and `--validate fail` (see
 `docs/MAXIMUM_SECURITY.md`).
 
-## 8. Opt-in hardening: `--access name-gate`, `--rename-internal`, `--access driver-check`, `--no-split-bootstrap`
+## 8. Opt-in hardening: `--access name-gate`, `--access rename-internal`, `--access driver-check`, `--no-split-bootstrap`
 
-`--access name-gate` and `--rename-internal` are transform-level and work on
-BOTH CLIs:
+All four are LOADER-build features: they take effect only in
+`python3 -m obfuscator.core.pipeline build`. None of them works on
+`scripts/build.py` — `--access` is refused there (see section 3) and the
+bare `--rename-internal`/`--no-split-bootstrap` spellings are unrecognized
+arguments. (A bare `--rename-internal` does exist, but only on the
+lightweight single-file subcommand `python3 -m obfuscator.core.pipeline
+obfuscate` — not on either build path.)
 
 ```bash
 # Per-build token map for privileged call sites (default off; tests/test_name_gate.py)
 --access name-gate
 # Rename proven-internal public methods/attributes only (default off; tests/test_internal_rename.py)
---rename-internal
-```
-
-`--access driver-check` and `--no-split-bootstrap` are LOADER gates: they take
-effect in `python3 -m obfuscator.core.pipeline build`, and the native
-pipeline reports them as ignored.
-
-```bash
+--access rename-internal
 # Bake the read-only BYOVD driver gate into the loader (default off; tests/test_driver_blocklist.py)
 --access driver-check
-# Shamir (n=3,k=2) threshold key + fragmented decoder in the loader
-# (opt-in until battle-tested; default off; tests/test_split_bootstrap.py)
---no-split-bootstrap
+```
+
+`--no-split-bootstrap` is the odd one out: it is an opt-OUT, not an
+opt-in. The Shamir (n=3,k=2) split bootstrap key + fragmented decoder ship
+by default in the packed loader (tests/test_split_bootstrap.py); pass
+`--no-split-bootstrap` only to ship the bootstrap key as one string
+instead. `scripts/build.py` has no such flag at all.
+
+```bash
+# Opt out of the default Shamir (n=3,k=2) split key + fragmented decoder
+python3 -m obfuscator.core.pipeline build /tmp/hello.py --no-split-bootstrap
 ```
 
 `--access driver-check` on the loader build logs:

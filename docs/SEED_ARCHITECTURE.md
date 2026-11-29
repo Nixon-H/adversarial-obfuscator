@@ -20,11 +20,11 @@ Related: [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md),
 | Input | Parser | Default | What it actually controls | What it does **not** control |
 |---|---|---|---|---|
 | `--seed N` | `scripts/build.py` only | `None` | Seeds Python's global `random`; threaded into decoy, anti-REA, adversarial, provenance and fingerprint stages | String-encryption keys, blob keys, or `secrets` draws; it is not a cryptographic seed |
-| `--randomization-seed N` | `scripts/build.py` only | `None` | Structure randomisation, speculation obfuscation, CPU-port phase | AST transform order, string keys, or the packed loader |
-| `SEED` / `NIXON_SEED` | environment | unset | Fallback for `--randomization-seed` only; `NIXON_SEED` is checked first, explicit flag wins | `--seed`; the packed loader |
+| `--transforms seed=N` | `scripts/build.py` only | unset | Structure randomisation, speculation obfuscation, CPU-port phase | AST transform order, string keys, or the packed loader |
+| `SEED` / `NIXON_SEED` | environment | unset | Fallback for `--transforms seed=N` only; `NIXON_SEED` is checked first, explicit flag wins | `--seed`; the packed loader |
 | `NX_BUILD_SEED` | environment, CI only | unset | `scripts/ci/isolate_flags.py` passes it as `--seed`; `AdaptiveRewriter` uses it as a nonce fallback | The rest of the build; not a CLI flag |
-| `--build-id STR` | `scripts/build.py` only | `""` (random per build) | Seeds the **semantic-lowering native kernel** symbol map when `--pytoc` is used; recorded in the manifest/signature sidecar | The rest of the build; it does not make the artefact byte-reproducible |
-| `--lock-hwid HWID` | packed loader only | `""` | Registers a licence for a target HWID and seeds the **polymorphic-map / poly-VM RNG** only | The blob key, string keys, or the whole build; the help text's "seeds the build deterministically" is broader than the code |
+| `--build-id STR` | `scripts/build.py` only | `""` (random per build) | Seeds the **semantic-lowering native kernel** symbol map when `--package pytoc` is used; recorded in the manifest/signature sidecar | The rest of the build; it does not make the artefact byte-reproducible |
+| `--access lock-hwid=STR` | packed loader only | `""` | Registers a licence for a target HWID and seeds the **polymorphic-map / poly-VM RNG** only | The blob key, string keys, or the whole build — it is not a build-determinism seed |
 | `--pin-structure` | packed loader only | off | Pins emitter-only draws: encoding order, slot picks, names, VM op-map, marker token, build timestamp | Key material — the flag's own help says artefacts are not byte-identical |
 | `secrets` / `os.urandom` | internal | always | Blob keys, per-string ChaCha20 keys/nonces, salts, nonces, VM seeds | Not user-seeded at all |
 
@@ -34,7 +34,8 @@ The distinction that matters:
 - A **key** is secret material used to encrypt or authenticate.
 - A **salt** is public, domain-separating material; it is not a secret.
 
-`--seed`, `--randomization-seed`, `--build-id`, and `--lock-hwid` are seed-like
+`--seed`, `--transforms seed=N`, `--build-id`, and `--access lock-hwid=STR`
+are seed-like
 inputs. None of them is a key.
 
 ---
@@ -96,14 +97,14 @@ its `_patch_secrets()` branch was skipped and string keys stayed random. The
 call now passes `seed=getattr(opts, "seed", None)`, so the transformer seeds
 its own RNG and patches `secrets` for the duration of the AST transform.
 
-### 3.2 `--randomization-seed`: the structural seed
+### 3.2 `--transforms seed=N`: the structural seed
 
 ```
-argparse --randomization-seed N
+--transforms seed=N  (one token of the --transforms flag)
   └─ if flag absent: NIXON_SEED, then SEED
-  └─ obfuscate_with_speculation(seed=N)       # only with --speculation-obfuscation
-  └─ phase_struct_randomization(seed=N)       # only with --struct-randomization
-  └─ phase_cpu_port(seed=N)                   # only with --cpu-port
+  └─ obfuscate_with_speculation(seed=N)       # only with --transforms speculation
+  └─ phase_struct_randomization(seed=N)       # only with --transforms struct
+  └─ phase_cpu_port(seed=N)                   # only with --research cpu-port
 ```
 
 It is passed explicitly to three phases. It does **not** call `random.seed`,
@@ -116,27 +117,28 @@ where those three phases are off. The environment fallback is implemented in
 ```
 argparse --build-id STR
   └─ phase06_package: recorded in the build manifest / signature sidecar
-  └─ if --pytoc and --lowering:
+  └─ if --package pytoc and --lowering:
          seed = STR.encode() or os.urandom(16)
          build_kernel(..., seed)
 ```
 
 The kernel generator derives per-build symbol names and its operation map from
 this seed, so two builds with the same `--build-id` lower identically **on the
-`--pytoc` path**. The rest of the artefact still draws keys and names from
-other sources. An empty `--build-id` means fresh entropy, not a stable default.
+`--package pytoc` path**. The rest of the artefact still draws keys and names
+from other sources. An empty `--build-id` means fresh entropy, not a stable
+default.
 
-**Measured.** With `--lowering io --pytoc --build-id bid-test-001`, two builds
+**Measured.** With `--lowering io --package pytoc --build-id bid-test-001`,
+two builds
 (~16 s each) produced the same kernel module name
 `_nxk_7f07964c0267.cpython-313-x86_64-linux-gnu.so`; `bid-other-002` produced
 `_nxk_709896e7f218…`. The kernel swap had been silently skipped because
 `build.py` used `ast.Name` while importing the module as `_ka`; that is fixed,
 and the swapped artefact runs with the native `_nxk_*` import (verified).
 
-### 3.4 `--lock-hwid`: not a build seed
+### 3.4 `--access lock-hwid=STR`: not a build seed
 
-Despite the help text ("seeds the build deterministically"), the code uses the
-HWID string for two things:
+The HWID string is used for two things:
 
 1. `watermark_seed = HWID.encode()`; `sha256(watermark_seed)` seeds
    `generate_polymorphic_map` and the poly-VM context.
@@ -145,9 +147,12 @@ HWID string for two things:
 The blob key is still `secrets`/`os.urandom`; per-string keys are still
 `secrets`; the build timestamp is still wall-clock. The HWID is usually
 low-entropy and often visible to the customer. It is not a secret and is not a
-substitute for a cryptographic seed.
+substitute for a cryptographic seed. (The retired per-knob spelling's help
+text once claimed it "seeds the build deterministically"; the consolidated
+`--access` help makes no such claim, and the code never did it.)
 
-**Measured.** Two `--fast --layers 1 --lock-hwid TEST-HWID-001` builds took
+**Measured.** Two `--fast --package layers=1 --access lock-hwid=TEST-HWID-001`
+builds took
 25 s and 24 s and produced 3,701,015 and 10,105,871 bytes with different
 hashes. Both artefacts ran. The flag seeds the loader map, not the build.
 
@@ -187,11 +192,11 @@ patch on top.
 | `LLMFingerprinter` | `--seed` or `secrets.randbits(32)` | Fingerprint model/placement |
 | `ReasoningLoopInjector`, `FunctionIntentObfuscator` | `_stage_seed(--seed)` | Stage-local stream |
 | `StringLiteralObfuscator` | `secrets` (unpatched on the CLI path) | **Not reproducible with `--seed`** |
-| `obfuscate_with_speculation` | `--randomization-seed` or `0xCAFEBABE` | Speculation shapes |
-| `phase_struct_randomization` | `--randomization-seed` | Stack/heap/register randomisation |
-| `phase_cpu_port` | `--randomization-seed` | CPU-port variants |
+| `obfuscate_with_speculation` | `--transforms seed=N` or `0xCAFEBABE` | Speculation shapes |
+| `phase_struct_randomization` | `--transforms seed=N` | Stack/heap/register randomisation |
+| `phase_cpu_port` | `--transforms seed=N` | CPU-port variants |
 | `build_kernel` | `--build-id` or `os.urandom(16)` | Lowering-kernel symbols |
-| `generate_polymorphic_map` / poly-VM | `sha256(--lock-hwid)` or `secrets` | Loader map/VM only |
+| `generate_polymorphic_map` / poly-VM | `sha256(--access lock-hwid=STR)` or `secrets` | Loader map/VM only |
 | Blob key, section keys, runtime key | `secrets` / `os.urandom` | Cryptographic material, never seeded |
 
 ---
@@ -200,9 +205,10 @@ patch on top.
 
 All builds used `tests/fixtures/portable/constructs_source.py` (2,635 bytes;
 dataclass, `match`, closures, generators, descriptors, async). AST-only builds
-used `--skip-irgen --skip-llvmgen --skip-encrypt --skip-relay --skip-extras`;
-the O4 runs also used `--phase2-only none` to remove the phase-2 default
-features. Loader builds used `--skip-cloud --layers 25`.
+used `--skip irgen llvmgen encrypt relay extras` (one `--skip` flag with
+space-separated stage names — repeating `--skip` overwrites earlier tokens);
+the O4 runs also used `--exclude advanced-protection` to remove the phase-2
+default features. Loader builds used `--skip-cloud --package layers=25`.
 
 ### 5.1 Same `--seed`, three times (after the wiring fix)
 
@@ -213,7 +219,7 @@ features. Loader builds used `--skip-cloud --layers 25`.
 | 3 | 29,802 | `50ad8c8007d95dc4` |
 
 **Byte-identical.** With the phase-2 defaults left on (no
-`--phase2-only none`), two runs were also identical: 33,170 bytes,
+`--exclude advanced-protection`), two runs were also identical: 33,170 bytes,
 `afec29a51c5de499…`. A different seed (`43`) produced 32,911 bytes and a
 different hash, which is the expected direction.
 
@@ -241,27 +247,27 @@ Unseeded builds vary by hundreds of bytes and by transform choices. `--seed`
 now makes them reproducible for the same payload, tool version, and flag set;
 without it the per-build diversity is preserved.
 
-### 5.3 `--randomization-seed` alone
+### 5.3 `--transforms seed=N` alone
 
-Two O4 runs with `--randomization-seed 42` produced 35,840 and 37,009 bytes and
+Two O4 runs with `--transforms seed=42` produced 35,840 and 37,009 bytes and
 different hashes. This is expected: the flag reaches none of the default AST
 phases.
 
 ### 5.4 `--pin-structure`, two loader builds
 
-Two `--fast --layers 25 --pin-structure` builds took 39 s each and produced
+Two `--fast --package layers=25 --pin-structure` builds took 39 s each and produced
 1,882,254 and 1,882,385 bytes with different hashes. Structure is pinned; key
 material is not. The flag's help says exactly this.
 
-### 5.5 `--skip-obfuscate` is the true no-op
+### 5.5 `--skip obfuscate` is the true no-op
 
-A `--skip-obfuscate --skip-irgen --skip-llvmgen --skip-encrypt --skip-relay
---skip-extras` build produced 2,635 bytes, byte-identical to the source
+A `--skip obfuscate irgen llvmgen encrypt relay
+extras` build produced 2,635 bytes, byte-identical to the source
 (`diff` clean). This — not `--opt-level 0` — is the copy path.
 
 ### 5.6 `--opt-level 0` is not a copy
 
-O0 with `--phase2-only none` produced 6,282 bytes from a 2,635-byte source.
+O0 with `--exclude advanced-protection` produced 6,282 bytes from a 2,635-byte source.
 Always-on passes renamed symbols (`_nixon_…`), added a checksum table and
 `_nx_verify`, and sealed strings. The ladder is off; the pipeline is not.
 
@@ -271,8 +277,8 @@ Always-on passes renamed symbols (`_nixon_…`), added a checksum table and
 
 ### 6.1 Seeds are not keys
 
-No key is derived from `--seed`, `--randomization-seed`, `--build-id`, or
-`--lock-hwid`. Blob keys, string keys, section keys, and the runtime key come
+No key is derived from `--seed`, `--transforms seed=N`, `--build-id`, or
+`--access lock-hwid=STR`. Blob keys, string keys, section keys, and the runtime key come
 from `secrets`/`os.urandom`. Do not describe a seed as a secret, and do not
 derive a key from one.
 
@@ -284,7 +290,7 @@ the tool version, and the seed, they can reproduce the structure without
 running the build. That does not reveal the keys, but it removes the
 per-build diversity the seed was meant to coordinate.
 
-**Production guidance:** do not ship `--seed` or `--randomization-seed` in the
+**Production guidance:** do not ship `--seed` or `--transforms seed=N` in the
 customer build path. Keep them for a debug/reproducibility channel. If a
 release needs both reproducibility and diversity, separate the two: a
 reproducible build is a debugging artefact, not the customer artefact.
@@ -304,7 +310,7 @@ sha256(build_id))`), but it is **not** secret: an attacker who extracts it
 still needs the raw key. Its security function is integrity — a tampered build
 id produces the wrong key — not confidentiality. Do not treat it as a secret.
 
-### 6.5 `--lock-hwid` is low-entropy and not a key
+### 6.5 `--access lock-hwid=STR` is low-entropy and not a key
 
 A HWID is often derived from visible hardware identifiers. Using it as a PRNG
 seed for the polymorphic maps makes those maps reproducible for a known HWID;
@@ -333,7 +339,7 @@ seed variable.
 
 ## 7. Known gaps
 
-- The `--pytoc --build-id` kernel path is traced statically, not measured
+- The `--package pytoc` + `--build-id` kernel path is traced statically, not measured
   end-to-end in this audit.
 - The RNG inventory is not exhaustive. `EMITTER_PIPELINE.md` records ~3,650
   `secrets` draws per build; a full call-site census would be a separate task.
@@ -353,8 +359,8 @@ seed variable.
    structural stability, derive a per-customer structural seed from the
    customer identity and keep it separate from key material.
 4. **Treat `--build-id` as public metadata.** Pin it per release, not per
-   customer; use `--customer-salt` or `--licence-token` for binding.
-5. **Do not rely on `--lock-hwid` as a seed.** It seeds the loader map only and
+   customer; use `--licence salt=STRING` or `--licence token=FILE` for binding.
+5. **Do not rely on `--access lock-hwid=STR` as a seed.** It seeds the loader map only and
    its input is low-entropy.
 6. **If reproducibility is required**, use `--seed` and record the payload
    hash, tool version, and exact flag set. `--seed` now passes through the

@@ -70,8 +70,9 @@ Out of scope by construction. No detector can run above its attacker.
 
 ### 1.5 Inert and build-time-only controls
 
-`--temporal-keys` is inert: it produces metadata nothing reads. `--crypto-binding`
-is build-time validation only: nothing decrypts at run time. `--randomization-seed`
+`--research temporal-keys` is inert: it produces metadata nothing reads.
+`--research crypto-binding`
+is build-time validation only: nothing decrypts at run time. `--transforms seed=N`
 seeds part of the pipeline but does not make builds byte-reproducible. These are
 documented in [`TRANSFORMS.md`](TRANSFORMS.md) §8 so a reader does not trust
 them by name.
@@ -188,12 +189,12 @@ OFCI is close on the outcome; CoDiver is close on the framing.
 | **Open defect: cross-module exports** | A module with public functions and no `__all__` can be obfuscated into something its own package cannot import, silently | A caller-side scan (`obfuscator/cross_module.py`) fixes it for callers that supply it; the default path does not |
 | **`urllib3` and `requests` un-gated** | The two largest external sources cannot be gated until the export question is settled | Blocked by design, not packaging |
 | **Packed-loader builds are not byte-reproducible** | Source emitter with `--seed` is now byte-identical for the same payload/tool/flags; the loader still draws blob/string/section keys and packaging choices from `secrets`, and `--pin-structure` pins structure only | ~3,650 `secrets` draws per loader build. [`SEED_ARCHITECTURE.md`](SEED_ARCHITECTURE.md) §3.1, §5 |
-| **Trial/HWID gates did not reach the standard packed-loader artefact** | `--trial 1s` and `--hwid … --hwid-lock` builds still ran past expiry / on the wrong identity; gate symbols absent from the artefact | Measured in [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §6.9; gates are wired into the hybrid-loader path, not the `--skip-cloud` packed-loader path |
-| **Six flags are metadata-only** | `--cfg-mutation`, `--class-dispatch`, `--ssa-mutation`, `--state-isa`, `--per-exec-recompile`, `--self-healing` (and the phase-2 variant pool) write JSON that no runtime component reads | Rust modules archived; consumer trace in [`SECURITY_FEATURES.md`](SECURITY_FEATURES.md) |
+| **Trial/HWID gates did not reach the standard packed-loader artefact** | `--access trial=1s` and `--access hwid=... hwid-lock` builds still ran past expiry / on the wrong identity; gate symbols absent from the artefact | Measured in [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §6.9; gates are wired into the hybrid-loader path, not the `--skip-cloud` packed-loader path |
+| **Six research names are metadata-only** | `--research cfg-mutation`, `--research class-dispatch`, `--research ssa-mutation`, `--research state-isa`, `--research per-exec-recompile`, `--research self-healing` (and the phase-2 variant pool) write JSON that no runtime component reads | Rust modules archived; consumer trace in [`SECURITY_FEATURES.md`](SECURITY_FEATURES.md) |
 | **Artefact size is not stable** | Same config, 25 layers: 1.46–8.25 MB across runs; size cannot rank configurations | [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §2.2 |
 | **Maximum flags can time out** | The maximum-flags build with 100 layers did not finish in 600 s | [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §6 |
 | **Lowered artefacts need the shim** | `--lowering` output requires `obfuscator/lowering_shim.py` on `PYTHONPATH` | Documented; the default build does not |
-| **`--pytoc` / `--pyinstaller-spec` are best-effort** | They never fail the build; a missing toolchain silently produces a pure-Python artefact | Documented |
+| **`--package pytoc` / `--package pyinstaller` are best-effort** | They never fail the build; a missing toolchain silently produces a pure-Python artefact | Documented |
 | **Native backends need toolchains** | `cargo`, `g++`, `llc`; a full build is minutes, not seconds | Documented |
 | **Platform coverage** | Linux x86_64 is primary; ARM64, Windows, and macOS are partial | [`PLATFORMS.md`](PLATFORMS.md) |
 | **Python 3.10–3.14** | Older and newer versions unsupported | `obfuscator/nyser.py`, `py_matrix.py` |
@@ -209,7 +210,6 @@ OFCI is close on the outcome; CoDiver is close on the framing.
 |---|---|
 | Per-round research documents are snapshots | Counts in `HANDOFF.md` and old round reports reflect their round, not `master` |
 | Sealed reports are outside the repository | They exist in the author's workspace; not committed |
-| The changelog's reproducibility entry is stale | It says `--randomization-seed` is gone; the flag remains but does not achieve reproducibility |
 | The paper's build-spread measurement lacks a command | See §2.11 |
 | No independent reproduction of the full suite on another machine | The suite is large and host-specific in places; CI covers 3.10–3.14 on Linux |
 
