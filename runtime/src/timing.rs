@@ -197,12 +197,18 @@ pub fn clock_bias_stats(deltas: &[u64]) -> ClockBiasStats {
     }
     let mut sorted = deltas.to_vec();
     sorted.sort_unstable();
-    // Median: middle element (odd) or mean of the two middles (even,
-    // saturating so adversarial u64::MAX inputs cannot wrap).
+    // Median: middle element (odd) or mean of the two middles (even).
+    // saturating_add-then-halve is NOT the mean: for pairs summing past
+    // u64::MAX it saturates first and yields u64::MAX/2 -- wrong by up to
+    // 2x, which corrupts the tail threshold this median feeds.  Since the
+    // slice is sorted, b >= a, so a + (b - a)/2 can neither underflow nor
+    // overflow and is exact for all inputs.
     let median_ns = if n % 2 == 1 {
         sorted[n / 2]
     } else {
-        sorted[n / 2 - 1].saturating_add(sorted[n / 2]) / 2
+        let a = sorted[n / 2 - 1];
+        let b = sorted[n / 2];
+        a + (b - a) / 2
     };
     // p99 rank: ceil(0.99 * n), 1-based -> 0-based index, clamped.
     let rank = ((n * 99 + 99) / 100).saturating_sub(1).min(n - 1);
@@ -420,6 +426,20 @@ mod tests {
         assert_eq!(s.samples, 100);
         // Tail: values > 10*50 = 500 -> none in 1..=100.
         assert_eq!(s.tail_frac, 0.0);
+    }
+
+    #[test]
+    fn test_clock_bias_stats_median_no_saturation_error() {
+        // Regression: saturating_add((a,b))/2 is not the mean -- it clamps
+        // before halving and is wrong by up to 2x.  a + (b - a)/2 is exact.
+        let s = clock_bias_stats(&[u64::MAX, u64::MAX]);
+        assert_eq!(s.median_ns, u64::MAX);
+        let hi = 1u64 << 63;
+        let s = clock_bias_stats(&[hi, hi + 100]);
+        assert_eq!(s.median_ns, hi + 50);
+        // Mixed magnitudes still exact.
+        let s = clock_bias_stats(&[10, 20]);
+        assert_eq!(s.median_ns, 15);
     }
 
     #[test]

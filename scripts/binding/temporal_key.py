@@ -73,15 +73,18 @@ class TemporalKey:
         """
         if seed is None:
             seed = os.urandom(self.KEY_LENGTH)
-        self._current_key = seed[:self.KEY_LENGTH]
 
         if salt is None:
-            if seed is not None:
-                salt = hashlib.sha256(seed).digest()[:16]
-            else:
-                salt = os.urandom(16)
+            salt = hashlib.sha256(seed).digest()[:16]
         self._salt = salt
 
+        # The epoch-0 key must never be the raw master seed: ratchet once
+        # at initialization so every exposed key is at least one hash
+        # removed from the seed.  Domain-separated from the inter-epoch
+        # step so the epoch-0 key cannot collide with any epoch transition.
+        self._current_key = hashlib.sha256(
+            seed[:self.KEY_LENGTH] + self._salt + b"\x00epoch0-init"
+        ).digest()
         self._current_epoch = 0
 
     def derive_key(self, target_epoch: int) -> Optional[bytes]:
@@ -117,7 +120,10 @@ class TemporalKey:
         return self._current_epoch
 
     def reseed(self, new_seed: bytes) -> None:
-        self._current_key = new_seed[:self.KEY_LENGTH]
+        # Same one-step removal as __init__: never expose the raw seed.
+        self._current_key = hashlib.sha256(
+            new_seed[:self.KEY_LENGTH] + self._salt + b"\x00epoch0-init"
+        ).digest()
         self._current_epoch = 0
 
 
@@ -134,7 +140,10 @@ class TemporalKeyChain:
     """
 
     def __init__(self, genesis_secret: bytes, window_seconds: float = 60.0):
-        self._genesis = genesis_secret
+        # The genesis secret is deliberately NOT retained: forward secrecy
+        # means past window keys are unrecoverable once the ratchet
+        # advances, and keeping the master secret in the object would make
+        # that promise false.  It is used only to initialize the chain.
         self._window_seconds = window_seconds
         self._tk = TemporalKey(seed=genesis_secret)
         self._current_window = 0
@@ -143,11 +152,15 @@ class TemporalKeyChain:
         target = window if window is not None else int(time.time() / self._window_seconds)
         key_bytes = self._tk.derive_key(target)
         if key_bytes is None:
-            self._tk = TemporalKey(seed=self._genesis)
-            key_bytes = self._tk.derive_key(target)
-            if key_bytes is None:
-                key_bytes = self._tk.derive_key(0)
-                target = 0
+            # Forward secrecy is the documented invariant of this class:
+            # past window keys cannot be re-derived after the ratchet has
+            # advanced.  The old fallback re-created the entire chain from
+            # the retained genesis secret, making the invariant false.
+            raise ValueError(
+                "cannot derive key for past window %d (chain is at window "
+                "%d): forward secrecy forbids re-derivation"
+                % (target, self._tk.get_current_epoch())
+            )
         self._current_window = target
         return WindowKey(index=target, key=key_bytes,
                          window_start=target * self._window_seconds,

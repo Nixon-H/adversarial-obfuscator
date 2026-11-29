@@ -843,3 +843,17 @@ class TestRecoveryPrevention:
         result = erp.run_multiprocess(ops)
         assert result is True
         assert len(erp._traffic_log) > 0
+
+
+def test_unlock_fragment_output_length_matches_input():
+    """Regression: the 32-byte digest fallback silently truncated any
+    ciphertext longer than 32 bytes; output length must match input."""
+    import hashlib
+    from scripts.distributed.remote_unlock import RemoteUnlockClient
+
+    client = RemoteUnlockClient.__new__(RemoteUnlockClient)
+    client.request_unlock = lambda fid: object()  # token present
+    client.derive_key = lambda fid, token: hashlib.sha256(b"k").digest()
+    for n in (1, 32, 33, 64, 200):
+        out = client.unlock_fragment(1, bytes(n))
+        assert out is not None and len(out) == n, f"length mismatch at {n}"

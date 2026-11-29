@@ -119,8 +119,13 @@ class PayloadDispersal:
         self.threshold = threshold
         self._master_key = os.urandom(32)
 
+        # GF(251) cannot represent byte values >= 251, which occur in
+        # every real binary payload.  Hex-encode first (hex digits are
+        # all < 251) so arbitrary binary roundtrips losslessly;
+        # reconstruct() hex-decodes symmetrically.  Same pattern as
+        # obfuscator/split_bootstrap._to_splittable.
         raw_shares = ShamirSharing.split_secret(
-            payload, num_shares, threshold
+            payload.hex().encode("ascii"), num_shares, threshold
         )
 
         self.shares = []
@@ -170,7 +175,14 @@ class PayloadDispersal:
             dec = self._xor_encrypt(s.data, partial_key)
             decrypted.append((s.index, dec))
 
-        return ShamirSharing.recover_secret(decrypted, threshold)
+        recovered = ShamirSharing.recover_secret(decrypted, threshold)
+        try:
+            return bytes.fromhex(recovered.decode("ascii"))
+        except (ValueError, UnicodeDecodeError) as exc:
+            raise ValueError(
+                "share reconstruction did not yield valid hex; "
+                "shares are corrupt or from inconsistent dispersal runs"
+            ) from exc
 
     def get_dispersal_summary(self) -> Dict[str, Any]:
         return {
