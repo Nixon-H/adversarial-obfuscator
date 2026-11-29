@@ -2432,90 +2432,29 @@ in config/default.json.
     # Item 125: GPU Fragment Execution
     # =========================================================================
 
-    if opts.gpu_execution:
-        log("GPU_EXECUTION", "Running GPU fragment execution (Item 125)...")
-        try:
-            from scripts.gpu.gpu_execution import GPUExecutor, is_gpu_available
-            gpu_avail = is_gpu_available()
-            log("GPU_EXECUTION", f"GPU available: {gpu_avail}")
-            ex = GPUExecutor(use_gpu=gpu_avail)
-            with open(opts.payload, "rb") as f:
-                payload_data = f.read()
-            kernel = ex.compile_fragment(payload_data[:64], "mix")
-            ex.transfer_to_gpu(payload_data[:64])
-            ex.execute_kernel(kernel)
-            log("GPU_EXECUTION", f"Executed kernel: {kernel['type']} with {ex.use_gpu=}")
-        except Exception as e:
-            log("ERROR", f"GPU execution failed: {e}")
+    # NOTE: Item-125 gpu_execution runs once, later in the pipeline (the
+    # GPU evidence block).  A divergent copy/paste duplicate that used to
+    # live here was removed: same logical feature executing twice per build
+    # with different inputs, seeds, and log namespaces.
+
 
     # =========================================================================
     # Item 126: Hybrid CPU/GPU Protection
     # =========================================================================
 
-    if opts.gpu_hybrid:
-        log("GPU_HYBRID", "Running CPU/GPU hybrid protection (Item 126)...")
-        try:
-            from scripts.gpu.hybrid_protection import HybridProtector
-            hp = HybridProtector(seed=0xDEADBEEF)
-            ops = [
-                {"type": "control_flow", "name": "branch_main"},
-                {"type": "crypto", "name": "encrypt_data"},
-            ]
-            hp.partition(ops)
-            with open(opts.payload, "rb") as f:
-                payload_data = f.read()
-            cpu_res, gpu_res = hp.hybrid_execute_multiprocess({"test": 1}, payload_data[:64])
-            log("GPU_HYBRID", f"CPU result: {cpu_res:#x}, GPU result len: {len(gpu_res)}")
-            iso = hp.verify_gpu_memory_isolation()
-            log("GPU_HYBRID", f"Memory isolation: {'OK' if iso else 'FAIL'}")
-        except Exception as e:
-            log("ERROR", f"GPU hybrid failed: {e}")
-            import traceback
-            traceback.print_exc()
+    # NOTE: Item-126 gpu_hybrid runs once, later in the pipeline
+    # (phase_gpu_hybrid + the CPU/GPU hybrid evidence block).  A divergent
+    # copy/paste duplicate that used to live here was removed.
+
 
     # =========================================================================
     # Item 129: Microarchitectural Diversity Generation
     # =========================================================================
 
-    if opts.uarch_diversity:
-        log("UARCH_DIVERSITY", "Generating microarchitectural-aware diversity variants (Item 129)...")
-        try:
-            from scripts.diversity.uarch_diversity import (
-                MicroarchitecturalDiversityGenerator,
-                detect_microarchitecture,
-            )
-            uarch_info = detect_microarchitecture()
-            log("UARCH_DIVERSITY", f"Detected CPU: {uarch_info.get('vendor')} / {uarch_info.get('model')}")
-            gen = MicroarchitecturalDiversityGenerator(seed=0xCAFEBABE)
-            with open(opts.payload, encoding="utf-8") as f:
-                payload_source = f.read()
-            result = gen.generate_uarch_aware_variants(payload_source)
-            diversity_dir = opts.diversity_dir
-            os.makedirs(diversity_dir, exist_ok=True)
-            for vtype, vcode in result.get("all", {}).items():
-                vpath = os.path.join(diversity_dir, f"uarch_variant_{vtype}.py")
-                with open(vpath, "w", encoding='utf-8') as f:
-                    f.write(vcode)
-                log("UARCH_DIVERSITY", f"  Variant '{vtype}' → {vpath}")
-            selected = result.get("selected", "")
-            if selected:
-                sel_path = os.path.join(diversity_dir, "uarch_selected_variant.py")
-                with open(sel_path, "w", encoding='utf-8') as f:
-                    f.write(selected)
-                log("UARCH_DIVERSITY", f"  Selected variant ({result.get('selected_type', 'unknown')}) → {sel_path}")
-            uarch_report = os.path.join(diversity_dir, "uarch_report.json")
-            report_data = {
-                "uarch": {k: v for k, v in uarch_info.items() if k != "flags"},
-                "selected_type": result.get("selected_type", ""),
-                "variant_count": len(result.get("all", {})),
-            }
-            with open(uarch_report, "w", encoding='utf-8') as f:
-                json.dump(report_data, f, indent=2)
-            log("UARCH_DIVERSITY", f"Report → {uarch_report}")
-        except Exception as e:
-            log("ERROR", f"UARCH diversity generation failed: {e}")
-            import traceback
-            traceback.print_exc()
+    # NOTE: Item-129 uarch_diversity runs once, later in the pipeline (the
+    # UARCH_DIV evidence block).  A divergent copy/paste duplicate that used
+    # to live here was removed.
+
 
     if opts.struct_randomization:
         phase_struct_randomization(seed=opts.randomization_seed, level=opts.randomization_level)
@@ -4004,29 +3943,9 @@ in config/default.json.
     else:
         log("SKIP", "GPU execution not enabled (use --research gpu-execution)")
 
-    # Item 126: CPU/GPU Hybrid Protection
-    if opts.gpu_hybrid:
-        log("GPU_HYBRID", "Running CPU/GPU hybrid protection (Item 126)...")
-        try:
-            from scripts.gpu.hybrid_protection import HybridProtector
-            hp = HybridProtector(seed=0xCAFEBABE)
-            cpu_data = b"hello world cpu path test"
-            cpu_result = hp.execute_cpu_path(cpu_data)
-            gpu_result = hp.execute_gpu_path(cpu_data)
-            distinct = cpu_result != gpu_result
-            plan = hp.generate_protection_plan()
-            log("GPU_HYBRID", f"CPU/GPU paths produce distinct results: {distinct}")
-            hybrid_path = os.path.join(BUILD_DIR, "cpu_gpu_hybrid_result.json")
-            atomic_write(hybrid_path, json.dumps({
-                "paths_distinct": distinct,
-                "cpu_trace": hp.get_cpu_trace(),
-                "gpu_trace": hp.get_gpu_trace(),
-                "plan": plan,
-            }, indent=2))
-        except Exception as e:
-            log("ERROR", f"CPU/GPU hybrid failed: {e}")
-    else:
-        log("SKIP", "CPU/GPU hybrid not enabled (use --research gpu-hybrid)")
+    # NOTE: Item-126 gpu_hybrid runs once via phase_gpu_hybrid() above.
+    # A divergent copy/paste duplicate here ran the feature a second time
+    # with fixed self-test input and wrote an evidence file nothing reads.
 
     # Item 122: Microarchitectural Watermark
     if opts.uarch_watermark:
