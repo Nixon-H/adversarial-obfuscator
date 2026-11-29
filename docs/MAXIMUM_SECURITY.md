@@ -1242,6 +1242,7 @@ logs, or test reports.
 | `NIXON_KEY_SALT`, `NIXON_OBF_KEY` | Key-derivation inputs |
 | `NIXON_FARM_ID` | Farm identity |
 | `NIXON_FARM_REPO_PUBLIC` | When `=1`, disposable build-farm repositories are created PUBLIC so GitHub-hosted Actions minutes are free; default is private. Only safe because farm repos carry ciphertext, never secrets. |
+| `NIXON_FARM_WAIT_DEADLINE` | Overall seconds to poll a cloud farm build before failing (default 5400). Raised from 1800 because GitHub-hosted runner allocation latency on this account is empirically 20-45+ minutes. |
 | `NIXON_LAST_TRANSFORMS` | Records the transform set applied |
 | `NIXON_PORT_ENTANGLE_SEED` | CPU-port entanglement seed |
 | `NIXON_KERNEL_FAST_DEBUG` | Kernel-fast diagnostics |

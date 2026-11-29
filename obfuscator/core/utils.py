@@ -784,8 +784,15 @@ _GITHUB_REQUEST_TIMEOUT = 30
 _GITHUB_MAX_BACKOFF = 60.0
 
 #: Overall deadline for waiting on a cloud build to finish.  Without it
-#: a run that never completes left the CLI polling forever.
-_GITHUB_WAIT_DEADLINE = 1800
+#: a run that never completes left the CLI polling forever.  GitHub-hosted
+#: runner allocation latency on this account is empirically 20-45+ minutes
+#: (measured 2026-11-29: trivial echo workflow queued 20 minutes, matrix
+#: jobs longer), so the historical 1800s was shorter than the queue alone.
+#: Default raised to 90 minutes; NIXON_FARM_WAIT_DEADLINE overrides.
+try:
+    _GITHUB_WAIT_DEADLINE = int(os.environ.get("NIXON_FARM_WAIT_DEADLINE", "5400"))
+except (TypeError, ValueError):
+    _GITHUB_WAIT_DEADLINE = 5400
 
 
 def _github_backoff(attempt, response=None, base=2.0):
