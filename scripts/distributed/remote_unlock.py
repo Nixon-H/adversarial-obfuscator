@@ -398,6 +398,16 @@ class RemoteUnlockClient:
         key = self.derive_key(fragment_id, token)
         if key is None:
             return None
-        if len(key) < len(encrypted_data):
-            key = hashlib.sha256(key + struct.pack(">I", fragment_id)).digest()
-        return bytes(a ^ b for a, b in zip(encrypted_data, key[:len(encrypted_data)]))
+        # Counter-mode keystream: a single 32-byte digest cannot cover
+        # payloads longer than 32 bytes -- zip() silently truncated the
+        # output and the re-hash fallback replaced rather than extended
+        # the keystream.  sha256(key || counter64) blocks extend to any
+        # length, matching the construction in dispersal/payload_dispersal.
+        keystream = b""
+        counter = 0
+        while len(keystream) < len(encrypted_data):
+            keystream += hashlib.sha256(
+                key + struct.pack(">Q", counter)
+            ).digest()
+            counter += 1
+        return bytes(a ^ b for a, b in zip(encrypted_data, keystream[:len(encrypted_data)]))

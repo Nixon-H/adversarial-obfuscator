@@ -138,3 +138,13 @@ def test_payload_dispersal_summary():
     assert summary["threshold"] == 3
     assert len(summary["share_indices"]) == 5
     assert len(summary["mmap_addresses"]) == 5
+
+
+def test_disperse_roundtrips_binary_payload_with_high_bytes():
+    """Regression: GF(251) cannot represent bytes >= 251, which every real
+    binary contains; disperse/reconstruct must hex-encode transparently."""
+    from scripts.dispersal.payload_dispersal import PayloadDispersal
+    payload = bytes(range(256)) * 3
+    d = PayloadDispersal()
+    shares = d.disperse(payload, num_shares=3, threshold=2)
+    assert d.reconstruct(shares[:2]) == payload

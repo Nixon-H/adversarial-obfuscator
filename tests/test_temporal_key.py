@@ -52,3 +52,24 @@ def test_reseed_resets_epoch():
     k = tk.derive_key(0)
     assert k is not None
     assert len(k) == 32
+
+
+def test_chain_forward_secrecy_no_rewind():
+    """Regression: TemporalKeyChain must not re-derive past window keys --
+    the documented forward-secrecy invariant."""
+    import os
+    from scripts.binding.temporal_key import TemporalKeyChain
+    import pytest
+    chain = TemporalKeyChain(os.urandom(32), 60)
+    chain.derive_key_for_window(100)
+    with pytest.raises(ValueError):
+        chain.derive_key_for_window(50)
+
+
+def test_epoch_zero_key_is_not_raw_seed():
+    """Regression: the epoch-0 key must never be the raw master seed."""
+    seed = b"sensitive-32-byte-master-seed!!!!!!"
+    tk = TemporalKey(seed=seed)
+    k0 = tk.derive_key(0)
+    assert k0 != seed[:32]
+    assert k0 != seed

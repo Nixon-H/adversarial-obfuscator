@@ -126,10 +126,20 @@ def _mod_pow(base: int, exp: int, mod: int) -> int:
 
 
 def _hash_to_challenge(*values: int, mod: int) -> int:
-    """Hash a sequence of integers into a challenge in [0, q)."""
+    """Hash a sequence of integers into a challenge in [0, q).
+
+    The Fiat-Shamir transform requires a collision-resistant encoding of
+    the transcript, not just a collision-resistant hash.  Concatenated
+    decimal strings are not injective -- (1, 23, y) and (12, 3, y) hash
+    identically -- so each integer is length-prefixed big-endian, which
+    unambiguously delimits the fields for any values.
+    """
     h = hashlib.sha256()
+    h.update(b"zk-sigma-challenge-v2\x00")
     for v in values:
-        h.update(str(v).encode())
+        vb = v.to_bytes(max(1, (v.bit_length() + 7) // 8), "big")
+        h.update(len(vb).to_bytes(4, "big"))
+        h.update(vb)
     digest = h.digest()
     challenge = int.from_bytes(digest, "big") % mod
     return challenge
@@ -340,6 +350,13 @@ class SigmaVerifier:
         if proof.commitment <= 0 or proof.commitment >= p:
             return False
         if proof.public_key <= 0 or proof.public_key >= p:
+            return False
+        # Subgroup membership: in a safe-prime group p = 2q + 1 the range
+        # check alone accepts elements of order 2 (or 2q) outside the
+        # order-q subgroup.  y^q == 1 iff y is in the order-q subgroup.
+        if _mod_pow(proof.commitment, q, p) != 1:
+            return False
+        if _mod_pow(proof.public_key, q, p) != 1:
             return False
         if proof.response < 0 or proof.response >= q:
             return False
