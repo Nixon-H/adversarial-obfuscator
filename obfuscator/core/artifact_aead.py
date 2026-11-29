@@ -134,24 +134,24 @@ def _nx_aead_open_envelope(key, nonce, envelope, aad):
 # the public functions below supply the artifact-core AAD and validation.
 exec(PURE_PYTHON_AEAD_SOURCE, globals())  # noqa: S102 - canonical embedded source
 
-CORE_AAD = NX_ARTIFACT_CORE_AAD
-CORE_NONCE_SIZE = _NX_AEAD_NONCE_SIZE
-CORE_TAG_SIZE = _NX_AEAD_TAG_SIZE
+CORE_AAD = NX_ARTIFACT_CORE_AAD  # noqa: F821 - exec-defined by PURE_PYTHON_AEAD_SOURCE above
+CORE_NONCE_SIZE = _NX_AEAD_NONCE_SIZE  # noqa: F821 - exec-defined
+CORE_TAG_SIZE = _NX_AEAD_TAG_SIZE  # noqa: F821 - exec-defined
 
 
 def validate_core_key_nonce(key: bytes, nonce: bytes) -> None:
     """Validate the fixed-size artifact-core AEAD inputs."""
-    _nx_aead_validate(bytes(key), bytes(nonce))
+    _nx_aead_validate(bytes(key), bytes(nonce))  # noqa: F821 - exec-defined
 
 
 def seal_core_payload_pure(key: bytes, nonce: bytes, plaintext: bytes) -> bytes:
     """Pure-Python artifact-core seal, retained for cross-validation tests."""
-    return _nx_aead_seal(bytes(key), bytes(nonce), bytes(plaintext), CORE_AAD)
+    return _nx_aead_seal(bytes(key), bytes(nonce), bytes(plaintext), CORE_AAD)  # noqa: F821 - exec-defined
 
 
 def open_core_envelope_pure(key: bytes, nonce: bytes, envelope: bytes) -> bytes:
     """Pure-Python artifact-core open; verifies before releasing plaintext."""
-    return _nx_aead_open_envelope(bytes(key), bytes(nonce), bytes(envelope), CORE_AAD)
+    return _nx_aead_open_envelope(bytes(key), bytes(nonce), bytes(envelope), CORE_AAD)  # noqa: F821 - exec-defined
 
 
 def seal_core_payload(key: bytes, nonce: bytes, plaintext: bytes) -> bytes:
