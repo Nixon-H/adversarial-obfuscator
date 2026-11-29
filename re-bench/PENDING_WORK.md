@@ -33,6 +33,22 @@ restriction; once lifted, rebuild maximum-cloud with the farm for the
 full cross-OS artifact. NIXON_FARM_REPO_PUBLIC=1 is implemented but
 does not help — the restriction is account-level, not billing.
 
+
+## v6 artifact rebuild — 2026-11-29 (X7 AEAD + all audit fixes)
+
+Rebuilt with current master: X7 unified-pipeline AEAD (core blobs now
+ChaCha20-Poly1305, authenticate-before-decrypt, exit-6 tamper evidence),
+nested-dict fix, reasoning-trap ordering fix, P1/P2 product fixes,
+SystemExit loudness fix. maximum-cloud remains FARMLESS (GitHub account
+Actions-restricted). Licence sha256 matches recorded values per variant.
+
+- `absolute`: sha256 `12949bdbe6608e7d…`, 3,363,681 bytes, smoke PASS (approval gate + mock-worker loopback through the X7 AEAD loader chain)
+- `maximum-local`: sha256 `f189213cf105dc5e…`, 2,607,164 bytes, smoke PASS (approval gate + mock-worker loopback through the X7 AEAD loader chain)
+- `maximum-cloud`: sha256 `c569886342d0ec6b…`, 730,788 bytes, smoke PASS (approval gate + mock-worker loopback through the X7 AEAD loader chain)
+
+v5 archived as artifact-v5-archive.py + dist-staging-v5-archive/ per variant.
+Rebuild driver with env reconstruction: /home/nixon/absmax-tmp/rebuild_v6.py
+
 ## Open design decisions for the owner (2026-11-29)
 
 1. LLM redteam lane fail posture: test_adversarial_seal_integrity's
