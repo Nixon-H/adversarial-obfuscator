@@ -23,3 +23,11 @@
 ## Commit message convention
 
 - Do NOT add "Generated with ..." tool attribution lines or "Co-Authored-By:" agent trailers to commit messages. History was rewritten on 2026-11-27 to remove them project-wide at the owner's request; keep all future commits free of them.
+
+## shadow_compiler config namespaces — deliberate design, do not "fix" without re-analysis
+
+- `shadow_config.py` (repo root) is the canonical resolution layer: master gate = union of `advanced_protection.enabled` / `phase2.enabled`; per-feature = union across all three namespace `features` dicts (enabled anywhere wins). Consumers must delegate via `_phase2_enabled()`; do not reintroduce the raw chained `.get()` gate copy.
+- The pipeline feature matrix in `phase02_config.py` intentionally stays advanced-first: blindly unioning features there would silently enable `vm` compilation and `watermarking` in default builds.
+- Parallel naming aliases are deliberate and load-bearing (needle tooling, feature maps, tests reference them): `watermark`/`watermarking`, `bitslice`/`bitslicing`, `vm`/`vm_isa`/`mutating_isa`/`ephemeral_isa`. Do not normalize them away.
+- `phase2_extras` keys not intersecting the handler set are vestigial but real — leave them.
+- Dependency pin tests must be updated in the same commit as the pin bump (see py-solc-x 2.0.5/2.1.0 mismatch fixed in 7c9b0ef).
