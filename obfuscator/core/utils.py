@@ -2271,20 +2271,44 @@ jobs:
     def trigger_and_wait(self):
         print(" [*] [Cloud] Triggering Build Matrix (Win/Lin/Android)...")
         import requests
+        # WORKFLOW-PINNED RUN DISCOVERY (measured 2026-11-29).  This used to
+        # list ``/actions/runs`` -- the newest run of ANY workflow in the
+        # repo.  The farm repo is a reused mutable resource: pushes made while
+        # uploading payload/workflow files fire any stale push-triggered
+        # workflow still in the repo, and those decoy runs were picked up as
+        # "the build".  A decoy that failed fast read as a matrix failure
+        # while the real matrix jobs were still queued.  Both the pre-dispatch
+        # listing and the poll below are now pinned to build.yml only.
+        runs_url = (f"{self.base_url}/repos/{self.username}/{self.repo_name}"
+                    "/actions/workflows/build.yml/runs")
         prev_run_id = None
         try:
-            r=requests.get(f"{self.base_url}/repos/{self.username}/{self.repo_name}/actions/runs",headers=self.headers,proxies=self.proxies,verify=True,timeout=20)
+            r=requests.get(runs_url,headers=self.headers,proxies=self.proxies,verify=True,timeout=20)
             runs=r.json()
             if runs.get('total_count',0)>0:
                 prev_run_id=runs['workflow_runs'][0]['id']
         except Exception: pass
+        # Dispatch against the repo's ACTUAL default branch rather than a
+        # hardcoded "main": an auto-init'd repo whose default is master (or
+        # anything else) otherwise 422s the dispatch -- silently, because the
+        # response used to be discarded.
+        default_branch = "main"
+        try:
+            meta = requests.get(f"{self.base_url}/repos/{self.username}/{self.repo_name}",headers=self.headers,proxies=self.proxies,verify=True,timeout=20)
+            if getattr(meta, "status_code", None) == 200:
+                default_branch = meta.json().get("default_branch") or "main"
+        except Exception: pass
         url=f"{self.base_url}/repos/{self.username}/{self.repo_name}/actions/workflows/build.yml/dispatches"
-        requests.post(url,headers=self.headers,json={"ref":"main"},proxies=self.proxies,verify=True, timeout=_GITHUB_REQUEST_TIMEOUT)
+        disp = requests.post(url,headers=self.headers,json={"ref":default_branch},proxies=self.proxies,verify=True, timeout=_GITHUB_REQUEST_TIMEOUT)
+        if getattr(disp, "status_code", None) != 204:
+            print(f" [!] Workflow dispatch FAILED: HTTP {getattr(disp, 'status_code', '?')}: "
+                  f"{getattr(disp, 'text', '')[:200]}")
+            return None
         print(" [*] Waiting for runners (this takes 3-5 mins)...")
         run_id=None
         for _ in range(30):
             time.sleep(10)
-            r=requests.get(f"{self.base_url}/repos/{self.username}/{self.repo_name}/actions/runs",headers=self.headers,proxies=self.proxies,verify=True, timeout=_GITHUB_REQUEST_TIMEOUT)
+            r=requests.get(runs_url,headers=self.headers,proxies=self.proxies,verify=True, timeout=_GITHUB_REQUEST_TIMEOUT)
             runs=r.json()
             if runs.get('total_count',0)>0:
                 current_id=runs['workflow_runs'][0]['id']
@@ -2340,6 +2364,13 @@ jobs:
                     if status == "completed":
                         if conclusion == "success": states[short_code] = "✓"
                         elif conclusion == "skipped": states[short_code] = "-"
+                        # FAILURE MAPPING (measured 2026-11-29): a completed
+                        # job whose conclusion is failure/cancelled/timed_out
+                        # used to fall through and render as "Q" forever --
+                        # the UI then showed four perpetually-queued jobs for
+                        # a run whose matrix had in fact failed within its
+                        # first minute.
+                        else: states[short_code] = "✗"
                     elif status == "in_progress":
                         states[short_code] = "IP"
                     else:
@@ -2377,6 +2408,24 @@ jobs:
                         return run_id
                     else:
                         print(" [!] Build FAILED on GitHub side.")
+                        # FAILURE EVIDENCE (measured 2026-11-29): the farm
+                        # repo is deleted right after a failed build, taking
+                        # the run logs with it, so the only diagnostics that
+                        # survive are what is printed HERE.  Re-fetch the job
+                        # list one final time -- the states rendered in the
+                        # UI lag completion by a poll iteration -- and dump
+                        # every job's status/conclusion plus the failing
+                        # step names.
+                        try:
+                            fin = requests.get(jobs_url, headers=self.headers, proxies=self.proxies, verify=True, timeout=_GITHUB_REQUEST_TIMEOUT)
+                            for job in fin.json().get("jobs", []):
+                                print(f"    [job] {job.get('name')}: status={job.get('status')} "
+                                      f"conclusion={job.get('conclusion')}")
+                                for step in job.get("steps", []) or []:
+                                    if step.get("conclusion") not in (None, "success", "skipped"):
+                                        print(f"          step '{step.get('name')}': {step.get('conclusion')}")
+                        except Exception:
+                            pass
                         return None
             except KeyboardInterrupt:
                 raise
