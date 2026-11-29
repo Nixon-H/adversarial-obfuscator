@@ -162,3 +162,12 @@ Since the hwid-lock note above, the X-series landed on master:
 Recommendation: wait for X6, then rebuild all three variants once, so the
 phone-validated artifacts carry every fix and every strengthening feature in
 a single validation pass.
+
+## Security-gate baseline establishment procedure (not yet done)
+
+The gate machinery now fails closed honestly (UNEVALUATED without baseline).
+To establish config/security_gate_baseline.json: run a full measured build
+with --security-gates enabled, then scripts/security_regression with
+--update-baseline. Do this after the v6 phone-validation pass so the
+baseline reflects final artifact measurements. Until then gates correctly
+report UNEVALUATED + has_blockers.
