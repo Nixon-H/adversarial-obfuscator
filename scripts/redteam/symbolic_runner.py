@@ -39,6 +39,8 @@ import os
 import struct  # noqa: F401 (this line binds a name used by an embedded template)
 import time
 
+from .lane_status import unavailable_result, REASON_TOOL_MISSING
+
 log = logging.getLogger(__name__)
 
 
@@ -77,13 +79,19 @@ def run_symbolic_attack(binary_path, output_dir):
     try:
         import z3
     except ImportError:
-        result["error"] = "z3-solver not installed"
-        result["analysis_time_ms"] = (time.time() - start) * 1000
+        # The tool is absent: no measurement exists. Report unavailability
+        # honestly rather than a failure-shaped zero.
+        unavail = unavailable_result(
+            "symbolic", REASON_TOOL_MISSING,
+            "z3-solver python package is not installed in this environment",
+            analysis_time_ms=(time.time() - start) * 1000,
+        )
+        unavail["synthetic_self_test"] = True
         os.makedirs(output_dir, exist_ok=True)
         out_path = os.path.join(output_dir, "symbolic_results.json")
         with open(out_path, "w") as f:
-            json.dump(result, f, indent=2, default=str)
-        return result
+            json.dump(unavail, f, indent=2, default=str)
+        return unavail
 
     try:
         with open(binary_path, "rb") as f:
