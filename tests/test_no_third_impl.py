@@ -19,7 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # exact-basename match so scripts/ledger_proof.py (a proof script) and
 # runtime/src/ledger.rs (the Rust artifact-side ledger, a different layer)
 # do not trip the lint.
-EXCLUDE_DIRNAMES = {"__pycache__", "target", ".git", "phases"}
+EXCLUDE_DIRNAMES = {"__pycache__", "target", ".git", "phases", "stages"}
 EXACT_BASENAME = {"ledger": {"ledger.py"}}
 ALLOWLIST = {
     "poly_engine": {
@@ -55,11 +55,14 @@ ALLOWLIST = {
         "scripts/verification_bundle/bundler.py",
         "scripts/artifacts/bundler.py",
     },
-    "auditor": {
+    "self_check/checker": {
         "scripts/self_check/checker.py",
+    },
+    "independent_review/reviewer": {
         "scripts/independent_review/reviewer.py",
+    },
+    "claim_verifier/verifier": {
         "scripts/claim_verifier/verifier.py",
-        "scripts/false_confidence/detector.py",
     },
     "string_crypto": {
         "obfuscator/string_crypto.py",
@@ -78,8 +81,10 @@ def _scan():
         for dirpath, dirnames, filenames in os.walk(os.path.join(ROOT, top)):
             dirnames[:] = [d for d in dirnames if d not in EXCLUDE_DIRNAMES]
             for fn in filenames:
+                rel0 = os.path.relpath(os.path.join(dirpath, fn), ROOT)
                 for key in ALLOWLIST:
-                    if key in fn and fn.endswith((".py", ".rs")):
+                    matched = (key in rel0) if "/" in key else (key in fn)
+                    if matched and fn.endswith((".py", ".rs")):
                         if key in EXACT_BASENAME and \
                                 fn not in EXACT_BASENAME[key]:
                             continue

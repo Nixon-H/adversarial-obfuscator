@@ -29,7 +29,7 @@ def test_build_help_shows_new_flags():
     )
     assert r.returncode == 0, r.stderr[-2000:]
     out = r.stdout + r.stderr
-    for flag in ("--access", "--package", "--transforms", "--audit",
+    for flag in ("--access", "--package", "--transforms", "--verify",
                  "--research", "--exclude", "--anti-rea-level"):
         assert flag in out, flag
 
