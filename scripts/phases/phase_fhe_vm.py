@@ -118,8 +118,20 @@ def phase_fhe_vm(args, ir_module=None):
 
             overhead_ms = sum(executor.get_timings().values()) * 1000
 
+            # Honest status: a circuit that executes but does not reproduce
+            # the source function's semantics is a miscompile, not a compile.
+            # Counting those as 'compiled' inflated the evidence -- the old
+            # memory-model defect produced wrong-result circuits that this
+            # manifest still reported as successfully compiled.
+            if not pipeline_result['success']:
+                status = 'evaluation_failed'
+            elif is_equivalent:
+                status = 'compiled'
+            else:
+                status = 'miscompiled'
+
             manifest['functions'][func_name] = {
-                'status': 'compiled' if pipeline_result['success'] else 'evaluation_failed',
+                'status': status,
                 'gates': circuit.gate_count(),
                 'arithmetic_ops': circuit.num_ops(),
                 'equivalent': is_equivalent,
@@ -127,15 +139,16 @@ def phase_fhe_vm(args, ir_module=None):
                 'circuit_str': str(circuit),
             }
 
-            if pipeline_result['success']:
+            if pipeline_result['success'] and is_equivalent:
                 manifest['summary']['compiled'] += 1
-                if is_equivalent:
-                    manifest['summary']['verified'] += 1
+                manifest['summary']['verified'] += 1
                 timings = pipeline_result.get('timings', {})
                 manifest['summary']['total_keygen_ms'] += timings.get('keygen', 0) * 1000
                 manifest['summary']['total_encrypt_ms'] += timings.get('encrypt', 0) * 1000
                 manifest['summary']['total_evaluate_ms'] += timings.get('evaluate', 0) * 1000
                 manifest['summary']['total_decrypt_ms'] += timings.get('decrypt', 0) * 1000
+            elif pipeline_result['success']:
+                manifest['summary']['miscompiled'] = manifest['summary'].get('miscompiled', 0) + 1
             else:
                 manifest['summary']['failed'] += 1
 
