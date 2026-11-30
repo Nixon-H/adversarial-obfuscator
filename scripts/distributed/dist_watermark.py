@@ -229,6 +229,16 @@ class DistributedWatermark:
         if not shares:
             return None
 
+        # Shamir reconstruction requires DISTINCT x-coordinates: duplicate
+        # shares are not independent equations.  Before this check, every
+        # Lagrange denominator was zero, _gf_inv(0) returned zero, and the
+        # interpolation silently yielded a zero-filled watermark.
+        ids = [s.share_id for s in shares]
+        if len(set(ids)) != len(ids):
+            raise ValueError(
+                "extract_from_shares: duplicate share ids -- shares are not "
+                "independent equations and reconstruction would be meaningless")
+
         valid = []
         for s in shares:
             if not self.verify_share(s):
