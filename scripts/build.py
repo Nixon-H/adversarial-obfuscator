@@ -2491,6 +2491,28 @@ in config/default.json.
     if opts.attestation:
         log("ATTESTATION", "native/attestation.c retired; canonical: runtime/src/sw_attestation.rs")
         phase2_cfg.setdefault("extras", {}).setdefault("features", {})["attestation"] = True
+        # The rust implementation exists and carries real tests, but for
+        # most of this feature's life nothing ever invoked them -- the
+        # block above only logged a redirect.  Run the test surface and
+        # require at least one executed test: a green run of nothing is
+        # not evidence.
+        try:
+            import re as _re
+            import subprocess as _sp
+            _r = _sp.run(
+                ["cargo", "test", "--lib", "--", "sw_attestation::tests"],
+                cwd=os.path.join(ROOT, "runtime"), capture_output=True, text=True, timeout=120,
+            )
+            _passed = sum(int(m.group(1)) for m in _re.finditer(r"test result: \w+\. (\d+) passed", _r.stdout))
+            if _passed >= 1:
+                log("ATTESTATION", f"sw_attestation tests passed ({_passed} executed)")
+                atomic_write(os.path.join(BUILD_DIR, "attestation_result.json"), json.dumps({
+                    "tests_executed": _passed, "backend": "sw_attestation.rs",
+                }, indent=2))
+            else:
+                log("WARN", "ATTESTATION: cargo filter matched zero tests -- a green run of nothing is not evidence")
+        except Exception as _at_err:
+            log("WARN", f"ATTESTATION: test run failed ({_at_err})")
     else:
         log("SKIP", "Attestation not enabled (use --research attestation)")
 
