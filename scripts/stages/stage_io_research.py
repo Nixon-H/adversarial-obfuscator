@@ -46,6 +46,15 @@ def stage_io_research(args, ir_module=None):
     """
     log("IO_RESEARCH", "Approximate indistinguishability obfuscation research enabled")
 
+    # The branching-program machinery is numpy-backed end to end. Where numpy
+    # is unavailable (minimal build environments, Windows/CPython 3.14) the
+    # research stage cannot run -- degrade to a skip instead of crashing the
+    # build, the same contract np_safe documents for every other consumer.
+    from obfuscator.core.np_safe import HAS_NUMPY as _NP_OK
+    if not _NP_OK:
+        log("IO_RESEARCH", "numpy unavailable on this platform, skipping research stage")
+        return None
+
     if ir_module is None:
         try:
             from irgen.compile import compile_py_to_ir
