@@ -1118,6 +1118,13 @@ class IrCompiler:
             elif isinstance(target, ast.Subscript):
                 base = self._compile_expr(target.value)
                 index = self._compile_expr(target.slice)
+                if index.type.kind == 'ptr':
+                    # String-keyed store (``d["k"] = v``): a runtime
+                    # operation, not memory indexing -- see
+                    # _compile_subscript.
+                    self.current_block.call(
+                        "__setitem_str", [base, index, val], IrType.void())
+                    continue
                 gep_inst = self.current_block.gep(base, index)
                 self._store_value(val, gep_inst.result)
             elif isinstance(target, ast.Tuple) or isinstance(target, ast.List):
@@ -1929,10 +1936,22 @@ class IrCompiler:
         """
         Compile a subscript expression (e.g., a[i]).
 
-        Uses GEP to compute the pointer and load to get the value.
+        Integer indices use GEP to compute the pointer and load to get
+        the value.  A string-keyed subscript (``d["k"]``) is NOT memory
+        indexing: the IR's slots are i32 and a string constant emitted
+        as the index renders as ``i32 "k"`` -- invalid LLVM that llc
+        rejects with "expected value token" far from the cause.  Like
+        attribute access, it is a runtime operation, so it lowers to a
+        runtime-helper call.  Detection is by type: string constants
+        are ptr-typed, and a ptr-typed value is never a valid memory
+        index in this model either way.
         """
         base = self._compile_expr(node.value)
         index = self._compile_expr(node.slice)
+        if index.type.kind == 'ptr':
+            call = self.current_block.call(
+                "__getitem_str", [base, index], IrType.i32())
+            return call.result
         gep_inst = self.current_block.gep(base, index)
         load_inst = self.current_block.load(IrType.i32(), gep_inst.result)
         return load_inst.result
