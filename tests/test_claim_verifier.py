@@ -1,5 +1,5 @@
 """
-test_claim_auditor.py
+test_claim_verifier.py
 
 Tests for Claim Auditor (Feature 172).
 

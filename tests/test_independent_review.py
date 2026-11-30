@@ -23,9 +23,9 @@ from scripts.independent_review.reviewer import IndependentReviewer, independent
 # Reachability Audit Tests
 # =========================================================================
 
-class TestIndependentAuditReachability:
+class TestIndependentReviewReachability:
     """
-    TestIndependentAuditReachability
+    TestIndependentReviewReachability
     
     Positive test cases for independentauditreachability.
     """
@@ -47,9 +47,9 @@ class TestIndependentAuditReachability:
 # Proof Audit Tests
 # =========================================================================
 
-class TestIndependentAuditProofs:
+class TestIndependentReviewProofs:
     """
-    TestIndependentAuditProofs
+    TestIndependentReviewProofs
     
     Positive test cases for independentauditproofs.
     """
@@ -69,9 +69,9 @@ class TestIndependentAuditProofs:
 # Benchmark Audit Tests
 # =========================================================================
 
-class TestIndependentAuditBenchmarks:
+class TestIndependentReviewBenchmarks:
     """
-    TestIndependentAuditBenchmarks
+    TestIndependentReviewBenchmarks
     
     Positive test cases for independentauditbenchmarks.
     """
@@ -92,9 +92,9 @@ class TestIndependentAuditBenchmarks:
 # Evidence Audit Tests
 # =========================================================================
 
-class TestIndependentAuditEvidence:
+class TestIndependentReviewEvidence:
     """
-    TestIndependentAuditEvidence
+    TestIndependentReviewEvidence
     
     Positive test cases for independentauditevidence.
     """
@@ -125,18 +125,18 @@ class TestIndependentAuditEvidence:
 # Claims Audit Tests
 # =========================================================================
 
-class TestIndependentAuditClaims:
+class TestIndependentReviewClaims:
     """
-    TestIndependentAuditClaims
+    TestIndependentReviewClaims
     
     Positive test cases for independentauditclaims.
     """
-    def test_claim_audit_scans_scripts(self):
+    def test_claim_verification_scans_scripts(self):
         reviewer = IndependentReviewer()
         findings = reviewer.check_claims()
         assert isinstance(findings, list)
 
-    def test_claim_audit_detects_keywords(self, tmpdir):
+    def test_claim_verification_detects_keywords(self, tmpdir):
         scripts_dir = os.path.join(tmpdir, "scripts")
         os.makedirs(scripts_dir)
         fake = os.path.join(scripts_dir, "fake.py")
@@ -148,7 +148,7 @@ class TestIndependentAuditClaims:
         assert any("100%" in str(f) for f in findings)
         assert any("secure" in str(f) for f in findings)
 
-    def test_claim_audit_no_false_positives(self, tmpdir):
+    def test_claim_verification_no_false_positives(self, tmpdir):
         scripts_dir = os.path.join(tmpdir, "scripts")
         os.makedirs(scripts_dir)
         clean = os.path.join(scripts_dir, "clean.py")
@@ -164,22 +164,22 @@ class TestIndependentAuditClaims:
 # Top-Level Function Tests
 # =========================================================================
 
-class TestIndependentAuditTopLevel:
+class TestIndependentReviewTopLevel:
     """
-    TestIndependentAuditTopLevel
+    TestIndependentReviewTopLevel
     
     Positive test cases for independentaudittoplevel.
     """
     def test_independent_audit_returns_dict(self):
         result = independent_review()
         assert isinstance(result, dict)
-        for key in ("reachability_audit", "proof_audit", "benchmark_audit", "evidence_audit", "claim_audit"):
+        for key in ("reachability_review", "proof_review", "benchmark_review", "evidence_review", "claim_verification"):
             assert key in result, f"Missing key: {key}"
             assert isinstance(result[key], list), f"{key} should be a list"
 
     def test_independent_audit_all_keys_present(self):
         result = independent_review()
-        expected_keys = {"reachability_audit", "proof_audit", "benchmark_audit", "evidence_audit", "claim_audit"}
+        expected_keys = {"reachability_review", "proof_review", "benchmark_review", "evidence_review", "claim_verification"}
         assert set(result.keys()) == expected_keys
 
 
@@ -187,9 +187,9 @@ class TestIndependentAuditTopLevel:
 # Auditor Class Tests
 # =========================================================================
 
-class TestIndependentAuditorClass:
+class TestIndependentRevieworClass:
     """
-    TestIndependentAuditorClass
+    TestIndependentRevieworClass
     
     Positive test cases for independentauditorclass.
     """
@@ -239,9 +239,9 @@ class TestReachabilityNegative:
         assert not ghost_findings[0]["reachable"]
 
 
-class TestProofAuditNegative:
+class TestProofReviewNegative:
     """
-    TestProofAuditNegative
+    TestProofReviewNegative
     
     Negative test cases — exercises error handling and edge cases for proofauditnegative.
     """
@@ -289,9 +289,9 @@ class TestBenchmarkNegative:
         assert not matching[0]["has_assertions"]
 
 
-class TestClaimAuditNegative:
+class TestClaimVerificationNegative:
     """
-    TestClaimAuditNegative
+    TestClaimVerificationNegative
     
     Negative test cases — exercises error handling and edge cases for claimauditnegative.
     """

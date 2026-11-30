@@ -53,7 +53,7 @@ PAIRS = [
     ("scripts/evidence/ledger.py", "EvidenceLedger"),
     ("scripts/certificates/certificate.py", "Certificate"),
     ("scripts/verification_bundle/bundler.py", "VerificationBundler"),
-    ("scripts/self_check/checker.py", "SelfAuditor"),
+    ("scripts/self_check/checker.py", "SelfChecker"),
     ("scripts/independent_review/reviewer.py", "IndependentReviewer"),
     ("scripts/claim_verifier/verifier.py", "scan_source"),
     ("scripts/false_confidence/scan.py", "scan_source"),

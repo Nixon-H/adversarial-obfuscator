@@ -136,7 +136,7 @@ def test_watermark_embedding_produces_metadata(tmp_path, monkeypatch):
     monkeypatch.setattr(p7, "log", lambda *a, **k: None)
     # the watermark module itself is gated on the advanced-protection
     # config; enable it so the test exercises the phase's own logic
-    monkeypatch.setattr(wm_mod, "_PHASE2_ENABLED", True)
+    monkeypatch.setattr(wm_mod, "_ADVANCED_PROTECTION_ENABLED", True)
 
     p7.stage_watermark_embedding(ir_path, {})
     wm = tmp_path / "watermark_meta.json"

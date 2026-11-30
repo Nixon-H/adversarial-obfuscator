@@ -17,14 +17,14 @@ import tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from scripts.self_check import VerificationFinding, VerificationCategory, VerificationReport, score_to_grade
-from scripts.self_check.checker import SelfAuditor
+from scripts.self_check.checker import SelfChecker
 
 
 # =========================================================================
 # Domain model tests (positive + negative)
 # =========================================================================
 
-class TestAuditFinding:
+class TestVerificationFinding:
     """
     Tests for VerificationFinding dataclass defaults and full construction.
     """
@@ -46,7 +46,7 @@ class TestAuditFinding:
         assert af.metric_value == 1.0
 
 
-class TestAuditCategory:
+class TestVerificationCategory:
     """
     Tests for VerificationCategory: pass/fail threshold, percentage, findings list.
     """
@@ -70,7 +70,7 @@ class TestAuditCategory:
         assert cat.findings == []
 
 
-class TestAuditReport:
+class TestVerificationReport:
     """
     Tests for VerificationReport defaults and dict serialization.
     """
@@ -132,19 +132,19 @@ class TestScoreToGrade:
 
 
 # =========================================================================
-# SelfAuditor tests
+# SelfChecker tests
 # =========================================================================
 
-class TestSelfAuditorSource:
+class TestSelfCheckerSource:
     """
-    Tests for SelfAuditor source auditing: valid, missing, syntax error, empty, unsafe imports.
+    Tests for SelfChecker source auditing: valid, missing, syntax error, empty, unsafe imports.
     """
     def test_check_source_valid(self):
         with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:
             f.write("def foo():\n    return 42\n")
             path = f.name
         try:
-            auditor = SelfAuditor()
+            auditor = SelfChecker()
             cat = auditor.scan_source(path)
             assert cat.name == "source"
             assert cat.score > 0
@@ -153,7 +153,7 @@ class TestSelfAuditorSource:
             os.unlink(path)
 
     def test_check_source_missing_file(self):
-        auditor = SelfAuditor()
+        auditor = SelfChecker()
         cat = auditor.scan_source("/nonexistent/path.py")
         assert cat.score == 0.0
         assert len(cat.findings) > 0
@@ -163,7 +163,7 @@ class TestSelfAuditorSource:
             f.write("def broken(\n")
             path = f.name
         try:
-            auditor = SelfAuditor()
+            auditor = SelfChecker()
             cat = auditor.scan_source(path)
             assert cat.score == 0.0
         finally:
@@ -174,7 +174,7 @@ class TestSelfAuditorSource:
             f.write("x = 1\n")
             path = f.name
         try:
-            auditor = SelfAuditor()
+            auditor = SelfChecker()
             cat = auditor.scan_source(path)
             assert cat.score <= 70
             assert any("No functions" in f.title for f in cat.findings)
@@ -186,7 +186,7 @@ class TestSelfAuditorSource:
             f.write("import os\nimport subprocess\ndef run():\n    return 1\n")
             path = f.name
         try:
-            auditor = SelfAuditor()
+            auditor = SelfChecker()
             cat = auditor.scan_source(path)
             assert any("unsafe" in f.title.lower() for f in cat.findings)
         finally:
@@ -197,44 +197,44 @@ class TestSelfAuditorSource:
             f.write("def x():\n    pass\n" * 3000)
             path = f.name
         try:
-            auditor = SelfAuditor()
+            auditor = SelfChecker()
             cat = auditor.scan_source(path)
             assert any("large" in f.title.lower() for f in cat.findings)
         finally:
             os.unlink(path)
 
 
-class TestSelfAuditorTests:
+class TestSelfCheckerTests:
     """
-    TestSelfAuditorTests
+    TestSelfCheckerTests
     
     Positive test cases for selfauditors.
     """
     def test_check_tests_no_tests_dir(self):
-        auditor = SelfAuditor()
+        auditor = SelfChecker()
         cat = auditor.scan_tests()
         assert cat.score >= 0
         assert cat.name == "tests"
 
     def test_check_tests_has_functions(self):
-        auditor = SelfAuditor()
+        auditor = SelfChecker()
         cat = auditor.scan_tests()
         assert cat.max_score > 0
 
 
-class TestSelfAuditorReachability:
+class TestSelfCheckerReachability:
     """
-    TestSelfAuditorReachability
+    TestSelfCheckerReachability
     
     Positive test cases for selfauditorreachability.
     """
     def test_check_reachability_no_report(self):
-        auditor = SelfAuditor(build_dir="/tmp/nonexistent_build_xyz")
+        auditor = SelfChecker(build_dir="/tmp/nonexistent_build_xyz")
         cat = auditor.check_reachability()
         assert cat.score == 0.0
 
     def test_check_reachability_with_report(self):
-        auditor = SelfAuditor()
+        auditor = SelfChecker()
         report = {
             "total_features": 100,
             "reachable": list(range(80)),
@@ -246,7 +246,7 @@ class TestSelfAuditorReachability:
         assert cat.score <= 100
 
     def test_check_reachability_critical(self):
-        auditor = SelfAuditor()
+        auditor = SelfChecker()
         report = {
             "total_features": 10,
             "reachable": [],
@@ -258,14 +258,14 @@ class TestSelfAuditorReachability:
         assert cat.score < 50
 
 
-class TestSelfAuditorProofs:
+class TestSelfCheckerProofs:
     """
-    TestSelfAuditorProofs
+    TestSelfCheckerProofs
     
     Positive test cases for selfauditorproofs.
     """
     def test_check_proofs_no_dir(self):
-        auditor = SelfAuditor(build_dir="/tmp/nonexistent_build_xyz")
+        auditor = SelfChecker(build_dir="/tmp/nonexistent_build_xyz")
         cat = auditor.check_proofs()
         assert cat.score == 0.0
 
@@ -277,20 +277,20 @@ class TestSelfAuditorProofs:
                 json.dump({"validated": True, "equivalent": True}, f)
             with open(os.path.join(proofs_dir, "vm_proof_sub.json"), "w") as f:
                 json.dump({"validated": False, "equivalent": False}, f)
-            auditor = SelfAuditor(build_dir=tmpdir)
+            auditor = SelfChecker(build_dir=tmpdir)
             cat = auditor.check_proofs()
             assert cat.score > 0
             assert len(cat.findings) > 0
 
 
-class TestSelfAuditorBenchmarks:
+class TestSelfCheckerBenchmarks:
     """
-    TestSelfAuditorBenchmarks
+    TestSelfCheckerBenchmarks
     
     Positive test cases for selfauditorbenchmarks.
     """
     def test_check_benchmarks_no_report(self):
-        auditor = SelfAuditor(build_dir="/tmp/nonexistent_build_xyz")
+        auditor = SelfChecker(build_dir="/tmp/nonexistent_build_xyz")
         cat = auditor.scan_benchmarks()
         assert cat.score == 0.0
 
@@ -298,19 +298,19 @@ class TestSelfAuditorBenchmarks:
         with tempfile.TemporaryDirectory() as tmpdir:
             with open(os.path.join(tmpdir, "benchmark_report.json"), "w") as f:
                 json.dump({"overall": 0.95, "subscores": {"naming": {"score": 0.8}}}, f)
-            auditor = SelfAuditor(build_dir=tmpdir)
+            auditor = SelfChecker(build_dir=tmpdir)
             cat = auditor.scan_benchmarks()
             assert cat.score > 50
 
 
-class TestSelfAuditorClaims:
+class TestSelfCheckerClaims:
     """
-    TestSelfAuditorClaims
+    TestSelfCheckerClaims
     
     Positive test cases for selfauditorclaims.
     """
     def test_check_claims_no_report(self):
-        auditor = SelfAuditor(build_dir="/tmp/nonexistent_build_xyz")
+        auditor = SelfChecker(build_dir="/tmp/nonexistent_build_xyz")
         cat = auditor.check_claims()
         assert cat.score == 0.0
 
@@ -324,19 +324,19 @@ class TestSelfAuditorClaims:
                     "coverage_pct": 90.0,
                     "unverified_claims": [],
                 }, f)
-            auditor = SelfAuditor(build_dir=tmpdir)
+            auditor = SelfChecker(build_dir=tmpdir)
             cat = auditor.check_claims()
             assert cat.score > 70
 
 
-class TestSelfAuditorMetrics:
+class TestSelfCheckerMetrics:
     """
-    TestSelfAuditorMetrics
+    TestSelfCheckerMetrics
     
     Positive test cases for selfauditormetrics.
     """
     def test_check_metrics_no_report(self):
-        auditor = SelfAuditor(build_dir="/tmp/nonexistent_build_xyz")
+        auditor = SelfChecker(build_dir="/tmp/nonexistent_build_xyz")
         cat = auditor.check_metrics()
         assert cat.score == 0.0
 
@@ -344,7 +344,7 @@ class TestSelfAuditorMetrics:
         with tempfile.TemporaryDirectory() as tmpdir:
             with open(os.path.join(tmpdir, "metrics_report.json"), "w") as f:
                 json.dump({"overall": 0.85}, f)
-            auditor = SelfAuditor(build_dir=tmpdir)
+            auditor = SelfChecker(build_dir=tmpdir)
             cat = auditor.check_metrics()
             assert cat.score > 70
 
@@ -352,19 +352,19 @@ class TestSelfAuditorMetrics:
         with tempfile.TemporaryDirectory() as tmpdir:
             with open(os.path.join(tmpdir, "metrics_report.json"), "w") as f:
                 json.dump({"overall": 0.3}, f)
-            auditor = SelfAuditor(build_dir=tmpdir)
+            auditor = SelfChecker(build_dir=tmpdir)
             cat = auditor.check_metrics()
             assert any(f.severity == "critical" for f in cat.findings)
 
 
-class TestSelfAuditorDebt:
+class TestSelfCheckerDebt:
     """
-    TestSelfAuditorDebt
+    TestSelfCheckerDebt
     
     Positive test cases for selfauditordebt.
     """
     def test_check_debt_no_stubs(self):
-        auditor = SelfAuditor()
+        auditor = SelfChecker()
         cat = auditor.check_debt()
         assert cat.max_score == 100
         assert cat.score >= 0
@@ -380,7 +380,7 @@ class TestSelfAuditorDebt:
             old_root_val = getattr(aud_mod, "_ROOT", None)
             try:
                 aud_mod._ROOT = tmpdir
-                auditor = SelfAuditor()
+                auditor = SelfChecker()
                 cat = auditor.check_debt()
                 assert any("stub" in f.title.lower() for f in cat.findings)
             finally:
@@ -389,14 +389,14 @@ class TestSelfAuditorDebt:
                 )
 
 
-class TestSelfAuditorAssumptions:
+class TestSelfCheckerAssumptions:
     """
-    TestSelfAuditorAssumptions
+    TestSelfCheckerAssumptions
     
     Positive test cases for selfauditorassumptions.
     """
     def test_check_assumptions_no_report(self):
-        auditor = SelfAuditor(build_dir="/tmp/nonexistent_build_xyz")
+        auditor = SelfChecker(build_dir="/tmp/nonexistent_build_xyz")
         cat = auditor.check_assumptions()
         assert cat.score == 0.0
 
@@ -410,7 +410,7 @@ class TestSelfAuditorAssumptions:
                     "unknown_count": 0,
                     "critical_unsatisfied": [],
                 }, f)
-            auditor = SelfAuditor(build_dir=tmpdir)
+            auditor = SelfChecker(build_dir=tmpdir)
             cat = auditor.check_assumptions()
             assert cat.score >= 90
 
@@ -424,20 +424,20 @@ class TestSelfAuditorAssumptions:
                     "unknown_count": 5,
                     "critical_unsatisfied": ["z3 missing"],
                 }, f)
-            auditor = SelfAuditor(build_dir=tmpdir)
+            auditor = SelfChecker(build_dir=tmpdir)
             cat = auditor.check_assumptions()
             assert any(f.severity == "critical" for f in cat.findings)
             assert cat.score < 60
 
 
-class TestSelfAuditorReality:
+class TestSelfCheckerReality:
     """
-    TestSelfAuditorReality
+    TestSelfCheckerReality
     
     Positive test cases for selfauditorreality.
     """
     def test_check_reality_no_report(self):
-        auditor = SelfAuditor(build_dir="/tmp/nonexistent_build_xyz")
+        auditor = SelfChecker(build_dir="/tmp/nonexistent_build_xyz")
         cat = auditor.check_reality()
         assert cat.score == 0.0
 
@@ -449,7 +449,7 @@ class TestSelfAuditorReality:
                     "grade": "B",
                     "critical_gaps": [],
                 }, f)
-            auditor = SelfAuditor(build_dir=tmpdir)
+            auditor = SelfChecker(build_dir=tmpdir)
             cat = auditor.check_reality()
             assert cat.score > 70
 
@@ -461,19 +461,19 @@ class TestSelfAuditorReality:
                     "grade": "F",
                     "critical_gaps": ["CFG Flattening", "MBA Substitution"],
                 }, f)
-            auditor = SelfAuditor(build_dir=tmpdir)
+            auditor = SelfChecker(build_dir=tmpdir)
             cat = auditor.check_reality()
             assert any(f.severity == "critical" for f in cat.findings)
             assert cat.score < 60
 
 
-class TestSelfAuditorFullRun:
+class TestSelfCheckerFullRun:
     """
-    Tests for SelfAuditor full run with and without source path.
+    Tests for SelfChecker full run with and without source path.
     """
     def test_full_run_returns_report(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            auditor = SelfAuditor(build_dir=tmpdir)
+            auditor = SelfChecker(build_dir=tmpdir)
             report = auditor.run()
             assert isinstance(report, VerificationReport)
             assert report.overall_score >= 0
@@ -485,7 +485,7 @@ class TestSelfAuditorFullRun:
             path = f.name
         try:
             with tempfile.TemporaryDirectory() as tmpdir:
-                auditor = SelfAuditor(build_dir=tmpdir)
+                auditor = SelfChecker(build_dir=tmpdir)
                 report = auditor.run(payload_path=path)
                 assert report.overall_score >= 0
                 assert "source" in report.categories

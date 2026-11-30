@@ -296,18 +296,18 @@ def independent_review() -> dict:
     None
 
     Outputs:
-    Dict with keys: reachability_audit, proof_audit, benchmark_audit,
-    evidence_audit, claim_audit.
+    Dict with keys: reachability_review, proof_review, benchmark_review,
+    evidence_review, claim_verification.
 
     Security:
     Entry point for the independent auditor mode (F181).
     """
     reviewer = IndependentReviewer()
     result = {
-        "reachability_audit": reviewer.check_reachability(),
-        "proof_audit": reviewer.check_proofs(),
-        "benchmark_audit": reviewer.check_benchmarks(),
-        "evidence_audit": reviewer.check_evidence(),
-        "claim_audit": reviewer.check_claims(),
+        "reachability_review": reviewer.check_reachability(),
+        "proof_review": reviewer.check_proofs(),
+        "benchmark_review": reviewer.check_benchmarks(),
+        "evidence_review": reviewer.check_evidence(),
+        "claim_verification": reviewer.check_claims(),
     }
     return result

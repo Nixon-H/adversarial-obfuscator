@@ -103,7 +103,7 @@ GROUPS = [
         "min-resilience", "min-security", "reality-score",
         "reproducibility-score", "release-confidence", "evidence-completeness",
         "evidence-ledger", "verification-bundle", "verification-bundle-output",
-        "verification-diversity", "claim-audit",
+        "verification-diversity", "claim-verification",
     }),
     ("Research, evaluation and reporting", lambda f: f.startswith((
         "benchmark", "evaluate", "eval-", "metrics", "report",

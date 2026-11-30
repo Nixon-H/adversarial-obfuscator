@@ -7,7 +7,7 @@ self_check/checker.py — Self-audit orchestration across ten categories (F180)
 # consumed BY this self-audit).
 
 Purpose:
-    Implements the SelfAuditor class that runs audits across source, tests,
+    Implements the SelfChecker class that runs audits across source, tests,
     reachability, proofs, benchmarks, claims/evidence, metrics, debt,
     assumptions, and reality. Each audit category is a separate method.
 
@@ -38,7 +38,7 @@ from scripts.common import BUILD_DIR
 from scripts.self_check import VerificationFinding, VerificationCategory, VerificationReport, score_to_grade
 
 
-class SelfAuditor:
+class SelfChecker:
     """Orchestrates a ten-category self-audit and produces an VerificationReport.
 
     Audit categories: source, tests, reachability, proofs, benchmarks,

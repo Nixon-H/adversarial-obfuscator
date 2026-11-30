@@ -80,18 +80,18 @@ class TestWatermark:
 
     def test_generate_watermark_disabled(self):
         import irgen.watermark as wm
-        was = wm._PHASE2_ENABLED
-        wm._PHASE2_ENABLED = False
+        was = wm._ADVANCED_PROTECTION_ENABLED
+        wm._ADVANCED_PROTECTION_ENABLED = False
         try:
             with pytest.raises(RuntimeError, match="Advanced Protection must be enabled"):
                 wm.generate_watermark(b"customer", b"build")
         finally:
-            wm._PHASE2_ENABLED = was
+            wm._ADVANCED_PROTECTION_ENABLED = was
 
     def test_generate_watermark_enabled(self):
         import irgen.watermark as wm
-        was = wm._PHASE2_ENABLED
-        wm._PHASE2_ENABLED = True
+        was = wm._ADVANCED_PROTECTION_ENABLED
+        wm._ADVANCED_PROTECTION_ENABLED = True
         try:
             result, meta = wm.generate_watermark(b"cust1234", b"build5678")
             assert len(result) > 0
@@ -99,39 +99,39 @@ class TestWatermark:
             assert "encoded" in meta
             assert meta["bch_used"] is True
         finally:
-            wm._PHASE2_ENABLED = was
+            wm._ADVANCED_PROTECTION_ENABLED = was
 
     def test_generate_watermark_no_ecc(self):
         import irgen.watermark as wm
-        was = wm._PHASE2_ENABLED
-        wm._PHASE2_ENABLED = True
+        was = wm._ADVANCED_PROTECTION_ENABLED
+        wm._ADVANCED_PROTECTION_ENABLED = True
         try:
             result, meta = wm.generate_watermark(b"cust", b"build", error_correct=False)
             assert "bch_used" in meta
             assert meta["bch_used"] is False
         finally:
-            wm._PHASE2_ENABLED = was
+            wm._ADVANCED_PROTECTION_ENABLED = was
 
     def test_embed_watermark_empty_module(self):
         import irgen.watermark as wm
         from irgen.compile import IrModule
-        was = wm._PHASE2_ENABLED
-        wm._PHASE2_ENABLED = True
+        was = wm._ADVANCED_PROTECTION_ENABLED
+        wm._ADVANCED_PROTECTION_ENABLED = True
         try:
             mod = IrModule("test")
             result = wm.embed_watermark(mod, b"\x01", {"encoded": [1, 0], "patterns": {}})
             assert isinstance(result, IrModule)
         finally:
-            wm._PHASE2_ENABLED = was
+            wm._ADVANCED_PROTECTION_ENABLED = was
 
     def test_detect_watermark_no_watermark(self):
         import irgen.watermark as wm
         from irgen.compile import IrModule
-        was = wm._PHASE2_ENABLED
-        wm._PHASE2_ENABLED = True
+        was = wm._ADVANCED_PROTECTION_ENABLED
+        wm._ADVANCED_PROTECTION_ENABLED = True
         try:
             mod = IrModule("empty")
             result = wm.detect_watermark(mod, b"seed")
             assert result is None
         finally:
-            wm._PHASE2_ENABLED = was
+            wm._ADVANCED_PROTECTION_ENABLED = was

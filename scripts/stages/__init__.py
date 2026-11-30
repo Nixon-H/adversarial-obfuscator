@@ -124,7 +124,7 @@ from .stage_reality import stage_reality
 from .stage_false_confidence import stage_false_confidence
 from .stage_evidence import stage_evidence
 from .stage_self_check import stage_self_check
-from .stage_claim_verifier import stage_claim_audit
+from .stage_claim_verifier import stage_claim_verification
 from .stage_security_debt import stage_security_debt
 from .stage_verification_bundle import stage_verification_bundle
 from .stage_confidence import stage_confidence
@@ -174,7 +174,7 @@ __all__ = [
     "stage_benchmark_integrity",
     "stage_cfg_mutation",
     "stage_check_conflicts",
-    "stage_claim_audit",
+    "stage_claim_verification",
     "stage_class_dispatch",
     "stage_classify",
     "stage_code_genome",

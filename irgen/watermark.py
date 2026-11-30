@@ -41,7 +41,7 @@ from typing import Any, Optional
 _CONFIG_PATH = os.path.join(
     os.path.dirname(os.path.dirname(__file__)), "config", "default.json"
 )
-_PHASE2_ENABLED = True
+_ADVANCED_PROTECTION_ENABLED = True
 try:
     # Import-time snapshot of the canonical master gate (shadow_config
     # resolves the union of the advanced_protection/phase2 master
@@ -57,7 +57,7 @@ try:
         if _root not in _sys.path:
             _sys.path.insert(0, _root)
         from shadow_config import advanced_protection_enabled as _canonical_gate
-    _PHASE2_ENABLED = bool(_canonical_gate())
+    _ADVANCED_PROTECTION_ENABLED = bool(_canonical_gate())
 except Exception:
     pass
 
@@ -66,7 +66,7 @@ from .compile import IrModule, IrFunction, IrBlock, IrInstruction, IrValue, IrTy
 
 def _advanced_protection_enabled() -> bool:
     """Check if phase2 (advanced protection) is enabled."""
-    return _PHASE2_ENABLED
+    return _ADVANCED_PROTECTION_ENABLED
 
 
 # ---------------------------------------------------------------------------
@@ -497,7 +497,7 @@ def generate_watermark(
         - encoded: error-corrected version
         - patterns: which IR block patterns to use per bit
     """
-    if not _PHASE2_ENABLED:
+    if not _ADVANCED_PROTECTION_ENABLED:
         raise RuntimeError("Advanced Protection must be enabled for watermark generation")
 
     combined = hashlib.blake2b(
@@ -698,7 +698,7 @@ def embed_watermark(
     Blocks are inserted at positions determined by BLAKE2b hashing
     of the bit index and build seed.
     """
-    if not _PHASE2_ENABLED:
+    if not _ADVANCED_PROTECTION_ENABLED:
         return ir_module
 
     encoded_bits = list(metadata.get("encoded", []))
@@ -778,7 +778,7 @@ def detect_watermark(
     Returns recovered watermark bytes, or None if insufficient
     watermark blocks are found.
     """
-    if not _PHASE2_ENABLED:
+    if not _ADVANCED_PROTECTION_ENABLED:
         return None
 
     seed = _coerce_build_seed(build_seed)
@@ -911,7 +911,7 @@ def main():
 
     args = parser.parse_args()
 
-    if not _PHASE2_ENABLED:
+    if not _ADVANCED_PROTECTION_ENABLED:
         print("[Advanced Protection disabled] Set advanced_protection.enabled=true in config/default.json")
         return
 
