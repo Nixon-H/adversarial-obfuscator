@@ -612,3 +612,31 @@ def test_graceful_degradation_semantics():
     b._apply_build_namespaces(opts2)
     assert opts2.fhe_vm is True  # explicit: survives, conflict detector errors
     assert "fhe_vm" in opts2._explicit_dests
+
+
+def test_vm_compile_accepts_python_and_ephemeral_map_lands():
+    """Regression: VM compile was fed lowered IR text (skipped every time)
+    and the ephemeral opcode map was written but never applied.  Both the
+    python-source compile path and the map-in-bytecode wiring are pinned."""
+    from irgen.compile import compile_py_to_ir
+    from vm.bytecode_compiler import compile_to_bytecode
+    from vm.ephemeral_isa import generate_ephemeral_opcode_map
+    ir_mod = compile_py_to_ir("def f(x):\n    return x * 2 + 7\n")
+    funcs = list(ir_mod.functions)
+    assert funcs, "compile_py_to_ir must yield functions from python source"
+    omap = generate_ephemeral_opcode_map(b"\x01" * 32)
+    for func in funcs:
+        default = bytes(compile_to_bytecode(func))
+        mapped = bytes(compile_to_bytecode(func, opcode_map=omap))
+        assert len(default) > 0
+        assert default != mapped, "ephemeral opcode map must change the encoding"
+
+
+def test_synthesis_runs_before_protection_stages():
+    """Ordering invariant: phase_synthesis must be invoked before Stage 1
+    obfuscation -- for most of the pipeline's history it ran thousands of
+    lines after the stages it claimed to configure."""
+    src = open("scripts/build.py").read()
+    synth = src.index("phase_synthesis(opts)")
+    obf = src.index("# Stage 1: AST Obfuscation")
+    assert synth < obf, "synthesis must run before the protection stages"
