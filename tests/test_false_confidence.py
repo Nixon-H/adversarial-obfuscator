@@ -221,7 +221,7 @@ class TestScanForFalseConfidence:
         assert result.total_count >= 1
 
 
-class TestDetector:
+class TestScanFunctions:
     """
     Tests for scan_source, scan_tests, scan_benchmarks, dedup, report format.
     """
