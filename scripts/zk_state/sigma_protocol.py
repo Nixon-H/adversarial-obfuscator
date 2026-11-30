@@ -375,3 +375,93 @@ class SigmaVerifier:
         rhs = (proof.commitment * pk_c) % p
 
         return lhs == rhs
+
+
+class SigmaProtocol:
+    """Unified three-move interactive sigma protocol (Schnorr).
+
+    In cryptography, Sigma (Σ) protocols are three-move interactive
+    zero-knowledge proofs of knowledge: a prover convinces a verifier
+    that they know a secret witness without revealing the witness itself.
+    The canonical flow:
+
+      1. Commitment  -- prover picks random r, sends t = g^r mod p
+      2. Challenge   -- verifier picks a random c, sends it back
+      3. Response    -- prover sends s = r + c*x mod q
+
+    The verifier accepts iff g^s == t * y^c (mod p), where y = g^x is the
+    public key.  Correctness: g^s = g^(r+c*x) = g^r * (g^x)^c = t * y^c.
+
+    This class exposes the interactive moves explicitly (the definitional
+    form of the protocol).  For the non-interactive Fiat-Shamir form --
+    where the challenge is derived from a hash instead of a live verifier
+    -- use SigmaProver/SigmaVerifier, which this class composes.
+
+    Security notes:
+      - The interactive challenge MUST be verifier-generated randomness;
+        accepting a prover-supplied challenge destroys soundness.
+      - Subgroup validation is applied to t and y exactly as in
+        SigmaVerifier: in the safe-prime group p = 2q + 1 the range check
+        alone accepts order-2 elements outside the order-q subgroup.
+    """
+
+    def __init__(self, group: GroupParameters):
+        self.group = group
+
+    # -- Move 1 (prover): commitment -------------------------------------
+    def commit(self) -> Tuple[int, int]:
+        """Return (commitment t, secret nonce r).  The caller MUST keep r
+        secret and must never reuse it across sessions: nonce reuse across
+        two challenges leaks the witness directly (s1 - s2 = (c1-c2)*x)."""
+        q = self.group.q
+        r = secrets.randbelow(q - 1) + 1
+        t = _mod_pow(self.group.g, r, self.group.p)
+        return t, r
+
+    # -- Move 2 (verifier): challenge ------------------------------------
+    def challenge(self) -> int:
+        """Return a uniform random challenge in [1, q-1]."""
+        return secrets.randbelow(self.group.q - 1) + 1
+
+    # -- Move 3 (prover): response ---------------------------------------
+    def respond(self, nonce: int, challenge: int, witness: int) -> int:
+        """Response s = r + c*x mod q for witness x and round nonce r."""
+        return (nonce + challenge * witness) % self.group.q
+
+    # -- Verifier decision ------------------------------------------------
+    def verify(self, commitment: int, challenge: int, response: int,
+               public_key: int) -> bool:
+        """Verify one interactive transcript against the public key."""
+        p, q, g = self.group.p, self.group.q, self.group.g
+        if not (0 < commitment < p) or not (0 < public_key < p):
+            return False
+        if _mod_pow(commitment, q, p) != 1:
+            return False
+        if _mod_pow(public_key, q, p) != 1:
+            return False
+        if not (0 <= challenge < q) or not (0 <= response < q):
+            return False
+        lhs = _mod_pow(g, response, p)
+        rhs = (commitment * _mod_pow(public_key, challenge, p)) % p
+        return lhs == rhs
+
+    # -- Convenience: one-shot interactive round --------------------------
+    def prove_interactive(self, witness: int, challenge: Optional[int] = None) -> Tuple[int, int, int]:
+        """Run all three prover moves for one round.  Returns
+        (commitment, challenge, response).  A challenge may be supplied
+        to simulate the verifier's move in tests; in a real exchange the
+        verifier MUST generate it after seeing the commitment."""
+        t, r = self.commit()
+        c = challenge if challenge is not None else self.challenge()
+        s = self.respond(r, c, witness)
+        return t, c, s
+
+    # -- Non-interactive composition (Fiat-Shamir) ------------------------
+    def prove(self, state_commitment: int, secret: Optional[int] = None) -> Proof:
+        """Non-interactive proof via the Fiat-Shamir transform, delegated
+        to SigmaProver so both forms share one transcript encoding."""
+        return SigmaProver(self.group).prove_state(state_commitment, secret)
+
+    def verify_proof(self, proof: Proof, state_commitment: int) -> bool:
+        """Verify a Fiat-Shamir proof via SigmaVerifier."""
+        return SigmaVerifier(self.group).verify_state(proof, state_commitment)
