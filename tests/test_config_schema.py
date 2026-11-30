@@ -328,7 +328,7 @@ def test_master_gate_off_with_features_warns():
 def test_vm_disabled_with_vm_features_warns():
     d = _base()
     d[SC]["vm"]["enabled"] = False
-    assert d[SC]["advanced_protection"]["features"]["vm"] is True
+    assert d[SC]["advanced_protection"]["features"]["vm_isa"] is True
     clean, warnings = validate_config(d)
     assert any("vm.enabled is off" in w for w in warnings)
 
