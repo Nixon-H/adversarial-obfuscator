@@ -41,3 +41,9 @@
 ## Pre-push verification gate
 
 - Before pushing, run `python3 scripts/verify/preflight.py` (`--quick` for the fast version). It exists because of a recurring failure pattern regression tests cannot catch: test-infrastructure drift (a test importing a module that does not exist), collection cascade (one bad import aborts collection of the whole 31k+ suite), and toolchain lint drift (CI compiles rust with warnings denied; local builds do not). The gate runs pytest collection integrity, ruff, and cargo check with `-D warnings` matching CI strictness in seconds-to-a-minute. Several commits in late November went red on master for exactly these classes while in-flight CI runs were being cancelled by rapid successive pushes.
+
+## Structural naming convention — no vague ordinal or umbrella names
+
+- The 2026-12 rename established descriptive structural names: pipeline stage modules are `scripts/stages/stageNN_<what-it-does>.py` with `stage_*` entry functions; verification reports live under `scripts/verify/` and the `--verify NAME` CLI namespace; the self-checker is `scripts/self_check/` (`SelfChecker`, `check_*` category methods); the independent reviewer is `scripts/independent_review/` (`IndependentReviewer`); claim scanning is `scripts/claim_verifier/`.
+- Banned as structural names anywhere in code: `phase`/`phaseNN` module or directory names, a `phase2` config namespace, `audit`/`auditor` in module, directory, class, or function names. `tests/test_naming_convention.py` pins all of this — run it when adding modules.
+- Legitimate exceptions: `sys.audit`/`sys.addaudithook` (Python stdlib APIs), PEP 578 audit-hook domain terminology in the hook-detection feature, audit *documents* (dated snapshots under `audit/`), and the English word in prose. The ban is on vague structural naming, not the security domain vocabulary.
