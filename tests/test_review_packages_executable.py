@@ -67,7 +67,7 @@ def _build_flags():
 
 @pytest.mark.parametrize("flag", [
     "--opt-level", "--skip-cloud", "--package", "--section-count",
-    "--watermark", "--in-place", "--no-anti-rea",
+    "--watermark", "--in-place", "--anti-rea-level",
 ])
 def test_the_protocols_build_flags_exist(flag):
     """Every flag the protocol tells a reviewer to pass must be accepted.

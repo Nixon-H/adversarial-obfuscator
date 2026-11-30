@@ -373,8 +373,7 @@ def _apply_rea_shields(opts):
     red-team/self-critique flags were removed on 2026-11-12 and their
     destinations are now computed here.  Defaults are ON at maximum.
     """
-    level = ("off" if getattr(opts, "anti_rea_off", False)
-             else getattr(opts, "anti_rea_level", "maximum"))
+    level = getattr(opts, "anti_rea_level", "maximum")
     excluded = set(getattr(opts, "_rea_excluded", ()) or ())
 
     def fam(name):
@@ -704,10 +703,11 @@ def _apply_build_namespaces(opts):
             opts.struct_randomization = True
         elif low.startswith("struct-level="):
             opts.randomization_level = int(item.split("=", 1)[1])
-        elif low.startswith("seed="):
-            opts.randomization_seed = int(item.split("=", 1)[1])
         else:
             raise SystemExit("--transforms: unknown option %r" % (item,))
+
+    if getattr(opts, "randomization_seed", None) is None and getattr(opts, "seed", None) is not None:
+        opts.randomization_seed = getattr(opts, "seed")
 
     # --validate: one flag; 'fail' also aborts on validation failure.
     value = getattr(opts, "validate", None)
@@ -875,7 +875,7 @@ in config/default.json.
 
     # Structure Randomization flags (Item 88)
     parser.add_argument("--seed", type=int, default=None,
-                        help="seed the randomised transform order (reproducible builds)")
+                        help="seed every randomised domain: transform order, struct randomization, and the semantic-lowering kernel (reproducible builds)")
 
     # Adversarial loop flags
 
@@ -1057,12 +1057,12 @@ in config/default.json.
     # reported as ignored at run time rather than silently pretended to
     # work.
     parser.add_argument("--anti-rea-level", dest="anti_rea_level", default="maximum",
-                        choices=("stealth", "balanced", "maximum"),
+                        choices=("off", "stealth", "balanced", "maximum"),
                         help="Counter-REA shields are ON by default at maximum: "
                              "there is no enable flag. Pass this only to LOWER the "
-                             "intensity (stealth or balanced)")
-    parser.add_argument("--no-anti-rea", dest="anti_rea_off", action="store_true",
-                        help="Disable every counter-REA/deception layer")
+                             "intensity (stealth or balanced) or 'off' to disable "
+                             "every counter-REA/deception layer. Per-family control: "
+                             "--exclude rea.FAMILY")
     parser.add_argument("--package", nargs="+", action=_AccumulateOpts, default=None, metavar="OPT",
                         help="Packaging. All options: pytoc = compile the result "
                              "to a Cython .so; pytoc-out=PATH = where that .so "
@@ -1080,7 +1080,7 @@ in config/default.json.
                              "intensity; function-intent = rename functions by "
                              "what they do; speculation = speculation-resistant "
                              "code; struct = randomise stack/heap/register "
-                             "layout, struct-level=3 = 1-3 intensity; seed=N = "
+                             "layout, struct-level=3 = 1-3 intensity"
                              "pin the pass RNG for reproducible builds")
     parser.add_argument("--validate", nargs="?", const="fail", default=None,
                         metavar="[fail]",
@@ -2837,7 +2837,15 @@ in config/default.json.
                     from obfuscator.kernel_gen import build_kernel as _kb, cythonize_kernel as _kc, emit_native_import as _ke
                     from obfuscator.lowering import resolve_families as _kr
                     import ast as _ka
-                    _kseed_src = str(getattr(opts, "build_id", "") or "") or None
+                    # One reproducibility knob: --seed seeds every domain
+                    # (transform order, this kernel, struct randomization).
+                    # --build-id remains the fallback kernel seed source and
+                    # keeps its identity-recording role in the sidecar.
+                    _kseed_src = None
+                    if getattr(opts, "seed", None) is not None:
+                        _kseed_src = "seed:%s" % getattr(opts, "seed")
+                    else:
+                        _kseed_src = str(getattr(opts, "build_id", "") or "") or None
                     import os as _ko
                     _kseed = (_kseed_src.encode() if _kseed_src
                               else _ko.urandom(16))
@@ -3016,10 +3024,17 @@ in config/default.json.
                 if score >= target or iteration == 3:
                     break
                 log("METRICS", f"Score {score:.4f} < {target}, increasing obfuscation intensity...")
-                opts.opaque_predicates = True
-                opts.mba_subs = True
-                opts.bogus_exceptions = True
-                opts.cfg_flatten = True
+                # Never resurrect a transform the user explicitly disabled:
+                # store_false flags are False ONLY when the user passed the
+                # --no-* form, so a False here is always an explicit choice.
+                # Overriding it would ship a binary built contrary to the
+                # documented invocation -- a flag the builder silently
+                # reverses is a lie in the help text.
+                for _tflag in ("opaque_predicates", "mba_subs", "bogus_exceptions", "cfg_flatten"):
+                    if getattr(opts, _tflag, True) is not False:
+                        setattr(opts, _tflag, True)
+                    else:
+                        log("METRICS", f"auto-tune: respecting explicit --no-{_tflag.replace('_', '-')}")
                 opts.honey_functions = max(opts.honey_functions or 0, (iteration + 1) * 5)
                 try:
                     phase_obfuscate(opts.payload, obfuscated_output, opts)
