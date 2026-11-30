@@ -86,7 +86,7 @@ def test_prctl_dumpable_blocks_external_memory_read():
 
 @pytest.mark.skipif(not os.environ.get("NIXON_E2E_NATIVE"),
                     reason="set NIXON_E2E_NATIVE=1 for the full build (~60s)")
-def test_hardened_artifact_hides_its_secret_from_a_memory_probe(tmp_path):
+def test_hardened_artifact_hides_its_secret_from_a_memory_probe(tmp_path, monkeypatch):
     """Build with the control, then try to steal the secret from memory.
 
     Before the control this recovered the target's KEY constant. The assert is
@@ -110,7 +110,17 @@ def test_hardened_artifact_hides_its_secret_from_a_memory_probe(tmp_path):
 
     art = tmp_path / "dist" / "cipher_protected.py"
     assert art.exists(), "no artefact produced"
+    # The artefact self-reports which anti-dump controls the kernel accepted
+    # (NIXON_MEM_REPORT). Capture it so a recovery failure says whether the
+    # enforcement ever applied -- an unenforced process and a real memory
+    # window need completely different fixes, and a bare secrets-hit line
+    # cannot tell them apart. (Added after a single unrepeatable 3.14 CI hit
+    # on 2026-11-30 that local reproduction could not recreate.)
+    report_path = tmp_path / "memreport.txt"
+    monkeypatch.setenv("NIXON_MEM_REPORT", str(report_path))
     result = probe_memory_extraction(str(art), target, samples=80, settle=0.01)
+    report = report_path.read_text(encoding="utf-8", errors="replace") \
+        if report_path.exists() else "<no enforcement report written>"
 
     assert result.get("ran"), "probe did not run"
     # The probe must have really looked: either it read bytes, or the process
@@ -119,5 +129,5 @@ def test_hardened_artifact_hides_its_secret_from_a_memory_probe(tmp_path):
     assert result.get("bytes_read", 0) > 0 or result.get("blocked"), \
         "probe neither read memory nor was blocked: %r" % (result,)
     assert result.get("secrets_recovered", 0) == 0, \
-        "anti-dump control did not prevent secret recovery: %r" % (
-            result.get("secrets_hit"),)
+        "anti-dump control did not prevent secret recovery: %r\n" \
+        "enforcement report: %s" % (result.get("secrets_hit"), report)
