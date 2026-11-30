@@ -533,9 +533,12 @@ def test_research_evidence_features_default_on():
     the evidence chain -- they are non-destructive, sub-second, and
     non-cancelling (see _RESEARCH_DEFAULT_ON in scripts/build.py)."""
     import scripts.build as b
-    assert {"gpu_execution", "gpu_hybrid", "uarch_watermark", "uarch_diversity"} <= set(
+    # gpu_execution is deliberately NOT default-on: subsumed by gpu_hybrid
+    # and ERROR-incompatible with --skip-llvmgen (known_conflicts.py).
+    assert {"gpu_hybrid", "uarch_watermark", "uarch_diversity"} <= set(
         b._RESEARCH_DEFAULT_ON
     )
+    assert "gpu_execution" not in b._RESEARCH_DEFAULT_ON
     # and the four must be real catalog destinations, not phantom names
     assert "gpu_execution" in b._RESEARCH_CATALOG.values()
     assert "gpu_hybrid" in b._RESEARCH_CATALOG.values()
@@ -550,9 +553,9 @@ def test_research_negation_opts_out():
     import scripts.build as b
     opts = argparse.Namespace()
     b._set_defaults(opts)
-    assert opts.gpu_execution is True  # default-on confirmed
-    b._run_report_namespace(opts, ["no-gpu-execution"], b._RESEARCH_CATALOG, b._RESEARCH_PARAMS, "research")
-    assert opts.gpu_execution is False  # opt-out works
+    assert opts.gpu_hybrid is True  # default-on confirmed
+    b._run_report_namespace(opts, ["no-gpu-hybrid"], b._RESEARCH_CATALOG, b._RESEARCH_PARAMS, "research")
+    assert opts.gpu_hybrid is False  # opt-out works
 
 
 def test_citation_check_tool_detects_broken_and_valid():
