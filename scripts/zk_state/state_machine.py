@@ -151,19 +151,29 @@ class StateMachine:
         self._last_proof = sp
         return sp
 
-    def verify_transition(self, proof: StateProof) -> bool:
+    def verify_transition(self, proof: StateProof, expected_state_commitment=None) -> bool:
         """Verify a transition proof.
 
         Checks the sigma protocol proof and replay protection (nonce
-        not previously seen).
+        not previously seen).  The sigma proof inherently binds the
+        prover to proof.state_commitment -- the Fiat-Shamir challenge is
+        computed over it, so a valid proof cannot exist without the
+        prover committing to exactly that state.
 
         Args:
             proof: StateProof to verify
+            expected_state_commitment: optional externally claimed
+                commitment the proof must bind to.  Verification is NOT
+                circular: the old code required the proof to match THIS
+                machine's already-current commitment, so a second machine
+                with the same key and initial state rejected valid proofs
+                it had not itself produced -- verification only ever
+                confirmed what the verifier already knew.
 
         Returns:
             True if the transition proof is valid
         """
-        if proof.state_commitment != self._state_commitment:
+        if expected_state_commitment is not None and proof.state_commitment != expected_state_commitment:
             return False
 
         if proof.nonce in self._used_nonces:

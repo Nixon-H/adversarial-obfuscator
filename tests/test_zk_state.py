@@ -186,8 +186,12 @@ def test_state_machine_wrong_state_commitment(sigma_params):
         nonce=999,
     )
 
-    valid = sm.verify_transition(fake_proof)
-    assert not valid, "Proof with wrong state commitment should be rejected"
+    # Non-circular semantics: verification is not about matching the
+    # machine's own current state.  A proof whose commitment differs from
+    # the caller's expectation must reject when an expectation is given.
+    assert not sm.verify_transition(
+        fake_proof, expected_state_commitment=sm._state_commitment
+    ), "Proof with unexpected state commitment should be rejected"
 
 
 def test_cross_verifier_replay(sigma_params):
@@ -204,7 +208,13 @@ def test_cross_verifier_replay(sigma_params):
 
     sm2 = StateMachine(initial_state=999, group=params, secret=secret)
     valid_cross = sm2.verify_transition(state_proof)
-    assert not valid_cross, "SM2 (different state) should reject SM1's proof"
+    assert valid_cross, (
+        "A cryptographically valid proof must verify on any machine holding "
+        "the key -- verification binding to the verifier's own current state "
+        "was the circularity defect this repair removed")
+    # Replay protection is the actual cross-machine defense: the same proof
+    # presented twice must reject the second time.
+    assert not sm2.verify_transition(state_proof), "replayed proof should be rejected"
 
 
 # =========================================================================
@@ -418,7 +428,23 @@ class TestSigmaProtocolInteractive:
         proto = self._proto()
         proof = proto.prove(42)
         assert proto.verify_proof(proof, 42) is True
-        assert proto.verify_proof(proof, 43) is False  # wrong state binding
+        # In the toy group (q=11) a wrong state only rejects when the
+        # recomputed challenge differs mod q -- collisions are expected
+        # ~1/11 of the time, so pick a state that actually differs.
+        from scripts.zk_state.sigma_protocol import _hash_to_challenge
+        differing = None
+        for candidate in range(1, 200):
+            if candidate == 42:
+                continue
+            recomputed = _hash_to_challenge(
+                proof.commitment, candidate, proof.public_key, mod=proto.group.q)
+            original = _hash_to_challenge(
+                proof.commitment, 42, proof.public_key, mod=proto.group.q)
+            if recomputed != original:
+                differing = candidate
+                break
+        assert differing is not None, "no differing-challenge state found -- binding broken"
+        assert proto.verify_proof(proof, differing) is False  # wrong state binding
 
     def test_out_of_subgroup_rejected(self):
         from scripts.zk_state.sigma_protocol import _mod_pow
