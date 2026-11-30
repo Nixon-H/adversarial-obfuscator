@@ -46,7 +46,7 @@ class EvidenceCollector:
             "phase04_encrypt": ("Encrypted execution", "encrypt", "security"),
             "phase05_payload_h": ("Payload header integrity", "payload", "correctness"),
             "phase06_package": ("Package integrity", "package", "correctness"),
-            "phase07_phase2": ("Advanced protection integration", "phase2", "security"),
+            "phase07_advanced_protection": ("Advanced protection integration", "phase2", "security"),
             "phase08_rop": ("ROP chain integrity", "rop", "security"),
             "phase09_adversarial": ("Adversarial injection efficacy", "adversarial", "security"),
             "phase10_provenance": ("Provenance poisoning coverage", "provenance", "coverage"),

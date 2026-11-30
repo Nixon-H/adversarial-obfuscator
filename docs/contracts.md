@@ -87,7 +87,7 @@ All paths relative to repo root. Both sides of every pair verified present
     timing jitter, self-destruct after `max_failures`; operable without
     the distributed system (enabled via `--challenge-response`).
   - `--attestation` owns the *in-artifact core*: build flag sets the
-    phase2 `attestation` feature whose canonical implementation is
+    advanced_protection `attestation` feature whose canonical implementation is
     `runtime/src/sw_attestation.rs` (`ChallengeHandler`/`AttestationEngine`,
     answered INSIDE one artifact). The legacy C sim
     (`native/attestation.c`) was DELETED (see `tests/test_attestation.py`,

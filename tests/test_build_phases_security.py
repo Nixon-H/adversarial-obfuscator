@@ -128,7 +128,7 @@ def test_ssa_mutation_uses_real_functions_not_example(tmp_path, monkeypatch):
 
 def test_watermark_embedding_produces_metadata(tmp_path, monkeypatch):
     """Regression: dead NixonIRParser parse crashed before watermark generation."""
-    import scripts.phases.phase07_phase2 as p7
+    import scripts.phases.phase07_advanced_protection as p7
     import irgen.watermark as wm_mod
 
     ir_path = _write_ir(tmp_path / "program.ir")
@@ -147,7 +147,7 @@ def test_watermark_embedding_produces_metadata(tmp_path, monkeypatch):
 
 def test_vm_compile_skips_ir_text_honestly(tmp_path, monkeypatch):
     """IR text input: skip without crash, without writing garbage .vm files."""
-    import scripts.phases.phase07_phase2 as p7
+    import scripts.phases.phase07_advanced_protection as p7
 
     ir_path = _write_ir(tmp_path / "program.ir")
     monkeypatch.setattr(p7, "BUILD_DIR", str(tmp_path))
@@ -158,7 +158,7 @@ def test_vm_compile_skips_ir_text_honestly(tmp_path, monkeypatch):
 
 
 def test_vm_compile_compiles_python_source(tmp_path, monkeypatch):
-    import scripts.phases.phase07_phase2 as p7
+    import scripts.phases.phase07_advanced_protection as p7
 
     py_path = tmp_path / "payload.py"
     py_path.write_text("def add(a, b):\n    c = a + b\n    return c\n")

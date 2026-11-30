@@ -1,8 +1,8 @@
 """
-phase07_phase2.py
+phase07_advanced_protection.py
 
 Purpose:
-"Phase 2" protection suite — function classification, variant pool
+Advanced protection suite — function classification, variant pool
 generation, provenance removal, data-flow obfuscation, watermark
 embedding, VM compilation, JIT template generation, and adaptive
 classify-protect-benchmark loops.

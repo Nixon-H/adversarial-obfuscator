@@ -153,7 +153,7 @@ ALL_FEATURES = {
     "provenance_removal": {
         "cli_flag": "--exclude rea.poison",
         "phase_name": "phase_provenance_removal",
-        "impl_module": "scripts.phases.phase07_phase2",
+        "impl_module": "scripts.phases.phase07_advanced_protection",
         "runtime_file": None,
         "test_file": "test_provenance.py",
     },
@@ -722,7 +722,7 @@ ALL_FEATURES = {
     "adaptive_classifier_loop": {
         "cli_flag": "--research adaptive-classifier-loop",
         "phase_name": "phase_adaptive_classifier_loop",
-        "impl_module": "scripts.phases.phase07_phase2",
+        "impl_module": "scripts.phases.phase07_advanced_protection",
         "runtime_file": None,
         "test_file": "test_adaptive_classifier.py",
     },

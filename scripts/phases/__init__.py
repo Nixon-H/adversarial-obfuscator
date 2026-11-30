@@ -38,7 +38,7 @@ from .phase05_payload_h import phase_generate_payload_h, phase_embed_crypto_bind
 from .phase06_package import phase_package, phase_optional_extras
 
 # ---- Stage 7: Phase-2 Advanced Protection (Classification, VM, JIT, Watermark) ----
-from .phase07_phase2 import (
+from .phase07_advanced_protection import (
     phase_classify,
     phase_variant_pool,
     phase_provenance_removal,
