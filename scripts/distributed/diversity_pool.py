@@ -1,3 +1,4 @@
+import re
 import ast
 import hashlib
 import os
@@ -6,6 +7,98 @@ import struct
 import time
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Set
+
+
+_NOP_NAME = re.compile(r"^_nop_[0-9a-f]+$")
+_TMP_NAME = re.compile(r"^_t_[0-9a-f]+$")
+
+
+def _free_names(node):
+    return {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
+
+
+def _normalize_stmt_list(stmts):
+    """Invert the pool's transformations inside one statement list.
+
+    1. drop nop assignments (``_nop_<hex> = <const>``)
+    2. re-join split declarations (``_t_<hex> = a`` then ``x = _t_<hex> op b``)
+    3. canonically sort maximal runs of independent simple assignments
+    """
+    out = []
+    for stmt in stmts:
+        for field in ("body", "orelse", "finalbody"):
+            sub = getattr(stmt, field, None)
+            if isinstance(sub, list) and sub and all(isinstance(s, ast.stmt) for s in sub):
+                setattr(stmt, field, _normalize_stmt_list(sub))
+        if (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1
+                and isinstance(stmt.targets[0], ast.Name)
+                and _NOP_NAME.match(stmt.targets[0].id)):
+            continue
+        out.append(stmt)
+
+    merged = []
+    i = 0
+    while i < len(out):
+        stmt = out[i]
+        if (i + 1 < len(out)
+                and isinstance(stmt, ast.Assign) and len(stmt.targets) == 1
+                and isinstance(stmt.targets[0], ast.Name)
+                and _TMP_NAME.match(stmt.targets[0].id)
+                and isinstance(out[i + 1], ast.Assign)):
+            tmp = stmt.targets[0].id
+            nxt = out[i + 1]
+            uses = sum(1 for n in ast.walk(nxt) if isinstance(n, ast.Name) and n.id == tmp)
+            elsewhere = any(
+                isinstance(n, ast.Name) and n.id == tmp
+                for s in out[i + 2:] for n in ast.walk(s))
+            if uses == 1 and not elsewhere:
+                class _Inline(ast.NodeTransformer):
+                    def visit_Name(self, node):
+                        if node.id == tmp and isinstance(node.ctx, ast.Load):
+                            return ast.copy_location(stmt.value, node)
+                        return node
+                nxt = _Inline().visit(nxt)
+                merged.append(nxt)
+                i += 2
+                continue
+        merged.append(stmt)
+        i += 1
+
+    def _simple_assign(s):
+        return (isinstance(s, ast.Assign) and len(s.targets) == 1
+                and isinstance(s.targets[0], ast.Name))
+    result = []
+    run = []
+
+    def flush():
+        if len(run) > 1:
+            lefts = {s.targets[0].id for s in run}
+            rights = set()
+            for s in run:
+                rights |= _free_names(s.value)
+            if lefts.isdisjoint(rights):
+                run.sort(key=lambda s: ast.dump(s))
+        result.extend(run)
+        run.clear()
+
+    for stmt in merged:
+        if _simple_assign(stmt):
+            run.append(stmt)
+        else:
+            flush()
+            result.append(stmt)
+    flush()
+    return result
+
+
+def _normalize_for_equivalence(code: str):
+    """Normalized AST dump for sound equivalence comparison, or None."""
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return None
+    tree.body = _normalize_stmt_list(tree.body)
+    return ast.dump(tree)
 
 
 def _ctx():
@@ -285,15 +378,25 @@ class DistributedDiversityPool:
             return False
 
         codes = [v.code for v in self._variants.values()]
-        base_ops = self._extract_ops(codes[0])
-        if base_ops is None:
+        # Sound static equivalence: compare normalized ASTs, where
+        # normalization inverts exactly this pool's three transformation
+        # classes (nop insertion, var splitting, independent-assign
+        # reordering).  The previous implementation compared SETS of AST
+        # operation types -- x = 1 and x = 99999 * evil() can share an
+        # op-set, so arbitrarily different semantics verified as
+        # "equivalent" whenever both programs used the same categories
+        # of syntax.  Constants, names, call targets, and structure are
+        # all compared now: normalization absorbs only the generator's
+        # own semantics-preserving rewrites, nothing else.
+        base_norm = _normalize_for_equivalence(codes[0])
+        if base_norm is None:
             return False
 
         for code in codes[1:]:
-            ops = self._extract_ops(code)
-            if ops is None:
+            norm = _normalize_for_equivalence(code)
+            if norm is None:
                 return False
-            if ops != base_ops:
+            if norm != base_norm:
                 return False
 
         return True
