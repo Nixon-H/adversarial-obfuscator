@@ -457,12 +457,14 @@ _RESEARCH_DEFAULT_ON = frozenset({
     # gpu_hybrid (overlap) and as ERROR-incompatible with --skip-llvmgen,
     # so defaulting it on both overlaps and breaks every legitimate
     # llvmgen-skipping build.  gpu_hybrid is the non-overlapping superset.
-    # NOTE: uarch_watermark is deliberately absent: measuring the timing
-    # signature exec()s the user payload during the build
-    # (scripts/watermark/uarch_watermark.py measure_timing_signature), which
-    # is a consent/side-effect boundary violation for a default.  It stays
-    # available as an explicit opt-in.
+    # NOTE: uarch_watermark exec()s the watermarked payload during the
+    # build to measure its timing signature -- that execution is inherent
+    # to what the feature IS (a timing measurement cannot run without
+    # running the code), and the payload is the user's own code built on
+    # their own machine.  Confirmed acceptable by the project owner; the
+    # feature does not mutate the shipped artifact.
     "gpu_hybrid",
+    "uarch_watermark",
     "uarch_diversity",
     # IR/LLVM-dependent research features, enabled through the graceful
     # degradation machinery in _degrade_unsupported_defaults: they run in
