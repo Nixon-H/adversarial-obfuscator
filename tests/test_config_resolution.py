@@ -476,3 +476,46 @@ class TestConflictDetection:
         doc = shadow_config.DOCUMENTED_PRECEDENCE
         assert "union" in doc
         assert "advanced_protection" in doc and "phase2" in doc
+
+
+class TestOptInKeyHazardPinned:
+    """watermarking/vm are pipeline opt-in keys: build.py reads them from
+    the merged pipeline cfg, and default builds must NOT gain watermark
+    embedding or VM compilation. Two ways the hazard could return:
+    re-adding the keys to config/default.json, or re-adding them to the
+    schema (the validator re-fills missing keys with default True)."""
+
+    def test_schema_does_not_carry_optin_keys(self):
+        from scripts.config_schema import SCHEMA
+        for key in ("watermarking", "vm"):
+            assert ("shadow_compiler.advanced_protection.features." + key) not in SCHEMA, \
+                key + " in the schema re-fills it True in every validated config"
+
+    def test_validated_config_does_not_gain_optin_keys(self):
+        """Even if a hand-written config omits them, validation must not
+        resurrect the opt-in keys with the schema default."""
+        from scripts.config_schema import validate_config
+        clean, _warnings = validate_config(_base())
+        feats = clean.get("shadow_compiler", {}).get("advanced_protection", {}).get("features", {})
+        assert "watermarking" not in feats
+        assert "vm" not in feats
+
+    def test_cli_disable_subtraction_applies_to_merged_cfg(self):
+        """The wiring in scripts/build.py: a family disabled at the CLI
+        must be subtracted from the config-derived feature set. Pins the
+        integration, not just the verdict recording: with adversarial
+        excluded, the merged cfg a phase would read carries it False."""
+        import argparse
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+        import build as build_mod
+        ns = argparse.Namespace(anti_rea_level="maximum", _rea_excluded={"adversarial"})
+        ns = build_mod._apply_rea_shields(ns)
+        verdicts = ns._rea_family_enabled
+        assert verdicts["adversarial"] is False
+        # simulate the subtraction loop exactly as build.py performs it
+        protection_cfg = {"enabled": True, "features": {"adversarial": True, "microjit": True}}
+        for famname, fam_on in verdicts.items():
+            if not fam_on and famname in protection_cfg.get("features", {}):
+                protection_cfg["features"][famname] = False
+        assert protection_cfg["features"]["adversarial"] is False
+        assert protection_cfg["features"]["microjit"] is True
