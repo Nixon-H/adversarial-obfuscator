@@ -37,3 +37,7 @@
 - Parallel naming aliases are deliberate and load-bearing (needle tooling, feature maps, tests reference them): `watermark`/`watermarking`, `bitslice`/`bitslicing`, `vm`/`vm_isa`/`mutating_isa`/`ephemeral_isa`. Do not normalize them away.
 - `phase2_extras` keys not intersecting the handler set are vestigial but real — leave them.
 - Dependency pin tests must be updated in the same commit as the pin bump (see py-solc-x 2.0.5/2.1.0 mismatch fixed in 7c9b0ef).
+
+## Pre-push verification gate
+
+- Before pushing, run `python3 scripts/audit/preflight.py` (`--quick` for the fast version). It exists because of a recurring failure pattern regression tests cannot catch: test-infrastructure drift (a test importing a module that does not exist), collection cascade (one bad import aborts collection of the whole 31k+ suite), and toolchain lint drift (CI compiles rust with warnings denied; local builds do not). The gate runs pytest collection integrity, ruff, and cargo check with `-D warnings` matching CI strictness in seconds-to-a-minute. Several commits in late November went red on master for exactly these classes while in-flight CI runs were being cancelled by rapid successive pushes.

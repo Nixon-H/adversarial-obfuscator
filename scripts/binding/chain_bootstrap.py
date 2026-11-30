@@ -32,7 +32,6 @@ so the derivation contract cannot drift between them.
 """
 
 import hashlib
-import struct
 from typing import List
 
 from scripts.binding.crypto_binding import (
@@ -208,7 +207,6 @@ def build_chained_artifact(payload_source: bytes, output_path: str,
     header = (_BOOTSTRAP_TEMPLATE
               .replace("{data_begin}", DATA_BEGIN)
               .replace("{data_end}", DATA_END))
-    data_block = DATA_BEGIN + "\n" + DATA_END + "\n"
     tail = "\n_cb_main()\n"
 
     def assemble(frag_lines: str) -> bytes:
