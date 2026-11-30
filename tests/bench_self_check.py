@@ -15,11 +15,11 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 
-class TestSelfAuditBenchmarks:
+class TestSelfCheckBenchmarks:
     @pytest.fixture
     def auditor(self):
-        from scripts.self_check.checker import SelfAuditor
-        return SelfAuditor()
+        from scripts.self_check.checker import SelfChecker
+        return SelfChecker()
 
     @pytest.fixture
     def temp_source(self):

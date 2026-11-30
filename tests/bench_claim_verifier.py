@@ -1,5 +1,5 @@
 """
-bench_claim_auditor.py
+bench_claim_verifier.py
 
 Benchmarks for Claim Auditor (Feature 172).
 

@@ -161,7 +161,7 @@ def test_driver_snippet_uses_ladder():
     _no_direct_exit(_repo("obfuscator/driver_blocklist.py"))
 
 
-def test_audit_snippet_uses_ladder():
+def test_hook_snippet_uses_ladder():
     from obfuscator.hook_detector import emit_snippet
     src = emit_snippet()
     assert "_nx_kill(" in src

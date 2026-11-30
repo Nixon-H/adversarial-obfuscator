@@ -65,7 +65,7 @@ class ClaimMatch:
 
 @dataclass
 class ClaimVerificationResult:
-    """Aggregate result of a claim-audit scan.
+    """Aggregate result of a claim-verification scan.
 
     Attributes:
         scan_path: Directory that was scanned.

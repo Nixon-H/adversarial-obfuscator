@@ -102,7 +102,7 @@ class TestMetricsCollectorNoFabrication:
 # self_check: repository root must resolve correctly
 # ---------------------------------------------------------------------------
 
-class TestSelfAuditRootResolution:
+class TestSelfCheckRootResolution:
     def test_root_points_at_repo_root_not_scripts_dir(self):
         """_ROOT must be the repository root; two dirnames from
         scripts/self_check/checker.py only reach scripts/."""
@@ -114,8 +114,8 @@ class TestSelfAuditRootResolution:
         """The tests/ directory exists in this repo; the audit must not
         emit the spurious critical 'Tests directory missing' finding that
         the broken _ROOT produced on every run."""
-        from scripts.self_check.checker import SelfAuditor
-        reviewer = SelfAuditor(build_dir="/nonexistent-build")
+        from scripts.self_check.checker import SelfChecker
+        reviewer = SelfChecker(build_dir="/nonexistent-build")
         cat = reviewer.scan_tests()
         titles = [f.title for f in cat.findings]
         assert "Tests directory missing" not in titles
@@ -126,8 +126,8 @@ class TestSelfAuditRootResolution:
         (nonexistent) and reported a vacuous perfect 100 with zero findings.
         The real scripts/ tree contains debt markers, so the scan must
         either produce findings or a score reflecting real content."""
-        from scripts.self_check.checker import SelfAuditor
-        reviewer = SelfAuditor(build_dir="/nonexistent-build")
+        from scripts.self_check.checker import SelfChecker
+        reviewer = SelfChecker(build_dir="/nonexistent-build")
         cat = reviewer.check_debt()
         # The real tree has hundreds of NotImplementedError/TODO/pass markers;
         # a perfect score with zero findings is only possible when nothing
@@ -147,7 +147,7 @@ def _write(path, content):
         f.write(content)
 
 
-class TestIndependentAuditReachability:
+class TestIndependentReviewReachability:
     def _make_tree(self, tmp_path, build_py, phases):
         scripts_dir = tmp_path / "scripts"
         _write(str(scripts_dir / "build.py"), build_py)
@@ -343,7 +343,7 @@ class TestFalseConfidenceSingleFile:
 # claim_verifier: check_file must scope detection to the file
 # ---------------------------------------------------------------------------
 
-class TestClaimAuditorFileScope:
+class TestClaimVerifierFileScope:
     def test_check_file_does_not_import_neighbour_claims(self, tmp_path):
         """check_file() scanned the whole parent directory: claims from
         sibling files contaminated the audit of a clean file."""

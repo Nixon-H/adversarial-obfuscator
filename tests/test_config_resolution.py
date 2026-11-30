@@ -85,11 +85,11 @@ class TestDefaultResolutionUnchanged:
 
     def test_watermark_import_time_snapshot_true(self):
         import irgen.watermark as wm
-        assert wm._PHASE2_ENABLED is True
+        assert wm._ADVANCED_PROTECTION_ENABLED is True
 
     def test_provenance_import_time_snapshot_true(self):
         import obfuscator.provenance as prov
-        assert prov._PHASE2_ENABLED is True
+        assert prov._ADVANCED_PROTECTION_ENABLED is True
 
     def test_pipeline_feature_matrix_pinned(self):
         """The merged pipeline config (load_advanced_protection_config)
@@ -376,13 +376,13 @@ class TestBackwardsCompatibility:
         """The import-time snapshot constant is still a plain mutable
         module global -- the audit gate honors a rebind."""
         import obfuscator.provenance as prov
-        orig = prov._PHASE2_ENABLED
+        orig = prov._ADVANCED_PROTECTION_ENABLED
         try:
-            prov._PHASE2_ENABLED = False
+            prov._ADVANCED_PROTECTION_ENABLED = False
             result = prov.verify_provenance("/nonexistent/binary")
             assert result["pass"] is True  # disabled -> audit skipped
         finally:
-            prov._PHASE2_ENABLED = orig
+            prov._ADVANCED_PROTECTION_ENABLED = orig
 
     def test_vm_isa_wrapper_governs_vm_cli(self):
         """vm/__main__ resolves the gate through vm.vm_isa's wrapper --

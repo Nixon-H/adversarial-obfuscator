@@ -8,10 +8,10 @@ class TestProvenance:
     @pytest.fixture(autouse=True)
     def enable_phase2(self):
         import obfuscator.provenance as prov
-        orig = prov._PHASE2_ENABLED
-        prov._PHASE2_ENABLED = True
+        orig = prov._ADVANCED_PROTECTION_ENABLED
+        prov._ADVANCED_PROTECTION_ENABLED = True
         yield
-        prov._PHASE2_ENABLED = orig
+        prov._ADVANCED_PROTECTION_ENABLED = orig
 
     def test_scan_error_messages_found(self):
         import obfuscator.provenance as prov
@@ -51,18 +51,18 @@ class TestProvenance:
         results = prov.scan_algorithmic_constants(tree)
         assert results == []
 
-    def test_audit_provenance_binary_not_found(self):
+    def test_verify_provenance_binary_not_found(self):
         import obfuscator.provenance as prov
         result = prov.verify_provenance("/nonexistent/binary")
         assert result["pass"] is False
         assert any("not found" in e for e in result["errors"])
 
-    def test_audit_provenance_phase2_disabled(self):
+    def test_verify_provenance_advanced_protection_disabled(self):
         import obfuscator.provenance as prov
-        prov._PHASE2_ENABLED = False
+        prov._ADVANCED_PROTECTION_ENABLED = False
         result = prov.verify_provenance("/nonexistent/binary")
         assert result["pass"] is True
-        prov._PHASE2_ENABLED = True
+        prov._ADVANCED_PROTECTION_ENABLED = True
 
     def test_replace_error_messages(self):
         import obfuscator.provenance as prov

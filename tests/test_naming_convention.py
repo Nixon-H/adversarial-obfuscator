@@ -104,8 +104,8 @@ def test_no_audit_class_or_function_identifiers():
     hook API in vendored corpus code) is not an identifier we control and
     is excluded by the def/class anchoring."""
     banned_def = re.compile(r"^(?:\s*)def audit_", re.M)
-    banned_class = re.compile(r"^class (?:Audit|IndependentAuditor)", re.M)
-    banned_refs = re.compile(r"\b(?:AuditReport|AuditFinding|AuditCategory|AuditDriftDetector|IndependentAuditor)\b")
+    banned_class = re.compile(r"^class \w*(?:Audit|Auditor)\w*", re.M)
+    banned_refs = re.compile(r"\b(?:AuditReport|AuditFinding|AuditCategory|AuditDriftDetector|IndependentAuditor|SelfAuditor)\b")
     offenders = []
     for path in _iter_py_files_with_tests():
         if os.path.basename(path) == "test_naming_convention.py":

@@ -30,7 +30,7 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 sys.path.insert(0, _ROOT)
 
 from scripts.common import BUILD_DIR, log
-from scripts.self_check.checker import SelfAuditor
+from scripts.self_check.checker import SelfChecker
 from scripts.self_check.reporter import write_reports
 
 
@@ -46,7 +46,7 @@ def stage_self_check(args: Any) -> dict:
     """
     log("SELF_AUDIT", "Running self-audit — final pipeline integrity check")
 
-    auditor = SelfAuditor(build_dir=BUILD_DIR)
+    auditor = SelfChecker(build_dir=BUILD_DIR)
 
     payload = getattr(args, "payload", None)
     report = auditor.run(payload_path=payload)

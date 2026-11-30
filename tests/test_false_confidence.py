@@ -221,21 +221,21 @@ class TestScanForFalseConfidence:
         assert result.total_count >= 1
 
 
-class TestAuditor:
+class TestDetector:
     """
     Tests for scan_source, scan_tests, scan_benchmarks, dedup, report format.
     """
-    def test_audit_source(self, tmpdir):
+    def test_scan_source(self, tmpdir):
         _make_file(tmpdir, "s.py", "# FIXME: later\n")
         result = scan_source(str(tmpdir))
         assert result.total_count >= 1
 
-    def test_audit_tests(self, tmpdir):
+    def test_scan_tests_method(self, tmpdir):
         _make_file(tmpdir, "test_foo.py", "def test_bar():\n    pass\n")
         result = scan_tests(str(tmpdir))
         assert result.total_count >= 1
 
-    def test_audit_benchmarks(self, tmpdir):
+    def test_scan_benchmarks_method(self, tmpdir):
         _make_file(tmpdir, "bench_foo.py", 'benchmark = {"mean": 999}\n')
         result = scan_benchmarks(str(tmpdir))
         assert result.total_count >= 1
@@ -259,7 +259,7 @@ class TestAuditor:
         result = generate_report(str(tmpdir))
         assert result.total_count >= 1
 
-    def test_audit_all(self, tmpdir):
+    def test_scan_all_method(self, tmpdir):
         sub = os.path.join(tmpdir, "sub")
         os.makedirs(sub)
         _make_file(tmpdir, "a.py", "TODO")

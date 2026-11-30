@@ -35,7 +35,7 @@ from scripts.claim_verifier.detector import ClaimVerificationResult
 from scripts.claim_verifier.verifier import scan_source, format_report
 
 
-def stage_claim_audit(args: Any) -> Optional[ClaimVerificationResult]:
+def stage_claim_verification(args: Any) -> Optional[ClaimVerificationResult]:
     """
     Scan source for unsupported security claims.
 
@@ -57,7 +57,7 @@ def stage_claim_audit(args: Any) -> Optional[ClaimVerificationResult]:
     print(report)
 
     os.makedirs(BUILD_DIR, exist_ok=True)
-    report_path = os.path.join(BUILD_DIR, "claim_audit_report.json")
+    report_path = os.path.join(BUILD_DIR, "claim_verification_report.json")
     atomic_write(
         report_path,
         json.dumps(

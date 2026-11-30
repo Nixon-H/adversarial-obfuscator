@@ -8,7 +8,7 @@ Purpose:
 
 Architectural Role:
     Core data-model layer. Consumed by EvidenceCollector (population),
-    SelfAuditor (audit), and the Claim Auditor for evidence checks.
+    SelfChecker (audit), and the Claim Auditor for evidence checks.
 
 Security Relevance:
     Creates an auditable, hash-verified chain between each protection claim

@@ -12,7 +12,7 @@ import re
 import struct
 from typing import Any
 
-def _import_time_phase2_default() -> bool:
+def _import_time_advanced_protection_default() -> bool:
     """Resolve the master gate once, at import time, through the canonical
     layer (shadow_config). Falls back to True -- the historical static
     default of this module -- if the canonical layer itself is
@@ -41,7 +41,7 @@ def _import_time_phase2_default() -> bool:
 # INITIALIZED from the canonical resolution layer instead of being
 # hard-coded, which is what makes the config file actually govern this
 # module (previously it never did).
-_PHASE2_ENABLED = _import_time_phase2_default()
+_ADVANCED_PROTECTION_ENABLED = _import_time_advanced_protection_default()
 
 _CONFIG_PATH = os.path.join(
     os.path.dirname(os.path.dirname(__file__)), "config", "default.json"
@@ -49,15 +49,15 @@ _CONFIG_PATH = os.path.join(
 
 
 def _advanced_protection_enabled() -> bool:
-    """Check if phase2 (advanced protection) is enabled in config.
+    """Check if advanced protection is enabled in config.
 
     Delegates to shadow_config.advanced_protection_enabled(), the canonical
     resolution layer shared by every consumer package (union of the
-    advanced_protection/phase2 master switches; see
+    the advanced_protection master switch; see
     shadow_config.DOCUMENTED_PRECEDENCE). Kept as a module-level
     wrapper: tests and needle tooling patch this name. On any
     resolution failure this falls back to the import-time snapshot
-    (_PHASE2_ENABLED), preserving this module's historical lenient
+    (_ADVANCED_PROTECTION_ENABLED), preserving this module's historical lenient
     fallback direction.
     """
     try:
@@ -70,13 +70,13 @@ def _advanced_protection_enabled() -> bool:
         try:
             from shadow_config import advanced_protection_enabled as _canonical
         except ImportError:
-            return _PHASE2_ENABLED
+            return _ADVANCED_PROTECTION_ENABLED
     try:
         return _canonical()
     except Exception as _e:
         import logging as _lg
         _lg.warning(f"Config load failed, using defaults: {_e}")
-        return _PHASE2_ENABLED
+        return _ADVANCED_PROTECTION_ENABLED
 
 
 _ERROR_PATTERNS = re.compile(
@@ -610,7 +610,7 @@ def verify_provenance(binary_path: str) -> dict[str, Any]:
 
     Returns {pass: bool, warnings: list, errors: list}
     """
-    if not _PHASE2_ENABLED:
+    if not _ADVANCED_PROTECTION_ENABLED:
         return {"pass": True, "warnings": [], "errors": []}
 
     warnings: list[str] = []
@@ -700,7 +700,7 @@ def main():
 
     args = parser.parse_args()
 
-    if not _PHASE2_ENABLED:
+    if not _ADVANCED_PROTECTION_ENABLED:
         print("[Advanced Protection disabled] Set advanced_protection.enabled=true in config/default.json")
         return
 

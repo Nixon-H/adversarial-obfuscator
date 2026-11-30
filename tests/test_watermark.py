@@ -424,7 +424,7 @@ def test_generate_watermark_uses_consistent_bch_capacity(monkeypatch):
     import hashlib
     import irgen.watermark as wm
 
-    monkeypatch.setattr(wm, "_PHASE2_ENABLED", True)
+    monkeypatch.setattr(wm, "_ADVANCED_PROTECTION_ENABLED", True)
     expected = hashlib.blake2b(b"customer" + b"build", digest_size=32).digest()[:14]
     encoded, meta = wm.generate_watermark(b"customer", b"build")
     assert len(encoded) == 32
@@ -460,7 +460,7 @@ def test_watermark_is_one_seed_bound_sequence(monkeypatch):
     import irgen.watermark as wm
     from irgen.compile import IrBlock, IrType
 
-    monkeypatch.setattr(wm, "_PHASE2_ENABLED", True)
+    monkeypatch.setattr(wm, "_ADVANCED_PROTECTION_ENABLED", True)
     module = IrModule("m")
     for name in ("first", "second"):
         func = IrFunction(name, IrType.i32())
@@ -486,7 +486,7 @@ def test_watermark_detection_rejects_unbound_markers(monkeypatch):
     import irgen.watermark as wm
     from irgen.compile import IrBlock, IrFunction, IrModule, IrType
 
-    monkeypatch.setattr(wm, "_PHASE2_ENABLED", True)
+    monkeypatch.setattr(wm, "_ADVANCED_PROTECTION_ENABLED", True)
     module = IrModule("m")
     func = IrFunction("f", IrType.i32())
     entry = IrBlock("entry")
@@ -503,7 +503,7 @@ def test_bch_watermark_detection_returns_payload(monkeypatch):
     import irgen.watermark as wm
     from irgen.compile import IrBlock, IrFunction, IrModule, IrType
 
-    monkeypatch.setattr(wm, "_PHASE2_ENABLED", True)
+    monkeypatch.setattr(wm, "_ADVANCED_PROTECTION_ENABLED", True)
     module = IrModule("m")
     func = IrFunction("f", IrType.i32())
     entry = IrBlock("entry")

@@ -22,11 +22,11 @@ def bench_full_audit() -> dict:
     result = independent_review()
     elapsed = time.perf_counter() - start
     total_checks = (
-        len(result.get("reachability_audit", []))
-        + len(result.get("proof_audit", []))
-        + len(result.get("benchmark_audit", []))
-        + len(result.get("evidence_audit", []))
-        + len(result.get("claim_audit", []))
+        len(result.get("reachability_review", []))
+        + len(result.get("proof_review", []))
+        + len(result.get("benchmark_review", []))
+        + len(result.get("evidence_review", []))
+        + len(result.get("claim_verification", []))
     )
     return {
         "time_seconds": round(elapsed, 4),
