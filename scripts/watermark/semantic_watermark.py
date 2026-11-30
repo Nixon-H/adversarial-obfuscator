@@ -213,15 +213,22 @@ def embed_ssa_phi_watermark(func: IrFunction, bits: list[int], seed: int):
                 return
 
             bit = bits[bit_idx]
+            # Phi operands are (IrValue, label-string) TUPLES built by
+            # IrBlock.phi(incoming).  The previous implementation tested
+            # isinstance(operands[0], IrValue) -- always False for a tuple --
+            # so bit 0 always swapped and extraction always read the same
+            # constant: the watermark never survived a roundtrip.  Encode in
+            # the ORDER of incoming pairs instead: canonical (label-sorted)
+            # order is bit 0, reversed order is bit 1.
             if len(inst.operands) >= 2:
-                first_is_value = isinstance(inst.operands[0], IrValue)
-
-                if bit == 1 and first_is_value:
-                    inst.operands[0], inst.operands[1] = inst.operands[1], inst.operands[0]
-                elif bit == 0 and not first_is_value:
-                    inst.operands[0], inst.operands[1] = inst.operands[1], inst.operands[0]
-
-            bit_idx += 1
+                def _label(pair):
+                    if isinstance(pair, tuple) and len(pair) == 2:
+                        return str(pair[1])
+                    return str(pair)
+                canonical = sorted(inst.operands, key=_label)
+                target = canonical if bit == 0 else list(reversed(canonical))
+                inst.operands = list(target)
+                bit_idx += 1
 
 
 def extract_ssa_phi_watermark(func: IrFunction, num_bits: int) -> list[int]:
@@ -235,11 +242,24 @@ def extract_ssa_phi_watermark(func: IrFunction, num_bits: int) -> list[int]:
             if count >= num_bits:
                 return bits
             if len(inst.operands) >= 2:
-                first_is_value = isinstance(inst.operands[0], IrValue)
-                bits.append(0 if first_is_value else 1)
+                def _label(pair):
+                    if isinstance(pair, tuple) and len(pair) == 2:
+                        return str(pair[1])
+                    return str(pair)
+                canonical = sorted(inst.operands, key=_label)
+                if list(inst.operands) == canonical:
+                    bits.append(0)
+                elif list(inst.operands) == list(reversed(canonical)):
+                    bits.append(1)
+                else:
+                    # Neither canonical nor reversed: transformed by
+                    # something else or corrupt -- unrecoverable bit,
+                    # read as 0 rather than inventing evidence.
+                    bits.append(0)
+                count += 1
             else:
                 bits.append(0)
-            count += 1
+                count += 1
     while len(bits) < num_bits:
         bits.append(0)
     return bits
@@ -422,12 +442,22 @@ def embed_fragmentation_watermark(
 
 
 def extract_fragmentation_watermark(module: IrModule, num_bits: int) -> list[int]:
-    """Extract watermark bits from fragmentation structure."""
-    bits: list[int] = []
-    frag_count = sum(1 for f in module.functions if f.name.startswith("_wm_frag_"))
-    for i in range(num_bits):
-        bits.append(1 if i < frag_count else 0)
-    return bits
+    """Extract watermark bits from fragmentation structure.
+
+    Fragment names are ``_wm_frag_<func>_<bit_idx>`` -- the bit index is
+    embedded in the name, so extraction can reconstruct exactly which bit
+    positions were split (1) and which were not (0).  The previous
+    implementation counted fragments and read positionally (first N bits
+    all 1), which corrupts every message whose 1-bits are not a prefix:
+    bits [0, 1, 0] extracted as [1, 0, 0].
+    """
+    import re
+    indices = set()
+    for f in module.functions:
+        m = re.match(r"_wm_frag_.+_(\d+)$", f.name)
+        if m:
+            indices.add(int(m.group(1)))
+    return [1 if i in indices else 0 for i in range(num_bits)]
 
 
 # ---------------------------------------------------------------------------
