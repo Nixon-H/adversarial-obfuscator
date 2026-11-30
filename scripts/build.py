@@ -1313,6 +1313,26 @@ in config/default.json.
     # Do NOT wire them into the artifact path blindly — each needs a
     # consumer contract (schema + loader + test) first.
 
+    # Protection Synthesis Engine (Feature 150).  This MUST run before the
+    # protection stages: the apply path mutates opts (enabling protections
+    # and flags), and for most of this file's history it was invoked near
+    # the END of the pipeline, thousands of lines after the stages it
+    # claimed to configure -- the mutations landed in a namespace nothing
+    # downstream would ever read.  Degradation re-runs after application
+    # so a synthesized feature whose stage is skipped stands down instead
+    # of breaking the build.
+    if opts.synthesis:
+        log("SYNTHESIS", "Running protection synthesis engine...")
+        try:
+            phase_synthesis(opts)
+            _degrade_unsupported_defaults(opts)
+        except Exception as e:
+            log("ERROR", f"Protection synthesis failed: {e}")
+            import traceback
+            traceback.print_exc()
+    else:
+        log("SKIP", "Protection synthesis not enabled (use --research synthesis)")
+
     # =========================================================================
     # Stage 0.5: Cost-Aware Protection Optimizer
     # =========================================================================
@@ -4184,18 +4204,6 @@ in config/default.json.
             traceback.print_exc()
     else:
         log("SKIP", "Security knowledge graph not enabled (use --audit knowledge-graph)")
-
-    # Protection Synthesis Engine (Feature 150)
-    if opts.synthesis:
-        log("SYNTHESIS", "Running protection synthesis engine...")
-        try:
-            phase_synthesis(opts)
-        except Exception as e:
-            log("ERROR", f"Protection synthesis failed: {e}")
-            import traceback
-            traceback.print_exc()
-    else:
-        log("SKIP", "Protection synthesis not enabled (use --research synthesis)")
 
     # Adversarial Benchmark Generator (Feature 175)
     if opts.adversarial_bench:

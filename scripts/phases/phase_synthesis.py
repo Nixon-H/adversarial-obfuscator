@@ -110,6 +110,14 @@ def phase_synthesis(args) -> ProtectionPlan:
                 except Exception:
                     continue
             for _flag, _val in dict(getattr(plan, "flags", {}) or {}).items():
+                # synthesis-enable-* keys are the plan's CLI representation
+                # for the sidecar audit trail (engine.py emits them as
+                # documentation), not live pipeline configuration -- the
+                # real protection destinations are carried in
+                # plan.protections.  Writing them into args manufactures
+                # phantom attributes nothing consumes.
+                if str(_flag).startswith("synthesis-enable-"):
+                    continue
                 _dest = str(_flag).replace("-", "_")
                 try:
                     _cur = getattr(args, _dest, None)
