@@ -418,6 +418,21 @@ def _apply_rea_shields(opts):
     opts.manipulation_detector = fam("manipulation") and not stealth
     opts.prompt_resistance = fam("prompt") and not stealth
     opts.false_confidence_audit = fam("false-confidence") and not stealth
+    # Effective per-family verdicts, stealth-aware. These let downstream
+    # consumers subtract config-file enables when the user disabled a
+    # family explicitly: config union semantics are additive by design,
+    # but a CLI disable is the highest-priority user intent -- otherwise
+    # "off" is a lie for every config-backed shield (the phase2 config
+    # ships features.adversarial=true in config/default.json, and the
+    # injection phase ORs the two sources).
+    _stealth_survivors = {"decoy"}
+    opts._rea_family_enabled = {
+        _n: fam(_n) and (_n in _stealth_survivors or not stealth)
+        for _n in ("poison", "honey", "decoy", "attention", "traps",
+                   "llm-resilient", "adversarial", "multi-agent",
+                   "red-team", "self-critique", "manipulation", "prompt",
+                   "false-confidence", "storyline")
+    }
     return opts
 
 
@@ -1294,6 +1309,15 @@ in config/default.json.
     except ConfigError as e:
         log("ERROR", "Refusing to build: %s" % e)
         sys.exit(1)
+    # CLI disable beats config enable: the shadow-config union semantics
+    # are additive by design (a config file can only turn things ON), but
+    # an explicit --anti-rea-level off / --exclude rea.xxx is the user
+    # saying "this must not ship". Subtract those families from the
+    # config-derived feature set so the downstream phases cannot OR them
+    # back to life.
+    for _famname, _fam_on in (getattr(opts, "_rea_family_enabled", {}) or {}).items():
+        if not _fam_on and _famname in phase2_cfg.get("features", {}):
+            phase2_cfg["features"][_famname] = False
     opts._phase2_cfg = phase2_cfg
 
     # RESEARCH STATUS (2026-09-27): the following phases emit JSON sidecars
