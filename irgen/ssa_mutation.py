@@ -53,6 +53,78 @@ def _fisher_yates(n, rng_state):
 
 _COMMUTATIVE_OPS = {"add", "mul", "and", "or", "xor", "eq", "ne"}
 
+# Pure arithmetic opcodes with no side effects: safe reorder candidates.
+_PURE_OPS = {"add", "sub", "mul", "and", "or", "xor"}
+
+
+def _operand_names(inst):
+    """Extract the value names an instruction reads."""
+    names = set()
+    for op in inst.get("operands", []):
+        if isinstance(op, str):
+            names.add(op)
+        elif isinstance(op, dict) and "name" in op:
+            names.add(op["name"])
+        elif hasattr(op, "name") and op.name:
+            names.add(op.name)
+    return names
+
+
+def _reorder_independent_windows(instructions, rng, variant_id):
+    """Reorder instructions inside dependency-free windows.
+
+    A window is a maximal run of pure arithmetic instructions.  Inside a
+    window, an instruction is INDEPENDENT if no other window member defines
+    what it reads and nothing else in the window reads what it defines.
+    Independent instructions may appear in any order with identical
+    semantics; dependent instructions pin their positions and act as
+    barriers.  Before this repair the 'different instruction orderings'
+    documented in the module docstring did not exist at all -- only operand
+    swaps, and (before the RNG fix) often not even those.
+    """
+    result = []
+    window = []
+
+    def flush():
+        nonlocal window, rng
+        if len(window) < 2:
+            result.extend(window)
+            window = []
+            return
+        defs = [inst.get("result") or inst.get("result_name") for inst in window]
+        uses = [_operand_names(inst) for inst in window]
+        independent = []
+        for idx, inst in enumerate(window):
+            d = defs[idx]
+            deps_inside = any(
+                uses[idx] & {defs[j]} for j in range(len(window)) if j != idx and defs[j]
+            )
+            consumed_inside = d is not None and any(
+                d in uses[j] for j in range(len(window)) if j != idx
+            )
+            independent.append(not deps_inside and not consumed_inside)
+        # movable positions: those whose instruction is independent
+        movable_idx = [i for i, ok in enumerate(independent) if ok]
+        movable_insts = [window[i] for i in movable_idx]
+        # per-variant permutation of the movable subset
+        for i in range(len(movable_insts) - 1, 0, -1):
+            j = rng % (i + 1)
+            rng = _prng_next(rng)
+            movable_insts[i], movable_insts[j] = movable_insts[j], movable_insts[i]
+        it = iter(movable_insts)
+        for idx, inst in enumerate(window):
+            result.append(next(it) if independent[idx] else inst)
+        window = []
+
+    for inst in instructions:
+        if inst.get("opcode") in _PURE_OPS:
+            window.append(inst)
+        else:
+            flush()
+            result.append(inst)
+    flush()
+    return result
+
 
 def generate_ssa_variants(function_name, ir_instructions, num_variants):
     """
@@ -77,15 +149,27 @@ def generate_ssa_variants(function_name, ir_instructions, num_variants):
         shuffled = []
         for inst in insts:
             op = inst.get("opcode", "nop")
+            # The RNG must advance for EVERY instruction: the old code only
+            # advanced it inside the commutative branch, so stretches of
+            # non-commutative instructions left the state frozen and every
+            # variant made the same swap decisions -- identical output.
+            swap_bit = (rng >> 32) & 1
+            rng = _prng_next(rng)
             if op in _COMMUTATIVE_OPS and len(inst.get("operands", [])) >= 2:
                 ops = list(inst["operands"])
-                if (rng >> 32) & 1:
+                if swap_bit:
                     ops[0], ops[1] = ops[1], ops[0]
-                rng = _prng_next(rng)
                 new_inst = dict(inst, operands=ops)
             else:
                 new_inst = dict(inst)
             shuffled.append(new_inst)
+
+        # Real instruction-order diversity, not just operand swaps: reorder
+        # instructions within provably independent windows.  An instruction
+        # is movable when nothing in the window defines its operands and its
+        # own result is not consumed inside the window -- then any order is
+        # semantically identical.  Dependent chains stay in place.
+        shuffled = _reorder_independent_windows(shuffled, rng, v)
 
         num_insts = len(shuffled)
         phi_positions = [
