@@ -150,7 +150,7 @@ baseline says so in those words.
    are there sites where "own output" could be influenced by the payload's
    **input** rather than its source?
 6. How many of the 916 high findings are prose false positives like
-   `section_split.py:30` and `transforms.py:2725`? A sample-based estimate is
+   `section_split.py:30` and `transforms.py:2735`? A sample-based estimate is
    enough to say whether the bucket is directionally right or badly inflated.
 7. Is the medium `marshal.loads` item reachable under any threat model the
    product actually claims? The maintainers say only if an attacker can write

@@ -112,8 +112,14 @@ def _documented_flags():
             continue
         with open(path, encoding="utf-8", errors="replace") as fh:
             text = fh.read()
-        for match in re.finditer(r"(?<![\w-])(--[a-z0-9][a-z0-9\-]*)", text):
-            found.setdefault(match.group(1), set()).add(rel)
+        # Lines whose purpose is documenting RETIRED spellings legitimately
+        # mention flags no CLI accepts -- that is their point.  Flag
+        # mentions everywhere else must resolve live.
+        for line in text.splitlines():
+            if "retired" in line.lower():
+                continue
+            for match in re.finditer(r"(?<![\w-])(--[a-z0-9][a-z0-9\-]*)", line):
+                found.setdefault(match.group(1), set()).add(rel)
     return found
 
 

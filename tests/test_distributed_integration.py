@@ -260,7 +260,18 @@ class TestRemoteUnlockIntegration:
             key = client.derive_key(0, token)
             assert key is not None
             plaintext = b"fragment payload"
-            encrypted = bytes(a ^ b for a, b in zip(plaintext, key))
+            # Encrypt with the SAME counter-mode keystream unlock_fragment
+            # uses: sha256(key || counter64) blocks.  The old version of
+            # this test XORed with the raw key -- pinning the broken
+            # zip-truncated construction the production repair removed.
+            import struct as _struct
+            import hashlib as _hashlib
+            keystream = b""
+            counter = 0
+            while len(keystream) < len(plaintext):
+                keystream += _hashlib.sha256(key + _struct.pack(">Q", counter)).digest()
+                counter += 1
+            encrypted = bytes(a ^ b for a, b in zip(plaintext, keystream))
             client.request_unlock = lambda fragment_id: token
 
             decrypted = client.unlock_fragment(0, encrypted)
