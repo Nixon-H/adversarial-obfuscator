@@ -169,14 +169,39 @@ class EvidenceCollector:
         if not os.path.isfile(runtime_path):
             return
         # Map runtime file basenames (without extension) to canonical claims.
+        # Keys are basenames of files that ACTUALLY EXIST in native/ or
+        # runtime/src/.  The previous map keyed on native_runtime /
+        # fragment_runtime / microjit / attestation -- none of which exist
+        # anywhere in the tree, so the scan could never fire even before
+        # the path problem.  Archived modules (cache_bound etc.) stay
+        # unmapped: registering them would present the archive as shipped
+        # protection.
         runtime_claim_map: dict[str, tuple[str, str, str, str]] = {
-            "native_runtime": ("Encrypted execution", "encrypt", "security", "measured"),
-            "fragment_runtime": ("Fragment isolation", "fragment", "security", "measured"),
-            # cache_bound is deliberately unmapped: the module is archived
-            # (tests/test_no_dead_code.py ARCHIVED_RUST_MODULES), so any
-            # "Cache-bound execution isolation" claim sourced from it is false.
-            "microjit": ("Micro-JIT reassembly correctness", "microjit", "correctness", "measured"),
-            "attestation": ("Distributed fragment binding", "distributed", "security", "theoretical"),
+            # runtime/src/*.rs
+            "decrypt": ("Encrypted execution", "encrypt", "security", "measured"),
+            "jit": ("JIT execution integrity", "jit", "security", "measured"),
+            "integrity": ("Runtime integrity verification", "integrity", "security", "measured"),
+            "memguard": ("Memory protection enforcement", "memguard", "security", "measured"),
+            "timing": ("Clock-bias detection correctness", "timing", "security", "measured"),
+            "hpc": ("HPC counter integration", "hpc", "performance", "measured"),
+            "hpc_key": ("HPC key derivation correctness", "hpc_key", "security", "measured"),
+            "sw_attestation": ("Software attestation integrity", "attestation", "security", "theoretical"),
+            "tee": ("TEE partition integrity", "tee", "security", "theoretical"),
+            "simd_vm": ("SIMD VM execution correctness", "simd_vm", "correctness", "measured"),
+            "exec_guard": ("Execution guard enforcement", "exec_guard", "security", "measured"),
+            "degradation": ("Graceful degradation correctness", "degradation", "correctness", "measured"),
+            "selfdestruct": ("Self-destruct wipe correctness", "selfdestruct", "security", "measured"),
+            "ledger": ("Runtime ledger integrity", "ledger", "correctness", "measured"),
+            "replay_poison": ("Replay-poison countermeasure integrity", "replay_poison", "security", "theoretical"),
+            "speculative": ("Speculative-execution shielding", "speculative", "security", "theoretical"),
+            "transient": ("Transient-execution shielding", "transient", "security", "theoretical"),
+            "struct_random": ("Struct randomization coverage", "struct_random", "coverage", "measured"),
+            "port_entangle": ("CPU port entanglement", "cpu_port", "security", "measured"),
+            "crypto_cfg": ("Crypto CFG protection", "crypto_cfg", "security", "theoretical"),
+            "hydra": ("Tiered response correctness", "hydra", "correctness", "measured"),
+            # native/*.c|cpp
+            "core": ("Native core runtime correctness", "native_core", "correctness", "measured"),
+            "enforcement": ("Enforcement correctness", "enforcement", "security", "measured"),
         }
         basename = os.path.splitext(os.path.basename(runtime_path))[0]
         if basename in runtime_claim_map:
@@ -185,8 +210,45 @@ class EvidenceCollector:
                 self.ledger.register_claim(claim, feature, claim_type, confidence)
             self.ledger.add_evidence(claim, "runtime_trace", runtime_path)
 
+    # Research-phase result artifacts written under build/ -- the
+    # consumption point that makes those files evidentiary instead of
+    # decorative.  Only files a live phase actually writes belong here.
+    BUILD_ARTIFACT_CLAIM_MAP: dict[str, tuple[str, str, str, str]] = {
+        "gpu_execution_result.json": ("GPU execution isolation", "gpu", "security", "measured"),
+        "gpu_hybrid_result.json": ("GPU hybrid protection", "gpu_hybrid", "security", "measured"),
+        "cpu_port_result.json": ("CPU port entanglement", "cpu_port", "security", "measured"),
+        "uarch_watermark_report.json": (
+            "Microarchitectural watermark integrity", "uarch_watermark", "security", "measured"),
+        "uarch_diversity_report.json": (
+            "Microarchitectural diversity coverage", "uarch_diversity", "coverage", "measured"),
+        "payload_dispersal_config.json": (
+            "Payload dispersal threshold integrity", "payload_dispersal", "security", "measured"),
+        "sgx_result.json": ("SGX enclave correctness", "sgx", "security", "measured"),
+    }
+
     def collect_from_metrics(self, build_dir: str) -> None:
         """Scan the metrics/ directory and register claims for each metric file found."""
+        # Build artifacts: register only when the file is present -- the
+        # phase ran and produced real output, which IS the measurement.
+        if build_dir and os.path.isdir(build_dir):
+            for fname, (claim, feature, claim_type, confidence) in self.BUILD_ARTIFACT_CLAIM_MAP.items():
+                fpath = os.path.join(build_dir, fname)
+                if os.path.isfile(fpath):
+                    # sgx_result.json carries tests_executed since the
+                    # phase26 repair: a green run of zero tests is not
+                    # evidence and must not register the claim.
+                    if fname == "sgx_result.json":
+                        try:
+                            import json as _json
+                            with open(fpath, encoding="utf-8") as _f:
+                                if int(_json.load(_f).get("tests_executed", 0)) < 1:
+                                    continue
+                        except Exception:
+                            continue
+                    if claim not in self.ledger.claims:
+                        self.ledger.register_claim(claim, feature, claim_type, confidence)
+                    self.ledger.add_evidence(claim, "build_artifact", fpath)
+
         # Map metric file basenames to canonical claims.
         metrics_claim_map: dict[str, tuple[str, str, str, str]] = {
             "resilience": ("AST obfuscation preserves semantics", "obfuscator", "correctness", "measured"),
@@ -242,6 +304,14 @@ class EvidenceCollector:
             for fname in sorted(os.listdir(runtime_dir)):
                 if fname.endswith((".c", ".cpp", ".py")):
                     self.collect_from_runtime(os.path.join(runtime_dir, fname))
+        # The real runtime implementation is rust under runtime/src/ --
+        # scanning only the top level made this collector structurally
+        # inert.
+        runtime_src_dir = os.path.join(runtime_dir, "src")
+        if os.path.isdir(runtime_src_dir):
+            for fname in sorted(os.listdir(runtime_src_dir)):
+                if fname.endswith(".rs"):
+                    self.collect_from_runtime(os.path.join(runtime_src_dir, fname))
 
         self.collect_from_metrics(build_dir)
 

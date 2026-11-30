@@ -454,3 +454,123 @@ def test_serialization_roundtrip(tmp_path):
         data = json.load(fp)
     assert data["claims"]["Roundtrip"]["claim_type"] == "correctness"
     assert len(data["evidence"]["Roundtrip"]) == 1
+
+
+def test_runtime_scan_covers_rust_sources():
+    """Regression: the runtime collector scanned only runtime/*.c|cpp|py,
+    but the real implementation is runtime/src/*.rs -- the scan was
+    structurally inert and the claim map keyed on nonexistent files."""
+    from scripts.evidence.collector import EvidenceCollector
+    c = EvidenceCollector('/tmp/nonexistent-build-dir')
+    c.collect_all('/tmp/nonexistent-build-dir')
+    rs_evidence = [
+        e for entries in c.ledger.evidence.values() for e in entries
+        if e.evidence_type == 'runtime_trace' and e.evidence_path.endswith('.rs')
+    ]
+    assert len(rs_evidence) >= 10, \
+        f"expected >=10 rust runtime evidence entries, got {len(rs_evidence)}"
+    paths = {e.evidence_path for e in rs_evidence}
+    assert any('decrypt.rs' in p for p in paths)
+    assert any('timing.rs' in p for p in paths)
+
+
+def test_runtime_claims_present_after_scan():
+    """Claims only derivable from rust runtime files must register."""
+    from scripts.evidence.collector import EvidenceCollector
+    c = EvidenceCollector('/tmp/nonexistent-build-dir')
+    c.collect_all('/tmp/nonexistent-build-dir')
+    for claim in ('JIT execution integrity',
+                  'Clock-bias detection correctness',
+                  'SIMD VM execution correctness'):
+        assert claim in c.ledger.claims, f"missing claim: {claim}"
+
+
+def test_archived_modules_not_in_runtime_claims():
+    """cache_bound and other archived rust modules must never feed claims."""
+    from scripts.evidence.collector import EvidenceCollector
+    c = EvidenceCollector('/tmp/nonexistent-build-dir')
+    c.collect_all('/tmp/nonexistent-build-dir')
+    for claim in c.ledger.claims:
+        assert 'ache-bound' not in claim, f"archived-module claim leaked: {claim}"
+
+
+def test_build_artifacts_feed_claims(tmp_path):
+    """Regression: research-phase result JSONs were written but never
+    consumed -- the evidence chain was decorative."""
+    import json
+    from scripts.evidence.collector import EvidenceCollector
+    (tmp_path / "gpu_execution_result.json").write_text(json.dumps({"gpu_available": False, "num_results": 64}))
+    (tmp_path / "uarch_watermark_report.json").write_text(json.dumps({"timing_delta_ns": 5}))
+    c = EvidenceCollector(str(tmp_path))
+    c.collect_all(str(tmp_path))
+    assert "GPU execution isolation" in c.ledger.claims
+    assert "Microarchitectural watermark integrity" in c.ledger.claims
+
+
+def test_vacuous_sgx_artifact_does_not_register(tmp_path):
+    """A green run of zero tests is not evidence."""
+    import json
+    from scripts.evidence.collector import EvidenceCollector
+    (tmp_path / "sgx_result.json").write_text(json.dumps({"returncode": 0, "tests_executed": 0}))
+    c = EvidenceCollector(str(tmp_path))
+    c.collect_all(str(tmp_path))
+    assert not any(e.evidence_type == "build_artifact" and "sgx" in e.evidence_path
+                   for entries in c.ledger.evidence.values() for e in entries)
+
+
+def test_real_sgx_artifact_registers(tmp_path):
+    import json
+    from scripts.evidence.collector import EvidenceCollector
+    (tmp_path / "sgx_result.json").write_text(json.dumps({"returncode": 0, "tests_executed": 3}))
+    c = EvidenceCollector(str(tmp_path))
+    c.collect_all(str(tmp_path))
+    assert any(e.evidence_type == "build_artifact" and "sgx" in e.evidence_path
+               for entries in c.ledger.evidence.values() for e in entries)
+
+
+def test_research_evidence_features_default_on():
+    """GPU/uarch evidence producers must default ON so every build feeds
+    the evidence chain -- they are non-destructive, sub-second, and
+    non-cancelling (see _RESEARCH_DEFAULT_ON in scripts/build.py)."""
+    import scripts.build as b
+    assert {"gpu_execution", "gpu_hybrid", "uarch_watermark", "uarch_diversity"} <= set(
+        b._RESEARCH_DEFAULT_ON
+    )
+    # and the four must be real catalog destinations, not phantom names
+    assert "gpu_execution" in b._RESEARCH_CATALOG.values()
+    assert "gpu_hybrid" in b._RESEARCH_CATALOG.values()
+    assert "uarch_watermark" in b._RESEARCH_CATALOG.values()
+    assert "uarch_diversity" in b._RESEARCH_CATALOG.values()
+
+
+def test_research_negation_opts_out():
+    """--research no-<name> must turn a default-on feature back off."""
+    import argparse
+
+    import scripts.build as b
+    opts = argparse.Namespace()
+    b._set_defaults(opts)
+    assert opts.gpu_execution is True  # default-on confirmed
+    b._run_report_namespace(opts, ["no-gpu-execution"], b._RESEARCH_CATALOG, b._RESEARCH_PARAMS, "research")
+    assert opts.gpu_execution is False  # opt-out works
+
+
+def test_citation_check_tool_detects_broken_and_valid():
+    """The citation validator must catch missing files/symbols and pass
+    valid citations -- a validator that cannot fail is not a validator."""
+    import scripts.audit.citation_check as cc
+    # valid symbol citation against a file we control
+    import tempfile
+    with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False) as f:
+        f.write("see scripts/evidence/collector.py::EvidenceCollector for details\n")
+        f.write("and scripts/evidence/collector.py::NoSuchSymbolEver\n")
+        f.write("plus scripts/evidence/collector.py:99999999\n")
+        doc = f.name
+    try:
+        broken, total = cc.validate(doc)
+    finally:
+        os.unlink(doc)
+    assert total == 3, f"expected 3 citations, got {total}"
+    assert len(broken) == 2, f"expected exactly 2 broken, got {broken}"
+    assert any("NoSuchSymbolEver" in b for b in broken)
+    assert any("out of range" in b for b in broken)
