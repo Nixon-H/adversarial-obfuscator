@@ -167,7 +167,7 @@ class FeatureEffectivenessScorer:
 
         Purpose:
         Discovers features by listing subdirectories under scripts/ and
-        scanning their .py files, plus any phase files under scripts/phases/.
+        scanning their .py files, plus any phase files under scripts/stages/.
 
         Inputs:
         None

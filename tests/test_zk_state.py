@@ -223,8 +223,8 @@ def test_cross_verifier_replay(sigma_params):
 
 
 def test_phase_zk_state_runs(tmp_path, monkeypatch, sigma_params):
-    """Integration test: phase_zk_state with --zk-state=True returns valid manifest."""
-    from scripts.phases.phase_zk_state import phase_zk_state
+    """Integration test: stage_zk_state with --zk-state=True returns valid manifest."""
+    from scripts.stages.stage_zk_state import stage_zk_state
     import scripts.zk_state.sigma_protocol as sigma_module
     monkeypatch.setattr(sigma_module, "generate_parameters",
                         lambda bits=1024: sigma_params)
@@ -234,7 +234,7 @@ def test_phase_zk_state_runs(tmp_path, monkeypatch, sigma_params):
         zk_state_config = ""
         build_dir = str(tmp_path)
 
-    manifest = phase_zk_state(FakeArgs())
+    manifest = stage_zk_state(FakeArgs())
     assert manifest is not None, "Should return a manifest when enabled"
     assert manifest["zk_state"] is True
     assert manifest["state_machine"]["transition_valid"] is True
@@ -242,13 +242,13 @@ def test_phase_zk_state_runs(tmp_path, monkeypatch, sigma_params):
 
 
 def test_phase_zk_state_disabled():
-    """Integration test: phase_zk_state with --zk-state=False returns None."""
-    from scripts.phases.phase_zk_state import phase_zk_state
+    """Integration test: stage_zk_state with --zk-state=False returns None."""
+    from scripts.stages.stage_zk_state import stage_zk_state
 
     class FakeArgs:
         zk_state = False
 
-    manifest = phase_zk_state(FakeArgs())
+    manifest = stage_zk_state(FakeArgs())
     assert manifest is None, "Should return None when disabled"
 
 

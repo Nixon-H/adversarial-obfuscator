@@ -19,7 +19,7 @@ def _hybrid_loader(**overrides):
         identity_gate=False,
         split_bootstrap=False,
         snapshot_off=True,
-        stdlib_audit_off=True,
+        stdlib_verify_off=True,
     )
     kwargs.update(overrides)
     return pipeline.generate_hybrid_loader_script(**kwargs)[0]

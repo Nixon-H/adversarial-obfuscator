@@ -65,11 +65,11 @@ def bench_large_build_file() -> dict:
         imports = []
         calls = []
         for i in range(200):
-            pname = f"phase_test_{i}"
+            pname = f"stage_test_{i}"
             imports.append(f"    {pname},")
             calls.append(f"    {pname}(opts)")
-            phase_path = os.path.join(phases_dir, f"{pname}.py")
-            with open(phase_path, "w") as f:
+            stage_path = os.path.join(phases_dir, f"{pname}.py")
+            with open(stage_path, "w") as f:
                 f.write(
                     f"def {pname}(opts):\n"
                     f"    assert True\n"
@@ -77,7 +77,7 @@ def bench_large_build_file() -> dict:
                 )
         build_code = (
             "import sys\n"
-            "from scripts.phases import (\n"
+            "from scripts.stages import (\n"
             f"{chr(10).join(imports)}\n"
             ")\n"
             "def main():\n"

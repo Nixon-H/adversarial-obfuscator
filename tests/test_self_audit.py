@@ -16,8 +16,8 @@ import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from scripts.self_audit import AuditFinding, AuditCategory, AuditReport, score_to_grade
-from scripts.self_audit.auditor import SelfAuditor
+from scripts.self_check import AuditFinding, AuditCategory, AuditReport, score_to_grade
+from scripts.self_check.checker import SelfAuditor
 
 
 # =========================================================================
@@ -145,7 +145,7 @@ class TestSelfAuditorSource:
             path = f.name
         try:
             auditor = SelfAuditor()
-            cat = auditor.audit_source(path)
+            cat = auditor.scan_source(path)
             assert cat.name == "source"
             assert cat.score > 0
             assert cat.max_score == 100
@@ -154,7 +154,7 @@ class TestSelfAuditorSource:
 
     def test_audit_source_missing_file(self):
         auditor = SelfAuditor()
-        cat = auditor.audit_source("/nonexistent/path.py")
+        cat = auditor.scan_source("/nonexistent/path.py")
         assert cat.score == 0.0
         assert len(cat.findings) > 0
 
@@ -164,7 +164,7 @@ class TestSelfAuditorSource:
             path = f.name
         try:
             auditor = SelfAuditor()
-            cat = auditor.audit_source(path)
+            cat = auditor.scan_source(path)
             assert cat.score == 0.0
         finally:
             os.unlink(path)
@@ -175,7 +175,7 @@ class TestSelfAuditorSource:
             path = f.name
         try:
             auditor = SelfAuditor()
-            cat = auditor.audit_source(path)
+            cat = auditor.scan_source(path)
             assert cat.score <= 70
             assert any("No functions" in f.title for f in cat.findings)
         finally:
@@ -187,7 +187,7 @@ class TestSelfAuditorSource:
             path = f.name
         try:
             auditor = SelfAuditor()
-            cat = auditor.audit_source(path)
+            cat = auditor.scan_source(path)
             assert any("unsafe" in f.title.lower() for f in cat.findings)
         finally:
             os.unlink(path)
@@ -198,7 +198,7 @@ class TestSelfAuditorSource:
             path = f.name
         try:
             auditor = SelfAuditor()
-            cat = auditor.audit_source(path)
+            cat = auditor.scan_source(path)
             assert any("large" in f.title.lower() for f in cat.findings)
         finally:
             os.unlink(path)
@@ -212,13 +212,13 @@ class TestSelfAuditorTests:
     """
     def test_audit_tests_no_tests_dir(self):
         auditor = SelfAuditor()
-        cat = auditor.audit_tests()
+        cat = auditor.scan_tests()
         assert cat.score >= 0
         assert cat.name == "tests"
 
     def test_audit_tests_has_functions(self):
         auditor = SelfAuditor()
-        cat = auditor.audit_tests()
+        cat = auditor.scan_tests()
         assert cat.max_score > 0
 
 
@@ -291,7 +291,7 @@ class TestSelfAuditorBenchmarks:
     """
     def test_audit_benchmarks_no_report(self):
         auditor = SelfAuditor(build_dir="/tmp/nonexistent_build_xyz")
-        cat = auditor.audit_benchmarks()
+        cat = auditor.scan_benchmarks()
         assert cat.score == 0.0
 
     def test_audit_benchmarks_with_report(self):
@@ -299,7 +299,7 @@ class TestSelfAuditorBenchmarks:
             with open(os.path.join(tmpdir, "benchmark_report.json"), "w") as f:
                 json.dump({"overall": 0.95, "subscores": {"naming": {"score": 0.8}}}, f)
             auditor = SelfAuditor(build_dir=tmpdir)
-            cat = auditor.audit_benchmarks()
+            cat = auditor.scan_benchmarks()
             assert cat.score > 50
 
 
@@ -376,7 +376,7 @@ class TestSelfAuditorDebt:
             for i in range(10):
                 with open(os.path.join(scripts_dir, f"stub_{i}.py"), "w") as f:
                     f.write(f"def stub_{i}():\n    pass\n")
-            import scripts.self_audit.auditor as aud_mod
+            import scripts.self_check.checker as aud_mod
             old_root_val = getattr(aud_mod, "_ROOT", None)
             try:
                 aud_mod._ROOT = tmpdir
@@ -499,7 +499,7 @@ class TestReporter:
     Tests for markdown and JSON report generation and file writing.
     """
     def test_generate_markdown_report(self):
-        from scripts.self_audit.reporter import generate_markdown_report
+        from scripts.self_check.reporter import generate_markdown_report
         report = AuditReport(
             timestamp="2025-06-01T12:00:00Z",
             overall_score=75.0,
@@ -518,7 +518,7 @@ class TestReporter:
         assert "Test finding" in md
 
     def test_generate_json_report(self):
-        from scripts.self_audit.reporter import generate_json_report
+        from scripts.self_check.reporter import generate_json_report
         report = AuditReport(
             timestamp="now", overall_score=80.0, overall_grade="B",
             total_findings=0, critical_findings=0, major_findings=0, minor_findings=0,
@@ -528,7 +528,7 @@ class TestReporter:
         assert d["overall_grade"] == "B"
 
     def test_write_reports(self):
-        from scripts.self_audit.reporter import write_reports
+        from scripts.self_check.reporter import write_reports
         report = AuditReport(
             timestamp="now", overall_score=90.0, overall_grade="A",
             total_findings=0, critical_findings=0, major_findings=0, minor_findings=0,

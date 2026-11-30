@@ -16,12 +16,12 @@ OBF = os.path.join(REPO, "obfuscator")
 
 sys.path.insert(0, REPO)
 
-from obfuscator import audit_hook  # noqa: E402
+from obfuscator import hook_detector  # noqa: E402
 from obfuscator import driver_blocklist  # noqa: E402
 from obfuscator import frozen_snapshot  # noqa: E402
 from obfuscator import hostguard  # noqa: E402
 from obfuscator import kill_ladder  # noqa: E402
-from obfuscator import stdlib_audit  # noqa: E402
+from obfuscator import stdlib_verify  # noqa: E402
 from obfuscator import trial_bind  # noqa: E402
 from obfuscator import vm_score  # noqa: E402
 from obfuscator import watermark_gate  # noqa: E402
@@ -38,7 +38,7 @@ def _emit_all_snippets():
     return {
         "vm_score": vm_score.emit_loader_snippet(),
         "driver": driver_blocklist.emit_driver_snippet(armed=True),
-        "audit": audit_hook.emit_snippet(),
+        "audit": hook_detector.emit_snippet(),
         "trial": trial_bind.emit_trial_snippet(
             trial_ctx["deadline"],
             trial_ctx["token"],
@@ -131,14 +131,14 @@ def test_snapshot_snippet_tamper_kills():
 
 
 def test_stdlib_tamper_is_mismatch_not_pass():
-    ctx = stdlib_audit.build_audit_context()
+    ctx = stdlib_verify.build_audit_context()
     assert ctx["runtime"], "expected non-empty stdlib runtime subset"
     tampered = dict(ctx["runtime"])
     first = sorted(tampered)[0]
     tampered[first] = "0" * 64
-    verdict = stdlib_audit.verify_audit(tampered, ctx["tag"])
-    assert verdict == stdlib_audit.GATE_MISMATCH
-    assert verdict != stdlib_audit.GATE_OK
+    verdict = stdlib_verify.verify_audit(tampered, ctx["tag"])
+    assert verdict == stdlib_verify.GATE_MISMATCH
+    assert verdict != stdlib_verify.GATE_OK
 
 
 # (d) Missing signal is not safety: empty inputs to the real gate

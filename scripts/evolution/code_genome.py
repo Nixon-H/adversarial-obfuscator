@@ -268,7 +268,7 @@ class IrCodeGenomeEvolver:
 
     CodeGenomeEvolver evolves Python-AST genomes (via evolve()); this
     class evolves IrGenome instruction streams (via evolve_ir_genome(),
-    wired in scripts/phases/phase16_code_genome.py). The two share the
+    wired in scripts/stages/stage16_code_genome.py). The two share the
     RNG/mutate/select skeleton but operate on different representations
     — keep them separate; merging would entangle AST and IR fitness.
     """

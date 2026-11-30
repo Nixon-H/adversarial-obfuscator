@@ -50,7 +50,7 @@ class RetirementAssessment:
         overall_score: Composite (40 % effectiveness + 35 % survivability - 25 % overhead).
         recommendation: KEEP / MONITOR / OPTIMIZE / DEPRECATE.
         reason: Human-readable justification.
-        has_tests / has_runtime / has_implementation / cli_flag_present / phase_present: Integration flags.
+        has_tests / has_runtime / has_implementation / cli_flag_present / stage_present: Integration flags.
     """
 
     feature_name: str
@@ -64,7 +64,7 @@ class RetirementAssessment:
     has_runtime: bool = False
     has_implementation: bool = False
     cli_flag_present: bool = False
-    phase_present: bool = False
+    stage_present: bool = False
 
 
 @dataclass
@@ -108,7 +108,7 @@ class RetirementReport:
                     "has_runtime": a.has_runtime,
                     "has_implementation": a.has_implementation,
                     "cli_flag_present": a.cli_flag_present,
-                    "phase_present": a.phase_present,
+                    "stage_present": a.stage_present,
                 }
                 for name, a in self.assessments.items()
             },
@@ -187,7 +187,7 @@ class RetirementAnalyzer:
         bonus = 0.0
         if info.get("cli_flag"):
             bonus += 0.05
-        if info.get("phase_name"):
+        if info.get("stage_name"):
             bonus += 0.05
         if info.get("impl_module"):
             bonus += 0.05
@@ -225,7 +225,7 @@ class RetirementAnalyzer:
         links = 0
         if info.get("cli_flag"):
             links += 1
-        if info.get("phase_name"):
+        if info.get("stage_name"):
             links += 1
         if info.get("impl_module"):
             links += 1
@@ -302,7 +302,7 @@ class RetirementAnalyzer:
         has_runtime = self._find_runtime_file(feature_name, info)
         has_implementation = self._find_implementation(feature_name, info)
         cli_flag_present = info.get("cli_flag") is not None
-        phase_present = info.get("phase_name") is not None
+        stage_present = info.get("stage_name") is not None
 
         overall = 0.40 * effectiveness + 0.35 * survivability - 0.25 * overhead
         overall = max(min(overall, 1.0), 0.0)
@@ -358,7 +358,7 @@ class RetirementAnalyzer:
             has_runtime=has_runtime,
             has_implementation=has_implementation,
             cli_flag_present=cli_flag_present,
-            phase_present=phase_present,
+            stage_present=stage_present,
         )
 
     def assess_all_features(self) -> Dict[str, RetirementAssessment]:

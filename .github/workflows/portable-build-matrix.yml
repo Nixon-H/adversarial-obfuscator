@@ -103,7 +103,7 @@ jobs:
       - name: Build on this platform
         run: python scripts/ci/build_on_platform.py
       - name: Audit the committed fixture
-        run: python scripts/ci/audit_artefact.py
+        run: python scripts/ci/verify_artefact.py
 
   audit-has-teeth:
     # An audit that cannot fail proves nothing: point it at a file that prints
@@ -119,7 +119,7 @@ jobs:
         run: |
           printf 'print("wrong output")\n' > /tmp/broken.py
           set +e
-          AUDIT_ARTEFACT=/tmp/broken.py python scripts/ci/audit_artefact.py > /tmp/selftest.log 2>&1
+          AUDIT_ARTEFACT=/tmp/broken.py python scripts/ci/verify_artefact.py > /tmp/selftest.log 2>&1
           rc=$?
           set -e
           tail -3 /tmp/selftest.log

@@ -63,9 +63,9 @@ def test_namespaced_cli_controls_resolve_exactly():
 
 def test_import_chain_resolves_exact_dotted_module_not_top_level_only():
     analyzer = ReachabilityAnalyzer()
-    missing = analyzer.trace_import_chain("scripts.phases.definitely_missing_module")
+    missing = analyzer.trace_import_chain("scripts.stages.definitely_missing_module")
     assert missing[0].endswith("NOT FOUND")
-    present = analyzer.trace_import_chain("scripts.phases.phase04_encrypt")
+    present = analyzer.trace_import_chain("scripts.stages.stage04_encrypt")
     assert "NOT FOUND" not in present[0]
 
 
@@ -80,7 +80,7 @@ def test_archived_features_do_not_advertise_live_links():
     for name in archived:
         info = ALL_FEATURES[name]
         assert info.get("archived") is True
-        for field in ("cli_flag", "phase_name", "impl_module", "runtime_file"):
+        for field in ("cli_flag", "stage_name", "impl_module", "runtime_file"):
             assert info.get(field) is None, (name, field, info.get(field))
 
 

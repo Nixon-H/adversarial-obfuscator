@@ -209,12 +209,12 @@ class SecurityInvariantEngine:
             return result
 
         lines = self._read_lines(build_py)
-        phase_calls = set()
+        stage_calls = set()
         for i, line in enumerate(lines, 1):
             stripped = line.strip()
             if stripped.startswith("phase_") and "(" in stripped:
                 fn_name = stripped.split("(")[0].strip()
-                phase_calls.add(fn_name)
+                stage_calls.add(fn_name)
 
         phases_init = os.path.join(self.root_dir, "scripts", "phases", "__init__.py")
         if os.path.exists(phases_init):
@@ -226,18 +226,18 @@ class SecurityInvariantEngine:
                 match = re.search(r"phase_(\w+)", stripped)
                 if match:
                     fn_name = f"phase_{match.group(1)}"
-                    if fn_name not in phase_calls:
+                    if fn_name not in stage_calls:
                         result.passed = False
                         result.violations.append(InvariantViolation(
                             invariant_name="no_feature_unreachable",
                             severity="HIGH",
-                            file_path="scripts/phases/__init__.py",
+                            file_path="scripts/stages/__init__.py",
                             line_number=i,
                             description=f"Phase function '{fn_name}' is NOT called from build.py",
                             code_snippet=stripped[:120],
                         ))
 
-        result.checks_performed = len(phase_calls)
+        result.checks_performed = len(stage_calls)
         return result
 
     def _check_no_tautological_proof(self) -> InvariantResult:

@@ -283,13 +283,13 @@ class TestPhaseIntegration:
     def test_phase_module_importable(self):
         import importlib.util
         spec = importlib.util.spec_from_file_location(
-            "phase_silent_fallback",
-            "scripts/phases/phase_silent_fallback.py",
+            "stage_silent_fallback",
+            "scripts/stages/stage_silent_fallback.py",
         )
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
-        assert hasattr(mod, "phase_silent_fallback")
-        assert callable(mod.phase_silent_fallback)
+        assert hasattr(mod, "stage_silent_fallback")
+        assert callable(mod.stage_silent_fallback)
 
     def test_detector_can_scan_self(self):
         detector = SilentFallbackDetector(

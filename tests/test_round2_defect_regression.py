@@ -291,7 +291,7 @@ class TestWatermarkChannels:
 class TestFHEHonestReporting:
     def test_miscompiled_status_exists(self):
         import inspect
-        import scripts.phases.phase_fhe_vm as phase
+        import scripts.stages.stage_fhe_vm as phase
         src = inspect.getsource(phase)
         assert 'miscompiled' in src
         # non-equivalent circuits must NOT count as compiled
@@ -346,17 +346,17 @@ class TestSynthesisRepairs:
         'synthesis-enable-cfg-flatten'; apply() previously wrote them into
         the live config as meaningless attributes."""
         import inspect
-        import scripts.phases.phase_synthesis as phase
+        import scripts.stages.stage_synthesis as phase
         src = inspect.getsource(phase)
         assert 'synthesis-enable' in src or 'phantom' in src.lower() or 'startswith' in src, \
             "apply() must filter phantom audit keys"
 
     def test_synthesis_runs_before_protection_stages(self):
-        """The ordering defect: phase_synthesis was invoked ~2700 lines
+        """The ordering defect: stage_synthesis was invoked ~2700 lines
         after the stages it configured.  Pin the structural ordering in
         build.py."""
         src = open('scripts/build.py').read()
-        synth_pos = src.find('phase_synthesis(opts)')
+        synth_pos = src.find('stage_synthesis(opts)')
         stage1_pos = src.find('# Stage 1: AST Obfuscation')
         assert synth_pos != -1 and stage1_pos != -1
         assert synth_pos < stage1_pos, \

@@ -446,7 +446,7 @@ class GhidraAttack:
 
     def _compile(self, build, workdir):
         try:
-            from scripts.phases.phase_pytoc import cythonize_obfuscated
+            from scripts.stages.stage_pytoc import cythonize_obfuscated
         except Exception as e:
             return None, "pytoc-unavailable: %s" % e
         out = os.path.join(workdir, os.path.basename(build["path"]) + ".so")

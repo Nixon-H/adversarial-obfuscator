@@ -92,7 +92,7 @@ class MetricsCollector:
 
         proof = _safe_read_json(os.path.join(self.build_dir, "proof_coverage", "proof_coverage_report.json"))
         if proof is None:
-            # phase_proof_coverage writes the report at the build root
+            # stage_proof_coverage writes the report at the build root
             # (the path release_confidence and the knowledge base also
             # read); the subdirectory layout is the legacy one. Same
             # fallback pattern as the exposure report above.

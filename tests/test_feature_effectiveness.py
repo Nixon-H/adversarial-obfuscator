@@ -184,10 +184,10 @@ class TestPhaseIntegration:
     def test_phase_module_importable(self):
         import importlib.util
         spec = importlib.util.spec_from_file_location(
-            "phase_feature_effectiveness",
-            "scripts/phases/phase_feature_effectiveness.py",
+            "stage_feature_effectiveness",
+            "scripts/stages/stage_feature_effectiveness.py",
         )
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
-        assert hasattr(mod, "phase_feature_effectiveness")
-        assert callable(mod.phase_feature_effectiveness)
+        assert hasattr(mod, "stage_feature_effectiveness")
+        assert callable(mod.stage_feature_effectiveness)

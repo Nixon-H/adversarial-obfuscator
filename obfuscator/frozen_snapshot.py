@@ -18,7 +18,7 @@ cross-version artifact):
   returns ``"version-mismatch"`` (report-only, never kills) and callers
   must emit the ``_NX_SNAPSHOT_GATE = "DISABLED"`` literal path instead
   of the enforcing gate. Same version-binding convention as
-  ``obfuscator/stdlib_audit.py``.
+  ``obfuscator/stdlib_verify.py``.
 
 Missing files are SKIPPED, never failed (frozen/zipimport artifacts and
 builtin modules lack ``.py`` paths; ``find_spec().origin`` may be
@@ -26,7 +26,7 @@ builtin modules lack ``.py`` paths; ``find_spec().origin`` may be
 at build time and verify NOTHING at runtime; this is documented, not
 hidden). Only entries with a real on-disk file participate.
 
-Opt-out (mirrors ``obfuscator/audit_hook.py`` conventions):
+Opt-out (mirrors ``obfuscator/hook_detector.py`` conventions):
 
 - Runtime env ``NIXON_SNAPSHOT_OFF`` in ``("1","true","True","TRUE",
   "yes","Yes","YES")`` -> snippet returns ``"disabled"`` (never kills).
@@ -42,7 +42,7 @@ import importlib.util
 import os
 import sys
 
-#: Runtime opt-out env var (truthy disables; mirrors audit_hook OPT_OUT_VAR).
+#: Runtime opt-out env var (truthy disables; mirrors hook_detector OPT_OUT_VAR).
 OPT_OUT_VAR = "NIXON_SNAPSHOT_OFF"
 
 _OPT_OUT_TRUE = ("1", "true", "True", "TRUE", "yes", "Yes", "YES")

@@ -99,7 +99,7 @@ class TestDefaultResolutionUnchanged:
         ``watermarking``/``vm``, so build.py's stage-3d/6 reads resolve
         False in default builds. Those answers must not change as a side
         effect of config repair."""
-        from scripts.phases.phase02_config import load_advanced_protection_config
+        from scripts.stages.stage02_config import load_advanced_protection_config
         opts = argparse.Namespace(
             phase2=True, advanced_protection_only=None, phase2_only="",
             phase2_extras=False, adversarial_injection=False,
@@ -144,13 +144,13 @@ class TestDefaultResolutionUnchanged:
         ])
 
     def test_phase04_microjit_reader_true(self):
-        from scripts.phases.phase04_encrypt import _microjit_rewriting_enabled
+        from scripts.stages.stage04_encrypt import _microjit_rewriting_enabled
         assert _microjit_rewriting_enabled() is True
 
     def test_extras_attachment_preserved(self):
         """cfg["extras"] still carries the verbatim phase2_extras
-        namespace for phase_optional_extras (backwards compat)."""
-        from scripts.phases.phase02_config import load_advanced_protection_config
+        namespace for stage_optional_extras (backwards compat)."""
+        from scripts.stages.stage02_config import load_advanced_protection_config
         opts = argparse.Namespace(
             phase2=True, advanced_protection_only=None, phase2_only="",
             phase2_extras=False, adversarial_injection=False,
@@ -253,7 +253,7 @@ class TestMicrojitResolution:
     ENABLED, because the transform is real (irgen/microjit.py), wired
     (encrypt/encrypt.py::_polymorph_text applies it in-band before AEAD
     sealing; scripts/build.py:2025 defaults the pipeline flag on;
-    scripts/phases/phase02_config.py force-enables it from
+    scripts/stages/stage02_config.py force-enables it from
     runtime.microjit) and tested (tests/test_microjit.py). The false
     copy was unreachable noise: the pipeline merge comes from the
     advanced namespace and even the fallback path is overridden by
@@ -269,7 +269,7 @@ class TestMicrojitResolution:
         assert shadow_config.resolve_features(_base())["microjit"] is True
 
     def test_pipeline_merge_microjit_enabled(self):
-        from scripts.phases.phase02_config import load_advanced_protection_config
+        from scripts.stages.stage02_config import load_advanced_protection_config
         opts = argparse.Namespace(
             phase2=True, advanced_protection_only=None, phase2_only="",
             phase2_extras=False, adversarial_injection=False,
@@ -279,7 +279,7 @@ class TestMicrojitResolution:
         assert cfg["features"]["microjit"] is True
 
     def test_phase04_reader_microjit_enabled(self):
-        from scripts.phases.phase04_encrypt import _microjit_rewriting_enabled
+        from scripts.stages.stage04_encrypt import _microjit_rewriting_enabled
         assert _microjit_rewriting_enabled() is True
 
     def test_microjit_enabled_in_config_resolves_enabled(self):
@@ -398,7 +398,7 @@ class TestBackwardsCompatibility:
 
     def test_loader_missing_file_still_degrades_exactly(self, monkeypatch):
         """The exact legacy degrade shape is preserved."""
-        import scripts.phases.phase02_config as p2
+        import scripts.stages.stage02_config as p2
         monkeypatch.setattr(p2, "DEFAULT_CONFIG", "/nonexistent/default.json")
         opts = argparse.Namespace(
             phase2=False, advanced_protection_only=None, phase2_only=None,
@@ -448,7 +448,7 @@ class TestConflictDetection:
         runtime.oram.enabled. Both halves of that behavior are pinned
         here because they must not change silently."""
         assert shadow_config.resolve_features(_base())["oram"] is False
-        from scripts.phases.phase02_config import load_advanced_protection_config
+        from scripts.stages.stage02_config import load_advanced_protection_config
         opts = argparse.Namespace(
             phase2=True, advanced_protection_only=None, phase2_only="",
             phase2_extras=False, adversarial_injection=False,

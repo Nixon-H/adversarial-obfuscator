@@ -15,8 +15,8 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from scripts.claim_auditor.detector import ClaimDetector
-from scripts.claim_auditor.auditor import audit_source
+from scripts.claim_verifier.detector import ClaimDetector
+from scripts.claim_verifier.verifier import scan_source
 
 
 def _generate_large_source(num_lines: int) -> str:
@@ -88,7 +88,7 @@ def bench_multi_file_scan() -> dict:
                     f.writelines(lines)
 
             start = time.perf_counter()
-            result = audit_source(str(tmpdir))
+            result = scan_source(str(tmpdir))
             elapsed = time.perf_counter() - start
 
             results[f"{num_files}_files"] = {
@@ -114,7 +114,7 @@ def bench_evidence_checking() -> dict:
                 f.write(f"def test_module_{i}():\n    assert True\n")
 
         start = time.perf_counter()
-        result = audit_source(str(tmpdir))
+        result = scan_source(str(tmpdir))
         elapsed = time.perf_counter() - start
 
         return {

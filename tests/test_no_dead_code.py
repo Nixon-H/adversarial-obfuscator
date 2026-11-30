@@ -61,8 +61,8 @@ ARCHIVED_RUST_MODULES = {
     "ssa_mutation", "state_isa", "per_exec_recompile", "self_healing",
 }
 ARCHIVED_PHASES = {
-    "phase20_hpc_detect", "phase21_hw_entropy", "phase22_cache_bound",
-    "phase23_branch_entangle", "phase24_multicore_entangle",
+    "stage20_hpc_detect", "stage21_hw_entropy", "stage22_cache_bound",
+    "stage23_branch_entangle", "stage24_multicore_entangle",
 }
 ARCHIVED_NATIVE = {
     "cross_process.c", "crypto_chain.c", "distributed_vm.c",
@@ -87,7 +87,7 @@ BUILD_REFERERS = (
     "relay/build.rs",
     "relay/Cargo.toml",
     "scripts/build.py",
-    "scripts/phases/phase03_compile.py",
+    "scripts/stages/stage03_compile.py",
 )
 
 

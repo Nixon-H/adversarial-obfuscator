@@ -67,7 +67,7 @@ class TestRetirementAssessment:
         assert a.has_runtime is False
         assert a.has_implementation is False
         assert a.cli_flag_present is False
-        assert a.phase_present is False
+        assert a.stage_present is False
 
     def test_dataclass_with_all_fields(self):
         a = RetirementAssessment(
@@ -82,14 +82,14 @@ class TestRetirementAssessment:
             has_runtime=True,
             has_implementation=True,
             cli_flag_present=True,
-            phase_present=True,
+            stage_present=True,
         )
         assert a.feature_name == "full_feature"
         assert a.has_tests is True
         assert a.has_runtime is True
         assert a.has_implementation is True
         assert a.cli_flag_present is True
-        assert a.phase_present is True
+        assert a.stage_present is True
 
 
 class TestRetirementReport:
@@ -174,13 +174,13 @@ class TestRetirementAnalyzer:
 
     def test_compute_effectiveness_high(self):
         analyzer = RetirementAnalyzer()
-        info = {"cli_flag": "--obfuscate", "phase_name": "phase_obfuscate", "impl_module": "obfuscator.core"}
+        info = {"cli_flag": "--obfuscate", "stage_name": "stage_obfuscate", "impl_module": "obfuscator.core"}
         score = analyzer.compute_effectiveness("obfuscation", info)
         assert 0.85 <= score <= 1.0
 
     def test_compute_effectiveness_low(self):
         analyzer = RetirementAnalyzer()
-        info = {"cli_flag": None, "phase_name": None, "impl_module": None}
+        info = {"cli_flag": None, "stage_name": None, "impl_module": None}
         score = analyzer.compute_effectiveness("cross_compile", info)
         assert 0.20 <= score <= 0.35
 
@@ -192,7 +192,7 @@ class TestRetirementAnalyzer:
 
     def test_compute_overhead_runtime_present(self):
         analyzer = RetirementAnalyzer()
-        info = {"runtime_file": "decrypt.rs", "impl_module": "scripts.phases.phase04_encrypt"}
+        info = {"runtime_file": "decrypt.rs", "impl_module": "scripts.stages.stage04_encrypt"}
         score = analyzer.compute_overhead("encryption", info)
         assert score > 0.50
 
@@ -211,7 +211,7 @@ class TestRetirementAnalyzer:
     def test_compute_survivability_high(self):
         analyzer = RetirementAnalyzer()
         info = {
-            "cli_flag": "--obfuscate", "phase_name": "phase_obfuscate",
+            "cli_flag": "--obfuscate", "stage_name": "stage_obfuscate",
             "impl_module": "obfuscator.core", "test_file": "test_obfuscator.py",
             "runtime_file": "obfuscate.rs",
         }

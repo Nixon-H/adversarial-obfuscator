@@ -184,10 +184,10 @@ class TestPhaseIntegration:
     def test_phase_module_importable(self):
         import importlib.util
         spec = importlib.util.spec_from_file_location(
-            "phase_protection_roi",
-            "scripts/phases/phase_protection_roi.py",
+            "stage_protection_roi",
+            "scripts/stages/stage_protection_roi.py",
         )
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
-        assert hasattr(mod, "phase_protection_roi")
-        assert callable(mod.phase_protection_roi)
+        assert hasattr(mod, "stage_protection_roi")
+        assert callable(mod.stage_protection_roi)

@@ -273,7 +273,7 @@ def test_default_config_passes_are_all_known():
 
 def test_phase_reads_the_configured_pass_list(monkeypatch):
     """The config key was inert; the phase must consume it."""
-    from scripts.phases import phase03_compile as p3
+    from scripts.stages import stage03_compile as p3
 
     seen = {}
 
@@ -282,13 +282,13 @@ def test_phase_reads_the_configured_pass_list(monkeypatch):
 
     monkeypatch.setattr(p3, "run", fake_run)
     monkeypatch.setattr(p3, "_ollvm_passes_from_config", lambda: ["bcf", "replay"])
-    p3.phase_llvm_codegen("in.ir", "out.o")
+    p3.stage_llvm_codegen("in.ir", "out.o")
     cmd = seen["cmd"]
     assert cmd[cmd.index("--ollvm-passes") + 1:] == ["bcf", "replay"]
 
 
 def test_phase_falls_back_to_defaults_when_config_is_unreadable(monkeypatch):
-    from scripts.phases import phase03_compile as p3
+    from scripts.stages import stage03_compile as p3
 
     monkeypatch.setattr(p3.os.path, "join", lambda *a: "/nonexistent/default.json")
     assert p3._ollvm_passes_from_config() == list(p3.DEFAULT_OLLVM_PASSES)
@@ -296,7 +296,7 @@ def test_phase_falls_back_to_defaults_when_config_is_unreadable(monkeypatch):
 
 def test_runtime_dependent_passes_are_not_in_the_default_chain():
     """Passes whose helpers have no runtime implementation must stay opt-in."""
-    from scripts.phases import phase03_compile as p3
+    from scripts.stages import stage03_compile as p3
 
     assert not (set(p3.DEFAULT_OLLVM_PASSES) & p3._OLLVM_PASSES_NEEDING_RUNTIME)
 

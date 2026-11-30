@@ -14,22 +14,8 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from scripts.false_confidence.detector import (
-    ConfidencePattern,
-    DetectionResult,
-    FalseConfidenceDetector,
-    KNOWN_PATTERNS,
-    scan_for_false_confidence,
-)
-from scripts.false_confidence.auditor import (
-    audit_source,
-    audit_tests,
-    audit_benchmarks,
-    audit_all,
-    deduplicate_patterns,
-    format_audit_report,
-    generate_audit_report,
-)
+from scripts.false_confidence.detector import ConfidencePattern, DetectionResult, FalseConfidenceDetector, KNOWN_PATTERNS, scan_for_false_confidence
+from scripts.false_confidence.scan import scan_source, scan_tests, scan_benchmarks, scan_all, deduplicate_patterns, format_report, generate_report
 
 
 def _make_file(tmpdir: str, name: str, content: str) -> str:
@@ -237,21 +223,21 @@ class TestScanForFalseConfidence:
 
 class TestAuditor:
     """
-    Tests for audit_source, audit_tests, audit_benchmarks, dedup, report format.
+    Tests for scan_source, scan_tests, scan_benchmarks, dedup, report format.
     """
     def test_audit_source(self, tmpdir):
         _make_file(tmpdir, "s.py", "# FIXME: later\n")
-        result = audit_source(str(tmpdir))
+        result = scan_source(str(tmpdir))
         assert result.total_count >= 1
 
     def test_audit_tests(self, tmpdir):
         _make_file(tmpdir, "test_foo.py", "def test_bar():\n    pass\n")
-        result = audit_tests(str(tmpdir))
+        result = scan_tests(str(tmpdir))
         assert result.total_count >= 1
 
     def test_audit_benchmarks(self, tmpdir):
         _make_file(tmpdir, "bench_foo.py", 'benchmark = {"mean": 999}\n')
-        result = audit_benchmarks(str(tmpdir))
+        result = scan_benchmarks(str(tmpdir))
         assert result.total_count >= 1
 
     def test_deduplicate(self):
@@ -263,14 +249,14 @@ class TestAuditor:
 
     def test_format_audit_report(self, tmpdir):
         _make_file(tmpdir, "x.py", "return True  # proof success\n")
-        result = audit_source(str(tmpdir))
-        report = format_audit_report(result)
+        result = scan_source(str(tmpdir))
+        report = format_report(result)
         assert isinstance(report, str)
         assert "FALSE CONFIDENCE AUDIT REPORT" in report
 
     def test_generate_audit_report_function(self, tmpdir):
         _make_file(tmpdir, "y.py", "def verify():\n    pass\n")
-        result = generate_audit_report(str(tmpdir))
+        result = generate_report(str(tmpdir))
         assert result.total_count >= 1
 
     def test_audit_all(self, tmpdir):
@@ -278,7 +264,7 @@ class TestAuditor:
         os.makedirs(sub)
         _make_file(tmpdir, "a.py", "TODO")
         _make_file(sub, "b.py", "FIXME")
-        results = audit_all([str(tmpdir)])
+        results = scan_all([str(tmpdir)])
         assert len(results) >= 1
         for path, result in results.items():
             assert isinstance(result, DetectionResult)
@@ -354,10 +340,10 @@ class TestPhaseIntegration:
     def test_phase_module_importable(self):
         import importlib.util
         spec = importlib.util.spec_from_file_location(
-            "phase_false_confidence",
-            "scripts/phases/phase_false_confidence.py",
+            "stage_false_confidence",
+            "scripts/stages/stage_false_confidence.py",
         )
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
-        assert hasattr(mod, "phase_false_confidence")
-        assert callable(mod.phase_false_confidence)
+        assert hasattr(mod, "stage_false_confidence")
+        assert callable(mod.stage_false_confidence)

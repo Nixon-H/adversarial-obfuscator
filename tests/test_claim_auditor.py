@@ -15,8 +15,8 @@ import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from scripts.claim_auditor.detector import CLAIM_PATTERNS, scan_for_claims
-from scripts.claim_auditor.auditor import audit_source, check_evidence, compute_claim_score
+from scripts.claim_verifier.detector import CLAIM_PATTERNS, scan_for_claims
+from scripts.claim_verifier.verifier import scan_source, check_evidence, compute_claim_score
 
 
 # =========================================================================
@@ -137,7 +137,7 @@ def test_compute_claim_score_perfect():
 
 
 def test_compute_claim_score_penalty():
-    from scripts.claim_auditor.detector import ClaimMatch
+    from scripts.claim_verifier.detector import ClaimMatch
     matches = [
         ClaimMatch(claim_text="unbreakable", pattern_regex="", category="overpromise",
                    severity="critical", description="", evidence_hint="",
@@ -148,7 +148,7 @@ def test_compute_claim_score_penalty():
 
 
 def test_compute_claim_score_with_evidence():
-    from scripts.claim_auditor.detector import ClaimMatch
+    from scripts.claim_verifier.detector import ClaimMatch
     matches = [
         ClaimMatch(claim_text="secure", pattern_regex="", category="false_security",
                    severity="high", description="", evidence_hint="",
@@ -173,13 +173,13 @@ def test_audit_source():
         with open(testpath, "w") as f:
             f.write("def test_bulletproof():\n    pass\n")
 
-        result = audit_source(tmpdir)
+        result = scan_source(tmpdir)
         assert result.total_claims >= 3
         assert result.score <= 100.0
 
 
 def test_all_patterns_accounted():
-    from scripts.claim_auditor.detector import CLAIM_PATTERNS
+    from scripts.claim_verifier.detector import CLAIM_PATTERNS
     pattern_names = [p.claim_text for p in CLAIM_PATTERNS]
     expected_core = {"secure", "unbreakable", "tamper-proof", "AI resistant",
                      "military grade", "unhackable"}

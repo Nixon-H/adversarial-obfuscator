@@ -2,9 +2,9 @@
 test_evidence_confidence_integrity.py
 
 Regression tests for evidence-confidence integrity bugs found in the
-meta-assurance layer (scripts/self_audit, scripts/security_regression,
-scripts/coverage, scripts/independent_audit, scripts/runtime_truth,
-scripts/false_confidence, scripts/claim_auditor, scripts/reality).
+meta-assurance layer (scripts/self_check, scripts/security_regression,
+scripts/coverage, scripts/independent_review, scripts/runtime_truth,
+scripts/false_confidence, scripts/claim_verifier, scripts/reality).
 
 Each test pins a concrete corruption mode: fabricated passing metrics,
 vacuous scans reporting clean results, misattributed evidence, and
@@ -99,14 +99,14 @@ class TestMetricsCollectorNoFabrication:
 
 
 # ---------------------------------------------------------------------------
-# self_audit: repository root must resolve correctly
+# self_check: repository root must resolve correctly
 # ---------------------------------------------------------------------------
 
 class TestSelfAuditRootResolution:
     def test_root_points_at_repo_root_not_scripts_dir(self):
         """_ROOT must be the repository root; two dirnames from
-        scripts/self_audit/auditor.py only reach scripts/."""
-        from scripts.self_audit import auditor as self_audit_module
+        scripts/self_check/checker.py only reach scripts/."""
+        from scripts.self_check import auditor as self_audit_module
         assert os.path.isdir(os.path.join(self_audit_module._ROOT, "tests"))
         assert os.path.isdir(os.path.join(self_audit_module._ROOT, "scripts"))
 
@@ -114,9 +114,9 @@ class TestSelfAuditRootResolution:
         """The tests/ directory exists in this repo; the audit must not
         emit the spurious critical 'Tests directory missing' finding that
         the broken _ROOT produced on every run."""
-        from scripts.self_audit.auditor import SelfAuditor
+        from scripts.self_check.checker import SelfAuditor
         auditor = SelfAuditor(build_dir="/nonexistent-build")
-        cat = auditor.audit_tests()
+        cat = auditor.scan_tests()
         titles = [f.title for f in cat.findings]
         assert "Tests directory missing" not in titles
         assert cat.score > 0.0
@@ -126,7 +126,7 @@ class TestSelfAuditRootResolution:
         (nonexistent) and reported a vacuous perfect 100 with zero findings.
         The real scripts/ tree contains debt markers, so the scan must
         either produce findings or a score reflecting real content."""
-        from scripts.self_audit.auditor import SelfAuditor
+        from scripts.self_check.checker import SelfAuditor
         auditor = SelfAuditor(build_dir="/nonexistent-build")
         cat = auditor.audit_debt()
         # The real tree has hundreds of NotImplementedError/TODO/pass markers;
@@ -138,7 +138,7 @@ class TestSelfAuditRootResolution:
 
 
 # ---------------------------------------------------------------------------
-# independent_audit: reachability must follow real wiring
+# independent_review: reachability must follow real wiring
 # ---------------------------------------------------------------------------
 
 def _write(path, content):
@@ -156,51 +156,51 @@ class TestIndependentAuditReachability:
         return str(tmp_path)
 
     def test_numbered_phase_wired_by_module_import_is_reachable(self, tmp_path):
-        """phase01_obfuscate.py defines phase_obfuscate(); build.py wires it
-        via 'from scripts.phases.phase01_obfuscate import phase_obfuscate'.
+        """stage01_obfuscate.py defines stage_obfuscate(); build.py wires it
+        via 'from scripts.stages.stage01_obfuscate import stage_obfuscate'.
         The old name-only matching reported it NOT referenced."""
-        from scripts.independent_audit.auditor import IndependentAuditor
+        from scripts.independent_review.reviewer import IndependentAuditor
         root = self._make_tree(
             tmp_path,
-            "from scripts.phases.phase01_obfuscate import phase_obfuscate\n"
-            "phase_obfuscate(opts)\n",
-            {"phase01_obfuscate.py": "def phase_obfuscate(opts):\n    return True\n"},
+            "from scripts.stages.stage01_obfuscate import stage_obfuscate\n"
+            "stage_obfuscate(opts)\n",
+            {"stage01_obfuscate.py": "def stage_obfuscate(opts):\n    return True\n"},
         )
         auditor = IndependentAuditor(root_dir=root)
         findings = auditor.check_reachability()
-        entry = [f for f in findings if f["phase"] == "phase01_obfuscate"]
+        entry = [f for f in findings if f["phase"] == "stage01_obfuscate"]
         assert entry and entry[0]["reachable"] is True
 
     def test_package_level_function_import_is_reachable(self, tmp_path):
-        """build.py commonly does 'from scripts.phases import phase_x' —
+        """build.py commonly does 'from scripts.stages import stage_x' —
         the function-name signal must map back to the defining module."""
-        from scripts.independent_audit.auditor import IndependentAuditor
+        from scripts.independent_review.reviewer import IndependentAuditor
         root = self._make_tree(
             tmp_path,
-            "from scripts.phases import phase_widget\nphase_widget(opts)\n",
-            {"phase77_widget.py": "def phase_widget(opts):\n    return True\n"},
+            "from scripts.stages import stage_widget\nphase_widget(opts)\n",
+            {"stage77_widget.py": "def stage_widget(opts):\n    return True\n"},
         )
         auditor = IndependentAuditor(root_dir=root)
         findings = auditor.check_reachability()
-        entry = [f for f in findings if f["phase"] == "phase77_widget"]
+        entry = [f for f in findings if f["phase"] == "stage77_widget"]
         assert entry and entry[0]["reachable"] is True
 
     def test_genuinely_unwired_phase_is_still_flagged(self, tmp_path):
         """Detection must not collapse into vacuous reachability: a phase
         that nothing references stays unreachable."""
-        from scripts.independent_audit.auditor import IndependentAuditor
+        from scripts.independent_review.reviewer import IndependentAuditor
         root = self._make_tree(
             tmp_path,
-            "from scripts.phases import phase_used\nphase_used(opts)\n",
+            "from scripts.stages import stage_used\nphase_used(opts)\n",
             {
-                "phase01_used.py": "def phase_used(opts):\n    return True\n",
-                "phase02_orphan.py": "def phase_orphan(opts):\n    return True\n",
+                "stage01_used.py": "def stage_used(opts):\n    return True\n",
+                "stage02_orphan.py": "def stage_orphan(opts):\n    return True\n",
             },
         )
         auditor = IndependentAuditor(root_dir=root)
         findings = auditor.check_reachability()
-        orphan = [f for f in findings if f["phase"] == "phase02_orphan"]
-        used = [f for f in findings if f["phase"] == "phase01_used"]
+        orphan = [f for f in findings if f["phase"] == "stage02_orphan"]
+        used = [f for f in findings if f["phase"] == "stage01_used"]
         assert orphan and orphan[0]["reachable"] is False
         assert used and used[0]["reachable"] is True
 
@@ -219,23 +219,23 @@ class TestRuntimeTruthMonitor:
         assert os.path.isfile(os.path.join(monitor.scripts_dir, "build.py"))
 
     def test_numbered_phase_evidence_not_reported_missing(self, tmp_path):
-        """phase_obfuscate() lives in phase01_obfuscate.py. Evidence lookup
+        """stage_obfuscate() lives in stage01_obfuscate.py. Evidence lookup
         by bare filename reported a false missing_phase_file gap; the
         function->file map must find the implementing module."""
         from scripts.runtime_truth.monitor import RuntimeTruthMonitor
         scripts_dir = tmp_path / "scripts"
-        _write(str(scripts_dir / "build.py"), "phase_widget(opts)\n")
+        _write(str(scripts_dir / "build.py"), "stage_widget(opts)\n")
         _write(
-            str(scripts_dir / "phases" / "phase07_widget.py"),
-            "def phase_widget(opts):\n    assert opts is not None\n",
+            str(scripts_dir / "phases" / "stage07_widget.py"),
+            "def stage_widget(opts):\n    assert opts is not None\n",
         )
         monitor = RuntimeTruthMonitor(scripts_dir=str(scripts_dir))
         result = monitor.record_runtime_truth()
         gaps = [g for g in result["gaps"] if g["gap_type"] == "missing_phase_file"]
-        assert not any(g["phase_name"] == "phase_widget" for g in gaps), (
+        assert not any(g["stage_name"] == "stage_widget" for g in gaps), (
             "implemented phase falsely reported as missing its file"
         )
-        ev = [a for a in result["actual_evidence"] if a["phase_name"] == "phase_widget"]
+        ev = [a for a in result["actual_evidence"] if a["stage_name"] == "stage_widget"]
         assert ev, "evidence must be gathered from the implementing file"
 
 
@@ -324,14 +324,14 @@ class TestFalseConfidenceSingleFile:
         assert any(p.pattern_name == "fake assertion" for p in result.patterns_found)
 
     def test_audit_all_scopes_file_results_to_that_file(self, tmp_path):
-        """audit_all() previously scanned the parent directory for file
+        """scan_all() previously scanned the parent directory for file
         inputs, attributing sibling files' findings to the audited file."""
-        from scripts.false_confidence.auditor import audit_all
+        from scripts.false_confidence.scan import scan_all
         clean = tmp_path / "clean_mod.py"
         dirty = tmp_path / "dirty_mod.py"
         clean.write_text("def add(a, b):\n    return a + b\n")
         dirty.write_text("def verify(blob):\n    assert True\n")
-        results = audit_all([str(clean)])
+        results = scan_all([str(clean)])
         assert str(clean) in results
         r = results[str(clean)]
         offending = [p for p in r.patterns_found if p.file_match != str(clean)]
@@ -340,14 +340,14 @@ class TestFalseConfidenceSingleFile:
 
 
 # ---------------------------------------------------------------------------
-# claim_auditor: audit_file must scope detection to the file
+# claim_verifier: audit_file must scope detection to the file
 # ---------------------------------------------------------------------------
 
 class TestClaimAuditorFileScope:
     def test_audit_file_does_not_import_neighbour_claims(self, tmp_path):
         """audit_file() scanned the whole parent directory: claims from
         sibling files contaminated the audit of a clean file."""
-        from scripts.claim_auditor.auditor import audit_file
+        from scripts.claim_verifier.verifier import audit_file
         clean = tmp_path / "clean.py"
         dirty = tmp_path / "dirty.py"
         clean.write_text("# plain module\nx = 1\n")
@@ -360,7 +360,7 @@ class TestClaimAuditorFileScope:
 
     def test_audit_file_detects_claims_in_the_file_itself(self, tmp_path):
         """Positive control: claims in the audited file are still found."""
-        from scripts.claim_auditor.auditor import audit_file
+        from scripts.claim_verifier.verifier import audit_file
         target = tmp_path / "marketing.py"
         target.write_text("# this product is unbreakable\nz = 3\n")
         result = audit_file(str(target))

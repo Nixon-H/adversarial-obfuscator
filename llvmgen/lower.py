@@ -147,7 +147,7 @@ def _reject_string_operand(operand: str) -> str:
     a pointer), so pointer comparison is always false.
 
     The check lives at EMIT time, not parse time, because the parser is
-    shared with the ROP compiler (`scripts/phases/phase08_rop.py`),
+    shared with the ROP compiler (`scripts/stages/stage08_rop.py`),
     which parses the same IR; rejecting in the parser changed a
     recoverable stage failure into a hard one.  The real fix belongs in
     ``irgen``: emit a string-comparison runtime call, as string

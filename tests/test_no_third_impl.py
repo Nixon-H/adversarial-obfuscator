@@ -14,7 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # basename-substring -> exact set of repo-relative paths allowed to match.
 # basenames that match by substring but are NOT family implementations
 # (pipeline stage wrappers, proof scripts, other-language layers).
-# `scripts/phases/` is excluded wholesale: phase31_poly_engine etc. are
+# `scripts/stages/` is excluded wholesale: stage31_poly_engine etc. are
 # thin pipeline stages, not competing implementations. `ledger` needs an
 # exact-basename match so scripts/ledger_proof.py (a proof script) and
 # runtime/src/ledger.rs (the Rust artifact-side ledger, a different layer)
@@ -56,10 +56,10 @@ ALLOWLIST = {
         "scripts/artifacts/bundler.py",
     },
     "auditor": {
-        "scripts/self_audit/auditor.py",
-        "scripts/independent_audit/auditor.py",
-        "scripts/claim_auditor/auditor.py",
-        "scripts/false_confidence/auditor.py",
+        "scripts/self_check/checker.py",
+        "scripts/independent_review/reviewer.py",
+        "scripts/claim_verifier/verifier.py",
+        "scripts/false_confidence/detector.py",
     },
     "string_crypto": {
         "obfuscator/string_crypto.py",

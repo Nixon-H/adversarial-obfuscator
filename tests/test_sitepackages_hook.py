@@ -13,7 +13,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from obfuscator.audit_hook import (
+from obfuscator.hook_detector import (
     OPT_OUT_VAR,
     emit_snippet,
     hook_frame_is_plant,
@@ -37,7 +37,7 @@ def _run_snippet_lines(lines, env_extra=None, timeout=30):
 
 def test_snippet_compiles_py310():
     src = emit_snippet()
-    compile(src, "<nx_audit_hook>", "exec")
+    compile(src, "<nx_hook_detector>", "exec")
     ast.parse(src, feature_version=(3, 10))
 
 
@@ -147,7 +147,7 @@ def test_opt_out_disables_wrapper():
 
 def test_loader_default_includes_snippet():
     src = open("obfuscator/core/sources.py").read()
-    assert "{audit_hook_source}" in src
+    assert "{hook_detector_source}" in src
 
 
 def test_build_flag_present():

@@ -632,7 +632,7 @@ def obfuscate_dataflow(
     if not _advanced_protection_enabled():
         # Same contract as irgen/mutation.py: the master switch in
         # config/default.json is real for every phase-2 transform.  The phase
-        # runner (scripts/phases/phase07_advanced_protection.py) catches the raise and logs
+        # runner (scripts/stages/stage07_advanced_protection.py) catches the raise and logs
         # it as SKIP, so a disabled build degrades cleanly instead of silently
         # shipping the transform the operator turned off.
         raise RuntimeError(

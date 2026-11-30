@@ -14,7 +14,7 @@ Orchestrator. This file is the CLI entry point that:
   1. Parses 200+ CLI flags controlling every protection feature.
   2. Validates system dependencies (Python >= 3.10, cargo, g++, llc, Python.h).
   3. Runs conflict detection among requested protections.
-  4. Sequentially invokes phase functions imported from scripts/phases/.
+  4. Sequentially invokes phase functions imported from scripts/stages/.
 
 Execution Context:
 Invoked directly:
@@ -23,7 +23,7 @@ Runs inside the project root. All build artifacts land in BUILD_DIR (build/).
 
 Dependencies:
 - scripts.common: path constants, atomic_write, log, run
-- scripts.phases.*: 90+ phase functions registered in phases/__init__.py
+- scripts.stages.*: 90+ phase functions registered in phases/__init__.py
 - scripts.metrics: ResilienceMetrics, ContextSaturationMetrics, etc.
 - scripts.binding.crypto_binding: CryptoFragmentBinder
 - scripts.validation.smt_validator: SMTValidator
@@ -79,95 +79,95 @@ from scripts.validation.smt_validator import SMTValidator  # noqa: F401 (this li
 
 from scripts.classification import FunctionClassifier, StrategySelector
 
-from scripts.phases import (
-    phase_obfuscate,
-    phase_claim_audit,
-    phase_generate_config,
+from scripts.stages import (
+    stage_obfuscate,
+    stage_claim_audit,
+    stage_generate_config,
     load_advanced_protection_config,
-    phase_compile_relay,
-    phase_cross_compile,
-    phase_ir_compile,
-    phase_llvm_codegen,
-    phase_encrypt_binary,
-    phase_entropy_flatten,
-    phase_generate_payload_h,
-    phase_embed_crypto_binding,
-    phase_runtime_manifest,
-    phase_package,
-    phase_optional_extras,
-    phase_classify,
-    phase_variant_pool,
-    phase_provenance_removal,
-    phase_provenance_poison,
-    phase_dataflow_obfuscation,
-    phase_watermark_embedding,
-    phase_vm_compile,
-    phase_jit_generate,
-    phase_adaptive_classifier_loop,
-    phase_rop_compile,
-    phase_adversarial_loop,
-    phase_adversarial_injection,
-    phase_cfg_mutation,
-    phase_execution_history_binding,
-    phase_ssa_mutation,
-    phase_per_exec_recompile,
-    phase_self_healing,
-    phase_code_genome,
-    phase_struct_randomization,
-    phase_tee,
-    phase_sgx,
-    phase_cpu_port,
-    phase_gpu_hybrid,
-    phase_class_dispatch,
-    phase_rolling_keys,
-    phase_state_isa,
-    phase_io_research,
-    phase_kernel_assist,
-    phase_zk_state,
-    phase_leakage,
-    phase_proof_coverage,
-    phase_proof_soundness,
-    phase_redteam,
-    phase_security_gates,
-    phase_attack_replay,
-    phase_assumptions,
-    phase_synthesis,
-    phase_artifacts,
-    phase_adversarial_bench,
-    phase_reproducibility,
-    phase_security_debt,
-    phase_verification_bundle,
-    phase_check_conflicts,
-    phase_self_audit,
-    phase_trust_boundary,
-    phase_evidence_completeness,
-    phase_dependency_graph,
-    phase_attack_surface,
-    phase_invariant_engine,
-    phase_independent_audit,
-    phase_manipulation_detector,
-    phase_benchmark_integrity,
-    phase_verification_diversity,
-    phase_audit_drift,
-    phase_silent_fallback,
-    phase_runtime_truth,
-    phase_feature_effectiveness,
-    phase_protection_roi,
-    phase_longitudinal_tracking,
-    phase_attack_corpus,
-    phase_release_confidence,
-    phase_threat_coverage,
-    phase_knowledge_base,
-    phase_self_critique,
-    phase_coverage,
-    phase_knowledge_graph,
-    phase_false_confidence,
-    phase_confidence,
-    phase_micro_fragment,
-    phase_poly_engine,
-    phase_temporal_keys,
-    phase_payload_dispersal,
-    phase_pytoc,
+    stage_compile_relay,
+    stage_cross_compile,
+    stage_ir_compile,
+    stage_llvm_codegen,
+    stage_encrypt_binary,
+    stage_entropy_flatten,
+    stage_generate_payload_h,
+    stage_embed_crypto_binding,
+    stage_runtime_manifest,
+    stage_package,
+    stage_optional_extras,
+    stage_classify,
+    stage_variant_pool,
+    stage_provenance_removal,
+    stage_provenance_poison,
+    stage_dataflow_obfuscation,
+    stage_watermark_embedding,
+    stage_vm_compile,
+    stage_jit_generate,
+    stage_adaptive_classifier_loop,
+    stage_rop_compile,
+    stage_adversarial_loop,
+    stage_adversarial_injection,
+    stage_cfg_mutation,
+    stage_execution_history_binding,
+    stage_ssa_mutation,
+    stage_per_exec_recompile,
+    stage_self_healing,
+    stage_code_genome,
+    stage_struct_randomization,
+    stage_tee,
+    stage_sgx,
+    stage_cpu_port,
+    stage_gpu_hybrid,
+    stage_class_dispatch,
+    stage_rolling_keys,
+    stage_state_isa,
+    stage_io_research,
+    stage_kernel_assist,
+    stage_zk_state,
+    stage_leakage,
+    stage_proof_coverage,
+    stage_proof_soundness,
+    stage_redteam,
+    stage_security_gates,
+    stage_attack_replay,
+    stage_assumptions,
+    stage_synthesis,
+    stage_artifacts,
+    stage_adversarial_bench,
+    stage_reproducibility,
+    stage_security_debt,
+    stage_verification_bundle,
+    stage_check_conflicts,
+    stage_self_check,
+    stage_trust_boundary,
+    stage_evidence_completeness,
+    stage_dependency_graph,
+    stage_attack_surface,
+    stage_invariant_engine,
+    stage_independent_review,
+    stage_manipulation_detector,
+    stage_benchmark_integrity,
+    stage_verification_diversity,
+    stage_drift_check,
+    stage_silent_fallback,
+    stage_runtime_truth,
+    stage_feature_effectiveness,
+    stage_protection_roi,
+    stage_longitudinal_tracking,
+    stage_attack_corpus,
+    stage_release_confidence,
+    stage_threat_coverage,
+    stage_knowledge_base,
+    stage_self_critique,
+    stage_coverage,
+    stage_knowledge_graph,
+    stage_false_confidence,
+    stage_confidence,
+    stage_micro_fragment,
+    stage_poly_engine,
+    stage_temporal_keys,
+    stage_payload_dispersal,
+    stage_pytoc,
 )
 
 
@@ -336,7 +336,7 @@ def validate_dependencies(opts=None) -> bool:
 
 
 # ===========================================================================
-# Phase functions moved to scripts/phases/ — see imports above
+# Phase functions moved to scripts/stages/ — see imports above
 # ===========================================================================
 
 
@@ -437,8 +437,8 @@ def _apply_rea_shields(opts):
 
 
 
-_AUDIT_CATALOG = {'analyst-time': 'analyst_time', 'assumptions-report': 'assumptions_report', 'attack-corpus': 'attack_corpus', 'attack-surface': 'attack_surface', 'audit-drift': 'audit_drift', 'benchmark': 'benchmark', 'benchmark-integrity': 'benchmark_integrity', 'benchmark-report': 'benchmark_report', 'capture-attacks': 'capture_attacks', 'claim-audit': 'claim_audit', 'classify': 'classify', 'classify-features': 'classify_features', 'confidence-interval': 'confidence_interval', 'context-saturation': 'context_saturation', 'cost-model': 'cost_model', 'coverage-map': 'coverage_map', 'dependency-graph': 'dependency_graph', 'embed-proof': 'embed_proof', 'emit-certificates': 'emit_certificates', 'eval-summary': 'eval_summary', 'evaluate': 'evaluate', 'evidence-completeness': 'evidence_completeness', 'evidence-ledger': 'evidence_ledger', 'feature-effectiveness': 'feature_effectiveness', 'generate-artifacts': 'generate_artifacts', 'independent-audit': 'independent_audit', 'invariant-engine': 'invariant_engine', 'knowledge-base': 'knowledge_base', 'knowledge-graph': 'knowledge_graph', 'longitudinal-tracking': 'longitudinal_tracking', 'metrics': 'metrics', 'multi-tool': 'multi_tool', 'plaintext-exposure': 'plaintext_exposure', 'proof-carrying': 'proof_carrying', 'proof-coverage': 'proof_coverage', 'proof-soundness': 'proof_soundness', 'protection-roi': 'protection_roi', 'prove-fragments': 'prove_fragments', 'prove-vm': 'prove_vm', 'reachability-report': 'reachability_report', 'reality-score': 'reality_score', 'release-confidence': 'release_confidence', 'replay-attacks': 'replay_attacks', 'reproducibility-score': 'reproducibility_score', 'retirement-report': 'retirement_report', 'runtime-truth': 'runtime_truth', 'security-debt': 'security_debt', 'security-gates': 'security_gates', 'semantic-leakage': 'semantic_leakage', 'silent-fallback': 'silent_fallback', 'survivability': 'survivability', 'threat-coverage': 'threat_coverage', 'trust-boundary': 'trust_boundary', 'update-baseline': 'update_baseline', 'verification-bundle': 'verification_bundle', 'verification-diversity': 'verification_diversity', 'verify-jit': 'verify_jit', 'verify-mba': 'verify_mba', 'verify-mutations': 'verify_mutations', 'verify-preservation': 'verify_preservation', 'verify-preservation-formal': 'verify_preservation_formal', 'verify-watermark': 'verify_watermark', 'verify-watermark-survivability': 'verify_watermark_survivability', 'self-audit': 'self_audit'}
-_AUDIT_PARAMS = {'attack-store': 'build/attacks', 'artifacts-output': 'build/artifacts', 'benchmark-model': None, 'confidence-level': 0.95, 'coverage-output': None, 'gate-threshold': None, 'knowledge-graph-output': None, 'max-cpu-overhead': 20.0, 'max-size-mult': 3.0, 'min-resilience': None, 'min-security': 0.5, 'require-live-features': None, 'verification-bundle-output': None}
+_VERIFY_CATALOG = {'analyst-time': 'analyst_time', 'assumptions-report': 'assumptions_report', 'attack-corpus': 'attack_corpus', 'attack-surface': 'attack_surface', 'drift-check': 'drift_check', 'benchmark': 'benchmark', 'benchmark-integrity': 'benchmark_integrity', 'benchmark-report': 'benchmark_report', 'capture-attacks': 'capture_attacks', 'claim-audit': 'claim_audit', 'classify': 'classify', 'classify-features': 'classify_features', 'confidence-interval': 'confidence_interval', 'context-saturation': 'context_saturation', 'cost-model': 'cost_model', 'coverage-map': 'coverage_map', 'dependency-graph': 'dependency_graph', 'embed-proof': 'embed_proof', 'emit-certificates': 'emit_certificates', 'eval-summary': 'eval_summary', 'evaluate': 'evaluate', 'evidence-completeness': 'evidence_completeness', 'evidence-ledger': 'evidence_ledger', 'feature-effectiveness': 'feature_effectiveness', 'generate-artifacts': 'generate_artifacts', 'independent-review': 'independent_review', 'invariant-engine': 'invariant_engine', 'knowledge-base': 'knowledge_base', 'knowledge-graph': 'knowledge_graph', 'longitudinal-tracking': 'longitudinal_tracking', 'metrics': 'metrics', 'multi-tool': 'multi_tool', 'plaintext-exposure': 'plaintext_exposure', 'proof-carrying': 'proof_carrying', 'proof-coverage': 'proof_coverage', 'proof-soundness': 'proof_soundness', 'protection-roi': 'protection_roi', 'prove-fragments': 'prove_fragments', 'prove-vm': 'prove_vm', 'reachability-report': 'reachability_report', 'reality-score': 'reality_score', 'release-confidence': 'release_confidence', 'replay-attacks': 'replay_attacks', 'reproducibility-score': 'reproducibility_score', 'retirement-report': 'retirement_report', 'runtime-truth': 'runtime_truth', 'security-debt': 'security_debt', 'security-gates': 'security_gates', 'semantic-leakage': 'semantic_leakage', 'silent-fallback': 'silent_fallback', 'survivability': 'survivability', 'threat-coverage': 'threat_coverage', 'trust-boundary': 'trust_boundary', 'update-baseline': 'update_baseline', 'verification-bundle': 'verification_bundle', 'verification-diversity': 'verification_diversity', 'verify-jit': 'verify_jit', 'verify-mba': 'verify_mba', 'verify-mutations': 'verify_mutations', 'verify-preservation': 'verify_preservation', 'verify-preservation-formal': 'verify_preservation_formal', 'verify-watermark': 'verify_watermark', 'verify-watermark-survivability': 'verify_watermark_survivability', 'self-check': 'self_check'}
+_VERIFY_PARAMS = {'attack-store': 'build/attacks', 'artifacts-output': 'build/artifacts', 'benchmark-model': None, 'confidence-level': 0.95, 'coverage-output': None, 'gate-threshold': None, 'knowledge-graph-output': None, 'max-cpu-overhead': 20.0, 'max-size-mult': 3.0, 'min-resilience': None, 'min-security': 0.5, 'require-live-features': None, 'verification-bundle-output': None}
 _RESEARCH_CATALOG = {'adaptive': 'adaptive', 'adaptive-adversarial': 'adaptive_adversarial', 'adaptive-classifier-loop': 'adaptive_classifier_loop', 'adversarial-bench': 'adversarial_bench', 'adversarial-loop': 'adversarial_loop', 'ai-guided-diversity': 'ai_guided_diversity', 'apply-synthesis': 'apply_synthesis', 'attestation': 'attestation', 'cfg-mutation': 'cfg_mutation', 'challenge-response': 'challenge_response', 'class-dispatch': 'class_dispatch', 'code-genome': 'code_genome', 'cpu-port': 'cpu_port', 'cross-process': 'cross_process', 'crypto-binding': 'crypto_binding', 'dist-attestation': 'dist_attestation', 'dist-diversity': 'dist_diversity', 'dist-watermark': 'dist_watermark', 'distributed-vm': 'distributed_vm', 'ephemeral-isa': 'ephemeral_isa', 'fhe-vm': 'fhe_vm', 'flow-entangle': 'flow_entangle', 'fragment': 'fragment', 'fragment-migration': 'fragment_migration', 'gpu-execution': 'gpu_execution', 'gpu-hybrid': 'gpu_hybrid', 'history-bound-decryption': 'history_bound_decryption', 'hpc': 'hpc', 'hpc-key': 'hpc_key', 'io-research': 'io_research', 'kernel-assist': 'kernel_assist', 'llm-fingerprint': 'llm_fingerprint', 'micro-fragment': 'micro_fragment', 'microjit': 'microjit', 'multi-binary': 'multi_binary', 'multi-host': 'multi_host', 'oram': 'oram', 'payload-dispersal': 'payload_dispersal', 'per-exec-recompile': 'per_exec_recompile', 'poly-engine': 'poly_engine', 'recovery-prevention': 'recovery_prevention', 'remote-unlock': 'remote_unlock', 'rolling-keys': 'rolling_keys', 'rop': 'rop', 'self-healing': 'self_healing', 'sgx': 'sgx', 'simd-vm': 'simd_vm', 'ssa-mutation': 'ssa_mutation', 'state-isa': 'state_isa', 'synthesis': 'synthesis', 'tee': 'tee', 'temporal-keys': 'temporal_keys', 'uarch-diversity': 'uarch_diversity', 'uarch-watermark': 'uarch_watermark', 'zk-state': 'zk_state', 'proof-aware-optimizer': 'proof_aware_optimizer'}
 _RESEARCH_PARAMS = {'adversarial-bench-count': 20, 'cfg-mutation-variants': 4, 'class-dispatch-count': 4, 'deobfuscation-threshold': 0.7, 'dispersal-slices': 3, 'dist-attestation-nodes': 5, 'dist-diversity-nodes': 4, 'dist-diversity-rotation': 3600.0, 'dist-diversity-variants': 8, 'dist-watermark-shares': 5, 'distributed-mode': 'simulation', 'diversity': 0, 'diversity-dir': 'build/variants', 'diversity-threshold': 0.3, 'evolution-generations': 3, 'evolution-iterations': 1, 'fingerprint-model': 'gpt', 'fhe-vm-functions': None, 'fragment-functions': None, 'fragment-size': 5, 'genome-generations': 50, 'genome-population': 30, 'io-research-functions': None, 'kernel-assist-features': None, 'micro-fragment-size': 64, 'multi-binary-num': 4, 'multi-host-count': 3, 'recovery-prevention-nodes': 5, 'remote-unlock-ttl': 30.0, 'ssa-variants': 4, 'state-isa-history-len': 8, 'synthesis-max-overhead': 50.0, 'synthesis-max-size': 3.0, 'synthesis-output': None, 'synthesis-target-security': 70.0, 'tee-type': 'software', 'temporal-window': 60.0, 'zk-state-config': None, 'diversity-report': None}
 _SKIP_CATALOG = {'conflict': 'skip_conflict_check', 'obfuscate': 'skip_obfuscate', 'irgen': 'skip_irgen', 'llvmgen': 'skip_llvmgen', 'encrypt': 'skip_encrypt', 'relay': 'skip_relay', 'extras': 'skip_extras'}
@@ -446,8 +446,8 @@ _REA_FAMILIES = ("poison", "honey", "decoy", "attention", "traps",
                  "storyline", "llm-resilient", "red-team", "self-critique",
                  "manipulation", "prompt", "false-confidence", "multi-agent",
                  "adversarial")
-_MANAGED_DESTS = set(_AUDIT_CATALOG.values()) | set(_RESEARCH_CATALOG.values()) \
-    | set(_AUDIT_PARAMS.keys()) | set(_RESEARCH_PARAMS.keys()) \
+_MANAGED_DESTS = set(_VERIFY_CATALOG.values()) | set(_RESEARCH_CATALOG.values()) \
+    | set(_VERIFY_PARAMS.keys()) | set(_RESEARCH_PARAMS.keys()) \
     | {"pytoc", "pytoc_out", "pyinstaller_spec", "python_dll", "rust_exe",
        "cross", "data_obfuscation", "data_obf_level", "function_intent",
        "speculation_obfuscation", "struct_randomization",
@@ -503,10 +503,10 @@ _RESEARCH_DEFAULT_ON = frozenset({
 
 def _set_defaults(opts):
     """Every destination a consumer reads must exist after parsing."""
-    for dest in _AUDIT_CATALOG.values():
+    for dest in _VERIFY_CATALOG.values():
         if not hasattr(opts, dest):
             setattr(opts, dest, False)
-    for name, default in _AUDIT_PARAMS.items():
+    for name, default in _VERIFY_PARAMS.items():
         dest = name.replace("-", "_")
         if not hasattr(opts, dest):
             setattr(opts, dest, default)
@@ -652,8 +652,8 @@ def _apply_build_namespaces(opts):
             opts._rea_excluded.add(family[4:])
         else:
             raise SystemExit("--exclude: unknown family %r" % (family,))
-    _run_report_namespace(opts, getattr(opts, "audit", None),
-                          _AUDIT_CATALOG, _AUDIT_PARAMS, "audit")
+    _run_report_namespace(opts, getattr(opts, "verify", None),
+                          _VERIFY_CATALOG, _VERIFY_PARAMS, "verify")
     _run_report_namespace(opts, getattr(opts, "research", None),
                           _RESEARCH_CATALOG, _RESEARCH_PARAMS, "research")
     _degrade_unsupported_defaults(opts)
@@ -1105,7 +1105,7 @@ in config/default.json.
                              "native pipeline emits no packed loader, so --access is "
                              "refused here; use 'python3 -m obfuscator.core.pipeline "
                              "build --access ...' instead")
-    parser.add_argument("--audit", nargs="+", action=_AccumulateOpts, default=None, metavar="NAME",
+    parser.add_argument("--verify", nargs="+", action=_AccumulateOpts, default=None, metavar="NAME",
                         help="Run report/verification phases. Names are the old "
                              "flag names without '--' (e.g. reality-score, "
                              "security-gates, proof-coverage, verify-preservation); "
@@ -1202,11 +1202,11 @@ in config/default.json.
         ("kod", "kill-on-detect"),
         ("hostguard", "hostguard snippet"),
         ("hwid_lock", "HWID-locked fallback"),
-        ("audit_hook_plant_off", "audit-hook plant detector"),
+        ("hook_detector_plant_off", "audit-hook plant detector"),
         ("driver_check", "kernel-driver gate"),
         ("split_bootstrap", "split-bootstrap threshold key"),
         ("snapshot_off", "frozen-stdlib snapshot gate"),
-        ("stdlib_audit_off", "stdlib function-audit gate"),
+        ("stdlib_verify_off", "stdlib function-audit gate"),
     )
     _ignored = []
     for _dest, _label in _LOADER_ONLY:
@@ -1238,7 +1238,7 @@ in config/default.json.
             log("DIAG", _diag_banner().splitlines()[0])
         except Exception as _diag_err:
             log("DIAG", f"diagnostic init failed (non-fatal): {_diag_err}")
-    if getattr(opts, "audit_hook_plant_off", False):
+    if getattr(opts, "hook_detector_plant_off", False):
         log("OPT", "Audit-hook plant detector disabled (--no-audit-hook-plant)")
     if getattr(opts, "driver_check", False):
         log("OPT", "Kernel-driver gate baked into loader (--driver-check; also armable via NIXON_DRIVER_CHECK=1)")
@@ -1246,14 +1246,14 @@ in config/default.json.
         log("OPT", "Split-bootstrap threshold key + fragmented decoder baked into loader (--split-bootstrap)")
     if getattr(opts, "snapshot_off", False):
         log("OPT", "Frozen-stdlib snapshot gate disabled (--no-snapshot)")
-    if getattr(opts, "stdlib_audit_off", False):
+    if getattr(opts, "stdlib_verify_off", False):
         log("OPT", "Stdlib function-audit gate disabled (--no-stdlib-audit)")
 
     # =========================================================================
     # Stage 0: Pre-Flight Checks
     # =========================================================================
 
-    if not phase_check_conflicts(opts):
+    if not stage_check_conflicts(opts):
         sys.exit(1)
 
     if not os.path.exists(opts.payload):
@@ -1347,7 +1347,7 @@ in config/default.json.
     if opts.synthesis:
         log("SYNTHESIS", "Running protection synthesis engine...")
         try:
-            phase_synthesis(opts)
+            stage_synthesis(opts)
             _degrade_unsupported_defaults(opts)
         except Exception as e:
             log("ERROR", f"Protection synthesis failed: {e}")
@@ -1546,7 +1546,7 @@ in config/default.json.
 
     if not opts.skip_obfuscate:
         try:
-            phase_obfuscate(preprocessed_payload, obfuscated_output, opts)
+            stage_obfuscate(preprocessed_payload, obfuscated_output, opts)
         except RuntimeError as e:
             log("ERROR", f"Obfuscation failed: {e}")
             sys.exit(1)
@@ -1656,7 +1656,7 @@ in config/default.json.
     if not opts.skip_obfuscate:
         adv_inj_output = os.path.join(
             BUILD_DIR, f".build_tmp_adv_{obfuscated_name}")
-        phase_adversarial_injection(obfuscated_output, adv_inj_output, opts)
+        stage_adversarial_injection(obfuscated_output, adv_inj_output, opts)
         if os.path.exists(adv_inj_output):
             shutil.copy2(adv_inj_output, obfuscated_output)
             os.remove(adv_inj_output)
@@ -1676,7 +1676,7 @@ in config/default.json.
             opts.poison_level,
         ]):
             poison_input = obfuscated_output
-            phase_provenance_poison(poison_input, obfuscated_output, opts)
+            stage_provenance_poison(poison_input, obfuscated_output, opts)
         else:
             log("SKIP", "Provenance poisoning disabled by the anti-REA gate (selective control: --exclude rea.poison)")
     else:
@@ -1810,7 +1810,7 @@ in config/default.json.
     # =========================================================================
     classifications = None
     if opts.classify or protection_cfg.get("enabled", False):
-        classifications = phase_classify(opts.payload, protection_cfg)
+        classifications = stage_classify(opts.payload, protection_cfg)
         if classifications:
             log("CLASSIFY", f"Summary: {len(classifications)} functions classified")
         else:
@@ -1825,9 +1825,9 @@ in config/default.json.
     # NOTE: the provenance/dataflow/adaptive passes below operate on a
     # BUILD_DIR scratch copy of the payload, NEVER on opts.payload itself
     # (earlier revisions clobbered the user's source file in place). They
-    # run AFTER phase_obfuscate, so their outputs are diagnostic sidecars
+    # run AFTER stage_obfuscate, so their outputs are diagnostic sidecars
     # only and are NOT fed back into the artifact pipeline — in particular,
-    # phase_dataflow_obfuscation emits references to _affine_enc without a
+    # stage_dataflow_obfuscation emits references to _affine_enc without a
     # definition, so feeding its output downstream would break artifacts.
     _sidecar_src = os.path.join(BUILD_DIR, "sidecar_payload.py")
     try:
@@ -1839,7 +1839,7 @@ in config/default.json.
 
     if opts.adaptive_classifier_loop:
         if _sidecar_src is not None:
-            phase_adaptive_classifier_loop(_sidecar_src, opts)
+            stage_adaptive_classifier_loop(_sidecar_src, opts)
         else:
             log("SKIP", "Adaptive classifier loop skipped (no scratch copy)")
     else:
@@ -1854,7 +1854,7 @@ in config/default.json.
     )
     if provenance_replace:
         if _sidecar_src is not None:
-            phase_provenance_removal(
+            stage_provenance_removal(
                 _sidecar_src, protection_cfg,
                 replace_mode=opts.provenance_replace
             )
@@ -1869,7 +1869,7 @@ in config/default.json.
 
     if protection_cfg.get("enabled", False) and protection_cfg.get("features", {}).get("dataflow_obfuscation", False):
         if _sidecar_src is not None:
-            phase_dataflow_obfuscation(_sidecar_src, protection_cfg)
+            stage_dataflow_obfuscation(_sidecar_src, protection_cfg)
         else:
             log("SKIP", "Data-flow obfuscation skipped (no scratch copy)")
     else:
@@ -1879,13 +1879,13 @@ in config/default.json.
     # Stage 2d: Config Generation
     # =========================================================================
 
-    phase_generate_config(opts)
+    stage_generate_config(opts)
 
     # =========================================================================
     # Stage 2e: Payload Header Generation
     # =========================================================================
     if opts.generate_payload_h:
-        phase_generate_payload_h(obfuscated_output, opts)
+        stage_generate_payload_h(obfuscated_output, opts)
     else:
         log("SKIP", "payload.h generation skipped")
 
@@ -1902,7 +1902,7 @@ in config/default.json.
     # =========================================================================
 
     if not opts.skip_irgen:
-        phase_ir_compile(obfuscated_output, ir_output)
+        stage_ir_compile(obfuscated_output, ir_output)
 
         # Preservation check: AST -> IR
         if opts.verify_preservation:
@@ -1944,7 +1944,7 @@ in config/default.json.
                 _obf_source = f.read()
             original_ir = compile_py_to_ir(_orig_source)
             obfuscated_ir = compile_py_to_ir(_obf_source)
-            leakage_report = phase_leakage(opts, original_ir, obfuscated_ir)
+            leakage_report = stage_leakage(opts, original_ir, obfuscated_ir)
             if leakage_report is not None:
                 log("LEAKAGE", f"Summary: SLI={leakage_report.overall_sli:.2f}/100")
         except Exception as e:
@@ -1998,9 +1998,9 @@ in config/default.json.
     # =========================================================================
     if protection_cfg.get("enabled", False) and protection_cfg.get("features", {}).get("variant_pool", False):
         if not opts.skip_irgen:
-            phase_variant_pool(ir_output, protection_cfg)
+            stage_variant_pool(ir_output, protection_cfg)
         else:
-            phase_variant_pool(opts.payload, protection_cfg)
+            stage_variant_pool(opts.payload, protection_cfg)
     else:
         log("SKIP", "Variant pool skipped (not enabled)")
 
@@ -2009,7 +2009,7 @@ in config/default.json.
     # =========================================================================
     if protection_cfg.get("enabled", False) and protection_cfg.get("features", {}).get("watermarking", False):
         if not opts.skip_irgen:
-            phase_watermark_embedding(ir_output, protection_cfg)
+            stage_watermark_embedding(ir_output, protection_cfg)
         else:
             log("SKIP", "Watermark embedding skipped (requires IR; --skip irgen set)")
     else:
@@ -2028,28 +2028,28 @@ in config/default.json.
     # =========================================================================
 
     if opts.fhe_vm:
-        from scripts.phases.phase_fhe_vm import phase_fhe_vm
-        phase_fhe_vm(opts, ir_module if not opts.skip_irgen and ir_module is not None else None)
+        from scripts.stages.stage_fhe_vm import stage_fhe_vm
+        stage_fhe_vm(opts, ir_module if not opts.skip_irgen and ir_module is not None else None)
 
     # =========================================================================
     # Stage 3g: IO Research (Approximate Indistinguishability Obfuscation)
     # =========================================================================
 
     if opts.io_research:
-        phase_io_research(opts)
+        stage_io_research(opts)
 
     # =========================================================================
     # Stage 3h: Kernel-Assisted Execution Research
     # =========================================================================
 
     if opts.kernel_assist:
-        phase_kernel_assist(opts, ir_module if not opts.skip_irgen else None)
+        stage_kernel_assist(opts, ir_module if not opts.skip_irgen else None)
 
     # =========================================================================
     # Stage 4: LLVM Codegen
     # =========================================================================
     if not opts.skip_llvmgen:
-        phase_llvm_codegen(ir_output if not opts.skip_irgen else obfuscated_output, obj_output)
+        stage_llvm_codegen(ir_output if not opts.skip_irgen else obfuscated_output, obj_output)
 
         # Preservation check: IR -> LLVM
         if opts.verify_preservation and not opts.skip_irgen:
@@ -2084,7 +2084,7 @@ in config/default.json.
     # Stage 4b: ROP Compile (alternative to LLVM codegen for crown jewels)
     # -------------------------------------------------------------------------
     # TWO ROP compilers coexist (documented, both tested — NOT duplicates):
-    # - phase_rop_compile() above uses irgen.rop_compiler.RopFunctionCompiler
+    # - stage_rop_compile() above uses irgen.rop_compiler.RopFunctionCompiler
     #   (needs a reference ELF binary for real gadgets; sys.exit(1) when the
     #   config lacks reference_binary — binary-gated path).
     # - The block below uses scripts.rop.rop_compiler (GadgetFinder +
@@ -2099,7 +2099,7 @@ in config/default.json.
         rop_cfg = default.get("shadow_compiler", {}).get("llvmgen", {}).get("rop", {})
     if rop_cfg.get("enabled", False) or opts.rop:
         rop_output = os.path.join(BUILD_DIR, "rop_chain.bin")
-        _rop_status = phase_rop_compile(ir_output, rop_output, rop_cfg)
+        _rop_status = stage_rop_compile(ir_output, rop_output, rop_cfg)
         if isinstance(_rop_status, dict):
             log("ROP", f"Status: ok={_rop_status.get('ok')} ({_rop_status.get('reason', 'n/a')})")
         elif _rop_status is not None:
@@ -2149,7 +2149,7 @@ in config/default.json.
     # Stage 5: Encrypt Binary (post-link encryption)
     # =========================================================================
     if not opts.skip_encrypt:
-        phase_encrypt_binary(obj_output if not opts.skip_llvmgen else ir_output, enc_output)
+        stage_encrypt_binary(obj_output if not opts.skip_llvmgen else ir_output, enc_output)
     else:
         log("SKIP", "Encryption skipped")
 
@@ -2167,7 +2167,7 @@ in config/default.json.
     if ef_enabled:
         _ef_bin = obj_output if os.path.exists(obj_output) else (enc_output if os.path.exists(enc_output) else None)
         if _ef_bin is not None:
-            phase_entropy_flatten(_ef_bin, _ef_bin, _ef_config)
+            stage_entropy_flatten(_ef_bin, _ef_bin, _ef_config)
         elif getattr(opts, "skip_llvmgen", False) and getattr(opts, "skip_encrypt", False):
             log("SKIP", "Entropy flatten skipped: no ELF binary exists because llvmgen/encrypt were explicitly skipped")
         else:
@@ -2219,7 +2219,7 @@ in config/default.json.
     if opts.poly_engine:
         log("POLY_ENGINE", "Running poly-engine phase (Item 58)...")
         try:
-            phase_poly_engine(opts.payload, opts)
+            stage_poly_engine(opts.payload, opts)
         except Exception as e:
             log("ERROR", f"Poly-engine failed: {e}")
     else:
@@ -2234,7 +2234,7 @@ in config/default.json.
         try:
             with open(obfuscated_output, encoding="utf-8") as f:
                 _code = f.read()
-            phase_micro_fragment(_code, opts)
+            stage_micro_fragment(_code, opts)
         except Exception as e:
             log("ERROR", f"Micro-fragment execution failed: {e}")
     else:
@@ -2356,7 +2356,7 @@ in config/default.json.
             # python artifact is the correct input: it is both python
             # source and the thing that actually ships.
             vm_input = obfuscated_output if os.path.isfile(obfuscated_output) else opts.payload
-            phase_vm_compile(vm_input, protection_cfg)
+            stage_vm_compile(vm_input, protection_cfg)
         else:
             log("SKIP", "VM compile needs IR")
         # Preservation check: LLVM -> VM
@@ -2401,7 +2401,7 @@ in config/default.json.
 
     if protection_cfg.get("enabled", False) and protection_cfg.get("features", {}).get("jit_templates", False):
         if not opts.skip_irgen:
-            phase_jit_generate(ir_output, protection_cfg)
+            stage_jit_generate(ir_output, protection_cfg)
         else:
             log("SKIP", "JIT generation needs IR")
     else:
@@ -2464,7 +2464,7 @@ in config/default.json.
             # these binding files existed, so its embed step silently skipped.
             # Re-run it now (best-effort) so --crypto-binding actually lands.
             try:
-                phase_embed_crypto_binding(os.path.join(ROOT, "native", "payload.h"))
+                stage_embed_crypto_binding(os.path.join(ROOT, "native", "payload.h"))
             except Exception as _cb_err:
                 log("CRYPTO_BINDING", f"Late embed skipped (non-fatal): {_cb_err}")
         except Exception as e:
@@ -2563,7 +2563,7 @@ in config/default.json.
     # =========================================================================
 
     if not opts.skip_extras:
-        phase_optional_extras(protection_cfg)
+        stage_optional_extras(protection_cfg)
     else:
         log("SKIP", "Optional extras skipped by --skip extras")
 
@@ -2573,14 +2573,14 @@ in config/default.json.
 
     if opts.adversarial_loop:
         _adv_input = ir_output if not opts.skip_irgen else obfuscated_output
-        phase_adversarial_loop(_adv_input, opts)
+        stage_adversarial_loop(_adv_input, opts)
 
     # =========================================================================
     # Runtime Evolution Research Features (Items 80-89)
     # =========================================================================
 
     if opts.cfg_mutation and not opts.skip_irgen:
-        phase_cfg_mutation(ir_output, opts.cfg_mutation_variants)
+        stage_cfg_mutation(ir_output, opts.cfg_mutation_variants)
     elif opts.cfg_mutation and opts.skip_irgen:
         log("SKIP", "CFG mutation skipped (requires IR; --skip irgen set)")
     else:
@@ -2588,7 +2588,7 @@ in config/default.json.
 
     if opts.class_dispatch:
         log("CLASS_DISPATCH", f"Class dispatch enabled ({opts.class_dispatch_count} classes)")
-        phase_class_dispatch(num_classes=opts.class_dispatch_count)
+        stage_class_dispatch(num_classes=opts.class_dispatch_count)
 
     # =========================================================================
     # Item 59: Temporal Micro-Key Evolution
@@ -2597,7 +2597,7 @@ in config/default.json.
     if opts.temporal_keys:
         log("TEMPORAL_KEYS", "Applying temporal micro-key evolution (Item 59)...")
         try:
-            phase_temporal_keys(opts)
+            stage_temporal_keys(opts)
         except Exception as e:
             log("ERROR", f"Temporal key evolution failed: {e}")
     else:
@@ -2605,22 +2605,22 @@ in config/default.json.
 
     if opts.rolling_keys:
         log("ROLLING_KEYS", "Rolling key schedules enabled")
-        phase_rolling_keys(payload_path=opts.payload)
+        stage_rolling_keys(payload_path=opts.payload)
 
     if opts.ssa_mutation:
-        phase_ssa_mutation(ir_output if not opts.skip_irgen else None, opts.ssa_variants)
+        stage_ssa_mutation(ir_output if not opts.skip_irgen else None, opts.ssa_variants)
 
     if opts.state_isa:
-        phase_state_isa(history_len=opts.state_isa_history_len, seed=42)
+        stage_state_isa(history_len=opts.state_isa_history_len, seed=42)
 
     if opts.per_exec_recompile:
-        phase_per_exec_recompile()
+        stage_per_exec_recompile()
 
     if opts.self_healing:
-        phase_self_healing()
+        stage_self_healing()
 
     if opts.code_genome:
-        phase_code_genome(generations=opts.genome_generations, population_size=opts.genome_population)
+        stage_code_genome(generations=opts.genome_generations, population_size=opts.genome_population)
 
     # =========================================================================
     # Item 122: Microarchitectural Watermark
@@ -2647,7 +2647,7 @@ in config/default.json.
     # =========================================================================
 
     # NOTE: Item-126 gpu_hybrid runs once, later in the pipeline
-    # (phase_gpu_hybrid + the CPU/GPU hybrid evidence block).  A divergent
+    # (stage_gpu_hybrid + the CPU/GPU hybrid evidence block).  A divergent
     # copy/paste duplicate that used to live here was removed.
 
 
@@ -2661,22 +2661,22 @@ in config/default.json.
 
 
     if opts.struct_randomization:
-        phase_struct_randomization(seed=opts.randomization_seed, level=opts.randomization_level)
+        stage_struct_randomization(seed=opts.randomization_seed, level=opts.randomization_level)
 
     if opts.history_bound_decryption:
-        phase_execution_history_binding({"payload_path": opts.payload})
+        stage_execution_history_binding({"payload_path": opts.payload})
 
     # =========================================================================
     # Hardware Research Integration (Items 120-129)
     # =========================================================================
 
     if opts.hpc:
-        from scripts.phases.phase18_hpc import phase_hpc
-        phase_hpc(ir_output, obfuscated_output)
+        from scripts.stages.stage18_hpc import stage_hpc
+        stage_hpc(ir_output, obfuscated_output)
 
     if opts.hpc_key:
-        from scripts.phases.phase19_hpc_key import phase_hpc_key
-        phase_hpc_key()
+        from scripts.stages.stage19_hpc_key import stage_hpc_key
+        stage_hpc_key()
 
     # --hpc-detect, --hw-entropy and --cache-bound are gone: their backends have
     # no call path, so the flags could only log "archived" and continue.
@@ -2752,7 +2752,7 @@ in config/default.json.
 
     if not opts.skip_relay:
         try:
-            phase_compile_relay()
+            stage_compile_relay()
         except RuntimeError as e:
             log("ERROR", f"Relay build failed: {e}")
             sys.exit(1)
@@ -2765,7 +2765,7 @@ in config/default.json.
 
     if opts.cross:
         try:
-            _xc_results = phase_cross_compile(opts.cross)
+            _xc_results = stage_cross_compile(opts.cross)
         except RuntimeError as e:
             log("ERROR", f"Cross-compile failed: {e}")
             sys.exit(1)
@@ -2789,13 +2789,13 @@ in config/default.json.
     # Stage 8: Runtime Manifest
     # =========================================================================
 
-    phase_runtime_manifest(manifest_output)
+    stage_runtime_manifest(manifest_output)
 
     # =========================================================================
     # Stage 9: Package
     # =========================================================================
 
-    phase_package(opts.payload, obfuscated_output, obfuscated_name, opts)
+    stage_package(opts.payload, obfuscated_output, obfuscated_name, opts)
 
     # Diagnostic finalization (V10: per-stage timings + transform counts +
     # key freshness + visible NOT-FOR-RELEASE marker). Best-effort: never
@@ -2905,7 +2905,7 @@ in config/default.json.
                 _base, _ = os.path.splitext(_pytoc_src)
                 _ext = ".pyd" if sys.platform == "win32" else ".so"
                 _pytoc_out = _base + "_pytoc" + _ext
-            _built, _msg = phase_pytoc(_pytoc_src, _pytoc_out)
+            _built, _msg = stage_pytoc(_pytoc_src, _pytoc_out)
             log("PYTOC", _msg)
         except Exception as _pe:
             log("PYTOC", f"pytoc skipped (non-fatal): {_pe}")
@@ -2942,7 +2942,7 @@ in config/default.json.
         binary_path = os.path.join(BUILD_DIR, obfuscated_name)
         if not os.path.exists(binary_path):
             binary_path = obfuscated_output
-        phase_redteam(opts, binary_path, opts.payload)
+        stage_redteam(opts, binary_path, opts.payload)
     else:
         log("SKIP", "Red team pipeline disabled by the anti-REA gate (selective control: --exclude rea.red-team)")
 
@@ -2955,7 +2955,7 @@ in config/default.json.
         if not os.path.exists(binary_path):
             binary_path = obfuscated_output
         opts.binary_path = binary_path
-        phase_attack_replay(opts)
+        stage_attack_replay(opts)
     else:
         log("SKIP", "Attack replay not enabled (use --audit capture-attacks or --audit replay-attacks)")
 
@@ -3060,7 +3060,7 @@ in config/default.json.
                         log("METRICS", f"auto-tune: respecting explicit --no-{_tflag.replace('_', '-')}")
                 opts.honey_functions = max(opts.honey_functions or 0, (iteration + 1) * 5)
                 try:
-                    phase_obfuscate(opts.payload, obfuscated_output, opts)
+                    stage_obfuscate(opts.payload, obfuscated_output, opts)
                 except RuntimeError as e:
                     log("ERROR", f"Obfuscation failed during auto-tune iteration {iteration}: {e}")
                     break
@@ -3431,7 +3431,7 @@ in config/default.json.
     if opts.payload_dispersal:
         log("PAYLOAD_DISPERSAL", "Applying payload dispersal execution model (Item 69)...")
         try:
-            phase_payload_dispersal(opts.payload, opts)
+            stage_payload_dispersal(opts.payload, opts)
         except Exception as e:
             log("ERROR", f"Payload dispersal failed: {e}")
     else:
@@ -4098,13 +4098,13 @@ in config/default.json.
 
     # Proof Coverage Report (Feature 153)
     if opts.proof_coverage:
-        phase_proof_coverage(opts)
+        stage_proof_coverage(opts)
     else:
         log("SKIP", "Proof coverage report not enabled (use --audit proof-coverage)")
 
     # Proof Soundness Harness (Feature 174)
     if opts.proof_soundness:
-        phase_proof_soundness(opts)
+        stage_proof_soundness(opts)
     else:
         log("SKIP", "Proof soundness harness not enabled (use --audit proof-soundness)")
 
@@ -4117,22 +4117,22 @@ in config/default.json.
     # never do anything is worse than no flag -- it reads as a protection.
 
     if opts.tee:
-        phase_tee(tee_type=opts.tee_type)
+        stage_tee(tee_type=opts.tee_type)
     else:
         log("SKIP", "TEE not enabled (use --research tee)")
 
     if opts.sgx:
-        phase_sgx()
+        stage_sgx()
     else:
         log("SKIP", "SGX not enabled (use --research sgx)")
 
     if opts.cpu_port:
-        phase_cpu_port(seed=opts.randomization_seed)
+        stage_cpu_port(seed=opts.randomization_seed)
     else:
         log("SKIP", "CPU port not enabled (use --research cpu-port)")
 
     if opts.gpu_hybrid:
-        phase_gpu_hybrid()
+        stage_gpu_hybrid()
     else:
         log("SKIP", "GPU hybrid not enabled (use --research gpu-hybrid)")
 
@@ -4162,7 +4162,7 @@ in config/default.json.
     else:
         log("SKIP", "GPU execution not enabled (use --research gpu-execution)")
 
-    # NOTE: Item-126 gpu_hybrid runs once via phase_gpu_hybrid() above.
+    # NOTE: Item-126 gpu_hybrid runs once via stage_gpu_hybrid() above.
     # A divergent copy/paste duplicate here ran the feature a second time
     # with fixed self-test input and wrote an evidence file nothing reads.
 
@@ -4227,7 +4227,7 @@ in config/default.json.
     if opts.zk_state:
         log("ZK_STATE", "Running ZK state-bound execution phase...")
         try:
-            manifest = phase_zk_state(opts, None)
+            manifest = stage_zk_state(opts, None)
             if manifest:
                 log("ZK_STATE", f"State valid: {manifest['state_machine']['transition_valid']}, "
                                 f"total latency: {manifest['latency_ms']['total']:.2f}ms")
@@ -4241,8 +4241,8 @@ in config/default.json.
     # Plaintext Exposure Metric (Feature 151)
     if opts.plaintext_exposure:
         try:
-            from scripts.phases.phase_exposure import phase_exposure
-            phase_exposure(opts, ir_module, {
+            from scripts.stages.stage_exposure import stage_exposure
+            stage_exposure(opts, ir_module, {
                 "microjit": opts.microjit,
                 "fragmentation": opts.fragment,
                 "history_bound": opts.history_bound_decryption,
@@ -4262,7 +4262,7 @@ in config/default.json.
             'opts': opts,
             'globals': {},
         })()
-        coverage_map_result = phase_coverage(opts, ir_module, pipeline_state)
+        coverage_map_result = stage_coverage(opts, ir_module, pipeline_state)
     else:
         if not opts.coverage_map:
             log("SKIP", "Coverage map not enabled (use --audit coverage-map)")
@@ -4271,7 +4271,7 @@ in config/default.json.
 
     # Security Regression Gates (Feature 146)
     if opts.security_gates:
-        if not phase_security_gates(opts):
+        if not stage_security_gates(opts):
             log("SECURITY_GATES", "BLOCKER gates failed — exiting with error")
             sys.exit(1)
     else:
@@ -4284,7 +4284,7 @@ in config/default.json.
             conflict_graph = ConflictGraph()
             for c in KNOWN_CONFLICTS:
                 conflict_graph.add_conflict_obj(c)
-            phase_knowledge_graph(opts, coverage_map=coverage_map_result, conflict_graph=conflict_graph)
+            stage_knowledge_graph(opts, coverage_map=coverage_map_result, conflict_graph=conflict_graph)
         except Exception as e:
             log("ERROR", f"Knowledge graph generation failed: {e}")
             import traceback
@@ -4296,7 +4296,7 @@ in config/default.json.
     if opts.adversarial_bench:
         log("ADV_BENCH", "Running adversarial benchmark generator...")
         try:
-            phase_adversarial_bench(opts)
+            stage_adversarial_bench(opts)
         except Exception as e:
             log("ERROR", f"Adversarial benchmark failed: {e}")
             import traceback
@@ -4339,21 +4339,21 @@ in config/default.json.
 
     # Reproducibility Score (Feature 178)
     if opts.reproducibility_score:
-        phase_reproducibility(opts)
+        stage_reproducibility(opts)
     else:
         log("SKIP", "Reproducibility score not enabled (use --audit reproducibility-score)")
 
     # Research Artifact Generator (Feature 155) — ABSOLUTE END of pipeline
     if opts.generate_artifacts:
-        phase_artifacts(opts, locals().get("_all_metrics"))
+        stage_artifacts(opts, locals().get("_all_metrics"))
     else:
         log("SKIP", "Artifact generation not enabled (use --audit generate-artifacts)")
 
     # Reality Score (Feature 167) — after all metrics stages
     if opts.reality_score:
         try:
-            from scripts.phases.phase_reality import phase_reality
-            phase_reality(opts)
+            from scripts.stages.stage_reality import stage_reality
+            stage_reality(opts)
         except Exception as e:
             log("ERROR", f"Reality score computation failed: {e}")
             import traceback
@@ -4364,7 +4364,7 @@ in config/default.json.
     # Security Debt Index (Feature 170) — after all other stages
     if opts.security_debt:
         try:
-            phase_security_debt(opts)
+            stage_security_debt(opts)
         except Exception as e:
             log("ERROR", f"Security debt index computation failed: {e}")
             import traceback
@@ -4375,8 +4375,8 @@ in config/default.json.
     # Evidence Ledger (Feature 168) — after all other stages
     if opts.evidence_ledger:
         try:
-            from scripts.phases.phase_evidence import phase_evidence
-            phase_evidence(opts)
+            from scripts.stages.stage_evidence import stage_evidence
+            stage_evidence(opts)
         except Exception as e:
             log("ERROR", f"Evidence ledger generation failed: {e}")
             import traceback
@@ -4387,7 +4387,7 @@ in config/default.json.
     # Independent Verification Bundle (Feature 177) — after all other stages
     if opts.verification_bundle:
         try:
-            phase_verification_bundle(opts)
+            stage_verification_bundle(opts)
         except Exception as e:
             log("ERROR", f"Verification bundle generation failed: {e}")
             import traceback
@@ -4398,8 +4398,8 @@ in config/default.json.
     # Feature 169: Reachability Coverage Report
     if opts.reachability_report:
         try:
-            from scripts.phases.phase_reachability import phase_reachability
-            phase_reachability(opts)
+            from scripts.stages.stage_reachability import stage_reachability
+            stage_reachability(opts)
         except Exception as e:
             log("ERROR", f"Reachability report failed: {e}")
             import traceback
@@ -4409,7 +4409,7 @@ in config/default.json.
 
     # False Confidence Detector (Feature 173) — audit only, no payload required
     if opts.false_confidence_audit:
-        result = phase_false_confidence(opts)
+        result = stage_false_confidence(opts)
         if result and result.critical_count > 0:
             log("FALSE_CONFIDENCE", f"{result.critical_count} critical issues found — review recommended")
     else:
@@ -4417,7 +4417,7 @@ in config/default.json.
 
     # Claim Auditor (Feature 172) — scan for unsupported security claims
     if opts.claim_audit:
-        result = phase_claim_audit(opts)
+        result = stage_claim_audit(opts)
         if result and result.critical_count > 0:
             log("CLAIM_AUDIT", f"{result.critical_count} critical unsupported claims — review recommended")
     else:
@@ -4426,7 +4426,7 @@ in config/default.json.
     # Feature 179: Security Confidence Interval
     if opts.confidence_interval:
         try:
-            phase_confidence(opts)
+            stage_confidence(opts)
         except Exception as e:
             log("ERROR", f"Confidence interval computation failed: {e}")
             import traceback
@@ -4435,9 +4435,9 @@ in config/default.json.
         log("SKIP", "Confidence interval not enabled (use --audit confidence-interval)")
 
     # Feature 180: Self-Audit Agent — final pipeline stage
-    if opts.self_audit:
+    if opts.self_check:
         try:
-            phase_self_audit(opts)
+            stage_self_check(opts)
         except Exception as e:
             log("ERROR", f"Self-audit failed: {e}")
             import traceback
@@ -4448,7 +4448,7 @@ in config/default.json.
     # Feature 171: Assumption Tracker — absolute end of pipeline
     if opts.assumptions_report:
         try:
-            phase_assumptions(opts)
+            stage_assumptions(opts)
         except Exception as e:
             log("ERROR", f"Assumption report failed: {e}")
             import traceback
@@ -4459,8 +4459,8 @@ in config/default.json.
     # Feature 176: Feature Retirement Framework — after all other analysis
     if opts.retirement_report:
         try:
-            from scripts.phases.phase_retirement import phase_retirement
-            phase_retirement(opts)
+            from scripts.stages.stage_retirement import stage_retirement
+            stage_retirement(opts)
         except Exception as e:
             log("ERROR", f"Retirement report failed: {e}")
             import traceback
@@ -4471,7 +4471,7 @@ in config/default.json.
     # Feature 186: Trust Boundary Mapper
     if opts.trust_boundary:
         try:
-            phase_trust_boundary(opts)
+            stage_trust_boundary(opts)
         except Exception as e:
             log("ERROR", f"Trust boundary mapping failed: {e}")
             import traceback
@@ -4482,7 +4482,7 @@ in config/default.json.
     # Feature 187: Evidence Completeness Score
     if opts.evidence_completeness:
         try:
-            phase_evidence_completeness(opts)
+            stage_evidence_completeness(opts)
         except Exception as e:
             log("ERROR", f"Evidence completeness scoring failed: {e}")
             import traceback
@@ -4493,7 +4493,7 @@ in config/default.json.
     # Feature 188: Dependency Graph Validation
     if opts.dependency_graph:
         try:
-            phase_dependency_graph(opts)
+            stage_dependency_graph(opts)
         except Exception as e:
             log("ERROR", f"Dependency graph validation failed: {e}")
             import traceback
@@ -4504,7 +4504,7 @@ in config/default.json.
     # Feature 189: Attack Surface Enumerator
     if opts.attack_surface:
         try:
-            phase_attack_surface(opts)
+            stage_attack_surface(opts)
         except Exception as e:
             log("ERROR", f"Attack surface enumeration failed: {e}")
             import traceback
@@ -4515,7 +4515,7 @@ in config/default.json.
     # Feature 190: Security Invariant Engine
     if opts.invariant_engine:
         try:
-            phase_invariant_engine(opts)
+            stage_invariant_engine(opts)
         except Exception as e:
             log("ERROR", f"Invariant engine verification failed: {e}")
             import traceback
@@ -4524,9 +4524,9 @@ in config/default.json.
         log("SKIP", "Invariant engine not enabled (use --audit invariant-engine)")
 
     # Feature 181: Independent Auditor Mode
-    if opts.independent_audit:
+    if opts.independent_review:
         try:
-            phase_independent_audit(opts)
+            stage_independent_review(opts)
         except Exception as e:
             log("ERROR", f"Independent audit failed: {e}")
             import traceback
@@ -4537,7 +4537,7 @@ in config/default.json.
     # Feature 182: Metric Manipulation Detector
     if opts.manipulation_detector:
         try:
-            phase_manipulation_detector(opts)
+            stage_manipulation_detector(opts)
         except Exception as e:
             log("ERROR", f"Manipulation detection failed: {e}")
             import traceback
@@ -4548,7 +4548,7 @@ in config/default.json.
     # Feature 183: Benchmark Integrity Framework
     if opts.benchmark_integrity:
         try:
-            phase_benchmark_integrity(opts)
+            stage_benchmark_integrity(opts)
         except Exception as e:
             log("ERROR", f"Benchmark integrity verification failed: {e}")
             import traceback
@@ -4559,7 +4559,7 @@ in config/default.json.
     # Feature 184: Verification Diversity
     if opts.verification_diversity:
         try:
-            phase_verification_diversity(opts)
+            stage_verification_diversity(opts)
         except Exception as e:
             log("ERROR", f"Verification diversity analysis failed: {e}")
             import traceback
@@ -4568,9 +4568,9 @@ in config/default.json.
         log("SKIP", "Verification diversity not enabled (use --audit verification-diversity)")
 
     # Feature 185: Audit Drift Detection
-    if opts.audit_drift:
+    if opts.drift_check:
         try:
-            phase_audit_drift(opts)
+            stage_drift_check(opts)
         except Exception as e:
             log("ERROR", f"Audit drift detection failed: {e}")
             import traceback
@@ -4581,7 +4581,7 @@ in config/default.json.
     # Feature 191: Silent Fallback Detector
     if opts.silent_fallback:
         try:
-            phase_silent_fallback(opts)
+            stage_silent_fallback(opts)
         except Exception as e:
             log("ERROR", f"Silent fallback detection failed: {e}")
             import traceback
@@ -4592,7 +4592,7 @@ in config/default.json.
     # Feature 192: Runtime Truth Monitor
     if opts.runtime_truth:
         try:
-            phase_runtime_truth(opts)
+            stage_runtime_truth(opts)
         except Exception as e:
             log("ERROR", f"Runtime truth monitoring failed: {e}")
             import traceback
@@ -4603,7 +4603,7 @@ in config/default.json.
     # Feature 193: Feature Effectiveness Score
     if opts.feature_effectiveness:
         try:
-            phase_feature_effectiveness(opts)
+            stage_feature_effectiveness(opts)
         except Exception as e:
             log("ERROR", f"Feature effectiveness scoring failed: {e}")
             import traceback
@@ -4614,7 +4614,7 @@ in config/default.json.
     # Feature 194: Protection ROI Engine
     if opts.protection_roi:
         try:
-            phase_protection_roi(opts)
+            stage_protection_roi(opts)
         except Exception as e:
             log("ERROR", f"Protection ROI computation failed: {e}")
             import traceback
@@ -4625,7 +4625,7 @@ in config/default.json.
     # Feature 195: Longitudinal Security Tracking
     if opts.longitudinal_tracking:
         try:
-            phase_longitudinal_tracking(opts)
+            stage_longitudinal_tracking(opts)
         except Exception as e:
             log("ERROR", f"Longitudinal tracking failed: {e}")
             import traceback
@@ -4636,7 +4636,7 @@ in config/default.json.
     # Feature 196: Attack Corpus
     if opts.attack_corpus:
         try:
-            phase_attack_corpus(opts)
+            stage_attack_corpus(opts)
         except Exception as e:
             log("ERROR", f"Attack corpus generation failed: {e}")
             import traceback
@@ -4647,7 +4647,7 @@ in config/default.json.
     # Feature 197: Release Confidence Score
     if opts.release_confidence:
         try:
-            phase_release_confidence(opts)
+            stage_release_confidence(opts)
         except Exception as e:
             log("ERROR", f"Release confidence scoring failed: {e}")
             import traceback
@@ -4658,7 +4658,7 @@ in config/default.json.
     # Feature 198: Formal Threat Coverage
     if opts.threat_coverage:
         try:
-            phase_threat_coverage(opts)
+            stage_threat_coverage(opts)
         except Exception as e:
             log("ERROR", f"Threat coverage mapping failed: {e}")
             import traceback
@@ -4669,7 +4669,7 @@ in config/default.json.
     # Feature 199: Security Knowledge Base
     if opts.knowledge_base:
         try:
-            phase_knowledge_base(opts)
+            stage_knowledge_base(opts)
         except Exception as e:
             log("ERROR", f"Knowledge base generation failed: {e}")
             import traceback
@@ -4680,7 +4680,7 @@ in config/default.json.
     # Feature 200: Self-Critique Engine
     if opts.self_critique:
         try:
-            phase_self_critique(opts)
+            stage_self_critique(opts)
         except Exception as e:
             log("ERROR", f"Self-critique generation failed: {e}")
             import traceback

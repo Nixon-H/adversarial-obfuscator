@@ -73,7 +73,7 @@ jobs:
       # Twelve environments a single happy-path run cannot cover: odd paths,
       # other working directories, hash seeds, read-only dirs, tampered copies.
       - name: Audit the artefact under varied environments
-        run: python scripts/ci/audit_artefact.py
+        run: python scripts/ci/verify_artefact.py
 
   audit-selftest:
     # An audit that cannot fail proves nothing. Replace the artefact with a file
@@ -89,7 +89,7 @@ jobs:
         run: |
           printf 'print("wrong output")\n' > /tmp/broken.py
           set +e
-          AUDIT_ARTEFACT=/tmp/broken.py python scripts/ci/audit_artefact.py > /tmp/selftest.log 2>&1
+          AUDIT_ARTEFACT=/tmp/broken.py python scripts/ci/verify_artefact.py > /tmp/selftest.log 2>&1
           rc=$?
           set -e
           tail -3 /tmp/selftest.log

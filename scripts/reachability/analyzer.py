@@ -49,8 +49,8 @@ class FeatureReachability:
         status: REACHABLE, PARTIALLY_REACHABLE, or UNREACHABLE.
         cli_flag_found: Whether the CLI flag was found in build.py.
         cli_flag_path: Line references where the CLI flag appears.
-        phase_found: Whether the phase function was found in build.py.
-        phase_path: File:line where the phase call appears.
+        stage_found: Whether the phase function was found in build.py.
+        stage_path: File:line where the phase call appears.
         import_chain: Module-resolution chain from importlib.
         implementation_found: Whether the implementation module was resolved.
         implementation_path: Resolved filesystem path of the implementation.
@@ -63,8 +63,8 @@ class FeatureReachability:
     status: ReachabilityStatus
     cli_flag_found: bool
     cli_flag_path: List[str] = field(default_factory=list)
-    phase_found: bool = False
-    phase_path: Optional[str] = None
+    stage_found: bool = False
+    stage_path: Optional[str] = None
     import_chain: List[str] = field(default_factory=list)
     implementation_found: bool = False
     implementation_path: Optional[str] = None
@@ -105,8 +105,8 @@ class ReachabilityReport:
                     "status": fr.status.value,
                     "cli_flag_found": fr.cli_flag_found,
                     "cli_flag_path": fr.cli_flag_path,
-                    "phase_found": fr.phase_found,
-                    "phase_path": fr.phase_path,
+                    "stage_found": fr.stage_found,
+                    "stage_path": fr.stage_path,
                     "import_chain": fr.import_chain,
                     "implementation_found": fr.implementation_found,
                     "implementation_path": fr.implementation_path,
@@ -319,20 +319,20 @@ class ReachabilityAnalyzer:
             return self._catalog_key_lines("_SKIP_CATALOG", stage)
         return []
 
-    def trace_phase(self, phase_name: str) -> Optional[str]:
+    def trace_phase(self, stage_name: str) -> Optional[str]:
         """Search the build.py AST for calls referencing the given phase name.
 
         Returns "build.py:<lineno>" if found, None otherwise.
         """
         self._ensure_build_parsed()
-        if not phase_name:
+        if not stage_name:
             return None
         for node in ast.walk(self._build_tree):
             if isinstance(node, ast.Call):
                 func = node.func
-                if isinstance(func, ast.Name) and func.id == phase_name:
+                if isinstance(func, ast.Name) and func.id == stage_name:
                     return f"build.py:{node.lineno}"
-                if isinstance(func, ast.Attribute) and func.attr == phase_name:
+                if isinstance(func, ast.Attribute) and func.attr == stage_name:
                     return f"build.py:{node.lineno}"
         return None
 
@@ -341,7 +341,7 @@ class ReachabilityAnalyzer:
 
         The first entry always resolves the exact dotted ``module_name``.
         The previous implementation resolved only its top-level package, so
-        ``scripts.phases.definitely_missing`` scored as present whenever the
+        ``scripts.stages.definitely_missing`` scored as present whenever the
         ``scripts`` package existed.  Transitive imports are exact dotted
         names as well (including relative imports) and are capped so a large
         standard-library dependency graph cannot make analysis unbounded.
@@ -449,7 +449,7 @@ class ReachabilityAnalyzer:
         self,
         feature_name: str,
         cli_flag: Optional[str] = None,
-        phase_name: Optional[str] = None,
+        stage_name: Optional[str] = None,
         implementation_module: Optional[str] = None,
     ) -> FeatureReachability:
         """Analyse reachability for a single feature across all dimensions.
@@ -461,8 +461,8 @@ class ReachabilityAnalyzer:
         feature_info = ALL_FEATURES.get(feature_name, {})
         if cli_flag is None:
             cli_flag = feature_info.get("cli_flag")
-        if phase_name is None:
-            phase_name = feature_info.get("phase_name")
+        if stage_name is None:
+            stage_name = feature_info.get("stage_name")
         if implementation_module is None:
             implementation_module = feature_info.get("impl_module")
 
@@ -472,11 +472,11 @@ class ReachabilityAnalyzer:
             cli_flag_paths = self.trace_cli_flag(cli_flag)
             cli_flag_found = len(cli_flag_paths) > 0
 
-        phase_found = False
-        phase_path: Optional[str] = None
-        if phase_name:
-            phase_path = self.trace_phase(phase_name)
-            phase_found = phase_path is not None
+        stage_found = False
+        stage_path: Optional[str] = None
+        if stage_name:
+            stage_path = self.trace_phase(stage_name)
+            stage_found = stage_path is not None
 
         import_chain: List[str] = []
         implementation_found = False
@@ -502,8 +502,8 @@ class ReachabilityAnalyzer:
         missing_links: List[str] = []
         if cli_flag and not cli_flag_found:
             missing_links.append(f"cli_flag '{cli_flag}' not found in build.py")
-        if phase_name and not phase_found:
-            missing_links.append(f"phase '{phase_name}' not found in build.py")
+        if stage_name and not stage_found:
+            missing_links.append(f"phase '{stage_name}' not found in build.py")
         if implementation_module and not implementation_found:
             missing_links.append(f"implementation module '{implementation_module}' not importable")
         if feature_info.get("runtime_file") and not runtime_paths:
@@ -512,14 +512,14 @@ class ReachabilityAnalyzer:
             missing_links.append(f"test file '{feature_info['test_file']}' not found")
 
         has_cli = cli_flag is None or cli_flag_found
-        has_phase = phase_name is None or phase_found
+        has_phase = stage_name is None or stage_found
         has_impl = implementation_module is None or implementation_found
         has_runtime = (feature_info.get("runtime_file") is None) or len(runtime_paths) > 0
         has_tests = (feature_info.get("test_file") is None) or len(test_files) > 0
         all_found = has_cli and has_phase and has_impl and has_runtime and has_tests
         any_missing = not has_cli or not has_phase or not has_impl or not has_runtime or not has_tests
 
-        if not cli_flag and not phase_name and not implementation_module:
+        if not cli_flag and not stage_name and not implementation_module:
             all_found = False
 
         # `any_missing` is exactly `not all_found`, so the original
@@ -531,7 +531,7 @@ class ReachabilityAnalyzer:
         declared_found = 0
         if cli_flag and cli_flag_found:
             declared_found += 1
-        if phase_name and phase_found:
+        if stage_name and stage_found:
             declared_found += 1
         if implementation_module and implementation_found:
             declared_found += 1
@@ -550,7 +550,7 @@ class ReachabilityAnalyzer:
         if len(missing_links) >= 3:
             status = ReachabilityStatus.UNREACHABLE
 
-        if not cli_flag and not phase_name and not implementation_module and not feature_info.get("runtime_file"):
+        if not cli_flag and not stage_name and not implementation_module and not feature_info.get("runtime_file"):
             status = ReachabilityStatus.UNREACHABLE
 
         return FeatureReachability(
@@ -558,8 +558,8 @@ class ReachabilityAnalyzer:
             status=status,
             cli_flag_found=cli_flag_found,
             cli_flag_path=cli_flag_paths,
-            phase_found=phase_found,
-            phase_path=phase_path,
+            stage_found=stage_found,
+            stage_path=stage_path,
             import_chain=import_chain,
             implementation_found=implementation_found,
             implementation_path=implementation_path,

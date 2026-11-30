@@ -36,7 +36,7 @@ class TestRealityScoreBenchmarks:
             "module": "obfuscator.core",
             "class": None,
             "cli_flag": "--cfg-flatten",
-            "phase": "phase01_obfuscate",
+            "phase": "stage01_obfuscate",
         }
         fr = benchmark(compute_feature_reality, feat, full_build_py_state)
         assert fr is not None

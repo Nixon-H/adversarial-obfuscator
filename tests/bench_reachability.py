@@ -61,7 +61,7 @@ def bench_phase_tracing():
     analyzer = ReachabilityAnalyzer()
     start = time.perf_counter()
     iterations = 100
-    phases = ["phase_obfuscate", "phase_ir_compile", "phase_llvm_codegen", "phase_package"]
+    phases = ["stage_obfuscate", "stage_ir_compile", "stage_llvm_codegen", "stage_package"]
     for i in range(iterations):
         for phase in phases:
             analyzer.trace_phase(phase)

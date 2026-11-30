@@ -1,7 +1,7 @@
 """Config schema validation proofs (fail-closed semantics).
 
 Covers scripts/config_schema.py wired into
-scripts/phases/phase02_config.py::load_advanced_protection_config.
+scripts/stages/stage02_config.py::load_advanced_protection_config.
 
 Python 3.10 compatible: no match statements, no X | Y annotations.
 """
@@ -24,7 +24,7 @@ from scripts.config_schema import (  # noqa: E402
     schema_keys,
     validate_config,
 )
-import scripts.phases.phase02_config as p2  # noqa: E402
+import scripts.stages.stage02_config as p2  # noqa: E402
 
 DEFAULT_JSON = os.path.join(ROOT, "config", "default.json")
 SC = "shadow_compiler"
@@ -408,7 +408,7 @@ def test_loader_valid_config_unchanged():
     """Shipped config through the loader: enabled + full feature matrix.
 
     15 shipped flags plus ephemeral_isa/microjit auto-enabled from the
-    vm/runtime sections (phase02_config merge logic).
+    vm/runtime sections (stage02_config merge logic).
     """
     cfg = p2.load_advanced_protection_config(_opts())
     assert cfg.get("enabled") is True

@@ -687,11 +687,11 @@ class TestPhase:
     and manifest structure verification.
     """
     def test_phase_importable(self):
-        from scripts.phases.phase_fhe_vm import phase_fhe_vm
-        assert phase_fhe_vm is not None
+        from scripts.stages.stage_fhe_vm import stage_fhe_vm
+        assert stage_fhe_vm is not None
 
     def test_phase_runs_without_error(self):
-        from scripts.phases.phase_fhe_vm import phase_fhe_vm
+        from scripts.stages.stage_fhe_vm import stage_fhe_vm
         import argparse
         args = argparse.Namespace(
             fhe_vm=True,
@@ -703,13 +703,13 @@ def add(a, b):
     return a + b
 """
         ir_module = compile_py_to_ir(source)
-        result = phase_fhe_vm(args, ir_module)
+        result = stage_fhe_vm(args, ir_module)
         assert result is not None
         assert 'functions' in result
         assert 'add' in result['functions']
 
     def test_phase_manifest_structure(self):
-        from scripts.phases.phase_fhe_vm import phase_fhe_vm
+        from scripts.stages.stage_fhe_vm import stage_fhe_vm
         import argparse
         args = argparse.Namespace(
             fhe_vm=True,
@@ -724,6 +724,6 @@ def mul(a, b):
     return a * b
 """
         ir_module = compile_py_to_ir(source)
-        result = phase_fhe_vm(args, ir_module)
+        result = stage_fhe_vm(args, ir_module)
         assert 'summary' in result
         assert result['summary']['total_functions'] >= 2
