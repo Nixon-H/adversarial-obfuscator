@@ -47,6 +47,19 @@ class ShamirSharing:
             raise ValueError("Threshold cannot exceed number of shares")
         if threshold < 2:
             raise ValueError("Threshold must be at least 2")
+        # Shamir x-coordinates must be DISTINCT NONZERO field elements.
+        # Coordinates are share_idx + 1 over GF(251): num_shares=251 puts
+        # x=251 == 0 (mod 251) on the last share, and evaluating the
+        # polynomial at zero yields the constant term -- the secret byte
+        # itself, so one share directly leaks the secret.  num_shares=252
+        # wraps to x=1, duplicating the first share's coordinate, which
+        # zeroes the Lagrange denominator and crashes reconstruction.
+        # Valid nonzero coordinates are 1..250, hence the hard bound.
+        if num_shares > ShamirSharing.PRIME - 1:
+            raise ValueError(
+                "num_shares %d exceeds field capacity %d: x-coordinates "
+                "must be distinct nonzero elements of GF(%d)"
+                % (num_shares, ShamirSharing.PRIME - 1, ShamirSharing.PRIME))
         # GF(251) field: byte values >= PRIME do NOT roundtrip (251->0,
         # 255->4, ...). Fail LOUD, never corrupt silently — callers with
         # arbitrary binary must hex-encode first (see

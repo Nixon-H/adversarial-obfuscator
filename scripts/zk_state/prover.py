@@ -71,7 +71,21 @@ from .sigma_protocol import GroupParameters, Proof, SigmaProver, generate_parame
 
 
 
+
+def _encode_field(h, value):
+    """Length-prefixed injective transcript encoding.  Concatenating raw
+    decimal/string fields is non-injective -- (1,"23") and (12,"3") hash
+    identically -- so a proof for one (state, function) pair could be
+    rebound to another.  Length prefixes make the encoding injective."""
+    b = str(value).encode()
+    h.update(len(b).to_bytes(4, "big"))
+    h.update(b)
+
+
+
 @dataclass
+
+
 class ExecutionProof:
     """Proof that an execution is bound to a given state."""
     state_commitment: int
@@ -117,9 +131,9 @@ class StateBoundProver:
             state_commitment integer
         """
         h = hashlib.sha256()
-        h.update(str(state).encode())
-        h.update(function_ref.encode())
-        h.update(str(self._public_key).encode())
+        _encode_field(h, state)
+        _encode_field(h, function_ref)
+        _encode_field(h, self._public_key)
         digest = h.digest()
         return int.from_bytes(digest, "big")
 
@@ -166,8 +180,10 @@ class StateBoundProver:
 
 
 def _hash_combined(a: int, b: str) -> int:
+    # Must stay byte-identical to verifier._compute_combined: the same
+    # length-prefixed injective encoding in both places.
     h = hashlib.sha256()
-    h.update(str(a).encode())
-    h.update(b.encode())
+    _encode_field(h, a)
+    _encode_field(h, b)
     digest = h.digest()
     return int.from_bytes(digest, "big")
