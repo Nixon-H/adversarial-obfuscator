@@ -110,7 +110,7 @@ class TestSelfAuditRootResolution:
         assert os.path.isdir(os.path.join(self_audit_module._ROOT, "tests"))
         assert os.path.isdir(os.path.join(self_audit_module._ROOT, "scripts"))
 
-    def test_audit_tests_does_not_report_missing_tests_directory(self):
+    def test_check_tests_does_not_report_missing_tests_directory(self):
         """The tests/ directory exists in this repo; the audit must not
         emit the spurious critical 'Tests directory missing' finding that
         the broken _ROOT produced on every run."""
@@ -121,7 +121,7 @@ class TestSelfAuditRootResolution:
         assert "Tests directory missing" not in titles
         assert cat.score > 0.0
 
-    def test_audit_debt_actually_scans_scripts_tree(self):
+    def test_check_debt_actually_scans_scripts_tree(self):
         """With the broken _ROOT the debt scan walked scripts/scripts
         (nonexistent) and reported a vacuous perfect 100 with zero findings.
         The real scripts/ tree contains debt markers, so the scan must
@@ -323,7 +323,7 @@ class TestFalseConfidenceSingleFile:
         assert result.total_count > 0, "single-file scan must not be vacuous"
         assert any(p.pattern_name == "fake assertion" for p in result.patterns_found)
 
-    def test_audit_all_scopes_file_results_to_that_file(self, tmp_path):
+    def test_check_all_scopes_file_results_to_that_file(self, tmp_path):
         """scan_all() previously scanned the parent directory for file
         inputs, attributing sibling files' findings to the audited file."""
         from scripts.false_confidence.scan import scan_all
@@ -358,7 +358,7 @@ class TestClaimAuditorFileScope:
             f"{[m.claim_text for m in result.matches]}"
         )
 
-    def test_audit_file_detects_claims_in_the_file_itself(self, tmp_path):
+    def test_check_file_detects_claims_in_the_file_itself(self, tmp_path):
         """Positive control: claims in the audited file are still found."""
         from scripts.claim_verifier.verifier import check_file
         target = tmp_path / "marketing.py"

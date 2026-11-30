@@ -1,5 +1,5 @@
 """
-test_self_audit.py
+test_self_check.py
 
 Tests for Self-Audit Agent (Feature 180).
 
@@ -139,7 +139,7 @@ class TestSelfAuditorSource:
     """
     Tests for SelfAuditor source auditing: valid, missing, syntax error, empty, unsafe imports.
     """
-    def test_audit_source_valid(self):
+    def test_check_source_valid(self):
         with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:
             f.write("def foo():\n    return 42\n")
             path = f.name
@@ -152,13 +152,13 @@ class TestSelfAuditorSource:
         finally:
             os.unlink(path)
 
-    def test_audit_source_missing_file(self):
+    def test_check_source_missing_file(self):
         auditor = SelfAuditor()
         cat = auditor.scan_source("/nonexistent/path.py")
         assert cat.score == 0.0
         assert len(cat.findings) > 0
 
-    def test_audit_source_syntax_error(self):
+    def test_check_source_syntax_error(self):
         with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:
             f.write("def broken(\n")
             path = f.name
@@ -169,7 +169,7 @@ class TestSelfAuditorSource:
         finally:
             os.unlink(path)
 
-    def test_audit_source_empty_no_functions(self):
+    def test_check_source_empty_no_functions(self):
         with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:
             f.write("x = 1\n")
             path = f.name
@@ -181,7 +181,7 @@ class TestSelfAuditorSource:
         finally:
             os.unlink(path)
 
-    def test_audit_source_unsafe_imports(self):
+    def test_check_source_unsafe_imports(self):
         with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:
             f.write("import os\nimport subprocess\ndef run():\n    return 1\n")
             path = f.name
@@ -192,7 +192,7 @@ class TestSelfAuditorSource:
         finally:
             os.unlink(path)
 
-    def test_audit_source_large_file(self):
+    def test_check_source_large_file(self):
         with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:
             f.write("def x():\n    pass\n" * 3000)
             path = f.name
@@ -210,13 +210,13 @@ class TestSelfAuditorTests:
     
     Positive test cases for selfauditors.
     """
-    def test_audit_tests_no_tests_dir(self):
+    def test_check_tests_no_tests_dir(self):
         auditor = SelfAuditor()
         cat = auditor.scan_tests()
         assert cat.score >= 0
         assert cat.name == "tests"
 
-    def test_audit_tests_has_functions(self):
+    def test_check_tests_has_functions(self):
         auditor = SelfAuditor()
         cat = auditor.scan_tests()
         assert cat.max_score > 0
@@ -228,12 +228,12 @@ class TestSelfAuditorReachability:
     
     Positive test cases for selfauditorreachability.
     """
-    def test_audit_reachability_no_report(self):
+    def test_check_reachability_no_report(self):
         auditor = SelfAuditor(build_dir="/tmp/nonexistent_build_xyz")
         cat = auditor.check_reachability()
         assert cat.score == 0.0
 
-    def test_audit_reachability_with_report(self):
+    def test_check_reachability_with_report(self):
         auditor = SelfAuditor()
         report = {
             "total_features": 100,
@@ -245,7 +245,7 @@ class TestSelfAuditorReachability:
         assert cat.score > 0
         assert cat.score <= 100
 
-    def test_audit_reachability_critical(self):
+    def test_check_reachability_critical(self):
         auditor = SelfAuditor()
         report = {
             "total_features": 10,
@@ -264,12 +264,12 @@ class TestSelfAuditorProofs:
     
     Positive test cases for selfauditorproofs.
     """
-    def test_audit_proofs_no_dir(self):
+    def test_check_proofs_no_dir(self):
         auditor = SelfAuditor(build_dir="/tmp/nonexistent_build_xyz")
         cat = auditor.check_proofs()
         assert cat.score == 0.0
 
-    def test_audit_proofs_with_certs(self):
+    def test_check_proofs_with_certs(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             proofs_dir = os.path.join(tmpdir, "proofs", "vm")
             os.makedirs(proofs_dir)
@@ -289,12 +289,12 @@ class TestSelfAuditorBenchmarks:
     
     Positive test cases for selfauditorbenchmarks.
     """
-    def test_audit_benchmarks_no_report(self):
+    def test_check_benchmarks_no_report(self):
         auditor = SelfAuditor(build_dir="/tmp/nonexistent_build_xyz")
         cat = auditor.scan_benchmarks()
         assert cat.score == 0.0
 
-    def test_audit_benchmarks_with_report(self):
+    def test_check_benchmarks_with_report(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             with open(os.path.join(tmpdir, "benchmark_report.json"), "w") as f:
                 json.dump({"overall": 0.95, "subscores": {"naming": {"score": 0.8}}}, f)
@@ -309,12 +309,12 @@ class TestSelfAuditorClaims:
     
     Positive test cases for selfauditorclaims.
     """
-    def test_audit_claims_no_report(self):
+    def test_check_claims_no_report(self):
         auditor = SelfAuditor(build_dir="/tmp/nonexistent_build_xyz")
         cat = auditor.check_claims()
         assert cat.score == 0.0
 
-    def test_audit_claims_with_report(self):
+    def test_check_claims_with_report(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             with open(os.path.join(tmpdir, "evidence_report.json"), "w") as f:
                 json.dump({
@@ -335,12 +335,12 @@ class TestSelfAuditorMetrics:
     
     Positive test cases for selfauditormetrics.
     """
-    def test_audit_metrics_no_report(self):
+    def test_check_metrics_no_report(self):
         auditor = SelfAuditor(build_dir="/tmp/nonexistent_build_xyz")
         cat = auditor.check_metrics()
         assert cat.score == 0.0
 
-    def test_audit_metrics_good_scores(self):
+    def test_check_metrics_good_scores(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             with open(os.path.join(tmpdir, "metrics_report.json"), "w") as f:
                 json.dump({"overall": 0.85}, f)
@@ -348,7 +348,7 @@ class TestSelfAuditorMetrics:
             cat = auditor.check_metrics()
             assert cat.score > 70
 
-    def test_audit_metrics_low_scores(self):
+    def test_check_metrics_low_scores(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             with open(os.path.join(tmpdir, "metrics_report.json"), "w") as f:
                 json.dump({"overall": 0.3}, f)
@@ -363,13 +363,13 @@ class TestSelfAuditorDebt:
     
     Positive test cases for selfauditordebt.
     """
-    def test_audit_debt_no_stubs(self):
+    def test_check_debt_no_stubs(self):
         auditor = SelfAuditor()
         cat = auditor.check_debt()
         assert cat.max_score == 100
         assert cat.score >= 0
 
-    def test_audit_debt_penalizes_stubs(self):
+    def test_check_debt_penalizes_stubs(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             scripts_dir = os.path.join(tmpdir, "scripts")
             os.makedirs(scripts_dir)
@@ -395,12 +395,12 @@ class TestSelfAuditorAssumptions:
     
     Positive test cases for selfauditorassumptions.
     """
-    def test_audit_assumptions_no_report(self):
+    def test_check_assumptions_no_report(self):
         auditor = SelfAuditor(build_dir="/tmp/nonexistent_build_xyz")
         cat = auditor.check_assumptions()
         assert cat.score == 0.0
 
-    def test_audit_assumptions_clean(self):
+    def test_check_assumptions_clean(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             with open(os.path.join(tmpdir, "assumption_report.json"), "w") as f:
                 json.dump({
@@ -414,7 +414,7 @@ class TestSelfAuditorAssumptions:
             cat = auditor.check_assumptions()
             assert cat.score >= 90
 
-    def test_audit_assumptions_critical(self):
+    def test_check_assumptions_critical(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             with open(os.path.join(tmpdir, "assumption_report.json"), "w") as f:
                 json.dump({
@@ -436,12 +436,12 @@ class TestSelfAuditorReality:
     
     Positive test cases for selfauditorreality.
     """
-    def test_audit_reality_no_report(self):
+    def test_check_reality_no_report(self):
         auditor = SelfAuditor(build_dir="/tmp/nonexistent_build_xyz")
         cat = auditor.check_reality()
         assert cat.score == 0.0
 
-    def test_audit_reality_good(self):
+    def test_check_reality_good(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             with open(os.path.join(tmpdir, "reality_report.json"), "w") as f:
                 json.dump({
@@ -453,7 +453,7 @@ class TestSelfAuditorReality:
             cat = auditor.check_reality()
             assert cat.score > 70
 
-    def test_audit_reality_poor(self):
+    def test_check_reality_poor(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             with open(os.path.join(tmpdir, "reality_report.json"), "w") as f:
                 json.dump({
