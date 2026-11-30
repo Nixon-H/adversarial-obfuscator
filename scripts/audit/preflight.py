@@ -71,7 +71,15 @@ def main():
                 timeout=300):
         failures.append("ruff")
 
-    # 3. rust warnings-as-errors, matching CI strictness
+    # 3. workflow files must not just parse -- GitHub's parser rejects
+    # what PyYAML accepts silently.  The coverage-lane edit shipped a
+    # duplicate `env:` key that killed the workflow before any job
+    # started; a plain yaml.safe_load reported the file as valid.
+    if not _run("workflow yaml integrity",
+                ["python3", "scripts/audit/check_workflows.py"], timeout=60):
+        failures.append("workflows")
+
+    # 4. rust warnings-as-errors, matching CI strictness
     for crate in ("runtime", "relay"):
         crate_dir = os.path.join(ROOT, crate)
         if os.path.exists(os.path.join(crate_dir, "Cargo.toml")):
@@ -80,7 +88,7 @@ def main():
                         env_extra={"RUSTFLAGS": "-D warnings"}, timeout=600):
                 failures.append(f"cargo-{crate}")
 
-    # 4. unless --quick: the fast unit core that catches most breakage
+    # 5. unless --quick: the fast unit core that catches most breakage
     if not quick:
         if not _run("core unit smoke (evidence+cli+zk)",
                     [PYTEST, "-q", "tests/test_evidence.py", "tests/test_zk_state.py",
