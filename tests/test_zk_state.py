@@ -376,3 +376,56 @@ def test_offline_mode(sigma_params):
 def test_check_prerequisites():
     """Test that prerequisites check passes."""
     assert check_prerequisites() is True
+
+
+class TestSigmaProtocolInteractive:
+    """Interactive three-move form of the sigma protocol."""
+
+    def _proto(self):
+        from scripts.zk_state.sigma_protocol import SigmaProtocol, GroupParameters
+        # small safe-prime group p=23 q=11 (2^11 mod 23 == 1) for fast tests
+        return SigmaProtocol(GroupParameters(p=23, q=11, g=2))
+
+    def test_honest_roundtrip_accepts(self):
+        from scripts.zk_state.sigma_protocol import _mod_pow
+        proto = self._proto()
+        x = 7
+        y = _mod_pow(2, x, 23)
+        t, c, s = proto.prove_interactive(x)
+        assert proto.verify(t, c, s, y) is True
+
+    def test_wrong_witness_rejects(self):
+        from scripts.zk_state.sigma_protocol import _mod_pow
+        proto = self._proto()
+        y = _mod_pow(2, 7, 23)
+        t, c, s = proto.prove_interactive(9)  # proof for a different witness
+        assert proto.verify(t, c, s, y) is False
+
+    def test_response_for_wrong_challenge_rejects(self):
+        from scripts.zk_state.sigma_protocol import _mod_pow
+        proto = self._proto()
+        x = 7
+        y = _mod_pow(2, x, 23)
+        t, r = proto.commit()
+        c_real = proto.challenge()
+        c_fake = (c_real % 10) + 1
+        if c_fake == c_real:
+            c_fake += 1
+        s = proto.respond(r, c_fake, x)
+        assert proto.verify(t, c_real, s, y) is False
+
+    def test_noninteractive_composition_roundtrips(self):
+        proto = self._proto()
+        proof = proto.prove(42)
+        assert proto.verify_proof(proof, 42) is True
+        assert proto.verify_proof(proof, 43) is False  # wrong state binding
+
+    def test_out_of_subgroup_rejected(self):
+        from scripts.zk_state.sigma_protocol import _mod_pow
+        proto = self._proto()
+        x = 7
+        y = _mod_pow(2, x, 23)
+        t, c, s = proto.prove_interactive(x)
+        # order-2 element (p-1 = -1 has order 2, outside order-q subgroup)
+        assert proto.verify(22, c, s, y) is False
+        assert proto.verify(t, c, s, 22) is False
