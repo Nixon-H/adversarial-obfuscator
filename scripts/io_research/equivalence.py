@@ -6,7 +6,17 @@ from obfuscator.core.np_safe import np
 
 from .np_obfuscation import MatrixBranchingProgram
 
-_rng = np.random.default_rng()
+# Lazy on purpose: instantiating the generator at module scope runs numpy code
+# at import time, which breaks the np_safe contract -- importing this module
+# must stay safe where numpy is absent, and only actual use may fail.
+_rng = None
+
+
+def _get_rng():
+    global _rng
+    if _rng is None:
+        _rng = np.random.default_rng()
+    return _rng
 
 
 def verify_equivalence(
@@ -30,7 +40,7 @@ def verify_equivalence(
     for _ in range(num_samples):
         inputs = []
         for _p in range(param_count):
-            inputs.append(int(_rng.integers(-100, 100)))
+            inputs.append(int(_get_rng().integers(-100, 100)))
         input_bits = _to_bits(inputs)
 
         bp_output = obfuscated_bp.evaluate(input_bits, param_values=np.array(inputs, dtype=float))

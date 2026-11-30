@@ -476,3 +476,72 @@ def add(a, b):
 
         compatible, reason = is_io_compatible(func)
         assert not compatible
+
+
+class TestNumpyAbsentDegradation:
+    """
+    TestNumpyAbsentDegradation
+
+    Regression pins for the build-linux CI lane failure (2026-11-30): the lane
+    installs no Python dependencies, io_research is enabled by the build, and
+    ``equivalence.py`` instantiated a numpy RNG at module scope -- so merely
+    importing the package crashed the whole build, exactly the failure the
+    np_safe shim exists to prevent. The contract: importing io_research must
+    succeed without numpy, and the stage must skip rather than crash.
+    """
+
+    def test_import_is_safe_without_numpy(self):
+        """Importing scripts.io_research in a numpy-less interpreter must work."""
+        import subprocess
+        import sys
+
+        probe = (
+            "import sys; sys.modules['numpy'] = None; "
+            "import scripts.io_research; "
+            "import scripts.io_research.equivalence; "
+            "print('import-ok')"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", probe],
+            capture_output=True, text=True, timeout=120,
+        )
+        assert result.returncode == 0, (
+            "io_research import crashed without numpy: " + result.stderr[-2000:]
+        )
+        assert "import-ok" in result.stdout
+
+    def test_stage_skips_gracefully_without_numpy(self, monkeypatch):
+        """stage_io_research must return None, not raise, when numpy is absent."""
+        import types
+
+        import obfuscator.core.np_safe as np_safe
+        from scripts.stages.stage_io_research import stage_io_research
+
+        monkeypatch.setattr(np_safe, "HAS_NUMPY", False)
+        args = types.SimpleNamespace(io_research=True, io_research_functions=None,
+                                     payload=None)
+        # An ir_module is passed directly so the payload-loading path cannot
+        # mask the numpy guard with its own early return.
+        assert stage_io_research(args, ir_module=object()) is None
+
+    def test_no_module_scope_numpy_use_in_io_research(self):
+        """No io_research module may run numpy code at import time again."""
+        import ast
+        import os
+
+        pkg_dir = os.path.join(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))), "scripts", "io_research")
+        offenders = []
+        for fname in sorted(os.listdir(pkg_dir)):
+            if not fname.endswith(".py"):
+                continue
+            tree = ast.parse(open(os.path.join(pkg_dir, fname)).read())
+            for node in tree.body:
+                if isinstance(node, (ast.Assign, ast.Expr)):
+                    src = ast.unparse(node)
+                    # Attribute access like np.random.default_rng() executed at
+                    # module scope fires numpy at import time. Plain names and
+                    # type annotations are safe.
+                    if "np." in src and "(" in src:
+                        offenders.append("%s line %d: %s" % (fname, node.lineno, src[:80]))
+        assert not offenders, "module-scope numpy calls reintroduced:\n" + "\n".join(offenders)
