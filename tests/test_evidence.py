@@ -578,3 +578,38 @@ def test_citation_check_tool_detects_broken_and_valid():
     assert len(broken) == 2, f"expected exactly 2 broken, got {broken}"
     assert any("NoSuchSymbolEver" in b for b in broken)
     assert any("out of range" in b for b in broken)
+
+
+def test_ir_llvm_features_default_on_with_degradation():
+    """fhe-vm/io-research/kernel-assist/rop are default-on but degrade
+    gracefully when their pipeline stage is skipped; zk-state stays
+    opt-in because safe-prime generation measures 155s per build."""
+    import scripts.build as b
+    for f in ("fhe_vm", "io_research", "kernel_assist", "rop"):
+        assert f in b._RESEARCH_DEFAULT_ON, f
+    for f in ("zk_state", "distributed_vm", "multi_binary", "gpu_execution"):
+        assert f not in b._RESEARCH_DEFAULT_ON, f
+
+
+def test_graceful_degradation_semantics():
+    """Degradation turns off only defaulted features whose stage is
+    skipped; explicit requests survive so the conflict detector can
+    hard-fail them."""
+    import argparse
+
+    import scripts.build as b
+    opts = argparse.Namespace()
+    b._set_defaults(opts)
+    opts.skip_irgen = True
+    opts.research = None
+    b._apply_build_namespaces(opts)
+    assert opts.fhe_vm is False  # degraded
+    assert opts.rop is True      # llvm-dependent, unaffected by irgen skip
+
+    opts2 = argparse.Namespace()
+    b._set_defaults(opts2)
+    opts2.skip_irgen = True
+    opts2.research = ["fhe-vm"]
+    b._apply_build_namespaces(opts2)
+    assert opts2.fhe_vm is True  # explicit: survives, conflict detector errors
+    assert "fhe_vm" in opts2._explicit_dests

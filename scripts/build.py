@@ -464,6 +464,24 @@ _RESEARCH_DEFAULT_ON = frozenset({
     # available as an explicit opt-in.
     "gpu_hybrid",
     "uarch_diversity",
+    # IR/LLVM-dependent research features, enabled through the graceful
+    # degradation machinery in _degrade_unsupported_defaults: they run in
+    # full builds and automatically stand down in stage-skipping ones, so
+    # they no longer break the lanes that legitimately skip irgen/llvmgen.
+    # Each produces REAL measured evidence (no artifact mutation):
+    #   fhe-vm        -- real BGV circuit execution + overhead benchmarks
+    #   io-research   -- honestly-labelled measured-only iO research
+    #   kernel-assist -- real kernel capability detection (~0.3s)
+    #   rop           -- real ROP chain compilation output
+    # Excluded deliberately:
+    #   zk-state      -- measured 155s safe-prime generation per build
+    #   distributed-vm-- feeds hardcoded demo instructions, not payload IR
+    #   multi-binary  -- changes the deployment shape of the artifact
+    #   gpu-execution -- subsumed by gpu-hybrid (overlap)
+    "fhe_vm",
+    "io_research",
+    "kernel_assist",
+    "rop",
 })
 
 
@@ -513,6 +531,14 @@ def _run_report_namespace(opts, values, catalog, params, flag):
     """Apply --audit/--research names and key=value parameter overrides."""
     if not values:
         return
+    # Track which destinations the user explicitly requested.  Default-on
+    # features whose pipeline dependencies are skipped degrade gracefully
+    # (off + log); explicitly requested ones must still hard-fail through
+    # the conflict detector, because silently dropping a request is worse.
+    explicit = getattr(opts, "_explicit_dests", None)
+    if explicit is None:
+        explicit = set()
+        opts._explicit_dests = explicit
     names = list(catalog) if "all" in values else values
     for item in names:
         if item.startswith("no-") and "=" not in item:
@@ -543,6 +569,41 @@ def _run_report_namespace(opts, values, catalog, params, flag):
         if item not in catalog:
             raise SystemExit("--%s: unknown name %r (see --help)" % (flag, item))
         setattr(opts, catalog[item], True)
+        opts._explicit_dests.add(catalog[item])
+
+
+def _degrade_unsupported_defaults(opts):
+    """Turn off default-on features whose pipeline dependencies are skipped.
+
+    The conflict database (scripts/conflicts/known_conflicts.py) encodes
+    feature->stage dependencies as ERROR-level incompatibilities, e.g.
+    fhe_vm requires IR generation.  For an explicitly requested feature
+    that combination is a genuine user error and the conflict detector
+    correctly aborts.  For a feature that is merely on by default, the
+    correct semantics is graceful degradation -- the same contract
+    microjit already has with --skip-encrypt: the feature does not
+    activate, the build continues, and the degradation is visible in the
+    log.  Without this layer, defaulting any IR/LLVM-dependent feature on
+    makes every legitimate stage-skipping build impossible (this exact
+    failure turned master CI red in the gpu_execution experiment).
+    """
+    from scripts.conflicts.known_conflicts import KNOWN_CONFLICTS
+    from scripts.conflicts.detector import ConflictType, Severity
+    explicit = getattr(opts, "_explicit_dests", set()) or set()
+    degraded = []
+    for rule in KNOWN_CONFLICTS:
+        if rule.conflict_type != ConflictType.INCOMPATIBLE or rule.severity != Severity.ERROR:
+            continue
+        for skip_flag, feature in ((rule.flag_a, rule.flag_b), (rule.flag_b, rule.flag_a)):
+            if not skip_flag.startswith("skip_"):
+                continue
+            if feature.startswith("skip_") or feature in explicit:
+                continue
+            if getattr(opts, feature, False) and getattr(opts, skip_flag, False):
+                setattr(opts, feature, False)
+                degraded.append((feature, skip_flag))
+    for feature, skip_flag in degraded:
+        print("[ DEGRADED ] %s: off (requires stage disabled by --%s)" % (feature, skip_flag.replace("_", "-")))
 
 
 def _apply_build_namespaces(opts):
@@ -580,6 +641,7 @@ def _apply_build_namespaces(opts):
                           _AUDIT_CATALOG, _AUDIT_PARAMS, "audit")
     _run_report_namespace(opts, getattr(opts, "research", None),
                           _RESEARCH_CATALOG, _RESEARCH_PARAMS, "research")
+    _degrade_unsupported_defaults(opts)
     # Advanced protection is a security feature: ON by default. Disable it
     # through the one exclusion flag: --exclude advanced-protection.
     if not getattr(opts, "_phase2_excluded", False):
