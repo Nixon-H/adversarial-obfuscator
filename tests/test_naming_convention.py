@@ -154,3 +154,28 @@ def test_scanners_match_stage_not_phase_functions():
             if 'startswith("phase' in stripped or "startswith('phase" in stripped:
                 offenders.append((rel, stripped[:80]))
     assert not offenders, "phase-anchored scanner filters: %s" % offenders
+
+
+def test_no_dead_audit_catalog_references():
+    """The reality scorer and measure_flag_effect kept referencing
+    _AUDIT_CATALOG / ["--audit", ...] invocation arrays after the constants
+    and flag were renamed -- dead references that silently resolved nothing.
+    Pin: no consumer may reference the retired constant names or invoke the
+    retired flag spelling."""
+    offenders = []
+    for path in _iter_py_files_with_tests():
+        if os.path.basename(path) == "test_naming_convention.py":
+            continue
+        try:
+            text = open(path, encoding="utf-8").read()
+        except (UnicodeDecodeError, OSError):
+            continue
+        for line in text.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("#"):
+                continue
+            if "_AUDIT_CATALOG" in stripped or "_AUDIT_PARAMS" in stripped:
+                offenders.append((os.path.relpath(path, ROOT), stripped[:70]))
+            if '"--audit"' in stripped or "'--audit'" in stripped:
+                offenders.append((os.path.relpath(path, ROOT), stripped[:70]))
+    assert not offenders, "dead audit catalog/flag references: %s" % offenders

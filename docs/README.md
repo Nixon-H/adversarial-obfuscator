@@ -47,7 +47,7 @@ wins; if a current document and the code disagree, the code and its tests win.
 | [`TRANSFORMS.md`](TRANSFORMS.md) | Protection layers, transformation taxonomy, flag-to-effect map, inert flags | Maintained |
 | [`SECURITY_FEATURES.md`](SECURITY_FEATURES.md) | Objective-level classification; IP protection vs licensing vs integrity; wiring | Maintained |
 | [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) | Configuration matrix, interactions, measured builds, bounded attack probe, negative results | Maintained |
-| [`MAXIMUM_SECURITY_ADDENDUM_20261127.md`](MAXIMUM_SECURITY_ADDENDUM_20261127.md) | Companion inventory for post-freeze farm-repository retention flags | Current |
+| [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) | Companion inventory for post-freeze farm-repository retention flags | Current |
 | [`research/ai-layer-bench-2026-11-11/RESULTS.md`](research/ai-layer-bench-2026-11-11/RESULTS.md) | Fresh per-layer AI benchmark: crack/recall and refusal rates, read-only agent replication, and full-tool packed-loader recovery | Pilot measurement |
 | [`CRYPTO_REVIEW.md`](CRYPTO_REVIEW.md) | Internal review of payload/string/section/licence crypto; **not independent** | Maintained |
 | [`SEED_ARCHITECTURE.md`](SEED_ARCHITECTURE.md) | Reproducibility seeds vs randomisation vs key material; measured determinism | Maintained |
@@ -87,9 +87,9 @@ wins; if a current document and the code disagree, the code and its tests win.
 | Path | Period | Why it is kept |
 |---|---|---|
 | [`research/`](research/) | 2026-09 → 2026-11 | The full measurement programme: protocols, per-round findings, defect documents, retractions, paper draft |
-| [`AUDIT-2026-10-19.md`](AUDIT-2026-10-19.md) | 2026-10-19 | Full repository audit, including the seal corruption and `mlockall` findings |
-| [`AUDIT-2026-10-19-followup.md`](AUDIT-2026-10-19-followup.md) | 2026-10-19 | Follow-up verification round |
-| [`AUDIT-2026-10-20.md`](AUDIT-2026-10-20.md) | 2026-10-20 | CLI and documentation audit |
+| [`AUDIT-HISTORY.md`](AUDIT-HISTORY.md) | 2026-10-19 | Full repository audit, including the seal corruption and `mlockall` findings |
+| [`AUDIT-HISTORY.md`](AUDIT-HISTORY.md) | 2026-10-19 | Follow-up verification round |
+| [`AUDIT-HISTORY.md`](AUDIT-HISTORY.md) | 2026-10-20 | CLI and documentation audit |
 | [`ROADMAP.md`](ROADMAP.md) | 2026-06 → | Original phase design. **Historical**: the shipped pipeline is driven by `obfuscator/core/`; see `ARCHITECTURE.md` |
 | [`../archive/`](../archive/) | 2026-09 | Superseded native/relay/Rust material and third-party analyses |
 

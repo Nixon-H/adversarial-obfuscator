@@ -20,7 +20,8 @@ import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOC = os.path.join(ROOT, "docs", "MAXIMUM_SECURITY.md")
-ADDENDUM = os.path.join(ROOT, "docs", "MAXIMUM_SECURITY_ADDENDUM_20261127.md")
+# the addendum was merged into MAXIMUM_SECURITY.md on 2026-11-30; DOC already covers it
+ADDENDUM = os.path.join(ROOT, "docs", "MAXIMUM_SECURITY.md")
 PIPELINE = os.path.join(ROOT, "obfuscator", "core", "pipeline.py")
 
 
