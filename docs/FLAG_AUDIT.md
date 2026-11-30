@@ -69,7 +69,7 @@ licence/Web3 path.
 Four true alias flags were also **removed** (no behaviour lost — the
 canonical flag keeps everything, including the Item-126 hybrid demo):
 poison-all → `--provenance-poison`, gpu → `--gpu-execution`,
-cpu-gpu-hybrid → `--gpu-hybrid`, advanced-protection → `--phase2`.
+cpu-gpu-hybrid → `--gpu-hybrid`, advanced-protection (formerly `--phase2`; the phase2 surface was consolidated away in 2026-12 — advanced protection is on by default, disable with `--exclude advanced-protection`).
 
 ## Namespace flags — the whole CLI in four more flags (2026-11-12)
 
@@ -421,7 +421,7 @@ protections, and correctly cost nothing at artefact run time.
 | `--native` | loader | `` | Packaging / native |
 | `--native-only` | loader | `` | Packaging / native |
 | `--no-generate-payload-h` | build.py | `` | Packaging / native |
-| `--phase2-extras` | build.py | `` | Packaging / native |
+| ~~`--phase2-extras`~~ | retired | `` | never existed in the parser; audit-doc drift |
 | `--platform` | loader | `'auto'` | Packaging / native |
 | `--portable` | loader | `False` | Packaging / native |
 | `--pyinstaller-spec` | build.py | `` | Packaging / native |
@@ -525,8 +525,8 @@ protections, and correctly cost nothing at artefact run time.
 | `--no-unicode-ids` | build.py | `` | Static code obfuscation |
 | `--opaque-predicates` | both | `True` | Static code obfuscation |
 | `--opt-level` | both | `4` | Static code obfuscation |
-| `--phase2` | build.py | `` | Static code obfuscation |
-| `--phase2-only` | build.py | `` | Static code obfuscation |
+| ~~`--phase2`~~ | retired | `` | never existed in the parser; advanced protection is default-on |
+| ~~`--phase2-only`~~ | retired | `` | never existed in the parser |
 | `--poly-engine` | build.py | `` | Static code obfuscation |
 | `--randomization-level` | build.py | `3` | Static code obfuscation |
 | `--randomization-seed` | build.py | `None` | Static code obfuscation |

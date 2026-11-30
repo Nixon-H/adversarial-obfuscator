@@ -56,7 +56,7 @@ def test_weak_or_small_validation_does_not_allow_control():
 
 def test_adaptive_control_paths_use_the_gate():
     build_src = _repo_file("scripts", "build.py").read()
-    phase_src = _repo_file("scripts", "phases", "phase07_phase2.py").read()
+    phase_src = _repo_file("scripts", "phases", "phase07_advanced_protection.py").read()
     assert build_src.count("control_permitted(") >= 2  # two adaptive call sites
     assert "Adaptive rewrite disabled" in build_src
     assert "Adaptive adversarial rewrite disabled" in build_src

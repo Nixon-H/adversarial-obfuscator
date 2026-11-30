@@ -54,7 +54,7 @@ def test_relay_attestation_module():
 
 # ── Item 45: Provenance replacement ───────────────────────────────────
 def test_provenance_replace_mode():
-    from scripts.phases.phase07_phase2 import phase_provenance_removal
+    from scripts.phases.phase07_advanced_protection import phase_provenance_removal
     assert hasattr(phase_provenance_removal, "__call__")
 
 
@@ -73,7 +73,7 @@ def test():
 
 # ── Item 46: Adaptive classifier loop ─────────────────────────────────
 def test_adaptive_classifier_loop_exists():
-    from scripts.phases.phase07_phase2 import phase_adaptive_classifier_loop
+    from scripts.phases.phase07_advanced_protection import phase_adaptive_classifier_loop
     assert hasattr(phase_adaptive_classifier_loop, "__call__")
 
 

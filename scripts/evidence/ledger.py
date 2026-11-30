@@ -233,7 +233,7 @@ class EvidenceLedger:
             ("CFG flattening hides control flow", "source_code", "obfuscator/core/transforms.py"),
             ("MBA substitutions resist SMT solvers", "source_code", "obfuscator/core/transforms.py"),
             ("Encrypted execution", "source_code", "scripts/phases/phase04_encrypt.py"),
-            ("VM opcode obfuscation", "source_code", "scripts/phases/phase07_phase2.py"),
+            ("VM opcode obfuscation", "source_code", "scripts/phases/phase07_advanced_protection.py"),
             ("ROP chain integrity", "source_code", "scripts/phases/phase08_rop.py"),
             ("Fragment isolation", "source_code", "scripts/fragment/__init__.py"),
             ("Watermark survivability", "source_code", "scripts/watermark/semantic_watermark.py"),
