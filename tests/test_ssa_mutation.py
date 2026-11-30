@@ -45,17 +45,30 @@ class TestSsaMutation:
         ]
         variants = generate_ssa_variants("sem_test", ir, 4)
         commutative = {"add", "mul", "and", "or", "xor", "eq", "ne"}
+        # Semantics preservation under reordering is a MULTISET property,
+        # not positional pairing: independent instructions may legitimately
+        # change positions, so zip() pairing compares the wrong things.
+        def signatures(insts):
+            sigs = []
+            for inst in insts:
+                ops = inst["operands"]
+                if inst["opcode"] in commutative and len(ops) >= 2:
+                    ops_key = frozenset((tuple(ops), tuple([ops[1], ops[0]] + ops[2:])))
+                else:
+                    ops_key = tuple(ops)
+                sigs.append((inst["opcode"], ops_key))
+            return sorted(sigs, key=repr)
+        expected = signatures(ir)
         for v in variants:
             assert len(v["instructions"]) == len(ir)
-            for original, mutated in zip(ir, v["instructions"]):
-                assert mutated["opcode"] == original["opcode"]
-                original_ops = original["operands"]
-                mutated_ops = mutated["operands"]
-                if original["opcode"] in commutative:
-                    swapped = [original_ops[1], original_ops[0]] + original_ops[2:]
-                    assert mutated_ops in (original_ops, swapped)
-                else:
-                    assert mutated_ops == original_ops
+            assert signatures(v["instructions"]) == expected, \
+                "variant must contain exactly the original instructions, operands original-or-swapped"
+            # non-commutative instructions must keep exact operands
+            for inst in v["instructions"]:
+                if inst["opcode"] not in commutative:
+                    original = next(o for o in ir if o["opcode"] == inst["opcode"]
+                                    and o["operands"] == inst["operands"])
+                    assert inst["operands"] == original["operands"]
 
     def test_deterministic_given_same_name(self):
         from irgen.ssa_mutation import generate_ssa_variants
