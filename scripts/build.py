@@ -2417,7 +2417,26 @@ in config/default.json.
             # to log that it was withheld; the file was never embedded and no
             # consumer needed it. Persisting a key beside its ciphertext is the
             # exact failure mode this stage exists to avoid.
-            log("CRYPTO_BINDING", "Chain secret kept in memory (not written to disk)")
+            # The .bin above was previously the END of the feature: the chain
+            # secret was random per build and discarded, so nothing anywhere
+            # could ever decrypt the fragments -- pure theater.  The real
+            # artifact is a self-contained chained-decryption executable whose
+            # root secret derives at runtime from the artifact's own
+            # self-digest (execution-state binding): patch the bootstrap and
+            # derivation yields the wrong key; tamper with or reorder
+            # fragments and the chain fails closed.
+            try:
+                from scripts.binding.chain_bootstrap import build_chained_artifact
+                chained_out = os.path.join(
+                    BUILD_DIR, f"crypto_chained_{os.path.basename(payload_path)}")
+                with open(payload_path, "rb") as _pf:
+                    _payload_bytes = _pf.read()
+                cb_meta = build_chained_artifact(_payload_bytes, chained_out)
+                log("CRYPTO_BINDING",
+                    f"Chained artifact -> {chained_out} "
+                    f"({cb_meta['fragments']} fragments, digest {cb_meta['digest_hex'][:16]}...)")
+            except Exception as _cb_chain_err:
+                log("ERROR", f"Chained artifact emission failed: {_cb_chain_err}")
             # payload.h was generated ~430 lines earlier (Stage 2e), before
             # these binding files existed, so its embed step silently skipped.
             # Re-run it now (best-effort) so --crypto-binding actually lands.
