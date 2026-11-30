@@ -114,17 +114,17 @@ jobs:
         # while still reporting green. Release CI must fail on drift:
         # an artefact compiled by an unapproved toolchain is not the
         # artefact the lock file describes.
-        env:
-          NIXON_REQUIRE_ARTEFACTS: "1"
-          NIXON_REQUIRE_DEP_LOCK: "1"
         # -u: unbuffered, so the log timestamps each test as it starts
         # instead of in 4 KB chunks; that is what made the 3.13/3.14
         # slowness impossible to attribute to a test.
         env:
+          NIXON_REQUIRE_ARTEFACTS: "1"
+          NIXON_REQUIRE_DEP_LOCK: "1"
           # The full build-and-run native-path test gates on this because
-          # it costs minutes (measured 147s locally, not the 30s the gate comment claimed); the lane already spends that many times over on
-          # the suite, and the gate meant the deepest end-to-end coverage
-          # never ran anywhere in CI.
+          # it costs minutes (measured 147s locally, not the 30s the gate
+          # comment claimed); the lane already spends that many times over
+          # on the suite, and the gate meant the deepest end-to-end
+          # coverage never ran anywhere in CI.
           NIXON_E2E_NATIVE: "1"
         run: python3 -u -m pytest tests/ -v -rs
       - name: End-to-end artifact check
