@@ -59,12 +59,12 @@ class TestSelfAuditBenchmarks:
             "partially_reachable": list(range(30)),
             "unreachable": list(range(20)),
         }
-        cat = benchmark(auditor.audit_reachability, report)
+        cat = benchmark(auditor.check_reachability, report)
         assert cat.score >= 0
 
     def test_bench_reachability_no_report(self, benchmark, auditor):
         auditor.build_dir = "/tmp/nonexistent_bench_xyz"
-        cat = benchmark(auditor.audit_reachability)
+        cat = benchmark(auditor.check_reachability)
         assert cat.score == 0.0
 
     def test_bench_proofs_with_certs(self, benchmark, auditor):
@@ -75,12 +75,12 @@ class TestSelfAuditBenchmarks:
                 with open(os.path.join(proofs_dir, f"proof_{i}.json"), "w") as f:
                     json.dump({"validated": i % 3 != 0, "equivalent": i % 3 != 0}, f)
             auditor.build_dir = tmpdir
-            cat = benchmark(auditor.audit_proofs)
+            cat = benchmark(auditor.check_proofs)
             assert cat.score >= 0
 
     def test_bench_proofs_no_dir(self, benchmark, auditor):
         auditor.build_dir = "/tmp/nonexistent_bench_xyz"
-        cat = benchmark(auditor.audit_proofs)
+        cat = benchmark(auditor.check_proofs)
         assert cat.score == 0.0
 
     def test_bench_metrics_good(self, benchmark, auditor):
@@ -88,12 +88,12 @@ class TestSelfAuditBenchmarks:
             with open(os.path.join(tmpdir, "metrics_report.json"), "w") as f:
                 json.dump({"overall": 0.92, "scores": {"resilience": 0.95}}, f)
             auditor.build_dir = tmpdir
-            cat = benchmark(auditor.audit_metrics)
+            cat = benchmark(auditor.check_metrics)
             assert cat.score > 50
 
     def test_bench_metrics_no_report(self, benchmark, auditor):
         auditor.build_dir = "/tmp/nonexistent_bench_xyz"
-        cat = benchmark(auditor.audit_metrics)
+        cat = benchmark(auditor.check_metrics)
         assert cat.score == 0.0
 
     def test_bench_claims_audit(self, benchmark, auditor):
@@ -107,11 +107,11 @@ class TestSelfAuditBenchmarks:
                     "unverified_claims": [],
                 }, f)
             auditor.build_dir = tmpdir
-            cat = benchmark(auditor.audit_claims)
+            cat = benchmark(auditor.check_claims)
             assert cat.score > 70
 
     def test_bench_debt_audit(self, benchmark, auditor):
-        cat = benchmark(auditor.audit_debt)
+        cat = benchmark(auditor.check_debt)
         assert cat.max_score == 100
 
     def test_bench_assumptions_good(self, benchmark, auditor):
@@ -125,7 +125,7 @@ class TestSelfAuditBenchmarks:
                     "critical_unsatisfied": [],
                 }, f)
             auditor.build_dir = tmpdir
-            cat = benchmark(auditor.audit_assumptions)
+            cat = benchmark(auditor.check_assumptions)
             assert cat.score > 50
 
     def test_bench_reality_good(self, benchmark, auditor):
@@ -137,7 +137,7 @@ class TestSelfAuditBenchmarks:
                     "critical_gaps": [],
                 }, f)
             auditor.build_dir = tmpdir
-            cat = benchmark(auditor.audit_reality)
+            cat = benchmark(auditor.check_reality)
             assert cat.score > 70
 
     def test_bench_markdown_report(self, benchmark):

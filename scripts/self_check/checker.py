@@ -236,7 +236,7 @@ class SelfAuditor:
     # ------------------------------------------------------------------ #
     # Reachability audit
     # ------------------------------------------------------------------ #
-    def audit_reachability(self, reachability_report: Optional[dict] = None) -> VerificationCategory:
+    def check_reachability(self, reachability_report: Optional[dict] = None) -> VerificationCategory:
         """Audit feature reachability: loads reachability_report.json and checks unreachable/partial feature ratios."""
         cat = VerificationCategory(name="reachability", score=0, max_score=100)
         findings: List[VerificationFinding] = []
@@ -333,7 +333,7 @@ class SelfAuditor:
     # ------------------------------------------------------------------ #
     # Proofs audit
     # ------------------------------------------------------------------ #
-    def audit_proofs(self) -> VerificationCategory:
+    def check_proofs(self) -> VerificationCategory:
         """Audit proof certificates: count total/failed proofs, check for missing proof categories."""
         cat = VerificationCategory(name="proofs", score=0, max_score=100)
         findings: List[VerificationFinding] = []
@@ -491,7 +491,7 @@ class SelfAuditor:
     # ------------------------------------------------------------------ #
     # Claims / Evidence audit
     # ------------------------------------------------------------------ #
-    def audit_claims(self) -> VerificationCategory:
+    def check_claims(self) -> VerificationCategory:
         """Audit evidence/claims from evidence_report.json: unverified claims, evidence coverage, total claims."""
         cat = VerificationCategory(name="claims", score=0, max_score=100)
         findings: List[VerificationFinding] = []
@@ -573,7 +573,7 @@ class SelfAuditor:
     # ------------------------------------------------------------------ #
     # Metrics audit
     # ------------------------------------------------------------------ #
-    def audit_metrics(self) -> VerificationCategory:
+    def check_metrics(self) -> VerificationCategory:
         """Audit resilience metrics from metrics_report.json: check overall resilience score."""
         cat = VerificationCategory(name="metrics", score=0, max_score=100)
         findings: List[VerificationFinding] = []
@@ -634,7 +634,7 @@ class SelfAuditor:
     # ------------------------------------------------------------------ #
     # Debt audit (technical debt indicators)
     # ------------------------------------------------------------------ #
-    def audit_debt(self) -> VerificationCategory:
+    def check_debt(self) -> VerificationCategory:
         """Audit technical debt: count stub functions, pass statements, NotImplementedErrors, TODO markers in all scripts."""
         cat = VerificationCategory(name="debt", score=0, max_score=100)
         findings: List[VerificationFinding] = []
@@ -733,7 +733,7 @@ class SelfAuditor:
     # ------------------------------------------------------------------ #
     # Assumptions audit
     # ------------------------------------------------------------------ #
-    def audit_assumptions(self) -> VerificationCategory:
+    def check_assumptions(self) -> VerificationCategory:
         """Audit runtime assumptions from assumption_report.json: critical unsatisfied, unknown, and total."""
         cat = VerificationCategory(name="assumptions", score=0, max_score=100)
         findings: List[VerificationFinding] = []
@@ -811,7 +811,7 @@ class SelfAuditor:
     # ------------------------------------------------------------------ #
     # Reality audit
     # ------------------------------------------------------------------ #
-    def audit_reality(self) -> VerificationCategory:
+    def check_reality(self) -> VerificationCategory:
         """Audit reality scores from reality_report.json: overall score, critical gaps."""
         cat = VerificationCategory(name="reality", score=0, max_score=100)
         findings: List[VerificationFinding] = []
@@ -889,14 +889,14 @@ class SelfAuditor:
         categories: Dict[str, VerificationCategory] = {}
         categories["source"] = self.scan_source(payload_path)
         categories["tests"] = self.scan_tests()
-        categories["reachability"] = self.audit_reachability()
-        categories["proofs"] = self.audit_proofs()
+        categories["reachability"] = self.check_reachability()
+        categories["proofs"] = self.check_proofs()
         categories["benchmarks"] = self.scan_benchmarks()
-        categories["claims"] = self.audit_claims()
-        categories["metrics"] = self.audit_metrics()
-        categories["debt"] = self.audit_debt()
-        categories["assumptions"] = self.audit_assumptions()
-        categories["reality"] = self.audit_reality()
+        categories["claims"] = self.check_claims()
+        categories["metrics"] = self.check_metrics()
+        categories["debt"] = self.check_debt()
+        categories["assumptions"] = self.check_assumptions()
+        categories["reality"] = self.check_reality()
 
         total_score = sum(c.score for c in categories.values())
         total_max = sum(c.max_score for c in categories.values())

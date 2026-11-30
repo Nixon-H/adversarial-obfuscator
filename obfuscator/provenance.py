@@ -605,7 +605,7 @@ def wrap_library_calls(
     return result
 
 
-def audit_provenance(binary_path: str) -> dict[str, Any]:
+def verify_provenance(binary_path: str) -> dict[str, Any]:
     """Scan compiled binary for provenance leaks.
 
     Returns {pass: bool, warnings: list, errors: list}
@@ -744,7 +744,7 @@ def main():
         print(f"Stripped source written to {args.output}")
 
     elif args.command == "audit":
-        result = audit_provenance(args.binary)
+        result = verify_provenance(args.binary)
         status = "PASS" if result["pass"] else "FAIL"
         print(f"Audit result: {status}")
         for w in result.get("warnings", []):

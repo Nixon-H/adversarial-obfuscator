@@ -352,7 +352,7 @@ class EvidenceCompletenessScorer:
         for root, dirs, files in os.walk(self.root_dir):
             dirs[:] = [d for d in dirs if not self._skip_dir(d)]
             for f in files:
-                if "audit" in f.lower() or "audit" in root.lower():
+                if any(t in f.lower() or t in root.lower() for t in ("audit", "verify", "review")):
                     file_path = os.path.join(root, f)
                     if _is_too_large(file_path):
                         continue
@@ -433,7 +433,7 @@ class EvidenceCompletenessScorer:
         for root, dirs, files in os.walk(self.root_dir):
             dirs[:] = [d for d in dirs if not self._skip_dir(d)]
             for f in files:
-                if "audit" in f.lower() or "audit" in root.lower():
+                if any(t in f.lower() or t in root.lower() for t in ("audit", "verify", "review")):
                     all_audit_files.append(os.path.join(root, f))
 
         test_contents = {}

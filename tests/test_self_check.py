@@ -230,7 +230,7 @@ class TestSelfAuditorReachability:
     """
     def test_audit_reachability_no_report(self):
         auditor = SelfAuditor(build_dir="/tmp/nonexistent_build_xyz")
-        cat = auditor.audit_reachability()
+        cat = auditor.check_reachability()
         assert cat.score == 0.0
 
     def test_audit_reachability_with_report(self):
@@ -241,7 +241,7 @@ class TestSelfAuditorReachability:
             "partially_reachable": list(range(10)),
             "unreachable": list(range(10)),
         }
-        cat = auditor.audit_reachability(report)
+        cat = auditor.check_reachability(report)
         assert cat.score > 0
         assert cat.score <= 100
 
@@ -253,7 +253,7 @@ class TestSelfAuditorReachability:
             "partially_reachable": [],
             "unreachable": list(range(10)),
         }
-        cat = auditor.audit_reachability(report)
+        cat = auditor.check_reachability(report)
         assert any(f.severity == "critical" for f in cat.findings)
         assert cat.score < 50
 
@@ -266,7 +266,7 @@ class TestSelfAuditorProofs:
     """
     def test_audit_proofs_no_dir(self):
         auditor = SelfAuditor(build_dir="/tmp/nonexistent_build_xyz")
-        cat = auditor.audit_proofs()
+        cat = auditor.check_proofs()
         assert cat.score == 0.0
 
     def test_audit_proofs_with_certs(self):
@@ -278,7 +278,7 @@ class TestSelfAuditorProofs:
             with open(os.path.join(proofs_dir, "vm_proof_sub.json"), "w") as f:
                 json.dump({"validated": False, "equivalent": False}, f)
             auditor = SelfAuditor(build_dir=tmpdir)
-            cat = auditor.audit_proofs()
+            cat = auditor.check_proofs()
             assert cat.score > 0
             assert len(cat.findings) > 0
 
@@ -311,7 +311,7 @@ class TestSelfAuditorClaims:
     """
     def test_audit_claims_no_report(self):
         auditor = SelfAuditor(build_dir="/tmp/nonexistent_build_xyz")
-        cat = auditor.audit_claims()
+        cat = auditor.check_claims()
         assert cat.score == 0.0
 
     def test_audit_claims_with_report(self):
@@ -325,7 +325,7 @@ class TestSelfAuditorClaims:
                     "unverified_claims": [],
                 }, f)
             auditor = SelfAuditor(build_dir=tmpdir)
-            cat = auditor.audit_claims()
+            cat = auditor.check_claims()
             assert cat.score > 70
 
 
@@ -337,7 +337,7 @@ class TestSelfAuditorMetrics:
     """
     def test_audit_metrics_no_report(self):
         auditor = SelfAuditor(build_dir="/tmp/nonexistent_build_xyz")
-        cat = auditor.audit_metrics()
+        cat = auditor.check_metrics()
         assert cat.score == 0.0
 
     def test_audit_metrics_good_scores(self):
@@ -345,7 +345,7 @@ class TestSelfAuditorMetrics:
             with open(os.path.join(tmpdir, "metrics_report.json"), "w") as f:
                 json.dump({"overall": 0.85}, f)
             auditor = SelfAuditor(build_dir=tmpdir)
-            cat = auditor.audit_metrics()
+            cat = auditor.check_metrics()
             assert cat.score > 70
 
     def test_audit_metrics_low_scores(self):
@@ -353,7 +353,7 @@ class TestSelfAuditorMetrics:
             with open(os.path.join(tmpdir, "metrics_report.json"), "w") as f:
                 json.dump({"overall": 0.3}, f)
             auditor = SelfAuditor(build_dir=tmpdir)
-            cat = auditor.audit_metrics()
+            cat = auditor.check_metrics()
             assert any(f.severity == "critical" for f in cat.findings)
 
 
@@ -365,7 +365,7 @@ class TestSelfAuditorDebt:
     """
     def test_audit_debt_no_stubs(self):
         auditor = SelfAuditor()
-        cat = auditor.audit_debt()
+        cat = auditor.check_debt()
         assert cat.max_score == 100
         assert cat.score >= 0
 
@@ -381,7 +381,7 @@ class TestSelfAuditorDebt:
             try:
                 aud_mod._ROOT = tmpdir
                 auditor = SelfAuditor()
-                cat = auditor.audit_debt()
+                cat = auditor.check_debt()
                 assert any("stub" in f.title.lower() for f in cat.findings)
             finally:
                 aud_mod._ROOT = old_root_val if old_root_val else os.path.dirname(
@@ -397,7 +397,7 @@ class TestSelfAuditorAssumptions:
     """
     def test_audit_assumptions_no_report(self):
         auditor = SelfAuditor(build_dir="/tmp/nonexistent_build_xyz")
-        cat = auditor.audit_assumptions()
+        cat = auditor.check_assumptions()
         assert cat.score == 0.0
 
     def test_audit_assumptions_clean(self):
@@ -411,7 +411,7 @@ class TestSelfAuditorAssumptions:
                     "critical_unsatisfied": [],
                 }, f)
             auditor = SelfAuditor(build_dir=tmpdir)
-            cat = auditor.audit_assumptions()
+            cat = auditor.check_assumptions()
             assert cat.score >= 90
 
     def test_audit_assumptions_critical(self):
@@ -425,7 +425,7 @@ class TestSelfAuditorAssumptions:
                     "critical_unsatisfied": ["z3 missing"],
                 }, f)
             auditor = SelfAuditor(build_dir=tmpdir)
-            cat = auditor.audit_assumptions()
+            cat = auditor.check_assumptions()
             assert any(f.severity == "critical" for f in cat.findings)
             assert cat.score < 60
 
@@ -438,7 +438,7 @@ class TestSelfAuditorReality:
     """
     def test_audit_reality_no_report(self):
         auditor = SelfAuditor(build_dir="/tmp/nonexistent_build_xyz")
-        cat = auditor.audit_reality()
+        cat = auditor.check_reality()
         assert cat.score == 0.0
 
     def test_audit_reality_good(self):
@@ -450,7 +450,7 @@ class TestSelfAuditorReality:
                     "critical_gaps": [],
                 }, f)
             auditor = SelfAuditor(build_dir=tmpdir)
-            cat = auditor.audit_reality()
+            cat = auditor.check_reality()
             assert cat.score > 70
 
     def test_audit_reality_poor(self):
@@ -462,7 +462,7 @@ class TestSelfAuditorReality:
                     "critical_gaps": ["CFG Flattening", "MBA Substitution"],
                 }, f)
             auditor = SelfAuditor(build_dir=tmpdir)
-            cat = auditor.audit_reality()
+            cat = auditor.check_reality()
             assert any(f.severity == "critical" for f in cat.findings)
             assert cat.score < 60
 

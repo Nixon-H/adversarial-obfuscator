@@ -53,14 +53,14 @@ class TestProvenance:
 
     def test_audit_provenance_binary_not_found(self):
         import obfuscator.provenance as prov
-        result = prov.audit_provenance("/nonexistent/binary")
+        result = prov.verify_provenance("/nonexistent/binary")
         assert result["pass"] is False
         assert any("not found" in e for e in result["errors"])
 
     def test_audit_provenance_phase2_disabled(self):
         import obfuscator.provenance as prov
         prov._PHASE2_ENABLED = False
-        result = prov.audit_provenance("/nonexistent/binary")
+        result = prov.verify_provenance("/nonexistent/binary")
         assert result["pass"] is True
         prov._PHASE2_ENABLED = True
 

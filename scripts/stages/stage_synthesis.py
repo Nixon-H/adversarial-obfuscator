@@ -94,7 +94,7 @@ def stage_synthesis(args) -> ProtectionPlan:
         log("SYNTHESIS", f"Generated CLI flags: {' '.join(cli_args)}")
         # APPLY (not just record): merge the plan's protections + flags
         # into the live argparse namespace so DOWNSTREAM phases (Stage 1
-        # obfuscation honors cfg_flatten/mba/etc. via phase01's no-* loop;
+        # obfuscation honors cfg_flatten/mba/etc. via stage01's no-* loop;
         # boolean flags enable their features) actually change. Idempotent:
         # only sets attributes that are currently falsy/empty, never
         # downgrades an explicit user flag. The sidecar JSON is still
