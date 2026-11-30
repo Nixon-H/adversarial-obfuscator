@@ -1529,8 +1529,18 @@ class OpaquePredicateInjector(ast.NodeTransformer):
             if not _has_scope_decl:
                 pred = random.choice(self.predicates)()
                 fake_body = [ast.Pass()]
-                opaque_if = ast.If(test=pred, body=node.body.copy(), orelse=fake_body)
-                node.body = [opaque_if]
+                # A docstring wrapped inside the opaque if is no longer in
+                # first position: f.__doc__ silently becomes None and
+                # MetadataStripper can no longer find it.  Keep it outside.
+                _body = node.body.copy()
+                _doc = None
+                if (_body and isinstance(_body[0], ast.Expr)
+                        and isinstance(_body[0].value, ast.Constant)
+                        and isinstance(_body[0].value.value, str)):
+                    _doc = _body[0]
+                    _body = _body[1:]
+                opaque_if = ast.If(test=pred, body=_body, orelse=fake_body)
+                node.body = ([_doc] if _doc is not None else []) + [opaque_if]
                 self.inject_count += 1
         return node
 class InstructionSubstitutor(ast.NodeTransformer):
@@ -3148,9 +3158,21 @@ class ControlFlowFlattener(ast.NodeTransformer):
             if isinstance(child, ast.MatchMapping) and child.rest in dispatcher_names:
                 return node
         self.generic_visit(node)
+        # A docstring is only a docstring in first position: treating it
+        # as an ordinary statement relocates it into the dispatcher,
+        # which both strips f.__doc__ at runtime and hides it from
+        # MetadataStripper (which only recognizes body[0]).  Peel it off
+        # before flattening and restore it at the front afterwards.
+        _docstring = None
+        _body = node.body
+        if (_body and isinstance(_body[0], ast.Expr)
+                and isinstance(_body[0].value, ast.Constant)
+                and isinstance(_body[0].value.value, str)):
+            _docstring = _body[0]
+            _body = _body[1:]
         blocks = []
         current_block = []
-        for stmt in node.body:
+        for stmt in _body:
             current_block.append(stmt)
             if isinstance(stmt, (ast.If, ast.For, ast.While, ast.Return)):
                 blocks.append(current_block)
@@ -3258,7 +3280,7 @@ class ControlFlowFlattener(ast.NodeTransformer):
                 if_chain = ast.If(test=compare, body=block, orelse=[if_chain])
         loop_body = [if_chain] if if_chain else []
         new_body.append(ast.While(test=ast.Name(id=loop_var, ctx=ast.Load()), body=loop_body, orelse=[]))
-        node.body = new_body
+        node.body = ([_docstring] if _docstring is not None else []) + new_body
         return node
 class ExtendedArgBreaker(ast.NodeTransformer):
     """Decompiler-hostile constructs that preserve runtime semantics.
