@@ -230,6 +230,7 @@ def phase_vm_compile(ir_module, config):
         config: pipeline config dict
     """
     log("VM_COMPILE", "Compiling crown jewel functions to VM bytecode (via import)")
+    opcode_map = (config or {}).get("opcode_map")
     try:
         from vm.bytecode_compiler import compile_to_bytecode
         # compile_to_bytecode needs IrFunction objects (irgen.compile object
@@ -248,7 +249,7 @@ def phase_vm_compile(ir_module, config):
         from irgen.compile import compile_py_to_ir
         ir_mod = compile_py_to_ir(input_text)
         for func in ir_mod.functions:
-            bc = compile_to_bytecode(func)
+            bc = compile_to_bytecode(func, opcode_map=opcode_map)
             log("VM_COMPILE", f"  Compiled {func.name}: {len(bc)} bytes")
             vm_path = os.path.join(BUILD_DIR, f"{func.name}.vm")
             os.makedirs(os.path.dirname(vm_path), exist_ok=True)
