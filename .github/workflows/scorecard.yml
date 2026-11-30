@@ -5,12 +5,16 @@ on:
   push:
     branches: [master]
   workflow_dispatch:
+# Top level is read-only; the elevations the action needs live on the job,
+# so a compromised step in any other job inherits nothing writable.
 permissions:
-  security-events: write
   contents: read
-  id-token: write
 jobs:
   analysis:
+    permissions:
+      security-events: write
+      contents: read
+      id-token: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v4 immutable pin
