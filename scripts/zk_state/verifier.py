@@ -71,7 +71,21 @@ from .prover import ExecutionProof
 
 
 
+
+def _encode_field(h, value):
+    """Length-prefixed injective transcript encoding.  Concatenating raw
+    decimal/string fields is non-injective -- (1,"23") and (12,"3") hash
+    identically -- so a proof for one (state, function) pair could be
+    rebound to another.  Length prefixes make the encoding injective."""
+    b = str(value).encode()
+    h.update(len(b).to_bytes(4, "big"))
+    h.update(b)
+
+
+
 @dataclass
+
+
 class VerificationResult:
     """Result of verifying a state-bound execution proof."""
     valid: bool
@@ -168,16 +182,16 @@ class StateBoundVerifier:
 
     def _compute_combined(self, state_commitment: int, inputs_hash: str) -> int:
         h = hashlib.sha256()
-        h.update(str(state_commitment).encode())
-        h.update(inputs_hash.encode())
+        _encode_field(h, state_commitment)
+        _encode_field(h, inputs_hash)
         digest = h.digest()
         return int.from_bytes(digest, "big")
 
     def _recompute_commitment(self, state: int, function_ref: str,
                                public_key: int) -> int:
         h = hashlib.sha256()
-        h.update(str(state).encode())
-        h.update(function_ref.encode())
-        h.update(str(public_key).encode())
+        _encode_field(h, state)
+        _encode_field(h, function_ref)
+        _encode_field(h, public_key)
         digest = h.digest()
         return int.from_bytes(digest, "big")
