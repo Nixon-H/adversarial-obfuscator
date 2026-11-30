@@ -120,22 +120,22 @@ All paths relative to repo root. Both sides of every pair verified present
   layers, pinned by the no-third-impl lint's exact-match rule.)
 - Differential-test status: no differential — different jobs.
 
-## 7. Audit quartet: `scripts/self_audit/` vs `scripts/independent_audit/` vs `scripts/claim_auditor/` vs `scripts/false_confidence/`
+## 7. Verification quartet: `scripts/self_check/` vs `scripts/independent_review/` vs `scripts/claim_verifier/` vs `scripts/false_confidence/`
 
 - Ownership (four scopes, each header says "do not merge"):
-  - `self_audit` (`SelfAuditor`): in-pipeline ten-category release gate
-    (F180), CONSUMES claim-auditor scores.
-  - `independent_audit` (`IndependentAuditor` + `independent_audit()`):
+  - `self_check` (`SelfChecker`): in-pipeline ten-category release gate
+    (F180), CONSUMES claim-verifier scores.
+  - `independent_review` (`IndependentReviewer` + `independent_review()`):
     external cross-check of pipeline artifacts (F197/F200), not part of
     the pipeline.
-  - `claim_auditor` (`ClaimDetector` → `auditor.audit_source`): per-claim
+  - `claim_verifier` (`ClaimDetector` → scan/check functions): per-claim
     evidence scoring (F172) — does a claim have supporting artefacts?
-  - `false_confidence` (`FalseConfidenceDetector` → `audit_source/tests/
+  - `false_confidence` (`FalseConfidenceDetector` → `scan_source/tests/
     benchmarks`): vacuous-pattern shapes (assert-nothing, 100-on-empty)
     in source/tests/benchmarks (F173).
 - Contract: no shared contract — different jobs (gate vs external check
   vs evidence scoring vs vacuous-pattern detection). Report types differ
-  (`AuditReport` vs `ClaimAuditResult` vs `DetectionResult`).
+  (`VerificationReport` vs `ClaimVerificationResult` vs `DetectionResult`).
 - Differential-test status: no differential — different jobs.
 
 ## 8. String crypto layers: `obfuscator/string_crypto.py` vs `obfuscator/chacha20.py`

@@ -64,7 +64,7 @@ Handler bodies: `return` 348, `pass` 294, `continue` 85.
 | `scripts/evidence_completeness/scorer.py` | 12 |
 | `obfuscator/frozen_snapshot.py` | 11 |
 | `scripts/build.py` | 11 |
-| `scripts/self_audit/auditor.py` | 11 |
+| `scripts/self_check/checker.py` | 11 |
 | `scripts/evaluation/unified_report.py` | 10 |
 | `scripts/kernel_assist/memory_guard.py` | 9 |
 | `scripts/evaluation/survivability_probes.py` | 9 |

@@ -1,4 +1,4 @@
-"""Regression tests for the 2026-11-13 audit fixes (docs/AUDIT-2026-11-13.md).
+"""Regression tests for the 2026-11-13 audit fixes (now in docs/AUDIT-HISTORY.md).
 
 M1: requested/default-on integrity gates fail the build on emission errors
     instead of silently shipping "DISABLED".

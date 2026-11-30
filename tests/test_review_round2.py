@@ -1,4 +1,4 @@
-"""Regression tests for the round-2 audit fixes (docs/AUDIT-2026-11-13-round2.md).
+"""Regression tests for the round-2 audit fixes (now in docs/AUDIT-HISTORY.md).
 
 Loader core: verified TLS on key-shard fetch, chunked Shamir round-trip,
 no public DNS-TXT key shortcut, strict AST mutation in production builds.

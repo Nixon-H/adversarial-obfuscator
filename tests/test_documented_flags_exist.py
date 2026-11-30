@@ -168,9 +168,7 @@ def test_the_loader_cli_separates_the_watermark_from_the_licence_target():
 
 def test_the_audit_reports_flag_removals_are_annotated():
     """A historical report may mention a removed flag, but must say so."""
-    for rel in ("docs/AUDIT-2026-10-19.md",
-                "docs/AUDIT-2026-10-19-followup.md",
-                "docs/AUDIT-2026-10-20.md"):
+    for rel in ("docs/AUDIT-HISTORY.md",):
         path = os.path.join(ROOT, rel)
         if not os.path.exists(path):
             continue
