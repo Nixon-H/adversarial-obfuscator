@@ -47,7 +47,7 @@ def stage_feature_effectiveness(args: Any) -> Optional[dict]:
     """
     enabled = getattr(args, "feature_effectiveness", False)
     if not enabled:
-        log("FEATURE_EFFECTIVENESS", "Feature effectiveness scorer disabled (use --audit feature-effectiveness)")
+        log("FEATURE_EFFECTIVENESS", "Feature effectiveness scorer disabled (use --verify feature-effectiveness)")
         return None
 
     log("FEATURE_EFFECTIVENESS", "Computing feature effectiveness scores...")

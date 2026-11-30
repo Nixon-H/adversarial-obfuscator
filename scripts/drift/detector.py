@@ -47,7 +47,7 @@ class DriftDetector:
     inventory. A file is "drifted" if no corresponding report exists.
 
     Lifecycle:
-    Created by detect_audit_drift(); all checks run in sequence.
+    Created by detect_drift(); all checks run in sequence.
 
     Security:
     Protects against the scenario where source changes silently invalidate
@@ -293,9 +293,9 @@ def record_baseline(root_dir: str | None = None, build_dir: str | None = None) -
     return manifest
 
 
-def detect_audit_drift(root_dir: str | None = None) -> dict:
+def detect_drift(root_dir: str | None = None) -> dict:
     """
-    detect_audit_drift
+    detect_drift
 
     Purpose:
     Convenience function that creates an DriftDetector and runs the full
@@ -335,7 +335,7 @@ if __name__ == "__main__":
         m = record_baseline()
         print("baseline recorded: %d files" % len(m["files"]))
     else:
-        r = detect_audit_drift()
+        r = detect_drift()
         if not r["baseline_present"]:
             print("no audit baseline recorded — run with --record after completing audits")
         print("staleness: %.1f/100  drifted: %d  never-audited: %d  deleted: %d" % (

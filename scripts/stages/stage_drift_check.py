@@ -31,7 +31,7 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 sys.path.insert(0, _ROOT)
 
 from scripts.common import BUILD_DIR, atomic_write, log
-from scripts.drift.detector import detect_audit_drift
+from scripts.drift.detector import detect_drift
 
 
 
@@ -47,10 +47,10 @@ def stage_drift_check(args: Any) -> dict | None:
     """
     enabled = getattr(args, "drift_check", False)
     if not enabled:
-        log("DRIFT", "Audit drift detector disabled (use --audit audit-drift)")
+        log("DRIFT", "Drift detector disabled (use --verify drift-check)")
         return None
     log("DRIFT", "Detecting audit drift...")
-    result = detect_audit_drift()
+    result = detect_drift()
     os.makedirs(BUILD_DIR, exist_ok=True)
     atomic_write(os.path.join(BUILD_DIR, "drift_check.json"), json.dumps(result, indent=2))
     print("\n" + "=" * 60 + "\n  AUDIT DRIFT DETECTION\n" + "=" * 60)

@@ -47,7 +47,7 @@ def stage_verification_diversity(args: Any) -> dict | None:
     """
     enabled = getattr(args, "verification_diversity", False)
     if not enabled:
-        log("DIVERSITY", "Verification diversity analyzer disabled (use --audit verification-diversity)")
+        log("DIVERSITY", "Verification diversity analyzer disabled (use --verify verification-diversity)")
         return None
     log("DIVERSITY", "Analyzing verification diversity...")
     result = analyze_verification_diversity()

@@ -47,7 +47,7 @@ def stage_independent_review(args: Any) -> dict | None:
     """
     enabled = getattr(args, "independent_review", False)
     if not enabled:
-        log("AUDIT", "Independent auditor disabled (use --audit independent-audit)")
+        log("AUDIT", "Independent auditor disabled (use --verify independent-audit)")
         return None
     result = independent_review()
     os.makedirs(BUILD_DIR, exist_ok=True)

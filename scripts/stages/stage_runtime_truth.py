@@ -47,7 +47,7 @@ def stage_runtime_truth(args: Any) -> Optional[dict]:
     """
     enabled = getattr(args, "runtime_truth", False)
     if not enabled:
-        log("RUNTIME_TRUTH", "Runtime truth monitor disabled (use --audit runtime-truth)")
+        log("RUNTIME_TRUTH", "Runtime truth monitor disabled (use --verify runtime-truth)")
         return None
 
     log("RUNTIME_TRUTH", "Recording runtime truth...")

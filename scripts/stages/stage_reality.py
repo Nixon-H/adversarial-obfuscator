@@ -109,7 +109,7 @@ def stage_reality(args: Any) -> Optional[RealityReport]:
     """
     enabled = getattr(args, "reality_score", False)
     if not enabled:
-        log("REALITY", "Reality score disabled (use --audit reality-score to enable)")
+        log("REALITY", "Reality score disabled (use --verify reality-score to enable)")
         return None
 
     log("REALITY", "Computing reality scores for all protection features...")
