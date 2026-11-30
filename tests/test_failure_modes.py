@@ -105,9 +105,9 @@ def test_corrupted_config_fails_closed(tmp_path):
     p2.DEFAULT_CONFIG = str(bad)
     try:
         opts = argparse.Namespace(
-            advanced_protection=False, phase2=False,
-            advanced_protection_only=None, phase2_only=None,
-            phase2_extras=False, adversarial_injection=False,
+            advanced_protection=False,
+            advanced_protection_only=None,
+            advanced_protection_extras=False, adversarial_injection=False,
             ephemeral_isa=False, microjit=False, oram=False, rop=False,
         )
         with pytest.raises(ConfigError):

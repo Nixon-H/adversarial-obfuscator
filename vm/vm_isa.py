@@ -18,7 +18,7 @@ Security Relevance:
   ENC_STORE, ENC_ADD, ENC_MUL) and fused operations (FUSED_LOAD_ADD_STORE,
   FUSED_CMP_JMP) that reduce the attacker's ability to distinguish
   individual operations.
-- Phase 2 gating (_phase2_enabled()) reads config/default.json to
+- Phase 2 gating (_advanced_protection_enabled()) reads config/default.json to
   enable/disable advanced protection features. This is the central
   kill switch for all VM-based protections.
 - VM_PROPERTIES describes the encoding scheme ("variable-width",
@@ -33,11 +33,11 @@ import os
 import struct
 
 
-def _phase2_enabled() -> bool:
+def _advanced_protection_enabled() -> bool:
     """
     Check whether Advanced Protection (Phase 2) is enabled in config.
 
-    Delegates to shadow_config.phase2_enabled(), the canonical
+    Delegates to shadow_config.advanced_protection_enabled(), the canonical
     resolution layer shared by every consumer package. The master gate
     is the union of the master switches:
       shadow_compiler.advanced_protection.enabled OR
@@ -56,13 +56,13 @@ def _phase2_enabled() -> bool:
     runtime file.
     """
     try:
-        from shadow_config import phase2_enabled as _canonical
+        from shadow_config import advanced_protection_enabled as _canonical
     except ImportError:  # direct-script invocation without repo root on sys.path
         import sys as _sys
         _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         if _root not in _sys.path:
             _sys.path.insert(0, _root)
-        from shadow_config import phase2_enabled as _canonical
+        from shadow_config import advanced_protection_enabled as _canonical
     return _canonical()
 
 

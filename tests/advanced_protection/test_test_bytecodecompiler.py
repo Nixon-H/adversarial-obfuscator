@@ -12,7 +12,7 @@ class TestBytecodeCompiler:
     def test_compile_to_bytecode_returns_bytes(self, monkeypatch):
         from vm.bytecode_compiler import compile_to_bytecode
         from irgen.compile import IrFunction, IrType, IrValue, IrInstruction
-        monkeypatch.setattr("vm.bytecode_compiler._phase2_enabled", lambda: True)
+        monkeypatch.setattr("vm.bytecode_compiler._advanced_protection_enabled", lambda: True)
         IrValue.reset_counter()
         func = IrFunction("main", IrType.i32())
         entry = func.new_block("entry")
@@ -79,7 +79,7 @@ class TestBytecodeCompiler:
     def test_compile_rejects_unsupported_ops(self, monkeypatch, opcode):
         from irgen.compile import IrBlock, IrFunction, IrInstruction, IrType, IrValue
         from vm.bytecode_compiler import compile_to_bytecode
-        monkeypatch.setattr("vm.bytecode_compiler._phase2_enabled", lambda: True)
+        monkeypatch.setattr("vm.bytecode_compiler._advanced_protection_enabled", lambda: True)
         IrValue.reset_counter()
         func = IrFunction("unsupported", IrType.i32())
         block = IrBlock("entry")

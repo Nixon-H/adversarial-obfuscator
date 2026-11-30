@@ -39,7 +39,7 @@ import hmac
 import os
 import struct
 
-from .vm_isa import VMInstruction, VMOpcode, VMOperand, _phase2_enabled
+from .vm_isa import VMInstruction, VMOpcode, VMOperand, _advanced_protection_enabled
 from irgen.compile import IrValue
 
 
@@ -627,7 +627,7 @@ def _apply_fused_operations(bytecode: bytearray, opcode_map, rng) -> bytearray:
     bytecode unchanged. Future: replace sequences of instructions
     with fused opcodes (e.g., LOAD+ADD+STORE -> FUSED_LOAD_ADD_STORE).
     """
-    if not _phase2_enabled():
+    if not _advanced_protection_enabled():
         raise RuntimeError("Advanced Protection must be enabled for fused operations")
     return bytecode
 
@@ -640,7 +640,7 @@ def _apply_instruction_splitting(bytecode: bytearray, opcode_map, rng) -> bytear
     bytecode unchanged. Future: split complex instructions into
     multiple smaller instructions with interleaved operations.
     """
-    if not _phase2_enabled():
+    if not _advanced_protection_enabled():
         raise RuntimeError("Advanced Protection must be enabled for instruction splitting")
     return bytecode
 

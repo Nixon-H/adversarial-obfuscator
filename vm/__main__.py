@@ -55,8 +55,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     # reached through the vm.vm_isa wrapper so this package has exactly
     # one delegating copy. The union rule: advanced_protection.enabled
     # OR phase2.enabled (see shadow_config.DOCUMENTED_PRECEDENCE).
-    from .vm_isa import _phase2_enabled as _canonical_gate
-    phase2_enabled = _canonical_gate()
+    from .vm_isa import _advanced_protection_enabled as _canonical_gate
+    advanced_protection_enabled = _canonical_gate()
 
     parser = argparse.ArgumentParser(
         prog="python -m vm",
@@ -98,7 +98,7 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     args = parser.parse_args(argv)
 
-    if not phase2_enabled:
+    if not advanced_protection_enabled:
         print("Advanced Protection is disabled in config. Set shadow_compiler.advanced_protection.enabled to true.", file=sys.stderr)
         return 1
 

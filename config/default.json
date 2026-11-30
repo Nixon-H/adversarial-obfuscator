@@ -72,33 +72,19 @@
     "advanced_protection": {
       "enabled": true,
       "features": {
-        "provenance_removal": true,
-        "dataflow_obfuscation": true,
-        "variant_pool": true,
-        "semantic_fragmentation": true,
-        "jit_templates": true,
-        "mutation": true,
-        "watermark": true,
-        "adversarial": true,
-        "microjit": true,
-        "entropy_flatten": true,
-        "bitslice": true,
+        "bitslicing": true,
         "chaff_circuits": true,
-        "classification": true,
-        "vm_isa": true,
-        "ephemeral_isa": true
-      }
-    },
-    "phase2": {
-      "enabled": true,
-      "features": {
+        "entropy_flatten": true,
+        "tee": true,
+        "speculative_traps": true,
+        "transient_exec": true,
+        "crypto_cfg": true,
+        "port_entangle": true,
         "provenance_removal": true,
         "dataflow_obfuscation": true,
         "variant_pool": true,
         "semantic_fragmentation": true,
         "jit_templates": true,
-        "watermarking": true,
-        "vm": true,
         "mutating_isa": true,
         "adversarial": true,
         "replay_poison": true,
@@ -106,7 +92,25 @@
         "oram": false,
         "microjit": true,
         "ephemeral_isa": true,
-        "ledger_proof": true
+        "ledger_proof": true,
+        "mutation": true,
+        "watermark": true,
+        "bitslice": true,
+        "classification": true,
+        "vm_isa": true
+      },
+      "extras": {
+        "enabled": true,
+        "features": {
+          "bitslicing": true,
+          "chaff_circuits": true,
+          "entropy_flatten": true,
+          "tee": true,
+          "speculative_traps": true,
+          "transient_exec": true,
+          "crypto_cfg": true,
+          "port_entangle": true
+        }
       }
     },
     "adversarial_loop": {
@@ -136,19 +140,6 @@
         "block_size": 64
       },
       "scratch_buffer_size": 4096
-    },
-    "phase2_extras": {
-      "enabled": true,
-      "features": {
-        "bitslicing": true,
-        "chaff_circuits": true,
-        "entropy_flatten": true,
-        "tee": true,
-        "speculative_traps": true,
-        "transient_exec": true,
-        "crypto_cfg": true,
-        "port_entangle": true
-      }
     }
   }
 }

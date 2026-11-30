@@ -36,23 +36,23 @@ import struct
 
 
 
-def _phase2_enabled() -> bool:
+def _advanced_protection_enabled() -> bool:
     """Check if phase2 (advanced protection) is enabled in config.
 
-    Delegates to shadow_config.phase2_enabled(), the canonical
+    Delegates to shadow_config.advanced_protection_enabled(), the canonical
     resolution layer shared by every consumer package (union of the
     advanced_protection/phase2 master switches; see
     shadow_config.DOCUMENTED_PRECEDENCE). Kept as a module-level
     wrapper: tests and needle tooling patch this name.
     """
     try:
-        from shadow_config import phase2_enabled as _canonical
+        from shadow_config import advanced_protection_enabled as _canonical
     except ImportError:  # direct-script invocation without repo root on sys.path
         import sys as _sys
         _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         if _root not in _sys.path:
             _sys.path.insert(0, _root)
-        from shadow_config import phase2_enabled as _canonical
+        from shadow_config import advanced_protection_enabled as _canonical
     return _canonical()
 
 
@@ -82,7 +82,7 @@ def generate_opcode_map(seed: bytes, num_opcodes: int = 256) -> dict[int, int]:
     Returns:
         Dict mapping logical opcode index -> physical opcode value.
     """
-    if not _phase2_enabled():
+    if not _advanced_protection_enabled():
         raise RuntimeError("Advanced Protection (IR mutation) is disabled in config")
 
     rng_state = bytearray(hashlib.sha256(seed).digest())
@@ -156,7 +156,7 @@ def permute_handler(
     (all loads before computes before stores) while changing the
     internal order within each group.
     """
-    if not _phase2_enabled():
+    if not _advanced_protection_enabled():
         raise RuntimeError("Advanced Protection (IR mutation) is disabled in config")
 
     loads = [op for op in handler_ops if "load" in op.lower()]
@@ -213,7 +213,7 @@ def generate_handler_variants(
     Each variant uses a different seed derived from the base seed
     and variant index.
     """
-    if not _phase2_enabled():
+    if not _advanced_protection_enabled():
         raise RuntimeError("Advanced Protection (IR mutation) is disabled in config")
 
     if seed is None:
@@ -242,7 +242,7 @@ def generate_fusion_plan(
     Returns a list of dicts with 'type' ('fuse' or 'split') and
     relevant opcode information.
     """
-    if not _phase2_enabled():
+    if not _advanced_protection_enabled():
         raise RuntimeError("Advanced Protection (IR mutation) is disabled in config")
 
     if available_opcodes is None:
@@ -313,7 +313,7 @@ def apply_fusion_plan(
     wire transformer is implemented. Fail closed rather than returning the
     input unchanged and claiming the transform ran.
     """
-    if not _phase2_enabled():
+    if not _advanced_protection_enabled():
         raise RuntimeError("Advanced Protection (IR mutation) is disabled in config")
     raise NotImplementedError(
         "wire-level fusion/splitting is not implemented; use opcode mutation")
@@ -335,7 +335,7 @@ def mutate_instruction_universe(
     silently reported as applied. All implemented levels preserve instruction
     boundaries and operands.
     """
-    if not _phase2_enabled():
+    if not _advanced_protection_enabled():
         raise RuntimeError("Advanced Protection (IR mutation) is disabled in config")
     if level not in (1, 2, 3):
         raise ValueError("mutation level must be 1, 2, or 3")

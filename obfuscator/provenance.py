@@ -19,14 +19,14 @@ def _import_time_phase2_default() -> bool:
     unavailable, preserving the legacy import-time-snapshot semantics.
     """
     try:
-        from shadow_config import phase2_enabled as _canonical
+        from shadow_config import advanced_protection_enabled as _canonical
     except ImportError:
         import sys as _sys
         _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         if _root not in _sys.path:
             _sys.path.insert(0, _root)
         try:
-            from shadow_config import phase2_enabled as _canonical
+            from shadow_config import advanced_protection_enabled as _canonical
         except ImportError:
             return True
     try:
@@ -48,10 +48,10 @@ _CONFIG_PATH = os.path.join(
 )
 
 
-def _phase2_enabled() -> bool:
+def _advanced_protection_enabled() -> bool:
     """Check if phase2 (advanced protection) is enabled in config.
 
-    Delegates to shadow_config.phase2_enabled(), the canonical
+    Delegates to shadow_config.advanced_protection_enabled(), the canonical
     resolution layer shared by every consumer package (union of the
     advanced_protection/phase2 master switches; see
     shadow_config.DOCUMENTED_PRECEDENCE). Kept as a module-level
@@ -61,14 +61,14 @@ def _phase2_enabled() -> bool:
     fallback direction.
     """
     try:
-        from shadow_config import phase2_enabled as _canonical
+        from shadow_config import advanced_protection_enabled as _canonical
     except ImportError:  # direct-script invocation without repo root on sys.path
         import sys as _sys
         _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         if _root not in _sys.path:
             _sys.path.insert(0, _root)
         try:
-            from shadow_config import phase2_enabled as _canonical
+            from shadow_config import advanced_protection_enabled as _canonical
         except ImportError:
             return _PHASE2_ENABLED
     try:

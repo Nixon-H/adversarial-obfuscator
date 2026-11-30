@@ -197,7 +197,6 @@ SCHEMA = {
     "shadow_compiler.vm.ephemeral_isa": _BOOL_SEC(True),
     # --- master protection gates ------------------------------------------
     "shadow_compiler.advanced_protection.enabled": _BOOL_SEC(True),
-    "shadow_compiler.phase2.enabled": _BOOL_SEC(True),
     # --- adversarial loop --------------------------------------------------
     "shadow_compiler.adversarial_loop.enabled": _BOOL_SEC(True),
     # threshold feeds scripts/phases/phase09_adversarial.py:73
@@ -245,7 +244,6 @@ SCHEMA = {
                                                   min=1, max=65536),
     "shadow_compiler.runtime.scratch_buffer_size": _F("int", 4096, False,
                                                       min=1, max=1048576),
-    "shadow_compiler.phase2_extras.enabled": _BOOL_SEC(True),
 }
 
 # Feature-flag leaves, generated to avoid transcription drift. All default
@@ -268,14 +266,24 @@ _EXTRAS_FEATURES = (
     "bitslicing", "chaff_circuits", "entropy_flatten", "tee",
     "speculative_traps", "transient_exec", "crypto_cfg", "port_entangle",
 )
-for _name in _ADV_FEATURES:
+# Consolidated 2026-12: the phase2/phase2_extras namespaces were merged
+# into advanced_protection with verbatim key spellings (the union merge
+# is key-exact, so resolution results are unchanged). The canonical list
+# is the union of the three legacy lists -- EXCEPT watermarking/vm: those
+# are pipeline opt-in keys (stages fire only via --watermark/--vm-dispatch)
+# that build.py reads from the merged pipeline cfg. In the legacy layout
+# they lived in the phase2 namespace the pipeline merge never read, so
+# they were inert; carrying them here would re-add them with the schema
+# default True and silently enable watermark embedding and VM compilation
+# in every default build.
+_FEATURES = sorted((set(_ADV_FEATURES) | set(_PHASE2_FEATURES) | set(_EXTRAS_FEATURES)) - {"watermarking", "vm"})
+for _name in _FEATURES:
     SCHEMA["shadow_compiler.advanced_protection.features." + _name] = \
         _BOOL_SEC(True)
-for _name in _PHASE2_FEATURES:
-    SCHEMA["shadow_compiler.phase2.features." + _name] = _BOOL_SEC(True)
 for _name in _EXTRAS_FEATURES:
-    SCHEMA["shadow_compiler.phase2_extras.features." + _name] = \
+    SCHEMA["shadow_compiler.advanced_protection.extras.features." + _name] = \
         _BOOL_SEC(True)
+SCHEMA["shadow_compiler.advanced_protection.extras.enabled"] = _BOOL_SEC(True)
 del _name
 
 # required=True is only meaningful on leaves whose absence must abort the
@@ -544,7 +552,7 @@ def check_conflicts(clean):
         return out
 
     def _feat(*names):
-        for section in ("advanced_protection", "phase2", "phase2_extras"):
+        for section in ("advanced_protection",):
             feats = sc.get(section, {}).get("features", {})
             if not isinstance(feats, dict):
                 continue
@@ -554,7 +562,7 @@ def check_conflicts(clean):
         return False
 
     def _any_feat():
-        for section in ("advanced_protection", "phase2", "phase2_extras"):
+        for section in ("advanced_protection",):
             feats = sc.get(section, {}).get("features", {})
             if isinstance(feats, dict) and any(v is True for v in
                                                feats.values()):
@@ -562,15 +570,14 @@ def check_conflicts(clean):
         return False
 
     ap_en = sc.get("advanced_protection", {}).get("enabled", False)
-    p2_en = sc.get("phase2", {}).get("enabled", False)
 
-    # 1. Both master gates off while features are on: every downstream
-    #    _phase2_enabled() gate (irgen/*, obfuscator/*, vm/*) returns False,
-    #    so all feature flags are silently inert.
-    if not ap_en and not p2_en and _any_feat():
-        out.append("conflict: feature flags are on but both master gates "
-                   "(advanced_protection.enabled, phase2.enabled) are off -- "
-                   "every downstream gate reads the master switch, so the "
+    # 1. Master gate off while features are on: every downstream
+    #    _advanced_protection_enabled() gate (irgen/*, obfuscator/*, vm/*)
+    #    returns False, so all feature flags are silently inert.
+    if not ap_en and _any_feat():
+        out.append("conflict: feature flags are on but the master gate "
+                   "(advanced_protection.enabled) is off -- every "
+                   "downstream gate reads the master switch, so the "
                    "build will emit an unprotected artifact")
 
     # 1b. Same feature key enabled in one protection namespace but
@@ -581,7 +588,7 @@ def check_conflicts(clean):
     #     this conflict was resolved in favour of enabled: the transform
     #     is real, wired and tested -- see shadow_config rule R5.)
     _feat_values = {}
-    for section in ("advanced_protection", "phase2", "phase2_extras"):
+    for section in ("advanced_protection",):
         feats = sc.get(section, {}).get("features", {})
         if not isinstance(feats, dict):
             continue

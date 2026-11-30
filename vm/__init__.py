@@ -28,7 +28,7 @@ deobfuscation.
 from __future__ import annotations
 import hashlib
 
-from .vm_isa import VMOpcode, VMInstruction, VMOperand, VM_PROPERTIES, _phase2_enabled
+from .vm_isa import VMOpcode, VMInstruction, VMOperand, VM_PROPERTIES, _advanced_protection_enabled
 from .bytecode_compiler import (
     BytecodeAuthenticationError,
     compile_to_bytecode,
@@ -537,7 +537,7 @@ def _generate_interpreter_source() -> str:
 
     Raises RuntimeError if Advanced Protection is disabled.
     """
-    if not _phase2_enabled():
+    if not _advanced_protection_enabled():
         raise RuntimeError("Advanced Protection must be enabled for VM interpreter generation")
     return '''
 #include <stdint.h>

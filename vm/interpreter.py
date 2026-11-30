@@ -56,7 +56,7 @@ What happens on invalid opcode: VM halts with state["halted"] = True.
 The bytecode is zeroed on run() completion via secure_zero().
 
 Dependencies:
-  - vm.vm_isa (VMOpcode, VM_PROPERTIES, _phase2_enabled)
+  - vm.vm_isa (VMOpcode, VM_PROPERTIES, _advanced_protection_enabled)
   - vm.ephemeral_isa (runtime_derive_isa, vm_rekey_seed, etc.)
   - config/default.json (for build secret derivation)
 """
@@ -72,7 +72,7 @@ from .vm_isa import VMOpcode, VM_PROPERTIES
 # Re-exported: the interpreter's Phase 2 gate is monkeypatched through
 # this module's namespace by the test suite, so the name must be bound
 # here even though the module does not call it.
-from .vm_isa import _phase2_enabled  # noqa: F401
+from .vm_isa import _advanced_protection_enabled  # noqa: F401
 
 # Per-process build secret used when the config seed is null (see
 # _derive_build_secret). Module-level so every VMInterpreter in this process

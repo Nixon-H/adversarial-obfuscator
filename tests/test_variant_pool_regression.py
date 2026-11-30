@@ -41,7 +41,7 @@ def test_scrambler_does_not_collide_with_import_alias():
 
 
 def test_renamed_copy_allocates_fresh_function_name(monkeypatch):
-    monkeypatch.setattr(vp, "_phase2_enabled", lambda: True)
+    monkeypatch.setattr(vp, "_advanced_protection_enabled", lambda: True)
     source = "def f():\n    return 1\ndef f_loop():\n    return 99\n"
     variants = vp.generate_variants(source, "f", 1, b"seed")
     ns = {}

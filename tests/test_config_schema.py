@@ -55,9 +55,9 @@ def _del(path):
 
 def _opts(**kw):
     base = dict(
-        advanced_protection=False, phase2=False,
-        advanced_protection_only=None, phase2_only=None,
-        phase2_extras=False, adversarial_injection=False,
+        advanced_protection=False,
+        advanced_protection_only=None,
+        advanced_protection_extras=False, adversarial_injection=False,
         ephemeral_isa=False, microjit=False, oram=False, rop=False,
     )
     base.update(kw)
@@ -318,18 +318,17 @@ def test_oversized_string_rejected():
 
 # --- conflicts / dangerous defaults -------------------------------------------------
 
-def test_both_master_gates_off_with_features_warns():
+def test_master_gate_off_with_features_warns():
     d = _base()
     d[SC]["advanced_protection"]["enabled"] = False
-    d[SC]["phase2"]["enabled"] = False
     clean, warnings = validate_config(d)
-    assert any("master gates" in w for w in warnings)
+    assert any("master gate" in w for w in warnings)
 
 
 def test_vm_disabled_with_vm_features_warns():
     d = _base()
     d[SC]["vm"]["enabled"] = False
-    assert d[SC]["phase2"]["features"]["vm"] is True
+    assert d[SC]["advanced_protection"]["features"]["vm"] is True
     clean, warnings = validate_config(d)
     assert any("vm.enabled is off" in w for w in warnings)
 
