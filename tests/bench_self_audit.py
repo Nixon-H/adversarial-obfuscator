@@ -141,11 +141,11 @@ class TestSelfAuditBenchmarks:
             assert cat.score > 70
 
     def test_bench_markdown_report(self, benchmark):
-        from scripts.self_check import AuditReport, AuditCategory, AuditFinding
+        from scripts.self_check import VerificationReport, VerificationCategory, VerificationFinding
         from scripts.self_check.reporter import generate_markdown_report
-        findings = [AuditFinding("source", "major", f"Finding {i}", "desc", "fix") for i in range(50)]
-        cat = AuditCategory(name="source", score=75, max_score=100, findings=findings)
-        report = AuditReport(
+        findings = [VerificationFinding("source", "major", f"Finding {i}", "desc", "fix") for i in range(50)]
+        cat = VerificationCategory(name="source", score=75, max_score=100, findings=findings)
+        report = VerificationReport(
             timestamp="now", overall_score=75.0, overall_grade="C",
             categories={"source": cat},
             total_findings=50, critical_findings=5, major_findings=30, minor_findings=15,
@@ -154,11 +154,11 @@ class TestSelfAuditBenchmarks:
         assert "SECURITY SELF-AUDIT REPORT" in md
 
     def test_bench_json_report(self, benchmark):
-        from scripts.self_check import AuditReport, AuditCategory, AuditFinding
+        from scripts.self_check import VerificationReport, VerificationCategory, VerificationFinding
         from scripts.self_check.reporter import generate_json_report
-        findings = [AuditFinding("source", "major", f"Finding {i}", "desc", "fix") for i in range(50)]
-        cat = AuditCategory(name="source", score=75, max_score=100, findings=findings)
-        report = AuditReport(
+        findings = [VerificationFinding("source", "major", f"Finding {i}", "desc", "fix") for i in range(50)]
+        cat = VerificationCategory(name="source", score=75, max_score=100, findings=findings)
+        report = VerificationReport(
             timestamp="now", overall_score=75.0, overall_grade="C",
             categories={"source": cat},
             total_findings=50, critical_findings=5, major_findings=30, minor_findings=15,
@@ -167,11 +167,11 @@ class TestSelfAuditBenchmarks:
         assert d["overall_score"] == 75.0
 
     def test_bench_write_reports(self, benchmark):
-        from scripts.self_check import AuditReport, AuditCategory, AuditFinding
+        from scripts.self_check import VerificationReport, VerificationCategory, VerificationFinding
         from scripts.self_check.reporter import write_reports
-        findings = [AuditFinding("source", "major", "F", "desc", "fix") for _ in range(10)]
-        cat = AuditCategory(name="source", score=80, max_score=100, findings=findings)
-        report = AuditReport(
+        findings = [VerificationFinding("source", "major", "F", "desc", "fix") for _ in range(10)]
+        cat = VerificationCategory(name="source", score=80, max_score=100, findings=findings)
+        report = VerificationReport(
             timestamp="now", overall_score=80.0, overall_grade="B",
             categories={"source": cat},
             total_findings=10, critical_findings=1, major_findings=5, minor_findings=4,

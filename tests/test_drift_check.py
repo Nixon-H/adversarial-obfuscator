@@ -16,7 +16,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from scripts.drift.detector import (
-    AuditDriftDetector,
+    DriftDetector,
     detect_audit_drift,
     record_baseline,
 )
@@ -46,7 +46,7 @@ class TestHashSourceFiles:
         _make_file(os.path.join(scripts_dir, "a.py"), "x = 1")
         _make_file(os.path.join(scripts_dir, "b.py"), "y = 2")
         _make_file(os.path.join(scripts_dir, "data.txt"), "not scanned")
-        detector = AuditDriftDetector(root_dir=tmpdir)
+        detector = DriftDetector(root_dir=tmpdir)
         detector.scripts_dir = scripts_dir
         snapshot = detector.hash_source_files()
         py_keys = [k for k in snapshot if k.endswith(".py")]
@@ -57,7 +57,7 @@ class TestHashSourceFiles:
         scripts_dir = os.path.join(tmpdir, "scripts")
         os.makedirs(scripts_dir)
         _make_file(os.path.join(scripts_dir, "a.py"), "content")
-        detector = AuditDriftDetector(root_dir=tmpdir)
+        detector = DriftDetector(root_dir=tmpdir)
         detector.scripts_dir = scripts_dir
         snapshot = detector.hash_source_files()
         for info in snapshot.values():
@@ -66,7 +66,7 @@ class TestHashSourceFiles:
             assert all(c in "0123456789abcdef" for c in h)
 
     def test_empty_scripts_dir(self, tmpdir):
-        detector = AuditDriftDetector(root_dir=tmpdir)
+        detector = DriftDetector(root_dir=tmpdir)
         snapshot = detector.hash_source_files()
         assert snapshot == {}
 
@@ -87,7 +87,7 @@ class TestInventoryReports:
         _make_file(os.path.join(build_dir, "report.json"), json.dumps({"a": 1}))
         _make_file(os.path.join(build_dir, "note.md"), "# notes")
         _make_file(os.path.join(build_dir, "binary.bin"), b"binary")
-        detector = AuditDriftDetector(root_dir=tmpdir)
+        detector = DriftDetector(root_dir=tmpdir)
         detector.build_dir = build_dir
         inventory = detector.inventory_reports()
         assert len(inventory) == 2
@@ -97,7 +97,7 @@ class TestInventoryReports:
         assert "binary.bin" not in names
 
     def test_no_build_dir(self, tmpdir):
-        detector = AuditDriftDetector(root_dir=tmpdir)
+        detector = DriftDetector(root_dir=tmpdir)
         detector.build_dir = os.path.join(tmpdir, "nonexistent")
         inventory = detector.inventory_reports()
         assert inventory == []
@@ -123,7 +123,7 @@ class TestDetectDrift:
         _make_file(os.path.join(scripts_dir, "feature.py"), "def f():\n    pass\n")
         build_dir = os.path.join(tmpdir, "build")
         os.makedirs(build_dir)
-        detector = AuditDriftDetector(root_dir=tmpdir)
+        detector = DriftDetector(root_dir=tmpdir)
         detector.scripts_dir = scripts_dir
         detector.build_dir = build_dir
         detector.hash_source_files()
@@ -140,7 +140,7 @@ class TestDetectDrift:
         # and is therefore unaudited.
         record_baseline(root_dir=tmpdir, build_dir=build_dir)
         _make_file(os.path.join(scripts_dir, "feature.py"), "def f():\n    pass\n")
-        detector = AuditDriftDetector(root_dir=tmpdir)
+        detector = DriftDetector(root_dir=tmpdir)
         detector.scripts_dir = scripts_dir
         detector.build_dir = build_dir
         detector.hash_source_files()
@@ -153,7 +153,7 @@ class TestDetectDrift:
         _make_file(os.path.join(scripts_dir, "feature.py"), "def f():\n    pass\n")
         build_dir = os.path.join(tmpdir, "build")
         record_baseline(root_dir=tmpdir, build_dir=build_dir)
-        detector = AuditDriftDetector(root_dir=tmpdir)
+        detector = DriftDetector(root_dir=tmpdir)
         detector.scripts_dir = scripts_dir
         detector.build_dir = build_dir
         detector.hash_source_files()
@@ -168,7 +168,7 @@ class TestDetectDrift:
         build_dir = os.path.join(tmpdir, "build")
         record_baseline(root_dir=tmpdir, build_dir=build_dir)
         _make_file(fpath, "def f():\n    return 1  # changed after audit\n")
-        detector = AuditDriftDetector(root_dir=tmpdir)
+        detector = DriftDetector(root_dir=tmpdir)
         detector.scripts_dir = scripts_dir
         detector.build_dir = build_dir
         detector.hash_source_files()
@@ -186,7 +186,7 @@ class TestDetectDrift:
         build_dir = os.path.join(tmpdir, "build")
         record_baseline(root_dir=tmpdir, build_dir=build_dir)
         os.unlink(fpath)
-        detector = AuditDriftDetector(root_dir=tmpdir)
+        detector = DriftDetector(root_dir=tmpdir)
         detector.scripts_dir = scripts_dir
         detector.build_dir = build_dir
         detector.hash_source_files()
@@ -197,7 +197,7 @@ class TestDetectDrift:
         scripts_dir = os.path.join(tmpdir, "scripts")
         os.makedirs(scripts_dir)
         _make_file(os.path.join(scripts_dir, "m.py"), "m = 1")
-        detector = AuditDriftDetector(root_dir=tmpdir)
+        detector = DriftDetector(root_dir=tmpdir)
         detector.scripts_dir = scripts_dir
         detector.build_dir = os.path.join(tmpdir, "build")
         os.makedirs(detector.build_dir)
@@ -222,7 +222,7 @@ class TestStalenessScore:
         scripts_dir = os.path.join(tmpdir, "scripts")
         os.makedirs(scripts_dir)
         _make_file(os.path.join(scripts_dir, "a.py"), "x = 1")
-        detector = AuditDriftDetector(root_dir=tmpdir)
+        detector = DriftDetector(root_dir=tmpdir)
         detector.scripts_dir = scripts_dir
         detector.build_dir = os.path.join(tmpdir, "build")
         os.makedirs(detector.build_dir)
@@ -236,7 +236,7 @@ class TestStalenessScore:
         _make_file(os.path.join(scripts_dir, "a.py"), "x = 1")
         build_dir = os.path.join(tmpdir, "build")
         record_baseline(root_dir=tmpdir, build_dir=build_dir)
-        detector = AuditDriftDetector(root_dir=tmpdir)
+        detector = DriftDetector(root_dir=tmpdir)
         detector.scripts_dir = scripts_dir
         detector.build_dir = build_dir
         detector.hash_source_files()
@@ -252,7 +252,7 @@ class TestStalenessScore:
         build_dir = os.path.join(tmpdir, "build")
         record_baseline(root_dir=tmpdir, build_dir=build_dir)
         _make_file(fpath, "x = 2  # drifted")
-        detector = AuditDriftDetector(root_dir=tmpdir)
+        detector = DriftDetector(root_dir=tmpdir)
         detector.scripts_dir = scripts_dir
         detector.build_dir = build_dir
         detector.hash_source_files()
@@ -302,7 +302,7 @@ class TestNegativeCases:
         _make_file(os.path.join(scripts_dir, "b.py"), "b = 2")
         build_dir = os.path.join(tmpdir, "build")
         record_baseline(root_dir=tmpdir, build_dir=build_dir)
-        detector = AuditDriftDetector(root_dir=tmpdir)
+        detector = DriftDetector(root_dir=tmpdir)
         detector.scripts_dir = scripts_dir
         detector.build_dir = build_dir
         detector.hash_source_files()
@@ -324,7 +324,7 @@ class TestNegativeCases:
         _make_file(npath, "n = 1")
         with open(os.path.join(build_dir, "scripts_new_report.json"), "w") as f:
             json.dump({"hash": "anything"}, f)
-        detector = AuditDriftDetector(root_dir=tmpdir)
+        detector = DriftDetector(root_dir=tmpdir)
         detector.scripts_dir = scripts_dir
         detector.build_dir = build_dir
         detector.hash_source_files()
@@ -336,7 +336,7 @@ class TestNegativeCases:
         scripts_dir = os.path.join(tmpdir, "scripts")
         os.makedirs(scripts_dir)
         _make_file(os.path.join(scripts_dir, "readme.md"), "# docs")
-        detector = AuditDriftDetector(root_dir=tmpdir)
+        detector = DriftDetector(root_dir=tmpdir)
         detector.scripts_dir = scripts_dir
         snapshot = detector.hash_source_files()
         assert len(snapshot) == 0
@@ -345,7 +345,7 @@ class TestNegativeCases:
         build_dir = os.path.join(tmpdir, "build")
         os.makedirs(build_dir)
         _make_file(os.path.join(build_dir, "report.json"), json.dumps({"value": 42}))
-        detector = AuditDriftDetector(root_dir=tmpdir)
+        detector = DriftDetector(root_dir=tmpdir)
         detector.build_dir = build_dir
         inventory = detector.inventory_reports()
         assert not inventory[0]["has_source_hashes"]
@@ -354,7 +354,7 @@ class TestNegativeCases:
         build_dir = os.path.join(tmpdir, "build")
         os.makedirs(build_dir)
         _make_file(os.path.join(build_dir, "report.json"), json.dumps({"source_hash": "abc", "sha256": "def"}))
-        detector = AuditDriftDetector(root_dir=tmpdir)
+        detector = DriftDetector(root_dir=tmpdir)
         detector.build_dir = build_dir
         inventory = detector.inventory_reports()
         assert inventory[0]["has_source_hashes"]

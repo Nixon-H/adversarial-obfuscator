@@ -31,11 +31,11 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 sys.path.insert(0, _ROOT)
 
 from scripts.common import BUILD_DIR, atomic_write, log
-from scripts.claim_verifier.detector import ClaimAuditResult
+from scripts.claim_verifier.detector import ClaimVerificationResult
 from scripts.claim_verifier.verifier import scan_source, format_report
 
 
-def stage_claim_audit(args: Any) -> Optional[ClaimAuditResult]:
+def stage_claim_audit(args: Any) -> Optional[ClaimVerificationResult]:
     """
     Scan source for unsupported security claims.
 
@@ -43,7 +43,7 @@ def stage_claim_audit(args: Any) -> Optional[ClaimAuditResult]:
         args: argparse.Namespace
 
     Returns:
-        ClaimAuditResult or None
+        ClaimVerificationResult or None
     """
     log("CLAIM_AUDIT", "Scanning for unsupported security claims...")
 

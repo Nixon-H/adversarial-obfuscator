@@ -16,12 +16,12 @@ Security Relevance:
     lack evidence, reducing the risk of misleading users or auditors.
 """
 
-from .detector import ClaimPattern, ClaimAuditResult, ClaimDetector, CLAIM_PATTERNS, scan_for_claims
+from .detector import ClaimPattern, ClaimVerificationResult, ClaimDetector, CLAIM_PATTERNS, scan_for_claims
 from .verifier import scan_source, audit_file, check_evidence, compute_claim_score, format_report
 
 __all__ = [
     "ClaimPattern",
-    "ClaimAuditResult",
+    "ClaimVerificationResult",
     "ClaimDetector",
     "CLAIM_PATTERNS",
     "scan_for_claims",

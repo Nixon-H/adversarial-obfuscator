@@ -25,7 +25,7 @@ import os
 import time  # noqa: F401 (this line binds a name used by an embedded template)
 from typing import Dict, List
 
-from .detector import ClaimDetector, ClaimAuditResult, ClaimMatch
+from .detector import ClaimDetector, ClaimVerificationResult, ClaimMatch
 
 
 def check_evidence(match: ClaimMatch, scan_root: str) -> Dict[str, bool]:
@@ -108,8 +108,8 @@ def compute_claim_score(matches: List[ClaimMatch],
     return max(0.0, base - penalty)
 
 
-def format_report(result: ClaimAuditResult) -> str:
-    """Format a ClaimAuditResult into a human-readable, monospace audit report string."""
+def format_report(result: ClaimVerificationResult) -> str:
+    """Format a ClaimVerificationResult into a human-readable, monospace audit report string."""
     lines: list[str] = []
     lines.append("=" * 72)
     lines.append("  CLAIM AUDITOR — EVIDENCE-BASED AUDIT REPORT")
@@ -152,7 +152,7 @@ def format_report(result: ClaimAuditResult) -> str:
     return "\n".join(lines)
 
 
-def scan_source(scan_root: str) -> ClaimAuditResult:
+def scan_source(scan_root: str) -> ClaimVerificationResult:
     """Run a full claim audit on a directory: detect claims, cross-reference evidence, compute score."""
     detector = ClaimDetector(scan_root)
     result = detector.scan_all()
@@ -170,7 +170,7 @@ def scan_source(scan_root: str) -> ClaimAuditResult:
     return result
 
 
-def audit_file(file_path: str) -> ClaimAuditResult:
+def audit_file(file_path: str) -> ClaimVerificationResult:
     """Run a claim audit on a single file (or directory if path is a dir).
 
     Claim detection is scoped to the file itself — not its parent directory.

@@ -143,7 +143,7 @@ class TestDefaultResolutionUnchanged:
             "crypto_cfg", "port_entangle",
         ])
 
-    def test_phase04_microjit_reader_true(self):
+    def test_stage04_microjit_reader_true(self):
         from scripts.stages.stage04_encrypt import _microjit_rewriting_enabled
         assert _microjit_rewriting_enabled() is True
 
@@ -278,7 +278,7 @@ class TestMicrojitResolution:
         cfg = load_advanced_protection_config(opts)
         assert cfg["features"]["microjit"] is True
 
-    def test_phase04_reader_microjit_enabled(self):
+    def test_stage04_reader_microjit_enabled(self):
         from scripts.stages.stage04_encrypt import _microjit_rewriting_enabled
         assert _microjit_rewriting_enabled() is True
 

@@ -2,11 +2,11 @@
 self_check/reporter.py — Self-audit report formatting and output (F180)
 
 Purpose:
-    Formats a SelfAudit AuditReport as human-readable Markdown and as JSON,
+    Formats a SelfAudit VerificationReport as human-readable Markdown and as JSON,
     and writes both to an output directory.
 
 Architectural Role:
-    Presentation layer. Converts the structured AuditReport into deliverables
+    Presentation layer. Converts the structured VerificationReport into deliverables
     suitable for CI/CD logs, dashboards, and archival.
 
 Security Relevance:
@@ -20,7 +20,7 @@ import json
 import os
 
 from scripts.common import atomic_write, log
-from scripts.self_check import AuditReport
+from scripts.self_check import VerificationReport
 
 
 def _format_timestamp(ts: str) -> str:
@@ -32,7 +32,7 @@ def _format_timestamp(ts: str) -> str:
     return f"{parts[0]} {parts[1][:8]} UTC"
 
 
-def generate_markdown_report(report: AuditReport) -> str:
+def generate_markdown_report(report: VerificationReport) -> str:
     """Format the audit report as monospace Markdown suitable for CI/CD logs."""
     lines: list[str] = []
     ts = _format_timestamp(report.timestamp)
@@ -82,12 +82,12 @@ def generate_markdown_report(report: AuditReport) -> str:
     return "\n".join(lines)
 
 
-def generate_json_report(report: AuditReport) -> dict:
+def generate_json_report(report: VerificationReport) -> dict:
     """Serialize the audit report to a plain dict for JSON output."""
     return report.to_dict()
 
 
-def write_reports(report: AuditReport, output_dir: str) -> None:
+def write_reports(report: VerificationReport, output_dir: str) -> None:
     """Write both Markdown and JSON versions of the audit report to output_dir."""
     os.makedirs(output_dir, exist_ok=True)
 

@@ -13,7 +13,7 @@ Purpose:
 
 Architectural Role:
     Core orchestration layer. Reads pipeline reports from the build directory
-    and runs heuristic checks to produce an AuditReport with overall score.
+    and runs heuristic checks to produce an VerificationReport with overall score.
 
 Security Relevance:
     Provides a single holistic score representing the project's security
@@ -35,28 +35,28 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 sys.path.insert(0, _ROOT)
 
 from scripts.common import BUILD_DIR
-from scripts.self_check import AuditFinding, AuditCategory, AuditReport, score_to_grade
+from scripts.self_check import VerificationFinding, VerificationCategory, VerificationReport, score_to_grade
 
 
 class SelfAuditor:
-    """Orchestrates a ten-category self-audit and produces an AuditReport.
+    """Orchestrates a ten-category self-audit and produces an VerificationReport.
 
     Audit categories: source, tests, reachability, proofs, benchmarks,
     claims (evidence), metrics, debt (technical debt), assumptions, reality.
-    Each returns an AuditCategory with score and findings.
+    Each returns an VerificationCategory with score and findings.
     """
     def __init__(self, build_dir: str = BUILD_DIR):
         self.build_dir = build_dir
-        self.findings: List[AuditFinding] = []
+        self.findings: List[VerificationFinding] = []
         self.source_path: Optional[str] = None
 
     # ------------------------------------------------------------------ #
     # Source audit
     # ------------------------------------------------------------------ #
-    def scan_source(self, payload_path: Optional[str] = None) -> AuditCategory:
+    def scan_source(self, payload_path: Optional[str] = None) -> VerificationCategory:
         """Audit source code quality: syntax, function count, line count, TODOs, unsafe imports."""
-        cat = AuditCategory(name="source", score=0, max_score=100)
-        findings: List[AuditFinding] = []
+        cat = VerificationCategory(name="source", score=0, max_score=100)
+        findings: List[VerificationFinding] = []
 
         if payload_path and os.path.isfile(payload_path):
             self.source_path = payload_path
@@ -65,7 +65,7 @@ class SelfAuditor:
             try:
                 tree = ast.parse(source)
             except SyntaxError as e:
-                findings.append(AuditFinding(
+                findings.append(VerificationFinding(
                     category="source", severity="critical",
                     title="Syntax error in source",
                     description=f"Payload source has syntax errors: {e}",
@@ -84,7 +84,7 @@ class SelfAuditor:
             score = 100.0
 
             if fn_count == 0:
-                findings.append(AuditFinding(
+                findings.append(VerificationFinding(
                     category="source", severity="major",
                     title="No functions in source",
                     description="Source contains zero function definitions",
@@ -95,7 +95,7 @@ class SelfAuditor:
                 score -= 30.0
 
             if line_count > 5000:
-                findings.append(AuditFinding(
+                findings.append(VerificationFinding(
                     category="source", severity="minor",
                     title="Large source file",
                     description=f"Source has {line_count} lines, may impact build performance",
@@ -107,7 +107,7 @@ class SelfAuditor:
 
             todo_count = len(re.findall(r"#.*TODO|#.*FIXME|#.*HACK", source))
             if todo_count > 5:
-                findings.append(AuditFinding(
+                findings.append(VerificationFinding(
                     category="source", severity="minor",
                     title="Unresolved TODOs",
                     description=f"Found {todo_count} TODO comments in source",
@@ -121,7 +121,7 @@ class SelfAuditor:
                        for n in ast.walk(tree) if isinstance(n, ast.Import)]
             unsafe = [i for i in imports if i in ('pickle', 'marshal', 'shelve', 'subprocess', 'os', 'eval', 'exec', '__import__')]
             if unsafe:
-                findings.append(AuditFinding(
+                findings.append(VerificationFinding(
                     category="source", severity="major",
                     title="Potentially unsafe imports",
                     description=f"Source imports: {', '.join(unsafe)}",
@@ -133,7 +133,7 @@ class SelfAuditor:
             cat.score = max(0.0, score)
         else:
             cat.max_score = 20
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="source", severity="major",
                 title="No source payload available",
                 description="Payload path not provided or file not found",
@@ -148,15 +148,15 @@ class SelfAuditor:
     # ------------------------------------------------------------------ #
     # Tests audit
     # ------------------------------------------------------------------ #
-    def scan_tests(self) -> AuditCategory:
+    def scan_tests(self) -> VerificationCategory:
         """Audit test coverage: test file count, benchmark file count, test function count."""
-        cat = AuditCategory(name="tests", score=0, max_score=100)
-        findings: List[AuditFinding] = []
+        cat = VerificationCategory(name="tests", score=0, max_score=100)
+        findings: List[VerificationFinding] = []
         tests_dir = os.path.join(_ROOT, "tests")
         score = 100.0
 
         if not os.path.isdir(tests_dir):
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="tests", severity="critical",
                 title="Tests directory missing",
                 description=f"No tests/ directory found at {tests_dir}",
@@ -171,7 +171,7 @@ class SelfAuditor:
         bench_files = [f for f in os.listdir(tests_dir) if f.startswith("bench_") and f.endswith(".py")]
 
         if len(test_files) == 0:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="tests", severity="critical",
                 title="No test files",
                 description="No test_*.py files found in tests/",
@@ -180,7 +180,7 @@ class SelfAuditor:
             ))
             score -= 50.0
         elif len(test_files) < 5:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="tests", severity="major",
                 title="Low test file count",
                 description=f"Only {len(test_files)} test files found, expected at least 5",
@@ -190,7 +190,7 @@ class SelfAuditor:
             score -= 20.0
 
         if len(bench_files) == 0:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="tests", severity="major",
                 title="No benchmark files",
                 description="No bench_*.py files found in tests/",
@@ -210,7 +210,7 @@ class SelfAuditor:
                 pass
 
         if total_tests == 0:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="tests", severity="critical",
                 title="No test functions",
                 description="Zero test functions across all test files",
@@ -219,7 +219,7 @@ class SelfAuditor:
             ))
             score -= 30.0
         elif total_tests < 20:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="tests", severity="major",
                 title="Low test function count",
                 description=f"Only {total_tests} test functions found, expected at least 20",
@@ -236,10 +236,10 @@ class SelfAuditor:
     # ------------------------------------------------------------------ #
     # Reachability audit
     # ------------------------------------------------------------------ #
-    def audit_reachability(self, reachability_report: Optional[dict] = None) -> AuditCategory:
+    def audit_reachability(self, reachability_report: Optional[dict] = None) -> VerificationCategory:
         """Audit feature reachability: loads reachability_report.json and checks unreachable/partial feature ratios."""
-        cat = AuditCategory(name="reachability", score=0, max_score=100)
-        findings: List[AuditFinding] = []
+        cat = VerificationCategory(name="reachability", score=0, max_score=100)
+        findings: List[VerificationFinding] = []
         score = 100.0
 
         if reachability_report is None:
@@ -254,7 +254,7 @@ class SelfAuditor:
                         raw_after = f.read()
                     hash_after = hashlib.sha256(raw_after).hexdigest()
                     if hash_before != hash_after:
-                        findings.append(AuditFinding(
+                        findings.append(VerificationFinding(
                             category="reachability", severity="critical",
                             title="Reachability report modified during audit",
                             description="File content changed between reads (SHA-256 mismatch)",
@@ -265,7 +265,7 @@ class SelfAuditor:
                     pass
 
         if not reachability_report:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="reachability", severity="major",
                 title="No reachability report",
                 description="Reachability report not available, build with --reachability-report",
@@ -286,7 +286,7 @@ class SelfAuditor:
         cat.max_score = 100
 
         if unreachable_pct > 10:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="reachability", severity="critical",
                 title=f"High unreachable feature ratio: {unreachable_pct:.1f}%",
                 description=f"{len(unreachable)} of {total} features are unreachable",
@@ -295,7 +295,7 @@ class SelfAuditor:
             ))
             score -= 40.0
         elif unreachable_pct > 0:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="reachability", severity="major",
                 title=f"Some unreachable features: {unreachable_pct:.1f}%",
                 description=f"{len(unreachable)} of {total} features are unreachable",
@@ -305,7 +305,7 @@ class SelfAuditor:
             score -= 20.0
 
         if partial_pct > 30:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="reachability", severity="major",
                 title=f"High partially-reachable feature ratio: {partial_pct:.1f}%",
                 description=f"{len(partial)} of {total} features are only partially reachable",
@@ -316,7 +316,7 @@ class SelfAuditor:
 
         reachable = reachability_report.get("reachable", []) or []
         if len(reachable) < total / 2:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="reachability", severity="critical",
                 title="Less than half of features are fully reachable",
                 description=f"Only {len(reachable)}/{total} features are fully reachable",
@@ -333,15 +333,15 @@ class SelfAuditor:
     # ------------------------------------------------------------------ #
     # Proofs audit
     # ------------------------------------------------------------------ #
-    def audit_proofs(self) -> AuditCategory:
+    def audit_proofs(self) -> VerificationCategory:
         """Audit proof certificates: count total/failed proofs, check for missing proof categories."""
-        cat = AuditCategory(name="proofs", score=0, max_score=100)
-        findings: List[AuditFinding] = []
+        cat = VerificationCategory(name="proofs", score=0, max_score=100)
+        findings: List[VerificationFinding] = []
         score = 100.0
         proofs_dir = os.path.join(self.build_dir, "proofs")
 
         if not os.path.isdir(proofs_dir):
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="proofs", severity="major",
                 title="No proofs directory",
                 description=f"No proofs/ directory in build artifacts at {proofs_dir}",
@@ -373,7 +373,7 @@ class SelfAuditor:
                         pass
 
         if total_proofs == 0:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="proofs", severity="major",
                 title="No proof certificates found",
                 description="Zero proof JSON files in proofs/ directory",
@@ -388,7 +388,7 @@ class SelfAuditor:
 
         if failed_proofs > 0:
             fail_pct = failed_proofs / total_proofs * 100
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="proofs", severity="critical" if fail_pct > 10 else "major",
                 title=f"{failed_proofs}/{total_proofs} proofs failed ({fail_pct:.1f}%)",
                 description=f"Failed proofs across categories: {', '.join(proof_categories.keys())}",
@@ -399,7 +399,7 @@ class SelfAuditor:
 
         missing_cats = {"vm", "fragment", "watermark", "mutation", "jit", "proof_carrying"} - set(proof_categories.keys())
         if missing_cats:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="proofs", severity="minor",
                 title=f"Missing proof categories: {', '.join(sorted(missing_cats))}",
                 description=f"Proofs not generated for: {', '.join(sorted(missing_cats))}",
@@ -415,10 +415,10 @@ class SelfAuditor:
     # ------------------------------------------------------------------ #
     # Benchmarks audit
     # ------------------------------------------------------------------ #
-    def scan_benchmarks(self) -> AuditCategory:
+    def scan_benchmarks(self) -> VerificationCategory:
         """Audit benchmark results: check overall score and sub-scores against thresholds."""
-        cat = AuditCategory(name="benchmarks", score=0, max_score=100)
-        findings: List[AuditFinding] = []
+        cat = VerificationCategory(name="benchmarks", score=0, max_score=100)
+        findings: List[VerificationFinding] = []
         score = 100.0
 
         benchmark_report = None
@@ -431,7 +431,7 @@ class SelfAuditor:
                 pass
 
         if not benchmark_report:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="benchmarks", severity="major",
                 title="No benchmark report",
                 description="benchmark_report.json not found in build artifacts",
@@ -453,7 +453,7 @@ class SelfAuditor:
             overall = float(overall) if overall else 0.0
 
         if overall < 1.0:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="benchmarks", severity="major",
                 title="Low benchmark overall score",
                 description=f"Overall benchmark score is {overall:.2f}",
@@ -474,7 +474,7 @@ class SelfAuditor:
                 except (ValueError, TypeError):
                     continue
                 if vs < 0.3:
-                    findings.append(AuditFinding(
+                    findings.append(VerificationFinding(
                         category="benchmarks", severity="minor",
                         title=f"Low benchmark sub-score: {k}",
                         description=f"Sub-score '{k}' is {vs:.2f}, below 0.3 threshold",
@@ -491,10 +491,10 @@ class SelfAuditor:
     # ------------------------------------------------------------------ #
     # Claims / Evidence audit
     # ------------------------------------------------------------------ #
-    def audit_claims(self) -> AuditCategory:
+    def audit_claims(self) -> VerificationCategory:
         """Audit evidence/claims from evidence_report.json: unverified claims, evidence coverage, total claims."""
-        cat = AuditCategory(name="claims", score=0, max_score=100)
-        findings: List[AuditFinding] = []
+        cat = VerificationCategory(name="claims", score=0, max_score=100)
+        findings: List[VerificationFinding] = []
         score = 100.0
 
         evidence_report = None
@@ -507,7 +507,7 @@ class SelfAuditor:
                 pass
 
         if not evidence_report:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="claims", severity="major",
                 title="No evidence report",
                 description="evidence_report.json not found — run with --evidence-ledger",
@@ -526,7 +526,7 @@ class SelfAuditor:
         unverified = evidence_report.get("unverified_claims", evidence_report.get("claims_without_evidence", []))
 
         if isinstance(unverified, list) and len(unverified) > 0:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="claims", severity="major",
                 title=f"{len(unverified)} unverified claims",
                 description=f"Claims without supporting evidence: {', '.join(unverified[:5])}",
@@ -536,7 +536,7 @@ class SelfAuditor:
             score -= 20.0
 
         if total_claims == 0:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="claims", severity="critical",
                 title="No claims registered",
                 description="Evidence ledger contains zero claims",
@@ -546,7 +546,7 @@ class SelfAuditor:
             score -= 30.0
 
         if total_evidence == 0 and total_claims > 0:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="claims", severity="critical",
                 title="Claims with no evidence",
                 description=f"{total_claims} claims exist but zero evidence entries",
@@ -556,7 +556,7 @@ class SelfAuditor:
             score -= 30.0
 
         if isinstance(coverage_pct, (int, float)) and coverage_pct < 50:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="claims", severity="major",
                 title=f"Low evidence coverage: {coverage_pct:.1f}%",
                 description=f"Only {coverage_pct:.1f}% of evidence is verified",
@@ -573,10 +573,10 @@ class SelfAuditor:
     # ------------------------------------------------------------------ #
     # Metrics audit
     # ------------------------------------------------------------------ #
-    def audit_metrics(self) -> AuditCategory:
+    def audit_metrics(self) -> VerificationCategory:
         """Audit resilience metrics from metrics_report.json: check overall resilience score."""
-        cat = AuditCategory(name="metrics", score=0, max_score=100)
-        findings: List[AuditFinding] = []
+        cat = VerificationCategory(name="metrics", score=0, max_score=100)
+        findings: List[VerificationFinding] = []
         score = 100.0
 
         metrics_report = None
@@ -589,7 +589,7 @@ class SelfAuditor:
                 pass
 
         if not metrics_report:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="metrics", severity="major",
                 title="No metrics report",
                 description="metrics_report.json not found — run with --metrics",
@@ -608,7 +608,7 @@ class SelfAuditor:
             overall = 0.0
 
         if overall < 0.5:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="metrics", severity="critical",
                 title=f"Low resilience metrics: {overall:.3f}",
                 description=f"Overall resilience score is {overall:.3f}, below 0.5 threshold",
@@ -617,7 +617,7 @@ class SelfAuditor:
             ))
             score -= 40.0
         elif overall < 0.8:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="metrics", severity="major",
                 title=f"Below-target resilience: {overall:.3f}",
                 description=f"Overall resilience score is {overall:.3f}, below 0.8 target",
@@ -634,10 +634,10 @@ class SelfAuditor:
     # ------------------------------------------------------------------ #
     # Debt audit (technical debt indicators)
     # ------------------------------------------------------------------ #
-    def audit_debt(self) -> AuditCategory:
+    def audit_debt(self) -> VerificationCategory:
         """Audit technical debt: count stub functions, pass statements, NotImplementedErrors, TODO markers in all scripts."""
-        cat = AuditCategory(name="debt", score=0, max_score=100)
-        findings: List[AuditFinding] = []
+        cat = VerificationCategory(name="debt", score=0, max_score=100)
+        findings: List[VerificationFinding] = []
         score = 100.0
         scripts_dir = os.path.join(_ROOT, "scripts")
 
@@ -686,7 +686,7 @@ class SelfAuditor:
         cat.max_score = 100
 
         if stub_count > 5:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="debt", severity="major",
                 title=f"{stub_count} stub functions detected",
                 description=f"Found {stub_count} functions with only 'pass' body",
@@ -696,7 +696,7 @@ class SelfAuditor:
             score -= min(stub_count * 5.0, 30.0)
 
         if pass_count > 50:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="debt", severity="minor",
                 title=f"High pass statement count: {pass_count}",
                 description=f"Found {pass_count} 'pass' statements across scripts",
@@ -706,7 +706,7 @@ class SelfAuditor:
             score -= 5.0
 
         if notimpl_count > 3:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="debt", severity="major",
                 title=f"{notimpl_count} NotImplementedError references",
                 description=f"Found {notimpl_count} references to NotImplementedError",
@@ -716,7 +716,7 @@ class SelfAuditor:
             score -= 15.0
 
         if todo_count > 10:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="debt", severity="minor",
                 title=f"High TODO/FIXME count: {todo_count}",
                 description=f"Found {todo_count} TODO/FIXME/HACK/XXX markers",
@@ -733,10 +733,10 @@ class SelfAuditor:
     # ------------------------------------------------------------------ #
     # Assumptions audit
     # ------------------------------------------------------------------ #
-    def audit_assumptions(self) -> AuditCategory:
+    def audit_assumptions(self) -> VerificationCategory:
         """Audit runtime assumptions from assumption_report.json: critical unsatisfied, unknown, and total."""
-        cat = AuditCategory(name="assumptions", score=0, max_score=100)
-        findings: List[AuditFinding] = []
+        cat = VerificationCategory(name="assumptions", score=0, max_score=100)
+        findings: List[VerificationFinding] = []
         score = 100.0
 
         assumption_report = None
@@ -749,7 +749,7 @@ class SelfAuditor:
                 pass
 
         if not assumption_report:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="assumptions", severity="major",
                 title="No assumption report",
                 description="assumption_report.json not found — run with --assumptions-report",
@@ -773,7 +773,7 @@ class SelfAuditor:
         unknown = assumption_report.get("unknown_count", assumption_report.get("unknown", 0))
 
         if critical_unsatisfied > 0:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="assumptions", severity="critical",
                 title=f"{critical_unsatisfied} critical unsatisfied assumptions",
                 description="Critical assumptions that are not met in the runtime environment",
@@ -784,7 +784,7 @@ class SelfAuditor:
 
         if unsatisfied > critical_unsatisfied:
             minor_unsat = unsatisfied - critical_unsatisfied
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="assumptions", severity="major",
                 title=f"{minor_unsat} non-critical unsatisfied assumptions",
                 description=f"Assumptions not met: {minor_unsat}",
@@ -794,7 +794,7 @@ class SelfAuditor:
             score -= 15.0
 
         if unknown > 0:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="assumptions", severity="minor",
                 title=f"{unknown} assumptions in unknown state",
                 description=f"Assumptions that could not be verified: {unknown}",
@@ -811,10 +811,10 @@ class SelfAuditor:
     # ------------------------------------------------------------------ #
     # Reality audit
     # ------------------------------------------------------------------ #
-    def audit_reality(self) -> AuditCategory:
+    def audit_reality(self) -> VerificationCategory:
         """Audit reality scores from reality_report.json: overall score, critical gaps."""
-        cat = AuditCategory(name="reality", score=0, max_score=100)
-        findings: List[AuditFinding] = []
+        cat = VerificationCategory(name="reality", score=0, max_score=100)
+        findings: List[VerificationFinding] = []
         score = 100.0
 
         reality_report = None
@@ -827,7 +827,7 @@ class SelfAuditor:
                 pass
 
         if not reality_report:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="reality", severity="major",
                 title="No reality score report",
                 description="reality_report.json not found — run with --reality-score",
@@ -847,7 +847,7 @@ class SelfAuditor:
             overall_reality = 0.0
 
         if overall_reality < 50:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="reality", severity="critical",
                 title=f"Low reality score: {overall_reality:.1f}/100",
                 description="Reality score measures how grounded each feature is in actual implementation",
@@ -856,7 +856,7 @@ class SelfAuditor:
             ))
             score -= 40.0
         elif overall_reality < 75:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="reality", severity="major",
                 title=f"Below-target reality score: {overall_reality:.1f}/100",
                 description="Target is 75+ for a credible security posture",
@@ -867,7 +867,7 @@ class SelfAuditor:
 
         critical_gaps = reality_report.get("critical_gaps", [])
         if isinstance(critical_gaps, list) and len(critical_gaps) > 0:
-            findings.append(AuditFinding(
+            findings.append(VerificationFinding(
                 category="reality", severity="critical",
                 title=f"{len(critical_gaps)} critical reality gaps",
                 description=f"Features with reality score < 25: {', '.join(critical_gaps[:5])}",
@@ -884,9 +884,9 @@ class SelfAuditor:
     # ------------------------------------------------------------------ #
     # Run full audit
     # ------------------------------------------------------------------ #
-    def run(self, payload_path: Optional[str] = None) -> AuditReport:
-        """Run all ten audit categories and produce a composite AuditReport with overall score and grade."""
-        categories: Dict[str, AuditCategory] = {}
+    def run(self, payload_path: Optional[str] = None) -> VerificationReport:
+        """Run all ten audit categories and produce a composite VerificationReport with overall score and grade."""
+        categories: Dict[str, VerificationCategory] = {}
         categories["source"] = self.scan_source(payload_path)
         categories["tests"] = self.scan_tests()
         categories["reachability"] = self.audit_reachability()
@@ -906,7 +906,7 @@ class SelfAuditor:
         major = sum(1 for f in self.findings if f.severity == "major")
         minor = sum(1 for f in self.findings if f.severity == "minor")
 
-        return AuditReport(
+        return VerificationReport(
             timestamp=time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime()),
             overall_score=round(overall_score, 1),
             overall_grade=score_to_grade(overall_score),

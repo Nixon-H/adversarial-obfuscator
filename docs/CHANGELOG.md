@@ -22,7 +22,7 @@ checks they agree).
 
 - **CLI consolidation to under 100 options.** `scripts/build.py` drops from
   243 options to 56 and the loader CLI to 44. Report flags become
-  `--audit NAME…`, experimental phases become `--research NAME…`, stage skips
+  `--audit NAME…` (retired: renamed `--verify` in 2026-12), experimental phases become `--research NAME…`, stage skips
   become `--skip STAGE…`, and both CLIs share one `--exclude FAMILY…`
   (`rea`, `rea.poison`, `rea.cognitive`, …). Names are the old flag names
   without `--`; `key=value` tunes a phase. The six positive transform flags
