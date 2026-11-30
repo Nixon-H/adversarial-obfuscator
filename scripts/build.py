@@ -2182,7 +2182,7 @@ in config/default.json.
     if _microjit_on and not opts.skip_encrypt:
         # The polymorphic .text rewrite is applied in-band by the encrypt
         # stage on the plaintext before AEAD sealing (encrypt_binary's
-        # enable_microjit default is on; phase04 only passes
+        # enable_microjit default is on; stage04 only passes
         # --no-microjit when this same config flag disables it).  There is
         # nothing left to transform here: .text is ciphertext by now.
         log("MICROJIT", "Polymorphic .text rewrite applied inside Stage 5 "

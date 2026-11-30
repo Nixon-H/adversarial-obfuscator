@@ -128,7 +128,7 @@ class TestSelfAuditRootResolution:
         either produce findings or a score reflecting real content."""
         from scripts.self_check.checker import SelfAuditor
         reviewer = SelfAuditor(build_dir="/nonexistent-build")
-        cat = reviewer.audit_debt()
+        cat = reviewer.check_debt()
         # The real tree has hundreds of NotImplementedError/TODO/pass markers;
         # a perfect score with zero findings is only possible when nothing
         # was scanned.

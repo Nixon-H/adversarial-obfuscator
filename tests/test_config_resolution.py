@@ -379,7 +379,7 @@ class TestBackwardsCompatibility:
         orig = prov._PHASE2_ENABLED
         try:
             prov._PHASE2_ENABLED = False
-            result = prov.audit_provenance("/nonexistent/binary")
+            result = prov.verify_provenance("/nonexistent/binary")
             assert result["pass"] is True  # disabled -> audit skipped
         finally:
             prov._PHASE2_ENABLED = orig

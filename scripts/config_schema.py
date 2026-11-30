@@ -203,11 +203,11 @@ SCHEMA = {
     # (evolve iff score < threshold); 0.0 can never fire.
     "shadow_compiler.adversarial_loop.deobfuscation_threshold": _F(
         "float", 0.7, True, required=True, min=0.0, max=1.0),
-    # iterations feeds range(evolution_iterations) (phase09:84);
+    # iterations feeds range(evolution_iterations) (stage09:84);
     # negative silently skips evolution -> security-relevant bound.
     "shadow_compiler.adversarial_loop.evolution_iterations": _F(
         "int", 1, True, min=0, max=100),
-    # history_file is a write sink (phase09:88-108, makedirs + atomic_write);
+    # history_file is a write sink (stage09:88-108, makedirs + atomic_write);
     # a poisoned absolute path writes outside build/. Non-str/empty rejected
     # fail-closed; absolute paths warn (legit power-user override exists).
     "shadow_compiler.adversarial_loop.history_file": _F(

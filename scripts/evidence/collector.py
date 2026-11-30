@@ -115,7 +115,7 @@ class EvidenceCollector:
             # "Cache-bound execution isolation" claim, but cache_bound is an
             # archived Rust module whose cargo-filter tests matched zero
             # tests while exiting green. The remaining hardware tests cover
-            # hpc/hpc_key, already claimed by phase18/phase19 above.
+            # hpc/hpc_key, already claimed by stage18/stage19 above.
             "test_microjit": ("Micro-JIT reassembly correctness", "microjit", "correctness", "measured"),
             "test_crypto_binding": ("Temporal key derivation", "binding", "security", "theoretical"),
             "test_zk_state": ("ZK state proof validity", "zk_state", "correctness", "measured"),
@@ -235,7 +235,7 @@ class EvidenceCollector:
                 fpath = os.path.join(build_dir, fname)
                 if os.path.isfile(fpath):
                     # sgx_result.json carries tests_executed since the
-                    # phase26 repair: a green run of zero tests is not
+                    # stage26 repair: a green run of zero tests is not
                     # evidence and must not register the claim.
                     if fname == "sgx_result.json":
                         try:
