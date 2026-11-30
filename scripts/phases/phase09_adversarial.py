@@ -85,7 +85,7 @@ def phase_adversarial_loop(ir_path, opts):
             evolved_config = engine.evolve(evolved_config, feedback)
             log("ADVERSARIAL", f"  Evolution step {i+1}: weaknesses={feedback['weaknesses']}")
 
-        history_path = ad_config.get("history_file", os.path.join(BUILD_DIR, "evolution_history.json"))
+        history_path = ad_config.get("history_file", os.path.join(BUILD_DIR, "adversarial_evolution_history.json"))
         os.makedirs(os.path.dirname(history_path) if os.path.dirname(history_path) else ".", exist_ok=True)
 
         history = []
