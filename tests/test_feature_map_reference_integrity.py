@@ -40,7 +40,7 @@ def test_namespaced_cli_controls_resolve_exactly():
         "--skip generate-payload-h",
         "--research cfg-mutation",
         "--research diversity=N",
-        "--audit proof-carrying",
+        "--verify proof-carrying",
         "--package cross=TARGETS",
         "--transforms struct",
         "--exclude rea.traps",
@@ -52,7 +52,7 @@ def test_namespaced_cli_controls_resolve_exactly():
     negative = [
         "--skip not-a-stage",
         "--research not-a-feature",
-        "--audit not-a-report",
+        "--verify not-a-report",
         "--package not-a-package",
         "--transforms not-a-transform",
         "--exclude rea.not-a-family",
@@ -92,7 +92,7 @@ def _namespace_options(**updates):
     opts = _Opts()
     opts.skip = None
     opts.exclude = None
-    opts.audit = None
+    opts.verify = None
     opts.research = None
     opts.package = None
     opts.transforms = None
@@ -103,8 +103,8 @@ def _namespace_options(**updates):
     return build_mod._apply_build_namespaces(opts)
 
 
-def test_research_and_audit_namespaces_set_their_live_destinations():
-    opts = _namespace_options(research=["cfg-mutation"], audit=["proof-carrying"])
+def test_research_and_verify_namespaces_set_their_live_destinations():
+    opts = _namespace_options(research=["cfg-mutation"], verify=["proof-carrying"])
     assert opts.cfg_mutation is True
     assert opts.proof_carrying is True
 

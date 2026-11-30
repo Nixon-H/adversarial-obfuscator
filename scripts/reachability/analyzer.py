@@ -197,9 +197,9 @@ class ReachabilityAnalyzer:
         return None
 
     def _trace_report_namespace(self, namespace: str, item: str) -> List[str]:
-        """Resolve ``--audit``/``--research`` names and key=value parameters."""
-        catalog_name = {"--audit": "_AUDIT_CATALOG", "--research": "_RESEARCH_CATALOG"}.get(namespace)
-        params_name = {"--audit": "_AUDIT_PARAMS", "--research": "_RESEARCH_PARAMS"}.get(namespace)
+        """Resolve ``--verify``/``--research`` names and key=value parameters."""
+        catalog_name = {"--verify": "_VERIFY_CATALOG", "--research": "_RESEARCH_CATALOG"}.get(namespace)
+        params_name = {"--verify": "_VERIFY_PARAMS", "--research": "_RESEARCH_PARAMS"}.get(namespace)
         if not catalog_name:
             return []
         if "=" in item:
@@ -270,9 +270,9 @@ class ReachabilityAnalyzer:
         The build CLI has three kinds of control surface:
 
         * direct argparse options (``--payload``, ``--no-cfg-flatten``);
-        * staged/multi-value namespaces (``--skip``, ``--audit``,
+        * staged/multi-value namespaces (``--skip``, ``--verify``,
           ``--research``, ``--package``, ``--transforms``, ``--exclude``);
-        * key=value parameters inside the audit/research namespaces.
+        * key=value parameters inside the verify/research namespaces.
 
         Exactness matters: matching a argparse ``dest`` previously made the
         retired positive spellings (for example ``--cfg-flatten``) appear to
@@ -289,7 +289,7 @@ class ReachabilityAnalyzer:
             namespace, item = parts
             if namespace == "--skip":
                 return self._trace_skip_stage(item.strip().lower())
-            if namespace in {"--audit", "--research"}:
+            if namespace in {"--verify", "--research"}:
                 return self._trace_report_namespace(namespace, item)
             if namespace == "--package":
                 return self._trace_packaged_value(item)

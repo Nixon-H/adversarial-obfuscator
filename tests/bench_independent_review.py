@@ -14,7 +14,7 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from scripts.independent_review.reviewer import IndependentAuditor, independent_review
+from scripts.independent_review.reviewer import IndependentReviewer, independent_review
 
 
 def bench_full_audit() -> dict:
@@ -36,9 +36,9 @@ def bench_full_audit() -> dict:
 
 
 def bench_reachability_scan() -> dict:
-    auditor = IndependentAuditor()
+    reviewer = IndependentReviewer()
     start = time.perf_counter()
-    findings = auditor.check_reachability()
+    findings = reviewer.check_reachability()
     elapsed = time.perf_counter() - start
     return {
         "time_seconds": round(elapsed, 4),
@@ -48,9 +48,9 @@ def bench_reachability_scan() -> dict:
 
 
 def bench_claim_scan() -> dict:
-    auditor = IndependentAuditor()
+    reviewer = IndependentReviewer()
     start = time.perf_counter()
-    findings = auditor.check_claims()
+    findings = reviewer.check_claims()
     elapsed = time.perf_counter() - start
     return {
         "time_seconds": round(elapsed, 4),

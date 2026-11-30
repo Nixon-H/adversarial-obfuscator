@@ -7,7 +7,7 @@ detects vacuous-pattern shapes (assert-nothing, 100-on-empty) in source,
 tests, and benchmarks. Different signal; do not merge.
 
 Purpose:
-    Provides targeted audit functions (scan_source, scan_tests,
+    Provides targeted scan functions (scan_source, scan_tests,
     scan_benchmarks, scan_all) that run a subset of false-confidence
     patterns relevant to a specific domain, plus deduplication and
     formatting utilities.

@@ -106,7 +106,7 @@ class TestSelfAuditRootResolution:
     def test_root_points_at_repo_root_not_scripts_dir(self):
         """_ROOT must be the repository root; two dirnames from
         scripts/self_check/checker.py only reach scripts/."""
-        from scripts.self_check import auditor as self_audit_module
+        from scripts.self_check import checker as self_audit_module
         assert os.path.isdir(os.path.join(self_audit_module._ROOT, "tests"))
         assert os.path.isdir(os.path.join(self_audit_module._ROOT, "scripts"))
 
@@ -115,8 +115,8 @@ class TestSelfAuditRootResolution:
         emit the spurious critical 'Tests directory missing' finding that
         the broken _ROOT produced on every run."""
         from scripts.self_check.checker import SelfAuditor
-        auditor = SelfAuditor(build_dir="/nonexistent-build")
-        cat = auditor.scan_tests()
+        reviewer = SelfAuditor(build_dir="/nonexistent-build")
+        cat = reviewer.scan_tests()
         titles = [f.title for f in cat.findings]
         assert "Tests directory missing" not in titles
         assert cat.score > 0.0
@@ -127,8 +127,8 @@ class TestSelfAuditRootResolution:
         The real scripts/ tree contains debt markers, so the scan must
         either produce findings or a score reflecting real content."""
         from scripts.self_check.checker import SelfAuditor
-        auditor = SelfAuditor(build_dir="/nonexistent-build")
-        cat = auditor.audit_debt()
+        reviewer = SelfAuditor(build_dir="/nonexistent-build")
+        cat = reviewer.audit_debt()
         # The real tree has hundreds of NotImplementedError/TODO/pass markers;
         # a perfect score with zero findings is only possible when nothing
         # was scanned.
@@ -152,43 +152,43 @@ class TestIndependentAuditReachability:
         scripts_dir = tmp_path / "scripts"
         _write(str(scripts_dir / "build.py"), build_py)
         for fname, content in phases.items():
-            _write(str(scripts_dir / "phases" / fname), content)
+            _write(str(scripts_dir / "stages" / fname), content)
         return str(tmp_path)
 
     def test_numbered_phase_wired_by_module_import_is_reachable(self, tmp_path):
         """stage01_obfuscate.py defines stage_obfuscate(); build.py wires it
         via 'from scripts.stages.stage01_obfuscate import stage_obfuscate'.
         The old name-only matching reported it NOT referenced."""
-        from scripts.independent_review.reviewer import IndependentAuditor
+        from scripts.independent_review.reviewer import IndependentReviewer
         root = self._make_tree(
             tmp_path,
             "from scripts.stages.stage01_obfuscate import stage_obfuscate\n"
             "stage_obfuscate(opts)\n",
             {"stage01_obfuscate.py": "def stage_obfuscate(opts):\n    return True\n"},
         )
-        auditor = IndependentAuditor(root_dir=root)
-        findings = auditor.check_reachability()
+        reviewer = IndependentReviewer(root_dir=root)
+        findings = reviewer.check_reachability()
         entry = [f for f in findings if f["phase"] == "stage01_obfuscate"]
         assert entry and entry[0]["reachable"] is True
 
     def test_package_level_function_import_is_reachable(self, tmp_path):
         """build.py commonly does 'from scripts.stages import stage_x' —
         the function-name signal must map back to the defining module."""
-        from scripts.independent_review.reviewer import IndependentAuditor
+        from scripts.independent_review.reviewer import IndependentReviewer
         root = self._make_tree(
             tmp_path,
             "from scripts.stages import stage_widget\nphase_widget(opts)\n",
             {"stage77_widget.py": "def stage_widget(opts):\n    return True\n"},
         )
-        auditor = IndependentAuditor(root_dir=root)
-        findings = auditor.check_reachability()
+        reviewer = IndependentReviewer(root_dir=root)
+        findings = reviewer.check_reachability()
         entry = [f for f in findings if f["phase"] == "stage77_widget"]
         assert entry and entry[0]["reachable"] is True
 
     def test_genuinely_unwired_phase_is_still_flagged(self, tmp_path):
         """Detection must not collapse into vacuous reachability: a phase
         that nothing references stays unreachable."""
-        from scripts.independent_review.reviewer import IndependentAuditor
+        from scripts.independent_review.reviewer import IndependentReviewer
         root = self._make_tree(
             tmp_path,
             "from scripts.stages import stage_used\nphase_used(opts)\n",
@@ -197,8 +197,8 @@ class TestIndependentAuditReachability:
                 "stage02_orphan.py": "def stage_orphan(opts):\n    return True\n",
             },
         )
-        auditor = IndependentAuditor(root_dir=root)
-        findings = auditor.check_reachability()
+        reviewer = IndependentReviewer(root_dir=root)
+        findings = reviewer.check_reachability()
         orphan = [f for f in findings if f["phase"] == "stage02_orphan"]
         used = [f for f in findings if f["phase"] == "stage01_used"]
         assert orphan and orphan[0]["reachable"] is False
@@ -226,7 +226,7 @@ class TestRuntimeTruthMonitor:
         scripts_dir = tmp_path / "scripts"
         _write(str(scripts_dir / "build.py"), "stage_widget(opts)\n")
         _write(
-            str(scripts_dir / "phases" / "stage07_widget.py"),
+            str(scripts_dir / "stages" / "stage07_widget.py"),
             "def stage_widget(opts):\n    assert opts is not None\n",
         )
         monitor = RuntimeTruthMonitor(scripts_dir=str(scripts_dir))
@@ -340,19 +340,19 @@ class TestFalseConfidenceSingleFile:
 
 
 # ---------------------------------------------------------------------------
-# claim_verifier: audit_file must scope detection to the file
+# claim_verifier: check_file must scope detection to the file
 # ---------------------------------------------------------------------------
 
 class TestClaimAuditorFileScope:
-    def test_audit_file_does_not_import_neighbour_claims(self, tmp_path):
-        """audit_file() scanned the whole parent directory: claims from
+    def test_check_file_does_not_import_neighbour_claims(self, tmp_path):
+        """check_file() scanned the whole parent directory: claims from
         sibling files contaminated the audit of a clean file."""
-        from scripts.claim_verifier.verifier import audit_file
+        from scripts.claim_verifier.verifier import check_file
         clean = tmp_path / "clean.py"
         dirty = tmp_path / "dirty.py"
         clean.write_text("# plain module\nx = 1\n")
         dirty.write_text("# this product is unbreakable and invulnerable\ny = 2\n")
-        result = audit_file(str(clean))
+        result = check_file(str(clean))
         assert result.total_claims == 0, (
             f"claims from sibling files leaked into single-file audit: "
             f"{[m.claim_text for m in result.matches]}"
@@ -360,10 +360,10 @@ class TestClaimAuditorFileScope:
 
     def test_audit_file_detects_claims_in_the_file_itself(self, tmp_path):
         """Positive control: claims in the audited file are still found."""
-        from scripts.claim_verifier.verifier import audit_file
+        from scripts.claim_verifier.verifier import check_file
         target = tmp_path / "marketing.py"
         target.write_text("# this product is unbreakable\nz = 3\n")
-        result = audit_file(str(target))
+        result = check_file(str(target))
         assert any(m.claim_text == "unbreakable" for m in result.matches)
 
 

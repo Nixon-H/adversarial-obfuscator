@@ -170,7 +170,7 @@ def scan_source(scan_root: str) -> ClaimVerificationResult:
     return result
 
 
-def audit_file(file_path: str) -> ClaimVerificationResult:
+def check_file(file_path: str) -> ClaimVerificationResult:
     """Run a claim audit on a single file (or directory if path is a dir).
 
     Claim detection is scoped to the file itself — not its parent directory.

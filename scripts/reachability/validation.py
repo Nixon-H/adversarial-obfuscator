@@ -38,7 +38,7 @@ def _module_file_exists(dotted: str) -> bool:
 def _phase_defined(stage_name: str) -> bool:
     """A phase reference resolves if the function is defined in a
     scripts/stages module or invoked in build.py."""
-    phases_dir = os.path.join(ROOT, "scripts", "phases")
+    phases_dir = os.path.join(ROOT, "scripts", "stages")
     if os.path.isdir(phases_dir):
         for fname in os.listdir(phases_dir):
             if not fname.endswith(".py"):

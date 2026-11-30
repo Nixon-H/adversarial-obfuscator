@@ -180,7 +180,7 @@ class TestArchivedPhases:
 
     def test_archived_phases_are_not_in_the_tree(self):
         present = [n for n in ARCHIVED_PHASES
-                   if (ROOT / "scripts" / "phases" / f"{n}.py").exists()]
+                   if (ROOT / "scripts" / "stages" / f"{n}.py").exists()]
         assert present == [], f"archived phases are back: {sorted(present)}"
 
     def test_their_flags_are_removed_not_silently_accepted(self):

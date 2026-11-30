@@ -17,7 +17,7 @@ Security Relevance:
 """
 
 from .detector import ClaimPattern, ClaimVerificationResult, ClaimDetector, CLAIM_PATTERNS, scan_for_claims
-from .verifier import scan_source, audit_file, check_evidence, compute_claim_score, format_report
+from .verifier import scan_source, check_file, check_evidence, compute_claim_score, format_report
 
 __all__ = [
     "ClaimPattern",
@@ -26,7 +26,7 @@ __all__ = [
     "CLAIM_PATTERNS",
     "scan_for_claims",
     "scan_source",
-    "audit_file",
+    "check_file",
     "check_evidence",
     "compute_claim_score",
     "format_report",

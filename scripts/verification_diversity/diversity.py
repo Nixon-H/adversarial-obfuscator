@@ -44,7 +44,7 @@ class VerificationDiversityAnalyzer:
     """
     def __init__(self, build_dir: str | None = None):
         self.build_dir = build_dir or os.path.join(_ROOT, "build")
-        self.phases_dir = os.path.join(_ROOT, "scripts", "phases")
+        self.phases_dir = os.path.join(_ROOT, "scripts", "stages")
         self.results: dict[str, list[dict]] = {
             "static": [],
             "runtime": [],
@@ -78,12 +78,12 @@ class VerificationDiversityAnalyzer:
             if isinstance(node, ast.ImportFrom):
                 for alias in node.names:
                     name = alias.name if alias.asname is None else alias.asname
-                    if name.startswith("phase_"):
+                    if name.startswith("stage_"):
                         functions.append(name)
             elif isinstance(node, ast.Import):
                 for alias in node.names:
                     name = alias.name if alias.asname is None else alias.asname
-                    if name.startswith("phase_"):
+                    if name.startswith("stage_"):
                         functions.append(name)
         return sorted(set(functions))
 

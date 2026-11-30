@@ -10,7 +10,7 @@ Purpose:
     enable flag: default-on stages are represented by their skip/exclude
     control (for example ``--skip obfuscate`` or ``--exclude rea.traps``),
     while opt-in research and reports use the consolidated ``--research``
-    and ``--audit`` namespaces. Archived features carry ``archived: True``
+    and ``--verify`` namespaces. Archived features carry ``archived: True``
     and intentionally have no live CLI/phase/implementation/runtime link.
 
 Architectural Role:
@@ -363,56 +363,56 @@ ALL_FEATURES = {
         "test_file": "test_payload_dispersal.py",
     },
     "proof_carrying": {
-        "cli_flag": "--audit proof-carrying",
+        "cli_flag": "--verify proof-carrying",
         "stage_name": None,
         "impl_module": "scripts.proofs.proof_carrying",
         "runtime_file": None,
         "test_file": "test_proof_carrying.py",
     },
     "proof_coverage": {
-        "cli_flag": "--audit proof-coverage",
+        "cli_flag": "--verify proof-coverage",
         "stage_name": "stage_proof_coverage",
         "impl_module": "scripts.stages.stage_proof_coverage",
         "runtime_file": None,
         "test_file": "test_proof_coverage.py",
     },
     "analyst_time": {
-        "cli_flag": "--audit analyst-time",
+        "cli_flag": "--verify analyst-time",
         "stage_name": None,
         "impl_module": "scripts.evaluation.analyst_time",
         "runtime_file": None,
         "test_file": "test_analyst_time.py",
     },
     "cost_model": {
-        "cli_flag": "--audit cost-model",
+        "cli_flag": "--verify cost-model",
         "stage_name": None,
         "impl_module": "scripts.evaluation",
         "runtime_file": None,
         "test_file": "test_cost_model.py",
     },
     "multi_tool": {
-        "cli_flag": "--audit multi-tool",
+        "cli_flag": "--verify multi-tool",
         "stage_name": None,
         "impl_module": "scripts.evaluation",
         "runtime_file": None,
         "test_file": "test_multi_tool.py",
     },
     "survivability": {
-        "cli_flag": "--audit survivability",
+        "cli_flag": "--verify survivability",
         "stage_name": None,
         "impl_module": "scripts.evaluation",
         "runtime_file": None,
         "test_file": "test_survivability.py",
     },
     "evaluation_summary": {
-        "cli_flag": "--audit eval-summary",
+        "cli_flag": "--verify eval-summary",
         "stage_name": None,
         "impl_module": "scripts.evaluation",
         "runtime_file": None,
         "test_file": "test_summary_report.py",
     },
     "benchmark": {
-        "cli_flag": "--audit benchmark",
+        "cli_flag": "--verify benchmark",
         "stage_name": None,
         "impl_module": "scripts.benchmark",
         "runtime_file": None,
@@ -517,14 +517,14 @@ ALL_FEATURES = {
         "test_file": None,
     },
     "semantic_leakage": {
-        "cli_flag": "--audit semantic-leakage",
+        "cli_flag": "--verify semantic-leakage",
         "stage_name": "stage_leakage",
         "impl_module": "scripts.stages.stage_leakage",
         "runtime_file": None,
         "test_file": "test_leakage.py",
     },
     "plaintext_exposure": {
-        "cli_flag": "--audit plaintext-exposure",
+        "cli_flag": "--verify plaintext-exposure",
         "stage_name": "stage_exposure",
         "impl_module": "scripts.stages.stage_exposure",
         "runtime_file": None,
@@ -657,7 +657,7 @@ ALL_FEATURES = {
         "test_file": "test_function_intent.py",
     },
     "context_saturation": {
-        "cli_flag": "--audit context-saturation",
+        "cli_flag": "--verify context-saturation",
         "stage_name": None,
         "impl_module": "scripts.metrics.context_saturation",
         "runtime_file": None,
@@ -671,35 +671,35 @@ ALL_FEATURES = {
         "test_file": "test_prompt_resistance.py",
     },
     "vm_correctness_proof": {
-        "cli_flag": "--audit prove-vm",
+        "cli_flag": "--verify prove-vm",
         "stage_name": None,
         "impl_module": "scripts.proofs.vm_correctness",
         "runtime_file": None,
         "test_file": "test_vm_correctness.py",
     },
     "fragment_safety_proof": {
-        "cli_flag": "--audit prove-fragments",
+        "cli_flag": "--verify prove-fragments",
         "stage_name": None,
         "impl_module": "scripts.proofs.fragment_safety",
         "runtime_file": None,
         "test_file": "test_fragment_safety.py",
     },
     "watermark_survivability_proof": {
-        "cli_flag": "--audit verify-watermark-survivability",
+        "cli_flag": "--verify verify-watermark-survivability",
         "stage_name": None,
         "impl_module": "scripts.proofs.watermark_survivability",
         "runtime_file": None,
         "test_file": "test_watermark_survivability.py",
     },
     "mutation_safety_proof": {
-        "cli_flag": "--audit verify-mutations",
+        "cli_flag": "--verify verify-mutations",
         "stage_name": None,
         "impl_module": "scripts.proofs.mutation_safety",
         "runtime_file": None,
         "test_file": "test_mutation_safety.py",
     },
     "jit_reassembly_proof": {
-        "cli_flag": "--audit verify-jit",
+        "cli_flag": "--verify verify-jit",
         "stage_name": None,
         "impl_module": "scripts.proofs.jit_reassembly",
         "runtime_file": None,
@@ -713,7 +713,7 @@ ALL_FEATURES = {
         "test_file": "test_proof_optimizer.py",
     },
     "semantic_preservation_proof": {
-        "cli_flag": "--audit verify-preservation-formal",
+        "cli_flag": "--verify verify-preservation-formal",
         "stage_name": None,
         "impl_module": "scripts.proofs.semantic_preservation",
         "runtime_file": None,
@@ -748,7 +748,7 @@ ALL_FEATURES = {
         "test_file": "test_adaptive_classifier.py",
     },
     "certificates": {
-        "cli_flag": "--audit emit-certificates",
+        "cli_flag": "--verify emit-certificates",
         "stage_name": None,
         "impl_module": "scripts.certificates",
         "runtime_file": None,
@@ -776,7 +776,7 @@ ALL_FEATURES = {
         "test_file": "test_optimizer.py",
     },
     "preservation": {
-        "cli_flag": "--audit verify-preservation",
+        "cli_flag": "--verify verify-preservation",
         "stage_name": None,
         "impl_module": "scripts.preservation.engine",
         "runtime_file": None,
@@ -790,14 +790,14 @@ ALL_FEATURES = {
         "test_file": "test_redteam.py",
     },
     "attack_replay": {
-        "cli_flag": "--audit capture-attacks",
+        "cli_flag": "--verify capture-attacks",
         "stage_name": "stage_attack_replay",
         "impl_module": "scripts.stages.stage_attack_replay",
         "runtime_file": "replay_poison.rs",
         "test_file": "test_attack_replay.py",
     },
     "security_gates": {
-        "cli_flag": "--audit security-gates",
+        "cli_flag": "--verify security-gates",
         "stage_name": "stage_security_gates",
         "impl_module": "scripts.stages.stage_security_gates",
         "runtime_file": None,
@@ -811,7 +811,7 @@ ALL_FEATURES = {
         "test_file": "test_synthesis.py",
     },
     "knowledge_graph": {
-        "cli_flag": "--audit knowledge-graph",
+        "cli_flag": "--verify knowledge-graph",
         "stage_name": "stage_knowledge_graph",
         "impl_module": "scripts.stages.stage_knowledge_graph",
         "runtime_file": None,
@@ -846,21 +846,21 @@ ALL_FEATURES = {
         "test_file": "test_zk_state.py",
     },
     "coverage_map": {
-        "cli_flag": "--audit coverage-map",
+        "cli_flag": "--verify coverage-map",
         "stage_name": "stage_coverage",
         "impl_module": "scripts.stages.stage_coverage",
         "runtime_file": None,
         "test_file": "test_coverage.py",
     },
     "classify_features": {
-        "cli_flag": "--audit classify-features",
+        "cli_flag": "--verify classify-features",
         "stage_name": None,
         "impl_module": "scripts.classify_features",
         "runtime_file": None,
         "test_file": "test_classify_features.py",
     },
     "artifacts": {
-        "cli_flag": "--audit generate-artifacts",
+        "cli_flag": "--verify generate-artifacts",
         "stage_name": "stage_artifacts",
         "impl_module": "scripts.stages.stage_artifacts",
         "runtime_file": None,
