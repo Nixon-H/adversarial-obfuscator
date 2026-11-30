@@ -280,8 +280,9 @@ native kernel and are **not reproduced** here. Lowered artefacts require
 
 Ported from [BLA](https://github.com/qybaihe/bla) and extended. On by default
 at level `maximum` in **both** pipelines. Both expose `--anti-rea-level`
-(`stealth`/`balanced`/`maximum` — pass it only to LOWER the intensity) and a
-disable switch (`--no-anti-rea`); the loader additionally accepts a bare
+(pass it only to LOWER the intensity); in the native pipeline `off` is one of
+its choices and is the only whole-shield disable path, while the loader keeps
+a `--no-anti-rea` disable switch and additionally accepts a bare
 `--anti-rea`, which is a no-op because the shields are already on. Fine-grained
 opt-outs are namespaced: `--exclude rea` or `--exclude rea.FAMILY` on
 `scripts/build.py` (families: `poison`, `honey`, `decoy`, `attention`,

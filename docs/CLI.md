@@ -108,7 +108,7 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 | Option | What it does |
 |---|---|
 | `--lowering LOWERING` | Semantic-lowering families CSV (io,scalar,string,conta iner,service,protocol,function,import,fusion + opt-in: arithmetic,truth,slice,format,augassign); default '' = disabled |
-| `--no-anti-rea` | Disable every counter-REA/deception layer |
+| `--anti-rea-level LEVEL` | Counter-REA intensity: off/stealth/balanced/maximum (default maximum); `off` disables every counter-REA/deception layer |
 | `--no-bogus-exceptions` | Disable fake exception handlers (default: on) |
 | `--no-cfg-flatten` | Disable control-flow flattening (default: on) |
 | `--no-fragment-strings` | Disable string fragmentation (default: on) |

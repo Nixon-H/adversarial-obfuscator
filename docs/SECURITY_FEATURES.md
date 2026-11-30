@@ -116,7 +116,7 @@ through the level and the exclusion families above.
 **Wiring.** The shields are on by default at level `maximum` in **both**
 pipelines; `--anti-rea-level` only lowers the intensity. A bare `--anti-rea`
 exists only on the loader and is a no-op (the default is already on);
-`--no-anti-rea` is the disable switch in both pipelines.
+The native pipeline disables them with `--anti-rea-level off`; the loader pipeline keeps the `--no-anti-rea` disable switch.
 
 **Evidence.** Builds and runs. The effect on an analyst is **not measured**. The
 BLA paper's numbers do not transfer automatically; no study here reproduces
