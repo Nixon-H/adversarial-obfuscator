@@ -18,8 +18,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     zlib1g-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Rust
-RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+# Install Rust. The installer script is checksum-verified before execution:
+# piping curl into sh blind is the supply-chain shape Pinned-Dependencies
+# flags. A rustup update that changes the script fails this build loudly;
+# refresh with: curl -sSf https://sh.rustup.rs | sha256sum
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup-init.sh \
+    && echo "d890e2fef6fa991b19cde2e608199bc1dca4e37f41f884edf8849ff693048de6  /tmp/rustup-init.sh" | sha256sum -c - \
+    && sh /tmp/rustup-init.sh -y \
+    && rm /tmp/rustup-init.sh
 ENV PATH="/root/.cargo/bin:${PATH}"
 
 # Add cross-compilation targets
@@ -40,20 +46,24 @@ COPY . .
 # disposable build image.
 # --ignore-installed avoids trying to uninstall distro-managed packages whose
 # RECORD files are absent (notably wheel on Ubuntu 24.04).
-RUN pip3 install --no-cache-dir --break-system-packages --ignore-installed -r requirements.txt
+# requirements.lock carries the artefact hashes; installing the version-only
+# requirements.txt here would accept a substituted artefact in the build image
+# that CI itself refuses (--require-hashes).
+RUN pip3 install --no-cache-dir --break-system-packages --ignore-installed --require-hashes -r requirements.lock
 
 # Build
 RUN make all
 
-# Testing image. The suite's compatibility/lint gates call ruff directly, so
-# install the same pinned version as requirements-dev.lock in the image too.
+# Testing image. The suite's compatibility/lint gates call ruff directly.
+# requirements-dev.lock carries ruff hash-pinned (the bare ruff==0.16.1 line
+# here had drifted from the lock's 0.17.6 and pinned no artefact hash).
 FROM builder AS tester
 # Node is a test-time dependency of the Cloudflare-worker and JS-digest
 # compatibility tests. Install it only in the tester stage so the builder
 # toolchain layer remains reusable.
 RUN apt-get update && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/*
-RUN pip3 install --no-cache-dir --break-system-packages --ignore-installed ruff==0.16.1
+RUN pip3 install --no-cache-dir --break-system-packages --ignore-installed --require-hashes -r requirements-dev.lock
 # The in-container filesystem is slower than the developer host; keep the
 # per-test safety net but allow enough headroom for build-heavy tests.
 ENV NIXON_TEST_TIMEOUT=180

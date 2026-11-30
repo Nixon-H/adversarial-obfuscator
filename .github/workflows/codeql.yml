@@ -19,6 +19,10 @@ on:
   # which is what the "Code scanning configuration error" banner meant.
   workflow_call:
 
+# Top level read-only; the analysis job carries its own elevations.
+permissions:
+  contents: read
+
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
