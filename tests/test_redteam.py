@@ -49,7 +49,7 @@ class TestImports:
         assert RedTeamReport is not None
 
     def test_phase_redteam_import(self):
-        stage_path = os.path.join(os.path.dirname(__file__), "..", "scripts", "phases", "stage_redteam.py")
+        stage_path = os.path.join(os.path.dirname(__file__), "..", "scripts", "stages", "stage_redteam.py")
         assert os.path.exists(stage_path), f"stage_redteam.py not found at {stage_path}"
         import importlib.util
         spec = importlib.util.spec_from_file_location("scripts.stages.stage_redteam", stage_path)
@@ -303,9 +303,9 @@ class TestPhaseRedTeam:
         if "scripts.stages" not in sys.modules:
             phases_mod = types.ModuleType("scripts.stages")
             phases_mod.__path__ = [os.path.join(os.path.dirname(__file__), "..", "scripts", "phases")]
-            phases_mod.__file__ = os.path.join(os.path.dirname(__file__), "..", "scripts", "phases", "__init__.py")
+            phases_mod.__file__ = os.path.join(os.path.dirname(__file__), "..", "scripts", "stages", "__init__.py")
             sys.modules["scripts.stages"] = phases_mod
-        stage_path = os.path.join(os.path.dirname(__file__), "..", "scripts", "phases", "stage_redteam.py")
+        stage_path = os.path.join(os.path.dirname(__file__), "..", "scripts", "stages", "stage_redteam.py")
         spec = importlib.util.spec_from_file_location("scripts.stages.stage_redteam", stage_path)
         mod = importlib.util.module_from_spec(spec)
         sys.modules["scripts.stages.stage_redteam"] = mod
@@ -348,9 +348,9 @@ class TestPhaseRedTeam:
         if "scripts.stages" not in sys.modules:
             phases_mod = types.ModuleType("scripts.stages")
             phases_mod.__path__ = [os.path.join(os.path.dirname(__file__), "..", "scripts", "phases")]
-            phases_mod.__file__ = os.path.join(os.path.dirname(__file__), "..", "scripts", "phases", "__init__.py")
+            phases_mod.__file__ = os.path.join(os.path.dirname(__file__), "..", "scripts", "stages", "__init__.py")
             sys.modules["scripts.stages"] = phases_mod
-        stage_path = os.path.join(os.path.dirname(__file__), "..", "scripts", "phases", "stage_redteam.py")
+        stage_path = os.path.join(os.path.dirname(__file__), "..", "scripts", "stages", "stage_redteam.py")
         spec = importlib.util.spec_from_file_location("scripts.stages.stage_redteam", stage_path)
         mod = importlib.util.module_from_spec(spec)
         sys.modules["scripts.stages.stage_redteam"] = mod

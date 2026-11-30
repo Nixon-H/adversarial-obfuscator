@@ -36,7 +36,7 @@ def _load_loop_config() -> dict:
     """Load optional adversarial_loop overrides, failing closed on bad types.
 
     The section lives under ``shadow_compiler.adversarial_loop`` in
-    ``config/default.json`` -- the same place ``phase09_adversarial.py`` and
+    ``config/default.json`` -- the same place ``stage09_adversarial.py`` and
     the schema validator read it.  A top-level ``adversarial_loop`` is still
     accepted for older standalone configs, but the nested section wins.
     """

@@ -14,8 +14,8 @@ same advanced-protection concepts:
 They overlap but do not match, and before this module existed every
 consumer resolved them ad hoc: most modules copy-pasted an
 "advanced_protection-first with phase2 fallback" master-gate chain,
-scripts/phases/phase02_config.py picked one namespace verbatim (never
-merging), scripts/phases/phase04_encrypt.py read exactly one feature
+scripts/stages/stage02_config.py picked one namespace verbatim (never
+merging), scripts/stages/stage04_encrypt.py read exactly one feature
 from exactly one namespace, and irgen/watermark.py / obfuscator/
 provenance.py snapshotted the gate at import time with a fail-open
 fallback.  This module is the single canonical implementation of the
@@ -43,8 +43,8 @@ R1. Master gate -- union semantics, fail-safe direction:
     unaffected.
 
 R2. ``phase2_extras.enabled`` is NOT a master gate.  It governs only the
-    extras feature set consumed by scripts/phases/phase06_package.py
-    (phase_optional_extras).  The schema conflict detector agrees: its
+    extras feature set consumed by scripts/stages/stage06_package.py
+    (stage_optional_extras).  The schema conflict detector agrees: its
     master-gate warning names only advanced_protection and phase2.
 
 R3. Feature flags -- union per exact key across ALL THREE namespaces:
@@ -73,10 +73,10 @@ R5. The microjit conflict is resolved: microjit is ENABLED.
     seeds and fail-closed behavior on unmodelable code);
     encrypt/encrypt.py::_polymorph_text wires it in-band before AEAD
     sealing with enable_microjit defaulting on; scripts/build.py:2025
-    defaults the pipeline flag to True; scripts/phases/
-    phase02_config.py:122 force-enables it from shadow_compiler.
-    runtime.microjit (true in the shipped config); and scripts/phases/
-    phase04_encrypt.py read it as true from advanced_protection.  The
+    defaults the pipeline flag to True; scripts/stages/
+    stage02_config.py:122 force-enables it from shadow_compiler.
+    runtime.microjit (true in the shipped config); and scripts/stages/
+    stage04_encrypt.py read it as true from advanced_protection.  The
     lone ``false`` in the phase2 namespace was unreachable noise: no
     consumer could ever observe it, because the merged pipeline config
     comes from the advanced_protection namespace and even the phase2
@@ -88,7 +88,7 @@ R6. Missing or malformed config: the master gate and feature resolution
     answer False/absent (protections off) EXCEPT where a caller passes
     an explicit default.  This matches the dominant legacy behavior of
     the copy-pasted gates.  The build pipeline itself is stricter:
-    scripts/phases/phase02_config.py loads through the schema validator
+    scripts/stages/stage02_config.py loads through the schema validator
     and refuses to build on a malformed config -- that fail-closed
     behavior is unchanged.
 
@@ -258,7 +258,7 @@ def feature_enabled(cfg: dict | None, name: str, default: bool = False) -> bool:
     """Resolve one feature flag through the canonical union (rule R3).
 
     ``default`` applies only when NO namespace carries the key at all --
-    preserving caller-specific escape hatches such as phase04_encrypt's
+    preserving caller-specific escape hatches such as stage04_encrypt's
     default-on microjit rewrite.  When cfg is None the shipped config is
     live-read.
     """
@@ -269,9 +269,9 @@ def feature_enabled(cfg: dict | None, name: str, default: bool = False) -> bool:
 def resolve_extras(cfg: dict) -> dict:
     """Canonical view of the phase2_extras namespace.
 
-    The namespace is vestigial-but-live: scripts/phases/phase02_config.py
-    attaches it verbatim as cfg["extras"] and scripts/phases/
-    phase06_package.py iterates its feature table, though the shipped
+    The namespace is vestigial-but-live: scripts/stages/stage02_config.py
+    attaches it verbatim as cfg["extras"] and scripts/stages/
+    stage06_package.py iterates its feature table, though the shipped
     feature keys (bitslicing, chaff_circuits, entropy_flatten, tee,
     speculative_traps, transient_exec, crypto_cfg, port_entangle) do not
     intersect the implemented handlers (timing_traps,

@@ -38,9 +38,9 @@ import os
 _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
-class AuditDriftDetector:
+class DriftDetector:
     """
-    AuditDriftDetector
+    DriftDetector
 
     Purpose:
     Detects audit drift by comparing source file hashes against report
@@ -274,7 +274,7 @@ def record_baseline(root_dir: str | None = None, build_dir: str | None = None) -
     The manifest dict (also written atomically to build/audit_baseline.json).
     """
     import time
-    detector = AuditDriftDetector(root_dir=root_dir, build_dir=build_dir)
+    detector = DriftDetector(root_dir=root_dir, build_dir=build_dir)
     snapshot = detector.hash_source_files()
     manifest = {
         "version": 1,
@@ -298,7 +298,7 @@ def detect_audit_drift(root_dir: str | None = None) -> dict:
     detect_audit_drift
 
     Purpose:
-    Convenience function that creates an AuditDriftDetector and runs the full
+    Convenience function that creates an DriftDetector and runs the full
     drift detection pipeline.
 
     Outputs:
@@ -306,7 +306,7 @@ def detect_audit_drift(root_dir: str | None = None) -> dict:
     provenance, and totals. baseline_present=False means detection was
     impossible — no verdicts are fabricated in that state.
     """
-    detector = AuditDriftDetector(root_dir=root_dir)
+    detector = DriftDetector(root_dir=root_dir)
     source_snapshot = detector.hash_source_files()
     detector.inventory_reports()
     drifted_files = detector.detect_drift()

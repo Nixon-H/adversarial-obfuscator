@@ -4,7 +4,7 @@ claim_verifier/detector.py — Claim pattern definitions and regex scanner (F172
 Purpose:
     Defines a library of common overclaiming patterns (CLAIM_PATTERNS) and the
     ClaimDetector that walks source trees, matches patterns, and produces a
-    ClaimAuditResult.
+    ClaimVerificationResult.
 
 Architectural Role:
     Scanning layer. The pattern list is the "rule book" of banned or suspicious
@@ -64,7 +64,7 @@ class ClaimMatch:
 
 
 @dataclass
-class ClaimAuditResult:
+class ClaimVerificationResult:
     """Aggregate result of a claim-audit scan.
 
     Attributes:
@@ -358,8 +358,8 @@ class ClaimDetector:
                 ))
         return matches
 
-    def scan_all(self) -> ClaimAuditResult:
-        """Run all claim patterns against the scan root and return a ClaimAuditResult with severity counts."""
+    def scan_all(self) -> ClaimVerificationResult:
+        """Run all claim patterns against the scan root and return a ClaimVerificationResult with severity counts."""
         all_matches: List[ClaimMatch] = []
         for pattern in CLAIM_PATTERNS:
             all_matches.extend(self.scan_for_pattern(pattern))
@@ -369,7 +369,7 @@ class ClaimDetector:
         medium = sum(1 for m in all_matches if m.severity == "medium")
         low = sum(1 for m in all_matches if m.severity == "low")
         self.matches = all_matches
-        return ClaimAuditResult(
+        return ClaimVerificationResult(
             scan_path=self.scan_root,
             timestamp=time.strftime("%Y-%m-%dT%H:%M:%S"),
             total_claims=total,
@@ -422,7 +422,7 @@ class ClaimDetector:
         return "\n".join(lines)
 
 
-def scan_for_claims(scan_root: str) -> ClaimAuditResult:
+def scan_for_claims(scan_root: str) -> ClaimVerificationResult:
     """Convenience: create a ClaimDetector, run scan_all, and return the result."""
     detector = ClaimDetector(scan_root)
     return detector.scan_all()

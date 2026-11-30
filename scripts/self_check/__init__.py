@@ -4,7 +4,7 @@ self_check — Self-Audit Agent (F180)
 Purpose:
     Runs a comprehensive self-audit across ten categories (source, tests,
     reachability, proofs, benchmarks, claims, metrics, debt, assumptions,
-    reality). Produces an AuditReport with an overall score and grade (A-F).
+    reality). Produces an VerificationReport with an overall score and grade (A-F).
 
 Architectural Role:
     Top-level quality gate. Aggregates results from F167-F179 into a single
@@ -30,7 +30,7 @@ sys.path.insert(0, _ROOT)
 
 
 @dataclass
-class AuditFinding:
+class VerificationFinding:
     """A single finding from the self-audit.
 
     Attributes:
@@ -55,20 +55,20 @@ class AuditFinding:
 
 
 @dataclass
-class AuditCategory:
+class VerificationCategory:
     """A single audit category with score, max, and findings.
 
     Attributes:
         name: Category name (e.g. "source", "tests").
         score: Actual score achieved.
         max_score: Maximum possible score.
-        findings: List of AuditFinding instances.
+        findings: List of VerificationFinding instances.
     """
 
     name: str
     score: float
     max_score: float
-    findings: List[AuditFinding] = field(default_factory=list)
+    findings: List[VerificationFinding] = field(default_factory=list)
 
     @property
     def percentage(self) -> float:
@@ -81,21 +81,21 @@ class AuditCategory:
 
 
 @dataclass
-class AuditReport:
+class VerificationReport:
     """The complete self-audit report with overall score, grade, and per-category breakdown.
 
     Attributes:
         timestamp: ISO-8601 audit timestamp.
         overall_score: 0-100 weighted composite.
         overall_grade: A-F letter grade.
-        categories: Category name → AuditCategory.
+        categories: Category name → VerificationCategory.
         total_findings / critical_findings / major_findings / minor_findings: Severity counts.
     """
 
     timestamp: str
     overall_score: float
     overall_grade: str
-    categories: Dict[str, AuditCategory] = field(default_factory=dict)
+    categories: Dict[str, VerificationCategory] = field(default_factory=dict)
     total_findings: int = 0
     critical_findings: int = 0
     major_findings: int = 0

@@ -17,7 +17,7 @@ import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from scripts.drift.detector import AuditDriftDetector
+from scripts.drift.detector import DriftDetector
 
 
 def _make_scripts(tmpdir: str, count: int) -> str:
@@ -46,7 +46,7 @@ def bench_full_drift_detection() -> dict:
         with tempfile.TemporaryDirectory() as tmpdir:
             scripts_dir = _make_scripts(tmpdir, count)
             build_dir = _make_reports(tmpdir, count)
-            detector = AuditDriftDetector(root_dir=tmpdir)
+            detector = DriftDetector(root_dir=tmpdir)
             detector.scripts_dir = scripts_dir
             detector.build_dir = build_dir
             start = time.perf_counter()
@@ -66,7 +66,7 @@ def bench_full_drift_detection() -> dict:
 def bench_hashing_alone() -> dict:
     with tempfile.TemporaryDirectory() as tmpdir:
         scripts_dir = _make_scripts(tmpdir, 100)
-        detector = AuditDriftDetector(root_dir=tmpdir)
+        detector = DriftDetector(root_dir=tmpdir)
         detector.scripts_dir = scripts_dir
         start = time.perf_counter()
         detector.hash_source_files()

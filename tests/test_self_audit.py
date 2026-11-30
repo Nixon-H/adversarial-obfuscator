@@ -16,7 +16,7 @@ import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from scripts.self_check import AuditFinding, AuditCategory, AuditReport, score_to_grade
+from scripts.self_check import VerificationFinding, VerificationCategory, VerificationReport, score_to_grade
 from scripts.self_check.checker import SelfAuditor
 
 
@@ -26,10 +26,10 @@ from scripts.self_check.checker import SelfAuditor
 
 class TestAuditFinding:
     """
-    Tests for AuditFinding dataclass defaults and full construction.
+    Tests for VerificationFinding dataclass defaults and full construction.
     """
     def test_default_construction(self):
-        af = AuditFinding(category="test", severity="critical",
+        af = VerificationFinding(category="test", severity="critical",
                           title="Test", description="Desc", recommendation="Rec")
         assert af.category == "test"
         assert af.severity == "critical"
@@ -37,7 +37,7 @@ class TestAuditFinding:
         assert af.line is None
 
     def test_full_construction(self):
-        af = AuditFinding(category="source", severity="major",
+        af = VerificationFinding(category="source", severity="major",
                           title="Unsafe import", description="os imported",
                           recommendation="Sandbox it",
                           file="/tmp/test.py", line=42,
@@ -48,34 +48,34 @@ class TestAuditFinding:
 
 class TestAuditCategory:
     """
-    Tests for AuditCategory: pass/fail threshold, percentage, findings list.
+    Tests for VerificationCategory: pass/fail threshold, percentage, findings list.
     """
     def test_passed_when_above_70(self):
-        cat = AuditCategory(name="tests", score=80, max_score=100)
+        cat = VerificationCategory(name="tests", score=80, max_score=100)
         assert cat.passed is True
         assert cat.percentage == 80.0
 
     def test_failed_when_below_70(self):
-        cat = AuditCategory(name="tests", score=30, max_score=100)
+        cat = VerificationCategory(name="tests", score=30, max_score=100)
         assert cat.passed is False
         assert cat.percentage == 30.0
 
     def test_percentage_zero_on_zero_max(self):
-        cat = AuditCategory(name="empty", score=0, max_score=0)
+        cat = VerificationCategory(name="empty", score=0, max_score=0)
         assert cat.percentage == 0.0
         assert cat.passed is False
 
     def test_findings_list_empty_by_default(self):
-        cat = AuditCategory(name="empty", score=100, max_score=100)
+        cat = VerificationCategory(name="empty", score=100, max_score=100)
         assert cat.findings == []
 
 
 class TestAuditReport:
     """
-    Tests for AuditReport defaults and dict serialization.
+    Tests for VerificationReport defaults and dict serialization.
     """
     def test_default_values(self):
-        report = AuditReport(timestamp="now", overall_score=0.0, overall_grade="F")
+        report = VerificationReport(timestamp="now", overall_score=0.0, overall_grade="F")
         assert report.total_findings == 0
         assert report.critical_findings == 0
         assert report.major_findings == 0
@@ -83,9 +83,9 @@ class TestAuditReport:
         assert report.categories == {}
 
     def test_to_dict_structure(self):
-        cat = AuditCategory(name="source", score=80, max_score=100,
-                            findings=[AuditFinding("source", "major", "X", "Y", "Z")])
-        report = AuditReport(
+        cat = VerificationCategory(name="source", score=80, max_score=100,
+                            findings=[VerificationFinding("source", "major", "X", "Y", "Z")])
+        report = VerificationReport(
             timestamp="2025-01-01T00:00:00Z",
             overall_score=85.0,
             overall_grade="B",
@@ -475,7 +475,7 @@ class TestSelfAuditorFullRun:
         with tempfile.TemporaryDirectory() as tmpdir:
             auditor = SelfAuditor(build_dir=tmpdir)
             report = auditor.run()
-            assert isinstance(report, AuditReport)
+            assert isinstance(report, VerificationReport)
             assert report.overall_score >= 0
             assert len(report.categories) == 10
 
@@ -500,14 +500,14 @@ class TestReporter:
     """
     def test_generate_markdown_report(self):
         from scripts.self_check.reporter import generate_markdown_report
-        report = AuditReport(
+        report = VerificationReport(
             timestamp="2025-06-01T12:00:00Z",
             overall_score=75.0,
             overall_grade="C",
             categories={
-                "source": AuditCategory(
+                "source": VerificationCategory(
                     name="source", score=80, max_score=100,
-                    findings=[AuditFinding("source", "major", "Test finding", "Description", "Fix it")],
+                    findings=[VerificationFinding("source", "major", "Test finding", "Description", "Fix it")],
                 ),
             },
             total_findings=1, critical_findings=0, major_findings=1, minor_findings=0,
@@ -519,7 +519,7 @@ class TestReporter:
 
     def test_generate_json_report(self):
         from scripts.self_check.reporter import generate_json_report
-        report = AuditReport(
+        report = VerificationReport(
             timestamp="now", overall_score=80.0, overall_grade="B",
             total_findings=0, critical_findings=0, major_findings=0, minor_findings=0,
         )
@@ -529,7 +529,7 @@ class TestReporter:
 
     def test_write_reports(self):
         from scripts.self_check.reporter import write_reports
-        report = AuditReport(
+        report = VerificationReport(
             timestamp="now", overall_score=90.0, overall_grade="A",
             total_findings=0, critical_findings=0, major_findings=0, minor_findings=0,
         )
