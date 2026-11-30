@@ -284,7 +284,12 @@ class GPUExecutor:
 
 def gpu_process_fragment(data: bytes, kernel_type: str = "mix") -> bytes:
     executor = GPUExecutor()
-    kernel = executor.generate_kernel(kernel_type)
+    # Each thread processes one 8-byte machine word, so the lane count
+    # must be sized from the input: the old default of 4 threads silently
+    # processed only the first 32 bytes of any longer fragment and copied
+    # the rest back unchanged -- partial transformation presented as full.
+    num_threads = max(1, (len(data) + 7) // 8)
+    kernel = executor.generate_kernel(kernel_type, num_threads=num_threads)
     kernel["args"] = [len(data)]
     executor.transfer_to_gpu(data)
     executor.execute_kernel(kernel)
