@@ -443,6 +443,22 @@ _MANAGED_DESTS = set(_AUDIT_CATALOG.values()) | set(_RESEARCH_CATALOG.values()) 
        "fragment_strings", "unicode_ids"}
 
 
+# Research features enabled by default.  Each is (a) non-destructive --
+# writes sidecar evidence under build/ only, never touches the artefact;
+# (b) cheap -- sub-second measured cost; (c) non-cancelling -- they
+# produce complementary evidence claims (GPU isolation vs hybrid-path
+# divergence vs watermark integrity vs diversity coverage), none undoes
+# another; and (d) now consumed by the evidence chain
+# (evidence/collector.py BUILD_ARTIFACT_CLAIM_MAP).  Opt out per-feature
+# with --research no-<name>.
+_RESEARCH_DEFAULT_ON = frozenset({
+    "gpu_execution",
+    "gpu_hybrid",
+    "uarch_watermark",
+    "uarch_diversity",
+})
+
+
 def _set_defaults(opts):
     """Every destination a consumer reads must exist after parsing."""
     for dest in _AUDIT_CATALOG.values():
@@ -454,7 +470,7 @@ def _set_defaults(opts):
             setattr(opts, dest, default)
     for dest in _RESEARCH_CATALOG.values():
         if not hasattr(opts, dest):
-            setattr(opts, dest, False)
+            setattr(opts, dest, dest in _RESEARCH_DEFAULT_ON)
     for name, default in _RESEARCH_PARAMS.items():
         dest = name.replace("-", "_")
         if not hasattr(opts, dest):
@@ -491,6 +507,12 @@ def _run_report_namespace(opts, values, catalog, params, flag):
         return
     names = list(catalog) if "all" in values else values
     for item in names:
+        if item.startswith("no-") and "=" not in item:
+            negated = item[3:]
+            if negated not in catalog:
+                raise SystemExit("--%s: unknown name %r (see --help)" % (flag, item))
+            setattr(opts, catalog[negated], False)
+            continue
         if "=" in item:
             key, raw = item.split("=", 1)
             key = key.strip().replace("_", "-")
