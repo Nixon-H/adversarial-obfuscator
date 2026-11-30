@@ -176,7 +176,13 @@ class CryptoFragmentBinder:
         prev_hash = hashlib.sha256(b"GENESIS").digest()
         for i, frag in enumerate(fragments):
             nonce = os.urandom(16)
-            key = derive_fragment_key(prev_hash, self._master_key, i, nonce,
+            if self._rolling_key_mode and self._rolling_key is not None:
+                prk = self._rolling_key
+            else:
+                prk = self._master_key
+                if self._rolling_key_mode:
+                    self._rolling_key = self._master_key
+            key = derive_fragment_key(prev_hash, prk, i, nonce,
                                       accumulated_hash=self._accumulated_hash if self._history_bound_mode else None)
             iv = os.urandom(12)
             ct, tag = encrypt_fragment(frag.payload, key, iv, i, i + 1 if i + 1 < len(fragments) else -1)
@@ -195,8 +201,21 @@ class CryptoFragmentBinder:
             bf.accumulated_hash = self._accumulated_hash if self._history_bound_mode else None
             bound.append(bf)
             prev_hash = out_hash
+            # Documented construction: accumulated_hash evolves as
+            # SHA-256(accumulated_hash || output || fragment_id) after
+            # each fragment.  Before this repair it never evolved at
+            # all -- binding "history" meant appending one constant
+            # domain separator to the KDF, not execution history.
+            self._accumulated_hash = hashlib.sha256(
+                self._accumulated_hash + out_hash + struct.pack(">I", i)
+            ).digest()
+            # Rolling mode: the key schedule must actually roll.  The
+            # evolved key becomes the PRK input for the next fragment's
+            # derivation, so each fragment key depends on the whole key
+            # lineage rather than only on the static chain secret.
+            if self._rolling_key_mode:
+                self._rolling_key = evolve_key(self._rolling_key, out_hash, i, self._roll_counter)
             self._roll_counter += 1
-            self._rolling_key = key
         return bound
 
     def verify_chain(self, bound: List[BoundFragment]) -> bool:
@@ -340,8 +359,23 @@ class CryptoFragmentBinder:
 # =========================================================================
 
 def hkdf_expand(prk: bytes, info: bytes, length: int) -> bytes:
-    """Simple HKDF-Expand using HMAC-SHA256."""
-    return hmac.new(prk, info, hashlib.sha256).digest()[:length]
+    """RFC 5869 HKDF-Expand using HMAC-SHA256.
+
+    The previous implementation was a single HMAC truncated to length:
+    it omitted the counter byte and block chaining entirely, so it was
+    not HKDF and could never produce more than 32 bytes regardless of
+    the requested length (verified against the RFC 5869 test vectors).
+    """
+    if length > 255 * 32:
+        raise ValueError("hkdf_expand: length too large (max 8160 bytes)")
+    out = b""
+    previous = b""
+    counter = 1
+    while len(out) < length:
+        previous = hmac.new(prk, previous + info + bytes([counter]), hashlib.sha256).digest()
+        out += previous
+        counter += 1
+    return out[:length]
 
 
 def derive_fragment_key(prev_hash: Optional[bytes], chain_secret: bytes,
