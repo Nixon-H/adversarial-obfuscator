@@ -535,10 +535,11 @@ def test_research_evidence_features_default_on():
     import scripts.build as b
     # gpu_execution is deliberately NOT default-on: subsumed by gpu_hybrid
     # and ERROR-incompatible with --skip-llvmgen (known_conflicts.py).
-    assert {"gpu_hybrid", "uarch_watermark", "uarch_diversity"} <= set(
-        b._RESEARCH_DEFAULT_ON
-    )
+    # uarch_watermark is deliberately NOT default-on: measuring the timing
+    # signature exec()s the user payload during the build.
+    assert {"gpu_hybrid", "uarch_diversity"} <= set(b._RESEARCH_DEFAULT_ON)
     assert "gpu_execution" not in b._RESEARCH_DEFAULT_ON
+    assert "uarch_watermark" not in b._RESEARCH_DEFAULT_ON
     # and the four must be real catalog destinations, not phantom names
     assert "gpu_execution" in b._RESEARCH_CATALOG.values()
     assert "gpu_hybrid" in b._RESEARCH_CATALOG.values()
