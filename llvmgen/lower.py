@@ -133,17 +133,6 @@ FLOAT_OPS = {
 }
 
 
-def _typed_operand(operand: str, type_: str) -> str:
-    """Give a floating-point constant its type.
-
-    LLVM requires a typed float constant (``double 0.001``); a bare
-    ``0.001`` is "invalid operand type".
-    """
-    if _FLOAT_LITERAL.match(operand) and type_ in ("double", "float"):
-        return f"{type_} {operand}"
-    return operand
-
-
 def _reject_string_operand(operand: str) -> str:
     """A string literal is not a value in the LLVM lowering — reject loudly.
 
@@ -743,8 +732,11 @@ def _emit_instruction(instr: dict) -> str:
         return "  unreachable"
 
     if opcode in BINARY_OPS:
-        lhs = _typed_operand(_reject_string_operand(_value_ref(instr["operands"][0])),
-                             instr["type"])
+        # Operands of an arithmetic instruction do NOT carry their own
+        # type: `fadd double 1.5, %x` is the valid form, and wrapping the
+        # constant (`fadd double double 1.5`) is the "expected value
+        # token" failure.  Verified against llc both ways.
+        lhs = _reject_string_operand(_value_ref(instr["operands"][0]))
         rhs = _reject_string_operand(_value_ref(instr["operands"][1]))
         t = instr["type"]
         # Python >> is arithmetic on signed ints; lshr is logical and
@@ -808,6 +800,15 @@ def _emit_instruction(instr: dict) -> str:
         lhs = _reject_string_operand(_value_ref(instr["operands"][0]))
         rhs = _reject_string_operand(_value_ref(instr["operands"][1]))
         t = instr["type"]
+        if t in ("double", "float"):
+            # icmp is integer-only: `icmp slt double` is not valid LLVM.
+            # The floating-point comparison instruction is fcmp, with
+            # ordered predicates.
+            fcmp_pred = {"eq": "oeq", "ne": "one", "slt": "olt",
+                         "sle": "ole", "sgt": "ogt", "sge": "oge",
+                         "ult": "olt", "ule": "ole", "ugt": "ogt",
+                         "uge": "oge"}.get(instr["predicate"], instr["predicate"])
+            return f"{result_prefix}fcmp {fcmp_pred} {t} {lhs}, {rhs}"
         return f"{result_prefix}icmp {instr['predicate']} {t} {lhs}, {rhs}"
 
     if opcode == "alloca":

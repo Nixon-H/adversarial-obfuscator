@@ -180,6 +180,10 @@ class IrValue:
             else:
                 out.append(ch)
         v.name = '"' + "".join(out) + '"'
+        # The original, unescaped text: folding string repetition must
+        # not re-parse the IR rendering (escape round-trips are a
+        # fragile edge), it reads the real value here.
+        v.py_str = value
         return v
 
     def is_constant(self) -> bool:
@@ -760,6 +764,13 @@ class IrCompiler:
             self.continue_targets = []
 
             entry = entry_func.new_block("entry")
+            # Without this, _alloca_in_entry found no entry block for
+            # module-level code and fell back to allocating in whatever
+            # branch performed the first assignment -- the very defect
+            # the entry-block allocation exists to prevent ("Instruction
+            # does not dominate all uses" on any module-level
+            # conditional first assignment).
+            entry_func.entry_block = entry
             self.current_block = entry
 
             for stmt in other_stmts:
@@ -1161,6 +1172,15 @@ class IrCompiler:
             # A boolean expression yields an i1, and the IR's functions
             # return i32, so the value is widened.
             ret_type = self.current_func.return_type
+            if ret_type.kind == 'i32' and self._const_string(val) is not None:
+                # Returning a string constant emitted `ret i32 "abc"` --
+                # a bare string literal is not an LLVM value, and llc
+                # rejected the whole module ("expected value token").
+                # In this IR a string IS a runtime object, so the honest
+                # shape is what every other runtime object already uses:
+                # materialize the handle, return the handle.
+                call = self.current_block.call("__str_const", [val], IrType.i32())
+                val = call.result
             if ret_type.kind == 'i32':
                 if val.type.kind == 'i1':
                     val = self.current_block.zext(IrType.i1(), IrType.i32(),
@@ -1184,7 +1204,7 @@ class IrCompiler:
         """
         cond = self._compile_expr(node.test)
         if cond.type.kind != 'i1':
-            cond = self.current_block.ne(IrType.i32(), cond, IrValue.const_int(0)).result
+            cond = self._truthy_value(cond)
 
         true_block = self.current_func.new_block()
         merge_block = self.current_func.new_block()
@@ -1242,7 +1262,7 @@ class IrCompiler:
         self.current_block = header_block
         cond = self._compile_expr(node.test)
         if cond.type.kind != 'i1':
-            cond = self.current_block.ne(IrType.i32(), cond, IrValue.const_int(0)).result
+            cond = self._truthy_value(cond)
         self.current_block.set_terminator("br", operands=[cond, body_block.label, else_block.label])
 
         self.current_block = body_block
@@ -1626,6 +1646,36 @@ class IrCompiler:
             call = self.current_block.call(
                 "__builtin_concat", [lhs, rhs], IrType.i32())
             return call.result
+        # String repetition.  `"ab" * n` has no integer-arithmetic
+        # meaning, and emitting the literal as a `mul` operand produced
+        # `mul i32 "ab", n` -- invalid LLVM.  With both sides constant
+        # the repetition is decidable here, so it folds exactly.  With a
+        # runtime count it is a runtime operation, like concatenation.
+        if isinstance(node.op, ast.Mult) and (
+                self._const_string(lhs) is not None
+                or self._const_string(rhs) is not None):
+            lstr, rstr = self._const_string(lhs), self._const_string(rhs)
+            if lstr is not None and isinstance(node.right, ast.Constant) \
+                    and isinstance(node.right.value, int):
+                return IrValue.const_str(
+                    getattr(lhs, 'py_str', ast.literal_eval(lstr)) * node.right.value)
+            if rstr is not None and isinstance(node.left, ast.Constant) \
+                    and isinstance(node.left.value, int):
+                return IrValue.const_str(
+                    getattr(rhs, 'py_str', ast.literal_eval(rstr)) * node.left.value)
+            call = self.current_block.call(
+                "__builtin_repeat", [lhs, rhs], IrType.i32())
+            return call.result
+        # Any other arithmetic on a string constant (a TypeError in
+        # Python, but parseable) must still not emit the literal as an
+        # integer operand.  Materialize the runtime-object handle, which
+        # is what every string value in this IR actually is; the
+        # arithmetic then operates on handles exactly as it does for
+        # every non-constant value in the model.
+        if self._const_string(lhs) is not None:
+            lhs = self.current_block.call("__str_const", [lhs], IrType.i32()).result
+        if self._const_string(rhs) is not None:
+            rhs = self.current_block.call("__str_const", [rhs], IrType.i32()).result
         # A float operand makes the whole operation a floating-point
         # one.  Without the promotion the operation kept the integer
         # type of the other side and carried a float constant in an
@@ -1646,9 +1696,23 @@ class IrCompiler:
         if isinstance(node.op, ast.UAdd):
             return operand
         if isinstance(node.op, ast.USub):
+            # The operation must use the operand's own type: hardcoding i32
+            # emitted `sub i32 0, 0.0` for ``-0.0`` -- a float constant in
+            # an integer instruction, which llc rejects -- and integer
+            # subtraction is the wrong operation for a float either way.
+            if operand.type.kind in ('double', 'float'):
+                zero = IrValue(operand.type)
+                zero.name = "0.0"
+                return self.current_block.sub(operand.type, zero, operand).result
             zero = IrValue.const_int(0)
             return self.current_block.sub(IrType.i32(), zero, operand).result
         if isinstance(node.op, ast.Not):
+            # ``not`` of a compile-time string constant is decidable here:
+            # exactly whether it is empty.  Emitting the literal into the
+            # comparison (`eq i32 "abc", 0`) is not a valid LLVM value.
+            if self._const_string(operand) is not None:
+                return IrValue.const_bool(
+                    self._const_string(operand) == '""')
             # The icmp operand type must be the operand's own type: hardcoding
             # i32 emitted `icmp eq i32 %i1value, 0` for any ``not`` applied to
             # a comparison result, and llc rejects the module ("defined with
@@ -1687,6 +1751,18 @@ class IrCompiler:
         acc = None
         for op, comparator in zip(node.ops, node.comparators):
             right = self._compile_expr(comparator)
+            # A float in the comparison makes the whole comparison
+            # floating-point -- Python's semantics, not a choice: `1 < 1.5`
+            # is True, and truncating the constant to compare as integers
+            # answers False.  The integer side is promoted exactly as in
+            # arithmetic; without it the IR carried `lt i32 %x, 1.5`, a
+            # float constant in an integer instruction that llc rejects.
+            if (prev.type.kind in ('double', 'float') or right.type.kind in ('double', 'float')) \
+                    and self._const_string(prev) is None and self._const_string(right) is None:
+                if prev.type.kind not in ('double', 'float'):
+                    prev = self.current_block.sitofp(prev.type, IrType.double(), prev).result
+                if right.type.kind not in ('double', 'float'):
+                    right = self.current_block.sitofp(right.type, IrType.double(), right).result
             cmp_type = prev.type if prev.type.kind != 'ptr' else IrType.ptr()
             # Two compile-time string constants are decidable here.  The
             # module guard (``__name__ == "__main__"``) is this shape:
@@ -1815,6 +1891,15 @@ class IrCompiler:
         """Evaluate the IR model of Python truth testing as an i1 value."""
         if val.type.kind == 'i1':
             return val
+        # A compile-time string constant's truthiness is decidable here:
+        # exactly whether it is non-empty.  Folding is not an
+        # approximation -- it is Python's semantics -- and it keeps a
+        # bare string literal out of the comparison, where it is not a
+        # valid LLVM value (`ne ptr "abc", 0` / `ne i32 "abc", 0` both
+        # die at llc with "expected value token").
+        text = self._const_string(val)
+        if text is not None:
+            return IrValue.const_bool(text != '""')
         if val.type.kind in ("float", "double"):
             zero = self._make_constant_value(0.0)
         else:
@@ -1833,6 +1918,14 @@ class IrCompiler:
         """
         is_and = isinstance(node.op, ast.And)
         left = self._compile_expr(node.values[0])
+        # ``x or "default"`` carries the literal into the phi, and a bare
+        # string constant is not an LLVM value (`phi ptr [.., "x"]` --
+        # and the store of the ptr-typed result into an i32 slot after
+        # it).  In this IR a string IS a runtime object, so materialize
+        # the handle, exactly as returns already do; the phi then carries
+        # i32 handles like every other value in the model.
+        if self._const_string(left) is not None:
+            left = self.current_block.call("__str_const", [left], IrType.i32()).result
         cond = self._truthy_value(left)
         result = left
         for val_node in node.values[1:]:
@@ -1848,6 +1941,8 @@ class IrCompiler:
 
             self.current_block = rhs_block
             right = self._compile_expr(val_node)
+            if self._const_string(right) is not None:
+                right = self.current_block.call("__str_const", [right], IrType.i32()).result
             rhs_end = self.current_block
             phi_type = self._common_value_type(left.type, right.type)
             right = self._coerce_value_type(right, phi_type)
