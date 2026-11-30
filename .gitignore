@@ -127,3 +127,5 @@ docs/research/ai-layer-bench-*/[a-z]*.py
 crash-*
 leak-*
 timeout-*
+*.attention_poison.py
+*.attention_poison.py.decoy.py
