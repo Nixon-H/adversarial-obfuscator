@@ -1,0 +1,99 @@
+"""Pre-push verification gate: fast checks that catch the recurring
+failure classes regression tests cannot.
+
+Recurring classes this gates (analysis of CI failures 2026-11-28/29/30):
+
+1. COLLECTION CASCADE -- one stale import in any test module aborts
+   collection of the entire suite (31k+ tests red from a single missing
+   module, exactly what happened with scripts.reachability.validation).
+   ``pytest --collect-only`` catches it in seconds.
+2. TOOLCHAIN LINT DRIFT -- CI compiles rust with warnings denied; local
+   builds do not, so lint regressions only fail remotely.  This gate
+   runs cargo check with the same strictness.
+3. LINT -- ruff over the python tree.
+
+Runtime is seconds-to-a-minute, not the full suite's tens of minutes;
+it is the fast local approximation of "will CI be red".  It does NOT
+replace the full suite -- it catches the classes that historically
+slipped through because nobody ran anything before pushing.
+
+Usage: python3 scripts/audit/preflight.py [--quick]
+  exit 0 = clean, exit 1 = failures (details on stdout)
+"""
+
+import subprocess
+import sys
+import os
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+PYTEST = os.path.expanduser("~/.local/bin/pytest")
+if not os.path.exists(PYTEST):
+    PYTEST = "pytest"
+
+
+def _run(label, cmd, cwd=ROOT, env_extra=None, timeout=600):
+    env = dict(os.environ)
+    env.setdefault("TMPDIR", "/home/nixon/absmax-tmp")
+    if env_extra:
+        env.update(env_extra)
+    print(f"[preflight] {label} ...", flush=True)
+    try:
+        r = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True,
+                           text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        print(f"[preflight] FAIL {label}: timed out after {timeout}s")
+        return False
+    if r.returncode != 0:
+        tail = (r.stdout + "\n" + r.stderr).strip().splitlines()[-15:]
+        print(f"[preflight] FAIL {label}:")
+        for line in tail:
+            print(f"  {line}")
+        return False
+    print(f"[preflight] ok   {label}")
+    return True
+
+
+def main():
+    quick = "--quick" in sys.argv
+    failures = []
+
+    # 1. collection health -- the cascade guard
+    if not _run("test collection integrity",
+                [PYTEST, "-q", "tests/", "--collect-only", "-p", "no:cacheprovider"],
+                timeout=300):
+        failures.append("collection")
+
+    # 2. python lint
+    if not _run("ruff",
+                ["python3", "-m", "ruff", "check", "--no-cache",
+                 "scripts/", "obfuscator/", "irgen/", "tests/"],
+                timeout=300):
+        failures.append("ruff")
+
+    # 3. rust warnings-as-errors, matching CI strictness
+    for crate in ("runtime", "relay"):
+        crate_dir = os.path.join(ROOT, crate)
+        if os.path.exists(os.path.join(crate_dir, "Cargo.toml")):
+            if not _run(f"cargo check -D warnings ({crate})",
+                        ["cargo", "check"], cwd=crate_dir,
+                        env_extra={"RUSTFLAGS": "-D warnings"}, timeout=600):
+                failures.append(f"cargo-{crate}")
+
+    # 4. unless --quick: the fast unit core that catches most breakage
+    if not quick:
+        if not _run("core unit smoke (evidence+cli+zk)",
+                    [PYTEST, "-q", "tests/test_evidence.py", "tests/test_zk_state.py",
+                     "tests/test_round2_defect_regression.py", "--tb=line", "-p", "no:cacheprovider"],
+                    timeout=600):
+            failures.append("unit-smoke")
+
+    if failures:
+        print(f"[preflight] FAILED: {', '.join(failures)}")
+        return 1
+    print("[preflight] all gates pass")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
