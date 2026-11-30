@@ -2312,20 +2312,28 @@ in config/default.json.
 
     if phase2_cfg.get("enabled", False) and phase2_cfg.get("features", {}).get("vm", False):
         if not opts.skip_irgen:
-            phase_vm_compile(ir_output, phase2_cfg)
-
-            # Ephemeral ISA: per-build unique opcode mapping
+            # Ephemeral ISA: generate the per-build opcode map BEFORE
+            # compilation and thread it into the compiler -- generating it
+            # after compile produced a map nothing was ever remapped with.
             if opts.ephemeral_isa or phase2_cfg.get("features", {}).get("ephemeral_isa", False):
                 log("EPHEMERAL_ISA", "Applying ephemeral per-build opcode mapping...")
                 try:
                     from vm.ephemeral_isa import generate_ephemeral_opcode_map
                     build_seed = secrets.token_bytes(32)
-                    opcode_map = generate_ephemeral_opcode_map(build_seed)
+                    phase2_cfg["opcode_map"] = generate_ephemeral_opcode_map(build_seed)
                     isa_path = os.path.join(BUILD_DIR, "ephemeral_isa.json")
-                    atomic_write(isa_path, json.dumps({"opcode_map": {str(k): v for k, v in opcode_map.items()}}, indent=2))
+                    atomic_write(isa_path, json.dumps({"opcode_map": {str(k): v for k, v in phase2_cfg["opcode_map"].items()}}, indent=2))
                     log("EPHEMERAL_ISA", f"Ephemeral opcode map written to {isa_path}")
                 except ImportError:
                     log("SKIP", "vm.ephemeral_isa not importable")
+
+            # compile_to_bytecode needs IrFunction objects, which only
+            # exist when compiling PYTHON source -- feeding it the lowered
+            # IR text made the phase skip every time.  The obfuscated
+            # python artifact is the correct input: it is both python
+            # source and the thing that actually ships.
+            vm_input = obfuscated_output if os.path.isfile(obfuscated_output) else opts.payload
+            phase_vm_compile(vm_input, phase2_cfg)
         else:
             log("SKIP", "VM compile needs IR")
         # Preservation check: LLVM -> VM
