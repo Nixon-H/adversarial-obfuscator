@@ -8,14 +8,14 @@ class TestFragmentation:
     def test_algorithm_analyzer_empty_module(self, monkeypatch):
         from irgen.fragmentation import AlgorithmAnalyzer
         from irgen.compile import IrModule
-        monkeypatch.setattr("irgen.fragmentation._phase2_enabled", lambda: True)
+        monkeypatch.setattr("irgen.fragmentation._advanced_protection_enabled", lambda: True)
         analyzer = AlgorithmAnalyzer()
         result = analyzer.analyze(IrModule("empty"), "nonexistent")
         assert result == {"fragments": []}
 
     def test_algorithm_analyzer_with_func(self, monkeypatch, ir_module):
         from irgen.fragmentation import AlgorithmAnalyzer
-        monkeypatch.setattr("irgen.fragmentation._phase2_enabled", lambda: True)
+        monkeypatch.setattr("irgen.fragmentation._advanced_protection_enabled", lambda: True)
         entry = ir_module.functions[0].blocks[0]
         entry.instructions.append(type('Inst', (), {'result': IrValue(IrType.i32()), 'operands': [IrValue(IrType.i32())]})())
         analyzer = AlgorithmAnalyzer()
@@ -24,14 +24,14 @@ class TestFragmentation:
 
     def test_fragment_function_empty(self, monkeypatch):
         from irgen.fragmentation import fragment_function
-        monkeypatch.setattr("irgen.fragmentation._phase2_enabled", lambda: True)
+        monkeypatch.setattr("irgen.fragmentation._advanced_protection_enabled", lambda: True)
         frags, meta = fragment_function(IrModule("m"), "f", 3, b"seed")
         assert frags == []
         assert meta == {}
 
     def test_generate_coordinator(self, monkeypatch):
         from irgen.fragmentation import generate_coordinator
-        monkeypatch.setattr("irgen.fragmentation._phase2_enabled", lambda: True)
+        monkeypatch.setattr("irgen.fragmentation._advanced_protection_enabled", lambda: True)
         frags = [IrFunction(f"f{i}", IrType.void()) for i in range(3)]
         meta = {"calling_sequence": [0, 1, 2]}
         coord = generate_coordinator(frags, meta, b"seed")
@@ -39,14 +39,14 @@ class TestFragmentation:
 
     def test_generate_function_pointer_table(self, monkeypatch):
         from irgen.fragmentation import generate_function_pointer_table
-        monkeypatch.setattr("irgen.fragmentation._phase2_enabled", lambda: True)
+        monkeypatch.setattr("irgen.fragmentation._advanced_protection_enabled", lambda: True)
         frags = [IrFunction("f0", IrType.void())]
         mod = generate_function_pointer_table(frags, "coord")
         assert len(mod.functions) == 1
 
     def test_suggest_boundaries(self, monkeypatch):
         from irgen.fragmentation import AlgorithmAnalyzer
-        monkeypatch.setattr("irgen.fragmentation._phase2_enabled", lambda: True)
+        monkeypatch.setattr("irgen.fragmentation._advanced_protection_enabled", lambda: True)
         mod = IrModule("m")
         func = type('Func', (), {'name': 'f', 'blocks': []})()
         block = type('Block', (), {'instructions': [], 'label': 'entry'})()

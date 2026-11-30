@@ -216,15 +216,6 @@ KNOWN_CONFLICTS = [
         description="--gpu-execution is a subset of --gpu-hybrid protection",
         resolution="Use --gpu-hybrid for combined CPU/GPU paths, or --gpu-execution for GPU only",
     ),
-    Conflict(
-        flag_a="phase2",
-        flag_b="phase2_only",
-        conflict_type=ConflictType.SUBSUMES,
-        severity=Severity.WARNING,
-        description="--phase2 subsumes --phase2-only; phase2-only is redundant when --phase2 is active",
-        resolution="Use --phase2 or --phase2-only, not both",
-    ),
-
     # Distributed mode incompatibilities
     Conflict(
         flag_a="multi_binary",

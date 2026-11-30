@@ -50,13 +50,13 @@ try:
     # global, and any failure to resolve leaves the historical
     # fail-open default in place.
     try:
-        from shadow_config import phase2_enabled as _canonical_gate
+        from shadow_config import advanced_protection_enabled as _canonical_gate
     except ImportError:
         import sys as _sys
         _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         if _root not in _sys.path:
             _sys.path.insert(0, _root)
-        from shadow_config import phase2_enabled as _canonical_gate
+        from shadow_config import advanced_protection_enabled as _canonical_gate
     _PHASE2_ENABLED = bool(_canonical_gate())
 except Exception:
     pass
@@ -64,7 +64,7 @@ except Exception:
 from .compile import IrModule, IrFunction, IrBlock, IrInstruction, IrValue, IrType
 
 
-def _phase2_enabled() -> bool:
+def _advanced_protection_enabled() -> bool:
     """Check if phase2 (advanced protection) is enabled."""
     return _PHASE2_ENABLED
 

@@ -44,23 +44,23 @@ def _load_config():
         return {}
 
 
-def _phase2_enabled() -> bool:
+def _advanced_protection_enabled() -> bool:
     """Check if phase2 (advanced protection) is enabled in config.
 
-    Delegates to shadow_config.phase2_enabled(), the canonical
+    Delegates to shadow_config.advanced_protection_enabled(), the canonical
     resolution layer shared by every consumer package (union of the
     advanced_protection/phase2 master switches; see
     shadow_config.DOCUMENTED_PRECEDENCE). Kept as a module-level
     wrapper: tests and needle tooling patch this name.
     """
     try:
-        from shadow_config import phase2_enabled as _canonical
+        from shadow_config import advanced_protection_enabled as _canonical
     except ImportError:  # direct-script invocation without repo root on sys.path
         import sys as _sys
         _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         if _root not in _sys.path:
             _sys.path.insert(0, _root)
-        from shadow_config import phase2_enabled as _canonical
+        from shadow_config import advanced_protection_enabled as _canonical
     return _canonical()
 
 
@@ -80,7 +80,7 @@ class AlgorithmAnalyzer:
         The plan includes fragment boundaries, entry/exit variables,
         and purity scores for each fragment.
         """
-        if not _phase2_enabled():
+        if not _advanced_protection_enabled():
             return {"fragments": []}
         func = self._find_function(ir_module, function_name)
         if func is None:
@@ -125,7 +125,7 @@ class AlgorithmAnalyzer:
         and selects boundary points that minimize cross-boundary
         dependencies.
         """
-        if not _phase2_enabled():
+        if not _advanced_protection_enabled():
             return []
         func = self._find_function(ir_module, function_name)
         if func is None:
@@ -196,7 +196,7 @@ def fragment_function(
     fragment functions with state buffer interfaces, and returns
     coordination metadata.
     """
-    if not _phase2_enabled():
+    if not _advanced_protection_enabled():
         return [], {}
     if seed is None:
         import secrets
@@ -248,7 +248,7 @@ def generate_coordinator(
     that fell outside the fragment list, so most fragments were never
     called.
     """
-    if not _phase2_enabled():
+    if not _advanced_protection_enabled():
         return IrFunction("coordinator_stub")
     cname = _name_from_pool("coord", seed, 0)
     coord = IrFunction(cname, IrType.void())
@@ -281,7 +281,7 @@ def generate_function_pointer_table(
     Each fragment gets a stub function that forwards to the real
     fragment implementation, enabling indirect dispatch.
     """
-    if not _phase2_enabled():
+    if not _advanced_protection_enabled():
         return IrModule("fptable_stub")
     mod = IrModule(f"_m_{coordinator_name}_ptable")
     for frag in fragments:
@@ -309,7 +309,7 @@ def fragment_pipeline(
     Replaces each target function with a set of fragments, a
     coordinator, and a function pointer table.
     """
-    if not _phase2_enabled():
+    if not _advanced_protection_enabled():
         return ir_module
     if seed is None:
         import secrets

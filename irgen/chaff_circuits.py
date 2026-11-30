@@ -54,23 +54,23 @@ def _load_config() -> dict:
         return {}
 
 
-def _phase2_enabled() -> bool:
+def _advanced_protection_enabled() -> bool:
     """Check if phase2 (advanced protection) is enabled in config.
 
-    Delegates to shadow_config.phase2_enabled(), the canonical
+    Delegates to shadow_config.advanced_protection_enabled(), the canonical
     resolution layer shared by every consumer package (union of the
     advanced_protection/phase2 master switches; see
     shadow_config.DOCUMENTED_PRECEDENCE). Kept as a module-level
     wrapper: tests and needle tooling patch this name.
     """
     try:
-        from shadow_config import phase2_enabled as _canonical
+        from shadow_config import advanced_protection_enabled as _canonical
     except ImportError:  # direct-script invocation without repo root on sys.path
         import sys as _sys
         _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         if _root not in _sys.path:
             _sys.path.insert(0, _root)
-        from shadow_config import phase2_enabled as _canonical
+        from shadow_config import advanced_protection_enabled as _canonical
     return _canonical()
 
 

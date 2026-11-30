@@ -25,13 +25,13 @@ class TestJitTemplate:
 
     def test_generate_template_disabled(self, monkeypatch, ir_func):
         from irgen.jit_template import generate_template
-        monkeypatch.setattr("irgen.jit_template._phase2_enabled", lambda: False)
+        monkeypatch.setattr("irgen.jit_template._advanced_protection_enabled", lambda: False)
         with pytest.raises(RuntimeError, match="Advanced Protection must be enabled"):
             generate_template(ir_func, [], b"seed")
 
     def test_generate_template_enabled(self, monkeypatch, ir_func):
         from irgen.jit_template import generate_template
-        monkeypatch.setattr("irgen.jit_template._phase2_enabled", lambda: True)
+        monkeypatch.setattr("irgen.jit_template._advanced_protection_enabled", lambda: True)
         entry = ir_func.blocks[0]
         from irgen.compile import IrValue, IrType
         entry.instructions.append(type('Inst', (), {'result': IrValue(IrType.i32()), 'operands': [], 'opcode': 'add'})())
@@ -45,7 +45,7 @@ class TestJitTemplate:
 
     def test_encrypt_template_returns_bytes(self, monkeypatch, ir_func):
         from irgen.jit_template import generate_template, encrypt_template
-        monkeypatch.setattr("irgen.jit_template._phase2_enabled", lambda: True)
+        monkeypatch.setattr("irgen.jit_template._advanced_protection_enabled", lambda: True)
         template = generate_template(ir_func, [], b"seed")
         blob = encrypt_template(template, b"a" * 32)
         if template:

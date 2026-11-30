@@ -129,7 +129,7 @@ def test_variant_pool_variants_preserve_semantics(monkeypatch):
             node.name = "F"
             return node
 
-    monkeypatch.setattr(vp, "_phase2_enabled", lambda: True)
+    monkeypatch.setattr(vp, "_advanced_protection_enabled", lambda: True)
     source = "def f(a, b):\n    x = a + b\n    return x * 2\n"
     expected = ast.dump(_NormalizeNames().visit(ast.parse(source)))
     variants = vp.generate_variants(source, "f", 4, b"seed")
@@ -143,7 +143,7 @@ def test_variant_renamer_keeps_calls_and_import_names(monkeypatch):
 
     import irgen.variant_pool as vp
 
-    monkeypatch.setattr(vp, "_phase2_enabled", lambda: True)
+    monkeypatch.setattr(vp, "_advanced_protection_enabled", lambda: True)
     source = (
         "import math\n"
         "def helper(x):\n    return x + 1\n"

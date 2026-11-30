@@ -30,23 +30,23 @@ def _load_config() -> dict:
         return {}
 
 
-def _phase2_enabled() -> bool:
+def _advanced_protection_enabled() -> bool:
     """Check if phase2 (advanced protection) is enabled in config.
 
-    Delegates to shadow_config.phase2_enabled(), the canonical
+    Delegates to shadow_config.advanced_protection_enabled(), the canonical
     resolution layer shared by every consumer package (union of the
     advanced_protection/phase2 master switches; see
     shadow_config.DOCUMENTED_PRECEDENCE). Kept as a module-level
     wrapper: tests and needle tooling patch this name.
     """
     try:
-        from shadow_config import phase2_enabled as _canonical
+        from shadow_config import advanced_protection_enabled as _canonical
     except ImportError:  # direct-script invocation without repo root on sys.path
         import sys as _sys
         _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         if _root not in _sys.path:
             _sys.path.insert(0, _root)
-        from shadow_config import phase2_enabled as _canonical
+        from shadow_config import advanced_protection_enabled as _canonical
     return _canonical()
 
 
@@ -558,7 +558,7 @@ def mba_encode_value(value: int, seed: bytes, context: str) -> ast.Expr:
 
 class AffineStateEncoder:
     def __init__(self, seed: bytes, num_registers: int = 16):
-        if not _phase2_enabled():
+        if not _advanced_protection_enabled():
             raise RuntimeError(
                 "Advanced Protection (dataflow obfuscation) is disabled in config")
         self.num_registers = num_registers
@@ -629,7 +629,7 @@ def obfuscate_dataflow(
     ast_tree: ast.Module,
     config: dict,
 ) -> ast.Module:
-    if not _phase2_enabled():
+    if not _advanced_protection_enabled():
         # Same contract as irgen/mutation.py: the master switch in
         # config/default.json is real for every phase-2 transform.  The phase
         # runner (scripts/phases/phase07_phase2.py) catches the raise and logs

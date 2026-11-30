@@ -80,15 +80,13 @@ def load_advanced_protection_config(opts) -> dict:
         default, schema_warnings = load_config_file(DEFAULT_CONFIG)
         for w in schema_warnings:
             log("CONFIG", "WARN: %s" % w)
-        advanced = default.get("shadow_compiler", {}).get("advanced_protection", {})
-        fallback = default.get("shadow_compiler", {}).get("phase2", {})
-        cfg = advanced if advanced else fallback
+        cfg = default.get("shadow_compiler", {}).get("advanced_protection", {})
         if cfg:
             # Master-gate coherence with the canonical layer
             # (shadow_config, rule R1): the pipeline-wide enabled flag is
             # the union of the two master switches, so this pipeline
             # config cannot disagree with the per-module
-            # _phase2_enabled() gates when the namespaces conflict
+            # _advanced_protection_enabled() gates when the namespaces conflict
             # (advanced_protection.enabled=false + phase2.enabled=true
             # resolves ON in both places). In the shipped config both
             # switches are true, so default builds are unaffected.
@@ -101,21 +99,21 @@ def load_advanced_protection_config(opts) -> dict:
         log("CONFIG", "WARN: default config not found at %s "
                       "-- continuing with empty feature set" % DEFAULT_CONFIG)
 
-    if opts.phase2:
+    if getattr(opts, "advanced_protection", False):
         cfg["enabled"] = True
 
-    if opts.advanced_protection_only or opts.phase2_only:
-        enabled_features = {f.strip() for f in (opts.advanced_protection_only or opts.phase2_only).split(",") if f.strip()}
+    if getattr(opts, "advanced_protection_only", None):
+        enabled_features = {f.strip() for f in opts.advanced_protection_only.split(",") if f.strip()}
         if "features" not in cfg:
             cfg["features"] = {}
         for feature in cfg.get("features", {}):
             cfg["features"][feature] = feature in enabled_features
 
-    extras = default.get("shadow_compiler", {}).get("phase2_extras", {})
+    extras = default.get("shadow_compiler", {}).get("advanced_protection", {}).get("extras", {})
     if extras:
         cfg["extras"] = extras
 
-    if opts.phase2_extras:
+    if getattr(opts, "advanced_protection_extras", False):
         cfg["extras"] = cfg.get("extras", {})
         cfg["extras"]["enabled"] = True
 
@@ -147,6 +145,3 @@ def load_advanced_protection_config(opts) -> dict:
 
     return cfg
 
-
-# Backward compat alias
-load_phase2_config = load_advanced_protection_config

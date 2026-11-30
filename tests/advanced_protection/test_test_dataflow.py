@@ -34,7 +34,7 @@ class TestDataflow:
 
     def test_affine_state_encoder_roundtrip(self, monkeypatch):
         from obfuscator.dataflow import AffineStateEncoder
-        monkeypatch.setattr("obfuscator.dataflow._phase2_enabled", lambda: True)
+        monkeypatch.setattr("obfuscator.dataflow._advanced_protection_enabled", lambda: True)
         encoder = AffineStateEncoder(b"test_seed", num_registers=4)
         state = [10, 20, 30, 40]
         enc = encoder.encode_state(state)
@@ -44,14 +44,14 @@ class TestDataflow:
 
     def test_affine_state_encoder_empty(self, monkeypatch):
         from obfuscator.dataflow import AffineStateEncoder
-        monkeypatch.setattr("obfuscator.dataflow._phase2_enabled", lambda: True)
+        monkeypatch.setattr("obfuscator.dataflow._advanced_protection_enabled", lambda: True)
         encoder = AffineStateEncoder(b"seed")
         assert encoder.encode_state([]) == []
         assert encoder.decode_state([]) == []
 
     def test_affine_state_encoder_encode_op(self, monkeypatch):
         from obfuscator.dataflow import AffineStateEncoder
-        monkeypatch.setattr("obfuscator.dataflow._phase2_enabled", lambda: True)
+        monkeypatch.setattr("obfuscator.dataflow._advanced_protection_enabled", lambda: True)
         encoder = AffineStateEncoder(b"seed", num_registers=2)
         enc = encoder.encode_state([5, 3])
         result = encoder.encode_op("add", enc)
@@ -63,14 +63,14 @@ class TestDataflow:
 
     def test_encode_variables_affine(self, monkeypatch, sample_ast):
         from obfuscator.dataflow import encode_variables_affine
-        monkeypatch.setattr("obfuscator.dataflow._phase2_enabled", lambda: True)
+        monkeypatch.setattr("obfuscator.dataflow._advanced_protection_enabled", lambda: True)
         result = encode_variables_affine(sample_ast, ["x"], b"seed")
         dumped = ast.dump(result)
         assert "_affine_enc" in dumped or "_enc" in dumped or result is not None
 
     def test_split_value(self, monkeypatch):
         from obfuscator.dataflow import split_value
-        monkeypatch.setattr("obfuscator.dataflow._phase2_enabled", lambda: True)
+        monkeypatch.setattr("obfuscator.dataflow._advanced_protection_enabled", lambda: True)
         tree = ast.parse("x = 42\ny = x + 1\n")
         result = split_value(tree, "x", 2, b"seed")
         assert isinstance(result, ast.Module)
@@ -82,7 +82,7 @@ class TestHonestyFixes:
 
     def test_gate_blocks_obfuscate_dataflow_when_disabled(self, monkeypatch):
         import ast as _ast
-        monkeypatch.setattr("obfuscator.dataflow._phase2_enabled", lambda: False)
+        monkeypatch.setattr("obfuscator.dataflow._advanced_protection_enabled", lambda: False)
         from obfuscator.dataflow import obfuscate_dataflow
         tree = _ast.parse("x = 1\n")
         try:
@@ -92,7 +92,7 @@ class TestHonestyFixes:
             assert "disabled in config" in str(exc)
 
     def test_gate_blocks_affine_encoder_when_disabled(self, monkeypatch):
-        monkeypatch.setattr("obfuscator.dataflow._phase2_enabled", lambda: False)
+        monkeypatch.setattr("obfuscator.dataflow._advanced_protection_enabled", lambda: False)
         from obfuscator.dataflow import AffineStateEncoder
         try:
             AffineStateEncoder(b"seed", num_registers=4)

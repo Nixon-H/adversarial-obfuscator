@@ -452,7 +452,7 @@ _MANAGED_DESTS = set(_AUDIT_CATALOG.values()) | set(_RESEARCH_CATALOG.values()) 
        "cross", "data_obfuscation", "data_obf_level", "function_intent",
        "speculation_obfuscation", "struct_randomization",
        "randomization_level", "randomization_seed", "validate", "validate_fail",
-       "phase2", "phase2_only", "phase2_extras", "advanced_protection_only",
+       "advanced_protection", "advanced_protection_extras", "advanced_protection_only",
        "cfg_flatten", "opaque_predicates", "bogus_exceptions", "mba_subs",
        "fragment_strings", "unicode_ids"}
 
@@ -537,8 +537,7 @@ def _set_defaults(opts):
                  "mba_subs", "fragment_strings", "unicode_ids"):
         if not hasattr(opts, dest):
             setattr(opts, dest, True)
-    opts.phase2_only = ""
-    opts.phase2_extras = False
+    opts.advanced_protection_extras = False
     opts.advanced_protection_only = None
     opts._rea_excluded = set()
 
@@ -635,8 +634,8 @@ def _apply_build_namespaces(opts):
     for family in (getattr(opts, "exclude", None) or []):
         family = str(family).strip().lower()
         if family == "advanced-protection":
-            opts.phase2 = False
-            opts._phase2_excluded = True
+            opts.advanced_protection = False
+            opts._advanced_protection_excluded = True
         elif family.startswith("transforms."):
             dest = {"cfg-flatten": "cfg_flatten",
                     "opaque-predicates": "opaque_predicates",
@@ -660,8 +659,8 @@ def _apply_build_namespaces(opts):
     _degrade_unsupported_defaults(opts)
     # Advanced protection is a security feature: ON by default. Disable it
     # through the one exclusion flag: --exclude advanced-protection.
-    if not getattr(opts, "_phase2_excluded", False):
-        opts.phase2 = True
+    if not getattr(opts, "_advanced_protection_excluded", False):
+        opts.advanced_protection = True
 
     # --package: packaging options onto their destinations.
     for dest, default in {
@@ -1305,7 +1304,7 @@ in config/default.json.
     # Fail-closed: a malformed/poisoned config aborts with a clean ERROR,
     # never a traceback and never a silently unprotected build.
     try:
-        phase2_cfg = load_advanced_protection_config(opts)
+        protection_cfg = load_advanced_protection_config(opts)
     except ConfigError as e:
         log("ERROR", "Refusing to build: %s" % e)
         sys.exit(1)
@@ -1316,9 +1315,9 @@ in config/default.json.
     # config-derived feature set so the downstream phases cannot OR them
     # back to life.
     for _famname, _fam_on in (getattr(opts, "_rea_family_enabled", {}) or {}).items():
-        if not _fam_on and _famname in phase2_cfg.get("features", {}):
-            phase2_cfg["features"][_famname] = False
-    opts._phase2_cfg = phase2_cfg
+        if not _fam_on and _famname in protection_cfg.get("features", {}):
+            protection_cfg["features"][_famname] = False
+    opts._advanced_protection_cfg = protection_cfg
 
     # RESEARCH STATUS (2026-09-27): the following phases emit JSON sidecars
     # into BUILD_DIR that currently have ZERO downstream consumers (no
@@ -1810,8 +1809,8 @@ in config/default.json.
     # Stage 2: Advanced Protection — Classification Pass
     # =========================================================================
     classifications = None
-    if opts.classify or phase2_cfg.get("enabled", False):
-        classifications = phase_classify(opts.payload, phase2_cfg)
+    if opts.classify or protection_cfg.get("enabled", False):
+        classifications = phase_classify(opts.payload, protection_cfg)
         if classifications:
             log("CLASSIFY", f"Summary: {len(classifications)} functions classified")
         else:
@@ -1850,13 +1849,13 @@ in config/default.json.
     # Stage 2b: Provenance Removal
     # =========================================================================
     provenance_replace = opts.provenance_replace or (
-        phase2_cfg.get("enabled", False) and
-        phase2_cfg.get("features", {}).get("provenance_removal", False)
+        protection_cfg.get("enabled", False) and
+        protection_cfg.get("features", {}).get("provenance_removal", False)
     )
     if provenance_replace:
         if _sidecar_src is not None:
             phase_provenance_removal(
-                _sidecar_src, phase2_cfg,
+                _sidecar_src, protection_cfg,
                 replace_mode=opts.provenance_replace
             )
         else:
@@ -1868,9 +1867,9 @@ in config/default.json.
     # Stage 2c: Data-Flow Obfuscation
     # =========================================================================
 
-    if phase2_cfg.get("enabled", False) and phase2_cfg.get("features", {}).get("dataflow_obfuscation", False):
+    if protection_cfg.get("enabled", False) and protection_cfg.get("features", {}).get("dataflow_obfuscation", False):
         if _sidecar_src is not None:
-            phase_dataflow_obfuscation(_sidecar_src, phase2_cfg)
+            phase_dataflow_obfuscation(_sidecar_src, protection_cfg)
         else:
             log("SKIP", "Data-flow obfuscation skipped (no scratch copy)")
     else:
@@ -1997,20 +1996,20 @@ in config/default.json.
     # =========================================================================
     # Stage 3c: Advanced Protection — Variant Pool (post-IR)
     # =========================================================================
-    if phase2_cfg.get("enabled", False) and phase2_cfg.get("features", {}).get("variant_pool", False):
+    if protection_cfg.get("enabled", False) and protection_cfg.get("features", {}).get("variant_pool", False):
         if not opts.skip_irgen:
-            phase_variant_pool(ir_output, phase2_cfg)
+            phase_variant_pool(ir_output, protection_cfg)
         else:
-            phase_variant_pool(opts.payload, phase2_cfg)
+            phase_variant_pool(opts.payload, protection_cfg)
     else:
         log("SKIP", "Variant pool skipped (not enabled)")
 
     # =========================================================================
     # Stage 3d: Advanced Protection — Watermark Embedding (on IR)
     # =========================================================================
-    if phase2_cfg.get("enabled", False) and phase2_cfg.get("features", {}).get("watermarking", False):
+    if protection_cfg.get("enabled", False) and protection_cfg.get("features", {}).get("watermarking", False):
         if not opts.skip_irgen:
-            phase_watermark_embedding(ir_output, phase2_cfg)
+            phase_watermark_embedding(ir_output, protection_cfg)
         else:
             log("SKIP", "Watermark embedding skipped (requires IR; --skip irgen set)")
     else:
@@ -2019,7 +2018,7 @@ in config/default.json.
     # =========================================================================
     # Stage 3e: Advanced Protection — Semantic Fragmentation (on IR)
     # =========================================================================
-    if phase2_cfg.get("enabled", False) and phase2_cfg.get("features", {}).get("semantic_fragmentation", False):
+    if protection_cfg.get("enabled", False) and protection_cfg.get("features", {}).get("semantic_fragmentation", False):
         log("FRAGMENT", "Semantic fragmentation would run here on IR")
     else:
         log("SKIP", "Semantic fragmentation skipped (not enabled)")
@@ -2178,7 +2177,7 @@ in config/default.json.
     # =========================================================================
 
     _microjit_on = (opts.microjit
-                    or phase2_cfg.get("features", {}).get("microjit", True))
+                    or protection_cfg.get("features", {}).get("microjit", True))
     jit_config_path = os.path.join(BUILD_DIR, "microjit_config.json")
     if _microjit_on and not opts.skip_encrypt:
         # The polymorphic .text rewrite is applied in-band by the encrypt
@@ -2245,7 +2244,7 @@ in config/default.json.
     # Micro-JIT Fragment Reassembly: decrypt -> execute -> wipe
     # =========================================================================
 
-    if opts.fragment or phase2_cfg.get("features", {}).get("fragment_reassembly", False):
+    if opts.fragment or protection_cfg.get("features", {}).get("fragment_reassembly", False):
         log("FRAGMENT", "Applying micro-JIT fragment reassembly...")
         fragment_size = opts.fragment_size
         frag_functions = opts.fragment_functions or "auto"
@@ -2334,19 +2333,19 @@ in config/default.json.
     # Stage 6: VM Compile (crown jewel functions into custom VM bytecode)
     # =========================================================================
 
-    if phase2_cfg.get("enabled", False) and phase2_cfg.get("features", {}).get("vm", False):
+    if protection_cfg.get("enabled", False) and protection_cfg.get("features", {}).get("vm", False):
         if not opts.skip_irgen:
             # Ephemeral ISA: generate the per-build opcode map BEFORE
             # compilation and thread it into the compiler -- generating it
             # after compile produced a map nothing was ever remapped with.
-            if opts.ephemeral_isa or phase2_cfg.get("features", {}).get("ephemeral_isa", False):
+            if opts.ephemeral_isa or protection_cfg.get("features", {}).get("ephemeral_isa", False):
                 log("EPHEMERAL_ISA", "Applying ephemeral per-build opcode mapping...")
                 try:
                     from vm.ephemeral_isa import generate_ephemeral_opcode_map
                     build_seed = secrets.token_bytes(32)
-                    phase2_cfg["opcode_map"] = generate_ephemeral_opcode_map(build_seed)
+                    protection_cfg["opcode_map"] = generate_ephemeral_opcode_map(build_seed)
                     isa_path = os.path.join(BUILD_DIR, "ephemeral_isa.json")
-                    atomic_write(isa_path, json.dumps({"opcode_map": {str(k): v for k, v in phase2_cfg["opcode_map"].items()}}, indent=2))
+                    atomic_write(isa_path, json.dumps({"opcode_map": {str(k): v for k, v in protection_cfg["opcode_map"].items()}}, indent=2))
                     log("EPHEMERAL_ISA", f"Ephemeral opcode map written to {isa_path}")
                 except ImportError:
                     log("SKIP", "vm.ephemeral_isa not importable")
@@ -2357,7 +2356,7 @@ in config/default.json.
             # python artifact is the correct input: it is both python
             # source and the thing that actually ships.
             vm_input = obfuscated_output if os.path.isfile(obfuscated_output) else opts.payload
-            phase_vm_compile(vm_input, phase2_cfg)
+            phase_vm_compile(vm_input, protection_cfg)
         else:
             log("SKIP", "VM compile needs IR")
         # Preservation check: LLVM -> VM
@@ -2400,9 +2399,9 @@ in config/default.json.
     # Stage 6a: JIT Template Generation
     # =========================================================================
 
-    if phase2_cfg.get("enabled", False) and phase2_cfg.get("features", {}).get("jit_templates", False):
+    if protection_cfg.get("enabled", False) and protection_cfg.get("features", {}).get("jit_templates", False):
         if not opts.skip_irgen:
-            phase_jit_generate(ir_output, phase2_cfg)
+            phase_jit_generate(ir_output, protection_cfg)
         else:
             log("SKIP", "JIT generation needs IR")
     else:
@@ -2533,7 +2532,7 @@ in config/default.json.
     # docs/ATTESTATION.md). This block is kept as a redirect, not a build.
     if opts.attestation:
         log("ATTESTATION", "native/attestation.c retired; canonical: runtime/src/sw_attestation.rs")
-        phase2_cfg.setdefault("extras", {}).setdefault("features", {})["attestation"] = True
+        protection_cfg.setdefault("extras", {}).setdefault("features", {})["attestation"] = True
         # The rust implementation exists and carries real tests, but for
         # most of this feature's life nothing ever invoked them -- the
         # block above only logged a redirect.  Run the test surface and
@@ -2564,7 +2563,7 @@ in config/default.json.
     # =========================================================================
 
     if not opts.skip_extras:
-        phase_optional_extras(phase2_cfg)
+        phase_optional_extras(protection_cfg)
     else:
         log("SKIP", "Optional extras skipped by --skip extras")
 

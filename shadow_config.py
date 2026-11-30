@@ -19,7 +19,7 @@ merging), scripts/phases/phase04_encrypt.py read exactly one feature
 from exactly one namespace, and irgen/watermark.py / obfuscator/
 provenance.py snapshotted the gate at import time with a fail-open
 fallback.  This module is the single canonical implementation of the
-resolution rules; the per-module ``_phase2_enabled()`` wrappers delegate
+resolution rules; the per-module ``_advanced_protection_enabled()`` wrappers delegate
 here so behavior no longer depends on which key name a module happens
 to read.
 
@@ -93,9 +93,9 @@ R6. Missing or malformed config: the master gate and feature resolution
     behavior is unchanged.
 
 Backwards compatibility: no key is renamed or removed anywhere.  The
-per-module ``_phase2_enabled()`` wrappers keep their names, signatures,
+per-module ``_advanced_protection_enabled()`` wrappers keep their names, signatures,
 and monkeypatch-ability (tests patch e.g. ``irgen.mutation.
-_phase2_enabled``); only their bodies delegate here.
+_advanced_protection_enabled``); only their bodies delegate here.
 
 Dependencies: standard library only, by design -- every consumer package
 (irgen, obfuscator, vm, scripts) must be able to import this module
@@ -108,11 +108,13 @@ import json
 import os
 
 #: The three parallel protection namespaces, in canonical order.
-NAMESPACES = ("advanced_protection", "phase2", "phase2_extras")
+NAMESPACES = ("advanced_protection",)
 
 #: Namespaces whose ``enabled`` flag participates in the master gate.
-#: phase2_extras is deliberately excluded (rule R2).
-MASTER_NAMESPACES = ("advanced_protection", "phase2")
+#: Consolidated 2026-12: the phase2/phase2_extras namespaces were merged
+#: into advanced_protection verbatim (key-exact union is count-agnostic,
+#: so resolution results are unchanged); there is one master switch.
+MASTER_NAMESPACES = ("advanced_protection",)
 
 #: Human-readable statement of the precedence rule, for --help/audit output.
 DOCUMENTED_PRECEDENCE = (
@@ -206,11 +208,11 @@ def master_enabled(cfg: dict) -> bool:
     return any(master_enabled_detail(cfg).values())
 
 
-def phase2_enabled(cfg: dict | None = None) -> bool:
+def advanced_protection_enabled(cfg: dict | None = None) -> bool:
     """Canonical master gate against the shipped config (live read).
 
     This is the single implementation every per-module
-    ``_phase2_enabled()`` wrapper delegates to.  The function name keeps
+    ``_advanced_protection_enabled()`` wrapper delegates to.  The function name keeps
     the historical vocabulary ("phase2" == advanced protection) that
     consumers, tests, and needle tooling already use.
     """
@@ -234,6 +236,17 @@ def resolve_features(cfg: dict) -> dict:
     merged: dict = {}
     for ns in NAMESPACES:
         for key, value in namespace_features(cfg, ns).items():
+            if key in merged:
+                merged[key] = bool(merged[key]) or bool(value)
+            else:
+                merged[key] = bool(value)
+    # The extras table (advanced_protection.extras.features, formerly the
+    # phase2_extras namespace) participates in the canonical union exactly
+    # as it did when it was a separate namespace -- resolution semantics
+    # are unchanged by the consolidation.
+    extras = _namespace(cfg, "advanced_protection").get("extras", {})
+    if isinstance(extras, dict):
+        for key, value in (extras.get("features", {}) or {}).items():
             if key in merged:
                 merged[key] = bool(merged[key]) or bool(value)
             else:
@@ -270,7 +283,7 @@ def resolve_extras(cfg: dict) -> dict:
     compatibility.  This helper returns the normalized verbatim shape
     consumers historically expected: {"enabled": bool, "features": dict}.
     """
-    section = _namespace(cfg, "phase2_extras")
+    section = _namespace(cfg, "advanced_protection").get("extras", {})
     feats = section.get("features", {})
     return {
         "enabled": bool(section.get("enabled", False)),

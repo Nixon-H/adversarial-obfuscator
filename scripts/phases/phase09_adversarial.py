@@ -128,7 +128,7 @@ def phase_adversarial_injection(payload, output, opts):
     """
     log("ADVERSARIAL_INJ", "Running adversarial injection (dead code + prompt injection)...")
 
-    phase2_cfg = vars(opts).get("_phase2_cfg", {})
+    phase2_cfg = vars(opts).get("_advanced_protection_cfg", {})
 
     enabled = (phase2_cfg.get("enabled", False) and phase2_cfg.get("features", {}).get("adversarial", False)) or getattr(opts, "adversarial_injection", False)
     if not enabled:

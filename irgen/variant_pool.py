@@ -52,23 +52,23 @@ def _load_config() -> dict:
         return {}
 
 
-def _phase2_enabled() -> bool:
+def _advanced_protection_enabled() -> bool:
     """Check if phase2 (advanced protection) is enabled in config.
 
-    Delegates to shadow_config.phase2_enabled(), the canonical
+    Delegates to shadow_config.advanced_protection_enabled(), the canonical
     resolution layer shared by every consumer package (union of the
     advanced_protection/phase2 master switches; see
     shadow_config.DOCUMENTED_PRECEDENCE). Kept as a module-level
     wrapper: tests and needle tooling patch this name.
     """
     try:
-        from shadow_config import phase2_enabled as _canonical
+        from shadow_config import advanced_protection_enabled as _canonical
     except ImportError:  # direct-script invocation without repo root on sys.path
         import sys as _sys
         _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         if _root not in _sys.path:
             _sys.path.insert(0, _root)
-        from shadow_config import phase2_enabled as _canonical
+        from shadow_config import advanced_protection_enabled as _canonical
     return _canonical()
 
 
@@ -468,7 +468,7 @@ def generate_variants(
     Returns:
         List of variant source code strings.
     """
-    if not _phase2_enabled():
+    if not _advanced_protection_enabled():
         raise RuntimeError("Advanced Protection must be enabled for variant generation")
 
     if seed is None:
@@ -502,7 +502,7 @@ def select_variant(
     The selection is deterministic: same seed + index always produces
     the same variant.
     """
-    if not _phase2_enabled():
+    if not _advanced_protection_enabled():
         return variants[0] if variants else ""
 
     h = _blake2b(build_seed + f"variant_{function_index}".encode())
@@ -531,7 +531,7 @@ class VariantPool:
     def get_selected(self, name: str, index: int) -> str:
         """Get the selected variant for a function."""
         variants = self.pool.get(name, [])
-        if not _phase2_enabled():
+        if not _advanced_protection_enabled():
             return variants[0] if variants else ""
         return select_variant(variants, self.build_seed, index)
 
@@ -571,7 +571,7 @@ def select_variant_runtime(
     Uses master key, execution count, and timestamp bucket for
     hash-based selection. This enables runtime variant switching.
     """
-    if not _phase2_enabled():
+    if not _advanced_protection_enabled():
         return 0
 
     data = master_key + str(execution_count).encode() + str(timestamp_bucket).encode()
@@ -633,7 +633,7 @@ def _cli_select(args: list[str]):
 
 def main():
     """CLI entry point for variant pool."""
-    if not _phase2_enabled():
+    if not _advanced_protection_enabled():
         _load_config()
         print("Advanced Protection disabled. Set advanced_protection.enabled = true in config/default.json")
         sys.exit(0)
