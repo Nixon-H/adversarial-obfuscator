@@ -47,7 +47,7 @@ def stage_silent_fallback(args: Any) -> Optional[dict]:
     """
     enabled = getattr(args, "silent_fallback", False)
     if not enabled:
-        log("SILENT_FALLBACK", "Silent fallback detector disabled (use --audit silent-fallback)")
+        log("SILENT_FALLBACK", "Silent fallback detector disabled (use --verify silent-fallback)")
         return None
 
     log("SILENT_FALLBACK", "Scanning for silent fallback patterns...")

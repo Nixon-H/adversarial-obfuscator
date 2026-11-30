@@ -545,7 +545,7 @@ protections, and correctly cost nothing at artefact run time.
 | `--attack-corpus` | build.py | `` | Verification / assurance |
 | `--attack-store` | build.py | `'build/attacks'` | Verification / assurance |
 | `--attack-surface` | build.py | `` | Verification / assurance |
-| `--audit-drift` | build.py | `` | Verification / assurance |
+| `--verify drift-check` | build.py | `` | Verification / assurance |
 | `--benchmark` | build.py | `` | Verification / assurance |
 | `--benchmark-model` | build.py | `None` | Verification / assurance |
 | `--benchmark-report` | build.py | `` | Verification / assurance |

@@ -43,7 +43,7 @@ def stage_knowledge_graph(args, coverage_map=None, conflict_graph=None):
     """
     enabled = getattr(args, "knowledge_graph", False)
     if not enabled:
-        log("KNOWLEDGE_GRAPH", "Security knowledge graph disabled (use --audit knowledge-graph to enable)")
+        log("KNOWLEDGE_GRAPH", "Security knowledge graph disabled (use --verify knowledge-graph to enable)")
         return None
 
     output_dir = getattr(args, "knowledge_graph_output", None) or os.path.join(BUILD_DIR, "knowledge_graph")

@@ -543,7 +543,7 @@ def _set_defaults(opts):
 
 
 def _run_report_namespace(opts, values, catalog, params, flag):
-    """Apply --audit/--research names and key=value parameter overrides."""
+    """Apply --verify/--research names and key=value parameter overrides."""
     if not values:
         return
     # Track which destinations the user explicitly requested.  Default-on
@@ -799,7 +799,7 @@ Examples:
   python3 build.py --payload myscript.py --skip irgen,llvmgen
   python3 build.py --payload myscript.py --package cross=win,linux,linux-arm
   python3 build.py --payload myscript.py --transforms data speculation
-  python3 build.py --payload myscript.py --audit all
+  python3 build.py --payload myscript.py --verify all
   python3 build.py --payload myscript.py --research cfg-mutation
 
 For an encrypted packed artefact with a payload key (licence binding,
@@ -1950,7 +1950,7 @@ in config/default.json.
         except Exception as e:
             log("LEAKAGE", f"Error computing semantic leakage: {e}")
     else:
-        log("SKIP", "Semantic leakage measurement not enabled (use --audit semantic-leakage)")
+        log("SKIP", "Semantic leakage measurement not enabled (use --verify semantic-leakage)")
 
     # =========================================================================
     # Stage 3b: Semantic Watermarking (on IR)
@@ -2957,7 +2957,7 @@ in config/default.json.
         opts.binary_path = binary_path
         stage_attack_replay(opts)
     else:
-        log("SKIP", "Attack replay not enabled (use --audit capture-attacks or --audit replay-attacks)")
+        log("SKIP", "Attack replay not enabled (use --verify capture-attacks or --verify replay-attacks)")
 
     # =========================================================================
     # Embed Proof into packaged artifact
@@ -3116,7 +3116,7 @@ in config/default.json.
         except Exception as e:
             log("ERROR", f"Context saturation metrics failed: {e}")
     else:
-        log("SKIP", "Context saturation metrics not enabled (use --audit context-saturation)")
+        log("SKIP", "Context saturation metrics not enabled (use --verify context-saturation)")
 
     # Prompt Resistance Metrics (Item 77)
     if opts.prompt_resistance:
@@ -3249,7 +3249,7 @@ in config/default.json.
         except Exception as e:
             log("ANALYST_TIME", f"Analyst time estimation failed: {e}")
     else:
-        log("SKIP", "Analyst time estimation not enabled (use --audit analyst-time)")
+        log("SKIP", "Analyst time estimation not enabled (use --verify analyst-time)")
 
     # Evaluation Research: Reverse Engineering Cost Model
     cost_model_result = None
@@ -3634,7 +3634,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Unified evaluation report not enabled (use --audit evaluate)")
+        log("SKIP", "Unified evaluation report not enabled (use --verify evaluate)")
 
     # Adaptive Adversarial Rewriting (based on benchmark feedback)
     if opts.adaptive_adversarial:
@@ -3819,7 +3819,7 @@ in config/default.json.
         except Exception as e:
             log("ERROR", f"Proof-carrying obfuscation failed: {e}")
     else:
-        log("SKIP", "Proof-carrying obfuscation not enabled (use --audit proof-carrying)")
+        log("SKIP", "Proof-carrying obfuscation not enabled (use --verify proof-carrying)")
 
     # Item 61: Formal Semantic Preservation Proofs
     if opts.verify_preservation_formal:
@@ -3850,7 +3850,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Formal preservation proof not enabled (use --audit verify-preservation-formal)")
+        log("SKIP", "Formal preservation proof not enabled (use --verify verify-preservation-formal)")
 
     if opts.prove_vm:
         log("PROOF", "Running VM correctness proofs (Item 92)...")
@@ -4100,13 +4100,13 @@ in config/default.json.
     if opts.proof_coverage:
         stage_proof_coverage(opts)
     else:
-        log("SKIP", "Proof coverage report not enabled (use --audit proof-coverage)")
+        log("SKIP", "Proof coverage report not enabled (use --verify proof-coverage)")
 
     # Proof Soundness Harness (Feature 174)
     if opts.proof_soundness:
         stage_proof_soundness(opts)
     else:
-        log("SKIP", "Proof soundness harness not enabled (use --audit proof-soundness)")
+        log("SKIP", "Proof soundness harness not enabled (use --verify proof-soundness)")
 
     # =========================================================================
     # Hardware Research Integration (Items 125-129)
@@ -4253,7 +4253,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Plaintext exposure metric not enabled (use --audit plaintext-exposure)")
+        log("SKIP", "Plaintext exposure metric not enabled (use --verify plaintext-exposure)")
 
     # Protection Coverage Map (Feature 147) — after ALL protection stages
     coverage_map_result = None
@@ -4265,9 +4265,9 @@ in config/default.json.
         coverage_map_result = stage_coverage(opts, ir_module, pipeline_state)
     else:
         if not opts.coverage_map:
-            log("SKIP", "Coverage map not enabled (use --audit coverage-map)")
+            log("SKIP", "Coverage map not enabled (use --verify coverage-map)")
         elif ir_module is None:
-            log("SKIP", "No IR module available for coverage map (use --audit coverage-map with IR-enabled pipeline)")
+            log("SKIP", "No IR module available for coverage map (use --verify coverage-map with IR-enabled pipeline)")
 
     # Security Regression Gates (Feature 146)
     if opts.security_gates:
@@ -4275,7 +4275,7 @@ in config/default.json.
             log("SECURITY_GATES", "BLOCKER gates failed — exiting with error")
             sys.exit(1)
     else:
-        log("SKIP", "Security gates not enabled (use --audit security-gates)")
+        log("SKIP", "Security gates not enabled (use --verify security-gates)")
 
     # Security Knowledge Graph (Feature 149) — after coverage + conflict stages
     if opts.knowledge_graph:
@@ -4290,7 +4290,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Security knowledge graph not enabled (use --audit knowledge-graph)")
+        log("SKIP", "Security knowledge graph not enabled (use --verify knowledge-graph)")
 
     # Adversarial Benchmark Generator (Feature 175)
     if opts.adversarial_bench:
@@ -4341,13 +4341,13 @@ in config/default.json.
     if opts.reproducibility_score:
         stage_reproducibility(opts)
     else:
-        log("SKIP", "Reproducibility score not enabled (use --audit reproducibility-score)")
+        log("SKIP", "Reproducibility score not enabled (use --verify reproducibility-score)")
 
     # Research Artifact Generator (Feature 155) — ABSOLUTE END of pipeline
     if opts.generate_artifacts:
         stage_artifacts(opts, locals().get("_all_metrics"))
     else:
-        log("SKIP", "Artifact generation not enabled (use --audit generate-artifacts)")
+        log("SKIP", "Artifact generation not enabled (use --verify generate-artifacts)")
 
     # Reality Score (Feature 167) — after all metrics stages
     if opts.reality_score:
@@ -4359,7 +4359,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Reality score not enabled (use --audit reality-score)")
+        log("SKIP", "Reality score not enabled (use --verify reality-score)")
 
     # Security Debt Index (Feature 170) — after all other stages
     if opts.security_debt:
@@ -4370,7 +4370,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Security debt index not enabled (use --audit security-debt)")
+        log("SKIP", "Security debt index not enabled (use --verify security-debt)")
 
     # Evidence Ledger (Feature 168) — after all other stages
     if opts.evidence_ledger:
@@ -4382,7 +4382,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Evidence ledger not enabled (use --audit evidence-ledger)")
+        log("SKIP", "Evidence ledger not enabled (use --verify evidence-ledger)")
 
     # Independent Verification Bundle (Feature 177) — after all other stages
     if opts.verification_bundle:
@@ -4393,7 +4393,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Verification bundle not enabled (use --audit verification-bundle)")
+        log("SKIP", "Verification bundle not enabled (use --verify verification-bundle)")
 
     # Feature 169: Reachability Coverage Report
     if opts.reachability_report:
@@ -4405,7 +4405,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Reachability report not enabled (use --audit reachability-report)")
+        log("SKIP", "Reachability report not enabled (use --verify reachability-report)")
 
     # False Confidence Detector (Feature 173) — audit only, no payload required
     if opts.false_confidence_audit:
@@ -4432,7 +4432,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Confidence interval not enabled (use --audit confidence-interval)")
+        log("SKIP", "Confidence interval not enabled (use --verify confidence-interval)")
 
     # Feature 180: Self-Audit Agent — final pipeline stage
     if opts.self_check:
@@ -4443,7 +4443,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Self-audit not enabled (use --audit self-audit)")
+        log("SKIP", "Self-audit not enabled (use --verify self-audit)")
 
     # Feature 171: Assumption Tracker — absolute end of pipeline
     if opts.assumptions_report:
@@ -4454,7 +4454,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Assumption report not enabled (use --audit assumptions-report)")
+        log("SKIP", "Assumption report not enabled (use --verify assumptions-report)")
 
     # Feature 176: Feature Retirement Framework — after all other analysis
     if opts.retirement_report:
@@ -4466,7 +4466,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Retirement report not enabled (use --audit retirement-report)")
+        log("SKIP", "Retirement report not enabled (use --verify retirement-report)")
 
     # Feature 186: Trust Boundary Mapper
     if opts.trust_boundary:
@@ -4477,7 +4477,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Trust boundary mapping not enabled (use --audit trust-boundary)")
+        log("SKIP", "Trust boundary mapping not enabled (use --verify trust-boundary)")
 
     # Feature 187: Evidence Completeness Score
     if opts.evidence_completeness:
@@ -4488,7 +4488,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Evidence completeness not enabled (use --audit evidence-completeness)")
+        log("SKIP", "Evidence completeness not enabled (use --verify evidence-completeness)")
 
     # Feature 188: Dependency Graph Validation
     if opts.dependency_graph:
@@ -4499,7 +4499,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Dependency graph validation not enabled (use --audit dependency-graph)")
+        log("SKIP", "Dependency graph validation not enabled (use --verify dependency-graph)")
 
     # Feature 189: Attack Surface Enumerator
     if opts.attack_surface:
@@ -4510,7 +4510,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Attack surface enumeration not enabled (use --audit attack-surface)")
+        log("SKIP", "Attack surface enumeration not enabled (use --verify attack-surface)")
 
     # Feature 190: Security Invariant Engine
     if opts.invariant_engine:
@@ -4521,7 +4521,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Invariant engine not enabled (use --audit invariant-engine)")
+        log("SKIP", "Invariant engine not enabled (use --verify invariant-engine)")
 
     # Feature 181: Independent Auditor Mode
     if opts.independent_review:
@@ -4532,7 +4532,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Independent auditor not enabled (use --audit independent-audit)")
+        log("SKIP", "Independent auditor not enabled (use --verify independent-audit)")
 
     # Feature 182: Metric Manipulation Detector
     if opts.manipulation_detector:
@@ -4554,7 +4554,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Benchmark integrity not enabled (use --audit benchmark-integrity)")
+        log("SKIP", "Benchmark integrity not enabled (use --verify benchmark-integrity)")
 
     # Feature 184: Verification Diversity
     if opts.verification_diversity:
@@ -4565,7 +4565,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Verification diversity not enabled (use --audit verification-diversity)")
+        log("SKIP", "Verification diversity not enabled (use --verify verification-diversity)")
 
     # Feature 185: Audit Drift Detection
     if opts.drift_check:
@@ -4576,7 +4576,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Audit drift detection not enabled (use --audit audit-drift)")
+        log("SKIP", "Drift detection not enabled (use --verify drift-check)")
 
     # Feature 191: Silent Fallback Detector
     if opts.silent_fallback:
@@ -4587,7 +4587,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Silent fallback detector not enabled (use --audit silent-fallback)")
+        log("SKIP", "Silent fallback detector not enabled (use --verify silent-fallback)")
 
     # Feature 192: Runtime Truth Monitor
     if opts.runtime_truth:
@@ -4598,7 +4598,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Runtime truth monitor not enabled (use --audit runtime-truth)")
+        log("SKIP", "Runtime truth monitor not enabled (use --verify runtime-truth)")
 
     # Feature 193: Feature Effectiveness Score
     if opts.feature_effectiveness:
@@ -4609,7 +4609,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Feature effectiveness not enabled (use --audit feature-effectiveness)")
+        log("SKIP", "Feature effectiveness not enabled (use --verify feature-effectiveness)")
 
     # Feature 194: Protection ROI Engine
     if opts.protection_roi:
@@ -4620,7 +4620,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Protection ROI not enabled (use --audit protection-roi)")
+        log("SKIP", "Protection ROI not enabled (use --verify protection-roi)")
 
     # Feature 195: Longitudinal Security Tracking
     if opts.longitudinal_tracking:
@@ -4631,7 +4631,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Longitudinal tracking not enabled (use --audit longitudinal-tracking)")
+        log("SKIP", "Longitudinal tracking not enabled (use --verify longitudinal-tracking)")
 
     # Feature 196: Attack Corpus
     if opts.attack_corpus:
@@ -4642,7 +4642,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Attack corpus not enabled (use --audit attack-corpus)")
+        log("SKIP", "Attack corpus not enabled (use --verify attack-corpus)")
 
     # Feature 197: Release Confidence Score
     if opts.release_confidence:
@@ -4653,7 +4653,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Release confidence not enabled (use --audit release-confidence)")
+        log("SKIP", "Release confidence not enabled (use --verify release-confidence)")
 
     # Feature 198: Formal Threat Coverage
     if opts.threat_coverage:
@@ -4664,7 +4664,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Threat coverage not enabled (use --audit threat-coverage)")
+        log("SKIP", "Threat coverage not enabled (use --verify threat-coverage)")
 
     # Feature 199: Security Knowledge Base
     if opts.knowledge_base:
@@ -4675,7 +4675,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Knowledge base not enabled (use --audit knowledge-base)")
+        log("SKIP", "Knowledge base not enabled (use --verify knowledge-base)")
 
     # Feature 200: Self-Critique Engine
     if opts.self_critique:

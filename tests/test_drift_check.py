@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from scripts.drift.detector import (
     DriftDetector,
-    detect_audit_drift,
+    detect_drift,
     record_baseline,
 )
 
@@ -274,13 +274,13 @@ class TestTopLevelFunction:
     Positive test cases for toplevelfunction.
     """
     def test_detect_audit_drift_returns_dict(self):
-        result = detect_audit_drift()
+        result = detect_drift()
         assert isinstance(result, dict)
         for key in ("source_snapshot", "drifted_files", "staleness_score", "total_source_files", "total_drifted", "baseline_present", "drifted_since_baseline", "never_audited", "deleted_since_audit"):
             assert key in result
 
     def test_drift_with_empty_dirs(self, tmpdir):
-        result = detect_audit_drift(root_dir=tmpdir)
+        result = detect_drift(root_dir=tmpdir)
         assert result["total_source_files"] == 0
         assert result["staleness_score"] >= 0
 

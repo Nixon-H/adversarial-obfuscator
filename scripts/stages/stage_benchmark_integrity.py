@@ -47,7 +47,7 @@ def stage_benchmark_integrity(args: Any) -> dict | None:
     """
     enabled = getattr(args, "benchmark_integrity", False)
     if not enabled:
-        log("INTEGRITY", "Benchmark integrity verifier disabled (use --audit benchmark-integrity)")
+        log("INTEGRITY", "Benchmark integrity verifier disabled (use --verify benchmark-integrity)")
         return None
     log("INTEGRITY", "Verifying benchmark integrity...")
     result = verify_benchmark_integrity()
