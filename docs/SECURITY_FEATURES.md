@@ -11,7 +11,7 @@ Companion documents:
 - [`FLAG_AUDIT.md`](FLAG_AUDIT.md) — every flag, its parser, default, and
   primary objective. **Historical**: it records the pre-consolidation
   per-knob spellings, which were retired in favour of the
-  `--research`/`--audit`/`--package`/`--transforms`/`--access`/`--licence`
+  `--research`/`--verify`/`--package`/`--transforms`/`--access`/`--licence`
   namespaces; [`CLI.md`](CLI.md) is the live reference.
 - [`SEED_ARCHITECTURE.md`](SEED_ARCHITECTURE.md) — seeds vs key material.
 - [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) — measured configuration matrix.
@@ -76,7 +76,7 @@ Everything else is verification, reporting, research, or operational.
 
 `--opt-level 0..5` · `--lowering` · `--exclude advanced-protection` (the
 phase-2/advanced-protection passes are ON by default; there are no
-`--phase2`/`--advanced-protection` flags) · `--transforms data` ·
+`--advanced protection`/`--advanced-protection` flags) · `--transforms data` ·
 `--transforms data-level=N` · `--transforms speculation` ·
 `--transforms struct` · `--transforms struct-level=N` ·
 `--research ssa-variants=N` · `--research cfg-mutation-variants=N` ·
@@ -130,7 +130,7 @@ them.
 `--research challenge-response` ·
 `--research rolling-keys` · `--research history-bound-decryption` ·
 `--research state-isa` ·
-`--audit invariant-engine` · `--access one-shot` (loader) · `--access kod` ·
+`--verify invariant-engine` · `--access one-shot` (loader) · `--access kod` ·
 `--access hostguard` · `--access driver-check` · `--research temporal-keys` ·
 `--research crypto-binding` ·
 `--section-split` / `--no-section-split` (loader) · `--section-count` (loader)
@@ -241,8 +241,8 @@ into the hybrid-loader path only until that is fixed.
 
 ### 3.6 Watermarking and provenance
 
-`--watermark` · `--audit verify-watermark` ·
-`--audit verify-watermark-survivability` ·
+`--watermark` · `--verify verify-watermark` ·
+`--verify verify-watermark-survivability` ·
 `--research dist-watermark` · `--research dist-watermark-shares=N` ·
 `--research llm-fingerprint` · `--research fingerprint-model=NAME` ·
 `--research uarch-watermark` · provenance poison/replacement (no direct
@@ -277,16 +277,16 @@ analysis better than source obfuscation.
 
 ### 3.8 Verification and formal assurance
 
-`--validate` / `--validate fail` · `--audit verify-preservation` ·
-`--audit verify-preservation-formal` · `--audit verify-mutations` ·
-`--audit verify-jit` ·
-`--audit verify-mba` · `--audit prove-vm` · `--audit prove-fragments` ·
-`--audit proof-coverage` ·
-`--audit proof-soundness` · `--audit verification-bundle` ·
-`--audit evidence-ledger` ·
-`--audit confidence-interval` · `--audit security-gates` ·
-`--audit require-live-features=LIST` ·
-`--audit claim-audit` · `--audit self-audit` · `--audit independent-audit` ·
+`--validate` / `--validate fail` · `--verify verify-preservation` ·
+`--verify verify-preservation-formal` · `--verify verify-mutations` ·
+`--verify verify-jit` ·
+`--verify verify-mba` · `--verify prove-vm` · `--verify prove-fragments` ·
+`--verify proof-coverage` ·
+`--verify proof-soundness` · `--verify verification-bundle` ·
+`--verify evidence-ledger` ·
+`--verify confidence-interval` · `--verify security-gates` ·
+`--verify require-live-features=LIST` ·
+`--verify claim-audit` · `--verify self-audit` · `--verify independent-audit` ·
 red-team reports (no direct flag — the `red-team` counter-REA family is
 default-on; `--exclude rea.red-team` turns it off)
 
@@ -304,7 +304,7 @@ to reverse.
 `--research uarch-diversity` · `--research code-genome` ·
 `--research synthesis` · `--research diversity=N` ·
 `--research adversarial-bench` · `--research adversarial-loop` ·
-`--research adaptive-classifier-loop` · `--audit classify` ·
+`--research adaptive-classifier-loop` · `--verify classify` ·
 `--research io-research`
 
 **Wiring.** Names exist and some phases run, but they are not on the default
@@ -380,8 +380,8 @@ diagnostics, not protections.
   analysis.
 - **Verification, proofs, coverage, evidence ledgers.** These assure the builder
   that a transformation preserved behaviour. They do not execute on the target.
-- **Report-only flags** (`--audit metrics`, `--audit survivability`,
-  `--audit protection-roi`, `--audit claim-audit`). They produce evidence, not
+- **Report-only flags** (`--verify metrics`, `--verify survivability`,
+  `--verify protection-roi`, `--verify claim-audit`). They produce evidence, not
   protection.
 - **Inert and metadata-only flags.** They produce files nothing reads.
 - **Packaging alone**, without a measured attacker study. A native form is a

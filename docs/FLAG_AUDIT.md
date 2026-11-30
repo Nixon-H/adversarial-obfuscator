@@ -69,7 +69,7 @@ licence/Web3 path.
 Four true alias flags were also **removed** (no behaviour lost — the
 canonical flag keeps everything, including the Item-126 hybrid demo):
 poison-all → `--provenance-poison`, gpu → `--gpu-execution`,
-cpu-gpu-hybrid → `--gpu-hybrid`, advanced-protection (formerly `--phase2`; the phase2 surface was consolidated away in 2026-12 — advanced protection is on by default, disable with `--exclude advanced-protection`).
+cpu-gpu-hybrid → `--gpu-hybrid`, advanced-protection (formerly `--advanced protection`; the advanced protection surface was consolidated away in 2026-12 — advanced protection is on by default, disable with `--exclude advanced-protection`).
 
 ## Namespace flags — the whole CLI in four more flags (2026-11-12)
 
@@ -78,14 +78,14 @@ entries of two namespaces, and every removed flag's old spelling is rejected:
 
 | Namespace | What it does | Examples |
 |---|---|---|
-| `--audit NAME…` | run report/verification phases | `--audit reality-score security-gates proof-coverage`<br>`--audit all confidence-level=0.99` |
+| `--verify NAME…` | run report/verification phases | `--verify reality-score security-gates proof-coverage`<br>`--verify all confidence-level=0.99` |
 | `--research NAME…` | run experimental phases that write `build/` sidecars | `--research cfg-mutation code-genome tee`<br>`--research fragment fragment-size=12` |
 | `--skip STAGE…` | skip build stages | `--skip llvmgen extras generate-payload-h` |
 | `--exclude FAMILY…` | skip shield families | `--exclude rea` (all), `--exclude rea.cognitive rea.bio` |
 
-The names are the old flag names without the leading `--`; `--audit all` /
+The names are the old flag names without the leading `--`; `--verify all` /
 `--research all` run everything. `key=value` entries tune a phase
-(`--audit gate-threshold=0.8`, `--research tee-type=sgx`). Both CLIs accept the
+(`--verify gate-threshold=0.8`, `--research tee-type=sgx`). Both CLIs accept the
 same `--exclude` syntax: `rea`, `rea.poison`, `rea.honey`, `rea.decoy`,
 `rea.attention`, `rea.traps`, `rea.storyline`, `rea.llm-resilient`,
 `rea.red-team`, `rea.self-critique`, `rea.manipulation`, `rea.prompt`,
@@ -179,7 +179,7 @@ reader. Coverage: 327 flag destinations across both parsers.
 **REDUNDANT aliases — all 4 true aliases REMOVED 2026-11-12** (the canonical
 flag keeps every behaviour): poison-all (→ `--provenance-poison`), gpu (→
 `--gpu-execution`), cpu-gpu-hybrid (→ `--gpu-hybrid`, including the Item-126
-demo the alias alone triggered), advanced-protection (→ `--phase2`). The
+demo the alias alone triggered), advanced-protection (→ `--advanced protection`). The
 remaining 3 of the 7 "redundant" pairs are normal argparse opt-out twins,
 not aliases, and stay: `--no-anti-rea` (twin of `--anti-rea`),
 `--no-generate-payload-h` (twin of `--generate-payload-h`), `--fast`
@@ -421,7 +421,7 @@ protections, and correctly cost nothing at artefact run time.
 | `--native` | loader | `` | Packaging / native |
 | `--native-only` | loader | `` | Packaging / native |
 | `--no-generate-payload-h` | build.py | `` | Packaging / native |
-| ~~`--phase2-extras`~~ | retired | `` | never existed in the parser; audit-doc drift |
+| ~~`--advanced protection-extras`~~ | retired | `` | never existed in the parser; audit-doc drift |
 | `--platform` | loader | `'auto'` | Packaging / native |
 | `--portable` | loader | `False` | Packaging / native |
 | `--pyinstaller-spec` | build.py | `` | Packaging / native |
@@ -525,8 +525,8 @@ protections, and correctly cost nothing at artefact run time.
 | `--no-unicode-ids` | build.py | `` | Static code obfuscation |
 | `--opaque-predicates` | both | `True` | Static code obfuscation |
 | `--opt-level` | both | `4` | Static code obfuscation |
-| ~~`--phase2`~~ | retired | `` | never existed in the parser; advanced protection is default-on |
-| ~~`--phase2-only`~~ | retired | `` | never existed in the parser |
+| ~~`--advanced protection`~~ | retired | `` | never existed in the parser; advanced protection is default-on |
+| ~~`--advanced protection-only`~~ | retired | `` | never existed in the parser |
 | `--poly-engine` | build.py | `` | Static code obfuscation |
 | `--randomization-level` | build.py | `3` | Static code obfuscation |
 | `--randomization-seed` | build.py | `None` | Static code obfuscation |

@@ -422,7 +422,7 @@ enables it per artefact rather than the build silently transforming everything.
 
 ### 2. Instruction-set diversification — WIRED, and layered three ways
 
-`scripts/phases/phase_state_isa.py` was already called from `build.py`
+`scripts/stages/phase_state_isa.py` was already called from `build.py`
 (state-dependent opcode configuration for the emitted VM). Added to it:
 
   * VM-A vs VM-B dispatcher family per build (`--vm-dispatch alternate`);

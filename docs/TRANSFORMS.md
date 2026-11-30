@@ -358,15 +358,15 @@ them in `--help` would otherwise assume they protect something. Their rows in
 |---|---|---|
 | `--access hwid=STR hwid-lock` (loader) | Bind to a machine, or to a static `HWID:<hex>` | Implemented; loader only |
 | `--access trial=SPEC` (loader; specs like `90s`, `1m`, `1h`, `1d`, `1w`, `1mo`) | Expiry enforcement | Implemented; loader only |
-| `--watermark` + `--audit verify-watermark` | Semantic watermark in IR + refuse-to-run gate | Implemented; needs IR |
-| `--audit verify-watermark-survivability` | Probe whether the mark survives transforms | Research instrument |
+| `--watermark` + `--verify verify-watermark` | Semantic watermark in IR + refuse-to-run gate | Implemented; needs IR |
+| `--verify verify-watermark-survivability` | Probe whether the mark survives transforms | Research instrument |
 | `--access name-gate` / `--access rename-internal` (loader) | Per-build token map / rename proven-internal names | Opt-in |
 | `--licence token=FILE` (loader) | Signed Ed25519 token; payload key masked with it | Implemented; packed emitter only |
 | `--licence env-only` (loader) | Require the token path from `NIXON_LICENCE`; no local-file search | Implemented; with `--licence token=FILE` |
 | `--licence bootstrap-encrypted` (loader) | Encrypt the loader string table with a token-derived key | Implemented; with `--licence token=FILE` |
 | `--licence salt=STRING` (loader) | Domain-separated per-customer mask | Implemented |
 | `--sign-key-env VAR` | Signing key from the environment | Implemented |
-| `--audit embed-proof` / `--research zk-state` / `--research remote-unlock` | Proof / ZK / remote unlock | Research-only |
+| `--verify embed-proof` / `--research zk-state` / `--research remote-unlock` | Proof / ZK / remote unlock | Research-only |
 | `--research dist-watermark` | Distributed watermark | Research-only |
 | provenance replacement | Replaces provenance metadata rather than stripping it | No direct flag — rides the default-on counter-REA `poison` family (`--exclude rea.poison` turns it off) |
 

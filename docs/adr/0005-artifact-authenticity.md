@@ -12,7 +12,7 @@ signs, with what key, what is bound into the signature, and what the
 download side does when keys or signatures are absent. The repo already
 had a bytes-only HMAC primitive (`scripts/artifact_sign.py:21`
 `sign_file`, `:31` `verify_file`) wired opportunistically into the
-package step (`scripts/phases/phase06_package.py:50-70`, `--sign-key-env
+package step (`scripts/stages/stage06_package.py:50-70`, `--sign-key-env
 VAR`), and nothing wired it into the farm download path. This ADR is
 that protocol decision; the mechanism implements it.
 
@@ -216,7 +216,7 @@ pretending otherwise.
   `verify_artifact`, `verify_zip_sidecars`, `enforce_dir_sidecars`,
   `resolve_key`, `default_metadata`); legacy compat preserved
   (`sign_file`, `verify_file` untouched).
-- Package binding: `scripts/phases/phase06_package.py` (metadata-bound
+- Package binding: `scripts/stages/stage06_package.py` (metadata-bound
   sidecar, best-effort).
 - Upload/download wiring: `obfuscator/core/utils.py`
   (`_artifact_sign_key`, `_verify_download_zip`, both `upload_file`
