@@ -96,6 +96,13 @@ class SSAToFHECircuit:
         self._param_indices: dict[str, int] = {}
         self._slot_to_param: dict[int, str] = {}
         self._param_to_gate: dict[int, int] = {}
+        # Memory slots holding COMPUTED values (e.g. the result of a+b
+        # stored into a local's alloca).  Without this map the old code
+        # dropped every non-parameter store and reloads of the local
+        # became fresh unbound input gates -- the circuit silently
+        # computed the wrong function (local c = a+b reloaded as an
+        # independent input, equivalence failures 294/343 measured).
+        self._slot_to_gate: dict[int, int] = {}
 
     def convert_function(self, function: IrFunction) -> FHECircuit:
         compatible, reason = is_fhe_compatible(function)
@@ -154,10 +161,18 @@ class SSAToFHECircuit:
                     name = (val_op.name or '').lstrip('%')
                     if name in self._param_indices:
                         self._slot_to_param[ptr_op.id] = name
+                    elif val_op.id in self._value_map:
+                        # Storing a computed value: the slot now aliases
+                        # the gate the value already resolves to.
+                        self._slot_to_gate[ptr_op.id] = self._value_map[val_op.id]
         elif op == 'load':
             if inst.result and len(inst.operands) >= 1:
                 ptr_op = inst.operands[0]
-                if isinstance(ptr_op, IrValue) and ptr_op.id in self._slot_to_param:
+                if isinstance(ptr_op, IrValue) and ptr_op.id in self._slot_to_gate:
+                    # Computed value stored earlier: reloads resolve to
+                    # the gate that produced it -- the only correct math.
+                    self._value_map[inst.result.id] = self._slot_to_gate[ptr_op.id]
+                elif isinstance(ptr_op, IrValue) and ptr_op.id in self._slot_to_param:
                     param_name = self._slot_to_param[ptr_op.id]
                     param_idx = self._param_indices[param_name]
                     if param_idx in self._param_to_gate:
@@ -167,8 +182,11 @@ class SSAToFHECircuit:
                         self._param_to_gate[param_idx] = gid
                         self._value_map[inst.result.id] = gid
                 elif isinstance(ptr_op, IrValue):
-                    gid = self.circuit.new_gate('input')
-                    self._value_map[inst.result.id] = gid
+                    raise ValueError(
+                        "load of untracked memory slot: the value was never "
+                        "stored in the straight-line model or derives from "
+                        "unanalyzable memory -- refusing to silently compile "
+                        "it into an unbound input (the old miscompile)")
         elif op in ('alloca', 'gep', 'nop'):
             pass
         elif op == 'ret':
