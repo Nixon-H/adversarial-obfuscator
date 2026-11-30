@@ -300,6 +300,17 @@ def phase_adaptive_classifier_loop(payload, opts):
         from scripts.benchmark import AIBenchmark
         from scripts.benchmark.score_control import control_permitted
 
+        # This loop replaces the user's original payload file in place at
+        # the end of every iteration.  Preserve the original exactly once
+        # before the first replacement -- without this the input is
+        # irrecoverably destroyed by an opt-in research experiment.
+        import os as _os_backup_mod
+        import shutil as _shutil
+        _backup = payload + ".orig"
+        if not _os_backup_mod.path.exists(_backup):
+            _shutil.copy2(payload, _backup)
+            log("ADAPTIVE_LOOP", f"Original payload preserved at {_backup}")
+
         for iteration in range(3):
             log("ADAPTIVE_LOOP", f"Iteration {iteration + 1}/3")
 
