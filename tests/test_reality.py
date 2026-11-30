@@ -223,7 +223,7 @@ class TestComputeFeatureReality:
         with open(os.path.join(os.path.dirname(__file__), "..", "scripts", "build.py")) as f:
             build_py = f.read()
         pipeline_state = {"build_py_source": build_py}
-        feat = {"name": "CFG Flattening", "module": "obfuscator.core", "class": None, "cli_flag": "--cfg-flatten", "phase": "stage01_obfuscate"}
+        feat = {"name": "CFG Flattening", "module": "obfuscator.core", "class": None, "cli_flag": "--no-cfg-flatten", "phase": "stage01_obfuscate"}
         fr = compute_feature_reality(feat, pipeline_state)
         assert fr.implemented_score > 0
         assert fr.reachability_score > 0

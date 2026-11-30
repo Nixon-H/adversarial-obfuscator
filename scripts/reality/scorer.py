@@ -208,9 +208,9 @@ def _check_cli_flag_exists(feature: Dict[str, Any], build_py_source: str) -> boo
     catalogs = _literal_catalogs(build_py_source)
     if len(parts) == 2:
         namespace, item = parts
-        if namespace == "--audit":
+        if namespace == "--verify":
             key = item.split("=", 1)[0]
-            catalog = "_AUDIT_PARAMS" if "=" in item else "_AUDIT_CATALOG"
+            catalog = "_VERIFY_PARAMS" if "=" in item else "_VERIFY_CATALOG"
             return key in catalogs.get(catalog, {})
         if namespace == "--research":
             key = item.split("=", 1)[0]
@@ -233,11 +233,11 @@ def _cli_destination(flag: str, build_py_source: str) -> str:
     catalogs = _literal_catalogs(build_py_source)
     if len(parts) == 2:
         namespace, item = parts
-        if namespace == "--audit":
+        if namespace == "--verify":
             key = item.split("=", 1)[0].replace("_", "-")
             if "=" in item:
                 return key.replace("-", "_")
-            return str(catalogs.get("_AUDIT_CATALOG", {}).get(key, ""))
+            return str(catalogs.get("_VERIFY_CATALOG", {}).get(key, ""))
         if namespace == "--research":
             key = item.split("=", 1)[0].replace("_", "-")
             if "=" in item:
