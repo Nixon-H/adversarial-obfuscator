@@ -15,7 +15,11 @@ pub mod replay_poison;
 pub mod selfdestruct;
 pub mod speculative;
 pub mod sw_attestation;
-#[cfg(feature = "sgx")]
+// Not feature-gated at the module level: tee_sgx gates only its FFI
+// declarations and hardware-dependent wrapper internally.  The pure-data
+// types, path validation, and their unit tests compile everywhere, so
+// the hardware-independent surface is testable on machines without the
+// SGX SDK (which is most of them).
 pub mod tee_sgx;
 pub mod tee;
 pub mod hydra;

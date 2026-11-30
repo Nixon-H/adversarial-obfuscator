@@ -33,15 +33,19 @@ def phase_sgx():
     Returns:
         dict with test result written to BUILD_DIR
     """
-    log("SGX", "Running SGX enclave tests (requires Intel SGX SDK)")
+    log("SGX", "Running SGX tests (hardware-independent surface runs without SDK)")
     try:
         # NOTE: tee_sgx.rs is a pure FFI wrapper with zero #[test]
         # functions, so a bare tee_sgx::tests filter matches nothing and
         # cargo still exits 0 -- a green run of nothing.  Parse the summary
         # and require at least one executed test; zero matches is a failure
         # of evidence, not a pass.
+        # The hardware-independent tee_sgx tests (FFI layout, validation)
+        # no longer need the sgx feature or SDK libraries, so real
+        # evidence is produced on every machine.  Hardware-level enclave
+        # tests would still require --features sgx on an SDK machine.
         result = subprocess.run(
-            ["cargo", "test", "--features", "sgx", "--", "tee_sgx::tests", "--nocapture"],
+            ["cargo", "test", "--", "tee_sgx::tests", "--nocapture"],
             cwd=RUNTIME_DIR, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
         )
         import re as _re

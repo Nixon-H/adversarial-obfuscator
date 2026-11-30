@@ -16,6 +16,12 @@
 - Benchmark secrets and licence-derived keys must remain outside agent sandboxes and must be redacted from provider-bound traffic.
 - Evidence redaction verification uses `python3 re-bench/tools/redact_benchmark_credentials.py` followed by `python3 re-bench/tools/scan_secret_redaction.py`; the scanner covers raw results, live copied workspaces, OpenCode state, historical invalid/smoke roots, copied OpenCode home, action-verification output, scratch evidence, and proxy operational logs across exact/JSON/base64/hex representations and should report `credential_hits=0`.
 
+## Audit citation convention
+
+- Audit documents that are explicitly dated snapshots (e.g. `audit/2026-11-*/`) are historical records: do not rewrite them to fix drift.
+- For *current* documentation, cite code as repo-relative `path/to/file.py::symbol_name` (stable across edits) rather than bare `file.py:LINE`; line citations rot on the first edit above them and bare filenames do not resolve at all.
+- Validate with `python3 scripts/audit/citation_check.py <doc.md>` — exit status is non-zero on broken citations, so it can gate CI for documents meant to stay current.
+
 ## Local environment caveat
 
 - `/tmp` has been full on this host because of pre-existing data. Tests that hard-code `/tmp` can fail with `ENOSPC`; use pytest `tmp_path` in tests and `TMPDIR=/home/nixon/absmax-tmp` in commands.
