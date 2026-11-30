@@ -89,7 +89,7 @@ class EvidenceCollector:
 
             stage_dir = os.path.join(
                 os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                "phases",
+                "stages",
             )
             stage_file = os.path.join(stage_dir, f"{stage_name}.py")
             if os.path.isfile(stage_file):
@@ -276,7 +276,7 @@ class EvidenceCollector:
         """Run all collectors (phases, tests, benchmarks, runtime, metrics) and return the populated ledger."""
         root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-        phases_dir = os.path.join(root, "scripts", "phases")
+        phases_dir = os.path.join(root, "scripts", "stages")
         if os.path.isdir(phases_dir):
             for fname in sorted(os.listdir(phases_dir)):
                 if fname.endswith(".py") and fname != "__init__.py":

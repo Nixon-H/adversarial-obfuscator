@@ -212,11 +212,11 @@ class SecurityInvariantEngine:
         stage_calls = set()
         for i, line in enumerate(lines, 1):
             stripped = line.strip()
-            if stripped.startswith("phase_") and "(" in stripped:
+            if stripped.startswith("stage_") and "(" in stripped:
                 fn_name = stripped.split("(")[0].strip()
                 stage_calls.add(fn_name)
 
-        phases_init = os.path.join(self.root_dir, "scripts", "phases", "__init__.py")
+        phases_init = os.path.join(self.root_dir, "scripts", "stages", "__init__.py")
         if os.path.exists(phases_init):
             init_lines = self._read_lines(phases_init)
             for i, line in enumerate(init_lines, 1):

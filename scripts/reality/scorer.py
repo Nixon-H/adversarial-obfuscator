@@ -285,7 +285,7 @@ def _check_phase_exists(feature: Dict[str, Any]) -> bool:
     stage_name = feature.get("phase", "")
     if not stage_name:
         return False
-    stage_file = os.path.join(_ROOT, "scripts", "phases", f"{stage_name}.py")
+    stage_file = os.path.join(_ROOT, "scripts", "stages", f"{stage_name}.py")
     return os.path.isfile(stage_file)
 
 

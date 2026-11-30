@@ -2,7 +2,7 @@
 independent_review/reviewer.py
 
 # TWIN AUDITORS (different scopes, do not merge): scripts/self_check/
-# auditor.py (in-pipeline ten-category gate, F180) and scripts/
+# reviewer.py (in-pipeline ten-category gate, F180) and scripts/
 # claim_verifier/verifier.py (per-claim evidence scoring, F172).
 
 Purpose:
@@ -29,9 +29,9 @@ import os
 _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
-class IndependentAuditor:
+class IndependentReviewer:
     """
-    IndependentAuditor
+    IndependentReviewer
 
     Purpose:
     Audits the build pipeline by checking reachability, proof logic, benchmarks,
@@ -102,7 +102,7 @@ class IndependentAuditor:
         # records scripts.stages.phaseX as an imported module. As a secondary
         # signal, parse each phase file for its defined function names and
         # check those against build.py's call/import references.
-        stage_dir = os.path.join(self.scripts_dir, "phases")
+        stage_dir = os.path.join(self.scripts_dir, "stages")
         if os.path.isdir(stage_dir):
             for fname in sorted(os.listdir(stage_dir)):
                 if fname.endswith(".py") and fname != "__init__.py":
@@ -118,7 +118,7 @@ class IndependentAuditor:
                         defined_functions = {
                             n.name for n in stage_tree.body
                             if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
-                            and n.name.startswith("phase_")
+                            and n.name.startswith("stage_")
                         }
                     except (SyntaxError, OSError, UnicodeDecodeError):
                         pass
@@ -289,7 +289,7 @@ def independent_review() -> dict:
     independent_review
 
     Purpose:
-    Convenience function that instantiates IndependentAuditor and runs all
+    Convenience function that instantiates IndependentReviewer and runs all
     five audit checks, returning a consolidated dict.
 
     Inputs:
@@ -302,12 +302,12 @@ def independent_review() -> dict:
     Security:
     Entry point for the independent auditor mode (F181).
     """
-    auditor = IndependentAuditor()
+    reviewer = IndependentReviewer()
     result = {
-        "reachability_audit": auditor.check_reachability(),
-        "proof_audit": auditor.check_proofs(),
-        "benchmark_audit": auditor.check_benchmarks(),
-        "evidence_audit": auditor.check_evidence(),
-        "claim_audit": auditor.check_claims(),
+        "reachability_audit": reviewer.check_reachability(),
+        "proof_audit": reviewer.check_proofs(),
+        "benchmark_audit": reviewer.check_benchmarks(),
+        "evidence_audit": reviewer.check_evidence(),
+        "claim_audit": reviewer.check_claims(),
     }
     return result

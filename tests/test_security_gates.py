@@ -601,7 +601,7 @@ class TestPhaseSecurityGates:
     """
     def test_phase_importable(self):
         stage_path = os.path.join(
-            os.path.dirname(__file__), "..", "scripts", "phases", "stage_security_gates.py"
+            os.path.dirname(__file__), "..", "scripts", "stages", "stage_security_gates.py"
         )
         assert os.path.exists(stage_path)
         import importlib.util

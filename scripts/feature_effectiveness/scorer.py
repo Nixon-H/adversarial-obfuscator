@@ -181,7 +181,7 @@ class FeatureEffectivenessScorer:
         # Discover from scripts subdirectories (feature packages)
         for name in os.listdir(self.scripts_dir):
             pkg_dir = os.path.join(self.scripts_dir, name)
-            if not os.path.isdir(pkg_dir) or name.startswith("__") or name in ("phases", "build.py"):
+            if not os.path.isdir(pkg_dir) or name.startswith("__") or name in ("stages", "build.py"):
                 continue
             for fname in os.listdir(pkg_dir):
                 if not fname.endswith(".py") or fname.startswith("__"):
@@ -199,7 +199,7 @@ class FeatureEffectivenessScorer:
                     })
 
         # Also discover phase files
-        phases_dir = os.path.join(self.scripts_dir, "phases")
+        phases_dir = os.path.join(self.scripts_dir, "stages")
         if os.path.isdir(phases_dir):
             for fname in sorted(os.listdir(phases_dir)):
                 if not fname.endswith(".py") or fname.startswith("__"):
@@ -211,7 +211,7 @@ class FeatureEffectivenessScorer:
                     seen_names.add(fname_clean)
                     features.append({
                         "feature_name": fname_clean,
-                        "package": "phases",
+                        "package": "stages",
                         "file_path": fpath,
                         "docstring_purpose": purpose,
                     })
@@ -331,7 +331,7 @@ class FeatureEffectivenessScorer:
         for fname in os.listdir(self.tests_dir):
             if not fname.endswith(".py"):
                 continue
-            if feature_name.replace("phase_", "") in fname or feature_name in fname:
+            if feature_name.replace("phase_", "").replace("stage_", "") in fname or feature_name in fname:
                 if fname.startswith("test_"):
                     tests.append(os.path.join(self.tests_dir, fname))
         return tests
@@ -355,7 +355,7 @@ class FeatureEffectivenessScorer:
         for fname in os.listdir(self.tests_dir):
             if not fname.endswith(".py"):
                 continue
-            if feature_name.replace("phase_", "") in fname or feature_name in fname:
+            if feature_name.replace("phase_", "").replace("stage_", "") in fname or feature_name in fname:
                 if fname.startswith("bench_"):
                     benches.append(os.path.join(self.tests_dir, fname))
         return benches

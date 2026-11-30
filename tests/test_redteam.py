@@ -302,7 +302,7 @@ class TestPhaseRedTeam:
             sys.modules["scripts"] = scripts_mod
         if "scripts.stages" not in sys.modules:
             phases_mod = types.ModuleType("scripts.stages")
-            phases_mod.__path__ = [os.path.join(os.path.dirname(__file__), "..", "scripts", "phases")]
+            phases_mod.__path__ = [os.path.join(os.path.dirname(__file__), "..", "scripts", "stages")]
             phases_mod.__file__ = os.path.join(os.path.dirname(__file__), "..", "scripts", "stages", "__init__.py")
             sys.modules["scripts.stages"] = phases_mod
         stage_path = os.path.join(os.path.dirname(__file__), "..", "scripts", "stages", "stage_redteam.py")
@@ -347,7 +347,7 @@ class TestPhaseRedTeam:
             sys.modules["scripts"] = scripts_mod
         if "scripts.stages" not in sys.modules:
             phases_mod = types.ModuleType("scripts.stages")
-            phases_mod.__path__ = [os.path.join(os.path.dirname(__file__), "..", "scripts", "phases")]
+            phases_mod.__path__ = [os.path.join(os.path.dirname(__file__), "..", "scripts", "stages")]
             phases_mod.__file__ = os.path.join(os.path.dirname(__file__), "..", "scripts", "stages", "__init__.py")
             sys.modules["scripts.stages"] = phases_mod
         stage_path = os.path.join(os.path.dirname(__file__), "..", "scripts", "stages", "stage_redteam.py")

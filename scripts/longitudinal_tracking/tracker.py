@@ -373,12 +373,12 @@ class LongitudinalTracker:
         Outputs:
         Integer count.
         """
-        phases_dir = os.path.join(scripts_dir, "phases")
+        phases_dir = os.path.join(scripts_dir, "stages")
         if not os.path.isdir(phases_dir):
             return 0
         return sum(
             1 for f in os.listdir(phases_dir)
-            if f.startswith("phase_") and f.endswith(".py")
+            if f.startswith("stage") and f.endswith(".py")
         )
 
     def _compute_deltas(

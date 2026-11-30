@@ -220,10 +220,10 @@ class RuntimeTruthMonitor:
         # 1. Known phase functions from the phases directory (any module
         #    starting with "phase", numbered or not).
         stage_functions: set[str] = set()
-        phases_dir = os.path.join(self.scripts_dir, "phases")
+        phases_dir = os.path.join(self.scripts_dir, "stages")
         if os.path.isdir(phases_dir):
             for fname in os.listdir(phases_dir):
-                if not (fname.startswith("phase") and fname.endswith(".py")):
+                if not (fname.startswith("stage") and fname.endswith(".py")):
                     continue
                 fpath = os.path.join(phases_dir, fname)
                 try:
@@ -231,7 +231,7 @@ class RuntimeTruthMonitor:
                         ftree = ast.parse(f.read(), filename=fpath)
                     for fnode in ftree.body:
                         if isinstance(fnode, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                            if fnode.name.startswith("phase"):
+                            if fnode.name.startswith("stage"):
                                 stage_functions.add(fnode.name)
                 except (SyntaxError, OSError):
                     continue
@@ -285,7 +285,7 @@ class RuntimeTruthMonitor:
                 # missing_phase_file gap exists to report. (The
                 # stage_functions set is therefore not a filter; it only
                 # documents which phases do exist.)
-                if cand.startswith("phase"):
+                if cand.startswith("stage"):
                     fname = cand
                     break
             if fname is None:
@@ -322,7 +322,7 @@ class RuntimeTruthMonitor:
         """
 
         evidence: list[ActualEvidence] = []
-        phases_dir = os.path.join(self.scripts_dir, "phases")
+        phases_dir = os.path.join(self.scripts_dir, "stages")
         if not os.path.isdir(phases_dir):
             return evidence
 
@@ -336,7 +336,7 @@ class RuntimeTruthMonitor:
         for fname in os.listdir(phases_dir):
             # Numbered phase modules are named phaseNN_xxx.py — a plain
             # startswith("phase_") filter silently excludes all of them.
-            if not (fname.startswith("phase") and fname.endswith(".py")):
+            if not (fname.startswith("stage") and fname.endswith(".py")):
                 continue
             fpath = os.path.join(phases_dir, fname)
             try:

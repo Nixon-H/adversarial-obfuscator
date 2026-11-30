@@ -54,9 +54,9 @@ PAIRS = [
     ("scripts/certificates/certificate.py", "Certificate"),
     ("scripts/verification_bundle/bundler.py", "VerificationBundler"),
     ("scripts/self_check/checker.py", "SelfAuditor"),
-    ("scripts/independent_review/reviewer.py", "IndependentAuditor"),
+    ("scripts/independent_review/reviewer.py", "IndependentReviewer"),
     ("scripts/claim_verifier/verifier.py", "scan_source"),
-    ("scripts/false_confidence/detector.py", "scan_source"),
+    ("scripts/false_confidence/scan.py", "scan_source"),
     ("obfuscator/string_crypto.py", "encrypt_string"),
     ("obfuscator/chacha20.py", "aead_encrypt"),
 ]
