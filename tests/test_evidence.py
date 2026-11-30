@@ -382,7 +382,7 @@ def test_collector_collect_from_phase():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     build_dir = os.path.join(root, "build")
     collector = EvidenceCollector(build_dir)
-    collector.collect_from_phase("phase01_obfuscate", None)
+    collector.collect_from_phase("stage01_obfuscate", None)
     assert len(collector.ledger.claims) >= 1
 
 
@@ -561,7 +561,7 @@ def test_research_negation_opts_out():
 def test_citation_check_tool_detects_broken_and_valid():
     """The citation validator must catch missing files/symbols and pass
     valid citations -- a validator that cannot fail is not a validator."""
-    import scripts.audit.citation_check as cc
+    import scripts.verify.citation_check as cc
     # valid symbol citation against a file we control
     import tempfile
     with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False) as f:
@@ -633,10 +633,10 @@ def test_vm_compile_accepts_python_and_ephemeral_map_lands():
 
 
 def test_synthesis_runs_before_protection_stages():
-    """Ordering invariant: phase_synthesis must be invoked before Stage 1
+    """Ordering invariant: stage_synthesis must be invoked before Stage 1
     obfuscation -- for most of the pipeline's history it ran thousands of
     lines after the stages it claimed to configure."""
     src = open("scripts/build.py").read()
-    synth = src.index("phase_synthesis(opts)")
+    synth = src.index("stage_synthesis(opts)")
     obf = src.index("# Stage 1: AST Obfuscation")
     assert synth < obf, "synthesis must run before the protection stages"

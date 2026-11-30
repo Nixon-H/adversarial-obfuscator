@@ -83,19 +83,19 @@ class HybridBenchmark:
 
         phases = {}
         total_time = 0.0
-        phase_successes = []
+        stage_successes = []
 
-        for phase_name, cfg in PHASE_CONFIGS.items():
+        for stage_name, cfg in PHASE_CONFIGS.items():
             time_h = cfg['base_time_hours'] + cfg['time_per_complexity'] * complexity
             success_p = max(0.01, cfg['base_success'] - cfg['decay_per_complexity'] * complexity)
-            phases[phase_name] = {
+            phases[stage_name] = {
                 'time_hours': round(time_h, 2),
                 'success_probability': round(success_p, 4),
             }
             total_time += time_h
-            phase_successes.append(success_p)
+            stage_successes.append(success_p)
 
-        max_success = max(phase_successes)
+        max_success = max(stage_successes)
         overall_success = 1.0 - (1.0 - max_success) ** 2
 
         cost_estimate = self._compute_cost(total_time, phases)

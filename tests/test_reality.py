@@ -164,7 +164,7 @@ class TestCheckHelpers:
         assert _check_cli_wired(feat, "opts.payload") is False
 
     def test_check_phase_exists_true(self):
-        feat = {"phase": "phase01_obfuscate"}
+        feat = {"phase": "stage01_obfuscate"}
         assert _check_phase_exists(feat) is True
 
     def test_check_phase_exists_false(self):
@@ -223,7 +223,7 @@ class TestComputeFeatureReality:
         with open(os.path.join(os.path.dirname(__file__), "..", "scripts", "build.py")) as f:
             build_py = f.read()
         pipeline_state = {"build_py_source": build_py}
-        feat = {"name": "CFG Flattening", "module": "obfuscator.core", "class": None, "cli_flag": "--cfg-flatten", "phase": "phase01_obfuscate"}
+        feat = {"name": "CFG Flattening", "module": "obfuscator.core", "class": None, "cli_flag": "--cfg-flatten", "phase": "stage01_obfuscate"}
         fr = compute_feature_reality(feat, pipeline_state)
         assert fr.implemented_score > 0
         assert fr.reachability_score > 0
@@ -233,7 +233,7 @@ class TestComputeFeatureReality:
         with open(os.path.join(os.path.dirname(__file__), "..", "scripts", "build.py")) as f:
             build_py = f.read()
         pipeline_state = {"build_py_source": build_py}
-        feat = {"name": "ROP Compilation", "module": "scripts.rop.rop_compiler", "class": "RopCompiler", "cli_flag": "--rop", "phase": "phase08_rop"}
+        feat = {"name": "ROP Compilation", "module": "scripts.rop.rop_compiler", "class": "RopCompiler", "cli_flag": "--rop", "phase": "stage08_rop"}
         fr = compute_feature_reality(feat, pipeline_state)
         assert fr.implemented_score > 0
         assert fr.evidence_count >= 2

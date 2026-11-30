@@ -32,68 +32,68 @@ class EvidenceCollector:
         self.build_dir = build_dir
         self.ledger = EvidenceLedger()
 
-    def collect_from_phase(self, phase_name: str, args: Any) -> None:
+    def collect_from_phase(self, stage_name: str, args: Any) -> None:
         """Register a claim for the given pipeline phase and link its source file as evidence.
 
         Uses an internal mapping from phase names to predefined claims
         (claim text, feature name, claim type).
         """
         # Map each phase name to a canonical claim.
-        phase_claim_map: dict[str, tuple[str, str, str]] = {
-            "phase01_obfuscate": ("AST obfuscation preserves semantics", "obfuscator", "correctness"),
-            "phase02_config": ("Configuration integrity", "config", "correctness"),
-            "phase03_compile": ("Relay compilation correctness", "relay", "correctness"),
-            "phase04_encrypt": ("Encrypted execution", "encrypt", "security"),
-            "phase05_payload_h": ("Payload header integrity", "payload", "correctness"),
-            "phase06_package": ("Package integrity", "package", "correctness"),
-            "phase07_advanced_protection": ("Advanced protection integration", "phase2", "security"),
-            "phase08_rop": ("ROP chain integrity", "rop", "security"),
-            "phase09_adversarial": ("Adversarial injection efficacy", "adversarial", "security"),
-            "phase10_provenance": ("Provenance poisoning coverage", "provenance", "coverage"),
-            "phase11_cfg_mutation": ("CFG mutation correctness", "cfg_mutation", "correctness"),
-            "phase12_history_bound": ("History-bound decryption integrity", "history_bound", "security"),
-            "phase13_ssa_mutation": ("SSA mutation correctness", "ssa_mutation", "correctness"),
-            "phase14_per_exec_recompile": ("Per-exec recompile correctness", "recompile", "correctness"),
-            "phase15_self_healing": ("Self-healing runtime integrity", "self_healing", "security"),
-            "phase16_code_genome": ("Code genome evolution correctness", "code_genome", "correctness"),
-            "phase17_struct_random": ("Struct randomization coverage", "struct_random", "coverage"),
-            "phase18_hpc": ("HPC counter integration", "hpc", "performance"),
-            "phase19_hpc_key": ("HPC key derivation correctness", "hpc_key", "security"),
-            # phase20_hpc_detect … phase24_multicore_entangle are NOT here:
+        stage_claim_map: dict[str, tuple[str, str, str]] = {
+            "stage01_obfuscate": ("AST obfuscation preserves semantics", "obfuscator", "correctness"),
+            "stage02_config": ("Configuration integrity", "config", "correctness"),
+            "stage03_compile": ("Relay compilation correctness", "relay", "correctness"),
+            "stage04_encrypt": ("Encrypted execution", "encrypt", "security"),
+            "stage05_payload_h": ("Payload header integrity", "payload", "correctness"),
+            "stage06_package": ("Package integrity", "package", "correctness"),
+            "stage07_advanced_protection": ("Advanced protection integration", "phase2", "security"),
+            "stage08_rop": ("ROP chain integrity", "rop", "security"),
+            "stage09_adversarial": ("Adversarial injection efficacy", "adversarial", "security"),
+            "stage10_provenance": ("Provenance poisoning coverage", "provenance", "coverage"),
+            "stage11_cfg_mutation": ("CFG mutation correctness", "cfg_mutation", "correctness"),
+            "stage12_history_bound": ("History-bound decryption integrity", "history_bound", "security"),
+            "stage13_ssa_mutation": ("SSA mutation correctness", "ssa_mutation", "correctness"),
+            "stage14_per_exec_recompile": ("Per-exec recompile correctness", "recompile", "correctness"),
+            "stage15_self_healing": ("Self-healing runtime integrity", "self_healing", "security"),
+            "stage16_code_genome": ("Code genome evolution correctness", "code_genome", "correctness"),
+            "stage17_struct_random": ("Struct randomization coverage", "struct_random", "coverage"),
+            "stage18_hpc": ("HPC counter integration", "hpc", "performance"),
+            "stage19_hpc_key": ("HPC key derivation correctness", "hpc_key", "security"),
+            # stage20_hpc_detect … stage24_multicore_entangle are NOT here:
             # those phases validated archived Rust modules (see
             # tests/test_no_dead_code.py ARCHIVED_PHASES) and their files no
             # longer exist. Registering a security claim for them presented
             # the archive as shipped protection — false assurance.
-            "phase25_tee": ("TEE partition integrity", "tee", "security"),
-            "phase26_sgx": ("SGX enclave correctness", "sgx", "security"),
-            "phase27_cpu_port": ("CPU port entanglement", "cpu_port", "security"),
-            "phase28_gpu_hybrid": ("GPU hybrid protection", "gpu_hybrid", "security"),
-            "phase_coverage": ("Coverage analysis completeness", "coverage", "coverage"),
-            "phase_security_gates": ("Security regression gate thresholds", "security_gates", "security"),
-            "phase_redteam": ("Red team attack surface coverage", "redteam", "coverage"),
-            "phase_attack_replay": ("Attack replay fidelity", "attack_replay", "correctness"),
-            "phase_knowledge_graph": ("Knowledge graph integrity", "knowledge_graph", "coverage"),
-            "phase_artifacts": ("Research artifact reproducibility", "artifacts", "coverage"),
-            "phase_synthesis": ("Protection synthesis correctness", "synthesis", "correctness"),
-            "phase_proof_coverage": ("Proof coverage completeness", "proof_coverage", "coverage"),
-            "phase_fhe_vm": ("Encrypted execution", "FHE-VM", "security"),
-            "phase_zk_state": ("ZK state proof validity", "zk_state", "correctness"),
-            "phase_kernel_assist": ("Kernel-assisted execution integrity", "kernel_assist", "security"),
-            "phase_io_research": ("iO research correctness", "io_research", "correctness"),
+            "stage25_tee": ("TEE partition integrity", "tee", "security"),
+            "stage26_sgx": ("SGX enclave correctness", "sgx", "security"),
+            "stage27_cpu_port": ("CPU port entanglement", "cpu_port", "security"),
+            "stage28_gpu_hybrid": ("GPU hybrid protection", "gpu_hybrid", "security"),
+            "stage_coverage": ("Coverage analysis completeness", "coverage", "coverage"),
+            "stage_security_gates": ("Security regression gate thresholds", "security_gates", "security"),
+            "stage_redteam": ("Red team attack surface coverage", "redteam", "coverage"),
+            "stage_attack_replay": ("Attack replay fidelity", "attack_replay", "correctness"),
+            "stage_knowledge_graph": ("Knowledge graph integrity", "knowledge_graph", "coverage"),
+            "stage_artifacts": ("Research artifact reproducibility", "artifacts", "coverage"),
+            "stage_synthesis": ("Protection synthesis correctness", "synthesis", "correctness"),
+            "stage_proof_coverage": ("Proof coverage completeness", "proof_coverage", "coverage"),
+            "stage_fhe_vm": ("Encrypted execution", "FHE-VM", "security"),
+            "stage_zk_state": ("ZK state proof validity", "zk_state", "correctness"),
+            "stage_kernel_assist": ("Kernel-assisted execution integrity", "kernel_assist", "security"),
+            "stage_io_research": ("iO research correctness", "io_research", "correctness"),
         }
 
-        if phase_name in phase_claim_map:
-            claim, feature, claim_type = phase_claim_map[phase_name]
+        if stage_name in stage_claim_map:
+            claim, feature, claim_type = stage_claim_map[stage_name]
             confidence = "measured"
             self.ledger.register_claim(claim, feature, claim_type, confidence)
 
-            phase_dir = os.path.join(
+            stage_dir = os.path.join(
                 os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                 "phases",
             )
-            phase_file = os.path.join(phase_dir, f"{phase_name}.py")
-            if os.path.isfile(phase_file):
-                self.ledger.add_evidence(claim, "source_code", phase_file)
+            stage_file = os.path.join(stage_dir, f"{stage_name}.py")
+            if os.path.isfile(stage_file):
+                self.ledger.add_evidence(claim, "source_code", stage_file)
 
     def collect_from_test(self, test_file: str) -> None:
         """Register a claim for the given test file and link it as evidence."""
@@ -280,8 +280,8 @@ class EvidenceCollector:
         if os.path.isdir(phases_dir):
             for fname in sorted(os.listdir(phases_dir)):
                 if fname.endswith(".py") and fname != "__init__.py":
-                    phase_name = os.path.splitext(fname)[0]
-                    self.collect_from_phase(phase_name, None)
+                    stage_name = os.path.splitext(fname)[0]
+                    self.collect_from_phase(stage_name, None)
 
         tests_dir = os.path.join(root, "tests")
         if os.path.isdir(tests_dir):

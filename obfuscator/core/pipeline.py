@@ -2176,7 +2176,7 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
                                    build_id=None, watermark=None,
                                    watermark_key=None, driver_check=False,
                                    split_bootstrap=False, snapshot_off=False,
-                                   stdlib_audit_off=False,
+                                   stdlib_verify_off=False,
                                    section_split=False, section_count=4,
                                    customer_salt="", licence_bound=False,
                                    licence_env_only=False,
@@ -2551,16 +2551,16 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
     else:
         _phase4_suffix += "_NX_SNAPSHOT_GATE = \"DISABLED\"\n"
     # Runtime integrity: stdlib function audit (bytecode compare).
-    # Default ON unless stdlib_audit_off=True (--no-stdlib-audit);
+    # Default ON unless stdlib_verify_off=True (--no-stdlib-audit);
     # runtime env NIXON_STDLIB_AUDIT_OFF also disables. Same
     # version-binding as snapshots: mismatch -> DISABLED/report-only.
     try:
-        _stdlib_on = not bool(stdlib_audit_off)
+        _stdlib_on = not bool(stdlib_verify_off)
     except Exception:
         _stdlib_on = True
     if _stdlib_on:
         try:
-            from obfuscator.stdlib_audit import (
+            from obfuscator.stdlib_verify import (
                 build_audit_context as _sa_ctx,
                 emit_audit_snippet as _sa_emit,
             )
@@ -5859,7 +5859,7 @@ def build_project(args):
             _w_driver_check = bool(getattr(args, 'driver_check', False))
             _w_split_bootstrap = bool(getattr(args, 'split_bootstrap', True))
             _w_snapshot_off = bool(getattr(args, 'snapshot_off', False))
-            _w_stdlib_audit_off = bool(getattr(args, 'stdlib_audit_off', False))
+            _w_stdlib_verify_off = bool(getattr(args, 'stdlib_verify_off', False))
             fallback_opts['hwid'] = _w_hwid
             fallback_opts['trial_seconds'] = _w_trial_seconds
             fallback_opts['vm_threshold'] = _w_vm_threshold
@@ -5869,7 +5869,7 @@ def build_project(args):
             fallback_opts['driver_check'] = _w_driver_check
             fallback_opts['split_bootstrap'] = _w_split_bootstrap
             fallback_opts['snapshot_off'] = _w_snapshot_off
-            fallback_opts['stdlib_audit_off'] = _w_stdlib_audit_off
+            fallback_opts['stdlib_verify_off'] = _w_stdlib_verify_off
             _bc_ok = False
             for _bc_try in range(3):
                 try:
@@ -5972,7 +5972,7 @@ def build_project(args):
                 driver_check=_w_driver_check,
                 split_bootstrap=_w_split_bootstrap,
                 snapshot_off=_w_snapshot_off,
-                stdlib_audit_off=_w_stdlib_audit_off,
+                stdlib_verify_off=_w_stdlib_verify_off,
                 section_split=bool(getattr(args, 'section_split', False)),
                 section_count=int(getattr(args, 'section_count', 4) or 4),
                 expire_ts=_w_expire_ts,
@@ -6789,18 +6789,18 @@ def _VERIFY_INTEGRITY():
             # cannot be emitted stops the build instead of silently
             # shipping without it.
             try:
-                from obfuscator.audit_hook import emit_snippet as _ah_emit
-                _audit_hook_opt_out = bool(getattr(args, 'audit_hook_plant_off', False))
-                _audit_hook_source_val = "" if _audit_hook_opt_out else _ah_emit()
+                from obfuscator.hook_detector import emit_snippet as _ah_emit
+                _hook_detector_opt_out = bool(getattr(args, 'hook_detector_plant_off', False))
+                _hook_detector_source_val = "" if _hook_detector_opt_out else _ah_emit()
             except SystemExit:
                 raise
             except Exception as _ah_exc:
-                if not bool(getattr(args, 'audit_hook_plant_off', False)):
+                if not bool(getattr(args, 'hook_detector_plant_off', False)):
                     raise SystemExit(
                         "audit-hook plant emission failed: %s" % (_ah_exc,))
-                _audit_hook_source_val = ""
-            def _audit_hook_source():
-                return _audit_hook_source_val
+                _hook_detector_source_val = ""
+            def _hook_detector_source():
+                return _hook_detector_source_val
             var_nano_main = get_random_var_name("NANO_MAIN")
             var_nano_marker = get_random_var_name("NANO_MARKER")
             var_hw_bp = get_random_var_name("HW_BP")
@@ -7165,7 +7165,7 @@ def _VERIFY_INTEGRITY():
                 'canary_source': canary_final,
                 'VAR_CANARY_URL': var_canary_url,
                 'canary_url_enc': canary_url_enc,
-                'audit_hook_source': _audit_hook_source(),
+                'hook_detector_source': _hook_detector_source(),
                 'VAR_FUNC_CANARY': var_func_canary,
                 'antman_source': ANTMAN_SOURCE,
                 'FUNC_ANTMAN': VARS["FUNC_ANTMAN"],
@@ -8068,7 +8068,7 @@ def apply_unified_specs(args):
     # Unified --exclude: namespaced shield families onto the exclusion dests.
     for dest in ("anti_rea_exclude_bait", "anti_rea_exclude_cognitive",
                  "anti_rea_exclude_compliance", "anti_rea_exclude_bio",
-                 "snapshot_off", "stdlib_audit_off", "audit_hook_plant_off"):
+                 "snapshot_off", "stdlib_verify_off", "hook_detector_plant_off"):
         if not hasattr(args, dest):
             setattr(args, dest, False)
     if not hasattr(args, "section_split"):
@@ -8086,9 +8086,9 @@ def apply_unified_specs(args):
         elif family == "integrity.snapshot":
             args.snapshot_off = True
         elif family == "integrity.stdlib-audit":
-            args.stdlib_audit_off = True
+            args.stdlib_verify_off = True
         elif family == "integrity.audit-hook":
-            args.audit_hook_plant_off = True
+            args.hook_detector_plant_off = True
         else:
             raise SystemExit("--exclude: unknown family %r (rea, rea.cognitive, "
                              "rea.compliance, rea.bio, integrity.snapshot, "

@@ -162,10 +162,10 @@ def test_driver_snippet_uses_ladder():
 
 
 def test_audit_snippet_uses_ladder():
-    from obfuscator.audit_hook import emit_snippet
+    from obfuscator.hook_detector import emit_snippet
     src = emit_snippet()
     assert "_nx_kill(" in src
-    _no_direct_exit(_repo("obfuscator/audit_hook.py"))
+    _no_direct_exit(_repo("obfuscator/hook_detector.py"))
 
 
 def test_pipeline_trial_watermark_use_ladder():
@@ -182,7 +182,7 @@ def test_pipeline_integrity_gates_use_ladder():
     assert '_nx_kill(\\"integrity-snapshot\\")' in src
     assert '_nx_kill(\\"stdlib-tamper\\")' in src
     _no_direct_exit(_repo("obfuscator/frozen_snapshot.py"))
-    _no_direct_exit(_repo("obfuscator/stdlib_audit.py"))
+    _no_direct_exit(_repo("obfuscator/stdlib_verify.py"))
 
 
 def test_documented_allowlist_only():

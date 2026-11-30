@@ -40,7 +40,7 @@ class IntendedExecution:
     Lifecycle:
     Created during _parse_intended_execution().
     """
-    phase_name: str
+    stage_name: str
     line_number: int
     call_expression: str
     enabled_by_flag: str | None = None
@@ -58,7 +58,7 @@ class ActualEvidence:
     Lifecycle:
     Created during _gather_actual_evidence().
     """
-    phase_name: str
+    stage_name: str
     file_path: str
     has_assertions: bool
     has_validations: bool
@@ -79,7 +79,7 @@ class GapAnalysis:
     Lifecycle:
     Created during _compute_gaps().
     """
-    phase_name: str
+    stage_name: str
     intended: bool
     has_evidence: bool
     gap_type: str
@@ -146,7 +146,7 @@ class RuntimeTruthMonitor:
         return {
             "intended_execution": [
                 {
-                    "phase_name": i.phase_name,
+                    "stage_name": i.stage_name,
                     "line_number": i.line_number,
                     "call_expression": i.call_expression,
                     "enabled_by_flag": i.enabled_by_flag,
@@ -155,7 +155,7 @@ class RuntimeTruthMonitor:
             ],
             "actual_evidence": [
                 {
-                    "phase_name": a.phase_name,
+                    "stage_name": a.stage_name,
                     "file_path": a.file_path,
                     "has_assertions": a.has_assertions,
                     "has_validations": a.has_validations,
@@ -167,7 +167,7 @@ class RuntimeTruthMonitor:
             ],
             "gaps": [
                 {
-                    "phase_name": g.phase_name,
+                    "stage_name": g.stage_name,
                     "intended": g.intended,
                     "has_evidence": g.has_evidence,
                     "gap_type": g.gap_type,
@@ -195,7 +195,7 @@ class RuntimeTruthMonitor:
            which silently excluded every numbered phaseNN_xxx.py module.
         2. Every ast.Call node in build.py is examined, not only bare
            expression statements — real call sites are predominantly nested
-           inside `if not phase_x(opts):` tests and assignments, which the
+           inside `if not stage_x(opts):` tests and assignments, which the
            old Expr-only walk never reaches.
         3. Enablement is derived from the actual guard structure: walking up
            the parent chain, the nearest enclosing If whose test references
@@ -219,7 +219,7 @@ class RuntimeTruthMonitor:
 
         # 1. Known phase functions from the phases directory (any module
         #    starting with "phase", numbered or not).
-        phase_functions: set[str] = set()
+        stage_functions: set[str] = set()
         phases_dir = os.path.join(self.scripts_dir, "phases")
         if os.path.isdir(phases_dir):
             for fname in os.listdir(phases_dir):
@@ -232,7 +232,7 @@ class RuntimeTruthMonitor:
                     for fnode in ftree.body:
                         if isinstance(fnode, (ast.FunctionDef, ast.AsyncFunctionDef)):
                             if fnode.name.startswith("phase"):
-                                phase_functions.add(fnode.name)
+                                stage_functions.add(fnode.name)
                 except (SyntaxError, OSError):
                     continue
 
@@ -258,7 +258,7 @@ class RuntimeTruthMonitor:
                 if isinstance(p, ast.If):
                     # The guard must CONTROL the call: the call has to be in
                     # the body/orelse. A call inside the test itself (e.g.
-                    # `if not phase_x(opts):`) is not gated by that If.
+                    # `if not stage_x(opts):`) is not gated by that If.
                     in_test = any(n is node for n in ast.walk(p.test))
                     if not in_test:
                         flags = _flags_in_test(p.test)
@@ -283,7 +283,7 @@ class RuntimeTruthMonitor:
                 # is an intended execution — even when no phase module defines
                 # it, because that absence is exactly what the
                 # missing_phase_file gap exists to report. (The
-                # phase_functions set is therefore not a filter; it only
+                # stage_functions set is therefore not a filter; it only
                 # documents which phases do exist.)
                 if cand.startswith("phase"):
                     fname = cand
@@ -295,7 +295,7 @@ class RuntimeTruthMonitor:
                 continue
             seen.add(key)
             intended.append(IntendedExecution(
-                phase_name=fname,
+                stage_name=fname,
                 line_number=node.lineno,
                 call_expression=f"{fname}(...)",
                 enabled_by_flag=_controlling_flag(node),
@@ -327,8 +327,8 @@ class RuntimeTruthMonitor:
             return evidence
 
         # Intended executions are keyed by the *called function* name, which
-        # often differs from the module file name (phase_obfuscate() lives in
-        # phase01_obfuscate.py). Build a function-name -> file map by parsing
+        # often differs from the module file name (stage_obfuscate() lives in
+        # stage01_obfuscate.py). Build a function-name -> file map by parsing
         # each phase module once, so evidence is gathered from the file that
         # actually implements the called phase function rather than being
         # reported as a false "missing_phase_file" gap.
@@ -349,15 +349,15 @@ class RuntimeTruthMonitor:
                 continue
 
         for intent in intended:
-            phase_file = os.path.join(phases_dir, f"{intent.phase_name}.py")
-            if not os.path.exists(phase_file):
-                phase_file = function_file_map.get(intent.phase_name, "")
-            if not phase_file or not os.path.exists(phase_file):
+            stage_file = os.path.join(phases_dir, f"{intent.stage_name}.py")
+            if not os.path.exists(stage_file):
+                stage_file = function_file_map.get(intent.stage_name, "")
+            if not stage_file or not os.path.exists(stage_file):
                 continue
             try:
-                with open(phase_file, encoding="utf-8") as f:
+                with open(stage_file, encoding="utf-8") as f:
                     source = f.read()
-                tree = ast.parse(source, filename=phase_file)
+                tree = ast.parse(source, filename=stage_file)
             except (SyntaxError, OSError):
                 continue
 
@@ -378,8 +378,8 @@ class RuntimeTruthMonitor:
             ]
 
             evidence.append(ActualEvidence(
-                phase_name=intent.phase_name,
-                file_path=phase_file,
+                stage_name=intent.stage_name,
+                file_path=stage_file,
                 has_assertions=len(assertions) > 0,
                 has_validations=len(found_keywords) > 0,
                 assertion_count=len(assertions),
@@ -409,25 +409,25 @@ class RuntimeTruthMonitor:
         """
 
         gaps: list[GapAnalysis] = []
-        actual_map = {a.phase_name: a for a in actual}
+        actual_map = {a.stage_name: a for a in actual}
 
         for intent in intended:
-            ev = actual_map.get(intent.phase_name)
+            ev = actual_map.get(intent.stage_name)
             if ev is None:
                 gaps.append(GapAnalysis(
-                    phase_name=intent.phase_name,
+                    stage_name=intent.stage_name,
                     intended=True,
                     has_evidence=False,
                     gap_type="missing_phase_file",
-                    description=f"Phase {intent.phase_name} has no corresponding file",
+                    description=f"Phase {intent.stage_name} has no corresponding file",
                 ))
             elif not ev.has_assertions and not ev.has_validations:
                 gaps.append(GapAnalysis(
-                    phase_name=intent.phase_name,
+                    stage_name=intent.stage_name,
                     intended=True,
                     has_evidence=True,
                     gap_type="no_validation",
-                    description=f"Phase {intent.phase_name} has no assertions or validations "
+                    description=f"Phase {intent.stage_name} has no assertions or validations "
                                 f"(0 assertions, 0 validation keywords)",
                 ))
             # NOTE: the old "low_assertion" gap type was removed. It fired
@@ -465,14 +465,14 @@ class RuntimeTruthMonitor:
         if not intended:
             return 0.0
 
-        actual_map = {a.phase_name: a for a in actual}
+        actual_map = {a.stage_name: a for a in actual}
         phases_with_evidence = sum(
-            1 for i in intended if i.phase_name in actual_map
+            1 for i in intended if i.stage_name in actual_map
         )
         phases_with_validation = sum(
             1 for i in intended
-            if i.phase_name in actual_map
-            and actual_map[i.phase_name].has_assertions
+            if i.stage_name in actual_map
+            and actual_map[i.stage_name].has_assertions
         )
         phases_with_gaps = len(gaps)
 

@@ -10,11 +10,11 @@ degrading to weaker protections.
 
 Architectural Role:
 Validation gate for the central configuration hub
-(scripts/phases/phase02_config.py). Called on every config load; warnings
+(scripts/stages/stage02_config.py). Called on every config load; warnings
 flow through scripts/common.log, violations abort the build via ConfigError.
 
 Execution Context:
-Imported by scripts/phases/phase02_config.py and scripts/build.py.
+Imported by scripts/stages/stage02_config.py and scripts/build.py.
 Pure stdlib, no third-party imports.
 
 Dependencies:
@@ -199,7 +199,7 @@ SCHEMA = {
     "shadow_compiler.advanced_protection.enabled": _BOOL_SEC(True),
     # --- adversarial loop --------------------------------------------------
     "shadow_compiler.adversarial_loop.enabled": _BOOL_SEC(True),
-    # threshold feeds scripts/phases/phase09_adversarial.py:73
+    # threshold feeds scripts/stages/stage09_adversarial.py:73
     # (evolve iff score < threshold); 0.0 can never fire.
     "shadow_compiler.adversarial_loop.deobfuscation_threshold": _F(
         "float", 0.7, True, required=True, min=0.0, max=1.0),
@@ -605,7 +605,7 @@ def check_conflicts(clean):
                        "copy is dead config" % (key, detail))
 
     # 2. VM subsystem off while VM features requested: build.py gates
-    #    phase_vm_compile on phase2_cfg.features.vm, independent of
+    #    stage_vm_compile on phase2_cfg.features.vm, independent of
     #    vm.enabled -> inconsistent posture signal.
     if sc.get("vm", {}).get("enabled", True) is False and (
             _feat("vm", "vm_isa", "mutating_isa", "ephemeral_isa")):
@@ -635,7 +635,7 @@ def check_conflicts(clean):
                    "deobfuscation_threshold/evolution_iterations are "
                    "non-default -- tuning is inert")
 
-    # 5. Dangerous threshold defaults (verified: phase09_adversarial.py
+    # 5. Dangerous threshold defaults (verified: stage09_adversarial.py
     #    evolves iff score < threshold; scores lie in [0, 1]).
     if adv.get("enabled", False) is True:
         thr = adv.get("deobfuscation_threshold", 0.7)
@@ -657,7 +657,7 @@ def check_conflicts(clean):
                    "(binary bloat)")
 
     # 7. History-file outside the build tree (verified write sink at
-    #    phase09_adversarial.py:88-108). Absolute paths are a legitimate
+    #    stage09_adversarial.py:88-108). Absolute paths are a legitimate
     #    power-user override, hence warn (not error).
     hf = adv.get("history_file", "")
     if isinstance(hf, str) and hf != "" and os.path.isabs(hf):

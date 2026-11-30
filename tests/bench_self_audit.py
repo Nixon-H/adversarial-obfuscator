@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 class TestSelfAuditBenchmarks:
     @pytest.fixture
     def auditor(self):
-        from scripts.self_audit.auditor import SelfAuditor
+        from scripts.self_check.checker import SelfAuditor
         return SelfAuditor()
 
     @pytest.fixture
@@ -41,15 +41,15 @@ class TestSelfAuditBenchmarks:
         assert result.overall_score >= 0
 
     def test_bench_source_audit(self, benchmark, auditor, temp_source):
-        cat = benchmark(auditor.audit_source, temp_source)
+        cat = benchmark(auditor.scan_source, temp_source)
         assert cat.score >= 0
 
     def test_bench_source_missing(self, benchmark, auditor):
-        cat = benchmark(auditor.audit_source, "/nonexistent.py")
+        cat = benchmark(auditor.scan_source, "/nonexistent.py")
         assert cat.score == 0.0
 
     def test_bench_tests_audit(self, benchmark, auditor):
-        cat = benchmark(auditor.audit_tests)
+        cat = benchmark(auditor.scan_tests)
         assert cat.max_score > 0
 
     def test_bench_reachability_audit(self, benchmark, auditor):
@@ -141,8 +141,8 @@ class TestSelfAuditBenchmarks:
             assert cat.score > 70
 
     def test_bench_markdown_report(self, benchmark):
-        from scripts.self_audit import AuditReport, AuditCategory, AuditFinding
-        from scripts.self_audit.reporter import generate_markdown_report
+        from scripts.self_check import AuditReport, AuditCategory, AuditFinding
+        from scripts.self_check.reporter import generate_markdown_report
         findings = [AuditFinding("source", "major", f"Finding {i}", "desc", "fix") for i in range(50)]
         cat = AuditCategory(name="source", score=75, max_score=100, findings=findings)
         report = AuditReport(
@@ -154,8 +154,8 @@ class TestSelfAuditBenchmarks:
         assert "SECURITY SELF-AUDIT REPORT" in md
 
     def test_bench_json_report(self, benchmark):
-        from scripts.self_audit import AuditReport, AuditCategory, AuditFinding
-        from scripts.self_audit.reporter import generate_json_report
+        from scripts.self_check import AuditReport, AuditCategory, AuditFinding
+        from scripts.self_check.reporter import generate_json_report
         findings = [AuditFinding("source", "major", f"Finding {i}", "desc", "fix") for i in range(50)]
         cat = AuditCategory(name="source", score=75, max_score=100, findings=findings)
         report = AuditReport(
@@ -167,8 +167,8 @@ class TestSelfAuditBenchmarks:
         assert d["overall_score"] == 75.0
 
     def test_bench_write_reports(self, benchmark):
-        from scripts.self_audit import AuditReport, AuditCategory, AuditFinding
-        from scripts.self_audit.reporter import write_reports
+        from scripts.self_check import AuditReport, AuditCategory, AuditFinding
+        from scripts.self_check.reporter import write_reports
         findings = [AuditFinding("source", "major", "F", "desc", "fix") for _ in range(10)]
         cat = AuditCategory(name="source", score=80, max_score=100, findings=findings)
         report = AuditReport(

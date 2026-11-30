@@ -20,7 +20,7 @@ Semantics (both implementations, kept in sync):
     ``os._exit`` is used, never ``sys.exit`` — ``os._exit`` skips
     cleanup handlers (atexit/finally/flush) that could dump state;
 (d) single choke point for TAMPER gates: every migrated tamper gate
-    (vm_score, driver_blocklist, audit_hook, trial/watermark
+    (vm_score, driver_blocklist, hook_detector, trial/watermark
     enforcement) calls ``_nx_kill``; nothing else on the tamper path
     exits directly. Known non-tamper-path exceptions (documented
     variance, not ladder violations): the ``CRASH`` user macro

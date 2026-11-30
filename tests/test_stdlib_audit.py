@@ -5,7 +5,7 @@ hash; runtime enforces the bytecode subset only — fast, no source
 reads). A monkeypatched stdlib function changes co_code -> mismatch ->
 _nx_kill("stdlib-tamper"). Version-bound: enforced only on tag match,
 else DISABLED/report-only. Opt-outs: NIXON_STDLIB_AUDIT_OFF (runtime)
-+ --no-stdlib-audit (build flag, stdlib_audit_off=True).
++ --no-stdlib-audit (build flag, stdlib_verify_off=True).
 """
 import ast
 import os
@@ -14,7 +14,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from obfuscator.stdlib_audit import (
+from obfuscator.stdlib_verify import (
     CRITICAL_FUNCTIONS,
     OPT_OUT_VAR,
     build_audit_context,
@@ -194,7 +194,7 @@ def test_loader_opt_out_disabled():
     src, _, _ = generate_hybrid_loader_script(dict(_BLANK_BLOBS), b"",
                                               _RAW_KEY.hex(),
                                               build_id="sa-off-01",
-                                              stdlib_audit_off=True)
+                                              stdlib_verify_off=True)
     compile(src, "<sa_off>", "exec")
     assert "_NX_STDLIB_GATE = \"DISABLED\"" in src
     assert "def _nx_stdlib_gate" not in src
@@ -204,7 +204,7 @@ def test_loader_signature_default_on():
     import inspect
     from obfuscator.core.pipeline import generate_hybrid_loader_script
     assert inspect.signature(
-        generate_hybrid_loader_script).parameters["stdlib_audit_off"].default is False
+        generate_hybrid_loader_script).parameters["stdlib_verify_off"].default is False
 
 
 def test_loader_default_gate_ok_in_process():

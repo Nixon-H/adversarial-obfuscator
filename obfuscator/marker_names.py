@@ -16,7 +16,7 @@ never ran anything could therefore locate, in any artifact:
 Those names are replaced once per build, on the assembled loader source,
 immediately before the string pass.  Doing it in one place is deliberate:
 
-* the emitters in :mod:`obfuscator.kill_ladder`, :mod:`obfuscator.audit_hook`
+* the emitters in :mod:`obfuscator.kill_ladder`, :mod:`obfuscator.hook_detector`
   and the gate snippets keep their readable names, so their unit tests keep
   asserting on ``_nx_kill`` and the code stays greppable *in the repo*;
 * there is exactly one substitution table, so a partial rename (which would

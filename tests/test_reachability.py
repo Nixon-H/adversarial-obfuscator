@@ -55,7 +55,7 @@ class TestFeatureReachability:
         assert fr.status == ReachabilityStatus.REACHABLE
         assert fr.cli_flag_found is True
         assert fr.cli_flag_path == []
-        assert fr.phase_found is False
+        assert fr.stage_found is False
         assert fr.import_chain == []
         assert fr.missing_links == []
 
@@ -65,8 +65,8 @@ class TestFeatureReachability:
             status=ReachabilityStatus.PARTIALLY_REACHABLE,
             cli_flag_found=False,
             cli_flag_path=["build.py:100"],
-            phase_found=True,
-            phase_path="build.py:200",
+            stage_found=True,
+            stage_path="build.py:200",
             import_chain=["mymod -> /path/to/mymod.py"],
             implementation_found=True,
             implementation_path="/path/to/mymod.py",
@@ -173,13 +173,13 @@ class TestReachabilityAnalyzer:
 
     def test_trace_phase_found(self):
         analyzer = ReachabilityAnalyzer()
-        path = analyzer.trace_phase("phase_obfuscate")
+        path = analyzer.trace_phase("stage_obfuscate")
         assert path is not None
         assert "build.py" in path
 
     def test_trace_phase_not_found(self):
         analyzer = ReachabilityAnalyzer()
-        path = analyzer.trace_phase("phase_nonexistent_xyz")
+        path = analyzer.trace_phase("stage_nonexistent_xyz")
         assert path is None
 
     def test_trace_phase_none(self):
@@ -233,7 +233,7 @@ class TestReachabilityAnalyzer:
 
     def test_analyze_feature_with_no_metadata(self):
         analyzer = ReachabilityAnalyzer()
-        fr = analyzer.analyze_feature("_nonexistent", cli_flag=None, phase_name=None, implementation_module=None)
+        fr = analyzer.analyze_feature("_nonexistent", cli_flag=None, stage_name=None, implementation_module=None)
         assert fr.feature_name == "_nonexistent"
         assert fr.status in (ReachabilityStatus.PARTIALLY_REACHABLE, ReachabilityStatus.UNREACHABLE)
 
@@ -329,7 +329,7 @@ class TestFeatureMap:
     def test_feature_has_at_least_one_link(self):
         for name, info in ALL_FEATURES.items():
             has_cli = info.get("cli_flag") is not None
-            has_phase = info.get("phase_name") is not None
+            has_phase = info.get("stage_name") is not None
             has_impl = info.get("impl_module") is not None
             has_runtime = info.get("runtime_file") is not None
             has_test = info.get("test_file") is not None
@@ -342,7 +342,7 @@ class TestFeatureMap:
         # The build CLI replaced dash-form skip flags with --skip <stage>;
         # the registry must carry the form that actually parses.
         assert info["cli_flag"] == "--skip obfuscate"
-        assert info["phase_name"] == "phase_obfuscate"
+        assert info["stage_name"] == "stage_obfuscate"
         assert info["impl_module"] is not None
 
     def test_cfg_mutation_feature(self):

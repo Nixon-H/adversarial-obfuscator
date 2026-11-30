@@ -16,7 +16,7 @@ import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from scripts.independent_audit.auditor import IndependentAuditor, independent_audit
+from scripts.independent_review.reviewer import IndependentAuditor, independent_review
 
 
 # =========================================================================
@@ -171,14 +171,14 @@ class TestIndependentAuditTopLevel:
     Positive test cases for independentaudittoplevel.
     """
     def test_independent_audit_returns_dict(self):
-        result = independent_audit()
+        result = independent_review()
         assert isinstance(result, dict)
         for key in ("reachability_audit", "proof_audit", "benchmark_audit", "evidence_audit", "claim_audit"):
             assert key in result, f"Missing key: {key}"
             assert isinstance(result[key], list), f"{key} should be a list"
 
     def test_independent_audit_all_keys_present(self):
-        result = independent_audit()
+        result = independent_review()
         expected_keys = {"reachability_audit", "proof_audit", "benchmark_audit", "evidence_audit", "claim_audit"}
         assert set(result.keys()) == expected_keys
 
@@ -226,11 +226,11 @@ class TestReachabilityNegative:
         build_py = os.path.join(scripts_dir, "build.py")
         with open(build_py, "w") as f:
             f.write("x = 1\n")
-        phase_dir = os.path.join(scripts_dir, "phases")
-        os.makedirs(phase_dir)
-        unreachable = os.path.join(phase_dir, "phase_ghost.py")
+        stage_dir = os.path.join(scripts_dir, "phases")
+        os.makedirs(stage_dir)
+        unreachable = os.path.join(stage_dir, "stage_ghost.py")
         with open(unreachable, "w") as f:
-            f.write("def phase_ghost():\n    pass\n")
+            f.write("def stage_ghost():\n    pass\n")
         auditor = IndependentAuditor(root_dir=tmpdir)
         auditor.scripts_dir = scripts_dir
         findings = auditor.check_reachability()

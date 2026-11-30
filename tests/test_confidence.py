@@ -197,7 +197,7 @@ def test_normal_critical_values():
 
 
 def test_compute_all_intervals():
-    from scripts.phases.phase_confidence import compute_all_intervals
+    from scripts.stages.stage_confidence import compute_all_intervals
     samples = {
         "security": [80, 85, 90],
         "resilience": [70, 75, 80],
@@ -212,7 +212,7 @@ def test_compute_all_intervals():
 
 def test_single_sample_is_reported_separately_not_mixed_in():
     """A skipped metric must not become a dict inside the intervals map."""
-    from scripts.phases.phase_confidence import (
+    from scripts.stages.stage_confidence import (
         compute_all_intervals,
         compute_all_intervals_with_skips,
         format_intervals_report,
@@ -234,7 +234,7 @@ def test_single_sample_is_reported_separately_not_mixed_in():
 def test_phase_confidence_survives_a_single_sample(tmp_path, monkeypatch):
     """The phase used to crash formatting the skipped-metric marker."""
     import importlib
-    pc = importlib.import_module("scripts.phases.phase_confidence")
+    pc = importlib.import_module("scripts.stages.stage_confidence")
 
     monkeypatch.setattr(pc, "collect_metric_samples",
                         lambda args: {"lonely": [42]})
@@ -242,7 +242,7 @@ def test_phase_confidence_survives_a_single_sample(tmp_path, monkeypatch):
                         lambda path, text: open(path, "w").write(text))
     args = type("A", (), {"build_dir": str(tmp_path),
                           "confidence_level": 0.95})()
-    out = pc.phase_confidence(args)
+    out = pc.stage_confidence(args)
     assert out == {}
     report = tmp_path / "confidence_interval_report.json"
     assert report.exists()
@@ -250,7 +250,7 @@ def test_phase_confidence_survives_a_single_sample(tmp_path, monkeypatch):
 
 
 def test_format_intervals_report():
-    from scripts.phases.phase_confidence import format_intervals_report
+    from scripts.stages.stage_confidence import format_intervals_report
     ci = SecurityConfidenceInterval(
         mean=85, margin=5, lower=80, upper=90,
         confidence_level=0.95, sample_size=10, distribution="t-distribution",
@@ -264,7 +264,7 @@ def test_format_intervals_report():
 
 
 def test_collect_metric_samples_no_files(tmp_path):
-    from scripts.phases.phase_confidence import collect_metric_samples
+    from scripts.stages.stage_confidence import collect_metric_samples
 
     class FakeArgs:
         build_dir = str(tmp_path / "missing")
@@ -277,7 +277,7 @@ def test_collect_metric_samples_no_files(tmp_path):
 
 
 def test_collect_metric_samples_with_files():
-    from scripts.phases.phase_confidence import collect_metric_samples
+    from scripts.stages.stage_confidence import collect_metric_samples
 
     with tempfile.TemporaryDirectory() as tmpdir:
         surv_path = os.path.join(tmpdir, "survivability_report.json")

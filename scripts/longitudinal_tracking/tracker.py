@@ -57,7 +57,7 @@ class CurrentMetrics:
     test_count: int
     cli_flag_count: int
     build_success: bool
-    phase_count: int
+    stage_count: int
 
 
 @dataclass
@@ -156,7 +156,7 @@ class LongitudinalTracker:
                 "test_count": current.test_count,
                 "cli_flag_count": current.cli_flag_count,
                 "build_success": current.build_success,
-                "phase_count": current.phase_count,
+                "stage_count": current.stage_count,
             },
             "deltas": {
                 "test_count_delta": deltas.test_count_delta,
@@ -275,13 +275,13 @@ class LongitudinalTracker:
 
         build_success = self._check_build_success(scripts_dir)
 
-        phase_count = self._count_phases(scripts_dir)
+        stage_count = self._count_phases(scripts_dir)
 
         return CurrentMetrics(
             test_count=test_count,
             cli_flag_count=cli_flag_count,
             build_success=build_success,
-            phase_count=phase_count,
+            stage_count=stage_count,
         )
 
     def _count_tests(self, scripts_dir: str) -> int:
@@ -365,7 +365,7 @@ class LongitudinalTracker:
         _count_phases
 
         Purpose:
-        Counts phase_*.py files in the scripts/phases/ directory.
+        Counts phase_*.py files in the scripts/stages/ directory.
 
         Inputs:
         scripts_dir — path to scripts/ directory
@@ -565,7 +565,7 @@ class LongitudinalTracker:
         if drift:
             score -= 20
 
-        if current.phase_count > 0:
-            score += min(current.phase_count * 0.5, 15)
+        if current.stage_count > 0:
+            score += min(current.stage_count * 0.5, 15)
 
         return max(0.0, min(200.0, score))

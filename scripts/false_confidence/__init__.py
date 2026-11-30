@@ -17,7 +17,7 @@ Security Relevance:
 """
 
 from .detector import FalseConfidenceDetector, DetectionResult, ConfidencePattern, KNOWN_PATTERNS, scan_for_false_confidence
-from .auditor import audit_source, audit_tests, audit_benchmarks, audit_all, deduplicate_patterns, format_audit_report, generate_audit_report
+from .scan import scan_source, scan_tests, scan_benchmarks, scan_all, deduplicate_patterns, format_report, generate_report
 
 __all__ = [
     "FalseConfidenceDetector",
@@ -25,11 +25,11 @@ __all__ = [
     "ConfidencePattern",
     "KNOWN_PATTERNS",
     "scan_for_false_confidence",
-    "generate_audit_report",
-    "audit_source",
-    "audit_tests",
-    "audit_benchmarks",
-    "audit_all",
+    "generate_report",
+    "scan_source",
+    "scan_tests",
+    "scan_benchmarks",
+    "scan_all",
     "deduplicate_patterns",
-    "format_audit_report",
+    "format_report",
 ]

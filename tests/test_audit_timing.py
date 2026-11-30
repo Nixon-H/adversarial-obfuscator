@@ -17,7 +17,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from obfuscator.audit_hook import (
+from obfuscator.hook_detector import (
     CANARY_EVENT,
     OPT_OUT_VAR,
     TIMING_VAR,
@@ -48,7 +48,7 @@ def _run_snippet_lines(lines, env_extra=None, timeout=60):
 
 def test_snippet_compiles_py310():
     src = emit_snippet()
-    compile(src, "<nx_audit_hook>", "exec")
+    compile(src, "<nx_hook_detector>", "exec")
     ast.parse(src, feature_version=(3, 10))
 
 
@@ -230,7 +230,7 @@ def test_thresholds_serialized():
     # (string-literal concatenation can't %r at emit time without
     # breaking tuple syntax — see _SERIALIZED_THRESHOLDS). This test
     # fails if the literals drift from the constants.
-    from obfuscator import audit_hook as _ah
+    from obfuscator import hook_detector as _ah
     assert _ah._SERIALIZED_THRESHOLDS["floor"] == TIMING_FLOOR_NS
     assert _ah._SERIALIZED_THRESHOLDS["factor"] == TIMING_FACTOR
     src = _ah.emit_snippet()

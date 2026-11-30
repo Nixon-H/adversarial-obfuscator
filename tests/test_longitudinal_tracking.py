@@ -58,10 +58,10 @@ class TestCurrentMetrics:
     def test_dataclass(self):
         cm = CurrentMetrics(
             test_count=120, cli_flag_count=60,
-            build_success=True, phase_count=30,
+            build_success=True, stage_count=30,
         )
         assert cm.test_count == 120
-        assert cm.phase_count == 30
+        assert cm.stage_count == 30
 
 
 class TestDeltaMetrics:
@@ -264,10 +264,10 @@ class TestPhaseIntegration:
     def test_phase_module_importable(self):
         import importlib.util
         spec = importlib.util.spec_from_file_location(
-            "phase_longitudinal_tracking",
-            "scripts/phases/phase_longitudinal_tracking.py",
+            "stage_longitudinal_tracking",
+            "scripts/stages/stage_longitudinal_tracking.py",
         )
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
-        assert hasattr(mod, "phase_longitudinal_tracking")
-        assert callable(mod.phase_longitudinal_tracking)
+        assert hasattr(mod, "stage_longitudinal_tracking")
+        assert callable(mod.stage_longitudinal_tracking)

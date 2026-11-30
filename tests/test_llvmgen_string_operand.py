@@ -60,7 +60,7 @@ class TestStringOperandLowering:
 
         Rejecting in the parser broke
         test_adversarial_seal_integrity's end-to-end build, which
-        reaches phase_rop_compile before the LLVM codegen stage.
+        reaches stage_rop_compile before the LLVM codegen stage.
         """
         module = NixonIRParser(IR_WITH_STRING_COMPARE).parse()
         assert module["functions"], "the parser must still accept valid IR"

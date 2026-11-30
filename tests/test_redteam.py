@@ -49,10 +49,10 @@ class TestImports:
         assert RedTeamReport is not None
 
     def test_phase_redteam_import(self):
-        phase_path = os.path.join(os.path.dirname(__file__), "..", "scripts", "phases", "phase_redteam.py")
-        assert os.path.exists(phase_path), f"phase_redteam.py not found at {phase_path}"
+        stage_path = os.path.join(os.path.dirname(__file__), "..", "scripts", "phases", "stage_redteam.py")
+        assert os.path.exists(stage_path), f"stage_redteam.py not found at {stage_path}"
         import importlib.util
-        spec = importlib.util.spec_from_file_location("scripts.phases.phase_redteam", phase_path)
+        spec = importlib.util.spec_from_file_location("scripts.stages.stage_redteam", stage_path)
         assert spec is not None
         mod = importlib.util.module_from_spec(spec)
         assert mod is not None
@@ -300,17 +300,17 @@ class TestPhaseRedTeam:
             scripts_mod.__path__ = [os.path.join(os.path.dirname(__file__), "..", "scripts")]
             scripts_mod.__file__ = os.path.join(os.path.dirname(__file__), "..", "scripts", "__init__.py")
             sys.modules["scripts"] = scripts_mod
-        if "scripts.phases" not in sys.modules:
-            phases_mod = types.ModuleType("scripts.phases")
+        if "scripts.stages" not in sys.modules:
+            phases_mod = types.ModuleType("scripts.stages")
             phases_mod.__path__ = [os.path.join(os.path.dirname(__file__), "..", "scripts", "phases")]
             phases_mod.__file__ = os.path.join(os.path.dirname(__file__), "..", "scripts", "phases", "__init__.py")
-            sys.modules["scripts.phases"] = phases_mod
-        phase_path = os.path.join(os.path.dirname(__file__), "..", "scripts", "phases", "phase_redteam.py")
-        spec = importlib.util.spec_from_file_location("scripts.phases.phase_redteam", phase_path)
+            sys.modules["scripts.stages"] = phases_mod
+        stage_path = os.path.join(os.path.dirname(__file__), "..", "scripts", "phases", "stage_redteam.py")
+        spec = importlib.util.spec_from_file_location("scripts.stages.stage_redteam", stage_path)
         mod = importlib.util.module_from_spec(spec)
-        sys.modules["scripts.phases.phase_redteam"] = mod
+        sys.modules["scripts.stages.stage_redteam"] = mod
         spec.loader.exec_module(mod)
-        phase_redteam = mod.phase_redteam
+        stage_redteam = mod.stage_redteam
 
         class FakeArgs:
             red_team_output = None
@@ -328,7 +328,7 @@ class TestPhaseRedTeam:
             bin_path = f.name
 
         try:
-            result = phase_redteam(args, bin_path, args.payload)
+            result = stage_redteam(args, bin_path, args.payload)
             assert result is not None
             # A structured report with the standard sections, not a bare truthy value.
             assert hasattr(result, "symbolic_result") and hasattr(result, "timestamp")
@@ -345,17 +345,17 @@ class TestPhaseRedTeam:
             scripts_mod.__path__ = [os.path.join(os.path.dirname(__file__), "..", "scripts")]
             scripts_mod.__file__ = os.path.join(os.path.dirname(__file__), "..", "scripts", "__init__.py")
             sys.modules["scripts"] = scripts_mod
-        if "scripts.phases" not in sys.modules:
-            phases_mod = types.ModuleType("scripts.phases")
+        if "scripts.stages" not in sys.modules:
+            phases_mod = types.ModuleType("scripts.stages")
             phases_mod.__path__ = [os.path.join(os.path.dirname(__file__), "..", "scripts", "phases")]
             phases_mod.__file__ = os.path.join(os.path.dirname(__file__), "..", "scripts", "phases", "__init__.py")
-            sys.modules["scripts.phases"] = phases_mod
-        phase_path = os.path.join(os.path.dirname(__file__), "..", "scripts", "phases", "phase_redteam.py")
-        spec = importlib.util.spec_from_file_location("scripts.phases.phase_redteam", phase_path)
+            sys.modules["scripts.stages"] = phases_mod
+        stage_path = os.path.join(os.path.dirname(__file__), "..", "scripts", "phases", "stage_redteam.py")
+        spec = importlib.util.spec_from_file_location("scripts.stages.stage_redteam", stage_path)
         mod = importlib.util.module_from_spec(spec)
-        sys.modules["scripts.phases.phase_redteam"] = mod
+        sys.modules["scripts.stages.stage_redteam"] = mod
         spec.loader.exec_module(mod)
-        phase_redteam = mod.phase_redteam
+        stage_redteam = mod.stage_redteam
 
         class FakeArgs:
             red_team_output = None
@@ -367,7 +367,7 @@ class TestPhaseRedTeam:
         args = FakeArgs()
         args.red_team_output = tempfile.mkdtemp()
         try:
-            result = phase_redteam(args, "nonexistent_binary.bin", args.payload)
+            result = stage_redteam(args, "nonexistent_binary.bin", args.payload)
             assert result is not None
         finally:
             import shutil

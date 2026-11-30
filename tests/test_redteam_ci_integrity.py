@@ -269,7 +269,7 @@ def test_feature_with_nothing_found_is_unreachable_not_partial():
     fr = an.analyze_feature(
         "definitely_missing_feature",
         cli_flag="--no-such-flag-anywhere",
-        phase_name=None,
+        stage_name=None,
         implementation_module=None,
     )
     assert fr.status == ReachabilityStatus.UNREACHABLE
@@ -281,7 +281,7 @@ def test_feature_with_some_links_found_is_partial():
     fr = an.analyze_feature(
         "definitely_missing_feature",
         cli_flag="--no-such-flag-anywhere",
-        phase_name=None,
+        stage_name=None,
         implementation_module="os",   # always importable: one found link
     )
     assert fr.status == ReachabilityStatus.PARTIALLY_REACHABLE
@@ -293,7 +293,7 @@ def test_feature_with_all_declared_links_found_is_reachable():
     fr = an.analyze_feature(
         "definitely_missing_feature",
         cli_flag=None,
-        phase_name=None,
+        stage_name=None,
         implementation_module="os",
     )
     assert fr.status == ReachabilityStatus.REACHABLE
@@ -527,7 +527,7 @@ def test_report_carries_lanes_unavailable_rollup():
 
 
 def test_phase_redteam_wires_binary_path_to_orchestrator(monkeypatch, tmp_path):
-    """phase_redteam received binary_path as a parameter but never forwarded
+    """stage_redteam received binary_path as a parameter but never forwarded
     it: unified_attack reads args.binary_path, which build.py only sets later
     for the attack-replay phase. Every binary lane therefore received None as
     its target even when the analysis tools were installed — the lanes could
@@ -544,14 +544,14 @@ def test_phase_redteam_wires_binary_path_to_orchestrator(monkeypatch, tmp_path):
     monkeypatch.setattr(
         "scripts.redteam.unified_attack.run_redteam_attack", fake_run_redteam_attack)
 
-    from scripts.phases.phase_redteam import phase_redteam
+    from scripts.stages.stage_redteam import stage_redteam
     args = types.SimpleNamespace(red_team_output=str(tmp_path), payload=None)
     src = tmp_path / "payload.py"
     src.write_text("print('x')\n")
     args.payload = str(src)
     args_binary = tmp_path / "artifact.py"
     args_binary.write_text("print('y')\n")
-    phase_redteam(args, str(args_binary), str(src))
+    stage_redteam(args, str(args_binary), str(src))
     assert captured["binary_path"] == str(args_binary)
 
 

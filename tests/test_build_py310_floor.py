@@ -89,7 +89,7 @@ def test_build_imports_on_current_interpreter():
     import scripts.common  # noqa: F401
     import scripts.metrics  # noqa: F401
     import scripts.classification  # noqa: F401
-    import scripts.phases  # noqa: F401
+    import scripts.stages  # noqa: F401
     assert sys.version_info >= (3, 10)
 
 

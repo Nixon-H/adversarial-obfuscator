@@ -106,7 +106,7 @@ class TestSpeculationPipeline:
         assert "transforms" in content  # --transforms speculation
 
     def test_spec_flag_wired_in_phase01(self):
-        with open(os.path.join(_REPO_ROOT, "scripts", "phases", "phase01_obfuscate.py")) as f:
+        with open(os.path.join(_REPO_ROOT, "scripts", "phases", "stage01_obfuscate.py")) as f:
             content = f.read()
         assert "speculation_obfuscation" in content
 

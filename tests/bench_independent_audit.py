@@ -14,12 +14,12 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from scripts.independent_audit.auditor import IndependentAuditor, independent_audit
+from scripts.independent_review.reviewer import IndependentAuditor, independent_review
 
 
 def bench_full_audit() -> dict:
     start = time.perf_counter()
-    result = independent_audit()
+    result = independent_review()
     elapsed = time.perf_counter() - start
     total_checks = (
         len(result.get("reachability_audit", []))

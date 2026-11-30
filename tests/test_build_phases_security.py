@@ -7,7 +7,7 @@ Covers:
 - synthesis optimizer knapsack size-budget scaling mismatch
 - synthesis prerequisite inverse-flag (skip_*) semantics
 - artifacts knowledge_graph_data shape contract with the diagram generator
-- phase_confidence fabricated fallback samples
+- stage_confidence fabricated fallback samples
 """
 
 import json
@@ -16,11 +16,11 @@ import os
 import pytest
 
 
-# ── phase03_compile: Windows cross-compile binary name ──────────────────
+# ── stage03_compile: Windows cross-compile binary name ──────────────────
 
 def test_cross_compile_windows_uses_exe_extension(tmp_path, monkeypatch):
     """A successful Windows cross-build must not be reported 'binary not found'."""
-    import scripts.phases.phase03_compile as p3
+    import scripts.stages.stage03_compile as p3
 
     relay = tmp_path / "relay"
     build = tmp_path / "build"
@@ -35,13 +35,13 @@ def test_cross_compile_windows_uses_exe_extension(tmp_path, monkeypatch):
     monkeypatch.setattr(p3, "run", lambda *a, **k: None)
     monkeypatch.setattr(p3, "log", lambda *a, **k: None)
 
-    results = p3.phase_cross_compile("win")
+    results = p3.stage_cross_compile("win")
     assert results[0][1] is True, results
     assert (build / "orbital-relay-win.exe").exists()
 
 
 def test_cross_compile_linux_extensionless(tmp_path, monkeypatch):
-    import scripts.phases.phase03_compile as p3
+    import scripts.stages.stage03_compile as p3
 
     relay = tmp_path / "relay"
     build = tmp_path / "build"
@@ -56,7 +56,7 @@ def test_cross_compile_linux_extensionless(tmp_path, monkeypatch):
     monkeypatch.setattr(p3, "run", lambda *a, **k: None)
     monkeypatch.setattr(p3, "log", lambda *a, **k: None)
 
-    results = p3.phase_cross_compile("linux")
+    results = p3.stage_cross_compile("linux")
     assert results[0][1] is True, results
     assert (build / "orbital-relay-linux").exists()
 
@@ -83,17 +83,17 @@ def _write_ir(path, extra_block=True):
     return str(path)
 
 
-# ── phase11_cfg_mutation ────────────────────────────────────────────────
+# ── stage11_cfg_mutation ────────────────────────────────────────────────
 
 def test_cfg_mutation_parses_real_ir_file(tmp_path, monkeypatch):
     """Regression: NixonIRParser() no-arg crashed; no variants were ever written."""
-    import scripts.phases.phase11_cfg_mutation as p11
+    import scripts.stages.stage11_cfg_mutation as p11
 
     ir_path = _write_ir(tmp_path / "program.ir")
     monkeypatch.setattr(p11, "BUILD_DIR", str(tmp_path))
     monkeypatch.setattr(p11, "log", lambda *a, **k: None)
 
-    p11.phase_cfg_mutation(ir_path, num_variants=3)
+    p11.stage_cfg_mutation(ir_path, num_variants=3)
     out = tmp_path / "cfg_mutation_variants.json"
     assert out.exists()
     data = json.loads(out.read_text())
@@ -104,18 +104,18 @@ def test_cfg_mutation_parses_real_ir_file(tmp_path, monkeypatch):
         assert sorted(ordering) == list(range(data["@add"]["num_blocks"]))
 
 
-# ── phase13_ssa_mutation ────────────────────────────────────────────────
+# ── stage13_ssa_mutation ────────────────────────────────────────────────
 
 def test_ssa_mutation_uses_real_functions_not_example(tmp_path, monkeypatch):
     """Regression: compile_py_to_ir was fed IR text; output was always empty/example."""
-    import scripts.phases.phase13_ssa_mutation as p13
+    import scripts.stages.stage13_ssa_mutation as p13
 
     ir_path = _write_ir(tmp_path / "program.ir")
     monkeypatch.setattr(p13, "BUILD_DIR", str(tmp_path))
     monkeypatch.setattr(p13, "log", lambda *a, **k: None)
 
     pytest.importorskip("irgen.ssa_mutation")
-    p13.phase_ssa_mutation(ir_path, num_variants=2)
+    p13.stage_ssa_mutation(ir_path, num_variants=2)
     out = tmp_path / "ssa_mutation_variants.json"
     assert out.exists()
     data = json.loads(out.read_text())
@@ -128,7 +128,7 @@ def test_ssa_mutation_uses_real_functions_not_example(tmp_path, monkeypatch):
 
 def test_watermark_embedding_produces_metadata(tmp_path, monkeypatch):
     """Regression: dead NixonIRParser parse crashed before watermark generation."""
-    import scripts.phases.phase07_advanced_protection as p7
+    import scripts.stages.stage07_advanced_protection as p7
     import irgen.watermark as wm_mod
 
     ir_path = _write_ir(tmp_path / "program.ir")
@@ -138,7 +138,7 @@ def test_watermark_embedding_produces_metadata(tmp_path, monkeypatch):
     # config; enable it so the test exercises the phase's own logic
     monkeypatch.setattr(wm_mod, "_PHASE2_ENABLED", True)
 
-    p7.phase_watermark_embedding(ir_path, {})
+    p7.stage_watermark_embedding(ir_path, {})
     wm = tmp_path / "watermark_meta.json"
     assert wm.exists(), "watermark metadata was never written"
     data = json.loads(wm.read_text())
@@ -147,18 +147,18 @@ def test_watermark_embedding_produces_metadata(tmp_path, monkeypatch):
 
 def test_vm_compile_skips_ir_text_honestly(tmp_path, monkeypatch):
     """IR text input: skip without crash, without writing garbage .vm files."""
-    import scripts.phases.phase07_advanced_protection as p7
+    import scripts.stages.stage07_advanced_protection as p7
 
     ir_path = _write_ir(tmp_path / "program.ir")
     monkeypatch.setattr(p7, "BUILD_DIR", str(tmp_path))
     monkeypatch.setattr(p7, "log", lambda *a, **k: None)
 
-    p7.phase_vm_compile(ir_path, {})
+    p7.stage_vm_compile(ir_path, {})
     assert not list(tmp_path.glob("*.vm"))
 
 
 def test_vm_compile_compiles_python_source(tmp_path, monkeypatch):
-    import scripts.phases.phase07_advanced_protection as p7
+    import scripts.stages.stage07_advanced_protection as p7
 
     py_path = tmp_path / "payload.py"
     py_path.write_text("def add(a, b):\n    c = a + b\n    return c\n")
@@ -166,7 +166,7 @@ def test_vm_compile_compiles_python_source(tmp_path, monkeypatch):
     monkeypatch.setattr(p7, "log", lambda *a, **k: None)
 
     pytest.importorskip("vm.bytecode_compiler")
-    p7.phase_vm_compile(str(py_path), {})
+    p7.stage_vm_compile(str(py_path), {})
     vms = list(tmp_path.glob("*.vm"))
     assert vms, "expected VM bytecode output for valid Python source"
     assert all(v.stat().st_size > 0 for v in vms)

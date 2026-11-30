@@ -30,7 +30,7 @@ _BUILD_CONSUMPTION = None
 _CONSUMERS = None
 
 ALL_PHASE_FILES = set()
-pd = os.path.join(ROOT, "scripts", "phases")
+pd = os.path.join(ROOT, "scripts", "stages")
 if os.path.isdir(pd):
     for f in os.listdir(pd):
         if f.endswith(".py") and f != "__init__.py":
@@ -124,9 +124,9 @@ def wired(flag):
 def _consumer_text():
     """Everything that could consume a flag's value.
 
-    ``build.py`` minus its argument declarations, plus every phase and
+    ``build.py`` minus its argument declarations, plus every stage and
     package module — because ``opts`` is passed wholesale into the
-    phases, so a flag is often consumed there and never named in
+    stages, so a flag is often consumed there and never named in
     build.py.  Checking build.py alone reported eight wired flags as
     unwired.
 
@@ -165,7 +165,7 @@ def _name_in_use(name):
     return name in _consumer_text()
 
 
-def phase_exists(name):
+def stage_exists(name):
     name = name.lower().replace(" ", "_").replace("-", "_").replace("(", "").replace(")", "")
     for pf in ALL_PHASE_FILES:
         if name in pf or pf in name:
@@ -381,8 +381,8 @@ def gather_evidence(f):
                         "(advanced protection extras)", "(retired)")
 
     ev = {
-        # 1. implemented: a module/phase/flag for it exists
-        "implemented": internal or cli_exists(flag) or phase_exists(name)
+        # 1. implemented: a module/stage/flag for it exists
+        "implemented": internal or cli_exists(flag) or stage_exists(name)
                         or (slug in RUST_DECLARED),
         # 2. compiled: Python is never compiled; Rust/C must exist as code
         "compiled": True,

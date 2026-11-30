@@ -577,7 +577,7 @@ class TestNegative:
         # build dir: every metric is unmeasured (zero-filled) and either
         # the baseline is missing (UNEVALUATED fail) or positive (zero
         # current fails the ratio) — BLOCKERs fail either way.
-        from scripts.phases.phase_security_gates import phase_security_gates
+        from scripts.stages.stage_security_gates import stage_security_gates
         import tempfile
         tmp_build = tempfile.mkdtemp()
         class Args:
@@ -586,7 +586,7 @@ class TestNegative:
             gate_threshold = None
             build_dir = tmp_build
         try:
-            result = phase_security_gates(Args())
+            result = stage_security_gates(Args())
             assert result is False
         finally:
             import shutil
@@ -600,13 +600,13 @@ class TestPhaseSecurityGates:
     Positive test cases for phasesecuritygates.
     """
     def test_phase_importable(self):
-        phase_path = os.path.join(
-            os.path.dirname(__file__), "..", "scripts", "phases", "phase_security_gates.py"
+        stage_path = os.path.join(
+            os.path.dirname(__file__), "..", "scripts", "phases", "stage_security_gates.py"
         )
-        assert os.path.exists(phase_path)
+        assert os.path.exists(stage_path)
         import importlib.util
         spec = importlib.util.spec_from_file_location(
-            "scripts.phases.phase_security_gates", phase_path
+            "scripts.stages.stage_security_gates", stage_path
         )
         assert spec is not None
         mod = importlib.util.module_from_spec(spec)
@@ -614,7 +614,7 @@ class TestPhaseSecurityGates:
         assert hasattr(spec.loader, "exec_module")
 
     def test_phase_security_gates_fails_on_blockers(self):
-        from scripts.phases.phase_security_gates import phase_security_gates
+        from scripts.stages.stage_security_gates import stage_security_gates
         import tempfile
         tmp_build = tempfile.mkdtemp()
 
@@ -625,7 +625,7 @@ class TestPhaseSecurityGates:
             build_dir = tmp_build
 
         try:
-            result = phase_security_gates(Args())
+            result = stage_security_gates(Args())
             # Deterministic fail-closed: empty build dir means zero
             # measured metrics; whether the baseline is absent (UNEVALUATED)
             # or positive (ratio failure), BLOCKER gates fail.

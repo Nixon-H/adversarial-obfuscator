@@ -135,7 +135,7 @@ def test_renamed_kill_ladder_still_exits_137():
 
 
 def test_renamed_audit_snippet_compiles():
-    from obfuscator.audit_hook import emit_snippet
+    from obfuscator.hook_detector import emit_snippet
 
     tok = mn.new_token()
     src = mn.rename_markers(emit_snippet(), tok)

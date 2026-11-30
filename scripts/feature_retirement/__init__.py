@@ -40,7 +40,7 @@ def analyze_feature_retirement(feature_name: str) -> dict:
         "has_runtime": a.has_runtime,
         "has_implementation": a.has_implementation,
         "cli_flag_present": a.cli_flag_present,
-        "phase_present": a.phase_present,
+        "stage_present": a.stage_present,
     }
 
 

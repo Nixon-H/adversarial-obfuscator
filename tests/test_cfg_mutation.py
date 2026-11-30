@@ -2,13 +2,13 @@
 
 This file previously contained a second Python implementation of the ordering
 algorithm and tested that reimplementation against itself. It never imported
-``scripts.phases.phase11_cfg_mutation``, so the same defect in both copies
+``scripts.stages.stage11_cfg_mutation``, so the same defect in both copies
 would have stayed green. These tests exercise the shipped implementation.
 """
 
 import json
 
-from scripts.phases import phase11_cfg_mutation as cfgm
+from scripts.stages import stage11_cfg_mutation as cfgm
 
 
 def test_generate_orderings_produces_exact_valid_permutations():
@@ -54,7 +54,7 @@ def test_phase_writes_variant_data_for_multi_block_functions(tmp_path, monkeypat
     )
     monkeypatch.setattr(cfgm, "BUILD_DIR", str(tmp_path))
 
-    cfgm.phase_cfg_mutation(str(ir_path), num_variants=4)
+    cfgm.stage_cfg_mutation(str(ir_path), num_variants=4)
 
     out = tmp_path / "cfg_mutation_variants.json"
     assert out.exists()
@@ -72,6 +72,6 @@ def test_phase_unparseable_ir_fails_soft_without_a_variant_file(tmp_path, monkey
     bad.write_text("not nixon IR\n", encoding="utf-8")
     monkeypatch.setattr(cfgm, "BUILD_DIR", str(tmp_path))
 
-    cfgm.phase_cfg_mutation(str(bad), num_variants=4)
+    cfgm.stage_cfg_mutation(str(bad), num_variants=4)
 
     assert not (tmp_path / "cfg_mutation_variants.json").exists()

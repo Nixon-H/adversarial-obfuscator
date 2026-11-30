@@ -35,22 +35,22 @@ def _module_file_exists(dotted: str) -> bool:
     return os.path.exists(path + ".py") or os.path.exists(os.path.join(path, "__init__.py"))
 
 
-def _phase_defined(phase_name: str) -> bool:
+def _phase_defined(stage_name: str) -> bool:
     """A phase reference resolves if the function is defined in a
-    scripts/phases module or invoked in build.py."""
+    scripts/stages module or invoked in build.py."""
     phases_dir = os.path.join(ROOT, "scripts", "phases")
     if os.path.isdir(phases_dir):
         for fname in os.listdir(phases_dir):
             if not fname.endswith(".py"):
                 continue
             with open(os.path.join(phases_dir, fname)) as f:
-                if f"def {phase_name}" in f.read():
+                if f"def {stage_name}" in f.read():
                     return True
     build_py = os.path.join(ROOT, "scripts", "build.py")
     if os.path.exists(build_py):
         with open(build_py) as f:
             content = f.read()
-        if f"def {phase_name}" in content or f"{phase_name}(" in content:
+        if f"def {stage_name}" in content or f"{stage_name}(" in content:
             return True
     return False
 
@@ -80,10 +80,10 @@ def validate_feature_map(analyzer: Optional[ReachabilityAnalyzer] = None) -> Lis
                 issues.append(Issue(name, "cli_flag", cli_flag,
                                     f"trace raised {type(exc).__name__}: {exc}"))
 
-        phase_name = info.get("phase_name")
-        if phase_name and not _phase_defined(phase_name):
-            issues.append(Issue(name, "phase_name", phase_name,
-                                "not defined in scripts/phases or invoked in build.py"))
+        stage_name = info.get("stage_name")
+        if stage_name and not _phase_defined(stage_name):
+            issues.append(Issue(name, "stage_name", stage_name,
+                                "not defined in scripts/stages or invoked in build.py"))
 
         impl_module = info.get("impl_module")
         if impl_module and not _module_file_exists(impl_module):

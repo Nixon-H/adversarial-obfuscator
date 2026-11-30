@@ -242,27 +242,27 @@ def test_negative_rodata_size_is_rejected():
 
 
 def test_phase_passes_rodata_flag_when_enabled(monkeypatch):
-    from scripts.phases import phase04_encrypt as p4
+    from scripts.stages import stage04_encrypt as p4
 
     seen = {}
     monkeypatch.setattr(p4, "run", lambda cmd, **kw: seen.setdefault("cmd", cmd))
     monkeypatch.setattr(p4, "_rodata_encryption_enabled", lambda: True)
-    p4.phase_encrypt_binary("in.o", "out.enc")
+    p4.stage_encrypt_binary("in.o", "out.enc")
     assert "--rodata" in seen["cmd"]
 
 
 def test_phase_omits_rodata_flag_when_disabled(monkeypatch):
-    from scripts.phases import phase04_encrypt as p4
+    from scripts.stages import stage04_encrypt as p4
 
     seen = {}
     monkeypatch.setattr(p4, "run", lambda cmd, **kw: seen.setdefault("cmd", cmd))
     monkeypatch.setattr(p4, "_rodata_encryption_enabled", lambda: False)
-    p4.phase_encrypt_binary("in.o", "out.enc")
+    p4.stage_encrypt_binary("in.o", "out.enc")
     assert "--rodata" not in seen["cmd"]
 
 
 def test_phase_defaults_to_enabled_when_config_is_unreadable(monkeypatch):
-    from scripts.phases import phase04_encrypt as p4
+    from scripts.stages import stage04_encrypt as p4
 
     monkeypatch.setattr(p4.os.path, "join", lambda *a: "/nonexistent/default.json")
     assert p4._rodata_encryption_enabled() is True

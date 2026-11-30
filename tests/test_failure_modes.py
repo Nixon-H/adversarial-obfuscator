@@ -97,7 +97,7 @@ def test_corrupted_config_fails_closed(tmp_path):
     D7); schema validation now refuses to build with an unreadable
     protection posture instead of emitting an unprotected artifact.
     """
-    import scripts.phases.phase02_config as p2
+    import scripts.stages.stage02_config as p2
     from scripts.config_schema import ConfigError
     bad = tmp_path / "default.json"
     bad.write_text("{not valid json,,,", encoding="utf-8")
@@ -269,7 +269,7 @@ def test_fingerprint_staleness_flag():
 def test_pytoc_missing_cython_graceful_skip(tmp_path, monkeypatch):
     """Cython absent -> (None, reason), never raises."""
     import importlib
-    pp = importlib.import_module("scripts.phases.phase_pytoc")
+    pp = importlib.import_module("scripts.stages.stage_pytoc")
     src = tmp_path / "obf.py"
     src.write_text("x = 1\n", encoding="utf-8")
     monkeypatch.setitem(sys.modules, "Cython", None)
@@ -278,7 +278,7 @@ def test_pytoc_missing_cython_graceful_skip(tmp_path, monkeypatch):
                                          str(tmp_path / "o_pytoc.so"))
     assert built is None
     assert "Cython not installed" in msg
-    built2, msg2 = pp.phase_pytoc(str(tmp_path / "missing.py"))
+    built2, msg2 = pp.stage_pytoc(str(tmp_path / "missing.py"))
     assert built2 is None
     assert "skip" in msg2
 

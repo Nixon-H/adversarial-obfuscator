@@ -234,7 +234,7 @@ def test_enforce_dir_key_no_sigs_info(tmp_path):
 # --- package step writes bound sidecars -------------------------------------
 
 def test_package_step_writes_bound_sidecar(tmp_path, monkeypatch):
-    import scripts.phases.phase06_package as pkg
+    import scripts.stages.stage06_package as pkg
 
     build_dir = tmp_path / "build"
     build_dir.mkdir()
@@ -245,7 +245,7 @@ def test_package_step_writes_bound_sidecar(tmp_path, monkeypatch):
     staged = _write(tmp_path / "obf_tmp.py", b"obfuscated bytes")
     opts = SimpleNamespace(sign_key_env="NIXON_TEST_PKG_KEY",
                            include_original=False, build_id="pkg-b1")
-    pkg.phase_package(payload, staged, "app_obfuscated.py", opts)
+    pkg.stage_package(payload, staged, "app_obfuscated.py", opts)
 
     sidecar = build_dir / "app_obfuscated.py.sig.json"
     assert sidecar.exists()
@@ -263,7 +263,7 @@ def test_package_step_writes_bound_sidecar(tmp_path, monkeypatch):
 
 def test_package_step_without_key_skips_cleanly(tmp_path, monkeypatch,
                                                 capsys):
-    import scripts.phases.phase06_package as pkg
+    import scripts.stages.stage06_package as pkg
 
     build_dir = tmp_path / "build"
     build_dir.mkdir()
@@ -274,7 +274,7 @@ def test_package_step_without_key_skips_cleanly(tmp_path, monkeypatch,
     staged = _write(tmp_path / "obf_tmp.py", b"obfuscated bytes")
     opts = SimpleNamespace(sign_key_env="NIXON_TEST_PKG_MISSING",
                            include_original=False, build_id="")
-    pkg.phase_package(payload, staged, "app_obfuscated.py", opts)  # no raise
+    pkg.stage_package(payload, staged, "app_obfuscated.py", opts)  # no raise
     assert not (build_dir / "app_obfuscated.py.sig.json").exists()
     assert (build_dir / "app_obfuscated.py").exists()
     assert A.BINDING_ALGO == "hmac-sha256-binding-v1"
