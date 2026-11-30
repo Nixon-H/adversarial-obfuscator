@@ -489,13 +489,13 @@ and is green: **364 passed, 2 skipped** across 27 test files.
 | `scripts/benchmark/ai_layer_bench.py` | `_runtime_metrics`, `--runtime-*` flags, `report["runtime"]` |
 | `llvmgen/passes.py` | `_insert_header_decls`, four passes fixed (preamble, redefinition, `blockaddress` type, entry block) |
 | `llvmgen/codegen.py` | `--ollvm-passes` accepts the full vocabulary |
-| `scripts/phases/phase03_compile.py` | `_ollvm_passes_from_config`, `DEFAULT_OLLVM_PASSES`, runtime-dependent passes kept opt-in |
+| `scripts/stages/stage03_compile.py` | `_ollvm_passes_from_config`, `DEFAULT_OLLVM_PASSES`, runtime-dependent passes kept opt-in |
 | `scripts/config_schema.py` | `OLLVM_KNOWN_PASSES` widened, `encrypt.rodata.enabled` added |
 | `encrypt/elf.py` | `get_rodata_sections`, `replace_rodata_span`, `replace_rodata`, `page_range` |
 | `encrypt/stub.py` | second decrypt region, `STUB_CODE_SIZE_KEYED_RO`, `STUB_HEADER_SIZE_KEYED_RO`, `stub_size(rodata_size=)` |
 | `encrypt/encrypt.py` | `_rodata_keystream`, `_plan_rodata_encryption`, `encrypt_rodata` parameter |
 | `encrypt/__init__.py` | `--rodata` flag and reporting |
-| `scripts/phases/phase04_encrypt.py` | `_rodata_encryption_enabled`, `--rodata` wiring |
+| `scripts/stages/stage04_encrypt.py` | `_rodata_encryption_enabled`, `--rodata` wiring |
 | `irgen/compile.py` | `__builtin_str_eq` for literal comparisons, `is`/`is not` keep operand type |
 | `config/default.json` | `ollvm_passes` widened, `encrypt.rodata.enabled` |
 | `tests/test_keyed_self_integrity.py` | new |
@@ -610,7 +610,7 @@ runs" claim rests on a build that was never native.
   used at 1586 and 2010) — the licence mask is no longer dropped on the
   split-bootstrap path.
 - HARDEN polarity fix in place with the explanation (pipeline.py:2411).
-- `ollvm_passes` config key consumed (phase03_compile.py:122-140),
+- `ollvm_passes` config key consumed (stage03_compile.py:122-140),
   `_insert_header_decls` used by two passes, `cython_compat_issues` wired
   into the build (pipeline.py:613) — no dead code among the new features.
 - `.rodata` page-sharing guard documented and enforced in encrypt.py.

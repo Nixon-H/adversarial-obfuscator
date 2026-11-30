@@ -54,7 +54,7 @@ NIXON_LOG_REDIRECT=0 timeout 60 python3 build/hello_obfuscated.py
 matters: repeating `--skip` overwrites the earlier tokens instead of adding
 to them, so `--skip irgen --skip llvmgen` skips only `llvmgen` and the IR
 stage still runs (the same is true of the other multi-token flags —
-`--package`, `--transforms`, `--research`, `--audit`, `--exclude`). Drop the
+`--package`, `--transforms`, `--research`, `--verify`, `--exclude`). Drop the
 skips to run the full IR/LLVM/encrypt/relay stages (needs `cargo`, `g++`,
 `llc`).
 
@@ -175,7 +175,7 @@ NIXON_LOG_REDIRECT=0 timeout 300 python3 scripts/build.py \
 The conflict hint is informational: the build still completes and the AST
 path proceeds. With IR stages enabled the semantic watermark plus the
 refuse-to-run gate (`obfuscator/watermark_gate.py`,
-`tests/test_watermark_gate.py`) are baked in. `--audit verify-watermark`
+`tests/test_watermark_gate.py`) are baked in. `--verify verify-watermark`
 verifies after embedding (`tests/test_watermark.py`).
 
 ## 6. Diagnostic build (`--diagnostic`)

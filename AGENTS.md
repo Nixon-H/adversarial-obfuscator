@@ -20,7 +20,7 @@
 
 - Audit documents that are explicitly dated snapshots (e.g. `audit/2026-11-*/`) are historical records: do not rewrite them to fix drift.
 - For *current* documentation, cite code as repo-relative `path/to/file.py::symbol_name` (stable across edits) rather than bare `file.py:LINE`; line citations rot on the first edit above them and bare filenames do not resolve at all.
-- Validate with `python3 scripts/audit/citation_check.py <doc.md>` — exit status is non-zero on broken citations, so it can gate CI for documents meant to stay current.
+- Validate with `python3 scripts/verify/citation_check.py <doc.md>` — exit status is non-zero on broken citations, so it can gate CI for documents meant to stay current.
 
 ## Local environment caveat
 
@@ -40,4 +40,4 @@
 
 ## Pre-push verification gate
 
-- Before pushing, run `python3 scripts/audit/preflight.py` (`--quick` for the fast version). It exists because of a recurring failure pattern regression tests cannot catch: test-infrastructure drift (a test importing a module that does not exist), collection cascade (one bad import aborts collection of the whole 31k+ suite), and toolchain lint drift (CI compiles rust with warnings denied; local builds do not). The gate runs pytest collection integrity, ruff, and cargo check with `-D warnings` matching CI strictness in seconds-to-a-minute. Several commits in late November went red on master for exactly these classes while in-flight CI runs were being cancelled by rapid successive pushes.
+- Before pushing, run `python3 scripts/verify/preflight.py` (`--quick` for the fast version). It exists because of a recurring failure pattern regression tests cannot catch: test-infrastructure drift (a test importing a module that does not exist), collection cascade (one bad import aborts collection of the whole 31k+ suite), and toolchain lint drift (CI compiles rust with warnings denied; local builds do not). The gate runs pytest collection integrity, ruff, and cargo check with `-D warnings` matching CI strictness in seconds-to-a-minute. Several commits in late November went red on master for exactly these classes while in-flight CI runs were being cancelled by rapid successive pushes.

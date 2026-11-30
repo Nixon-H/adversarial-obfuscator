@@ -53,14 +53,14 @@ seeds exist to make **debugging** possible, not to add security.
 
 The implementation history is visible in the code comments:
 
-- `phase09_adversarial.py` records that `hash()` of a string is randomised per
+- `stage09_adversarial.py` records that `hash()` of a string is randomised per
   process, so the same payload produced different adversarial injections and a
   CI failure could never be rebuilt; `--seed` replaced the hash.
-- `phase10_provenance.py` records the same defect for provenance poisoning,
+- `stage10_provenance.py` records the same defect for provenance poisoning,
   which also carried machine-specific absolute paths into the seed.
 - `scripts/build.py` seeds `random` so the transform order is pinned; the
   comment says this is why a flag could pass locally and fail in CI.
-- `scripts/phases/phase01_obfuscate.py` threads `--seed` into transform
+- `scripts/stages/stage01_obfuscate.py` threads `--seed` into transform
   options because `decoys` was the only level-3 addition and fell back to
   `secrets.SystemRandom()`.
 
@@ -75,12 +75,12 @@ These are reproducibility fixes. They are not security features.
 ```
 argparse --seed N
   └─ main(): random.seed(N)                       # global Python RNG
-  └─ phase01_obfuscate(extra_options["seed"]=N)
+  └─ stage01_obfuscate(extra_options["seed"]=N)
        ├─ SemanticDecoyApiInjector(seed=N)
        ├─ AntiReaInjector(seed=N)
        └─ build_pipeline(source, seed=N, extra_options=...)
-  └─ phase09_adversarial: seed = N & 0xFFFFFFFF
-  └─ phase10_provenance:  seed = N & 0xFFFFFFFF
+  └─ stage09_adversarial: seed = N & 0xFFFFFFFF
+  └─ stage10_provenance:  seed = N & 0xFFFFFFFF
   └─ LLMFingerprinter(seed=N)
   └─ ReasoningLoopInjector(seed=_stage_seed(opts))
   └─ FunctionIntentObfuscator(seed=_stage_seed(opts))
@@ -90,7 +90,7 @@ argparse --seed N
 `sha256("stage:<N>")[:8]`, so two stages do not share one stream. Without
 `--seed` it returns `secrets.randbits(32)`.
 
-**Previously a gap, now fixed.** `phase01_obfuscate.py` called
+**Previously a gap, now fixed.** `stage01_obfuscate.py` called
 `build_pipeline(source, mba_validator=..., extra_options=extra_opts)` without
 passing `seed=`. `ObfuscationTransformer` therefore had `self.seed is None`, so
 its `_patch_secrets()` branch was skipped and string keys stayed random. The
@@ -116,7 +116,7 @@ where those three phases are off. The environment fallback is implemented in
 
 ```
 argparse --build-id STR
-  └─ phase06_package: recorded in the build manifest / signature sidecar
+  └─ stage06_package: recorded in the build manifest / signature sidecar
   └─ if --package pytoc and --lowering:
          seed = STR.encode() or os.urandom(16)
          build_kernel(..., seed)

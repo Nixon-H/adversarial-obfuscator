@@ -84,7 +84,7 @@ commit deleted and isolates the ones whose *call* was the point.
 - `relay/` — Rust relay binary (payload execution)
 - `native/` — C/C++ native extensions
 - `scripts/` — Build pipeline scripts
-  - `scripts/phases/` — the ordered build stages
+  - `scripts/stages/` — the ordered build stages
   - `scripts/evaluation/` — measurement and red-team tools (the LLM
     tools need `pip install -r requirements-ai.txt`)
   - `scripts/lint/` — the lint gate and the deterministic cleanup

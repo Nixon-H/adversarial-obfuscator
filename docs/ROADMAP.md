@@ -14,9 +14,9 @@ The Shadow Compiler is a multi-stage pipeline that transforms Python source into
 a protected artefact, originally designed as a native binary. Phases 1-6 form
 the baseline pipeline. Phases 7-15 (Phase 2) add advanced protections;
 **Phase 2 is enabled by default** via `config/default.json`
-(`shadow_compiler.phase2.enabled = true`), and `--phase2` is a hidden
+(`shadow_compiler.advanced protection.enabled = true`), and `--advanced protection` is a hidden
 (undocumented) flag kept for compatibility. Phase 2 Extras (Section 19
-techniques) are behind `--phase2-extras`.
+techniques) are behind `--advanced protection-extras`.
 
 > **Status note:** the phase list below records the original design. The
 > shipped pipeline is now driven by `obfuscator/core/transforms.py` +
@@ -110,7 +110,7 @@ Python Source
 - Whitebox AES payload encryption
 - Build pipeline integration
 
-## Phase 2 — Classification Pass (Done, behind `--phase2`)
+## Phase 2 — Classification Pass (Done, behind `--advanced protection`)
 ### Tasks
 - [x] Function-level classification (standard / crown_jewel / jit_target)
 - [x] Heuristic scoring engine (crypto ops, control flow, constants, startup patterns)
@@ -120,7 +120,7 @@ Python Source
 - [x] CLI: `python -m obfuscator.classification scan <source.py>`
 - [x] CLI: `python -m obfuscator.classification classify <source.py> -o report.txt`
 - [x] Config-driven thresholds (`crown_jewel_threshold`, `jit_threshold`)
-- [x] Build pipeline integration (`--classify`, `--phase2`, `--phase2-only`)
+- [x] Build pipeline integration (`--classify`, `--advanced protection`, `--advanced protection-only`)
 - [x] Verification script: `scripts/verify_phase2.py`
 
 ### Why
@@ -183,7 +183,7 @@ The runtime handles decryption, integrity verification, and anti-forensics witho
 ### Why
 The binary should be a pure launcher — decrypt, integrity check, execute, self-destruct. No networking, no C2, no server.
 
-## Phase 8 — VM ISA + Bytecode Compiler (Built, behind `--phase2`)
+## Phase 8 — VM ISA + Bytecode Compiler (Built, behind `--advanced protection`)
 ### Tasks
 - [x] Custom VM instruction set (16 registers, 8/16-bit opcodes, variable-width encoding)
 - [x] Python→VM bytecode compiler (crown jewel functions only)
@@ -194,7 +194,7 @@ The binary should be a pure launcher — decrypt, integrity check, execute, self
 ### Why
 Crown jewel functions execute inside a custom VM whose instruction set changes every build. Static analysis of VM bytecode reveals nothing about the original logic.
 
-## Phase 9 — Mutating ISA (Built, behind `--phase2`)
+## Phase 9 — Mutating ISA (Built, behind `--advanced protection`)
 ### Tasks
 - [x] Level 1: Opcode permutation table (Fisher-Yates shuffle per build)
 - [x] Level 2: Handler permutation (semantics-preserving micro-op reordering)
@@ -204,7 +204,7 @@ Crown jewel functions execute inside a custom VM whose instruction set changes e
 ### Why
 The same source produces structurally different bytecode every build. **Frozen-map decoding fails across the variants tested** — an earlier revision of this line said an attacker "cannot decode it without the per-build permutation key", which overstates what was measured: nothing here tests whether an attacker can *parse or adapt*, which is why `docs/LIMITATIONS.md` opens by stating that no construction here resists a root-privileged analyst. Corrected under finding AI-RE-001.
 
-## Phase 10 — JIT Template Generation (Built, behind `--phase2`)
+## Phase 10 — JIT Template Generation (Built, behind `--advanced protection`)
 ### Tasks
 - [x] Template IR (parameterised IR blocks with slot markers)
 - [x] Encrypted template storage (AES-256-CTR with JIT magic header)
@@ -215,7 +215,7 @@ The same source produces structurally different bytecode every build. **Frozen-m
 ### Why
 JIT target functions (small, startup code) don't need the full pipeline. An encrypted template that gets specialized and compiled at runtime is smaller and protects against static analysis.
 
-## Phase 11 — Variant Pool (Built, behind `--phase2`)
+## Phase 11 — Variant Pool (Built, behind `--advanced protection`)
 ### Tasks
 - [x] Multi-variant code clone generator (4 strategies: loop/recursive/table/unrolled)
 - [x] Build-time variant selection (deterministic from build seed)
@@ -225,7 +225,7 @@ JIT target functions (small, startup code) don't need the full pipeline. An encr
 ### Why
 An attacker reverse-engineering one execution sees only one variant. The next run takes a different code path from the pool. Transferable RE knowledge approaches zero.
 
-## Phase 12 — Provenance Removal (Built, behind `--phase2`)
+## Phase 12 — Provenance Removal (Built, behind `--advanced protection`)
 ### Tasks
 - [x] Error message scanner + integer error code replacement
 - [x] Protocol/format string detection + encoding (XOR fragment assembly at runtime)
@@ -238,7 +238,7 @@ An attacker reverse-engineering one execution sees only one variant. The next ru
 ### Why
 Analysts identify algorithms faster through data (strings, constants, imports) than through code. Provenance removal eliminates these fingerprints.
 
-## Phase 13 — Data-Flow Obfuscation (Built, behind `--phase2`)
+## Phase 13 — Data-Flow Obfuscation (Built, behind `--advanced protection`)
 ### Tasks
 - [x] Affine variable encoding: `x_enc = (A*x + b) mod 2^64`, per-variable per-build constants
 - [x] Value splitting across multiple storage locations (XOR masks, reconstruct on use)
@@ -249,7 +249,7 @@ Analysts identify algorithms faster through data (strings, constants, imports) t
 ### Why
 Symbolic execution tools handle flattened control flow — they follow data, not structure. Data-flow obfuscation attacks the relationship between variable definitions and uses.
 
-## Phase 14 — Semantic Fragmentation (Built, behind `--phase2`)
+## Phase 14 — Semantic Fragmentation (Built, behind `--advanced protection`)
 ### Tasks
 - [x] Algorithm analyzer (data-flow analysis to find optimal split boundaries)
 - [x] Fragment generator (split function into N fragments, each meaningless in isolation)
@@ -260,7 +260,7 @@ Symbolic execution tools handle flattened control flow — they follow data, not
 ### Why
 A complete function has a recoverable boundary. Fragmentation destroys the natural unit of analysis — fragments distributed across the binary look unrelated.
 
-## Phase 15 — Watermark Embedding (Built, behind `--phase2`)
+## Phase 15 — Watermark Embedding (Built, behind `--advanced protection`)
 ### Tasks
 - [x] BCH error-correcting code (BCH(127,64) with GF(2^8), corrects 30-40% bit loss)
 - [x] IR-level watermark embedder (CFG pattern insertion: P0/P1 per bit)
@@ -282,9 +282,9 @@ Watermarking does not protect code — it identifies it. If protected code leaks
 ### Why
 Every build produces a unique binary. Same source → different binary each time. No two builds are identical. Reversing build N provides zero transferable knowledge to build N+1.
 
-## Optional Protection Techniques (behind `--phase2-extras` flag)
+## Optional Protection Techniques (behind `--advanced protection-extras` flag)
 
-These techniques are available but **disabled by default**. They add complexity without proportional security value for most use cases. Enable individually via config or with the `--phase2-extras` flag:
+These techniques are available but **disabled by default**. They add complexity without proportional security value for most use cases. Enable individually via config or with the `--advanced protection-extras` flag:
 
 | Technique | Location | Effect | Why Disabled by Default |
 |-----------|----------|--------|------------------------|
@@ -317,17 +317,17 @@ These techniques are available but **disabled by default**. They add complexity 
 | 14 | Phase 6 | Runtime compile (Rust) | 30-60s | Built |
 | 15 | Phase 7 | Relay compile / cross | 60-180s | Built |
 | 16 | Phase 16 | Package + manifest | < 1s | Built |
-| 17 | Phase 2 Extras | Optional protection techniques (--phase2-extras flag) | < 1s | Built |
+| 17 | Phase 2 Extras | Optional protection techniques (--advanced protection-extras flag) | < 1s | Built |
 
-**Total (baseline, no phase2):** ~100-260s
-**Total (full phase2):** ~115-320s
+**Total (baseline, no advanced protection):** ~100-260s
+**Total (full advanced protection):** ~115-320s
 
 ## Honest Limits
 - **VM interpreter overhead**: Crown jewel functions inside the VM run 10-50x slower than native. The classification pass must be conservative — only 5-10% of functions should be tagged as crown jewel.
 - **JIT templates are not baseline JIT**: The template system specialises parameterised IR blocks at startup. It does not do hot-path profiling. It trades startup latency for smaller binary size.
 - **Mutating ISA ≠ cryptographic security**: Opcode permutation makes static analysis harder, but a determined attacker with execution traces can reconstruct the mapping. Per-run keys help but do not eliminate this.
 - **Variant pool increases binary size**: Each variant is a copy of the function. 3 variants × 5 crown jewel functions can add 100-300KB to the binary.
-- **Phase 2 features are experimental**: All Phase 2 features (7-15) are available behind `--phase2` but are not battle-tested. Expect edge cases with complex Python and longer build times.
+- **Phase 2 features are experimental**: All Phase 2 features (7-15) are available behind `--advanced protection` but are not battle-tested. Expect edge cases with complex Python and longer build times.
 - **LLVM codegen validated**: All three OLLVM passes (BCF, FLA, SUB) verified to produce valid `.o` files through `llc`. FLA dominance fix (alloca lift + renumber) resolved the last `llc` rejection.
 - **No cloud / C2**: The pipeline produces standalone binaries. No phone-home, no C2, no licensing server integration.
 
@@ -344,7 +344,7 @@ These techniques are available but **disabled by default**. They add complexity 
 - Anti-debug (12 checks)
 - Test suite (`python3 -m pytest tests/ -q`; the per-phase counts below are from June 2026 and are kept as a design record. The live suite size is a moving number -- read it from the run, not from a doc)
 
-### Phase 2 Extensions (enabled by default via `config/default.json`; `--phase2` is a hidden compatibility flag)
+### Phase 2 Extensions (enabled by default via `config/default.json`; `--advanced protection` is a hidden compatibility flag)
 - Phase 2: Classification pass (heuristic scoring + `@protect()` decorators) — 13 tests
 - Phase 8: VM ISA + bytecode compiler + interpreter (35 opcodes, computed dispatch) — 9+6+11 tests
 - Phase 9: Mutating ISA (3 levels: opcode shuffle, handler permute, fusion/split) — 11 tests
@@ -357,9 +357,9 @@ These techniques are available but **disabled by default**. They add complexity 
 - All 11 Phase 2 component imports verified working via `scripts/verify_phase2.py`
 - Phase 2 unit tests: run `python3 scripts/verify_phase2.py` (per-component import + behaviour checks)
 
-### Optional Extras (behind `--phase2-extras` flag, wired as pipeline step 17)
+### Optional Extras (behind `--advanced protection-extras` flag, wired as pipeline step 17)
 - Anti-debug API calls, process/VM detection, header wiping, self-delete, AMSI/ETW bypass
 - Packing (UPX), timing checks, import table obfuscation
-- `--phase2-extras` CLI flag sets `config.phase2_extras.enabled = True`, read by `phase_optional_extras()` in build pipeline
+- `--advanced protection-extras` CLI flag sets `config.advanced_protection extras.enabled = True`, read by `phase_optional_extras()` in build pipeline
 - `--skip-extras` flag to bypass
 - See "Optional Protection Techniques" section above

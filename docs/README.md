@@ -156,7 +156,7 @@ Recorded here rather than hidden:
    `REPRODUCIBILITY.md` states the current behaviour.
 6. **The packed loader is not byte-reproducible.** `--seed` now makes the
    source emitter byte-identical for the same payload/tool/flags (the wiring
-   fix is in `phase01_obfuscate.py`), but the loader still draws blob/string/
+   fix is in `stage01_obfuscate.py`), but the loader still draws blob/string/
    section keys and packaging choices from `secrets`. `--pin-structure` pins
    structure only. [`SEED_ARCHITECTURE.md`](SEED_ARCHITECTURE.md) §3.1 and §5.
 7. **Attack measurement is bounded, not a study.** [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md)

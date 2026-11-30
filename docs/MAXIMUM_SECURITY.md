@@ -78,7 +78,7 @@ where more than one sample exists. Do not use size as a proxy for strength.
 | Default O4, run 1 / 2 | 2.3 s / 1.9 s | 34,174 / 34,192 B | Yes (`OK`) |
 | O5, run 1 / 2 | 1.9 s / 1.9 s | 34,076 / 33,797 B | Yes (`OK`) |
 | O5 + `--lowering all`, run 1 / 2 | 1.9 s / 1.9 s | 37,280 / 37,505 B | Yes with `PYTHONPATH=obfuscator`; no without |
-| O0 + `--phase2-only none` | 1.8 s | 6,282 B | Yes — **not** a copy |
+| O0 + `--advanced protection-only none` | 1.8 s | 6,282 B | Yes — **not** a copy |
 | `--skip obfuscate` | 1.8 s | 2,635 B | Yes — byte-identical copy |
 
 The O5 build is not consistently larger or smaller than O4. Output size is a
@@ -626,7 +626,7 @@ and the packaging options `--package pytoc pyinstaller cross=TARGETS`.
 **Loader path maximum additions:** `--package layers=25 stego`, the access
 gates (`--access trial=7d expire=… hwid=…`), the licence gate
 (`--licence token=… env-only bootstrap-encrypted chain`), and assurance
-reports (`--audit all` — reports do not change the artefact).
+reports (`--verify all` — reports do not change the artefact).
 
 **One-flag maximum:** `--package all` (alias `everything`) means "package
 with everything else". On the native path it expands to `pytoc pyinstaller
@@ -789,7 +789,7 @@ Recorded because they are evidence:
    component reads.**
 6. **`--seed` used to be partial; the wiring is fixed.** Before the fix, three
    same-seed O4 builds gave 29,805 / 29,800 / 29,805 bytes and the first
-   difference was the string key. `phase01_obfuscate.py` now passes `seed=`
+   difference was the string key. `stage01_obfuscate.py` now passes `seed=`
    into `build_pipeline`; three builds are byte-identical at 29,802 bytes. The
    packed loader is still not reproducible (random keys/packaging).
 7. **`--pin-structure` does not reproduce a build.** 1,882,254 / 1,882,385

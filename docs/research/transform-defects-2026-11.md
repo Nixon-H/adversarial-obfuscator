@@ -136,7 +136,7 @@ key is random by design and masked comparisons are the only honest test:
 | 3 | **different** |
 
 `resolve(3) - resolve(2)` is exactly one flag: `decoys`. The seed never reached
-it — `phase01_obfuscate.py` built its option dict without `'seed'`, so the decoy
+it — `stage01_obfuscate.py` built its option dict without `'seed'`, so the decoy
 injector fell back to `secrets.SystemRandom()`.
 
 Fixed by threading `--seed` into the transform options. Level-3 builds are now

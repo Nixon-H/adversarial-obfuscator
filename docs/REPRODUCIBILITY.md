@@ -283,7 +283,7 @@ pins structure but not key material.
 
 Before the fix, three `--seed 42` builds differed (29,805 / 29,800 / 29,805
 bytes); the first differing line was the string-encryption key. The cause was
-that `phase01_obfuscate.py` never passed `seed=` into `build_pipeline`, so the
+that `stage01_obfuscate.py` never passed `seed=` into `build_pipeline`, so the
 transformer never ran its `secrets` patch. [`SEED_ARCHITECTURE.md`](SEED_ARCHITECTURE.md)
 records the experiment and the fix.
 
