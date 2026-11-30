@@ -164,7 +164,7 @@ def test_compute_claim_score_with_evidence():
 # Audit Integration Tests
 # =========================================================================
 
-def test_audit_source():
+def test_scan_source():
     with tempfile.TemporaryDirectory() as tmpdir:
         filepath = os.path.join(tmpdir, "src.py")
         with open(filepath, "w") as f:

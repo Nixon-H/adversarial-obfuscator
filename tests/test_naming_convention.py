@@ -83,3 +83,74 @@ def test_no_phase2_namespace_in_config():
     assert "phase2" not in sc
     assert "phase2_extras" not in sc
     assert "advanced_protection" in sc
+
+
+def _iter_py_files_with_tests():
+    for base in SCAN_ROOTS + ("tests",):
+        bpath = os.path.join(ROOT, base)
+        if not os.path.isdir(bpath):
+            continue
+        for root, dirs, files in os.walk(bpath):
+            dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+            for fn in files:
+                if fn.endswith(".py"):
+                    yield os.path.join(root, fn)
+
+
+def test_no_audit_class_or_function_identifiers():
+    """The 2026-12 rename moved AuditReport/AuditFinding/AuditCategory/
+    IndependentAuditor/audit_file/audit_provenance and the audit_* category
+    methods to verification/check/review terminology. sys.audit (the stdlib
+    hook API in vendored corpus code) is not an identifier we control and
+    is excluded by the def/class anchoring."""
+    banned_def = re.compile(r"^(?:\s*)def audit_", re.M)
+    banned_class = re.compile(r"^class (?:Audit|IndependentAuditor)", re.M)
+    banned_refs = re.compile(r"\b(?:AuditReport|AuditFinding|AuditCategory|AuditDriftDetector|IndependentAuditor)\b")
+    offenders = []
+    for path in _iter_py_files_with_tests():
+        if os.path.basename(path) == "test_naming_convention.py":
+            continue  # the banned patterns live here as string literals
+        try:
+            text = open(path, encoding="utf-8").read()
+        except (UnicodeDecodeError, OSError):
+            continue
+        if banned_def.search(text) or banned_class.search(text) or banned_refs.search(text):
+            offenders.append(os.path.relpath(path, ROOT))
+    assert not offenders, "audit identifiers reappeared: %s" % sorted(offenders)
+
+
+def test_no_audit_named_test_files():
+    offenders = [fn for fn in os.listdir(os.path.join(ROOT, "tests"))
+                 if "audit" in fn.lower() and fn.endswith(".py")]
+    assert not offenders, "audit-named test files: %s" % offenders
+
+
+def test_cli_exposes_verify_not_audit():
+    build_src = open(os.path.join(ROOT, "scripts", "build.py"), encoding="utf-8").read()
+    assert 'add_argument("--verify"' in build_src
+    assert 'add_argument("--audit"' not in build_src
+    assert "_VERIFY_CATALOG" in build_src
+    assert "_AUDIT_CATALOG" not in build_src
+
+
+def test_scanners_match_stage_not_phase_functions():
+    """The subtlest break in the rename: the verification machinery scans
+    stage modules by function-name prefix. Filters anchored on the retired
+    phase_/phase prefix silently scanned nothing -- every scanner looked
+    healthy while validating zero files."""
+    scanner_files = [
+        "scripts/runtime_truth/monitor.py",
+        "scripts/independent_review/reviewer.py",
+        "scripts/verification_diversity/diversity.py",
+        "scripts/invariant_engine/engine.py",
+    ]
+    offenders = []
+    for rel in scanner_files:
+        text = open(os.path.join(ROOT, rel), encoding="utf-8").read()
+        for line in text.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("#"):
+                continue
+            if 'startswith("phase' in stripped or "startswith('phase" in stripped:
+                offenders.append((rel, stripped[:80]))
+    assert not offenders, "phase-anchored scanner filters: %s" % offenders

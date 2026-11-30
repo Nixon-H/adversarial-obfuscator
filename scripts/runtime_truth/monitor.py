@@ -191,7 +191,7 @@ class RuntimeTruthMonitor:
 
         1. The known phase-function names are collected by parsing every
            phases/phase*.py module for FunctionDefs — the old model compared
-           call names against FILE names filtered by startswith("phase_"),
+           call names against FILE names filtered by the retired phase prefix,
            which silently excluded every numbered phaseNN_xxx.py module.
         2. Every ast.Call node in build.py is examined, not only bare
            expression statements — real call sites are predominantly nested
@@ -335,7 +335,7 @@ class RuntimeTruthMonitor:
         function_file_map: dict[str, str] = {}
         for fname in os.listdir(phases_dir):
             # Numbered phase modules are named phaseNN_xxx.py — a plain
-            # startswith("phase_") filter silently excludes all of them.
+            # a plain underscore-anchored filter silently excludes all of them.
             if not (fname.startswith("stage") and fname.endswith(".py")):
                 continue
             fpath = os.path.join(phases_dir, fname)
