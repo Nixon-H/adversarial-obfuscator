@@ -452,7 +452,11 @@ _MANAGED_DESTS = set(_AUDIT_CATALOG.values()) | set(_RESEARCH_CATALOG.values()) 
 # (evidence/collector.py BUILD_ARTIFACT_CLAIM_MAP).  Opt out per-feature
 # with --research no-<name>.
 _RESEARCH_DEFAULT_ON = frozenset({
-    "gpu_execution",
+    # NOTE: gpu_execution is deliberately absent: the conflict database
+    # (scripts/conflicts/known_conflicts.py) records it as SUBSUMED by
+    # gpu_hybrid (overlap) and as ERROR-incompatible with --skip-llvmgen,
+    # so defaulting it on both overlaps and breaks every legitimate
+    # llvmgen-skipping build.  gpu_hybrid is the non-overlapping superset.
     "gpu_hybrid",
     "uarch_watermark",
     "uarch_diversity",
