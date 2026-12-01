@@ -1764,3 +1764,176 @@ Cloudflare account are trusted infrastructure. The free tier is suitable for
 lightweight remote functions, not heavy computation or tight client loops.
 The implementation must remain out of customer artifacts, repositories, logs,
 and deployment output.
+
+---
+
+## 10. Consolidated environment-variable reference (2026-12-02)
+
+Every `NIXON_*`/`NX_*` variable the implementation reads, grouped by role.
+**Rule: secrets are exported, never written into artefacts or command lines
+that get logged.** "Build" = needed when building; "run" = needed when the
+artefact runs; "operator" = operator tooling only.
+
+### Secrets and key material (never commit, never embed)
+
+| Variable | When | Purpose |
+|---|---|---|
+| `NX_SEAL_SHARD` / `NX_TABLE_SHARD` | build+run | String-seal shard; when present at build the payload key is shard-bound. 0/4 secrets recovered with it vs 4/4 inline (measured) |
+| `NIXON_ARTEFACT_SIGN_KEY` | build only | Ed25519 provenance signing key (hex) |
+| `NIXON_PROVENANCE_PUBKEY` | run only | Out-of-band public-key pin; re-signed artefacts refused |
+| `NIXON_LICENCE_PRIVATE_KEY` / `NIXON_LICENCE_PUBLIC_KEY` | operator | Licence issuing/verification keys |
+| `NIXON_ARTIFACT_KEY_HEX` | operator | artefact sidecar signing (`scripts/artifact_sign.py`) |
+| `NIXON_BUILD_MANIFEST_KEY` / `NIXON_BUILD_MANIFEST_PUBKEY` | operator | build-manifest signing/verification |
+| `NIXON_SIGN_KEY` / `NIXON_ARTEFACT_SIGN_KEY` (fallback chain) | build | signing key resolution order |
+| `NIXON_REMOTE_SECRET` | operator/relay | shared remote-execution HMAC secret — env only, never CLI |
+| `NIXON_REMOTE_MASTER_SECRET` | worker secret | customer-credential derivation root (per-customer HMAC+TOTP pairs) |
+| `NIXON_REMOTE_TOTP_SECRET` / `NIXON_REMOTE_TOTP2_SECRET` | legacy shared mode | two independent authenticator seeds — must differ or the service refuses |
+| `NIXON_VAPID_PRIVATE` / `NIXON_VAPID_PUBLIC` / `NIXON_VAPID_SUBJECT` | worker | Web Push tickle signing (payload-less) |
+| `NIXON_DEPLOY_KEY` / `NIXON_DEPLOY_OWNER` / `NIXON_DEPLOY_RPC` / `NIXON_DEPLOY_CHAIN` | operator | on-chain licence deployment (never the artefact) |
+
+### Artefact runtime behaviour
+
+| Variable | When | Purpose |
+|---|---|---|
+| `NIXON_LICENCE` / `NIXON_LICENSES` | run | licence token path(s) for gated artefacts |
+| `NIXON_KOD` | run | arms kill-on-detect for VM/confidence gates (default monitor-only) |
+| `NIXON_DRIVER_CHECK` | run | arms the BYOVD driver blocklist gate live (default off) |
+| `NIXON_SNAPSHOT_OFF` | run | opt out of frozen-stdlib snapshot enforcement |
+| `NIXON_STDLIB_AUDIT_OFF` | run | opt out of stdlib monkeypatch audit |
+| `NIXON_AUDITHOOK_PLANT_OFF` | run | opt out of audit-hook plant detection |
+| `NIXON_MEM_REPORT` | run | path for the memory-protection self-report JSON |
+| `NIXON_TRACEBACKS` | run | permit tracebacks in a failing artefact (default silent) |
+| `NIXON_VERIFY_SKIP_VERSION_CHECK` + (`NIXON_CI` or `NIXON_ALLOW_SKIP`) | CI only | cross-version fixture testing; BOTH required; never production |
+| `NIXON_REMOTE_URL` / `NIXON_REMOTE_CUSTOMER_ID` / `NIXON_REMOTE_TOTP` / `NIXON_REMOTE_TOTP_SECONDARY` | run | customer-side remote-execution transport fields |
+| `NIXON_REMOTE_TOTP_PROMPT` | run | interactive TOTP prompt for split artefacts |
+
+### Build-time behaviour and toolchain
+
+| Variable | When | Purpose |
+|---|---|---|
+| `NIXON_VM_DISPATCH` | build | VM family selection: `a`/`b`/`alternate` (per-build-id alternation) |
+| `NIXON_REPRODUCIBLE` | build | pinned-seed reproducible build mode |
+| `NIXON_ASCII_IDS` | build | force ASCII identifiers (native builds need this — measured Cython latin-1 failure) |
+| `NIXON_NATIVE_CC` | build | C compiler override for native components |
+| `NIXON_REQUIRE_PROVENANCE` / `NIXON_REQUIRE_CFG` / `NIXON_REQUIRE_DEP_LOCK` / `NIXON_REQUIRE_PACK_V` | build | fail the build when the named control cannot be proven |
+| `NIXON_ALLOW_DEP_DRIFT` | build | permit dependency-version drift (default refuse) |
+| `NIXON_UPX_SHA` | build | pinned UPX binary hash |
+| `NIXON_MSVC_LOAD_CONFIG` | build | MSVC load-config injection control |
+| `NIXON_LAST_TRANSFORMS` / `NIXON_DUMP_RAW` / `NIXON_ENC` / `NIXON_HEADER` / `NIXON_PATH_MARKER` / `NIXON_PROTECTED` | test/debug | transform-output inspection hooks |
+| `NIXON_LOG_REDIRECT` | build | console-to-file logging redirect (0 disables) |
+| `NIXON_LADDER_DEBUG` / `NIXON_KERNEL_FAST_DEBUG` / `NIXON_AUDIT_TIMING` | debug | diagnostic output for kill ladder / kernel fast tier / audit timing |
+
+### Farm, deployment and operations
+
+| Variable | When | Purpose |
+|---|---|---|
+| `NIXON_FARM_WAIT_DEADLINE` | operator | cloud-build wait ceiling (default 90 min — runner allocation alone measured 20-45+) |
+| `NIXON_TOR_PROXY` | operator | Tor SOCKS proxy for farm API traffic |
+| `NIXON_FARM_ID` / `NIXON_FARM_REPO_PUBLIC` | legacy | retired farm concepts — do not use |
+| `NIXON_SOURCE_COMMIT` | operator | commit pin recorded in attestation |
+| `NIXON_AUTHENTICODE_CERT` / `NIXON_AUTHENTICODE_KEY` / `NIXON_AUTHENTICODE_PASS` | operator | real-certificate Authenticode signing |
+| `NIXON_REMOTE_RATE_LIMIT_PER_MINUTE` / `NIXON_REMOTE_QUOTA_PER_DAY` / `NIXON_REMOTE_AUTH_FAILURE_LIMIT_PER_MINUTE` / `NIXON_REMOTE_TOTP_PAIR_MAX_USES` / `NIXON_REMOTE_MAX_PENDING` / `NIXON_REMOTE_APPROVAL_EXPIRY_SECONDS` / `NIXON_REMOTE_APPROVAL_MODE` / `NIXON_REMOTE_APPROVAL_TIMEOUT` / `NIXON_REMOTE_TOTP_WITH_APPROVAL` / `NIXON_REMOTE_DISABLED_CUSTOMERS` / `NIXON_REMOTE_ALLOW_SHARED` / `NIXON_REMOTE_RP_ID` / `NIXON_REMOTE_ANOMALY*` | worker secrets | remote-service usage policy — see the deployment runbook below |
+
+---
+
+## 11. Absolute maximum with split execution and dual-TOTP (2026-12-02)
+
+The §5.3 commands protect the artefact. This variant additionally **removes**
+the confidential functions from it: `@remote` implementations never ship —
+the artefact carries stubs calling the operator's service, authenticated by
+HMAC plus **two independent authenticator TOTP codes**, with optional
+request-bound phone approval.
+
+### Build (adds to the ABSOLUTE command)
+
+```bash
+# Mark functions @remote in the payload, then:
+python3 -m obfuscator.core.pipeline build payload.py \
+  --anti-rea-level maximum --section-count 8 --watermark NX-MAX-001 \
+  --transforms data function-intent speculation remote \
+      remote-bundle=/secure/operator/acme-remote-bundle.json \
+      remote-cloudflare=/secure/operator/acme-worker \
+      string-key-env=NX_SEAL_SHARD \
+  --access trial=7d hwid-lock kod driver-check name-gate ...   # as §5.3
+```
+
+Fail-closed properties (verified in implementation): refuses a fully-local
+artefact as a silent no-op split; refuses to proceed without an explicit
+`remote-bundle` path; the client stub is written mode-0600; the split runs
+before compilation, farm upload and loader embedding so the implementation
+cannot leak into any shipped blob.
+
+### Cloudflare Worker deployment runbook
+
+```bash
+# 1. The build above writes the worker project to /secure/operator/acme-worker
+cd /secure/operator/acme-worker
+
+# 2. Generate the master secret (customer-credential derivation root)
+python3 -m obfuscator.cloudflare_remote provision-master --out master.json
+#    -> master.json contains the hex master secret. Owner-only; never commit.
+
+# 3. Local validation (optional)
+uvx --from workers-py pywrangler dev
+
+# 4. Deploy
+uvx --from workers-py pywrangler deploy
+
+# 5. Configure secrets on the deployed worker
+uvx --from workers-py pywrangler secret put NIXON_REMOTE_MASTER_SECRET
+# optional policy overrides:
+uvx --from workers-py pywrangler secret put NIXON_REMOTE_RATE_LIMIT_PER_MINUTE
+uvx --from workers-py pywrangler secret put NIXON_REMOTE_QUOTA_PER_DAY
+uvx --from workers-py pywrangler secret put NIXON_REMOTE_TOTP_PAIR_MAX_USES
+
+# 6. Per-customer provisioning (repeat per customer)
+python3 -m obfuscator.cloudflare_remote provision-customer \
+    --master master.json --customer acme --out acme-provisioning/
+#    -> two independent TOTP enrolment URIs (scan into two separate
+#       authenticators), the customer HMAC secret, 8 single-use enrol
+#       tokens for phone-approval passkeys.
+
+# 7. Customer artefact runtime environment (ships to the customer,
+#    the secrets via a separate channel)
+export NIXON_REMOTE_URL=https://<worker>.workers.dev
+export NIXON_REMOTE_CUSTOMER_ID=acme
+#    TOTP codes entered at runtime (NIXON_REMOTE_TOTP_PROMPT=1) or exported.
+
+# 8. Administration
+python3 -m obfuscator.cloudflare_remote admin-secret --master master.json
+python3 -m obfuscator.cloudflare_remote list-keys --url <worker> --customer acme ...
+python3 -m obfuscator.cloudflare_remote revoke-key ...
+python3 -m obfuscator.cloudflare_remote revoke-stale-keys ...  # pre-passkey enrolments
+```
+
+Security properties of the deployed service (traced in
+`docs/MODULE_REFERENCE.md`): per-customer derived credentials — compromise
+of one customer is not compromise of another; dual-TOTP seeds compared at
+request time (identical seeds refuse the service); verified code-pair
+replay limit (default single use); nonce replay rejection, rate limits and
+quotas in a strongly consistent Durable Object; TOTP-failure throttling
+that charges only HMAC-valid attempts; stored approval requests never
+contain the short-lived codes; phone approval binds request hash to the
+passkey signature.
+
+### Rust relay alternative (self-hosted, no Cloudflare)
+
+```bash
+relay/target/release/nixon-relay --payload remote_impl.py \
+  --serve-remote --remote-bind 127.0.0.1:8787 --allow-remote
+export NIXON_REMOTE_SECRET=<hex>   # env only, never CLI — see docs/relay_config.md
+```
+
+---
+
+## 12. The three documents and their roles (consolidation note)
+
+- **This document (MAXIMUM_SECURITY.md)** — the operator runbook: what to
+  type, in what order, with what secrets discipline, and the measured
+  evidence for each choice.
+- **`docs/SECURITY_FEATURES.md`** — the implementation reference: what each
+  mechanism IS, exactly, with source citations. Read it to understand; read
+  this document to operate.
+- **`docs/TRANSFORMS.md`** — the honest taxonomy: what each flag changes
+  and what is measured vs inert. Consult it before adding a flag to a
+  maximum build — several flags are cosmetics or research-only.
