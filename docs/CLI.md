@@ -14,9 +14,9 @@ minimum build with no toolchain, see the quick start in
 
 ## Which entry point do I want?
 
-- **AST/phase-2 obfuscation only, no external toolchain:** `scripts/build.py`
-  with the five `--skip-*` flags. Phase-2 features from `config/default.json`
-  still run; add `advanced-protection only=LIST none` for the ladder alone.
+- **AST/advanced-protection obfuscation only, no external toolchain:** `scripts/build.py`
+  with the five `--skip-*` flags. Advanced-protection features from `config/default.json`
+  still run; add `--exclude advanced-protection` for the ladder alone.
 - **Full source pipeline (IR, LLVM, encryption, Rust relay):**
   `scripts/build.py` without the skips; needs `cargo`, `g++`, `llc`.
 - **Licensing, trial, HWID, watermark, section splitting, loader gates:** the
@@ -97,16 +97,20 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 
 | Option | What it does |
 |---|---|
+| `--build-id BUILD_ID` | Stable build id: seeds the semantic-lowering kernel and is recorded in the signature sidecar, so two builds with the same --build-id lower identically. It does not by itself make the whole build reproducible (default: empty = random per build) **Lowering-kernel seed only.** Seeds the `--package pytoc` semantic-lowering symbol map and is recorded in the manifest. It does not make the whole build reproducible, and a build without `--package pytoc` does not use it. |
+| `--diagnostic` | Diagnostic build: per-stage timings + transform counts + NOT-FOR-RELEASE marker |
 | `--force-output` | Allow -o/--output outside the repo build dir (default: refuse absolute/escaping paths) |
 | `--include-original` | Include original payload in build/ |
 | `-o, --output OUTPUT` | Staging path for the obfuscated script (the final artifact is written to build/) |
 | `--payload PAYLOAD` | Python script to obfuscate |
+| `--skip STAGE [STAGE ...]` | Skip build stages: conflict, obfuscate, irgen, llvmgen, encrypt, relay, extras, generate-payload-h |
 | `--version` | show program's version number and exit |
 
 ### Obfuscation ladder and AST transforms
 
 | Option | What it does |
 |---|---|
+| `--exclude FAMILY [FAMILY ...]` | Skip shield families. 'rea' turns every counter-REA layer off; namespaced entries skip one: rea.poison, rea.honey, rea.decoy, rea.attention, rea.traps, rea.storyline, rea.llm-resilient, rea.red-team, rea.self-critique, rea.manipulation, rea.prompt, rea.false-confidence, rea.multi-agent, rea.adversarial |
 | `--lowering LOWERING` | Semantic-lowering families CSV (io,scalar,string,conta iner,service,protocol,function,import,fusion + opt-in: arithmetic,truth,slice,format,augassign); default '' = disabled |
 | `--no-bogus-exceptions` | Disable fake exception handlers (default: on) |
 | `--no-cfg-flatten` | Disable control-flow flattening (default: on) |
@@ -115,6 +119,9 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 | `--no-opaque-predicates` | Disable opaque-predicate insertion (default: on) |
 | `--no-unicode-ids` | Disable Unicode symbol renaming (default: on) |
 | `--opt-level {0,1,2,3,4,5}` | Optimization/protection ladder O0-O5 (default: 4, recommended) |
+| `--optimize` | Enable cost-aware protection optimizer |
+| `--seed SEED` | seed every randomised domain: transform order, struct randomization, and the semantic-lowering kernel (reproducible builds) **Reproducibility seed.** Seeds the global `random` module, the AST transformer's RNG and its `secrets` patch, and several injectors. With the same payload, tool version and flags, the source emitter is byte-identical. It does **not** make the packed loader reproducible, and it is not key material. `--skip obfuscate` is the copy path. |
+| `--transforms OPT [OPT ...]` | Extra protection passes (off by default). Options: data = obfuscate data layout, data-level=3 = 1-3 intensity; function-intent = rename functions by what they do; speculation = speculation-resistant code; struct = randomise stack/heap/register layout, struct- level=3 = 1-3 intensitypin the pass RNG for reproducible builds |
 | `--validate [[fail]]` | Run SMT semantic validation; 'fail' also aborts the build when validation fails |
 
 ### Anti-analysis, counter-REA and deception
@@ -127,6 +134,7 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 
 | Option | What it does |
 |---|---|
+| `--access OPT [OPT ...]` | Loader-only access gates (hwid, trial, kod, ...). This native pipeline emits no packed loader, so --access is refused here; use 'python3 -m obfuscator.core.pipeline build --access ...' instead |
 | `--sign-key-env SIGN_KEY_ENV` | Env var name holding hex key for artifact signing sidecars (.sig.json; default: '' = disabled) |
 | `--watermark WATERMARK` | Embed semantic watermark string into IR |
 
@@ -134,24 +142,26 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 
 | Option | What it does |
 |---|---|
+| `--package OPT [OPT ...]` | Packaging. All options: pytoc = compile the result to a Cython .so; pytoc-out=PATH = where that .so goes; pyinstaller = write a PyInstaller spec; python- dll=PATH = embed a Python DLL in the payload header; rust-exe=PATH = embed a Rust EXE in the payload header; cross=TARGETS = cross-compile for win,linux,macos,linux-arm; all (or everything) = package with everything else: pytoc pyinstaller cross=all targets plus every --transforms pass and --validate fail |
 | `--vm-dispatch {a,b,alternate}` | Function-level virtualisation: compile eligible functions to a per-seed stack VM (a=switch dispatcher, b=threaded handlers, alternate=pick per build). Off by default: the conservative allowlist only virtualises simple numeric functions, so leaving it off is safe, not a gap. |
+
+### Verification, proofs and formal checking
+
+| Option | What it does |
+|---|---|
+| `--verify NAME [NAME ...]` | Run report/verification phases. Names are the old flag names without '--' (e.g. reality-score, security- gates, proof-coverage, verify-preservation); 'all' runs every report. key=value tunes a phase, e.g. confidence-level=0.99 or gate-threshold=0.8 |
+
+### Research, evaluation and reporting
+
+| Option | What it does |
+|---|---|
+| `--research NAME [NAME ...]` | Run experimental/sidecar phases (the ones that write build/ metadata but do not change the artefact), e.g. cfg-mutation, code-genome, tee, gpu-execution. 'all' runs every research phase |
 
 ### Other
 
 | Option | What it does |
 |---|---|
-| `--access OPT [OPT ...]` | Loader-only access gates (hwid, trial, kod, ...). This native pipeline emits no packed loader, so --access is refused here; use 'python3 -m obfuscator.core.pipeline build --access ...' instead |
-| `--build-id BUILD_ID` | Stable build id: seeds the semantic-lowering kernel and is recorded in the signature sidecar, so two builds with the same --build-id lower identically. It does not by itself make the whole build reproducible (default: empty = random per build) **Lowering-kernel seed only.** Seeds the `--package pytoc` semantic-lowering symbol map and is recorded in the manifest. It does not make the whole build reproducible, and a build without `--package pytoc` does not use it. |
-| `--diagnostic` | Diagnostic build: per-stage timings + transform counts + NOT-FOR-RELEASE marker |
-| `--exclude FAMILY [FAMILY ...]` | Skip shield families. 'rea' turns every counter-REA layer off; namespaced entries skip one: rea.poison, rea.honey, rea.decoy, rea.attention, rea.traps, rea.storyline, rea.llm-resilient, rea.red-team, rea.self-critique, rea.manipulation, rea.prompt, rea.false-confidence, rea.multi-agent, rea.adversarial |
 | `-h, --help` | show this help message and exit |
-| `--optimize` | Enable cost-aware protection optimizer |
-| `--package OPT [OPT ...]` | Packaging. All options: pytoc = compile the result to a Cython .so; pytoc-out=PATH = where that .so goes; pyinstaller = write a PyInstaller spec; python- dll=PATH = embed a Python DLL in the payload header; rust-exe=PATH = embed a Rust EXE in the payload header; cross=TARGETS = cross-compile for win,linux,macos,linux-arm; all (or everything) = package with everything else: pytoc pyinstaller cross=all targets plus every --transforms pass and --validate fail |
-| `--research NAME [NAME ...]` | Run experimental/sidecar phases (the ones that write build/ metadata but do not change the artefact), e.g. cfg-mutation, code-genome, tee, gpu-execution. 'all' runs every research phase |
-| `--seed SEED` | seed every randomised domain: transform order, struct randomization, and the semantic-lowering kernel (reproducible builds) **Reproducibility seed.** Seeds the global `random` module, the AST transformer's RNG and its `secrets` patch, and several injectors. With the same payload, tool version and flags, the source emitter is byte-identical. It does **not** make the packed loader reproducible, and it is not key material. `--skip obfuscate` is the copy path. |
-| `--skip STAGE [STAGE ...]` | Skip build stages: conflict, obfuscate, irgen, llvmgen, encrypt, relay, extras, generate-payload-h |
-| `--transforms OPT [OPT ...]` | Extra protection passes (off by default). Options: data = obfuscate data layout, data-level=3 = 1-3 intensity; function-intent = rename functions by what they do; speculation = speculation-resistant code; struct = randomise stack/heap/register layout, struct- level=3 = 1-3 intensitypin the pass RNG for reproducible builds |
-| `--verify NAME [NAME ...]` | Run report/verification phases. Names are the old flag names without '--' (e.g. reality-score, security- gates, proof-coverage, verify-preservation); 'all' runs every report. key=value tunes a phase, e.g. confidence-level=0.99 or gate-threshold=0.8 |
 
 <!-- END GENERATED CLI REFERENCE -->
 
@@ -175,11 +185,13 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 
 | Option | What it does |
 |---|---|
+| `--exclude FAMILY [FAMILY ...]` | Skip shield families: "rea" turns every bait layer off; "rea.compliance", "rea.cognitive", "rea.bio" skip one; "integrity.snapshot", "integrity.stdlib-audit", "integrity.audit-hook" omit one default-on integrity gate |
 | `--lowering LOWERING` | Semantic-lowering families CSV (default: disabled) |
 | `--no-anti-rea` | Skip the counter-REA shields |
 | `--no-section-split` | Ship the payload as a single blob instead of N sealed sections (default: sections are on) |
 | `--no-split-bootstrap` | Ship the bootstrap key as one string instead of the default Shamir (n=3,k=2) split key + fragmented decoder |
 | `--opt-level OPT_LEVEL` | Protection ladder 0-5: resolve the 17 canonical transform flags from the level. Without it the loader build applies the full set |
+| `--transforms OPT [OPT ...]` | Extra protection passes on the payload before packing (off by default). Options: data = data-layout obfuscation, data-level=N (1-3), function-intent = rename functions by what they do, speculation = speculation-resistant code, remote = remove every module-level @remote function from the client artefact, remote-bundle=PATH = write the operator-side implementations required by remote (required when @remote functions are present), remote-cloudflare=DIR = also write a deployable customer-bound dual-TOTP Cloudflare Python Worker project with replay/quota controls, remote-cloudflare-name=NAME = override its worker name. struct stays native-pipeline only (it configures the LLVM/IR flow). string-key-env=NAME = derive the string-seal key from environment variable NAME (hex shard) instead of shipping it in the artefact, so the artefact alone cannot be decrypted offline (the shard must be present at BOTH build and run time; without it the default inline key lets an analyst call the shipped decoder and recover every string) |
 
 ### Anti-analysis, counter-REA and deception
 
@@ -196,6 +208,7 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 
 | Option | What it does |
 |---|---|
+| `--access KEY=VALUE [KEY=VALUE ...]` | Access gates: one flag for HWID/trial/expiry, hostile-host gates, geofence and alerting. Sub-options: hwid=STR hwid-lock lock-hwid=STR trial=7d expire=YYYY-MM-DD bind-mac one-shot kod hostguard driver-check name-gate rename-internal allow-countries=US,DE block-countries=RU allow-regions=R1 block-regions=R2 webhook=URL net-url=URL vm-threshold=50 (the former per-knob spellings were removed 2026-11-12) |
 | `--licence KEY=VALUE [KEY=VALUE ...]` | Licence configuration: one flag for the whole licence gate. Sub-options: token=FILE = require this signed token at run time (the token key material is the seal mask and is NOT in the artefact -- a missing token means the payload cannot decrypt); salt=STRING = per-customer differ WITHOUT a token: the salt ships in the artefact, so this separates customer builds but is NOT a secret -- use token= for real binding; env-only = read the token only from NIXON_LICENCE; bootstrap-encrypted = encrypt the loader string table with a token key; chain = verify the signed ERC-721 owner on-chain. Booleans may be bare or =true/=false |
 | `--watermark WATERMARK` | Embed an owner-supplied watermark message in the loader, HMAC-tagged and checked at load time: a stripped or edited watermark kills the artifact |
 
@@ -203,6 +216,7 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 
 | Option | What it does |
 |---|---|
+| `--package OPT [OPT ...]` | Packaging and mode. All options: native = Cython compile (the payload becomes a per-OS native blob: .pyd/.so/.dylib) keeping the bytecode fallback; native-only = same with no fallback; cloud = auto-build (cf); platform=github = build farm (the only implemented one; matrix builds win/linux/mac Cython blobs); layers=N = recursive packaging layers; zips=N = ZIP wrapper count; stego = hide the payload inside an image; portable = no native core, run anywhere; all (or everything) = every LOCAL packaging option: layers=25 zips=3 stego. The cloud compile (native/compile/cloud) is NOT part of all: it needs build-farm credentials and conflicts with stego — add it explicitly for cloud builds |
 | `--public` | Legacy flash-mode alias; farm repos are deleted by default after use |
 | `--python PYTHON` | Python version for GitHub Actions (Defaults to local) |
 | `--resume RESUME` | Resume waiting for a specific GitHub Run ID (skip upload) |
@@ -215,22 +229,18 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 
 | Option | What it does |
 |---|---|
-| `--access KEY=VALUE [KEY=VALUE ...]` | Access gates: one flag for HWID/trial/expiry, hostile-host gates, geofence and alerting. Sub-options: hwid=STR hwid-lock lock-hwid=STR trial=7d expire=YYYY-MM-DD bind-mac one-shot kod hostguard driver-check name-gate rename-internal allow-countries=US,DE block-countries=RU allow-regions=R1 block-regions=R2 webhook=URL net-url=URL vm-threshold=50 (the former per-knob spellings were removed 2026-11-12) |
 | `--bind BIND` | Bind files inside payload |
 | `--cf-account CF_ACCOUNT` | Cloudflare Account ID (overrides the stored config) |
 | `--cf-token CF_TOKEN` | Cloudflare API Token (overrides the stored config) |
 | `--debug-dump-raw` | Compile the plaintext-dump debug aid into the artifact (it writes the decrypted payload to a 0600 temp file when NIXON_DUMP_RAW=1). Off by default: a normal artifact has no such capability |
-| `--exclude FAMILY [FAMILY ...]` | Skip shield families: "rea" turns every bait layer off; "rea.compliance", "rea.cognitive", "rea.bio" skip one; "integrity.snapshot", "integrity.stdlib-audit", "integrity.audit-hook" omit one default-on integrity gate |
 | `--fast` | Make the environment detections WARN instead of kill (the one thing this changes: measured, the identity gate, self-check, interpreter gate, section pack, moving decryption, honeypayload and split bootstrap all stay ON). Use it only where a false-positive kill would be worse than a missed detection. |
 | `--in-place` | Write dist/ beside the source (default: stage into dist-staging/<name>-<time>/ so the source directory stays clean -- a build directory is a different trust boundary from the artefact) |
 | `--keep-farm-repo` | Retain the disposable farm repository for debugging (not recommended: it contains the uploaded payload source) |
-| `--package OPT [OPT ...]` | Packaging and mode. All options: native = Cython compile (the payload becomes a per-OS native blob: .pyd/.so/.dylib) keeping the bytecode fallback; native-only = same with no fallback; cloud = auto-build (cf); platform=github = build farm (the only implemented one; matrix builds win/linux/mac Cython blobs); layers=N = recursive packaging layers; zips=N = ZIP wrapper count; stego = hide the payload inside an image; portable = no native core, run anywhere; all (or everything) = every LOCAL packaging option: layers=25 zips=3 stego. The cloud compile (native/compile/cloud) is NOT part of all: it needs build-farm credentials and conflicts with stego — add it explicitly for cloud builds |
 | `--pin-structure` | Pin the EMITTER-ONLY draws (encoding order, slot picks, names, VM op-map) so two builds share a structure. Debugging aid; key material is not pinned, so artefacts are not byte-identical. **Structure only.** Pins emitter draws and the build timestamp; key material is not pinned, so artefacts are not byte-identical. |
 | `--private-key PRIVATE_KEY` | Deployment key |
 | `--stego` | Also emit a zero-width-steganography variant: the artefact source hidden in Unicode whitespace characters, self-decoding at run time |
 | `--strict-detections` | Make the loader's environment detections (sandbox, emulator, debugger frame, geo-fence, licence) terminate the artifact instead of only perturbing it (ON by default; use --fast to opt out) |
 | `--tls-ca-bundle TLS_CA_BUNDLE` | PEM CA bundle for the emitted key fetch. The artifact verifies the certificate chain AND the hostname against the system trust store plus this CA (it never disables verification) |
-| `--transforms OPT [OPT ...]` | Extra protection passes on the payload before packing (off by default). Options: data = data-layout obfuscation, data-level=N (1-3), function-intent = rename functions by what they do, speculation = speculation-resistant code, remote = remove every module-level @remote function from the client artefact, remote-bundle=PATH = write the operator-side implementations required by remote (required when @remote functions are present), remote-cloudflare=DIR = also write a deployable customer-bound dual-TOTP Cloudflare Python Worker project with replay/quota controls, remote-cloudflare-name=NAME = override its worker name. struct stays native-pipeline only (it configures the LLVM/IR flow). string-key-env=NAME = derive the string-seal key from environment variable NAME (hex shard) instead of shipping it in the artefact, so the artefact alone cannot be decrypted offline (the shard must be present at BOTH build and run time; without it the default inline key lets an analyst call the shipped decoder and recover every string) |
 | `--web3 KEY=VALUE [KEY=VALUE ...]` | Web3 configuration: one flag for RPC, explorer, contract, deployment and key shards. Sub-options: rpc=URL explorer=URL contract=ADDR shards=URL1,URL2 deploy deploy-rpc=URL (the former per-knob spellings were removed 2026-11-12) |
 
 <!-- END GENERATED LOADER REFERENCE -->

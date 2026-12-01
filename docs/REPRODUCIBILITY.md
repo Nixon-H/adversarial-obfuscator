@@ -273,7 +273,7 @@ fires on its own inability to check is not a gate.
 `secrets` patch, and several AST injectors. **With a fixed seed, the source
 emitter now produces byte-identical output for the same payload, tool version,
 and flag set.** Measured after the wiring fix: three O4 builds gave 29,802 bytes
-each with SHA-256 `50ad8c8007d95dc4…`; two builds with the phase-2 defaults on
+each with SHA-256 `50ad8c8007d95dc4…`; two builds with the advanced-protection defaults on
 gave 33,170 bytes each; a different seed gave 32,911 bytes.
 
 This does **not** make the packed loader reproducible: its blob key, string

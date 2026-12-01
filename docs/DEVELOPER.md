@@ -133,7 +133,7 @@ fragment keys), so identical payloads produce different artifacts.
 its `secrets` patch, and several AST injectors. With a fixed seed the source
 emitter now produces **byte-identical** output for the same payload, tool
 version, and flag set. Verified: three O4 builds gave 29,802 bytes each; two
-builds with phase-2 defaults on gave 33,170 bytes each; a different seed gave
+builds with advanced-protection defaults on gave 33,170 bytes each; a different seed gave
 32,911 bytes.
 
 `--transforms seed=N` (or `SEED` / `NIXON_SEED`) is a separate structural
