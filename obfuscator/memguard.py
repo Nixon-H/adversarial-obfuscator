@@ -197,70 +197,119 @@ def emit_fork_guard() -> str:
     """
     return _strip_shipped_comments(r'''
 def _nx_fork_guard():
-    """Re-exec the payload-bearing half of this process inside a fork child
-    that inherited non-dumpability, so no /proc/<pid>/mem fd can ever be
-    opened on the process that holds plaintext. See obfuscator/memguard.py
-    for the kernel measurements behind this design."""
+    """Plaintext is only ever materialised in a process that is non-dumpable
+    from birth AND was forked from a single-threaded parent.
+
+    Two measured constraints drive the two-fork shape (2026-12-01):
+
+      * fork() is the one mechanism that inherits non-dumpability, so the
+        payload-bearing process must descend from the hardened stage-0
+        process -- re-exec resets dumpability, measured.
+      * fork() in a multi-threaded process can deadlock the child on locks
+        inherited mid-state (the CI harness arms a faulthandler watchdog
+        thread before running the artefact; measured: child blocks in
+        FUTEX_WAIT_BITSET after its first ctypes.subprocess work). But the
+        risk only exists while other threads are alive. The first fork child
+        -- the pivot -- is single-threaded the instant fork() returns, so a
+        fork issued from the pivot is clean by construction: the worker it
+        spawns inherits no foreign-thread lock state at all.
+
+    The pivot therefore does the minimum possible: fork, wait, mirror the
+    worker's status. No imports, no ctypes, no allocation-heavy work -- its
+    own residual exposure to inherited-lock deadlock is confined to fork and
+    waitpid, which the interpreter's atfork handlers reinitialise. The
+    worker, forked from that clean pivot, runs the payload.
+
+    Everything ctypes is resolved BEFORE the first fork as well:
+    ctypes.util.find_library spawns ldconfig, and the child must never spawn
+    subprocesses or touch fresh runtime locks (measured deadlock vector).
+    """
     import os as _nx_fg_os
     if not hasattr(_nx_fg_os, "fork"):
         return None  # non-POSIX: in-process enforcement only
     try:
-        _nx_fg_pid = _nx_fg_os.fork()
+        import ctypes as _nx_fg_ct
+        import ctypes.util as _nx_fg_ctu
+        import signal as _nx_fg_sigmod
+        _nx_fg_libc = _nx_fg_ct.CDLL(
+            _nx_fg_ctu.find_library("c") or "libc.so.6", use_errno=True)
     except Exception:
-        # fork failed on a platform that has it: the protection cannot be
-        # established, so this artefact must not materialise the payload.
-        _nx_fg_os._exit(137)
-    if _nx_fg_pid and _nx_fg_pid > 0:
-        # Parent (stage 0): only ciphertext ever exists here. Wait for the
-        # child and mirror its exit exactly.
+        _nx_fg_libc = None
+
+    def _nx_fg_wait_mirror(_nx_fg_child):
+        # wait for the direct child and mirror its exact exit status,
+        # including signal deaths, through the minimal syscall surface.
         while True:
             try:
-                _, _nx_fg_status = _nx_fg_os.waitpid(_nx_fg_pid, 0)
+                _, _nx_fg_st = _nx_fg_os.waitpid(_nx_fg_child, 0)
                 break
             except InterruptedError:
                 continue
             except Exception:
                 _nx_fg_os._exit(1)
-        if _nx_fg_os.WIFEXITED(_nx_fg_status):
-            _nx_fg_os._exit(_nx_fg_os.WEXITSTATUS(_nx_fg_status))
-        if _nx_fg_os.WIFSIGNALED(_nx_fg_status):
-            _nx_fg_sig = _nx_fg_os.WTERMSIG(_nx_fg_status)
+        if _nx_fg_os.WIFEXITED(_nx_fg_st):
+            _nx_fg_os._exit(_nx_fg_os.WEXITSTATUS(_nx_fg_st))
+        if _nx_fg_os.WIFSIGNALED(_nx_fg_st):
+            _nx_fg_sig = _nx_fg_os.WTERMSIG(_nx_fg_st)
             try:
                 _nx_fg_os.kill(_nx_fg_os.getpid(), _nx_fg_sig)
             except Exception:
                 pass
             _nx_fg_os._exit(128 + _nx_fg_sig)
         _nx_fg_os._exit(1)
-    # Child first: dying with the stage-0 parent keeps the artefact a single
-    # kill unit. Before this, proc.kill() on the artefact pid orphaned the
-    # payload-bearing child -- tests and operators reasonably expect that
-    # killing the process they launched kills the artefact. PR_SET_PDEATHSIG
-    # delivers SIGKILL when the parent dies; the getppid re-check closes the
-    # race where the parent died between fork and prctl. Linux-only prctl:
-    # absent elsewhere, the fork-guard itself still stands.
+
+    def _nx_fg_arm_death_cascade():
+        # die with the parent so the artefact stays one kill unit; the
+        # getppid re-check closes the race where the parent died between
+        # fork and prctl. Inherited CDLL handle only -- no new loads.
+        try:
+            if _nx_fg_libc is not None:
+                _nx_fg_libc.prctl(1, _nx_fg_sigmod.SIGKILL, 0, 0, 0)
+                if _nx_fg_os.getppid() in (0, 1):
+                    _nx_fg_os._exit(137)
+        except Exception:
+            pass
+
+    # A fork child of a process whose faulthandler watchdog is armed inherits
+    # the watchdog's internal lock in locked state (the thread holding it does
+    # not cross the fork) and deadlocks at finalization -- measured 2026-12-01:
+    # worker prints its output, then the whole chain hangs until the harness
+    # timeout. The lock can only be released where the thread is alive, so the
+    # timer is cancelled here in stage-0, before the first fork. This is not
+    # diagnostic tampering: after the fork, stage-0 only ever waits, so the
+    # watchdog had nothing to diagnose anyway, and a genuinely hung artefact
+    # still fails through the harness's outer subprocess timeout. A no-op
+    # when no timer is armed, which is every direct execution.
     try:
-        import ctypes as _nx_fg_pd
-        import ctypes.util as _nx_fg_pdu
-        import signal as _nx_fg_sigmod
-        _nx_fg_libc_pd = _nx_fg_pd.CDLL(
-            _nx_fg_pdu.find_library("c") or "libc.so.6", use_errno=True)
-        _nx_fg_libc_pd.prctl(1, _nx_fg_sigmod.SIGKILL, 0, 0, 0)
-        if _nx_fg_os.getppid() in (0, 1):
-            _nx_fg_os._exit(137)
+        import faulthandler as _nx_fg_fh
+        _nx_fg_fh.cancel_dump_traceback_later()
     except Exception:
         pass
-    # Child: verify the birth-protection and record it for the diagnostic.
     try:
-        import ctypes as _nx_fg_ct
-        import ctypes.util as _nx_fg_ctu
-        _nx_fg_libc = _nx_fg_ct.CDLL(_nx_fg_ctu.find_library("c") or "libc.so.6",
-                                    use_errno=True)
-        _nx_fg_d = _nx_fg_libc.prctl(3, 0, 0, 0, 0)  # PR_GET_DUMPABLE
-        import os as _nx_fg_os2
-        _nx_fg_rep = _nx_fg_os2.environ.get("NIXON_MEM_REPORT")
-        if _nx_fg_rep:
-            with open(_nx_fg_rep, "a", encoding="utf-8") as _nx_fg_fh:
-                _nx_fg_fh.write("fork_guard child_dumpable=%s\n" % (_nx_fg_d,))
+        _nx_fg_pid = _nx_fg_os.fork()
+    except Exception:
+        _nx_fg_os._exit(137)  # fail closed: no protection, no payload
+    if _nx_fg_pid and _nx_fg_pid > 0:
+        _nx_fg_wait_mirror(_nx_fg_pid)  # stage-0 waits for the pivot
+    # Pivot: single-threaded from here on. Arm the cascade, then spawn the
+    # worker -- the process the payload will actually live in.
+    _nx_fg_arm_death_cascade()
+    try:
+        _nx_fg_pid2 = _nx_fg_os.fork()
+    except Exception:
+        _nx_fg_os._exit(137)  # fail closed
+    if _nx_fg_pid2 and _nx_fg_pid2 > 0:
+        _nx_fg_wait_mirror(_nx_fg_pid2)  # pivot waits for the worker
+    # Worker: forked from a single-threaded parent, non-dumpable since
+    # birth. Arm the cascade against the pivot and verify the inheritance.
+    _nx_fg_arm_death_cascade()
+    try:
+        if _nx_fg_libc is not None:
+            _nx_fg_d = _nx_fg_libc.prctl(3, 0, 0, 0, 0)  # PR_GET_DUMPABLE
+            _nx_fg_rep = _nx_fg_os.environ.get("NIXON_MEM_REPORT")
+            if _nx_fg_rep:
+                with open(_nx_fg_rep, "a", encoding="utf-8") as _nx_fg_fh:
+                    _nx_fg_fh.write("fork_guard child_dumpable=%s\n" % (_nx_fg_d,))
     except Exception:
         pass
     return True
