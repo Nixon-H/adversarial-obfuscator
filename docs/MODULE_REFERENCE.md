@@ -1294,3 +1294,42 @@ dispatched from `_FUNCTIONS` against `remote_impl`.
   288-byte load config, GuardFlags 0x100 — is what turns the Windows CFG flag
   into a mechanism; without it the object keeps the bit and loses the
   enforcement, and the attestation reports `inert: ['cfg']`.
+
+### `obfuscator/core/sources.py` — LOADER_BODY bootstrap internals (deep trace supplement)
+
+The emitted loader's `{FUNC_BOOT}` sequence, verified from the template body:
+
+1. `{FUNC_SELF}()` — loader self-integrity check FIRST, before anything else
+   runs: a tampered loader must not divert the state machine and exit 0.
+   Exits 137 on mismatch. Runs at module level, not inside the entrypoint
+   guard, so disabling `__main__` handling cannot dodge it.
+2. GC shield engage → nanomite check → one-shot cleanup registration when
+   armed: wipes and unlinks the artefact origin (argv[0]/NX_ORIGIN) at exit,
+   but **`__file__` is deliberately NOT a target** — in a packed artefact it
+   is the temp file the outer loader extracted and deletes anyway; wiping it
+   made the loader's own re-entry fail its self-check (ENOENT) and kill clean
+   runs. Wipe is conditional on the build-id token being present in the file
+   bytes (a file not containing it is not ours to destroy), size-capped at
+   128 MB, O_NOFOLLOW against symlink races, over symlinks and non-files
+   skipped.
+3. `{FUNC_MASK}()` → `{FUNC_ANTMAN}()` → attrition-warfare methods (log
+   explosion, rdtsc flood) → the state-machine dispatch loop documented in
+   ARCHITECTURE §5.0.
+4. `{FUNC_STAGE0}` — payload reassembly: joins `VAR_TOTAL_PARTS` fragments
+   from globals by prefix, any missing part is fatal; base64 decode then
+   XOR with the two-part stage key.
+5. `{FUNC_FETCH_CRITICAL}` — the optional network keying path: the session
+   key is ChaCha20-encrypted AND lattice-wrapped (an N=509, Q=2048
+   NTRU-style polynomial convolution over the public key with ternary random
+   blinding), POSTed over a pinned TLS context; the response decrypts to
+   `_RUNTIME_KEY`. Any failure returns False — network keying is additive,
+   never the only path.
+
+Template-body catalog note: the ~80 protection-component templates
+(`GORDIAN_KNOT_SOURCE`, `METAMORPHIC_SOURCE`, …) are generated-code
+components catalogued by name and role in the main entry. Their internal
+mechanisms are not individually expanded here — each is a small embedded
+program and the catalogue records what is verifiable about their inclusion;
+the security-critical ones that the loader depends on structurally (cipher,
+VM bootstrap, hardening, loader head/body) ARE traced in this reference and
+SECURITY_FEATURES §3.3–3.4.
