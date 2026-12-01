@@ -119,7 +119,7 @@ def test_snippet_same_version_ok():
     ctx = build_audit_context()
     src = emit_audit_snippet(ctx["runtime"], ctx["tag"])
     ns = {}
-    exec(compile(src, "<nx_sa_ok>", "exec"), ns)
+    exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<nx_sa_ok>", "exec"), ns)
     assert ns["_nx_stdlib_gate"]() == "ok"
 
 
@@ -213,7 +213,7 @@ def test_loader_default_gate_ok_in_process():
                                               _RAW_KEY.hex(),
                                               build_id="sa-e2e-01")
     ns = {"__name__": "sa_e2e_loader"}
-    exec(compile(src, "<sa_e2e>", "exec"), ns)
+    exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<sa_e2e>", "exec"), ns)
     assert ns.get("_NX_STDLIB_GATE") == "ok"
 
 

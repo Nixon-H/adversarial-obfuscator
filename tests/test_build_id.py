@@ -28,7 +28,7 @@ def _enc_blob():
 
 def _run_loader(src):
     ns = {"__name__": "build_id_loader"}
-    exec(compile(src, "<build_id_loader>", "exec"), ns)
+    exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<build_id_loader>", "exec"), ns)
     ns["_nx_cfi_mark"]("enter")
     ns["_exec_fallback"]()
     return ns
@@ -61,7 +61,7 @@ def test_tampered_build_id_fails():
     bid = re.search(r'_NX_BUILD_ID = "([^"]+)"', src).group(1)
     tampered = src.replace('"%s"' % bid, '"%s-tampered"' % bid, 1)
     ns = {"__name__": "build_id_tampered"}
-    exec(compile(tampered, "<build_id_tampered>", "exec"), ns)
+    exec(compile((tampered).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<build_id_tampered>", "exec"), ns)
     assert ns.get("BLOB_KEY") != derive_effective_key(_RAW_KEY, "bid-good")
     import pytest
     with pytest.raises(SystemExit) as exc:

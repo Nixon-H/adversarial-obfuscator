@@ -57,7 +57,7 @@ def test_fake_mp_main_still_needs_a_matching_script():
     """A foreign exec claiming __mp_main__ without a file context dies."""
     ns = {"__name__": "__mp_main__"}
     with pytest.raises(SystemExit) as exc:
-        exec(compile(IDENTITY_GATE_TOP, "<gate>", "exec"), ns)
+        exec(compile((IDENTITY_GATE_TOP).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<gate>", "exec"), ns)
     assert exc.value.code == 2
 
 

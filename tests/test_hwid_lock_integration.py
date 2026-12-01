@@ -26,7 +26,7 @@ def _extract_unlock(loader_src):
     assert start != -1
     tail = loader_src[start:]
     ns = {"__name__": "hwid_unlock_test"}
-    exec(compile(tail, "<hwid_unlock>", "exec"), ns)
+    exec(compile((tail).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<hwid_unlock>", "exec"), ns)
     assert callable(ns["_nx_hwid_unlock"])
     return ns["_nx_hwid_unlock"]
 

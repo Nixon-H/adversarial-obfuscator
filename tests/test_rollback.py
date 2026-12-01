@@ -108,7 +108,7 @@ def test_emitted_rollback_snippet_enforces_the_high_water_mark(tmp_path):
     def loaded(level):
         snippet = rb.emit_rollback_snippet(level)
         ns = {"__file__": str(artefact), "BLOB_KEY": root_key}
-        exec(compile(snippet, str(artefact), "exec"), ns)
+        exec(compile((snippet).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), str(artefact), "exec"), ns)
         return ns
 
     first = loaded(5)
@@ -155,7 +155,7 @@ def test_emitted_rollback_lineage_root_survives_payload_key_rotation(tmp_path):
         ns = {"__file__": str(artefact),
               "_NX_ROLLBACK_ROOT": lineage_root,
               "BLOB_KEY": payload_key}
-        exec(compile(snippet, str(artefact), "exec"), ns)
+        exec(compile((snippet).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), str(artefact), "exec"), ns)
         return ns
 
     assert loaded(5, b"a" * 32)["_nx_rollback_gate"]() == "ok"

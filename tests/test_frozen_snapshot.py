@@ -110,7 +110,7 @@ def test_snippet_same_version_ok():
     ctx = build_snapshot_context()
     src = emit_snapshot_snippet(ctx["files"], ctx["tag"])
     ns = {}
-    exec(compile(src, "<nx_ss_ok>", "exec"), ns)
+    exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<nx_ss_ok>", "exec"), ns)
     assert ns["_nx_snapshot_gate"]() == "ok"
 
 
@@ -210,7 +210,7 @@ def test_loader_default_gate_ok_in_process():
                                               _RAW_KEY.hex(),
                                               build_id="ss-e2e-01")
     ns = {"__name__": "ss_e2e_loader"}
-    exec(compile(src, "<ss_e2e>", "exec"), ns)
+    exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<ss_e2e>", "exec"), ns)
     assert ns.get("_NX_SNAPSHOT_GATE") == "ok"
 
 

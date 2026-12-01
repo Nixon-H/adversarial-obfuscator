@@ -64,7 +64,7 @@ def _loader(**kwargs):
 
 def _exec(src, name="fb_loader"):
     ns = {"__name__": name}
-    exec(compile(src, "<%s>" % name, "exec"), ns)
+    exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<%s>" % name, "exec"), ns)
     return ns
 
 

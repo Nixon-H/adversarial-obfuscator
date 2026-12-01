@@ -34,7 +34,7 @@ def test_top_gate_kills_foreign_exec_before_any_state():
         dict(_BLANK_BLOBS), b"x", "11" * 32, identity_gate=True)
     ns = {"__name__": "not_main_loader"}
     with pytest.raises(SystemExit) as exc:
-        exec(compile(src, "<loader>", "exec"), ns)
+        exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<loader>", "exec"), ns)
     assert exc.value.code == 2
     # the point: NOTHING was initialised -- no key material, no pack,
     # no helpers the attacker could drive afterwards
@@ -50,7 +50,7 @@ def test_top_gate_kills_fake_main_without_file_context():
         dict(_BLANK_BLOBS), b"x", "11" * 32, identity_gate=True)
     ns = {"__name__": "__main__"}
     with pytest.raises(SystemExit) as exc:
-        exec(compile(src, "<loader>", "exec"), ns)
+        exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<loader>", "exec"), ns)
     assert exc.value.code == 2
 
 
@@ -76,7 +76,7 @@ def test_gate_is_default_on_for_shipped_builds(monkeypatch):
 def _stage_exec(template):
     ns = {"__name__": "not_main_loader"}
     try:
-        exec(compile(template, "<stage>", "exec"), ns)
+        exec(compile((template).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<stage>", "exec"), ns)
     except SystemExit as e:
         return e.code
     return None

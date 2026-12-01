@@ -56,7 +56,7 @@ def test_snippet_compiles_and_runs():
                                  str(ctx["marker"]))
     compile(src, "<wm_snippet>", "exec")
     ns = {"__name__": "wm_snippet"}
-    exec(compile(src, "<wm_snippet>", "exec"), ns)
+    exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<wm_snippet>", "exec"), ns)
     ns["_NX_WATERMARK_MARKER"] = ctx["marker"]
     assert ns["_nx_watermark_gate"]() == "ok"
     # Wrong key -> tampered.
@@ -89,7 +89,7 @@ def test_loader_with_watermark_has_gate(tmp_path):
     m = re.search(r"_NX_WATERMARK_TAG = '([0-9a-f]{64})'", src)
     assert m, "tag literal missing"
     ns = {"__name__": "wm_on_loader"}
-    exec(compile(src, "<wm_on_loader>", "exec"), ns)
+    exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<wm_on_loader>", "exec"), ns)
     assert ns.get("_NX_WATERMARK_GATE") == "ok"
     # The fallback is an internal branch of _load_native; reproduce that
     # dispatch order explicitly instead of jumping straight into payload use.

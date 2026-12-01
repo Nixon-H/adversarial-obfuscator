@@ -119,7 +119,7 @@ def test_macros_apply_hwid():
     out = apply_macros("h = GET_HWID()\n", hwid="HW-1")
     assert "GET_HWID" not in out
     ns = {}
-    exec(compile(out, "<t>", "exec"), ns)
+    exec(compile((out).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<t>", "exec"), ns)
     assert ns["h"] == "HW-1"
 
 

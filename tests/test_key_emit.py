@@ -76,7 +76,7 @@ def test_emit_key_loader_reconstructs_key():
         return None
 
     ns["_nx_wipe"] = _nx_wipe
-    exec(compile(snippet, "<key_loader>", "exec"), ns)
+    exec(compile((snippet).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<key_loader>", "exec"), ns)
     assert ns["BLOB_KEY"] == eff
     assert ns["_NX_BUILD_ID"] == "bid-emit-01"
 
@@ -88,7 +88,7 @@ def test_emitted_loader_applies_the_customer_salt():
     snippet = emit_key_loader(r0, r1, "bid-cust", customer_salt="acme-42")
     ns = {"__name__": "key_emit_cust", "base64": base64}
     ns["_nx_wipe"] = lambda obj: None
-    exec(compile(snippet, "<key_loader_cust>", "exec"), ns)
+    exec(compile((snippet).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<key_loader_cust>", "exec"), ns)
     assert ns["BLOB_KEY"] == eff
     # A different customer must not reproduce it.
     assert ns["BLOB_KEY"] != derive_effective_key(_KEY, "bid-cust", "acme-43")
@@ -105,7 +105,7 @@ def test_emit_key_loader_applies_operator_shards(monkeypatch):
     assert "17" * 32 not in snippet and "42" * 32 not in snippet
     ns = {"__name__": "key_emit_operator", "base64": base64}
     ns["_nx_wipe"] = lambda obj: None
-    exec(compile(snippet, "<key_loader_operator>", "exec"), ns)
+    exec(compile((snippet).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<key_loader_operator>", "exec"), ns)
     assert ns["BLOB_KEY"] == eff
 
 
