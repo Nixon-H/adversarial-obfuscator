@@ -1,6 +1,6 @@
 # ABSOLUTE MAXIMUM Continuation Goal Plan
 
-> **2026-11-27 status supersession:** this document contains historical Hy4/TokenHarbor/Kern continuation state. It is not the current benchmark status. The completed operator-authorised replacement lane is `opencode-go/deepseek-v4.1-flash`: 114/114 active records are structurally valid across 6 variants × 19 scenarios after retry. That campaign is diagnostic-only because it has one attempt per cell. Use `re-bench/ABSOLUTE_MAXIMUM_DEEPSEEK_FINAL_REPORT_20261126.md` and `re-bench/ABSOLUTE_MAXIMUM_FINAL_CLOSEOUT_20261127.md` as the current authoritative status.
+> **2026-11-27 status supersession:** this document contains historical Hy4/TokenHarbor/Kern continuation state. It is not the current benchmark status. The completed operator-authorised replacement lane is `opencode-go/deepseek-v4.1-flash`: 114/114 active records are structurally valid across 6 variants × 19 scenarios after retry. That campaign is diagnostic-only because it has one attempt per cell. Use `re-bench/ABSOLUTE_MAXIMUM_REPORTS_ARCHIVE.md` (archived document `ABSOLUTE_MAXIMUM_REPORTS_ARCHIVE.md` (section `ABSOLUTE_MAXIMUM_DEEPSEEK_FINAL_REPORT_20261126`)) and `re-bench/ABSOLUTE_MAXIMUM_REPORTS_ARCHIVE.md` (archived document `ABSOLUTE_MAXIMUM_REPORTS_ARCHIVE.md` (section `ABSOLUTE_MAXIMUM_FINAL_CLOSEOUT_20261127`)) as the current authoritative status.
 
 Created: 2026-11-26
 Repository HEAD at start: `b571b18a79b76ee351f307ced793c6e66c7f22ce`

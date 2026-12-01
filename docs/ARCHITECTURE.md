@@ -156,17 +156,25 @@ load-bearing** for the source emitter.
 The packed emitter is where the loader gates live. Inside `build_project`, the
 order is (from [`EMITTER_PIPELINE.md`](EMITTER_PIPELINE.md)):
 
-1. **Template fill** — `LOADER_HEAD + LOADER_BODY` with every placeholder
+1. **Memory-hardening enforcement** — the full Python-form enforcement
+   (`obfuscator/memguard.py` `_nx_mem_harden`: dumpable bit cleared, core
+   limit zeroed) is emitted at the head of the loader, **before** any blob
+   decode or `dlopen`. The ordering is structural, not cosmetic: blob
+   plaintext must never sit in memory while the process is still dumpable.
+   `native/enforcement.c` `nx_apply_protections()` re-applies the same
+   protections after `dlopen` as a redundant second application. Pinned by
+   `tests/test_memguard.py::test_memguard_enforcement_precedes_blob_operations`.
+2. **Template fill** — `LOADER_HEAD + LOADER_BODY` with every placeholder
    resolved. A missing placeholder raises `KeyError`.
-2. **Core-integrity insertion** — SHA-256 of `nixon_core.so` baked into a
+3. **Core-integrity insertion** — SHA-256 of `nixon_core.so` baked into a
    self-check that runs before the core loads.
-3. **Anti-debug insertion** — must happen before the rename.
-4. **Symbol rename** — fixed runtime vocabulary rewritten to per-build names;
+4. **Anti-debug insertion** — must happen before the rename.
+5. **Symbol rename** — fixed runtime vocabulary rewritten to per-build names;
    partial rename raises `NameError` at run time.
-5. **String-table pass** — every string literal becomes an encrypted-table
+6. **String-table pass** — every string literal becomes an encrypted-table
    lookup. Line-oriented; cannot see structure across lines.
-6. **Table build** — encrypted string table and key from `STRING_TABLE_KEYS`.
-7. **Signing and packing** — self-check anchors filled, script HMAC-signed,
+7. **Table build** — encrypted string table and key from `STRING_TABLE_KEYS`.
+8. **Signing and packing** — self-check anchors filled, script HMAC-signed,
    payload sealed into sections.
 
 The insertion rules are the part that cost rounds:
@@ -248,6 +256,10 @@ constraints, not suggestions:
    from a real gate.
 7. **Build flags must not be able to emit a non-running artefact.** A build
    that succeeds is not evidence the artefact works; run it.
+8. **Memory enforcement precedes blob operations.** In every emitted loader
+   the `_nx_mem_harden` call site precedes the first zipfile decode, so no
+   plaintext blob materialises while the process is dumpable
+   (`tests/test_memguard.py`).
 
 ---
 
@@ -270,7 +282,10 @@ docs/                  current docs, ADRs, audits, research record
 archive/               superseded native/relay/Rust material
 ```
 
-`scripts/` also contains a large number of **research and verification
+`scripts/io_research/` holds the numpy-optional input/output-equivalence
+research stage; on hosts without numpy it logs a skip and the build
+continues (`scripts/stages/stage_io_research.py`). `scripts/` also contains
+a large number of **research and verification
 stages** that are not on the default build path: ROI, reachability, invariant
 engine, self-check, claim verification, synthesis planner, and similar. They
 are invoked through the `--verify`/`--research` namespaces and should be read
