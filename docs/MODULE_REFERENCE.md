@@ -586,3 +586,224 @@ greppable): `split_key` emits two base64 XOR shares reconstructing at runtime;
 produce different blobs per build. `_keystream` is a deterministic SHA-256-CTR
 stream (stdlib only). `emit_key_loader` generates the runtime recomputation
 snippet.
+
+## Virtualization and native lowering
+
+### `obfuscator/kernel_fast.py` — hand-optimized C fast tier for the lowering kernel
+Exists because the default kernel passthrough compiles to one thin frame +
+full Python call — measured native geomean ~2.95x of plain CPython, far
+above vendor bands, because the passthrough does no real C work. The fast
+tier emits Cython bodies with real specialization for curated pure-compute
+ops: fixed-arity signatures (hot path avoids tuple/dict packing), direct
+CPython C-API calls hitting type slots directly, and **exact semantic
+fallback** — every fast body checks preconditions and delegates to the real
+builtin on any deviation, producing the builtin's own TypeError with
+identical message/type. `print` deliberately excluded (I/O side effects);
+`getattr`/`setattr` stay passthrough (descriptor-protocol subtleties).
+
+### `obfuscator/kernel_gen.py` — native lowering kernel generator
+Generates the Cython `.pyx` kernel implementing the same call shapes as
+`lowering_shim` but compiled to machine code with per-build renamed
+symbols: module name `_nxk_<12hex>` + per-op salt derived from
+SHA-256(build_seed) — two builds share no stable kernel symbol names.
+`build_kernel`/`cythonize_kernel`/`emit_native_import`; graceful
+degradation (missing Cython/compiler → (None, reason), never raises);
+`NIXON_KERNEL_FAST_DEBUG=1` reports fast-tier non-engagement (a silently
+never-engaged fast tier was indistinguishable from never-requested).
+
+### `obfuscator/vm_score.py` — VM confidence scoring
+14 weighted signals (cpuid_hypervisor 25, vm_processes 25, registry_keys
+20, mac_prefix 20, wmi_bios 20, drivers 20, dmi_strings 20, fs_artifacts
+15, net_adapters 15, services 15, timing 10, sysinfo 10, hw_constraints 10,
+clock_bias 10; total 235). `emit_loader_snippet` produces the runtime
+subset — registry-free/Linux-safe, excluding the two Windows-only signals;
+embedded weights serialized via json.dumps so they match by construction.
+`clock_bias` is the clock-interrupt-bias side-channel detector: tight-loop
+delta distribution, flag iff p99/median > 50x AND tail fraction > 0.5%
+(algorithm in `clock_bias.py`, native counterpart `runtime/src/timing.rs`).
+Loader-wired ON by default at monitor tier — no kill path unless NIXON_KOD
+armed.
+
+### `obfuscator/vm_dispatch.py` — function-level virtualization, two dispatcher families
+Compiles eligible Python functions to stack-VM bytecode executed by an
+emitted interpreter. VM-A: while-loop if/elif switch dispatcher; VM-B:
+threaded table of handler closures — materially different handler layouts
+(VM-B routes all six comparisons through one parametrized helper, VM-A
+inlines each). Per-build diversification: opcode numbers shuffled, elif
+order shuffled, handler table order shuffled. **Eligibility is a
+conservative allowlist** with documented soundness conditions: posonly/
+pos-or-kw params only; no decorators/nested/global/nonlocal/yield/try/
+import; no calls except range() in For headers (executed by real range()
+so exact bounds/int-validation/zero-step errors come from CPython itself);
+no Attribute/Subscript. AND/OR short-circuit exactly like CPython and
+return the deciding operand — even call-free operands can raise (division
+by zero) so eager evaluation would be observable. Signature/docstring
+preserved exactly; deterministic per seed.
+
+### `obfuscator/lowering.py` — semantic lowering registry + AST pass
+Rewrites call sites for covered operations to `_nxk_<op>(...)` kernel calls.
+20 families: 15 default-ON (io, scalar, string, container, service,
+protocol, function, import, fusion, list, dict, set, tuple, bytes, range) +
+5 opt-in (arithmetic, truth, slice, format, augassign). `--lowering` CSV
+syntax: "all"/"none"/"+arithmetic"/"-io"/bare names add to defaults;
+unknown names raise ValueError. Method-call lowering: `recv.<meth>(args)`
+with plain-Name receiver routes to the kernel with receiver prepended
+(`s.split(",")` → `_nxk_str_split(s, ",")`); explicit dotted roots keep the
+no-prepend rewrite.
+
+### `obfuscator/lowering_shim.py` — Phase-1 pure-Python reference kernel
+Every `_nxk_*` name the AST pass emits, with identical call shapes to the
+future native kernel — lowered output runs without any native artifact and
+the --pytoc swap is import-only. Each shim delegates to the real builtin:
+**no behavior change by design** — the obfuscation value is the call-shape
+change; native helpers are Phase 2 (`kernel_gen`/`kernel_fast`).
+
+### `obfuscator/macros.py` — user macros + trial parsing
+Build-time macros expanded without executing: `IS_OBFUSCATED`→True,
+`GET_HWID()`→hwid string literal. Runtime macros left for runtime with
+helpers from `emit_runtime_helpers`: `SELF_DELETE()`, `SECURE_DELETE(...)`,
+`CRASH()`, `DETECT_FILE_TYPE(path)`. `collect_macros` is a pure AST scan —
+never executes; dotted forms deliberately not collected because the
+expander only rewrites bare forms.
+
+### `obfuscator/dataflow.py` — data-flow obfuscation
+Obscures variable definition-use relationships to defeat symbolic
+execution. Config-gated through `shadow_config.advanced_protection_enabled`
+—the canonical resolution layer (union semantics documented in
+shadow_config.DOCUMENTED_PRECEDENCE); the module-level wrapper exists
+because tests and needle tooling patch that name.
+
+## Licensing and access control
+
+### `obfuscator/licensing.py` — offline-signed licence tokens
+Token = small JSON document + Ed25519 signature over the canonical form
+(`json.dumps(payload, sort_keys=True, separators=(",", ":"))`). Asymmetric
+on purpose: a customer extracting the public key can check but never mint —
+the reason this does not use the shared HMAC key. Offline-first because a
+signed expiring token works air-gapped today and is the same token a server
+would issue later. Explicitly not done here (documented in-module): issuing
+service, revocation infrastructure, per-customer accounts. CLI:
+`python3 -m obfuscator.licensing {issue,verify,pubkey}`.
+
+### `obfuscator/trial_bind.py` — trial deadline MAC-binding + rollback detection
+`trial_token = HMAC-SHA256(build_key, hwid_fp‖"|"‖deadline_iso)`. With
+`--hwid` the fingerprint is the HWID string (moving machines breaks the
+trial rather than extending it); without, a machine-stable composite
+fallback (`platform.node()`, MAC via `hwid.machine_mac`, machine-id,
+system/machine) — documented caveat: OS-surface-derived, spoofable; pass
+`--hwid` for a strong binding. Runtime: constant-time re-verify, absolute
+deadline check, and rollback detection via a sealed last-seen timestamp in
+a platform-appropriate dotfile (XDG_STATE_HOME/LOCALAPPDATA/
+~/Library/Application Support); `now < last_seen - 300s` → refuse.
+`build_key` is a fresh 32-byte secret per build embedded only as an opaque
+literal. Honest residual: deleting the dotfile restarts last_seen — stated.
+
+### `obfuscator/licence_replay.py` — replay protection + key versioning
+`key_version` is a signed payload field (a loader built for generation N
+refuses generation M — unsigned, an attacker would just edit the number);
+`nonce` gives every token distinct identity so replay is detected by
+identity not timing. `ReplayLedger` (sqlite) records seen token identities;
+a second presentation inside the window is refused; window bounded by both
+`expires_at` and optional `max_age`. HONEST LIMIT in the docstring: a
+client-side ledger is only as trustworthy as the client — raises replay
+from free to requires-a-local-step, same class of improvement as CFI, not
+a server-side guarantee.
+
+### `obfuscator/key_lifecycle.py` — key rotation policy + revocation lists
+`KeyPolicy` (signed, `nx-key-policy/v1`): current + minimum accepted
+generation — a token for a retired generation is refused even though its
+signature verifies ("validly signed" vs "currently accepted" — the point of
+rotation). `RevocationList` (signed, `nx-revocation/v1`): licence ids +
+optional nonces, ordered by `issued_at` so a stale list cannot un-revoke.
+Both checked inside `licensing.verify` so callers cannot skip them.
+`rotate_keys` models derivation so rotation is testable without deployment.
+Honest limit: enforcement by an honest client — genuine revocation needs
+issuer reachability.
+
+## Runtime integrity and memory protection
+
+### `obfuscator/kill_ladder.py` — the single-failure-path choke point
+Every migrated tamper gate (vm_score, driver_blocklist, hook_detector,
+trial/watermark enforcement) funnels through `_nx_kill(reason, holders)`:
+(a) overwrites bytearray/memoryview key holders in place (immutable bytes
+can only be dropped via `del`); (b) wipe + exit only — detached
+self-corruption stays a separate opt-in; (c) exit 137 ALWAYS via
+`os._exit` — never `sys.exit`, because cleanup handlers (atexit/finally/
+flush) could dump state; (d) silent by default (crash_suppress
+philosophy); `NIXON_LADDER_DEBUG=1` prints the reason. Documented non-tamper
+variances (not ladder violations): CRASH user macro (exit 1 — explicit
+caller-visible failure), timing-traps hard_exit, py_matrix version gate.
+No warn tier in the ladder itself — Monitor tiers live in
+`runtime/src/hydra.rs`; the ladder is the Enforce end.
+
+### `obfuscator/frozen_snapshot.py` — stdlib file-snapshot integrity
+Build-time records `{module: sha256(file bytes)}` for a curated stdlib
+list; runtime re-hashes on the target, fails closed via
+`_nx_kill("integrity-snapshot")`. **Version binding is critical**: stdlib
+bytes differ across CPython releases/distro patches, so enforcement only
+when the embedded `_NX_SNAPSHOT_TAG` equals the runtime version — any
+mismatch is report-only never-kill and callers must emit the DISABLED
+literal path. Missing files SKIPPED never failed (frozen/zipimport/builtin
+modules lack .py paths — documented not hidden). Opt-outs: runtime
+`NIXON_SNAPSHOT_OFF`, build `--no-snapshot`.
+
+### `obfuscator/secure_temp.py` — secure temporary-file primitives
+`secure_write_temp`: O_EXCL|O_CREAT|O_RDWR|O_NOFOLLOW mode 0o600 with
+explicit fchmod against umask; O_NOFOLLOW redundant on POSIX (O_EXCL
+already refuses symlinks) but makes the property explicit and portable;
+100 collision retries with fresh random names. Plus stale-file purging,
+multi-pass secure unlink, and a runtime loader snippet counterpart.
+
+### `obfuscator/watermark_gate.py` — refuse-to-run watermark enforcement
+`tag = HMAC-SHA256(build_key, b"nx-watermark-v1|" + watermark_bytes)`;
+runtime re-verify is constant-time. A sealed presence marker must exist
+verbatim in artifact globals — absence means the watermark block was
+stripped. Failure routes to `_nx_kill("watermark-" + verdict)`. No
+watermark configured → literal `_NX_WATERMARK_GATE = "DISABLED"`, artifact
+runs unchanged (never break unmarked builds). Deliberately no machine
+binding — copying is the trial/HWID layer's job.
+
+### `obfuscator/honeypayload.py` — decoy payload at a shallower layer
+A second plausible payload sealed at a shallower layer under a **different**
+key: an analyst breaking the outer layer finds a complete self-consistent
+program with no signal it is not the deliverable. Design constraints are
+tests: plausible (real-looking logic, working main), self-consistent
+(sensible output when run), cheap, **inert with respect to the real payload**
+— the decoy key derives from operator-held build secret material, never from
+licence or artefact-public values, so breaking it teaches nothing about the
+real key chain. Emitted as `_NX_HONEY_PACK`; the loader ignores it on the
+normal path — a static analyst finds two candidates and cannot tell which
+without doing strictly more work than recovering the real one.
+
+### `obfuscator/decoy_apis.py` — semantic decoy API injection
+Injects convincing decoy functions (validate_license, decrypt_license,
+verify_customer…) with typed signatures, docstrings, real-looking algorithms,
+error handling and return values — plausibility-crafted bait distinct from
+the honeypayload mechanism.
+
+### `obfuscator/clock_bias.py` — clock-interrupt-bias side-channel detector
+Tight-loop `perf_counter_ns` delta distribution: bare metal clusters tightly;
+hypervisor/debugger/emulator clock-interrupt exits create a recurring
+bimodal tail. Flag iff BOTH p99/median > 50x AND fraction of deltas >10x
+median exceeds 0.5% — a single slow iteration can move neither, so one-off
+scheduling noise cannot flag; degenerate timers never flag. Mirrors
+`runtime/src/timing.rs` over integer nanoseconds with shared-vector parity
+tests. **Live verdicts are DIAGNOSTIC/NON-GATING permanently**: scheduler
+preemption, CI load, power management and steal time widen tails on clean
+metal — a live verdict never gates execution and never contributes more
+than Monitor-tier confidence weight. Deterministic verdicts only from
+explicit delta vectors. Loader fragment `_nx_has_clock_bias` wired into
+vm_score by construction, default ON.
+
+### `obfuscator/hook_detector.py` — site-packages audit-hook plant detection
+An attacker writing into site-packages can plant a .pth/sitecustomize whose
+import-time code calls `sys.addaudithook`, observing every audit event of
+the protected process. The bootstrap snippet wraps `sys.addaudithook` so
+future additions are attributed by walking caller stack frames: any frame
+inside site-packages (while the protected entry module is not) is a plant →
+`_nx_kill("audit-plant")`, opt-out `NIXON_AUDITHOOK_PLANT_OFF`. Legit
+in-tree hooks pass through; frozen/builtin frames skipped never flagged.
+V10 timing additions: passthrough counting, wrapper-identity re-verification
+(`_nx_audit_verify` — replacement fails closed), bootstrap canary registered
+via the ORIGINAL addaudithook so bootstrap never self-flags. Honest
+limitation documented: CPython exposes no API to enumerate installed hooks.
