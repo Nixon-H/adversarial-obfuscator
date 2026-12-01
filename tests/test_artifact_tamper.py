@@ -119,8 +119,12 @@ def test_a_tampered_artifact_does_not_look_successful(tmp_path, artifact):
     run = _run(path)
     assert "PAYLOAD-RAN" not in run.stdout + run.stderr, (
         "the tampered artifact ran its payload")
-    # The tampered artefact may exit 0 (it caught the corruption and
-    # returned an error message) or non-zero (it killed itself).  What
-    # matters is that it did NOT produce payload output.
-    assert "Err:" in run.stdout + run.stderr or run.returncode != 0, (
-        "the tampered artifact produced no error indication")
+    # Fail-closed must be observable: since the packaging-layer error
+    # paths in obfuscator/core/sources.py were fixed to exit non-zero
+    # (2026-12-01; they previously printed "Err:" and exited 0, which
+    # automation reads as success), a tampered artifact must never
+    # report a zero exit status.  It dies by the kill ladder (137), a
+    # stage gate (2), the loader error path (78), or a syntax-level
+    # failure (1) -- but never 0.
+    assert run.returncode != 0, (
+        "the tampered artifact exited 0: indistinguishable from success")

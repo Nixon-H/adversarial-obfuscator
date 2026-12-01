@@ -1130,7 +1130,7 @@ def %(VAR_BOOTSTRAP)s():
         atexit.register(%(VAR_CLEAN)s)
         %(VAR_MAIN)s=os.path.join(%(VAR_TEMP)s,"__main__.py")
         if os.path.exists(%(VAR_MAIN)s): runpy.run_path(%(VAR_MAIN)s,run_name="__main__")
-    except Exception as e:print("Err:",e);input("Press Enter...")
+    except Exception as e:print("Err:",e,file=sys.stderr);sys.exit(78)
 if __name__=="__main__":%(VAR_BOOTSTRAP)s()
 '''
 
@@ -1143,7 +1143,7 @@ try:
     %(VAR_CODE)s=%(DECODE_FUNC)s(%(VAR_PAYLOAD)s)
     %(VAR_CODE)s=lzma.decompress(%(VAR_CODE)s)
     exec(%(VAR_CODE)s)
-except Exception as e:print("Err:",e)
+except Exception as e:print("Err:",e,file=sys.stderr);sys.exit(78)
 '''
 def b64_rot13_enc(data): return codecs.encode(base64.b64encode(data).decode('utf-8'), 'rot13').encode('utf-8')
 def b64_swap_enc(data): return base64.b64encode(data).decode('utf-8').swapcase().encode('utf-8')
