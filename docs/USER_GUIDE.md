@@ -256,6 +256,15 @@ by default in the packed loader (tests/test_split_bootstrap.py); pass
 `--no-split-bootstrap` only to ship the bootstrap key as one string
 instead. `scripts/build.py` has no such flag at all.
 
+Fail-closed since 2026-12-01: if split-bootstrap material cannot be
+emitted, the build now exits with an error naming `--no-split-bootstrap`
+as the explicit opt-out rather than shipping a silently single-key
+artefact; and if Shamir activation fails at runtime (corrupted or missing
+shares below the k=2 threshold) the artefact dies on the kill ladder with
+exit 137 instead of falling back to the single-key path — both derivation
+paths yield the same key, so the old fallback "worked", which was exactly
+the problem: corrupting the shares silently downgraded the protection.
+
 ```bash
 # Opt out of the default Shamir (n=3,k=2) split key + fragmented decoder
 python3 -m obfuscator.core.pipeline build /tmp/hello.py --no-split-bootstrap
