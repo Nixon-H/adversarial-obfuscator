@@ -198,3 +198,20 @@ reasons:
   hosted (still pytest-only), and `windows-latest` execution for the
   native driver/DLL gates. No other row may claim this level until its
   gate is probed the same way.
+
+## Memory-exposure boundary: fork-guard architecture (2026-12-01)
+
+The anti-dump guarantee on Linux is no longer in-process enforcement alone.
+A `/proc/<pid>/mem` file descriptor opened during interpreter startup keeps
+reading after `PR_SET_DUMPABLE=0` lands (kernel access check at `open()`
+only — measured), so self-enforcement is structurally racy in any
+interpreter-hosted artefact. The mitigation is architectural: the loader
+hardens itself, forks a pivot, and the pivot forks the worker; plaintext is
+materialised only in the worker, which inherits non-dumpability at fork and
+is therefore never memory-readable at any moment of its existence.
+`execve` cannot carry the protection (dumpability resets); `fork()` is the
+only zero-window mechanism. Platform degradation: macOS has no `/proc`
+channel and no prctl (protection there is `PT_DENY_ATTACH` inside the native
+blob); Windows has neither channel nor fork. Full implementation reference,
+failure modes, and validation anchors: `docs/SECURITY_FEATURES.md` §3.3a/§3.3b.
+

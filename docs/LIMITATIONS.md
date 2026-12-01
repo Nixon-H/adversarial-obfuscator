@@ -282,3 +282,20 @@ standing rule is that a claim gets a check, and the check must be able to fail.
   count.
 - **Do not add test skips to make the suite green.** Fix the claim or withdraw
   it.
+
+
+## Anti-dump residual limitations (2026-12-01)
+
+- The anti-dump guarantee covers unprivileged parent-process
+  `/proc/<pid>/mem` inspection on Linux. It does not cover root /
+  CAP_SYS_PTRACE, debugger-controlled execution, or erasure of plaintext in
+  CPython (no erasure guarantee exists).
+- On macOS the kill-unit cascade does not arm (no prctl): descendants can be
+  orphaned if the artefact pid is killed — an availability-semantics
+  limitation only; plaintext remains protected because the confidentiality
+  channel does not exist on that platform.
+- On Windows only in-process enforcement applies.
+- Stage-0 remains momentarily dumpable during interpreter startup by
+  construction — it never holds plaintext, only the ciphertext the artefact
+  file itself contains.
+Reference: `docs/SECURITY_FEATURES.md` §3.3a/§3.3b.

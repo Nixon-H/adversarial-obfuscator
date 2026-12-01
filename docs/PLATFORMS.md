@@ -40,3 +40,15 @@ Build: `make stub-win` (requires `x86_64-w64-mingw32-gcc`).
 ## macOS
 Not currently supported — no Darwin Rust target toolchain installed.
 Would require macOS equivalents for POSIX memory APIs and anti-debug mechanisms.
+
+
+## Anti-dump process architecture per platform (2026-12-01)
+
+| platform | anti-dump mechanism | fork-guard |
+|---|---|---|
+| Linux | fork-inherited non-dumpability; plaintext only in born-protected worker; pdeathsig kill-unit cascade | full |
+| macOS | no `/proc` channel exists; real protection is `PT_DENY_ATTACH` + `RLIMIT_CORE 0` in `nx_apply_protections` (native blob); cascade absent (no prctl) — artefact is not one kill-unit | forks harmlessly, semantics differ |
+| Windows | in-process best-effort only; no `/proc` channel, no fork | absent |
+
+Authoritative reference: `docs/SECURITY_FEATURES.md` §3.3a/§3.3b. Do not
+claim Linux-equivalent anti-dump guarantees on other platforms.
