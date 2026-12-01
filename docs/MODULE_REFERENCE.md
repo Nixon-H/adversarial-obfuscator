@@ -297,3 +297,292 @@ regenerate with `scripts/lint/generate_core_facade.py`, checked in CI with
 facade instead of silently vanishing from consumers. The conversion to
 explicit imports historically found a dead `return` referencing undefined
 names in `generate_poly_vm` — documented in the module docstring.
+
+## Support libraries
+
+### `obfuscator/version.py` — single version source of truth
+`VERSION = "2.0.0"`, `PROGRAM_NAME = "shadow-compiler"`, `version_string()`.
+Consolidated from three disagreeing copies; `config/default.json`'s copy is
+checked against it by `tests/test_version_consistency.py`.
+
+### `obfuscator/core/np_safe.py` — crash-safe numpy import
+numpy faults **natively** (ACCESS_VIOLATION) on Windows+CPython 3.14 while
+importing — not an ImportError, so `try/except ImportError` cannot protect
+against it. This module is the only import path: where unsafe/unavailable it
+returns a stub whose attribute access raises a clear error, so module import
+always succeeds and only actual numpy use fails, saying why.
+
+### `obfuscator/core/ast_prologue.py` — legal module-insertion-point computation
+`module_prologue_index`/`insert_module_prologue`: prologue nodes must go after
+the module docstring (else `__doc__` is lost) and after all
+`from __future__` imports (else SyntaxError). Shared by every transform that
+prepends helpers.
+
+### `obfuscator/cross_module.py` — sibling-import narrowing for the renamer
+`sibling_imports(module_path)` scans the module's own directory for names
+other files import from it (`from ._mod import x` breaks at runtime if `x`
+was renamed). The result feeds `options["imported_names"]` — a **narrowing**
+of what gets renamed, never an expansion. Fails soft (empty set) on any
+read/parse error.
+
+### `obfuscator/core/archive_safety.py` — the one archive-confinement check
+`confined_member_path` (resolved-destination check, raises ValueError on
+escape), `extract_zip_confined`, `extract_tar_confined`. tar uses the
+stdlib `data` filter where available (3.12+/backports; explicit because 3.14
+changes the default silently); on older Pythons link members are refused
+outright because the path check cannot see where a symlink points.
+Deliberately dependency-free so both library and scripts can use it.
+
+### `obfuscator/hwid.py` — shell-out-free hardware identity
+`machine_mac()` reads `/sys/class/net/<iface>/address` directly (a syscall,
+no subprocess). Exists because `uuid.getnode()` falls back to **running
+commands** (`ip link`/`ifconfig`/`arp` via subprocess) — which blocked ~500 s
+from the loader's many-threaded state on 3.13/3.14 CI runners — and failing
+that returns a *random* multicast-bit 48-bit value re-drawn per process,
+making any fingerprint built on it unmatchable across runs (the trial gate
+then fails closed as "tampered"). Returns "" when sysfs is unavailable —
+callers decide; nothing is invented. Skips loopback and the all-zeros
+placeholder.
+
+### `obfuscator/compress_contest.py` — best-of-N compression for fallback blobs
+`best_compress` tries zlib/bz2/lzma (+pyzstd if importable) and keeps the
+smallest; `pack` prefixes a single backend-ID byte (zlib 0x00, bz2 0x01,
+lzma 0x02, zstd 0x03 — chosen to never collide with legacy zlib's 0x78
+lead byte); `unpack_and_decompress` auto-detects, treating prefix-less
+blobs as legacy zlib. Runtime failure: unknown backend raises ValueError.
+
+### `obfuscator/pack_state.py` — section-pack structural-state validation
+Closes a cheap attack the per-section HMACs cannot: the tags prove the
+ciphertext authentic but not that the loader interprets the pack under the
+builder's structural claims (count/total/index ordering/salts) — editing
+those fields changes no authenticated byte, only what the bytes are taken
+to mean. `state_digest` hashes the declared structure (`STATE_SCHEMA =
+"nx-pack-state/v1"`); `emit_state_check_snippet` emits the runtime verifier
+`_nx_pack_state_ok` which additionally rejects duplicate/missing indices,
+verifies `carried == total` (ciphertext minus 32-byte tags), and **fails
+closed on a missing `state` field** — the pre-2026-11-18 format is rejected
+because "this is an old pack" is exactly what an attacker would assert.
+Emitted once and shared by all loader variants.
+
+### `obfuscator/wrapper_jit.py` — per-wrapper JIT emit convention — **RESERVED-UNWIRED**
+Convention + mapping only; **no callers in the pipeline** (tests only).
+Documents the emit-side contract for the future Rust-side per-wrapper
+specialisation path (`runtime/src/jit.rs::specialize_template_with_class`):
+`assign_class_ids` maps each FunctionDef qualified name to a stable u32 id
+(SHA-256, deterministic); `emit_wrapper_call` shapes the per-wrapper
+specialisation snippet. Must not be wired blindly — wiring requires
+matching the loader's `runtime_values` contract first.
+
+### `obfuscator/memlock.py` — swap-pinning of key/plaintext pages (Linux)
+Closes the gap `PR_SET_DUMPABLE`/`RLIMIT_CORE` cannot: neither prevents the
+kernel writing a secret page to **swap**, where it outlives the process on
+disk. `emit_snippet` generates `_nx_mlock`/`_nx_munlock_all`/
+`_nx_mlock_report`: page-aligned span widening (stated honestly: locking a
+page protects its neighbours), fail-soft by design (a restricted container
+must not stop the artefact) but never silent — refusals are counted in the
+report an operator reads. Deliberately narrow scope: only loader-allocated
+buffers; the CPython heap cannot be locked (RLIMIT_MEMLOCK 8 MB vs a far
+larger interpreter heap), and interpreter copies of secrets are fresh
+uncovered pages — the CPython-erasure limit, stated not hidden.
+
+### `obfuscator/llm_fingerprint.py` — model-specific AST fingerprints
+`LLMFingerprinter.embed_fingerprint` inserts a constant assignment +
+self-check + hashed sentinel for one of five model profiles
+(gpt/claude/gemini/deepseek/copilot, each with distinct opaque constants);
+`detect_fingerprint` recovers which is present by constant lookup. Insertion
+respects import position and uses `ast_prologue` for non-module trees.
+
+### `obfuscator/totp.py` — RFC 6238 TOTP for server-side access gates
+Implements only the interoperable authenticator profile: base32 seed,
+SHA-1, 30 s steps, 6 digits. `verify_totp` accepts window ±1 step for clock
+skew with `hmac.compare_digest`; malformed input returns False rather than
+raising (verification path) while `TOTPError` surfaces malformed
+seeds/codes at normalization. `new_base32_secret` (160-bit),
+`otpauth_uri` for enrolment. Documented in-module as an additional gate,
+not a substitute for keeping implementations off the customer machine.
+
+### `obfuscator/opt_levels.py` — the O0–O5 ladder
+17 canonical flags: 6 base (`cfg_flatten`, `opaque_predicates`,
+`bogus_exceptions`, `mba_subs`, `fragment_strings`, `unicode_ids`) + 11
+extras (`junk`, `decoys`, `minify`, `const_unfold`, `call_indirection`,
+`reflection`, `dataflow`, `watermark`, `variant_pool`, `fragmentation`,
+`provenance`). Levels are monotonic supersets: O0 none; O1 base+minify;
+O2 +junk/const_unfold/call_indirection/reflection; O3 +decoys; **O4
+(default)** +dataflow/provenance; O5 everything (adds watermark,
+variant_pool, fragmentation). `resolve` rejects non-int/bool/unknown
+levels; `apply_to_args` writes the flags onto the argparse namespace.
+
+### `obfuscator/name_gate.py` — privileged-call name indirection
+Resolves privileged runtime call names (`marshal.loads`, `ctypes.CDLL`,
+`subprocess.*`, `sys.settrace`, `gc.get_objects`…) through a per-build
+token→path mapping instead of literals at call sites. Own docstring states
+the honest limitation: the mapping table itself is recoverable from the
+artefact — what this defeats is grepping call sites, not the registry.
+
+### `obfuscator/hostguard.py` — host-namespace binding and builtin-patch detection
+`emit_hostguard_snippet` generates `_nx_hostguard_exec` (published as
+`_NX_HOSTGUARD` so the loader template stays free of hostguard-specific
+names), `bind_host`/`check_host` (id(ns) + sorted-key digest — same object
+identity AND key-digest or RuntimeError), `verify_builtin` (import-time
+snapshot comparison, never raises), `isolated_exec` (host + exec/eval/
+compile unpatch check + optional bytecode-hash match, then exec). The
+snippet self-verifies with `compile()` at emit time.
+
+### `obfuscator/webpush.py` — payload-less Web Push (VAPID-only) in pure Python
+Sends empty-body "tickle" pushes: all sensitive data flows through the
+authenticated approval page instead, so no aes128gcm payload encryption is
+needed — only the VAPID ES256 JWT. Implements P-256 ECDSA **in pure Python**
+(`_add`/`_mul` curve arithmetic, RFC 6979 deterministic nonces, low-S
+normalisation) so the Cloudflare Python worker needs no compiled
+dependencies. `send_tickle` never raises: non-2xx means dead/transient
+subscription and push failure must never affect execution (returns 0).
+
+### `obfuscator/attention_poison.py` — attention-saturating dispatcher fan-out
+`AttentionPoisonInjector` wraps function bodies in N parallel dummy
+branches with cancelling noise (`_nx_d`/`_nx_c` pairs) behind opaque
+predicates. Semantic-safety guards verified in implementation: skips bodies
+containing `nonlocal`/`global` anywhere (the declaration would move inside
+an `if` — SyntaxError), skips bodies with non-tail/multiple Returns
+(hoisting would change early-exit semantics), deep-copies rather than
+unparse→parse round-trips (no location-loss warnings).
+
+### `obfuscator/cfi.py` — control-flow integrity checkpoint chain
+Closes the gap content/state checks cannot: replacing a check with `pass`
+leaves every hash intact — only **which code runs** changed. `CFI_TAGS =
+("id","enter","use")` sit on the common path both execution modes converge
+on; `expected_chain` folds tags into a per-build-HMAC-key-seeded digest
+(single source of truth — both sides read the same tuple; the expected
+value lives in its own slot excluded from the file hash). Runtime
+`_nx_cfi_mark`/`_nx_cfi_verify`: one-shot by design (re-entrancy must not
+self-trip; a re-evaluable gate could be replayed to probe the expected
+value), count must match exactly (fewer = skipped, more = duplicated/
+reordered), failures route through `_nx_self_fail`. Fallback seed chain:
+`_NX_CFI_SEED` else `_NX_SELF_HK` else "" — a gates-off loader has no
+`_NX_SELF_HK` (measured regression documented inline). HONEST LIMIT in the
+docstring: a file-reading attacker can forge the chain — raises coordinated
+edits from one to several; not a wall.
+
+### `obfuscator/ed25519_verify.py` — pure-stdlib RFC 8032 verification
+Exists because the artefact cannot import `cryptography`; closes the
+double-stamp attack (Merkle root and HMAC are both recomputable from the
+artefact — neither binds the file to the publisher; a signature against an
+embedded public key does). Verification only, no signing or private keys.
+Extended-coordinate arithmetic, MSB-first double-and-add; both point-decode
+and the S-range check enforced (skipping the range check admits malleable
+signatures). Not constant-time — fine for public-data verification, never
+for signing. ~30 ms per verification (measured), paid once per load.
+Malformed input returns False, never raises — the loader's only options
+are "verify" and "die quietly".
+
+### `obfuscator/flow_entangle.py` — whitebox-flow entanglement
+`WhiteboxFlowEntangler.entangled_sbox_lookup`: AES S-box lookups whose
+index is modified by data-dependent branches fed by a feedback hash of
+previous outputs, creating an entangled data-flow graph between rounds and
+program state; `process_round` runs full rounds. Research instrumentation
+rather than a pipeline pass.
+
+### `obfuscator/timing_traps.py` — execution-timing tripwires
+`_TimingInjector` wraps bodies in `perf_counter_ns` delta checks against a
+threshold (default 1 ms); `hard_exit` selects the failure action.
+Anti-single-stepping instrumentation.
+
+### `obfuscator/marker_names.py` — per-build renaming of fixed runtime markers
+Closes a cross-artefact signature: every build used to ship the same
+identifier vocabulary, so an analyst could locate `_nx_kill` (the choke
+point every gate funnels through — the exact function to patch) and the
+`_NX_AUDIT_*` observer state without running anything. Renamed once per
+build on the assembled loader source immediately before the string pass —
+one substitution table so a partial rename (runtime NameError instead of
+exit 137) is impossible. Emitters keep readable names in-repo so unit tests
+keep asserting on `_nx_kill`. Covers both identifier uses and
+`globals().get("<name>")` string literals via name-boundary regex.
+Replacement token is ASCII underscore-prefixed: underscore so the renamer's
+guard leaves it alone, ASCII so string tables/repr/bytecode cope.
+
+### `obfuscator/reasoning_traps.py` — circular-dependency reasoning loops
+`ReasoningLoopInjector` generates A→B→C→A call chains behind opaque
+predicates that break the cycle at runtime: static analysis sees infinite
+loops, execution completes. Insertion-point correctness documented inline:
+trap defs must precede the first non-import executable statement
+(provenance poisoning legally appends late imports — the old
+last-import rule produced def-after-use NameErrors); circular references
+still resolve only when the chain runs, so earlier placement does not
+weaken the loop.
+
+### `obfuscator/replay_poison.py` — entropy-dependent branch injection
+`_EntropyBranchInjector` adds branches reading `os.urandom`-seeded entropy
+buffer state with rotating indices — execution traces diverge per run,
+poisoning replay/record-replay analysis.
+
+### `obfuscator/residue_random.py` — per-build randomisation of fixed literals
+Fixed literal tokens (`_NX_BUILD_ID`, version tags `NYS1`/`NX-ARTIFACT-1`,
+separator/padding/header constants — 8 families) are a cross-build
+signature: identical literals in two artefacts prove common provenance.
+`build_residue_map(seed)` deterministically derives replacements from
+SHA-256(seed); `apply_residue` does whole-token replacement on assembled
+payload text (word-boundary — no substring corruption). Wired in
+`build_pipeline` post-AST-mutation, default ON, guarded so it never breaks
+the build; `enabled=False` or empty source is a no-op.
+
+### `obfuscator/reorder_pack.py` — deterministic chunk-reorder + substitution container
+Splits blobs into chunks, Fisher-Yates-shuffles chunk order via a
+SHA-256-seeded counter PRNG (no `random` module — builds reproducible per
+seed), applies a seeded 256-byte substitution table. `_SeededRng.randbelow`
+uses rejection sampling with a two-byte path for n ≤ 65536 and a general
+k-byte path beyond — the single-byte loop could never terminate for n>256
+and the old two-byte path computed limit=0 for n>65536 (infinite loop);
+both documented inline.
+
+### `obfuscator/rep_diversify.py` — representation diversification (R1–R3)
+Semantics-preserving rewrites, each with its exactness argument documented:
+int-literal forms use only +/- over ints (no rounding); comparison flips
+exact for all types including NaN; De Morgan only over side-effect-free
+operands (Name/Constant — evaluation order of effectful operands would
+change); `not not x`→`bool(x)` coerces identically; literal splits preserve
+value and evaluation order; docstrings never rewritten; bool never treated
+as int. Deterministic per seed, self-contained random.Random.
+
+### `obfuscator/string_crypto.py` — ChaCha20 string encryption with allowlist
+Additive companion to the legacy XOR path (`string_crypto` option:
+`"chacha20"` default, `"xor"` legacy). `encrypt_string` produces hex seals
+(None when allowlisted); `emit_decoder_source` emits the runtime stub built
+on `chacha20.py`'s AEAD. Allowlist order: exact entries, `re:` regex
+entries, then built-in safety nets (`_NX_PART_` prefix, `PLACEHOLDER`,
+`__NX_STR_` — pipeline sentinels that must never be encrypted).
+
+### `obfuscator/speculation_obfuscation.py` — Spectre-style training-sequence obfuscation
+`SpeculationObfuscator` inserts branch-training gadget sequences
+(8-step training length) that shape branch-predictor-visible behaviour;
+research-family instrumentation.
+
+### `obfuscator/chacha20.py` — pure-Python RFC 8439 ChaCha20 + HMAC-SHA256 AEAD
+For **build-time string encryption** (see `string_crypto.py`). AEAD-equivalent
+construction: random 96-bit nonce, stream counter starting at 1, 128-bit tag
+= HMAC-SHA256(mac_key, nonce‖ciphertext) truncated, mac_key domain-separated
+(`NX-CHACHA20-MAC-v1`) so key material is never reused between stream and
+MAC. Wire format `nonce(12)‖ciphertext‖tag(16)`, tag verified with
+`hmac.compare_digest`. Why not Poly1305: HMAC-SHA256 is stdlib-obviously-correct
+and the goal is per-build authenticated string seals, not TLS interop. Why not
+`cryptography`: not a project dependency, auditor builds may be offline. The
+same core is emitted verbatim as `STUB_TEMPLATE` into payloads.
+
+### `obfuscator/core/artifact_aead.py` — ChaCha20-Poly1305 for artifact core blobs
+A **different construction** from `chacha20.py`: true RFC 8439
+ChaCha20-Poly1305 (Poly1305 tag with proper clamping, not HMAC). On-artifact
+format: nonce 12 B stored beside the payload key, body = ciphertext‖16-byte
+Poly1305 tag, AAD `nixon-artifact-core-v1`. The plaintext inside the AEAD is
+the LZMA-compressed packed payload — **order matters**: every byte the loader
+later decompresses has already been authenticated. `PURE_PYTHON_AEAD_SOURCE`
+is the canonical implementation string: exec'ed in-module for tests AND
+embedded verbatim in the loader template, so the tested implementation is the
+shipped implementation. Build side uses the `cryptography` package; tests
+cross-check the pure-Python implementation against it.
+
+### `obfuscator/key_emit.py` — XOR-split key emission
+The fallback `BLOB_KEY` never appears as a contiguous hex literal (trivially
+greppable): `split_key` emits two base64 XOR shares reconstructing at runtime;
+`derive_effective_key` applies the per-build `_NX_BUILD_ID` salt —
+`xor(raw_key, sha256(build_id))` cycled — so identical payload+key pairs still
+produce different blobs per build. `_keystream` is a deterministic SHA-256-CTR
+stream (stdlib only). `emit_key_loader` generates the runtime recomputation
+snippet.
