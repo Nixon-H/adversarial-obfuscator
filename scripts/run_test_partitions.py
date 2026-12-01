@@ -15,7 +15,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = Path(os.environ.get("TEST_PARTITION_PYTEST_RUNNER", ROOT / "scripts" / "run_pytest.py")).resolve()
-OUT_DIR = ROOT / "audit" / "2026-11-25-full" / "test-partitions"
+OUT_DIR = ROOT / "build" / "test-partitions"
 
 CATEGORY_KEYWORDS = {
     "distributed-network": (
