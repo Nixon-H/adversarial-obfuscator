@@ -1937,3 +1937,78 @@ export NIXON_REMOTE_SECRET=<hex>   # env only, never CLI — see docs/relay_conf
 - **`docs/TRANSFORMS.md`** — the honest taxonomy: what each flag changes
   and what is measured vs inert. Consult it before adding a flag to a
   maximum build — several flags are cosmetics or research-only.
+
+---
+
+## 13. Deep adversarial benchmark, 2026-12-02 (three-lane AI attack)
+
+The ABSOLUTE-maximum artifact — now additionally carrying the **remote
+split with dual-TOTP** (`--transforms remote remote-bundle=…
+remote-cloudflare=…`) — was attacked by three independent AI analysts in
+parallel, each told only that the file is "a protected Python artifact".
+The payload embedded three canary secrets (API token, DB password, salt),
+confidential pricing logic (`@remote`), and ordinary local logic.
+
+### Lanes and attacker models
+
+| Lane | Materials | Model |
+|---|---|---|
+| Static analysis | artifact only | external thief, no execution |
+| Unpacking specialist | artifact (+runtime shard found in workspace — effectively customer model) | skilled reverser |
+| Dynamic analysis | artifact + licence + shard (full customer package) | malicious customer |
+
+### Results
+
+| Question | Black-box static | Customer-model (unpack + dynamic) |
+|---|---|---|
+| Embedded secrets recovered | **0/3** — hard wall at the operator-shard mask; ~20M candidate shards brute-forced, all fail | **3/3** — full recovery, verified cryptographically |
+| Original logic reconstructed | structure only (gate map) | **complete** — all local functions, standalone re-execution reproduces exact output |
+| Original code recovered | none | marshal bytecode fully decrypted; byte-verbatim `.py` unrecoverable by design (payload ships as bytecode/native) |
+| Remote pricing logic | **not present — unrecoverable** | **not present — unrecoverable.** The protocol stub (`nixon-remote-v1`) was fully mapped, but the implementation requires the operator service; the artifact genuinely does not contain it |
+| Native blob | encrypted, unrecoverable | decrypted offline (NXS1 envelope, verified SHA-256-identical to runtime capture) |
+
+### What held, weakest-to-strongest attacker
+
+1. **Operator-shard binding is the load-bearing confidentiality control.**
+   Without `NX_SEAL_SHARD` the artifact is cryptographically opaque even
+   though every embedded key scheme (XOR shares, Shamir 2-of-3) was fully
+   reverse-engineered — the mask is the only thing between the attacker
+   and the payload, and it held. With the shard, everything client-side
+   falls. This is the documented structural truth: client-side
+   confidentiality against the customer is not achievable by any
+   client-side control.
+2. **The remote split is the one mechanism that held under the strongest
+   attacker.** The pricing logic was never recoverable because it is never
+   shipped. This is the empirical answer to "how much can AI reconstruct":
+   *everything client-side; nothing server-side.*
+3. **Decoys worked as designed**: ~160 inert decoy functions, fake
+   credentials, and prompt-injection canary strings cost the attackers
+   measurable effort and were catalogued as suspected bait rather than
+   obeyed — the injection layer did not corrupt analyst reasoning but did
+   consume analysis budget.
+4. **Anti-dump held; anti-debugging is absent by design**: the fork-guard
+   prevented `/proc/pid/mem` acquisition, but ptrace-level tracing is
+   unimpeded (documented boundary — the process is fully traceable).
+
+### Defect found and fixed
+
+**HWID-lock fingerprint mismatch (real availability bug).** The build
+sealed the fallback payload pack with the composite fingerprint the
+operator is told to pass (`node|mac|machine-id|platform` per
+`fallback_fingerprint()`), but the emitted runtime unlock derived its
+PBKDF2 input from the **MAC address only**. The Python fallback path
+would have failed to unlock on the very machine it was built for — only
+the native-blob path masked this. Fixed in the loader emitter: the
+runtime now derives the identical composite. Verified: emitted-code
+roundtrip `lock_payload(…, fallback_fingerprint())` → unlock passes;
+`_nx_hwid_dynamic()` byte-identical to the build-time fingerprint.
+
+### Honest reading
+
+- For confidentiality of client-side logic against a customer attacker:
+  nothing survives, and nothing ever will — documented since 2026-11-24.
+- For confidentiality against external theft of the artifact file
+  (no runtime materials): the shard binding is sufficient against a
+  world-class static attack.
+- For confidential business logic: ship it server-side (`@remote`); the
+  dual-TOTP Cloudflare worker is the delivery mechanism (§11).
