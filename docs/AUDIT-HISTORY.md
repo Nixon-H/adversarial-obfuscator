@@ -4,6 +4,8 @@ Consolidation of the five dated audit reports. Each section reproduces one origi
 
 
 
+**Live tracker:** `audit/full-coverage/COVERAGE.md` is NOT part of this history — it is the active audit-campaign tracker (shards A1-A6/C1/R1 complete, R2/D1/D2 open). This file is the sealed record; that file is the working register.
+
 ---
 
 # ==== ARCHIVED DOCUMENT: `AUDIT-2026-10-19.md` ====
