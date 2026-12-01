@@ -38,6 +38,7 @@ GROUPS = [
         "payload", "output", "force-output", "version", "cross",
         "generate-payload-h", "no-generate-payload-h", "python-dll",
         "rust-exe", "skip-conflict-check", "include-original",
+        "skip", "diagnostic", "build-id",
     } or f.startswith("skip-")),
     ("Obfuscation ladder and AST transforms", lambda f: f.startswith("no-") or f in {
         "opt-level", "lowering", "lowering-level", "validate", "validate-fail",
@@ -54,6 +55,7 @@ GROUPS = [
         "micro-fragment", "micro-fragment-size", "fragment",
         "fragment-size", "fragment-functions", "fragment-strings",
         "fragment-migration", "per-exec-recompile", "self-healing",
+        "transforms", "exclude", "optimize", "seed",
     }),
     ("Anti-analysis, counter-REA and deception", lambda f: f.startswith((
         "anti-rea", "exclude-rea", "poison-", "decoy-", "honey-",
@@ -83,7 +85,7 @@ GROUPS = [
     )) or f in {
         "watermark", "verify-watermark", "verify-watermark-survivability",
         "emit-certificates", "verify-preservation",
-        "verify-preservation-formal",
+        "verify-preservation-formal", "access",
     }),
     ("Packaging, loaders, native backends and build farm", lambda f: f.startswith((
         "pytoc", "pyinstaller", "simd-vm", "fhe-vm", "oram", "rop",
@@ -94,7 +96,7 @@ GROUPS = [
     )) or f in {
         "platform", "resume", "public", "tor", "tor-proxy", "exclude-android",
         "python", "native", "native-only", "remote-unlock-ttl",
-        "crypto-binding", "emit-certificates",
+        "crypto-binding", "emit-certificates", "package",
     }),
     ("Verification, proofs and formal checking", lambda f: f.startswith((
         "verify-", "prove-", "proof-",
@@ -103,7 +105,7 @@ GROUPS = [
         "min-resilience", "min-security", "reality-score",
         "reproducibility-score", "release-confidence", "evidence-completeness",
         "evidence-ledger", "verification-bundle", "verification-bundle-output",
-        "verification-diversity", "claim-verification",
+        "verification-diversity", "claim-verification", "verify",
     }),
     ("Research, evaluation and reporting", lambda f: f.startswith((
         "benchmark", "evaluate", "eval-", "metrics", "report",
@@ -117,7 +119,7 @@ GROUPS = [
         "artifacts-output", "synthesis", "evolution-", "genome-",
         "code-genome", "fingerprint", "classify-features", "io-research",
         "history-bound", "update-baseline", "synthesis-",
-    ))),
+    )) or f in {"research"}),
 ]
 
 

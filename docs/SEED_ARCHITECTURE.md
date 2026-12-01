@@ -207,7 +207,7 @@ All builds used `tests/fixtures/portable/constructs_source.py` (2,635 bytes;
 dataclass, `match`, closures, generators, descriptors, async). AST-only builds
 used `--skip irgen llvmgen encrypt relay extras` (one `--skip` flag with
 space-separated stage names — repeating `--skip` overwrites earlier tokens);
-the O4 runs also used `--exclude advanced-protection` to remove the phase-2
+the O4 runs also used `--exclude advanced-protection` to remove the advanced-protection
 default features. Loader builds used `--skip-cloud --package layers=25`.
 
 ### 5.1 Same `--seed`, three times (after the wiring fix)
@@ -218,7 +218,7 @@ default features. Loader builds used `--skip-cloud --package layers=25`.
 | 2 | 29,802 | `50ad8c8007d95dc4` |
 | 3 | 29,802 | `50ad8c8007d95dc4` |
 
-**Byte-identical.** With the phase-2 defaults left on (no
+**Byte-identical.** With the advanced-protection defaults left on (no
 `--exclude advanced-protection`), two runs were also identical: 33,170 bytes,
 `afec29a51c5de499…`. A different seed (`43`) produced 32,911 bytes and a
 different hash, which is the expected direction.

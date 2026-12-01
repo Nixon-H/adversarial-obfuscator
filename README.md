@@ -122,8 +122,9 @@ opt-in and partially validated.
 | **Packaging** | Cython, PyInstaller spec, C SIMD VM, FHE/ORAM backends, cross-compilation, split bootstrap | Implemented or research-only, marked per flag |
 | **Verification** | Preservation checks, SMT validation, proof coverage, evidence ledger, artefact gate | Implemented; a variant mismatch fails the build |
 
-The complete flag surface — 260+ options for the source emitter and 69 for the
-packed loader — is in [`docs/CLI.md`](docs/CLI.md), generated from the live
+The complete flag surface — 30 options for the source emitter and 38 for the
+packed loader, plus the `--verify`/`--skip`/`--exclude`/`--research`
+namespaces — is in [`docs/CLI.md`](docs/CLI.md), generated from the live
 parsers and checked in CI.
 
 **Seeds are not keys.** `--seed` and `--transforms seed=N` exist to make a
@@ -277,13 +278,13 @@ python3 -m pip install -r requirements.txt
 ```
 
 The dependency lock (`requirements.lock`) is hash-pinned; CI installs it with
-`--require-hashes`. If you only want to try the AST/phase-2 stage, skip the install and
+`--require-hashes`. If you only want to try the AST/advanced-protection stage, skip the install and
 use the five `--skip-*` flags below.
 
 ### Minimal build (verified)
 
-A minimal build with no external toolchain: AST-level obfuscation. Phase-2 AST
-features from `config/default.json` still run; add `advanced-protection only=LIST none` if you
+A minimal build with no external toolchain: AST-level obfuscation. Advanced-protection AST
+features from `config/default.json` still run; add `--exclude advanced-protection` if you
 want the ladder without them.
 
 ```bash
@@ -303,8 +304,8 @@ pipeline's always-on passes (symbol rename, integrity checksums, string
 sealing), so it is **not** a byte-identical copy through the CLI;
 `--skip obfuscate` is the true copy path. The five skips remove IR generation,
 LLVM codegen, post-link encryption, the Rust relay, and optional native extras;
-they do **not** disable the phase-2 AST features from the default config. Add
-`advanced-protection only=LIST none` for the ladder alone.
+they do **not** disable the advanced-protection AST features from the default config. Add
+`--exclude advanced-protection` for the ladder alone.
 
 ### Practical build (packed loader)
 
@@ -358,7 +359,7 @@ The measured matrix (2,635-byte payload, Linux x86_64, CPython 3.13.5):
 
 | Configuration | Enabled protections | Compatibility | Build time / size | Security assessment |
 |---|---|---|---|---|
-| **Default (source)** | O4 ladder (14/17) + phase-2 defaults | Runs standalone | ~2 s / ~34 KB | Basic static obfuscation; no loader gates |
+| **Default (source)** | O4 ladder (14/17) + advanced-protection defaults | Runs standalone | ~2 s / ~34 KB | Basic static obfuscation; no loader gates |
 | **Balanced (source + lowering)** | O5 (17/17) + 20-family lowering | Runs only with `obfuscator/` on `PYTHONPATH` | ~2 s / ~37 KB; shim 1.46×–3.84× | Stronger static surface; deployment cost |
 | **High (loader defaults)** | Full ladder, sections (4), anti-REA balanced, strict detections, integrity gates, 100 layers | Runs; 3.55 MB artefact | 387 s / 3.55 MB | Strongest default posture; all client-side |
 | **Maximum practical (verified)** | High + anti-REA **maximum**, 6 sections, watermark, trial 7 d, licence token, **25 layers** | Runs **with token**; exit 1 without | **69–99 s** / **1.46–8.25 MB** | Strongest verified under a ~2-min budget; anti-REA caused no refusal in the LLM probes |
@@ -394,7 +395,7 @@ NIXON_LOG_REDIRECT=0 python3 -m pytest tests/ -q
 ```
 
 Expected today: **10 of 10 tables match**, **38 artefacts and 0 failures**,
-**4,500+ tests**, and **12 of 12 external cells valid**. All four research
+**31,000+ tests**, and **12 of 12 external cells valid**. All four research
 commands are deterministic: explicit seeds, no network, repository inputs. The
 reproduction script prints values beside claims and leaves comparison to a
 human.

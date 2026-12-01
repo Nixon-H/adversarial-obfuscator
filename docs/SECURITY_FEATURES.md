@@ -75,7 +75,7 @@ Everything else is verification, reporting, research, or operational.
 ### 3.1 Static and semantic obfuscation
 
 `--opt-level 0..5` · `--lowering` · `--exclude advanced-protection` (the
-phase-2/advanced-protection passes are ON by default; there are no
+advanced-protection passes are ON by default; there are no
 `--advanced protection`/`--advanced-protection` flags) · `--transforms data` ·
 `--transforms data-level=N` · `--transforms speculation` ·
 `--transforms struct` · `--transforms struct-level=N` ·
@@ -364,8 +364,8 @@ means the call graph reaches the code; it is **not** artefact evidence and
 
 The 7 dead-code features: variant pool, CFG mutation, class dispatch, SSA
 mutation, state ISA, per-exec recompile, self-healing. The variant pool is a
-phase-2 config feature, not a CLI flag; the other six are the flags listed
-above. Their phases still run and write metadata; their runtime modules were
+advanced-protection config feature, not a CLI flag; the other six are the flags listed
+above. Their stages still run and write metadata; their runtime modules were
 archived and no consumer reads the metadata. Treat the flags as build-time
 diagnostics, not protections.
 

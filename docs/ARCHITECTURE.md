@@ -52,7 +52,8 @@ so it cannot bind a licence token to a key. The packed emitter has a loader, so
 it can apply trial, HWID, watermark, section splitting, and the kill ladder.
 
 Both are documented from their live parsers in [`CLI.md`](CLI.md):
-260+ options for `build.py`, 69 for the loader CLI.
+30 options for `build.py`, 38 for the loader CLI, plus the
+`--verify`/`--skip`/`--exclude`/`--research` namespaces.
 
 ---
 
@@ -85,7 +86,7 @@ payload.py
   └─ stage_package                 copy into build/, write reports
 ```
 
-The exact ordering and the optional phases around it are visible in
+The exact ordering and the optional stages around it are visible in
 `scripts/build.py`; the list above is the load-bearing path, not every branch.
 `--skip irgen llvmgen encrypt relay extras` removes stages (space-separated
 stage names; the old `--skip-<stage>` dash forms were removed) and is what
@@ -213,7 +214,7 @@ research programme depends on it.
 
 | Subsystem | What it checks | Where |
 |---|---|---|
-| Test suite | Contracts and behaviour | `tests/` (283 test files) |
+| Test suite | Contracts and behaviour | `tests/` (462 test files) |
 | End-to-end | Every build produces an artefact that **runs** | `make e2e` |
 | Artefact gate | Compile, import, run over a corpus, seeds, variants | `scripts/transfer/artefact_gate.py` |
 | Reproduction | The paper's ten tables | `scripts/transfer/reproduce.py` |
@@ -262,18 +263,18 @@ encrypt/               ChaCha20-Poly1305 AEAD, ELF patcher, stub
 vm/                    VM ISA, bytecode compiler, interpreter
 runtime/ relay/        Rust runtime and launcher
 native/                C/C++ core, SIMD VM, platform stubs
-scripts/               build.py + phases/, benchmark/, evaluation/, transfer/
+scripts/               build.py + stages/, verify/, benchmark/, evaluation/, transfer/
 scripts/transfer/      research benchmark, attacker, gates, reproduction
-tests/                 283 test files
+tests/                 462 test files
 docs/                  current docs, ADRs, audits, research record
 archive/               superseded native/relay/Rust material
 ```
 
-`scripts/` also contains a large number of **research and audit phases** that
-are not on the default build path: ROI, reachability, invariant engine,
-self-audit, claim auditor, synthesis planner, and similar. They are invoked by
-flags and should be read as research instrumentation, not as product
-guarantees. [`contracts.md`](contracts.md) records which of the overlapping
+`scripts/` also contains a large number of **research and verification
+stages** that are not on the default build path: ROI, reachability, invariant
+engine, self-check, claim verification, synthesis planner, and similar. They
+are invoked through the `--verify`/`--research` namespaces and should be read
+as research instrumentation, not as product guarantees. [`contracts.md`](contracts.md) records which of the overlapping
 subsystems is authoritative.
 
 ---

@@ -64,8 +64,8 @@ where more than one sample exists. Do not use size as a proxy for strength.
 
 | Configuration | Enabled protections | Compatibility / result | Performance impact | Security assessment |
 |---|---|---|---|---|
-| **Default (source emitter)** | O4 ladder (14/17), phase-2 defaults from `config/default.json`, always-on rename/checksums/string sealing | Runs standalone; no toolchain with the five skips | **1.9–2.3 s**, **34.2 KB** (2 runs) | Basic static obfuscation. No loader gates. No measured resistance |
-| **Balanced (source + lowering)** | O5 ladder (17/17), phase-2 defaults, 20-family semantic lowering | Runs **only** with `obfuscator/lowering_shim.py` on `PYTHONPATH`; otherwise `ModuleNotFoundError` | **1.9 s**, **37.3–37.5 KB**; shim overhead 1.46×–3.84× per family (documented measurement) | Stronger static surface; deployment cost; no measured resistance |
+| **Default (source emitter)** | O4 ladder (14/17), advanced-protection defaults from `config/default.json`, always-on rename/checksums/string sealing | Runs standalone; no toolchain with the five skips | **1.9–2.3 s**, **34.2 KB** (2 runs) | Basic static obfuscation. No loader gates. No measured resistance |
+| **Balanced (source + lowering)** | O5 ladder (17/17), advanced-protection defaults, 20-family semantic lowering | Runs **only** with `obfuscator/lowering_shim.py` on `PYTHONPATH`; otherwise `ModuleNotFoundError` | **1.9 s**, **37.3–37.5 KB**; shim overhead 1.46×–3.84× per family (documented measurement) | Stronger static surface; deployment cost; no measured resistance |
 | **High (packed loader defaults)** | O5 full set, section split on (4 sections), anti-REA **balanced**, strict detections, frozen-stdlib snapshot, stdlib audit, audit-hook detector, 100 packaging layers | Runs; 3.55 MB artefact; no cloud | **387 s** (one run), **3,554,107 bytes** | Strongest **default** posture; all controls client-side; no measured resistance |
 | **Maximum practical (verified)** | High + anti-REA **maximum**, section count 6, watermark, trial 7 d, licence token, **25 packaging layers** | Runs **with token**; exits 1 without it; no cloud | **69–99 s** (4 runs), **1.46–8.25 MB** (high variance) | Strongest combination verified under a ~2-min budget. Anti-REA effect unmeasured; 25 layers is less packaging depth than default |
 | **Maximum flags, 100 layers (negative)** | Maximum practical with default 100 layers | **Did not finish in 600 s**; stopped during packaging layer 61 | >600 s, no artefact | Not practical on this payload/host |
@@ -78,7 +78,7 @@ where more than one sample exists. Do not use size as a proxy for strength.
 | Default O4, run 1 / 2 | 2.3 s / 1.9 s | 34,174 / 34,192 B | Yes (`OK`) |
 | O5, run 1 / 2 | 1.9 s / 1.9 s | 34,076 / 33,797 B | Yes (`OK`) |
 | O5 + `--lowering all`, run 1 / 2 | 1.9 s / 1.9 s | 37,280 / 37,505 B | Yes with `PYTHONPATH=obfuscator`; no without |
-| O0 + `--advanced protection-only none` | 1.8 s | 6,282 B | Yes — **not** a copy |
+| O0 + `--exclude advanced-protection` | 1.8 s | 6,282 B | Yes — **not** a copy |
 | `--skip obfuscate` | 1.8 s | 2,635 B | Yes — byte-identical copy |
 
 The O5 build is not consistently larger or smaller than O4. Output size is a
@@ -158,7 +158,7 @@ documentation must not imply that it does.
 | 100 | — | 387–551 s |
 | 100 + anti-REA max | — | **>600 s (timeout)** |
 
-Reducing `--layers` from 100 to 25 is the difference between a practical build
+Reducing the layer count from 100 to 25 (measured with the since-retired `--layers` knob) is the difference between a practical build
 and a nine-minute build (or a timeout). The security value of the extra 75
 layers is **not measured**. This is a trade-off, not a free win.
 
@@ -185,21 +185,21 @@ can be less availability.**
 | `--opt-level 5` on the loader | **Redundant**; loader defaults to full set when `--opt-level` is absent | parser default `None`; `_loader_level` resolves full set |
 | `--section-split` on the loader | **Redundant**; default is on | parser `default=True` |
 | `--section-count N` without `--section-split` | Works, because split is on by default | parser test |
-| `--section-split` + `--native-only` | **Silently skipped**; sections need a fallback payload | code: `if section_split and _plain and not native_only` |
+| `--section-split` + `--lowering native` (no fallback payload) | **Silently skipped**; sections need a fallback payload | code: `if section_split and _plain and not native_only` |
 | `--fast` + `--strict-detections` | **Order-dependent**; both write the same dest; last wins | parser test: fast→strict = True, strict→fast = False |
 | `--anti-rea-level maximum` + `--no-anti-rea` | **`--no-anti-rea` wins**; level is ignored | parser test; `anti_rea` false |
-| `--hwid-lock` without `--hwid` | **Silently disabled** | `hwid_lock=(flag and bool(hwid))` |
+| `--access hwid-lock` without `hwid=STR` | **Silently disabled** | `hwid_lock=(flag and bool(hwid))` |
 | `--licence token=` + `--licence salt=` | **Token wins**; its `key_material` becomes the salt | pipeline: `_customer_salt = _lic_key_material` |
 | `--access trial=7d expire=DATE` | Two time gates; prefer one | both parsed; no conflict check |
 | `--watermark` + `--skip irgen` (build.py) | **Watermark not embedded**; conflict report; build succeeds | `grep` count 0 in artifact |
-| `--temporal-keys` | **Inert**; ~24 s of hashing, metadata nothing reads | phase log; CLI note |
-| `--crypto-binding` | **Build-time only**; nothing decrypts at run time | CLI note; phase log |
-| `--cfg-mutation`, `--class-dispatch`, `--ssa-mutation`, `--state-isa`, `--per-exec-recompile`, `--self-healing` | **Metadata-only**; phase writes JSON, no runtime consumer | config files have no readers |
-| `--code-genome` (defaults) | Real but expensive: 1,500 evaluations; did not finish in 300 s on a 3-line file | `--genome-generations 2 --genome-population 4` takes 2 s |
+| `--research temporal-keys` | **Inert**; ~24 s of hashing, metadata nothing reads | stage log; CLI note |
+| `--research crypto-binding` | **Build-time only**; nothing decrypts at run time | CLI note; stage log |
+| `--research cfg-mutation` / `class-dispatch` / `ssa-mutation` / `state-isa` / `per-exec-recompile` / `self-healing` | **Metadata-only**; the stage writes JSON, no runtime consumer | config files have no readers |
+| `--research code-genome` (defaults) | Real but expensive: 1,500 evaluations; did not finish in 300 s on a 3-line file | `--research code-genome genome-generations=2 genome-population=4` takes 2 s |
 | `--pin-structure` | Pins structure, **not keys**; two builds differed | 1,882,254 / 1,882,385 bytes |
 | `--seed` | **Source emitter deterministic** for same payload/tool/flags; packed loader still random | three builds 29,802 bytes each (`50ad8c80…`) |
-| `--randomization-seed` | **No effect** on default AST path | two runs 35,840 / 37,009 bytes |
-| `--lock-hwid` | Seeds map/VM RNG, registers licence; **not** a whole-build seed | code path |
+| `--randomization-seed` (spelling retired; knob removed) | **No effect** on default AST path | two runs 35,840 / 37,009 bytes |
+| `--access lock-hwid=STR` | Registers licence HWID lock; **not** a whole-build seed | code path |
 
 ---
 
@@ -303,7 +303,7 @@ python3 scripts/deploy_erc721_licence.py
 - The script connects to the chain, checks the balance, compiles the
   ERC-721 from Solidity source, asks `Type DEPLOY to confirm:`, deploys,
   mints token 1, verifies `ownerOf(1)` on-chain, and prints the exact
-  `--chain` line (contract, token-id, owner, chain-id, rpc).
+  `--licence chain` line (contract, token-id, owner, chain-id, rpc).
 
 **Where the two values come from, and their exact format:**
 
@@ -601,7 +601,7 @@ dropped; these run in every normal build without a flag:
   payload sealing; strict detections; audit-hook plant, frozen-stdlib
   snapshot and stdlib function-audit gates
   (opt out: `--exclude integrity.audit-hook|integrity.snapshot|integrity.stdlib-audit`).
-- Post-build verification suite (PHASE 3) on the native path.
+- Post-build verification suite on the native path.
 - **Identity gate** (2026-11-17): shipped loaders refuse to initialise
   under a foreign `exec()` — the artefact must be the script the
   interpreter was pointed at (`__name__` main-ish AND `__file__` ==
@@ -642,7 +642,7 @@ per-knob `--licence-*` spellings were removed 2026-11-12. The same holds for
 explorer, contract, shards, deploy, deploy-rpc). The licence identity gate is
 `--licence … chain`, not any Web3 sub-option.
 
-`--licence-env-only` is the hardening default for AI-facing distribution: the
+`--licence env-only` is the hardening default for AI-facing distribution: the
 emitted loader reads the token only from `NIXON_LICENCE` and no longer searches
 for `licence.json` / `licence.licence` beside the artefact. Verified on a small
 build and on the maximum build: a token file placed beside the artefact is
@@ -761,9 +761,9 @@ weaker posture — that trade-off is now measured rather than assumed.
 ### 5.5 Why not "all flags"
 
 - Six flags write metadata no runtime reads.
-- `--temporal-keys` is inert and costs ~24 s.
-- `--crypto-binding` does not decrypt at run time.
-- `--code-genome` at defaults is 1,500 evaluations and can stall a build.
+- `--research temporal-keys` is inert and costs ~24 s.
+- `--research crypto-binding` does not decrypt at run time.
+- `--research code-genome` at defaults is 1,500 evaluations and can stall a build.
 - `--opt-level 5`, `--section-split` are redundant on the loader.
 - `--fast` and `--strict-detections` fight over one dest.
 - At 100 layers, the maximum-flags build exceeded 600 s.
@@ -783,9 +783,9 @@ Recorded because they are evidence:
 3. **`--watermark` with `--skip irgen` does not watermark the AST artefact.**
    The log says "Watermarking" and writes `program_wm.ir`, but `grep` finds no
    watermark string in the emitted artefact.
-4. **`--temporal-keys` adds 24 s and no runtime effect.**
-5. **`--class-dispatch`, `--ssa-mutation`, `--state-isa`,
-   `--per-exec-recompile`, `--self-healing` write configs that no runtime
+4. **`--research temporal-keys` adds 24 s and no runtime effect.**
+5. **`--research class-dispatch` / `ssa-mutation` / `state-isa` /
+   `per-exec-recompile` / `self-healing` write configs that no runtime
    component reads.**
 6. **`--seed` used to be partial; the wiring is fixed.** Before the fix, three
    same-seed O4 builds gave 29,805 / 29,800 / 29,805 bytes and the first
@@ -1130,7 +1130,7 @@ itself a finding about the benchmark, not about the artefact.
 
 ## Complete flag and environment inventory (verified 2026-11-24)
 
-This section closes the gap the audit named: earlier revisions of this document
+This section closes the gap the audit campaign named: earlier revisions of this document
 described the maximum profiles without listing everything the live parser and
 runtime actually accept. It was produced by diffing the **live repository** —
 `build --help`, `obfuscate --help`, `build-farm --help`, `auth --help`, and a
@@ -1278,7 +1278,7 @@ runs. Raise it only for a test that is legitimately long; the per-test
 `nixon_timeout(seconds)` marker is the documented alternative.
 
 The Authenticode three are consumed by the Windows signing path and are external
-identity material — see §11 of the audit on what cannot be produced locally.
+identity material — see `docs/AUDIT-HISTORY.md` on what cannot be produced locally.
 
 ### C. Two corrections to earlier claims in this document
 
