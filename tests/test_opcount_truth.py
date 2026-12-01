@@ -204,7 +204,13 @@ def test_no_bare_141_claim_in_code():
                 # reading "time_to_recovery_s: 22.141" was flagged as an
                 # op-count claim because "141" occurs inside the float. The
                 # guard must match the CLAIM, which is 141 as a whole number.
-                if re.search(r"(?<![\d.])141(?![\d.])", _nodoiline):
+                # Hex letters flank it too: sha256 fragments such as
+                # d32e3e141f3db162 carry the digits by coincidence (the
+                # mistral.md exemption below documented exactly this case;
+                # when that log merged into AUDIT-HISTORY.md the exemption
+                # no longer covered the content, so the lookarounds now
+                # exclude hex-digit contexts in every file).
+                if re.search(r"(?<![\d.a-fA-F])141(?![\d.a-fA-F])", _nodoiline):
                     # Allowed only if framed as vendor/unverified history,
                     # as the verified count, or as a file-path reference
                     # to the parity test module itself.
