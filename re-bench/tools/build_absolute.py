@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""Build the strongest locally valid ABSOLUTE MAXIMUM variants.
+
+Secrets stay under re-bench/secrets (0700). Reports contain hashes and env
+names only, never key/token values.
+"""
+import argparse, datetime as dt, hashlib, json, os, secrets, shutil, subprocess, sys, time
+from pathlib import Path
+
+ROOT=Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(ROOT))
+from pydeobsbench import targets as T
+from obfuscator.licensing import Licence, issue as issue_token, public_key_hex, resolve_private_key
+from obfuscator.trial_bind import fallback_fingerprint
+
+RAW=ROOT/'re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS'
+SECRETS=ROOT/'re-bench/secrets'
+BUILDS=ROOT/'re-bench/builds'
+
+# Benchmark protection profiles.  `maximum-local` and `maximum-cloud` mirror the
+# documented LOCAL/CLOUD maximum commands; `maximum-packed` is the pre-native
+# packed-loader maximum-practical control; `absolute-cloud` is the cloud-farm
+# form of ABSOLUTE.  Cloud profiles fail loudly without a GitHub farm token;
+# they are never silently converted into local artifacts.
+PROFILE_CONFIG={
+ 'absolute':{'pkg':['--section-count','8','--package','native','layers=25','zips=3','stego'],'extra':['--lowering','all'],'skip_cloud':True},
+ 'absolute-native-only':{'pkg':['--package','native-only','layers=0','zips=0','--no-section-split'],'extra':['--lowering','all'],'skip_cloud':True},
+ 'maximum-local':{'pkg':['--section-count','8','--package','native','layers=25','zips=3','stego'],'extra':[],'skip_cloud':True},
+ 'maximum-packed':{'pkg':['--section-count','6','--package','layers=25','stego'],'extra':[],'skip_cloud':True},
+ 'maximum-cloud':{'pkg':['--section-count','8','--package','native','platform=github','layers=25','zips=3'],'extra':[],'skip_cloud':False},
+ 'absolute-cloud':{'pkg':['--section-count','8','--package','native','platform=github','layers=25','zips=3','stego'],'extra':['--lowering','all'],'skip_cloud':False},
+}
+
+
+def acquire_build_root_lock(build_root):
+    """Serialize benchmark builders using the same scratch/build roots.
+
+    Two concurrent builders regenerate the same per-variant secrets and copy
+    artifacts into the same evidence directories. The measured result was an
+    artifact signed with one provenance key while the preserved runtime pin
+    belonged to another, plus an artifact copy whose hash no longer matched its
+    build manifest. The lock is evidence-integrity protection, not merely a
+    convenience.
+    """
+    import fcntl
+    root=Path(build_root).resolve();root.mkdir(parents=True,exist_ok=True)
+    fh=open(root/'.builder.lock','a+')
+    try:
+        fcntl.flock(fh.fileno(),fcntl.LOCK_EX|fcntl.LOCK_NB)
+    except BlockingIOError:
+        fh.close()
+        raise SystemExit('another build_absolute.py builder already holds the lock for '+str(root))
+    return fh
+
+def write_secret(path,data,overwrite=False):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    flags=os.O_WRONLY|os.O_CREAT|(os.O_TRUNC if overwrite else os.O_EXCL)
+    fd=os.open(str(path),flags,0o600)
+    try: os.write(fd,data if isinstance(data,bytes) else data.encode())
+    finally: os.close(fd)
+
+def sha256_file(p):
+    h=hashlib.sha256()
+    with open(p,'rb') as f:
+        for b in iter(lambda:f.read(1024*1024),b''): h.update(b)
+    return h.hexdigest()
+
+def build_one(variant, target, chain, overwrite=False, source_file=None, remote_split=False, keep_farm_repo=False):
+    ws=BUILDS/variant/target
+    if ws.exists() and overwrite:
+        shutil.rmtree(ws)
+    ws.mkdir(parents=True,exist_ok=True)
+    sec=SECRETS/variant/target
+    sec.mkdir(parents=True,exist_ok=True)
+    os.chmod(SECRETS,0o700); os.chmod(sec,0o700)
+    src=ws/(target+'.py')
+    src.write_text(Path(source_file).read_text(encoding="utf-8") if source_file else T.get(target)['source'])
+
+    issuer_seed=secrets.token_hex(32)
+    issuer_key=resolve_private_key(issuer_seed)
+    issuer_pub=public_key_hex(issuer_key)
+    prov_key=secrets.token_hex(32)
+    manifest_key=secrets.token_hex(32)
+    seal_shard=secrets.token_hex(32)
+    honey_secret=secrets.token_hex(32)
+    key_material=secrets.token_hex(32)
+    write_secret(sec/'issuer.seed.hex',issuer_seed+'\n',overwrite=overwrite)
+    write_secret(sec/'provenance.sign.hex',prov_key+'\n',overwrite=overwrite)
+    try:
+        from obfuscator.licensing import private_key_from_hex as _pkfh, public_key_hex as _pubh
+        write_secret(sec/'provenance.public.hex',_pubh(_pkfh(prov_key))+'\n',overwrite=overwrite)
+    except Exception:
+        pass
+    write_secret(sec/'manifest.sign.hex',manifest_key+'\n',overwrite=overwrite)
+    write_secret(sec/'nx_seal_shard.hex',seal_shard+'\n',overwrite=overwrite)
+    write_secret(sec/'honey.secret.hex',honey_secret+'\n',overwrite=overwrite)
+
+    host_fp=fallback_fingerprint()
+    static_hwid='HWID:'+hashlib.sha256(host_fp.encode()).hexdigest()
+    expire=(dt.date.today()+dt.timedelta(days=45)).isoformat()
+    now=time.time()
+    lic=Licence(
+        licence_id='absmax-'+variant+'-'+secrets.token_hex(4),
+        customer='absolute-maximum-benchmark',
+        issued_at=now,
+        expires_at=now+45*86400,
+        features=('pro','absolute-maximum'),
+        hwid=static_hwid,
+        watermark='NX-ABS-MAX-CIPHER-001',
+        key_material=key_material,
+        chain={
+            'contract':chain['runtime_contract'],
+            'token_id':'1',
+            'owner':chain['customer'],
+            'rpc':chain['rpc_url'],
+            'chain_id':str(chain['chain_id']),
+        },
+        key_version=1,
+        nonce=secrets.token_hex(16),
+    )
+    token=issue_token(lic,issuer_key)
+    token_path=sec/'runtime.licence'
+    write_secret(token_path,token+'\n',overwrite=overwrite)
+    # Public copy is not secret in the capability model? Keep it out of public raw results anyway;
+    # runtime tests reference the protected path.
+    licence_sha=hashlib.sha256((token+'\n').encode()).hexdigest()
+
+    transforms=['data','data-level=3','function-intent','speculation','string-key-env=NX_SEAL_SHARD']
+    if remote_split:
+        transforms.extend(['remote','remote-bundle='+str(sec/'operator_bundle.py')])
+    common=[
+        '--watermark','NX-ABS-MAX-CIPHER-001',
+        '--opt-level','5',
+        '--transforms']+transforms+[
+        '--access','trial=45d','expire='+expire,'hwid='+static_hwid,'hwid-lock',
+        'kod','hostguard','driver-check','name-gate','rename-internal','bind-mac',
+        'vm-threshold=65',
+        '--licence','token='+str(token_path),'env-only','bootstrap-encrypted','chain',
+    ]
+    try:
+        profile=PROFILE_CONFIG[variant]
+    except KeyError:
+        raise SystemExit('unknown benchmark protection profile: '+variant)
+    pkg=profile['pkg']
+    common=common+profile['extra']
+    skip=['--skip-cloud'] if profile['skip_cloud'] else []
+    cmd=[sys.executable,'-m','obfuscator.core.pipeline','build',str(src)]+skip+pkg+common
+    if keep_farm_repo:
+        cmd.append('--keep-farm-repo')
+    env=dict(os.environ)
+    env.update({
+        'NIXON_LOG_REDIRECT':'0',
+        'PYTHONPATH':str(ROOT)+os.pathsep+env.get('PYTHONPATH',''),
+        'TMPDIR':str(ws),
+        'NIXON_LICENCE_PUBLIC_KEY':issuer_pub,
+        'NIXON_ARTEFACT_SIGN_KEY':prov_key,
+        'NIXON_BUILD_MANIFEST_KEY':manifest_key,
+        'NIXON_REQUIRE_PROVENANCE':'1',
+        'NIXON_VM_DISPATCH':'alternate',
+        'NX_SEAL_SHARD':seal_shard,
+        'NX_HONEY_SECRET':honey_secret,
+        'NX_BUILD_SEED':'20261125',
+    })
+    t0=time.perf_counter()
+    p=subprocess.run(cmd,cwd=str(ws),env=env,text=True,capture_output=True,timeout=5400)
+    elapsed=time.perf_counter()-t0
+    outdir=RAW/'builds'/variant/target
+    outdir.mkdir(parents=True,exist_ok=True)
+    (outdir/'build.stdout.txt').write_text(p.stdout)
+    (outdir/'build.stderr.txt').write_text(p.stderr)
+    # Redacted command/environment sidecar.
+    (outdir/'build_command.json').write_text(json.dumps({
+        'argv':cmd,'cwd':str(ws),'env_names_sorted':sorted(env),
+        'security_env_values_redacted':['NIXON_ARTEFACT_SIGN_KEY','NIXON_BUILD_MANIFEST_KEY','NIXON_LICENCE_PUBLIC_KEY','NX_SEAL_SHARD','NX_HONEY_SECRET'],
+        'nonsecret_env_values':{'NIXON_LOG_REDIRECT':'0','NIXON_REQUIRE_PROVENANCE':'1','NIXON_VM_DISPATCH':'alternate','NX_BUILD_SEED':'20261125'},
+        'licence_file':str(token_path),'licence_sha256':licence_sha,
+    },indent=2))
+
+    candidates=[]
+    for base in [ws/'dist', ws/'dist-staging']:
+        if base.exists():
+            candidates.extend(str(x) for x in base.rglob('*_protected.py') if '_dbg' not in x.name)
+    artifact=None
+    # maximum-packed is the explicit recursive-packaging control. The pipeline
+    # deliberately leaves `_Packed` beside the source rather than in dist, so
+    # selecting only dist would silently benchmark the unwrapped hybrid loader
+    # and make the packaging flags meaningless. Select the non-debug packed
+    # output for this profile; runtime controls must still pass before use.
+    packed_sidecar=ws/(target+'_protected_Packed.py')
+    if variant=='maximum-packed' and packed_sidecar.exists():
+        candidates.insert(0,str(packed_sidecar))
+    if p.returncode==0 and candidates:
+        artifact=sorted(candidates,key=lambda x:os.path.getmtime(x))[-1]
+        shutil.copy2(artifact,outdir/'artifact.py')
+    manifest={
+        'variant':variant,'target':target,'returncode':p.returncode,'elapsed_seconds':elapsed,
+        'artifact_source_path':artifact,'artifact_copy':str(outdir/'artifact.py') if artifact else None,'artifact_selected_form':('recursive-packed-sidecar' if artifact==str(packed_sidecar) else 'dist-universal'),
+        'artifact_sha256':sha256_file(outdir/'artifact.py') if artifact else None,
+        'artifact_size':os.path.getsize(outdir/'artifact.py') if artifact else None,
+        'host_fingerprint_sha256':hashlib.sha256(host_fp.encode()).hexdigest(),
+        'static_hwid_sha256':hashlib.sha256(static_hwid.encode()).hexdigest(),
+        'expire_date':expire,
+        'licence':{'sha256':licence_sha,'key_version':1,'chain':{k:v for k,v in lic.chain.items() if k!='owner'},'owner_sha256':hashlib.sha256(chain['customer'].encode()).hexdigest()},
+        'public_keys':{'licence_verify_pub_sha256':hashlib.sha256(bytes.fromhex(issuer_pub)).hexdigest()},
+        'build_stdout_sha256':sha256_file(outdir/'build.stdout.txt'),
+        'build_stderr_sha256':sha256_file(outdir/'build.stderr.txt'),
+    }
+    (outdir/'build_result.json').write_text(json.dumps(manifest,indent=2))
+    return manifest
+
+def main():
+    ap=argparse.ArgumentParser()
+    ap.add_argument('--variants',default='absolute,absolute-native-only')
+    ap.add_argument('--target',default='cipher')
+    ap.add_argument('--overwrite',action='store_true')
+    ap.add_argument('--raw-root',help='override raw-evidence root (for non-authoritative continuation builds)')
+    ap.add_argument('--secrets-root',help='override secrets root (for non-authoritative continuation builds)')
+    ap.add_argument('--build-root',help='override build workspace root (for non-authoritative continuation builds)')
+    ap.add_argument('--chain-state',help='chain_state.json to use when raw-root is overridden')
+    ap.add_argument('--source-file',help='override target payload source file')
+    ap.add_argument('--remote-split',action='store_true',help='enable @remote server-side split execution')
+    ap.add_argument('--keep-farm-repo',action='store_true',help='retain disposable farm repository for this explicitly approved run')
+    args=ap.parse_args()
+    if args.raw_root or args.secrets_root or args.build_root:
+        global RAW, SECRETS, BUILDS
+        if args.raw_root: RAW=Path(args.raw_root).resolve()
+        if args.secrets_root: SECRETS=Path(args.secrets_root).resolve()
+        if args.build_root: BUILDS=Path(args.build_root).resolve()
+    _builder_lock=acquire_build_root_lock(BUILDS)
+    chain_path=Path(args.chain_state).resolve() if args.chain_state else RAW/'evm/chain_state.json'
+    chain=json.load(open(chain_path))
+    results=[]
+    for variant in args.variants.split(','):
+        results.append(build_one(variant,args.target,chain,overwrite=args.overwrite,source_file=args.source_file,remote_split=args.remote_split,keep_farm_repo=args.keep_farm_repo))
+    print(json.dumps(results,indent=2))
+
+if __name__=='__main__': main()
