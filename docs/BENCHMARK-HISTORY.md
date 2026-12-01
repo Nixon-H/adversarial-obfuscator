@@ -1,0 +1,92 @@
+# Benchmark History — how the evidence progressed
+
+**Status:** index of every measurement campaign this repository carries, in
+order, with what each one established and where its evidence lives. Dated
+records are snapshots of their era; lane supersessions are called out
+explicitly. This file exists so the progression is readable without opening
+each evidence tree.
+
+Evidence integrity rules: raw records under
+`re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/` are fixed-hash and must not be
+edited; provider/timeout/harness/malformed-answer records are invalid
+evidence, not resistance evidence.
+
+---
+
+## 1. Diversification research programme (2026-10 → 2026-11-10)
+
+**Question:** does per-build diversification of Python source obfuscation
+raise analyst cost? **Answer:** the family effect was a callable-count
+artefact; the programme ended as a methods note with thirteen product defects
+found and twelve fixed.
+
+Evidence: `docs/research/` — the paper (`paper-draft.md`), protocols
+(`protocol-v2/v3.md`), synthesis entry points, and `evidence-archive.md`
+(53 consolidated per-round records). Raw experiment data in
+`docs/research/h0h5-results/` (12M) and `const-split-results/`.
+Reproduction: `scripts/transfer/reproduce.py` — 10/10 tables match.
+
+## 2. AI-layer protection benchmarks (2026-11-11 → 2026-11-17)
+
+Three rounds measuring how AI agents attack each protection layer, narrow
+question per layer. Round evolution: 11-11 established the lane structure
+(qwen/kern/deepseek/opencode lanes, agent harnesses); 11-14 re-measured after
+fixes; 11-17 added dynamic probes including a memory-probe harness.
+
+Evidence: `docs/research/ai-layer-bench-2026-11-11/`,
+`-11-14/`, `-11-17/` — RESULTS.md per round plus raw probe JSON.
+
+## 3. Security review and hardening iteration (2026-11-17)
+
+The bench lanes exposed defence defects; this round fixed them: licence
+binding (`env-only` hardening), string-seal key extraction
+(`--transforms string-key-env=`), exit-code rewrite defects.
+
+Evidence: `docs/research/security-review-and-bench-2026-11-17.md` (archived
+in `docs/research/evidence-archive.md` if merged) and the defect rows in the
+consolidated records.
+
+## 4. pydeobsbench comparison (2026-11-18)
+
+External deobfuscation benchmark lane.
+
+Evidence: `docs/research/pydeobsbench-2026-11-18.md` +
+`pydeobsbench/` tooling at repo root.
+
+## 5. ABSOLUTE MAXIMUM campaign (2026-11-24 → 2026-11-29)
+
+The full-stack adversarial benchmark. Lane progression — **earlier lanes are
+superseded and recorded as invalid or diagnostic evidence, not resistance
+evidence**:
+
+1. Hy4/TokenHarbor/Kern lanes — incomplete; superseded 2026-11-27.
+2. **`opencode-go/deepseek-v4.1-flash`** — the completed operator-authorised
+   lane: **114/114 active records structurally valid across 6 variants × 19
+   scenarios**, one attempt per cell → **diagnostic-only** (no statistical
+   resistance claims).
+3. Phone-validation artefacts v5 (2026-11-29) — rebuilt from master carrying
+   the hwid-lock fix, X2 AEAD migration, X3 ROP indirection, X4 hardening.
+4. AM001 validation records — Cloudflare anomaly/approval/browser/hardening/
+   passkey/TOTP and remote-split lanes (JSON evidence).
+
+Evidence: raw records `re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/` (fixed-hash);
+every report/status document consolidated in
+`re-bench/ABSOLUTE_MAXIMUM_REPORTS_ARCHIVE.md`; live state in
+`re-bench/PENDING_WORK.md` and `re-bench/CONTINUATION_GOAL_PLAN.md`.
+
+## 6. Memory-hardening closure (2026-12-01)
+
+The CI memguard probe race led to the enforcement-ordering fix: Python-form
+memory enforcement now leads every packed loader before any blob operation,
+native enforcement redundant after `dlopen` — see
+[`ARCHITECTURE.md`](ARCHITECTURE.md) §4 and invariant 8.
+
+---
+
+## What the progression shows
+
+Research null result → AI-lane layer probing → hardening iterations driven by
+measured defeats → full-stack adversarial benchmarking → phone and remote-exec
+validation → runtime memory-boundary closure. Each era's evidence is
+self-contained; nothing was overwritten, superseded lanes are labelled rather
+than deleted.

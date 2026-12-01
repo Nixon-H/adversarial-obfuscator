@@ -1,6 +1,6 @@
 # Benchmarking Methodology
 
-**Status:** current description of the measurement programme. The authoritative
+**Status:** current description of the measurement programme. The progression of every campaign is indexed in [`BENCHMARK-HISTORY.md`](BENCHMARK-HISTORY.md). The authoritative
 protocols are the dated documents in [`research/`](research/); this document
 explains the design and points to them. It does not replace them.
 
