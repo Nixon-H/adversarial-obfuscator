@@ -57,6 +57,37 @@ Both are documented from their live parsers in [`CLI.md`](CLI.md):
 
 ---
 
+
+## 3.0 Build pipeline overview
+
+The two producers share nothing but the payload source. Verified stage
+order for each (source emitter stages from `scripts/build.py`, packed
+emitter from `obfuscator/core/pipeline.py::build_project` +
+`generate_hybrid_loader_script`):
+
+```mermaid
+flowchart LR
+    subgraph SE["source emitter: scripts/build.py"]
+        direction TB
+        P1[payload.py] --> C1[conflict check] --> A1[AST ladder O0-O5]
+        A1 --> D1[dataflow/MBA/provenance] --> IR[Nixon IR / LLVM / encrypt]
+        IR --> OUT1["build/&lt;name&gt;_obfuscated.py<br/>transformed source, no loader, no key"]
+    end
+    subgraph PE["packed emitter: obfuscator.core.pipeline"]
+        direction TB
+        P2[payload.py] --> TR[transforms + counter-REA shields]
+        TR --> PK[package: native Cython blob<br/>and/or bytecode fallback]
+        PK --> GEN["generate_hybrid_loader_script:<br/>enforcement + fork-guard prefix,<br/>gates, licensing, split bootstrap,<br/>section pack, template fill,<br/>rename, string-table, signing"]
+        GEN --> OUT2["dist/&lt;name&gt;_protected.py<br/>loader + sealed payload, per-build key"]
+    end
+```
+
+The distinction matters operationally: only the packed emitter produces an
+artefact with a loader, so licensing, trial, HWID, watermark, section
+splitting, the memory-protection chain, and the kill ladder exist only on
+that path (§2). The source emitter is the right tool when the consumer
+needs inspectable transformed source rather than a sealed artefact.
+
 ## 3. Source emitter: core path
 
 `scripts/build.py` is a long orchestration file. The stages that matter on the
