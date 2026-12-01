@@ -244,6 +244,7 @@ paid for.
 | Independent specification | 2 of 11 load-bearing tasks; the primary limitation |
 | Analyst-time study | **Not done** |
 | Systematic review | **Not done** |
+| 2026-12-02 three-lane AI benchmark | Complete: ABSOLUTE-maximum artifact + remote split attacked by three parallel AI analysts (static / unpacking / dynamic lanes). Evidence for RQ1's transfer question in the negative direction and a new boundary result: **client-side recovery under the customer model is total** (3/3 secrets, full logic, standalone re-execution), **black-box static recovery is zero** at the operator-shard mask, and **server-side (`@remote`) logic is structurally unrecoverable** — the split is the only mechanism with measured resistance under the strongest attacker. One availability defect found and fixed (hwid-unlock fingerprint mismatch). Full record: [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §13 |
 
 The next step is not another protection layer. It is the frozen-versus-adaptive
 experiment with a project-held-out corpus, an adaptive baseline, and a
