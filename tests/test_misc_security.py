@@ -22,11 +22,11 @@ def _load_module(module_name, path):
 ai_obfuscator = _load_module("misc_ai_obfuscator", ROOT / "ai-obfuscator.py")
 inventory_generator = _load_module(
     "misc_inventory_generator",
-    ROOT / "audit" / "2026-11-25-full" / "generate_current_inventory.py",
+    ROOT / "scripts" / "verify" / "generate_current_inventory.py",
 )
 cli_surface_verifier = _load_module(
     "misc_cli_surface_verifier",
-    ROOT / "audit" / "2026-11-25-full" / "verify_cli_surface.py",
+    ROOT / "scripts" / "verify" / "verify_cli_surface.py",
 )
 
 
