@@ -210,6 +210,170 @@ earliest-open races); exit status propagation exact across exit codes and
 signal deaths; full memguard suite green on Python 3.10 including the
 end-to-end probe.
 
+
+### 3.3b Fork-guard process architecture -- implementation deep reference
+
+This section documents the exact runtime process architecture emitted into
+every hybrid/native-package artefact. Implementation source:
+`obfuscator/memguard.py::emit_fork_guard` (the emitted snippet),
+`obfuscator/memguard.py::emit_memguard` (the stage-0 enforcement snippet),
+`obfuscator/core/pipeline.py::generate_hybrid_loader_script` (emission
+wiring), `native/enforcement.c::nx_apply_protections` (in-blob enforcement).
+
+#### Why the architecture exists: the kernel mechanics
+
+Three measured Linux kernel facts force the design:
+
+1. **The `/proc/<pid>/mem` access check happens at `open()` only.** A file
+   descriptor opened while the target is still dumpable keeps reading memory
+   after `PR_SET_DUMPABLE=0` lands. Measured 2026-12-01: 4/4 preads through a
+   pre-opened fd succeeded post-hardening, canary recovered. Self-enforcement
+   therefore cannot close the window from inside the process it protects --
+   the interpreter must boot before any Python (or any native constructor)
+   can execute, and a parent-process attacker opens the fd during that boot,
+   in practice at ~0 ms every time.
+2. **`execve` resets dumpability.** Measured: `PR_GET_DUMPABLE == 1` after a
+   hardened process re-execs itself. Re-exec cannot propagate protection.
+3. **`fork()` inherits non-dumpability.** Measured: `PR_GET_DUMPABLE == 0`
+   in the child's first instructions; opening its mem fd fails EACCES
+   immediately (5/5 earliest-open races). A fork child is born protected,
+   with no window at any point in its existence.
+
+The only zero-window mechanism is therefore: never let plaintext exist in
+any process that was dumpable at any moment of its life.
+
+#### Process hierarchy
+
+```mermaid
+flowchart TD
+    U[operator: python artefact.py] --> S0
+    subgraph chain["one kill unit on Linux (PR_SET_PDEATHSIG cascade)"]
+        S0["stage-0 (the launched process)<br/>hardens itself: PR_SET_DUMPABLE=0, RLIMIT_CORE=0<br/>cancels armed faulthandler timer<br/>forks pivot, then ONLY waits<br/>holds ciphertext only -- never plaintext"]
+        S0 -->|fork #1| PV["pivot<br/>non-dumpable by inheritance<br/>single-threaded by construction<br/>arms death-cascade vs stage-0<br/>forks worker, then ONLY waits"]
+        PV -->|fork #2| WK["worker<br/>non-dumpable since birth<br/>forked from a single-threaded parent<br/>arms death-cascade vs pivot<br/>verifies PR_GET_DUMPABLE==0 (NIXON_MEM_REPORT)<br/>ONLY process that ever derives keys,<br/>decodes blobs, dlopens, runs payload"]
+    end
+    WK -.->|exit code / signal| PV
+    PV -.->|mirrored exactly| S0
+    S0 -.->|mirrored exactly| U
+```
+
+#### Stage-by-stage execution sequence
+
+1. **Stage-0 initialisation.** Python boots the artefact script. The emitted
+   loader text runs `_NX_MEM_HARDENING = _nx_mem_harden()` FIRST -- before
+   any key derivation, blob decode, or dlopen. `_nx_mem_harden` (emitted by
+   `emit_memguard`) applies `prctl(PR_SET_DUMPABLE, 0)` and
+   `setrlimit(RLIMIT_CORE, {0, 0})` through ctypes, verifies each result,
+   and appends the outcome to `$NIXON_MEM_REPORT` when set. Ordering is
+   load-bearing and pinned by
+   `tests/test_memguard.py::test_fork_guard_is_emitted_after_enforcement`:
+   enforcement must precede the fork (or the child inherits nothing) and
+   the fork must precede all plaintext work.
+2. **ctypes pre-resolution.** `_nx_fork_guard` resolves
+   `ctypes.util.find_library("c")` and loads the CDLL handle BEFORE any
+   fork. Measured reason: `find_library` spawns `/sbin/ldconfig -p`, and a
+   fork child that spawns subprocesses hits inherited-lock deadlock (below).
+   The child inherits the open handle; no post-fork loads occur.
+3. **Faulthandler disarmament.** `faulthandler.cancel_dump_traceback_later()`
+   executes in stage-0 pre-fork. Measured reason: the CI harness arms the
+   watchdog before running the artefact in-process; a fork child inherits
+   the watchdog's internal lock in locked state (the thread holding it does
+   not cross the fork) and deadlocks at interpreter finalisation -- the
+   worker prints correct output, then the chain hangs. The lock can only be
+   released where the thread is alive. This is not diagnostic tampering:
+   post-fork stage-0 only ever waits, so the watchdog had nothing to
+   diagnose, and a genuinely hung artefact still fails through the harness's
+   outer subprocess timeout. No-op when no timer is armed (every direct
+   execution).
+4. **Fork #1 -- the pivot.** `os.fork()` failure means the protection cannot
+   be established, so the artefact dies `_exit(137)` rather than run the
+   payload exposed (fail-closed). In the parent, `_nx_fg_wait_mirror(pid)`
+   runs -- see below; it never returns.
+5. **Pivot.** Single-threaded the instant `fork()` returns. It arms the
+   death cascade (`_nx_fg_arm_death_cascade`: `prctl(PR_SET_PDEATHSIG,
+   SIGKILL)` via the inherited CDLL handle, plus a `getppid()` re-check that
+   closes the race where stage-0 died between fork and prctl -- exiting 137
+   if already reparented) and forks again. Fork failure: `_exit(137)`,
+   fail-closed. It does nothing else -- no imports, no ctypes, no
+   allocation-heavy work. Its residual exposure to inherited-lock deadlock
+   is confined to `fork`/`waitpid`, which the interpreter's atfork handlers
+   reinitialise.
+6. **Fork #2 -- the worker.** Issued from a guaranteed single-threaded
+   parent, so the worker inherits no foreign-thread lock state at all. This
+   pivot shape is what eliminates the threaded-fork deadlock class by
+   construction rather than by luck.
+7. **Worker.** Arms the cascade against the pivot, verifies inheritance
+   (`prctl(PR_GET_DUMPABLE)` -- recorded as `fork_guard child_dumpable=0`
+   in `$NIXON_MEM_REPORT`), and returns `True` from `_nx_fork_guard`. Only
+   now does loader execution continue: key derivation, section/blob decode,
+   temp-write, `dlopen`, `nx_apply_protections()` (the blob's own native
+   enforcement, redundant on Linux where inheritance already protects, and
+   the primary macOS control via `PT_DENY_ATTACH`), `PyInit`, payload
+   execution.
+8. **Termination.** `_nx_fg_wait_mirror` in each parent waits with
+   `waitpid(child, 0)` (retrying on `InterruptedError`, `_exit(1)` on other
+   errors). On child exit it `_exit`s with the identical status; on child
+   signal death it re-raises the same signal against itself
+   (`os.kill(os.getpid(), sig)`) so kill-ladder deaths (137/SIGKILL)
+   present identically to the outer world, falling back to
+   `_exit(128 + sig)`. Exit codes and signal deaths therefore propagate
+   exactly through both layers -- pinned by
+   `tests/test_memguard.py::test_fork_guard_preserves_exit_semantics`
+   (exit 0/42/137 and SIGKILL mirrored).
+9. **Kill-unit semantics (Linux).** Because both descendants arm
+   `PR_SET_PDEATHSIG`, killing the artefact pid kills the pivot, whose
+   death kills the worker: the artefact remains one kill unit, preserving
+   the pre-fork single-process contract that test harnesses and operators
+   rely on. Verified by the tamper/kill lanes (24/24).
+
+#### Failure modes at each stage
+
+| stage | failure | behaviour |
+|---|---|---|
+| memguard prctl | nonzero rc | recorded in report as `failed(errno=N)`; execution continues on platforms where the control does not exist (macOS/Windows parity with pre-fork-guard behaviour) |
+| ctypes/libc resolution | exception | `_nx_fg_libc = None`; cascade arms become silent no-ops; the fork chain itself still protects (inheritance does not need libc) |
+| fork #1 fails | exception | `_exit(137)` -- no payload without protection |
+| fork #2 fails | exception | `_exit(137)` -- same |
+| parent dies before child arms cascade | reparenting | `getppid() in (0, 1)` re-check exits 137 immediately |
+| waitpid error | non-interrupt exception | `_exit(1)` in the waiting parent |
+| build-time emission failure | exception | the BUILD fails (since `dbb3c9fe`); before that commit the artefact silently shipped without the guard -- audited and corrected in Phase 19 |
+
+#### Boundary distinctions the architecture maintains
+
+- **Payload confidentiality** (mandatory): plaintext never exists in a
+  memory-readable process. Provided by construction, not by timing.
+- **Enforcement confidentiality** (best-effort, ceilinged): the stage-0
+  enforcement text is readable Python because it must execute before any
+  blob exists on disk -- the native blob cannot carry the enforcement root
+  because decoding the blob is itself one of the operations that must be
+  protected. Moving the root into the blob is circular: you cannot dlopen
+  protection before you have protection. What the blob does carry is the
+  pre-payload enforcement layer (`nx_apply_protections`), which is the
+  primary control on macOS.
+- **Availability vs confidentiality**: the death cascade is an availability
+  property (one kill unit); even total cascade failure cannot expose
+  plaintext, because every plaintext-bearing process is non-dumpable
+  regardless.
+- **Build-time vs runtime enforcement**: build-time fail-closed means a
+  broken emission breaks the build, never the artefact's guarantee;
+  runtime fail-closed means a broken fork kills the run, never exposes
+  the payload.
+
+#### Platform matrix (measured or documented; no universal claims)
+
+| platform | channel defended | mechanism | status |
+|---|---|---|---|
+| Linux | `/proc/<pid>/mem` pre-opened fd race | fork inheritance + PR_SET_DUMPABLE + pdeathsig cascade | fully implemented, kernel-measured |
+| macOS | no `/proc` channel exists; `task_for_pid` requires entitlement/root | fork chain harmless overhead; real protection is `PT_DENY_ATTACH` + RLIMIT_CORE in `nx_apply_protections`; pdeathsig cascade absent (no prctl) -- artefact is not one kill-unit there | partial by platform semantics, documented |
+| Windows | no `/proc` channel in this form | no `os.fork` -- in-process enforcement only, same guarantee as pre-Phase-18 | unchanged |
+
+Validation anchors: `tests/test_memguard.py` (emission ordering, birth
+non-dumpability, exit semantics, subprocess-driven e2e probe),
+`tests/test_fallback_path_integrity.py` and the 21 other wiring suites
+(in-process namespace inspection with the guard neutralised for harness
+safety only), and the CI matrix (274 green lanes including macOS artefact
+build/execution).
+
 ### 3.4 Cryptographic protection and key handling
 
 `--sign-key-env` · `--licence salt=STRING` (loader) · `--licence token=FILE` ·
