@@ -231,6 +231,24 @@ def _nx_fork_guard():
                 pass
             _nx_fg_os._exit(128 + _nx_fg_sig)
         _nx_fg_os._exit(1)
+    # Child first: dying with the stage-0 parent keeps the artefact a single
+    # kill unit. Before this, proc.kill() on the artefact pid orphaned the
+    # payload-bearing child -- tests and operators reasonably expect that
+    # killing the process they launched kills the artefact. PR_SET_PDEATHSIG
+    # delivers SIGKILL when the parent dies; the getppid re-check closes the
+    # race where the parent died between fork and prctl. Linux-only prctl:
+    # absent elsewhere, the fork-guard itself still stands.
+    try:
+        import ctypes as _nx_fg_pd
+        import ctypes.util as _nx_fg_pdu
+        import signal as _nx_fg_sigmod
+        _nx_fg_libc_pd = _nx_fg_pd.CDLL(
+            _nx_fg_pdu.find_library("c") or "libc.so.6", use_errno=True)
+        _nx_fg_libc_pd.prctl(1, _nx_fg_sigmod.SIGKILL, 0, 0, 0)
+        if _nx_fg_os.getppid() in (0, 1):
+            _nx_fg_os._exit(137)
+    except Exception:
+        pass
     # Child: verify the birth-protection and record it for the diagnostic.
     try:
         import ctypes as _nx_fg_ct

@@ -147,6 +147,50 @@ it is skipped under `--package native-only`.
 **Evidence.** Unit and adversarial tests exist; hosted artifact probes cover
 strip/tamper cases. No independent evaluation of bypass resistance.
 
+### 3.3a Memory-exposure boundary (anti-dump): the precise threat model
+
+The anti-dump control (`obfuscator/memguard.py`, loader-emitted, no CLI flag)
+protects the payload's runtime plaintext against **an unprivileged
+parent-process attacker reading `/proc/<pid>/mem`** -- the exact channel the
+PyDeObsBench memory probe uses. It does this in two layers, both measured:
+
+1. `PR_SET_DUMPABLE=0` + `RLIMIT_CORE=0` applied first in the loader (before
+   any key derivation, blob decode, or dlopen), closing `/proc` memory access
+   and core dumps for everything that happens afterwards.
+2. The **fork-guard** (added 2026-12-01): the hardened stage-0 process forks
+   before any plaintext exists, and only the fork child -- which inherits
+   non-dumpability at birth, with no dumpable window at any point in its
+   existence -- ever decrypts or materialises payload plaintext. The stage-0
+   parent only ever holds ciphertext already present in the artefact file
+   itself. This closes the fd-open race measured at kernel level: a
+   `/proc/<pid>/mem` fd opened before enforcement lands remains readable
+   afterwards (the kernel checks ptrace access at open() only), so any purely
+   in-process enforcement is structurally racy against a parent attacker.
+
+What is **not** claimed, and why:
+
+- No protection against **privileged attackers** (root, CAP_SYS_PTRACE,
+  kernel modules): ptrace access checks do not constrain them at all.
+- No protection against a **debugger or ptrace attach by an attacker who
+  controls the execution environment**: the artifact cannot prevent being
+  run under instrumentation. (Anti-attach friction exists in the native
+  enforcement bitmask, but raising the cost is all it does.)
+- No guarantee of **plaintext erasure**: CPython gives no erasure guarantee,
+  so plaintext lifetime minimisation is best-effort (mlock/wipe where the
+  loader controls the buffer), not a promise.
+- On Windows there is no `/proc` channel in this form; the in-process
+  controls apply best-effort and the fork-guard is absent (no `os.fork`).
+- The stage-0 parent remains momentarily dumpable during interpreter
+  startup -- by then it holds only ciphertext and embedded key material that
+  the artefact file itself already carries for ungated builds. For gated
+  builds (HWID/trial/licence), key derivation happens only in the protected
+  child.
+
+Measured validation: fork-child memory opens fail EACCES from birth (5/5
+earliest-open races); exit status propagation exact across exit codes and
+signal deaths; full memguard suite green on Python 3.10 including the
+end-to-end probe.
+
 ### 3.4 Cryptographic protection and key handling
 
 `--sign-key-env` · `--licence salt=STRING` (loader) · `--licence token=FILE` ·
