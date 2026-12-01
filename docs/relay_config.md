@@ -120,7 +120,7 @@ integrity check. Only that baseline is read from the file; the remaining
 
 `relay/build.rs` reads `runtime/manifest.json`, injects a fresh
 `build_seed` (`NIXON_BUILD_SEED` or 32 bytes from the OS RNG), and emits it
-as `RUNTIME_MANIFEST` in `relay/src/config_embed.rs`. The manifest therefore
+as `RUNTIME_MANIFEST` in `config_embed.rs` under the cargo `OUT_DIR`. The manifest therefore
 carries the runtime version, encryption description, integrity settings and
 self-destruct configuration compiled into the binary at build time.
 

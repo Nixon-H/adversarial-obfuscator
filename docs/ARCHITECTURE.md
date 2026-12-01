@@ -221,7 +221,7 @@ research programme depends on it.
 | Doc guards | Counts and claims in research docs | `tests/test_research_*` |
 | CLI guards | Generated reference matches parsers | `tests/test_readme_matches_cli.py` |
 | Security invariants | No exec over input, no driver loading, fail-closed integrity | `tests/test_security_invariants.py` |
-| Threat coverage | Every threat row has an evidence status | `THREAT_MODEL.md`, `scripts/.../stage_threat_coverage.py` |
+| Threat coverage | Every threat row has an evidence status | `THREAT_MODEL.md`, `scripts/stages/stage_threat_coverage.py` |
 
 `make lint` runs `ruff` plus `scripts/lint/check_undefined_globals.py`. The
 latter resolves every global read in the live tree at runtime; it caught
