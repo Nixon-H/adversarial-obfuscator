@@ -31,6 +31,13 @@ Sections 3, 4 and 8 below therefore use the loader CLI.
 
 ## 1. Minimal build (verified)
 
+Every packed loader also carries automatic runtime memory protection
+with no flag: memory hardening at startup plus, on Linux, the fork-guard
+process chain — plaintext only ever exists in a worker process that was
+born non-dumpable (see `docs/SECURITY_FEATURES.md` §3.3b for the full
+architecture and `docs/PLATFORMS.md` for what macOS/Windows get instead).
+
+
 `-o/--output` is a staging path; the final artifact is packaged as
 `build/<payload>_obfuscated.py`. `NIXON_LOG_REDIRECT=0` keeps logs on the
 console (otherwise stdout/stderr go to `build.log`; note `scripts/build.py`
