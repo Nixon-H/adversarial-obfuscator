@@ -399,6 +399,40 @@ section seals use HMAC. Keys come from `secrets`/`os.urandom`. The build id
 salts the effective key but is public; the customer salt/licence key material
 is a capability, not a server secret.
 
+
+**Key derivation chain and split bootstrap.** The effective payload key is
+never the raw embedded key. The derivation is
+`obfuscator/key_emit.py::derive_effective_key`: `xor(key, sha256(build_id))`
+(mask cycled), plus — for customer-bound builds — a second domain-separated
+mask `sha256(b"nx-customer:" + salt)`. Consequence: two builds of the same
+payload for two customers do not share a payload key; a transferred artefact
+does not decrypt. `apply_operator_key_mask` adds optional operator-held
+shards (`NX_SEAL_SHARD`/`NX_TABLE_SHARD`, deliberately never embedded — the
+artefact records only the public binding fact; lengths are encoded in the
+transcript so concatenated shards cannot collide). With neither shard set at
+build time the derivation is the identity, preserving unbound builds.
+
+The bootstrap key itself is split at build time
+(`obfuscator/split_bootstrap.py`, on by default; `--no-split-bootstrap`
+opts out): Shamir `n=3, k=2` reusing the existing implementation in
+`scripts/dispersal/payload_dispersal.py`. Because that implementation works
+over GF(251) — where key bytes >= 251 do not roundtrip — the raw key is
+first mapped to its 64-char ASCII-hex encoding and the *hex bytes* are what
+get split (lossless for any key; documented in the module, not hidden). At
+runtime the decoder is fragmented so no single function contains the full
+decode path: `_nx_sb_collect()` knows where the shares live (three distant
+emission sites: loader head, section trailer, salt group), never the math;
+`_nx_sb_combine()` knows the Lagrange interpolation, never the locations;
+`_nx_sb_activate()` is the lazy first-use entry that combines, applies the
+build-id salt — the same derivation as `derive_effective_key`, so both
+paths yield the same effective key — caches, and wipes the fragment
+holders. Honesty note carried from the implementation: a corrupted share
+does not always raise (~6% of single-bit tail flips land back inside the
+hex alphabet and combine to a wrong-but-valid key); the residual wrong key
+then fails downstream at the authenticated-decrypt step, which is the real
+backstop. Fail-closed means malformed shares always raise and wrong keys
+never decrypt — not that corruption always raises at combine time.
+
 **Evidence.** Execution verified (default, sectioned, licence-bound). The
 sealed-section tag was changed from an unkeyed digest to HMAC after an audit
 finding. No independent cryptographic review is recorded here; do not describe
