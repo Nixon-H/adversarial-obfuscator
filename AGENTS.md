@@ -6,6 +6,7 @@
   `TMPDIR=/home/nixon/absmax-tmp /home/nixon/.local/bin/pytest -q <tests> --tb=short -p no:cacheprovider`
 - The full test tree is large. Use bounded partitions instead of a single serial run:
   `TMPDIR=/home/nixon/absmax-tmp TEST_PARTITION_PYTEST_RUNNER=/home/nixon/absmax-runner/run_pytest.py python3 scripts/run_test_partitions.py --timeout 1800 --test-timeout 120 --out-dir <output-dir>`
+- Measured 2026-12-01: `tests/test_x7_unified_aead.py`'s module-scope cython build fixture takes ~130s under machine load, which crosses the canonical `--test-timeout 120` mid-compile and kills pytest abruptly (truncated log, rc=1, no failure summary) in the crypto-container partition. This is an infrastructure timeout interaction, not a product failure: the same files pass direct with identical env, and the partition passes rc=0 with `--test-timeout 600`. If it trips, raise the timeout rather than treating it as a regression.
 - `scripts/run_pytest.py` is the spawn-safe pytest entry point used by the partition runner. It is tracked test infrastructure; if a long-running environment loses the working-tree file, copy it to `/home/nixon/absmax-runner/run_pytest.py` outside the pytest temporary root and set `TEST_PARTITION_PYTEST_RUNNER` for multi-partition runs.
 
 ## ABSOLUTE MAXIMUM benchmark evidence
