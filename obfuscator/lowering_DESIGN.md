@@ -70,14 +70,21 @@ Three cipher helpers exist; they are LAYERED, not duplicated:
   The SAME core is emitted verbatim as the runtime stub
   (`STUB_TEMPLATE`), so build-time and artifact share one audited
   implementation. Use for string confidentiality; not for blobs.
-- `pipeline.py::_xor_decrypt` (loader template) — the artifact-side
-  mirror of `fast_xor_bytes` (decrypt-then-exec own payload only).
-- `cryptography` (AES-CTR, declared in requirements.txt) is tried
-  FIRST at build time (`pipeline.py::_check_aes_ctr`); XOR is the
-  graceful fallback, never the preference.
+- blob confidentiality uses the NXS1 stream envelope: a nonce-based
+  construction decrypted artifact-side by `_xor_decrypt` in the emitted
+  loader (the name is historical — legacy repeating-key XOR is accepted
+  only so older artifacts remain loadable; new builds emit NXS1 because
+  the repeating key was recoverable from a known ELF header).
+- the artifact core is sealed with the ChaCha20-Poly1305 AEAD in
+  `obfuscator/core/artifact_aead.py` (`seal_core_payload`), with no
+  downgrade path: a missing build-time `cryptography` package aborts the
+  build rather than shipping an unauthenticated artefact. The AES-CTR /
+  fast-XOR artifact-core streams this section originally described
+  (`_check_aes_ctr`, `Nixon_Enc_AES_CTR`, `Nixon_Enc_blob`) were deleted
+  as dead code on 2026-11-29 (see `docs/failure-modes.md` row 1).
 
-Rule of thumb: strings → ChaCha20 (AEAD, allowlisted); blobs →
-AES-CTR preferred, fast-XOR fallback; never swap the layers.
+Rule of thumb: strings → ChaCha20 (AEAD, allowlisted); blobs → NXS1
+envelope; artifact core → ChaCha20-Poly1305 AEAD; never swap the layers.
 
 ## Operation registry (20 families)
 
