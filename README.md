@@ -245,7 +245,7 @@ specification? See
 | [`docs/research/ai-layer-bench-2026-11-11/RESULTS.md`](docs/research/ai-layer-bench-2026-11-11/RESULTS.md) | Fresh per-layer AI benchmark: crack/recall and refusal rates, read-only agent replication, and full-tool packed-loader recovery |
 | [`docs/CRYPTO_REVIEW.md`](docs/CRYPTO_REVIEW.md) | Internal crypto review; **not independent** |
 | [`docs/SEED_ARCHITECTURE.md`](docs/SEED_ARCHITECTURE.md) | Seeds vs randomisation vs key material; measured determinism |
-| [`docs/FLAG_AUDIT.md`](docs/FLAG_AUDIT.md) | Every flag with parser, default, and primary objective |
+| [`docs/AUDIT-HISTORY.md`](docs/AUDIT-HISTORY.md) | Every flag with parser, default, and primary objective |
 | [`docs/BENCHMARK.md`](docs/BENCHMARK.md) | Corpus, attacker, cost unit, gates, protocols, validity threats |
 | [`docs/RESULTS.md`](docs/RESULTS.md) | Measured results, defect register, retractions, claim status |
 | [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) | Scope limits, open questions, what would falsify the claims |
@@ -372,7 +372,7 @@ its string-cipher key. A later **full-tool** Kern Qwen agent recovered the
 packed payload and verified its HMAC, but still scored 0/12 original names.
 That is a floor, not a claim of resistance. Read
 [`docs/SECURITY_FEATURES.md`](docs/SECURITY_FEATURES.md) for the
-objective-level classification and [`docs/FLAG_AUDIT.md`](docs/FLAG_AUDIT.md)
+objective-level classification and [`docs/AUDIT-HISTORY.md`](docs/AUDIT-HISTORY.md)
 for every flag.
 
 ---
