@@ -33,6 +33,26 @@ trusting the build log.
 from __future__ import annotations
 
 
+
+def _strip_shipped_comments(text):
+    """Drop full-line comments from emitted artefact code.
+
+    The emitted enforcement is intentionally readable (operator decision
+    2026-11-30), but the artefact does not need to ship a tutorial on its own
+    mechanism: full-line comments exist for the repository reader, not for
+    whoever is analysing the artefact. Code tokens are untouched -- lines are
+    dropped only when the first non-space character is '#', so behaviour is
+    identical by construction. Measured exposure reduction, 2026-12-01: the
+    artefact head carried 8 mechanism-explaining comments, including the
+    exact syscall semantics and the /proc/<pid>/mem channel description.
+    """
+    out = []
+    for line in text.splitlines():
+        if line.lstrip().startswith("#"):
+            continue
+        out.append(line)
+    return "\n".join(out)
+
 def emit_snippet(native_enforced: bool = False) -> str:
     """Return the runtime anti-dump snippet (Python source, no placeholders).
 
@@ -48,7 +68,7 @@ def emit_snippet(native_enforced: bool = False) -> str:
     every build that can still reach payload plaintext through Python.
     """
     if not native_enforced:
-        return r'''
+        return _strip_shipped_comments(r'''
 def _nx_mem_harden():
     """Harden this process against the cheap memory-recovery channels.
 
@@ -103,8 +123,8 @@ try:
     _NX_MEM_HARDENING = _nx_mem_harden()
 except Exception:
     _NX_MEM_HARDENING = {}
-'''
-    return r'''
+''')
+    return _strip_shipped_comments(r'''
 def _nx_mem_harden():
     """Record what the NATIVE enforcement applied at load time.
 
@@ -135,7 +155,7 @@ try:
     _NX_MEM_HARDENING = _nx_mem_harden()
 except Exception:
     _NX_MEM_HARDENING = {}
-'''
+''')
 
 
 def emit_fork_guard() -> str:
@@ -175,7 +195,7 @@ def emit_fork_guard() -> str:
     (Windows) keep the in-process enforcement only -- the same guarantee they
     always had; the /proc channel does not exist there in this form.
     """
-    return r'''
+    return _strip_shipped_comments(r'''
 def _nx_fork_guard():
     """Re-exec the payload-bearing half of this process inside a fork child
     that inherited non-dumpability, so no /proc/<pid>/mem fd can ever be
@@ -229,4 +249,4 @@ def _nx_fork_guard():
 
 
 _NX_FORK_GUARD = _nx_fork_guard()
-'''
+''')
