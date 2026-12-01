@@ -2012,3 +2012,32 @@ roundtrip `lock_payload(…, fallback_fingerprint())` → unlock passes;
   world-class static attack.
 - For confidential business logic: ship it server-side (`@remote`); the
   dual-TOTP Cloudflare worker is the delivery mechanism (§11).
+
+### Round-2 verification (adaptive re-attack, same day)
+
+The fixed artifact was rebuilt (fresh keys/seeds, different SHA-256) and
+re-attacked by a returning adversary **retaining all round-1 tooling and
+knowledge** — the strongest realistic attacker model. Verdicts:
+
+- **Fix: real.** `_nx_hwid_dynamic()` is present in the build and is the
+  only functional change; it composes exactly the documented fingerprint
+  on-host. End-to-end MAC verification of the new pack was not completable
+  by the attacker because the shard rotates per build — which is itself
+  the next finding.
+- **Adaptation cost: zero code changes, total key failure.** The round-1
+  unpacker parses the new pack format unmodified but fails closed at the
+  key hint: per-build shard rotation means yesterday's runtime materials
+  open nothing today. Even a fully adapted returning attacker restarts
+  from the same wall. Key rotation across builds is doing real work.
+- **Confidentiality posture: unchanged or hardened.** The wall resisted
+  the artifact-embedded constants, shard-file leakage found elsewhere in
+  the scratch tree, dictionaries, and compositional variants.
+- **Regressions: none** — identical gate/layer structure; only rotated
+  constants and renamed identifiers differ.
+- Additional attacker capability recorded from round 1's dynamic lane:
+  the analyst achieved **persistent interpreter-level injection** (`.pth`
+  hooks in user site-packages executing in every Python process). It did
+  not defeat the remote split — server-side logic was never on the host —
+  but demonstrates the depth of host control a customer-model attacker
+  reaches. Operators should treat any customer host as fully hostile,
+  which is precisely the threat model the split is designed for.
