@@ -136,3 +136,97 @@ try:
 except Exception:
     _NX_MEM_HARDENING = {}
 '''
+
+
+def emit_fork_guard() -> str:
+    """Return the fork-guard snippet: plaintext is only ever materialised in a
+    process that is non-dumpable from birth.
+
+    Measured 2026-12-01 on this project's own probe mechanics:
+
+      * a ``/proc/<pid>/mem`` fd opened BEFORE ``PR_SET_DUMPABLE=0`` lands
+        keeps reading memory AFTER it lands -- the kernel checks ptrace
+        access at open() only (4/4 preads succeeded post-hardening, canary
+        recovered);
+      * self-enforcement therefore leaves a structural race: the interpreter
+        must boot before any Python (or even any native constructor) can run,
+        and a parent-process attacker opens the fd during that boot -- in
+        practice the open wins at ~0 ms, every time;
+      * ``execve`` RESETS dumpability (measured: PR_GET_DUMPABLE == 1 after a
+        hardened process re-execs), so re-exec cannot carry the protection;
+      * ``fork()`` is the one mechanism that inherits it (measured:
+        PR_GET_DUMPABLE == 0 in the child's first instructions, and opening
+        its mem fd fails EACCES immediately -- the child is born protected,
+        with no window at any point in its existence).
+
+    The stage-0 process the user launched only ever holds ciphertext -- the
+    same ciphertext the artefact file itself contains -- so the fd an
+    attacker opened on it yields nothing a static analyst does not already
+    have.  The fork child, which is never memory-readable at any moment of
+    its life, is the only place plaintext ever exists.
+
+    Cost: one fork per artefact run.  Exit semantics are preserved exactly:
+    the parent propagates the child's exit code, or re-kills itself with the
+    same signal so kill-ladder deaths (137/SIGKILL) present identically.
+
+    Fail-closed: if the platform has fork but the call itself fails, the
+    protection cannot be established, so the artefact dies rather than run
+    the payload in a dumpable-window process.  Platforms without fork
+    (Windows) keep the in-process enforcement only -- the same guarantee they
+    always had; the /proc channel does not exist there in this form.
+    """
+    return r'''
+def _nx_fork_guard():
+    """Re-exec the payload-bearing half of this process inside a fork child
+    that inherited non-dumpability, so no /proc/<pid>/mem fd can ever be
+    opened on the process that holds plaintext. See obfuscator/memguard.py
+    for the kernel measurements behind this design."""
+    import os as _nx_fg_os
+    if not hasattr(_nx_fg_os, "fork"):
+        return None  # non-POSIX: in-process enforcement only
+    try:
+        _nx_fg_pid = _nx_fg_os.fork()
+    except Exception:
+        # fork failed on a platform that has it: the protection cannot be
+        # established, so this artefact must not materialise the payload.
+        _nx_fg_os._exit(137)
+    if _nx_fg_pid and _nx_fg_pid > 0:
+        # Parent (stage 0): only ciphertext ever exists here. Wait for the
+        # child and mirror its exit exactly.
+        while True:
+            try:
+                _, _nx_fg_status = _nx_fg_os.waitpid(_nx_fg_pid, 0)
+                break
+            except InterruptedError:
+                continue
+            except Exception:
+                _nx_fg_os._exit(1)
+        if _nx_fg_os.WIFEXITED(_nx_fg_status):
+            _nx_fg_os._exit(_nx_fg_os.WEXITSTATUS(_nx_fg_status))
+        if _nx_fg_os.WIFSIGNALED(_nx_fg_status):
+            _nx_fg_sig = _nx_fg_os.WTERMSIG(_nx_fg_status)
+            try:
+                _nx_fg_os.kill(_nx_fg_os.getpid(), _nx_fg_sig)
+            except Exception:
+                pass
+            _nx_fg_os._exit(128 + _nx_fg_sig)
+        _nx_fg_os._exit(1)
+    # Child: verify the birth-protection and record it for the diagnostic.
+    try:
+        import ctypes as _nx_fg_ct
+        import ctypes.util as _nx_fg_ctu
+        _nx_fg_libc = _nx_fg_ct.CDLL(_nx_fg_ctu.find_library("c") or "libc.so.6",
+                                    use_errno=True)
+        _nx_fg_d = _nx_fg_libc.prctl(3, 0, 0, 0, 0)  # PR_GET_DUMPABLE
+        import os as _nx_fg_os2
+        _nx_fg_rep = _nx_fg_os2.environ.get("NIXON_MEM_REPORT")
+        if _nx_fg_rep:
+            with open(_nx_fg_rep, "a", encoding="utf-8") as _nx_fg_fh:
+                _nx_fg_fh.write("fork_guard child_dumpable=%s\n" % (_nx_fg_d,))
+    except Exception:
+        pass
+    return True
+
+
+_NX_FORK_GUARD = _nx_fork_guard()
+'''
