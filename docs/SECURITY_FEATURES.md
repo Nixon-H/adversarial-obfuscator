@@ -216,7 +216,7 @@ end-to-end probe.
 This section documents the exact runtime process architecture emitted into
 every hybrid/native-package artefact. Implementation source:
 `obfuscator/memguard.py::emit_fork_guard` (the emitted snippet),
-`obfuscator/memguard.py::emit_memguard` (the stage-0 enforcement snippet),
+`obfuscator/memguard.py::emit_snippet` (the stage-0 enforcement snippet),
 `obfuscator/core/pipeline.py::generate_hybrid_loader_script` (emission
 wiring), `native/enforcement.c::nx_apply_protections` (in-blob enforcement).
 
@@ -262,7 +262,7 @@ flowchart TD
 1. **Stage-0 initialisation.** Python boots the artefact script. The emitted
    loader text runs `_NX_MEM_HARDENING = _nx_mem_harden()` FIRST -- before
    any key derivation, blob decode, or dlopen. `_nx_mem_harden` (emitted by
-   `emit_memguard`) applies `prctl(PR_SET_DUMPABLE, 0)` and
+   `emit_snippet`) applies `prctl(PR_SET_DUMPABLE, 0)` and
    `setrlimit(RLIMIT_CORE, {0, 0})` through ctypes, verifies each result,
    and appends the outcome to `$NIXON_MEM_REPORT` when set. Ordering is
    load-bearing and pinned by
