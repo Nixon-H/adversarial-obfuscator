@@ -807,3 +807,385 @@ V10 timing additions: passthrough counting, wrapper-identity re-verification
 (`_nx_audit_verify` — replacement fails closed), bootstrap canary registered
 via the ORIGINAL addaudithook so bootstrap never self-flags. Honest
 limitation documented: CPython exposes no API to enumerate installed hooks.
+
+### `obfuscator/internal_rename.py` — proven-internal method analysis
+A (class, method) pair is proven internal iff: defined in a class body;
+not dunder (operator-protocol exempt); every use resolves inside the same
+class body — no external attribute access, no getattr/setattr string
+reference, no `__all__` export, no decorator implying external contract
+(only plain staticmethod/classmethod keep eligibility). Conservative by
+design: any doubt → not internal. Whole-module only — cross-file reasoning
+impossible, documented as a necessary limitation. Wiring:
+`apply_ast_mutation(..., {"rename_internal": True})`, default OFF.
+
+### `obfuscator/classification.py` — three-category pipeline routing pass
+Classifies functions into standard (90-95%), crown_jewel (5-10%), or
+jit_target (<1%) routing: standard → Shadow IR/LLVM native path; crown
+jewel → VM bytecode compilation; jit target → encrypted template + JIT
+specialization. Explicitly documented as NOT the same taxonomy as
+`scripts/classification/` (5-category AST triage driving per-pass
+selection) — different consumer, do not merge. Supports `@protect(...)`
+decorations as explicit overrides. CLI: `scan`/`classify` subcommands.
+
+### `obfuscator/stdlib_verify.py` — stdlib function monkeypatch auditing
+Build-time records sha256 for ~20 critical stdlib functions (source-hash
+preferred, bytecode fallback for C builtins); runtime re-checks a cheap
+bytecode-only subset, fails closed via `_nx_kill("stdlib-tamper")`.
+False-positive discipline: only functions checked (never module file bytes
+—that is frozen_snapshot's layer); `sys.addaudithook` **deliberately
+excluded** because hook_detector legitimately wraps it — auditing its
+identity would self-flag every artefact. Same version-binding as
+frozen_snapshot: enforcement only on exact tag match, otherwise
+report-only. Opt-outs `NIXON_STDLIB_AUDIT_OFF` / `--no-stdlib-audit`.
+
+### `obfuscator/nyser.py` — marshal-free code-object serializer (NYS1)
+Serializes code objects to bytes WITHOUT marshal and rebuilds at runtime
+from a template captured from a freshly-defined lambda — unhookable via
+attribute rebinding, no `marshal.loads` reference on the hot path. Wire
+format versioned (magic NYS1, format version, producer py version, recursive
+node stream with zigzag varints). Security properties: hooking marshal does
+nothing; the template comes from a lambda inside the loader so payload
+bytes alone never describe a full code object; SHA-256 of the node stream
+verified before reconstructing; body size capped before parsing. Cross-
+version payloads REFUSED (code-object fields drift per minor version);
+supported 3.10–3.14 with 3.14 PEP 649/750 notes verified by golden tests.
+
+### `obfuscator/section_split.py` — section-split sealed streaming
+Wired as `--section-split`/`--section-count` (default ON, `--no-section-split`
+opts out): the payload travels as N independently sealed sections instead of
+one blob, so the full encrypted payload is never resident in a single buffer
+and a partial dump yields no complete code object. Same effective key the
+loader already derives — no second key introduced. Wire format per section:
+`{i, n, salt, nonce, data}`, data = XOR-stream over sha256(plaintext)+plaintext
+(transport-only seal; HWID lock composes on top). Memory discipline:
+join-then-wipe — caller must `_nx_wipe` after exec. RO-after-load (GAP #18):
+`seal_joined`/`stream_join_sealed` copy plaintext into a dedicated anonymous
+mmap and mprotect THAT mapping PROT_READ — the dedicated mapping owns its
+pages so unrelated heap objects cannot be wedged. `pack_json` build half,
+`emit_loader_snippet` runtime half; tampered/truncated/mis-keyed packs fail
+closed through the kill ladder. Structural validation from `pack_state`.
+
+### `obfuscator/anti_rea.py` — counter-REA shields (port of BLA)
+Three layers acting on what an analyzer *extracts*: **Poison** —
+authoritative-looking evidence text and canary credentials a
+credential-redacting model blanks out (taking context with it); **Exhaust**
+— high-salience bait procedures and decoy call chains spending analyzer
+budget; **Muddle** — conflicting/truncated inventories. Everything inert:
+decoys defined never called, no import-time work, payload behaviour
+unchanged. Deliberate divergences documented: classifier-directed bait ON by
+default with `--exclude-rea` opt-outs (it steers what a classifying analyser
+does rather than what the artefact is); no URL-parsing exploits (would be a
+dependency on someone else's defect); Python-only. `AntiReaInjector` +
+`inject(source, intensity, seed, ...)` entry point.
+
+### `obfuscator/native_harden.py` — emit-then-VERIFY platform hardening
+The review constraint shapes the design: this machine is Linux and cannot
+inspect PE/Mach-O, so the honest design is (1) drivers emit hardening flags,
+(2) the RUNNER proves with platform-native tools what actually landed, proof
+travelling in the run attestation. `verify_pe_bytes`/`verify_macho_bytes`
+parse produced objects and report what headers ACTUALLY say — a compiler
+ignoring a flag shows as `applied: False` not a reassuring log line. Windows:
+/DYNAMICBASE /NXCOMPAT /GUARD:CF /CETCOMPAT /HIGHENTROPYVA /GS /guard:ehcont;
+Authenticode NOT emitted (needs a real certificate — fake-signing worse than
+not signing; recorded as operator step). macOS: PIE, stack-protector-strong,
+dead_strip; Hardened Runtime applied by codesign not the compiler, verified
+from the CodeDirectory when a signature exists.
+
+### `obfuscator/driver_blocklist.py` — read-only BYOVD driver gate
+Deliberately narrow defensive-only scope: pure enumeration + blocklist
+comparison — no driver loading, no ring-0, no IOCTLs, no writes. Sources:
+Linux `/proc/modules` first column; Windows `EnumDeviceDrivers` +
+`GetDeviceDriverBaseName` via ctypes returning [] on any failure. ~20
+known-vulnerable/malicious driver stems from public LOLDrivers knowledge;
+legit AV/VirtualBox drivers deliberately excluded (false positives there
+would be a fail-closed availability bug). **OFF by default**, armed by
+`--driver-check` or live `NIXON_DRIVER_CHECK=1`; disarmed `driver_check()`
+enumerates but never exits; armed hits fail closed via
+`_nx_kill("driver-blocked")` plus a best-effort 60 s daemon re-check thread
+(errors kill only the thread, never the app).
+
+### `obfuscator/remote_exec.py` — split execution: removal, not hiding
+Every other protection hides code; this **removes** it: an `@remote`
+function is not compiled into the artefact — the artefact carries a stub
+calling the operator's service; only the service holds the implementation.
+Verified by test: the built artefact is grepped for the implementation's
+distinctive constants, required absent. Fail closed: unreachable service
+raises rather than returning a plausible default. Protocol-v1: HMAC over
+(function name, typed canonical args+kwargs, nonce, binary64 timestamp);
+server rejects stale timestamps and reused nonces. HTTPS JSON; plain HTTP
+only for the loopback reference relay. Secret from environment never
+source. Customer identity/TOTP are reserved transport fields, not
+implementation kwargs.
+
+### `obfuscator/provenance.py` — provenance-marker removal
+Scans and removes/replaces identifying markers. Notable architecture: the
+master gate is a module-level mutable global INITIALIZED from the canonical
+`shadow_config.advanced_protection_enabled()` resolution layer (falling
+back to the historical static True if unavailable) — this is what makes the
+config file actually govern the module; tests rebind the name, so it stays
+a plain module global rather than a per-call lookup.
+
+## Counter-analysis and adversarial passes
+
+### `obfuscator/adaptive_rewriter.py` — benchmark-feedback-driven rewriting
+`AdaptiveRewriter.rewrite(profile, source)` applies replacement protections
+based on `WeaknessProfile` feedback from benchmark results: homoglyph
+renaming, opaque predicates, exec/eval injection, mimicking junk, decoy
+APIs, misleading imports, safe duplication, string encoding. History
+persisted in `build/feedback_history.json`; SyntaxError in source returns
+the original with a warning (never breaks the build).
+
+### `obfuscator/adversarial.py` — adversarial dead code + prompt-injection strings
+`inject_adversarial_code` injects dead code patterns (AST level) and
+prompt-injection strings/comments (source level) to derail LLM-based
+analysis. Load-bearing historical correction documented inline: junk
+templates are inert scalar arithmetic only — earlier versions called
+numpy/torch, wrong twice over (numpy faults natively on 3.14/Windows
+killing artefacts; the IR compiler cannot represent tensor expressions so
+the shadow build failed). Decoder stubs and protected function ids are
+respected; `_is_seal_literal` guards encrypted-string seals.
+
+### `obfuscator/llm_resilient.py` — LLM-context-saturating passes
+`ContextCollapseObfuscator`: deeply nested control flow (depth ~20), dead
+variable chains, guard variables drawn from a pool of security-looking
+names (`_nx_license_valid`, `_nx_tamper_protect`…), base64 string literals.
+`HoneyFunctionInjector`: plausible dead functions with real algorithms but
+zero data-flow — look essential to superficial inspection, never reached.
+
+## Attestation, provenance and supply chain
+
+### `obfuscator/build_manifest.py` — signed build manifest
+Binds an artefact to the inputs that made it: sha256 of artefact and source,
+compiler+linker identity (version strings), Python/Cython versions, transform
+families actually applied, native module hash, seed *classes* (reproducible
+vs diversified) without the seeds, timestamp and build id. Ed25519-signed
+when a key is configured; without one the manifest is still written marked
+`signed: false` — an unsigned manifest that verifies hashes beats none, and
+claiming a nonexistent signature would be worse. `verify_manifest` returns
+structured results so CI gates can fail on them.
+
+### `obfuscator/authenticode.py` — real Authenticode signing mechanism
+Gated on operator-supplied certificate (`NIXON_AUTHENTICODE_CERT/KEY/PASS`) —
+a self-signed cert is not trusted by Windows and shipping one would make the
+artefact look signed while changing nothing the OS enforces. Implements the
+actual format: signature in the PE security directory as a WIN_CERTIFICATE
+blob, digest computed with checksum field/certificate table entry/certificate
+data zeroed — getting that wrong produces a file that carries a signature
+and fails every verifier. Stated scope: structurally valid digest-correct
+signature; TRUST depends on the operator's chain. No RFC 3161 timestamping
+(operator should timestamp out of band — stated, not implied otherwise).
+One signer, whole file, no page hashes.
+
+### `obfuscator/authenticode_verify.py` — fail-closed CMS verification
+Verifies the actual WIN_CERTIFICATE: bounded PE/DER structure, spcIndirectData
+content type, signed attributes, signer signature, encapsulated PE digest,
+optional exact signer-certificate pin. Cryptographic CMS verification
+delegated to the OpenSSL `cms` backend; no substring/OID search; a missing,
+failing or timed-out backend always returns `ok=False`. `-noverify` skips
+PKI chain trust, NOT the signer signature or message digest.
+
+### `obfuscator/secure_update.py` — update verification decision logic
+Targets the attacks that matter against updaters: **downgrade** (monotonic
+`sequence` persisted client-side + signed `minimum_sequence`); **freeze**
+(not fully solvable without a trusted clock — `published_at` recorded,
+verifier may supply max age, limitation stated); **cross-artefact
+transplant** (artefact+channel+version signed together); **keystore
+rollback** (`key_id` inside signed payload); **partial write**
+(`stage_update` writes temp-then-renames in the same directory — destination
+is either old or complete new). Does NOT fetch or run anything — fetching
+and swapping are operator policy, and an auto-downloading updater is an RCE
+surface by design. Everything is decision logic over bytes the caller
+already has — testable without network.
+
+### `obfuscator/rollback.py` — anti-rollback high-water mark
+Monotonic integer `protection_level` recorded in the signed build manifest
+(integer not marketing version — ordering cannot be gamed by string forms).
+Runtime compares its level against a persisted high-water mark beside the
+artefact: below → refuses to run; above → mark raised. Mark is HMAC'd with a
+domain-separated rollback key preferring customer/licence lineage roots (so
+payload-key rotation doesn't invalidate lineage); the raw payload key never
+appears as a contiguous rollback secret. HONEST LIMITS in docstring: deleting
+the file defeats it; freshly re-keyed artefacts start a new lineage; real
+anti-rollback requires the issuer — raises casual rollback from "copy a file"
+to "delete a file AND know you had to", useless against a determined local
+attacker, and says so.
+
+## Research and validation instrumentation
+
+### `obfuscator/post_build_attack.py` — post-build self-scoring loop
+Closes the measurement loop: after a build, runs a small attack against the
+fresh artefact, records in the campaign JSON shape, re-ranks. Default
+attacker is a deterministic static probe (no network/model — greps
+ground-truth names, distinctive constants, plaintext markers; catches leak
+regressions in milliseconds). Optional model attack via kern harness with
+`--model`+`KERN_API_KEY`. **Never fails the build** — a scoring error records
+an error cell.
+
+### `obfuscator/bench_layers.py` — measurement-driven layer selection
+Turns benchmark measurements into build recommendations: resistance =
+1−recall, cost = surface_chars, value = resistance/cost — a layer adding 2 MB
+stopping nothing scores ~0. Honesty rules baked in: single-model measurement
+is weak evidence (report says how many cells back each number, refuses to
+rank with none); cracked is primary, recall refines; unmeasured layers
+reported as unmeasured never assumed; recommendations advisory only.
+
+### `obfuscator/py_matrix.py` — CPython version-matrix feature gating
+Centralizes minor-version knowledge (3.10–3.14) so pipeline stages gate
+features instead of probing `sys.version_info` ad hoc. The version-gate
+bypass `NIXON_VERIFY_SKIP_VERSION_CHECK` requires BOTH itself AND a CI gate
+var (`NIXON_CI`/`NIXON_ALLOW_SKIP`) — SKIP alone holds the gate. CI-only by
+rule: loading a cross-minor-version payload misbuilds code objects; the rule
+"new version-gate bypasses require the CI scope" is documented in-module.
+
+### `obfuscator/algo_templates.py` — shared real-algorithm templates
+The `_REAL_ALGO_SOURCES` pool (base64_decode, crc32, …) extracted from
+llm_resilient — genuine working algorithm implementations used to make
+honey-functions and decoy APIs plausible rather than stub-like.
+
+### `obfuscator/function_intent.py` — semantic-purpose obfuscation
+`FunctionIntentObfuscator` renames functions misleadingly (a curated
+`_MISLEADING_MAP` — encrypt→compress/serialize, validate→derive_key…),
+swaps signature parameter order, injects fake docstrings (LZ77 compression,
+CRC-64, S-box tables…), wraps bodies in unrelated-looking code so an LLM
+misreads the function's real purpose.
+
+### `obfuscator/attestation.py` — artefact self-signature verification
+Closes the double-stamp attack measured 2026-11-19: Merkle root and HMAC
+are both recomputable from artefact-carried material, so they prove internal
+consistency not origin. The artefact carries a PUBLIC key and verifies a
+signature over its own bytes — the private key never ships. Scope stated:
+binds file to key holder; does NOT stop an interpreter-controlling attacker
+(point-of-use redundancy — CFI/late self-check/kill ladder — answers that);
+does not verify the native blob separately (it travels inside the signed
+text). The inline verifier is the same RFC 8032 construction as
+`ed25519_verify.py` cross-checked against `cryptography` — that cross-check
+is what makes the inline copy trustworthy. Both slots excluded from the
+file hash: a value cannot be part of what it describes.
+
+### `obfuscator/remote_attest.py` — challenge-response build provenance
+Honest scope stated before any code: NOT hardware attestation — no TPM, no
+enclave; a host controlling CPU+OS can lie to any process. What it provides:
+the artefact proves possession of a build-specific secret and states the
+identity of its running code in one signed statement with a fresh nonce —
+defeating stale-response replay, cross-build substitution, and post-signing
+payload swaps. `verify_response` requires the challenge passed in and
+refuses mismatches (a verifier not checking its own nonce has implemented
+a log line, not attestation). Threat model stated: in-process attackers can
+extract the signing key and forge statements — raises the cost of
+impersonating a build you do not have; cannot make a compromised host honest.
+
+## Runtime protection core (deep architecture in SECURITY_FEATURES §3.3–3.4)
+
+### `obfuscator/memguard.py` — anti-dump policy emission
+Measured problem driving the design (PyDeObsBench 2026-11-18): payload
+secrets readable in `rw-p [anon]` pages for 91% of artefact lifetime — 4/4
+secrets recovered including a production database password. Cannot fix that
+(CPython gives no guaranteed erasure — the review says so); what it does is
+remove the cheap channels: `PR_SET_DUMPABLE=0` (measured: makes
+`os.open("/proc/<pid>/mem")` fail EACCES even for the parent — the channel
+the probe itself uses), `RLIMIT_CORE=0` verified by read-back. NOT attempted
+and stated: MADV_DONTDUMP on the interpreter heap (Python exposes no portable
+heap range — a guess would be a false claim), swap beyond mlock scope.
+`emit_fork_guard` implements the stage-0→pivot→worker chain documented in
+SECURITY_FEATURES §3.3b. `_strip_shipped_comments` removes full-line comments
+from emitted code — the enforcement is intentionally readable (operator
+decision) but the artefact does not ship a tutorial on its own mechanism.
+Self-reporting under `NIXON_MEM_REPORT` so benchmarks check the control
+rather than trusting the build log.
+
+### `obfuscator/split_bootstrap.py` — Shamir threshold key + fragmented decoder
+Reuses the EXISTING Shamir implementation in
+`scripts/dispersal/payload_dispersal.py` — no reimplementation. GF(251)
+criticality: secret bytes ≥251 do not roundtrip (verified 2026-09-22: ~10/20
+random keys failed), so the raw key is hex-encoded first (hex bytes < 251,
+lossless for any key) and the hex bytes are what get split — documented, not
+hidden, in every fragment helper. Fragmented decoder: `_nx_sb_collect` knows
+WHERE shares live never the combine math; `_nx_sb_combine` knows HOW never
+the locations or salt (fails closed on wrong share count); `_nx_sb_activate`
+collect→combine→apply build-id salt (same derivation as
+`key_emit.derive_effective_key` so the split path yields the SAME effective
+key)→cache in `_NX_SB_KEY`→wipe holders. Lazy first-use only.
+
+### `obfuscator/core/c_core_build.py` — nixon_core.so build helper
+Builds the C core the FHE/ORAM bootstrap loads from the artefact's own
+directory. **Critical honest status**: `LOADER_SYMBOLS` (FHE_new,
+FHE_encrypt_batch, FHE_dec_batch, ORAM_new, ORAM_access) are NOT implemented
+in the C sources — the loader's FHE/ORAM bootstrap always takes the
+pure-Python fallback where encrypt_batch/dec_batch are **no-ops**. The build
+reports which symbols are present rather than implying the accelerated
+backend is in play — documentation must never claim active FHE/ORAM
+protection. One helper so both build paths put the library where the loader
+looks.
+
+### `obfuscator/all_preserve.py` — `__all__` export preservation
+Read-only AST analysis: `extract_all_names(tree)` returns (names, dynamic) —
+statically known exports, plus whether `__all__` is computed (call/
+comprehension/concat/star-unpack — unresolvable without executing, callers
+leave source untouched and warn). Wired in `apply_ast_mutation`: names added
+to both renamers' reserved sets before they run. The `__all__` name itself is
+already renamer-reserved; the names inside it are what this protects.
+
+### `obfuscator/dep_guard.py` — build-time dependency verification
+Closes the gap between declared pins and the actual build environment —
+measured motivation (2026-11-18): requests 2.33.0→2.34.2 and cython
+3.0.12→3.2.1 mismatches on the dev machine itself, both silent, neither
+breaking the build — a different Cython emits different C. Deliberate scope
+split: versions fully checkable (`importlib.metadata` vs lock, no network);
+wheel hashes NOT checkable after install (the lock's hashes describe
+distribution artefacts — RECORD holds different-format per-file hashes;
+artifact-hash verification is the installer's job, hence CI's
+`--require-hashes`); per-file integrity checkable and done — RECORD hashed
+per installed file, catching edited modules even when version strings match.
+
+### `obfuscator/hwid_lock.py` — HWID-locked payload encryption
+AES-CTR-like stream via SHA-256(key+nonce+counter) XOR; encrypt-then-MAC
+keyed HMAC-SHA256 over salt+nonce+ciphertext with a domain-separated PBKDF2
+derivative — wrong HWID or tampered data raises ValueError before any
+decryption. Fingerprint formats: dynamic (default, runtime-collected) or
+static canonical `HWID:<64 hex>` embedded as `_NX_HWID_STATIC` — binds the
+artefact to a known value instead of dynamic collection; PBKDF2 derivation
+unchanged downstream, non-static strings pass through byte-identical.
+
+### `obfuscator/runner_attest.py` — farm-runner integrity verification
+Pure decision logic (no I/O — testable without a farm): the controller
+checks `runner-attestation.json` (schema nx-runner-attestation/v1) stating
+runner environment, payload sha256 (bytes the runner was GIVEN), C hash,
+seed classes, transforms, and per-artifact hashes. Catches a runner that
+diverged from the expected payload or hands back bytes different from what
+it attested. HONEST LIMIT: does NOT catch a runner that attests honestly
+while compromising the compiler with unchanged hashes — that needs
+reproducible builds or signed toolchains, out of scope, stated in-module.
+
+## Split execution service backend
+
+### `obfuscator/cloudflare_remote.py` (3149 lines) — the serverless remote-execution target
+Generates a self-contained Python Worker keeping `@remote` implementations
+in Cloudflare. Architecture:
+
+- **Credential derivation, never embedded secrets**: worker-only master
+  secret derives per-customer HMAC/TOTP credentials
+  (`derive_customer_credentials` — purpose-separated `_customer_material`);
+  a legacy shared-secret mode survives only as explicit compatibility
+  opt-in. `write_master_provisioning`/`write_customer_provisioning`/
+  `write_totp_provisioning` emit operator-side enrolment material
+  (8 single-use enrol tokens per customer, otpauth URIs).
+- **Protocol**: the same protocol-v1 HMAC envelope as the Rust relay, plus
+  **two independent authenticator TOTP codes** per request; verified-code-
+  pair replay limitation (default single-use pairs, TTL 120 s); timestamp
+  skew bounded at 300 s; nonces rejected with strong consistency via a
+  SQLite-backed Durable Object (`SecurityRegistry`).
+- **Abuse surfaces bounded**: per-minute rate limits, per-day quotas,
+  TOTP-failure throttling, anomaly detection on approval bursts, pending-
+  approval caps, metadata-only audit events.
+- **WebAuthn phone-approval path**: CBOR decoding, attestation parsing,
+  ES256 signature verification (pure-Python P-256 — same construction as
+  webpush.py), origin/rp-id validation, enrol/pending/approval message
+  binding — phone approval implemented without compiled dependencies.
+- **Web Push**: the embedded `_wp_*` VAPID implementation mirrors webpush.py
+  (the worker cannot import the package).
+- **Build side**: `cloudflare_worker_source`/`write_cloudflare_worker`
+  emit the deployable project (`worker.py` + `remote_impl.py` + wrangler
+  config), permissioned private (`_write_private`/`_chmod_tree_private`);
+  `admin_call`/`main` provide the operator CLI for customer administration.
+  The generated file is marked DO NOT SHIP TO CUSTOMERS — it is the
+  operator-side service runtime.
