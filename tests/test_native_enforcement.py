@@ -10,9 +10,13 @@ the native blob" -- is implemented, and this file pins what it means:
     REFUSES a blob without it, so a producer that forgets the source ships
     dead artefacts rather than unprotected ones;
   * a native-only artefact (--package native-only, fallback DISABLED) has no
-    Python execution path to payload plaintext: its text must not carry the
-    anti-dump syscalls (DS 4.1 Flash reconstructed the old block verbatim --
-    that is the §5l finding this change addresses);
+    Python execution path to payload plaintext. The original boundary push
+    required its text to omit the anti-dump syscall names; operator
+    decision e769ee85 (2026-11-30) reversed that tradeoff after the memory
+    probe recovered plaintext through the pre-enforcement window on two CI
+    lanes: enforcement now leads the loader in readable Python form for
+    every build, native-only included, and the native entry applies its
+    own redundant copy. See the emission-rule test for the full history;
   * any build that CAN reach payload plaintext through Python (sectioned or
     bytecode fallback) still emits the Python block -- the fallback runs in
     production for those builds, and dropping the block would be a §4
@@ -59,13 +63,40 @@ def _loader(native_only):
 
 
 # ── the emission rule ─────────────────------------------------------------
-def test_native_only_loader_carries_no_syscall_names():
-    """The whole point of the boundary push: the syscalls leave the text."""
+def test_native_only_loader_enforcement_precedes_blob_operations():
+    """Native-only enforcement is FIRST, and readable by explicit decision.
+
+    This test originally asserted the opposite -- that a native-only
+    artefact must not carry the anti-dump syscall names in text. That was
+    the 2026-11-19 "boundary push" design (066aa878): enforcement inside
+    the blob, nothing legible in the loader. It was superseded by operator
+    decision in e769ee85 (2026-11-30) after the memory probe recovered a
+    secret through the pre-enforcement window on the 3.10/3.14 CI lanes
+    even though the enforcement report showed dumpable=ok: enforcement
+    lived behind the blob decode/dlopen, so plaintext sat in memory while
+    the process was still dumpable. The operator ruled: readable
+    enforcement is acceptable, the window is not. The kernel-enforced
+    controls (dumpable=0, RLIMIT_CORE=0) do not depend on secrecy for
+    their effect -- knowing prctl is applied does not help an attacker
+    read /proc/<pid>/mem -- whereas the window was a measured plaintext
+    exposure. Do not reintroduce the no-syscall-names assertion without a
+    new operator decision reversing the tradeoff.
+
+    What this pins now, for a native-only loader: the Python enforcement
+    block is present AND positioned before the first operation that
+    materialises blob plaintext (the race-window invariant), and the
+    native blob's own redundant application stays required fail-closed.
+    """
     loader = _loader(native_only=True)
-    for marker in SYSCALL_MARKERS:
-        assert marker not in loader, (
-            "%r recovered verbatim is exactly the §5l finding; a native-only "
-            "build must not carry it in text" % (marker,))
+    assert "_nx_mem_harden" in loader, (
+        "native-only enforcement must be present in full Python form "
+        "(operator decision 2026-11-30: the window is not optional)")
+    enforce_at = loader.index("_nx_mem_harden()")
+    first_decode = loader.index("zipfile")
+    assert enforce_at < first_decode, (
+        "enforcement at %d must precede the first blob-materialising "
+        "operation at %d -- the suffix position was the measured leak"
+        % (enforce_at, first_decode))
 
 
 def test_native_only_loader_calls_the_enforcement_entry_fail_closed():

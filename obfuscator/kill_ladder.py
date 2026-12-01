@@ -65,6 +65,7 @@ REASON_CODES = frozenset([
     "stdlib-tamper",
     "hwid-mismatch",
     "section-join-failed",
+    "split-bootstrap-failed",
 ])
 
 #: Key-material global names deleted on the kill path (immutable

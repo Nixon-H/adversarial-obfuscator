@@ -2310,6 +2310,14 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
     except Exception:
         pass
     if _split_bootstrap_on:
+        # Fail-closed (2026-12-01): split-bootstrap is the CLI default, so a
+        # silent emission failure shipped single-key artefacts whose build
+        # metadata implied threshold-key protection -- the exact silent-
+        # degradation class this project forbids. The trial/watermark gates
+        # already fail the build when an armed gate cannot be emitted; this
+        # now matches them. Operators who cannot use the split path opt out
+        # explicitly with --no-split-bootstrap instead of getting a silently
+        # degraded artefact.
         try:
             from obfuscator.split_bootstrap import (
                 emit_bootstrap_snippet as _sb_emit,
@@ -2319,20 +2327,32 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
             _sb_out = _sb_split(_sb_key)
             _phase4_suffix += _sb_emit(_sb_out["fragments"],
                                        _sb_out["k"], str(build_id)) + "\n"
+            # Runtime fail-closed: both key-derivation paths yield the same
+            # effective key, so a fallback on activation failure "works" --
+            # which is exactly the problem. Corrupting the Shamir shares
+            # would silently downgrade the artefact to the simpler single
+            # reconstruction path. Armed means armed: if activation cannot
+            # produce the key, the artefact dies like every other tampered
+            # gate instead of continuing degraded.
             _phase4_suffix += (
                 "_NX_SPLIT_BOOTSTRAP_ARMED = True\n"
                 "try:\n"
                 "    BLOB_KEY_SB = _nx_customer_mask(_nx_sb_activate())\n"
                 "except Exception:\n"
                 "    BLOB_KEY_SB = None\n"
-                "if BLOB_KEY_SB is not None:\n"
+                "if BLOB_KEY_SB:\n"
                 "    _NX_EFF_KEY = BLOB_KEY_SB\n"
+                "else:\n"
+                "    _nx_kill(\"split-bootstrap-failed\")\n"
             )
-        except Exception:
-            try:
-                _phase4_suffix += "_NX_SPLIT_BOOTSTRAP_ARMED = False\n"
-            except Exception:
-                pass
+        except SystemExit:
+            raise
+        except Exception as _sb_exc:
+            raise SystemExit(
+                "split-bootstrap emission failed: %s "
+                "(the split path is on by default; pass --no-split-bootstrap "
+                "to build without it rather than ship a silently degraded "
+                "artefact)" % (_sb_exc,))
     else:
         try:
             _phase4_suffix += "_NX_SPLIT_BOOTSTRAP_ARMED = False\n"
