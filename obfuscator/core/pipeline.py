@@ -2235,11 +2235,18 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
     # still read its own memory -- only to remove the external dump path.
     try:
         from obfuscator.memguard import emit_snippet as _emit_mg
-        # §5l boundary push (2026-11-19): a native-only build carries the
-        # anti-dump syscalls inside the blob, not in this text, so the
-        # snippet switches to the report-only form that reads the
-        # enforcement bitmask the loader captured at load time.
-        _phase4_suffix += _emit_mg(native_enforced=bool(native_only)) + "\n"
+        # §5l boundary push (2026-11-19) moved the syscalls into the blob so
+        # they could not be read off the artefact text; superseded below.
+        # Operator decision (2026-11-30): readable enforcement is acceptable,
+        # closing the window is not optional. The full Python form goes FIRST
+        # in the prefix — before the body that decodes and dlopens the blob —
+        # because the suffix position left a structural race: blob plaintext
+        # could sit in memory while the process was still dumpable, and the
+        # memory probe recovered a secret through exactly that window on the
+        # 3.10/3.14 CI lanes with the enforcement report showing dumpable=ok.
+        # The native entry still applies its own enforcement before PyInit;
+        # the kernel treats the duplicate prctl as a no-op.
+        _phase4_prefix = _emit_mg(native_enforced=False) + "\n" + _phase4_prefix
     except Exception:
         pass
     try:
