@@ -1,0 +1,135 @@
+# Defaults and Operational Behaviour
+
+**Status:** verified against the live parsers and modules on 2026-12-01. Every
+default below names its authoritative source. The warning that matters most
+when reading this file: **a parser default is not the final runtime
+behaviour** — config files, environment variables and namespace consolidation
+all intervene, and each row says so where they do.
+
+Related: [`CLI.md`](CLI.md) for the generated flag reference,
+[`USER_GUIDE.md`](USER_GUIDE.md) §9 for the environment-variable table.
+
+---
+
+## 1. Source emitter (`scripts/build.py`) parser defaults
+
+Source: `scripts/build.py` `add_argument` calls.
+
+| Flag | Parser default | Effective behaviour |
+|---|---|---|
+| `--opt-level` | **4** | 14 of 17 ladder transforms on; the ladder only switches transforms ON, never off |
+| `--anti-rea-level` | **maximum** | counter-REA deception runs at maximum in every default source-emitter build |
+| `--cfg-flatten` … `--unicode-ids` (the six `--no-*` ladder flags) | **True** (on) | all six canonical transforms on unless explicitly disabled |
+| `--vm-dispatch` | None (unset) | `NIXON_VM_DISPATCH` env or pipeline default picks the family; `alternate` varies per build id |
+| `--seed` | None | random keys and draws; setting it makes the **source emitter** byte-identical but never the packed loader |
+| `--access` / `--transforms` / `--package` | None | namespaces empty; `--access` on this CLI is a hard refusal pointing at the loader CLI |
+| `--validate` | None; bare `--validate` = `fail` | validation off unless requested |
+| `--sign-key-env` | `""` | no provenance signing key read |
+| `--lowering` | `""` | no semantic lowering unless requested |
+| `--diagnostic` / `--build-id` | False / `""` | diagnostic mode off |
+| `--skip` / `--exclude` / `--verify` / `--research` | None | nothing skipped, excluded, or additionally run |
+
+## 2. Packed loader (`obfuscator.core.pipeline`) parser defaults
+
+Source: `obfuscator/core/pipeline.py` `add_argument` calls.
+
+| Flag | Parser default | Effective behaviour |
+|---|---|---|
+| `--anti-rea` / `--anti-rea-level` | on, **maximum** | counter-REA shielding on at maximum in every default loader build |
+| `--strict-detections` | **True** | strict detection verdicts unless relaxed |
+| `--section-split` | **True** | Shamir section splitting on; `--section-count` default **4** |
+| `--no-split-bootstrap` | split bootstrap **on** | the Shamir split bootstrap runs unless explicitly disabled |
+| `--opt-level` | None | loader does not force a ladder level; payload transforms come via `--transforms` |
+| `--python` | current interpreter | target runtime version defaults to the building interpreter |
+| `--stego` / `--in-place` / `--public` / `--skip-cloud` / `--pin-structure` | False | off unless requested |
+| `--tor` / `--tor-proxy` | False / None | direct network; tor-proxy defaults to `127.0.0.1:9050` or `NIXON_TOR_PROXY` when enabled |
+| `--watermark` | `""` | no watermark unless given |
+| `--platform` | `'auto'` | farm platform auto-selection |
+
+Retired per-knob spellings (`--hwid`, `--trial`, `--cfg-flatten` …) still exist
+in the parser as **False-defaulted rejects**: passing one produces the
+consolidation error, not a silent ignore. Source: parser definitions and the
+`--access` help text ("the former per-knob spellings were removed 2026-11-12").
+
+## 3. Configuration file defaults
+
+Source: `config/default.json` (`shadow_compiler` namespace).
+
+- All six pipeline stages **on**: obfuscate, irgen, llvmgen, encrypt, relay, runtime.
+- All eight obfuscator passes **on**: cfg_flatten, opaque_predicates,
+  bogus_exceptions, mba_subs, fragment_strings, unicode_ids,
+  provenance_removal, dataflow_obfuscation.
+- `irgen`: optimization_level **2**; variant_pool, semantic_fragmentation,
+  jit_templates, watermarking, bitslicing (word_size 64) and chaff_circuits
+  (num_chaff 10) all **enabled**.
+- `llvmgen`: OLLVM passes bcf/fla/sub/replay/speculative; integrity on; ROP
+  enabled with empty target list.
+- `encrypt`: chacha20-poly1305, block_size 64, rodata encryption and entropy
+  flattening enabled.
+
+Precedence note: `shadow_config.py` resolves the union of
+`advanced_protection.enabled`/`phase2.enabled` as the master gate, and the
+feature tables union across all three namespaces — enabled anywhere wins.
+This is deliberate design (see AGENTS.md); consumers must go through
+`_phase2_enabled()`.
+
+## 4. Runtime enforcement defaults (inside artefacts)
+
+Source: the named modules.
+
+| Mechanism | Default | Off-switch |
+|---|---|---|
+| Memory hardening (`obfuscator/memguard.py`) | **on, automatic, no flag** — enforcement leads every packed loader before blob operations | none by design |
+| Frozen-stdlib snapshot (`frozen_snapshot.py`) | gate **on** | `NIXON_SNAPSHOT_OFF` truthy |
+| Stdlib verification (`stdlib_verify.py`) | gate **on** | `NIXON_STDLIB_AUDIT_OFF` truthy |
+| Audit-hook plant detection (`hook_detector.py`) | detector **on** | `NIXON_AUDITHOOK_PLANT_OFF` truthy |
+| Audit-hook timing kill (`hook_detector.py`) | **disarmed** — report-only | `NIXON_AUDIT_TIMING` any non-`"0"` value arms, including empty string |
+| VM-verdict kill (`vm_score.py`) | **report-only** | `NIXON_KOD` anything but `"0"` arms, including empty string |
+| BYOVD driver gate (`driver_blocklist.py`) | **disarmed** — enumerate-only, never exits | `NIXON_DRIVER_CHECK` arms fail-closed enforcement |
+| Kill-ladder debug (`kill_ladder.py`) | silent kills | `NIXON_LADDER_DEBUG=1` prints reasons to stderr |
+| Log redirect | `build.log` default `1`, but `scripts/build.py` `setdefault("0")` — plain builds print to console | `NIXON_LOG_REDIRECT` |
+
+The arming semantics matter: for `NIXON_KOD` and `NIXON_AUDIT_TIMING` an
+**empty string arms** — only unset or exactly `"0"` leaves them disarmed.
+Source: the modules' own docstrings, mirrored in `USER_GUIDE.md` §9.
+
+## 5. Licence and access-gate defaults
+
+Source: `obfuscator/licensing.py`, pipeline `--access`/`--licence` handling.
+
+- No licence gate at all unless `--licence` is passed — the artefact is
+  ungated by default.
+- `--licence env-only` reads the token only from `NIXON_LICENCE` at run time.
+- Geofence, webhook, hostguard, driver-check: all off unless their sub-option
+  is present in `--access`.
+- `vm-threshold` has no effect unless given; the documented example value is
+  50 in the parser help, not a default.
+- Licence verification is **fail-closed**: a missing token where `token=` is
+  configured means the payload cannot decrypt (the token key material is the
+  seal mask), not merely a refusal message.
+
+## 6. Remote-execution defaults
+
+Source: `obfuscator/cloudflare_remote.py`.
+
+- `NIXON_REMOTE_TOTP_PAIR_MAX_USES` default **1** — a verified TOTP code pair
+  is single-use unless the operator raises it.
+- Remote bind address `127.0.0.1:8787` (relay `--remote-bind`); non-loopback
+  requires explicit `--allow-remote`.
+- `NIXON_REMOTE_SECRET` is the only source of the relay shared secret — never
+  a command-line value.
+- Split execution is entirely opt-in: no `@remote` handling happens unless
+  `--transforms remote` is passed.
+
+## 7. Build-system and verification defaults
+
+Source: named files.
+
+- `NIXON_TEST_TIMEOUT` default **600 s** per-test budget (`tests/conftest.py`).
+- `--verify`/`--research`/`--skip` namespaces: empty unless passed; names are
+  the catalog keys in `scripts/build.py` (`_VERIFY_CATALOG`, `_RESEARCH_CATALOG`,
+  `_SKIP_CATALOG`).
+- numpy absence: research stages skip gracefully (`scripts/stages/stage_io_research.py`,
+  `obfuscator/core/np_safe.py`); the build never fails for missing numpy.
+- Cloud build farm: only `platform=github` is implemented; `--skip-cloud`
+  forces fully local builds; `all` packaging never includes cloud.
