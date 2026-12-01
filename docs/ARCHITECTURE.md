@@ -461,6 +461,10 @@ product feature would be a false claim.
 | `obfuscator/core/sources.py`, `transforms.py` | Loader source templates and AST transform implementations | core of both emitters |
 | `obfuscator/core/np_safe.py` | numpy-optional import shim — numpy absence must never crash a build | used by research stages |
 | `obfuscator/build_manifest.py` | Build manifest emission | wired |
+| `obfuscator/lowering.py`, `obfuscator/lowering_shim.py` | Semantic lowering registry/AST pass + reference kernel | wired (`--lowering`) |
+| `obfuscator/kernel_gen.py`, `obfuscator/kernel_fast.py` | Native lowering kernel generator + hand-optimized C fast tier | native path |
+| `obfuscator/reorder_pack.py` | Deterministic chunk-reorder + substitution container | wired |
+| `obfuscator/version.py` | Single source of truth for project version | — |
 
 ### AST obfuscation and counter-analysis
 
@@ -477,6 +481,19 @@ product feature would be a false claim.
 | `obfuscator/flow_entangle.py` | Whitebox-flow entanglement of crypto lookups with control flow | wired via build.py |
 | `obfuscator/speculation_obfuscation.py` | Speculation-resistant coding patterns (`--transforms speculation`) | wired |
 | `obfuscator/adaptive_rewriter.py`, `adversarial.py`, `nyser.py`, `reorder_pack.py`, `rep_diversify.py`, `residue_random.py`, `macros.py` | Diversification and rewrite machinery | wired via ladder/anti-rea |
+| `obfuscator/anti_rea.py` | Counter-REA shields: poison, exhaust and muddle automated LLM/decompiler analysis | on by default at maximum |
+| `obfuscator/adversarial.py` | Adversarial dead code and prompt-injection module | wired |
+| `obfuscator/dataflow.py` | Data-flow obfuscation: affine encoding, value splitting, MBA | wired |
+| `obfuscator/decoy_apis.py` | Semantic decoy APIs | wired |
+| `obfuscator/algo_templates.py` | Shared algorithm templates for honey-functions and decoys | library |
+| `obfuscator/cfi.py` | Control-flow integrity checkpoints in expected order | wired |
+| `obfuscator/vm_dispatch.py` | Function-level virtualization, two dispatcher organizations | research/opt-in |
+| `obfuscator/rep_diversify.py` | Representation diversification transforms | research family |
+| `obfuscator/residue_random.py` | Randomized fixed-literal residue pass | wired |
+| `obfuscator/all_preserve.py` | Module-level `__all__` preservation pass | wired |
+| `obfuscator/cross_module.py` | Cross-module imported-name analysis | library |
+| `obfuscator/core/transforms.py` | Transform registry and identity-gate sources | wired |
+| `obfuscator/core/utils.py` | Shared pipeline utilities (subprocess, signing, farm download gates) | library |
 
 ### Runtime integrity and memory protection
 
@@ -490,7 +507,26 @@ product feature would be a false claim.
 | `obfuscator/hook_detector.py` | Site-packages audit-hook plant detector, timing-kill | on by default (`NIXON_AUDITHOOK_PLANT_OFF`, `NIXON_AUDIT_TIMING`) |
 | `obfuscator/kill_ladder.py` | `_nx_kill` uncatchable exits; silent unless `NIXON_LADDER_DEBUG=1` | wired |
 | `obfuscator/rollback.py` | Rollback support for artefact update failure | wired |
+| `obfuscator/core/artifact_aead.py` | ChaCha20-Poly1305 seal for the artefact core blob; build fails rather than downgrading; loader-side pure-Python verifier authenticates before releasing plaintext | wired, automatic |
+| `obfuscator/chacha20.py` | Pure-Python RFC 8439 ChaCha20 + HMAC-SHA256 AEAD primitive used by string encryption | library |
+| `obfuscator/string_crypto.py` | ChaCha20 string encryption with allowlist | wired via `--transforms` |
+| `obfuscator/section_split.py` | Section-split sealed streaming: independently-keyed sections, moving decryption (`stream_join`) | on by default (`--no-section-split` opts out) |
+| `obfuscator/split_bootstrap.py` | Shamir n=3,k=2 bootstrap-key split with fragmented decoder (GF(251) hex bridge; derive parity with `key_emit.derive_effective_key`) | on by default (`--no-split-bootstrap` opts out) |
+| `obfuscator/trial_bind.py` | Trial deadline MAC-binding, clock-rollback detection, symlink-hardened state | wired via `--access trial=` |
+| `obfuscator/pack_state.py` | Runtime state-validation snippet for section packs | wired |
+| `obfuscator/honeypayload.py` | Plausible decoy payload sealed alongside the real one | wired, automatic |
+| `obfuscator/hostguard.py` | Bind-once host dict + HMAC builtin check + isolated exec | opt-in gate |
+| `obfuscator/clock_bias.py` | Clock-interrupt-bias timing side-channel detector | wired |
+| `obfuscator/nyser.py` | NYSER1-style code-object serializer | wired into packaging |
+| `obfuscator/py_matrix.py` | Python-version matrix for code-object feature gating | build hygiene |
+| `obfuscator/native_harden.py` | Native hardening emission + runner verification for Windows/macOS artefacts | wired into native packaging |
 | `obfuscator/secure_temp.py`, `core/archive_safety.py` | Secure tempfiles, archive-extraction confinement | wired |
+
+| `obfuscator/core/ast_prologue.py` | Safe insertion of module-level prologue nodes | library |
+| `obfuscator/core/c_core_build.py` | C core build helpers | native path |
+| `obfuscator/marker_names.py` | Per-build marker-name vocabulary | wired into rename |
+| `obfuscator/wrapper_jit.py` | Per-wrapper JIT compile+eval emit convention | research |
+| `obfuscator/__init__.py`, `obfuscator/core/__init__.py` | Package roots; `core/__init__` exposes the pipeline public surface | — |
 
 ### Licensing, access control and key management
 
@@ -503,6 +539,9 @@ product feature would be a false claim.
 | `obfuscator/name_gate.py`, `hostguard.py`, `driver_blocklist.py` | Name gate, hostile-host detection, read-only BYOVD driver enumeration | wired via `--access` |
 | `obfuscator/ed25519_verify.py` | Pure-Python Ed25519 verification fallback | wired |
 | `obfuscator/key_emit.py` | Key emission into artefacts | wired |
+
+| `obfuscator/watermark_gate.py` | Runtime watermark refuse-to-run gate | wired via `--watermark` |
+| `obfuscator/vm_score.py` | VM confidence scoring, KOD-gated kill inside `vm_check()` | wired, report-only by default |
 
 ### Split execution, remote service and phone approval
 
