@@ -113,6 +113,44 @@ pytest tests/test_encrypt.py -v  # Specific test file
 cd runtime && cargo test  # Specific Rust crate (relay: cd relay && cargo test)
 ```
 
+### Test architecture — what a contributor must know
+
+The test tree is large (~32k tests). The architecture has rules that are
+load-bearing; violating them produces failures that look unrelated to the
+change:
+
+- **Partitions, not one serial run.** Use
+  `scripts/run_test_partitions.py` (see `AGENTS.md` for the exact command
+  line). The runner applies a per-test watchdog (`--test-timeout`,
+  default in CI: 120s); a module-scoped fixture that builds artefacts
+  (e.g. cython compilation in `tests/test_x7_unified_aead.py`) counts
+  against it and can kill pytest mid-setup.
+- **Two harness patterns, never confused:**
+  1. *In-process namespace inspection* — tests like
+     `tests/test_fallback_path_integrity.py` `exec()` emitted loader text
+     in-process to assert on wiring (keys, shares, gates). Because the
+     loader bootstrap ends with the fork-guard invocation, executing it
+     raw would **fork pytest itself** (measured 2026-12-01: CI linux lanes
+     died mid-suite this way). These sites neutralise exactly one line —
+     `_NX_FORK_GUARD = _nx_fork_guard()` → `None` — in the compiled
+     source. If you add a test in this pattern, copy that neutralisation;
+     see the detailed note in `AGENTS.md`.
+  2. *Subprocess artefact execution* — tests that run real artefacts
+     (memguard probe, tamper lanes, exit-semantics pins) use
+     `subprocess.Popen`/`run`. The fork-guard must NOT be neutralised
+     there: real process creation is the thing being tested.
+- **End-to-end gates.** `tests/test_memguard.py`'s full build-and-probe
+  test is skipped unless `NIXON_E2E_NATIVE=1` (the build takes ~60s).
+  Several harness-only env vars exist and are pinned as harness-only by
+  tests; never use them to weaken a production guarantee.
+- **Writable TMPDIR.** On this host `/tmp` has filled before; tests
+  hard-coding it can fail ENOSPC. Use `tmp_path` in tests and
+  `TMPDIR=<scratch>` in commands (exact value in `AGENTS.md`).
+- **CLI reference drift is impossible by construction**:
+  `docs/CLI.md`'s generated blocks are checked by
+  `tests/test_readme_matches_cli.py`; regenerate with
+  `scripts/gen_cli_reference.py` after changing a parser.
+
 ## Cross-Compilation
 
 ```bash
