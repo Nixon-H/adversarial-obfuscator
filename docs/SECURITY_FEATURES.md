@@ -157,10 +157,16 @@ PyDeObsBench memory probe uses. It does this in two layers, both measured:
 1. `PR_SET_DUMPABLE=0` + `RLIMIT_CORE=0` applied first in the loader (before
    any key derivation, blob decode, or dlopen), closing `/proc` memory access
    and core dumps for everything that happens afterwards.
-2. The **fork-guard** (added 2026-12-01): the hardened stage-0 process forks
-   before any plaintext exists, and only the fork child -- which inherits
-   non-dumpability at birth, with no dumpable window at any point in its
-   existence -- ever decrypts or materialises payload plaintext. The stage-0
+2. The **fork-guard** (added 2026-12-01, pivot shape after measured
+   threaded-fork deadlocks): the hardened stage-0 process forks a minimal
+   pivot child before any plaintext exists; the pivot -- single-threaded by
+   construction the instant fork() returns -- forks the worker, and only the
+   worker ever decrypts or materialises payload plaintext. Both descendants
+   inherit non-dumpability at birth with no dumpable window at any point in
+   their existence, and the worker is forked from a guaranteed
+   single-threaded parent, so no foreign-thread lock state reaches the
+   payload-bearing process. The pivot does nothing but fork, wait, and
+   mirror the worker's exact exit status. The stage-0
    parent only ever holds ciphertext already present in the artefact file
    itself. This closes the fd-open race measured at kernel level: a
    `/proc/<pid>/mem` fd opened before enforcement lands remains readable
