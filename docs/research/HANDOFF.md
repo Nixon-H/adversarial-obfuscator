@@ -2,6 +2,15 @@
 
 **Written:** round 168. Read this before touching anything in `docs/research/`.
 
+> **Currency note (2026-12-01).** This handoff is a round-168 snapshot and its
+> round-168 facts are preserved below unchanged, but three numbers have moved:
+> the paper is now **626 lines** (not 581); the documentation tree was
+> consolidated — the "69 research documents" are now **23 live files** with 53
+> merged notes preserved in `evidence-archive.md`; benchmark-history and
+> audit-history consolidated documents now exist at the top level of `docs/`.
+> The substantive state below (defect counts, the open product decision, the
+> cannot-do list) is unchanged as of this note.
+
 ---
 
 ## Where things stand
