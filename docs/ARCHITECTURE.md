@@ -215,6 +215,57 @@ operator's build.
 
 ---
 
+### 5.1 The licence gate: token-as-key, not token-as-permission
+
+`--licence` is one namespace (`token=FILE salt=STRING env-only
+bootstrap-encrypted chain`). The architectural fact that matters: with
+`token=`, the token's key material **is the seal mask** — it is not in the
+artefact, so a missing token means the payload cannot decrypt at all. This is
+a stronger design than a permission check: there is no gate to patch out
+because the plaintext is simply unavailable without the token. `salt=`
+separates customer builds but ships in the artefact (not a secret);
+`bootstrap-encrypted` extends the same binding to the loader string table;
+`env-only` reads the token only from `NIXON_LICENCE`; `chain` verifies the
+signed ERC-721 owner on-chain (web3 provider pinned in the pipeline).
+
+### 5.2 Access gates: one namespace, client-side by construction
+
+`--access` consolidates the per-customer runtime gates:
+`hwid=STR`/`hwid-lock`/`lock-hwid=STR` (hardware binding), `trial=7d`,
+`expire=YYYY-MM-DD` (time gates), `bind-mac`, `one-shot`, `kod`
+(kill-on-detect), `hostguard` and `driver-check` (hostile-host gates —
+driver-check is read-only BYOVD enumeration, never loads anything),
+`name-gate`, `rename-internal`, geofence (`allow-countries`/`block-countries`/
+`allow-regions`/`block-regions`), alerting (`webhook=URL`, `net-url=URL`) and
+`vm-threshold=50`. The per-knob dash spellings were removed 2026-11-12.
+
+### 5.3 Split execution: `@remote` and the dual-TOTP Cloudflare worker
+
+The strongest answer to the client-side-trust problem in §5 is implemented:
+`--transforms remote` removes every module-level `@remote` function from the
+client artefact entirely — the client carries a stub, the implementation lives
+operator-side. `--transforms remote-cloudflare=DIR` writes a deployable
+Cloudflare Python Worker project (`obfuscator/cloudflare_remote.py`) that
+serves those functions to customers under **two independent authenticator
+TOTP codes** with an HMAC envelope, per-customer credentials derived from a
+worker-only master secret, verified-code-pair replay limitation, and
+TOTP-failure throttling. This moves the secret and the trust decision
+server-side for the functions that matter — the only architecturally sound
+answer the threat model accepts. The Rust relay (`relay/`) can serve the same
+implementations over loopback HTTP (`--serve-remote`); the shared secret is
+read from `NIXON_REMOTE_SECRET` and never accepted on the command line.
+
+### 5.4 Packaging modes
+
+`--package` controls artefact form: `native`/`native-only` (Cython compile to
+a per-OS blob, with or without the bytecode fallback), `layers=N` recursive
+packaging, `zips=N` ZIP wrappers, `stego` (payload hidden inside an image),
+`portable` (no native core), and `cloud`/`platform=github` — the build farm
+that matrix-builds Cython blobs for win/linux/mac, the only implemented farm.
+`--skip-cloud` forces local builds. `all` means every *local* packaging
+option (`layers=25 zips=3 stego`); the cloud compile is never part of `all`
+because it needs farm credentials and conflicts with `stego`.
+
 ## 6. Verification subsystems
 
 The repository has more verification machinery than a normal tool, because the

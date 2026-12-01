@@ -11,6 +11,29 @@ for what the results do not support.
 
 ---
 
+## Product-security validation evidence (2026-11 campaign)
+
+Separate from the diversification research below, the product itself carries a
+validation campaign whose evidence lives in `re-bench/`:
+
+- **ABSOLUTE MAXIMUM benchmark.** 114/114 active records structurally valid
+  across 6 variants × 19 scenarios, one attempt per cell, on the
+  operator-authorised `opencode-go/deepseek-v4.1-flash` lane. Because each
+  cell has a single attempt, the campaign is **diagnostic-only** — it
+  localises where artefacts resist or fail, it does not support statistical
+  resistance claims. Raw evidence is fixed-hash under
+  `re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/`; every report and status document
+  is consolidated in `re-bench/ABSOLUTE_MAXIMUM_REPORTS_ARCHIVE.md`.
+- **Phone-validation artefacts.** v5 rebuilds from current master
+  (2026-11-29) carrying the hwid-lock fix, the X2 AEAD migration, the X3 ROP
+  indirection and X4 hardening; state tracked in `re-bench/PENDING_WORK.md`.
+- **Remote-execution validation.** The dual-TOTP Cloudflare worker path
+  (§5.3 of [`ARCHITECTURE.md`](ARCHITECTURE.md)) carries validation records
+  for the anomaly, approval, browser, hardening, passkey, TOTP and
+  remote-split lanes as JSON evidence in `re-bench/`.
+
+---
+
 ## 1. The result in one paragraph
 
 On 11 load-bearing tasks — seven hand-written, two independently specified,
