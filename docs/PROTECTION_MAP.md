@@ -21,6 +21,8 @@ resolved arguments — not inferred from flag names.
 | 7 | **Split bootstrap** | Shamir n=3,k=2 key split with a fragmented decoder | `_NX_SPLIT_BOOTSTRAP_ARMED` |
 | 8 | **Strict detections** | env detections **kill** rather than warn (`--fast` disables this one thing) | `if True:` |
 | 9 | **Trial gate scaffold** | emitted and enforced; no-op unless `trial=` given | `_NX_TRIAL_GATE` |
+| 10 | **Memory hardening** | `PR_SET_DUMPABLE=0` + `RLIMIT_CORE 0` at the head of the loader, before any blob work | `_NX_MEM_HARDENING` |
+| 11 | **Fork-guard process isolation** (Linux) | the hardened loader forks pivot→worker; plaintext exists only in the worker, which is non-dumpable from birth — closing the pre-opened `/proc/pid/mem` fd race; children die with the artefact (pdeathsig cascade) | `_NX_FORK_GUARD` |
 
 ### AST transforms — all ON by default
 
