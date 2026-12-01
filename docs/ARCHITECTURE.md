@@ -345,6 +345,104 @@ subsystems is authoritative.
 
 ---
 
+## 8.1 Subsystem index — every implementation module mapped
+
+Each row names the implementation, what it does, and its wiring status.
+**Wired** means a build path actually invokes it; **unwired** means the code
+and tests exist but no build path calls it — treating unwired code as a
+product feature would be a false claim.
+
+### Build orchestration and pipeline
+
+| Module | Role | Wiring |
+|---|---|---|
+| `scripts/build.py` | Source-emitter orchestration; the 30-option CLI | entry point |
+| `obfuscator/core/pipeline.py` | Packed-loader emitter; the 38-option CLI | entry point |
+| `scripts/stages/` (40+ stage modules) | Per-stage build steps: obfuscate, config, compile, encrypt, payload-h, package, advanced-protection, ROP, adversarial, provenance, cfg-mutation, history-bound, ssa-mutation, per-exec-recompile, self-healing, code-genome, struct-random, hpc | invoked by build.py per `--skip`/`--research` |
+| `obfuscator/core/sources.py`, `transforms.py` | Loader source templates and AST transform implementations | core of both emitters |
+| `obfuscator/core/np_safe.py` | numpy-optional import shim — numpy absence must never crash a build | used by research stages |
+| `obfuscator/build_manifest.py` | Build manifest emission | wired |
+
+### AST obfuscation and counter-analysis
+
+| Module | Role | Wiring |
+|---|---|---|
+| `obfuscator/opt_levels.py` | The 17-flag ladder, levels 0–5 | wired via `--opt-level` |
+| `obfuscator/internal_rename.py`, `dataflow.py`, `cross_module.py` | Rename, data-flow and cross-module transforms | wired via ladder |
+| `obfuscator/function_intent.py` | Rename functions by inferred purpose (`--transforms function-intent`) | wired |
+| `obfuscator/llm_resilient.py` + `algo_templates.py` | LLM-focused passes: context collapse, honey functions with real algorithm bodies | wired via stage01/anti-rea |
+| `obfuscator/reasoning_traps.py` | Circular dependency chains A→B→C→A trapping automated analyzers | wired via build.py |
+| `obfuscator/attention_poison.py`, `decoy_apis.py`, `honeypayload.py`, `replay_poison.py` | Counter-REA deception families | wired via `--anti-rea-level` |
+| `obfuscator/llm_fingerprint.py` | Embed per-model detectable AST signatures | wired via build.py |
+| `obfuscator/timing_traps.py` | Timing-based analysis traps | wired via stage06 |
+| `obfuscator/flow_entangle.py` | Whitebox-flow entanglement of crypto lookups with control flow | wired via build.py |
+| `obfuscator/speculation_obfuscation.py` | Speculation-resistant coding patterns (`--transforms speculation`) | wired |
+| `obfuscator/adaptive_rewriter.py`, `adversarial.py`, `nyser.py`, `reorder_pack.py`, `rep_diversify.py`, `residue_random.py`, `macros.py` | Diversification and rewrite machinery | wired via ladder/anti-rea |
+
+### Runtime integrity and memory protection
+
+| Module | Role | Wiring |
+|---|---|---|
+| `obfuscator/memguard.py` | Memory-hardening snippet emitted into every packed loader — leads before blob operations (invariant 8) | wired, automatic |
+| `native/enforcement.c` | `nx_apply_protections()` — redundant second enforcement after dlopen | compiled into native blobs |
+| `obfuscator/memlock.py` | Lock key/plaintext pages against swap (mlock) — the layer below dumpable-hardening | wired via pipeline |
+| `obfuscator/frozen_snapshot.py` | Frozen-stdlib snapshot gate | on by default (`NIXON_SNAPSHOT_OFF` disables) |
+| `obfuscator/stdlib_verify.py` | Stdlib function verification | on by default (`NIXON_STDLIB_AUDIT_OFF` disables) |
+| `obfuscator/hook_detector.py` | Site-packages audit-hook plant detector, timing-kill | on by default (`NIXON_AUDITHOOK_PLANT_OFF`, `NIXON_AUDIT_TIMING`) |
+| `obfuscator/kill_ladder.py` | `_nx_kill` uncatchable exits; silent unless `NIXON_LADDER_DEBUG=1` | wired |
+| `obfuscator/rollback.py` | Rollback support for artefact update failure | wired |
+| `obfuscator/secure_temp.py`, `core/archive_safety.py` | Secure tempfiles, archive-extraction confinement | wired |
+
+### Licensing, access control and key management
+
+| Module | Role | Wiring |
+|---|---|---|
+| `obfuscator/licensing.py` | Licence issuance/verification; integrates key rotation, revocation, replay protection | wired |
+| `obfuscator/key_lifecycle.py` | Issuer-controlled key rotation and licence revocation, Ed25519-signed | wired via licensing |
+| `obfuscator/licence_replay.py` | Token replay protection and key versioning | wired via licensing |
+| `obfuscator/hwid.py`, `hwid_lock.py`, `trial_bind.py` | Hardware fingerprinting, HWID lock, trial binding | wired via `--access` |
+| `obfuscator/name_gate.py`, `hostguard.py`, `driver_blocklist.py` | Name gate, hostile-host detection, read-only BYOVD driver enumeration | wired via `--access` |
+| `obfuscator/ed25519_verify.py` | Pure-Python Ed25519 verification fallback | wired |
+| `obfuscator/key_emit.py` | Key emission into artefacts | wired |
+
+### Split execution, remote service and phone approval
+
+| Module | Role | Wiring |
+|---|---|---|
+| `obfuscator/remote_exec.py` | `@remote` removal from client artefacts; stub generation | wired via `--transforms remote` |
+| `obfuscator/cloudflare_remote.py` | Dual-TOTP Cloudflare Worker generator: per-customer HMAC credentials from a worker-only master secret, verified-pair replay limitation, TOTP-failure throttling, revocation, quotas, WebAuthn/passkey enrollment, phone approval | wired via `--transforms remote-cloudflare=` |
+| `obfuscator/totp.py` | RFC 6238 TOTP (base32, SHA-1, 30 s, 6 digits) | wired via cloudflare_remote |
+| `obfuscator/webpush.py` | Payload-less VAPID web-push "tickle" sender for phone approval prompts | wired via cloudflare_remote |
+| `relay/` (Rust) | Loopback remote server alternative (`--serve-remote`); secret only from `NIXON_REMOTE_SECRET` | optional deployment |
+
+### Attestation, provenance and supply chain
+
+| Module | Role | Wiring |
+|---|---|---|
+| `obfuscator/provenance.py` | Provenance removal + artefact signing chain | wired |
+| `obfuscator/attestation.py` | Attestation machinery | wired |
+| `obfuscator/runner_attest.py` | Farm-runner integrity: verify what the runner claims it built | wired via pipeline |
+| `obfuscator/dep_guard.py` | Dependency pinning verified at build time against `requirements.lock` hashes | wired via pipeline |
+| `obfuscator/authenticode.py`, `authenticode_verify.py` | Windows Authenticode signing/verification helpers | platform-specific |
+| `obfuscator/remote_attest.py` | Challenge-response artefact attestation — **explicitly not hardware attestation** (no TPM/enclave) | **unwired** — implemented and tested, no build path calls it |
+| `obfuscator/secure_update.py` | Secure update with anti-downgrade monotonic sequence and publisher-signed `minimum_sequence` | **unwired** — implemented and tested, no build path calls it |
+
+### Research and validation instrumentation
+
+| Module | Role | Wiring |
+|---|---|---|
+| `obfuscator/bench_layers.py` | Layer-cost benchmark harness | research tooling |
+| `obfuscator/post_build_attack.py` | Post-build mini-attack: score a fresh artefact, feed results back to layer selection | wired via pipeline |
+| `obfuscator/classification.py` | Function classification (crown-jewel / JIT / standard) | wired |
+| `obfuscator/compress_contest.py`, `py_matrix.py`, `all_preserve.py` | Compression/python-version/preservation test harnesses | research tooling |
+| `scripts/io_research/` | IO-equivalence research; numpy-optional, skips gracefully without it | research stage |
+
+`wrapper_jit` is convention-only and deliberately unwired (RESERVED-UNWIRED
+in its own docstring). `kernel_fast.py`/`kernel_gen.py` implement the native
+lowering kernel for `--package pytoc`. `string_crypto.py`, `chacha20.py`,
+`section_split.py`, `split_bootstrap.py`, `pack_state.py`,
+`core/artifact_aead.py` implement the packing cryptography documented in §4.
+
 ## 9. What is load-bearing
 
 | Component | Status | Evidence |
