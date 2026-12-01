@@ -1193,3 +1193,56 @@ in Cloudflare. Architecture:
   `admin_call`/`main` provide the operator CLI for customer administration.
   The generated file is marked DO NOT SHIP TO CUSTOMERS — it is the
   operator-side service runtime.
+
+### `obfuscator/cloudflare_remote.py` — request-handling internals (deep trace)
+
+The generated Worker's runtime architecture, traced through the template body:
+
+**`SecurityRegistry(DurableObject)`** — strongly-consistent security state in
+SQLite. Tables: `nonces`, `usage_windows` (rate/quota/TOTP-throttle counters),
+`approval_keys` (with `cred_id` column migration — CREATE TABLE IF NOT EXISTS
+never adds columns, so upgraded deployments ALTER once; pre-existing WebCrypto
+rows keep empty cred_id and remain unusable for passkey ceremonies, the
+intended fail-closed outcome), `enrol_tokens` (single-use, hash-keyed),
+`pending_requests`, `customer_state` (disable flag), `decision_log`,
+`approved_functions`, `push_subs`. Key semantics:
+
+- `check_and_store` — nonce replay rejection, rate-limit, quota, and
+  verified-TOTP-pair replay limit in one serialisable unit: Durable Object
+  storage is synchronous within one object, so no request can interleave
+  between the quota checks and the inserts (the consistency argument).
+- `begin_totp_attempt`/`finish_totp_success` — throttling counts only
+  HMAC-valid attempts: success decrements the provisional count, failure
+  leaves it — online six-digit guessing is throttled without charging
+  HMAC-invalid spam to a victim.
+- `enrol_key` — token consumption and key insertion are serial within the
+  object so two enrolments of the same token cannot interleave; the
+  column migration is repeated inside enrolment because a constructor that
+  ran before the upgrade must never strand a consumed token.
+- `create_pending` — per-customer pending-approval backlog cap
+  (`backlog-full`), expiry sweep on every creation.
+
+**`Default(WorkerEntrypoint)`** — typed request dispatch:
+rpc/enrol/pending/approve/poll/subscribe/admin. GET serves the approval page
+(CSP-locked, no-store) and service worker. Request hardening: body capped at
+1 MB, protocol version pinned, `json.loads` on raw text (JavaScript
+`request.json()` would lose the int/float lexical distinction protocol-v1
+requires). Policy from env bindings with positive-int validation; malformed
+policy fails closed.
+
+**`_handle_rpc` security ordering** (verified sequence): customer identity
+validated → **a configured-but-malformed master secret refuses rather than
+falling through to shared-secret mode** → shared-secret mode requires the
+explicit `NIXON_REMOTE_ALLOW_SHARED` compatibility opt-in → master mode
+derives per-customer credentials → **the two TOTP seeds are compared and a
+matching pair refuses the service** ("authenticators are not independent")
+→ HMAC verified before any state operation → revocation checked → approval
+mode resolved (`enrolled`/`required`/`off`) → TOTP throttling and pair
+verification (required when approval is not in use, or additionally with
+`NIXON_REMOTE_TOTP_WITH_APPROVAL`) → approval path: the stored request copy
+**strips the short-lived TOTP codes**, keeping only their HMAC fingerprint
+so approval execution enforces the same pair replay limit; nonce and usage
+budget are consumed at execution time inside the approval handler, not at
+submission → push tickles sent best-effort (failure never affects execution)
+→ direct path: `check_and_store` consumes nonce/quota atomically → function
+dispatched from `_FUNCTIONS` against `remote_impl`.
