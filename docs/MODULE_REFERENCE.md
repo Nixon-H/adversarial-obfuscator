@@ -225,7 +225,7 @@ per-build randomised name registry in `core/utils.py`. Catalogued by role:
 ### `obfuscator/core/transforms.py` (3607 lines) — the AST transform library
 
 The obfuscation-pass implementations, all `ast.NodeTransformer`/`NodeVisitor`
-classes driven by `sources.py::apply_ast_mutation`. Per-pass behaviour is
+classes driven by `obfuscator/core/sources.py::apply_ast_mutation`. Per-pass behaviour is
 catalogued in `TRANSFORMS.md` by attacker-visible representation class; this
 entry records implementation-level facts the catalogue does not:
 
@@ -1029,13 +1029,17 @@ is weak evidence (report says how many cells back each number, refuses to
 rank with none); cracked is primary, recall refines; unmeasured layers
 reported as unmeasured never assumed; recommendations advisory only.
 
-### `obfuscator/py_matrix.py` — CPython version-matrix feature gating
-Centralizes minor-version knowledge (3.10–3.14) so pipeline stages gate
-features instead of probing `sys.version_info` ad hoc. The version-gate
-bypass `NIXON_VERIFY_SKIP_VERSION_CHECK` requires BOTH itself AND a CI gate
-var (`NIXON_CI`/`NIXON_ALLOW_SKIP`) — SKIP alone holds the gate. CI-only by
-rule: loading a cross-minor-version payload misbuilds code objects; the rule
-"new version-gate bypasses require the CI scope" is documented in-module.
+### `obfuscator/py_matrix.py` — CPython version-matrix registry — **registry-only, unwired**
+Centralizes minor-version knowledge (3.10–3.14, `FEATURES` per-feature
+min-version metadata). **Wiring status verified by deep trace: the module is
+not imported by the pipeline** — `emit_version_gate` has no non-test callers;
+the loader's actual version gate lives directly in the `LOADER_HEAD` template
+in `core/sources.py` (`_REQUIRED_VERSION` + the same CI-scoped bypass pair).
+The module is the canonical version-knowledge registry whose *convention* the
+template follows: the bypass `NIXON_VERIFY_SKIP_VERSION_CHECK` requires BOTH
+itself AND a CI gate var (`NIXON_CI`/`NIXON_ALLOW_SKIP`) — SKIP alone holds
+the gate. CI-only by rule: loading a cross-minor-version payload misbuilds
+code objects; "new version-gate bypasses require the CI scope".
 
 ### `obfuscator/algo_templates.py` — shared real-algorithm templates
 The `_REAL_ALGO_SOURCES` pool (base64_decode, crc32, …) extracted from
