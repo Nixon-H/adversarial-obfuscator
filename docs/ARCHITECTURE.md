@@ -156,14 +156,28 @@ load-bearing** for the source emitter.
 The packed emitter is where the loader gates live. Inside `build_project`, the
 order is (from [`EMITTER_PIPELINE.md`](EMITTER_PIPELINE.md)):
 
-1. **Memory-hardening enforcement** — the full Python-form enforcement
-   (`obfuscator/memguard.py` `_nx_mem_harden`: dumpable bit cleared, core
-   limit zeroed) is emitted at the head of the loader, **before** any blob
-   decode or `dlopen`. The ordering is structural, not cosmetic: blob
-   plaintext must never sit in memory while the process is still dumpable.
-   `native/enforcement.c` `nx_apply_protections()` re-applies the same
-   protections after `dlopen` as a redundant second application. Pinned by
-   `tests/test_memguard.py::test_memguard_enforcement_precedes_blob_operations`.
+1. **Memory-hardening enforcement, then the fork-guard** — the full
+   Python-form enforcement (`obfuscator/memguard.py` `_nx_mem_harden`:
+   dumpable bit cleared, core limit zeroed) is emitted at the head of the
+   loader, immediately followed by the fork-guard
+   (`obfuscator/memguard.py::emit_fork_guard`), both **before** any key
+   derivation, blob decode, or `dlopen`. The ordering is structural, not
+   cosmetic: the parent's `prctl` must land before the fork so the child
+   inherits non-dumpability, and the fork must precede every sensitive
+   operation so plaintext only ever exists in the born-protected worker.
+   The runtime process architecture this creates — stage-0 (ciphertext
+   only) → pivot → worker (the only plaintext-bearing process) — is
+   documented in implementation detail in
+   [`SECURITY_FEATURES.md`](SECURITY_FEATURES.md) §3.3b, including the
+   kernel measurements that force it (a `/proc/<pid>/mem` fd opened during
+   interpreter startup keeps reading after `PR_SET_DUMPABLE` lands; the
+   access check is at `open()` only). Emission failure fails the build
+   (fail-closed since Phase 19). `native/enforcement.c`
+   `nx_apply_protections()` re-applies the dump protections inside the
+   worker after `dlopen` as a redundant second application — and is the
+   primary control on macOS (`PT_DENY_ATTACH`). Pinned by
+   `tests/test_memguard.py::test_memguard_enforcement_precedes_blob_operations`
+   and `test_fork_guard_is_emitted_after_enforcement`.
 2. **Template fill** — `LOADER_HEAD + LOADER_BODY` with every placeholder
    resolved. A missing placeholder raises `KeyError`.
 3. **Core-integrity insertion** — SHA-256 of `nixon_core.so` baked into a
@@ -307,10 +321,12 @@ constraints, not suggestions:
    from a real gate.
 7. **Build flags must not be able to emit a non-running artefact.** A build
    that succeeds is not evidence the artefact works; run it.
-8. **Memory enforcement precedes blob operations.** In every emitted loader
-   the `_nx_mem_harden` call site precedes the first zipfile decode, so no
-   plaintext blob materialises while the process is dumpable
-   (`tests/test_memguard.py`).
+8. **Memory enforcement precedes the fork, the fork precedes blob
+   operations.** In every emitted loader the `_nx_mem_harden` call site
+   precedes `_nx_fork_guard`, which precedes the first zipfile decode — so
+   plaintext materialises only in the worker, a process that was never
+   memory-readable at any moment of its existence (`tests/test_memguard.py`;
+   kernel mechanics in `SECURITY_FEATURES.md` §3.3a/§3.3b).
 
 ---
 
@@ -383,7 +399,7 @@ product feature would be a false claim.
 
 | Module | Role | Wiring |
 |---|---|---|
-| `obfuscator/memguard.py` | Memory-hardening snippet emitted into every packed loader — leads before blob operations (invariant 8) | wired, automatic |
+| `obfuscator/memguard.py` | Memory-hardening + fork-guard snippets emitted into every packed loader — enforcement leads, the pivot/worker chain confines plaintext to a born-non-dumpable process (invariant 8; deep reference `SECURITY_FEATURES.md` §3.3b) | wired, automatic |
 | `native/enforcement.c` | `nx_apply_protections()` — redundant second enforcement after dlopen | compiled into native blobs |
 | `obfuscator/memlock.py` | Lock key/plaintext pages against swap (mlock) — the layer below dumpable-hardening | wired via pipeline |
 | `obfuscator/frozen_snapshot.py` | Frozen-stdlib snapshot gate | on by default (`NIXON_SNAPSHOT_OFF` disables) |
