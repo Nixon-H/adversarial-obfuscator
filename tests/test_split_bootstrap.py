@@ -385,3 +385,105 @@ def test_sb_names_survive_rename_passes():
                  "_NX_SB_THIRD", "_NX_SPLIT_BOOTSTRAP",
                  "_NX_SPLIT_BOOTSTRAP_ARMED", "BLOB_KEY_SB"):
         assert name in out, name
+
+
+# --- 10. fail-closed hardening (2026-12-01) ------------------------------------
+#
+# Both key-derivation paths yield the same effective key, so the old runtime
+# fallback on activation failure "worked" -- and that was the defect: an
+# attacker corrupting the Shamir shares silently downgraded the artefact to
+# the simpler reconstruction path while the metadata still claimed threshold
+# protection. Armed now means armed, at build time and at runtime.
+
+def test_build_time_emission_failure_fails_closed():
+    """A broken split emission must fail the build, not ship degraded."""
+    import obfuscator.split_bootstrap as sb_mod
+
+    def _boom(key):
+        raise RuntimeError("shamir unavailable in this test")
+
+    original = sb_mod.split_bootstrap_key
+    sb_mod.split_bootstrap_key = _boom
+    try:
+        try:
+            generate_hybrid_loader_script(dict(_BLANKS), b"", _RAW_KEY.hex(),
+                                          build_id="sb-failclosed",
+                                          split_bootstrap=True)
+        except SystemExit as exc:
+            assert "--no-split-bootstrap" in str(exc), str(exc)
+        else:
+            raise AssertionError(
+                "emission failure did not fail the build: silent degradation")
+    finally:
+        sb_mod.split_bootstrap_key = original
+
+
+def test_build_time_emission_failure_opt_out_still_builds():
+    """The documented escape hatch: --no-split-bootstrap builds fine even
+    when the split machinery itself is broken."""
+    import obfuscator.split_bootstrap as sb_mod
+
+    def _boom(key):
+        raise RuntimeError("shamir unavailable in this test")
+
+    original = sb_mod.split_bootstrap_key
+    sb_mod.split_bootstrap_key = _boom
+    try:
+        src, _, _ = generate_hybrid_loader_script(dict(_BLANKS), b"",
+                                                  _RAW_KEY.hex(),
+                                                  build_id="sb-optout",
+                                                  split_bootstrap=False)
+    finally:
+        sb_mod.split_bootstrap_key = original
+    assert "_NX_SPLIT_BOOTSTRAP_ARMED = False" in src
+    compile(src, "<sb_optout>", "exec")
+
+
+def test_runtime_activation_failure_kills_with_137(tmp_path):
+    """Corrupted shares must kill the artefact, not fall back to the
+    single-key path. Runs in a subprocess because the kill path is
+    os._exit(137) -- in-process it would end the test runner."""
+    enc = _enc_blob()
+    src, _, _ = generate_hybrid_loader_script(dict(_BLANKS), bytes(enc),
+                                              _RAW_KEY.hex(),
+                                              build_id="sb-corrupt",
+                                              split_bootstrap=True)
+    # Destroy shares below the k=2 threshold: blanking ONE share is inside
+    # Shamir tolerance (any 2 of 3 reconstruct), so the corruption must
+    # remove two legs before activation can fail at all.
+    corrupted = re.sub(r'_NX_SB_THIRD = "[^"]*"', '_NX_SB_THIRD = ""', src,
+                       count=1)
+    corrupted = re.sub(r'_NX_SB_TRAIL = "[^"]*"', '_NX_SB_TRAIL = ""',
+                       corrupted, count=1)
+    assert corrupted != src, "share literal not found; test harness stale"
+    probe = tmp_path / "corrupted_loader.py"
+    probe.write_text(corrupted)
+    out = subprocess.run([sys.executable, str(probe)],
+                         capture_output=True, text=True, timeout=120)
+    assert out.returncode == 137, (
+        "corrupted-share artefact exited %d instead of dying on the kill "
+        "ladder; stdout tail: %s stderr tail: %s"
+        % (out.returncode, out.stdout[-400:], out.stderr[-400:]))
+
+
+def test_runtime_clean_activation_still_reaches_the_payload():
+    """The positive control for the kill path: an untampered armed loader
+    activates fine in-process (no kill), matching keys as before."""
+    enc = _enc_blob()
+    src, _, _ = generate_hybrid_loader_script(dict(_BLANKS), bytes(enc),
+                                              _RAW_KEY.hex(),
+                                              build_id="sb-clean",
+                                              split_bootstrap=True)
+    ns = {"__name__": "sb_clean_ns"}
+    exec(compile(src, "<sb_clean_ns>", "exec"), ns)
+    eff = derive_effective_key(_RAW_KEY, "sb-clean")
+    assert ns.get("BLOB_KEY_SB") == eff
+    # the armed path, not the fallback: _NX_EFF_KEY came from the SB leg
+    assert ns.get("_NX_EFF_KEY") == ns.get("BLOB_KEY_SB")
+
+
+def test_kill_reason_code_is_registered():
+    """_nx_kill validates its reason against REASON_CODES; an unregistered
+    reason would raise ValueError instead of killing cleanly."""
+    from obfuscator.kill_ladder import REASON_CODES
+    assert "split-bootstrap-failed" in REASON_CODES
