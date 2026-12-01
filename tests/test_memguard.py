@@ -39,6 +39,29 @@ def test_memguard_snippet_is_emitted_in_the_loader():
     assert "RLIMIT_CORE" in src, "core limit not applied"
 
 
+def test_memguard_enforcement_precedes_blob_operations():
+    """Enforcement must land before the blob is decoded/dlopened, not after.
+
+    Regression pin for the 3.10/3.14 CI lane hits (2026-11-30): enforcement
+    lived in the loader suffix, behind the body that decodes and dlopens the
+    blob, so blob plaintext could sit in memory while the process was still
+    dumpable. The probe recovered a secret through that window even though
+    the enforcement report showed dumpable=ok. The control now leads the
+    loader; this fails if anyone moves it back behind the payload machinery.
+    """
+    import obfuscator.core.pipeline as pipeline
+    src, _blobs, _fb = pipeline.generate_hybrid_loader_script(
+        {"windows": "", "linux": "", "darwin": "", "android": ""},
+        b"", "11" * 32, section_split=True)
+    enforce_at = src.index("_NX_MEM_HARDENING = _nx_mem_harden()")
+    # The loader executes top to bottom, and zipfile decode is the first
+    # operation that materialises blob plaintext in memory.
+    first_decode = src.index("zipfile")
+    assert enforce_at < first_decode, \
+        "enforcement at %d does not precede zip decode at %d" % (
+            enforce_at, first_decode)
+
+
 def test_memguard_snippet_runs_and_reports_its_effect():
     """The snippet must actually apply the controls, and say so.
 
