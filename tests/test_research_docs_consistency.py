@@ -27,8 +27,33 @@ DOCS = os.path.join(ROOT, "docs", "research")
 
 
 def _read(name):
-    with open(os.path.join(DOCS, name), encoding="utf-8") as f:
-        return f.read()
+    path = os.path.join(DOCS, name)
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    # Consolidation 6997c307 merged the per-round evidence files into
+    # evidence-archive.md with anchor-preserving "## <stem>" section
+    # headers. The consistency guards still apply to that content -- the
+    # merger changed where the text lives, not whether it must agree with
+    # the code -- so a missing standalone file resolves to its archive
+    # section before being declared gone.
+    stem = name[:-3] if name.endswith(".md") else name
+    archive = os.path.join(DOCS, "evidence-archive.md")
+    if os.path.exists(archive):
+        with open(archive, encoding="utf-8") as f:
+            text = f.read()
+        # The archive's shape is regular: each merged file is a slug anchor
+        # (## lower-case-hyphen-stem) immediately followed by the original
+        # document's own titled ## header, so a section ends at the next
+        # SLUG-like header, not the next ## header. A slug is lowercase
+        # letters, digits and hyphens only; document titles never are.
+        m = re.search(r"(?ms)^## %s\s*\n(.*?)(?=^## [a-z0-9-]+$|\Z)"
+                      % re.escape(stem), text)
+        if m:
+            return m.group(1)
+    raise FileNotFoundError(
+        "%s (no standalone file and no evidence-archive.md##%s section)"
+        % (path, stem))
 
 
 def _benchmark_counts():

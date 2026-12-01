@@ -562,7 +562,7 @@ check the claim and, if they have a corpus, extend it.
 | attacker | `scripts/transfer/accumulating_attack.py` |
 | evaluation | `scripts/transfer/evaluate_tasks.py` |
 | reproduction | `scripts/transfer/reproduce.py` — ten tables, one command |
-| evidence documents | `docs/research/` (75 files) |
+| evidence documents | `docs/research/` (23 files; `evidence-archive.md` consolidates the 53 per-round notes merged in 6997c307) |
 | defect documents | one per defect, all cited here: `evidence-archive.md#table-key-folding-defect`, `evidence-archive.md#nonlocal-binding-defect`, `evidence-archive.md#typing-runtime-import-defect`, `evidence-archive.md#default-arg-closure-defect`, `evidence-archive.md#enum-member-load-defect`, `evidence-archive.md#renamed-local-scope-defect`, `evidence-archive.md#invented-return-tuple-defect`, `evidence-archive.md#match-pattern-rename-defect`, `evidence-archive.md#future-import-defect`, `evidence-archive.md#requests-urllib3-attempt`, `evidence-archive.md#transform-defects-2026-11` |
 | sealed reports | `research-reports/` |
 
