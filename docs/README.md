@@ -22,6 +22,7 @@ wins; if a current document and the code disagree, the code and its tests win.
 | What the project is, why it exists, and what it found | [`../README.md`](../README.md) |
 | The research question, threat models, prior work, and method | [`RESEARCH.md`](RESEARCH.md) |
 | How the system is built and where each stage lives | [`ARCHITECTURE.md`](ARCHITECTURE.md) |
+| What each module actually implements, verified against the source | [`MODULE_REFERENCE.md`](MODULE_REFERENCE.md) |
 | What each protection technique actually changes | [`TRANSFORMS.md`](TRANSFORMS.md) |
 | What each option is *for*, and whether it is wired | [`SECURITY_FEATURES.md`](SECURITY_FEATURES.md) |
 | The strongest configuration that was actually built and run | [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) |
@@ -44,6 +45,7 @@ wins; if a current document and the code disagree, the code and its tests win.
 |---|---|---|
 | [`RESEARCH.md`](RESEARCH.md) | Problem statement, research questions, threat models, prior work, evidence standard | Maintained |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Two artefact producers, pipeline stages, runtime, invariants | Maintained |
+| [`MODULE_REFERENCE.md`](MODULE_REFERENCE.md) | Implementation-level per-module reference: exact functions, behaviour, failure modes, wiring status — verified by reading every module | Maintained |
 | [`TRANSFORMS.md`](TRANSFORMS.md) | Protection layers, transformation taxonomy, flag-to-effect map, inert flags | Maintained |
 | [`SECURITY_FEATURES.md`](SECURITY_FEATURES.md) | Objective-level classification; IP protection vs licensing vs integrity; wiring | Maintained |
 | [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) | Configuration matrix, interactions, measured builds, bounded attack probe, negative results | Maintained |
