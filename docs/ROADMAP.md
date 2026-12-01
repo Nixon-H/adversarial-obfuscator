@@ -188,7 +188,7 @@ The binary should be a pure launcher — decrypt, integrity check, execute, self
 - [x] Custom VM instruction set (16 registers, 8/16-bit opcodes, variable-width encoding)
 - [x] Python→VM bytecode compiler (crown jewel functions only)
 - [x] VM interpreter with computed dispatch (state-dependent handler resolution)
-- [x] x86_64 VM stub (`native/vm_stub.c`) for native embedding
+- [x] x86_64 VM stub (`native/vm_stub.c`) for native embedding — *historical: the stub was archived with the dead-code sweep in `c47e023d`; the file no longer exists in the tree*
 - [x] CLI: `python -m vm compile`, `python -m vm run`
 
 ### Why

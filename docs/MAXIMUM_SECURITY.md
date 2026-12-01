@@ -826,6 +826,7 @@ operator infrastructure), **payload** (requires payload cooperation),
 | `--access hwid-lock` without `hwid=` | **silent** | the lock is disabled when no HWID value exists | `hwid_lock=(flag and bool(hwid))` |
 | `--licence token=` + `salt=` | **precedence** | token wins; its key material becomes the salt | pipeline: `_customer_salt = _lic_key_material` |
 | `--access trial=` + `expire=` | **compat, unchecked** | both parsed; no conflict check — prefer one | parser; §4 measurement |
+| `--web3` (deploy side) | **deploy** | operator-side contract deployment + key-shard config (`rpc`/`explorer`/`contract`/`shards`/`deploy`/`deploy-rpc`); distinct from `--licence chain` which is the artefact-side verification — chain needs the deployed contract to exist | parser `_WEB3_SPEC_FIELDS` |
 | `--licence chain` | **cond** | token must carry signed `rpc`/`contract`/`token_id`/`owner`/`chain_id`; missing fields fail closed | `pipeline.py` `_missing` check |
 | `--transforms remote` | **payload** | no-op unless the payload declares module-level `@remote` functions; `remote-bundle=` required when present | `--transforms` help text |
 | `--transforms remote-cloudflare=` | **deploy** | writes the worker project; operator must deploy it and bind customers or client calls fail | `obfuscator/cloudflare_remote.py` |

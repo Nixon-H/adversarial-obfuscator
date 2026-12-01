@@ -633,8 +633,8 @@ client-side confidentiality primitive:
 > `opencode-go/deepseek-v4.1-flash`: 114/114 active records structurally valid
 > across 6 variants × 19 scenarios, one attempt per cell, diagnostic-only rather
 > than statistical acceptance. Current status:
-> `re-bench/ABSOLUTE_MAXIMUM_FINAL_CLOSEOUT_20261127.md` and
-> `re-bench/ABSOLUTE_MAXIMUM_DEEPSEEK_FINAL_REPORT_20261126.md`.
+> `ABSOLUTE_MAXIMUM_FINAL_CLOSEOUT_20261127.md` (archived in this file, below) and
+> `ABSOLUTE_MAXIMUM_DEEPSEEK_FINAL_REPORT_20261126.md` (archived in this file, below).
 
 Date: 2026-11-26. This report records the current benchmark methodology controls and the exact reason the benchmark remains incomplete.
 
@@ -684,7 +684,7 @@ Until then, benchmark results may inform engineering priorities but cannot pass 
 
 # ABSOLUTE MAXIMUM continuation status — 2026-11-26
 
-> **2026-11-27 status supersession:** this document contains historical Hy4/TokenHarbor/Kern continuation state. It is not the current benchmark status. The completed operator-authorised replacement lane is `opencode-go/deepseek-v4.1-flash`: 114/114 active records are structurally valid across 6 variants × 19 scenarios after retry. That campaign is diagnostic-only because it has one attempt per cell. Use `re-bench/ABSOLUTE_MAXIMUM_DEEPSEEK_FINAL_REPORT_20261126.md` and `re-bench/ABSOLUTE_MAXIMUM_FINAL_CLOSEOUT_20261127.md` as the current authoritative status.
+> **2026-11-27 status supersession:** this document contains historical Hy4/TokenHarbor/Kern continuation state. It is not the current benchmark status. The completed operator-authorised replacement lane is `opencode-go/deepseek-v4.1-flash`: 114/114 active records are structurally valid across 6 variants × 19 scenarios after retry. That campaign is diagnostic-only because it has one attempt per cell. Use `ABSOLUTE_MAXIMUM_DEEPSEEK_FINAL_REPORT_20261126.md` (archived in this file, below) and `ABSOLUTE_MAXIMUM_FINAL_CLOSEOUT_20261127.md` (archived in this file, below) as the current authoritative status.
 
 ## Completed and verified
 
@@ -740,8 +740,8 @@ The Kern blockage above was resolved by operator-authorised lane replacement, no
 > `opencode-go/deepseek-v4.1-flash` completed 114/114 structurally valid
 > diagnostic cells across 6 variants × 19 scenarios, one attempt per cell. That
 > completion is diagnostic-only, not statistical acceptance or a release gate.
-> Current authority: `re-bench/ABSOLUTE_MAXIMUM_FINAL_CLOSEOUT_20261127.md` and
-> `re-bench/ABSOLUTE_MAXIMUM_DEEPSEEK_FINAL_REPORT_20261126.md`.
+> Current authority: `ABSOLUTE_MAXIMUM_FINAL_CLOSEOUT_20261127.md` (archived in this file, below) and
+> `ABSOLUTE_MAXIMUM_DEEPSEEK_FINAL_REPORT_20261126.md` (archived in this file, below).
 
 Date: 2026-11-26. This report covers the continuation work only. It does not overwrite the prior audit and it does not claim externally blocked work is complete.
 
@@ -1164,7 +1164,7 @@ Validation evidence is `re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/CLOUD_FINAL4_VALID
 
 # ABSOLUTE MAXIMUM final security audit
 
-> **2026-11-27 status supersession:** benchmark status statements in this historical document may refer to incomplete Hy4/TokenHarbor/Kern lanes. The current completed diagnostic lane is `opencode-go/deepseek-v4.1-flash`: 114/114 active records structurally valid across 6 variants × 19 scenarios, one attempt per cell. Treat this document as historical context unless it explicitly cites the DeepSeek final report. Current status: `re-bench/ABSOLUTE_MAXIMUM_FINAL_CLOSEOUT_20261127.md`.
+> **2026-11-27 status supersession:** benchmark status statements in this historical document may refer to incomplete Hy4/TokenHarbor/Kern lanes. The current completed diagnostic lane is `opencode-go/deepseek-v4.1-flash`: 114/114 active records structurally valid across 6 variants × 19 scenarios, one attempt per cell. Treat this document as historical context unless it explicitly cites the DeepSeek final report. Current status: `ABSOLUTE_MAXIMUM_FINAL_CLOSEOUT_20261127.md` (archived in this file, below).
 
 Audit date: 2026-11-25/26. Repository: `/home/nixon/Projects/adversarial-obfuscator`, branch/commit `b571b18a79b76ee351f307ced793c6e66c7f22ce`; initial status was `master...origin/master [ahead 2]`. The tree contained extensive pre-existing modifications before the audit; none were reset or discarded. `docs/MAXIMUM_SECURITY.md` was not edited.
 
@@ -1373,7 +1373,7 @@ This closeout supersedes stale in-progress status notes for the OpenCode Go Deep
 - active invalid records: 0
 - attempts per cell: 1
 - aggregate evidence: `re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/deepseek_benchmark_aggregate.json`
-- final report: `re-bench/ABSOLUTE_MAXIMUM_DEEPSEEK_FINAL_REPORT_20261126.md`
+- final report: `ABSOLUTE_MAXIMUM_DEEPSEEK_FINAL_REPORT_20261126.md` (archived in this file, below)
 
 ## Statistical acceptance resolution
 
@@ -1654,7 +1654,7 @@ The narrow final commit-range file list is `/home/nixon/absmax-scratch/final-sco
 
 # ABSOLUTE MAXIMUM findings register
 
-> **2026-11-27 status supersession:** benchmark status statements in this historical document may refer to incomplete Hy4/TokenHarbor/Kern lanes. The current completed diagnostic lane is `opencode-go/deepseek-v4.1-flash`: 114/114 active records structurally valid across 6 variants × 19 scenarios, one attempt per cell. Treat this document as historical context unless it explicitly cites the DeepSeek final report. Current status: `re-bench/ABSOLUTE_MAXIMUM_FINAL_CLOSEOUT_20261127.md`.
+> **2026-11-27 status supersession:** benchmark status statements in this historical document may refer to incomplete Hy4/TokenHarbor/Kern lanes. The current completed diagnostic lane is `opencode-go/deepseek-v4.1-flash`: 114/114 active records structurally valid across 6 variants × 19 scenarios, one attempt per cell. Treat this document as historical context unless it explicitly cites the DeepSeek final report. Current status: `ABSOLUTE_MAXIMUM_FINAL_CLOSEOUT_20261127.md` (archived in this file, below).
 
 Audit date: 2026-11-25/26. Severity reflects exploitability in the stated attacker model, not generic CVSS. Evidence is under `re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/`.
 
@@ -2260,8 +2260,8 @@ Correction and boundary:
 > `opencode-go/deepseek-v4.1-flash` completed 114/114 structurally valid
 > diagnostic cells across 6 variants × 19 scenarios, one attempt per cell. That
 > completion is diagnostic-only, not statistical acceptance or a release gate.
-> Current authority: `re-bench/ABSOLUTE_MAXIMUM_FINAL_CLOSEOUT_20261127.md` and
-> `re-bench/ABSOLUTE_MAXIMUM_DEEPSEEK_FINAL_REPORT_20261126.md`.
+> Current authority: `ABSOLUTE_MAXIMUM_FINAL_CLOSEOUT_20261127.md` (archived in this file, below) and
+> `ABSOLUTE_MAXIMUM_DEEPSEEK_FINAL_REPORT_20261126.md` (archived in this file, below).
 
 ## Configuration completed
 
@@ -2504,7 +2504,7 @@ This file supersedes the earlier gap matrix written before the final OpenCode Go
 
 The final OpenCode Go DeepSeek lane executed all 6 variants × 19 scenarios: 114/114 active records are structurally valid after retry. This is one attempt per cell and is therefore broad diagnostic evidence only, not statistical completion under the five-valid-attempt acceptance standard.
 
-Authoritative final report: `re-bench/ABSOLUTE_MAXIMUM_DEEPSEEK_FINAL_REPORT_20261126.md`.
+Authoritative final report: `ABSOLUTE_MAXIMUM_DEEPSEEK_FINAL_REPORT_20261126.md` (archived in this file, below).
 
 # ==== ARCHIVED DOCUMENT: `CLOUDFLARE_REMOTE_STATUS_FINAL_20261127.md` ====
 
@@ -2572,8 +2572,8 @@ request hash, verified server-side, biometric-gated.
 > `opencode-go/deepseek-v4.1-flash` completed 114/114 structurally valid
 > diagnostic cells across 6 variants × 19 scenarios, one attempt per cell. That
 > completion is diagnostic-only, not statistical acceptance or a release gate.
-> Current authority: `re-bench/ABSOLUTE_MAXIMUM_FINAL_CLOSEOUT_20261127.md` and
-> `re-bench/ABSOLUTE_MAXIMUM_DEEPSEEK_FINAL_REPORT_20261126.md`.
+> Current authority: `ABSOLUTE_MAXIMUM_FINAL_CLOSEOUT_20261127.md` (archived in this file, below) and
+> `ABSOLUTE_MAXIMUM_DEEPSEEK_FINAL_REPORT_20261126.md` (archived in this file, below).
 
 This file records work performed in the current continuation. It is a progress log, not a final completion report.
 
@@ -2750,11 +2750,11 @@ The earlier checkpoint above was written while the replacement lane was still ru
 - No full non-source external-attacker break was validated.
 - The significant confirmed weakness remains the customer-controlled runtime-secret boundary: `maximum-local / legitimate-runtime-secrets` produced a native-object extraction (`native_linux.bin`, 190,024 bytes, SHA-256 `95388ca4790f9e02718b31a62852ac4f994c2d2446889f7dc59b5a5a024c959e`) without exact master-secret recovery or independent semantic reconstruction.
 - Source-assisted secret/semantic recoveries are expected control evidence because `original_source.py` was intentionally supplied.
-- Final report: `re-bench/ABSOLUTE_MAXIMUM_DEEPSEEK_FINAL_REPORT_20261126.md`.
+- Final report: `ABSOLUTE_MAXIMUM_DEEPSEEK_FINAL_REPORT_20261126.md` (archived in this file, below).
 
 ### 2026-11-27 formal closeout decisions
 
 - AM-001 is formally accepted as an architectural client-side execution boundary, not marked fixed. Decision record: `re-bench/ABSOLUTE_MAXIMUM_AM001_ARCHITECTURAL_DECISION_20261127.md`.
 - The completed OpenCode Go DeepSeek matrix is formally classified as broad diagnostic evidence only: 114/114 active records structurally valid, but one attempt per cell. It does not satisfy the retained five-valid-attempt statistical acceptance standard.
-- Authoritative current closeout: `re-bench/ABSOLUTE_MAXIMUM_FINAL_CLOSEOUT_20261127.md`.
+- Authoritative current closeout: `ABSOLUTE_MAXIMUM_FINAL_CLOSEOUT_20261127.md` (archived in this file, below).
 - `profile_matrix_inventory.json`, `final_hashes.txt`, `benchmark_acceptance_criteria.json`, and `ABSOLUTE_MAXIMUM_BUILD_MANIFEST.json` were reconciled to the final cloud artifact identities and DeepSeek diagnostic status.
