@@ -359,7 +359,7 @@ Structural anti-tamper, all opt-in unless stated:
 
 | Flag | Mechanism | Status |
 |---|---|---|
-| `--no-split-bootstrap` (loader) | Shamir (n=3, k=2) threshold key + fragmented decoder | Implemented, tested; **ON by default** — the flag opts out and ships the key as one string |
+| `--no-split-bootstrap` (loader) | Shamir (n=3, k=2) threshold key + fragmented decoder | Implemented, tested; **ON by default** — the flag opts out and ships the key as one string. Fail-closed since 2026-12-01: emission failure fails the build; runtime activation failure kills with exit 137 (no silent single-key fallback) |
 | `--research rolling-keys` | Key evolution across sections | Experimental |
 | `--research temporal-keys` | Time-window key evolution | **Inert** — produces metadata nothing reads; ~19 s of hashing |
 | `--research history-bound-decryption` | Bind decryption to execution history | Experimental |
