@@ -2246,7 +2246,30 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
         # 3.10/3.14 CI lanes with the enforcement report showing dumpable=ok.
         # The native entry still applies its own enforcement before PyInit;
         # the kernel treats the duplicate prctl as a no-op.
-        _phase4_prefix = _emit_mg(native_enforced=False) + "\n" + _phase4_prefix
+        # Fork-guard note (2026-12-01): in-process enforcement cannot close the
+        # fd-open race -- a /proc/<pid>/mem fd opened during interpreter
+        # startup keeps reading after PR_SET_DUMPABLE lands (the kernel checks
+        # ptrace access at open() only; measured 4/4 post-hardening preads
+        # succeeded). execve resets dumpability, but fork() inherits it: the
+        # child is born non-dumpable, with no window at any point in its
+        # existence. Plaintext is therefore only ever materialised in a
+        # process whose memory was never readable. Emitted immediately after
+        # enforcement, before any key derivation, blob decode, or dlopen:
+        # everything sensitive happens in the fork child.
+        # See obfuscator/memguard.py::emit_fork_guard for the measurements.
+        # ORDER IS LOAD-BEARING: the parent's prctl must land BEFORE the
+        # fork so the child inherits non-dumpability -- memguard first,
+        # fork-guard second, then the rest of the loader. The fork-guard is
+        # additive: if it cannot be emitted for any reason, the memguard
+        # enforcement still leads exactly as before.
+        _nx_mg_text = _emit_mg(native_enforced=False)
+        try:
+            from obfuscator.memguard import emit_fork_guard as _emit_fg
+            _nx_fg_text = _emit_fg() + "\n"
+        except Exception:
+            _nx_fg_text = ""
+        _phase4_prefix = (_nx_mg_text + "\n" + _nx_fg_text
+                          + _phase4_prefix)
     except Exception:
         pass
     try:

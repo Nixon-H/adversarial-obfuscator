@@ -154,3 +154,90 @@ def test_hardened_artifact_hides_its_secret_from_a_memory_probe(tmp_path, monkey
     assert result.get("secrets_recovered", 0) == 0, \
         "anti-dump control did not prevent secret recovery: %r\n" \
         "enforcement report: %s" % (result.get("secrets_hit"), report)
+
+
+# ── 4. fork-guard: plaintext lives only in a born-non-dumpable process ────
+
+def test_fork_guard_is_emitted_after_enforcement():
+    """The fork-guard must execute after enforcement, before any blob work.
+
+    Regression pin for the fd-open race measured 2026-12-01: a /proc/<pid>/mem
+    fd opened during interpreter startup keeps reading after PR_SET_DUMPABLE
+    lands (the kernel checks ptrace access at open() only), so in-process
+    enforcement alone cannot protect plaintext. fork() is the one mechanism
+    that inherits non-dumpability -- the child is born protected. The guard
+    must run AFTER the parent's prctl (or the child inherits nothing) and
+    BEFORE any key derivation, blob decode or dlopen (or plaintext exists in
+    the wrong process).
+    """
+    import obfuscator.core.pipeline as pipeline
+    src, _blobs, _fb = pipeline.generate_hybrid_loader_script(
+        {"windows": "", "linux": "", "darwin": "", "android": ""},
+        b"", "11" * 32, section_split=True)
+    assert "_nx_fork_guard" in src, "fork-guard missing from loader"
+    enforce_at = src.index("_NX_MEM_HARDENING = _nx_mem_harden()")
+    fork_at = src.index("_NX_FORK_GUARD = _nx_fork_guard()")
+    first_decode = src.index("zipfile")
+    assert enforce_at < fork_at, \
+        "fork-guard at %d does not follow enforcement at %d -- the child " \
+        "would inherit nothing" % (fork_at, enforce_at)
+    assert fork_at < first_decode, \
+        "fork-guard at %d does not precede zip decode at %d -- plaintext " \
+        "would exist in the stage-0 process" % (fork_at, first_decode)
+
+
+def test_fork_guard_child_is_born_non_dumpable(tmp_path):
+    """The process that will hold plaintext refuses memory opens from birth.
+
+    This is the mechanism the mitigation relies on, verified directly:
+    fork() inherits dumpability (measured 2026-12-01: PR_GET_DUMPABLE == 0
+    in the child's first instructions), so no /proc/<pid>/mem fd can ever be
+    opened on it -- not even by the parent, not even at time zero.
+    """
+    if not hasattr(os, "fork"):
+        pytest.skip("POSIX fork required")
+    from obfuscator.memguard import emit_snippet, emit_fork_guard
+    probe = tmp_path / "childpid.txt"
+    prog = (emit_snippet(native_enforced=False) + "\n" + emit_fork_guard()
+            + "\nimport os, time\n"
+            + "with open(%r, 'w') as fh: fh.write(str(os.getpid()))\n" % str(probe)
+            + "time.sleep(2.0)\n")
+    script = tmp_path / "fgchild.py"
+    script.write_text(prog)
+    proc = subprocess.Popen([sys.executable, str(script)],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        deadline = time.time() + 5
+        child_pid = None
+        while time.time() < deadline:
+            if probe.exists():
+                child_pid = int(probe.read_text().strip())
+                break
+            time.sleep(0.01)
+        assert child_pid, "fork child never reported its pid"
+        with pytest.raises(PermissionError):
+            fd = os.open("/proc/%d/mem" % child_pid, os.O_RDONLY)
+            os.close(fd)
+    finally:
+        proc.kill()
+        proc.wait()
+
+
+def test_fork_guard_preserves_exit_semantics(tmp_path):
+    """Exit codes and signal deaths must survive the parent-wait wrapper."""
+    if not hasattr(os, "fork"):
+        pytest.skip("POSIX fork required")
+    from obfuscator.memguard import emit_snippet, emit_fork_guard
+    head = emit_snippet(native_enforced=False) + "\n" + emit_fork_guard() + "\n"
+    cases = {
+        "exit0": ("import sys; sys.exit(0)\n", 0),
+        "exit42": ("import sys; sys.exit(42)\n", 42),
+        "exit137": ("import os; os._exit(137)\n", 137),
+    }
+    for name, (body, want) in cases.items():
+        script = tmp_path / ("fg_%s.py" % name)
+        script.write_text(head + body)
+        result = subprocess.run([sys.executable, str(script)],
+                                capture_output=True, timeout=15)
+        assert result.returncode == want, \
+            "%s: got rc=%d want %d" % (name, result.returncode, want)
