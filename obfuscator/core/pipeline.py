@@ -2263,11 +2263,10 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
         # additive: if it cannot be emitted for any reason, the memguard
         # enforcement still leads exactly as before.
         _nx_mg_text = _emit_mg(native_enforced=False)
-        try:
-            from obfuscator.memguard import emit_fork_guard as _emit_fg
-            _nx_fg_text = _emit_fg() + "\n"
-        except Exception:
-            _nx_fg_text = ""
+        # Fail CLOSED at build time (2026-12-01 audit): emission failure
+        # must not silently ship an artefact with the fd-open race exposed.
+        from obfuscator.memguard import emit_fork_guard as _emit_fg
+        _nx_fg_text = _emit_fg() + "\n"
         _phase4_prefix = (_nx_mg_text + "\n" + _nx_fg_text
                           + _phase4_prefix)
     except Exception:
