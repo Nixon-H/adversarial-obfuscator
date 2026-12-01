@@ -94,7 +94,7 @@ practitioner than another unvalidated positive.
 
 ## 2. Related work
 
-The novelty screen is documented in `novelty-search-log.md` with its exclusion
+The novelty screen is documented in `evidence-archive.md#novelty-search-log` with its exclusion
 decisions and reasons. It is not a systematic review — eight queries over two
 sessions, fifteen sources screened — so it supports a bounded statement and
 nothing stronger.
@@ -563,14 +563,14 @@ check the claim and, if they have a corpus, extend it.
 | evaluation | `scripts/transfer/evaluate_tasks.py` |
 | reproduction | `scripts/transfer/reproduce.py` — ten tables, one command |
 | evidence documents | `docs/research/` (75 files) |
-| defect documents | one per defect, all cited here: `table-key-folding-defect.md`, `nonlocal-binding-defect.md`, `typing-runtime-import-defect.md`, `default-arg-closure-defect.md`, `enum-member-load-defect.md`, `renamed-local-scope-defect.md`, `invented-return-tuple-defect.md`, `match-pattern-rename-defect.md`, `future-import-defect.md`, `requests-urllib3-attempt.md`, `transform-defects-2026-11.md` |
+| defect documents | one per defect, all cited here: `evidence-archive.md#table-key-folding-defect`, `evidence-archive.md#nonlocal-binding-defect`, `evidence-archive.md#typing-runtime-import-defect`, `evidence-archive.md#default-arg-closure-defect`, `evidence-archive.md#enum-member-load-defect`, `evidence-archive.md#renamed-local-scope-defect`, `evidence-archive.md#invented-return-tuple-defect`, `evidence-archive.md#match-pattern-rename-defect`, `evidence-archive.md#future-import-defect`, `evidence-archive.md#requests-urllib3-attempt`, `evidence-archive.md#transform-defects-2026-11` |
 | sealed reports | `research-reports/` |
 
 ---
 
 ## References
 
-Sources screened in `novelty-search-log.md`. Each is cited for a specific claim
+Sources screened in `evidence-archive.md#novelty-search-log`. Each is cited for a specific claim
 in §2; none is cited from a search snippet alone.
 
 1. **OFCI: Detecting Obfuscated Function Clones in Binaries using Machine
@@ -623,4 +623,4 @@ in §2; none is cited from a search snippet alone.
 **What this list is not.** Fifteen sources were screened across eight queries in
 two sessions. This is a documented screen, not a systematic review, and it
 supports a bounded novelty statement rather than a priority claim. The
-exclusion decisions and the reasons are in `novelty-search-log.md`.
+exclusion decisions and the reasons are in `evidence-archive.md#novelty-search-log`.

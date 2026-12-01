@@ -26,7 +26,7 @@ wins; if a current document and the code disagree, the code and its tests win.
 | What each option is *for*, and whether it is wired | [`SECURITY_FEATURES.md`](SECURITY_FEATURES.md) |
 | The strongest configuration that was actually built and run | [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) |
 | What the seeds do, and what they do not | [`SEED_ARCHITECTURE.md`](SEED_ARCHITECTURE.md) |
-| Every flag with parser, default, and objective | [`FLAG_AUDIT.md`](FLAG_AUDIT.md) |
+| Every flag with parser, default, and objective | [`AUDIT-HISTORY.md`](`AUDIT-HISTORY.md`) |
 | How the benchmark and attacker are constructed | [`BENCHMARK.md`](BENCHMARK.md) |
 | What was measured, and what survived review | [`RESULTS.md`](RESULTS.md) |
 | What the project does **not** claim, and what is still open | [`LIMITATIONS.md`](LIMITATIONS.md) |
@@ -51,7 +51,7 @@ wins; if a current document and the code disagree, the code and its tests win.
 | [`research/ai-layer-bench-2026-11-11/RESULTS.md`](research/ai-layer-bench-2026-11-11/RESULTS.md) | Fresh per-layer AI benchmark: crack/recall and refusal rates, read-only agent replication, and full-tool packed-loader recovery | Pilot measurement |
 | [`CRYPTO_REVIEW.md`](CRYPTO_REVIEW.md) | Internal review of payload/string/section/licence crypto; **not independent** | Maintained |
 | [`SEED_ARCHITECTURE.md`](SEED_ARCHITECTURE.md) | Reproducibility seeds vs randomisation vs key material; measured determinism | Maintained |
-| [`FLAG_AUDIT.md`](FLAG_AUDIT.md) | Every flag with parser, default, and primary objective | Generated from the parsers, 2026-11-10 |
+| [`AUDIT-HISTORY.md`](`AUDIT-HISTORY.md`) | Every flag with parser, default, and primary objective | Generated from the parsers, 2026-11-10 |
 | [`BENCHMARK.md`](BENCHMARK.md) | Corpus, attacker, cost unit, gates, protocols, validity threats | Maintained |
 | [`RESULTS.md`](RESULTS.md) | Measured results, defect register, retractions, status of each claim | Maintained |
 | [`LIMITATIONS.md`](LIMITATIONS.md) | Scope limits, unresolved questions, future research | Maintained |
@@ -74,7 +74,7 @@ wins; if a current document and the code disagree, the code and its tests win.
 | [`ATTESTATION.md`](ATTESTATION.md) | Which component owns the attestation protocol |
 | [`PLATFORMS.md`](PLATFORMS.md) | Platform support matrix |
 | [`RUNTIME_DECISION.md`](RUNTIME_DECISION.md) | Why the Rust runtime is not load-bearing |
-| [`rust_cfg_audit.md`](rust_cfg_audit.md) | Rust feature-gate audit |
+| [`AUDIT-HISTORY.md`](`AUDIT-HISTORY.md`) | Rust feature-gate audit |
 | [`relay_config.md`](relay_config.md) | Relay configuration |
 | [`stub_integration_plan.md`](stub_integration_plan.md) | Native stub integration plan |
 | [`adr/`](adr/) | Architecture decision records 0001–0005 |
@@ -169,7 +169,7 @@ Recorded here rather than hidden:
    [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §6.9.
 9. **The crypto review is internal, not independent.**
    [`CRYPTO_REVIEW.md`](CRYPTO_REVIEW.md) records the first-party audit.
-10. **Flag categories in [`FLAG_AUDIT.md`](FLAG_AUDIT.md) are a primary-objective
+10. **Flag categories in [`AUDIT-HISTORY.md`](`AUDIT-HISTORY.md`) are a primary-objective
    classification.** A flag may serve more than one objective (for example,
    `--licence-token` is both access control and key binding, and
    `--licence-env-only` removes the local token-file search).

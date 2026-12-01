@@ -173,7 +173,7 @@ bytes, also about 18%.
 
 An earlier draft claimed a 314-byte spread (0.08%); that figure could not be
 reproduced and is withdrawn. See
-[`research/build-nondeterminism.md`](research/build-nondeterminism.md).
+[`research/evidence-archive.md#build-nondeterminism`](research/evidence-archive.md#build-nondeterminism).
 
 The cost endpoint nevertheless appeared stable on the task measured: probe
 count was identical (9,9,9,9,9,9,9,9) across the same eight seeds. That is an

@@ -431,7 +431,7 @@ discovering it in the implementation:
 | Lowering adds 1.46×–3.84× overhead per family | `obfuscator/lowering_DESIGN.md`; `scripts/benchmark/lowering_perf.py` | **Measured** |
 | A three-line payload at O4 becomes ~15 KB | README quick start, 2026-11-10 | **Measured** |
 | A maximum-security build takes ~405 s on a three-line payload | README, 2026-11-10 | **Measured** |
-| Level 3 builds differed between runs until `decoys` was seeded | `research/transform-defects-2026-11.md` | **Measured** |
+| Level 3 builds differed between runs until `decoys` was seeded | `research/evidence-archive.md#transform-defects-2026-11` | **Measured** |
 | Opaque predicates silently returned `None` about one build in twelve | `research/paper-draft.md` §6.2 | **Measured, fixed** |
 | Transform-family diversity raises identification cost | Research programme | **Negative result**: the effect was callable count |
 | Symbol stripping / MBA / packing stop a capable analyst | Not measured here | **Not claimed** |

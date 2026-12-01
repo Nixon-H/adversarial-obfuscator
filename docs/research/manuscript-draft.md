@@ -61,7 +61,7 @@ knowledge; DSVMP and DynOpVM already evaluate re-analysis after a mapping
 change. What is offered is a *measurement* in a different artefact class
 (Python source), with a cost endpoint and an oracle-free attacker.
 
-**Documented screen, not a systematic review.** `novelty-search-log.md`
+**Documented screen, not a systematic review.** `evidence-archive.md#novelty-search-log`
 records the four queries, the seven sources returned, the inclusion decision
 for each, and the closest prior work with reasons it differs. It supports a
 bounded statement — no prior study measures cross-build identification cost in
@@ -100,13 +100,13 @@ state: **24 of 24 cells valid**, after repairing two task defects.
 Spec-directed: a set of executable properties written from the task
 description, with attacker-chosen inputs and no reference outputs. Four to
 five properties per task; one or two are sufficient to separate
-(`authoring-cost-proxy.md`).
+(`evidence-archive.md#authoring-cost-proxy`).
 
 ### 4.3 Build
 
 Pipeline build with pinned transform selection. **Not byte-reproducible**:
 eight builds, 314-byte size spread (0.08%), median 100 differing lines, and
-**8 of 8 distinct ASTs** (`build-nondeterminism.md`). Therefore builds are
+**8 of 8 distinct ASTs** (`evidence-archive.md#build-nondeterminism`). Therefore builds are
 never treated as paired for recovery inference; the cost endpoint is
 unaffected because the variation is far below any detectable effect.
 
@@ -146,7 +146,7 @@ variation, not learning (`power-analysis.md`, round 50).
 
 **The build has no effect at fixed size.** Three independently generated builds
 of each task, scored by a fresh attacker, give identical probe counts: median
-per-task spread 0, maximum 0 (`cost-is-build-independent.md`, round 51).
+per-task spread 0, maximum 0 (`evidence-archive.md#cost-is-build-independent`, round 51).
 
 **Module size dominates.** Growing the candidate list one sibling at a time
 raises cost monotonically in nine of nine tasks, from a mean of 2.0 probes at
@@ -285,7 +285,7 @@ bug, and it is not investigated here.
 - **Scale:** eight synthetic tasks, one configuration.
 - **Reproducibility:** builds are seeded, not byte-identical.
 - **Negative results:** four harness defects and two task defects are
-  documented in `pilot-calibration.md` and `task-validity.md`; three of the
+  documented in `evidence-archive.md#pilot-calibration` and `task-validity.md`; three of the
   four harness defects produced "the protection works".
 
 ## 8. Conclusion
