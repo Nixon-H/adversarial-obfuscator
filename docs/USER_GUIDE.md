@@ -116,6 +116,18 @@ value: a bare `--access trial` (no `=`) is refused, and any token that is
 not a known sub-option — e.g. a stray second `7d` — is refused as an
 unknown sub-option rather than ignored.
 
+The trial clock is wall-clock from **build time**, not first run:
+`obfuscator/trial_bind.py::build_trial_context` computes
+`deadline = now + trial_seconds` while the artifact is being emitted and
+embeds it as `_NX_TRIAL_DEADLINE`. A loader build takes minutes, so a
+very short trial (seconds) produces an artifact that is already expired
+on its first run — it dies silently with exit code 137 before printing
+anything. Use realistic durations (`trial=7d`) and treat sub-hour trials
+as a testing-only feature. Verified 2026-11-30 on master: a `trial=15s`
+artifact SIGKILLed on first run (build time exceeded the trial), a
+`trial=3600s` artifact ran the payload inside its window, and an
+ungated artifact ran normally.
+
 This is a LOADER gate. `scripts/build.py --access trial=7d` does not run
 at all: the native pipeline exits before building with
 
