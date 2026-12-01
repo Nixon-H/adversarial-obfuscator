@@ -116,10 +116,13 @@ opt-in and partially validated.
 | **Semantic lowering** (`--lowering`) | 20 families / 140 verified operations rewritten to per-build kernel calls | Implemented; Python shim overhead measured at **1.46×–3.84×** |
 | **Counter-REA shields** | Decoy call graphs, canary credentials, evidence poison, shadow logic, diagnostic rabbit holes | Implemented; effect on an analyst **not measured** |
 | **Deception** | Poisoned imports/APIs/paths, honey functions, traps aimed at automated analysis | Implemented; hypothesis, not a measured defence |
-| **Runtime integrity** | Frozen-stdlib snapshot, stdlib function audit, audit-hook plant detector, traceback suppression | Implemented; on by default |
+| **Runtime integrity** | Frozen-stdlib snapshot, stdlib function verification, audit-hook plant detector, traceback suppression | Implemented; on by default |
+| **Memory hardening** | Enforcement leads every packed loader before any blob decode/`dlopen` — no plaintext while the process is dumpable; native second application after `dlopen` | Implemented; ordering pinned by test |
+| **Access gates** (`--access`) | HWID lock, trial/expiry, hostile-host gates (hostguard, driver-check), geofence, webhook/net-url alerting, kill-on-detect | Implemented; client-side by construction |
+| **Split execution** (`--transforms remote`) | `@remote` implementations leave the client artefact entirely; optional dual-TOTP Cloudflare worker serves them with per-customer HMAC credentials, replay limitation and throttling | Implemented; the architecturally sound answer to client-side trust |
 | **Anti-tamper** | Shamir section splitting, rolling keys, attestation, challenge-response, history-bound decryption | Implemented; several opt-in; six mutation flags are metadata-only, `--research temporal-keys` is inert and `--research crypto-binding` is build-time only |
-| **Licensing and binding** | HWID, trial expiry, semantic watermark, signed Ed25519 licence tokens | Implemented; the licence token is the strongest client-side binding |
-| **Packaging** | Cython, PyInstaller spec, C SIMD VM, FHE/ORAM backends, cross-compilation, split bootstrap | Implemented or research-only, marked per flag |
+| **Licensing and binding** | HWID, trial expiry, semantic watermark, signed licence tokens; `--licence token=` makes the token key material the seal mask — a missing token means the payload **cannot decrypt**; `chain` verifies the ERC-721 owner on-chain | Implemented; token-as-key is the strongest client-side binding |
+| **Packaging** | Cython native blobs, recursive layers, ZIP wrappers, stego (payload in an image), portable mode, cloud build farm (win/linux/mac matrix), split bootstrap | Implemented or research-only, marked per flag |
 | **Verification** | Preservation checks, SMT validation, proof coverage, evidence ledger, artefact gate | Implemented; a variant mismatch fails the build |
 
 The complete flag surface — 30 options for the source emitter and 38 for the
