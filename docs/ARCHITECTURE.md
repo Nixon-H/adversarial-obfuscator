@@ -410,6 +410,7 @@ product feature would be a false claim.
 | Module | Role | Wiring |
 |---|---|---|
 | `obfuscator/remote_exec.py` | `@remote` removal from client artefacts; stub generation | wired via `--transforms remote` |
+| `encrypt/` (9 files) | Stage-4 post-link ELF encryption: standalone CLI `python -m encrypt` — ChaCha20-Poly1305 bulk/per-block ELF encryption, authenticated NIX container packing, AES-256 seed generation, `stub_aead_template.c` decryption stub; crypto-reviewed (CRYPTO_REVIEW.md); standalone tool, not imported by the pipeline |
 | `obfuscator/cloudflare_remote.py` | Dual-TOTP Cloudflare Worker generator: per-customer HMAC credentials from a worker-only master secret, verified-pair replay limitation, TOTP-failure throttling, revocation, quotas, WebAuthn/passkey enrollment, phone approval | wired via `--transforms remote-cloudflare=` |
 | `obfuscator/totp.py` | RFC 6238 TOTP (base32, SHA-1, 30 s, 6 digits) | wired via cloudflare_remote |
 | `obfuscator/webpush.py` | Payload-less VAPID web-push "tickle" sender for phone approval prompts | wired via cloudflare_remote |
