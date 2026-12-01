@@ -58,17 +58,17 @@ Thirteen, of which ten could not have been found by the project's own tests.
 |---|---|---|---|
 | 1 | 30-day expiry | artefact stops decrypting after a month | `paper-draft.md` §6.2 |
 | 2 | false opaque predicates | functions silently return `None` | `paper-draft.md` §6.2 |
-| 3 | emptied dataclass | does not compile | `dataclass-body-strip.md` |
-| 4 | unbound import/kwarg names | fails at import | `dataclass-body-strip.md` |
-| 5 | string `match` patterns | does not compile | `match-pattern-rename-defect.md` |
+| 3 | emptied dataclass | does not compile | `evidence-archive.md#dataclass-body-strip` |
+| 4 | unbound import/kwarg names | fails at import | `evidence-archive.md#dataclass-body-strip` |
+| 5 | string `match` patterns | does not compile | `evidence-archive.md#match-pattern-rename-defect` |
 | 6 | plain-import bindings | fails at import | `artefact-gate.md` |
-| 7 | `from __future__` hoisting | does not compile | `future-import-defect.md` |
-| 8 | builtin names in the function table | fails at import | `table-key-folding-defect.md` |
-| 9 | an `except` that returns the input | silently returns unobfuscated source | `swallowed-exception-returns-original.md` |
-| 10 | names preserved in one place, renamed in another | fails at import | `invented-return-tuple-defect.md` |
-| 11 | `import typing` stripped as an annotation | fails at import | `requests-urllib3-attempt.md` |
-| 12 | class-body alias value renamed | fails at import | `requests-urllib3-attempt.md` |
-| 13 | public exports renamed, importer not | fails to import from its own package | `requests-urllib3-attempt.md` |
+| 7 | `from __future__` hoisting | does not compile | `evidence-archive.md#future-import-defect` |
+| 8 | builtin names in the function table | fails at import | `evidence-archive.md#table-key-folding-defect` |
+| 9 | an `except` that returns the input | silently returns unobfuscated source | `evidence-archive.md#swallowed-exception-returns-original` |
+| 10 | names preserved in one place, renamed in another | fails at import | `evidence-archive.md#invented-return-tuple-defect` |
+| 11 | `import typing` stripped as an annotation | fails at import | `evidence-archive.md#requests-urllib3-attempt` |
+| 12 | class-body alias value renamed | fails at import | `evidence-archive.md#requests-urllib3-attempt` |
+| 13 | public exports renamed, importer not | fails to import from its own package | `evidence-archive.md#requests-urllib3-attempt` |
 
 Twelve of thirteen are fixed; the thirteenth is a design question, measured in the paper's section 6.4. The guards live in `tests/test_*` and are named
 in `artefact-gate.md`.
@@ -77,7 +77,7 @@ A **separate later study** applied each build flag alone and executed the
 result; it found eight further defects (D1–D8), none reachable from the
 benchmark payloads. They are kept out of the thirteen above so the benchmark's
 own count is not inflated by them. See
-[`transform-defects-2026-11.md`](transform-defects-2026-11.md).
+[`evidence-archive.md#transform-defects-2026-11`](evidence-archive.md#transform-defects-2026-11).
 
 ---
 
@@ -95,7 +95,7 @@ own count is not inflated by them. See
 | stress fixture | — | — | `corpus/fixtures/stress.py` |
 
 Validity: every gated cell has a unique evaluator-decided identity and a
-singleton attacker set. `sibling-separation-audit.md` records the audit.
+singleton attacker set. `evidence-archive.md#sibling-separation-audit` records the audit.
 
 ---
 
@@ -116,9 +116,9 @@ All are deterministic: explicit seeds, no network, repository inputs.
 
 | gap | why it is open |
 |---|---|
-| **external corpus at scale** | `corpus-acquisition-plan.md` has the protocol; 4 sources acquired, 12–15 needed. The binding constraint is specification, not fetching — `external-fetch-attempt.md` measured 0 usable tasks from 38 KB of plumbing, and `in-repo-corpus-yield.md` measured 37% docstring coverage in-repo |
-| **analyst-minutes** | `authoring-cost-proxy.md` prices the specification work in assertions; turning that into human time needs a study |
-| **systematic review** | `novelty-search-log.md` is a documented screen (eight queries, fifteen sources), not a PRISMA review; OFCI is the closest prior and the paper says so |
+| **external corpus at scale** | `evidence-archive.md#corpus-acquisition-plan` has the protocol; 4 sources acquired, 12–15 needed. The binding constraint is specification, not fetching — `evidence-archive.md#external-fetch-attempt` measured 0 usable tasks from 38 KB of plumbing, and `evidence-archive.md#in-repo-corpus-yield` measured 37% docstring coverage in-repo |
+| **analyst-minutes** | `evidence-archive.md#authoring-cost-proxy` prices the specification work in assertions; turning that into human time needs a study |
+| **systematic review** | `evidence-archive.md#novelty-search-log` is a documented screen (eight queries, fifteen sources), not a PRISMA review; OFCI is the closest prior and the paper says so |
 | **the study itself** | blocked by the first two |
 
 ---
@@ -173,7 +173,7 @@ author's local archive.
 An intermittent failure in `test_tls_context.py` cost fifteen rounds and turned out to be
 **two Python installations on the same machine** — the suite runs under one that satisfies
 the `cryptography` pin, the failing runs used another that did not. **No product defect.**
-Recorded in `test-isolation-flake.md`; the lesson is `which python3` before reading a
+Recorded in `evidence-archive.md#test-isolation-flake`; the lesson is `which python3` before reading a
 version from it.
 
 ---

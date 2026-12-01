@@ -59,7 +59,7 @@ document says so:
 > "The null is mostly forced. On 10 of 17 tasks `probes = k` exactly, so
 > matching counts *cannot* leave a difference under this counter. Only the 7
 > tasks with `c > 0` could have shown a second channel. That is a small basis,
-> and it is the honest scope of the evidence." (`matched-count-experiment.md`,
+> and it is the honest scope of the evidence." (`evidence-archive.md#matched-count-experiment`,
 > lines 208–210)
 
 > "A family effect smaller than one probe could not be resolved." (ibid., line
@@ -180,7 +180,7 @@ defect document:
 > "| 1 | 30-day expiry | artefact stops decrypting a month after build |
 > reading the key derivation |"
 
-`dataclass-body-strip.md` is explicit: "Compiling and importing every generated
+`evidence-archive.md#dataclass-body-strip` is explicit: "Compiling and importing every generated
 artefact … would have caught 3 and 4 immediately and 2 the first time a function
 was called." It does **not** include 1, the expiry. A compile-and-import gate at
 build time cannot see a fuse that fires thirty days later. The same overclaim
@@ -204,7 +204,7 @@ key derivation", not by a gate.
 
 > "**Order invariance** was established on one task's permutations, not all."
 
-The underlying evidence is `sumselected` only (`cost-is-build-independent.md`,
+The underlying evidence is `sumselected` only (`evidence-archive.md#cost-is-build-independent`,
 six permutations; the earlier review checked all 24). The paper's §5.2 does not
 say "on `sumselected`", and the abstract generalises it to all nine module-size
 tasks. Either scope the sentence to `sumselected`, or say "one task".
@@ -275,7 +275,7 @@ is the same finding as the earlier review's item 13; it survives.
 
 "Both families" cannot mean the transform families: there are three. It means
 the two task provenances (synthetic and real corpus), as
-`sibling-separation-audit.md` uses "both families". But the paper never defines
+`evidence-archive.md#sibling-separation-audit` uses "both families". But the paper never defines
 that usage, and §7 uses "families" for transform families. This is the
 terminology collision the earlier review flagged; it survives. The 51 cells are
 17 tasks × 3 build indices, not a family count.
@@ -324,7 +324,7 @@ the table only supports the first.
   demanded something the project's own tests did not" (lines 314–316) vs table
   row 1 "found by reading the key derivation" and row 9 "found by suite".
 - **"one per defect" in the artefacts table.** The paper lists ten defect
-  documents for thirteen defects (lines 474–475); `dataclass-body-strip.md`
+  documents for thirteen defects (lines 474–475); `evidence-archive.md#dataclass-body-strip`
   (which covers the expiry, dataclass, and unbound-import defects) is not in
   the list. "One per defect, all cited here" is false.
 - **§6.5 "thirteen silent failure modes"** is loose: the compile/import
@@ -346,14 +346,14 @@ I did **not** try to fix any of these.
 | "38 artefacts" attached to the five external sources | abstract, lines 30–31; §7, line 422 | **Misattributed.** `gate-count.json` says 38, and `_modules()` confirms 38; but 38 is the **whole gate**: 9 synthetic + 8 corpus + 1 stress + 20 external. The external count is **20**, not 38. No artefact says the five external sources produce 38 artefacts. |
 | "five external sources" | abstract, line 30; §7, line 420 | **Not enumerable from the artefacts.** The gate has 20 external modules from four upstream libraries (boltons, `more_itertools`, `attrs`, cpython) — or five if boltons' `strutils` and `iterutils` are counted separately. §7's own enumeration is 3 + 1 = 4. |
 | "four or five executable assertions per task" | §4.2, line 165 | **Overbroad if read across all 17.** The nine synthetic tasks are 4–5; the eight corpus tasks are 3–5 (`store_keys` has 3). The "38 properties across nine tasks" sentence correctly scopes the 38/9, but "per task" is unqualified. |
-| "one per defect" | artefacts table, line 475 | **False.** Ten documents are listed for thirteen defects; `dataclass-body-strip.md` (the document for the expiry, dataclass, and unbound-import defects) is absent. |
+| "one per defect" | artefacts table, line 475 | **False.** Ten documents are listed for thirteen defects; `evidence-archive.md#dataclass-body-strip` (the document for the expiry, dataclass, and unbound-import defects) is absent. |
 | `external module 1/2/4/5/6` labels | defect table, lines 322–332 | **Undefined.** The paper never maps these labels to modules; `external module 3` is absent. A reader cannot verify which external module found which defect. |
 
 ### 3.2 Printed but not attested
 
 | claim | where | note |
 |---|---|---|
-| the §5.1 standard-deviation column (0.00, 0.00, 0.00) | lines 186–190 | `reproduce.py` prints the mean differences, not the sd. The header admits the sd column is transcribed. The sd is derivable from the 17 per-task +0.33 diffs in `matched-count-experiment.md` (they are all identical, so sd = 0), but no attached output prints it. |
+| the §5.1 standard-deviation column (0.00, 0.00, 0.00) | lines 186–190 | `reproduce.py` prints the mean differences, not the sd. The header admits the sd column is transcribed. The sd is derivable from the 17 per-task +0.33 diffs in `evidence-archive.md#matched-count-experiment` (they are all identical, so sd = 0), but no attached output prints it. |
 
 ### 3.3 Verified (for balance)
 
@@ -362,8 +362,8 @@ These numbers are attested by the artefacts and/or by my run:
 - 17 tasks = 9 synthetic + 8 corpus (`tasks.py`, `real_tasks.py`).
 - 38 properties across nine tasks (38; `reproduce.py` authoring table, `tasks.py`).
 - 5 tests in `tests/test_artifact_only_attack.py` (five test functions).
-- median 0.007 s CPU (`cost-curve-n8.md`).
-- 314 bytes / 0.08% / 8 distinct ASTs (`build-nondeterminism.md`; 414,988–415,302 bytes).
+- median 0.007 s CPU (`evidence-archive.md#cost-curve-n8`).
+- 314 bytes / 0.08% / 8 distinct ASTs (`evidence-archive.md#build-nondeterminism`; 414,988–415,302 bytes).
 - 38 gate artefacts (`gate-count.json`; `_modules()` = 38).
 - 13 defects (table rows 1–13).
 - +0.33 / +0.33 / 0.00, matched 0.00 (`matched_families.py`, `reproduce.py`).
@@ -373,7 +373,7 @@ These numbers are attested by the artefacts and/or by my run:
 - 2.0 / 3.4 / 5.8 / 8.6 and 8 / 12 / 16 / 20 (`reproduce.py`).
 - 25% / 43% (2.0/8.0, 8.6/20.0).
 - 9 / 11 / 20 / 20 and 5.11 (3–8 per task) (`dose-response.md`, `reproduce.py`).
-- 9 of 9 monotone (`cost-is-build-independent.md`).
+- 9 of 9 monotone (`evidence-archive.md#cost-is-build-independent`).
 - 12 predicate builders; 2 false; 200/200; one in twelve; zero in forty (`transforms.py`, `tests/test_opaque_predicates_are_true.py`, `task-validity.md`, `retraction-cost-curve.md`).
 - 24 permutations of `sumselected` (previous review; the paper only claims "every permutation ends at 9" for one task).
 

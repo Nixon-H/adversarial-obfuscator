@@ -7,7 +7,7 @@ the **strongest configuration whose relevant protections were actually
 built and run**, and states what remains unmeasured. The 2026-11-10
 measurement matrix below is kept as history; the 2026-11-20 measured
 profiles live in `pydeobsbench/run.py` and the research log
-(`docs/research/pydeobsbench-2026-11-18.md`, §5o–§5q).
+(`docs/research/evidence-archive.md#pydeobsbench-2026-11-18`, §5o–§5q).
 
 The short answer: **enabling every flag is not maximum security.** It is a
 build-time and size explosion, it includes inert and metadata-only options, and
@@ -871,7 +871,7 @@ not mean "measured to resist reverse engineering".**
 ## 2026-11-20 addendum — what changed since the 2026-11-10 matrix
 
 The full addendum-by-measurement lives in
-`docs/research/pydeobsbench-2026-11-18.md` (§5o–§5q). Summary, all measured:
+`docs/research/evidence-archive.md#pydeobsbench-2026-11-18` (§5o–§5q). Summary, all measured:
 
 * **Anti-REA is at maximum by default now** (`--anti-rea-level` parser
   default), and sectioned sealing is on by default (4 sections; the

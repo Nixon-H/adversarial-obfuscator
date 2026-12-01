@@ -152,7 +152,7 @@ derive the count from a manifest.
 The arithmetic is right: the eight sizes' mean is 31,288.75 bytes, spread
 5,596 bytes, 17.9%; the named source `scripts/transfer/corpus/pkg/urllib3/_collections.py`
 is 17,762 bytes. But the paper gives no seed set or command, and
-`build-nondeterminism.md` still records the withdrawn 314-byte (0.08%) figure.
+`evidence-archive.md#build-nondeterminism` still records the withdrawn 314-byte (0.08%) figure.
 I could not reproduce the listed 30,424 ... 34,208 sizes from `generate_variant`
 with the obvious seed sets. The eight "9" probe counts likewise have no script.
 This does not affect the central result, but the paper's status line says the

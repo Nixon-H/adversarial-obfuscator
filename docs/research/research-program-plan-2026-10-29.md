@@ -19,7 +19,7 @@ The current evidence is **pilot-grade**. It is not ready for a paper submission 
 
 ## Repository snapshot and evidence boundary
 
-The earlier [research-readiness audit](research-readiness-audit-2026-10-29.md) is recorded at `d42bed4`; this plan rechecked the central research files in the current checkout. The research generator and transfer runner remain separate from the two product build paths. In particular, `scripts/transfer/experiment.py` and `scripts/diversity/generator.py` produce transformed Python source; they do not evaluate the complete `scripts/build.py` or hybrid loader product build. A paper based on these experiments must say it evaluates this source-level research path.
+The earlier [research-readiness audit](evidence-archive.md#research-readiness-audit-2026-10-29) is recorded at `d42bed4`; this plan rechecked the central research files in the current checkout. The research generator and transfer runner remain separate from the two product build paths. In particular, `scripts/transfer/experiment.py` and `scripts/diversity/generator.py` produce transformed Python source; they do not evaluate the complete `scripts/build.py` or hybrid loader product build. A paper based on these experiments must say it evaluates this source-level research path.
 
 There is a material revision mismatch to resolve before treating the pasted status as the repository's current implementation. The current workspace is at `98ef6fc`, not the pasted `0118936`. `_BuildEntropy` is absent here. The checked-in `docs/EMITTER_PIPELINE.md` says full build pinning was removed after incomplete determinism and a pack/runtime key mismatch. The earlier audit also reports that the H0-H5 experiment runner selects a pass set using variant ID, while each build invocation asks the generator for one variant and thereby reuses variant ID zero. Confirm the intended commit/worktree and reconcile the report, but do not count the pasted entropy work or 24-site result as current code evidence until the exact commit is available and reviewed.
 
@@ -242,7 +242,7 @@ The user's stated constraint is part of the design: **do not disable, remove, or
 
 1. Record `git rev-parse HEAD`, branch, dirty state, and all experiment configs.
 2. Locate the exact `0118936` revision or confirm it is not in this checkout; compare its actual diff before inheriting any pasted claim.
-3. Reconcile `docs/research/research-readiness-audit-2026-10-29.md`, `docs/research/protocol-v2.md`, saved JSON reports, and current source. Mark every mismatch as historical, corrected, or still open.
+3. Reconcile `docs/research/evidence-archive.md#research-readiness-audit-2026-10-29`, `docs/research/protocol-v2.md`, saved JSON reports, and current source. Mark every mismatch as historical, corrected, or still open.
 4. Leave the unrelated uncommitted pipeline change intact while working on research design; isolate future research edits in a branch when implementation starts.
 
 **Deliverable:** a one-page revision/provenance note and an inventory of claims with code path, evidence artifact, and current status.

@@ -1,7 +1,7 @@
 # Retraction: the Cost Curve Measured a Memoryless Attacker
 
 **Date:** 2026-10-30
-**Retracts:** the interpretation of `cost-curve.md`, `cost-curve-n8.md`, and
+**Retracts:** the interpretation of `cost-curve.md`, `evidence-archive.md#cost-curve-n8`, and
 the primary endpoint as written in `protocol-v3.md` §6.
 **Found by:** an independent reviewer (round 34), reading the protocol and the
 attacker interface together.
@@ -28,7 +28,7 @@ reported as a measurement.
 
 ## What is still true
 
-The measurements themselves are correct — the numbers in `cost-curve-n8.md`
+The measurements themselves are correct — the numbers in `evidence-archive.md#cost-curve-n8`
 were produced by the code they describe. What is wrong is the **causal
 attribution**. "We attribute this to the specification being invariant" is an
 assertion over an instrument that could not have detected the opposite.

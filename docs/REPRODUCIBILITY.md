@@ -24,7 +24,7 @@ Related: [`BENCHMARK.md`](BENCHMARK.md), [`RESULTS.md`](RESULTS.md),
 If a result depends on the interpreter, state which one. The programme spent
 fifteen rounds on an intermittent failure that turned out to be **two Python
 installations on the same machine**, with different `cryptography` versions.
-The lesson is in [`research/test-isolation-flake.md`](research/test-isolation-flake.md):
+The lesson is in [`research/evidence-archive.md#test-isolation-flake`](research/evidence-archive.md#test-isolation-flake):
 run `which python3` before reading a version from it.
 
 ---

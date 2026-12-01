@@ -6,7 +6,7 @@ one is the conservative reading and should be preferred until new evidence
 arrives.
 
 Related: [`RESULTS.md`](RESULTS.md), [`BENCHMARK.md`](BENCHMARK.md),
-[`research/research-readiness-audit-2026-10-29.md`](research/research-readiness-audit-2026-10-29.md).
+[`research/evidence-archive.md#research-readiness-audit-2026-10-29`](research/evidence-archive.md#research-readiness-audit-2026-10-29).
 
 ---
 
@@ -200,7 +200,7 @@ OFCI is close on the outcome; CoDiver is close on the framing.
 | **Platform coverage** | Linux x86_64 is primary; ARM64, Windows, and macOS are partial | [`PLATFORMS.md`](PLATFORMS.md) |
 | **Python 3.10–3.14** | Older and newer versions unsupported | `obfuscator/nyser.py`, `py_matrix.py` |
 | **Kill primitives can destroy work** | A false positive can delete the operator's artefact | Mitigated by default posture; opt-in strict mode restores destructive behaviour |
-| **Temporal-redundancy self-destruct never ran** | `execute_redundant` has no call sites; the "hardware fault" response is dead code in both modes | Recorded in `research/transform-defects-2026-11.md`; either wire it soundly or delete it |
+| **Temporal-redundancy self-destruct never ran** | `execute_redundant` has no call sites; the "hardware fault" response is dead code in both modes | Recorded in `research/evidence-archive.md#transform-defects-2026-11`; either wire it soundly or delete it |
 | **Many flags are accepted but not isolated** | 253 of 273 ladder flags were not isolated in the flag sweep | Ongoing; the sweep runner separates PASS/FAIL/CONFLICT/etc. |
 
 ---

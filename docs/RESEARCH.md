@@ -151,7 +151,7 @@ The closest prior work, and why each differs:
 **What the programme does not claim.** It does not claim to be first, and it
 does not claim that no source-level analogue of CoDiver exists. The novelty
 screen is documented in
-[`research/novelty-search-log.md`](research/novelty-search-log.md) — eight
+[`research/evidence-archive.md#novelty-search-log`](research/evidence-archive.md#novelty-search-log) — eight
 queries over two sessions, fifteen sources screened. That supports a bounded
 statement, not a priority claim.
 

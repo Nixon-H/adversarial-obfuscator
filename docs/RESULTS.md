@@ -230,7 +230,7 @@ found:
 - Ordered build pairs reused six builds and included self-pairs fixed at T=1.
 
 The pilot is preserved in [`research/h0h5-results/AGGREGATE.md`](research/h0h5-results/AGGREGATE.md)
-and [`research/research-readiness-audit-2026-10-29.md`](research/research-readiness-audit-2026-10-29.md).
+and [`research/evidence-archive.md#research-readiness-audit-2026-10-29`](research/evidence-archive.md#research-readiness-audit-2026-10-29).
 It is a record of what was run, not a result to cite.
 
 ---
@@ -290,7 +290,7 @@ mostly harness defects, not product defects. The runner now separates PASS,
 FAIL, CONFLICT, CATALOGUE, NONSTANDALONE and SLOW because a harness that cannot
 distinguish a product defect from its own mistake is worse than no harness.
 
-Source: [`research/transform-defects-2026-11.md`](research/transform-defects-2026-11.md).
+Source: [`research/evidence-archive.md#transform-defects-2026-11`](research/evidence-archive.md#transform-defects-2026-11).
 
 ---
 
@@ -308,7 +308,7 @@ Source: [`research/transform-defects-2026-11.md`](research/transform-defects-202
 | Licence-binding fix | Correct token runs; **forged 64-hex token fails** with `Magic Mismatch`; local token file ignored under `--licence-env-only` | `tests/test_licence_binding.py`; [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §5.2 |
 | Cross-version build | Source emitter built and ran on **3.10–3.14**; packed loader is version-locked to its build interpreter | [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §8 |
 | Build spread | **5,596 bytes (17.9%)** across 8 seeds of a 17,762-byte source; 8 distinct ASTs | `research/paper-draft.md` §4.3 |
-| Level-3 non-determinism | Two builds differed until `decoys` was seeded; `stage01_obfuscate.py` omitted `'seed'` | `research/transform-defects-2026-11.md` |
+| Level-3 non-determinism | Two builds differed until `decoys` was seeded; `stage01_obfuscate.py` omitted `'seed'` | `research/evidence-archive.md#transform-defects-2026-11` |
 | Test suite | **4,500+ tests** (live count is the command) | `python3 -m pytest tests/ -q` |
 | Artefact gate | **38 artefacts at one index, 0 failures** | `artefact_gate.py --variants 1 --seeds 4242` |
 | Reproduction | **10 of 10 tables match** | `python3 scripts/transfer/reproduce.py` |
