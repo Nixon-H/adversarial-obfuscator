@@ -58,9 +58,13 @@ def validate(doc_path):
             continue
         with open(target, encoding="utf-8", errors="replace") as f:
             body = f.read()
-        # token-level presence: def/class/assignment/attribute use
+        # token-level presence: def/class/assignment/attribute use, or a
+        # C/C++-style function definition (`type sym(args) {`) -- the first
+        # two forms cannot see those, which flagged correct citations to
+        # e.g. native/enforcement.c::nx_apply_protections as broken.
         if not re.search(r"(?:def|class|fn|struct)\s+" + re.escape(sym) + r"\b", body) \
-                and not re.search(r"\b" + re.escape(sym) + r"\s*=", body):
+                and not re.search(r"\b" + re.escape(sym) + r"\s*=", body) \
+                and not re.search(r"\b" + re.escape(sym) + r"\s*\([^)]*\)\s*\{", body):
             broken.append(f"{rel}::{sym} -- symbol not found")
 
     for rel, lineno in lines:
