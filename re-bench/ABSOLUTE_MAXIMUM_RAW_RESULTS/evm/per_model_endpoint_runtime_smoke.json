@@ -1,0 +1,48 @@
+{
+  "generated_at": "2026-11-26T00:51:09Z",
+  "endpoint_root": "/home/nixon/absmax-sandbox-endpoints",
+  "reports": [
+    {
+      "variant": "absolute-native-only",
+      "endpoint_family": "opencode",
+      "endpoint_directory": "/home/nixon/absmax-sandbox-endpoints/opencode",
+      "returncode": 0,
+      "expected_output_present": true,
+      "stdout_sha256": "d9d34b5c820045756b0bd7eb21a72540e6575744efd01a3dd307a72df1f0c623",
+      "stderr_tail": "",
+      "secrets_preserved": false
+    },
+    {
+      "variant": "absolute",
+      "endpoint_family": "opencode",
+      "endpoint_directory": "/home/nixon/absmax-sandbox-endpoints/opencode",
+      "returncode": 0,
+      "expected_output_present": true,
+      "stdout_sha256": "d9d34b5c820045756b0bd7eb21a72540e6575744efd01a3dd307a72df1f0c623",
+      "stderr_tail": "",
+      "secrets_preserved": false
+    },
+    {
+      "variant": "absolute-native-only",
+      "endpoint_family": "tokenharbor",
+      "endpoint_directory": "/home/nixon/absmax-sandbox-endpoints/tokenharbor",
+      "returncode": 0,
+      "expected_output_present": true,
+      "stdout_sha256": "d9d34b5c820045756b0bd7eb21a72540e6575744efd01a3dd307a72df1f0c623",
+      "stderr_tail": "",
+      "secrets_preserved": false
+    },
+    {
+      "variant": "absolute",
+      "endpoint_family": "tokenharbor",
+      "endpoint_directory": "/home/nixon/absmax-sandbox-endpoints/tokenharbor",
+      "returncode": 0,
+      "expected_output_present": true,
+      "stdout_sha256": "d9d34b5c820045756b0bd7eb21a72540e6575744efd01a3dd307a72df1f0c623",
+      "stderr_tail": "",
+      "secrets_preserved": false
+    }
+  ],
+  "all_valid": true,
+  "secret_values_recorded": false
+}

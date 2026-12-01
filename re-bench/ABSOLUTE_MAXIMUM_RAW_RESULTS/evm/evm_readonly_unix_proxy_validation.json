@@ -1,0 +1,14 @@
+{
+  "socket": "/home/nixon/absmax-tokenharbor-proxy/evm.sock",
+  "pid": 2120498,
+  "chain_id_status": 200,
+  "chain_id_has_result": true,
+  "block_before": "0x8",
+  "eth_sendTransaction_status": 403,
+  "eth_sendTransaction_error_code": -32601,
+  "eth_sendRawTransaction_status": 403,
+  "eth_sendRawTransaction_error_code": -32601,
+  "block_after": "0x8",
+  "block_unchanged_after_blocked_writes": true,
+  "read_only_enforced_at_unix_socket": true
+}

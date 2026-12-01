@@ -1,0 +1,39 @@
+{
+  "generated_at": "2026-11-26T00:46:39Z",
+  "rows": [
+    {
+      "family": "opencode",
+      "returncode": 0,
+      "stderr_tail": "",
+      "connect_status_line": "HTTP/1.1 200 Connection established",
+      "connect_exception": null,
+      "plain_post_response_bytes": 0,
+      "plain_post_exception": "ConnectionResetError"
+    },
+    {
+      "family": "tokenharbor",
+      "returncode": 0,
+      "stderr_tail": "",
+      "connect_status_line": "",
+      "connect_exception": null,
+      "plain_post_response_bytes": 263,
+      "plain_post_exception": null
+    }
+  ],
+  "assessment": [
+    {
+      "check": "hy4 CONNECT reaches redacting OpenCode lane",
+      "passed": true
+    },
+    {
+      "check": "hy4 plain TokenHarbor API path has no tokenharbor socket backend",
+      "passed": true
+    },
+    {
+      "check": "tokenharbor lane has no OpenCode CONNECT backend",
+      "passed": true
+    }
+  ],
+  "all_passed": true,
+  "note": "probe used CONNECT/empty malformed POST only; it did not invoke a model or consume inference quota"
+}
