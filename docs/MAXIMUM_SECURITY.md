@@ -541,6 +541,43 @@ python3 -m obfuscator.core.pipeline build payload.py \
   --licence token=acme.licence env-only bootstrap-encrypted chain
 ```
 
+#### ABSOLUTE split-execution — the strongest form, with operator infrastructure
+
+Everything above is client-side, and §5 of `ARCHITECTURE.md` is honest about
+what that means: a client-side gate is editable by the client's owner. The
+only form that escapes the limitation moves the secret functions off the
+client entirely. Add the split-execution transforms to the ABSOLUTE command:
+
+```bash
+  --transforms data function-intent speculation string-key-env=NX_SEAL_SHARD \
+               remote remote-bundle=operator_bundle/ remote-cloudflare=cf_worker/
+```
+
+Three honest prerequisites — this is a deployment model, not a flag:
+
+1. **The payload must declare them.** `--transforms remote` removes every
+   module-level `@remote` function from the client artefact. If the payload
+   has none, the transform changes nothing. Design the payload so the
+   crown-jewel operations (key derivation, licence-critical maths) are
+   `@remote`.
+2. **You must operate the server side.** `remote-bundle=PATH` writes the
+   operator-side implementations; `remote-cloudflare=DIR` writes a deployable
+   Cloudflare Worker project that serves them under two independent
+   authenticator TOTP codes with per-customer HMAC credentials, phone
+   approval, verified-pair replay limitation, throttling, revocation and
+   quotas (`obfuscator/cloudflare_remote.py`; full detail in
+   [`TRANSFORMS.md`](TRANSFORMS.md)). The worker must actually be deployed
+   and the customer bound — an undeployed worker means the client cannot
+   call its functions.
+3. **Availability becomes a dependency.** A client that cannot reach the
+   worker cannot run its `@remote` functions. That is the cost of moving the
+   trust decision server-side, and it is exactly why this form is stronger:
+   an analyst who fully compromises the client artefact still has only stubs.
+
+Memory hardening needs no flag in any of the five forms: enforcement leads
+every emitted loader before any blob operation (`ARCHITECTURE.md` invariant
+8).
+
 Measured 2026-11-20 (three consecutive builds green, with the env-only
 licence form; `chain` requires the §5.2 setup and is not exercised by the
 measurement): the loader ships VERBATIM — stamped and signed, no sections,
