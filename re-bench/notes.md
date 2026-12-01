@@ -1,6 +1,6 @@
 # Notes: ABSOLUTE MAXIMUM Audit and Benchmark
 
-> **2026-11-27 status supersession:** benchmark status statements in this historical document may refer to incomplete Hy4/TokenHarbor/Kern lanes. The current completed diagnostic lane is `opencode-go/deepseek-v4.1-flash`: 114/114 active records structurally valid across 6 variants × 19 scenarios, one attempt per cell. Treat this document as historical context unless it explicitly cites the DeepSeek final report. Current status: `re-bench/ABSOLUTE_MAXIMUM_FINAL_CLOSEOUT_20261127.md`.
+> **2026-11-27 status supersession:** benchmark status statements in this historical document may refer to incomplete Hy4/TokenHarbor/Kern lanes. The current completed diagnostic lane is `opencode-go/deepseek-v4.1-flash`: 114/114 active records structurally valid across 6 variants × 19 scenarios, one attempt per cell. Treat this document as historical context unless it explicitly cites the DeepSeek final report. Current status: `re-bench/ABSOLUTE_MAXIMUM_REPORTS_ARCHIVE.md` (archived document `ABSOLUTE_MAXIMUM_REPORTS_ARCHIVE.md` (section `ABSOLUTE_MAXIMUM_FINAL_CLOSEOUT_20261127`)).
 
 ## Baseline observations
 - Branch/commit: see `baseline/initial-state.txt`.

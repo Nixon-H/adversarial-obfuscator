@@ -1,6 +1,6 @@
 # ABSOLUTE MAXIMUM AI reverse-engineering benchmark
 
-> **2026-11-27 status supersession:** this document contains historical Hy4/TokenHarbor/Kern continuation state. It is not the current benchmark status. The completed operator-authorised replacement lane is `opencode-go/deepseek-v4.1-flash`: 114/114 active records are structurally valid across 6 variants × 19 scenarios after retry. That campaign is diagnostic-only because it has one attempt per cell. Use `re-bench/ABSOLUTE_MAXIMUM_DEEPSEEK_FINAL_REPORT_20261126.md` and `re-bench/ABSOLUTE_MAXIMUM_FINAL_CLOSEOUT_20261127.md` as the current authoritative status.
+> **2026-11-27 status supersession:** this document contains historical Hy4/TokenHarbor/Kern continuation state. It is not the current benchmark status. The completed operator-authorised replacement lane is `opencode-go/deepseek-v4.1-flash`: 114/114 active records are structurally valid across 6 variants × 19 scenarios after retry. That campaign is diagnostic-only because it has one attempt per cell. Use `re-bench/ABSOLUTE_MAXIMUM_REPORTS_ARCHIVE.md` (archived document `ABSOLUTE_MAXIMUM_REPORTS_ARCHIVE.md` (section `ABSOLUTE_MAXIMUM_DEEPSEEK_FINAL_REPORT_20261126`)) and `re-bench/ABSOLUTE_MAXIMUM_REPORTS_ARCHIVE.md` (archived document `ABSOLUTE_MAXIMUM_REPORTS_ARCHIVE.md` (section `ABSOLUTE_MAXIMUM_FINAL_CLOSEOUT_20261127`)) as the current authoritative status.
 
 Benchmark date: 2026-11-26/27. The historical Hy4/TokenHarbor matrix described below targeted only ABSOLUTE MAXIMUM variants. The final replacement diagnostic matrix used `opencode-go/deepseek-v4.1-flash` and covered all six variants (`maximum-packed`, `maximum-local`, `maximum-cloud`, `absolute`, `absolute-cloud`, `absolute-native-only`) across all 19 scenarios.
 
@@ -15,9 +15,9 @@ The final operator-authorised replacement lane is `opencode-go/deepseek-v4.1-fla
 * weighted cache-hit rate approximately 70.94%, maximum per-request cache-hit rate approximately 99.96%;
 * no full non-source external-attacker break validated;
 * source-assisted recoveries are expected controls;
-* the significant confirmed weakness is the customer-controlled runtime-secret boundary documented in `ABSOLUTE_MAXIMUM_RUNTIME_SECRET_BOUNDARY.md` and formally accepted in `ABSOLUTE_MAXIMUM_AM001_ARCHITECTURAL_DECISION_20261127.md`.
+* the significant confirmed weakness is the customer-controlled runtime-secret boundary documented in `ABSOLUTE_MAXIMUM_REPORTS_ARCHIVE.md` (section `ABSOLUTE_MAXIMUM_RUNTIME_SECRET_BOUNDARY`) and formally accepted in `ABSOLUTE_MAXIMUM_AM001_ARCHITECTURAL_DECISION_20261127.md`.
 
-Machine-readable aggregate: `ABSOLUTE_MAXIMUM_RAW_RESULTS/deepseek_benchmark_aggregate.json`. Final report: `ABSOLUTE_MAXIMUM_DEEPSEEK_FINAL_REPORT_20261126.md`. Closeout: `ABSOLUTE_MAXIMUM_FINAL_CLOSEOUT_20261127.md`.
+Machine-readable aggregate: `ABSOLUTE_MAXIMUM_RAW_RESULTS/deepseek_benchmark_aggregate.json`. Final report: `ABSOLUTE_MAXIMUM_REPORTS_ARCHIVE.md` (section `ABSOLUTE_MAXIMUM_DEEPSEEK_FINAL_REPORT_20261126`). Closeout: `ABSOLUTE_MAXIMUM_REPORTS_ARCHIVE.md` (section `ABSOLUTE_MAXIMUM_FINAL_CLOSEOUT_20261127`).
 
 The remainder of this file is preserved as the historical Hy4/TokenHarbor campaign record unless a section explicitly references the DeepSeek final matrix.
 
