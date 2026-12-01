@@ -446,6 +446,12 @@ subsystems is authoritative.
 
 ## 8.1 Subsystem index — every implementation module mapped
 
+Per-module implementation detail — exact functions, behaviour, failure
+modes, and wiring status verified by reading the implementation — lives in
+[`MODULE_REFERENCE.md`](MODULE_REFERENCE.md). This index is the map; that
+document is the territory.
+
+
 Each row names the implementation, what it does, and its wiring status.
 **Wired** means a build path actually invokes it; **unwired** means the code
 and tests exist but no build path calls it — treating unwired code as a
@@ -523,7 +529,7 @@ product feature would be a false claim.
 | `obfuscator/secure_temp.py`, `core/archive_safety.py` | Secure tempfiles, archive-extraction confinement | wired |
 
 | `obfuscator/core/ast_prologue.py` | Safe insertion of module-level prologue nodes | library |
-| `obfuscator/core/c_core_build.py` | C core build helpers | native path |
+| `obfuscator/core/c_core_build.py` | nixon_core.so build helper; FHE/ORAM symbols unimplemented — pure-Python fallback is a no-op by design | native path |
 | `obfuscator/marker_names.py` | Per-build marker-name vocabulary | wired into rename |
 | `obfuscator/wrapper_jit.py` | Per-wrapper JIT compile+eval emit convention | research |
 | `obfuscator/__init__.py`, `obfuscator/core/__init__.py` | Package roots; `core/__init__` exposes the pipeline public surface | — |
@@ -573,7 +579,9 @@ product feature would be a false claim.
 | `obfuscator/bench_layers.py` | Layer-cost benchmark harness | research tooling |
 | `obfuscator/post_build_attack.py` | Post-build mini-attack: score a fresh artefact, feed results back to layer selection | wired via pipeline |
 | `obfuscator/classification.py` | Function classification (crown-jewel / JIT / standard) | wired |
-| `obfuscator/compress_contest.py`, `py_matrix.py`, `all_preserve.py` | Compression/python-version/preservation test harnesses | research tooling |
+| `obfuscator/compress_contest.py` | Best-of-N compression contest for fallback blobs | wired in `obfuscator/core/pipeline.py::build_project` |
+| `obfuscator/all_preserve.py` | `__all__` export preservation analysis | wired in `obfuscator/core/sources.py::apply_ast_mutation` |
+| `obfuscator/py_matrix.py` | CPython version-matrix registry | registry-only — not imported by the pipeline; the loader version gate lives in the LOADER_HEAD template |
 | `scripts/io_research/` | IO-equivalence research; numpy-optional, skips gracefully without it | research stage |
 
 `wrapper_jit` is convention-only and deliberately unwired (RESERVED-UNWIRED
