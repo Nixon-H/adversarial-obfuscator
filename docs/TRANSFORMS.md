@@ -59,11 +59,34 @@ which enables 14.
 | `const_unfold` | EXPR | Constants expanded into expressions | — |
 | `call_indirection` | CFG | Calls routed through tables | A shared table name once let one assignment silently replace another |
 | `reflection` | REP | Reflective call paths | — |
-| `dataflow` | DATA | Value splitting / affine encoding | Storage virtualisation once deleted a cell a nested `nonlocal` needed |
-| `watermark` | INT | IR watermark + refuse-to-run gate | Needs IR; conflicts with `--skip irgen` |
-| `variant_pool` | REP | Cloned crown-jewel functions | Increases binary size |
-| `fragmentation` | REP | Semantic fragmentation | — |
-| `provenance` | LEX | Provenance removal | — |
+| `dataflow` | DATA | Value splitting / affine encoding | **Unwired in the ladder path** — see the truth table below |
+| `watermark` | INT | IR watermark + refuse-to-run gate | Needs IR; conflicts with `--skip irgen`; native pipeline only |
+| `variant_pool` | REP | Cloned crown-jewel functions | **Ineffective as implemented** — see the truth table below |
+| `fragmentation` | REP | Semantic fragmentation | Native pipeline, config-gated, not ladder-driven |
+| `provenance` | LEX | Provenance removal | **Diagnostic sidecar only** — see the truth table below |
+
+### 2.0.1 Wiring truth for the five non-AST flags (verified 2026-12-01)
+
+Twelve of the seventeen ladder flags map through `OPT_LEVEL_TO_AST`
+(`obfuscator/core/pipeline.py:99`) into real conditional guards inside
+`apply_ast_mutation` (`obfuscator/core/sources.py` — e.g. `cfg_flatten` at
+the L625 guard, `obf_calls` L644, `bogus_exceptions` L647, `unfold_constants`
+L653, `decoy_apis` L873, `enhanced_junk` L910). The remaining five resolve
+into `options` but **nothing in the AST path reads them** — the same-named
+implementations live in the native stage pipeline and are driven by
+`shadow_config`'s `advanced_protection` config, not by the ladder:
+
+| Flag | AST/loader path | Native stage path (`scripts/build.py`) | Verdict |
+|---|---|---|---|
+| `dataflow` | no consumer — flag is dead there | runs on a BUILD_DIR scratch copy as a **diagnostic sidecar**; the output is never fed into the artifact, and the code comments state feeding it downstream would break artifacts (undefined `_affine_enc`); broad `except Exception` silently skips failures; hardcoded `AffineStateEncoder(b"build_seed")` | broken/ineffective as protection |
+| `provenance` | no consumer — the loader's provenance *verifier* is a separate mechanism | same sidecar pattern: scratch copy, never fed back | sidecar only |
+| `variant_pool` | no consumer | writes variant `.bin` files + metadata into `build/`; **nothing at runtime loads them**; generation targets a function literally named `"target"` with fixed `seed=b"build"` | implemented but not integrated |
+| `watermark` | no consumer | `stage_watermark_embedding` embeds into the IR module, which does feed native compilation; skipped under `--skip irgen` | implemented, conditionally invoked (native-only) |
+| `fragmentation` | no consumer | IR-level stage, config-gated | implemented, conditionally invoked (native-only) |
+
+The ladder therefore enables **12 real source-level transforms**; the other
+five flags are either dead in the path the ladder controls or drive
+config-gated native stages with the caveats above.
 
 Level 0 enables none of the 17. It is **not** a byte-identical copy through
 the CLI: always-on passes (symbol rename, integrity checksums, string sealing,
