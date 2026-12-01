@@ -207,6 +207,58 @@ established.
 
 ---
 
+
+## 5.0 Runtime execution lifecycle of a packed artefact
+
+What actually happens when an operator runs `python3 artefact.py`,
+verified against a generated artefact (`--package native`, 3416 lines):
+positions below are real emission line numbers from one build; they drift
+per build, the order does not.
+
+```mermaid
+sequenceDiagram
+    participant S0 as stage-0 process
+    participant WK as worker process
+    participant NB as native blob (.so)
+    participant PL as payload
+
+    S0->>S0: 1. memguard: PR_SET_DUMPABLE=0, RLIMIT_CORE=0 (line ~47)
+    S0->>S0: 2. fork-guard: cancel watchdog timer, resolve ctypes, fork pivot
+    Note over S0: stage-0 now ONLY waits; never sees plaintext
+    WK->>WK: 3. (born non-dumpable by inheritance) fork-guard returns True (~151)
+    WK->>WK: 4. key reconstruction: shares combine, customer mask, effective key (~894)
+    WK->>WK: 5. blob decode: zip sections, AEAD verify, fallback XOR chain
+    WK->>WK: 6. native blob written to temp file (mkstemp, delete-on-close)
+    WK->>NB: 7. dlopen + nx_apply_protections() (~1489) before PyInit
+    NB-->>WK: protections bitmask (redundant on Linux, primary on macOS)
+    WK->>WK: 8. gates evaluate: vm_check, hostguard, driver blocklist, licence/HWID
+    WK->>NB: 9. PyInit + module import machinery (~1333 spec machinery)
+    WK->>PL: 10. payload code executes
+    WK-->>S0: exit status mirrored exactly (code or signal) through pivot
+```
+
+Key facts a reader must not miss:
+
+- **Steps 1–2 are the only things that ever happen in the stage-0 process.**
+  Everything from key reconstruction onward executes exclusively in the
+  worker, which was born non-dumpable. Stage-0 holds only the ciphertext
+  the artefact file itself contains. (Deep reference:
+  [`SECURITY_FEATURES.md`](SECURITY_FEATURES.md) §3.3b.)
+- **Step 7 precedes step 9 by construction**: the loader dlopens the blob,
+  calls `nx_apply_protections()` and only then allows module
+  initialisation to run payload code — fail-closed if the export is
+  missing (`native/enforcement.c`; a blob without it is not one of ours).
+- **Gates are client-side evaluations** — an attacker with control of the
+  process can patch them. Their security value is raising cost, not
+  absolute prevention; see §5.2 and `THREAT_MODEL.md`.
+- **Termination**: the payload's exit code or signal death propagates
+  through worker → pivot → stage-0 unchanged (pin:
+  `tests/test_memguard.py::test_fork_guard_preserves_exit_semantics`).
+  On Linux the PR_SET_PDEATHSIG cascade keeps the artefact one kill unit.
+- **Failure handling**: any gate failure or tamper detection routes into
+  the kill ladder — silent `_exit(137)` with no output, so an attacker
+  cannot distinguish which check fired from the artefact's behaviour.
+
 ## 5. Runtime gates
 
 The packed artefact carries a loader with several independent gates. They are
