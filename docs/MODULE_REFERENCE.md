@@ -1246,3 +1246,51 @@ budget are consumed at execution time inside the approval handler, not at
 submission → push tickles sent best-effort (failure never affects execution)
 → direct path: `check_and_store` consumes nonce/quota atomically → function
 dispatched from `_FUNCTIONS` against `remote_impl`.
+
+### `obfuscator/core/pipeline.py` — middle regions (deep trace supplement)
+
+- `_make_farm` — GitHub is the only implemented farm; unknown platform raises
+  rather than silently falling back. Documented incident: Nuitka was removed
+  (operator decision 2026-11-17) and `GitHubBuildFarm.__init__` takes
+  `(token, use_tor, tor_proxy)` ONLY — passing the Nuitka farm's `is_public=`
+  raised TypeError and **the farm trigger silently degraded on every build**
+  until caught by the live ABSOLUTE run (2026-11-18). `is_public` is a
+  Nuitka-farm concept; the native farm repo is always private.
+- `_LOADER_TX_FIELDS`/`_LOADER_TX_BOOLEAN` — the loader-side opt-in transform
+  wiring: `data`/`function-intent`/`speculation`/`remote` AST passes run
+  BEFORE packing; `struct` stays native-only (it generates config for the
+  LLVM/IR flow — there is no AST pass to run). Failure of an opt-in pass
+  fails the build (fail closed). `string-key-env` lives here rather than as a
+  standalone build flag to respect the CLI consolidation rule.
+- `_payload_uses_remote_marker` — AST-verified marker detection: requires
+  BOTH the explicit `from obfuscator.remote_exec import remote` import AND an
+  actual `@remote` decorator use; either alone is insufficient.
+- `_prepare_remote_split_source` — the split pre-pass runs before native
+  compilation, AST mutation, farm upload and loader embedding, because every
+  one of those paths reads the payload source: a late split would still
+  compile the confidential implementation into the shipped blob. Fail-closed
+  design verified: refuses a fully-local artefact as a silent no-op split;
+  requires `remote-bundle=PATH` explicitly (without the operator bundle the
+  implementation would be lost — or worse, shipped); the client stub is
+  written to a mode-0600 tempfile.
+
+### `obfuscator/core/utils.py` — farm infrastructure internals (deep trace supplement)
+
+- `render_farm_driver`/`render_farm_yaml` — inspection renderers existing
+  because `create_workflow` builds the driver as an f-string inside a method:
+  the f-string context had already produced two syntax bugs where literal
+  braces were read as format specifiers, so the renderers exist for tests to
+  compile the output and assert attestation fields BEFORE a real farm run.
+- `FARM_DRIVER_MODULES = ("c_transform", "native_harden", "authenticode")` —
+  the runner only receives files uploaded to the farm repo, so every import
+  must be listed. `FARM_DRIVER_DATA` carries non-import files the driver
+  references by path — a missing file degrades the artefact silently instead
+  of raising ImportError. Notable entries: `requirements-farm.lock` (the
+  generated workflow installs with `--require-hashes` — part of the
+  supply-chain control, not a convenience copy); exact-byte attestation
+  protection (without the checkout-control file a Windows runner converts
+  payload.py to CRLF, honestly attests different bytes from the controller
+  upload, and the build must fail); `native/pe_load_config.c` — measured:
+  288-byte load config, GuardFlags 0x100 — is what turns the Windows CFG flag
+  into a mechanism; without it the object keeps the bit and loses the
+  enforcement, and the attestation reports `inert: ['cfg']`.
