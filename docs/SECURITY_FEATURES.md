@@ -186,6 +186,19 @@ What is **not** claimed, and why:
   loader controls the buffer), not a promise.
 - On Windows there is no `/proc` channel in this form; the in-process
   controls apply best-effort and the fork-guard is absent (no `os.fork`).
+- On macOS the Linux-specific pieces degrade by design and the boundary
+  differs: there is no `/proc/<pid>/mem` channel at all (the equivalent
+  cross-process memory access is `task_for_pid`, which requires the
+  taskgated entitlement or root), `prctl` does not exist so the Python
+  dumpable-control no-ops there, and the fork-guard's pdeathsig cascade
+  silently does not arm -- killing the artefact pid does not cascade to
+  descendants on macOS, an availability-semantics limitation only, since
+  the confidentiality channel the cascade defends does not exist there.
+  The protection macOS artefacts actually get is additive and real:
+  `PT_DENY_ATTACH` plus `RLIMIT_CORE 0` inside the native blob's
+  `nx_apply_protections` (native/enforcement.c), which blocks debugger
+  attachment before payload code runs. Do not claim Linux-equivalent
+  anti-dump guarantees for macOS artefacts.
 - The stage-0 parent remains momentarily dumpable during interpreter
   startup -- by then it holds only ciphertext and embedded key material that
   the artefact file itself already carries for ungated builds. For gated
