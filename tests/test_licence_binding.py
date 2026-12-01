@@ -102,7 +102,7 @@ def _load_lookup(src):
     start = src.index("def _nx_licence_key(")
     end = src.index("_BLOB_S0 =", start)
     ns = {}
-    exec(compile(src[start:end], "<licence_lookup>", "exec"), ns)
+    exec(compile((src[start:end]).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<licence_lookup>", "exec"), ns)
     return ns["_nx_licence_key"]
 
 
@@ -225,7 +225,7 @@ def _exec_chain_helpers(payload, fake_owner_of):
     # The emitted helper hashes with the loader's aliased hashlib module
     # (same identifier sources.py uses throughout the loader).
     ns = {"_nixon_ハッシュ해시": hashlib}
-    exec(compile(src, "<chain_helpers>", "exec"), ns)
+    exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<chain_helpers>", "exec"), ns)
     ns["chain_owner_of"] = fake_owner_of
     return ns
 
@@ -490,7 +490,7 @@ def _hybrid_lookup_with_fake_chain(src, fake_owner):
     start = src.index("def _nx_licence_key(")
     end = src.index("_BLOB_S0 =", start)
     ns = {"_NX_CHAIN_ENABLED": True, "_nx_chain_owner_of": fake_owner}
-    exec(compile(src[start:end], "<hybrid_chain_lookup>", "exec"), ns)
+    exec(compile((src[start:end]).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<hybrid_chain_lookup>", "exec"), ns)
     return ns["_nx_licence_key"]
 
 

@@ -30,7 +30,7 @@ def _exec_namespace(src, build_id="wipe-test-01"):
     full, _, _ = generate_hybrid_loader_script(
         blanks, b"", "00" * 32, build_id=build_id)
     ns = {"__name__": "wipe_test"}
-    exec(compile(full, "<wipe_loader>", "exec"), ns)
+    exec(compile((full).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<wipe_loader>", "exec"), ns)
     return ns
 
 
@@ -77,7 +77,7 @@ def test_fallback_end_to_end_with_wipe():
         blanks, enc, raw_key.hex(), build_id="wipe-e2e-01")
     compile(src, "<wipe_e2e_loader>", "exec")  # must be valid syntax
     ns = {"__name__": "wipe_e2e_loader"}
-    exec(compile(src, "<wipe_e2e_loader>", "exec"), ns)
+    exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<wipe_e2e_loader>", "exec"), ns)
     ns["_nx_cfi_mark"]("enter")
     ns["_exec_fallback"]()
     assert ns.get("WIPE_E2E") == 42

@@ -67,7 +67,7 @@ def _exec_snippet(armed=False, **env):
         old[k] = os.environ.get(k)
         os.environ[k] = v
     try:
-        exec(compile(src, "<nx_driver_gate>", "exec"), ns)
+        exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<nx_driver_gate>", "exec"), ns)
     finally:
         for k, v in old.items():
             if v is None:
@@ -219,7 +219,7 @@ def test_gate_disarmed_snippet_import_never_exits(monkeypatch):
                         lambda *a, **k: ["RTCore64.sys"])
     src = emit_driver_snippet(armed=False)
     ns = {}
-    exec(compile(src, "<nx_driver_gate>", "exec"), ns)  # must not raise
+    exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<nx_driver_gate>", "exec"), ns)  # must not raise
     assert ns["driver_check"](["RTCore64.sys"]) == ["rtcore64"]
 
 

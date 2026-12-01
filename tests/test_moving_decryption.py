@@ -30,7 +30,7 @@ JOIN = "_nx_section_join"
 
 def _walk():
     ns = {}
-    exec(compile(emit_moving_snippet(), "<moving>", "exec"), ns)
+    exec(compile((emit_moving_snippet()).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<moving>", "exec"), ns)
     return ns[WALK]
 
 

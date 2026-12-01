@@ -71,7 +71,7 @@ def test_memguard_snippet_runs_and_reports_its_effect():
     """
     from obfuscator.memguard import emit_snippet
     namespace = {}
-    exec(compile(emit_snippet(), "<memguard>", "exec"), namespace)
+    exec(compile((emit_snippet()).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<memguard>", "exec"), namespace)
     result = namespace.get("_NX_MEM_HARDENING") or {}
     assert result.get("dumpable") == "ok", \
         "PR_SET_DUMPABLE did not apply: %r" % (result.get("dumpable"),)

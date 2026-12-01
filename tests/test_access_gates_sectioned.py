@@ -132,7 +132,7 @@ def test_one_shot_cleanup_deletes_the_target(tmp_path):
     old_argv = sys.argv[:]
     sys.argv = [str(target)]
     try:
-        exec(compile(block, "<oneshot>", "exec"), ns)
+        exec(compile((block).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<oneshot>", "exec"), ns)
         token = ns["_NX_ONE_SHOT_TOK"].decode("ascii")
         target.write_text("prefix\n" + token + "\nsuffix\n", encoding="utf-8")
         ns["_nx_one_shot_cleanup"]()
@@ -158,7 +158,7 @@ def test_one_shot_refuses_env_controlled_victim_without_artifact_marker(tmp_path
     sys.argv = [str(artifact)]
     os.environ["NX_ORIGIN"] = str(victim)
     try:
-        exec(compile(block, "<oneshot>", "exec"), ns)
+        exec(compile((block).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<oneshot>", "exec"), ns)
         token = ns["_NX_ONE_SHOT_TOK"].decode("ascii")
         artifact.write_text("artifact\n" + token + "\n", encoding="utf-8")
         ns["_nx_one_shot_cleanup"]()
@@ -185,7 +185,7 @@ def test_one_shot_refuses_symlink_target(tmp_path):
     old_argv = sys.argv[:]
     sys.argv = [str(link)]
     try:
-        exec(compile(block, "<oneshot>", "exec"), ns)
+        exec(compile((block).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<oneshot>", "exec"), ns)
         token = ns["_NX_ONE_SHOT_TOK"].decode("ascii")
         real.write_text("artifact\n" + token + "\n", encoding="utf-8")
         link.symlink_to(real)

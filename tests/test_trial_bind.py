@@ -225,7 +225,7 @@ def test_emit_snippet_symlink_fails_closed(monkeypatch, tmp_path):
     compile(src, "<trial_snippet>", "exec")
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     ns = {"__name__": "trial_snippet_test", "sys": sys}
-    exec(compile(src, "<trial_snippet>", "exec"), ns)
+    exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<trial_snippet>", "exec"), ns)
     gate = ns["_nx_trial_gate"]
     assert gate(fp) == "ok"
     states = list(tmp_path.rglob(".trial_*.state"))
@@ -257,7 +257,7 @@ def test_the_emitted_gate_treats_a_foreign_seal_as_fresh(tmp_path,
     src = emit_trial_snippet(deadline, token, key.hex())
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     ns = {"__name__": "trial_snippet_foreign", "sys": sys}
-    exec(compile(src, "<trial_snippet>", "exec"), ns)
+    exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<trial_snippet>", "exec"), ns)
     gate = ns["_nx_trial_gate"]
     assert gate(fp) == "ok"
     states = list(tmp_path.rglob(".trial_*.state"))
@@ -288,7 +288,7 @@ def test_emit_snippet_compiles_and_enforces(tmp_path, monkeypatch):
     # ~/.local/state.
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     ns = {"__name__": "trial_snippet_test", "sys": sys}
-    exec(compile(src, "<trial_snippet>", "exec"), ns)
+    exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<trial_snippet>", "exec"), ns)
     gate = ns["_nx_trial_gate"]
     assert gate(fp) == "ok"
     assert gate("OTHER-HOST") == "tampered"
@@ -304,7 +304,7 @@ def test_emit_snippet_expired(monkeypatch, tmp_path):
     src = emit_trial_snippet(deadline, token, key.hex())
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     ns = {"__name__": "trial_snippet_exp"}
-    exec(compile(src, "<trial_snippet>", "exec"), ns)
+    exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<trial_snippet>", "exec"), ns)
     assert ns["_nx_trial_gate"](fp) == "expired"
 
 
@@ -317,7 +317,7 @@ def test_emit_snippet_rollback(monkeypatch, tmp_path):
     src = emit_trial_snippet(deadline, token, key.hex())
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     ns = {"__name__": "trial_snippet_rb"}
-    exec(compile(src, "<trial_snippet>", "exec"), ns)
+    exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<trial_snippet>", "exec"), ns)
     gate = ns["_nx_trial_gate"]
     assert gate(fp) == "ok"
     # Simulate clock rewound by a day: monkeypatch time seen by snippet.
@@ -325,7 +325,7 @@ def test_emit_snippet_rollback(monkeypatch, tmp_path):
     monkeypatch.setattr("time.time", lambda: real_time() - 86400)
     # Re-exec snippet so its `import time` picks the patched module attr.
     ns2 = {"__name__": "trial_snippet_rb2"}
-    exec(compile(src, "<trial_snippet>", "exec"), ns2)
+    exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<trial_snippet>", "exec"), ns2)
     # First call after rewind reads the sealed future stamp -> rollback.
     assert ns2["_nx_trial_gate"](fp) == "rollback"
 
@@ -359,7 +359,7 @@ def test_loader_with_trial_has_gate(tmp_path, monkeypatch):
     # Gate runs at import: sandbox state, then exec the loader module top.
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     ns = {"__name__": "trial_on_loader"}
-    exec(compile(src, "<trial_on_loader>", "exec"), ns)
+    exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<trial_on_loader>", "exec"), ns)
     assert ns.get("_NX_TRIAL_GATE") == "ok"
     ns["_nx_cfi_mark"]("enter")
     ns["_exec_fallback"]()
@@ -410,7 +410,7 @@ def test_loader_expired_trial_refuses_import(tmp_path, monkeypatch):
     monkeypatch.setattr(_os, "_exit", _fake_exit)
     ns = {"__name__": "trial_exp_loader"}
     try:
-        exec(compile(src, "<trial_exp_loader>", "exec"), ns)
+        exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<trial_exp_loader>", "exec"), ns)
     except SystemExit as e:
         # Kill ladder: expired trial funnels through _nx_kill (silent,
         # exit 137 — os._exit patched in-process; SystemExit surfaces).

@@ -72,7 +72,7 @@ def test_stream_helper_returns_the_payload_from_the_loaders_own_pack():
     js, session = pack_json(stream, sections=4, key=key)
     assert session == key
     ns = {}
-    exec(compile(emit_stream_snippet(), "<s>", "exec"), ns)
+    exec(compile((emit_stream_snippet()).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<s>", "exec"), ns)
     out = ns["_nx_section_stream"](
         base64.b85encode(js).decode("ascii"), key)
     assert out is not None

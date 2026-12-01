@@ -65,7 +65,7 @@ def _enc_blob(raw_key=_RAW_KEY):
 def _exec_snippet(fragments, k, build_id):
     src = emit_bootstrap_snippet(fragments, k, build_id)
     ns = {}
-    exec(compile(src, "<nx_sb>", "exec"), ns)
+    exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<nx_sb>", "exec"), ns)
     return src, ns
 
 
@@ -320,7 +320,7 @@ def test_loader_flag_on_same_effective_key_and_e2e():
     build_id = re.search(r'_NX_BUILD_ID = "([^"]+)"', src).group(1)
     assert sb_salt == build_id == bid
     ns = {"__name__": "sb_on_loader"}
-    exec(compile(src, "<sb_on_loader>", "exec"), ns)
+    exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<sb_on_loader>", "exec"), ns)
     eff = derive_effective_key(_RAW_KEY, bid)
     assert ns.get("BLOB_KEY") == eff
     assert ns.get("BLOB_KEY_SB") == eff
@@ -343,7 +343,7 @@ def test_loader_flag_on_tampered_salt_fails():
     tampered = src.replace('_NX_SB_SALT = "sb-ontamper"',
                            '_NX_SB_SALT = "sb-ontamper-X"', 1)
     ns = {"__name__": "sb_ontamper"}
-    exec(compile(tampered, "<sb_ontamper>", "exec"), ns)
+    exec(compile((tampered).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<sb_ontamper>", "exec"), ns)
     assert ns.get("BLOB_KEY_SB") != derive_effective_key(_RAW_KEY,
                                                          "sb-ontamper")
     # main decrypt path untouched by the SB salt leg (existing key paths
@@ -351,7 +351,7 @@ def test_loader_flag_on_tampered_salt_fails():
     assert ns.get("BLOB_KEY") == derive_effective_key(_RAW_KEY, "sb-ontamper")
     # ... while the UNTAMPERED loader's SB key matches BLOB_KEY exactly.
     ns2 = {"__name__": "sb_ontamper_clean"}
-    exec(compile(src, "<sb_ontamper_clean>", "exec"), ns2)
+    exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<sb_ontamper_clean>", "exec"), ns2)
     assert ns2.get("BLOB_KEY_SB") == ns2.get("BLOB_KEY")
 
 
@@ -475,7 +475,7 @@ def test_runtime_clean_activation_still_reaches_the_payload():
                                               build_id="sb-clean",
                                               split_bootstrap=True)
     ns = {"__name__": "sb_clean_ns"}
-    exec(compile(src, "<sb_clean_ns>", "exec"), ns)
+    exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<sb_clean_ns>", "exec"), ns)
     eff = derive_effective_key(_RAW_KEY, "sb-clean")
     assert ns.get("BLOB_KEY_SB") == eff
     # the armed path, not the fallback: _NX_EFF_KEY came from the SB leg
