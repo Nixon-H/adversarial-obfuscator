@@ -808,6 +808,40 @@ weaker posture — that trade-off is now measured rather than assumed.
 
 ---
 
+## 5.7 Feature-interaction matrix (verified against implementation 2026-12-01)
+
+Every row names its evidence. Interactions fall into seven classes:
+**auto** (no flag, always on), **compat** (combine freely), **incompat**
+(cannot combine), **cond** (requires another feature), **deploy** (requires
+operator infrastructure), **payload** (requires payload cooperation),
+**silent** (combines but one side is silently ignored — the dangerous ones).
+
+| Feature | Class | Interaction | Evidence |
+|---|---|---|---|
+| Memory hardening | **auto** | no flag exists; enforcement leads every loader | `obfuscator/memguard.py`; ARCHITECTURE invariant 8 |
+| `--package stego` + cloud farm | **incompat** | `all` never includes cloud; adding cloud to stego conflicts by design | `--package` help text |
+| `--package native-only` + `--section-split` | **silent** | sections need the Python fallback payload; split is skipped when `native_only` | `pipeline.py` `if section_split and _plain and not native_only` |
+| `--fast` + `--strict-detections` | **order-dependent** | both write the same dest; the later flag wins | parser; `action='store_false'` shared dest |
+| `--no-anti-rea` + `--anti-rea-level` | **silent** | `--no-anti-rea` wins; the level is ignored | parser test |
+| `--access hwid-lock` without `hwid=` | **silent** | the lock is disabled when no HWID value exists | `hwid_lock=(flag and bool(hwid))` |
+| `--licence token=` + `salt=` | **precedence** | token wins; its key material becomes the salt | pipeline: `_customer_salt = _lic_key_material` |
+| `--access trial=` + `expire=` | **compat, unchecked** | both parsed; no conflict check — prefer one | parser; §4 measurement |
+| `--licence chain` | **cond** | token must carry signed `rpc`/`contract`/`token_id`/`owner`/`chain_id`; missing fields fail closed | `pipeline.py` `_missing` check |
+| `--transforms remote` | **payload** | no-op unless the payload declares module-level `@remote` functions; `remote-bundle=` required when present | `--transforms` help text |
+| `--transforms remote-cloudflare=` | **deploy** | writes the worker project; operator must deploy it and bind customers or client calls fail | `obfuscator/cloudflare_remote.py` |
+| `--package cloud`/`platform=github` | **deploy** | requires farm credentials (`--cf-token`/`--cf-account`) | parser |
+| `--licence token=` | **cond** | token file must exist at run time; missing token = payload cannot decrypt (fail closed by construction) | `obfuscator/licensing.py` |
+| string-key shard (`string-key-env=`) | **cond** | shard required at BOTH build and run time; without it the artefact is self-decryptable (measured 4/4 vs 0/4) | `--transforms` help; §5.3 measurement |
+| `--access webhook=`/`net-url=` | **deploy** | requires operator endpoints; unreachable endpoint degrades to local-only behaviour | `--access` sub-options |
+| `--lowering` + packed loader | **compat** | lowering applies in the source emitter; loader packing is orthogonal | ARCHITECTURE §3.2 |
+| `--research` metadata-only names | **silent-by-design** | cfg-mutation/class-dispatch/ssa-mutation/state-isa/per-exec-recompile/self-healing write JSON no runtime consumes | §4 measurement; LIMITATIONS.md |
+| `--seed` + packed loader | **partial** | pins source-emitter draws only; loader keys/packaging stay random | REPRODUCIBILITY.md measurement |
+
+The strongest valid configuration is therefore not one command: it is the
+ABSOLUTE form for the artefact plus, where the payload and deployment model
+allow, the split-execution extension — because `remote` is the only feature
+class that removes attack surface rather than hiding it.
+
 ## 6. Negative results and failed combinations
 
 Recorded because they are evidence:
