@@ -285,6 +285,24 @@ NIXON_LADDER_DEBUG=1 python3 build/hello_obfuscated.py
 NIXON_SNAPSHOT_OFF=1 NIXON_STDLIB_AUDIT_OFF=1 python3 build/hello_obfuscated.py
 ```
 
+## Capability map: what this guide does not walk through
+
+The walkthroughs above cover the basic build paths. The loader CLI carries
+major capabilities not covered step-by-step here; each is documented in depth
+at the linked location:
+
+| Capability | Invocation | Where documented |
+|---|---|---|
+| Licence token binding (token key = seal mask; missing token = payload cannot decrypt) | `--licence token=FILE` | [`ARCHITECTURE.md`](ARCHITECTURE.md) §5.1, [`LICENSING.md`](LICENSING.md) |
+| ERC-721 on-chain licence verification | `--licence chain` | [`LICENSING.md`](LICENSING.md) |
+| Split execution — `@remote` implementations leave the client entirely | `--transforms remote remote-bundle=PATH` | [`TRANSFORMS.md`](TRANSFORMS.md) §remote |
+| Dual-TOTP Cloudflare worker with phone approval, replay limitation, throttling | `--transforms remote remote-cloudflare=DIR` | [`TRANSFORMS.md`](TRANSFORMS.md) §remote |
+| Geofence gates | `--access allow-countries=US,DE` / `block-countries=RU` | [`ARCHITECTURE.md`](ARCHITECTURE.md) §5.2 |
+| Hostile-host gates | `--access hostguard driver-check` | §8 below, [`ARCHITECTURE.md`](ARCHITECTURE.md) §5.2 |
+| Memory hardening (enforcement precedes blob operations in every loader) | automatic, no flag | [`ARCHITECTURE.md`](ARCHITECTURE.md) §4, invariant 8 |
+| Stego / recursive layers / ZIP wrappers / cloud farm | `--package stego` / `layers=N` / `zips=N` / `cloud` | [`ARCHITECTURE.md`](ARCHITECTURE.md) §5.4 |
+| Runtime alerting | `--access webhook=URL net-url=URL` | [`ARCHITECTURE.md`](ARCHITECTURE.md) §5.2 |
+
 ## 10. Kernel-driver stance (why read-only)
 
 `obfuscator/driver_blocklist.py` is deliberately narrow and defensive-only:
