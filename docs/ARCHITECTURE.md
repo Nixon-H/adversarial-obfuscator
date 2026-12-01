@@ -64,25 +64,25 @@ documented path, in order:
 ```
 payload.py
   │
-  ├─ phase_check_conflicts         reject unsound flag combinations
-  ├─ phase_obfuscate               AST ladder (O0–O5), 17 canonical flags
-  ├─ phase_classify (optional)     route functions: standard / crown-jewel / JIT
-  ├─ phase_provenance_removal      strip names, metadata, docstrings
-  ├─ phase_dataflow_obfuscation    affine encoding, value splitting, MBA
-  ├─ phase_generate_config         config/default.json → build context
-  ├─ phase_generate_payload_h      embed payload for native stages
-  ├─ phase_ir_compile              Python AST → Nixon IR (SSA-like)
-  ├─ phase_variant_pool            clone crown-jewel functions
-  ├─ phase_watermark_embedding     IR-level watermark (BCH)
-  ├─ phase_llvm_codegen            Nixon IR → LLVM IR → object; OLLVM passes
-  ├─ phase_rop_compile             ROP-oriented compilation (opt-in)
-  ├─ phase_encrypt_binary          AEAD (ChaCha20-Poly1305) encryption + ELF patch
-  ├─ phase_vm_compile              VM bytecode for crown-jewel functions
-  ├─ phase_jit_generate            encrypted JIT templates
-  ├─ phase_compile_relay           Rust relay (native launcher)
-  ├─ phase_cross_compile           optional cross targets
-  ├─ phase_runtime_manifest        build manifest
-  └─ phase_package                 copy into build/, write reports
+  ├─ stage_check_conflicts         reject unsound flag combinations
+  ├─ stage_obfuscate               AST ladder (O0–O5), 17 canonical flags
+  ├─ stage_classify (optional)     route functions: standard / crown-jewel / JIT
+  ├─ stage_provenance_removal      strip names, metadata, docstrings
+  ├─ stage_dataflow_obfuscation    affine encoding, value splitting, MBA
+  ├─ stage_generate_config         config/default.json → build context
+  ├─ stage_generate_payload_h      embed payload for native stages
+  ├─ stage_ir_compile              Python AST → Nixon IR (SSA-like)
+  ├─ stage_variant_pool            clone crown-jewel functions
+  ├─ stage_watermark_embedding     IR-level watermark (BCH)
+  ├─ stage_llvm_codegen            Nixon IR → LLVM IR → object; OLLVM passes
+  ├─ stage_rop_compile             ROP-oriented compilation (opt-in)
+  ├─ stage_encrypt_binary          AEAD (ChaCha20-Poly1305) encryption + ELF patch
+  ├─ stage_vm_compile              VM bytecode for crown-jewel functions
+  ├─ stage_jit_generate            encrypted JIT templates
+  ├─ stage_compile_relay           Rust relay (native launcher)
+  ├─ stage_cross_compile           optional cross targets
+  ├─ stage_runtime_manifest        build manifest
+  └─ stage_package                 copy into build/, write reports
 ```
 
 The exact ordering and the optional phases around it are visible in
@@ -220,7 +220,7 @@ research programme depends on it.
 | Doc guards | Counts and claims in research docs | `tests/test_research_*` |
 | CLI guards | Generated reference matches parsers | `tests/test_readme_matches_cli.py` |
 | Security invariants | No exec over input, no driver loading, fail-closed integrity | `tests/test_security_invariants.py` |
-| Threat coverage | Every threat row has an evidence status | `THREAT_MODEL.md`, `scripts/.../phase_threat_coverage.py` |
+| Threat coverage | Every threat row has an evidence status | `THREAT_MODEL.md`, `scripts/.../stage_threat_coverage.py` |
 
 `make lint` runs `ruff` plus `scripts/lint/check_undefined_globals.py`. The
 latter resolves every global read in the live tree at runtime; it caught
