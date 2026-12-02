@@ -31,6 +31,22 @@ directory is refused unless `--force-output` is given.
 to the console. The loader CLI writes `build.log` unless you set
 `NIXON_LOG_REDIRECT=0`.
 
+## Loader-CLI subcommands
+
+`python3 -m obfuscator.core.pipeline` is itself a multi-command CLI. Verified
+against the live parser on 2026-12-03:
+
+| Subcommand | What it does |
+|---|---|
+| `build` | the packed-loader build described above — the main artifact path |
+| `init` | first-run onboarding: pinned digest-verified gh/glab install, GitHub/GitLab auth (browser or token), optional TOTP seed, web3 chain binding, docker detection. Every step skippable, safe to re-run |
+| `ci` | native binary CI distribution: `ci configure/status/providers/auth`, remote build trigger, attested artifact retrieval — see [NATIVE_DISTRIBUTION.md](NATIVE_DISTRIBUTION.md) |
+| `obfuscate` | AST transformations only, no compilation — the shared mutation implementation without packing |
+| `build-farm` | trigger a GitHub Actions build-farm workflow and wait for artifacts |
+| `auth` | register a target-machine HWID to the Cloudflare licensing system |
+| `clean` | obliterate all traces of the project from your Cloudflare account — destructive, read the prompt twice |
+| `version` | version information |
+
 ## Verified minimal build
 
 ```bash
@@ -173,7 +189,7 @@ Every option `python3 -m obfuscator.core.pipeline build` accepts, generated from
 `scripts/gen_cli_reference.py` and checked by `tests/test_readme_matches_cli.py`,
 so it cannot drift. Editorial notes are marked where a flag is inert or archived.
 
-**38 options.**
+**36 options.**
 
 ### Input, output and build control
 
