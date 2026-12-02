@@ -1150,9 +1150,8 @@ def find_native_blobs(source_path):
     except Exception:
         _base = os.getcwd()
     blob_dir = os.path.join(_base, ".native_blobs")
-    if not os.path.exists(blob_dir): return {'windows':'','linux':'','android':'','darwin':''}
     blobs = {'windows':'','linux':'','android':'','darwin':''}
-    for f in os.listdir(blob_dir):
+    for f in (os.listdir(blob_dir) if os.path.exists(blob_dir) else ()):  
         if f.endswith(".pyd"):
             with open(os.path.join(blob_dir,f),"rb")as b: blobs['windows']=base64.b64encode(b.read()).decode()
         elif f.endswith("android.so") or f.endswith(".android.so"):
