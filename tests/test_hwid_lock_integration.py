@@ -111,3 +111,86 @@ def test_inline_unlock_matches_reference_unlock():
     )
     unlock = _extract_unlock(loader_src)
     assert unlock(blob) == unlock_payload(pack, hwid) == payload
+
+
+def _decrypt_emitted_blob(packed_b64, key_hex, build_id="testbuild01"):
+    """Mirror the loader's NXS1 envelope decryption for a packed native blob."""
+    import base64 as _b64
+    import hashlib as _hl
+    from obfuscator.key_emit import derive_effective_key
+    raw_key = bytes.fromhex(key_hex)
+    eff = derive_effective_key(raw_key, build_id, "")
+    data = _b64.b64decode(packed_b64, validate=True)
+    assert data[:4] == b"NXS1", "packed blob is not the NXS1 envelope"
+    nonce, ct = data[4:20], data[20:]
+    out = bytearray()
+    ctr = 0
+    while len(out) < len(ct):
+        out.extend(_hl.sha256(bytes(eff) + nonce + ctr.to_bytes(8, "big")).digest())
+        ctr += 1
+    return bytes(c ^ k for c, k in zip(ct, bytes(out[:len(ct)])))
+
+
+def test_native_blob_hwid_wrapped_when_lock_enabled():
+    """Round-3/4 benchmark finding: the hwid lock used to gate only the
+    Python fallback, so the artefact as shipped ran on any host through the
+    native path. The native module image must now be hwid-sealed inside the
+    envelope exactly like the fallback blob."""
+    hwid = _hwid()
+    elf = b"\x7fELF" + b"\x02\x01\x01\x00" + bytes(range(64))
+    key_hex = "11" * 32
+    blobs = {"windows": "", "linux": __import__("base64").b64encode(elf).decode(), "darwin": ""}
+    loader_src, packed, _fb = generate_hybrid_loader_script(
+        blobs, b"", key_hex, hwid=hwid, hwid_lock=True, build_id="testbuild01",
+    )
+    assert packed["linux"], "native blob missing from packed output"
+    inner = _decrypt_emitted_blob(packed["linux"], key_hex)
+    # The decrypted content must NOT be the raw module image: it is a hwid
+    # lock pack that only the matching fingerprint opens.
+    assert not inner.startswith(b"\x7fELF"), "native blob shipped unwrapped"
+    pack = json.loads(inner.decode("utf-8"))
+    assert set(("salt", "nonce", "data", "mac")) <= set(pack)
+    loader_unlock = _extract_unlock(loader_src)
+    assert loader_unlock(inner) == elf
+
+
+def test_native_blob_unlock_fails_for_wrong_host():
+    hwid = _hwid()
+    elf = b"\x7fELF" + bytes(range(64))
+    key_hex = "22" * 32
+    blobs = {"windows": "", "linux": __import__("base64").b64encode(elf).decode(), "darwin": ""}
+    loader_src, packed, _fb = generate_hybrid_loader_script(
+        blobs, b"", key_hex, hwid=hwid, hwid_lock=True, build_id="testbuild01",
+    )
+    inner = _decrypt_emitted_blob(packed["linux"], key_hex)
+    loader_unlock = _extract_unlock(loader_src)
+    pack = json.loads(inner.decode("utf-8"))
+    # The pack itself is well-formed, but the wrong fingerprint cannot open it.
+    from obfuscator.hwid_lock import unlock_payload
+    with pytest.raises(ValueError):
+        unlock_payload(pack, "wronghost|" + hwid)
+    # The loader's own helper, deriving THIS host's fingerprint, opens it --
+    # matching the build-time fingerprint used above.
+    assert loader_unlock(inner) == elf
+
+
+def test_native_blob_unwrapped_when_lock_disabled():
+    elf = b"\x7fELF" + bytes(range(64))
+    key_hex = "33" * 32
+    blobs = {"windows": "", "linux": __import__("base64").b64encode(elf).decode(), "darwin": ""}
+    _loader_src, packed, _fb = generate_hybrid_loader_script(
+        blobs, b"", key_hex, hwid_lock=False, build_id="testbuild01",
+    )
+    inner = _decrypt_emitted_blob(packed["linux"], key_hex)
+    assert inner == elf, "disabled path must remain byte-identical"
+
+
+def test_loader_native_path_invokes_hwid_unwrap():
+    loader_src, _p, _fb = generate_hybrid_loader_script(
+        {"windows": "", "linux": "", "darwin": ""}, b"", "00" * 32,
+        hwid_lock=True,
+    )
+    # Both decryption points in _load_native must pass through the unwrap:
+    # the codec-detection candidate and the mutable dlopen buffer.
+    assert loader_src.count("_nx_hwid_unlock(bytes(") >= 2, (
+        "native path missing hwid unwrap at a decryption point")

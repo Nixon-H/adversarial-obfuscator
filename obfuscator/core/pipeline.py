@@ -3641,6 +3641,19 @@ def _load_native():
             except Exception:
                 continue
             _plain = _xor_decrypt(_cand, _NX_EFF_KEY)
+            if _NX_HWID_LOCK != "DISABLED":
+                # Native-path hwid binding (round-3/4 benchmark finding):
+                # the module image is sealed inside a hwid lock pack, same
+                # construction as the fallback blob.  A wrong-host run
+                # cannot unwrap it -- and the fallback is hwid-locked too,
+                # so the artefact as shipped genuinely refuses foreign
+                # hosts instead of merely degrading to them.  Unlock
+                # failure here just disqualifies the candidate; the
+                # fallback path's own hwid gate fails closed after it.
+                try:
+                    _plain = bytes(_nx_hwid_unlock(bytes(_plain)))
+                except Exception:
+                    continue
             if _plain[:4] in _nx_magics or _plain[:8] in _nx_magics:
                 encrypted_blob = _cand
                 break
@@ -3658,6 +3671,11 @@ def _load_native():
         # plaintext module image sat in the heap unlocked until dlopen.
         # Measured: mlock genuinely raises VmLck (0 -> 68 kB for 64 KB).
         blob_data = bytearray(_xor_decrypt(encrypted_blob, _NX_EFF_KEY))
+        if _NX_HWID_LOCK != "DISABLED":
+            # Deterministic inverse of the detection-loop unwrap above: the
+            # candidate was accepted only because its hwid pack opened, so
+            # this cannot fail on the same input.
+            blob_data = bytearray(_nx_hwid_unlock(bytes(blob_data)))
         try:
             _nx_mlock(blob_data)
         except Exception:
@@ -3967,8 +3985,26 @@ if __name__ in ("__main__", "__mp_main__"):
             _nb_packed[_plat] = _b64  # already packed / foreign codec
             continue
         try:
+            # HWID-BIND THE NATIVE PATH (round-3/4 benchmark finding). The
+            # hwid lock used to gate ONLY the Python fallback: the native
+            # blob key is hwid-independent, so the artefact as shipped ran
+            # on ANY host through _load_native and the node-lock was void
+            # exactly on the path operators most expect it to hold. Mirror
+            # the fallback construction: seal the raw module image with the
+            # same lock_payload keyed by the same operator-supplied
+            # fingerprint, THEN envelope-encrypt with the effective key.
+            # The loader reverses envelope first, then the hwid pack -- so
+            # a wrong host cannot even reach the module plaintext, and the
+            # fingerprint collection stays in exactly one place (the
+            # loader's Python, shared with the fallback path).
+            _nb_seal = _nb_raw
+            if hwid_lock and hwid:
+                from obfuscator.hwid_lock import lock_payload as _nb_lock
+                import json as _nb_json
+                _nb_seal = _nb_json.dumps(
+                    _nb_lock(_nb_raw, hwid), sort_keys=True).encode("utf-8")
             _nb_packed[_plat] = base64.b64encode(
-                _ke_stream_envelope(_nb_raw, _eff_key, context=("native:"+str(_plat)).encode())).decode("ascii")
+                _ke_stream_envelope(_nb_seal, _eff_key, context=("native:"+str(_plat)).encode())).decode("ascii")
         except Exception as _nb_exc:
             raise RuntimeError(
                 "native blob packing failed for %s: %s" % (_plat, _nb_exc)) from _nb_exc
