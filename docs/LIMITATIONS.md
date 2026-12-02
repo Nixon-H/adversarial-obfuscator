@@ -113,6 +113,19 @@ weaknesses, all inside the client-side-softness doctrine of §1.1–1.2:
   is the designed boundary against this — builds that omit it have no effective
   tamper-evidence. Kill-switch and licence excision were demonstrated on
   unsigned copies.
+- **HWID-hint analysis refinement (post-round-5 audit)**: `_NX_TRIAL_HWID_HINT`
+  is a dead write — no runtime consumer exists; the trial gate receives the
+  same fingerprint as an inline literal at the `_nx_trial_gate(<hwid>)` call
+  site, so removing the hint would not reduce exposure. The leak is inherent
+  to offline comparison gates: the expected value must ship in the artifact.
+  The trial key itself is also embedded, so trial-token forging is possible
+  by design posture — the gate is a documented speed bump, not a boundary.
+  The real host binding is the hwid-LOCK (payload sealed under a
+  fingerprint-derived key), whose ceiling is the input-spoofing demonstration
+  above. A genuine incremental hardening exists — compare a HASH of the
+  fingerprint rather than the literal, so the artifact no longer reveals the
+  target value — recorded here as an evaluated option, not implemented in
+  this programme. <!-- hint-analysis refinement -->
 - **The operator shard remains the sole real anchor**: in the same campaign,
   all embedded key material (including all three Shamir shares) was recovered
   statically and 530 candidate derivation inputs were tried — zero payload
