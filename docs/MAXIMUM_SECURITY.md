@@ -2041,3 +2041,96 @@ knowledge** — the strongest realistic attacker model. Verdicts:
   but demonstrates the depth of host control a customer-model attacker
   reaches. Operators should treat any customer host as fully hostile,
   which is precisely the threat model the split is designed for.
+
+### Round-3 multi-lane re-attack of the FIXED artifact (same day)
+
+Three fresh lanes against the post-fix build (`artifact_round2`):
+fresh black-box static, fresh dynamic customer-model, and a native-blob
+reverse-engineering lane (results below as they land).
+
+**Fresh static lane — the wall holds for a cold attacker.** Full layer map
+recovered cold; both embedded split-key schemes recombined to the build's
+raw key; every self-integrity anchor (Merkle root, self-HMAC, CFI chain,
+Ed25519 provenance, pack-state hash) verified intact — and **zero secrets
+recovered**: the effective key remains masked by the operator shard;
+~30M brute-force candidates against the key-hint oracle all fail. The
+`^0x5A` key-transform was identified as a dead-code honeypot, not a weakness.
+
+**Fresh dynamic lane — fix verified end-to-end, customer model unchanged.**
+
+- Execution verified rc=0. Missing/wrong shard → `nx-kill:section-stream-failed`,
+  exit 137: the shard is the real runtime gate.
+- **The hwid-unlock fix is confirmed sound at the artifact level**: the
+  attacker brute-force-verified the pack's HMAC against the composite
+  fingerprint and confirmed `_nx_hwid_dynamic()` derives byte-identical
+  input on the build host. The round-1 defect is closed.
+- Fork-guard holds completely: `/proc/<worker>/mem` EACCES, PTRACE_ATTACH
+  EPERM, even pre-attached tracers get EIO on mm access (3/3 runs).
+  ptrace *tracing* (syscall-level) remains possible — documented boundary.
+- Payload/secrets fully recovered under the customer model through four
+  independent routes (offline key-chain, audit-hook capture of the exec'd
+  code object — SHA-256-identical to offline, loader shim on the native
+  path, and the payload's own unsealer for all 276 sealed strings).
+  This re-confirms the structural truth: customer-model client-side
+  confidentiality is not achievable; server-side split is the control.
+
+**New honest findings recorded (design semantics, not regressions):**
+
+1. **HWID binding protects the fallback path cryptographically; the
+   native path carries no compiled-in hwid check.** Transplant resistance
+   for native-path execution rests on the loader-side trial/comparison
+   gate (patchable by a customer who controls the interpreter — like every
+   client-side control). `native/enforcement.c` contains no hwid logic.
+   Operators who need strong transplant binding should treat this as a
+   documented limitation of the native-first dispatch order.
+2. **Fingerprint interface selection is fragile on Docker hosts**: the
+   first sorted non-loopback interface can be an ephemeral `br-*` docker
+   bridge. If the host's interface set changes between hwid-report time
+   and run time, a legitimate customer hits `nx-kill:hwid-mismatch` (exit
+   137). Same for hostname changes. Operational guidance: pin an explicit
+   `--access hwid=` value collected on the exact customer machine close to
+   delivery time, or use `HWID:` static fingerprints.
+3. **Operator bypass env vars are equally available to customers**
+   (`NIXON_STDLIB_AUDIT_OFF`, `NIXON_SNAPSHOT_OFF`, `NIXON_LADDER_DEBUG`).
+   They are diagnostic conveniences, not controls — already documented as
+   such, now confirmed empirically.
+4. Benchmark-setup correction: the round artefacts were built without
+   licence binding (`_NX_LICENCE_BOUND=False`); the licence file was
+   issued but not embedded. The shard remained the effective gate, so no
+   result is invalidated — but licence-gate resistance was not measured
+   in this campaign and is explicitly unclaimed.
+
+**Native reverse-engineering lane — the compiled blob is not a harder target.**
+A specialist attacked the Cython `.so` fully statically (no execution): extracted
+and decrypted the blob offline, reversed the complete sealed-string crypto chain
+at instruction-offset resolution, and recovered **100/100 sealed records**,
+including all three canary secrets. The chain: 32 key bytes assembled in shuffled
+order from sign-encoded `.rodata` tables at runtime, XORed with `sha256(NX_SEAL_SHARD)`;
+HMAC-SHA256 domain-separated tags validated on every record; the cipher is stock
+ChaCha20-IETF (counter=1) despite the "NX-CHACHA20" naming. Also recovered: the
+constants-integrity lattice, the method table, and the full remote-execution
+*vocabulary* — but, as in every lane, no remote implementation, because none ships.
+Two lessons: (1) compilation to native code adds reverse-engineering *effort*
+(~hours of specialist binary analysis) but no additional confidentiality class —
+with the customer shard it falls exactly like the bytecode path; (2) without the
+shard the native records are equally opaque — the operator shard is the single
+linchpin across every carrier in the artifact. Minor documentation note: the
+string-seal cipher branding "NX-CHACHA20" denotes stock ChaCha20-IETF with
+HMAC-SHA256 tags.
+
+### Campaign summary across all three rounds (2026-12-02)
+
+| Lane (round) | Model | Secrets | Logic | Boundary hit |
+|---|---|---|---|---|
+| Static (1) | black-box | 0/3 | none | operator-shard mask |
+| Unpacking (1) | customer | 3/3 | full | remote split |
+| Dynamic (1) | customer | 3/3 | full | remote split; fork-guard held |
+| Adaptive verification (2) | customer+round-1 tooling | n/a (shard rotated) | n/a | per-build key rotation |
+| Fresh static (3) | black-box | 0/3 | none | operator-shard mask (~30M candidates dead) |
+| Fresh dynamic (3) | customer | 3/3 | full | remote split; fork-guard held; fix verified sound |
+| Native RE (3) | customer, fully static | 3/3 | full | remote split |
+
+Seven attacker-lanes, one convergent measurement: **the artifact's
+confidentiality is exactly as strong as the operator shard, and the only
+logic that survives a customer attacker is the logic that was never shipped.**
+
