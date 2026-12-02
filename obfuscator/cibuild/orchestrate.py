@@ -110,7 +110,43 @@ def wait_and_verify(provider, repo, run_id, expected_commit=None,
     return info
 
 
-def retrieve_artifacts(provider, repo, run_id, dest_dir, expected_commit=None):
+
+def verify_attestation(binary_path, repo, provider_name="github"):
+    """Cryptographic provenance verification via sigstore attestation.
+
+    Trust root analysis: `gh attestation verify` fetches the signed bundle
+    from GitHub's attestation API BY DIGEST and validates the sigstore
+    chain against the repository workflow identity. An attacker who replaces
+    artifact+manifest+checksum cannot mint a bundle binding their binary to
+    this repo's workflow — the signing identity exists only inside the OIDC
+    context of the genuine workflow run. The downloaded artifact therefore
+    carries no part of the trust root.
+
+    Returns (ok, detail). Network failures are distinguished from
+    cryptographic failures in the detail string — never silently passed.
+    """
+    import shutil
+    import subprocess
+    if provider_name != "github":
+        return False, "attestation verification implemented for github only"
+    gh = shutil.which("gh")
+    if not gh:
+        return False, "gh CLI required for attestation verification"
+    try:
+        proc = subprocess.run(
+            [gh, "attestation", "verify", binary_path, "--repo", repo],
+            capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        return False, "attestation verification timed out"
+    out = (proc.stdout or "") + (proc.stderr or "")
+    if proc.returncode == 0:
+        return True, out.strip().splitlines()[-1][:120] if out.strip() else "verified"
+    if "no attestations" in out.lower():
+        return False, "unsigned: no attestation exists for this binary digest"
+    return False, "attestation verification failed: %s" % out.strip()[:160]
+
+def retrieve_artifacts(provider, repo, run_id, dest_dir, expected_commit=None,
+                       require_attestation=False):
     """Download every artifact of the run, verify manifests+checksums,
     and cache the verified binaries. Returns per-target results.
 
@@ -154,6 +190,12 @@ def retrieve_artifacts(provider, repo, run_id, dest_dir, expected_commit=None):
             if iproblems:
                 results[art.name] = {"ok": False, "error": "; ".join(iproblems)}
                 continue
+            if require_attestation:
+                aok, adetail = verify_attestation(outbin, repo, provider.name)
+                if not aok:
+                    results[art.name] = {"ok": False,
+                                         "error": "provenance: %s" % adetail}
+                    continue
             prov = {"provider": provider.name, "repo": repo, "run_id": str(run_id),
                     "artifact_name": art.name, "artifact_id": str(art.artifact_id)}
             entry = cache_mod.store(cache_mod.DEFAULT_ROOT, outbin, manifest, prov)

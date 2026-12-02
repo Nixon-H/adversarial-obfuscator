@@ -35,6 +35,12 @@ on:
 
 permissions:
   contents: read
+  # Cryptographic provenance (2026-12-02): the workflow mints sigstore
+  # attestations binding each binary to this repository, ref, workflow and
+  # run. id-token is the OIDC identity channel; attestations: write stores
+  # the signed bundle. Neither grants any source or secret access.
+  id-token: write
+  attestations: write
 
 concurrency:
   group: native-payload-${{ github.ref }}-${{ inputs.python_version }}
@@ -90,6 +96,10 @@ jobs:
           test -f "native-out-${{ matrix.target }}/checksums.txt"
           echo "--- manifest ---"
           cat "native-out-${{ matrix.target }}/manifest.json"
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@96b4a1ef7235a096b17240c259729fdd70c83d45  # pinned immutable; original actions/attest-build-provenance@v2
+        with:
+          subject-path: native-out-${{ matrix.target }}/payload.*
       - name: Upload native artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # pinned immutable; original actions/upload-artifact@v7
         with:

@@ -1161,6 +1161,31 @@ def find_native_blobs(source_path):
             with open(os.path.join(blob_dir,f),"rb")as b: blobs['linux']=base64.b64encode(b.read()).decode()
         elif f.endswith(".dylib"):
              with open(os.path.join(blob_dir,f),"rb")as b: blobs['darwin']=base64.b64encode(b.read()).decode()
+    # CI-distributed carriers: when the local scan found nothing for the host
+    # OS, consult the verified provenance cache. Payload-digest-bound — a hit
+    # is never a substitution, the cached binary embeds exactly this source.
+    # Unified wiring point: every native build path in the pipeline flows
+    # through this function (measured 2026-12-02: the native-only hybrid
+    # loader path bypassed the get_native_blob_for_build wiring, so the
+    # cache was never consulted). Announced, never silent.
+    try:
+        _nx_os = {"linux": "linux", "windows": "windows",
+                  "darwin": "darwin"}.get(platform.system().lower())
+        if _nx_os and not blobs.get(_nx_os) and source_path:
+            from obfuscator.cibuild.integrate import resolve_blobs_for_targets
+            import hashlib as _nx_h
+            with open(source_path, encoding="utf-8") as _nx_f:
+                _nx_digest = _nx_h.sha256(_nx_f.read().encode("utf-8")).hexdigest()
+            _nx_found, _nx_missing = resolve_blobs_for_targets(
+                [_nx_os], payload_sha256=_nx_digest)
+            if _nx_found.get(_nx_os):
+                with open(_nx_found[_nx_os], "rb") as _nx_bf:
+                    blobs[_nx_os] = base64.b64encode(_nx_bf.read()).decode()
+                print("    [+] Native blob from verified CI cache "
+                      "(payload sha256 %s..., import-verified on runner)"
+                      % _nx_digest[:16])
+    except Exception:
+        pass
     return blobs
 def get_native_blob_for_build(source_path, force_compile=False):
     fat = find_native_blobs(source_path)
