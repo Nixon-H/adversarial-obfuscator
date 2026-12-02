@@ -8529,6 +8529,12 @@ def build_parser():
     bf.add_argument('--tor-proxy', default=None, help='Tor SOCKS endpoint host:port (default 127.0.0.1:9050; env NIXON_TOR_PROXY)')
     bf.add_argument('--platform', choices=['auto', 'github'], default='auto', help='Build farm platform. "auto" selects the only implemented farm, GitHub')
 
+    try:
+        from obfuscator.cibuild.cli import add_ci_parser as _add_ci
+        _add_ci(subparsers, custom_fmt)
+    except Exception:
+        pass  # ci distribution is additive; never break the core CLI over it
+
     version_desc = "Show version information and exit."
     version = subparsers.add_parser('version', help='Show version', description=version_desc, formatter_class=custom_fmt, add_help=False)
     version.add_argument('-h', '--help', action='help', default=argparse.SUPPRESS, help=argparse.SUPPRESS)
@@ -9257,6 +9263,9 @@ def main():
                         dist_dir = os.path.join(os.path.dirname(os.path.abspath(payload)), "dist")
                         farm.download_artifacts(run_id, dist_dir)
                         print(f"\n[SUCCESS] Artifacts downloaded to: {dist_dir}")
+        elif args.command == 'ci':
+            from obfuscator.cibuild.cli import dispatch as _ci_dispatch
+            sys.exit(_ci_dispatch(args))
     except SystemExit as _build_se:
         # OPERATOR-INPUT ERRORS MUST BE VISIBLE -- the same defect class as
         # AI-BUILD-002 (2026-11-24), one layer up.  Dozens of build-time

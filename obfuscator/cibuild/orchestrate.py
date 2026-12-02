@@ -73,7 +73,7 @@ def trigger_native_build(provider, repo, ref, python_version, payload_path):
     # GitHub dispatch returns no run id: the run appears moments later.
     # Poll list_runs for a run on this ref created by the dispatch.
     import time
-    if isinstance(ok, str) or isinstance(ok, int):
+    if type(ok) in (str, int):
         return str(ok)  # gitlab returns pipeline id directly
     deadline = time.time() + 60
     while time.time() < deadline:
