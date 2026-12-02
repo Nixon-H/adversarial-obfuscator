@@ -259,3 +259,22 @@ actually consume, and either (a) confirm the exclusions are real, or (b) fix the
 exclusion to target the canonical keys, or (c) remove the vacuous entries and document that
 native mode never excluded these families. Recorded here rather than resolved because the
 trace was interrupted; the question is small and precisely stated.
+
+
+### RESOLUTION (same day): both keys are dead — the native-mode "exclusions" never existed
+
+`apply_ast_mutation` (`obfuscator/core/sources.py` line ~864) reads ONLY
+`options.get('dynamic_code')` — never `reflection`; and `func_transform` has NO consumer
+anywhere in `obfuscator/` (zero `options.get('func_transform')` reads). Consequences:
+
+1. **The native-mode exclusions were silent no-ops**: native artifacts always received the
+   same transform set as the bytecode carrier, because the keys the native branch flipped
+   are dead. The carrier-parity gap documented in §3 is therefore ILLUSORY — full transform
+   parity already exists across carriers. (Positive for parity.)
+2. **Dead configuration surface is itself a defect class**: two option keys pretend to gate
+   transforms that either don't exist (`func_transform`) or live under a different name
+   (`reflection`→`dynamic_code`). An operator reading the code would believe native mode
+   drops protections; it does not. Corrective action (NOT yet applied, recorded for the
+   continuation): remove the dead keys or wire them to reality, and add a regression test
+   that every key in the ast-options dicts has a consumer — the exact "silently ignored
+   option" check the programme charter requires.
