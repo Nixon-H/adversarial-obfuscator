@@ -27,6 +27,20 @@ class CIError(Exception):
         self.status = status
 
 
+
+def _iso_epoch(value):
+    """GitHub/GitLab timestamps are ISO-8601 strings; comparisons against
+    dispatch wall-clock need epoch seconds. Unparseable input -> 0.0, which
+    sorts oldest-first and never masquerades as fresh."""
+    if not value or isinstance(value, (int, float)):
+        return float(value or 0.0)
+    try:
+        from datetime import datetime, timezone
+        return datetime.fromisoformat(
+            str(value).replace("Z", "+00:00")).timestamp()
+    except Exception:
+        return 0.0
+
 class RunInfo:
     """Normalized workflow-run/pipeline status across providers."""
 
@@ -286,7 +300,7 @@ class GitHubProvider(CIProvider):
             conclusion=w.get("conclusion"),
             commit_sha=w.get("head_sha"),
             url=w.get("html_url"),
-            created_at=w.get("created_at"),
+            created_at=_iso_epoch(w.get("created_at")),
             raw=w,
         )
 
@@ -479,7 +493,7 @@ class GitLabProvider(CIProvider):
             conclusion=conclusion,
             commit_sha=p.get("sha"),
             url=p.get("web_url"),
-            created_at=p.get("created_at"),
+            created_at=_iso_epoch(p.get("created_at")),
             raw=p,
         )
 

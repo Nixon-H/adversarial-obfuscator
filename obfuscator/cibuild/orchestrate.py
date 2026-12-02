@@ -71,16 +71,21 @@ def trigger_native_build(provider, repo, ref, python_version, payload_path):
     if ok is False:
         raise RemoteBuildUnavailable("workflow dispatch rejected")
     # GitHub dispatch returns no run id: the run appears moments later.
-    # Poll list_runs for a run on this ref created by the dispatch.
+    # Poll list_runs for a run created AFTER this dispatch — measured defect:
+    # without the cutoff, a slow-registering dispatch resolves to the
+    # previous (unrelated, possibly failed) run on the same ref.
     import time
     if type(ok) in (str, int):
         return str(ok)  # gitlab returns pipeline id directly
-    deadline = time.time() + 60
+    dispatched_at = time.time()
+    deadline = dispatched_at + 90
     while time.time() < deadline:
         runs = provider.list_runs(repo, workflow_ref=workflow_ref,
-                                  branch=ref, limit=5)
-        if runs:
-            return runs[0].run_id
+                                  branch=ref, limit=10)
+        fresh = [r for r in runs
+                 if not r.created_at or r.created_at >= dispatched_at - 5]
+        if fresh:
+            return fresh[0].run_id
         time.sleep(3)
     raise RemoteBuildUnavailable("workflow dispatched but no run appeared")
 
