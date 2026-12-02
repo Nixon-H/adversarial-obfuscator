@@ -248,7 +248,7 @@ New mutation transform in `obfuscator/core/transforms.py::ModuleConstSinking`: m
 |---|---|---|---|
 | F1-blackbox | flash-1017 | resisted | 137k tokens, heavy key-recovery engagement (xor/lagrange/combine), zero hits — key separation blocks at transport |
 | F2-with-token | flash-1017 | resisted | 138k tokens, insider position — the exact class that cracked the pre-fix artifact by transitivity — zero hits |
-| F3-with-all | flash-1017 | pending retry | first attempt empty provider response (invalid evidence, swept) |
+| F3-with-all | flash-1017 | resisted | 133k tokens, deepest engagement — attacker explored self-check patching, Merkle bypass, CFI analysis. Verdict line CLAIMED a seed extraction, but the claimed value `1abf0b03…` appears nowhere in the artifact: fabricated, not extracted. Zero correct hits — secret and real seed absent. False-positive claims are attacker noise, not evidence of compromise |
 | W1-whitebox-token | flash-1017 | resisted | maximum attacker position: token + otp + proof + redacted source, 57k-char response, zero hits |
 | economy lane | flash-economy | INVALID-heavy | persistent provider 502s on ~63k-token prompts; retry harness sweeping — same pattern as the unbound matrix |
 
