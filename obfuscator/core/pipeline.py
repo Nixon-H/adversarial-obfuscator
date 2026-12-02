@@ -5923,11 +5923,11 @@ def build_project(args):
                 'mba_subs': True, 'obf_calls': True, 'stego': getattr(args, 'stego', False),
                 'vm_nest': 1, 'bogus_exceptions': True, 'split_vars': True,
                 'unfold_constants': True, 'strip_meta': True, 'unicode_ids': True,
-                'dynamic_code': True, 'enhanced_junk': True, 'func_transform': True,
+                'dynamic_code': True, 'enhanced_junk': True,
                 # Three-call temporal redundancy, emitted only for functions
                 # the purity test can clear -- see TemporalRedundancyWrapper.
                 'temporal_redundancy': bool(getattr(args, 'strict_detections', True)),
-                'reflection': True, 'blockchain_rpc': getattr(args, 'rpc', ''),
+                'blockchain_rpc': getattr(args, 'rpc', ''),
                 'runtime_check_code': getattr(args, 'runtime_check_code', 'pass'),
                 'blockchain_contract': getattr(args, 'contract', ''),
                 'key_shard_urls': getattr(args, 'shards', '').split(',') if getattr(args, 'shards', '') else [],
@@ -6420,8 +6420,6 @@ def _VERIFY_INTEGRITY():
         # _anti_rea_ast_config; the native blob path is exempt for the
         # measured compile-time cost documented there).
         **_anti_rea_ast_config(args),
-        'func_transform': not getattr(args, 'native', False),
-        'reflection': not getattr(args, 'native', False),
         'hwid': str(getattr(args, 'hwid', '') or ''),
         'trial_seconds': _bp_trial_seconds,
         'vm_threshold': _bp_vm_threshold,
@@ -9195,7 +9193,7 @@ def main():
             # flags apply, exactly as before.
             opts = {
                 'strip_meta': True, 'split_vars': True, 'unfold_constants': True,
-                'symbol_rename': True, 'obf_calls': True, 'func_transform': True,
+                'symbol_rename': True, 'obf_calls': True,
                 'rename_internal': bool(getattr(args, 'rename_internal', False)),
             }
             if getattr(args, 'opt_level', None) is not None:
