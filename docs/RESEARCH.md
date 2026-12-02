@@ -1,5 +1,7 @@
 # Research Background and Objectives
 
+Native-vs-Python execution architecture, carrier parity, cross-platform packaging, and the evidence-based migration verdict are now consolidated in `docs/NATIVE_PARITY.md`; defect/fix traceability in `docs/REGRESSION_TRACEABILITY.md`.
+
 **Status:** current overview. The full evidence record lives in
 [`research/`](research/); the paper draft is
 [`research/paper-draft.md`](research/paper-draft.md). This document explains

@@ -1940,6 +1940,9 @@ export NIXON_REMOTE_SECRET=<hex>   # env only, never CLI — see docs/relay_conf
 
 ---
 
+
+> **Programme documents (2026-12-02)**: the consolidated defect/fix/regression traceability matrix is `docs/REGRESSION_TRACEABILITY.md`; the native/Python parity, cross-platform packaging, and migration analysis is `docs/NATIVE_PARITY.md`; programme continuation state is `docs/MIGRATION_PROGRAMME_STATUS.md`.
+
 ## 13. Deep adversarial benchmark, 2026-12-02 (three-lane AI attack)
 
 The ABSOLUTE-maximum artifact — now additionally carrying the **remote
