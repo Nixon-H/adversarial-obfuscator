@@ -274,6 +274,18 @@ def test_master_and_customer_provisioning_files_are_owner_only(tmp_path):
     assert customer["hmac_secret"] == derived["hmac_secret"]
     assert customer["primary"]["secret"] == derived["totp_primary_secret"]
     assert customer["secondary"]["secret"] == derived["totp_secondary_secret"]
+    # Enrolment tokens must never travel inside the customer bundle: a token
+    # is the sole authority controlling who may enrol an approval key, so a
+    # customer holding their own tokens can self-approve unlimited oracle
+    # calls (2026-12-02 service-side red-team measurement).
+    written = json.loads(customer_path.read_text())
+    assert "enrolment_tokens" not in written
+    tokens_path = tmp_path / "customer-provisioning-enrolment-tokens.json"
+    assert tokens_path.exists()
+    assert stat.S_IMODE(tokens_path.stat().st_mode) & 0o077 == 0
+    tokens_doc = json.loads(tokens_path.read_text())
+    assert len(tokens_doc["enrolment_tokens"]) > 0
+    assert tokens_doc["customer_id"] == "acme"
     with pytest.raises(FileExistsError):
         write_master_provisioning(str(master_path))
     with pytest.raises(FileExistsError):

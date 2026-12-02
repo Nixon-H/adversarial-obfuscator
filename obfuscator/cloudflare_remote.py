@@ -2440,9 +2440,15 @@ use an untrusted online QR generator. Transfer customer material through a
 secure channel. Delete or securely archive both provisioning files after use.
 Do not commit them.
 
-The customer provisioning file also contains single-use `enrolment_tokens`
-for request-bound phone approval (see section 5). TOTP remains the
-authentication layer for customers without an enrolled phone.
+Single-use `enrolment_tokens` for request-bound phone approval (see
+section 5) are provisioned into a SEPARATE operator-only file
+(`...-enrolment-tokens.json`) — never into the customer bundle. Deliver one
+token per device at enrolment time through a channel separate from the
+credential material: a token is the sole authority controlling who may
+enrol an approval key, so a customer holding their own tokens can
+self-approve unlimited oracle calls (measured end-to-end in the 2026-12-02
+service-side red-team round). TOTP remains the authentication layer for
+customers without an enrolled phone.
 
 Because credentials are derived per customer, one customer's extracted HMAC or
 TOTP seed does not become another customer's credential. This fixes shared
@@ -2854,7 +2860,6 @@ def write_customer_provisioning(path: str, *, master_secret: str,
                 credentials["totp_secondary_secret"],
                 label=label_prefix + "-" + customer + "-secondary"),
         },
-        "enrolment_tokens": derive_enrol_tokens(master_secret, customer),
         "enrolment_url_format": (
             "https://<worker>.<subdomain>.workers.dev/"
             "#customer=<customer-id>&token=<token>&label=<device-name>"
@@ -2862,9 +2867,7 @@ def write_customer_provisioning(path: str, *, master_secret: str,
         "warning": (
             "Transfer this customer material over a secure channel, enrol both "
             "authenticators, then delete or securely archive this file. Do not "
-            "commit it. Each enrolment token enrols exactly one phone for "
-            "request-bound approval and becomes useless once consumed; deliver "
-            "one token per device and never reuse them."
+            "commit it."
         ),
     }
     parent = os.path.dirname(target) or "."
@@ -2873,6 +2876,35 @@ def write_customer_provisioning(path: str, *, master_secret: str,
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         json.dump(doc, handle, indent=2)
         handle.write("\n")
+
+    # Enrolment tokens are written to a SEPARATE operator-side file, never
+    # into the customer bundle. The 2026-12-02 service-side red team showed
+    # why: a token is the sole authority controlling who may enrol an
+    # approval key, so a customer holding their own tokens can self-enrol a
+    # software passkey and self-approve unlimited oracle calls, fully
+    # extracting low-entropy remote logic. The operator delivers one token
+    # per device at enrolment time through a channel separate from the
+    # credential bundle. The tokens are deterministic derivations of the
+    # master secret, so they can always be regenerated operator-side.
+    root, ext = os.path.splitext(target)
+    tokens_path = root + "-enrolment-tokens" + (ext or ".json")
+    tokens_doc = {
+        "customer_id": customer,
+        "enrolment_tokens": derive_enrol_tokens(master_secret, customer),
+        "warning": (
+            "OPERATOR-ONLY. Never transfer this file with the customer "
+            "credential bundle or over the same channel. Each token enrols "
+            "exactly one phone for request-bound approval and becomes "
+            "useless once consumed; deliver one token per device, at "
+            "enrolment time, and never reuse them. Whoever holds a live "
+            "token controls the approval oracle for this customer."
+        ),
+    }
+    fd = os.open(tokens_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        json.dump(tokens_doc, handle, indent=2)
+        handle.write("\n")
+    doc["enrolment_tokens_file"] = tokens_path
     return doc
 
 
@@ -3124,6 +3156,8 @@ def main(argv=None) -> int:
             parser.error(str(exc))
         print("wrote owner-only customer provisioning material: %s" % args.path)
         print("transfer it securely, enrol both authenticators, then delete or secure it")
+        print("enrolment tokens were written to a separate OPERATOR-ONLY file")
+        print("next to it; never transfer them with the customer bundle")
         return 0
     if args.command == "admin-secret":
         try:
