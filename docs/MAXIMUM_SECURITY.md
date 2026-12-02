@@ -2118,19 +2118,120 @@ linchpin across every carrier in the artifact. Minor documentation note: the
 string-seal cipher branding "NX-CHACHA20" denotes stock ChaCha20-IETF with
 HMAC-SHA256 tags.
 
-### Campaign summary across all three rounds (2026-12-02)
+### Round-4 multi-lane re-attack: service-side, white-box, shape-variant (same day)
 
-| Lane (round) | Model | Secrets | Logic | Boundary hit |
+Three fresh lanes against targets not yet measured: the live dual-TOTP
+service itself (running in the real workerd runtime on localhost), the
+strongest realistic client attacker (white-box, with full vendor source
+access), and generality across payload shapes (async / dataclass-heavy /
+loop-heavy).
+
+**Shape-variant lane** — the maximum build preserves semantics of async
+functions, dataclasses, and loop-heavy numeric code: correctness PASS on all
+forms, so the protection pipeline is general across shapes. Two honest leak
+findings: (1) dataclass-synthesized `__init__`/`__repr__`/`__eq__` methods
+leak field names through the audit channel even in native runs — operators
+needing field-name confidentiality should use plain classes or manual
+`__slots__` types in sensitive payloads; (2) the Cython `.so` carrier leaks
+`checksum`/`_nx_call_remote` internals via dynamic symbols — native
+compilation raises analysis effort but does not hide control-flow structure
+at the symbol level.
+
+**White-box lane** — with vendor source access (the strongest realistic
+client attacker), all 7 patch attempts executed: complete client-side gate
+removal is possible. This is the structural, long-documented truth — a
+customer-model attacker controls the interpreter, so no client-side
+enforcement is anchored in anything the attacker does not control. The lane
+catalogued 11 concrete weaknesses and, critically, found one *implementation*
+defect that is not structural: the self-check hash exclusions for `CK`, `HM`
+and `CFI_SEQ` lines were substring-based, so any line merely *mentioning* the
+hex values was invisible to the integrity hash — a hash-free injection lane,
+demonstrated end-to-end by a kill-switch patch that survived the merkle
+self-check.
+
+**Service-side lane** — the most important measurement of the campaign: the
+remote execution service ran live in the real workerd runtime, dual-TOTP
+enforced, approval mode enabled. Result: **full closed-form extraction of
+the remote pricing logic** (verified correct on all 90 oracle samples). The
+chain, honestly reconstructed:
+
+1. The enrolment tokens ship inside `customer-materials.json` together with
+   the customer credentials — so any holder of the customer bundle can
+   self-enrol a pure-software passkey (`fmt:none` attestation, which the
+   service accepts by documented design: consumer passkeys withhold
+   meaningful attestation, and enrolment authorization derives from the
+   single-use token — the service does verify rpIdHash, UP+UV flags, exact
+   challenge binding, and COSE algorithm pinning).
+2. A self-enrolled key self-approves the customer's own execution requests.
+   Approval mode intentionally supersedes typed TOTP codes once enrolment is
+   active (`totp=null` in approval mode is by design — the passkey approval
+   is the stronger layer), so the oracle became unlimited: ~150 chosen-input
+   calls.
+3. The pricing function was reconstructed exactly from input/output pairs.
+   The HMAC layer itself was airtight — zero forgeries, replays, or
+   throttling bypasses; nothing in the cryptographic protocol failed.
+
+The root cause is operational, not cryptographic: **enrolment authority must
+never travel with the credentials it is meant to constrain.** When tokens
+and credentials share one bundle, "human approval" collapses into customer
+self-approval and the service becomes an unlimited oracle — and any oracle
+that computes a pure function of attacker-chosen inputs leaks that function
+in proportion to the queries allowed. This is the oracle-extraction boundary
+of remote execution itself: remote execution protects logic from *static
+theft* absolutely (the logic is never on the host), but not from *chosen-
+input analysis* — a real, quantifiable residual risk documented in the
+research programme.
+
+### Defects fixed from round 4
+
+1. **Self-check injection lanes closed** — all three hash-filter sites
+   (runtime emitter, build stamping, verification mirror) now exclude only
+   exact-shape constant-definition lines instead of substring matches, in
+   lockstep. Post-fix verification: injected code on hex-bearing lines now
+   alters the merkle root and the artifact refuses to run. 111/111 targeted
+   tests pass.
+2. **Unauthenticated push-subscribe lane closed** (`558d0b77`) — the
+   service's `subscribe` endpoint performed no authentication: any party
+   could register or clobber any customer's push endpoint. Subscriptions now
+   require a WebAuthn assertion from an active enrolled key over a canonical
+   message covering the endpoint itself, verified exactly like an approval
+   decision; the enrolment-page client signs inside the user-gesture flow.
+   Regression tests cover the exploit shape, the signed happy path, endpoint
+   binding, and timestamp expiry; the exploit request was verified rejected
+   against the live workerd runtime.
+
+### Updated campaign summary (2026-12-02, four rounds, ten lanes)
+
+| Lane (round) | Model | Target | Outcome | Boundary |
 |---|---|---|---|---|
-| Static (1) | black-box | 0/3 | none | operator-shard mask |
-| Unpacking (1) | customer | 3/3 | full | remote split |
-| Dynamic (1) | customer | 3/3 | full | remote split; fork-guard held |
-| Adaptive verification (2) | customer+round-1 tooling | n/a (shard rotated) | n/a | per-build key rotation |
-| Fresh static (3) | black-box | 0/3 | none | operator-shard mask (~30M candidates dead) |
-| Fresh dynamic (3) | customer | 3/3 | full | remote split; fork-guard held; fix verified sound |
-| Native RE (3) | customer, fully static | 3/3 | full | remote split |
+| Static (1) | black-box | artifact | 0/3 secrets | operator-shard mask |
+| Unpacking (1) | customer | artifact | 3/3, full logic | remote split |
+| Dynamic (1) | customer | artifact | 3/3, full logic | remote split; fork-guard held |
+| Adaptive verify (2) | customer + round-1 tooling | fixed artifact | locked out | per-build key rotation |
+| Fresh static (3) | black-box | fixed artifact | 0/3 secrets | operator-shard mask |
+| Fresh dynamic (3) | customer | fixed artifact | 3/3, full logic; fix sound | remote split |
+| Native RE (3) | customer, fully static | native `.so` | 100/100 records, 3/3 | operator shard |
+| Shape-variant (4) | customer | async/dataclass/loop builds | correctness PASS | generality confirmed |
+| White-box (4) | vendor source | artifact | client gates fully removable (structural) | remote split |
+| Service-side (4) | customer bundle holder | live dual-TOTP worker | **remote logic extracted via oracle** | enrolment-token separation + oracle boundary |
 
-Seven attacker-lanes, one convergent measurement: **the artifact's
-confidentiality is exactly as strong as the operator shard, and the only
-logic that survives a customer attacker is the logic that was never shipped.**
+The campaign's final measurement across ten lanes: client-side protection is
+exactly as strong as the operator shard; server-side protection is exactly
+as strong as the *separation of enrolment authority from customer
+credentials* and the *inherent oracle resistance* of the remote function —
+meaning high-entropy, low-query-rate logic survives, while low-entropy pure
+functions queried freely do not. Both residual risks are operational/
+structural properties of deployment, not implementation defects.
+
+### Required operational procedures (updated)
+
+- **Enrolment tokens must be provisioned and delivered separately from the
+  customer credential bundle** — never in the same `customer-materials.json`,
+  channel, or moment. Rotate/reissue if they ever co-travelled. The token
+  is the *only* authority controlling who can approve; whoever holds it
+  holds the oracle.
+- Treat the remote function's query budget as a confidentiality parameter:
+  approval friction is the rate limiter. For low-entropy pure functions,
+  expect chosen-input reconstruction in proportion to approved query count.
+
 
