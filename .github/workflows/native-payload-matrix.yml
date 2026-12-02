@@ -63,7 +63,10 @@ jobs:
           - target: windows-x86_64
             runner: windows-latest
           - target: darwin-x86_64
-            runner: macos-13
+            # macos-15-intel, not macos-13: the macos-13 label is effectively
+            # deprecated — measured 2026-12-02: jobs queued 2.5+ hours across
+            # two matrix runs without ever provisioning.
+            runner: macos-15-intel
           - target: darwin-arm64
             runner: macos-latest
     steps:
