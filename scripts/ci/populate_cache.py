@@ -29,11 +29,21 @@ def main():
     import shutil
     import subprocess
     gh = shutil.which("gh")
-    if gh and os.environ.get("GITHUB_TOKEN") or gh and os.environ.get("GH_TOKEN"):
+    env_t = dict(os.environ)
+    if gh and "GH_TOKEN" not in env_t and "GITHUB_TOKEN" in env_t:
+        env_t["GH_TOKEN"] = env_t["GITHUB_TOKEN"]
+    # authenticated if a token is in env OR the gh CLI session itself is —
+    # `gh attestation verify` accepts either, so the gate must too
+    gh_authed = False
+    if gh:
+        if env_t.get("GH_TOKEN"):
+            gh_authed = True
+        else:
+            probe = subprocess.run([gh, "auth", "token"], capture_output=True,
+                                   text=True, timeout=20)
+            gh_authed = probe.returncode == 0 and bool((probe.stdout or "").strip())
+    if gh and gh_authed:
         repo = os.environ.get("GITHUB_REPOSITORY", "")
-        env_t = dict(os.environ)
-        if "GH_TOKEN" not in env_t and "GITHUB_TOKEN" in env_t:
-            env_t["GH_TOKEN"] = env_t["GITHUB_TOKEN"]
         ver = subprocess.run([gh, "attestation", "verify", binpath, "--repo", repo],
                              capture_output=True, text=True, timeout=120, env=env_t)
         if ver.returncode != 0:
