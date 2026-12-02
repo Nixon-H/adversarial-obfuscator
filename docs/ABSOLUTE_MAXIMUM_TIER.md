@@ -81,18 +81,24 @@ The four-transform investigation — COMPLETED 2026-12-03, verdicts:
    normal builds because of the log-redirect architecture, not because the
    transform is absent — execution correctness verified end-to-end.
 
-3. **attention_poison — correctly OPT-IN, and it has a real wiring gap.**
-   Semantics verified non-breaking (in-process test: poisoned AST compiles,
-   executes, correct output). Cost evidence: it is a counter-REA anti-AI
-   amplification transform whose size cost scales with payload — on trivial
-   input near-inert (45→48 chars, explosion ratio 0.0x — it amplifies
-   existing structure, so small probes can't measure it), on real payloads
-   the fan-out multiplies artifact size materially. That cost profile is
-   why default-off is CORRECT: a size-multiplier is a deployment tradeoff,
-   not a free hardening. **The defect**: it is unreachable from the CLI —
-   not in the 17-flag ladder, not in `--transforms` (which controls tx_*
-   families only). Operators who want it cannot ask for it. Recorded as a
-   wiring gap below.
+3. **attention_poison — ON BY DEFAULT at maximum, in the emitter.**
+   CORRECTION 2026-12-03: the earlier verdict here was wrong, caught in the
+   full re-read. `scripts/build.py::_apply_rea_shields` resolves the whole
+   counter-REA shield family with `anti_rea_level` defaulting to maximum —
+   `fam("attention")` is true unless the level is lowered or the family
+   explicitly excluded, so attention_poison runs at strength 8 on every
+   default emitter build. It was never unreachable and never opt-in; the
+   error came from examining only the loader CLI's flag surface and
+   missing the emitter's family-resolution mechanism. Semantics verified
+   non-breaking (in-process test: poisoned AST compiles, executes, correct
+   output; trivial inputs are near-inert because amplification needs
+   existing structure). The REAL architectural split, documented honestly:
+   the shield families (attention/honey/traps/storyline/llm-resilient/
+   decoy) are wired through the emitter entry point; the loader pipeline
+   wires AntiReaInjector (bait/armor/classifier) at maximum plus the AST
+   ladder, but its ast_options do not carry the emitter shield keys — the
+   two entry points apply overlapping-but-distinct counter-REA layers.
+   Nothing is turned off anywhere; this correction is documentation-only.
 
 4. **adaptive_rewrite — correctly NOT a general tier member, by design.**
    It consumes a `WeaknessProfile` (failed metrics, weak scores,
@@ -101,15 +107,11 @@ The four-transform investigation — COMPLETED 2026-12-03, verdicts:
    to adapt to. It is benchmark-machinery, not a general protection —
    default-off is architectural correctness, not neglect.
 
-Wiring gap recorded: `attention_poison` (and its `attention_poison_fan_out`
-tuning) deserves a CLI reachability path — candidate: a
-`--transforms attention-poison` unified-spec entry or ladder inclusion at
-O5 with the size-cost caveat documented. Deliberately NOT done in this
-pass: adding a size-multiplying transform to the default tier without
-measuring its cost on real payloads would be exactly the unverified-
-spewing this investigation exists to prevent. The measurement harness
-(per-size-tier artifact size + execution table) is the next evidence
-item before any default change.
+Retracted: the wiring-gap paragraph that stood here was based on the same
+incomplete read — the emitter wires attention_poison by default at
+maximum; there is no gap to close. Operator rule confirmed 2026-12-03:
+defaults stay on; documentation gets corrected to match reality, never
+the reverse.
 
 Deployment-binding flags (`--licence`, `--web3`, `--bind`, `--watermark
 MSG`, `--access`) are deliberately absent from the tier: they are not
