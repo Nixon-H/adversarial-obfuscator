@@ -75,8 +75,8 @@ verified RC=0. Lanes launched concurrently:
 
 | Lane | Scope | Result |
 |---|---|---|
-| A | fresh black-box static | IN PROGRESS — see /home/nixon/absmax-tmp/r5build/lanes/RESULT_A_STATIC.md |
-| B | white-box integrity/hwid retest | IN PROGRESS — RESULT_B_WHITEBOX.md |
+| A | fresh black-box static | **COMPLETE** — shard-less static recovery FAILED: boundary HOLDS (all embedded key material incl. all three Shamir shares recovered, 530 candidate keys, 0 hits; runtime dies `section-stream-failed` RC=137). Collateral: unsigned artifact statically re-stampable (zeroed provenance slots self-disable; embedded `_NX_SELF_HK` recompute) — arbitrary code exec'd through full gate stack on a copy, but real payload unrecoverable. Rollback-mark offline forgery → sibling-artifact DoS primitive. Docstrings leak producer internals/expiry/watermark/target-hwid. Full evidence: RESULT_A_STATIC.md |
+| B | white-box integrity/hwid retest | **COMPLETE** — injection fix VERIFIED: all 6 exploit shapes (3 original + 3 novel) die at merkle mismatch. HWID lock bypassed: `_NX_TRIAL_HWID_HINT` ships the licensed fingerprint in cleartext AND all fingerprint inputs are unprivileged-spoofable (`unshare`+bind-mounts, end-to-end unlock demonstrated); trial-hwid check vacuous; `_NX_HWID_STATIC` override + restamp = transplant. Integrity layer fully recomputable in unsigned builds (kill-switch neutered post-restamp; CFI binds order not content). Linchpin CONFIRMED: operator shard is the sole real anchor — all payload materialization BLOCKED-BY(operator-shard). Full evidence: RESULT_B_WHITEBOX.md |
 | C | service oracle re-attack post-fix | IN PROGRESS — RESULT_C_SERVICE.md |
 
 ## 12. Updated architecture and security documentation
