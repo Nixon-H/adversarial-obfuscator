@@ -146,3 +146,29 @@ itself.
 - stego/layers recursion is packaging-depth, not new protection primitives
 - the tier does not require docker, cloud infra, or CI access — those are
   distribution/isolation conveniences feeding the same artifact
+
+
+## 2026-12-03 wiring closure + composition defect evidence
+
+**`attention_poison` wiring gap CLOSED** (`7b6a1ef4`): the loader pipeline's
+`_anti_rea_ast_config` now carries `attention_poison` with the same level
+semantics the emitter applies at maximum (maximum=8, balanced=3,
+stealth/off=0). Verified end-to-end: pipeline build executes correctly with
+the wiring active. The maximal command above now covers the full counter-REA
+surface reachable through the loader path — no extra flags needed.
+
+**Confirmed defect on the record — emitter→loader composition deadlocks**:
+feeding `scripts/build.py` maximum output (self-executing correctly on its
+own) into the loader produces an artifact that hangs in
+`_nx_fg_wait_mirror` — the fork-guard mirror handshake never completes when
+the payload is pre-hardened emitter output. Docs present the two entry
+points as alternatives, so composition was never a promised path; the wiring
+closure above is the correct resolution instead of composition. Reproduction
+preserved; root-cause fix of the fork-guard interaction is future work.
+
+**Scenario-matrix artifact evidence (2026-12-03)**: the maximal command
+built a TOTP+contract-gated simulation payload (381KB native-only artifact);
+positive control reveals the secret with valid factors, negative controls
+deny with bad/absent factors. Blackbox/whitebox attack lanes run against it
+through the OpenKodo deepseek lanes — verdicts recorded in the campaign
+results.

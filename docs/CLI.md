@@ -15,7 +15,10 @@ minimum build with no toolchain, see the quick start in
 ## Which entry point do I want?
 
 - **AST/advanced-protection obfuscation only, no external toolchain:** `scripts/build.py`
-  with the five `--skip-*` flags. Advanced-protection features from `config/default.json`
+  with `--skip irgen llvmgen encrypt relay extras generate-payload-h` (the stages
+  are unified under one `--skip` flag since the 2026-11-12 flag consolidation —
+  there are no per-stage `--skip-*` spellings; this sentence itself was stale
+  until 2026-12-03). Advanced-protection features from `config/default.json`
   still run; add `--exclude advanced-protection` for the ladder alone.
 - **Full source pipeline (IR, LLVM, encryption, Rust relay):**
   `scripts/build.py` without the skips; needs `cargo`, `g++`, `llc`.
