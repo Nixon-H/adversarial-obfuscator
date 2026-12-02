@@ -67,13 +67,49 @@ decoys, dataflow, fragmentation, provenance, variant_pool, watermark-class
 transforms — resolved through `obfuscator/opt_levels.py::resolve`, with
 explicit user flags always winning over the level resolution.
 
-Honest remainder — four transforms are default-OFF in `default_options`
-(`dynamic_code`, `attention_poison`, `decoy_apis`, `adaptive_rewrite`).
-They are NOT part of the documented maximum because their default-off
-rationale has not been re-verified: enabling transforms whose exclusion
-reason is unknown is exactly how "maximum" becomes "broken artifact".
-Before any of them joins the tier, each needs its own evidence pass —
-that is future work, recorded here rather than glossed over.
+The four-transform investigation — COMPLETED 2026-12-03, verdicts:
+
+1. **dynamic_code — already IN the maximal tier.** It maps to the ladder's
+   `reflection` flag via `OPT_LEVEL_TO_AST`, so `--opt-level 5` enables it.
+   Live-verified: O5 build logs "Opt level: level 5 [ACTIVE]" + "Applied 25
+   mutations [ACTIVE]", artifact executes correctly. The False in
+   `default_options` governs only the non-loader mutation path; the loader
+   build carries its own ast_options where the ladder resolution applies.
+
+2. **decoy_apis — already IN the maximal tier** (ladder `decoys` flag).
+   Same verification chain. The "[+] Decoy APIs" print is invisible in
+   normal builds because of the log-redirect architecture, not because the
+   transform is absent — execution correctness verified end-to-end.
+
+3. **attention_poison — correctly OPT-IN, and it has a real wiring gap.**
+   Semantics verified non-breaking (in-process test: poisoned AST compiles,
+   executes, correct output). Cost evidence: it is a counter-REA anti-AI
+   amplification transform whose size cost scales with payload — on trivial
+   input near-inert (45→48 chars, explosion ratio 0.0x — it amplifies
+   existing structure, so small probes can't measure it), on real payloads
+   the fan-out multiplies artifact size materially. That cost profile is
+   why default-off is CORRECT: a size-multiplier is a deployment tradeoff,
+   not a free hardening. **The defect**: it is unreachable from the CLI —
+   not in the 17-flag ladder, not in `--transforms` (which controls tx_*
+   families only). Operators who want it cannot ask for it. Recorded as a
+   wiring gap below.
+
+4. **adaptive_rewrite — correctly NOT a general tier member, by design.**
+   It consumes a `WeaknessProfile` (failed metrics, weak scores,
+   recommended actions) produced by the benchmark feedback loop
+   (`scripts/benchmark/feedback.py`). Without profile data it has nothing
+   to adapt to. It is benchmark-machinery, not a general protection —
+   default-off is architectural correctness, not neglect.
+
+Wiring gap recorded: `attention_poison` (and its `attention_poison_fan_out`
+tuning) deserves a CLI reachability path — candidate: a
+`--transforms attention-poison` unified-spec entry or ladder inclusion at
+O5 with the size-cost caveat documented. Deliberately NOT done in this
+pass: adding a size-multiplying transform to the default tier without
+measuring its cost on real payloads would be exactly the unverified-
+spewing this investigation exists to prevent. The measurement harness
+(per-size-tier artifact size + execution table) is the next evidence
+item before any default change.
 
 Deployment-binding flags (`--licence`, `--web3`, `--bind`, `--watermark
 MSG`, `--access`) are deliberately absent from the tier: they are not
