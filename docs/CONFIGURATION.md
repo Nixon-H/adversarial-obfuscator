@@ -20,9 +20,14 @@ always win over either store (`--cf-token` overrides stored config).
 ## Cloudflare (`--cf-token`, `--cf-account`) — remote-exec worker
 
 What it buys: `--package cloud` deploys a licence/remote-exec worker —
-function calls can offload to the worker with approval gating.
+functions marked `@remote` in your payload execute server-side, gated by
+phone approval. The cipher-master key exists ONLY server-side; artifacts
+phone home (syscall-verified AF_INET connects) and **fail closed without
+approval** (exit 79 loader fatal after expiry) — proven end-to-end
+2026-11-27, evidence archived in `re-bench/ABSOLUTE_MAXIMUM_REPORTS_ARCHIVE.md`.
 
-Setup:
+### Credential setup
+
 1. Cloudflare dashboard → My Profile → API Tokens → Create Token
 2. Needs **Workers Scripts: Edit** on your account (custom template:
    `Account.Cloudflare Workers Scripts: Edit` + `Account Settings: Read`)
@@ -36,6 +41,67 @@ Setup:
 
 Verify: `--package cloud` build prints `[+] Worker Active: https://...`.
 Failure modes are loud: missing token exits 1 before any build work.
+
+### Approval architecture — what the deployed worker actually does
+
+Request-bound phone approval (validated live 2026-11-27, 11/11 checks):
+
+- customer devices enrol **non-extractable WebCrypto ECDSA P-256 keys**
+  through single-use tokens — no copyable secret ever transits the
+  customer machine
+- authenticated requests park in the worker's Durable Object; execution
+  happens only after the phone signs **the exact stored request hash** —
+  each signature binds one displayed request, so typed-code capture and
+  request-independent piggybacking are structurally impossible for
+  enrolled customers
+- passkeys are hardware-backed and biometric-gated; the approval ceremony
+  is phone-listing → biometric approve → server-side execution → result
+  returned
+- set `NIXON_REMOTE_APPROVAL_MODE=required` on the worker (binding, not
+  local env — see ENVIRONMENT_VARIABLES.md) — verified that valid TOTP
+  pairs can no longer bypass approval when required is set
+- approval expiry 900s — the original 120s default is too short for human
+  response; raise it via the worker binding
+
+### TOTP pairing — customer-bound credential mode
+
+The hardened worker supports the recommended customer-bound mode: a
+worker-only master secret derives independent HMAC and TOTP credentials
+per customer ID, with static customer revocation, fixed-window
+per-customer rate limiting, daily quotas, HMAC-valid TOTP-failure
+throttling, and verified-code-pair replay limitation. The wizard's TOTP
+seed generation (`obfuscator init`) produces the seed; enrolment happens
+through the worker's pairing ceremony.
+
+### Admin operations
+
+Admin endpoints on the worker give dynamic key revocation and customer
+disable/enable. Anomaly detection is **alert-only** (velocity windows,
+novel-function annotations) — it annotates and notifies, it does not
+block: verified live that velocity-flagged approvals still execute.
+
+### What `@remote` marking means for protection
+
+Unmarked client-side logic remains extractable — the remote split only
+protects what you mark. Marking more functions `@remote` is a packaging
+decision, not new code. Silent-noop protection exists: `--transforms
+remote` with no `@remote` functions now fails closed instead of shipping
+a fully-local artifact (fixed 2026-11-27 after being caught as a real
+defect).
+
+### The honest residual boundary — architectural, not implementation
+
+Proven and documented, do not overclaim:
+
+- approval cannot attest the customer host
+- cannot stop a legitimate user from approving a malicious operation
+- cannot prove physical device separation beyond enrolled-key possession
+- depends on single-use enrolment tokens reaching the intended device
+- Cloudflare remains inside the operator trust boundary
+- AM-001 is formally accepted as an architectural limitation of
+  client-side execution: a customer-controlled machine that legitimately
+  possesses enough key material is outside what any client-side scheme
+  can fully defend
 
 ## Licence gate (`--licence`) — customer binding
 
