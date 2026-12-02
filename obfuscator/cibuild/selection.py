@@ -17,7 +17,6 @@ Policies:
     native-only  — require a verified native carrier; fail loudly otherwise
                    (NEVER silently downgrade; this is the whole point)
 """
-import os
 
 from . import cache as cache_mod
 from .manifest import (compatibility_problems, check_integrity,

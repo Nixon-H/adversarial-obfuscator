@@ -15,7 +15,6 @@ own pipeline on this OS/arch and verifying runtime behavior:
 
 Exit non-zero on any failure — a failed leg never reports success.
 """
-import hashlib
 import os
 import shutil
 import subprocess

@@ -2,14 +2,12 @@
 verify, cache. This is the glue between the provider interface and the
 local cache/selection layers. Every step fails with the selection taxonomy.
 """
-import io
-import json
 import os
 import zipfile
 
 from . import cache as cache_mod
 from .auth import discover_github, discover_gitlab
-from .manifest import load_manifest, check_integrity, compatibility_problems, environment_fingerprint
+from .manifest import load_manifest, check_integrity
 from .providers import get_provider, CIError
 from .selection import (ArtifactDownloadError, AuthenticationFailure,
                         CIWorkflowFailure, RemoteBuildUnavailable)

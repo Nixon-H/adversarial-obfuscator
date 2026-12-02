@@ -36,7 +36,7 @@ def _iso_epoch(value):
     if not value or isinstance(value, (int, float)):
         return float(value or 0.0)
     try:
-        from datetime import datetime, timezone
+        from datetime import datetime
         return datetime.fromisoformat(
             str(value).replace("Z", "+00:00")).timestamp()
     except Exception:
@@ -383,7 +383,7 @@ class GlabTransport:
         return url
 
     def _call(self, method, url, params=None, json_body=None, timeout=120):
-        import subprocess, tempfile, urllib.parse, re as _re, shutil
+        import subprocess, tempfile, urllib.parse, re as _re
         ep = self._strip_base(url)
         if params:
             ep += ("&" if "?" in ep else "?") + urllib.parse.urlencode(params)

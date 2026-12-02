@@ -16,7 +16,6 @@ that downstream treats as valid.
 """
 import argparse
 import hashlib
-import json
 import os
 import platform
 import subprocess

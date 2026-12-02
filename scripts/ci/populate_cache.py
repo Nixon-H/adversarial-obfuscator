@@ -4,7 +4,6 @@ Used by exec-test jobs: the build matrix produces the binary, the execution
 leg retrieves it — exactly the operator-side distribution flow — so the
 protected-app build hits the cache instead of requiring a local compiler.
 """
-import json
 import os
 import sys
 

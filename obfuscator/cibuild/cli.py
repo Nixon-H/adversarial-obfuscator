@@ -2,10 +2,8 @@
 distribution infrastructure. Thin shell over auth/providers/orchestrate/
 cache/selection; all diagnostics redact tokens via the provider layer.
 """
-import argparse
 import json
 import os
-import sys
 
 from . import cache as cache_mod
 from .auth import discover_github, discover_gitlab
