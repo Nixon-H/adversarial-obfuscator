@@ -8618,6 +8618,18 @@ def build_parser():
     except Exception:
         pass  # ci distribution is additive; never break the core CLI over it
 
+    init_desc = ("First-run onboarding: install/locate gh+glab (pinned, "
+                 "digest-verified), authenticate GitHub/GitLab via browser or "
+                 "token, optional TOTP seed, web3 chain binding, docker lane "
+                 "detection. Every step skippable; safe to re-run.")
+    init_p = subparsers.add_parser('init', help='First-run onboarding wizard',
+                                   description=init_desc, formatter_class=custom_fmt,
+                                   add_help=False)
+    init_p.add_argument('-h', '--help', action='help', default=argparse.SUPPRESS,
+                        help=argparse.SUPPRESS)
+    init_p.add_argument('--non-interactive', action='store_true',
+                        help='Report detected state only; prompt nothing')
+
     version_desc = "Show version information and exit."
     version = subparsers.add_parser('version', help='Show version', description=version_desc, formatter_class=custom_fmt, add_help=False)
     version.add_argument('-h', '--help', action='help', default=argparse.SUPPRESS, help=argparse.SUPPRESS)
@@ -9345,6 +9357,9 @@ def main():
         elif args.command == 'ci':
             from obfuscator.cibuild.cli import dispatch as _ci_dispatch
             sys.exit(_ci_dispatch(args))
+        elif args.command == 'init':
+            from obfuscator.init_wizard import run_wizard
+            sys.exit(run_wizard(non_interactive=getattr(args, 'non_interactive', False)))
     except SystemExit as _build_se:
         # OPERATOR-INPUT ERRORS MUST BE VISIBLE -- the same defect class as
         # AI-BUILD-002 (2026-11-24), one layer up.  Dozens of build-time
