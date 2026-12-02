@@ -93,10 +93,19 @@ Measured end-to-end chain, all performed against the real service:
 - **GitLab**: implementation complete with 4 mocked-API tests; NO live
   verification — no GitLab account/runner access in this environment.
   Not claimed as verified.
-- **Protected-application integration end-to-end**: the integrate bridge
-  is test-verified (explicit-beats-cache, taxonomy, verified-only), but a
-  full protected-app build embedding a CI-retrieved carrier was not run in
-  this session — classified partially verified.
+- **Protected-application integration end-to-end**: VERIFIED 2026-12-02 —
+  `scripts/ci/e2e_protected_app.py` passes 9/9 stages (exit 0): native-only
+  build with carrier retrieved from the verified CI cache (origin=ci-cache),
+  no Python fallback embedded, correct execution in-place and in a clean
+  environment (env -i, no repo), tamper rejection, fail-closed unavailable
+  targets. Two integration defects the harness exposed and fixed: the
+  .native_blobs early-return bypass and the native-only direct-compile path
+  bypassing blob resolution entirely.
+- **Cryptographic provenance signing**: VERIFIED live both directions —
+  sigstore attestations minted per binary in run 46907229000, all 5 signed
+  artifacts accepted under require_attestation=True, pre-signing unsigned
+  binaries correctly rejected. Trust root = workflow OIDC identity,
+  independent of artifact+manifest+checksum.
 - **Cryptographic provenance signing** (operator key verified locally) is
   documented future hardening, not implemented; current trust root = CI
   account + repo ACL, documented in the threat register.
