@@ -241,3 +241,21 @@ it deletes the portability mechanism while purchasing no security (the
 fallback is not the weak link — the operator shard is the linchpin in
 every carrier, and the remote split is the only logic protection, per the
 ten-lane measurement).
+
+
+## 8. Investigation thread: the reflection-alias open question (2026-12-02, UNRESOLVED)
+
+Late investigation found that `reflection` is not an independent transform: the CLI alias
+map (`obfuscator/core/pipeline.py` line ~113) maps `'reflection': 'dynamic_code'`, and the
+options dicts carry BOTH `'dynamic_code': True` and `'reflection': <bool>` keys. The
+native-mode exclusion `'reflection': not getattr(args, 'native', False)` therefore has an
+unresolved semantic: if the transformer consumes the canonical `dynamic_code` key (still
+True in native mode), the `reflection=False` entry is a SILENT NO-OP and nothing was ever
+excluded for that family; if some path reads `reflection` directly, the exclusion is real.
+The same question applies to `func_transform`, which has no alias entry at all. This is
+exactly the class of silently-ignored-option defect the programme charter prohibits —
+RESOLUTION REQUIRED: trace which keys `apply_ast_mutation`/`ObfuscationTransformer`
+actually consume, and either (a) confirm the exclusions are real, or (b) fix the native-mode
+exclusion to target the canonical keys, or (c) remove the vacuous entries and document that
+native mode never excluded these families. Recorded here rather than resolved because the
+trace was interrupted; the question is small and precisely stated.
