@@ -374,6 +374,12 @@ def _approval_message(customer, approval_id, request_hash, decision, ts):
             + str(decision) + "\x00" + str(ts)).encode("utf-8")
 
 
+def _subscribe_message(customer, key_id, endpoint, ts):
+    return ("nixon-remote-subscribe-v1\x00" + str(customer) + "\x00"
+            + str(key_id) + "\x00" + str(endpoint) + "\x00"
+            + str(ts)).encode("utf-8")
+
+
 def _b64url_decode(text):
     if not isinstance(text, str):
         raise ValueError("not text")
@@ -856,9 +862,14 @@ function b64uDec(text) {
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return bytes;
 }
-async function subscribePush(customer) {
+async function subscribePush(record) {
+  /* Push subscriptions are bound to the enrolled passkey: the assertion signs
+     the endpoint itself, so an unauthenticated party cannot register or
+     clobber a customer's endpoint (service-side red-team finding 2026-12-02).
+     Best-effort: approval polling works without push. */
   try {
     if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
+    if (!record || !record.credId) return;
     const vapid = "__VAPID_PUBLIC__";
     if (!vapid) return;
     if (Notification.permission === "denied") return;
@@ -873,8 +884,13 @@ async function subscribePush(customer) {
     for (let i = 0; i < raw.length; i++) keyBytes[i] = raw.charCodeAt(i);
     const sub = await reg.pushManager.subscribe({
       userVisibleOnly: true, applicationServerKey: keyBytes});
-    await post({type: "subscribe", version: 1, customer: customer,
-                endpoint: sub.endpoint});
+    const stamp = ts();
+    const assertion = await assertWith(record, [
+      "nixon-remote-subscribe-v1", record.customer, record.keyId,
+      sub.endpoint, stamp]);
+    await post(Object.assign({
+      type: "subscribe", version: 1, customer: record.customer,
+      key_id: record.keyId, endpoint: sub.endpoint, ts: stamp}, assertion));
   } catch (err) { /* push is best-effort: approval works without it */ }
 }
 
@@ -1108,7 +1124,6 @@ async function main() {
     ? " (" + (records.length - valid.length) + " outdated pre-passkey enrolment(s) on this browser are ignored)"
     : "";
   currentRecord = chosen;
-  subscribePush(chosen.customer);
   const keybox = document.getElementById("keybox");
   keybox.hidden = false;
   keybox.textContent = "device: " + (currentRecord.label || "phone")
@@ -1117,6 +1132,7 @@ async function main() {
   document.getElementById("check").onclick = async () => {
     try {
       say("authenticating…", "info");
+      subscribePush(currentRecord);
       await checkPending(currentRecord);
     } catch (err) {
       say(err.message || "check failed", "err");
@@ -1991,22 +2007,49 @@ class Default(WorkerEntrypoint):
 
     async def _handle_subscribe(self, doc):
         """Store a push subscription for a customer. Subscriptions are
-        low-value capabilities: pushes are payload-less tickles carrying no
-        information beyond 'something is pending', and the endpoint URL is
-        itself unguessable. Worst-case abuse is a meaningless notification."""
+        low-value capabilities -- pushes are payload-less tickles carrying no
+        information beyond 'something is pending' -- but an unauthenticated
+        write still lets any party clobber a customer's push endpoint
+        (measured in the 2026-12-02 service-side red-team round), so the
+        write is bound to the customer's enrolled passkey exactly like an
+        approval decision: the assertion signs the endpoint itself, so the
+        subscription cannot be replayed onto a different endpoint."""
         if self._master() is None:
             return _response({"error": "remote approval is not configured"})
         customer = doc.get("customer", "")
         endpoint = doc.get("endpoint", "")
+        key_id = doc.get("key_id", "")
         if not _valid_customer(customer):
             return _response({"error": "bad request: malformed customer identity"})
+        if not _valid_key_id(key_id):
+            return _response({"error": "bad request: malformed subscribe identity"})
         if not isinstance(endpoint, str) or not endpoint.startswith("https://") or len(endpoint) > 1024:
             return _response({"error": "bad request: malformed push endpoint"})
+        now = time.time()
+        ts_value = doc.get("ts")
+        if _fresh_ts(ts_value, now) < 0:
+            return _response({"error": "remote request expired"})
         stub = self._security_stub()
         if stub is None:
             return _response({"error": "remote replay protection is not configured"})
+        if await self._revoked(customer, stub):
+            _audit("revoked", customer, "", "subscribe-disabled")
+            return _response({"error": "remote customer access revoked"})
+        key_doc, state = await self._active_key(stub, customer, key_id)
+        if state == "unavailable":
+            return _response({"error": "remote replay protection unavailable"})
+        if state != "active":
+            return _response({"error": "remote subscribe requires an active enrolled key"})
+        rp_id = self._rp_id()
+        if not rp_id:
+            return _response({"error": "remote approval relying party is not configured"})
+        message = _subscribe_message(customer, key_id, endpoint, ts_value)
+        ok, detail = await _webauthn_verify(key_doc, doc, message, rp_id)
+        if not ok:
+            _audit("rejected", customer, "", "subscribe-assertion-" + detail)
+            return _response({"error": "remote subscribe authentication failed"})
         try:
-            await stub.add_push_sub(customer, endpoint, time.time())
+            await stub.add_push_sub(customer, endpoint, now)
         except Exception:
             return _response({"error": "remote replay protection unavailable"})
         return _response({"subscribed": True})
