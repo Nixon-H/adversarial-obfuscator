@@ -85,11 +85,11 @@ def select_from_cache(root=None, payload_sha256=None, env=None):
     candidates = cache_mod.find(root, payload_sha256=payload_sha256, env=env)
     corrupted = []
     for entry, m in candidates:
-        problems = check_integrity(m, entry.binary_path)
+        problems = check_integrity(m, entry.resolve_binary())
         if problems:
             corrupted.append((entry.sha256, problems))
             continue
-        return SelectedBinary(entry.binary_path, m, entry.provenance(), "cache")
+        return SelectedBinary(entry.resolve_binary(), m, entry.provenance(), "cache")
     if corrupted and not candidates:
         raise NativeCorrupted("cache entries failed integrity: %s" % corrupted)
     if corrupted:

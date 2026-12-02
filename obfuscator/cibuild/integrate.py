@@ -48,7 +48,7 @@ def resolve_blobs_for_targets(targets, payload_sha256=None, cache_root=None,
                                  env=target_env, require_tags=tags)
         entries = [(e, m) for e, m in entries if e.exists]
         if entries:
-            found[os_key] = entries[0][0].binary_path
+            found[os_key] = entries[0][0].resolve_binary()
         else:
             missing.append(os_key)
     return found, missing

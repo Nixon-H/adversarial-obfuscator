@@ -32,9 +32,24 @@ class CacheEntry:
         self.manifest_path = os.path.join(self.dir, "manifest.json")
         self.provenance_path = os.path.join(self.dir, "provenance.json")
 
+    def resolve_binary(self):
+        """The cached binary under its importable extension-module name.
+
+        CPython's spec_from_file_location rejects suffixes outside
+        EXTENSION_SUFFIXES (measured 2026-12-02: a linux .so cached as
+        payload.bin cannot be imported from the cache — the loader refuses
+        the suffix before reading the ELF magic). The cache stores
+        payload<os-suffix>; resolve whatever the store wrote."""
+        import glob as _g
+        for pat in ("payload.so", "payload.pyd", "payload.bin"):
+            cands = _g.glob(os.path.join(self.dir, pat))
+            if cands:
+                return cands[0]
+        return self.binary_path
+
     @property
     def exists(self):
-        return (os.path.isfile(self.binary_path)
+        return (os.path.isfile(self.resolve_binary())
                 and os.path.isfile(self.manifest_path))
 
     def manifest(self):
@@ -65,9 +80,13 @@ def store(root, binary_path, manifest, provenance):
     entry = CacheEntry(root, digest)
     os.makedirs(entry.dir, exist_ok=True)
     # content-addressed: identical binaries share one entry
-    if not os.path.isfile(entry.binary_path):
+    from .manifest import EXT_BY_OS
+    suffix = EXT_BY_OS.get((manifest or {}).get("os"), ".so")
+    store_path = os.path.join(entry.dir, "payload" + suffix)
+    if not os.path.isfile(store_path):
         import shutil
-        shutil.copyfile(binary_path, entry.binary_path)
+        shutil.copyfile(binary_path, store_path)
+    entry.binary_path = store_path
     from .manifest import dump_manifest
     with open(entry.manifest_path, "w") as f:
         f.write(dump_manifest(manifest))
