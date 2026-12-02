@@ -142,8 +142,6 @@ jobs:
             args: "--stego"
           - label: pin-structure
             args: "--pin-structure"
-          - label: strict-detections
-            args: "--strict-detections"
           # Counter-REA exclusion matrix: each bait layer excluded on its own,
           # every layer excluded at once, and the two profile flags. The unit
           # tests pin the option mapping (test_loader_controls_wired.py); these
@@ -158,8 +156,6 @@ jobs:
             args: "--exclude-rea"
           - label: anti-rea-level-maximum
             args: "--anti-rea-level maximum"
-          - label: fast
-            args: "--fast"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # pinned immutable; original actions/checkout@v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # pinned immutable; original actions/setup-python@v7

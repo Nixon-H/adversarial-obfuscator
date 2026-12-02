@@ -47,7 +47,7 @@ jobs:
           if-no-files-found: ignore
 
   strict-mode:
-    # --strict-detections turns the hardened defences ON: three-call redundancy
+    # Strict detections are unconditional (reduced path deleted 2026-12-02): three-call redundancy
     # with self-destruct, 64 MB entropy noise, unthrottled rdtsc, and a blocking
     # interpreter-integrity check. Until now CI only BUILT that mode (deep matrix)
     # and never RAN the result, so nothing would have noticed if it shipped
@@ -70,10 +70,10 @@ jobs:
           python-version: "3.13"
       - name: Install builder dependencies
         run: pip install --require-hashes -r requirements.lock
-      - name: Build and run with --strict-detections
+      - name: Build and run strict artefact (strict enforcement is unconditional)
         env:
           NX_PAYLOAD: ${{ github.workspace }}/tests/fixtures/portable/constructs_source.py
-          NX_EXTRA_FLAGS: "--strict-detections"
+          NX_EXTRA_FLAGS: ""  # strict-detections vestige removed 2026-12-03: strict enforcement is unconditional since the reduced path was deleted; the flag no longer exists
           NX_OPT_LEVEL: "5"
           NX_HANG_TRACE: "1"
         run: python scripts/ci/build_on_platform.py
