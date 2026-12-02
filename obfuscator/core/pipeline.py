@@ -4294,10 +4294,25 @@ def _nx_self_check():
         value = s.split(b" = ", 1)[1]
         return (len(value) >= 2 and value.startswith(b'"')
                 and value.endswith(b'"') and b'"' not in value[1:-1])
+    def _nx_const_slot_line(l, _nx_nm):
+        # Exact-assignment shape only. The old rule excluded any line
+        # CONTAINING the constant name or value, so attacker code appended
+        # to -- or embedded in a string/comment on -- such a line escaped
+        # the hash entirely: a zero-cost injection lane measured in the
+        # 2026-12-02 white-box round. An exact `NAME = "value"` shape puts
+        # any amended line back inside the hashed content; only the pure
+        # slot definition line itself is excluded, as required by
+        # self-reference.
+        s = l.rstrip()
+        if not s.startswith(_nx_nm + b" = "):
+            return False
+        value = s.split(b" = ", 1)[1]
+        return (len(value) >= 2 and value.startswith(b'"')
+                and value.endswith(b'"') and b'"' not in value[1:-1])
     filtered_lines = [l for l in lines
-                      if _NX_SELF_CK.encode() not in l
-                      and _NX_SELF_HM.encode() not in l
-                      and b"_NX_CFI_SEQ = " not in l
+                      if not _nx_const_slot_line(l, b"_NX_SELF_CK")
+                      and not _nx_const_slot_line(l, b"_NX_SELF_HM")
+                      and not _nx_const_slot_line(l, b"_NX_CFI_SEQ")
                       # §1 PROVENANCE SLOTS. These must be outside the hashed
                       # content for the same reason CK/HM are: the signature
                       # covers the file, and it is written INTO the file, so a
@@ -5049,9 +5064,22 @@ def _stamp_hybrid_selfcheck(src_text, hmac_secret_hex, token_hash=""):
         value = s.split(b" = ", 1)[1]
         return (len(value) >= 2 and value.startswith(b'"')
                 and value.endswith(b'"') and b'"' not in value[1:-1])
+    def _hash_const_slot_line(line, name):
+        # Exact-assignment shape only -- must exclude EXACTLY the line set
+        # the runtime filter excludes or every artefact dies at startup.
+        # Substring exclusion was a measured zero-cost injection lane
+        # (2026-12-02 white-box): any line embedding the hex escaped hashing.
+        s = line.rstrip()
+        if not s.startswith(name + b" = "):
+            return False
+        value = s.split(b" = ", 1)[1]
+        return (len(value) >= 2 and value.startswith(b'"')
+                and value.endswith(b'"') and b'"' not in value[1:-1])
     lines_for_hash = []
     for line in script_bytes.splitlines(keepends=True):
-        if ck_slot in line or hm_slot in line or b"_NX_CFI_SEQ = " in line \
+        if _hash_const_slot_line(line, b"_NX_SELF_CK") \
+                or _hash_const_slot_line(line, b"_NX_SELF_HM") \
+                or _hash_const_slot_line(line, b"_NX_CFI_SEQ") \
                 or (tok and _hash_token_slot_line(line)):
             continue
         # §1 PROVENANCE: exclude only the exact slot assignment shape, so
@@ -5114,9 +5142,17 @@ def _stamp_hybrid_selfcheck(src_text, hmac_secret_hex, token_hash=""):
                 and value.endswith(b'"') and b'"' not in value[1:-1])
     # Mirror the RUNTIME filter exactly: exclude only the exact slot
     # assignment shape, so appended code on a slot line is hashed.
+    def _rt_const_slot_line(l, name):
+        b = (l if isinstance(l, bytes) else l.encode("utf-8")).rstrip()
+        if not b.startswith(name + b" = "):
+            return False
+        value = b.split(b" = ", 1)[1]
+        return (len(value) >= 2 and value.startswith(b'"')
+                and value.endswith(b'"') and b'"' not in value[1:-1])
     rt_keep = [l for l in out.splitlines(keepends=True)
-               if root.encode("utf-8") not in l and hm.encode("utf-8") not in l
-               and b"_NX_CFI_SEQ = " not in l
+               if not _rt_const_slot_line(l, b"_NX_SELF_CK")
+               and not _rt_const_slot_line(l, b"_NX_SELF_HM")
+               and not _rt_const_slot_line(l, b"_NX_CFI_SEQ")
                and not _rt_slot_line(l)
                and (not tok or not _rt_token_slot_line(l))]
     if b"".join(rt_keep) != content:
