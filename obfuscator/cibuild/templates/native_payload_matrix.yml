@@ -50,7 +50,7 @@ jobs:
   build:
     name: ${{ matrix.target }} py${{ inputs.python_version }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 60  # macOS runners degrade under contention; the same leg completes in ~15min healthy
     strategy:
       fail-fast: false
       matrix:

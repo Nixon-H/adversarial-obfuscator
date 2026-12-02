@@ -66,11 +66,11 @@ Measured end-to-end chain, all performed against the real service:
 
 | target | status | evidence |
 |---|---|---|
-| linux-x86_64 | **Verified** — built, runner-imported, retrieved, cache-selected, host-imported, host-executed | run 46896239586, artifact sha256 d4edaa9e3625…, HOST-IMPORT-OK |
+| linux-x86_64 | **Fully verified** — built, runner-imported, retrieved, cache-selected, host-imported, host-executed, runner exec-test PASS, local protected-app E2E 9/9 | run 46896239586, artifact sha256 d4edaa9e3625…, HOST-IMPORT-OK, e2e-report.json |
 | linux-arm64 | **Build verified** — compiled + import-verified on the arm64 runner; cannot execute on this x86_64 host (honest limit) | artifact 1d321dba815f…, tag import-verified |
-| windows-x86_64 | **Build verified** — compiled + import-verified on windows-latest; no local Windows runtime | artifact d10d57ff1b95… |
-| darwin-arm64 | **Build verified** — compiled + import-verified on macos-latest; no local macOS runtime | artifact 7e88e1124c67… |
-| darwin-x86_64 | **Build verified** — compiled + import-verified on macos-15-intel after the label correction; no local macOS runtime | run 46898217737, artifact d7b148a369ce… |
+| windows-x86_64 | **Runner-exec verified** — protected artifact built and executed on windows-latest runner; Unicode/cp1252 startup defect found and fixed; distribution flow (cache-populated build, no compiler needed) verified in run 46916309954 | artifact d10d57ff1b95…, exec-test legs |
+| darwin-arm64 | **Runner-exec verified** — protected artifact built, executed, tamper-rejected on macos-latest (Apple Silicon) runner | exec-test PASS, runs 46910287700+ |
+| darwin-x86_64 | **Runner-exec verified** — protected artifact executed on macos-15-intel runner | exec-test PASS, run 46911976097 |
 | windows-arm64 | **Not attempted** — no native runner exists; cross-compilation rejected by design | — |
 | musl-linux | **Not attempted** — no native musl runner; documented gap | — |
 
@@ -84,6 +84,8 @@ Measured end-to-end chain, all performed against the real service:
 6. cache stored binaries as `payload.bin` — not importable, CPython requires the extension suffix (fixed: suffix-correct storage)
 7. dispatch-polling resolved to stale runs (fixed: dispatch-time freshness cutoff)
 8. macos-13 label effectively deprecated (fixed: macos-15-intel)
+9. Unicode banner prints through cp1252 on Windows → `UnicodeEncodeError` killed every pipeline invocation before any work (fixed: stdout/stderr reconfigured to UTF-8 at startup; verified pre-flight rc=0 on windows runner)
+10. exec-test legs originally compiled natively on the runner — impossible on Windows runners with no C compiler, and architecturally wrong: the distribution system exists precisely so targets need no compiler (fixed: exec legs consume the build-matrix artifacts through populate_cache → verified cache, with in-workflow sigstore attestation verification)
 
 ## 6. Honest limitations and unverified items
 
@@ -106,9 +108,6 @@ Measured end-to-end chain, all performed against the real service:
   artifacts accepted under require_attestation=True, pre-signing unsigned
   binaries correctly rejected. Trust root = workflow OIDC identity,
   independent of artifact+manifest+checksum.
-- **Cryptographic provenance signing** (operator key verified locally) is
-  documented future hardening, not implemented; current trust root = CI
-  account + repo ACL, documented in the threat register.
 - **Cross-arch selection** assumes host arch for targets in v1 (documented).
 - The trailing objective instruction (\"download those two … wrap them as
   one .py\") is interpreted as the multi-blob single-file artifact: the
