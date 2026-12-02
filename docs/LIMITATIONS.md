@@ -93,6 +93,37 @@ result points the other way for payload confidentiality.
 
 ---
 
+
+### 1.3 Round-5 measured findings (2026-12-02)
+
+Adversarial revalidation on a fresh maximum artifact measured these concrete
+weaknesses, all inside the client-side-softness doctrine of §1.1–1.2:
+
+- **HWID node-lock is bypassable by the licensed customer**: the artifact embeds
+  the licensed fingerprint in cleartext (`_NX_TRIAL_HWID_HINT`), and every
+  dynamic fingerprint input (hostname, machine-id, first-sorted MAC, platform)
+  is spoofable *unprivileged* via `unshare`+bind-mount namespaces. End-to-end
+  unlock on spoofed inputs was demonstrated. The lock still stops naive
+  redistribution to casual foreign hosts; it does not stop a customer who reads
+  their own artifact.
+- **Unsigned artifacts are statically re-stampable**: the self-check HMAC key
+  ships in the artifact, so the merkle+HMAC layer is recomputable after
+  arbitrary edits, and blanked provenance slots self-disable the signature
+  check ("unsigned must run"). Provenance signing (`NIXON_ARTEFACT_SIGN_KEY`)
+  is the designed boundary against this — builds that omit it have no effective
+  tamper-evidence. Kill-switch and licence excision were demonstrated on
+  unsigned copies.
+- **The operator shard remains the sole real anchor**: in the same campaign,
+  all embedded key material (including all three Shamir shares) was recovered
+  statically and 530 candidate derivation inputs were tried — zero payload
+  recovery. Every client-side control except the shard funnel was bypassed;
+  nothing past the shard boundary was.
+- **Carrier parity gap**: `func_transform` and `reflection` transforms apply
+  only to the bytecode fallback carrier; they are disabled in native-compiled
+  builds because their dynamic constructs do not compile faithfully under
+  Cython. Native-mode artifacts are therefore missing two transform families
+  (documented in `docs/NATIVE_PARITY.md` §3).
+
 ## 2. Research limitations
 
 These are the paper's own limits (§7) plus the readiness audit's findings.
