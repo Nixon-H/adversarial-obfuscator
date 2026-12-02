@@ -200,9 +200,9 @@ def step_docker(state):
     try:
         p = subprocess.run(["docker", "info"], capture_output=True, timeout=20)
         if p.returncode == 0:
-            _out("  docker present and the daemon answers — available for")
-            _out("  isolated builds. The native CI matrix does not require it;")
-            _out("  it is an optional isolation lane for local builds.")
+            _out("  docker present and the daemon answers — the docker lane is")
+            _out("  available: zero-host-setup builds in the pinned image.")
+            _out("  quickstart: docker build -t obfuscator .   (docs/DOCKER.md)")
         else:
             _out("  docker binary present but the daemon is not answering —")
             _out("  start it (or permission-fix your user) to use the docker lane")
