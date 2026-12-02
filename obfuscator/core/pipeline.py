@@ -1947,7 +1947,7 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
         # Cython-generated C.
         cython_cmd = [sys.executable, "-m", "cython", "-3", "payload.py"]
         cython_result = subprocess.run(cython_cmd, cwd=build_dir,
-                                       capture_output=True, text=True,
+                                       capture_output=True, text=True, encoding="utf-8", errors="replace",
                                        timeout=600)
         if cython_result.returncode != 0:
             print(f" [!] Cython C generation failed:\n{cython_result.stderr[-500:]}")
@@ -2086,7 +2086,7 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
         # degraded to "Native compilation failed, using Python mode" and
         # every benchmark would have been measuring the fallback.
         gcc_result = subprocess.run(_gcc_argv, cwd=build_dir,
-                                    capture_output=True, text=True,
+                                    capture_output=True, text=True, encoding="utf-8", errors="replace",
                                     timeout=600)
         if gcc_result.returncode != 0:
             _err = (gcc_result.stderr or "")[-2000:]
@@ -2103,7 +2103,7 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
                           "-I", ".", "-o", "payload_module.so",
                           "payload.c", "enforcement.c"] + _link_extra
             gcc_result = subprocess.run(_gcc_retry, cwd=build_dir,
-                                        capture_output=True, text=True,
+                                        capture_output=True, text=True, encoding="utf-8", errors="replace",
                                         timeout=600)
             if gcc_result.returncode != 0:
                 print(" [!] retry without optional flags also failed:\n%s"
@@ -2184,17 +2184,17 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
                 _readelf = shutil.which("readelf")
                 if _readelf:
                     _rw = subprocess.run([_readelf, "-lW", _built],
-                                         capture_output=True, text=True, timeout=30)
+                                         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
                     _has_relro = "GNU_RELRO" in _rw.stdout
                     _stk = [ln for ln in _rw.stdout.splitlines()
                             if "GNU_STACK" in ln]
                     _has_nx = bool(_stk) and "RWE" not in _stk[0]
                     _has_symtab = ".symtab" in subprocess.run(
                         [_readelf, "-SW", _built],
-                        capture_output=True, text=True, timeout=30).stdout
+                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30).stdout
                     _sym = subprocess.run(
                         [shutil.which("nm") or "nm", "-D", "--defined-only",
-                         _built], capture_output=True, text=True, timeout=30)
+                         _built], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
                     _exports = [ln.split()[-1]
                                 for ln in _sym.stdout.splitlines()
                                 if len(ln.split()) >= 3]

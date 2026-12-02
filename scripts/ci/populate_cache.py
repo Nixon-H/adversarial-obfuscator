@@ -40,12 +40,12 @@ def main():
             gh_authed = True
         else:
             probe = subprocess.run([gh, "auth", "token"], capture_output=True,
-                                   text=True, timeout=20)
+                                   text=True, encoding="utf-8", errors="replace", timeout=20)
             gh_authed = probe.returncode == 0 and bool((probe.stdout or "").strip())
     if gh and gh_authed:
         repo = os.environ.get("GITHUB_REPOSITORY", "")
         ver = subprocess.run([gh, "attestation", "verify", binpath, "--repo", repo],
-                             capture_output=True, text=True, timeout=120, env=env_t)
+                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120, env=env_t)
         if ver.returncode != 0:
             print("POPULATE-FAIL: attestation verification failed: %s"
                   % ((ver.stdout or "") + (ver.stderr or ""))[-200:])

@@ -46,7 +46,7 @@ def _exported_symbols(path: str) -> set:
     try:
         import subprocess as _sp
         out = _sp.run(["nm", "-D", "--defined-only", path],
-                      capture_output=True, text=True, timeout=60).stdout
+                      capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60).stdout
     except Exception:
         return set()
     names = set()

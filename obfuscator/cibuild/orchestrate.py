@@ -135,7 +135,7 @@ def verify_attestation(binary_path, repo, provider_name="github"):
     try:
         proc = subprocess.run(
             [gh, "attestation", "verify", binary_path, "--repo", repo],
-            capture_output=True, text=True, timeout=120)
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
     except subprocess.TimeoutExpired:
         return False, "attestation verification timed out"
     out = (proc.stdout or "") + (proc.stderr or "")

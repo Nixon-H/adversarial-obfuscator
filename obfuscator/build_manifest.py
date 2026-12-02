@@ -54,7 +54,7 @@ def _sha256_file(path):
 def _tool_version(argv):
     """Return the first line of `<tool> --version`, or "" if unavailable."""
     try:
-        out = subprocess.run(argv, capture_output=True, text=True,
+        out = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
                              timeout=20).stdout
     except Exception:
         return ""
@@ -212,7 +212,7 @@ def _git_commit():
     """
     try:
         out = subprocess.run(
-            ["git", "rev-parse", "HEAD"], capture_output=True, text=True,
+            ["git", "rev-parse", "HEAD"], capture_output=True, text=True, encoding="utf-8", errors="replace",
             timeout=15).stdout.strip()
         if out:
             return out

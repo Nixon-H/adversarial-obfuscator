@@ -125,7 +125,7 @@ def model_probe(artifact: str, names: Iterable[str],
     if model:
         cmd += ["--model", model]
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True,
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
                               timeout=timeout)
     except subprocess.TimeoutExpired:
         return AttackCell(arm="model_probe", model=model or "kern",

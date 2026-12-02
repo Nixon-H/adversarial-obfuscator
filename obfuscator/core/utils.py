@@ -1774,7 +1774,7 @@ try:
                          "-requires", "Microsoft.VisualStudio.Component."
                          "VC.Tools.x86.x64",
                          "-property", "installationPath"],
-                        capture_output=True, text=True, timeout=60)
+                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
                     _vs_root = (_vs_r.stdout or "").strip().splitlines()
                     if _vs_root:
                         import glob as _glob
@@ -1822,7 +1822,7 @@ try:
             else:
                 _r1 = _sp_probe.run([_cl_resolved, "/guard:cf", "/O2", "/c",
                                      "cfg_msvc_probe.c"],
-                                    capture_output=True, text=True,
+                                    capture_output=True, text=True, encoding="utf-8", errors="replace",
                                     timeout=120, env=_probe_env)
                 if _r1.returncode != 0 or not _os.path.isfile(_probe_obj):
                     _cet_probe = dict(built=False,
@@ -1841,7 +1841,7 @@ try:
                          # fixture's documented invocation).
                          "/ENTRY:mainCRTStartup", "/SUBSYSTEM:CONSOLE",
                          "/OUT:" + _probe_exe, _probe_obj],
-                        capture_output=True, text=True, timeout=120,
+                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
                         env=_probe_env)
                     if _r2.returncode == 0 and _os.path.isfile(_probe_exe):
                         import native_harden as _nh_probe
@@ -1898,7 +1898,7 @@ try:
                          "/DYNAMICBASE", "/NXCOMPAT", "/HIGHENTROPYVA",
                          "/DLL", "/NOENTRY", "/OUT:" + _probe_dll,
                          _probe_obj],
-                        capture_output=True, text=True, timeout=120,
+                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
                         env=_probe_env)
                     if _r3.returncode == 0 and _os.path.isfile(_probe_dll):
                         import native_harden as _nh_probe
@@ -1981,7 +1981,7 @@ except Exception as _cet_exc:
 def _tool_version(_argv):
     try:
         import subprocess as _sp
-        _r = _sp.run(_argv, capture_output=True, text=True, timeout=30)
+        _r = _sp.run(_argv, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
         _lines = (_r.stdout or "").strip().splitlines()
         return _lines[0][:200] if _lines else ""
     except Exception:

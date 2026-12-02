@@ -45,11 +45,11 @@ def main():
            "--opt-level", "1"]
     # pre-flight: module startup must work before diagnosing the build itself
     pre = subprocess.run([sys.executable, "-m", "obfuscator.core.pipeline", "version"],
-                         capture_output=True, text=True, timeout=120, env=env, cwd=work)
+                         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120, env=env, cwd=work)
     print("pre-flight version rc=%d out=%s err=%s"
           % (pre.returncode, (pre.stdout or "")[-120:], (pre.stderr or "")[-200:]))
     print("building protected artifact (native-only)...")
-    proc = subprocess.run(cmd, cwd=work, env=env, capture_output=True, text=True,
+    proc = subprocess.run(cmd, cwd=work, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
                           timeout=1500)
     artifact = os.path.join(work, "dist", "myapp_protected.py")
     if not os.path.exists(artifact):
@@ -65,7 +65,7 @@ def main():
     runenv = {"PATH": os.environ.get("PATH", ""), "NIXON_CI": "1",
               "NIXON_VERIFY_SKIP_VERSION_CHECK": "1", "PYTHONFAULTHANDLER": "1",
               "SYSTEMROOT": os.environ.get("SYSTEMROOT", "")}
-    r1 = subprocess.run([sys.executable, artifact], capture_output=True, text=True,
+    r1 = subprocess.run([sys.executable, artifact], capture_output=True, text=True, encoding="utf-8", errors="replace",
                         timeout=300, env=runenv, cwd=work)
     if r1.returncode != 0 or EXPECT not in (r1.stdout or ""):
         fail("artifact execution rc=%d stderr=%s" % (r1.returncode, (r1.stderr or "")[-160:]))
@@ -79,7 +79,7 @@ def main():
     tpath = os.path.join(work, "tampered.py")
     open(tpath, "wb").write(bytes(tampered))
     try:
-        r2 = subprocess.run([sys.executable, tpath], capture_output=True, text=True,
+        r2 = subprocess.run([sys.executable, tpath], capture_output=True, text=True, encoding="utf-8", errors="replace",
                             timeout=120, env=runenv, cwd=work)
         if r2.returncode == 0 and EXPECT in (r2.stdout or ""):
             fail("TAMPERED artifact produced correct output — integrity chain broken")

@@ -2399,7 +2399,7 @@ class {ENV_KEYING_CLS}:
                 for dev in ["/dev/sda", "/dev/nvme0n1", "/dev/vda"]:
                     try:
                         result = _nixon_サブプロセス서브.run(["udevadm", "info", "--query=property", "--name=" + dev], 
-                            capture_output=True, text=True, timeout=2)
+                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=2)
                         for line in result.stdout.split("\\n"):
                             if "ID_SERIAL=" in line:
                                 return _nixon_ハッシュ해시.sha256(line.encode()).hexdigest()[:16]
@@ -2409,13 +2409,13 @@ class {ENV_KEYING_CLS}:
     def _get_gpu(self):
         try:
             if _nixon_プラットフォーム플랫폼.system() == "Linux":
-                result = _nixon_サブプロセス서브.run(["lspci"], capture_output=True, text=True, timeout=2)
+                result = _nixon_サブプロセス서브.run(["lspci"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=2)
                 for line in result.stdout.split("\\n"):
                     if "VGA" in line or "3D" in line:
                         return _nixon_ハッシュ해시.sha256(line.encode()).hexdigest()[:16]
             elif _nixon_プラットフォーム플랫폼.system() == "Windows":
                 result = _nixon_サブプロセス서브.run(["wmic", "path", "win32_VideoController", "get", "name"], 
-                    capture_output=True, text=True, timeout=2)
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=2)
                 return _nixon_ハッシュ해시.sha256(result.stdout.encode()).hexdigest()[:16]
         except: pass
         return "unknown_gpu"
@@ -2437,7 +2437,7 @@ class {ENV_KEYING_CLS}:
         try:
             if _nixon_プラットフォーム플랫폼.system() == "Linux":
                 result = _nixon_サブプロセス서브.run(["findmnt", "-n", "-o", "UUID", "/"], 
-                    capture_output=True, text=True, timeout=2)
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=2)
                 return result.stdout.strip()[:36]
         except: pass
         return "unknown_uuid"
@@ -2775,7 +2775,7 @@ class {ANTI_EMULATOR_CLS}:
                             return True
                 try:
                     result = _nixon_サブプロセス서브.run(["systemd-detect-virt"], 
-                        capture_output=True, text=True, timeout=2)
+                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=2)
                     if result.stdout.strip() not in ["none", ""]:
                         return True
                 except: pass
