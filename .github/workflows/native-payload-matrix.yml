@@ -1,0 +1,92 @@
+# Native payload build matrix — provider template (GitHub Actions).
+#
+# Canonical source: obfuscator/cibuild/templates/native_payload_matrix.yml
+# in the adversarial-obfuscator repository. Deployed into user-selected
+# repositories by the cibuild provider layer; for the project's own testing
+# it is copied verbatim into .github/workflows/ on a dedicated branch.
+#
+# SECURITY INVARIANTS (do not weaken):
+# - least-privilege token: contents read only; this workflow needs nothing more
+# - actions pinned by immutable SHA, matching repository convention
+# - no secrets required: payload compilation needs no credentials whatsoever
+# - artifacts expire quickly; they are build intermediates, not releases
+# - every leg fails closed: the build script exits non-zero unless the binary
+#   compiled, format-verified, exported enforcement symbols, and IMPORTED on
+#   the runner itself
+#
+# Inputs:
+#   python_version — the CPython version to build for (ABI is version-specific)
+#   payload_path   — path in the checkout of the payload source (the provider
+#                    layer commits the real payload to the dispatch branch;
+#                    the reference payload is the default for capability tests)
+name: native-payload-matrix
+
+on:
+  workflow_dispatch:
+    inputs:
+      python_version:
+        description: "CPython version to compile against (e.g. 3.13)"
+        required: true
+        default: "3.13"
+      payload_path:
+        description: "Payload source path within the checkout"
+        required: true
+        default: "scripts/ci/reference_payload.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-payload-${{ github.ref }}-${{ inputs.python_version }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.target }} py${{ inputs.python_version }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Native builds only: each leg compiles on the OS+arch it targets.
+          # macos-latest is Apple Silicon (arm64); Intel requires macos-13.
+          # ubuntu-24.04-arm is GitHub's native arm64 Linux runner.
+          - target: linux-x86_64
+            runner: ubuntu-latest
+          - target: linux-arm64
+            runner: ubuntu-24.04-arm
+          - target: windows-x86_64
+            runner: windows-latest
+          - target: darwin-x86_64
+            runner: macos-13
+          - target: darwin-arm64
+            runner: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # pinned immutable; original actions/checkout@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # pinned immutable; original actions/setup-python@v7
+        with:
+          python-version: ${{ inputs.python_version }}
+      - name: Install pinned build dependencies
+        run: pip install --require-hashes -r requirements.lock
+      - name: Build + verify + manifest
+        env:
+          BUILDER_TAG: github
+        run: python scripts/ci/native_payload_build.py --payload "${{ inputs.payload_path }}" --out "native-out-${{ matrix.target }}" --builder github
+        shell: bash
+      - name: Confirm artifact contents
+        shell: bash
+        run: |
+          set -e
+          ls -la "native-out-${{ matrix.target }}"
+          test -f "native-out-${{ matrix.target }}/manifest.json"
+          test -f "native-out-${{ matrix.target }}/checksums.txt"
+          echo "--- manifest ---"
+          cat "native-out-${{ matrix.target }}/manifest.json"
+      - name: Upload native artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # pinned immutable; original actions/upload-artifact@v7
+        with:
+          name: native-${{ matrix.target }}-py${{ inputs.python_version }}
+          path: native-out-${{ matrix.target }}/
+          retention-days: 7
+          if-no-files-found: error
