@@ -89,7 +89,7 @@ GROUPS = [
     }),
     ("Packaging, loaders, native backends and build farm", lambda f: f.startswith((
         "pytoc", "pyinstaller", "simd-vm", "fhe-vm", "oram", "rop",
-        "sgx", "tee", "zk-", "vm-", "jit", "nuitka", "docker",
+        "sgx", "tee", "zk-", "vm-", "jit", "docker",
         "section-", "split-", "microjit", "multi-binary", "multi-host",
         "distributed-", "dist-", "diversity", "gpu", "hpc", "cpu-",
         "kernel-assist", "uarch-diversity",

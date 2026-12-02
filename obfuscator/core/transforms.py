@@ -2534,12 +2534,14 @@ class DependencyScanner:
         pip_name = self.PACKAGE_MAP.get(root_pkg, root_pkg)
         self.found_packages.add(pip_name)
     def get_pip_install_cmd(self):
-        defaults = {"nuitka", "zstandard", "ordered-set", "requests", "websockets"} 
+        # Nuitka removed from the defaults 2026-12-03: the architecture is
+        # Cython/CPython-native; auto-installing a dead compiler into every
+        # build environment was pure legacy weight. This whole method has no
+        # callers in-tree (verified same day) and stays only because external
+        # operator scripts may import it.
+        defaults = {"zstandard", "ordered-set", "requests", "websockets"}
         final_set = defaults.union(self.found_packages)
         return "pip install " + " ".join(final_set)
-    def get_nuitka_args(self):
-        if not self.found_imports: return ""
-        return " ".join([f"--include-package={name}" for name in self.found_imports])
 
 
 def stego_encode(source_code):

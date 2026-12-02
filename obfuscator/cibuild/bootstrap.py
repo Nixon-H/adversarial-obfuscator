@@ -18,10 +18,8 @@ import platform
 import shutil
 import stat
 import subprocess
-import tarfile
 import tempfile
 import urllib.request
-import zipfile
 
 # Digests pinned from the official release archives (harvested 2026-12-02).
 # The pin is the protection: even a compromised release page or MITM cannot
@@ -116,12 +114,16 @@ def install_cli(tool, progress=None):
                 "install (possible tampering or upstream re-release)" % (fname, want_sha[:16], got[:16]))
         extract_root = os.path.join(tmpd, "x")
         os.makedirs(extract_root, exist_ok=True)
+        # Extraction confined through the project-wide helper: even though the
+        # archive is sha256-pinned, a bare extractall violates the tree-wide
+        # invariant pinned by tests/test_archive_confinement.py — defense in
+        # depth is not optional in this codebase, including for pinned inputs.
+        from obfuscator.core.archive_safety import (extract_tar_confined,
+                                                    extract_zip_confined)
         if fname.endswith(".zip"):
-            with zipfile.ZipFile(arc) as z:
-                z.extractall(extract_root)
+            extract_zip_confined(arc, extract_root)
         else:
-            with tarfile.open(arc) as t:
-                t.extractall(extract_root)
+            extract_tar_confined(arc, extract_root)
         osname = key[0]
         rel = pin["bin_relpath"][osname]
         # archives nest under a versioned top dir — find the binary anywhere

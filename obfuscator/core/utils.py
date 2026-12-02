@@ -337,7 +337,10 @@ def check_dependencies():
     else:
         UI.item("Python Version", ver_str, "FAIL")
         UI.fail("Python 3.8+ recommended")
-    tools_to_check = ["strip", "llvm-strip", "upx", "docker", "nuitka"]
+    # Nuitka dropped 2026-12-03: probing for a compiler the architecture
+    # no longer uses printed "NUITKA [x]" in every SYSTEM CHECK, reading as a
+    # failure to operators when nothing was wrong.
+    tools_to_check = ["strip", "llvm-strip", "upx", "docker"]
     for tool in tools_to_check:
         results["tools"][tool] = shutil.which(tool) is not None
     UI.check_tools(results["tools"])
