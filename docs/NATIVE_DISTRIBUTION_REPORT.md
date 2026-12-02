@@ -48,8 +48,8 @@ created. Workflow identifiers:
 
 - registration fix run (failed matrix, diagnostic value): `46891056081`
 - first full matrix: `46894636028` — linux-x86_64 ✓ linux-arm64 ✓ windows-x86_64 ✓ darwin-arm64 ✓ (after fixes), darwin-x86_64 never provisioned on macos-13
-- final matrix: `46896239586` — 4/5 success (darwin-x86_64 infrastructure-blocked)
-- intel-mac label correction run: `46898217737`
+- final matrix: `46896239586` — 4/5 success (darwin-x86_64 infrastructure-blocked on macos-13)
+- intel-mac label correction run: `46898217737` — **5/5 SUCCESS, all artifacts retrieved and verified**
 
 Measured end-to-end chain, all performed against the real service:
 
@@ -70,7 +70,7 @@ Measured end-to-end chain, all performed against the real service:
 | linux-arm64 | **Build verified** — compiled + import-verified on the arm64 runner; cannot execute on this x86_64 host (honest limit) | artifact 1d321dba815f…, tag import-verified |
 | windows-x86_64 | **Build verified** — compiled + import-verified on windows-latest; no local Windows runtime | artifact d10d57ff1b95… |
 | darwin-arm64 | **Build verified** — compiled + import-verified on macos-latest; no local macOS runtime | artifact 7e88e1124c67… |
-| darwin-x86_64 | **Blocked (infrastructure)** — macos-13 never provisioned in 2.5h+ across two runs; re-dispatched on macos-15-intel (run 46898217737), outcome pending at report time | see §6 |
+| darwin-x86_64 | **Build verified** — compiled + import-verified on macos-15-intel after the label correction; no local macOS runtime | run 46898217737, artifact d7b148a369ce… |
 | windows-arm64 | **Not attempted** — no native runner exists; cross-compilation rejected by design | — |
 | musl-linux | **Not attempted** — no native musl runner; documented gap | — |
 
@@ -87,10 +87,9 @@ Measured end-to-end chain, all performed against the real service:
 
 ## 6. Honest limitations and unverified items
 
-- **darwin-x86_64**: infrastructure-blocked at report time; the build
-  fixes are static-evidence-based and the arm64 success is strong evidence
-  for the shared Mach-O path, but the Intel leg is not verified until the
-  runner provisions.
+- **darwin-x86_64**: build + runner-import verified in run 46898217737;
+  local runtime execution impossible on this Linux host — runtime behavior
+  on a physical Intel Mac remains untested, as with all non-Linux targets.
 - **GitLab**: implementation complete with 4 mocked-API tests; NO live
   verification — no GitLab account/runner access in this environment.
   Not claimed as verified.
