@@ -1866,3 +1866,85 @@ def test_anomaly_annotation_present_in_refreshed_pending_list(tmp_path, monkeypa
     remaining = decided.get("pending") or []
     assert len(remaining) == 1
     assert remaining[0]["anomalies"] == ["novel-function"]
+
+
+def _subscribe(worker, phone, endpoint, customer=CUSTOMER, sign=True, ts_override=None):
+    stamp = ts_override or str(int(time.time()))
+    doc = {
+        "type": "subscribe", "version": 1, "customer": customer,
+        "key_id": phone.key_id(), "endpoint": endpoint, "ts": stamp,
+    }
+    if sign:
+        message = (b"nixon-remote-subscribe-v1\x00" + customer.encode("utf-8")
+                   + b"\x00" + phone.key_id().encode("ascii")
+                   + b"\x00" + endpoint.encode("utf-8")
+                   + b"\x00" + stamp.encode("ascii"))
+        doc.update(phone.assertion(message))
+    return _fetch(worker, doc)
+
+
+def test_subscribe_rejects_unauthenticated_requests(tmp_path, monkeypatch):
+    """The 2026-12-02 service-side red team registered and clobbered push
+    endpoints with no credentials at all; the write is now bound to the
+    enrolled passkey."""
+    module, worker, _sql, _target = _load_worker(tmp_path, monkeypatch)
+    _install_real_verify(module, monkeypatch)
+    phone = _Phone()
+    assert _enrol(worker, phone).get("enrolled") is True
+    endpoint = "https://push.example.test/legit"
+    # No assertion fields at all -- the exact red-team exploit shape.
+    out = _fetch(worker, {
+        "type": "subscribe", "version": 1, "customer": CUSTOMER,
+        "endpoint": "https://attacker.example.test/clobber",
+    })
+    assert "error" in out and out.get("subscribed") is not True
+    # key_id present but unsigned.
+    out = _subscribe(worker, phone, endpoint, sign=False)
+    assert "error" in out and out.get("subscribed") is not True
+
+
+def test_subscribe_accepts_passkey_signed_request(tmp_path, monkeypatch):
+    module, worker, sql, _target = _load_worker(tmp_path, monkeypatch)
+    _install_real_verify(module, monkeypatch)
+    phone = _Phone()
+    assert _enrol(worker, phone).get("enrolled") is True
+    endpoint = "https://push.example.test/legit"
+    out = _subscribe(worker, phone, endpoint)
+    assert out.get("subscribed") is True, out
+    rows = sql.exec(
+        "SELECT endpoint FROM push_subs WHERE customer = ?",
+        CUSTOMER).toArray()
+    assert [r[0] for r in rows] == [endpoint]
+
+
+def test_subscribe_assertion_is_endpoint_bound(tmp_path, monkeypatch):
+    """An assertion over endpoint A must not authorise a subscription for
+    endpoint B: the signed message covers the endpoint itself."""
+    module, worker, _sql, _target = _load_worker(tmp_path, monkeypatch)
+    _install_real_verify(module, monkeypatch)
+    phone = _Phone()
+    assert _enrol(worker, phone).get("enrolled") is True
+    endpoint_a = "https://push.example.test/a"
+    endpoint_b = "https://attacker.example.test/b"
+    stamp = str(int(time.time()))
+    message = (b"nixon-remote-subscribe-v1\x00" + CUSTOMER.encode("utf-8")
+               + b"\x00" + phone.key_id().encode("ascii")
+               + b"\x00" + endpoint_a.encode("utf-8")
+               + b"\x00" + stamp.encode("ascii"))
+    doc = {
+        "type": "subscribe", "version": 1, "customer": CUSTOMER,
+        "key_id": phone.key_id(), "endpoint": endpoint_b, "ts": stamp,
+    }
+    doc.update(phone.assertion(message))
+    out = _fetch(worker, doc)
+    assert "error" in out and out.get("subscribed") is not True
+
+
+def test_subscribe_rejects_stale_timestamp(tmp_path, monkeypatch):
+    module, worker, _sql, _target = _load_worker(tmp_path, monkeypatch)
+    _install_real_verify(module, monkeypatch)
+    phone = _Phone()
+    assert _enrol(worker, phone).get("enrolled") is True
+    stale = str(int(time.time()) - 3600)
+    out = _subscribe(worker, phone, "https://push.example.test/x", ts_override=stale)
+    assert "error" in out and out.get("subscribed") is not True
