@@ -403,13 +403,17 @@ class GlabTransport:
                     os.unlink(body_file.name)
                 except OSError:
                     pass
+        # glab exits 0 even on HTTP errors (measured: a 404 returned rc=0)
+        # — the status must be parsed from stderr regardless of exit code,
+        # or every API error masquerades as a 200 whose json body merely
+        # lacks the expected fields (silent-misbehavior class).
+        err = proc.stderr.decode("utf-8", "replace")
+        m = _re.search(r"HTTP (\d{3})", err) or _re.search(r"\b([45]\d{2})\b", err)
+        if m:
+            return _GlabResponse(int(m.group(1)), proc.stdout)
         if proc.returncode == 0:
-            # success — glab gives no status distinction; 200/201 both fine
             return _GlabResponse(200, proc.stdout)
-        err = proc.stderr.decode("utf-8", "replace") + proc.stdout.decode("utf-8", "replace")
-        m = _re.search(r"(\d{3})", err)
-        status = int(m.group(1)) if m else 500
-        return _GlabResponse(status, proc.stdout)
+        return _GlabResponse(500, proc.stdout)
 
     def get(self, url, headers=None, timeout=60, params=None, stream=False, **kw):
         return self._call("GET", url, params=params, timeout=timeout or 120)
