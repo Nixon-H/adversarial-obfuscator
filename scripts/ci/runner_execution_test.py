@@ -43,12 +43,18 @@ def main():
     cmd = [sys.executable, "-m", "obfuscator.core.pipeline", "build", app,
            "--in-place", "--package", "native-only", "--no-section-split",
            "--opt-level", "1"]
+    # pre-flight: module startup must work before diagnosing the build itself
+    pre = subprocess.run([sys.executable, "-m", "obfuscator.core.pipeline", "version"],
+                         capture_output=True, text=True, timeout=120, env=env, cwd=work)
+    print("pre-flight version rc=%d out=%s err=%s"
+          % (pre.returncode, (pre.stdout or "")[-120:], (pre.stderr or "")[-200:]))
     print("building protected artifact (native-only)...")
     proc = subprocess.run(cmd, cwd=work, env=env, capture_output=True, text=True,
                           timeout=1500)
     artifact = os.path.join(work, "dist", "myapp_protected.py")
     if not os.path.exists(artifact):
-        fail("no artifact produced rc=%d: %s" % (proc.returncode, (proc.stdout or "")[-200:]))
+        fail("no artifact produced rc=%d stdout=%s stderr=%s"
+             % (proc.returncode, (proc.stdout or "")[-200:], (proc.stderr or "")[-400:]))
     print("build: OK")
 
     art_bytes = open(artifact, "rb").read()
