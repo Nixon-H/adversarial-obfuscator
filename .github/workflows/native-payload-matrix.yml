@@ -110,6 +110,7 @@ jobs:
 
   exec-test:
     name: exec-test ${{ matrix.target }}
+    needs: build
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -130,5 +131,12 @@ jobs:
           python-version: ${{ inputs.python_version }}
       - name: Install pinned build dependencies
         run: pip install --require-hashes -r requirements.lock
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # pinned immutable; original actions/download-artifact@v4
+        with:
+          name: native-${{ matrix.target }}-py${{ inputs.python_version }}
+          path: native-dl/
+      - name: Populate verified cache from the build artifact
+        shell: bash
+        run: python scripts/ci/populate_cache.py native-dl/
       - name: Protected-artifact execution test
         run: python scripts/ci/runner_execution_test.py
