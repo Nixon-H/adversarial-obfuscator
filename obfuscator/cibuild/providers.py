@@ -394,7 +394,10 @@ class GlabTransport:
                 "w", suffix=".json", delete=False)
             json.dump(json_body, body_file)
             body_file.close()
-            argv += ["--input", body_file.name]
+            # glab does not infer the media type from --input (measured:
+            # pipeline creation answered HTTP 415 without this)
+            argv += ["--input", body_file.name,
+                     "-H", "Content-Type: application/json"]
         try:
             proc = subprocess.run(argv, capture_output=True, timeout=timeout)
         finally:
