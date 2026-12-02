@@ -34,7 +34,9 @@ PENDING so any continuation session can resume without re-investigation.
   passkey-bound subscribe fix, exploit retest result, positive/negative
   coverage, reproducibility).
 
-## In flight — round-5 artifact build
+## COMPLETED 2026-12-02: round-5 artifact built, verified, attacked — all three lanes filed (see docs/ROUND5_PROGRAMME_DELIVERABLES.md and /home/nixon/absmax-tmp/r5build/lanes/RESULT_*.md)
+
+## Historical note — round-5 artifact build
 
 - Location: `/home/nixon/absmax-tmp/r5build/`, script `build_r5.sh`, log `build_r5.log`
 - Maximum build of payload.py with ALL fixes at current HEAD: trial=7d,
@@ -76,9 +78,12 @@ Results go to /home/nixon/absmax-tmp/r5build/lanes/RESULT_*.md.
   deployment documentation.
 - Stage 9 — documentation sweep: update MAXIMUM_SECURITY.md / RESEARCH.md /
   README pointers to the new docs (REGRESSION_TRACEABILITY.md, NATIVE_PARITY.md).
-- Stage 11 — full regression validation: partitioned run per AGENTS.md.
-- Stage 12 — round-5 campaign execution + results documentation.
-- Final deliverables report — classify all objectives Verified/Partial/Blocked/Not-attempted.
+- Stage 11 — full regression validation: partitioned run IN PROGRESS at handoff
+  (7 partitions complete, 0 failures so far; runner at /home/nixon/absmax-tmp/r5regress/).
+  Finish the run and record the final tally.
+- Stage 12 — round-5 campaign: COMPLETE, all lanes filed.
+- Final deliverables report: docs/ROUND5_PROGRAMME_DELIVERABLES.md — complete except
+  final regression tally.
 
 ## Critical operational constraints (from AGENTS.md + prior sessions)
 
