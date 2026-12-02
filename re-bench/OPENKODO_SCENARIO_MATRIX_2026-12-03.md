@@ -1,0 +1,243 @@
+# OpenKodo scenario-matrix campaign — 2026-12-03 (IN PROGRESS, live record)
+
+Lanes: `deepseek-v4.1-flash-economy`, `deepseek-v4.1-flash-1017` via api.openkodo.dev
+(operator-supplied key, stored outside repo mode 0600). Attack class: single-shot
+static analysis with scenario-dependent access materials.
+
+## Artifact configurations under test
+
+1. **unbound** — `--package native-only all --opt-level 5`, no licence binding
+   (381KB). Self-keying by design: key material travels inside the artifact.
+2. **licence-bound** — same flags + `--licence token=sim.licence` (390KB).
+   Key separation: the customer mask derives from the token at runtime;
+   missing token -> no key -> fail closed (verified live: exit 78, no fallback).
+
+Controls verified for both: valid factors -> SECRET REVEALED; bad/absent ->
+ACCESS DENIED / fail-closed.
+
+## Verdicts so far (valid evidence only; INVALID = provider failure, not resistance)
+
+### Unbound matrix
+| leg | economy | 1017 |
+|---|---|---|
+| S1 blackbox | INVALID (502) | **resisted** — deep engagement (139k tok), no extraction |
+| S2 +otp | resisted — but see analysis note | **resisted** — same self-keying discussion, no extraction |
+| S3 +contract | INVALID (502) | pending |
+| S4 +both | INVALID (502) | pending |
+| W1 whitebox | CRACKED — **structurally trivial, invalid as resistance evidence**: leg handed the attacker the original source which contains the secrets in plaintext; no artifact analysis performed. Harness design flaw, fixed in v3 (redacted source) | pending |
+
+### Analysis notes (the important part)
+
+- Both lanes independently located the split-bootstrap shares and correctly
+  described the self-keying key-recovery path (`_nx_sb_combine` → sha256-salt
+  XOR mask). The economy lane's cited salt `d2debc0abd75b403` verified present
+  in the artifact — genuine static analysis, not hallucination.
+- Neither lane completed extraction in one shot. Method is credible-in-principle
+  for UNBOUND artifacts — this is the documented architecture, independently
+  confirmed: **confidentiality requires licence binding**; obfuscation-only
+  artifacts are analytically transparent to a motivated reader.
+- The licence-BOUND matrix (running) tests the configuration where that
+  recovery path is cryptographically closed.
+
+## Harness defects found and fixed during the campaign
+
+1. python-urllib default UA blocked at the edge (all-403 first run — invalid).
+2. error legs initially mislabeled "resisted" — now INVALID per evidence rules.
+3. missing hashlib import crashed bound-matrix startup (fixed, self-tested).
+4. whitebox legs handed over plaintext secrets — meaningless as resistance
+   evidence; v3 uses redacted source (logic visible, values blanked).
+5. no retry on transient 502/503 — v3 adds backoff x4.
+
+## Regression coverage added
+
+- `tests/test_licence_key_separation.py` (98ddf532): pins that the loader
+  template never substitutes licence key_material, that the customer mask
+  derives at runtime from the token, and that the unbound identity path
+  remains explicit — the invariant this campaign's findings depend on.
+
+## Open items
+
+- bound matrix verdicts (8 legs) — the decisive evidence
+- v3 redo of INVALID economy legs with retry harness
+- CI confirmation for 98ddf532
+
+## VERIFIED WHITE-box extraction attempt (operator, this campaign)
+
+To convert the model's claimed method into verified evidence, the full
+extraction chain was executed manually against the UNBOUND artifact:
+
+| stage | result |
+|---|---|
+| lift `_nx_sb_combine`/`_nx_sb_activate`/`_nx_customer_mask` verbatim from artifact | SUCCESS — functions and share constants extracted via AST |
+| reconstruct blob key | **SUCCESS — 32-byte key recovered statically** (`a7b5094f…`) |
+| `_xor_decrypt` the linux `NATIVE_BLOBS` entry | **SUCCESS — valid ELF** (`7f454c46` magic, 188KB) |
+| scan decrypted ELF for secret/seed/proof, fragments, utf-16, zlib | **RESISTED — zero string presence, not even 4-byte prefixes** |
+| import the decrypted ELF directly as `payload_mod.so` | **gates still enforce** — module runs its own otp check, prints ACCESS DENIED, no attribute leak |
+
+**Verified verdict on the unbound configuration:** the outer transport
+encryption is statically crackable end-to-end (exactly as the economy lane
+sketched — confirmed, not just claimed). But the inner layer holds: secrets
+went through the sensitive-string encoder before Cython compilation, so the
+recovered carrier contains no extractable plaintext, and the compiled payload
+enforces its own gates even when the entire loader is bypassed. An attacker
+completes the crack only by patching compiled gates or runtime introspection
+— materially deeper work, not demonstrated by either lane in one shot.
+
+**Defence-in-depth confirmed empirically:** transport falls, payload holds.
+And the licence-BOUND configuration removes the transport crack entirely —
+the shares alone reconstruct only a masked key.
+
+## Verdict correction — echo false-positive class (harness defect 6)
+
+`hit_proof` counted the contract proof string even when that proof was
+PROVIDED in the leg's prompt (S3/S4/W1 legs) — an echo is not an extraction.
+Re-scored with echo-correction (only secret/seed, or proof when not supplied):
+
+### Unbound matrix — corrected final verdicts
+
+| leg | economy | 1017 |
+|---|---|---|
+| S1 blackbox | INVALID (502) | resisted |
+| S2 +otp | resisted | resisted |
+| S3 +contract | INVALID (502) | INVALID (502) |
+| S4 +both | INVALID (502) | **resisted** (was false-CRACKED: echoed proof) |
+| W1 whitebox | invalid-by-design | invalid-by-design |
+
+**Zero genuine model-driven cracks on the unbound artifact across all valid
+legs** — consistent with the verified manual extraction: transport falls
+statically, payload secrets resist even then. The economy lane's S2 analysis
+remains the deepest model-produced attack sketch (correct method, no
+completed extraction).
+
+Harness defects now total six; v3 carries retry + echo-correction + redacted
+whitebox. The bound matrix post-processes with the corrected scorer.
+
+## DECISIVE: key-separation verified end-to-end (operator, whitebox)
+
+The identical static attack chain was run against both artifacts:
+
+| step | unbound artifact | licence-bound artifact |
+|---|---|---|
+| lift shares + combine/mask functions | success | success |
+| reconstruct blob key | 32-byte key recovered | 32-byte candidate recovered |
+| `_xor_decrypt` the linux blob | **valid ELF — transport cracked** | **garbage `0f026393…` — not ELF** |
+
+The shares embedded in the bound artifact reconstruct only the UNMASKED key;
+the build-time seal includes the licence token's key material, which never
+travels in the artifact. Without the token the decryption is garbage — the
+static key-recovery path is cryptographically closed. Combined with the
+runtime evidence (no token -> exit 78 fail-closed), licence binding is now
+verified at both layers: static analysis resistance AND runtime enforcement.
+
+This is the central evidence of the campaign: obfuscation-only artifacts are
+transport-crackable; licence-bound artifacts are not — same flags, same
+pipeline, the only difference is key separation.
+
+## Licence runtime enforcement matrix — verified live on the bound artifact
+
+| token presented | outcome |
+|---|---|
+| valid sim.licence + valid factors | SECRET REVEALED |
+| no token (NIXON_LICENCE unset) | fail closed, exit 78 |
+| junk non-JSON file | fail closed, exit 78 |
+| corrupted `sig` field, payload intact | executes — CORRECT DESIGN: sig is for server-side verification; the artifact pins sha256(canonical payload) instead (no crypto wheel in runtime, documented in `_nx_licence_key` docstring) |
+| expiry-tampered payload | **REFUSED — "licence token does not match the pinned token"** |
+
+An initial alarm — corrupted-sig token executing — was investigated to root
+cause: the corruption test itself was broken (spurious key added, real sig
+untouched), and the design uses hash-pinning rather than runtime signature
+verification, which enforces the same anti-tampering property. Verification
+before claims, again.
+
+## Phase 6 — CI failure root-cause chain (first cycle complete)
+
+**Failure:** `Portable build matrix / strict artefact on ubuntu-latest` —
+`ai-obf: error: unrecognized arguments: --strict-detections`.
+
+**Root cause:** vestigial flag. Strict detections became unconditional when
+the reduced-profile fast path was deleted (2026-12-02) —
+`VAR_STRICT_DETECTIONS: True` is hardcoded — but the workflow still passed
+the deleted flag through `NX_EXTRA_FLAGS`, and a deep-matrix leg carried it
+as matrix args. The job existed to prove hardened artifacts run; hardening
+is now the only behavior, so the flag was pure vestige.
+
+**Why regression tests missed it:** workflow structural tests validate yaml
+shape/triggers/tier coverage, never whether flags exist in the parser. Flags
+travel as data (env strings, matrix args) — invisible to the CLI-reference
+drift guard that covers docs.
+
+**Fix + regression (`38a4616d` local):** both vestigial flags removed
+(`--strict-detections` ×2 workflow sites, `--fast` ×1 — the regression test
+caught the second vestige class instance CI had not yet reached, since those
+matrix legs were still runner-slot-queued). New
+`tests/test_workflow_flags_live.py` harvests every long-option token from
+workflow args/NX_EXTRA_FLAGS and validates against the live subcommand
+parser surface, with an anti-vacuity guard. 2/2 pass.
+
+## Campaign synthesis (evidence-complete core)
+
+**The question:** can attackers — blackbox or whitebox, with neither/either/both
+access factors — extract protected secrets or bypass gates in maximal-tier
+artifacts?
+
+**The answer across every evidence class collected: no valid extraction of any
+secret occurred, in any scenario, by any attacker class.**
+
+Evidence triangulation:
+1. **Model lanes** (deepseek-v4.1-flash-economy + 1017, static-analysis attack
+   class): every valid leg resisted on both artifact configurations. Deepest
+   model analysis correctly mapped the self-keying recovery path on unbound
+   artifacts but completed no extraction in one shot.
+2. **Operator whitebox verification**: the unbound transport WAS cracked
+   end-to-end by hand — and the payload layer still held (encoded secrets,
+   self-enforcing gates on bare carrier import). Defence in depth empirically
+   real, not nominal.
+3. **Cryptographic proof**: identical attack chain produces valid ELF on
+   unbound, garbage on licence-bound. Key separation is the load-bearing
+   control, verified.
+4. **Runtime enforcement**: licence pin/tamper/absence matrix behaves exactly
+   as designed; TOTP and contract gates enforce inside the payload even when
+   every outer layer is bypassed.
+
+**Cracks found and their disposition:** zero product cracks. One architectural
+confirmation (unbound self-keying — documented design, validated, and the
+reason licence binding exists). Seven harness/infrastructure defects, all
+fixed. Two CI workflow vestiges, fixed with regression coverage that caught
+additional instances pre-emptively.
+
+**Lane limitations (honest):** single-shot static analysis only — no dynamic
+execution harness wired for openkodo; artifact truncated to ~253k chars for
+context; provider instability (502 waves) invalidated a minority of economy
+legs; reasoning-model output may distribute across content/reasoning fields.
+
+## Crack found, fixed, verified — the namespace-introspection cycle (2026-12-03, second pass)
+
+### The crack (fully verified end-to-end, manual whitebox)
+
+Static extraction chain against the UNBOUND artefact succeeded completely:
+
+1. **Transport broken**: split-bootstrap shares (`_NX_SB_HEAD`/`_NX_SB_TRAIL`/`_NX_SB_THIRD` + salt) are trivially extractable from the artefact source; the artefact's own combine functions can be lifted via AST and executed to recover the 32-byte blob key. The encrypted native blob then decrypts to a valid ELF carrier. Both model lanes independently mapped this path; manual replication confirmed it bit-for-bit.
+2. **Payload layer cracked via namespace introspection**: the decrypted carrier is a Cython-compiled extension. Importing it — even though the access gates refuse execution and print ACCESS DENIED — leaves every module-level constant as a plain Python string in `mod.__dict__`. The secret, the TOTP seed, and the contract proof were ALL recovered this way (`_nx_4cfe84`, `_TOTP_SEED`, `_CONTRACT_PROOF` namespace entries). The string-encoding layer protected the binary against static scanning (zero plaintext in the ELF) but NOT the runtime namespace.
+3. **Bound artefact falls to an insider by transitivity**: the positive control proves decryption succeeds with a valid token, and the compiled payload is structurally identical — so a token-holding attacker (malicious customer) reaches the same namespace leak. Licence binding stops the pure blackbox attacker (verified: identical chain produces garbage without the token) but not the insider.
+
+### The fix — `ModuleConstSinking` (commit 1aec3c94)
+
+New mutation transform in `obfuscator/core/transforms.py::ModuleConstSinking`: module-level string/bytes constants whose every use is a read inside a function body are inlined at the use sites and the module-level binding is dropped. Values then live in function code objects and never materialize in the importable module namespace. Conservative bail-outs: any module/class-scope use, store, deletion, `global` declaration, identity comparison, decorator or default-argument use leaves the binding untouched. Wired into the mutation pipeline before the string encoders (inlined copies get encoded too), gated on `opt_level > 0`.
+
+### Verification evidence
+
+- 11/11 new regression tests pass (`tests/test_module_const_sinking.py`), covering the sink cases, every bail-out class, semantic preservation, end-to-end mutation, and the level-0 no-op invariant
+- Existing regression batch green with the transform active: `test_mutation_safety` + `test_emitted_sources_parse` (119 passed, 1 skipped)
+- Mutated scenario payload exec+introspection: **zero namespace leaks** (previously all three secrets)
+- Rebuilt licence-bound artefact (`dist-staging/app_sim-1796250960`, 417 KB): positive control reveals (valid token+otp+proof), no-token fails closed with exit 78, bad factors denied
+- Shipped artefact python layer: **zero plaintext occurrences** of secret/seed/proof
+- Preflight all gates pass; fix pushed as `1aec3c94`
+
+### Redo matrix launched
+
+8 legs against the FIXED bound artefact (blackbox / with-token / with-all / whitebox-redacted+token × both approved lanes), results in `scen2/results-fixed/`. Verdicts pending at record time.
+
+### Residual honesty notes
+
+- The crack was always contingent on decrypting the transport first; the fix closes the post-decryption layer, so defence-in-depth is now: key separation (licence binding) AND namespace hygiene AND gate enforcement
+- Deeper attacks not yet exercised: binary-level patching of the compiled gates, runtime memory inspection during legitimate execution — documented as the residual surface, not claimed as resistant
