@@ -1,5 +1,7 @@
 # Native Binary Distribution Infrastructure
 
+
+> Operator environment variables: [ENVIRONMENT_VARIABLES.md](ENVIRONMENT_VARIABLES.md)
 Status: implemented and remotely verified (2026-12-02). This document is
 the operator-facing contract for cross-platform native payload binaries:
 how they are built remotely, retrieved, verified, cached, and selected —
