@@ -53,7 +53,11 @@ jobs:
           # macos-latest is Apple Silicon (arm64); Intel requires macos-13.
           # ubuntu-24.04-arm is GitHub's native arm64 Linux runner.
           - target: linux-x86_64
-            runner: ubuntu-latest
+            # NOT ubuntu-latest: glibc floor compatibility requires building
+            # against the OLDEST glibc in the support matrix (manylinux
+            # principle). Measured: latest produced a glibc-2.43 floor that
+            # glibc-2.41 hosts cannot run. 22.04 = glibc 2.35.
+            runner: ubuntu-22.04
           - target: linux-arm64
             runner: ubuntu-24.04-arm
           - target: windows-x86_64
