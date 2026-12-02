@@ -1974,14 +1974,33 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
         # -shared.  -fvisibility-inlines-hidden is C++-only and gcc warns on
         # it for C, so it is dropped from the C compile (it was already
         # there before this change; the warning is now gone).
-        _hard_flags = [
-            "-fPIC",
-            "-fstack-protector-strong",
-            "-D_FORTIFY_SOURCE=2",
-            "-fcf-protection=full",
-            "-Wl,-z,relro,-z,now",
-            "-Wl,-z,noexecstack",
-        ]
+        # Platform/abi-conditional hardening (measured in the first remote
+        # matrix run, 2026-12-02): -fcf-protection is x86-only control-flow
+        # enforcement (clang errors on arm64 targets: "option cf-protection
+        # cannot be specified on this target"); -z relro/now/noexecstack are
+        # ELF linker concepts meaningless to the macOS Mach-O linker, and
+        # _FORTIFY_SOURCE needs glibc headers. Probing per-OS/arch here keeps
+        # every matrix leg on the strongest set its toolchain actually
+        # implements instead of a retry cascade that strips x86 protections
+        # off an arm64 build for the wrong reason.
+        import platform as _hf_plat
+        _hf_os = _hf_plat.system().lower()
+        _hf_machine = _hf_plat.machine().lower()
+        _hf_is_x86 = _hf_machine in ("x86_64", "amd64", "i386", "i686", "x86")
+        _hard_flags = ["-fPIC", "-fstack-protector-strong"]
+        if _hf_os == "linux":
+            _hard_flags += ["-D_FORTIFY_SOURCE=2",
+                            "-Wl,-z,relro,-z,now", "-Wl,-z,noexecstack"]
+            if _hf_is_x86:
+                _hard_flags.append("-fcf-protection=full")
+        elif _hf_os == "windows":
+            # MinGW gcc: relro/nx are ELF concepts; cf-protection valid on x86.
+            if _hf_is_x86:
+                _hard_flags.append("-fcf-protection=full")
+        elif _hf_os == "darwin":
+            # Mach-O: no -z linker flags at all; cf-protection x86-only.
+            if _hf_is_x86:
+                _hard_flags.append("-fcf-protection=full")
         # §5-B COMPILER DIVERSITY.  The same flags, two backends. Measured
         # 2026-11-18 on an identical source: gcc 51 instructions vs clang 68,
         # opcode-distribution cosine 0.9296, trigram Jaccard 0.1667 -- versus
@@ -2017,11 +2036,26 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
             _cc = _cc_avail[0]
         print("    [+] Native backend: %s%s"
               % (_cc, "" if len(_cc_avail) > 1 else " (the only one installed)"))
+        # Platform-specific link semantics (first remote matrix, 2026-12-02):
+        # ELF leaves Python symbols undefined for runtime resolution. Mach-O
+        # needs -undefined dynamic_lookup for the same effect or the link
+        # fails outright; Windows PE cannot defer symbols at all -- the
+        # extension must link against the pythonXY import library. Without
+        # these, every non-Linux leg compiles and then dies at the linker.
+        import sysconfig as _lsc
+        _link_extra = []
+        if _hf_os == "darwin":
+            _link_extra = ["-undefined", "dynamic_lookup"]
+        elif _hf_os == "windows":
+            _pylib = _lsc.get_config_var("LIBDIR") or ""
+            _pyv = _lsc.get_python_version().replace(".", "")
+            if _pylib:
+                _link_extra = ["-L", _pylib, "-lpython%s" % _pyv]
         _gcc_argv = [_cc, "-shared", "-O3", "-flto",
                      "-fvisibility=hidden", "-std=c99"] + _hard_flags + [
-                     "-I", __import__("sysconfig").get_paths()["include"],
+                     "-I", _lsc.get_paths()["include"],
                      "-I", ".", "-o", "payload_module.so",
-                     "payload.c", "enforcement.c"]
+                     "payload.c", "enforcement.c"] + _link_extra
         # Invoke the compiler DIRECTLY so its diagnostics reach us.  The
         # previous form ran gcc inside `python -c` + check_call, which printed
         # a Python traceback and DISCARDED gcc's message -- the build then
@@ -2036,13 +2070,14 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
             # Retry once WITHOUT the optional hardening flags that some
             # toolchains do not implement (old gcc, musl, MSVC fronts).
             # The mandatory ones (stack protector, RELRO, NX) stay.
-            _core_flags = ["-fPIC", "-fstack-protector-strong",
-                           "-Wl,-z,relro,-z,now", "-Wl,-z,noexecstack"]
+            _core_flags = ["-fPIC", "-fstack-protector-strong"]
+            if _hf_os == "linux":
+                _core_flags += ["-Wl,-z,relro,-z,now", "-Wl,-z,noexecstack"]
             _gcc_retry = [_cc, "-shared", "-O3", "-flto",
                           "-fvisibility=hidden", "-std=c99"] + _core_flags + [
-                          "-I", __import__("sysconfig").get_paths()["include"],
+                          "-I", _lsc.get_paths()["include"],
                           "-I", ".", "-o", "payload_module.so",
-                          "payload.c", "enforcement.c"]
+                          "payload.c", "enforcement.c"] + _link_extra
             gcc_result = subprocess.run(_gcc_retry, cwd=build_dir,
                                         capture_output=True, text=True,
                                         timeout=600)

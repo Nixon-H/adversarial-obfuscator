@@ -105,7 +105,11 @@ NX_EXPORT int nx_apply_protections(void)
     /* Windows / other: nothing to apply (see header comment). */
 #endif
     /* Fatal signals route to the silent kill ladder; SIGPIPE is ignored so
-       a broken pipe cannot kill the artefact mid-run. */
+       a broken pipe cannot kill the artefact mid-run. POSIX-only: Windows
+       has neither sigaction nor SIGPIPE; the CRT offers no equivalent with
+       the same semantics, so the ladder is compiled out there rather than
+       faked (a no-op #define would compile a lie). */
+#ifndef _WIN32
     {
         struct sigaction ign;
         ign.sa_handler = SIG_IGN;
@@ -128,5 +132,6 @@ NX_EXPORT int nx_apply_protections(void)
         sigaction(SIGBUS, &fatal, 0);
 #endif
     }
+#endif /* _WIN32 */
     return applied;
 }

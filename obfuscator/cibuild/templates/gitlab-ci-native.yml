@@ -1,0 +1,75 @@
+# GitLab CI native payload build matrix — functional parity with the
+# GitHub Actions workflow (native-payload-matrix.yml): same build script,
+# same verification steps, same manifest contract, same artifact rules.
+#
+# Deploy: copy this file to .gitlab-ci.yml in the target repository (or
+# include it from an existing pipeline). The pipeline is manual-trigger
+# only by design — nothing here should run implicitly on every push.
+#
+# Runner requirements: GitLab runners tagged per-OS are an operator
+# concern. SaaS gitlab.com provides Linux runners natively; Windows and
+# macOS runners require operator-provided runners (GitLab SaaS macOS
+# runners exist in beta tier). This file expresses intent via tags and
+# each job fails fast if the host cannot satisfy it — no silent skipping.
+
+stages:
+  - build
+
+.native-build-base:
+  stage: build
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "trigger"'
+      when: manual
+    - when: never
+  artifacts:
+    expire_in: 7 days
+    when: on_success   # a failed leg never produces an artifact
+    paths:
+      - native-out-*/
+  before_script:
+    - python3 --version
+    - pip install --require-hashes -r requirements.lock
+  script:
+    - python3 scripts/ci/native_payload_build.py --payload "${PAYLOAD_PATH:-scripts/ci/reference_payload.py}" --out "native-out-${TARGET}" --builder gitlab
+    - ls -la "native-out-${TARGET}"
+    - test -f "native-out-${TARGET}/manifest.json"
+    - test -f "native-out-${TARGET}/checksums.txt"
+    - cat "native-out-${TARGET}/manifest.json"
+
+native:linux-x86_64:
+  extends: .native-build-base
+  tags: [linux, x86_64]
+  variables:
+    TARGET: linux-x86_64
+
+# ARM64 Linux requires an operator-provided arm64 runner — GitLab SaaS
+# does not offer one natively as of this writing. The job is explicit
+# rather than hidden: if no runner picks it up, it stays pending, which
+# the orchestration layer reports as infrastructure-unavailable, NOT as a
+# build failure.
+native:linux-arm64:
+  extends: .native-build-base
+  tags: [linux, arm64]
+  variables:
+    TARGET: linux-arm64
+
+native:windows-x86_64:
+  extends: .native-build-base
+  tags: [windows]
+  variables:
+    TARGET: windows-x86_64
+  before_script:
+    - python --version
+    - pip install --require-hashes -r requirements.lock
+
+native:darwin-arm64:
+  extends: .native-build-base
+  tags: [macos, arm64]
+  variables:
+    TARGET: darwin-arm64
+
+native:darwin-x86_64:
+  extends: .native-build-base
+  tags: [macos, x86_64]
+  variables:
+    TARGET: darwin-x86_64
