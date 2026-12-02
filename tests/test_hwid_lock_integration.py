@@ -2,8 +2,10 @@
 
 The loader template (obfuscator/core/pipeline.py::generate_hybrid_loader_script)
 embeds a stdlib-only ``_nx_hwid_unlock`` (PBKDF2-HMAC-SHA256 + SHA-256-CTR
-stream, mirroring obfuscator/hwid_lock.py). The runtime HWID is
-``format(uuid.getnode(), "x")``; --hwid must equal that string. Wrong host or
+stream, mirroring obfuscator/hwid_lock.py). The runtime HWID is the composite
+``node|mac|machine-id|platform`` fingerprint — identical to
+``obfuscator.trial_bind.fallback_fingerprint()`` — so ``--hwid`` must equal that
+string (this is what the documented operator workflow passes). Wrong host or
 tampered data raises ValueError.
 """
 import json
@@ -32,15 +34,16 @@ def _extract_unlock(loader_src):
 
 
 def _hwid():
-    """What the emitted loader derives: the sysfs MAC, not uuid.getnode().
+    """What the emitted loader derives: the composite fallback fingerprint.
 
-    uuid.getnode() can shell out to ip/ifconfig/arp (and blocks for
-    minutes inside the threaded loader), and returns a random per-process
-    value when every method fails -- so the loader reads
-    /sys/class/net/*/address instead.
+    The loader's ``_nx_hwid_dynamic()`` collects
+    ``node|mac|machine-id|platform`` byte-identically to
+    ``fallback_fingerprint()`` — the MAC component comes from
+    /sys/class/net/*/address rather than uuid.getnode() (which can shell
+    out to ip/ifconfig/arp and blocks inside the threaded loader).
     """
-    from obfuscator.hwid import machine_fingerprint_part
-    return machine_fingerprint_part()
+    from obfuscator.trial_bind import fallback_fingerprint
+    return fallback_fingerprint()
 
 
 def test_inline_unlock_roundtrip_same_host():

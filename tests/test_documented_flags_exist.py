@@ -39,6 +39,8 @@ FOREIGN_FLAGS = frozenset({
     "--target",
     # the repo's own tooling (scripts/lint/*.py)
     "--apply", "--calls-only", "--range", "--only",
+    # scripts/run_test_partitions.py (documented in DEVELOPER.md)
+    "--test-timeout", "--out-dir",
 })
 
 #: Prose fragments, not flags: the docs write "--no-" and "--skip-" when
