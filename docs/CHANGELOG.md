@@ -528,7 +528,7 @@ checks they agree).
 - **The loader's environment detections could not be gates.** The
   anti-sandbox, anti-emulator, anti-debug-frame, geo-fence and
   licence checks only perturbed the loader's hash chain. They are now
-  armable with `--strict-detections`, which makes a detection terminate
+  armable with the now-retired `--strict-detections` spelling, which makes a detection terminate
   the artifact.
 - **The 11 loader-only flags on `scripts/build.py` were accepted and
   silently ignored.** They now fail loudly, with a pointer to the
@@ -615,10 +615,13 @@ this file is a summary:
 
 ## Hardened by default, and the counter-REA port
 
-**`--strict-detections` is no longer opt-in.** Since `1649dc0` it is the
-default and `--fast` selects the reduced posture; a plain build is the
-protected one. Any earlier note in this file describing it as an opt-in
-arming flag is stale.
+**The retired `--strict-detections` spelling is no longer opt-in history:**
+since `1649dc0` strict detection became the default and the retired `--fast`
+spelling selected the reduced posture; a plain build is the protected one.
+Any earlier note in this file describing it as an opt-in arming flag is
+stale. Both spellings were later retired outright when the reduced posture
+was deleted (strict detection is unconditional), so no CLI accepts them any
+more.
 
 **Counter-REA shields** (`obfuscator/anti_rea.py`, ported from
 [BLA](https://github.com/qybaihe/bla)) are on by default: architecture-mirage
