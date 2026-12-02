@@ -3808,6 +3808,8 @@ def _load_native():
                     spec = importlib.util.spec_from_file_location(
                         _nx_mod_name, path, loader=_nx_loader)
                     if not (spec and spec.loader):
+                        globals()["_NX_LAST_LOAD_ERR"] = (
+                            "%s: spec_from_file_location returned no loader" % _nx_mod_name)
                         continue
                     module = importlib.util.module_from_spec(spec)
                     # §1 CFI checkpoint 3 of 3 on the native path. This is the
@@ -3819,7 +3821,9 @@ def _load_native():
                     spec.loader.exec_module(module)
                     _nx_ok = True
                     break
-                except ImportError:
+                except ImportError as _nx_imp_err:
+                    globals()["_NX_LAST_LOAD_ERR"] = "%s: %s: %s" % (
+                        _nx_mod_name, type(_nx_imp_err).__name__, _nx_imp_err)
                     continue
                 except SystemExit:
                     raise
@@ -3895,9 +3899,11 @@ if __name__ in ("__main__", "__mp_main__"):
     if __NX_NATIVE_ONLY_GUARD__ and _nx_native_verdict is None:
         try:
             _nx_m = __import__("sys")
+            _nx_detail = globals().get("_NX_LAST_LOAD_ERR")
             _nx_m.stderr.write(
                 "[FATAL] native-only artefact: the embedded blobs could not "
-                "be loaded and no Python fallback exists (exit 78)\n")
+                "be loaded and no Python fallback exists (exit 78)%s\n"
+                % ((" | last load error: " + str(_nx_detail)[:300]) if _nx_detail else ""))
             _nx_m.stderr.flush()
             _nx_m.exit(78)
         except SystemExit:
