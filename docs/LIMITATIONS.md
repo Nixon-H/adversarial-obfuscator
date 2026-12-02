@@ -344,6 +344,28 @@ standing rule is that a claim gets a check, and the check must be able to fail.
   file itself contains.
 Reference: `docs/SECURITY_FEATURES.md` §3.3a/§3.3b.
 
+## Windows platform bring-up chain (2026-12-02, resolved)
+
+The cross-platform execution matrix surfaced a cascade of Windows defects,
+each masked by the one before it — compile success had hidden the fact that
+no protected artifact had ever executed on Windows:
+
+1. **startup encoding** (above) — pipeline died before any output.
+2. **decode-side sibling** — subprocess `text=True` locale-default decoding
+   crashed reader threads on UTF-8 child output; 22 product-side sites
+   hardened with explicit `encoding="utf-8", errors="replace"`.
+3. **loader blob detection** — fixed-length slice equality against magic
+   constants could never match PE's two-byte `MZ`; every Windows native blob
+   was rejected before import, fail-closed exit 78. Fixed with prefix
+   matching; verified by end-to-end runner execution.
+4. **enforcement parity** — `nx_apply_protections` is a documented no-op on
+   Windows (no dumpable/core-dump equivalent exists); in-process enforcement
+   only, per the table above. Not a regression — a platform truth.
+
+Historical note: pre-fix Windows artifacts were not "weakly protected" —
+they were fail-closed non-functional, the safe direction. No operator ever
+received a silently-degraded Windows artifact; they received nothing.
+
 ## Windows console encoding defect (fixed 2026-12-02)
 
 Pre-existing platform defect surfaced by the cross-platform execution
