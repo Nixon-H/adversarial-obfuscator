@@ -111,6 +111,161 @@ class TypeHintStripper(ast.NodeTransformer):
                 return None
             node.names = kept
         return node
+class ModuleConstSinking:
+    """Sink module-level string/bytes constants into the function bodies that
+    read them, then drop the module-level binding.
+
+    Motivation (measured 2026-12-03, openkodo scenario campaign): a Cython-
+    compiled payload keeps every module-level constant as a plain Python
+    string in the module namespace. An attacker who imports the carrier --
+    even one the access gates refuse to run -- recovers the material with
+    ``mod.__dict__`` introspection. Constants referenced only inside function
+    bodies live in the function code objects instead and never materialize in
+    the importable namespace, so the introspection surface closes.
+
+    Conservative by construction: a name is sunk only when EVERY use is a
+    read inside a function body. Any module/class-scope use, store, deletion,
+    ``global`` declaration, identity comparison (``is``), decorator or
+    default-argument use leaves the binding untouched. Semantic no-op for the
+    cases it accepts: the same immutable value is bound at every read.
+    """
+
+    def __init__(self):
+        self.sunk = 0
+
+    def _collect_candidates(self, tree):
+        cands = {}
+        self._def_sites = set()
+        for idx, node in enumerate(tree.body):
+            if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                    and isinstance(node.targets[0], ast.Name)
+                    and isinstance(node.value, ast.Constant)
+                    and isinstance(node.value.value, (str, bytes))):
+                name = node.targets[0].id
+                if name.startswith('__') and name.endswith('__'):
+                    continue
+                cands.setdefault(name, []).append(idx)
+                self._def_sites.add(id(node.targets[0]))
+        return cands
+
+    class _UseScan(ast.NodeVisitor):
+        """Classify every use of candidate names. Tracks whether the use sits
+        inside a function body; decorators and argument defaults evaluate in
+        the enclosing scope, so they are scanned at the outer depth."""
+
+        def __init__(self, names, def_sites=()):
+            self.names = names
+            self.def_sites = set(def_sites)
+            self.uses = {n: [] for n in names}
+            self.bail = set()
+            self.depth = 0
+
+        def _record(self, node, ctx_ok):
+            if isinstance(node, ast.Name) and node.id in self.names:
+                if id(node) in self.def_sites:
+                    return  # the candidate's own definition-site store
+                if isinstance(node.ctx, (ast.Store, ast.Del)):
+                    self.bail.add(node.id)
+                elif self.depth < 1:
+                    self.bail.add(node.id)
+                else:
+                    self.uses[node.id].append(node)
+
+        def visit_Name(self, node):
+            self._record(node, True)
+            self.generic_visit(node)
+
+        def visit_Global(self, node):
+            for n in node.names:
+                if n in self.names:
+                    self.bail.add(n)
+
+        def visit_Compare(self, node):
+            if any(isinstance(op, (ast.Is, ast.IsNot)) for op in node.ops):
+                for sub in ast.walk(node):
+                    if isinstance(sub, ast.Name) and sub.id in self.names:
+                        self.bail.add(sub.id)
+            self.generic_visit(node)
+
+        def _visit_deflike(self, node):
+            for dec in getattr(node, 'decorator_list', []) or []:
+                self.visit(dec)
+            args = getattr(node, 'args', None)
+            if args is not None:
+                for default in list(args.defaults) + [d for d in args.kw_defaults if d]:
+                    self.visit(default)
+            self.depth += 1
+            for stmt in node.body:
+                self.visit(stmt)
+            self.depth -= 1
+
+        def visit_FunctionDef(self, node):
+            self._visit_deflike(node)
+
+        visit_AsyncFunctionDef = visit_FunctionDef
+
+        def visit_Lambda(self, node):
+            self._visit_deflike(node)
+
+        def visit_ClassDef(self, node):
+            # Class-body statements execute in class scope, not function
+            # scope, so direct reads there are a bail. Methods are functions:
+            # they manage their own depth when visited.
+            for dec in node.decorator_list or []:
+                self.visit(dec)
+            for base in node.bases or []:
+                self.visit(base)
+            for kw in node.keywords or []:
+                self.visit(kw)
+            for stmt in node.body:
+                if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    self.visit(stmt)
+                else:
+                    saved = self.depth
+                    self.depth = 0
+                    self.visit(stmt)
+                    self.depth = saved
+
+    class _UseRewrite(ast.NodeTransformer):
+        def __init__(self, replace):
+            self.replace = replace  # id(node) -> Constant value
+
+        def visit_Name(self, node):
+            val = self.replace.get(id(node))
+            if val is not None:
+                return ast.copy_location(ast.Constant(value=val), node)
+            return node
+
+    def run(self, tree):
+        cands = self._collect_candidates(tree)
+        if not cands:
+            return tree
+        multi = {n for n, idxs in cands.items() if len(idxs) > 1}
+        scan = self._UseScan(set(cands), self._def_sites)
+        scan.visit(tree)
+        sinkable = {}
+        for name, idxs in cands.items():
+            if name in scan.bail or name in multi:
+                continue
+            if not scan.uses.get(name):
+                # No reads anywhere: sinking would not change the introspection
+                # surface (and removal could alter behaviour), so leave it.
+                continue
+            sinkable[name] = (idxs[0], tree.body[idxs[0]].value.value)
+        if not sinkable:
+            return tree
+        replace = {}
+        for name in sinkable:
+            for node in scan.uses[name]:
+                replace[id(node)] = sinkable[name][1]
+        tree = self._UseRewrite(replace).visit(tree)
+        drop = {sinkable[n][0] for n in sinkable}
+        tree.body = [node for i, node in enumerate(tree.body) if i not in drop]
+        ast.fix_missing_locations(tree)
+        self.sunk = len(sinkable)
+        return tree
+
+
 class FStringLowering(ast.NodeTransformer):
     def visit_JoinedStr(self, node):
         # Do not approximate formatted values. f"{x}" invokes the format

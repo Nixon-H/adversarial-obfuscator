@@ -10,7 +10,7 @@ from .utils import (
 from .transforms import (
     ASTMutator, BogusExceptionHandler, BuiltinAliaser, CallGraphObfuscator, CodeChecksumInjector,
     ConstantUnfolder, ControlFlowFlattener, DynamicCodeGenerator, EnhancedJunkInserter,
-    TemporalRedundancyWrapper,
+    ModuleConstSinking, TemporalRedundancyWrapper,
     ExtendedArgBreaker, FStringLowering, InstructionSubstitutor, MetadataStripper,
     OpaquePredicateInjector, ScopeAnalyzer, StringLiteralObfuscator, SymbolRenamer,
     TypeHintStripper, UnicodeIdentifierEncoder, VariableSplitter, get_random_var_name, stego_encode
@@ -566,6 +566,15 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
         tree = fstring_lower.visit(tree)
         stripper = TypeHintStripper()
         tree = stripper.visit(tree)
+        if (int(options.get('opt_level') or 0) > 0
+                and options.get('sink_module_consts', True)):
+            # Namespace-introspection hardening (openkodo campaign 2026-12-03):
+            # module-level string constants survive compilation as plain
+            # entries in the carrier module's __dict__, readable even when the
+            # access gates refuse execution. Sinking them into the function
+            # bodies that read them closes that surface. Runs before the
+            # string encoders so the inlined copies get encoded too.
+            tree = ModuleConstSinking().run(tree)
         secure_map = {}
         # FIRST, before any other transform. Junk, CFF and opaque-predicate
         # injection add calls to every function, so a purity test run afterwards
