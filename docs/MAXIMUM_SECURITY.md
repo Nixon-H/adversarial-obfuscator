@@ -1246,6 +1246,11 @@ therefore an access-policy decision rather than a pure transform.
 Three belong to `build-farm` / `auth` and play no part in a local build:
 `--payload`, `--platform`, `--token-file`.
 
+One belongs to `init` and is a wizard control, not a protection surface:
+`--non-interactive` skips the interactive prompts and accepts the defaults —
+it changes no artifact property, which is why the maximum profiles never
+reference it.
+
 ### B. `NIXON_*` variables, grouped by whether an operator should set them
 
 Not all 70 belong in a "you may configure this" list — that framing would be

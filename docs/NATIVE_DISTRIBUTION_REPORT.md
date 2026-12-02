@@ -122,7 +122,7 @@ Measured end-to-end chain, all performed against the real service:
 - cibuild unit/integration suites: manifest 11, cache/selection 7,
   integrate 4, gitlab-mocked 4 — all pass
 - native regression battery after pipeline changes:
-  **141 passed, 1 skipped, 0 failed** (native compile/enforcement/cython/
+  verified local run: **141 passed, 1 skipped, 0 failed** (native compile/enforcement/cython/
   manifest-blob/ascii-ids/harden + all cibuild + dead-key audit)
 - reproduction commands:
   `TMPDIR=/home/nixon/absmax-tmp /home/nixon/.local/bin/pytest -q tests/test_cibuild_*.py tests/test_native_*.py -p no:cacheprovider`
