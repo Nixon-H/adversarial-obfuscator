@@ -51,7 +51,7 @@ breaks dataclasses, `match`, closures, or async is not a usable maximum.
 
 **What "verified" means here:** the build completed, the artefact ran, and the
 protection was observable (a licence-bound artefact refuses without its token;
-a sectioned artefact is built by the section path; a `--fast` build warns that
+a sectioned artefact is built by the section path; a `--fast` (removed 2026-12-02: strict enforcement is unconditional) build warns that
 detections are reduced). It does **not** mean the protection was tested against
 an analyst. No such test exists.
 
@@ -69,7 +69,7 @@ where more than one sample exists. Do not use size as a proxy for strength.
 | **High (packed loader defaults)** | O5 full set, section split on (4 sections), anti-REA **balanced**, strict detections, frozen-stdlib snapshot, stdlib audit, audit-hook detector, 100 packaging layers | Runs; 3.55 MB artefact; no cloud | **387 s** (one run), **3,554,107 bytes** | Strongest **default** posture; all controls client-side; no measured resistance |
 | **Maximum practical (verified)** | High + anti-REA **maximum**, section count 6, watermark, trial 7 d, licence token, **25 packaging layers** | Runs **with token**; exits 1 without it; no cloud | **69–99 s** (4 runs), **1.46–8.25 MB** (high variance) | Strongest combination verified under a ~2-min budget. Anti-REA effect unmeasured; 25 layers is less packaging depth than default |
 | **Maximum flags, 100 layers (negative)** | Maximum practical with default 100 layers | **Did not finish in 600 s**; stopped during packaging layer 61 | >600 s, no artefact | Not practical on this payload/host |
-| **Reduced (`--fast`) (negative control)** | Loader defaults but detections warn only, lower noise/rdtsc | Runs; warning printed twice | **48 s**, **2.20 MB** | Weaker by design; useful only as a control |
+| **Reduced (`--fast` (removed 2026-12-02: strict enforcement is unconditional)) (negative control)** | Loader defaults but detections warn only, lower noise/rdtsc | Runs; warning printed twice | **48 s**, **2.20 MB** | Weaker by design; useful only as a control |
 
 ### 2.1 Source-emitter measurements
 
@@ -99,7 +99,7 @@ poor proxy for transformation strength.
 | Default, no bindings | 25 | 51 s | 2,916,591 B | No | Yes |
 | Watermark + trial only | 25 | 51 s | 2,744,524 B | No | Yes |
 | Licence only | 25 | 80 s | 4,395,199 B | Yes | Yes with token |
-| `--fast` | 25 | 48 s | 2,195,694 B | No | Yes |
+| `--fast` (removed 2026-12-02: strict enforcement is unconditional) | 25 | 48 s | 2,195,694 B | No | Yes |
 | Maximum flags | 100 | **>600 s (timeout)** | **none** | — | No |
 
 The size spread at 25 layers — 1.46 MB to 8.25 MB for the same configuration —
@@ -186,7 +186,7 @@ can be less availability.**
 | `--section-split` on the loader | **Redundant**; default is on | parser `default=True` |
 | `--section-count N` without `--section-split` | Works, because split is on by default | parser test |
 | `--section-split` + `--lowering native` (no fallback payload) | **Silently skipped**; sections need a fallback payload | code: `if section_split and _plain and not native_only` |
-| `--fast` + `--strict-detections` | **Order-dependent**; both write the same dest; last wins | parser test: fast→strict = True, strict→fast = False |
+| `--fast` (removed 2026-12-02: strict enforcement is unconditional) + `--strict-detections` | **Order-dependent**; both write the same dest; last wins | parser test: fast→strict = True, strict→fast = False |
 | `--anti-rea-level maximum` + `--no-anti-rea` | **`--no-anti-rea` wins**; level is ignored | parser test; `anti_rea` false |
 | `--access hwid-lock` without `hwid=STR` | **Silently disabled** | `hwid_lock=(flag and bool(hwid))` |
 | `--licence token=` + `--licence salt=` | **Token wins**; its `key_material` becomes the salt | pipeline: `_customer_salt = _lic_key_material` |
@@ -610,7 +610,7 @@ NIXON_LICENCE=acme.licence NX_SEAL_SHARD=$NX_SEAL_SHARD \
 Every remaining loader flag is either in one of these commands or
 deliberately excluded: `--access one-shot` (self-destruct after the first
 run — breaks re-runs, add only for burn-after-use payloads), `--exclude …`
-(nothing: every shield family is on), `--fast` / `--public` /
+(nothing: every shield family is on), `--fast` (removed 2026-12-02: strict enforcement is unconditional) / `--public` /
 `--debug-dump-raw` / `--pin-structure` (weaken or debug — never in a max
 build), `--tor`/`--tor-proxy` (build-host privacy, not artifact security),
 `--resume`/`--exclude-android`/`--python` (farm ops), `--keep-farm-repo`
@@ -802,7 +802,7 @@ weaker posture — that trade-off is now measured rather than assumed.
 - `--research crypto-binding` does not decrypt at run time.
 - `--research code-genome` at defaults is 1,500 evaluations and can stall a build.
 - `--opt-level 5`, `--section-split` are redundant on the loader.
-- `--fast` and `--strict-detections` fight over one dest.
+- `--fast` (removed 2026-12-02: strict enforcement is unconditional) and `--strict-detections` fight over one dest.
 - At 100 layers, the maximum-flags build exceeded 600 s.
 - Licensing/trial/watermark do not make the code harder to read.
 
@@ -821,7 +821,7 @@ operator infrastructure), **payload** (requires payload cooperation),
 | Memory hardening | **auto** | no flag exists; enforcement leads every loader | `obfuscator/memguard.py`; ARCHITECTURE invariant 8 |
 | `--package stego` + cloud farm | **incompat** | `all` never includes cloud; adding cloud to stego conflicts by design | `--package` help text |
 | `--package native-only` + `--section-split` | **silent** | sections need the Python fallback payload; split is skipped when `native_only` | `pipeline.py` `if section_split and _plain and not native_only` |
-| `--fast` + `--strict-detections` | **order-dependent** | both write the same dest; the later flag wins | parser; `action='store_false'` shared dest |
+| `--fast` (removed 2026-12-02: strict enforcement is unconditional) + `--strict-detections` | **order-dependent** | both write the same dest; the later flag wins | parser; `action='store_false'` shared dest |
 | `--no-anti-rea` + `--anti-rea-level` | **silent** | `--no-anti-rea` wins; the level is ignored | parser test |
 | `--access hwid-lock` without `hwid=` | **silent** | the lock is disabled when no HWID value exists | `hwid_lock=(flag and bool(hwid))` |
 | `--licence token=` + `salt=` | **precedence** | token wins; its key material becomes the salt | pipeline: `_customer_salt = _lic_key_material` |
@@ -866,9 +866,9 @@ Recorded because they are evidence:
    packed loader is still not reproducible (random keys/packaging).
 7. **`--pin-structure` does not reproduce a build.** 1,882,254 / 1,882,385
    bytes.
-8. **`--fast` is a reduced profile**, not a faster maximum. It warns, twice.
+8. **`--fast` (removed 2026-12-02: strict enforcement is unconditional) is a reduced profile**, not a faster maximum. It warns, twice.
 9. **`--access trial=` and `--access hwid-lock` did not reach the standard packed-loader
-   artefact.** Builds with `--trial 1s` (default and `--fast` profiles) still
+   artefact.** Builds with `--trial 1s` (default and `--fast` (removed 2026-12-02: strict enforcement is unconditional) profiles) still
    ran after expiry, and builds with `--hwid TEST-HWID-001 --hwid-lock` still
    ran on a different identity; neither build emitted the `_nx_kill` /
    trial/HWID gate symbols. The gates are wired into the hybrid-loader path,

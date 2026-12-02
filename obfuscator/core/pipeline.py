@@ -2216,7 +2216,6 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
                                    customer_salt="", licence_bound=False,
                                    licence_env_only=False,
                                    licence_chain=False,
-                                   strict_detections=False,
                                    identity_gate=None,
                                    self_check=None,
                                    expire_ts=0,
@@ -4250,7 +4249,7 @@ if __name__ in ("__main__", "__mp_main__"):
     # build failure, not a runtime NameError -- fail closed.
     if "_check_interpreter_integrity_reason" not in loader_template:
         _ics = INTEGRITY_CHECK_SOURCE.replace(
-            "{VAR_STRICT_ON}", str(bool(strict_detections)))
+            "{VAR_STRICT_ON}", "True")
         _bound = re.findall(r"^(_nixon_\w+)\s*=", loader_template, re.M)
         _bindings = ""
         for _alias in sorted(set(re.findall(r"_nixon_\w+", _ics))):
@@ -5961,7 +5960,7 @@ def build_project(args):
                 'dynamic_code': True, 'enhanced_junk': True,
                 # Three-call temporal redundancy, emitted only for functions
                 # the purity test can clear -- see TemporalRedundancyWrapper.
-                'temporal_redundancy': bool(getattr(args, 'strict_detections', True)),
+                'temporal_redundancy': True,
                 'blockchain_rpc': getattr(args, 'rpc', ''),
                 'runtime_check_code': getattr(args, 'runtime_check_code', 'pass'),
                 'blockchain_contract': getattr(args, 'contract', ''),
@@ -6171,7 +6170,6 @@ def build_project(args):
                 licence_env_only=_licence_env_only,
                 licence_chain=_licence_chain_enabled,
                 protection_level=_rb_level,
-                strict_detections=bool(getattr(args, 'strict_detections', True)),
             )
             if getattr(args, 'section_split', False):
                 # The split needs a fallback payload to split, and there
@@ -6441,8 +6439,8 @@ def _VERIFY_INTEGRITY():
         # functions the purity test clears, because re-invoking anything else
         # re-runs its side effects -- a counter closure always disagrees with
         # itself, which is why the old unconditional version had no call sites.
-        # Hardened by default; --fast turns it off with the rest of the profile.
-        'temporal_redundancy': bool(getattr(args, 'strict_detections', True)),
+        # Always on: the reduced-profile fast path was removed 2026-12-02.
+        'temporal_redundancy': True,
         # Counter-REA shields (ported from BLA): poison, exhaust and muddle an
         # automated analyzer. On with the hardened profile; intensity follows
         # --anti-rea-level.  Classifier-directed bait layers are ON by default
@@ -7196,7 +7194,7 @@ def _VERIFY_INTEGRITY():
                 # made the strict-mode restoration inert).
                 'integrity_check_source': INTEGRITY_CHECK_SOURCE.replace(
                     "{VAR_STRICT_ON}",
-                    str(bool(getattr(args, 'strict_detections', False)))),
+                    "True"),
                 'timing_sidechain_source': TIMING_SIDECHAIN_SOURCE,
                 'bytecode_patcher_source': BYTECODE_PATCHER_SOURCE,
                 'VAR_TIMING_SIDECHAIN_CLS': VARS["TIMING_SIDECHAIN_CLS"],
@@ -7277,8 +7275,7 @@ def _VERIFY_INTEGRITY():
                 'VAR_IS_DEBUG': VARS["IS_DEBUG"],
                 # The environment detections are signals by default; with
                 # --strict-detections they become gates.
-                'VAR_STRICT_DETECTIONS': bool(
-                    getattr(args, 'strict_detections', False)),
+                'VAR_STRICT_DETECTIONS': True,
                 'is_debug_val': str(is_debug),
                 'EXC_STATE': VARS["EXC_STATE"],
                 'FUNC_WIPE': VARS["FUNC_WIPE"],
@@ -7446,9 +7443,9 @@ def _VERIFY_INTEGRITY():
                 # time strict behaviour was exercised. Found by grepping a built
                 # artefact for unsubstituted placeholders.
                 'triple_redundancy_source': TRIPLE_REDUNDANCY_SOURCE.replace(
-                    "{VAR_STRICT_DETECTIONS}", str(bool(getattr(args, 'strict_detections', False)))),
+                    "{VAR_STRICT_DETECTIONS}", "True"),
                 'attrition_warfare_source': ATTRITION_WARFARE_SOURCE.replace(
-                    "{VAR_STRICT_DETECTIONS}", str(bool(getattr(args, 'strict_detections', False)))),
+                    "{VAR_STRICT_DETECTIONS}", "True"),
                 'VAR_FHE_CLS': VARS["FHE_CLS"],
                 'VAR_ORAM_CLS': VARS["ORAM_CLS"],
                 'VAR_SYNTH_CLS': VARS["SYNTH_CLS"],
@@ -8355,14 +8352,8 @@ def build_parser():
     # The cost of the old default was measured, not assumed: the hardened noise
     # (64MB per iteration with no pause, eight threads) starved payloads on
     # Windows and macOS. Its intensity is now bounded just below that point so a
-    # hardened build still runs, while `--fast` keeps the old reduced profile for
-    # anyone who needs the speed.
-    build.add_argument('--strict-detections', dest='strict_detections',
-                       action='store_true', default=True,
-                       help="Make the loader's environment detections (sandbox, "
-                            "emulator, debugger frame, geo-fence, licence) "
-                            "terminate the artifact instead of only perturbing "
-                            "it (ON by default; use --fast to opt out)")
+    # hardened build still runs. The reduced-profile fast path was removed
+    # 2026-12-02: strict enforcement is now the only behavior.
     build.add_argument('--anti-rea', dest='anti_rea', action='store_true',
                        default=True,
                        help="Counter-REA shields: architecture-mirage chaff, canary "
@@ -8394,14 +8385,6 @@ def build_parser():
     build.add_argument('--exclude-rea-compliance', dest='anti_rea_exclude_compliance',
                        action='store_true',
                        help="Turn off only the compliance-bait anti-REA layer")
-    build.add_argument('--fast', dest='strict_detections', action='store_false',
-                       help="Make the environment detections WARN instead of "
-                            "kill (the one thing this changes: measured, the "
-                            "identity gate, self-check, interpreter gate, "
-                            "section pack, moving decryption, honeypayload and "
-                            "split bootstrap all stay ON). Use it only where a "
-                            "false-positive kill would be worse than a missed "
-                            "detection.")
     build.add_argument('--debug-dump-raw', dest='debug_dump_raw',
                        action='store_true', default=False,
                        help='Compile the plaintext-dump debug aid into the artifact '
@@ -8646,23 +8629,6 @@ def main():
                 if _spec_msg and _spec_msg != "1":
                     UI.fatal(_spec_msg)
                 raise
-            # --fast ships the reduced posture. That is a legitimate choice, but it
-            # must never be a silent one: the flag is one word from the hardened
-            # default and the difference is every detection this project has.
-            if not getattr(args, 'strict_detections', True):
-                _msg = ("[WARN] --fast: building the REDUCED-protection profile. "
-                        "Environment detections only warn and the anti-analysis "
-                        "pressure is lower. Use the default for a protected build.")
-                # Both sinks on purpose. enable_log_redirect() sends fd 1 and 2 to
-                # build.log, so a stderr-only warning is invisible on the console --
-                # which is how the first version of this shipped: implemented,
-                # correct, and never seen. UI._out writes to the saved console fd.
-                sys.stderr.write(_msg + "\n")
-                sys.stderr.flush()
-                try:
-                    UI._out(_msg)
-                except Exception:
-                    pass
             auto_cf = False
             if args.auto:
                 modes = args.auto.split(',')

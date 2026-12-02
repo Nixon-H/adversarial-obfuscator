@@ -60,7 +60,7 @@ implementation (regex over `opts.<dest>`, `args.<dest>`, `getattr(...)`,
 | **Loader output is next to the payload**, not in `./dist` | `/tmp/hello.py` → `/tmp/dist/hello_protected.py` (verified) |
 | **`--opt-level 0` is not a byte-identical copy** | 2,635-byte payload → 6,282 bytes; rename/checksums/string sealing still run |
 | **`--skip obfuscate` is the true copy path** | 2,635 → 2,635 bytes, `diff` clean |
-| **`--fast` and `--strict-detections` share one dest** (loader) | last flag on the command line wins; order-dependent |
+| **`--fast` (removed 2026-12-02: strict enforcement is unconditional) and `--strict-detections` share one dest** (loader) | last flag on the command line wins; order-dependent |
 | **`--access hwid-lock` without `--access hwid=...` is a hard refusal** | `pipeline.py` exits: `refusing to ship an unlocked artefact` |
 | **`--licence token=FILE` overrides `--licence salt=STRING`** | the token's `key_material` becomes the customer salt |
 | **`--section-count` has no effect with `--package native-only`** (loader) | section split needs a fallback payload; code skips it |
@@ -124,7 +124,7 @@ them.
 
 ### 3.3 Runtime integrity and anti-tamper
 
-`--strict-detections` (loader) · `--fast` (loader) ·
+`--strict-detections` (loader) · `--fast` (removed 2026-12-02: strict enforcement is unconditional) (loader) ·
 `--exclude integrity.snapshot` / `--exclude integrity.stdlib-audit` /
 `--exclude integrity.audit-hook` (loader opt-outs) · `--research attestation` ·
 `--research challenge-response` ·
@@ -136,7 +136,7 @@ them.
 `--section-split` / `--no-section-split` (loader) · `--section-count` (loader)
 
 **Wiring.** Frozen-stdlib snapshot, stdlib audit, audit-hook detector and
-traceback suppression are on by default in the loader. `--fast` flips
+traceback suppression are on by default in the loader. `--fast` (removed 2026-12-02: strict enforcement is unconditional) flips
 detections to warn-only and lowers noise; it is a reduced posture.
 `--access kod` arms kill-on-detect. `--access driver-check` is read-only
 enumeration. `--research temporal-keys` is inert; `--research crypto-binding`

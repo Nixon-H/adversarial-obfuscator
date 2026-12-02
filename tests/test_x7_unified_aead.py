@@ -466,7 +466,7 @@ def _build_x7_artifact(work):
     command = [
         sys.executable, "-m", "obfuscator.core.pipeline", "build", source,
         "--in-place", "--package", "portable", "--no-section-split",
-        "--opt-level", "0", "--fast",
+        "--opt-level", "0",
         "--access", "net-url=https://127.0.0.1:9443/",
     ]
     proc = subprocess.run(

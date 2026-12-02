@@ -139,19 +139,20 @@ def test_without_split_bootstrap_the_effective_key_is_the_direct_one():
 
 # --- the environment detections are armable -------------------------------
 
-def test_strict_detections_is_accepted_by_the_cli():
-    """The arming flag must reach the emitted loader, not just the CLI."""
+def test_fast_and_strict_detections_flags_are_removed():
+    """2026-12-02: the reduced-protection fast path was removed entirely.
+
+    Strict enforcement is unconditional; a flag that cannot reduce security
+    cannot exist. These parses must FAIL — an operator typing --fast out of
+    habit gets an error, never a weaker artifact."""
+    import pytest
     from obfuscator.core.pipeline import build_parser
     parser, _subs = build_parser()
-    args = parser.parse_args(["build", "p.py", "--strict-detections"])
-    assert args.strict_detections is True
-    # HARDENED BY DEFAULT: a plain build is the protected artefact, and the
-    # weaker profile is the one that has to be asked for.
+    for bad in (["build", "p.py", "--fast"], ["build", "p.py", "--strict-detections"]):
+        with pytest.raises(SystemExit):
+            parser.parse_args(bad)
     args = parser.parse_args(["build", "p.py"])
-    assert args.strict_detections is True, (
-        "a build with no flags must be hardened; the reduced profile is opt-in")
-    args = parser.parse_args(["build", "p.py", "--fast"])
-    assert args.strict_detections is False, "--fast must select the reduced profile"
+    assert not hasattr(args, "strict_detections") or args.strict_detections is True
 
 
 def test_strict_detections_reaches_the_outer_loader():
@@ -244,7 +245,6 @@ def test_the_anti_rea_flags_reach_the_build_options():
     default = apply_unified_specs(sub.parse_args(["p.py"]))
     assert default.anti_rea is True, "the shields are on by default"
     assert default.anti_rea_level == "maximum"  # ON at maximum by default (2026-11-12)
-    assert default.strict_detections is True
     assert default.anti_rea_exclude_bait is False
     assert default.anti_rea_exclude_cognitive is False
 
@@ -259,19 +259,15 @@ def test_the_anti_rea_flags_reach_the_build_options():
         "excluding one layer must not disable the others")
 
 
-def test_fast_and_the_anti_rea_optins_are_independent():
-    """--fast lowers the detection profile; it must not switch the shields off.
-
-    They are separate concerns, and conflating them would silently remove a layer
-    from every build that asked only for speed.
-    """
-    from obfuscator.core.pipeline import build_parser
-
-    parser, _ = build_parser()
-    sub = parser._subparsers._group_actions[0].choices["build"]
-    fast = sub.parse_args(["p.py", "--fast"])
-    assert fast.strict_detections is False
-    assert fast.anti_rea is True, "--fast must not disable the counter-REA shields"
+def test_no_flag_combination_yields_reduced_enforcement():
+    """The strict substitutions in the emitted loader are unconditional:
+    pipeline.py hardcodes them after the fast-path removal (2026-12-02)."""
+    pipe = open(os.path.join(ROOT, "obfuscator", "core", "pipeline.py"),
+                encoding="utf-8").read()
+    assert "'--fast'" not in pipe, "the --fast flag must stay removed"
+    assert "strict_detections', action" not in pipe
+    # no False-default getattr fallback may ever return (the silent-downgrade class)
+    assert "strict_detections', False" not in pipe
 
 
 def test_anti_rea_options_are_read_by_the_transform_chain():

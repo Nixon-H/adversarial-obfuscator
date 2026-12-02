@@ -19,7 +19,7 @@ resolved arguments — not inferred from flag names.
 | 5 | **Moving decryption** | decrypts one section at a time, zeroes the buffer before the next | `_nx_section_stream` |
 | 6 | **Honeypayload** | plausible decoy pack sealed alongside the real one | `_NX_HONEY_PACK` |
 | 7 | **Split bootstrap** | Shamir n=3,k=2 key split with a fragmented decoder | `_NX_SPLIT_BOOTSTRAP_ARMED` |
-| 8 | **Strict detections** | env detections **kill** rather than warn (`--fast` disables this one thing) | `if True:` |
+| 8 | **Strict detections** | env detections **kill** rather than warn (`--fast` (removed 2026-12-02: strict enforcement is unconditional) disables this one thing) | `if True:` |
 | 9 | **Trial gate scaffold** | emitted and enforced; no-op unless `trial=` given | `_NX_TRIAL_GATE` |
 | 10 | **Memory hardening** | `PR_SET_DUMPABLE=0` + `RLIMIT_CORE 0` at the head of the loader, before any blob work | `_NX_MEM_HARDENING` |
 | 11 | **Fork-guard process isolation** (Linux) | the hardened loader forks pivot→worker; plaintext exists only in the worker, which is non-dumpable from birth — closing the pre-opened `/proc/pid/mem` fd race; children die with the artefact (pdeathsig cascade) | `_NX_FORK_GUARD` |
@@ -211,7 +211,7 @@ change; nothing is turned off.**
 |---|---|
 | `--access one-shot` | self-destructs the artefact after one run — breaks re-runs. Add it only for burn-after-use payloads. |
 | `--package native-only` | removes the bytecode fallback entirely. Stronger, but a farm failure then bricks the artefact for that OS. |
-| `--fast` | **weakens** — turns every kill into a warning. Never in a max build. |
+| `--fast` (removed 2026-12-02: strict enforcement is unconditional) | **weakens** — turns every kill into a warning. Never in a max build. |
 | `--public` | deprecated legacy alias; farm repositories are deleted by default after use. Operational, not a protection. |
 | `--debug-dump-raw` | writes the rename log — the exact leak found in the 2026-11-14 benchmark. |
 | `--pin-structure` | debugging aid: pins emitter draws so two builds match. Reduces per-build polymorphism. |

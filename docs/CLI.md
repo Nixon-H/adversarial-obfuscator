@@ -233,13 +233,11 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 | `--cf-account CF_ACCOUNT` | Cloudflare Account ID (overrides the stored config) |
 | `--cf-token CF_TOKEN` | Cloudflare API Token (overrides the stored config) |
 | `--debug-dump-raw` | Compile the plaintext-dump debug aid into the artifact (it writes the decrypted payload to a 0600 temp file when NIXON_DUMP_RAW=1). Off by default: a normal artifact has no such capability |
-| `--fast` | Make the environment detections WARN instead of kill (the one thing this changes: measured, the identity gate, self-check, interpreter gate, section pack, moving decryption, honeypayload and split bootstrap all stay ON). Use it only where a false-positive kill would be worse than a missed detection. |
 | `--in-place` | Write dist/ beside the source (default: stage into dist-staging/<name>-<time>/ so the source directory stays clean -- a build directory is a different trust boundary from the artefact) |
 | `--keep-farm-repo` | Retain the disposable farm repository for debugging (not recommended: it contains the uploaded payload source) |
 | `--pin-structure` | Pin the EMITTER-ONLY draws (encoding order, slot picks, names, VM op-map) so two builds share a structure. Debugging aid; key material is not pinned, so artefacts are not byte-identical. **Structure only.** Pins emitter draws and the build timestamp; key material is not pinned, so artefacts are not byte-identical. |
 | `--private-key PRIVATE_KEY` | Deployment key |
 | `--stego` | Also emit a zero-width-steganography variant: the artefact source hidden in Unicode whitespace characters, self-decoding at run time |
-| `--strict-detections` | Make the loader's environment detections (sandbox, emulator, debugger frame, geo-fence, licence) terminate the artifact instead of only perturbing it (ON by default; use --fast to opt out) |
 | `--tls-ca-bundle TLS_CA_BUNDLE` | PEM CA bundle for the emitted key fetch. The artifact verifies the certificate chain AND the hostname against the system trust store plus this CA (it never disables verification) |
 | `--web3 KEY=VALUE [KEY=VALUE ...]` | Web3 configuration: one flag for RPC, explorer, contract, deployment and key shards. Sub-options: rpc=URL explorer=URL contract=ADDR shards=URL1,URL2 deploy deploy-rpc=URL (the former per-knob spellings were removed 2026-11-12) |
 

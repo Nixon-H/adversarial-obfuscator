@@ -438,7 +438,6 @@ discovering it in the implementation:
 | `--research cfg-mutation`, `--research class-dispatch`, `--research ssa-mutation`, `--research state-isa`, `--research per-exec-recompile`, `--research self-healing` | **Metadata-only.** The phase writes a JSON config; the runtime modules were archived and no component reads it. |
 | `--watermark` + `--skip irgen` (build.py) | Logs a conflict and writes an IR watermark, but the watermark string is **not** in the emitted AST artefact (`grep` count 0). |
 | `--opt-level 0` | Disables the 17 ladder transforms, **not** the always-on passes. Not a copy; use `--skip obfuscate`. |
-| `--fast` + `--strict-detections` (loader) | Share one dest; the last flag on the command line wins. |
 | `--access hwid-lock` without `--access hwid=...` (loader) | **Hard refusal**: the build exits with `--access hwid-lock requires --access hwid=...; refusing to ship an unlocked artefact` — it is not silently disabled. |
 | `--licence token=FILE` + `--licence salt=STRING` (loader) | The token's `key_material` overrides the salt. |
 | `"vm"` pass name (research generator) | **No consumer.** The legacy generator's `vm` pass set entry enabled nothing. |
