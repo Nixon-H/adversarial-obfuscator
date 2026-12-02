@@ -5687,9 +5687,37 @@ def build_project(args):
                 raise SystemExit(
                     "NIXON_VM_DISPATCH=%r is not one of a|b|alternate; "
                     "refusing to guess" % (_native_ast_opts['vm_dispatch'],))
-            blob_data, blob_name = build_local_cython(
-                open(source, 'r').read(), target_python=target_py,
-                ast_opts=_native_ast_opts)
+            # Verified-CI-cache consultation BEFORE local compilation
+            # (measured 2026-12-02: the native-only path calls
+            # build_local_cython directly, bypassing find_native_blobs, so
+            # the unified wiring there never fired for --package native-only).
+            # Payload-digest-bound: a hit is the exact same payload, never a
+            # substitution. Announced, never silent.
+            blob_data = None
+            blob_name = None
+            try:
+                from obfuscator.cibuild.integrate import resolve_blobs_for_targets
+                import hashlib as _nx_h2
+                _nx_src_text = open(source, 'r').read()
+                _nx_dgst = _nx_h2.sha256(_nx_src_text.encode('utf-8')).hexdigest()
+                _nx_hos = {"linux": "linux", "windows": "windows",
+                           "darwin": "darwin"}.get(platform.system().lower())
+                if _nx_hos:
+                    _nx_f2, _nx_m2 = resolve_blobs_for_targets(
+                        [_nx_hos], payload_sha256=_nx_dgst)
+                    if _nx_f2.get(_nx_hos):
+                        with open(_nx_f2[_nx_hos], "rb") as _nx_bh:
+                            blob_data = _nx_bh.read()
+                        blob_name = os.path.basename(_nx_f2[_nx_hos])
+                        print("    [+] native-only blob from verified CI cache "
+                              "(payload sha256 %s..., import-verified on runner)"
+                              % _nx_dgst[:16])
+            except Exception:
+                blob_data = None
+            if not blob_data:
+                blob_data, blob_name = build_local_cython(
+                    open(source, 'r').read(), target_python=target_py,
+                    ast_opts=_native_ast_opts)
             blob_key = secrets.token_bytes(32)
             args._inner_key = blob_key
             blob_key_hex = blob_key.hex()
