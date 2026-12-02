@@ -71,6 +71,16 @@ def main():
                 timeout=300):
         failures.append("ruff")
 
+    # 2b. generated CLI reference must match the live parser surface.
+    # The drift guard test exists and runs in CI, but rapid successive
+    # pushes cancelled the in-flight runs and the stale block shipped to
+    # master (audit 2026-12-03): the local gate is the only place this
+    # cannot be masked by cancellation.
+    if not _run("cli reference drift",
+                [PYTEST, "-q", "tests/test_readme_matches_cli.py",
+                 "--tb=line", "-p", "no:cacheprovider"], timeout=180):
+        failures.append("cli-drift")
+
     # 3. workflow files must not just parse -- GitHub's parser rejects
     # what PyYAML accepts silently.  The coverage-lane edit shipped a
     # duplicate `env:` key that killed the workflow before any job
