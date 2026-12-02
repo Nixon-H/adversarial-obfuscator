@@ -5385,9 +5385,24 @@ def _anti_rea_ast_config(args):
       merging here.
     """
     exclude_all = bool(getattr(args, 'anti_rea_exclude_bait', False))
+    # attention_poison union (2026-12-03): the emitter applies it by default
+    # at maximum strength 8 through _apply_rea_shields; the loader pipeline
+    # did not carry it at all — a capability gap in the maximal tier, since
+    # apply_ast_mutation implements the consumption but nothing here injected
+    # the key. Same level semantics as the emitter: maximum=8, balanced=3,
+    # stealth/off=0. Composition safety: the transform is additive AST bait
+    # with no overlap against the chaff/canary/evidence-poison battery below
+    # (different mechanism, different targets). Cost honesty: it amplifies
+    # size proportional to payload structure — that is the emitter-accepted
+    # tradeoff at maximum, not a new one introduced here.
+    _lvl = str(getattr(args, 'anti_rea_level', 'maximum'))
+    _ap = 0
+    if bool(getattr(args, 'anti_rea', True)) and _lvl not in ('off', 'stealth'):
+        _ap = 8 if _lvl == 'maximum' else 3
     return {
         'anti_rea': bool(getattr(args, 'anti_rea', True)),
         'anti_rea_level': str(getattr(args, 'anti_rea_level', 'balanced')),
+        'attention_poison': _ap,
         'anti_rea_compliance_bait': not (
             exclude_all
             or bool(getattr(args, 'anti_rea_exclude_compliance', False))),
