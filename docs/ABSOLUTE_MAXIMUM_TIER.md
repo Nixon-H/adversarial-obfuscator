@@ -38,14 +38,47 @@ is a single canonical maximal invocation. This is it:
 
 ```bash
 obfuscator build app.py \
-    --package native-only --package all \
-    --opt-level 2
+    --package native-only all \
+    --opt-level 5
 ```
 
-composition: default-on maximum protections (anti-REA maximum, sectioned
-sealing, split bootstrap, strict detections, integrity gates, temporal
-redundancy — all unconditional since the strict/fast removal) + native-only
-carrier with no Python fallback + recursive packaging layers/zips/stego.
+**Correction 2026-12-03**: an earlier revision of this document said
+`--opt-level 2`. Wrong — O2 is the "balanced" rung (11 of 17 canonical
+transform flags). The ladder runs O0..O5 and O5 ("aggressive") is the only
+rung that resolves all 17 canonical flags (the 6 base mutations plus junk,
+decoys, minify, const_unfold, call_indirection, reflection, dataflow,
+watermark, variant_pool, fragmentation, provenance). The error was caught by
+operator review asking exactly the right question: why so few flags?
+
+Why the command is still short — the flags are not where the protection
+lives. The pipeline's `default_options` already hard-enable fifteen
+transforms on every build regardless of flags: cfg_flatten,
+opaque_predicates, bogus_exceptions, mba_subs, fragment_strings,
+unicode_ids, symbol_rename, strip_meta, split_vars, unfold_constants,
+enhanced_junk, break_decompiler, code_checksums, obf_calls,
+exception_flow (plus residue_random). `--anti-rea-level` defaults to
+`maximum`; section-split and split-bootstrap default on. Most CLI flags in
+this tool exist to DISABLE or tune protections, not to enable them — that
+is the deliberate design, because a protection you must remember to ask
+for is a protection most artifacts will not have.
+
+What `--opt-level 5` adds over the defaults: the full canonical ladder —
+decoys, dataflow, fragmentation, provenance, variant_pool, watermark-class
+transforms — resolved through `obfuscator/opt_levels.py::resolve`, with
+explicit user flags always winning over the level resolution.
+
+Honest remainder — four transforms are default-OFF in `default_options`
+(`dynamic_code`, `attention_poison`, `decoy_apis`, `adaptive_rewrite`).
+They are NOT part of the documented maximum because their default-off
+rationale has not been re-verified: enabling transforms whose exclusion
+reason is unknown is exactly how "maximum" becomes "broken artifact".
+Before any of them joins the tier, each needs its own evidence pass —
+that is future work, recorded here rather than glossed over.
+
+Deployment-binding flags (`--licence`, `--web3`, `--bind`, `--watermark
+MSG`, `--access`) are deliberately absent from the tier: they are not
+protections but operator-deployment bindings that require your
+infrastructure values. They compose freely with the command above.
 With the CI cache populated (`obfuscator ci trigger && obfuscator ci
 download`), the carriers arrive sigstore-attested — cloud distribution
 feeding the same artifact, which is the "cloud and local unified" shape:
