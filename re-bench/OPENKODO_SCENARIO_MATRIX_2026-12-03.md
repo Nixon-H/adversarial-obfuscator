@@ -267,3 +267,17 @@ The decisive evidence chain is complete on the reliable lane: maximum-position a
 9. Bare-141 opcount claim framing — repaired 0287fad2
 
 Masking mechanism documented: rapid successive pushes cancel in-flight CI matrices; local preflight does not exercise these test classes; the full partition run is what surfaced them.
+
+## Devin-side manual attack verification — tamper chain (the "benchmark with devin as well" lane)
+
+The F3 attacker proposed neutering `_nx_self_check` in a patched copy. Verified end-to-end:
+
+| Attack variant | Result | Interpretation |
+|---|---|---|
+| patched copy + valid token + valid otp/proof | SECRET REVEALED | legitimate path — reveals BY DESIGN, no bypass needed or gained |
+| patched copy + valid token + WRONG otp/proof | ACCESS DENIED | the otp/proof gates are compiled into the payload extension, not enforced by the python self-check — neutering it cannot skip them |
+| patched copy, no token | FATAL exit 78 | key separation — token-derived key material cannot be patched in |
+
+The self-check-neutering attack gains the attacker nothing beyond what valid factors already grant. Self-check is tamper-evidence defence-in-depth, not the gatekeeper — correct architecture. Resistance confirmed deeper than the model lanes reached.
+
+Earlier devin-side verifications (pre-fix): full extraction chain on the unbound artefact (shares → key → ELF decrypt → namespace introspection → all three secrets). Post-fix: the same chain produces garbage without the token (key separation), and the namespace is empty even when decryption succeeds (the sinking fix).
