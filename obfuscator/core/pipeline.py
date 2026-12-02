@@ -3712,7 +3712,14 @@ def _load_native():
                     _plain = bytes(_nx_hwid_unlock(bytes(_plain)))
                 except Exception:
                     continue
-            if _plain[:4] in _nx_magics or _plain[:8] in _nx_magics:
+            # PREFIX match, not fixed-slice equality: PE's MZ magic is TWO
+            # bytes, and `plain[:4] in magics` / `plain[:8] in magics` can
+            # never equal it (4/8-byte slices vs a 2-byte entry, exact tuple
+            # equality) -- every Windows blob was rejected at detection before
+            # import ever ran (measured 2026-12-02, exit-78 on windows runners,
+            # no last-load-error because the import loop was never reached).
+            # ELF/Mach-O/arch pass only because they happen to be 4+ bytes.
+            if any(_plain[:len(_m)] == _m for _m in _nx_magics):
                 encrypted_blob = _cand
                 break
         if encrypted_blob is None:
