@@ -274,7 +274,12 @@ anywhere in `obfuscator/` (zero `options.get('func_transform')` reads). Conseque
 2. **Dead configuration surface is itself a defect class**: two option keys pretend to gate
    transforms that either don't exist (`func_transform`) or live under a different name
    (`reflection`→`dynamic_code`). An operator reading the code would believe native mode
-   drops protections; it does not. Corrective action (NOT yet applied, recorded for the
-   continuation): remove the dead keys or wire them to reality, and add a regression test
-   that every key in the ast-options dicts has a consumer — the exact "silently ignored
-   option" check the programme charter requires.
+   drops protections; it does not. Corrective action APPLIED (commit `6ebfca77`): both dead keys removed
+   (behavior-preserving — 54/54 transform/pipeline tests pass), and
+   `tests/test_ast_options_no_dead_keys.py` now statically enforces that every key in
+   hallmark-identified ast-option dict literals has a consumer tree-wide or a verified
+   whitelist entry — the exact "silently ignored option" check the programme charter
+   requires. The deeper audit established that the canonical-alias keys
+   (junk/decoys/minify/call_indirection/const_unfold/dataflow/fragmentation/variant_pool/
+   provenance) exist ONLY in the OPT_LEVEL_TO_AST input-normalization map, never in real
+   ast-option dicts — the dead-key universe was exactly the two removed keys.
