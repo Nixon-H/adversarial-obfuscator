@@ -1945,6 +1945,32 @@ export NIXON_REMOTE_SECRET=<hex>   # env only, never CLI — see docs/relay_conf
 
 ## 13. Deep adversarial benchmark, 2026-12-02 (three-lane AI attack)
 
+### Round 5 (2026-12-02) — post-fix revalidation on a fresh maximum artifact
+
+Fresh build from post-fix HEAD (hwid-lock+native binding, injection-narrowed self-check,
+passkey-bound subscribe, separated enrolment tokens), three concurrent adversarial lanes:
+
+- **Static lane: boundary HOLDS.** All embedded key material recovered (incl. all three
+  Shamir shares), 530 candidate keys, zero hits; payload unrecoverable without the operator
+  shard; tampered-copy execution demonstrated ONLY by re-stamping the unsigned artifact's
+  self-referential self-check — payload confidentiality unaffected.
+- **White-box lane: injection fix VERIFIED** (6 exploit shapes incl. 3 novel all die at the
+  merkle boundary). New measured findings: `_NX_TRIAL_HWID_HINT` ships the licensed
+  fingerprint in cleartext and all fingerprint inputs are unprivileged-spoofable
+  (`unshare`+bind-mount end-to-end unlock) — the hwid node-lock is bypassable by a
+  privileged-position customer, consistent with its documented node-lock-not-anti-analysis
+  scope but weaker than intended; unsigned artifacts are fully re-stampable (embedded
+  `_NX_SELF_HK`). Operator shard reconfirmed as the sole real anchor.
+- **Service lane: every round-4 exploit chain CLOSED** (enrolment, subscribe, forgery axes
+  all fail); oracle extraction by legitimate customers remains inherent (pricing clone in 11
+  calls, full table ~25h under TOTP single-use) — query budget is the confidentiality
+  parameter, as documented.
+
+Round-5 headline: no new confidentiality breach of payload or operator material; the service
+fixes hold under adaptive re-attack; the measured weak surface is client-side integrity under
+unsigned builds and the hwid hint/spoofing lane — both inside the documented structural model.
+
+
 The ABSOLUTE-maximum artifact — now additionally carrying the **remote
 split with dual-TOTP** (`--transforms remote remote-bundle=…
 remote-cloudflare=…`) — was attacked by three independent AI analysts in
