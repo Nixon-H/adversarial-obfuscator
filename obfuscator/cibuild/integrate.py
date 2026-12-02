@@ -47,8 +47,21 @@ def resolve_blobs_for_targets(targets, payload_sha256=None, cache_root=None,
         entries = cache_mod.find(root, payload_sha256=payload_sha256,
                                  env=target_env, require_tags=tags)
         entries = [(e, m) for e, m in entries if e.exists]
-        if entries:
-            found[os_key] = entries[0][0].resolve_binary()
+        # RE-VERIFY AT READ TIME (operator-reported gap 2026-12-02): store()
+        # hashes once at write time, but find() filters on manifest metadata
+        # alone — bytes edited in the cache directory between store and use
+        # would have been embedded verbatim into the shipped artifact
+        # (TOCTOU cache poisoning). check_integrity re-hashes the on-disk
+        # binary against the manifest digest; a mismatch disqualifies the
+        # entry, and with no verified candidate left the target lands in
+        # `missing` — fail-closed, never silently shipped.
+        verified = []
+        for e, m in entries:
+            from .manifest import check_integrity
+            if not check_integrity(m, e.resolve_binary()):
+                verified.append((e, m))
+        if verified:
+            found[os_key] = verified[0][0].resolve_binary()
         else:
             missing.append(os_key)
     return found, missing
