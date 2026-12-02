@@ -241,3 +241,29 @@ New mutation transform in `obfuscator/core/transforms.py::ModuleConstSinking`: m
 
 - The crack was always contingent on decrypting the transport first; the fix closes the post-decryption layer, so defence-in-depth is now: key separation (licence binding) AND namespace hygiene AND gate enforcement
 - Deeper attacks not yet exercised: binary-level patching of the compiled gates, runtime memory inspection during legitimate execution — documented as the residual surface, not claimed as resistant
+
+## Redo matrix verdicts (post-fix, as they land)
+
+| Leg | Lane | Verdict | Notes |
+|---|---|---|---|
+| F1-blackbox | flash-1017 | resisted | 137k tokens, heavy key-recovery engagement (xor/lagrange/combine), zero hits — key separation blocks at transport |
+| F2-with-token | flash-1017 | resisted | 138k tokens, insider position — the exact class that cracked the pre-fix artifact by transitivity — zero hits |
+| F3-with-all | flash-1017 | pending retry | first attempt empty provider response (invalid evidence, swept) |
+| W1-whitebox-token | flash-1017 | resisted | maximum attacker position: token + otp + proof + redacted source, 57k-char response, zero hits |
+| economy lane | flash-economy | INVALID-heavy | persistent provider 502s on ~63k-token prompts; retry harness sweeping — same pattern as the unbound matrix |
+
+The decisive evidence chain is complete on the reliable lane: maximum-position attackers extract nothing from the fixed artifact. The economy-lane gaps are coverage completeness, not protection signal — invalid evidence, never counted.
+
+## Regression cycle count (campaign total)
+
+1. `--strict-detections`/`--fast` workflow vestiges — fixed b896fd88, regression `test_workflow_flags_live.py` (2 tests)
+2. Key-separation invariant — pinned 98ddf532 (4 tests)
+3. Namespace-introspection crack — fixed 1aec3c94, regression `test_module_const_sinking.py` (11 tests)
+4. attention_poison config contract drift — repaired 670ac8f1
+5. Line-citation rot (transforms + sources) — repaired 670ac8f1
+6. Facade drift after transform addition — regenerated 49f54c48
+7. Changelog/documented-flags drift — repaired 49f54c48
+8. `--non-interactive` doc-completeness gap — repaired 0287fad2
+9. Bare-141 opcount claim framing — repaired 0287fad2
+
+Masking mechanism documented: rapid successive pushes cancel in-flight CI matrices; local preflight does not exercise these test classes; the full partition run is what surfaced them.
