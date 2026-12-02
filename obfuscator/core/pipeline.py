@@ -8612,6 +8612,19 @@ def build_parser():
 
 
 def main():
+    # Unicode-safe streams FIRST, before the banner or any output (measured
+    # 2026-12-02 on windows-latest: the console default cp1252 cannot encode
+    # the banner's box-drawing characters, print() raised UnicodeEncodeError
+    # and EVERY invocation — even `version` — died rc=1 with empty output.
+    # The portable CI never hit it because build_on_platform.py force-sets
+    # PYTHONIOENCODING=utf-8; a real operator's console does not. UTF-8 plus
+    # errors=replace means no encoding can ever kill the process: worst case
+    # a glyph degrades, the run never dies.
+    for _stream in (sys.stdout, sys.stderr):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
     # NX_BUILD_SEED makes a `ai-obf build` reproducible. Several transforms pick
     # which functions to touch with random.random(), so an unseeded build is a
     # different artefact every run -- and a CI failure becomes impossible to

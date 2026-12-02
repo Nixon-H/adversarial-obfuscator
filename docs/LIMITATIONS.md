@@ -343,3 +343,15 @@ standing rule is that a claim gets a check, and the check must be able to fail.
   construction — it never holds plaintext, only the ciphertext the artefact
   file itself contains.
 Reference: `docs/SECURITY_FEATURES.md` §3.3a/§3.3b.
+
+## Windows console encoding defect (fixed 2026-12-02)
+
+Pre-existing platform defect surfaced by the cross-platform execution
+matrix: on a cp1252 Windows console the startup banner's box-drawing
+characters raised UnicodeEncodeError inside print(), killing every
+invocation — even `version` — with rc=1 and empty output. The portable CI
+never hit it because build_on_platform.py force-sets PYTHONIOENCODING=utf-8,
+masking what a real operator's console would do. Fixed by reconfiguring
+stdout/stderr to UTF-8 with errors=replace at the top of main() before any
+output; no encoding can now terminate the process. Evidence: exec-test
+windows-x86_64 job logs, run 46911976097.
