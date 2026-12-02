@@ -1,5 +1,9 @@
 # Native migration programme — continuation state (2026-12-02)
 
+**PROGRAMME COMPLETE** except optional hardening items listed in docs/LIMITATIONS.md
+(hash-comparison hwid gate) and the documented fallback-retention verdict.
+Final regression: 31,865 passed / 0 failed / 546 files; final-tree new tests 14/14.
+
 This document is the authoritative handoff for the multi-stage programme
 (regression coverage / native parity / fallback elimination analysis /
 round-5 revalidation). It records exactly what is DONE, IN FLIGHT, and

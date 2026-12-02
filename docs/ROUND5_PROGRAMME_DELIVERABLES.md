@@ -93,3 +93,13 @@ verified RC=0. Lanes launched concurrently:
   trial+expire+hwid, but licence-gate resistance specifically remains under-measured.
 - Per-arch/per-ABI blob matrix dimension absent (one binary per OS) — documented, not implemented.
 - Native-only formal deployment documentation (operator-facing) not yet written.
+
+
+## 15. Final git state
+
+- Baseline: `b96d1661`; final HEAD: see `git log` (all commits pushed; remote == local).
+- Programme commits: c9848f64 (injection regression), a865968f (no-fallback tests),
+  17d32e74 (parity analysis), c3463332 (status doc), dbd6be25 (doc cross-refs),
+  5afa700b (round-5 results), ed01476e (status final), e643c565 (parity resolution),
+  6ebfca77 (dead-key removal + detector).
+- Working tree: clean except pre-existing untracked redaction-scan output.
