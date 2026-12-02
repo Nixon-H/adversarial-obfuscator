@@ -2077,12 +2077,25 @@ recovered**: the effective key remains masked by the operator shard;
 **New honest findings recorded (design semantics, not regressions):**
 
 1. **HWID binding protects the fallback path cryptographically; the
-   native path carries no compiled-in hwid check.** Transplant resistance
-   for native-path execution rests on the loader-side trial/comparison
-   gate (patchable by a customer who controls the interpreter — like every
-   client-side control). `native/enforcement.c` contains no hwid logic.
-   Operators who need strong transplant binding should treat this as a
-   documented limitation of the native-first dispatch order.
+   native path carried no hwid check.** (ROUND-3 FINDING, **FIXED
+   `b416e87e`** — see below.) Transplant resistance for native-path
+   execution used to rest on the loader-side trial/comparison gate
+   (patchable by a customer who controls the interpreter — like every
+   client-side control). The fix hwid-binds the native blob in the
+   packaging layer: the raw module image is sealed with the same
+   `lock_payload` construction keyed by the same operator fingerprint as
+   the fallback, and `_load_native` unwraps it at both decryption points
+   before dlopen. No native-code change was needed because the loader is
+   always Python and orchestrates both paths — fingerprint collection
+   stays in exactly one place. A wrong host now cannot reach the module
+   plaintext on EITHER path, and `--native-only` builds carry real hwid
+   enforcement. Verified end-to-end: correct-host artefact runs and its
+   embedded blob unwraps to a valid ELF through the artefact's own key
+   chain; wrong-host/tamper refusal and disabled-path byte-identity are
+   regression-tested. Note the binding remains a *node-lock*, not an
+   anti-analysis control: the licensed customer knows their own
+   fingerprint, so a customer-model attacker is unaffected — the lock
+   stops redistribution to foreign hosts, which is its documented purpose. Scope note: the binding covers the hybrid-loader artifact family (the production/maximum path); the legacy packed-loader lineage does not implement hwid-lock at all and is not the deployment path for gated builds.
 2. **Fingerprint interface selection is fragile on Docker hosts**: the
    first sorted non-loopback interface can be an ephemeral `br-*` docker
    bridge. If the host's interface set changes between hwid-report time
