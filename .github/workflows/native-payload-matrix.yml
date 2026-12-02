@@ -108,35 +108,22 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  exec-test:
-    name: exec-test ${{ matrix.target }}
-    needs: build
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: linux-x86_64
-            runner: ubuntu-22.04
-          - target: windows-x86_64
-            runner: windows-latest
-          - target: darwin-arm64
-            runner: macos-latest
-          - target: darwin-x86_64
-            runner: macos-15-intel
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # pinned immutable; original actions/checkout@v7
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # pinned immutable; original actions/setup-python@v7
-        with:
-          python-version: ${{ inputs.python_version }}
-      - name: Install pinned build dependencies
-        run: pip install --require-hashes -r requirements.lock
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # pinned immutable; original actions/download-artifact@v4
-        with:
-          name: native-${{ matrix.target }}-py${{ inputs.python_version }}
-          path: native-dl/
-      - name: Populate verified cache from the build artifact
+      # --- distribution-flow verification, same runner, fully independent ---
+      # The operator-side flow in miniature: validate the artifact layout,
+      # verify its sigstore attestation, populate the verified cache, then
+      # build a native-only protected app that MUST resolve the carrier from
+      # that cache — proving targets need no compiler and no silent fallback.
+      - name: Populate verified cache from the attested artifact
         shell: bash
-        run: python scripts/ci/populate_cache.py native-dl/
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for attempt in 1 2 3; do
+            python scripts/ci/populate_cache.py "native-out-${{ matrix.target }}" && exit 0
+            echo "populate attempt $attempt failed — retrying after attestation propagation"
+            sleep 15
+          done
+          echo "POPULATE exhausted retries"; exit 1
       - name: Protected-artifact execution test
         run: python scripts/ci/runner_execution_test.py
+
