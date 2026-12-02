@@ -23,6 +23,26 @@ def main():
     if problems:
         print("POPULATE-FAIL: %s" % "; ".join(problems))
         return 1
+    # attestation enforcement: when gh + token are present (always true on
+    # GitHub runners), the sigstore bundle must verify — same trust root as
+    # operator-side retrieval. Skip only when the tooling genuinely absent.
+    import shutil
+    import subprocess
+    gh = shutil.which("gh")
+    if gh and os.environ.get("GITHUB_TOKEN") or gh and os.environ.get("GH_TOKEN"):
+        repo = os.environ.get("GITHUB_REPOSITORY", "")
+        env_t = dict(os.environ)
+        if "GH_TOKEN" not in env_t and "GITHUB_TOKEN" in env_t:
+            env_t["GH_TOKEN"] = env_t["GITHUB_TOKEN"]
+        ver = subprocess.run([gh, "attestation", "verify", binpath, "--repo", repo],
+                             capture_output=True, text=True, timeout=120, env=env_t)
+        if ver.returncode != 0:
+            print("POPULATE-FAIL: attestation verification failed: %s"
+                  % ((ver.stdout or "") + (ver.stderr or ""))[-200:])
+            return 1
+        print("attestation: VERIFIED")
+    else:
+        print("attestation: skipped (gh/token absent)")
     entry = cache_mod.store(cache_mod.DEFAULT_ROOT, binpath, manifest,
                             {"provider": "github", "run_id": os.environ.get("GITHUB_RUN_ID", "?"),
                              "artifact_name": os.environ.get("ARTIFACT_NAME", "?")})
