@@ -31,7 +31,7 @@ def resolve_provider(name, explicit_token=None):
     if not disc.ok:
         raise AuthenticationFailure(disc.describe())
     try:
-        return get_provider(name, disc.token), disc
+        return get_provider(name, disc.token, transport=getattr(disc, 'transport', None)), disc
     except CIError as e:
         raise RemoteBuildUnavailable(str(e))
 

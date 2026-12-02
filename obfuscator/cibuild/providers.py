@@ -9,6 +9,7 @@ messages. Methods are deliberately narrow; provider-specific extras live
 behind the interface, not in it.
 """
 import base64
+import os
 import json
 import time
 
@@ -333,6 +334,93 @@ class GitHubProvider(CIProvider):
         return dest_path
 
 
+
+# --------------------------------------------------------------------------
+# glab-api transport — uses the live OAuth CLI session instead of a static
+# token. glab's browser sign-in stores only a refresh token in its config
+# (token: null) and exchanges it internally at runtime, so a raw bearer
+# token cannot be read from disk; `glab api` IS the authenticated transport.
+# --------------------------------------------------------------------------
+
+class _GlabResponse:
+    """Minimal requests-Response surface the provider consumes."""
+
+    def __init__(self, status_code, content):
+        self.status_code = status_code
+        self.content = content
+
+    def json(self):
+        if not self.content:
+            return {}
+        return json.loads(self.content.decode("utf-8"))
+
+    def iter_content(self, n):
+        for i in range(0, len(self.content), n):
+            yield self.content[i:i + n]
+
+
+class GlabTransport:
+    """requests-like shim shelling out to `glab api`."""
+
+    def __init__(self, glab_bin=None):
+        import shutil
+        glab_bin = glab_bin or shutil.which("glab")
+        if not glab_bin:
+            # local user installs (pip-style) are not always on the PATH a
+            # non-interactive process inherits — the standard local-bin path
+            # is the documented install location used by our own installer
+            cand = os.path.join(os.path.expanduser("~"), ".local", "bin", "glab")
+            if os.path.isfile(cand):
+                glab_bin = cand
+        self.glab = glab_bin or "glab"
+
+    @staticmethod
+    def _strip_base(url):
+        # glab api wants the endpoint path; it prepends /api/v4 itself
+        for base in ("https://gitlab.com/api/v4",):
+            if url.startswith(base):
+                return url[len(base):]
+        return url
+
+    def _call(self, method, url, params=None, json_body=None, timeout=120):
+        import subprocess, tempfile, urllib.parse, re as _re, shutil
+        ep = self._strip_base(url)
+        if params:
+            ep += ("&" if "?" in ep else "?") + urllib.parse.urlencode(params)
+        argv = [self.glab, "api", ep, "-X", method]
+        body_file = None
+        if json_body is not None:
+            body_file = tempfile.NamedTemporaryFile(
+                "w", suffix=".json", delete=False)
+            json.dump(json_body, body_file)
+            body_file.close()
+            argv += ["--input", body_file.name]
+        try:
+            proc = subprocess.run(argv, capture_output=True, timeout=timeout)
+        finally:
+            if body_file is not None:
+                try:
+                    os.unlink(body_file.name)
+                except OSError:
+                    pass
+        if proc.returncode == 0:
+            # success — glab gives no status distinction; 200/201 both fine
+            return _GlabResponse(200, proc.stdout)
+        err = proc.stderr.decode("utf-8", "replace") + proc.stdout.decode("utf-8", "replace")
+        m = _re.search(r"(\d{3})", err)
+        status = int(m.group(1)) if m else 500
+        return _GlabResponse(status, proc.stdout)
+
+    def get(self, url, headers=None, timeout=60, params=None, stream=False, **kw):
+        return self._call("GET", url, params=params, timeout=timeout or 120)
+
+    def post(self, url, headers=None, json=None, timeout=60, **kw):
+        return self._call("POST", url, json_body=json, timeout=timeout or 120)
+
+    def put(self, url, headers=None, json=None, timeout=60, **kw):
+        return self._call("PUT", url, json_body=json, timeout=timeout or 120)
+
+
 # --------------------------------------------------------------------------
 # GitLab CI
 # --------------------------------------------------------------------------
@@ -347,17 +435,18 @@ class GitLabProvider(CIProvider):
 
     name = "gitlab"
 
-    def __init__(self, token, api_url="https://gitlab.com/api/v4"):
+    def __init__(self, token, api_url="https://gitlab.com/api/v4", transport=None):
         super().__init__(token, api_url)
-        self.headers = {"PRIVATE-TOKEN": token}
+        self.headers = {"PRIVATE-TOKEN": token} if token else {}
+        self._req = GlabTransport() if transport == "glab" else requests
 
     def _get(self, path, **kw):
-        r = requests.get(self.api_url + path, headers=self.headers,
+        r = self._req.get(self.api_url + path, headers=self.headers,
                          timeout=REQUEST_TIMEOUT, **kw)
         return _check(r, self.token, "GET %s" % path)
 
     def _post(self, path, payload=None, expected=(200, 201, 204), **kw):
-        r = requests.post(self.api_url + path, headers=self.headers,
+        r = self._req.post(self.api_url + path, headers=self.headers,
                           json=payload or {}, timeout=REQUEST_TIMEOUT, **kw)
         if r.status_code not in expected:
             _check(r, self.token, "POST %s" % path)
@@ -441,7 +530,7 @@ class GitLabProvider(CIProvider):
         except CIError as e:
             if e.status == 400:
                 # file exists → update path uses PUT
-                r = requests.put(self.api_url + base, headers=self.headers,
+                r = self._req.put(self.api_url + base, headers=self.headers,
                                  json=payload, timeout=REQUEST_TIMEOUT)
                 _check(r, self.token, "PUT %s" % path)
                 return True
@@ -535,7 +624,7 @@ class GitLabProvider(CIProvider):
         # artifact_id is the job id (see list_artifacts)
         url = self.api_url + "/projects/%s/jobs/%s/artifacts" % (
             self._esc(repo), artifact_id)
-        r = requests.get(url, headers=self.headers, timeout=120, stream=True)
+        r = self._req.get(url, headers=self.headers, timeout=120, stream=True)
         _check(r, self.token, "artifact download")
         with open(dest_path, "wb") as f:
             for chunk in r.iter_content(1 << 20):
@@ -546,11 +635,14 @@ class GitLabProvider(CIProvider):
 PROVIDERS = {"github": GitHubProvider, "gitlab": GitLabProvider}
 
 
-def get_provider(name, token, api_url=None):
+def get_provider(name, token, api_url=None, transport=None):
     cls = PROVIDERS.get(name)
     if cls is None:
         raise CIError("unknown provider %r (have: %s)"
                       % (name, ", ".join(sorted(PROVIDERS))))
+    kw = {}
     if api_url:
-        return cls(token, api_url=api_url)
-    return cls(token)
+        kw["api_url"] = api_url
+    if transport and name == "gitlab":
+        kw["transport"] = transport
+    return cls(token, **kw)

@@ -44,17 +44,18 @@ GITLAB_NEED = {
 
 class AuthResult:
     def __init__(self, provider, token=None, source=None, username=None,
-                 error=None, scopes=None):
+                 error=None, scopes=None, transport=None):
         self.provider = provider
         self.token = token
         self.source = source        # 'explicit'|'env'|'gh-cli'|'glab-cli'|'config'
         self.username = username
         self.error = error          # human-readable, token-free
         self.scopes = scopes
+        self.transport = transport  # 'glab' = shell out to the OAuth CLI session
 
     @property
     def ok(self):
-        return bool(self.token) and not self.error
+        return bool(self.token or self.transport) and not self.error
 
     def describe(self):
         if not self.ok:
@@ -218,6 +219,12 @@ def discover_gitlab(explicit_token=None):
     tok = glab_cli_token()
     if tok:
         return AuthResult("gitlab", token=tok, source="glab-cli")
+    # OAuth2 browser sessions store no static token (token: null — only a
+    # refresh token glab exchanges internally). A live authenticated session
+    # is still a full credential when the provider shells out to `glab api`.
+    installed, authed, _u = glab_cli_status()
+    if installed and authed:
+        return AuthResult("gitlab", source="glab-cli-oauth", transport="glab")
     cfg = load_config()
     tok = (cfg.get("gitlab") or {}).get("token")
     if tok:
