@@ -71,20 +71,20 @@ def _line(path, number):
 # ── §4.2/§4.3 the prose false positives the package names ──────────────
 
 def test_the_package_names_a_real_prose_false_positive_in_transforms():
-    """§4.3 claims transforms.py:2735 is a comment, not code.
+    """§4.3 claims transforms.py:2715 is a comment, not code.
 
     If that line ever becomes executable, the package's example of a prose
     false positive becomes an example of a real finding, and the reviewer
     would be told the opposite of the truth.
     """
-    text = _line(TRANSFORMS, 2735).strip()
-    assert text, "transforms.py:2735 no longer exists"
+    text = _line(TRANSFORMS, 2715).strip()
+    assert text, "transforms.py:2715 no longer exists"
     assert text.startswith("#"), (
-        "§4.3 cites transforms.py:2735 as a comment false positive, but the "
+        "§4.3 cites transforms.py:2715 as a comment false positive, but the "
         "line is now code: %r" % (text,))
     assert "exec" in text, (
         "the cited line should be the comment containing 'exec': %r" % (text,))
-    assert "transforms.py" in _package() and "2735" in _package()
+    assert "transforms.py" in _package() and "2715" in _package()
 
 
 def test_the_package_names_a_real_prose_false_positive_in_section_split():
@@ -119,7 +119,7 @@ def test_sources_request_sites_are_inside_emitted_templates():
     """
     spans = _template_spans(SOURCES)
     assert spans, "sources.py no longer contains emitted template strings"
-    cited = [2205, 2838, 2899, 2917, 2985, 3206, 3222]
+    cited = [2214, 2847, 2908, 2926, 2994, 3215, 3231]
     for line in cited:
         text = _line(SOURCES, line)
         assert _SINK in text or _ALIASED in text, (

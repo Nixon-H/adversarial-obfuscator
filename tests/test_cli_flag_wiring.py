@@ -237,13 +237,14 @@ def test_both_bytecode_mutation_dicts_merge_the_shared_resolver():
 
 
 def test_anti_rea_config_keys_are_exactly_the_injector_contract():
-    # sources.py reads exactly these five keys; a rename on either side
+    # sources.py reads exactly these keys; a rename on either side
     # silently re-deads the flags.
     cfg = _config(["build", "x.py"])
     assert set(cfg) == {"anti_rea", "anti_rea_level",
                         "anti_rea_compliance_bait",
                         "anti_rea_cognitive_armor",
-                        "anti_rea_classifier_bait"}
+                        "anti_rea_classifier_bait",
+                        "attention_poison"}
     sources = open(os.path.join(os.path.dirname(__file__), "..",
                                 "obfuscator", "core", "sources.py"),
                    encoding="utf-8").read()
