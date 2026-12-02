@@ -141,6 +141,10 @@ def main():
         python_version=pyver, cython_version=cython_ver, compiler=compiler,
         libc=libc, runner=args.runner,
         extra_tags=["import-verified"])
+    # Payload-source identity is part of the compatibility contract: a cached
+    # binary is valid ONLY for the exact payload it was compiled from. This is
+    # independent of the repo commit (operators build uncommitted payloads).
+    m["payload_sha256"] = hashlib.sha256(source.encode("utf-8")).hexdigest()
     with open(os.path.join(args.out, "manifest.json"), "w") as f:
         f.write(dump_manifest(m))
     with open(os.path.join(args.out, "checksums.txt"), "w") as f:
