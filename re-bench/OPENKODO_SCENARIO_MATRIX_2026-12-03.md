@@ -1032,3 +1032,37 @@ NOT cleared either. The scan was re-run ordered after discovering the first
 scan ran concurrently with the redactor (ordering violation invalidated that
 run); a self-match deadlock in the verify wrapper (pgrep matching its own
 command line) was found and fixed by running the scan directly.
+
+## VM coverage frontier analysis (2026-12-04, HEAD 1bbcbc99)
+
+Project-source measurement (obfuscator/ tree, 1,562 functions): 74% pass static
+eligibility; 54% file-level virtualization achieved (compile-time fragment
+refusals account for the gap — eligibility is intentionally optimistic, compile
+is the real gatekeeper). Dominant residual skip causes:
+
+- other/fragment: 240 — diverse compile-time refusals (deeply mixed expression
+  shapes outside the supported ISA fragment); diminishing-returns territory
+- starred: 117 static-scan hits — BUT call-position starred (`f(*args)`) is
+  already supported via the CALL_EX exemption, so this count is inflated by
+  functions failing for other reasons that happen to contain call unpacking.
+  Genuine residual: non-call Starred (assignment targets `a, *b = x`, starred
+  in list literals) — a tractable but modest increment
+- import-in-body: 22 — hard (module-level binding semantics)
+- classdef: 10, while: 6, global/nonlocal: 3 — small tails
+
+Assessment: coverage expansion has reached diminishing returns. The remaining
+increments are correctness-critical compiler work with small coverage gains;
+consolidation and validation of the current ISA is the higher-value use of
+verification budget.
+
+## Closure-increment correctness findings
+
+Adversarial interaction-edge probing of the closure/lambda increment found one
+CRITICAL miscompile (fixed in 4eb8cd49): captures of for-targets and other
+non-write-once binding forms fell through fragment analysis as "not an outer
+local" and compiled as global loads — silent NameError-at-runtime corruption.
+Both analysis paths now refuse any outer-bound name failing write-once
+dominance. All other probed edges exact both families: closure-in-generator,
+sibling closures sharing captures, captures in inner loops, inner-closure
+exceptions through outer try regions; recursion and nesting correctly refused.
+Regression pins in tests/test_vm_dispatch.py.
