@@ -243,3 +243,31 @@ against this rig. That rig is the durable deliverable of this round.
    on encrypt AND decrypt + the rc=78 matrix + legitimate artifact execution
    BEFORE any integration discussion. No exceptions.
 3. Only then: Ghidra before/after measurement + per-platform validation.
+
+## Payload-reconstructability analysis — opened (resume anchor)
+
+Objective: enumerate exactly how customer-model reconstruction works and its
+weaknesses, then fix what's fixable. Established entry facts:
+- payload ships serialized as marshal or NYSER1 inside the NXS1-sealed blob
+- VM transform hooks exist in pipeline.py (mutating isa etc.)
+- OPEN QUESTION 1 (decisive): were the bytecode/VM transforms actually APPLIED
+  in the maximum benchmark build, or merely available? Determine from the
+  build invocation in re-bench raw results / orchestrator logs — then measure
+  what pycdc/uncompyle recovers from the real decrypted payload.
+- OPEN QUESTION 2: NYSER1 (magic NYS1) is the lambda-template serializer —
+  already marshal-hook resistant; does the maximum build use it for payload?
+  If yes, reconstruction requires understanding NYSER1 templates rather than
+  stock marshal — measure how much that actually costs a reverser.
+- OPEN QUESTION 3: Python bytecode decompilability is a hard floor —
+  pycdc/uncompyle reconstruct standard bytecode well. The only real raises:
+  VM-interpreted execution (if actually applied), opaque runtime state,
+  and remote-split logic (already proven strongest — "not present —
+  unrecoverable" held even customer-model for the pricing logic).
+
+## Native obfuscation lane — state after reg2mem iteration
+RegToMemPass wired upstream of flattening; decrypt still rc=-1 uniformly —
+corruption class deeper than SSA demotion (switch-terminator partial
+flattening leaves direct edges bypassing the state machine). CONCLUSION:
+hand-rolled flattening needs full terminator coverage engineering — out of
+session scope. The measured verdicts stand. Path decision (OLLVM fork vs
+selective virtualization) still the gate for integration work.
