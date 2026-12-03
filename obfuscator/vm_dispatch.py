@@ -132,12 +132,9 @@ def _check_supported(tree):
                 # func must be a Name or Attribute chain — nothing exotic
                 if any(kw.arg is None for kw in node.keywords):
                     raise _Unsupported("double-star call")
-                # func must be a Name or Attribute chain — nothing exotic
-                _f = node.func
-                while isinstance(_f, ast.Attribute):
-                    _f = _f.value
-                if not isinstance(_f, ast.Name):
-                    raise _Unsupported("call func shape")
+                # any callable-valued expression may be called: compile_expr
+                # handles node.func recursively and CALL invokes whatever
+                # object lands on the stack — exact by construction.
         if isinstance(node, _BANNED_NODES):
             if isinstance(node, ast.Starred) and id(node) in allowed_starred:
                 continue
@@ -515,6 +512,15 @@ class _Compiler:
                 return  # docstring: no evaluation semantics at all
             self.compile_expr(node.value)
             self.emit("POP")
+        elif isinstance(node, ast.AnnAssign):
+            # annotations carry no runtime semantics in function bodies
+            # (never evaluated, never stored) — only the value assignment
+            # is real, and a bare annotated declaration is a no-op.
+            if node.value is not None and isinstance(node.target, ast.Name):
+                self.compile_expr(node.value)
+                self.emit("STORE", self.slot(node.target.id))
+            elif node.value is not None:
+                raise _Unsupported("annassign non-name target")
         elif isinstance(node, ast.Assign):
             if len(node.targets) != 1:
                 raise _Unsupported("multi-target assign")
@@ -636,24 +642,39 @@ class _Compiler:
                 self.patch(pos, end)
         elif isinstance(node, ast.For):
             parts = _for_range_parts(node)
-            if parts is None:
-                raise _Unsupported("non-range for")
-            tname, start, end, step = parts
-            # Exact range() semantics via the REAL range object: bounds,
-            # int validation, zero-step ValueError all come from CPython
-            # itself. RANGE pops (start, end, step), pushes an iterator;
-            # ITER_NEXT advances it (StopIteration -> jump out).
-            self.compile_expr(start)
-            self.compile_expr(end)
-            self.compile_expr(step)
-            self.emit("RANGE")
+            if parts is not None:
+                tname, start, end, step = parts
+                # Exact range() semantics via the REAL range object: bounds,
+                # int validation, zero-step ValueError all come from CPython
+                # itself. RANGE pops (start, end, step), pushes an iterator;
+                # ITER_NEXT advances it (StopIteration -> jump out).
+                self.compile_expr(start)
+                self.compile_expr(end)
+                self.compile_expr(step)
+                self.emit("RANGE")
+                target = ast.Name(id=tname, ctx=ast.Store())
+            else:
+                # general iteration: evaluate the iterable once, ITER it,
+                # same advance loop — ITER_NEXT is already fully generic.
+                self.compile_expr(node.iter)
+                self.emit("ITER")
+                target = node.target
+            if not isinstance(target, ast.Name) and not (
+                    isinstance(target, ast.Tuple) and
+                    all(isinstance(e, ast.Name) for e in target.elts)):
+                raise _Unsupported("for target shape")
             top = len(self.code)
             # continue target = iterator advance (top), matching CPython:
             # continue in a for-loop fetches the next item, does not re-enter
             # the body with the stale one
             self._loops.append([[], top])
             jout = self.emit("ITER_NEXT", None)
-            self.emit("STORE", self.slot(tname))
+            if isinstance(target, ast.Name):
+                self.emit("STORE", self.slot(target.id))
+            else:
+                self.emit("UNPACK", len(target.elts))
+                for elt in reversed(target.elts):
+                    self.emit("STORE", self.slot(elt.id))
             for s in node.body:
                 self.compile_stmt(s)
             self.emit("JMP", top)
