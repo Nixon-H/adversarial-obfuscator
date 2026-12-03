@@ -119,7 +119,10 @@ def test_vm_coverage_counts(tmp_path):
     v = tmp_path / "v.py"
     v.write_text(d["source"])
     virt, elig = ext_mod.vm_coverage(d["source"], str(v))
-    assert elig == 4 and virt == 0
+    # 5 since the generator increment: fib yields and generators now
+    # virtualize natively (correct-by-construction dispatchers). virt==0:
+    # nothing in the corpus source is already virtualized.
+    assert elig == 5 and virt == 0
 
 
 def test_perf_probe_trivial(tmp_path):
