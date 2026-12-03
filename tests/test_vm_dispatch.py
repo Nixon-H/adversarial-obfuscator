@@ -14,7 +14,7 @@ import textwrap
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from obfuscator.vm_dispatch import _eligible, _encoding, virtualize_source
+from obfuscator.vm_dispatch import VMDispatchTransformer, _eligible, _encoding, virtualize_source
 import ast
 
 
@@ -132,15 +132,40 @@ def test_defaults_posonly_docstring():
         assert str(inspect.signature(fn)) == "(a, b=10, /, c=20)"
 
 
+def test_widened_isa_call_attr_global_semantics():
+    """ISA widening (2026-12): CALL/LOAD_GLOBAL/LOAD_ATTR ops make calls,
+    attribute loads and module-global reads eligible. Pin exact semantics."""
+    src = (
+        "HELPER = 10\n"
+        "def double(x):\n    return x * 2\n"
+        "def use_global(n):\n    return n + HELPER\n"
+        "def use_call(n):\n    return double(n) + len(str(n))\n"
+        "def use_attr(s):\n    return s.upper()\n"
+    )
+    for fam in ("a", "b"):
+        tree = ast.parse(src)
+        t = VMDispatchTransformer(seed=42, family=fam, probability=1.0)
+        out = t.visit_Module(tree)
+        assert t.stats["virtualized"] >= 3, (fam, t.stats)
+        ns_orig, ns_virt = {}, {}
+        exec(compile(ast.parse(src), "<o>", "exec"), ns_orig)
+        exec(compile(ast.parse(ast.unparse(out)), "<v>", "exec"), ns_virt)
+        for fn, args, expected in [
+            ("use_global", (5,), 15), ("use_global", (100,), 110),
+            ("use_call", (7,), 15), ("use_call", (21,), 44),
+            ("use_attr", ("abc",), "ABC"),
+        ]:
+            assert ns_virt[fn](*args) == expected, (fam, fn, args)
+            assert ns_virt[fn](*args) == ns_orig[fn](*args), (fam, fn, args)
+
+
 def test_ineligible_untouched():
     cases = [
-        "def f(g, x):\n    return g(x)\n",                      # call
         "def f():\n    x = 1\n    def g():\n        return x\n    return g()\n",  # closure
         "def f():\n    global Q\n    Q = 1\n    return Q\n",     # global
         "def f(*a):\n    return a\n",                            # vararg
         "def f(**k):\n    return k\n",                           # kwarg
         "async def f():\n    return 1\n",                        # async
-        "def f(x):\n    return x.attr\n",                        # attribute
         "def f(x):\n    return x[0]\n",                          # subscript
         "def f(x):\n    y = yield x\n    return y\n",            # yield
         "def f(x):\n    try:\n        return x\n    except Exception:\n        return 0\n",  # try

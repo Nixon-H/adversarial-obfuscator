@@ -47,7 +47,8 @@ OPS = ("CONST", "LOAD", "STORE", "ADD", "SUB", "MUL", "DIV", "MOD",
        "POW", "NEG", "NOT", "EQ", "NE", "LT", "LE", "GT", "GE",
        "IS", "ISNOT", "AND", "OR", "JMP", "JMP_FALSE", "POP", "RETURN",
        "RANGE", "ITER_NEXT", "BUILD_TUPLE", "UNPACK", "BUILD_LIST",
-       "IADD", "ISUB", "IMUL", "IDIV", "IMOD", "IPOW")
+       "IADD", "ISUB", "IMUL", "IDIV", "IMOD", "IPOW",
+       "LOAD_GLOBAL", "LOAD_ATTR", "CALL")
 
 
 class _Unsupported(Exception):
@@ -107,11 +108,21 @@ def _check_supported(tree):
                     if isinstance(sub, ast.Call):
                         raise _Unsupported("call in range bound")
     for node in ast.walk(tree):
-        if isinstance(node, (ast.Attribute, ast.Subscript)):
-            raise _Unsupported("object model")
+        if isinstance(node, ast.Subscript):
+            raise _Unsupported("subscript")
+        if isinstance(node, ast.Attribute) and not isinstance(node.ctx, ast.Load):
+            raise _Unsupported("attribute store/delete")
         if isinstance(node, ast.Call):
             if id(node) not in allowed_calls:
-                raise _Unsupported("call")
+                # positional-only this increment; keywords/starred unsupported
+                if node.keywords or any(isinstance(a, ast.Starred) for a in node.args):
+                    raise _Unsupported("call shape")
+                # func must be a Name or Attribute chain — nothing exotic
+                _f = node.func
+                while isinstance(_f, ast.Attribute):
+                    _f = _f.value
+                if not isinstance(_f, ast.Name):
+                    raise _Unsupported("call func shape")
         if isinstance(node, _BANNED_NODES):
             # FunctionDef/ClassDef handled at top level; nested ones banned.
             # (Top-level scan below exempts the root function itself.)
@@ -127,6 +138,7 @@ class _Compiler:
 
     def __init__(self, encoding, mask_rng=None):
         self.enc = encoding  # opname -> number
+        self.local_names = frozenset()  # set by compile_function before use
         self.slots = {}      # var name -> slot index
         self.code = []       # (number, arg) list
         # Hardening A4: masks INT CONST args as (v^m, m) pairs so table
@@ -162,7 +174,31 @@ class _Compiler:
         elif isinstance(node, ast.Name):
             if not isinstance(node.ctx, ast.Load):
                 raise _Unsupported("non-load name in expr")
-            self.emit("LOAD", self.slot(node.id))
+            if node.id in self.local_names:
+                self.emit("LOAD", self.slot(node.id))
+            else:
+                # module-global or builtin: resolved at runtime through the
+                # wrapper's own module globals (correct-by-construction —
+                # the emitted dispatcher IS a module-level function, so
+                # globals() is exactly the namespace CPython would use).
+                self.emit("LOAD_GLOBAL", node.id)
+        elif isinstance(node, ast.Call):
+            # positional-only calls this increment; keywords/starred are
+            # explicit skips, never silent miscompilation.
+            if node.keywords:
+                raise _Unsupported("keyword call")
+            for a in node.args:
+                if isinstance(a, ast.Starred):
+                    raise _Unsupported("starred call")
+            self.compile_expr(node.func)
+            for a in node.args:
+                self.compile_expr(a)
+            self.emit("CALL", len(node.args))
+        elif isinstance(node, ast.Attribute):
+            if not isinstance(node.ctx, ast.Load):
+                raise _Unsupported("non-load attribute in expr")
+            self.compile_expr(node.value)
+            self.emit("LOAD_ATTR", node.attr)
         elif isinstance(node, ast.BinOp):
             _bop = {"Add": "ADD", "Sub": "SUB", "Mult": "MUL",
                     "Div": "DIV", "Mod": "MOD", "Pow": "POW"}.get(
@@ -357,6 +393,9 @@ def _eligible(func):
     a = func.args
     if a.vararg is not None or a.kwarg is not None or a.kwonlyargs:
         return False
+    for _n in ast.walk(func):
+        if isinstance(_n, (ast.Global, ast.Nonlocal)):
+            return False
     try:
         probe = ast.parse(ast.unparse(func))
         # Scan the BODY only: the root def itself is not a nested def.
@@ -416,13 +455,28 @@ def _check_loads_resolve(func):
                 continue
             if node.id in allowed or node.id in ("True", "False", "None"):
                 continue
-            raise _Unsupported("unresolved load %s" % node.id)
+            # non-local loads resolve at runtime through the wrapper's
+            # module globals -> builtins chain, matching CPython semantics
+            # for module-level functions exactly. Nothing to reject here.
 
 
 def compile_function(func, encoding, mask_rng=None):
     """Compile one FunctionDef -> (slots, code, params, defaults, n_posonly)."""
     comp = _Compiler(encoding, mask_rng)
     params = [a.arg for a in list(func.args.posonlyargs) + list(func.args.args)]
+    # function-local names: params + every Store/Del target + for-targets.
+    # Anything else that loads is a global/builtin candidate.
+    _locals = set(params)
+    for _n in ast.walk(func):
+        if isinstance(_n, ast.Name) and isinstance(_n.ctx, (ast.Store, ast.Del)):
+            _locals.add(_n.id)
+        if isinstance(_n, ast.For):
+            _parts = _for_range_parts(_n)
+            if _parts is not None:
+                _locals.add(_parts[0])
+            elif isinstance(_n.target, ast.Name):
+                _locals.add(_n.target.id)
+    comp.local_names = frozenset(_locals)
     for p in params:
         comp.slot(p)
     for stmt in func.body:
@@ -568,6 +622,20 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         "            if _l<_m: raise ValueError('not enough values to unpack (expected %d, got %d)' % (_m, _l))",
         "            _stack.extend(_t);_pc+=1",
         "        elif _op == %d: _m=_code[_pc][1];_vs=[_stack.pop() for _ in range(_m)];_vs.reverse();_stack.append(list(_vs));_pc+=1  # BUILD_LIST" % encoding["BUILD_LIST"],
+        "        elif _op == %d:\n"
+        "            _nm=_code[_pc][1]\n"
+        "            _g=globals()\n"
+        "            if _nm in _g: _stack.append(_g[_nm])\n"
+        "            else:\n"
+        "                try: _stack.append(getattr(__import__('builtins'),_nm))\n"
+        "                except AttributeError: raise NameError('name %%r is not defined' %% _nm)\n"
+        "            _pc+=1" % encoding["LOAD_GLOBAL"],
+        "        elif _op == %d: _o=_stack.pop();_stack.append(getattr(_o,_code[_pc][1]));_pc+=1  # LOAD_ATTR" % encoding["LOAD_ATTR"],
+        "        elif _op == %d:\n"
+        "            _m=_code[_pc][1]\n"
+        "            _as=[_stack.pop() for _ in range(_m)];_as.reverse()\n"
+        "            _f=_stack.pop()\n"
+        "            _stack.append(_f(*_as));_pc+=1  # CALL" % encoding["CALL"],
         "        else: raise RuntimeError('bad opcode')",
     ])
     # POP must drop: fix the placeholder above into a real pop.
@@ -675,6 +743,22 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "        _n=_c[_p][1]\n"
         "        _vs=[_k.pop() for _ in range(_n)];_vs.reverse()\n"
         "        _k.append(list(_vs))\n        return _p+1",
+        "    def _h_loadglobal(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        _nm=_c[_p][1]\n"
+        "        _g=globals()\n"
+        "        if _nm in _g: _k.append(_g[_nm])\n"
+        "        else:\n"
+        "            try: _k.append(getattr(__import__('builtins'),_nm))\n"
+        "            except AttributeError: raise NameError('name %r is not defined' % _nm)\n"
+        "        return _p+1",
+        "    def _h_loadattr(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        _o=_k.pop()\n"
+        "        _k.append(getattr(_o,_c[_p][1]))\n        return _p+1",
+        "    def _h_call(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        _m=_c[_p][1]\n"
+        "        _as=[_k.pop() for _ in range(_m)];_as.reverse()\n"
+        "        _f=_k.pop()\n"
+        "        _k.append(_f(*_as))\n        return _p+1",
     ]
     rng.shuffle(defs)
     cmp_ops = ["EQ", "NE", "LT", "LE", "GT", "GE", "IS", "ISNOT"]
@@ -687,6 +771,8 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         ("RETURN", "_h_ret"), ("RANGE", "_h_range"), ("ITER_NEXT", "_h_next"),
         ("BUILD_TUPLE", "_h_buildtuple"), ("UNPACK", "_h_unpack"),
         ("BUILD_LIST", "_h_buildlist"),
+        ("LOAD_GLOBAL", "_h_loadglobal"), ("LOAD_ATTR", "_h_loadattr"),
+        ("CALL", "_h_call"),
     ]
     for op in ("ADD", "SUB", "MUL", "DIV", "MOD", "POW"):
         table.append((op, None))  # per-op closures below
