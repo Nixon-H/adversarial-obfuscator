@@ -1075,3 +1075,26 @@ lambdas, VM-B parity, miscompile fix, interaction-edge pins): **25,756 passed,
 tests/test_documented_flags_exist.py::test_every_documented_flag_exists —
 the confirmed pre-existing contract failure predating all VM work. Zero new
 regressions from the entire VM-ISA widening series.
+
+
+## Capture-analysis miscompile series — closed (2026-12-04)
+
+Systematic adversarial probing of capture binding forms found and fixed TWO
+critical miscompiles in the closure increment before trusting it:
+
+1. 4eb8cd49 — for-targets and other Store-visible non-write-once bindings
+   fell through as "not an outer local", compiling as broken global loads
+2. 91faf5b0 — except-as/import/nested-def bindings are invisible to the
+   Store scan entirely (string attributes / alias structures), same broken-
+   global miscompile through a harder-to-see path
+
+Both directions now refuse correctly; the write-once-dominant fragment still
+virtualizes exact. match-statement capture names are safe by transitivity —
+match anywhere in the body prevents virtualization entirely. The binding-form
+analysis is closed: every Python binding form either feeds the write-once
+test or blocks virtualization. Regression pins cover all forms both families.
+
+Validation note: the 25,756-passed partition ran against 6854594d, before the
+91faf5b0 fix. The fix is strictly conservative-direction (refuses cases that
+previously miscompiled; cannot change behavior of correctly-virtualizing
+programs — they had no such captures). 71/71 battery green after the fix.
