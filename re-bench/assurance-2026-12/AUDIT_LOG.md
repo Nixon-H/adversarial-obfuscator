@@ -201,3 +201,45 @@ Experiment plan (next session, in order):
    execution correctness + runtime performance delta
 5. Verify security invariants intact (rc=78 matrix re-run, execution correct)
 6. Record per-transformation benefit in evidence chain; no defeat claims
+
+## Native obfuscation experiment — measured results (2026-12-13/14)
+
+Artifacts preserved in /home/nixon/absmax-scratch/obfax/:
+NxObfaxPass.cpp/.so (v1 primitives), NxFlattenPass.cpp/.so (flattening),
+nxcore_baseline.so (39,304B), nxcore_obfax.so (43,400B), nxcore_flat.so
+(55,688B), ghidra decompile outputs for baseline/obfax variants.
+
+MEASURED — v1 primitives (block-split + opaque predicates):
+- compiles clean, crypto roundtrip EXACT-MATCH, +10.4% size
+- Ghidra: exported-function reconstruction IDENTICAL (WBC_new 14 lines both,
+  same structure); pseudocode inflation only +7%. VERDICT: correct but
+  ineffective — trivial splitting is neutralised by the decompiler's own
+  block merging. Not worth integrating.
+
+MEASURED — CFG flattening (reg2mem + dispatcher-switch, hand-rolled pass):
+- +41.7% binary size, pass compiles, library loads, WBC_new/del roundtrip OK
+- CRYPTO VERDICT: encrypt rc=0 but decrypt rc=-1 — SEMANTICALLY BROKEN.
+  First root cause found+fixed (entry conditional destruction); deeper
+  corruption persists (loop-carried PHI/switch-interaction class). 
+- C++ exception-heavy source forces per-block EH exclusion; invoke-using
+  functions skipped entirely — partial coverage even when correct.
+- VERDICT: DO NOT INTEGRATE. Shipping would be the exact silent-degradation
+  class this project exists to catch. Hand-rolled flattening is not
+  production-grade; the correct paths are (a) real OLLVM fork build
+  (multi-hour, Linux-only without further work — conflicts with the
+  all-platforms requirement), or (b) selective virtualization of the ~5
+  highest-value functions through the project's own VM-ISA toolchain,
+  which is platform-portable by construction.
+
+EXPERIMENT INFRASTRUCTURE VALIDATED: the measurement loop itself works —
+same-source dual compiles, ctypes crypto roundtrips, identical Ghidra
+harness both sides. Any future transformation can be scored in minutes
+against this rig. That rig is the durable deliverable of this round.
+
+### Resume chain for the native-obfuscation lane
+1. Choose path: OLLVM fork build (hours, linux-first) vs selective VM
+   virtualization of key-derivation/licence/integrity functions (portable).
+2. Whichever transformation: must pass ctypes crypto roundtrip EXACT-MATCH
+   on encrypt AND decrypt + the rc=78 matrix + legitimate artifact execution
+   BEFORE any integration discussion. No exceptions.
+3. Only then: Ghidra before/after measurement + per-platform validation.
