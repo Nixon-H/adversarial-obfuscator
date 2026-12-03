@@ -319,7 +319,7 @@ class ReachabilityAnalyzer:
             return self._catalog_key_lines("_SKIP_CATALOG", stage)
         return []
 
-    def trace_phase(self, stage_name: str) -> Optional[str]:
+    def trace_stage(self, stage_name: str) -> Optional[str]:
         """Search the build.py AST for calls referencing the given phase name.
 
         Returns "build.py:<lineno>" if found, None otherwise.
@@ -475,7 +475,7 @@ class ReachabilityAnalyzer:
         stage_found = False
         stage_path: Optional[str] = None
         if stage_name:
-            stage_path = self.trace_phase(stage_name)
+            stage_path = self.trace_stage(stage_name)
             stage_found = stage_path is not None
 
         import_chain: List[str] = []
@@ -503,7 +503,7 @@ class ReachabilityAnalyzer:
         if cli_flag and not cli_flag_found:
             missing_links.append(f"cli_flag '{cli_flag}' not found in build.py")
         if stage_name and not stage_found:
-            missing_links.append(f"phase '{stage_name}' not found in build.py")
+            missing_links.append(f"stage '{stage_name}' not found in build.py")
         if implementation_module and not implementation_found:
             missing_links.append(f"implementation module '{implementation_module}' not importable")
         if feature_info.get("runtime_file") and not runtime_paths:

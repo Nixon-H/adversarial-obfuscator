@@ -1355,7 +1355,7 @@ runs. Raise it only for a test that is legitimately long; the per-test
 `nixon_timeout(seconds)` marker is the documented alternative.
 
 The Authenticode three are consumed by the Windows signing path and are external
-identity material — see `docs/AUDIT-HISTORY.md` on what cannot be produced locally.
+identity material that cannot be produced locally.
 
 ### C. Two corrections to earlier claims in this document
 

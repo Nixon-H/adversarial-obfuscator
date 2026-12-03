@@ -7,7 +7,7 @@ dated amendment note in this docstring and a SPEC_VERSION bump):
       transfer relative to seed-only diversification.
   H0: No measurable difference in transfer.
 
-  Primary attack: portable attack artifact (Phase 1: deterministic static
+  Primary attack: portable attack artifact (deterministic static
       arm; Ghidra arm where toolchain allows).
   Primary endpoint: S_cfg (spec §measure).
   Controls: (1) unprotected Python, (2) seed-only diversification,
@@ -52,7 +52,7 @@ ARM_HETERO = "hetero"
 # Attack arm identifiers, in protocol order.
 ATTACK_STATIC = "static"
 ATTACK_GHIDRA = "ghidra"
-ATTACK_LLM = "llm"  # Phase 2; registered here so reports name it consistently.
+ATTACK_LLM = "llm"  # registered here so reports name it consistently.
 
 # Bootstrap resamples for transfer CIs (see measure.transfer_ci).
 BOOTSTRAP_B = 1000

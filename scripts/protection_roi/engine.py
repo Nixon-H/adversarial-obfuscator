@@ -313,7 +313,7 @@ class ProtectionROIEngine:
         if not os.path.isdir(self.tests_dir):
             return count
         for fname in os.listdir(self.tests_dir):
-            if feature_name.replace("phase_", "") in fname or feature_name in fname:
+            if feature_name in fname or feature_name in fname:
                 if fname.startswith("test_") or fname.startswith("bench_"):
                     count += 1
         return count
@@ -335,9 +335,9 @@ class ProtectionROIEngine:
         if not os.path.isdir(self.tests_dir):
             return False
         for fname in os.listdir(self.tests_dir):
-            if "adversarial" in fname and feature_name.replace("phase_", "") in fname:
+            if "adversarial" in fname and feature_name in fname:
                 return True
-            if feature_name.replace("phase_", "") in fname and "bench" in fname:
+            if feature_name in fname and "bench" in fname:
                 fpath = os.path.join(self.tests_dir, fname)
                 try:
                     with open(fpath, encoding="utf-8") as f:
@@ -366,6 +366,6 @@ class ProtectionROIEngine:
         if not os.path.isdir(self.tests_dir):
             return False
         for fname in os.listdir(self.tests_dir):
-            if "proof" in fname and feature_name.replace("phase_", "") in fname:
+            if "proof" in fname and feature_name in fname:
                 return True
         return False

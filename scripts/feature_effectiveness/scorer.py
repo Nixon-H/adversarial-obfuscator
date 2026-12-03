@@ -331,7 +331,7 @@ class FeatureEffectivenessScorer:
         for fname in os.listdir(self.tests_dir):
             if not fname.endswith(".py"):
                 continue
-            if feature_name.replace("phase_", "").replace("stage_", "") in fname or feature_name in fname:
+            if feature_name.replace("stage_", "") in fname or feature_name in fname:
                 if fname.startswith("test_"):
                     tests.append(os.path.join(self.tests_dir, fname))
         return tests
@@ -355,7 +355,7 @@ class FeatureEffectivenessScorer:
         for fname in os.listdir(self.tests_dir):
             if not fname.endswith(".py"):
                 continue
-            if feature_name.replace("phase_", "").replace("stage_", "") in fname or feature_name in fname:
+            if feature_name.replace("stage_", "") in fname or feature_name in fname:
                 if fname.startswith("bench_"):
                     benches.append(os.path.join(self.tests_dir, fname))
         return benches

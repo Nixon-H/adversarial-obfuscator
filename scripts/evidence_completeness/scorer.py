@@ -53,9 +53,9 @@ CLAIM_PATTERNS = [
 # calling re.search(re.escape(...)) per pattern per line during scans.
 _CLAIM_REGEXES = [re.compile(re.escape(p)) for p in CLAIM_PATTERNS]
 
-# Files larger than this are skipped during scans. Generated artifacts such
-# as archive/artifacts/invariant_engine_report.json (~81MB, ~1.9M lines)
-# otherwise make full-repo scans hang.
+# Files larger than this are skipped during scans. Generated artifacts
+# (an 81MB/~1.9M-line invariant-engine report once hung a full-repo scan)
+# otherwise make them hang.
 _MAX_SCAN_FILE_BYTES = 5 * 1024 * 1024
 
 

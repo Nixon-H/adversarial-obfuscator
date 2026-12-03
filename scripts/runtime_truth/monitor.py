@@ -217,15 +217,15 @@ class RuntimeTruthMonitor:
         except (SyntaxError, OSError):
             return intended
 
-        # 1. Known phase functions from the phases directory (any module
-        #    starting with "phase", numbered or not).
+        # 1. Known stage functions from the stages directory (any module
+        #    starting with "stage", numbered or not).
         stage_functions: set[str] = set()
-        phases_dir = os.path.join(self.scripts_dir, "stages")
-        if os.path.isdir(phases_dir):
-            for fname in os.listdir(phases_dir):
+        stages_dir = os.path.join(self.scripts_dir, "stages")
+        if os.path.isdir(stages_dir):
+            for fname in os.listdir(stages_dir):
                 if not (fname.startswith("stage") and fname.endswith(".py")):
                     continue
-                fpath = os.path.join(phases_dir, fname)
+                fpath = os.path.join(stages_dir, fname)
                 try:
                     with open(fpath, encoding="utf-8") as f:
                         ftree = ast.parse(f.read(), filename=fpath)
@@ -322,8 +322,8 @@ class RuntimeTruthMonitor:
         """
 
         evidence: list[ActualEvidence] = []
-        phases_dir = os.path.join(self.scripts_dir, "stages")
-        if not os.path.isdir(phases_dir):
+        stages_dir = os.path.join(self.scripts_dir, "stages")
+        if not os.path.isdir(stages_dir):
             return evidence
 
         # Intended executions are keyed by the *called function* name, which
@@ -333,12 +333,12 @@ class RuntimeTruthMonitor:
         # actually implements the called phase function rather than being
         # reported as a false "missing_phase_file" gap.
         function_file_map: dict[str, str] = {}
-        for fname in os.listdir(phases_dir):
+        for fname in os.listdir(stages_dir):
             # Numbered phase modules are named phaseNN_xxx.py — a plain
             # a plain underscore-anchored filter silently excludes all of them.
             if not (fname.startswith("stage") and fname.endswith(".py")):
                 continue
-            fpath = os.path.join(phases_dir, fname)
+            fpath = os.path.join(stages_dir, fname)
             try:
                 with open(fpath, encoding="utf-8") as f:
                     ftree = ast.parse(f.read(), filename=fpath)
@@ -349,7 +349,7 @@ class RuntimeTruthMonitor:
                 continue
 
         for intent in intended:
-            stage_file = os.path.join(phases_dir, f"{intent.stage_name}.py")
+            stage_file = os.path.join(stages_dir, f"{intent.stage_name}.py")
             if not os.path.exists(stage_file):
                 stage_file = function_file_map.get(intent.stage_name, "")
             if not stage_file or not os.path.exists(stage_file):

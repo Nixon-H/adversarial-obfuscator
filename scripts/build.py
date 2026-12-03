@@ -2300,8 +2300,8 @@ in config/default.json.
         atomic_write(frag_config_path, json.dumps(config, indent=2))
         log("FRAGMENT", f"Fragment config written to {frag_config_path} ({fragment_size} inst/fragment)")
 
-        # native/microjit.c was archived on 2026-10-23 (see
-        # archive/native/README.md): the object it produced was compiled
+        # native/microjit.c was removed as dead code on 2026-10-23
+        # (rationale in git history): the object it produced was compiled
         # into build/ and never linked or loaded.  The fragment config
         # above is the live part of this feature.
         log("FRAGMENT", "  microjit native backend archived (was never loaded)")

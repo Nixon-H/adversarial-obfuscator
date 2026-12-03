@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase 5: Claim Validation — Classify all 129 protection/research features."""
+"""Claim validation — classify all 129 protection/research features."""
 # TWIN: scripts/classification/ (function_classifier.py AST-level function
 # triage + strategy_selector.py pass selection) — that package classifies
 # CODE to pick protections; this script classifies FEATURES to validate
@@ -182,7 +182,7 @@ FEATURES = [
     {"id": 6, "name": "Unicode Identifiers", "category": "Core Pipeline", "cli_flag": "--unicode-ids"},
     {"id": 7, "name": "SMT Validation", "category": "Core Pipeline", "cli_flag": "--validate"},
     {"id": 8, "name": "Advanced Protection", "category": "Core Pipeline", "cli_flag": "(default-on)"},
-    {"id": 9, "name": "Phase 2", "category": "Core Pipeline", "cli_flag": "(default-on)"},
+    {"id": 9, "name": "Advanced Protection", "category": "Core Pipeline", "cli_flag": "(default-on)"},
     {"id": 10, "name": "Classification Pass", "category": "Core Pipeline", "cli_flag": "--classify"},
     {"id": 11, "name": "Adaptive Protection", "category": "Core Pipeline", "cli_flag": "--adaptive"},
     {"id": 12, "name": "Cross-Compile", "category": "Core Pipeline", "cli_flag": "--package cross=TARGETS"},
@@ -194,7 +194,7 @@ FEATURES = [
     {"id": 18, "name": "Skip Relay", "category": "Core Pipeline", "cli_flag": "--skip relay"},
     {"id": 19, "name": "Skip Extras", "category": "Core Pipeline", "cli_flag": "--skip extras"},
     {"id": 20, "name": "Include Original", "category": "Core Pipeline", "cli_flag": "--include-original"},
-    {"id": 21, "name": "Phase 2 Extras", "category": "Core Pipeline", "cli_flag": "(default-on)"},
+    {"id": 21, "name": "Advanced Protection Extras", "category": "Core Pipeline", "cli_flag": "(default-on)"},
     {"id": 22, "name": "Adversarial Injection", "category": "Core Pipeline", "cli_flag": "--adversarial-injection"},
     {"id": 23, "name": "Adversarial Loop", "category": "Core Pipeline", "cli_flag": "--adversarial-loop"},
     {"id": 24, "name": "Ephemeral ISA", "category": "Core Pipeline", "cli_flag": "--ephemeral-isa"},
@@ -239,7 +239,7 @@ FEATURES = [
     {"id": 63, "name": "Diversity Report", "category": "Core Pipeline", "cli_flag": "--diversity-report"},
     {"id": 64, "name": "SMT Validate Fail", "category": "Core Pipeline", "cli_flag": "--validate fail"},
     {"id": 65, "name": "Advanced Protection Only", "category": "Core Pipeline", "cli_flag": "--advanced-protection-only"},
-    {"id": 66, "name": "Phase 2 Only (retired: merged into Advanced Protection Only)", "category": "Retired", "cli_flag": "(retired)"},
+    {"id": 66, "name": "Advanced Protection Only — retired predecessor flag (merged)", "category": "Retired", "cli_flag": "(retired)"},
     {"id": 67, "name": "Adversarial Level", "category": "Core Pipeline", "cli_flag": "--adversarial-level"},
     {"id": 68, "name": "Fragment Functions", "category": "Core Pipeline", "cli_flag": "--fragment-functions"},
     {"id": 69, "name": "Fragment Size", "category": "Core Pipeline", "cli_flag": "--fragment-size"},
@@ -346,8 +346,8 @@ def _rust_module_missing(flag, slug):
     return missing
 
 
-# Features whose Rust implementation is archived (see
-# archive/rust-runtime/README.md). They have no module, no handler and no
+# Features whose Rust implementation was removed as dead code (2026-10-23;
+# rationale in git history). They have no module, no handler and no
 # flag left — the capability does not exist, so the report must say so
 # rather than falling back to "a CLI flag with that name exists".
 RUST_ARCHIVED_FEATURES = {

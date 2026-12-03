@@ -171,20 +171,20 @@ class TestReachabilityAnalyzer:
             assert result.cli_flag_found, (feature, result.missing_links)
             assert not any("cli_flag" in link for link in result.missing_links)
 
-    def test_trace_phase_found(self):
+    def test_trace_stage_found(self):
         analyzer = ReachabilityAnalyzer()
-        path = analyzer.trace_phase("stage_obfuscate")
+        path = analyzer.trace_stage("stage_obfuscate")
         assert path is not None
         assert "build.py" in path
 
-    def test_trace_phase_not_found(self):
+    def test_trace_stage_not_found(self):
         analyzer = ReachabilityAnalyzer()
-        path = analyzer.trace_phase("stage_nonexistent_xyz")
+        path = analyzer.trace_stage("stage_nonexistent_xyz")
         assert path is None
 
-    def test_trace_phase_none(self):
+    def test_trace_stage_none(self):
         analyzer = ReachabilityAnalyzer()
-        path = analyzer.trace_phase("")
+        path = analyzer.trace_stage("")
         assert path is None
 
     def test_trace_import_chain_resolvable(self):

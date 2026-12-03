@@ -35,15 +35,15 @@ def _module_file_exists(dotted: str) -> bool:
     return os.path.exists(path + ".py") or os.path.exists(os.path.join(path, "__init__.py"))
 
 
-def _phase_defined(stage_name: str) -> bool:
-    """A phase reference resolves if the function is defined in a
+def _stage_defined(stage_name: str) -> bool:
+    """A stage reference resolves if the function is defined in a
     scripts/stages module or invoked in build.py."""
-    phases_dir = os.path.join(ROOT, "scripts", "stages")
-    if os.path.isdir(phases_dir):
-        for fname in os.listdir(phases_dir):
+    stages_dir = os.path.join(ROOT, "scripts", "stages")
+    if os.path.isdir(stages_dir):
+        for fname in os.listdir(stages_dir):
             if not fname.endswith(".py"):
                 continue
-            with open(os.path.join(phases_dir, fname)) as f:
+            with open(os.path.join(stages_dir, fname)) as f:
                 if f"def {stage_name}" in f.read():
                     return True
     build_py = os.path.join(ROOT, "scripts", "build.py")
@@ -81,7 +81,7 @@ def validate_feature_map(analyzer: Optional[ReachabilityAnalyzer] = None) -> Lis
                                     f"trace raised {type(exc).__name__}: {exc}"))
 
         stage_name = info.get("stage_name")
-        if stage_name and not _phase_defined(stage_name):
+        if stage_name and not _stage_defined(stage_name):
             issues.append(Issue(name, "stage_name", stage_name,
                                 "not defined in scripts/stages or invoked in build.py"))
 

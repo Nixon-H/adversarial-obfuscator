@@ -1,4 +1,4 @@
-"""Attack interface + arms (G2 Phase 1).
+"""Attack interface + arms.
 
 An attack is a two-phase procedure:
   develop(build, workdir) -> artifact (JSON-serializable dict)
@@ -261,7 +261,7 @@ class ArtifactOnlyAttack:
 
 
 class StaticRecoveryAttack:
-    """Deterministic static attack arm (Phase 1 primary-runnable arm).
+    """Deterministic static attack arm (the primary runnable arm).
 
     develop(): extract candidate functions from the development build,
     calibrate structural weights by grid search against ground truth,

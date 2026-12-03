@@ -11,11 +11,11 @@ These tests make the decision stick:
 
 * every module declared in `runtime/src/lib.rs` must be reachable from
   `init_runtime`;
-* nothing in `archive/` may be declared or built;
+* nothing archived may be declared, built, or present in the tree;
 * `native/` may only contain sources the build actually uses, and each
   one must be referenced by the build.
 
-If you restore something from `archive/`, you must also wire it — that
+If you restore something from git history, you must also wire it — that
 is the point.
 """
 import os
@@ -120,9 +120,14 @@ class TestRustReachability:
                    if (ROOT / "runtime" / "src" / f"{n}.rs").exists()]
         assert present == [], f"archived modules are back in runtime/src: {sorted(present)}"
 
-    def test_archive_has_a_readme(self):
-        readme = ROOT / "archive" / "rust-runtime" / "README.md"
-        assert readme.exists(), "archive without a rationale is just a skip"
+    def test_no_archive_directory_in_tree(self):
+        """2026-12-05: the archive/ directory itself was removed from the
+        tree (89 MB of superseded native/relay material, preserved in git
+        history and in the operator's local backup). The tree must not
+        carry dead code; history does -- that principle now covers the
+        archive too. Its README rationales are in commit history."""
+        assert not (ROOT / "archive").exists(), \
+            "archive/ is back in the tree -- dead code belongs to history, not the checkout"
 
 
 class TestNativeCorpus:
@@ -132,7 +137,7 @@ class TestNativeCorpus:
         extra = present - KEPT_NATIVE
         assert not extra, (
             f"native/ contains sources the product does not build: {sorted(extra)}. "
-            "Wire them or move them to archive/native/"
+            "Wire them or delete them -- history keeps the rest"
         )
 
     def test_kept_sources_are_referenced_by_the_build(self):
@@ -159,9 +164,6 @@ class TestNativeCorpus:
         built = [n for n in ARCHIVED_NATIVE if f"native/{n}" in text]
         assert not built, f"archived sources are still referenced by the build: {sorted(built)}"
 
-    def test_archive_has_a_readme(self):
-        readme = ROOT / "archive" / "native" / "README.md"
-        assert readme.exists(), "archive without a rationale is just a skip"
 
 
 class TestArchivedPhases:
