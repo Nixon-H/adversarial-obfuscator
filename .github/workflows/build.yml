@@ -16,6 +16,9 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install LLVM (llc for the lowering tests)
+        # Bounded like Install MinGW: apt-get hangs indefinitely when
+        # the ubuntu mirrors degrade.
+        timeout-minutes: 10
         # Same reason as the CI workflow: ~21 IR->LLVM regression tests
         # skip without llc, so this job was green while never running
         # them.
@@ -49,6 +52,9 @@ jobs:
       - name: Run Python tests
         run: python3 -m pytest tests/ -v
       - name: Install LLVM (llc for the codegen stage)
+        # Bounded like Install MinGW: apt-get hangs indefinitely when
+        # the ubuntu mirrors degrade.
+        timeout-minutes: 10
         # scripts/build.py requires llc; the runner image does not ship it,
         # so this step failed with "ERROR: Missing dependency: llc" and
         # the smoke build (and the e2e check after it) never ran.  The
@@ -133,6 +139,9 @@ jobs:
       - name: Build Rust relay
         run: make relay
       - name: Install LLVM (llc for the codegen stage)
+        # Bounded like Install MinGW: apt-get hangs indefinitely when
+        # the ubuntu mirrors degrade.
+        timeout-minutes: 10
         # Same dependency as the smoke build in the `test` job: the runner
         # image does not ship llc, and scripts/build.py refuses to run
         # without it.
@@ -175,6 +184,10 @@ jobs:
           targets: x86_64-unknown-linux-gnu, x86_64-pc-windows-gnu, aarch64-unknown-linux-gnu
       - name: Install MinGW
         continue-on-error: true
+        # Bounded: apt-get update hangs indefinitely when the ubuntu mirrors
+        # degrade, and because the step is continue-on-error the wedge is pure
+        # wall-clock loss -- it once stalled a matrix job for 45+ minutes.
+        timeout-minutes: 10
         run: sudo apt-get update && sudo apt-get install -y mingw-w64
       - name: Cross-compile for Windows
         continue-on-error: true
