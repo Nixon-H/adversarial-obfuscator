@@ -495,3 +495,41 @@ the artifact pipeline adds strict-IR compilation constraints. Artifact-level
 build verification is now established as the required gate for emitter-shape
 changes. This defect class was invisible for the entire pre-widening period
 because virtualization never actually fired in real builds.
+
+## 2026-12-12 — session closeout: hardening shipped, encrypt-stage blocker open
+
+SHIPPED this session (all preflight-green):
+- 6a8fb3df permanent exactness battery: 15 pinned regression tests for the
+  full widened ISA through the both-families harness; harness deepcopy fix
+  (28/28 green)
+- af75418d reconstruction-resistance measurements V1-V3 in the scenario
+  matrix: static reconstruction eliminated, per-build opcode-encoding
+  reversal prerequisite confirmed (ADD=42/20/50 across seeds), dynamic
+  tracing documented as the irreducible residual path
+- d924c25e NO-OPT-OUT hardening (operator decision): vm_dispatch default-on
+  in core apply_ast_mutation options for every build path; 'off' removed as
+  a value — pipeline validation and sources.py consumption both fail closed;
+  family pinning (a|b) remains as protection-shape selection, not opt-out
+- 3c44ee45 irgen strict-mode fix: _exc pre-initialized in dispatcher
+  prologues — first real artifact build exposed the latent incompatibility,
+  fix proven on the exact failing input before implementation
+
+OPEN — encrypt-stage blocker (next session's first item):
+  Real end-to-end build progresses through obfuscation + irgen strict compile
+  + native compilation (program.o 12.7MB produced) but fails in the encrypt
+  stage: FileExistsError on the runtime key file within a SINGLE encrypt
+  invocation (not stale state — cleaned and reproduced). Hypothesis to check
+  first: the size-convergence retry path in encrypt_binary (line ~163 except
+  ValueError) re-enters _write_key_file, colliding with the deliberately
+  no-overwrite atomic publication. Not caused by the VM work directly, but
+  possibly size-triggered — the virtualized artifact is larger. Investigate
+  whether pre-widening artifacts of similar size hit the same path.
+
+OPEN — partition validation: crypto-container partition ran past 30min
+  (heavy real builds inside tests); vm-ir-llvm partition green rc=0.
+  Full partition results need collection next session.
+
+OPEN — full 70+ scenario re-benchmark: V1-V3 reconstruction slices done;
+  the full matrix re-execution (static/dynamic/ghidra/blackbox/whitebox)
+  remains the program-level deliverable, now meaningful since protection
+  actually lands in builds.
