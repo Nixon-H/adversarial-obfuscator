@@ -1066,3 +1066,12 @@ dominance. All other probed edges exact both families: closure-in-generator,
 sibling closures sharing captures, captures in inner loops, inner-closure
 exceptions through outer try regions; recursion and nesting correctly refused.
 Regression pins in tests/test_vm_dispatch.py.
+
+## HEAD validation closure (2026-12-04)
+
+Fresh unit-static-2 partition against HEAD (through 6854594d — closures,
+lambdas, VM-B parity, miscompile fix, interaction-edge pins): **25,756 passed,
+1 failed, 2 skipped in 409s**. The single failure is
+tests/test_documented_flags_exist.py::test_every_documented_flag_exists —
+the confirmed pre-existing contract failure predating all VM work. Zero new
+regressions from the entire VM-ISA widening series.
