@@ -304,3 +304,23 @@ tests through the vm/ interpreter), and consider re-benching the maximum
 artifact WITH dispatch enabled to measure reconstruction-cost delta end
 to end. Correctness gate unchanged: full regression + real artifact
 execution before any protection claim.
+
+## W2 quantified exactly — vm_dispatch.py ISA ceiling
+
+The VM instruction set (obfuscator/vm_dispatch.py line 46-50): CONST/LOAD/
+STORE, arithmetic, comparisons, boolean logic, jumps, RANGE/ITER_NEXT,
+tuple/list construction, augmented assignment. **There is no CALL opcode, no
+attribute access, no subscripting, no exception model.** Eligibility scan
+(_eligible, line 353) therefore structurally excludes every function that
+calls anything, touches an object attribute, or uses strings-as-objects —
+i.e. all realistic payload logic. "Simple numeric functions" is not a
+conservative policy choice that can be widened by configuration: it is the
+hard ceiling of the implemented ISA.
+
+FIX COST now estimable: widening coverage means extending the ISA with
+CALL/LOAD_ATTR/STORE_ATTR/IMPORT/exception ops plus interpreter support in
+vm/interpreter.py — the difference between a numeric-leaf virtualizer and a
+general Python bytecode VM. Weeks-scale correctness-critical engineering,
+NOT a flag flip. Honest intermediate option: even partial widening
+(CALL + LOAD_ATTR for whitelisted builtins) would cover a meaningful
+function class. This is the real decision input for the protection roadmap.
