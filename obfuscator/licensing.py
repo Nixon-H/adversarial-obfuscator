@@ -312,8 +312,17 @@ def verify(
     if payload.get("schema") != SCHEMA:
         raise LicenceError(f"unsupported licence schema: {payload.get('schema')!r}")
 
+    # A key in the wrong form (hex text, raw bytes, a private key) fails
+    # closed either way, but as a misleading "signature does not verify".
+    # Name the real defect so integration mistakes surface at the boundary.
+    if not callable(getattr(public_key, "verify", None)):
+        raise LicenceError(
+            "public_key must be an Ed25519 public key object, got "
+            f"{type(public_key).__name__} — use public_key_from_hex() for hex text")
     try:
         public_key.verify(signature, canonical(payload))
+    except LicenceError:
+        raise
     except Exception as e:  # InvalidSignature and friends
         raise LicenceError("signature does not verify") from e
 

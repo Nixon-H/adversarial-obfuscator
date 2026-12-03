@@ -222,3 +222,21 @@ class TestHwidFailClosed:
         private, public = _keypair()
         token = lic.issue(_licence(), private)
         assert lic.verify(token, public).customer == "acme"
+
+
+def test_wrong_key_type_names_the_real_defect():
+    """2026-12-05 assurance round F3: verify() given hex text or raw bytes
+    used to fail as a misleading 'signature does not verify'. The failure
+    was correctly closed, but an integration mistake read as a crypto
+    failure. The type error must name the actual defect."""
+    import obfuscator.licensing as lic
+    private, public = lic.resolve_private_key("11" * 32), None
+    token = lic.issue(_licence(), private)
+    for bad in ("ab" * 32, bytes.fromhex("ab" * 32), 42):
+        try:
+            lic.verify(token, bad)
+            raise AssertionError(f"wrong-type key {type(bad).__name__} was accepted")
+        except lic.LicenceError as e:
+            assert "public_key must be" in str(e),                 f"misleading error for {type(bad).__name__}: {e}"
+    # the correct object form still verifies — the check must not over-block
+    assert lic.verify(token, private.public_key()).customer == "acme"
