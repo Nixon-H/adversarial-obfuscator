@@ -1,4 +1,4 @@
-# OpenKodo scenario-matrix campaign — 2026-12-03 (IN PROGRESS, live record)
+# OpenKodo scenario-matrix campaign — 2026-12-03 (COMPLETE — closure section at end)
 
 Lanes: `deepseek-v4.1-flash-economy`, `deepseek-v4.1-flash-1017` via api.openkodo.dev
 (operator-supplied key, stored outside repo mode 0600). Attack class: single-shot

@@ -124,3 +124,23 @@ def test_skip_chain_detection_fires():
     assert any(c.flag_a == "skip_irgen" for c in bad)
     good = det.check_flags({"skip_irgen": True, "skip_llvmgen": True, "skip_encrypt": True})
     assert not any(c.flag_a in ("skip_irgen", "skip_llvmgen") for c in good)
+
+
+def test_sidecars_landed_in_build_dir():
+    """Anti-REA intermediates used to write beside the user's payload
+    (polluting the source tree); they now live under BUILD_DIR."""
+    region = BUILD.split("if opts.attention_poison", 1)[1][:2500]
+    assert 'os.path.basename(opts.payload) + ".attention_poison.py"' in region
+    assert 'opts.payload + ".attention_poison.py"' not in region
+    decoy = BUILD.split("if opts.decoy_apis", 1)[1][:2500]
+    assert 'os.path.basename(opts.payload) + ".decoy.py"' in decoy
+    assert 'preprocessed_payload + ".decoy.py"' not in decoy
+
+
+def test_output_defaults_anchor_to_build_dir():
+    """BUILD_DIR is absolute (repo-anchored); CWD-relative 'build/...'
+    literals scattered outputs into the invoker's working directory.
+    All output defaults must derive from BUILD_DIR."""
+    import re
+    leftovers = re.findall(r'["\']build/[a-z_]+["\']', BUILD)
+    assert not leftovers, "CWD-relative output defaults remain: %s" % leftovers
