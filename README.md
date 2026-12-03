@@ -257,6 +257,7 @@ specification? See
 | [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) | Verified walkthroughs with pasted output |
 | [`THREAT_MODEL.md`](THREAT_MODEL.md) | Attacker-by-attacker coverage and evidence taxonomy |
 | [`docs/research/`](docs/research/) | The complete research record, round by round |
+| [`docs/archive/`](docs/archive/) | Quarantined historical audits — pre-consolidation flag spellings, **not current**; CLI.md is the live reference |
 
 A full map is in [`docs/README.md`](docs/README.md).
 

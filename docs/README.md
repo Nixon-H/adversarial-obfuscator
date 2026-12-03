@@ -60,6 +60,7 @@ wins; if a current document and the code disagree, the code and its tests win.
 | [`DEVELOPER.md`](DEVELOPER.md) | Prerequisites, layout, lint, tests, extension points | Maintained |
 | [`USER_GUIDE.md`](USER_GUIDE.md) | Verified walkthroughs of the main build modes | Maintained |
 | [`CHANGELOG.md`](CHANGELOG.md) | Product changes, including reverted attempts | Maintained |
+| [`archive/`](archive/) | Quarantined historical audits — pre-consolidation spellings, **not current**; `CLI.md` is the live reference | Frozen |
 | [`../SECURITY.md`](../SECURITY.md) | Vulnerability reporting, supported versions, security invariants | Maintained |
 | [`../THREAT_MODEL.md`](../THREAT_MODEL.md) | Attacker-by-attacker coverage and evidence taxonomy | Maintained |
 

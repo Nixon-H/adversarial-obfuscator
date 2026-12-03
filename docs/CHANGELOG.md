@@ -346,7 +346,7 @@ checks they agree).
   step now writes, `scripts/artifacts/manifest.py`) — and the verdict
   names the gap: `GATED-OFF`, `COMPILED-UNREACHABLE`,
   `ENABLED-UNEXERCISED`, or `LIVE (unverified)`. `LIVE` requires all
-  five. See docs/AUDIT-HISTORY.md (AUDIT-2026-10-20 section) §8.2d.
+  five. See docs/archive/AUDIT-HISTORY.md (AUDIT-2026-10-20 section) §8.2d.
 
 - **A string literal as a comparison operand could not be compiled, and
   failed with a message that named neither the string nor the cause.**
