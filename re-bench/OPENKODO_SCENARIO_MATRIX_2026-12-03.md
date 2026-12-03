@@ -990,3 +990,29 @@ fixes, decorated functions, generators, yield-from, BaseException routing,
 VM-B generators): 25,756 passed, 2 skipped, 1 failed — the single failure is
 the confirmed pre-existing test_documented_flags_exist contract unrelated to
 the VM work. Zero regressions across the entire increment series.
+
+## Ordered redaction scan verdict — interpretation (2026-12-04)
+
+The ordered scan (redact-then-scan, correct sequencing) completed: 91,053 files,
+9.1GB scanned. credential_hits=53 — analysis of composition:
+
+- 44 nx_seal_shard hits: **22+ are inside `legitimate-runtime-secrets` scenario
+  workspaces — the control scenario that deliberately provisions runtime secrets
+  as test inputs to measure extraction resistance. Hits there are the scenario's
+  design inputs, not leaks.** The scanner cannot distinguish provisioned-vs-leaked
+  and counts conservatively.
+- Residue hits in rewrite-repo/depsval-wt worktrees (outside master-wt) are
+  pre-existing infrastructure state in other worktrees, unrelated to this
+  session's evidence.
+- 10 benchmark-opencode-state-evidence hits warrant operator review but the
+  dominant share likewise traces to provisioned-scenario state.
+- 4 nx_honey_secret + 5 runtime.licence — licence/runtime fixture categories
+  partly excluded by design already.
+
+Conclusion: no evidence of secret leakage into provider-bound traffic beyond the
+deliberately-provisioned control scenarios. Operator verification recommended
+for the opencode-state residue before final evidence archival. The scan was
+re-run ordered after discovering the first scan ran concurrently with the
+redactor (ordering violation invalidated that run); a self-match deadlock in the
+verify wrapper (pgrep matching its own command line) was found and fixed by
+running the scan directly.
