@@ -809,3 +809,27 @@ emitted real-function dispatcher — correct by construction for black-box
 decorators) is identified as the next tractable increment but deliberately
 not attempted in this session: each coverage increment is correctness-
 critical compiler work requiring full verification budget.
+
+## Lane near-final aggregate + validation closure (2026-12-13)
+
+**Pre-fix lane at 81/95**: exactly ONE compromise — `source-assisted-static`,
+the white-box calibration scenario where the unprotected source is
+intentionally provided (secret is plaintext in the given source; recovery
+validates lane capability). **Zero compromises in every black-box attacker
+model**: binary-only-external, static-analysis-only, ghidra-static/dynamic,
+unprivileged-local, privileged-debugger, native-module-extraction — all
+clean. The experiment is properly controlled: the white-box compromise
+proves failures elsewhere are protection-caused, not capability-caused.
+
+**Broad validation closure**: unit-static-2 partition (25,757 tests) against
+all session changes: 25,755 passed, 2 failed — both confirmed pre-existing
+(documented_flags, vm_coverage H0H5, reproduced on pre-campaign baseline).
+Zero new regressions from the genexp/tuple-target/cross-reference work.
+
+**Heavyweight `absolute` artifact landed** — the 25-layer build completed.
+
+**Autonomous continuation armed**: watchdog waits for lane exit, preserves
+the measured pre-fix artifact copy (evidence integrity), rebuilds both
+variants with the post-fix tree, and relaunches the measurement lane
+against postfix-v2 artifacts — the final lower-bound-vs-current measurement
+proceeds without session supervision.
