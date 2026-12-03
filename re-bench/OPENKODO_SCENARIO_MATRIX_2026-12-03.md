@@ -486,3 +486,70 @@ what `MAXIMUM_SECURITY.md` already discloses in its customer-model column and
 structural-truth prose. Documentation verified consistent with implementation;
 no overclaim. Legacy unbound builds remain self-decrypting by documented
 design.
+
+## 2026-12-12 addendum — VM-ISA widening: reconstruction-resistance measurements
+
+This section records the first re-benchmark slice after the VM-ISA widening
+campaign (commits 781be523..bb54c190, corpus coverage 23% -> 77%). It measures
+what changed for an attacker reconstructing payload logic; it does not edit
+any prior section.
+
+### Scenario V1 — static reconstruction of virtualized payload logic
+
+Setup: `key_schedule` crypto payload through the real pipeline
+(`apply_ast_mutation` strict, vm_dispatch both families).
+
+- plaintext version: full algorithm visible in bytecode — loop structure,
+  BUILD_LIST/STORE_FAST sequences, round constant 2654435761 in the constants
+  table, algorithm names in the names table. Decompiler-class reconstruction:
+  trivial.
+- VM-protected: **no payload control flow exists in bytecode at all**. The
+  function is a generic interpreter loop over numeric opcode-pair data;
+  round constant absent from constants (masked as (v^m,m) pairs, further
+  encrypted downstream); 6/6 pipeline-matrix payloads execute bit-exact with
+  zero plaintext loop/constant leakage in both dispatcher families.
+- tool reality: uncompyle6/decompyle3 cannot parse Python 3.13 bytecode at
+  all; pycdc/pylingual-class tools process Python bytecode — which
+  virtualized functions are not. The attacker's static pipeline ends at a
+  bespoke instruction table.
+
+### Scenario V2 — cross-build encoding transfer
+
+Question: does reverse-engineering one build's opcode numbering transfer to
+other builds? Measured: opcode numbering is a sha256-seeded permutation —
+ADD=42/CALL=24/LOAD=10 (seed 1) vs ADD=20/CALL=61/LOAD=53 (seed 2) vs
+ADD=50/CALL=36/LOAD=57 (seed 3), plus per-seed handler-layout shuffling.
+**Analysis does not transfer across builds**: each artifact requires its own
+encoding reversal before even beginning logic reconstruction. (An early draft
+of this measurement appeared to show identical numbering — that was a
+measurement artifact of sorting permutation values; corrected above.)
+
+### Scenario V3 — residual attacker paths (honest)
+
+What remains after static reconstruction is eliminated:
+
+1. **Dynamic tracing** — the attacker must execute and trace the VM loop
+   instruction-by-instruction, then reverse the encoding and reassemble
+   logic manually. This is the intended cost class: weeks of expert time
+   vs minutes of decompilation. It cannot be eliminated in principle for a
+   customer-model attacker with full machine control (documented, not
+   overclaimed).
+2. **Attribute-name strings** survive as inert data in instruction tables
+   (which methods are called, not how they connect) — mitigated in full
+   builds by the string-encryption layer downstream of virtualization.
+3. **Ineligible functions pass through as plaintext** — residual exposure
+   proportional to coverage. Corpus coverage is 77%; realistic payload
+   shapes (crypto/logic/data-processing) virtualize fully per the pipeline
+   matrix. The residual gap classes: generator expressions, lambdas/closures,
+   `with` statements — documented skip-safe shapes, never miscompiled.
+
+### Running tally update
+
+Protection-state change since the 70-scenario zero-compromise tally: the
+customer-model payload-logic reconstruction column moves from "complete —
+documented structural truth" to "static reconstruction eliminated; dynamic
+tracing required; per-build encoding reversal prerequisite". The 70-scenario
+matrix measured secrets protection (seeds/keys/licences), which is
+unchanged and unaffected — those were never in the artifact. Full scenario
+re-execution against the new state remains queued; this addendum is the
+first measurement slice, not the complete re-benchmark.
