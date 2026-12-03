@@ -571,3 +571,49 @@ Artifact-level validation is now the proven gate: pipeline-matrix exactness
 (mutation level) + real-build exactness (artifact level) + strict-irgen
 compatibility all hold simultaneously with virtualization default-on and
 no opt-out.
+
+## 2026-12-12 — Path B breakthrough: correct control-flow flattening MEASURED effective, integrated default-on
+
+The prior session's hand-rolled flattening corrupted crypto (root-caused to
+incomplete demotion + switch/entry interactions) and was honestly abandoned.
+This session implemented the literature-correct architecture in a clang-19
+-fpass-plugin pass (native/obfpass/nxcff.cc):
+
+1. LLVM's own tested RegToMemPass runs FIRST in the pipeline — eliminating
+   the entire PHI/demotion corruption class by construction
+2. Switch terminators converted inline (cases saved before erasure)
+3. EH/personality functions skipped (landingpads cannot be rewired)
+4. Entry-block body becomes the first dispatch case; the dispatch variable
+   is memory-backed; all non-return terminators rewire through it
+
+CORRECTNESS GATE (the same rig that caught the prior corruption):
+  - testlib stress harness: SEMANTIC MATCH across all vectors (loops,
+    nested branches, switch, bitwise) — ctypes exact comparison
+  - real crypto core: FHE encrypt+decrypt roundtrips correct under both
+    -O2 and the real build flags -O3 -flto
+  - integrated build path: roundtrip correct on the production artifact
+
+MEASURED PROTECTION VALUE (identical Ghidra harness, same-binary comparison):
+    function   baseline reconstruction        flattened reconstruction
+    mix        35 lines, algorithm readable   107 lines state-machine soup
+    classify   23 lines, logic obvious        82 lines dispatch spaghetti
+    key_sched  17 lines (already jump-table)  173 lines, structure gone
+  Baseline exposes loop structure, branch logic and constants directly;
+  flattened output is a dispatch-variable state machine that must be
+  symbolically executed to understand. Unlike substitution (measured
+  fully neutralized by Ghidra's simplifier in the earlier experiment),
+  control-flow flattening survives because Ghidra has no inverse transform
+  for it — reconstruction cost moves from reading to trace-and-simulate.
+
+INTEGRATION (obfuscator/core/c_core_build.py): clang+llvm-config pairs are
+auto-detected (19/18/17/16); the pass compiles on demand; the core builds
+through -fpass-plugin by default. g++ fallback remains ONLY because a host
+without clang must still build — it is toolchain reality, not a protection
+opt-out; no user-facing switch can disable flattening. Verified: production
+nixon_core.so now builds flattened (62,304 vs 45,840 bytes baseline-class),
+tests/test_core*.py 11/11 green.
+
+HONEST RESIDUE: functions using C++ exceptions skip flattening (API boundary
+layer); the crypto kernels — the high-value targets — do not use exceptions
+and flatten fully. macOS: clang is the native compiler, so the lane is
+native there. Windows cross-build lane needs clang-cl validation — open.

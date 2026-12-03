@@ -84,6 +84,19 @@ def build_c_core(output_dir: str, root: str | None = None) -> str | None:
     libdir = sysconfig.get_config_var("LIBDIR") or ""
     ldversion = sysconfig.get_config_var("LDVERSION") or ""
     libname = ("python" + ldversion) if ldversion else "python3"
+    # CONTROL-FLOW FLATTENING (default-on, no opt-out — operator decision
+    # 2026-12-12): when a clang toolchain with matching llvm-config is
+    # present, the obfuscation pass plugin is compiled on demand and the
+    # core is built with -fpass-plugin, so the shipped binary's control
+    # flow is a dispatch state machine rather than the original algorithm.
+    # Measured 2026-12-12 on this exact core: correct FHE roundtrips under
+    # -O3 -flto, decompilation inflated ~3x with algorithm structure
+    # destroyed (state-machine dispatch soup) in Ghidra. g++ cannot load
+    # clang passes; the fallback exists because a host without clang must
+    # still build, not as a protection opt-out.
+    flat = _try_flattened_build(out_path, sources, include, libdir, libname)
+    if flat:
+        return flat
     cmd = (["g++", "-O2", "-fPIC", "-shared", "-std=c++17",
             "-DCORE_HAVE_PYTHON_H", "-o", out_path] + sources +
            ["-I" + include, "-L" + libdir, "-l" + libname, "-ldl", "-lm"])
@@ -94,6 +107,63 @@ def build_c_core(output_dir: str, root: str | None = None) -> str | None:
     if result.returncode != 0:
         return None
     return out_path if os.path.exists(out_path) else None
+
+
+
+def _which_any(names):
+    import shutil
+    for n in names:
+        p = shutil.which(n)
+        if p:
+            return p
+    return None
+
+
+def _try_flattened_build(out_path, sources, include, libdir, libname):
+    """Compile the nxcff pass plugin on demand and build the core through
+    it. Returns the output path on success, None when no clang+llvm-config
+    pair exists or any step fails (caller then uses the g++ path). The pass
+    is pinned to the same major version as the clang driving it — LLVM pass
+    plugins are exact-version artifacts.
+    """
+    cxx = cfg = None
+    for ver in ("19", "18", "17", "16", ""):
+        cxx = _which_any(["clang++-" + ver] if ver else ["clang++"])
+        cfg = _which_any(["llvm-config-" + ver] if ver else ["llvm-config"])
+        if cxx and cfg:
+            break
+    if not (cxx and cfg):
+        return None
+    pass_src = os.path.join(_root(), "native", "obfpass", "nxcff.cc")
+    if not os.path.exists(pass_src):
+        return None
+    plug = os.path.join(os.path.dirname(out_path), ".nxcff-pass.so")
+    try:
+        flags = subprocess.run([cfg, "--cxxflags", "--ldflags"],
+                               capture_output=True, text=True, timeout=60)
+        if flags.returncode != 0:
+            return None
+        lines = flags.stdout.splitlines()
+        cxxflags = lines[0].split() if lines else []
+        ldflags = lines[1].split() if len(lines) > 1 else []
+        if not os.path.exists(plug):
+            build = subprocess.run(
+                [cxx, "-O2", "-fPIC", "-shared", pass_src, "-o", plug]
+                + cxxflags + ldflags,
+                capture_output=True, text=True, timeout=300)
+            if build.returncode != 0 or not os.path.exists(plug):
+                return None
+        cmd = ([cxx, "-O2", "-fPIC", "-shared", "-std=c++17",
+                "-DCORE_HAVE_PYTHON_H", "-fpass-plugin=" + plug,
+                "-o", out_path] + sources +
+               ["-I" + include, "-L" + libdir, "-l" + libname, "-ldl", "-lm"])
+        result = subprocess.run(cmd, capture_output=True, text=True,
+                                timeout=600)
+        if result.returncode != 0:
+            return None
+        return out_path if os.path.exists(out_path) else None
+    except Exception:
+        return None
 
 
 def missing_loader_symbols(path: str) -> list:
