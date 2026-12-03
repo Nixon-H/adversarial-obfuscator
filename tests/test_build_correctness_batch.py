@@ -96,3 +96,31 @@ def test_final_resign_after_all_mutation_points():
     # and it must come before the error-count gate so a signing failure
     # cannot mask real build errors
     assert resign_idx < BUILD.find("if _scripts_common.ERROR_COUNT:")
+
+
+def test_skip_chain_rules_present():
+    """--skip irgen without --skip llvmgen feeds Python source to the LLVM
+    stage; --skip llvmgen without --skip encrypt feeds IR text to the ELF
+    encryptor.  Both must be rejected up front via REQUIRES rules."""
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+    from scripts.conflicts.known_conflicts import KNOWN_CONFLICTS
+    from scripts.conflicts.detector import ConflictType, Severity, ConflictDetector
+    pairs = {(c.flag_a, c.flag_b): c for c in KNOWN_CONFLICTS}
+    assert ("skip_irgen", "skip_llvmgen") in pairs
+    assert ("skip_llvmgen", "skip_encrypt") in pairs
+    for key in (("skip_irgen", "skip_llvmgen"), ("skip_llvmgen", "skip_encrypt")):
+        assert pairs[key].conflict_type == ConflictType.REQUIRES
+        assert pairs[key].severity == Severity.ERROR
+
+
+def test_skip_chain_detection_fires():
+    """Behavioral: the detector must flag the broken combination and pass
+    the consistent one."""
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+    from scripts.conflicts.detector import ConflictDetector
+    from scripts.conflicts.known_conflicts import KNOWN_CONFLICTS
+    det = ConflictDetector(KNOWN_CONFLICTS)
+    bad = det.check_flags({"skip_irgen": True, "skip_llvmgen": False, "skip_encrypt": False})
+    assert any(c.flag_a == "skip_irgen" for c in bad)
+    good = det.check_flags({"skip_irgen": True, "skip_llvmgen": True, "skip_encrypt": True})
+    assert not any(c.flag_a in ("skip_irgen", "skip_llvmgen") for c in good)

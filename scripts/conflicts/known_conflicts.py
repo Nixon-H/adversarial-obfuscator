@@ -71,6 +71,29 @@ KNOWN_CONFLICTS = [
         resolution="Remove --skip-obfuscate to use --verify-mutations",
     ),
 
+    # --skip chain integrity: each native stage consumes the previous
+    # stage's output TYPE.  --skip-irgen without --skip-llvmgen feeds
+    # obfuscated Python source to the LLVM generator; --skip-llvmgen
+    # without --skip-encrypt feeds IR text to the ELF encryptor.  Neither
+    # combination can produce a working artifact, so reject up front
+    # instead of failing deep in the pipeline (or worse, succeeding with
+    # a mislabeled artifact).
+    Conflict(
+        flag_a="skip_irgen",
+        flag_b="skip_llvmgen",
+        conflict_type=ConflictType.REQUIRES,
+        severity=Severity.ERROR,
+        description="Skipping IR generation leaves no IR for the LLVM stage",
+        resolution="Add --skip llvmgen (and --skip encrypt), or remove --skip irgen",
+    ),
+    Conflict(
+        flag_a="skip_llvmgen",
+        flag_b="skip_encrypt",
+        conflict_type=ConflictType.REQUIRES,
+        severity=Severity.ERROR,
+        description="Skipping LLVM generation leaves no ELF for the encryptor",
+        resolution="Add --skip encrypt, or remove --skip llvmgen",
+    ),
     # --skip-irgen vs IR-requiring features
     Conflict(
         flag_a="skip_irgen",
