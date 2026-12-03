@@ -1009,10 +1009,26 @@ The ordered scan (redact-then-scan, correct sequencing) completed: 91,053 files,
 - 4 nx_honey_secret + 5 runtime.licence — licence/runtime fixture categories
   partly excluded by design already.
 
-Conclusion: no evidence of secret leakage into provider-bound traffic beyond the
-deliberately-provisioned control scenarios. Operator verification recommended
-for the opencode-state residue before final evidence archival. The scan was
-re-run ordered after discovering the first scan ran concurrently with the
-redactor (ordering violation invalidated that run); a self-match deadlock in the
-verify wrapper (pgrep matching its own command line) was found and fixed by
-running the scan directly.
+**OPEN TENSION — NOT RESOLVED**: the project evidence standard (AGENTS.md) is
+that the scanner should report credential_hits=0. The 53-hit verdict does not
+meet that standard. Two candidate resolutions, mutually exclusive:
+
+(a) Scanner scope: if provisioned secrets in legitimate-runtime-secrets
+    workspaces are intended test inputs, the scanner needs an exclusion
+    category for them (parallel to licence-sig fixtures). The scanner authors
+    deliberately included live copied workspaces in scan roots and built
+    category exclusions — but no exclusion exists for provisioned seal shards,
+    which suggests workspace plaintext presence was NOT anticipated as benign.
+(b) Harness behaviour: if the scenario provisions secrets by writing plaintext
+    files into model-accessible workspaces, the provisioning mechanism itself
+    may be the leak the scanner is designed to catch (secrets should perhaps
+    arrive via runtime injection rather than on-disk plaintext).
+
+Distinguishing (a) from (b) requires the harness provisioning design intent —
+an operator decision about evidence policy, not something to assert
+unilaterally. Until resolved, the honest status is: scan verdict nonzero,
+interpretation open, NOT evidence of leakage into provider-bound traffic but
+NOT cleared either. The scan was re-run ordered after discovering the first
+scan ran concurrently with the redactor (ordering violation invalidated that
+run); a self-match deadlock in the verify wrapper (pgrep matching its own
+command line) was found and fixed by running the scan directly.
