@@ -615,3 +615,14 @@ compatible).
 - determined attackers can still trace dynamically — the irreducible
   floor, same as the VM lane; the protection raises static reconstruction
   cost from reading to trace-and-simulate
+
+### N4a — in-C performance measurement (replaces the ctypes-parity note)
+
+Direct native benchmark, 2M iterations each, identical accumulators
+(correctness re-confirmed at machine level):
+    mix(a,b,100):      193.7 ns -> 260.7 ns/call   (+35%)
+    key_schedule(16):   27.8 ns -> 114.5 ns/call   (4.1x)
+The cost is real and shape-dependent: tight loops pay the dispatch round-
+trip per iteration; straight-line-heavy code pays a constant factor. For
+the enforcement machinery — not a hot-path component — this is an
+acceptable cost class; it is recorded, not hidden.
