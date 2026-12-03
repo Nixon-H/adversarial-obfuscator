@@ -85,6 +85,23 @@ behavior is correct, but a type-check with a precise error would prevent
 integration mistakes. Found via harness misuse; the production caller passes the
 correct form (verified end-to-end by D01).
 
+
+
+### F1 follow-up analysis (same day, deeper)
+
+The pipeline verification flow (`test_protected_file`) DOES carry timeout logic:
+300s primary, SIGABRT escalation for a faulthandler stack dump, then kill, with
+final fallbacks — nominally bounded near ~340s. Yet the observed build process
+persisted 90+ minutes past artifact completion. Two coherent explanations remain:
+(a) the hang is in a pipeline stage that is NOT timeout-bounded (candidate: a
+post-verification signing/packaging/farm step), or (b) the artifact's fork-guard
+child inherits the verification stdout/stderr pipes, so even after the direct
+child is killed `communicate()` never sees pipe EOF — the same failure family as
+the documented pytest fork-cascade. Discriminating between these needs py-spy/gdb
+on a reproduced hang (py-spy unavailable on this host at inspection time).
+Mitigation direction regardless: run the verification exec with
+`start_new_session=True` and kill the process GROUP on timeout, plus close pipe
+fds in the escalation path so inherited writers cannot hold them open.
 ## Verified non-findings
 
 - D11 (missing nixon_core.so) initially looked like a compromise: artifact executed
