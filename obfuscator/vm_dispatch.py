@@ -103,6 +103,10 @@ def _check_supported(tree):
     # Anything else callable (including range() used as a VALUE, whose
     # result object would need a slot type the VM does not model) is out.
     # Calls inside range bounds are also out (bound exprs must be pure).
+    # range-bound purity restriction removed 2026-12-12: bounds compile
+    # through compile_expr and evaluate exactly once at loop entry, so
+    # calls in bounds are exact. allowed_calls retained structurally for
+    # the scan shape only.
     allowed_calls = set()
     # Starred nodes directly inside call args compile through CALL_EX —
     # exempt exactly those from the blanket ban; starred anywhere else
@@ -120,10 +124,6 @@ def _check_supported(tree):
     for node in ast.walk(tree):
         if isinstance(node, ast.For) and _for_range_parts(node) is not None:
             allowed_calls.add(id(node.iter))
-            for arg in node.iter.args:
-                for sub in ast.walk(arg):
-                    if isinstance(sub, ast.Call):
-                        raise _Unsupported("call in range bound")
     for node in ast.walk(tree):
         if isinstance(node, ast.Attribute) and not isinstance(node.ctx, ast.Load):
             raise _Unsupported("attribute store/delete")
@@ -157,6 +157,11 @@ class _Compiler:
         self.code = []       # (number, arg) list
         self._loops = []     # active loop contexts for break/continue fixups
         self._next_slot = 0  # dense monotonic slot-index source
+        # try/finally return-rewrite contexts: entries are
+        # [ret_fixups(list), retval_slot]. A Return inside a try/finally
+        # body must run the finally before leaving — compiled as
+        # store-then-jump into the finally's return path.
+        self._final_ctx = []
         # Hardening A4: masks INT CONST args as (v^m, m) pairs so table
         # literals never carry original integers in clear. Bools excluded
         # (True/1 identity semantics under `is`); Nones/floats/strings
@@ -613,7 +618,17 @@ class _Compiler:
                 self.compile_expr(node.value)
             else:
                 self.emit("CONST", None)
-            self.emit("RETURN")
+            if self._final_ctx:
+                # inside a try/finally body: the finally must execute
+                # before the function leaves. Stash the value and jump
+                # into the finally's return path (fixup patched when the
+                # finally compiles); fallthrough there re-raises/returns.
+                ctx = self._final_ctx[-1]
+                self.emit("STORE", ctx[1])
+                pos = self.emit("JMP", None)
+                ctx[0].append(pos)
+            else:
+                self.emit("RETURN")
         elif isinstance(node, ast.If):
             self.compile_expr(node.test)
             jfalse = self.emit("JMP_FALSE", None)
@@ -747,8 +762,70 @@ class _Compiler:
             self.compile_expr(node.exc)
             self.emit("RAISE")
         elif isinstance(node, ast.Try):
+            if node.finalbody and node.handlers:
+                raise _Unsupported("try/except/finally combined")
             if node.finalbody:
-                raise _Unsupported("try/finally")
+                # pure try/finally, single-level (nested stays banned):
+                # CPython inlines the finally at every exit; so do we —
+                # three copies: fallthrough, return-path, exception-path.
+                # The exception path relies on the handler-region redirect
+                # (frame popped on entry, stack truncated to recorded depth,
+                # exc pushed): finally code is stack-neutral above it and
+                # RERAISE rethrows afterwards — exact semantics.
+                if self._final_ctx:
+                    raise _Unsupported("nested try/finally")
+                # break/continue escaping the body would bypass the
+                # finally entirely in this model (raw pc jumps) — banned
+                # exactly like the except-region scan, never approximated.
+                def _fin_escaping(stmts, depth=0):
+                    for st in stmts:
+                        if isinstance(st, (ast.Break, ast.Continue)) and depth == 0:
+                            return True
+                        if isinstance(st, (ast.While, ast.For)):
+                            if _fin_escaping(st.orelse, depth):
+                                return True
+                        elif isinstance(st, ast.If):
+                            if _fin_escaping(st.body, depth) or _fin_escaping(st.orelse, depth):
+                                return True
+                        elif isinstance(st, ast.Try):
+                            if (_fin_escaping(st.body, depth) or
+                                    _fin_escaping(st.orelse, depth) or
+                                    any(_fin_escaping(h.body, depth) for h in st.handlers)):
+                                return True
+                    return False
+                if _fin_escaping(node.body) or _fin_escaping(node.finalbody):
+                    raise _Unsupported("break/continue in try/finally")
+                rv = self.slot("\x00rv%d" % len(self.code))
+                ctx = [[], rv]
+                self._final_ctx.append(ctx)
+                push = self.emit("PUSH_H", None)
+                for s in node.body:
+                    self.compile_stmt(s)
+                self._final_ctx.pop()
+                self.emit("POP_H")
+                fin = node.finalbody
+                def _compile_fin():
+                    for s in fin:
+                        self.compile_stmt(s)
+                _compile_fin()  # copy 1: normal fallthrough
+                jmp_end = self.emit("JMP", None)
+                ret_fin = len(self.code)
+                for pos in ctx[0]:
+                    self.patch(pos, ret_fin)
+                _compile_fin()  # copy 2: return path
+                self.emit("LOAD", rv)
+                self.emit("RETURN")
+                fin_exc = len(self.code)
+                self.patch(push, fin_exc)
+                _compile_fin()  # copy 3: exception path, exc under the frame
+                self.emit("RERAISE")
+                self.patch(jmp_end, len(self.code))
+                # note: the try-body scan below still applies (break/
+                # continue escaping is rejected); the finally copies are
+                # compiled OUTSIDE the escaping-jump scan deliberately —
+                # a return inside the finally itself is a genuine return
+                # and compiles without rewriting since _final_ctx popped.
+                return
             # break/continue whose target exits the try region would
             # leak the handler frame onto the VM handler stack (Python
             # unwinds regions on jump; this ISA's jumps are raw pcs).
