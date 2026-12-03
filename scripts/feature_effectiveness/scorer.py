@@ -199,12 +199,12 @@ class FeatureEffectivenessScorer:
                     })
 
         # Also discover phase files
-        phases_dir = os.path.join(self.scripts_dir, "stages")
-        if os.path.isdir(phases_dir):
-            for fname in sorted(os.listdir(phases_dir)):
+        stages_dir = os.path.join(self.scripts_dir, "stages")
+        if os.path.isdir(stages_dir):
+            for fname in sorted(os.listdir(stages_dir)):
                 if not fname.endswith(".py") or fname.startswith("__"):
                     continue
-                fpath = os.path.join(phases_dir, fname)
+                fpath = os.path.join(stages_dir, fname)
                 purpose = self._extract_purpose(fpath)
                 fname_clean = fname.replace(".py", "")
                 if fname_clean not in seen_names:

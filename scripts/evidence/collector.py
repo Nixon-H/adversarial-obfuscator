@@ -32,7 +32,7 @@ class EvidenceCollector:
         self.build_dir = build_dir
         self.ledger = EvidenceLedger()
 
-    def collect_from_phase(self, stage_name: str, args: Any) -> None:
+    def collect_from_stage(self, stage_name: str, args: Any) -> None:
         """Register a claim for the given pipeline phase and link its source file as evidence.
 
         Uses an internal mapping from phase names to predefined claims
@@ -276,12 +276,12 @@ class EvidenceCollector:
         """Run all collectors (phases, tests, benchmarks, runtime, metrics) and return the populated ledger."""
         root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-        phases_dir = os.path.join(root, "scripts", "stages")
-        if os.path.isdir(phases_dir):
-            for fname in sorted(os.listdir(phases_dir)):
+        stages_dir = os.path.join(root, "scripts", "stages")
+        if os.path.isdir(stages_dir):
+            for fname in sorted(os.listdir(stages_dir)):
                 if fname.endswith(".py") and fname != "__init__.py":
                     stage_name = os.path.splitext(fname)[0]
-                    self.collect_from_phase(stage_name, None)
+                    self.collect_from_stage(stage_name, None)
 
         tests_dir = os.path.join(root, "tests")
         if os.path.isdir(tests_dir):

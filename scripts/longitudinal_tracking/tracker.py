@@ -373,11 +373,11 @@ class LongitudinalTracker:
         Outputs:
         Integer count.
         """
-        phases_dir = os.path.join(scripts_dir, "stages")
-        if not os.path.isdir(phases_dir):
+        stages_dir = os.path.join(scripts_dir, "stages")
+        if not os.path.isdir(stages_dir):
             return 0
         return sum(
-            1 for f in os.listdir(phases_dir)
+            1 for f in os.listdir(stages_dir)
             if f.startswith("stage") and f.endswith(".py")
         )
 

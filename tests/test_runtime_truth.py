@@ -128,9 +128,9 @@ class TestRuntimeTruthMonitorPositive:
         assert isinstance(result["gaps"], list)
 
     def test_build_flag_detection(self, tmpdir):
-        phases_dir = os.path.join(tmpdir, "phases")
-        os.makedirs(phases_dir, exist_ok=True)
-        with open(os.path.join(phases_dir, "stage_x.py"), "w") as f:
+        stages_dir = os.path.join(tmpdir, "phases")
+        os.makedirs(stages_dir, exist_ok=True)
+        with open(os.path.join(stages_dir, "stage_x.py"), "w") as f:
             f.write("def stage_x(opts):\n    assert opts\n")
         with open(os.path.join(tmpdir, "build.py"), "w") as f:
             f.write(
@@ -147,9 +147,9 @@ class TestRuntimeTruthMonitorPositive:
         assert result["intended_execution"][0]["enabled_by_flag"] is None
 
     def test_guarded_call_detects_controlling_flag(self, tmpdir):
-        phases_dir = os.path.join(tmpdir, "phases")
-        os.makedirs(phases_dir, exist_ok=True)
-        with open(os.path.join(phases_dir, "stage_x.py"), "w") as f:
+        stages_dir = os.path.join(tmpdir, "phases")
+        os.makedirs(stages_dir, exist_ok=True)
+        with open(os.path.join(stages_dir, "stage_x.py"), "w") as f:
             f.write("def stage_x(opts):\n    assert opts\n")
         with open(os.path.join(tmpdir, "build.py"), "w") as f:
             f.write(
@@ -169,9 +169,9 @@ class TestRuntimeTruthMonitorPositive:
         # `if not stage_security_gates(opts): sys.exit(1)`. The inner If's
         # test CONTAINS the call — it does not control it; the controlling
         # guard is the outer one.
-        phases_dir = os.path.join(tmpdir, "phases")
-        os.makedirs(phases_dir, exist_ok=True)
-        with open(os.path.join(phases_dir, "stage_g.py"), "w") as f:
+        stages_dir = os.path.join(tmpdir, "phases")
+        os.makedirs(stages_dir, exist_ok=True)
+        with open(os.path.join(stages_dir, "stage_g.py"), "w") as f:
             f.write("def stage_g(opts):\n    return True\n")
         with open(os.path.join(tmpdir, "build.py"), "w") as f:
             f.write(
@@ -215,7 +215,7 @@ class TestRuntimeTruthMonitorNegative:
         result = monitor.record_runtime_truth()
         assert result["intended_execution"] == []
 
-    def test_no_phases_dir(self, tmpdir):
+    def test_no_stages_dir(self, tmpdir):
         build_py = os.path.join(tmpdir, "build.py")
         with open(build_py, "w") as f:
             f.write("# empty build\n")
@@ -233,8 +233,8 @@ class TestRuntimeTruthMonitorNegative:
 
     def test_gap_for_missing_phase_file(self, tmpdir):
         build_py = os.path.join(tmpdir, "build.py")
-        phases_dir = os.path.join(tmpdir, "phases")
-        os.makedirs(phases_dir, exist_ok=True)
+        stages_dir = os.path.join(tmpdir, "phases")
+        os.makedirs(stages_dir, exist_ok=True)
         with open(build_py, "w") as f:
             f.write(
                 "import sys\n"
@@ -244,7 +244,7 @@ class TestRuntimeTruthMonitorNegative:
                 "def main():\n"
                 "    stage_missing_test(opts)\n"
             )
-        stage_file = os.path.join(phases_dir, "stage_missing_test.py")
+        stage_file = os.path.join(stages_dir, "stage_missing_test.py")
         if os.path.exists(stage_file):
             os.remove(stage_file)
         monitor = RuntimeTruthMonitor(scripts_dir=str(tmpdir))

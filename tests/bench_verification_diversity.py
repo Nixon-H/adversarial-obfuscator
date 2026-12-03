@@ -19,13 +19,13 @@ from scripts.verification_diversity.diversity import VerificationDiversityAnalyz
 
 
 def _make_phase_dir(tmpdir: str, num_phases: int) -> str:
-    phases_dir = os.path.join(tmpdir, "phases")
-    os.makedirs(phases_dir)
+    stages_dir = os.path.join(tmpdir, "phases")
+    os.makedirs(stages_dir)
     init_lines = []
     for i in range(num_phases):
         name = f"phase_{i}"
         init_lines.append(f"from .{name} import {name}\n")
-        with open(os.path.join(phases_dir, f"{name}.py"), "w") as f:
+        with open(os.path.join(stages_dir, f"{name}.py"), "w") as f:
             f.write(
                 f"def {name}(args):\n"
                 f"    if args is not None:\n"
@@ -33,18 +33,18 @@ def _make_phase_dir(tmpdir: str, num_phases: int) -> str:
                 f"    else:\n"
                 f"        return 0\n"
             )
-    with open(os.path.join(phases_dir, "__init__.py"), "w") as f:
+    with open(os.path.join(stages_dir, "__init__.py"), "w") as f:
         f.writelines(init_lines)
-    return phases_dir
+    return stages_dir
 
 
 def bench_full_analysis() -> dict:
     results: dict = {}
     for count, label in [(10, "10phases"), (50, "50phases")]:
         with tempfile.TemporaryDirectory() as tmpdir:
-            phases_dir = _make_phase_dir(tmpdir, count)
+            stages_dir = _make_phase_dir(tmpdir, count)
             analyzer = VerificationDiversityAnalyzer()
-            analyzer.phases_dir = phases_dir
+            analyzer.stages_dir = stages_dir
             start = time.perf_counter()
             report = analyzer.run_all()
             elapsed = time.perf_counter() - start
@@ -59,9 +59,9 @@ def bench_full_analysis() -> dict:
 
 def bench_single_strategy() -> dict:
     with tempfile.TemporaryDirectory() as tmpdir:
-        phases_dir = _make_phase_dir(tmpdir, 30)
+        stages_dir = _make_phase_dir(tmpdir, 30)
         analyzer = VerificationDiversityAnalyzer()
-        analyzer.phases_dir = phases_dir
+        analyzer.stages_dir = stages_dir
         start = time.perf_counter()
         analyzer.static_verify()
         t_static = time.perf_counter() - start

@@ -378,11 +378,11 @@ def test_collector_init():
     assert len(collector.ledger.claims) == 0
 
 
-def test_collector_collect_from_phase():
+def test_collector_collect_from_stage():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     build_dir = os.path.join(root, "build")
     collector = EvidenceCollector(build_dir)
-    collector.collect_from_phase("stage01_obfuscate", None)
+    collector.collect_from_stage("stage01_obfuscate", None)
     assert len(collector.ledger.claims) >= 1
 
 

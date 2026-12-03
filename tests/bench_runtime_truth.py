@@ -59,8 +59,8 @@ def bench_empty_directory() -> dict:
 def bench_large_build_file() -> dict:
     import tempfile
     with tempfile.TemporaryDirectory() as tmpdir:
-        phases_dir = os.path.join(tmpdir, "phases")
-        os.makedirs(phases_dir, exist_ok=True)
+        stages_dir = os.path.join(tmpdir, "phases")
+        os.makedirs(stages_dir, exist_ok=True)
         build_path = os.path.join(tmpdir, "build.py")
         imports = []
         calls = []
@@ -68,7 +68,7 @@ def bench_large_build_file() -> dict:
             pname = f"stage_test_{i}"
             imports.append(f"    {pname},")
             calls.append(f"    {pname}(opts)")
-            stage_path = os.path.join(phases_dir, f"{pname}.py")
+            stage_path = os.path.join(stages_dir, f"{pname}.py")
             with open(stage_path, "w") as f:
                 f.write(
                     f"def {pname}(opts):\n"

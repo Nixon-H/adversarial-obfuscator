@@ -280,7 +280,7 @@ def _check_cli_wired(feature: Dict[str, Any], build_py_source: str) -> bool:
     return bool(flag_var) and f"opts.{flag_var}" in build_py_source
 
 
-def _check_phase_exists(feature: Dict[str, Any]) -> bool:
+def _check_stage_exists(feature: Dict[str, Any]) -> bool:
     """Return True if the feature's pipeline phase file exists on disk."""
     stage_name = feature.get("phase", "")
     if not stage_name:
@@ -397,7 +397,7 @@ def compute_feature_reality(feature: Dict[str, Any], pipeline_state: Dict[str, A
     mod_path = feature.get("module")
     class_name = feature.get("class")
     module_ok = _check_source_exists(mod_path, class_name) if mod_path else False
-    stage_ok = _check_phase_exists(feature)
+    stage_ok = _check_stage_exists(feature)
     test_ok = _check_test_exists(name)
     bench_ok = _check_benchmark_exists(name)
 

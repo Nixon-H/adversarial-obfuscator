@@ -42,9 +42,9 @@ class TestStaticVerify:
         exported = [r for r in results if r.get("status") == "exported"]
         assert len(exported) > 0
 
-    def test_static_verify_missing_phases_dir(self, tmpdir):
+    def test_static_verify_missing_stages_dir(self, tmpdir):
         analyzer = VerificationDiversityAnalyzer()
-        analyzer.phases_dir = os.path.join(tmpdir, "nonexistent")
+        analyzer.stages_dir = os.path.join(tmpdir, "nonexistent")
         results = analyzer.static_verify()
         assert len(results) == 1
         assert results[0].get("status") in ("missing_init", "cannot_load")
@@ -75,9 +75,9 @@ class TestSymbolicVerify:
     Positive test cases for symbolicverify.
     """
     def test_symbolic_verify_counts_branches(self, tmpdir):
-        phases_dir = os.path.join(tmpdir, "phases")
-        os.makedirs(phases_dir)
-        fp = os.path.join(phases_dir, "stage_test.py")
+        stages_dir = os.path.join(tmpdir, "phases")
+        os.makedirs(stages_dir)
+        fp = os.path.join(stages_dir, "stage_test.py")
         with open(fp, "w") as f:
             f.write(
                 "def stage_test(args):\n"
@@ -87,27 +87,27 @@ class TestSymbolicVerify:
                 "        return 0\n"
             )
         analyzer = VerificationDiversityAnalyzer()
-        analyzer.phases_dir = phases_dir
+        analyzer.stages_dir = stages_dir
         results = analyzer.symbolic_verify()
         test_entry = [r for r in results if "stage_test" in r.get("module", "")]
         assert len(test_entry) >= 1
         assert test_entry[0]["branches"] >= 1
 
     def test_symbolic_verify_no_if(self, tmpdir):
-        phases_dir = os.path.join(tmpdir, "phases")
-        os.makedirs(phases_dir)
-        fp = os.path.join(phases_dir, "stage_flat.py")
+        stages_dir = os.path.join(tmpdir, "phases")
+        os.makedirs(stages_dir)
+        fp = os.path.join(stages_dir, "stage_flat.py")
         with open(fp, "w") as f:
             f.write("def stage_flat(args):\n    return 42\n")
         analyzer = VerificationDiversityAnalyzer()
-        analyzer.phases_dir = phases_dir
+        analyzer.stages_dir = stages_dir
         results = analyzer.symbolic_verify()
         flat = [r for r in results if "stage_flat" in r.get("module", "")]
         assert flat[0]["branches"] == 0
 
     def test_symbolic_empty_dir(self, tmpdir):
         analyzer = VerificationDiversityAnalyzer()
-        analyzer.phases_dir = tmpdir
+        analyzer.stages_dir = tmpdir
         results = analyzer.symbolic_verify()
         assert len(results) == 0
 
@@ -119,25 +119,25 @@ class TestFormalVerify:
     Positive test cases for formalverify.
     """
     def test_formal_verify_detects_assertions(self, tmpdir):
-        phases_dir = os.path.join(tmpdir, "phases")
-        os.makedirs(phases_dir)
-        fp = os.path.join(phases_dir, "stage_with_assert.py")
+        stages_dir = os.path.join(tmpdir, "phases")
+        os.makedirs(stages_dir)
+        fp = os.path.join(stages_dir, "stage_with_assert.py")
         with open(fp, "w") as f:
             f.write("def stage_with_assert(args):\n    assert args is not None\n")
         analyzer = VerificationDiversityAnalyzer()
-        analyzer.phases_dir = phases_dir
+        analyzer.stages_dir = stages_dir
         results = analyzer.formal_verify()
         entry = [r for r in results if "stage_with_assert" in r.get("module", "")]
         assert entry[0]["has_assertions"]
 
     def test_formal_verify_no_assertions(self, tmpdir):
-        phases_dir = os.path.join(tmpdir, "phases")
-        os.makedirs(phases_dir)
-        fp = os.path.join(phases_dir, "stage_no_assert.py")
+        stages_dir = os.path.join(tmpdir, "phases")
+        os.makedirs(stages_dir)
+        fp = os.path.join(stages_dir, "stage_no_assert.py")
         with open(fp, "w") as f:
             f.write("def stage_no_assert(args):\n    return 1\n")
         analyzer = VerificationDiversityAnalyzer()
-        analyzer.phases_dir = phases_dir
+        analyzer.stages_dir = stages_dir
         results = analyzer.formal_verify()
         entry = [r for r in results if "stage_no_assert" in r.get("module", "")]
         assert not entry[0]["has_assertions"]
@@ -164,12 +164,12 @@ class TestDisagreements:
     Positive test cases for disagreements.
     """
     def test_disagreement_detected(self, tmpdir):
-        phases_dir = os.path.join(tmpdir, "phases")
-        os.makedirs(phases_dir)
-        phases_init = os.path.join(phases_dir, "__init__.py")
+        stages_dir = os.path.join(tmpdir, "phases")
+        os.makedirs(stages_dir)
+        phases_init = os.path.join(stages_dir, "__init__.py")
         with open(phases_init, "w") as f:
             f.write("from .stage_test import stage_test\n")
-        fp = os.path.join(phases_dir, "stage_test.py")
+        fp = os.path.join(stages_dir, "stage_test.py")
         with open(fp, "w") as f:
             f.write(
                 "def stage_test(args):\n"
@@ -179,7 +179,7 @@ class TestDisagreements:
                 "        return 0\n"
             )
         analyzer = VerificationDiversityAnalyzer()
-        analyzer.phases_dir = phases_dir
+        analyzer.stages_dir = stages_dir
         analyzer.results["static"] = [{"module": "stage_test", "status": "exported"}]
         analyzer.results["runtime"] = [{"module": "stage_test", "status": "called"}]
         analyzer.results["symbolic"] = [{"module": "stage_test", "status": "analyzed"}]
@@ -214,9 +214,9 @@ class TestNegativeCases:
     
     Negative test cases — exercises error handling and edge cases for negativecases.
     """
-    def test_empty_phases_dir_returns_empty_results(self, tmpdir):
+    def test_empty_stages_dir_returns_empty_results(self, tmpdir):
         analyzer = VerificationDiversityAnalyzer()
-        analyzer.phases_dir = tmpdir
+        analyzer.stages_dir = tmpdir
         results = analyzer.run_all()
         total = sum(len(v) for v in results["per_strategy_results"].values())
         # the honest empty-tree result: one static record reporting the
@@ -225,13 +225,13 @@ class TestNegativeCases:
         assert results["per_strategy_results"]["static"][0]["status"] == "missing_init"
 
     def test_no_phases_init_graceful(self, tmpdir):
-        phases_dir = os.path.join(tmpdir, "phases")
-        os.makedirs(phases_dir)
-        fp = os.path.join(phases_dir, "stage_orphan.py")
+        stages_dir = os.path.join(tmpdir, "phases")
+        os.makedirs(stages_dir)
+        fp = os.path.join(stages_dir, "stage_orphan.py")
         with open(fp, "w") as f:
             f.write("def stage_orphan(args):\n    return 1\n")
         analyzer = VerificationDiversityAnalyzer()
-        analyzer.phases_dir = phases_dir
+        analyzer.stages_dir = stages_dir
         static = analyzer.static_verify()
         assert len(static) >= 1
         assert static[0].get("status") in ("missing_init", "cannot_load")

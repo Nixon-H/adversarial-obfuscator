@@ -26,7 +26,7 @@ from scripts.reality.scorer import (
     _check_source_exists,
     _check_cli_flag_exists,
     _check_cli_wired,
-    _check_phase_exists,
+    _check_stage_exists,
     _check_test_exists,
     _check_benchmark_exists,
 )
@@ -163,17 +163,17 @@ class TestCheckHelpers:
         feat = {"cli_flag": "--not-wired-xyz"}
         assert _check_cli_wired(feat, "opts.payload") is False
 
-    def test_check_phase_exists_true(self):
+    def test_check_stage_exists_true(self):
         feat = {"phase": "stage01_obfuscate"}
-        assert _check_phase_exists(feat) is True
+        assert _check_stage_exists(feat) is True
 
-    def test_check_phase_exists_false(self):
+    def test_check_stage_exists_false(self):
         feat = {"phase": "nonexistent_phase_xyz"}
-        assert _check_phase_exists(feat) is False
+        assert _check_stage_exists(feat) is False
 
-    def test_check_phase_exists_none(self):
+    def test_check_stage_exists_none(self):
         feat = {"phase": ""}
-        assert _check_phase_exists(feat) is False
+        assert _check_stage_exists(feat) is False
 
     def test_check_test_exists_known(self):
         assert _check_test_exists("reality") is True

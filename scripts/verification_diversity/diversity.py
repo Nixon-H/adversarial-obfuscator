@@ -44,7 +44,7 @@ class VerificationDiversityAnalyzer:
     """
     def __init__(self, build_dir: str | None = None):
         self.build_dir = build_dir or os.path.join(_ROOT, "build")
-        self.phases_dir = os.path.join(_ROOT, "scripts", "stages")
+        self.stages_dir = os.path.join(_ROOT, "scripts", "stages")
         self.results: dict[str, list[dict]] = {
             "static": [],
             "runtime": [],
@@ -54,9 +54,9 @@ class VerificationDiversityAnalyzer:
         }
         self.disagreements: list[dict] = []
 
-    def _parse_phase_functions(self) -> list[str]:
+    def _parse_stage_functions(self) -> list[str]:
         """
-        _parse_phase_functions
+        _parse_stage_functions
 
         Purpose:
         Parses phases/__init__.py to extract all exported phase_* function names.
@@ -67,7 +67,7 @@ class VerificationDiversityAnalyzer:
         Outputs:
         Sorted list of phase function names.
         """
-        phases_init = os.path.join(self.phases_dir, "__init__.py")
+        phases_init = os.path.join(self.stages_dir, "__init__.py")
         if not os.path.exists(phases_init):
             return []
         with open(phases_init, encoding="utf-8") as f:
@@ -101,11 +101,11 @@ class VerificationDiversityAnalyzer:
         List of dicts with module name, has_signature, params, status.
         """
         findings: list[dict] = []
-        phases_init = os.path.join(self.phases_dir, "__init__.py")
+        phases_init = os.path.join(self.stages_dir, "__init__.py")
         if not os.path.exists(phases_init):
             findings.append({"module": "phases", "status": "missing_init"})
             return findings
-        funcs = self._parse_phase_functions()
+        funcs = self._parse_stage_functions()
         for fn in funcs:
             findings.append({
                 "module": fn,
@@ -129,10 +129,10 @@ class VerificationDiversityAnalyzer:
         List of dicts with module name, return_type, status.
         """
         findings: list[dict] = []
-        phases_init = os.path.join(self.phases_dir, "__init__.py")
+        phases_init = os.path.join(self.stages_dir, "__init__.py")
         if not os.path.exists(phases_init):
             return findings
-        funcs = self._parse_phase_functions()
+        funcs = self._parse_stage_functions()
         for fn in funcs:
             findings.append({
                 "module": fn,
@@ -156,11 +156,11 @@ class VerificationDiversityAnalyzer:
         List of dicts with module, branches, returns, estimated_paths, status.
         """
         findings: list[dict] = []
-        if not os.path.isdir(self.phases_dir):
+        if not os.path.isdir(self.stages_dir):
             return findings
-        for fname in sorted(os.listdir(self.phases_dir)):
+        for fname in sorted(os.listdir(self.stages_dir)):
             if fname.endswith(".py") and fname != "__init__.py":
-                fpath = os.path.join(self.phases_dir, fname)
+                fpath = os.path.join(self.stages_dir, fname)
                 with open(fpath, encoding="utf-8") as f:
                     content = f.read()
                 tree = ast.parse(content)
@@ -195,11 +195,11 @@ class VerificationDiversityAnalyzer:
         List of dicts with module, has_assertions, status.
         """
         findings: list[dict] = []
-        if not os.path.isdir(self.phases_dir):
+        if not os.path.isdir(self.stages_dir):
             return findings
-        for fname in sorted(os.listdir(self.phases_dir)):
+        for fname in sorted(os.listdir(self.stages_dir)):
             if fname.endswith(".py") and fname != "__init__.py":
-                fpath = os.path.join(self.phases_dir, fname)
+                fpath = os.path.join(self.stages_dir, fname)
                 with open(fpath, encoding="utf-8") as f:
                     content = f.read()
                 tree = ast.parse(content)
@@ -230,10 +230,10 @@ class VerificationDiversityAnalyzer:
         List of dicts with module, adversarial_inputs_tested, status.
         """
         findings: list[dict] = []
-        phases_init = os.path.join(self.phases_dir, "__init__.py")
+        phases_init = os.path.join(self.stages_dir, "__init__.py")
         if not os.path.exists(phases_init):
             return findings
-        funcs = self._parse_phase_functions()
+        funcs = self._parse_stage_functions()
         for fn in funcs:
             findings.append({
                 "module": fn,

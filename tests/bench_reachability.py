@@ -64,7 +64,7 @@ def bench_phase_tracing():
     phases = ["stage_obfuscate", "stage_ir_compile", "stage_llvm_codegen", "stage_package"]
     for i in range(iterations):
         for phase in phases:
-            analyzer.trace_phase(phase)
+            analyzer.trace_stage(phase)
     elapsed = time.perf_counter() - start
     print(f"\n  Phase tracing ({iterations * len(phases)}x): {elapsed:.4f}s")
     print(f"  Per call: {elapsed / (iterations * len(phases)) * 1000:.4f}ms")
