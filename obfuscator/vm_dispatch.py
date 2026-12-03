@@ -48,7 +48,7 @@ OPS = ("CONST", "LOAD", "STORE", "ADD", "SUB", "MUL", "DIV", "MOD",
        "IS", "ISNOT", "AND", "OR", "JMP", "JMP_FALSE", "POP", "RETURN",
        "RANGE", "ITER_NEXT", "BUILD_TUPLE", "UNPACK", "BUILD_LIST",
        "IADD", "ISUB", "IMUL", "IDIV", "IMOD", "IPOW",
-       "LOAD_GLOBAL", "LOAD_ATTR", "CALL")
+       "LOAD_GLOBAL", "LOAD_ATTR", "CALL", "LOAD_SUBSCR", "STORE_SUBSCR")
 
 
 class _Unsupported(Exception):
@@ -108,8 +108,6 @@ def _check_supported(tree):
                     if isinstance(sub, ast.Call):
                         raise _Unsupported("call in range bound")
     for node in ast.walk(tree):
-        if isinstance(node, ast.Subscript):
-            raise _Unsupported("subscript")
         if isinstance(node, ast.Attribute) and not isinstance(node.ctx, ast.Load):
             raise _Unsupported("attribute store/delete")
         if isinstance(node, ast.Call):
@@ -199,6 +197,14 @@ class _Compiler:
                 raise _Unsupported("non-load attribute in expr")
             self.compile_expr(node.value)
             self.emit("LOAD_ATTR", node.attr)
+        elif isinstance(node, ast.Subscript):
+            if not isinstance(node.ctx, ast.Load):
+                raise _Unsupported("non-load subscript in expr")
+            if isinstance(node.slice, ast.Slice):
+                raise _Unsupported("slice")
+            self.compile_expr(node.value)
+            self.compile_expr(node.slice)
+            self.emit("LOAD_SUBSCR")
         elif isinstance(node, ast.BinOp):
             _bop = {"Add": "ADD", "Sub": "SUB", "Mult": "MUL",
                     "Div": "DIV", "Mod": "MOD", "Pow": "POW"}.get(
@@ -309,6 +315,13 @@ class _Compiler:
                 self.emit("UNPACK", len(tgt.elts))
                 for elt in reversed(tgt.elts):
                     self.emit("STORE", self.slot(elt.id))
+            elif isinstance(tgt, ast.Subscript):
+                if isinstance(tgt.slice, ast.Slice):
+                    raise _Unsupported("slice store")
+                self.compile_expr(node.value)
+                self.compile_expr(tgt.value)
+                self.compile_expr(tgt.slice)
+                self.emit("STORE_SUBSCR")
             else:
                 raise _Unsupported("assign target")
         elif isinstance(node, ast.AugAssign):
@@ -631,6 +644,8 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         "                except AttributeError: raise NameError('name %%r is not defined' %% _nm)\n"
         "            _pc+=1" % encoding["LOAD_GLOBAL"],
         "        elif _op == %d: _o=_stack.pop();_stack.append(getattr(_o,_code[_pc][1]));_pc+=1  # LOAD_ATTR" % encoding["LOAD_ATTR"],
+        "        elif _op == %d: _i=_stack.pop();_o=_stack.pop();_stack.append(_o[_i]);_pc+=1  # LOAD_SUBSCR" % encoding["LOAD_SUBSCR"],
+        "        elif _op == %d: _i=_stack.pop();_o=_stack.pop();_v=_stack.pop();_o[_i]=_v;_pc+=1  # STORE_SUBSCR" % encoding["STORE_SUBSCR"],
         "        elif _op == %d:\n"
         "            _m=_code[_pc][1]\n"
         "            _as=[_stack.pop() for _ in range(_m)];_as.reverse()\n"
@@ -759,6 +774,12 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "        _as=[_k.pop() for _ in range(_m)];_as.reverse()\n"
         "        _f=_k.pop()\n"
         "        _k.append(_f(*_as))\n        return _p+1",
+        "    def _h_loadsubs(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        _i=_k.pop();_o=_k.pop()\n"
+        "        _k.append(_o[_i])\n        return _p+1",
+        "    def _h_storesubs(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        _i=_k.pop();_o=_k.pop();_v=_k.pop()\n"
+        "        _o[_i]=_v\n        return _p+1",
     ]
     rng.shuffle(defs)
     cmp_ops = ["EQ", "NE", "LT", "LE", "GT", "GE", "IS", "ISNOT"]
@@ -772,7 +793,8 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         ("BUILD_TUPLE", "_h_buildtuple"), ("UNPACK", "_h_unpack"),
         ("BUILD_LIST", "_h_buildlist"),
         ("LOAD_GLOBAL", "_h_loadglobal"), ("LOAD_ATTR", "_h_loadattr"),
-        ("CALL", "_h_call"),
+        ("CALL", "_h_call"), ("LOAD_SUBSCR", "_h_loadsubs"),
+        ("STORE_SUBSCR", "_h_storesubs"),
     ]
     for op in ("ADD", "SUB", "MUL", "DIV", "MOD", "POW"):
         table.append((op, None))  # per-op closures below
