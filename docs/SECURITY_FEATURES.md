@@ -8,7 +8,7 @@ one category does not buy the others.
 
 Companion documents:
 
-- [`AUDIT-HISTORY.md`](`archive/AUDIT-HISTORY.md`) — every flag, its parser, default, and
+- [`AUDIT-HISTORY.md`](archive/AUDIT-HISTORY.md) — every flag, its parser, default, and
   primary objective. **Historical**: it records the pre-consolidation
   per-knob spellings, which were retired in favour of the
   `--research`/`--verify`/`--package`/`--transforms`/`--access`/`--licence`
@@ -47,11 +47,11 @@ invites the opposite reading.
 Method: parse both parsers, trace each option's `dest` through the
 implementation (regex over `opts.<dest>`, `args.<dest>`, `getattr(...)`,
 `options/config.get(...)`), and run representative builds. The full table is
-[`AUDIT-HISTORY.md`](`archive/AUDIT-HISTORY.md`).
+[`AUDIT-HISTORY.md`](archive/AUDIT-HISTORY.md).
 
 | Finding | Evidence |
 |---|---|
-| **324 unique flags** across the two parsers (270 build, 79 loader, 25 shared names) | [`AUDIT-HISTORY.md`](`archive/AUDIT-HISTORY.md`) |
+| **324 unique flags** across the two parsers (270 build, 79 loader, 25 shared names) | [`AUDIT-HISTORY.md`](archive/AUDIT-HISTORY.md) |
 | Every option except `--version`/`--help` has at least one static consumer | consumer trace; see table |
 | **6 flags are metadata-only**: their phase writes a config file that no runtime component reads | `class_dispatch_config.json`, `ssa_mutation_variants.json`, `state_isa_config.json`, `per_exec_recompile_config.json`, `self_healing_config.json`; the Rust modules were archived |
 | **2 flags are inert**: `--research temporal-keys` (metadata nothing reads, ~24 s) and `--research crypto-binding` (build-time validation only) | phase logs; CLI notes |
@@ -595,7 +595,7 @@ shared behaviour — and most loader gates have no `build.py` spelling at all.
 | `--output` / positional | `-o` is a staging path; final `build/<name>_obfuscated.py` | output next to source: `<dirname(source)>/dist/` | Different conventions |
 | `--payload` | payload flag | `build` subcommand takes a positional `source` | Parser-level name collision |
 
-The full per-flag table is [`AUDIT-HISTORY.md`](`archive/AUDIT-HISTORY.md`) (a historical,
+The full per-flag table is [`AUDIT-HISTORY.md`](archive/AUDIT-HISTORY.md) (a historical,
 pre-consolidation audit — its spellings are the retired ones).
 
 ---
