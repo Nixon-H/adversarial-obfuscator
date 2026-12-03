@@ -57,14 +57,18 @@ Full machine-readable evidence: `evidence/scenario_matrix_results.json` (37 case
 
 ## Findings requiring attention
 
-### F1 — build_absolute.py finalization hang (open, infrastructure)
-The builder process wrote the complete artifact (49.6MB cipher_protected.py,
-dist/nixon_core.so) then blocked indefinitely in `poll_schedule_timeout` on pipes
-with zero CPU and no visible children. Evidence: pid-state capture. The artifact
-itself is verified good; the hang is in post-build evidence finalization. Not yet
-root-caused — candidate areas: subprocess pipe management in the finalization copy
-stage, or a forked self-test child reparented out of visibility. Reproduction asset:
-the exact invocation is preserved in assurance-run.
+### F1 — pipeline build process never exits after writing the artifact (open defect)
+Root-cause progress: the hang is NOT in the builder harness. Process-fd evidence
+shows `python3 -m obfuscator.core.pipeline build` itself (the pipeline child) still
+alive 90+ minutes after writing the complete 49.6MB artifact — single thread, zero
+CPU, no children of its own, blocked with empty wchan. The builder's subprocess.run
+is correctly waiting on its child; the child never exits. The artifact written
+before the hang is verified good (all D-layer evidence). Suspect areas for the
+follow-up: a non-daemon thread or atexit hook in a post-write pipeline stage
+(provenance signing / self-test exec / farm cleanup) that never returns — the
+AGENTS.md fork-guard exec warning is the same failure shape. The timeout=5400 in
+build_absolute eventually bounds it, but a 90-minute artifact pipeline should not
+depend on the harness timeout to terminate.
 
 ### F2 — wrong-shard failure mode is a hang, not a clean refusal (robustness)
 D04 (wrong NX_SEAL_SHARD): no correct output (blocked — the security boundary holds),
