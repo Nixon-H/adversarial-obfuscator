@@ -658,6 +658,8 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
             # table strings either way.
             options['_vm_referenced_globals'] = set(
                 getattr(_vmdisp, 'referenced_globals', set()))
+            options['_vm_referenced_attrs'] = set(
+                getattr(_vmdisp, 'referenced_attrs', set()))
         ast.fix_missing_locations(tree)
 
         tree = _red.visit(tree)
@@ -816,6 +818,10 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
                     # already excludes __all__, but belt-and-suspenders
                     # against loader markers costs nothing.
                     _internal_names = [n for n in _internal_names if n not in renamer.reserved]
+                    # VM-table attr strings are invisible to the proof —
+                    # renaming them corrupts virtualized attribute uses.
+                    _internal_names = [n for n in _internal_names
+                                       if n not in options.get('_vm_referenced_attrs', set())]
                     if _internal_names:
                         renamer.allow_internal_rename_names(_internal_names)
                 except Exception:
@@ -917,6 +923,8 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
                     _pairs_u = _find_internal_u(tree, _all_names)
                     _names_u = sorted({m for _, m in _pairs_u})
                     _names_u = [n for n in _names_u if n not in encoder.reserved]
+                    _names_u = [n for n in _names_u
+                                if n not in options.get('_vm_referenced_attrs', set())]
                     if _names_u:
                         encoder.allow_internal_rename_names(_names_u)
                 except Exception:

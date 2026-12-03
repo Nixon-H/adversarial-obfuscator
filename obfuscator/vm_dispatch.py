@@ -1705,6 +1705,7 @@ class VMDispatchTransformer(ast.NodeTransformer):
         # cross-function references break). Tracked per-transformer so
         # apply_ast_mutation can exempt them from renaming.
         self.referenced_globals = set()
+        self.referenced_attrs = set()
 
     def visit_Module(self, node):
         # Compute every name bound anywhere in the module BEFORE visiting:
@@ -1778,9 +1779,15 @@ class VMDispatchTransformer(ast.NodeTransformer):
             node, encoding, mask_rng,
             module_binds=getattr(self, '_module_binds', frozenset()))
         _lg = encoding["LOAD_GLOBAL"]
+        _la = encoding["LOAD_ATTR"]
         for _ins in code:
             if _ins[0] == _lg and isinstance(_ins[1], str):
                 self.referenced_globals.add(_ins[1])
+            elif _ins[0] == _la and isinstance(_ins[1], str):
+                # method/attribute names are invisible to rename_internal
+                # for the same reason — the internal-renamer proof rewrites
+                # plaintext attribute uses but cannot see table strings.
+                self.referenced_attrs.add(_ins[1])
         doc = ast.get_docstring(node)
         if self.family == "b":
             src = emit_vm_b(node.name, params, defaults, n_posonly,
