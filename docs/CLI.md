@@ -162,7 +162,7 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 | Option | What it does |
 |---|---|
 | `--package OPT [OPT ...]` | Packaging. All options: pytoc = compile the result to a Cython .so; pytoc-out=PATH = where that .so goes; pyinstaller = write a PyInstaller spec; python- dll=PATH = embed a Python DLL in the payload header; rust-exe=PATH = embed a Rust EXE in the payload header; cross=TARGETS = cross-compile for win,linux,macos,linux-arm; all (or everything) = package with everything else: pytoc pyinstaller cross=all targets plus every --transforms pass and --validate fail |
-| `--vm-dispatch {a,b,alternate}` | Function-level virtualisation: compile eligible functions to a per-seed stack VM (a=switch dispatcher, b=threaded handlers, alternate=pick per build). Default ON at 'alternate' in the native pipeline; NIXON_VM_DISPATCH=off disables. The conservative allowlist only virtualises simple numeric functions. |
+| `--vm-dispatch {a,b,alternate}` | Function-level virtualisation: compile eligible functions to a per-seed stack VM (a=switch dispatcher, b=threaded handlers, alternate=pick per build). Default ON at 'alternate' in the native pipeline; NO opt-out (2026-12-12): a\|b\|alternate select the family, anything else fails closed. Coverage spans the widened ISA; ineligible shapes skip as plaintext. |
 
 ### Verification, proofs and formal checking
 

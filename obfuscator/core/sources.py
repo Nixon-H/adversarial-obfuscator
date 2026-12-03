@@ -630,11 +630,21 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
         # is not an eligibility outcome and must never silently ship an
         # unvirtualized blob.
         _vmd = options.get('vm_dispatch')
+        # NO OPT-OUT (operator decision 2026-12-12): an explicit value that
+        # is not a|b|alternate — including the removed 'off' — fails closed
+        # rather than silently shipping an unvirtualized artifact. Absent
+        # key means the caller is not engaging the build-protection layer
+        # at all (the pipeline defaults always engage it for real builds).
         if _vmd == 'alternate':
             _vmd_seed = options.get('vm_seed', None)
             if _vmd_seed is None:
                 _vmd_seed = options.get('seed') or options.get('_build_seed') or 0
             _vmd = 'a' if (int(_vmd_seed) % 2 == 0) else 'b'
+        if _vmd is not None and _vmd not in ('a', 'b'):
+            raise ValueError(
+                "vm_dispatch=%r is not one of a|b|alternate; the 'off' "
+                "opt-out was removed 2026-12-12 (operator decision: "
+                "protection is not optional)" % (_vmd,))
         if _vmd in ('a', 'b'):
             from obfuscator.vm_dispatch import VMDispatchTransformer as _VMDisp
             tree = _VMDisp(seed=options.get('vm_seed', None),

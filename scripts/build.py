@@ -869,9 +869,10 @@ in config/default.json.
                              "functions to a per-seed stack VM (a=switch "
                              "dispatcher, b=threaded handlers, alternate=pick "
                              "per build). Default ON at 'alternate' in the "
-                             "native pipeline; NIXON_VM_DISPATCH=off disables. "
-                             "The conservative allowlist only virtualises "
-                             "simple numeric functions.")
+                             "native pipeline; NO opt-out (2026-12-12): "
+                             "a|b|alternate select the family, anything "
+                             "else fails closed. Coverage spans the widened "
+                             "ISA; ineligible shapes skip as plaintext.")
 
     # SMT Validation flags
 

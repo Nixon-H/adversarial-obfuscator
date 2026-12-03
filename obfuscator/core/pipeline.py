@@ -181,6 +181,14 @@ class ObfuscationTransformer:
             # Default ON, deterministic under seed (additive: explicit
             # residue_random=False disables; never raises the build).
             'residue_random': True,
+            # §9 FUNCTION-LEVEL VIRTUALISATION — default ON in EVERY build
+            # (operator decision 2026-12-12: protection is not optional).
+            # Resolution order: explicit caller option wins (a|b|alternate);
+            # else NIXON_VM_DISPATCH may PIN a family; else 'alternate'
+            # derives the family from the build seed. 'off' is not a value
+            # anywhere — the consumption layer fails closed on it.
+            'vm_dispatch': (str(os.environ.get('NIXON_VM_DISPATCH', '')).strip().lower()
+                            or 'alternate'),
         }
         if options is None:
             options = {}
@@ -5696,8 +5704,12 @@ def build_project(args):
                 # shipping an unvirtualised blob.
                 # Default ON at 'alternate' (operator decision 2026-12:
                 # coherent default-on protection over flag plumbing).
-                # NIXON_VM_DISPATCH=off is the explicit opt-out; a|b pin
-                # one family, alternate derives it from the build seed.
+                # NO OPT-OUT (operator decision 2026-12-12): 'off' is no
+                # longer a value — protection is non-negotiable in every
+                # build. a|b pin one family (still full protection, not an
+                # opt-out), alternate derives it from the build seed.
+                # 'off' now falls into the fail-closed branch below like
+                # any other unknown value.
                 'vm_dispatch': (str(os.environ.get('NIXON_VM_DISPATCH', '')).strip().lower()
                                 or 'alternate'),
                 # --lowering must reach the native blob too. The general
@@ -5725,10 +5737,12 @@ def build_project(args):
                 # actually reaches plaintext on -- DO carry the bait, wired
                 # through the same resolver.
             }
-            if _native_ast_opts.get('vm_dispatch') not in (None, 'off', 'a', 'b', 'alternate'):
+            if _native_ast_opts.get('vm_dispatch') not in (None, 'a', 'b', 'alternate'):
                 raise SystemExit(
-                    "NIXON_VM_DISPATCH=%r is not one of a|b|alternate|off; "
-                    "refusing to guess" % (_native_ast_opts['vm_dispatch'],))
+                    "NIXON_VM_DISPATCH=%r is not one of a|b|alternate; "
+                    "the off opt-out was removed 2026-12-12 (operator decision: "
+                    "protection is not optional) — refusing to guess"
+                    % (_native_ast_opts['vm_dispatch'],))
             # Verified-CI-cache consultation BEFORE local compilation
             # (measured 2026-12-02: the native-only path calls
             # build_local_cython directly, bypassing find_native_blobs, so

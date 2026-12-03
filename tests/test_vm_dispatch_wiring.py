@@ -4,7 +4,9 @@ Before the fix: 'alternate' was accepted by validation but the consumer
 only matched ('a','b') -- NIXON_VM_DISPATCH=alternate silently produced no
 virtualization at all. Transformer exceptions were swallowed, shipping
 unvirtualized blobs silently. The native path now defaults to 'alternate'
-(operator decision: coherent default-on) and 'off' is the opt-out.
+(operator decision: coherent default-on). 2026-12-12: the 'off' opt-out
+was removed entirely — protection is not optional; explicit unknown values
+now fail closed in the consumption layer.
 """
 import ast
 
@@ -30,8 +32,17 @@ def test_alternate_odd_seed_resolves_b():
     assert _run_sources_options({'vm_dispatch': 'alternate', 'seed': 43}) == 'b'
 
 
-def test_off_stays_off():
-    assert _run_sources_options({'vm_dispatch': 'off'}) == 'off'
+def test_off_fails_closed():
+    """The removed opt-out must not silently pass through: an explicit 'off'
+    reaching the real consumption layer raises instead of virtualizing
+    nothing."""
+    import pytest
+    from obfuscator.core.sources import apply_ast_mutation
+    src = "def f(a):\n    return a + 1\n"
+    # fail-closed may surface as SystemExit (pipeline-level validation)
+    # or ValueError (sources-level consumption) — both are the contract.
+    with pytest.raises((ValueError, SystemExit)):
+        apply_ast_mutation(src, {'vm_dispatch': 'off', 'seed': 7}, strict=True)
 
 
 def test_alternate_deterministic_per_seed():
