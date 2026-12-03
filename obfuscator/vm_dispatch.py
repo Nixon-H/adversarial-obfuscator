@@ -38,8 +38,25 @@ through UNMODIFIED (never miscompiled):
   anywhere in the module disables the conversion module-wide. any/all
   are permanently excluded (short-circuiting makes laziness observable).
 
+Generators: yield and yield-from compile to native yield / yield-from
+in the emitted dispatcher — the dispatcher itself becomes a real Python
+generator, so suspension, laziness, send-values, close/throw, PEP 380
+delegation and return-value surfacing are correct by construction. The
+branches are emitted only when the payload uses them: plain functions are
+never contaminated into generators. Generator payloads always take the
+VM-A shape even in family-B builds (VM-B handlers are closures; a yield
+inside a closure would make the closure, not the dispatcher, the
+generator).
+
+Decorated functions: eligible. The decorator list applies at def-time to
+the real emitted dispatcher, so black-box decorators (property, static-,
+classmethod, cache, registration) behave exactly as they would on the
+original. Decorator expressions themselves are never compiled into the VM.
+Bytecode/source-introspecting decorators are outside the semantic contract
+by necessity — defeating introspection is the point of the transform.
+
 Never eligible (pass through unmodified): async functions (the VM cannot
-suspend), generators/yield, lambdas, nested def/class (closure cells),
+suspend across await), lambdas, nested def/class (closure cells),
 global/nonlocal, match statements using shapes outside the compilable set.
 
 Correctness contract: differential tests pin original-vs-VM-A-vs-VM-B
