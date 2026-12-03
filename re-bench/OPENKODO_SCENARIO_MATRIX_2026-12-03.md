@@ -461,3 +461,28 @@ confirmed compromises**. Two real defects surfaced by the audit lane itself in
 the interim (F4 build-time native downgrade, F5 unstripped intermediates) —
 both fixed with regression tests pinned in both directions; neither was a
 runtime compromise of a shipped artifact.
+
+### 2026-12-13 addendum — Ghidra decompilation + NXS1 key-provenance closure
+
+**Ghidra headless static analysis** (`nixon_core.so`, full auto-analysis in 4s,
+`DecompileExport.java` script): 27 enforcement functions decompiled of 155 —
+near-source-quality reconstruction. `WBC_new` yields the exact table-struct
+allocation size (0x30c8), the 16-byte key gate, and the full entropy-gathering
+chain (`/dev/urandom` with time^heap fallback) in readable C. Conclusion:
+algorithm secrecy is not and cannot be the protection layer — F5 stripping
+raises navigation cost but Ghidra recovers logic either way. The architecture
+is consistent with this (Kerckhoffs): protection rests on external trust
+material, integrity verification, environment binding, and memory-channel
+enforcement — none of which decompilation yields. Evidence:
+`re-bench/assurance-2026-12/GHIDRA_STATIC_ANALYSIS.md`.
+
+**NXS1 key-provenance question — closed with correction.** The unseal key mask
+composition (build-id salt → customer/licence mask → operator-shard mask)
+means: for shard-bound builds like the maximum artifact, *the artefact alone
+does not carry enough material to decrypt offline* (implementation's own
+words). Black-box static attackers are genuinely locked out; customer-model
+attackers (who legitimately hold the shard) can decrypt offline — exactly
+what `MAXIMUM_SECURITY.md` already discloses in its customer-model column and
+structural-truth prose. Documentation verified consistent with implementation;
+no overclaim. Legacy unbound builds remain self-decrypting by documented
+design.

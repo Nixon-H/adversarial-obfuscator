@@ -109,3 +109,38 @@ authorization (opencode-go/deepseek-v4.1-flash primary; tokenharbor fallbacks).
 3. pipeline.py audit queue: verify_on_blockscout, loader-template family.
 4. Phase 3 claim-level doc reads (MAXIMUM_SECURITY, ARCHITECTURE).
 5. CI terminal-HEAD matrix completion in quiet window — still open.
+
+## NXS1 key-provenance question — CLOSED (2026-12-13, static analysis)
+
+Question carried since the blob-format analysis: the embedded blob surface is
+NXS1-sealed ciphertext, but is the unseal key itself recoverable from the
+artifact? Trace of `_nx_key_reconstruct` in the emitted loader
+(obfuscator/core/pipeline.py ~line 3180):
+
+1. `_BLOB_S0`/`_BLOB_S1` shares are embedded in the artifact, XOR-combined
+2. masked with `sha256(_NX_BUILD_ID)` — also artifact-resident
+3. customer mask applied; 2-of-3 Shamir when split-bootstrap is armed
+
+**Answer: depends on build binding — CORRECTED after tracing
+`_nx_customer_mask` (pipeline.py ~line 3110).** The initial reading of
+`_nx_key_reconstruct` suggested full artifact-resident recovery; that reading
+was wrong for shard-bound builds. The mask composition is build-id salt, then
+customer/licence mask, then the operator-shard mask, and the implementation
+states it directly: "when either shard was present at build time the artefact
+alone does not carry enough material to decrypt offline." The maximum-local
+artifact was built shard-bound (it requires NX_SEAL_SHARD to execute), so:
+
+- **black-box static attacker (no shard): NXS1 is genuinely key-gated** —
+  the embedded blobs do not decrypt offline; MAXIMUM_SECURITY.md's
+  "encrypted, unrecoverable" black-box verdict is accurate
+- **customer-model attacker (has the shard, as customers must): offline
+  decryption succeeds** — and MAXIMUM_SECURITY.md discloses exactly that in
+  its own customer-model column ("decrypted offline (NXS1 envelope, verified
+  SHA-256-identical to runtime capture)") plus the structural-truth prose:
+  "client-side confidentiality against the customer is not achievable by any
+  client-side control." Phase 3 verified-consistency: the docs pre-registered
+  precisely what the implementation trace confirms. No overclaim found.
+- legacy unbound builds: operator mask is the identity, so those artifacts
+  remain self-decrypting by construction — documented in the same docstring,
+  consistent with the compatibility contract.
+
