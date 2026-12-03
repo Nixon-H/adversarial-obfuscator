@@ -271,7 +271,7 @@ A full map is in [`docs/README.md`](docs/README.md).
 |---|---|
 | Python | **3.10–3.14** for the builder and payloads; verified on 3.13.5 |
 | Quick start | **stdlib only** — no install required |
-| Full source pipeline | `cargo`, `g++`, `llc` (checked at startup) |
+| Full source pipeline | `cargo`, `gcc`, `llc` (checked at startup; waived by the matching `--skip`s) |
 | Tests / lint | `pip install -r requirements-dev.txt` |
 
 Recommended install for normal use:

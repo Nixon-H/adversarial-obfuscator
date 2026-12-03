@@ -306,10 +306,23 @@ def validate_dependencies(opts=None) -> bool:
         print("Install: https://www.python.org/downloads/")
         ok = False
 
-    if not _check_exe("cargo", "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh"):
+    if getattr(opts, "skip_relay", False):
+        print("SKIP: cargo not required (--skip relay)")
+    elif not _check_exe("cargo", "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh"):
         ok = False
 
-    if not _check_exe("g++", "apt install g++  (or: pacman -S gcc / brew install gcc)"):
+    # gcc (not g++): the SIMD-VM compile and the C-transform syntax
+    # checks invoke gcc; g++ is never invoked anywhere in the
+    # pipeline, so requiring it rejected builds that could not
+    # have used it. gcc is only needed when the native chain runs:
+    # the documented stdlib-only quick start skips irgen+llvmgen,
+    # so requiring gcc there rejected a build that could not have
+    # used it (same defect class as the unconditional llc check).
+    _native_skipped = (getattr(opts, "skip_irgen", False)
+                       and getattr(opts, "skip_llvmgen", False))
+    if _native_skipped:
+        print("SKIP: gcc not required (--skip irgen llvmgen)")
+    elif not _check_exe("gcc", "apt install gcc  (or: pacman -S gcc / brew install gcc)"):
         ok = False
 
     # llc is only used by the LLVM codegen stage.  Requiring it for a

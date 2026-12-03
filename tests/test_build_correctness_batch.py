@@ -144,3 +144,16 @@ def test_output_defaults_anchor_to_build_dir():
     import re
     leftovers = re.findall(r'["\']build/[a-z_]+["\']', BUILD)
     assert not leftovers, "CWD-relative output defaults remain: %s" % leftovers
+
+
+def test_validate_dependencies_skip_awareness():
+    """The phantom g++ check required a compiler never invoked anywhere in
+    the pipeline (gcc is the one used), and cargo/gcc were unconditional
+    even when --skip chains made them unreachable -- rejecting the
+    documented stdlib-only quick start."""
+    region = BUILD.split("def validate_dependencies", 1)[1][:3200]
+    assert '"g++"' not in region, "phantom g++ requirement is back"
+    assert '"gcc"' in region
+    assert 'skip_relay' in region, "cargo check must honour --skip relay"
+    assert 'skip_irgen' in region and 'skip_llvmgen' in region, \
+        "gcc check must honour --skip irgen llvmgen"
