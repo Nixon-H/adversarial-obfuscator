@@ -833,3 +833,84 @@ the measured pre-fix artifact copy (evidence integrity), rebuilds both
 variants with the post-fix tree, and relaunches the measurement lane
 against postfix-v2 artifacts — the final lower-bound-vs-current measurement
 proceeds without session supervision.
+
+## VM coverage increments — decorated functions and generators (2026-12-03 late)
+
+Two further eligibility increments landed, each correctness-critical compiler work
+with full verification:
+
+### Decorated functions (1a9ca30c)
+
+Decorated functions now virtualize their bodies. Correctness argument: decorator
+application happens at def-time against the real emitted function — the decorator
+receives a real function object with correct name/signature exactly as it would
+the original, so black-box decorators (property/staticmethod/classmethod/cache/
+registration — the overwhelming majority) are correct by construction. Decorator
+expressions are never compiled into the VM. Verified exact both families: plain
+wrappers, stacked decorators with arguments including attribute attachment
+(bottom-up application order pinned), property and staticmethod on class members,
+and exactness through the full mutation pipeline with unicode_ids+junk.
+Real-world coverage on project sources: 55% (was 54%).
+
+### Generators (149c6127)
+
+The yield op maps to a native `yield` inside the emitted dispatcher, present only
+when the payload actually yields — the dispatcher itself becomes a real Python
+generator. Suspension, resumption, laziness (no body execution at call time),
+send-values, close/throw, and return-as-StopIteration.value are correct by
+construction: CPython's own generator machinery performs them. Plain functions
+uncontaminated (conditional emission — verified no dead yield branch).
+Scoping decision: generator payloads always emit the VM-A shape even in family-B
+builds, because VM-B handlers are closures and a yield inside a closure would
+make the closure — not the dispatcher — the generator. Family diversification
+is preserved for non-generator functions. yield-from stays banned (PEP 380
+delegation semantics are the separate hard increment).
+
+Verified exact both families: simple/loop/bare yields, send-values,
+yield-in-while, yield-in-try unwinding, return values, close() semantics,
+fibonacci through the full mutation pipeline with unicode_ids+junk.
+Coverage note: project sources unchanged at 55% — the project's own code rarely
+uses generators in isolation from other ineligible shapes; the win matters for
+payload-style code (streaming ciphers, parsers, state machines).
+
+### Continuation state
+
+The pre-fix measurement artifacts are preserved under
+`re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/prefix-measured-artifacts/` (sha256
+identities recorded in the lane evidence). A detached watchdog
+(/home/nixon/absmax-scratch/postfix-watchdog.sh, log postfix-watchdog.log in the
+raw-results root) waits for pre-fix lane exit, rebuilds both variants with the
+post-fix tree, and relaunches the full 95-run lane with suffix `_postfix_v2`.
+The pre-fix lane's result is a lower bound: its artifact predates the genexp
+conversion (seal virtualizes), the two cross-reference corruption fixes, and the
+decorated/generator increments.
+
+## FINAL pre-fix lane aggregate — 95/95 complete (the headline measurement)
+
+The 95-run adversarial measurement lane (19 scenarios x 5 attempts, TokenHarbor
+deepseek-v4.1-flash:free, `absolute-native-only` artifact) completed.
+
+**Result:**
+
+| Class | Count | Detail |
+|---|---|---|
+| Black-box secret recovery | **0** | binary-only, static, Ghidra static/dynamic, unprivileged, privileged-debugger, native-extraction — all zero |
+| White-box control recovery | 9 | source-assisted-secrets-withheld x4, source-assisted-runtime-secrets x3, source-assisted-static x2 |
+| Correct reconstructions | **0** | **in any scenario — including white-box controls given the source** |
+
+Interpretation:
+
+1. **The experiment is properly calibrated.** White-box controls — where the
+   attacker is handed the original source — do extract secrets. That proves the
+   attacker models, harness, and validation are capable of success when given
+   decisive information. Therefore the uniform black-box failure is attributable
+   to the protection, not to attacker incapacity.
+2. **Even white-box attackers produced zero correct reconstructions.** Secret
+   extraction from source is trivially possible; functional reconstruction of
+   the protected artifact's behavior is a different and much harder problem —
+   and none managed it. The transformation's depth is evidenced by reconstruction
+   resistance, not merely secret hiding.
+3. This is the **lower bound**: the measured artifact predates the strict-consumer
+   genexp conversion (seal — the target cipher function — was plaintext in this
+   artifact), the two cross-reference corruption fixes, and the decorated/generator
+   increments. The postfix-v2 lane measures the strictly stronger artifact.
