@@ -62,3 +62,19 @@ authorization (opencode-go/deepseek-v4.1-flash primary; tokenharbor fallbacks).
    9413 lines is largest first-party; sources.py 7800; transforms.py 3772).
 3. All scenario/external-review evidence in re-bench/assurance-2026-12/;
    55 scenarios zero compromises stands; hostguard hardening pushed.
+
+## Round 5 — commits 35832a91..5ec0f9d7
+
+- F4 REMEDIATED + regression (prior round tail): explicit --native compile
+  failure hard-fails the build; argv-explicitness preserves --auto fallback.
+- Phase 3 STARTED: mechanical baseline across 45 current-facing docs.
+  citation 44/45 (1 false positive = the format example in AGENTS.md),
+  D1 malformed links FIXED (4 occurrences), CLI.md flags VERIFIED all real.
+- D4 OPEN: 324-flag claim needs AST/parser-introspection extraction —
+  recommended method: import the parser builder and enumerate argparse
+  actions rather than regex (regex lower bound found 160).
+- Phase 2.1 continues: pipeline.py sections clean so far; queue =
+  compile_payload_to_cython remainder analysis, native blob chain
+  (1147-1188, 820-852), verify_on_blockscout (1480-1515).
+- CI: supersession pattern continues by design; job-level greens only.
+  Terminal-HEAD full-matrix completion remains the closure requirement.
