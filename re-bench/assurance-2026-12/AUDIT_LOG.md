@@ -470,3 +470,28 @@ the actual IP — is now VM-protected with 77% corpus coverage and full
 coverage of realistic payload shapes. Remaining native lane if ever pursued:
 correct control-flow-flattening plugin on the existing clang-19 pass
 infrastructure, multi-session correctness-critical work.
+
+## 2026-12-12 — artifact-level integration defect found and fixed (irgen strict)
+
+FIRST real end-to-end artifact build with virtualization actually active
+exposed a latent incompatibility the mutation-level validation could not
+reach: the native pipeline compiles the fully-mutated source through
+`python3 -m irgen` in STRICT mode (unrepresentable names are errors, not
+silent zeros). The VM dispatcher binds `_exc` ONLY via except-as clauses —
+never in straight-line code — which is correct Python but unrepresentable
+in irgen's static strict resolution once downstream passes deepen the
+nesting. Build failed with UnresolvedNameError: _exc.
+
+Diagnosis path: isolated dispatcher compiles strict-OK; full artifact fails;
+the difference is downstream-pass mutation depth. Fix class proven on the
+exact failing input (1.9MB artifact): pre-initializing `_exc = None` in the
+dispatcher prologue makes the name statically bound; strict compile then
+passes. Implemented in both emitter families (vm_dispatch.py prologues),
+semantics unchanged (the binding is never read in correct flow; 34/34
+exactness regression green).
+
+LESSON RECORDED: mutation-level validation is necessary but not sufficient —
+the artifact pipeline adds strict-IR compilation constraints. Artifact-level
+build verification is now established as the required gate for emitter-shape
+changes. This defect class was invisible for the entire pre-widening period
+because virtualization never actually fired in real builds.
