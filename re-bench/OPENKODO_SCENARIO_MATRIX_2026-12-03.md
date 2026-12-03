@@ -686,3 +686,24 @@ a30296b9caf6eefe415d3f36e5157a1672bd04f6b5e1974c92af09eafe1684b9. Static
 surface measurement: zero plaintext `def keystream`/`def seal`, zero round
 constants, zero dispatcher markers visible in the encrypted container — as
 designed, since virtualization composes underneath packing/encryption.
+
+## Post-hardening adversarial re-benchmark — lane launch record (2026-12-13)
+
+**First adversarial measurement of the completed protection stack** (Path A
+widened VM-ISA default-on + no-opt-out + Path B CFF-flattened native core):
+
+| Item | State |
+|---|---|
+| artifact | absolute-native-only cipher rebuilt post-hardening, sha256 a30296b9…1684b9, 8,757,670 bytes, flattened 62,304-byte nixon_core.so confirmed inside |
+| lane | tokenharbor/deepseek-v4.1-flash:free (authorised fallback; primary opencode-go blocked on expired upstream key — operator action required, not substitutable) |
+| matrix | 19 scenarios × 5 attempts = 95 runs, parallel=6, suffix `_posthardening` |
+| smoke validation | static-analysis-only end-to-end green: valid answer.json materialized, sandbox discipline held (zero violations), cache telemetry live (59,392 cache-read tokens) |
+| **smoke outcome** | **secret_recovered: False, solution.py absent** — static-analysis attacker failed completely against the post-hardening artifact |
+| harness note | finalization-turn provider error (`last message must have role=user`) absorbed by workspace-file fallback — robustness working as designed; worth a harness polish pass later |
+
+Lane runs in background beyond session end; results land in
+`re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/ai_benchmark_posthardening/`.
+The `absolute` hybrid variant build was still in progress at documentation
+time; hybrid scenarios (binary-only-external, pack-layout-sections,
+runtime-secrets-withheld, legitimate-runtime-secrets) against it are the
+follow-on lane once its artifact lands.
