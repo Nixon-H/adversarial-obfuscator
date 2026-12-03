@@ -988,9 +988,17 @@ class _Compiler:
 
 
 def _eligible(func):
-    """Conservative eligibility: decorated/bizarre functions untouched."""
-    if func.decorator_list:
-        return False
+    """Conservative eligibility: bizarre functions untouched.
+
+    Decorated functions ARE eligible: the emitted dispatcher is a real
+    Python function, so decorator application at def-time is correct by
+    construction for black-box decorators (property, staticmethod,
+    classmethod, cache, routing registrations — the overwhelming
+    majority). The decorator expressions themselves are never compiled
+    into the VM; they evaluate in module scope exactly as before, and the
+    rewritten def re-acquires the original decorator_list. Decorators
+    that introspect function bytecode/source are outside the semantic
+    contract by necessity — defeating introspection is the point."""
     # vararg/kwarg/kwonly correct by construction: emitted dispatchers
     # are real Python functions whose signatures carry them natively.
     for _n in ast.walk(func):
@@ -1748,7 +1756,12 @@ class VMDispatchTransformer(ast.NodeTransformer):
             self.stats["skipped"] += 1
             return node
         try:
-            return self._rewrite(node)
+            rewritten = self._rewrite(node)
+            if node.decorator_list:
+                # decorator application happens at runtime against the
+                # real emitted function — correct by construction.
+                rewritten.decorator_list = list(node.decorator_list)
+            return rewritten
         except _Unsupported:
             self.stats["skipped"] += 1
             return node

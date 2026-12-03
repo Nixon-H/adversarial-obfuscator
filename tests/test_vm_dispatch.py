@@ -177,7 +177,6 @@ def test_ineligible_untouched():
         "def f():\n    global Q\n    Q = 1\n    return Q\n",     # global
         "async def f():\n    return 1\n",                        # async
         "def f(x):\n    y = yield x\n    return y\n",            # yield
-        "@deco\ndef f():\n    return 1\n",                       # decorated
     ]
     for src in cases:
         for fam in ("a", "b"):
@@ -409,6 +408,51 @@ def test_genexp_interaction_edges_exact():
                  ([1, 2],), ([1, 0, 2],), ([],))
     assert_agree("def f(ps):\n    return sum(a * b for a, b in ps if a > 1)\n",
                  ([(1, 5), (3, 4), (2, 2)],), ([],))
+
+
+def _exec_ns(code, tag):
+    ns = {"__name__": "__nm_%s" % tag}
+    exec(compile(code, "<%s>" % tag, "exec"), ns)
+    return ns
+
+
+def test_decorated_functions_exact():
+    """Decorated functions virtualize their bodies; the decorator applies
+    at def-time to the real emitted function — correct by construction for
+    black-box decorators. run_all does not fit these (the namespace holds
+    several callables), so compare through explicit invocation."""
+    src = ("def loud(fn):\n    def wrap(*a):\n        return fn(*a) + 100\n"
+           "    return wrap\n\n@loud\ndef f(x):\n    return x * 2\n")
+    ns0 = _exec_ns(src, "o")
+    for fam in ("a", "b"):
+        code, stats = virtualize_source(src, seed=7, family=fam)
+        assert stats["virtualized"] >= 1, (fam, stats)
+        ns = _exec_ns(code, "v")
+        assert ns["f"](5) == ns0["f"](5) == 110
+        assert ns["f"](0) == ns0["f"](0) == 100
+
+    # stacked decorators with arguments; attribute attachment survives
+    src2 = ("def tag(t):\n    def deco(fn):\n        fn.mark = t\n        return fn\n"
+            "    return deco\n\n@tag('a')\n@tag('b')\ndef f(x):\n    return x + 1\n")
+    ns0 = _exec_ns(src2, "o2")
+    for fam in ("a", "b"):
+        code, stats = virtualize_source(src2, seed=8, family=fam)
+        ns = _exec_ns(code, "v2")
+        assert ns["f"](1) == ns0["f"](1) == 2
+        # decorators apply bottom-up: tag('b') first, then tag('a') —
+        # the outermost application wins, so the mark is 'a' in both.
+        assert ns["f"].mark == ns0["f"].mark == "a"
+
+    # property and staticmethod on class members
+    src3 = ("class C:\n    @property\n    def val(self):\n        return self._v * 2\n"
+            "    def __init__(self):\n        self._v = 21\n"
+            "    @staticmethod\n    def twice(x):\n        return x * 2\n"
+            "\ndef f():\n    return C().val + C.twice(5)\n")
+    ns0 = _exec_ns(src3, "o3")
+    for fam in ("a", "b"):
+        code, stats = virtualize_source(src3, seed=9, family=fam)
+        ns = _exec_ns(code, "v3")
+        assert ns["f"]() == ns0["f"]() == 52
 
 
 def test_cipher_payload_shape_virtualizes_exactly():
