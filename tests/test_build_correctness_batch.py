@@ -104,7 +104,7 @@ def test_skip_chain_rules_present():
     encryptor.  Both must be rejected up front via REQUIRES rules."""
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
     from scripts.conflicts.known_conflicts import KNOWN_CONFLICTS
-    from scripts.conflicts.detector import ConflictType, Severity, ConflictDetector
+    from scripts.conflicts.detector import ConflictType, Severity
     pairs = {(c.flag_a, c.flag_b): c for c in KNOWN_CONFLICTS}
     assert ("skip_irgen", "skip_llvmgen") in pairs
     assert ("skip_llvmgen", "skip_encrypt") in pairs
