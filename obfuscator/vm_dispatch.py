@@ -1918,7 +1918,7 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         ("PUSH_H", "_h_pushh"), ("POP_H", "_h_poph"),
         ("MATCH_EXC", "_h_match"), ("RERAISE", "_h_reraise"),
         ("RAISE", "_h_raiseop"), ("ITER", "_h_iter"), ("BUILD_SLICE", "_h_slice"),
-        ("STORE_ATTR", "_h_storeattr"),
+        ("STORE_ATTR", "_h_storeattr"), ("MAKE_CLOSURE", "_h_makeclosure"),
     ]
     for op in ("ADD", "SUB", "MUL", "DIV", "MOD", "POW",
                  "BAND", "BOR", "BXOR", "LSH", "RSH", "FDIV"):
@@ -2109,10 +2109,6 @@ class VMDispatchTransformer(ast.NodeTransformer):
         slots, code, params, defaults, n_posonly, sig_extra, nested_out = compile_function(
             node, encoding, mask_rng,
             module_binds=getattr(self, '_module_binds', frozenset()))
-        if nested_out and self.family == "b":
-            # VM-B closure handlers are future work — nested-bearing payloads
-            # pass through conservatively in family-B builds for now.
-            raise _Unsupported("nested closures: family-b pending")
         _lg = encoding["LOAD_GLOBAL"]
         _la = encoding["LOAD_ATTR"]
         for _ins in code:
@@ -2135,11 +2131,19 @@ class VMDispatchTransformer(ast.NodeTransformer):
             src = emit_vm_a(node.name, params, defaults, n_posonly,
                             slots, code, encoding, enc_seed, doc, sig_extra,
                             has_yield=has_yield)
-            if nested_out:
-                _blk, _facs = _emit_nested_block(nested_out, encoding, enc_seed, self.family)
-                _initline = "    _vmfacs=(%s%s)\n" % (",".join(_facs), "," if len(_facs) == 1 else "")
-                src = src.replace("    _vmfacs=()\n", _initline, 1)
-                src = src.replace("    _stack=[]", _blk + "\n    _stack=[]", 1)
+        if nested_out:
+            # uniform closure-factory injection for both families: real nested
+            # defs inside the dispatcher, bound per payload def-statement.
+            _blk, _facs = _emit_nested_block(nested_out, encoding, enc_seed, self.family)
+            import re as _re
+            _initline = "    _vmfacs = (%s%s)" % (",".join(_facs), "," if len(_facs) == 1 else "")
+            src = _re.sub(r"    _vmfacs\s*=\s*\(\)", _initline, src, count=1)
+            # VM-A emits '_stack=[]' and VM-B '_stack = []' after text
+            # normalization — match either; lambda replacement avoids all
+            # backslash interpretation of the nested block text.
+            src = _re.sub(r"(?m)^    _stack\s*=\s*\[\]",
+                          lambda _m: _blk + "\n    _stack = []", src, count=1)
+
         new_tree = ast.parse(src)
         ast.fix_missing_locations(new_tree)
         self.stats["virtualized"] += 1
