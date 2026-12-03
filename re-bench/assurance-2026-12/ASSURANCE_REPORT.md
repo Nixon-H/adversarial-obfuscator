@@ -55,6 +55,22 @@ Full machine-readable evidence: `evidence/scenario_matrix_results.json` (37 case
 7. **Revocation correct both directions**: revoked licence refused; non-revoked
    licence under the same signed list still accepted (no over-blocking).
 
+## Round-2 addition: final artifact-form execution evidence
+
+The D-layer matrix ran against the 49.6MB hybrid loader. After the recursive
+packaging completed, the FINAL artifact form was verified end-to-end:
+
+- **cipher_protected_Packed.py (58.6MB), legitimate execution**: rc=0,
+  exact correct output `SEALED 8771940273853809a401795ec7699cdc`, 71 seconds
+  (recursive unpacking cost — consistent with the LZMA resource profile,
+  a maximum-security tradeoff, not a defect).
+- **Same artifact, pure NX zero-material execution** (env -i, nothing):
+  rc=137 in seconds, provenance refusal, zero output. The final packed
+  artifact fails closed exactly as the hybrid loader does.
+
+The 1.405GB _Packed_Stego form exists in the build workspace; repeated
+execution testing of the gigabyte-scale artifact was not part of this round.
+
 ## Findings requiring attention
 
 ### F1 — pipeline build process never exits after writing the artifact (open defect)
@@ -132,6 +148,60 @@ on a reproduced hang (py-spy unavailable on this host at inspection time).
 Mitigation direction regardless: run the verification exec with
 `start_new_session=True` and kill the process GROUP on timeout, plus close pipe
 fds in the escalation path so inherited writers cannot hold them open.
+## Round-2 addition: external model adversarial review (openkodo direct lane)
+
+Lane: openkodo.dev direct, operator-authorized, user-owned credential (0600, never
+in evidence). Models: `deepseek-v4.1-flash-economy` and `deepseek-v4.1-flash-1017`
+(both per operator directive). 6 reviews completed: 3 assignments x 2 models —
+architecture reconstruction, secret-recovery hypotheses, crypto-boundary review —
+against the artifact bootstrap surface (8KB of attacker-visible plaintext; no secret
+material in surface, verified pre-send). Full evidence:
+`evidence/external_review_results.json` (prompts, responses, token usage, timing).
+
+Harness engineering notes for future lanes: WAF blocks urllib default UA;
+gateway 502s correlate with large generation budgets, not payload size — reasoning
+models must be budget-constrained (5k tokens) to force convergence to final answers.
+
+### Reviewer findings and their verification-based classification
+
+Both models independently converged on the hostguard mechanism. Verified against
+the emitted implementation ground truth:
+
+1. **Namespace digest covers key names only, not values** — CONFIRMED as
+   implementation-accurate: `_nx_digest_ns` hashes sorted key names only. However,
+   exploitation requires write access to the already-exec'd in-process namespace.
+   Per THREAT_MODEL.md the project already documents that in-process verdicts are
+   unauthenticated and gates are not claimed to resist an in-process attacker
+   (lines 52-53, 152-154). Classification: **implementation-accurate observation,
+   inside the documented honest limitation — not a new vulnerability**. Hardening
+   candidate: include value-representation digests for the small set of security-
+   critical bindings, documented as cost-raising not boundary.
+2. **Self-referential rebinding (re-calling bind_host after tampering)** — same
+   classification: accurate about the mechanism, requires in-process execution,
+   inside the documented limitation.
+3. **verify_builtin poisoned baseline** — snapshot at import time reflects any
+   pre-installed sitecustomize/.pth/LD_PRELOAD trojan. PARTIALLY APPLICABLE:
+   environment-control attackers are in-scope for cost-raising, and a poisoned
+   baseline reduces that cost. Classification: **legitimate hardening finding**,
+   recorded as candidate improvement (baseline re-derivation or cross-check).
+4. **Fail-open hardening** (prctl failures log and continue) — accurate observation;
+   the design trades availability on platforms without these primitives. Already
+   visible in the implementation as deliberate degradation. Classification:
+   **documented design tradeoff**, noted.
+5. **Static-recovery hypotheses** (marshal carving, format identification, blob
+   extraction) — generic hypotheses, not executed against the full artifact by the
+   reviewers. Our whitebox analysis already measured the actual outcome: zero
+   plaintext occurrences of payload secret/names/key-material in the full 49.6MB
+   artifact. Classification: **inconclusive as stated; contradicted in their
+   optimistic form by direct measurement** — the payload blob is encrypted, not
+   merely marshalled, in this artifact family.
+6. **"Anti-memory controls irrelevant to static analysis"** — accurate and never
+   claimed otherwise: memory hardening protects live-process state, not at-rest
+   bytes. Classification: correct scope observation, consistent with documentation.
+
+No externally-discovered confirmed compromises. One hardening candidate batch
+(value-digest, baseline hardening) is recorded for the next remediation round.
+
 ## Verified non-findings
 
 - D11 (missing nixon_core.so) initially looked like a compromise: artifact executed
