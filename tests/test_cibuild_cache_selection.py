@@ -95,9 +95,12 @@ def test_local_file_validation(tmp_path):
     m = _manifest_for(blob)
     sel = selection.select_local_file(blob, m)
     assert sel.origin == "local-file"
-    # wrong abi must be rejected with a mismatch list
+    # wrong abi must be rejected with a mismatch list. cp999 can never be a
+    # real interpreter ABI: hardcoding cp310 made the "wrong" tag correct on
+    # the py3.10 CI lane, so NativeIncompatible was never raised there
+    # (cross-platform failure 2026-12-03).
     bad = dict(m)
-    bad["abi_tag"] = "cp310"
+    bad["abi_tag"] = "cp999"
     with pytest.raises(selection.NativeIncompatible) as exc:
         selection.select_local_file(blob, bad)
     assert exc.value.mismatches

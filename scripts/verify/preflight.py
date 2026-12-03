@@ -71,6 +71,20 @@ def main():
                 timeout=300):
         failures.append("ruff")
 
+    # 2a-2. the rest of the Makefile lint chain. The facade drift of
+    # 2026-12-03 (new transform class added without regenerating
+    # obfuscator/core/__init__.py) passed this gate and only failed in the
+    # Nixon Build Pipeline lint job -- because the gate ran ruff but not
+    # these two fast companions. Both complete in seconds.
+    if not _run("undefined globals",
+                ["python3", "scripts/lint/check_undefined_globals.py"],
+                timeout=120):
+        failures.append("undefined-globals")
+    if not _run("core facade currency",
+                ["python3", "scripts/lint/generate_core_facade.py", "--check"],
+                timeout=120):
+        failures.append("facade")
+
     # 2b. generated CLI reference must match the live parser surface.
     # The drift guard test exists and runs in CI, but rapid successive
     # pushes cancelled the in-flight runs and the stale block shipped to
