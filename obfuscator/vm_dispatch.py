@@ -45,6 +45,8 @@ import random
 # Canonical op names. Per-build numeric encoding is shuffled.
 OPS = ("CONST", "LOAD", "STORE", "ADD", "SUB", "MUL", "DIV", "MOD",
        "POW", "NEG", "NOT", "EQ", "NE", "LT", "LE", "GT", "GE",
+       "BAND", "BOR", "BXOR", "LSH", "RSH", "FDIV", "INV", "POS",
+       "IN", "NOTIN", "BUILD_DICT", "BUILD_SET",
        "IS", "ISNOT", "AND", "OR", "JMP", "JMP_FALSE", "POP", "RETURN",
        "RANGE", "ITER_NEXT", "BUILD_TUPLE", "UNPACK", "BUILD_LIST",
        "IADD", "ISUB", "IMUL", "IDIV", "IMOD", "IPOW",
@@ -208,7 +210,10 @@ class _Compiler:
             self.emit("LOAD_SUBSCR")
         elif isinstance(node, ast.BinOp):
             _bop = {"Add": "ADD", "Sub": "SUB", "Mult": "MUL",
-                    "Div": "DIV", "Mod": "MOD", "Pow": "POW"}.get(
+                    "Div": "DIV", "Mod": "MOD", "Pow": "POW",
+                    "BitAnd": "BAND", "BitOr": "BOR", "BitXor": "BXOR",
+                    "LShift": "LSH", "RShift": "RSH",
+                    "FloorDiv": "FDIV"}.get(
                         type(node.op).__name__)
             if _bop is None:
                 # Bitwise/shift/floor-div operators: explicit skip, never
@@ -222,11 +227,14 @@ class _Compiler:
             self.compile_expr(node.operand)
             if isinstance(node.op, ast.USub):
                 self.emit("NEG")
+            elif isinstance(node.op, ast.UAdd):
+                self.emit("POS")
+            elif isinstance(node.op, ast.Invert):
+                self.emit("INV")
             elif isinstance(node.op, ast.Not):
                 self.emit("NOT")
             else:
-                # UAdd/Invert intentionally unsupported (explicit skip,
-                # never silent miscompilation).
+                # never silent miscompilation — unsupported shapes skip
                 raise _Unsupported("unary %s" % type(node.op).__name__)
         elif isinstance(node, ast.BoolOp):
             # Short-circuit with the OPERAND as the result, exactly like
@@ -264,7 +272,7 @@ class _Compiler:
                 self.patch(pos, result_pos)
         elif isinstance(node, ast.Compare) and len(node.ops) == 1:
             _cop = {"Eq": "EQ", "NotEq": "NE", "Lt": "LT", "LtE": "LE",
-                    "Gt": "GT", "GtE": "GE", "Is": "IS",
+                    "Gt": "GT", "GtE": "GE", "Is": "IS", "In": "IN", "NotIn": "NOTIN",
                     "IsNot": "ISNOT"}.get(type(node.ops[0]).__name__)
             if _cop is None:
                 # In/NotIn and chained comparisons: explicit skip.
@@ -294,6 +302,20 @@ class _Compiler:
                     raise _Unsupported("starred display")
                 self.compile_expr(elt)
             self.emit("BUILD_LIST", len(node.elts))
+        elif isinstance(node, ast.Dict):
+            # dict display: keys/values evaluated pairwise in source order
+            # (exact CPython order), then BUILD_DICT zips them off.
+            # None keys (dict-unpacking `**x`) are unsupported shapes.
+            if any(k is None for k in node.keys):
+                raise _Unsupported("dict-unpack display")
+            for k, v in zip(node.keys, node.values):
+                self.compile_expr(k)
+                self.compile_expr(v)
+            self.emit("BUILD_DICT", len(node.keys))
+        elif isinstance(node, ast.Set):
+            for e in node.elts:
+                self.compile_expr(e)
+            self.emit("BUILD_SET", len(node.elts))
         else:
             raise _Unsupported("expr %s" % type(node).__name__)
 
@@ -614,6 +636,18 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         ("DIV", "_b=_stack.pop();_a=_stack.pop();_stack.append(_a/_b)"),
         ("MOD", "_b=_stack.pop();_a=_stack.pop();_stack.append(_a%_b)"),
         ("POW", "_b=_stack.pop();_a=_stack.pop();_stack.append(_a**_b)"),
+        ("BAND", "_b=_stack.pop();_a=_stack.pop();_stack.append(_a&_b)"),
+        ("BOR", "_b=_stack.pop();_a=_stack.pop();_stack.append(_a|_b)"),
+        ("BXOR", "_b=_stack.pop();_a=_stack.pop();_stack.append(_a^_b)"),
+        ("LSH", "_b=_stack.pop();_a=_stack.pop();_stack.append(_a<<_b)"),
+        ("RSH", "_b=_stack.pop();_a=_stack.pop();_stack.append(_a>>_b)"),
+        ("FDIV", "_b=_stack.pop();_a=_stack.pop();_stack.append(_a//_b)"),
+        ("INV", "_stack.append(~_stack.pop())"),
+        ("POS", "_stack.append(+_stack.pop())"),
+        ("IN", "_b=_stack.pop();_a=_stack.pop();_stack.append(_a in _b)"),
+        ("NOTIN", "_b=_stack.pop();_a=_stack.pop();_stack.append(_a not in _b)"),
+        ("BUILD_DICT", "_m=_code[_pc][1];_kvs=[_stack.pop() for _ in range(2*_m)][::-1];_stack.append(dict(zip(_kvs[0::2],_kvs[1::2])))"),
+        ("BUILD_SET", "_m=_code[_pc][1];_es=[_stack.pop() for _ in range(_m)][::-1];_stack.append(set(_es))"),
         ("IADD", "_b=_stack.pop();_a=_stack.pop();_stack.append(_nx_vmop.iadd(_a,_b))"),
         ("ISUB", "_b=_stack.pop();_a=_stack.pop();_stack.append(_nx_vmop.isub(_a,_b))"),
         ("IMUL", "_b=_stack.pop();_a=_stack.pop();_stack.append(_nx_vmop.imul(_a,_b))"),
@@ -736,7 +770,13 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "        elif _w=='mul': _k.append(_a*_b)\n"
         "        elif _w=='div': _k.append(_a/_b)\n"
         "        elif _w=='mod': _k.append(_a%_b)\n"
-        "        else: _k.append(_a**_b)\n"
+        "        elif _w=='pow': _k.append(_a**_b)\n"
+        "        elif _w=='band': _k.append(_a&_b)\n"
+        "        elif _w=='bor': _k.append(_a|_b)\n"
+        "        elif _w=='bxor': _k.append(_a^_b)\n"
+        "        elif _w=='lsh': _k.append(_a<<_b)\n"
+        "        elif _w=='rsh': _k.append(_a>>_b)\n"
+        "        else: _k.append(_a//_b)\n"
         "        return _p+1",
         "    def _h_inplace(st, _w):\n        _s,_k,_c,_p,_r=st\n"
         "        _b=_k.pop();_a=_k.pop()\n"
@@ -748,9 +788,21 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "        else: _k.append(_nx_vmop.ipow(_a,_b))\n"
         "        return _p+1",
         "    def _h_cmp(st, _w):\n        _s,_k,_c,_p,_r=st\n"
+        # LAZY dispatch, never a result dict: a dict literal evaluates
+        # every comparison eagerly, so mixed-type operands raise on
+        # operators the program never invoked (int<set while doing
+        # `in`). Exactness demands only the selected comparison runs.
         "        _b=_k.pop();_a=_k.pop()\n"
-        "        _k.append({'eq':_a==_b,'ne':_a!=_b,'lt':_a<_b,'le':_a<=_b,"
-        "'gt':_a>_b,'ge':_a>=_b,'is':_a is _b,'isnot':_a is not _b}[_w])\n"
+        "        if _w=='eq': _k.append(_a==_b)\n"
+        "        elif _w=='ne': _k.append(_a!=_b)\n"
+        "        elif _w=='lt': _k.append(_a<_b)\n"
+        "        elif _w=='le': _k.append(_a<=_b)\n"
+        "        elif _w=='gt': _k.append(_a>_b)\n"
+        "        elif _w=='ge': _k.append(_a>=_b)\n"
+        "        elif _w=='is': _k.append(_a is _b)\n"
+        "        elif _w=='isnot': _k.append(_a is not _b)\n"
+        "        elif _w=='in': _k.append(_a in _b)\n"
+        "        else: _k.append(_a not in _b)\n"
         "        return _p+1",
         "    def _h_bool(st, _w):\n        _s,_k,_c,_p,_r=st\n"
         "        _b=_k.pop();_a=_k.pop()\n"
@@ -805,11 +857,24 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "    def _h_storesubs(st):\n        _s,_k,_c,_p,_r=st\n"
         "        _i=_k.pop();_o=_k.pop();_v=_k.pop()\n"
         "        _o[_i]=_v\n        return _p+1",
+        "    def _h_inv(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        _k.append(~_k.pop())\n        return _p+1",
+        "    def _h_pos(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        _k.append(+_k.pop())\n        return _p+1",
+        "    def _h_builddict(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        _n=_c[_p][1]\n"
+        "        _kvs=[_k.pop() for _ in range(2*_n)];_kvs.reverse()\n"
+        "        _k.append(dict(zip(_kvs[0::2],_kvs[1::2])))\n        return _p+1",
+        "    def _h_buildset(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        _n=_c[_p][1]\n"
+        "        _es=[_k.pop() for _ in range(_n)];_es.reverse()\n"
+        "        _k.append(set(_es))\n        return _p+1",
     ]
     rng.shuffle(defs)
-    cmp_ops = ["EQ", "NE", "LT", "LE", "GT", "GE", "IS", "ISNOT"]
+    cmp_ops = ["EQ", "NE", "LT", "LE", "GT", "GE", "IS", "ISNOT", "IN", "NOTIN"]
     cmp_which = {"EQ": "eq", "NE": "ne", "LT": "lt", "LE": "le",
-                 "GT": "gt", "GE": "ge", "IS": "is", "ISNOT": "isnot"}
+                 "GT": "gt", "GE": "ge", "IS": "is", "ISNOT": "isnot",
+                 "IN": "in", "NOTIN": "notin"}
     table = [
         ("CONST", "_h_const"), ("LOAD", "_h_load"), ("STORE", "_h_store"),
         ("NEG", "_h_neg"), ("NOT", "_h_not"),
@@ -820,8 +885,11 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         ("LOAD_GLOBAL", "_h_loadglobal"), ("LOAD_ATTR", "_h_loadattr"),
         ("CALL", "_h_call"), ("LOAD_SUBSCR", "_h_loadsubs"),
         ("STORE_SUBSCR", "_h_storesubs"),
+        ("INV", "_h_inv"), ("POS", "_h_pos"),
+        ("BUILD_DICT", "_h_builddict"), ("BUILD_SET", "_h_buildset"),
     ]
-    for op in ("ADD", "SUB", "MUL", "DIV", "MOD", "POW"):
+    for op in ("ADD", "SUB", "MUL", "DIV", "MOD", "POW",
+                 "BAND", "BOR", "BXOR", "LSH", "RSH", "FDIV"):
         table.append((op, None))  # per-op closures below
     for op in ("IADD", "ISUB", "IMUL", "IDIV", "IMOD", "IPOW"):
         table.append((op, None))
@@ -834,9 +902,11 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
     for op, fn in table:
         if fn is not None:
             tlines.append("        %d: %s," % (encoding[op], fn))
-        elif op in ("ADD", "SUB", "MUL", "DIV", "MOD", "POW"):
+        elif op in ("ADD", "SUB", "MUL", "DIV", "MOD", "POW",
+                    "BAND", "BOR", "BXOR", "LSH", "RSH", "FDIV"):
             w = {"ADD": "add", "SUB": "sub", "MUL": "mul", "DIV": "div",
-                 "MOD": "mod", "POW": "pow"}[op]
+                 "MOD": "mod", "POW": "pow", "BAND": "band", "BOR": "bor",
+                 "BXOR": "bxor", "LSH": "lsh", "RSH": "rsh", "FDIV": "fdiv"}[op]
             tlines.append("        %d: (lambda st,_w=%r: _h_arith(st,_w)),"
                           % (encoding[op], w))
         elif op in ("IADD", "ISUB", "IMUL", "IDIV", "IMOD", "IPOW"):
