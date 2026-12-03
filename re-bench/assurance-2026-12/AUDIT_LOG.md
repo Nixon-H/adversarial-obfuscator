@@ -176,3 +176,28 @@ All work safe in /home/nixon/absmax-scratch/master-wt.
 - `polymorph_cpp_stub` 4914-4941, `_run_loader_transforms` 8163-8178.
 - Already clean this campaign: _licence_runtime_helpers, key-material sections,
   native blob chain (3 sections), verify_on_blockscout, auto_deploy_contract.
+
+## Native RE-resistance programme — Phase 0 toolchain recon (2026-12-13)
+
+Programme accepted per operator directive (baseline-first, per-transformation
+measurement, no overclaim — full text in session history).
+
+Toolchain findings:
+- clang 19.1.7 present — supports NEW pass-manager plugins via -fpass-plugin:
+  obfuscation passes CAN be prototyped as a small out-of-tree LLVM pass .so
+  without building the full OLLVM fork
+- gcc 14.2.0 present with plugin dir (libcc1plugin only)
+- NO OLLVM installation — upstream clang has no -mllvm fla/bcf/sub passes;
+  full OLLVM build is a multi-hour LLVM compile, NOT yet done
+
+Experiment plan (next session, in order):
+1. Freeze baseline: exact Ghidra measurements of current nixon_core.so already
+   preserved (27/155 near-source, 4s analysis, ghidra_decompile.txt)
+2. Build obfuscation pass plugin (out-of-tree LLVM pass, clang-19 -fpass-plugin):
+   basic-block splitting + opaque predicates first, flattening second
+3. Compile nixon_core.so baseline-vs-obfuscated with identical other flags
+4. Run identical Ghidra harness on both; measure: functions recovered,
+   pseudocode faithfulness, CFG ambiguity, analysis time, binary size,
+   execution correctness + runtime performance delta
+5. Verify security invariants intact (rc=78 matrix re-run, execution correct)
+6. Record per-transformation benefit in evidence chain; no defeat claims
