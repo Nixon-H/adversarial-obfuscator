@@ -962,3 +962,16 @@ lambdas, nested def/class (closure cells — needs MAKE_FUNCTION machinery),
 global/nonlocal, async/await. Each is a correctness-critical compiler increment;
 the coverage-versus-risk tradeoff favors consolidation now that generators,
 decorators, comprehensions, genexps, and strict-consumer conversions all land.
+
+### Redaction ordering note
+
+The first post-lane scan reported credential_hits=31, but it was launched
+concurrently with the redactor — it scanned a partially-redacted tree and its
+verdict is invalid by ordering. The redactor was still running at scan time.
+Correct ordered verification is armed autonomously
+(/home/nixon/absmax-scratch/redaction-verify.sh): it waits for redactor exit,
+then rescans. Final verdict lands in /tmp/redaction-verify.log and
+re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/secret_redaction_scan.json. The
+pre-scan manual inspection of the first 19 result records showed no
+credential fields — the hits are consistent with the ordering artifact, but
+the ordered rescan is the only valid verdict.
