@@ -56,9 +56,20 @@ original. Decorator expressions themselves are never compiled into the VM.
 Bytecode/source-introspecting decorators are outside the semantic contract
 by necessity — defeating introspection is the point of the transform.
 
+Nested defs and lambdas (closure conversion): eligible under the write-once
+capture fragment. Captured variables must be outer parameters never reassigned
+or names with exactly one top-level store textually preceding the def/lambda —
+dominance-proven, so the closure cell is indistinguishable from a value copy.
+Captures compile as leading positional params of the inner dispatcher unit,
+bound at payload def-time through real factory closures. Exact by construction
+for the fragment; everything else (reassigned captures, forward references,
+nonlocal, nested-in-nested, recursion) refuses conservatively and passes
+through unmodified. Family-B nested-bearing payloads pass through for now —
+VM-B closure handler wiring is future work.
+
 Never eligible (pass through unmodified): async functions (the VM cannot
-suspend across await), lambdas, nested def/class (closure cells),
-global/nonlocal, match statements using shapes outside the compilable set.
+suspend across await), class bodies, global/nonlocal, match statements using
+shapes outside the compilable set.
 
 Correctness contract: differential tests pin original-vs-VM-A-vs-VM-B
 exact agreement (values AND exception types/messages) across seeds for
