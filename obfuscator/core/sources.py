@@ -962,17 +962,23 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
                 tree = _RepDiv(seed=_seed).visit(tree)
             except Exception:
                 pass
-        # G2-H3/H4 execution-model diversification (opt-in, default OFF):
-        # selective function-level virtualization, VM-A (switch) or
-        # VM-B (threaded) dispatcher. Runs last; ineligible functions
-        # pass through untouched.
-        if options.get('vm_dispatch') in ('a', 'b'):
-            try:
-                from obfuscator.vm_dispatch import VMDispatchTransformer as _VMDisp
-                tree = _VMDisp(seed=options.get('vm_seed', None),
-                               family=options.get('vm_dispatch')).visit(tree)
-            except Exception:
-                pass
+        # G2-H3/H4 execution-model diversification: selective function-level
+        # virtualization, VM-A (switch) or VM-B (threaded) dispatcher.
+        # 'alternate' resolves deterministically from the build seed so
+        # successive releases do not share a dispatcher family.  Ineligible
+        # functions pass through untouched by design; a transformer ERROR
+        # is not an eligibility outcome and must never silently ship an
+        # unvirtualized blob.
+        _vmd = options.get('vm_dispatch')
+        if _vmd == 'alternate':
+            _vmd_seed = options.get('vm_seed', None)
+            if _vmd_seed is None:
+                _vmd_seed = options.get('seed') or options.get('_build_seed') or 0
+            _vmd = 'a' if (int(_vmd_seed) % 2 == 0) else 'b'
+        if _vmd in ('a', 'b'):
+            from obfuscator.vm_dispatch import VMDispatchTransformer as _VMDisp
+            tree = _VMDisp(seed=options.get('vm_seed', None),
+                           family=_vmd).visit(tree)
         ast.fix_missing_locations(tree)
         code_output = ast.unparse(tree)
         # `from __future__ ...` is a compiler directive, not an import: it must

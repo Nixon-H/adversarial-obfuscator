@@ -5684,8 +5684,12 @@ def build_project(args):
                 # from the build id so successive releases do not share one.
                 # An unknown value fails closed below rather than silently
                 # shipping an unvirtualised blob.
+                # Default ON at 'alternate' (operator decision 2026-12:
+                # coherent default-on protection over flag plumbing).
+                # NIXON_VM_DISPATCH=off is the explicit opt-out; a|b pin
+                # one family, alternate derives it from the build seed.
                 'vm_dispatch': (str(os.environ.get('NIXON_VM_DISPATCH', '')).strip().lower()
-                                or None),
+                                or 'alternate'),
                 # --lowering must reach the native blob too. The general
                 # bytecode option map already carried it, but this native
                 # subset omitted it, so native-only artifacts silently dropped
@@ -5711,9 +5715,9 @@ def build_project(args):
                 # actually reaches plaintext on -- DO carry the bait, wired
                 # through the same resolver.
             }
-            if _native_ast_opts.get('vm_dispatch') not in (None, 'a', 'b', 'alternate'):
+            if _native_ast_opts.get('vm_dispatch') not in (None, 'off', 'a', 'b', 'alternate'):
                 raise SystemExit(
-                    "NIXON_VM_DISPATCH=%r is not one of a|b|alternate; "
+                    "NIXON_VM_DISPATCH=%r is not one of a|b|alternate|off; "
                     "refusing to guess" % (_native_ast_opts['vm_dispatch'],))
             # Verified-CI-cache consultation BEFORE local compilation
             # (measured 2026-12-02: the native-only path calls

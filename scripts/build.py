@@ -661,6 +661,12 @@ def _apply_build_namespaces(opts):
     # through the one exclusion flag: --exclude advanced-protection.
     if not getattr(opts, "_advanced_protection_excluded", False):
         opts.advanced_protection = True
+    # --vm-dispatch: the native pipeline reads NIXON_VM_DISPATCH (the one
+    # control channel, documented in the flag help).  The CLI value must
+    # not override an explicit operator env setting.
+    _vmd_cli = getattr(opts, "vm_dispatch", None)
+    if _vmd_cli and not os.environ.get("NIXON_VM_DISPATCH"):
+        os.environ["NIXON_VM_DISPATCH"] = str(_vmd_cli)
 
     # --package: packaging options onto their destinations.
     for dest, default in {
