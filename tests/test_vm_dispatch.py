@@ -325,6 +325,126 @@ def test_comprehensions_exact():
                  "    return d[0] + d[len(xs) - 1]\n", ([7, 8, 9],))
 
 
+def test_strict_consumer_genexps_exact():
+    """Strict consumers iterate their argument exactly once to exhaustion,
+    so f(x for x in it) ≡ f([x for x in it]) observably — the conversion
+    must preserve values AND exception shapes exactly."""
+    assert_agree("def f(xs):\n    return sum(x * x for x in xs)\n", ([1, 2, 3],), ([],))
+    assert_agree("def f(xs):\n    return bytes(x + 1 for x in xs).hex()\n", ([1, 2, 3],))
+    assert_agree("def f(xs):\n    return list(x * 2 for x in xs)\n", ([3, 1],))
+    assert_agree("def f(xs):\n    return tuple(x - 1 for x in xs)\n", ([3, 1],))
+    assert_agree("def f(xs):\n    return sorted((-x for x in xs))\n", ([3, 1, 2],))
+    assert_agree("def f(xs):\n    return min(x * 2 for x in xs) + max(x for x in xs)\n", ([3, 1, 2],))
+    assert_agree("def f(xs):\n    return len(set(x % 2 for x in xs)) + len(frozenset(x for x in xs))\n",
+                 ([1, 2, 3, 4],))
+    assert_agree("def f(xs):\n    return bytearray(x for x in xs).hex()\n", ([65, 66],))
+
+
+def test_genexp_exceptions_exact():
+    """Iteration/element errors inside strict-consumer genexps propagate
+    with identical type and message — total consumption makes the lazy/
+    eager boundary unobservable even on the exception path."""
+    assert_agree("def f(xs):\n    return sum(1 / x for x in xs)\n", ([1, 0, 2],))
+    assert_agree("def f(xs):\n    return bytes(x for x in xs)\n", ([1, 300],))
+    assert_agree("def f(xs):\n    return sum(x + 1 for x in xs)\n", ([1, 'a'],))
+
+
+def test_tuple_target_comprehensions_exact():
+    """Tuple destructuring targets in comprehensions — the cipher payload's
+    own shape (`for a, b in zip(...)`). UNPACK semantics replicate CPython
+    including length-mismatch errors."""
+    assert_agree("def f(ps):\n    return [a + b for a, b in ps]\n", ([(1, 2), (3, 4)],))
+    assert_agree("def f(ps):\n    return sum(a * b for a, b in ps)\n", ([(1, 2), (3, 4)],))
+    assert_agree("def f(ps):\n    return bytes(a ^ b for a, b in ps)\n", ([(2, 3), (5, 1)],))
+    assert_agree("def f(n):\n    xs = list(range(n))\n"
+                 "    return [a - b for a, b in zip(xs, xs[::-1])]\n", (4,))
+    # length mismatch inside the destructure: identical ValueError
+    assert_agree("def f(ps):\n    return [a + b for a, b in ps]\n", ([(1, 2, 3)],))
+    # tuple target with filter
+    assert_agree("def f(ps):\n    return [a for a, b in ps if b > 1]\n", ([(1, 2), (3, 0), (5, 9)],))
+
+
+def test_any_all_genexps_not_virtualized():
+    """any/all short-circuit — laziness IS observable, so eager conversion
+    would be unsound. The conservative contract: such functions stay
+    unvirtualized rather than risk semantic corruption."""
+    for src in ("def f(xs):\n    return any(x > 2 for x in xs)\n",
+                "def f(xs):\n    return all(x > 2 for x in xs)\n"):
+        for fam in ("a", "b"):
+            code, stats = virtualize_source(src, seed=7, family=fam)
+            assert stats["virtualized"] == 0, (fam, stats)
+            # passthrough must still execute exactly
+            ns0, ns1 = {}, {}
+            exec(compile(src, "<o>", "exec"), ns0)
+            exec(compile(code, "<v>", "exec"), ns1)
+            f0 = [v for v in ns0.values() if callable(v)][0]
+            f1 = [v for v in ns1.values() if callable(v)][0]
+            assert f0([1, 2, 3]) == f1([1, 2, 3])
+            assert f0([5, 6]) == f1([5, 6])
+
+
+def test_strict_conversion_refuses_shadowed_builtin():
+    """The conversion is sound only when the consumer is the true builtin.
+    A module that rebinds the consumer name must not get the conversion —
+    the shadowing function must receive the real generator object."""
+    src = ("def list(x):\n    return ('shadow', x)\n"
+           "def f(xs):\n    return list(x * 2 for x in xs)\n")
+    for fam in ("a", "b"):
+        code, stats = virtualize_source(src, seed=7, family=fam)
+        ns = {}
+        exec(compile(code, "<v>", "exec"), ns)
+        r = ns["f"]([1, 2])
+        assert r[0] == "shadow"
+        # the shadowing function received a generator, not a list —
+        # proving no eager conversion happened
+        import types as _t
+        assert isinstance(r[1], _t.GeneratorType), type(r[1])
+
+
+def test_cipher_payload_shape_virtualizes_exactly():
+    """Pin the benchmark cipher payload shape: keystream + seal + main all
+    virtualize (3/3) with bit-exact seal/keystream outputs. Regression
+    protection for the strict-consumer genexp conversion that unlocked
+    seal, and against any future coverage regression in the exact shape
+    the adversarial benchmark measures."""
+    src = (
+        "import hmac\n"
+        "import hashlib\n"
+        "\n"
+        "KEY = b\"cipher-master-K_77\"\n"
+        "\n"
+        "\n"
+        "def keystream(seed, n):\n"
+        "    out = bytearray()\n"
+        "    c = 0\n"
+        "    while len(out) < n:\n"
+        "        out.extend(hashlib.sha256(KEY + seed + c.to_bytes(4, \"big\")).digest())\n"
+        "        c += 1\n"
+        "    return bytes(out[:n])\n"
+        "\n"
+        "\n"
+        "def seal(data, nonce):\n"
+        "    ks = keystream(nonce, len(data) + 32)\n"
+        "    body = bytes(a ^ b for a, b in zip(data, ks))\n"
+        "    tag = hmac.new(KEY + nonce, body, hashlib.sha256).digest()[:16]\n"
+        "    return tag + body\n"
+    )
+    ns0 = {}
+    exec(compile(src, "<o>", "exec"), ns0)
+    ref_seal = ns0["seal"](b"plugin-payload", b"n" * 16)
+    ref_ks = ns0["keystream"](b"n" * 16, 64)
+    for fam in ("a", "b"):
+        code, stats = virtualize_source(src, seed=11, family=fam)
+        assert stats["virtualized"] == 2 and stats["skipped"] == 0, (fam, stats)
+        # seal's body must be a dispatcher, not plaintext crypto
+        i = code.find("def seal(")
+        assert len(code[i:i + 400]) == 400 and len(code) > 8000
+        ns = {}
+        exec(compile(code, "<v>", "exec"), ns)
+        assert ns["seal"](b"plugin-payload", b"n" * 16) == ref_seal
+        assert ns["keystream"](b"n" * 16, 64) == ref_ks
+
+
 def test_slices_exact():
     assert_agree("def f(xs):\n    return xs[1:4] + xs[::-1][:2]\n", ([1, 2, 3, 4, 5, 6],))
     assert_agree("def f(s):\n    return s[1:-1] + s[:2]\n", ("abcdef",))

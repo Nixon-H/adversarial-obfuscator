@@ -77,3 +77,57 @@ def test_virtualized_output_executes():
         exec(compile(tree, "<vm>", "exec"), ns)
         if "add" in ns:
             assert ns["add"](2, 3) == 6
+
+
+def test_renamer_interaction_cross_references_exact():
+    """Regression for the VM-table cross-reference corruption (2026-12-13).
+
+    Virtualization embeds global names as STRING operands in instruction
+    tables (LOAD_GLOBAL resolves correctly-by-construction at runtime).
+    Renaming passes cannot see those strings: renaming `def seal` while a
+    virtualized caller resolves "seal" by name produced NameError at
+    runtime — silent corruption of exactly the default-on path. The fix
+    reserves VM-referenced globals from both the symbol renamer and the
+    unicode encoder. Pin: cross-function calls through the full pipeline
+    stay exact in all renaming configurations."""
+    import io
+    import contextlib
+    from obfuscator.core.pipeline import apply_ast_mutation
+
+    src = (
+        "def keystream(seed, n):\n"
+        "    out = bytearray()\n"
+        "    c = 0\n"
+        "    while len(out) < n:\n"
+        "        out.extend(bytes((seed[0] + c) % 256 for _ in range(1)) * 0\n"
+        "                   + bytes([(seed[c % len(seed)] + c) % 256]))\n"
+        "        c += 1\n"
+        "    return bytes(out[:n])\n"
+        "\n"
+        "def seal(data, nonce):\n"
+        "    ks = keystream(nonce, len(data) + 2)\n"
+        "    return bytes(a ^ b for a, b in zip(data, ks))\n"
+        "\n"
+        "def main():\n"
+        "    print('R', seal(b'abc', b'k' * 4).hex())\n"
+        "\n"
+        "main()\n")
+
+    def run(code):
+        g = {'__name__': '__nm__'}
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            exec(compile(code, '<x>', 'exec'), g)
+        return buf.getvalue()
+
+    ref = run(src)
+    for opts in (
+        {'vm_dispatch': 'alternate', 'unicode_ids': True,
+         'enhanced_junk': True, 'master_seed': 42},
+        {'vm_dispatch': 'a', 'unicode_ids': True,
+         'enhanced_junk': True, 'master_seed': 7},
+        {'vm_dispatch': 'b', 'unicode_ids': False,
+         'symbol_rename': True, 'master_seed': 9},
+    ):
+        out, _ = apply_ast_mutation(src, opts)
+        assert run(out) == ref, opts

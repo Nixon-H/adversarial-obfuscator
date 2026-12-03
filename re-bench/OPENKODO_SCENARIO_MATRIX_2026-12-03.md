@@ -735,3 +735,48 @@ legitimate-runtime-secrets) are the harder attacker models still pending and
 remain the documented irreducible residual. Free-tier flash models are the
 weaker end of the authorised attacker bench. Full matrix outcome lands in
 `ai_benchmark_posthardening/` as runs complete.
+
+## Genexp conversion + cross-reference corruption fix (2026-12-13)
+
+Two significant findings from benchmark-payload-shape analysis, both fixed
+with regression pins:
+
+**1. Coverage: strict-consumer genexp conversion.** The benchmark cipher's
+`seal` — the exact function the adversarial benchmark asks attackers to
+reconstruct — skipped virtualization because of
+`bytes(a ^ b for a, b in zip(data, ks))`. Two compounding gaps fixed:
+tuple destructuring targets in comprehensions (`for a, b in ...` — via the
+existing UNPACK with exact CPython length-mismatch semantics), and
+strict-consumer genexps: for consumers that iterate their argument exactly
+once to exhaustion (bytes/bytearray/list/tuple/set/frozenset/sum/min/max/
+sorted), f(genexp) is observably identical to the eager comprehension —
+same element sequence, same exception propagation. any/all permanently
+excluded (short-circuiting makes laziness observable). Soundness boundary:
+conversion disabled module-wide if the consumer name is bound ANYWHERE in
+the module text (shadowing would make the conversion unsound) — verified:
+shadowed `list` receives the true generator object unconverted. Result:
+the entire cipher payload now virtualizes 3/3; `seal` is a 13.7KB
+dispatcher instead of plaintext crypto. Bit-exact in both families.
+
+**2. CRITICAL cross-pass corruption: VM-table cross-references vs renaming.**
+Found exactly because the coverage fix made seal virtualizable: the VM
+embeds global names as string operands (LOAD_GLOBAL is correct-by-
+construction at runtime), but downstream renaming passes cannot see those
+strings. Renaming `def seal` while virtualized `main` resolves "seal" by
+name → NameError at runtime. This was LATENT before the genexp fix (seal
+never virtualized, so cross-refs into it only broke for already-
+virtualized callers — the same corruption existed for any virtualized
+function calling a renamed sibling). Fix: the transformer now tracks
+`referenced_globals` per compile and the pipeline reserves exactly those
+names from both the symbol renamer and unicode encoder. Reserving costs
+nothing — the names are already embedded in artifact data either way.
+Verified exact through the full pipeline in all three renaming
+configurations (alternate+unicode, a+unicode, symbol_rename). Regression
+pin: test_renamer_interaction_cross_references_exact.
+
+**Documentation corrections:** the vm_dispatch module docstring still
+described the v1 scope (pre-widening — "no Call nodes except range",
+"no try, no import"). Rewritten to the accurate current ISA, eligibility
+boundary, strict-consumer soundness conditions, and the correctness
+contract. The stale docstring was itself an assurance hazard: reviewers
+reading it would conclude the coverage is far weaker than implemented.

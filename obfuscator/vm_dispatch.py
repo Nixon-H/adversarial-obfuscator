@@ -7,35 +7,45 @@ emitted interpreter. Two materially different families:
   VM-B (threaded dispatcher): table of per-opcode handler closures
       invoked indirectly (handlers[op](state)).
 
-Per-build diversification: opcode numbers shuffled per seed; VM-A elif
-order shuffled; VM-B handler definition/table order shuffled; VM-B routes
-all six comparisons through one parametrized helper while VM-A inlines
-each comparison (different handler layouts).
+Per-build diversification: opcode numbers are a sha256-seeded permutation
+per build; VM-A elif order shuffled; VM-B handler definition/table order
+shuffled; constants masked; instruction tables are numeric data with no
+recoverable Python-level structure — payload logic is no longer Python
+bytecode in any form pycdc-class tools can process.
 
-Eligibility (conservative allowlist; everything else untouched):
-- posonly + pos-or-kw params (with or without defaults); no *args,
-  **kwargs, kwonly.
-- No decorators, no nested def/class/lambda, no global/nonlocal,
-  no yield/await, no try, no import.
-- No Call nodes except range() inside For headers (executed by the
-  real range() builtin at runtime via RANGE/ITER_NEXT).
-- No Attribute/Subscript (object model out of scope for v1).
-- No starred assignment targets.
-- Body: Assign (single Name), AugAssign (+,-,*,/,%,** on locals; // unsupported),
-  If, While, For-over-range (real range() iterator: exact bounds,
-  int-validation, and zero-step errors come from CPython itself),
-  Return, docstring Expr.
+Eligibility — conservative; anything outside the compilable set passes
+through UNMODIFIED (never miscompiled):
+- signatures: posonly/positional/defaults correct by construction (the
+  emitted dispatchers are real Python functions); *args/**kwargs/kwonly
+  bind natively for the same reason.
+- statements: assign/augassign (Name/Subscript/Attribute/tuple-destructure
+  targets), expression statements, if/while/for (general iteration via
+  ITER/ITER_NEXT, tuple loop targets, break/continue with exact loop-else),
+  return, try/except/else/raise with CPython-exact stack-depth unwinding,
+  try/finally (inline-copy, single level), import/from-import in body.
+- expressions: arithmetic incl. floor-div and bitwise, comparisons incl.
+  chained and in/not-in (lazy exactness), boolean ops, ifexp, calls
+  (positional/starred/keyword via CALL_EX), attribute load/store,
+  subscript load/store incl. slices, dict/list/set/tuple displays incl.
+  starred displays, comprehensions (list/set/dict; tuple targets via
+  UNPACK; non-leak via mangled slots), f-strings, walrus.
+- generator expressions: ONLY in strict-consumer position — f(genexp)
+  where f in _STRICT_CONSUMERS (bytes/bytearray/list/tuple/set/frozenset/
+  sum/min/max/sorted) converts to the provably equivalent eager
+  comprehension because total consumption makes laziness unobservable
+  (same element sequence, same exception propagation). Sound only when
+  the consumer is the true builtin: any binding of the consumer name
+  anywhere in the module disables the conversion module-wide. any/all
+  are permanently excluded (short-circuiting makes laziness observable).
 
-Soundness conditions (each enforced by construction + tests):
-- Desugared For-range is exactly equivalent (init/end/step temps).
-- AND/OR short-circuit exactly like CPython and return the deciding operand;
-  even call-free operands can raise (for example division by zero), so eager
-  evaluation would be observable.
-- Division/modulo/power use the identical Python operators.
-- Docstring preserved as wrapper docstring.
-- Signature (name, params, defaults) preserved exactly.
+Never eligible (pass through unmodified): async functions (the VM cannot
+suspend), generators/yield, lambdas, nested def/class (closure cells),
+global/nonlocal, match statements using shapes outside the compilable set.
 
-Python 3.10 compatible. Deterministic per seed (no global random).
+Correctness contract: differential tests pin original-vs-VM-A-vs-VM-B
+exact agreement (values AND exception types/messages) across seeds for
+every feature above — a protection that changes semantics is a broken
+compiler. See tests/test_vm_dispatch.py.
 """
 import sys
 
@@ -164,6 +174,31 @@ class _Compiler:
         # pass through (strings are sealed upstream; floats documented).
         self.mask_rng = mask_rng
 
+    _strict_scan_done = False
+
+    def _binds_name(self, name):
+        """True if *name* is bound anywhere in the function being compiled.
+
+        Conservative: any assignment, loop target, with-as, except-as,
+        import, or comprehension target counts. Walrus in nested scopes
+        is covered because we scan the whole function tree once.
+        """
+        if not hasattr(self, '_fn_bindings'):
+            binds = set()
+            tree = getattr(self, '_func_tree', None)
+            if tree is not None:
+                for _n in ast.walk(tree):
+                    if isinstance(_n, ast.Name) and isinstance(
+                            _n.ctx, (ast.Store, ast.Del)):
+                        binds.add(_n.id)
+                    elif isinstance(_n, (ast.Import, ast.ImportFrom)):
+                        for _a in _n.names:
+                            binds.add((_a.asname or _a.name).split('.')[0])
+                    elif isinstance(_n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                        binds.add(_n.name)
+            self._fn_bindings = binds
+        return name in self._fn_bindings
+
     def slot(self, name):
         # Monotonic counter, NOT len(slots): comprehension compilation
         # temporarily aliases the loop variable's name onto the mangled
@@ -204,6 +239,29 @@ class _Compiler:
                 # globals() is exactly the namespace CPython would use).
                 self.emit("LOAD_GLOBAL", node.id)
         elif isinstance(node, ast.Call):
+            # Strict-consumer genexp conversion: for consumers that iterate
+            # their argument exactly once to exhaustion, f(x for x in it)
+            # is observably identical to f([x for x in it]) — same element
+            # evaluation sequence, same exception propagation, since total
+            # consumption makes laziness unobservable. Sound ONLY when the
+            # callee is the true builtin: refuse the conversion when the
+            # name is bound anywhere in the function or module (the
+            # transformer threads module-level bindings through
+            # module_binds). any/all are EXCLUDED (short-circuiting makes
+            # laziness observable); min/max/sum/sorted/bytes/list/tuple/
+            # set/frozenset consume totally.
+            if (len(node.args) == 1 and not node.keywords
+                    and isinstance(node.args[0], ast.GeneratorExp)
+                    and isinstance(node.func, ast.Name)
+                    and node.func.id in _STRICT_CONSUMERS
+                    and node.func.id not in getattr(self, 'module_binds', frozenset())
+                    and not self._binds_name(node.func.id)):
+                gx = node.args[0]
+                node = ast.copy_location(ast.Call(
+                    func=node.func,
+                    args=[ast.copy_location(ast.ListComp(
+                        elt=gx.elt, generators=gx.generators), gx)],
+                    keywords=[]), node)
             _has_star = any(isinstance(a, ast.Starred) for a in node.args)
             if not node.keywords and not _has_star:
                 self.compile_expr(node.func)
@@ -369,9 +427,12 @@ class _Compiler:
             # variables bind to collision-proof mangled slots — Python 3
             # comprehension variables never leak to function scope, and
             # the mangled names are unreferenceable from payload code,
-            # so the non-leak semantics are unobservable. Generator
-            # expressions stay unsupported: lazy semantics are not
-            # approximated by eager loops.
+            # so the non-leak semantics are unobservable. Bare generator
+            # expressions stay unsupported (lazy semantics are not
+            # approximated by eager loops) — EXCEPT in strict-consumer
+            # position, where the Call branch converts f(genexp) to the
+            # provably equivalent eager comprehension for consumers that
+            # iterate exactly once to exhaustion; see _STRICT_CONSUMERS.
             is_dict = isinstance(node, ast.DictComp)
             coll_slot = self.slot("\x00coll%d" % len(self.code))
             if is_dict:
@@ -411,20 +472,41 @@ class _Compiler:
                 gen = gens[idx]
                 if gen.is_async:
                     raise _Unsupported("async comprehension")
-                if not isinstance(gen.target, ast.Name):
+                # Tuple destructuring targets (`for a, b in zip(...)`):
+                # every element must be a plain Name (nested tuples and
+                # starred shapes stay unsupported). UNPACK replicates
+                # CPython exactly — tuple(item), length check, identical
+                # messages. Each element binds through its own mangled
+                # slot so comprehension non-leak semantics hold for the
+                # whole destructure.
+                if isinstance(gen.target, ast.Name):
+                    tgt_names = [gen.target.id]
+                    unpack = False
+                elif (isinstance(gen.target, ast.Tuple)
+                      and all(isinstance(e, ast.Name) for e in gen.target.elts)):
+                    tgt_names = [e.id for e in gen.target.elts]
+                    unpack = True
+                else:
                     raise _Unsupported("comprehension non-name target")
                 self.compile_expr(gen.iter)
                 self.emit("ITER")
                 top = len(self.code)
                 self._loops.append([[], top])
                 jout = self.emit("ITER_NEXT", None)
-                self.emit("STORE", self.slot("\x00comp_" + gen.target.id))
+                if unpack:
+                    self.emit("UNPACK", len(tgt_names))
+                    for nm in reversed(tgt_names):
+                        self.emit("STORE", self.slot("\x00comp_" + nm))
+                else:
+                    self.emit("STORE", self.slot("\x00comp_" + tgt_names[0]))
                 # loop-variable binding must be visible under the real
                 # name inside the body: alias via the mangled slot is
                 # NOT needed — compile the body with the real name bound
                 # to the same slot index.
-                real_slot = self.slots.get(gen.target.id)
-                self.slots[gen.target.id] = self.slots["\x00comp_" + gen.target.id]
+                real_slots = {}
+                for nm in tgt_names:
+                    real_slots[nm] = self.slots.get(nm)
+                    self.slots[nm] = self.slots["\x00comp_" + nm]
                 for cond in gen.ifs:
                     self.compile_expr(cond)
                     jf = self.emit("JMP_FALSE", None)
@@ -432,10 +514,11 @@ class _Compiler:
                 _comp_levels(comp_node, gens, idx + 1)
                 self.emit("JMP", top)
                 self.patch(jout, len(self.code))
-                if real_slot is None:
-                    del self.slots[gen.target.id]
-                else:
-                    self.slots[gen.target.id] = real_slot
+                for nm in tgt_names:
+                    if real_slots[nm] is None:
+                        del self.slots[nm]
+                    else:
+                        self.slots[nm] = real_slots[nm]
                 ctx = self._loops.pop()
                 end = len(self.code)
                 for pos in ctx[0]:
@@ -977,9 +1060,11 @@ def _check_loads_resolve(func):
             # for module-level functions exactly. Nothing to reject here.
 
 
-def compile_function(func, encoding, mask_rng=None):
+def compile_function(func, encoding, mask_rng=None, module_binds=frozenset()):
     """Compile one FunctionDef -> (slots, code, params, defaults, n_posonly)."""
     comp = _Compiler(encoding, mask_rng)
+    comp.module_binds = frozenset(module_binds)
+    comp._func_tree = func
     params = [a.arg for a in list(func.args.posonlyargs) + list(func.args.args)]
     # extended parameter forms: emitted dispatchers are real Python
     # functions, so *args/**kwargs/kwonly are correct BY CONSTRUCTION —
@@ -1039,6 +1124,16 @@ def compile_function(func, encoding, mask_rng=None):
 # ---------------------------------------------------------------------------
 # Emitters
 # ---------------------------------------------------------------------------
+
+# Consumers proven to iterate their argument exactly once to exhaustion.
+# any/all short-circuit; dict consumes pairs but partial-consumption is
+# impossible for it too — dict is excluded anyway because pair-shape
+# errors interact with conversion order in ways not worth analysing.
+_STRICT_CONSUMERS = frozenset((
+    'bytes', 'bytearray', 'list', 'tuple', 'set', 'frozenset',
+    'sum', 'min', 'max', 'sorted',
+))
+
 
 def _encoding(seed, family):
     """Per-build opcode-number permutation. Deterministic (sha256 seed)."""
@@ -1603,8 +1698,32 @@ class VMDispatchTransformer(ast.NodeTransformer):
         self.family = family if family in ("a", "b") else "a"
         self.probability = probability
         self.stats = {"virtualized": 0, "skipped": 0}
+        # Global names embedded as string operands in emitted instruction
+        # tables (LOAD_GLOBAL resolution is correct-by-construction at
+        # runtime — but downstream renaming passes cannot see these
+        # strings, so the pipeline must reserve exactly these names or
+        # cross-function references break). Tracked per-transformer so
+        # apply_ast_mutation can exempt them from renaming.
+        self.referenced_globals = set()
 
     def visit_Module(self, node):
+        # Compute every name bound anywhere in the module BEFORE visiting:
+        # the strict-consumer genexp conversion is sound only when the
+        # consumer name provably resolves to the real builtin, so any
+        # binding of it in the module text (even inside one unrelated
+        # function) disables the conversion module-wide. Conservative —
+        # never unsound; real payloads do not rebind builtins.
+        binds = set()
+        for _n in ast.walk(node):
+            if isinstance(_n, ast.Name) and isinstance(
+                    _n.ctx, (ast.Store, ast.Del)):
+                binds.add(_n.id)
+            elif isinstance(_n, (ast.Import, ast.ImportFrom)):
+                for _a in _n.names:
+                    binds.add((_a.asname or _a.name).split('.')[0])
+            elif isinstance(_n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                binds.add(_n.name)
+        self._module_binds = frozenset(binds)
         self.generic_visit(node)
         return node
 
@@ -1656,7 +1775,12 @@ class VMDispatchTransformer(ast.NodeTransformer):
             _hl.sha256(("%s:constmask" % enc_seed).encode()).digest()[:8],
             "little"))
         slots, code, params, defaults, n_posonly, sig_extra = compile_function(
-            node, encoding, mask_rng)
+            node, encoding, mask_rng,
+            module_binds=getattr(self, '_module_binds', frozenset()))
+        _lg = encoding["LOAD_GLOBAL"]
+        for _ins in code:
+            if _ins[0] == _lg and isinstance(_ins[1], str):
+                self.referenced_globals.add(_ins[1])
         doc = ast.get_docstring(node)
         if self.family == "b":
             src = emit_vm_b(node.name, params, defaults, n_posonly,

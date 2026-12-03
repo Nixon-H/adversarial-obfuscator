@@ -647,8 +647,17 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
                 "protection is not optional)" % (_vmd,))
         if _vmd in ('a', 'b'):
             from obfuscator.vm_dispatch import VMDispatchTransformer as _VMDisp
-            tree = _VMDisp(seed=options.get('vm_seed', None),
-                           family=_vmd).visit(tree)
+            _vmdisp = _VMDisp(seed=options.get('vm_seed', None),
+                              family=_vmd)
+            tree = _vmdisp.visit(tree)
+            # Cross-reference integrity: names referenced from inside VM
+            # instruction tables are invisible to the renamers below.
+            # They must be reserved or renaming the defs breaks every
+            # cross-function call (NameError at runtime). Reserving costs
+            # nothing: the names are already embedded in the artifact as
+            # table strings either way.
+            options['_vm_referenced_globals'] = set(
+                getattr(_vmdisp, 'referenced_globals', set()))
         ast.fix_missing_locations(tree)
 
         tree = _red.visit(tree)
@@ -789,6 +798,11 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
             # vm_check / vm_score_percent must survive whole-artifact
             # renames or the armed VM gate breaks at runtime.
             renamer.reserved.update({'vm_check', 'vm_score_percent'})
+            # VM-table cross-reference integrity (see the vm_dispatch
+            # stage): without this, renaming `def seal` while a virtualized
+            # caller resolves "seal" by string at runtime corrupts the
+            # artifact.
+            renamer.reserved.update(options.get('_vm_referenced_globals', set()))
             # V10 internal-rename (opt-in, default OFF): prove internal-only
             # methods first, then allow the renamer to rename exactly those
             # (defs + attribute uses rewrite consistently; __all__ exports
@@ -889,6 +903,10 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
             })
             # VM loader helpers: same names for the encoder path.
             encoder.reserved.update({'vm_check', 'vm_score_percent'})
+            # VM-table cross-reference integrity: same reserve as the
+            # renamer path — unicode-encoded defs break string-resolved
+            # cross-calls inside virtualized bodies otherwise.
+            encoder.reserved.update(options.get('_vm_referenced_globals', set()))
             encoder.reserved.update(_nonlocal_vars)
             # V10 internal-rename (opt-in, default OFF): same proof set as
             # the renamer so unicode encoding renames exactly the proven
