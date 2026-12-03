@@ -429,3 +429,44 @@ Remaining honest gaps (all skip-safe, never miscompiled): generator
 expressions (lazy semantics — not approximated), lambda/nested closures,
 `with` statements, double-star calls, bare re-raise, combined
 try/except/finally, nested try/finally.
+
+## 2026-12-12 — reconstruction-cost measurement (dis-level) + Path B feasibility
+
+MEASUREMENT: dis analysis of key_schedule payload, plaintext vs real-pipeline
+VM-protected output (apply_ast_mutation strict, vm_dispatch=a):
+
+PLAINTEXT: full algorithm visible in bytecode — BUILD_LIST/STORE_FAST/LOAD_GLOBAL
+sequences expose loop structure, constants table carries 2654435761 directly,
+names table carries range/append/key/schedule. pycdc-class reconstruction of
+the algorithm: trivial.
+
+VM-PROTECTED: round constant ABSENT from constants (masked as (v^m,m) pairs in
+instruction data and further encrypted by downstream string layers); no payload
+control flow exists in bytecode at all — the function IS the dispatcher: a
+generic interpreter loop over numeric opcode-pair data. Payload logic is no
+longer Python bytecode in any form, so bytecode decompilers have nothing to
+decompile: reconstruction requires reverse-engineering the per-build opcode
+encoding plus dynamic tracing — the intended cost class.
+
+HONEST RESIDUE: attribute-name strings (e.g. 'append') survive as inert data
+inside the instruction table — they reveal WHICH methods are called but not
+the logic connecting them. Mitigated in full builds by the string-encryption
+layer that processes virtualized output downstream. Tool reality: uncompyle6/
+decompyle3 cannot parse Python 3.13 bytecode at all — the attacker toolchain
+for modern artifacts is pycdc/pylingual-class, and even those only process
+Python bytecode, which virtualized functions are not.
+
+PATH B FEASIBILITY FINDING (measured, not estimated): full OLLVM fork build
+is infeasible on this host — LLVM+clang build needs 30-50GB disk (21GB
+available) and 10-16GB+ RAM for linking (7GB total, 6 in use). Prebuilt
+forks are not officially distributed and supply-chain-risky. The measured
+alternative matrix stands from the earlier experiment: substitution fully
+neutralized by Ghidra's simplifier, block-splitting cosmetic, hand-rolled
+flattening corrupts crypto (correct implementation multi-day). STRATEGIC
+REASSESSMENT: Path B's marginal value has dropped underneath the original
+plan — the native enforcement layer contains no secrets (verified earlier:
+even complete reconstruction yields nothing extractable), and the payload —
+the actual IP — is now VM-protected with 77% corpus coverage and full
+coverage of realistic payload shapes. Remaining native lane if ever pursued:
+correct control-flow-flattening plugin on the existing clang-19 pass
+infrastructure, multi-session correctness-critical work.
