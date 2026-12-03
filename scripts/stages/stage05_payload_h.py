@@ -137,6 +137,11 @@ def stage_runtime_manifest(output_manifest):
     log("RUNTIME", f"Generating {output_manifest}")
     script = os.path.join(ROOT, "runtime", "gen_manifest.py")
     if not os.path.exists(script):
-        log("SKIP", "runtime/gen_manifest.py not found, skipping")
-        return
+        # Same fail-open shape as stage_encrypt_binary: the manifest is a
+        # requested pipeline output, and silently omitting it leaves the
+        # downstream reality-scoring/verification chain reading stale or
+        # absent data while the build reports success.
+        raise SystemExit(
+            "runtime/gen_manifest.py not found -- refusing to continue "
+            "without the requested runtime manifest")
     run([sys.executable, script, "--output", output_manifest])

@@ -39,8 +39,14 @@ def stage_encrypt_binary(input_o, output_enc):
     log("ENCRYPT", f"{input_o} → {output_enc}")
     script = os.path.join(ROOT, "encrypt", "encrypt.py")
     if not os.path.exists(script):
-        log("SKIP", "encrypt/encrypt.py not found, skipping")
-        return
+        # This stage only runs when encryption was NOT explicitly skipped,
+        # so the user asked for an encrypted artifact.  Shipping the
+        # plaintext binary in the encryption slot because the in-repo
+        # encryptor is missing is fail-open; refuse the build instead.
+        raise SystemExit(
+            "encrypt/encrypt.py not found -- refusing to ship an "
+            "unencrypted artifact (use --skip encrypt to build without "
+            "encryption)")
     # The package is invoked as a MODULE: encrypt/encrypt.py uses a
     # relative import ("from . import aes"), which fails when the file
     # is run as a script ("attempted relative import with no known
