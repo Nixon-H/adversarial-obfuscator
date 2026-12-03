@@ -199,8 +199,25 @@ the emitted implementation ground truth:
    claimed otherwise: memory hardening protects live-process state, not at-rest
    bytes. Classification: correct scope observation, consistent with documentation.
 
-No externally-discovered confirmed compromises. One hardening candidate batch
-(value-digest, baseline hardening) is recorded for the next remediation round.
+No externally-discovered confirmed compromises.
+
+### Remediation round result (completed, pushed 67c3df41 + 7871b7a3)
+
+- **Value-digest hardening: IMPLEMENTED.** `_nx_digest_ns` now mixes value
+  identity (`id(value)`) into the per-key digest, so in-place rebinding of any
+  namespace value trips `check_host` within the same process. Documented
+  in-place as cost-raising inside the threat model's in-process limitation,
+  not a trust boundary. Regression test `tests/test_hostguard_hardening.py`
+  pins both directions: in-place tamper detected, clean reuse no false
+  positive. Suite green 11/11 + licensing 22/22. Preflight all gates pass.
+- **verify_builtin baseline hardening: ANALYZED, classified inherent
+  limitation, not implementable from inside Python.** A pre-Python compromise
+  (sitecustomize/.pth/LD_PRELOAD) executes before the artifact's first frame;
+  any snapshot the artifact takes is inherently post-hook, and no artifact-
+  internal re-derivation can recover pre-hook ground truth. The correct
+  treatment is documentation of the boundary (already consistent with
+  THREAT_MODEL.md's in-process honesty), not a false fix. Recorded as a
+  documented limitation rather than a silent gap.
 
 ## Verified non-findings
 
