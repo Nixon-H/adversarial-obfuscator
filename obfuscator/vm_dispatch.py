@@ -153,6 +153,17 @@ def _check_supported(tree):
     for node in ast.walk(tree):
         if isinstance(node, ast.For) and _for_range_parts(node) is not None:
             allowed_calls.add(id(node.iter))
+    # closure-fragment exemption: nested FunctionDefs the write-once
+    # analysis accepts are compilable — exempt them (and their bodies'
+    # contents are validated by the recursive compile instead).
+    allowed_nested = set()
+    for _f in ast.walk(tree):
+        if isinstance(_f, ast.FunctionDef):
+            try:
+                for _nd, _caps in _nested_fragment(_f):
+                    allowed_nested.add(_nd.name)  # by name: eligibility reparses the tree, ids don't survive
+            except _Unsupported:
+                pass
     for node in ast.walk(tree):
         if isinstance(node, ast.Attribute) and not isinstance(node.ctx, ast.Load):
             raise _Unsupported("attribute store/delete")
@@ -166,6 +177,8 @@ def _check_supported(tree):
                 # object lands on the stack — exact by construction.
         if isinstance(node, _BANNED_NODES):
             if isinstance(node, ast.Starred) and id(node) in allowed_starred:
+                continue
+            if isinstance(node, ast.FunctionDef) and node.name in allowed_nested:
                 continue
             # FunctionDef/ClassDef handled at top level; nested ones banned.
             # (Top-level scan below exempts the root function itself.)
@@ -650,6 +663,10 @@ class _Compiler:
                 self.emit("STORE", self.slot(node.target.id))
             elif node.value is not None:
                 raise _Unsupported("annassign non-name target")
+        elif isinstance(node, ast.FunctionDef):
+            if not hasattr(self, "_nested_map") or node.name not in self._nested_map:
+                raise _Unsupported("nested def outside closure fragment")
+            self.compile_nested_def(node)
         elif isinstance(node, ast.Assign):
             if len(node.targets) != 1:
                 raise _Unsupported("multi-target assign")
@@ -1247,6 +1264,15 @@ def compile_function(func, encoding, mask_rng=None, module_binds=frozenset(),
     comp.local_names = frozenset(_locals | set(bind_extra))
     for p in params + bind_extra:
         comp.slot(p)
+    # closure conversion: analyze nested defs, compile each inner unit
+    # recursively with captures as leading positional params.
+    comp._nested_map = {}
+    nested_units = []
+    if not extra_leading:  # single-level fragment: no nesting inside nesting
+        for _nd, _caps in _nested_fragment(func):
+            _ix = len(nested_units)
+            comp._nested_map[_nd.name] = (_ix, _caps)
+            nested_units.append((_nd, _caps))
     for stmt in func.body:
         if (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant)
                 and isinstance(stmt.value.value, str) and stmt is func.body[0]):
@@ -1259,7 +1285,11 @@ def compile_function(func, encoding, mask_rng=None, module_binds=frozenset(),
     # extended binding/rendering contract: params passed to emitters is
     # the positional list for signature rendering; bind_extra rides in
     # sig_extra and emitters append those bindings after positional.
-    return comp.slots, comp.code, params, defaults, n_posonly, sig_extra
+    nested_out = []
+    for _nd, _caps in nested_units:
+        nested_out.append((_nd.name, _caps) + tuple(compile_function(
+            _nd, encoding, mask_rng, module_binds, extra_leading=_caps)))
+    return comp.slots, comp.code, params, defaults, n_posonly, sig_extra, nested_out
 
 
 # ---------------------------------------------------------------------------
@@ -1349,6 +1379,33 @@ def _match_unpack_text(source):
     return source
 
 
+def _emit_nested_block(nested_out, encoding, seed, family):
+    """Emit inner dispatchers + capture factories as nested defs inside the
+    outer dispatcher. Correct by construction: real Python closures bind the
+    write-once capture copies; the factory rebuilds them per payload def-
+    statement execution. Returns (block_text, factory_names)."""
+    if not nested_out:
+        return "", []
+    defs = []
+    facs = []
+    for ix, unit in enumerate(nested_out):
+        name, caps, slots, code, params, defaults, n_posonly, sig_extra, _deep = unit
+        impl = "_vmd_%d" % ix
+        emitter = emit_vm_b if family == "b" else emit_vm_a
+        inner_src = emitter(impl, params, defaults, n_posonly, slots, code,
+                            encoding, "%s:n%d" % (seed, ix), None, sig_extra)
+        defs.append(inner_src)
+        fac = "_vmf_%d" % ix
+        facs.append(fac)
+        defs.append(
+            "def %s(*__caps):\n"
+            "    def _f(*a, **k):\n"
+            "        return %s(*__caps, *a, **k)\n"
+            "    return _f" % (fac, impl))
+    text = "\n".join(defs)
+    return "\n".join("    " + ln if ln.strip() else ln for ln in text.split("\n")), facs
+
+
 def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
               encoding, seed, doc=None, sig_extra=None, has_yield=False):
     """VM-A: switch/table dispatcher (if/elif opcode chain).
@@ -1420,6 +1477,7 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         "        elif _op == %d: _c=_stack.pop();_pc=_code[_pc][1] if not _c else _pc+1  # JMP_FALSE" % encoding["JMP_FALSE"],
         "        elif _op == %d: pass  # POP" % encoding["POP"],
         "        elif _op == %d: _ret=_stack.pop();_pc=_n  # RETURN" % encoding["RETURN"],
+        "        elif _op == %d: _ix=_code[_pc][1];_stack.append(_vmfacs[_ix](*_stack.pop()));_pc+=1  # MAKE_CLOSURE" % encoding["MAKE_CLOSURE"],
     ] + ([
         # present only when the payload yields: the native yield makes the
         # emitted def a real generator — suspension/send/close correct by
@@ -1535,7 +1593,7 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         "    _missing=object()\n"
         "    _slotnames=%r\n"
         "    _slots=[_missing]*%d\n%s\n"
-        "    _stack=[]\n    _hs=[]\n    _exc=None\n    _code=%s\n    _n=len(_code)\n    _pc=0\n    _ret=None\n"
+        "    _stack=[]\n    _hs=[]\n    _exc=None\n    _vmfacs=()\n    _code=%s\n    _n=len(_code)\n    _pc=0\n    _ret=None\n"
         "    while _pc<_n:\n        _op=_code[_pc][0]\n%s\n    return _ret\n"
     ) % (func_name, _signature(params, defaults, n_posonly, sig_extra), doc_line,
          _slot_name_table(slots), nslots, inits, _code_table(code), body)
@@ -1589,6 +1647,8 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "        _k.append(_v)\n        return _p+1",
         "    def _h_store(st):\n        _s,_k,_c,_p,_r=st\n"
         "        _s[_c[_p][1]]=_k.pop()\n        return _p+1",
+        "    def _h_makeclosure(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        _k.append(_vmfacs[_c[_p][1]](*_k.pop()))\n        return _p+1",
         "    def _h_neg(st):\n        _s,_k,_c,_p,_r=st\n"
         "        _k.append(-_k.pop())\n        return _p+1",
         "    def _h_not(st):\n        _s,_k,_c,_p,_r=st\n"
@@ -1815,7 +1875,7 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "    _stack=[]\n    _hs=[]\n    _exc=None\n    _code=%s\n    _ret=[None]\n"
         "%s\n"
         "    _handlers={\n%s\n    }\n"
-        "    _st=[_slots,_stack,_code,0,_ret]\n"
+        "    _vmfacs=()\n    _st=[_slots,_stack,_code,0,_ret]\n"
         "    _n=len(_code)\n"
         "    while _st[3]<_n:\n"
         "        _op=_code[_st[3]][0]\n"
@@ -1946,9 +2006,13 @@ class VMDispatchTransformer(ast.NodeTransformer):
         mask_rng = random.Random(int.from_bytes(
             _hl.sha256(("%s:constmask" % enc_seed).encode()).digest()[:8],
             "little"))
-        slots, code, params, defaults, n_posonly, sig_extra = compile_function(
+        slots, code, params, defaults, n_posonly, sig_extra, nested_out = compile_function(
             node, encoding, mask_rng,
             module_binds=getattr(self, '_module_binds', frozenset()))
+        if nested_out and self.family == "b":
+            # VM-B closure handlers are future work — nested-bearing payloads
+            # pass through conservatively in family-B builds for now.
+            raise _Unsupported("nested closures: family-b pending")
         _lg = encoding["LOAD_GLOBAL"]
         _la = encoding["LOAD_ATTR"]
         for _ins in code:
@@ -1971,6 +2035,11 @@ class VMDispatchTransformer(ast.NodeTransformer):
             src = emit_vm_a(node.name, params, defaults, n_posonly,
                             slots, code, encoding, enc_seed, doc, sig_extra,
                             has_yield=has_yield)
+            if nested_out:
+                _blk, _facs = _emit_nested_block(nested_out, encoding, enc_seed, self.family)
+                _initline = "    _vmfacs=(%s%s)\n" % (",".join(_facs), "," if len(_facs) == 1 else "")
+                src = src.replace("    _vmfacs=()\n", _initline, 1)
+                src = src.replace("    _stack=[]", _blk + "\n    _stack=[]", 1)
         new_tree = ast.parse(src)
         ast.fix_missing_locations(new_tree)
         self.stats["virtualized"] += 1
