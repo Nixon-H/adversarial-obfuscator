@@ -1011,7 +1011,13 @@ extensions = [
               extra_compile_args=['-O3', '-flto', '-fvisibility=hidden',
                                   '-fvisibility-inlines-hidden',
                                   '-fno-semantic-interposition'],
-              extra_link_args=['-flto'])
+              # -s strips .symtab at link time: the 2026-12 audit found
+              # the shipped .so carried full internal symbols
+              # (WBC_/FHE_/ORAM_/CompileToMarshal) despite the comment
+              # above claiming visibility=hidden removed them -- hidden
+              # visibility only affects .dynsym. .dynsym exports
+              # (PyInit_*, nx_apply_protections) are unaffected by -s.
+              extra_link_args=['-flto', '-s'])
 ]
 setup(
     ext_modules=cythonize(extensions, 
@@ -2075,7 +2081,11 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
             _pyv = _lsc.get_python_version().replace(".", "")
             if _pylib:
                 _link_extra = ["-L", _pylib, "-lpython%s" % _pyv]
-        _gcc_argv = [_cc, "-shared", "-O3", "-flto",
+        # "-s": strip .symtab at link time. visibility=hidden only prunes
+        # .dynsym -- the internal symbol table (WBC_/FHE_/ORAM_ et al) still
+        # shipped in every blob until the 2026-12 audit measured it. Exports
+        # the loader needs live in .dynsym and are unaffected.
+        _gcc_argv = [_cc, "-shared", "-O3", "-flto", "-s",
                      "-fvisibility=hidden", "-std=c99"] + _hard_flags + [
                      "-I", _lsc.get_paths()["include"],
                      "-I", ".", "-o", "payload_module.so",
@@ -2097,7 +2107,7 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
             _core_flags = ["-fPIC", "-fstack-protector-strong"]
             if _hf_os == "linux":
                 _core_flags += ["-Wl,-z,relro,-z,now", "-Wl,-z,noexecstack"]
-            _gcc_retry = [_cc, "-shared", "-O3", "-flto",
+            _gcc_retry = [_cc, "-shared", "-O3", "-flto", "-s",
                           "-fvisibility=hidden", "-std=c99"] + _core_flags + [
                           "-I", _lsc.get_paths()["include"],
                           "-I", ".", "-o", "payload_module.so",
