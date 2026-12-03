@@ -169,8 +169,6 @@ def test_ineligible_untouched():
     cases = [
         "def f():\n    x = 1\n    def g():\n        return x\n    return g()\n",  # closure
         "def f():\n    global Q\n    Q = 1\n    return Q\n",     # global
-        "def f(*a):\n    return a\n",                            # vararg
-        "def f(**k):\n    return k\n",                           # kwarg
         "async def f():\n    return 1\n",                        # async
         "def f(x):\n    y = yield x\n    return y\n",            # yield
         "@deco\ndef f():\n    return 1\n",                       # decorated

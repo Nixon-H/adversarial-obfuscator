@@ -141,10 +141,6 @@ def _check_supported(tree):
             # FunctionDef/ClassDef handled at top level; nested ones banned.
             # (Top-level scan below exempts the root function itself.)
             raise _Unsupported(type(node).__name__)
-        if isinstance(node, ast.arguments):
-            if (node.vararg is not None or node.kwarg is not None
-                    or node.kwonlyargs):
-                raise _Unsupported("var/kwonly args")
 
 
 class _Compiler:
@@ -912,9 +908,8 @@ def _eligible(func):
     """Conservative eligibility: decorated/bizarre functions untouched."""
     if func.decorator_list:
         return False
-    a = func.args
-    if a.vararg is not None or a.kwarg is not None or a.kwonlyargs:
-        return False
+    # vararg/kwarg/kwonly correct by construction: emitted dispatchers
+    # are real Python functions whose signatures carry them natively.
     for _n in ast.walk(func):
         if isinstance(_n, (ast.Global, ast.Nonlocal)):
             return False
@@ -986,6 +981,19 @@ def compile_function(func, encoding, mask_rng=None):
     """Compile one FunctionDef -> (slots, code, params, defaults, n_posonly)."""
     comp = _Compiler(encoding, mask_rng)
     params = [a.arg for a in list(func.args.posonlyargs) + list(func.args.args)]
+    # extended parameter forms: emitted dispatchers are real Python
+    # functions, so *args/**kwargs/kwonly are correct BY CONSTRUCTION —
+    # the runtime binds them exactly as CPython would. They enter the
+    # binding list after the positional params.
+    sig_extra = (
+        func.args.vararg.arg if func.args.vararg else None,
+        [(a.arg, (ast.unparse(d) if d is not None else None))
+         for a, d in zip(func.args.kwonlyargs, func.args.kw_defaults)],
+        func.args.kwarg.arg if func.args.kwarg else None,
+    )
+    bind_extra = (([sig_extra[0]] if sig_extra[0] else [])
+                  + [n for n, _ in sig_extra[1]]
+                  + ([sig_extra[2]] if sig_extra[2] else []))
     # function-local names: params + every Store/Del target + for-targets.
     # Anything else that loads is a global/builtin candidate.
     _locals = set(params)
@@ -1010,8 +1018,8 @@ def compile_function(func, encoding, mask_rng=None):
                 _locals.add(_parts[0])
             elif isinstance(_n.target, ast.Name):
                 _locals.add(_n.target.id)
-    comp.local_names = frozenset(_locals)
-    for p in params:
+    comp.local_names = frozenset(_locals | set(bind_extra))
+    for p in params + bind_extra:
         comp.slot(p)
     for stmt in func.body:
         if (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant)
@@ -1022,7 +1030,10 @@ def compile_function(func, encoding, mask_rng=None):
     comp.emit("RETURN")
     defaults = [ast.unparse(d) for d in func.args.defaults]
     n_posonly = len(func.args.posonlyargs)
-    return comp.slots, comp.code, params, defaults, n_posonly
+    # extended binding/rendering contract: params passed to emitters is
+    # the positional list for signature rendering; bind_extra rides in
+    # sig_extra and emitters append those bindings after positional.
+    return comp.slots, comp.code, params, defaults, n_posonly, sig_extra
 
 
 # ---------------------------------------------------------------------------
@@ -1055,7 +1066,7 @@ def _slot_name_table(slots):
     return tuple(out)
 
 
-def _signature(params, defaults, n_posonly):
+def _signature(params, defaults, n_posonly, sig_extra=None):
     """Rebuild the exact def-line signature (names + defaults + /)."""
     out = list(params)
     if defaults:
@@ -1068,6 +1079,16 @@ def _signature(params, defaults, n_posonly):
     # defaults, so those functions silently stayed unvirtualized.
     if n_posonly:
         out.insert(n_posonly, "/")
+    if sig_extra is not None:
+        vararg, kwonly, kwarg = sig_extra
+        if vararg:
+            out.append("*" + vararg)
+        elif kwonly:
+            out.append("*")
+        for name, dflt in kwonly:
+            out.append(name + ("=" + dflt if dflt is not None else ""))
+        if kwarg:
+            out.append("**" + kwarg)
     return ", ".join(out)
 
 
@@ -1093,7 +1114,7 @@ def _match_unpack_text(source):
 
 
 def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
-              encoding, seed, doc=None):
+              encoding, seed, doc=None, sig_extra=None):
     """VM-A: switch/table dispatcher (if/elif opcode chain).
 
     Elif-branch order shuffled per seed (handler-layout diversification).
@@ -1102,7 +1123,14 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         __import__("hashlib").sha256(
             ("%s:vm-a-order" % seed).encode()).digest()[:8], "little"))
     nslots = len(slots)
-    inits = "\n".join("    _slots[%d] = %s" % (slots[p], p) for p in params)
+    bind_params = list(params)
+    if sig_extra is not None:
+        if sig_extra[0]:
+            bind_params.append(sig_extra[0])
+        bind_params.extend(n for n, _ in sig_extra[1])
+        if sig_extra[2]:
+            bind_params.append(sig_extra[2])
+    inits = "\n".join("    _slots[%d] = %s" % (slots[p], p) for p in bind_params if p in slots)
     branches = [
         ("ADD", "_b=_stack.pop();_a=_stack.pop();_stack.append(_a+_b)"),
         ("SUB", "_b=_stack.pop();_a=_stack.pop();_stack.append(_a-_b)"),
@@ -1265,13 +1293,13 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         "    _slots=[_missing]*%d\n%s\n"
         "    _stack=[]\n    _hs=[]\n    _code=%s\n    _n=len(_code)\n    _pc=0\n    _ret=None\n"
         "    while _pc<_n:\n        _op=_code[_pc][0]\n%s\n    return _ret\n"
-    ) % (func_name, _signature(params, defaults, n_posonly), doc_line,
+    ) % (func_name, _signature(params, defaults, n_posonly, sig_extra), doc_line,
          _slot_name_table(slots), nslots, inits, _code_table(code), body)
     return _match_unpack_text(_vm_src)
 
 
 def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
-              encoding, seed, doc=None):
+              encoding, seed, doc=None, sig_extra=None):
     """VM-B: threaded/indirect dispatcher (handler table + shared workers).
 
     Handlers are closures invoked as handlers[op](st); definition and
@@ -1283,7 +1311,14 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
     rng = random.Random(int.from_bytes(
         _hl.sha256(("%s:vm-b-order" % seed).encode()).digest()[:8], "little"))
     nslots = len(slots)
-    inits = "\n".join("    _slots[%d] = %s" % (slots[p], p) for p in params)
+    bind_params = list(params)
+    if sig_extra is not None:
+        if sig_extra[0]:
+            bind_params.append(sig_extra[0])
+        bind_params.extend(n for n, _ in sig_extra[1])
+        if sig_extra[2]:
+            bind_params.append(sig_extra[2])
+    inits = "\n".join("    _slots[%d] = %s" % (slots[p], p) for p in bind_params if p in slots)
     defs = [
         "    def _h_const(st):\n        _s,_k,_c,_p,_r=st\n"
         "        _t=_c[_p][1]\n"
@@ -1537,7 +1572,7 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "            else:\n"
         "                raise\n"
         "    return _ret[0]\n"
-    ) % (func_name, _signature(params, defaults, n_posonly), doc_line,
+    ) % (func_name, _signature(params, defaults, n_posonly, sig_extra), doc_line,
          _slot_name_table(slots), nslots, inits, _code_table(code),
          "\n".join(defs), "\n".join(tlines))
     return _match_unpack_text(_vm_src)
@@ -1618,15 +1653,15 @@ class VMDispatchTransformer(ast.NodeTransformer):
         mask_rng = random.Random(int.from_bytes(
             _hl.sha256(("%s:constmask" % enc_seed).encode()).digest()[:8],
             "little"))
-        slots, code, params, defaults, n_posonly = compile_function(
+        slots, code, params, defaults, n_posonly, sig_extra = compile_function(
             node, encoding, mask_rng)
         doc = ast.get_docstring(node)
         if self.family == "b":
             src = emit_vm_b(node.name, params, defaults, n_posonly,
-                            slots, code, encoding, enc_seed, doc)
+                            slots, code, encoding, enc_seed, doc, sig_extra)
         else:
             src = emit_vm_a(node.name, params, defaults, n_posonly,
-                            slots, code, encoding, enc_seed, doc)
+                            slots, code, encoding, enc_seed, doc, sig_extra)
         new_tree = ast.parse(src)
         ast.fix_missing_locations(new_tree)
         self.stats["virtualized"] += 1
