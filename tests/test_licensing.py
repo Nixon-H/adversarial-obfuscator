@@ -230,7 +230,7 @@ def test_wrong_key_type_names_the_real_defect():
     was correctly closed, but an integration mistake read as a crypto
     failure. The type error must name the actual defect."""
     import obfuscator.licensing as lic
-    private, public = lic.resolve_private_key("11" * 32), None
+    private = lic.resolve_private_key("11" * 32)
     token = lic.issue(_licence(), private)
     for bad in ("ab" * 32, bytes.fromhex("ab" * 32), 42):
         try:
