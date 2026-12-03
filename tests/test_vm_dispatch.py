@@ -755,6 +755,36 @@ def _bater_refused(src):
         assert stats["virtualized"] == 0, (fam, stats)
 
 
+def test_invisible_binding_form_captures_refused():
+    """CRITICAL correctness pin (2026-12-04): except-as bindings are plain
+    strings on ExceptHandler nodes and import bindings create no Store-context
+    Name nodes — both invisible to a naive Store scan. Captures of either must
+    be REFUSED, never compiled as broken globals (NameError at runtime where
+    the original reads the cell)."""
+    src_ex = ("def f():\n"
+              "    try:\n"
+              "        raise ValueError(\"x\")\n"
+              "    except ValueError as e:\n"
+              "        def g():\n"
+              "            return e\n"
+              "        return g()\n")
+    src_im = ("def f():\n"
+              "    import json\n"
+              "    def g():\n"
+              "        return json.dumps(1)\n"
+              "    return g()\n")
+    src_lam = ("def f():\n"
+               "    try:\n"
+               "        raise ValueError(\"x\")\n"
+               "    except ValueError as e:\n"
+               "        g = lambda: str(e)\n"
+               "        return g()\n")
+    for probe in (src_ex, src_im, src_lam):
+        for fam in ("a", "b"):
+            code, stats = virtualize_source(probe, seed=7, family=fam)
+            assert stats["virtualized"] == 0, (fam, stats)
+
+
 def test_closure_interaction_edges():
     # closure defined inside a generator outer — capture binding must not
     # disturb generator suspension semantics

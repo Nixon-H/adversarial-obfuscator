@@ -1200,6 +1200,18 @@ def _nested_fragment(func):
                 if n.id in outer_params:
                     param_reassigned.add(n.id)
                 n_topstore[n.id] = n_topstore.get(n.id, 0) + 1
+            elif isinstance(n, ast.ExceptHandler) and n.name:
+                # except-as bindings are plain strings on the handler, not
+                # Store-context Name nodes — invisible to the scan above.
+                # Missing them compiled captures as broken globals (2026-12-04).
+                n_topstore[n.name] = n_topstore.get(n.name, 0) + 1
+            elif isinstance(n, (ast.Import, ast.ImportFrom)):
+                for alias in n.names:
+                    bound = (alias.asname or alias.name).split('.')[0]
+                    n_topstore[bound] = n_topstore.get(bound, 0) + 1
+            elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                if n is not func:
+                    n_topstore[n.name] = n_topstore.get(n.name, 0) + 1
         # top-level straight-line stores only (Assign/AnnAssign to a Name,
         # not nested inside control flow)
         if isinstance(st, ast.Assign) and len(st.targets) == 1 and isinstance(st.targets[0], ast.Name):
@@ -1274,6 +1286,18 @@ def _lambda_captures(lam, func):
                 if n.id in outer_params:
                     param_reassigned.add(n.id)
                 n_topstore[n.id] = n_topstore.get(n.id, 0) + 1
+            elif isinstance(n, ast.ExceptHandler) and n.name:
+                # except-as bindings are plain strings on the handler, not
+                # Store-context Name nodes — invisible to the scan above.
+                # Missing them compiled captures as broken globals (2026-12-04).
+                n_topstore[n.name] = n_topstore.get(n.name, 0) + 1
+            elif isinstance(n, (ast.Import, ast.ImportFrom)):
+                for alias in n.names:
+                    bound = (alias.asname or alias.name).split('.')[0]
+                    n_topstore[bound] = n_topstore.get(bound, 0) + 1
+            elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                if n is not func:
+                    n_topstore[n.name] = n_topstore.get(n.name, 0) + 1
         if isinstance(st, ast.Assign) and len(st.targets) == 1 and isinstance(st.targets[0], ast.Name):
             top_stores.setdefault(st.targets[0].id, st.lineno)
         elif isinstance(st, ast.AnnAssign) and isinstance(st.target, ast.Name) and st.value is not None:
