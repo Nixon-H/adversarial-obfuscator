@@ -271,3 +271,36 @@ flattening leaves direct edges bypassing the state machine). CONCLUSION:
 hand-rolled flattening needs full terminator coverage engineering — out of
 session scope. The measured verdicts stand. Path decision (OLLVM fork vs
 selective virtualization) still the gate for integration work.
+
+## Payload-reconstructability — decisive findings (2026-12-14)
+
+FINDING P1 — the maximum benchmark artifact carries NO VM virtualization.
+Authoritative build_command.json (final_rebuild_post_rollback/absolute/cipher):
+transforms = data/data-level=3/function-intent/speculation/string-key-env,
+lowering=all, packaging layers — no vm dispatch anywhere in the invocation.
+Payload reconstruction resistance in the 70-scenario evidence therefore rests
+entirely on data-transforms + renaming + lowering — explaining the documented
+customer-model "complete reconstruction" verdict. This is the measured root
+weakness behind the user's concern.
+
+FINDING P2 — the vm_dispatch machinery EXISTS and is now default-on, but the
+protection is nominal for real payloads. pipeline.py §9 audit comment
+(2026-11-19/2026-12): the transformer was unreachable until wired on
+NIXON_VM_DISPATCH, now default 'alternate' — HOWEVER "the conservative
+allowlist only virtualises simple numeric functions." The interesting payload
+logic — control flow, string handling, object manipulation — never enters
+the VM even in new default-on builds. Python bytecode floor applies to
+everything else: pycdc-grade reconstruction.
+
+WEAKNESS REGISTER for the fix lane:
+- W1: benchmark artifact predates/omits VM virtualization entirely (measured)
+- W2: allowlist restricts virtualization to simple numeric functions even
+  when enabled (implementation-documented)
+- W3: everything non-virtualized hits the standard-bytecode decompilation
+  floor — no intermediate protection tier
+FIX DIRECTION (queued, multi-session): widen the virtualization allowlist
+in verified increments (each function class needs semantic-preservation
+tests through the vm/ interpreter), and consider re-benching the maximum
+artifact WITH dispatch enabled to measure reconstruction-cost delta end
+to end. Correctness gate unchanged: full regression + real artifact
+execution before any protection claim.
