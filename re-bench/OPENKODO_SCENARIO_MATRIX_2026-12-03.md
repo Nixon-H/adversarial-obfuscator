@@ -299,3 +299,38 @@ All four redo-matrix legs on deepseek-v4.1-flash-economy returned HTTP 502 acros
 | devin manual: self-check neutering + wrong factors | ACCESS DENIED — compiled gates enforce |
 
 No valid leg, on any lane, in any attacker position, extracted any correct secret value from the fixed artifact. The pre-fix crack (namespace introspection) is closed with regression tests; every fix in the campaign carries its regression pin.
+
+## CI failure root-cause cycle — irgen strict-mode false positive (b477a859)
+
+The first All-checks matrix allowed to complete surfaced a post-test failure in
+the Nixon Build Pipeline: pytest itself was fully green (31,897 passed) but the
+subsequent emitter build step failed in strict IR compilation with
+`UnresolvedNameError: the IR cannot represent these names: args`.
+
+**Root cause (three interacting facts):**
+
+1. The IR compiler's strict mode fails a build rather than ship a zero for a
+   genuinely unbound name — correct design — but its function compiler only
+   bound `node.args.args` (regular positional parameters). A `*args`/`**kwargs`/
+   keyword-only/positional-only parameter whose body references it is a bound
+   name in Python semantics, yet failed strict compilation — a false positive.
+2. The mutation pipeline's temporal-redundancy wrapper (always on) emits
+   `def f(*args, **kwargs)` shims around payload functions the purity test
+   clears. Because purity is evaluated over randomly-mutated function bodies,
+   wrapper emission is nondeterministic run-to-run — the failing CI draw
+   contained one, local reproduction draws did not.
+3. Strict-mode compilation of emitter output is exercised only by the post-test
+   build step in CI, never by the pytest suite — and rapid successive pushes
+   kept cancelling the matrix before the job completed, so the defect was
+   invisible until a run was allowed to finish.
+
+**Fix:** irgen now binds every parameter category in the function symbol table.
+Strict mode is not weakened — genuinely unbound names still fail, pinned by new
+regression tests covering both directions plus the exact emitted wrapper shape
+(`tests/test_irgen_strict_param_binding.py`, 9 tests, plus the existing 54-test
+irgen/llvmgen batch green).
+
+**Benchmark impact: none.** The fix only affects builds that previously failed
+outright; every artifact that was successfully built and benchmarked (including
+the fixed scenario artifact) compiled identically before and after. No redo
+required.
