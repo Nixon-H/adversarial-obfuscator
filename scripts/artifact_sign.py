@@ -297,6 +297,12 @@ def default_metadata(extra: dict | None = None) -> dict:
         ttl_s = int(ttl) if ttl else DEFAULT_ARTIFACT_TTL_SECONDS
     except (TypeError, ValueError):
         ttl_s = DEFAULT_ARTIFACT_TTL_SECONDS
+    # ttl_s == 0 is the documented "no expiry" sentinel: encode it as
+    # null, which the verifier already treats as never-expiring.  The old
+    # encoding (issued + 0) made a zero TTL expire in under a second --
+    # the opposite of the documented meaning.  Negative input keeps the
+    # fail-safe immediate-expiry behavior.
+    expires_at = None if ttl_s == 0 else issued + max(0, ttl_s)
     meta = {
         "repo": os.environ.get("GITHUB_REPOSITORY", ""),
         "commit": os.environ.get("GITHUB_SHA", ""),
@@ -305,7 +311,7 @@ def default_metadata(extra: dict | None = None) -> dict:
         "platform": sys.platform,
         "python": platform.python_version(),
         "issued_at": issued,
-        "expires_at": issued + max(0, ttl_s),
+        "expires_at": expires_at,
     }
     if extra:
         for k, v in dict(extra).items():

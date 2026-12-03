@@ -43,10 +43,19 @@ def stage_generate_payload_h(obfuscated_py_path, opts):
     cmd = [sys.executable, os.path.join(ROOT, "scripts", "generate_payload_h.py"),
            "--obfuscated-py", obfuscated_py_path,
            "--output", os.path.join(ROOT, "native", "payload.h")]
-    if opts.python_dll and os.path.exists(opts.python_dll):
-        cmd.extend(["--python-dll", opts.python_dll])
-    if opts.rust_exe and os.path.exists(opts.rust_exe):
-        cmd.extend(["--rust-exe", opts.rust_exe])
+    # An explicitly requested input that does not exist must abort the
+    # build, not silently vanish: forwarding nothing makes generate_payload_h
+    # embed a zero-length placeholder and the build "succeeds" without the
+    # artifact the user asked for.
+    for _flag, _attr in (("--python-dll", "python_dll"), ("--rust-exe", "rust_exe")):
+        _val = getattr(opts, _attr, None)
+        if not _val:
+            continue
+        if not os.path.exists(_val):
+            raise SystemExit(
+                "--package %s=%r: file does not exist -- refusing to embed "
+                "a zero-length placeholder" % (_flag, _val))
+        cmd.extend([_flag, _val])
     run(cmd)
     payload_h_path = os.path.join(ROOT, "native", "payload.h")
     if os.path.exists(payload_h_path):
