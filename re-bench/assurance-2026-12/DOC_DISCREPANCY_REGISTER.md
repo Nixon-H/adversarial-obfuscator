@@ -59,3 +59,27 @@ currency requirements per the documentation-consolidation rules.
 ## Post-edit verification
 - After D1 fix: citation 44/45 (D3 false positive unchanged), broken links 0,
   CLI flag scan unchanged positive.
+
+## Round-6 additions
+
+### D4 — CLOSED as accurate-as-historical (no discrepancy)
+SECURITY_FEATURES.md itself frames the 324-flag audit table as "(a
+historical, pre-consolidation audit — its spellings are the retired ones)".
+The count is cited as historical evidence with an explicit staleness warning,
+not as a current-state claim. AST-accurate extraction this round: 162 literal
+long flags + 31 dynamic registration sites tree-wide; 288 total add_argument
+call sites — confirming only that exact historical replication needs the
+original methodology, which the frozen document does not require.
+
+### D6 — inert research flags: documentation and implementation AGREE (verified)
+The findings table's "6 metadata-only / 2 inert" classification REMAINS
+structurally accurate: the repo's own reachability map
+(scripts/reachability/feature_map.py) records `runtime_file: None` for
+temporal_keys, poly_engine, payload_dispersal, proof_carrying et al — no
+runtime consumer exists. But SECURITY_FEATURES.md discloses exactly this in
+the current-facing findings table. Documentation matches implementation;
+the `--research` namespace is opt-in experimental. Classification: VERIFIED
+CONSISTENCY, not a defect. The residual question — whether inert opt-in
+research flags should exist at all — is an operator product decision outside
+audit scope. Hardening note: if any of these flags is ever documented as
+active protection, that becomes a real discrepancy; the pin is this register.
