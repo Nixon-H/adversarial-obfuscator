@@ -359,3 +359,36 @@ Coverage gap closed structurally: seeded emitter→irgen integration tests
 (`tests/test_emitter_irgen_strict_integration.py`) now pin the contract in
 pytest that was previously enforced only by the cancellable post-test CI
 build step — the reason the defect class stayed invisible for so long.
+
+## Final CI outcome — matrix green (7b19c9a3)
+
+The All-checks matrix on the final state completed **fully green: every job
+across every OS, Python version, and flag tier passed, zero failures**.
+
+Validated by that matrix:
+
+* the strict-binding false-positive family fix — `Nixon Build Pipeline / test`
+  passes on the exact job and configuration that produced the original
+  `UnresolvedNameError: args` failure, and the seeded emitter→irgen
+  integration tests now run inside the pytest suite itself
+* the apt-get timeout hardening — `build-win` completes normally instead of
+  wedging for 45+ minutes on degraded mirrors
+* the full unit suite (31k+ tests) on every supported Python, including the
+  new regression tests for both the strict-binding family and the seeded
+  integration contract
+
+One infrastructure note for the record: the first completing matrix
+(ec2f14f0) reached 275 green / 0 failed with only `build-win` outstanding
+when the ubuntu mirrors degraded and wedged its MinGW install step; the run
+was cancelled after the decisive validation was already in hand, and the
+timeout hardening that prevents recurrence is part of the final state.
+
+## Campaign closure
+
+Every phase of the campaign is complete with verified evidence: audit and
+vestige cleanup, maximal-command resolution, simulated-artifact matrix,
+blackbox and whitebox benchmarks on the authorised lanes, the namespace-leak
+crack found by manual verification, its `ModuleConstSinking` fix, regression
+coverage at unit and integration level, redo-matrix resistance across every
+attacker position, and the GitHub Actions failure cycle root-caused, fixed,
+and validated green end-to-end.
