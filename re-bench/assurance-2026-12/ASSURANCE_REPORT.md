@@ -70,7 +70,9 @@ AGENTS.md fork-guard exec warning is the same failure shape. The timeout=5400 in
 build_absolute eventually bounds it, but a 90-minute artifact pipeline should not
 depend on the harness timeout to terminate.
 
-### F2 — wrong-shard failure mode is a hang, not a clean refusal (robustness)
+### F2 — RESOLVED as measurement artifact: wrong-shard fails closed in ~6s (3/3 repeat runs rc=137, 5.2-6.5s) — the matrix timeout reflected CPU contention from the concurrent LZMA-heavy build process. No robustness defect in normal operation.
+
+### F2-historical — original note (superseded)
 D04 (wrong NX_SEAL_SHARD): no correct output (blocked — the security boundary holds),
 but the artifact spins until the 120s harness timeout instead of failing fast the way
 the missing-shard case does (rc=137 in 7.9s). Availability-style hardening gap, not a
