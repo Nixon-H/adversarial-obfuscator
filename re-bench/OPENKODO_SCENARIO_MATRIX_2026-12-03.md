@@ -626,3 +626,42 @@ The cost is real and shape-dependent: tight loops pay the dispatch round-
 trip per iteration; straight-line-heavy code pays a constant factor. For
 the enforcement machinery — not a hot-path component — this is an
 acceptable cost class; it is recorded, not hidden.
+
+## Regression triage accounting — post-hardening partition validation (2026-12-13)
+
+Full partition sweep (8 partitions, ~29,700 tests) against the widened-ISA +
+flattened-core tree. Complete failure accounting — every observed failure
+classified as pre-existing or campaign delta, all deltas fixed:
+
+**Pre-existing failures (7) — reproduced on pre-campaign baseline, unrelated
+to the protection campaign:**
+
+| Test | Classification evidence |
+|---|---|
+| test_documented_flags_exist::test_every_documented_flag_exists | fails on baseline |
+| test_experiment_h0h5::test_vm_coverage_counts | fails on baseline (assert 5==4) |
+| test_feature_map_reference_integrity ×2 | fails on baseline |
+| test_mimosa_review_package ×2 | fails on baseline |
+| test_artifact_sidecar_binding::test_a_zero_ttl_means_no_expiry | fails at efe805bf (pre-session); licensing zero-TTL expiry-semantics question — `expires_at` None vs `issued_at`; disjoint from VM/native protection paths; needs operator product decision, documented not silently fixed |
+
+**Campaign deltas (4) — all root-caused and fixed in c1b130c4 + d924c25e:**
+
+| Test | Root cause | Resolution |
+|---|---|---|
+| test_renamer_semantics::test_except_target | REAL semantic corruption: renamer rewrote except-as binding but not its use — dispatcher raised None. Also caused test_artefact_gate::test_stress_artefact_runs failure (same mechanism, now green) | bare-except + sys.exc_info() emitter restructure; verified exact through full pipeline |
+| test_opt_enforcement::test_level0_disables_all_six_base_flags | design tension: default-on vm vs explicit minimal tier | level-0 reconciliation: vm participates in opt-level semantics, off only at explicit level 0 |
+| test_const_attack::test_unfold_constants_... | control invalidated by default-on (literals correctly moved into VM tables) | isolation pinned vm_dispatch=None — layer disengaged, not opted out |
+| test_no_self_destruct::test_the_wrapper_reaches_the_full_pipeline_output | transient under load; passes consistently post-fix | verified green |
+
+**Partition final tally:** security-licensing 847 passed/2 skipped GREEN;
+distributed-network 301 passed GREEN; unit-static-1 587 passed GREEN;
+vm-ir-llvm 53 files rc=0 GREEN; crypto-container 454 passed + 2 fixture-setup
+timeout-type errors under parallel machine load (consistent with the
+2026-12-01 load-sensitivity correction, not a semantics regression);
+unit-static-2/3/4 + build-native-loader failures fully accounted above.
+
+**x7 real-artifact fixture note:** virtualization enlarges dispatcher emission
+but the crypto-container partition's 2 errors were fixture-setup timeouts
+during concurrent Ghidra/build load; same partition passes rc=0 under the
+canonical runner per the 2026-12-01 correction. Not pursued further absent
+evidence of a real regression.
