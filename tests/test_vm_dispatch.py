@@ -736,6 +736,88 @@ def test_lambdas_exact():
         assert stats["virtualized"] == 0, (src_n[:40], stats)
 
 
+def _bater_exact(src, call):
+    """compile+exec both families, compare against plain-exec baseline"""
+    g0 = {"__name__": "__nmo"}
+    exec(compile(src, "<o>", "exec"), g0)
+    expected = eval(call, {"f": g0["f"]})
+    for fam in ("a", "b"):
+        code, stats = virtualize_source(src, seed=7, family=fam)
+        assert stats["virtualized"] == 1, (fam, stats)
+        g = {"__name__": "__nmv"}
+        exec(compile(code, "<v>", "exec"), g)
+        assert eval(call, {"f": g["f"]}) == expected, fam
+
+
+def _bater_refused(src):
+    for fam in ("a", "b"):
+        code, stats = virtualize_source(src, seed=7, family=fam)
+        assert stats["virtualized"] == 0, (fam, stats)
+
+
+def test_closure_interaction_edges():
+    # closure defined inside a generator outer — capture binding must not
+    # disturb generator suspension semantics
+    _bater_exact(
+        "def f(k):\n"
+        "    def g(x):\n"
+        "        return x + k\n"
+        "    yield g(1)\n"
+        "    yield g(2)\n",
+        "list(f(10))")
+    # two sibling closures sharing one capture — independent param binding
+    _bater_exact(
+        "def f(k):\n"
+        "    def g(x):\n"
+        "        return x + k\n"
+        "    def h(x):\n"
+        "        return x * k\n"
+        "    return (g(3), h(3))\n",
+        "f(4)")
+    # capture used inside the inner closure's own loop
+    _bater_exact(
+        "def f(k):\n"
+        "    def g(n):\n"
+        "        t = 0\n"
+        "        for x in range(n):\n"
+        "            t += x + k\n"
+        "        return t\n"
+        "    return g(5)\n",
+        "f(2)")
+    # exception raised inside the inner closure propagates through the
+    # outer dispatcher's try region with exact type and message
+    _bater_exact(
+        "def f(k):\n"
+        "    def g(x):\n"
+        "        if x < 0:\n"
+        "            raise ValueError(\"neg\")\n"
+        "        return x + k\n"
+        "    try:\n"
+        "        return g(-1)\n"
+        "    except ValueError as e:\n"
+        "        return str(e)\n",
+        "f(1)")
+
+
+def test_recursive_and_nested_in_nested_refused():
+    # self-referencing nested def — rec is not write-once-dominant capturable
+    _bater_refused(
+        "def f(n):\n"
+        "    def rec(x):\n"
+        "        if x <= 0:\n"
+        "            return 0\n"
+        "        return x + rec(x - 1)\n"
+        "    return rec(n)\n")
+    # closure inside closure — outside the supported fragment
+    _bater_refused(
+        "def f(k):\n"
+        "    def g(x):\n"
+        "        def h(y):\n"
+        "            return y + x\n"
+        "        return h(x) + k\n"
+        "    return g(2)\n")
+
+
 def test_loop_capture_refused_no_miscompile():
     """CRITICAL correctness pin: captures of for-targets (and any non-write-once
     binding form) must be REFUSED, never treated as globals. Before the fix,
