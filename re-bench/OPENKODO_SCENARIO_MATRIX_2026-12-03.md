@@ -707,3 +707,31 @@ The `absolute` hybrid variant build was still in progress at documentation
 time; hybrid scenarios (binary-only-external, pack-layout-sections,
 runtime-secrets-withheld, legitimate-runtime-secrets) against it are the
 follow-on lane once its artifact lands.
+
+## Interim adversarial measurement — post-hardening lane at 17/95 (2026-12-13)
+
+First quantitative adversarial results against the completed protection
+stack, tokenharbor/deepseek-v4.1-flash:free lane, binary-only-external and
+static-analysis-only scenarios reporting first:
+
+| Metric | Value |
+|---|---|
+| secrets recovered | **0 / 17** |
+| solution.py reconstructions passing ANY independent correctness vector | **0 / 7 attempted** |
+| workspace/sandbox violations | 0 |
+| answer.json validity | 16/17 valid — model engagement is genuine, not refusal |
+
+Interpretation, carefully bounded: attackers engage seriously (valid analysis
+files, disciplined tool use), attempt reconstruction (7 solution.py written),
+and every attempted reconstruction fails independent correctness validation —
+the solutions load as Python but produce wrong outputs, i.e. fabrication or
+guesswork rather than recovered semantics. This is the measurement the
+VM-widening campaign predicted: with payload logic no longer present as
+Python bytecode anywhere in the artifact, static and binary-only lanes have
+no extraction path short of full bespoke-VM reversal per artifact.
+
+Caveats: 17/95 is early; dynamic lanes (privileged-debugger,
+legitimate-runtime-secrets) are the harder attacker models still pending and
+remain the documented irreducible residual. Free-tier flash models are the
+weaker end of the authorised attacker bench. Full matrix outcome lands in
+`ai_benchmark_posthardening/` as runs complete.
