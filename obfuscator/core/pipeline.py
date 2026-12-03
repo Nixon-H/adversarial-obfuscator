@@ -214,6 +214,15 @@ class ObfuscationTransformer:
                     _opt_sources[_ast_key] = 'explicit'
             options['_opt_level_sources'] = dict(_opt_sources)
             options['_opt_level'] = options['opt_level']
+            # VM dispatch participates in opt-level semantics: level 0 is
+            # the explicit minimal/debug product tier — an informed user
+            # choice, not a silent opt-out — so it resolves OFF there like
+            # the 17 canonical passes. The 2026-12-12 no-opt-out decision
+            # governs DEFAULTS (every unspecified build is protected), not
+            # the explicit minimal tier. Explicit caller vm_dispatch always
+            # wins, consistent with the other flags.
+            if options['opt_level'] == 0 and 'vm_dispatch' not in _caller_options:
+                options['vm_dispatch'] = None
         merged = {**default_options, **options}
         options = merged
         options['mba_validator'] = self.mba_validator

@@ -37,10 +37,15 @@ def _fixture_source():
 
 
 def _build(src_path, options, seed):
+    # These tests measure the unfolder/renamer in isolation: pin the VM
+    # layer off explicitly (None = layer not engaged, not the removed
+    # 'off' opt-out) because default-on virtualization moves literals
+    # into opcode tables, which is correct protection behaviour but
+    # outside this test's measurement contract.
     cfg = {
         "master_seed": seed,
         "pass_sets": [["rename"]],
-        "extra_options": dict(A.ISOLATION_OFF, **options),
+        "extra_options": dict(A.ISOLATION_OFF, vm_dispatch=None, **options),
     }
     gen = DiversityGenerator(config=cfg)
     with tempfile.TemporaryDirectory(prefix="nxk_const_test_") as td:
