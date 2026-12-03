@@ -1057,7 +1057,21 @@ class IrCompiler:
         func.entry_block = entry
         self.current_block = entry
 
-        for arg in node.args.args:
+        # Every parameter category must be bound, not just positional args:
+        # a ``*args``/``**kwargs``/keyword-only/positional-only parameter is a
+        # bound name in Python, so leaving it out of the symbol table made the
+        # strict unresolved-name check fire on legitimately bound names.  The
+        # emitter's transparent wrappers (``def f(*args, **kwargs): ...``)
+        # hit exactly that false positive.
+        param_args = list(getattr(node.args, "posonlyargs", None) or [])
+        param_args += list(node.args.args)
+        if node.args.vararg is not None:
+            param_args.append(node.args.vararg)
+        param_args += list(node.args.kwonlyargs)
+        if node.args.kwarg is not None:
+            param_args.append(node.args.kwarg)
+
+        for arg in param_args:
             param_name = arg.arg
             param_id = f"%{param_name}"
             func.params.append((param_name, IrType.i32()))
