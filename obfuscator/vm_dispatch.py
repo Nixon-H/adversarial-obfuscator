@@ -1291,7 +1291,7 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         "    _missing=object()\n"
         "    _slotnames=%r\n"
         "    _slots=[_missing]*%d\n%s\n"
-        "    _stack=[]\n    _hs=[]\n    _code=%s\n    _n=len(_code)\n    _pc=0\n    _ret=None\n"
+        "    _stack=[]\n    _hs=[]\n    _exc=None\n    _code=%s\n    _n=len(_code)\n    _pc=0\n    _ret=None\n"
         "    while _pc<_n:\n        _op=_code[_pc][0]\n%s\n    return _ret\n"
     ) % (func_name, _signature(params, defaults, n_posonly, sig_extra), doc_line,
          _slot_name_table(slots), nslots, inits, _code_table(code), body)
@@ -1552,7 +1552,7 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "    _missing=object()\n"
         "    _slotnames=%r\n"
         "    _slots=[_missing]*%d\n%s\n"
-        "    _stack=[]\n    _hs=[]\n    _code=%s\n    _ret=[None]\n"
+        "    _stack=[]\n    _hs=[]\n    _exc=None\n    _code=%s\n    _ret=[None]\n"
         "%s\n"
         "    _handlers={\n%s\n    }\n"
         "    _st=[_slots,_stack,_code,0,_ret]\n"
