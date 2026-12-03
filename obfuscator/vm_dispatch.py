@@ -92,7 +92,7 @@ OPS = ("CONST", "LOAD", "STORE", "ADD", "SUB", "MUL", "DIV", "MOD",
        "RANGE", "ITER_NEXT", "BUILD_TUPLE", "UNPACK", "BUILD_LIST",
        "IADD", "ISUB", "IMUL", "IDIV", "IMOD", "IPOW",
        "LOAD_GLOBAL", "LOAD_ATTR", "CALL", "LOAD_SUBSCR", "STORE_SUBSCR",
-       "YIELD", "YIELD_FROM", "MAKE_CLOSURE")
+       "YIELD", "YIELD_FROM", "MAKE_CLOSURE", "FORMAT")
 
 
 class _Unsupported(Exception):
@@ -665,6 +665,34 @@ class _Compiler:
             for e in node.elts:
                 self.compile_expr(e)
             self.emit("BUILD_SET", len(node.elts))
+        elif isinstance(node, ast.JoinedStr):
+            # f-string: every piece evaluated exactly once in source order.
+            # FormattedValue: value first, then the spec (itself possibly a
+            # nested JoinedStr — recursion handles it), then FORMAT applies
+            # the conversion and format(). Pieces concatenate left-to-right;
+            # string concat associativity makes the reduction order invisible.
+            npieces = len(node.values)
+            if npieces == 0:
+                # degenerate spec position `f"{x:}"` parses as an empty
+                # JoinedStr — evaluates to the empty string.
+                self.emit("CONST", "")
+            for piece in node.values:
+                if isinstance(piece, ast.Constant):
+                    self.emit("CONST", piece.value)
+                elif isinstance(piece, ast.FormattedValue):
+                    self.compile_expr(piece.value)
+                    if piece.format_spec is not None:
+                        if isinstance(piece.format_spec, ast.JoinedStr):
+                            self.compile_expr(piece.format_spec)
+                        else:
+                            raise _Unsupported("format spec shape")
+                    else:
+                        self.emit("CONST", "")
+                    self.emit("FORMAT", piece.conversion)
+                else:
+                    raise _Unsupported("joinedstr piece")
+            for _ in range(npieces - 1):
+                self.emit("ADD")
         else:
             raise _Unsupported("expr %s" % type(node).__name__)
 
@@ -1684,6 +1712,7 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         "        elif _op == %d: _hs.append((_code[_pc][1],len(_stack)));_pc+=1  # PUSH_H" % encoding["PUSH_H"],
         "        elif _op == %d: _stack.append(iter(_stack.pop()));_pc+=1  # ITER" % encoding["ITER"],
         "        elif _op == %d: _st=_stack.pop();_up=_stack.pop();_lo=_stack.pop();_stack.append(slice(_lo,_up,_st));_pc+=1  # BUILD_SLICE" % encoding["BUILD_SLICE"],
+        "        elif _op == %d: _sp=_stack.pop();_v=_stack.pop();_cv=_code[_pc][1];_v=(str(_v) if _cv==115 else (repr(_v) if _cv==114 else (ascii(_v) if _cv==97 else _v)));_stack.append(format(_v,_sp));_pc+=1  # FORMAT" % encoding["FORMAT"],
         "        elif _op == %d: _hs.pop();_pc+=1  # POP_H" % encoding["POP_H"],
         "        elif _op == %d: _t=_stack.pop();_stack.append(isinstance(_stack[-1],_t));_pc+=1  # MATCH_EXC" % encoding["MATCH_EXC"],
         "        elif _op == %d: raise _stack.pop()  # RERAISE" % encoding["RERAISE"],
@@ -1928,6 +1957,10 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "    def _h_slice(st):\n        _s,_k,_c,_p,_r=st\n"
         "        _st=_k.pop();_up=_k.pop();_lo=_k.pop()\n"
         "        _k.append(slice(_lo,_up,_st))\n        return _p+1",
+        "    def _h_format(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        _sp=_k.pop();_v=_k.pop();_cv=_c[_p][1]\n"
+        "        _v=(str(_v) if _cv==115 else (repr(_v) if _cv==114 else (ascii(_v) if _cv==97 else _v)))\n"
+        "        _k.append(format(_v,_sp))\n        return _p+1",
     ]
     rng.shuffle(defs)
     cmp_ops = ["EQ", "NE", "LT", "LE", "GT", "GE", "IS", "ISNOT", "IN", "NOTIN"]
@@ -1950,6 +1983,7 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         ("MATCH_EXC", "_h_match"), ("RERAISE", "_h_reraise"),
         ("RAISE", "_h_raiseop"), ("ITER", "_h_iter"), ("BUILD_SLICE", "_h_slice"),
         ("STORE_ATTR", "_h_storeattr"), ("MAKE_CLOSURE", "_h_makeclosure"),
+        ("FORMAT", "_h_format"),
     ]
     for op in ("ADD", "SUB", "MUL", "DIV", "MOD", "POW",
                  "BAND", "BOR", "BXOR", "LSH", "RSH", "FDIV"):

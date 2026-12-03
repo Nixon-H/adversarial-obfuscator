@@ -755,6 +755,73 @@ def _bater_refused(src):
         assert stats["virtualized"] == 0, (fam, stats)
 
 
+def test_fstring_exactness_both_families():
+    """JoinedStr/FormattedValue compile through the FORMAT op — conversion
+    applied before format, spec evaluated after value, pieces concatenated
+    in source order. Exactness pinned across conversions, specs, nested
+    specs, empty spec positions, evaluation order, and error propagation."""
+    cases = [
+        ("def f(x):\n    return f\"val={x}!\"\n", "f(42)"),
+        ("def f(a, b):\n    return f\"{a} and {b} end\"\n", "f(1, 2)"),
+        ("def f(x):\n    return f\"{x!r}\"\n", 'f("s")'),
+        ("def f(x):\n    return f\"{x!s}\"\n", "f(7)"),
+        ("def f(x):\n    return f\"{x!a}\"\n", 'f("e")'),
+        ("def f(x):\n    return f\"{x:08.3f}\"\n", "f(3.14159)"),
+        ("def f(x, w):\n    return f\"{x:>{w}}\"\n", "f(5, 6)"),
+        ("def f(x):\n    return f\"{x!r:>20}\"\n", 'f("ab")'),
+        ("def f(x):\n    return f\"{x:}\"\n", "f(9)"),
+        ("def f(x, w):\n    return f\"{x:{f\'>{w}\'}}\"\n", "f(5, 8)"),
+    ]
+    for src, call in cases:
+        g0 = {"__name__": "__nmo"}
+        exec(compile(src, "<o>", "exec"), g0)
+        expected = eval(call, {"f": g0["f"]})
+        for fam in ("a", "b"):
+            code, stats = virtualize_source(src, seed=7, family=fam)
+            assert stats["virtualized"] == 1, (fam, src, stats)
+            g = {"__name__": "__nmv"}
+            exec(compile(code, "<v>", "exec"), g)
+            assert eval(call, {"f": g["f"]}) == expected, (fam, src)
+
+
+def test_fstring_evaluation_order_and_errors():
+    # side effects fire in source order through the VM piece evaluation
+    src = ("def f():\n"
+           "    order = []\n"
+           "    def p(tag, v):\n"
+           "        order.append(tag)\n"
+           "        return v\n"
+           "    s = f\"{p('a', 1)}-{p('b', 2):>3}-{p('c', 3)!r}\"\n"
+           "    return s, tuple(order)\n")
+    # note: nested def p captures nothing — the fragment may or may not
+    # virtualize f itself depending on closure analysis of order/p.
+    # compare behavior in whichever outcome results, but if virtualized
+    # it must be exact.
+    g0 = {"__name__": "__nmo"}
+    exec(compile(src, "<o>", "exec"), g0)
+    expected = g0["f"]()
+    for fam in ("a", "b"):
+        code, stats = virtualize_source(src, seed=7, family=fam)
+        if stats["virtualized"] == 1:
+            g = {"__name__": "__nmv"}
+            exec(compile(code, "<v>", "exec"), g)
+            assert g["f"]() == expected, fam
+    # errors inside fstring expressions propagate with exact type
+    src2 = ("def f(d):\n"
+            "    x = f\"{10 // d}\"\n"
+            "    return x\n")
+    for fam in ("a", "b"):
+        code, stats = virtualize_source(src2, seed=7, family=fam)
+        assert stats["virtualized"] == 1, fam
+        g = {"__name__": "__nmv"}
+        exec(compile(code, "<v>", "exec"), g)
+        try:
+            g["f"](0)
+            raise AssertionError("should have raised")
+        except ZeroDivisionError:
+            pass
+
+
 def test_invisible_binding_form_captures_refused():
     """CRITICAL correctness pin (2026-12-04): except-as bindings are plain
     strings on ExceptHandler nodes and import bindings create no Store-context
