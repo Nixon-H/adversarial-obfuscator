@@ -43,10 +43,11 @@ in the emitted dispatcher — the dispatcher itself becomes a real Python
 generator, so suspension, laziness, send-values, close/throw, PEP 380
 delegation and return-value surfacing are correct by construction. The
 branches are emitted only when the payload uses them: plain functions are
-never contaminated into generators. Generator payloads always take the
-VM-A shape even in family-B builds (VM-B handlers are closures; a yield
-inside a closure would make the closure, not the dispatcher, the
-generator).
+never contaminated into generators. Both families support generators:
+VM-A emits the branches in its elif chain; VM-B executes yield ops inline
+in the dispatcher frame (never in a handler closure — a yield inside a
+closure would make the closure, not the dispatcher, the generator) while
+every other op stays threaded through the handler table.
 
 Decorated functions: eligible. The decorator list applies at def-time to
 the real emitted dispatcher, so black-box decorators (property, static-,

@@ -975,3 +975,18 @@ re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/secret_redaction_scan.json. The
 pre-scan manual inspection of the first 19 result records showed no
 credential fields — the hits are consistent with the ordering artifact, but
 the ordered rescan is the only valid verdict.
+
+## VM-B generator support + full validation closure (49509c53)
+
+Generator payloads no longer fall back to VM-A in family-B builds: yield ops
+execute inline in the VM-B dispatcher frame while every other op stays
+threaded — family diversification now covers generator payloads too. Also
+fixed a teardown artifact in both emitters (trampoline __import__ fails during
+interpreter finalization of live generators; now uses pre-imported _nx_sys).
+
+**Validation closure for the full VM increment series**: unit-static-2
+partition against the complete tree (genexps, tuple targets, cross-reference
+fixes, decorated functions, generators, yield-from, BaseException routing,
+VM-B generators): 25,756 passed, 2 skipped, 1 failed — the single failure is
+the confirmed pre-existing test_documented_flags_exist contract unrelated to
+the VM work. Zero regressions across the entire increment series.
