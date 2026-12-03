@@ -115,3 +115,7 @@ def test_sibling_nested_function_value_reference_across_scopes():
 def test_strict_still_fails_unbound_after_tuple_unpack():
     with pytest.raises(UnresolvedNameError):
         _strict("def f():\n    a, b = 1, 2\n    return c_undefined\n")
+
+
+def test_annotated_assignment_binds_target():
+    _strict("def f():\n    x: int = 1\n    return x\n")

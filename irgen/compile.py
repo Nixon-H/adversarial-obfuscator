@@ -802,6 +802,14 @@ class IrCompiler:
         elif isinstance(stmt, ast.Assign):
             self._record_const_assign(stmt)
             self._compile_assign(stmt)
+        elif isinstance(stmt, ast.AnnAssign):
+            # x: int = value binds exactly like a plain assignment; the
+            # annotation itself is metadata the IR does not represent.
+            # Without this the target was never bound -- normally masked
+            # because the mutation pipeline strips type hints first.
+            if stmt.value is not None:
+                self._compile_assign(ast.Assign(
+                    targets=[stmt.target], value=stmt.value))
         elif isinstance(stmt, ast.AugAssign):
             self._compile_aug_assign(stmt)
         elif isinstance(stmt, ast.Expr):
