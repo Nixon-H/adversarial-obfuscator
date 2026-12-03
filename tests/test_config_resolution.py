@@ -519,3 +519,50 @@ class TestOptInKeyHazardPinned:
                 protection_cfg["features"][famname] = False
         assert protection_cfg["features"]["adversarial"] is False
         assert protection_cfg["features"]["microjit"] is True
+
+
+class TestExcludeAdvancedProtectionMasterGate:
+    """Regression: --exclude advanced-protection must veto the config-file
+    master gate. scripts/build.py records the exclusion on
+    opts._advanced_protection_excluded and refrains from force-enabling
+    opts.advanced_protection -- but the shipped config carries
+    advanced_protection.enabled=true, and before the fix nothing cleared
+    it, so every downstream `protection_cfg.enabled and features.X` gate
+    kept firing despite the documented exclusion."""
+
+    def _load(self, **overrides):
+        import argparse
+        from scripts.stages.stage02_config import load_advanced_protection_config
+        base = dict(
+            phase2=True, advanced_protection=False,
+            advanced_protection_only=None, phase2_only="",
+            phase2_extras=False, advanced_protection_extras=False,
+            adversarial_injection=False, ephemeral_isa=False,
+            microjit=False, oram=False, rop=False,
+            _advanced_protection_excluded=False,
+        )
+        base.update(overrides)
+        return load_advanced_protection_config(argparse.Namespace(**base))
+
+    def test_exclusion_disables_master_gate_despite_config(self):
+        cfg = self._load(_advanced_protection_excluded=True)
+        assert cfg.get("enabled") is False, \
+            "shipped config enabled:true must not survive the CLI exclusion"
+
+    def test_no_exclusion_keeps_config_default(self):
+        cfg = self._load()
+        assert cfg.get("enabled") is True
+
+    def test_exclusion_beats_cli_force_on(self):
+        """Contradictory input (force-on flag plus exclusion): the
+        exclusion is a security veto and must win regardless of the
+        ordering of the override layers."""
+        cfg = self._load(advanced_protection=True, _advanced_protection_excluded=True)
+        assert cfg.get("enabled") is False
+
+    def test_exclusion_leaves_feature_table_intact(self):
+        """The veto acts on the master gate alone; per-feature answers
+        stay config-derived so re-enabling is a one-flag change and the
+        feature matrix pins are undisturbed."""
+        cfg = self._load(_advanced_protection_excluded=True)
+        assert cfg.get("features", {}).get("dataflow_obfuscation") is True

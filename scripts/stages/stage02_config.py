@@ -102,6 +102,14 @@ def load_advanced_protection_config(opts) -> dict:
     if getattr(opts, "advanced_protection", False):
         cfg["enabled"] = True
 
+    # CLI exclusion is the final word on the master gate: --exclude
+    # advanced-protection must disable the pipeline stages even when the
+    # config file enables them (config sets the default; the command line
+    # overrides it). Without this veto the shipped config's enabled:true
+    # kept every advanced-protection stage running despite the exclusion.
+    if getattr(opts, "_advanced_protection_excluded", False):
+        cfg["enabled"] = False
+
     if getattr(opts, "advanced_protection_only", None):
         enabled_features = {f.strip() for f in opts.advanced_protection_only.split(",") if f.strip()}
         if "features" not in cfg:
