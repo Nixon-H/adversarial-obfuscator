@@ -321,7 +321,16 @@ class _Compiler:
             raise _Unsupported("expr %s" % type(node).__name__)
 
     def compile_stmt(self, node):
-        if isinstance(node, ast.Assign):
+        if isinstance(node, ast.Expr):
+            # bare expression statement: evaluate, discard result.
+            # Semantically exact — CPython does precisely POP_TOP —
+            # and it is the most common statement shape in real code
+            # (method calls like xs.append(v), print(...), ...).
+            if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                return  # docstring: no evaluation semantics at all
+            self.compile_expr(node.value)
+            self.emit("POP")
+        elif isinstance(node, ast.Assign):
             if len(node.targets) != 1:
                 raise _Unsupported("multi-target assign")
             tgt = node.targets[0]

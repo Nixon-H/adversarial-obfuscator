@@ -614,6 +614,33 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
             tree.body[_at:_at] = _headroom
 
         _red = TemporalRedundancyWrapper()
+        # G2-H3/H4 execution-model diversification: selective function-level
+        # virtualization, VM-A (switch) or VM-B (threaded) dispatcher.
+        # ORDERING IS LOAD-BEARING (measured 2026-12-12): this must run
+        # BEFORE the body-mutating passes below — after junk/opaque
+        # injection the function bodies are VM-ineligible shapes and the
+        # transformer skips everything, so zero virtualization happened in
+        # every real build despite the default-on wiring. Run first on
+        # clean bodies: the dispatcher output is exact, downstream passes
+        # only mutate it cosmetically (renames/junk), execution verified
+        # exact end-to-end through the full pipeline.
+        # 'alternate' resolves deterministically from the build seed so
+        # successive releases do not share a dispatcher family.  Ineligible
+        # functions pass through untouched by design; a transformer ERROR
+        # is not an eligibility outcome and must never silently ship an
+        # unvirtualized blob.
+        _vmd = options.get('vm_dispatch')
+        if _vmd == 'alternate':
+            _vmd_seed = options.get('vm_seed', None)
+            if _vmd_seed is None:
+                _vmd_seed = options.get('seed') or options.get('_build_seed') or 0
+            _vmd = 'a' if (int(_vmd_seed) % 2 == 0) else 'b'
+        if _vmd in ('a', 'b'):
+            from obfuscator.vm_dispatch import VMDispatchTransformer as _VMDisp
+            tree = _VMDisp(seed=options.get('vm_seed', None),
+                           family=_vmd).visit(tree)
+        ast.fix_missing_locations(tree)
+
         tree = _red.visit(tree)
         # Counter-REA shields, ported from BLA. FIRST for the same reason the
         # redundancy wrapper is: they append decoy defs and chaff constants that
@@ -962,23 +989,6 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
                 tree = _RepDiv(seed=_seed).visit(tree)
             except Exception:
                 pass
-        # G2-H3/H4 execution-model diversification: selective function-level
-        # virtualization, VM-A (switch) or VM-B (threaded) dispatcher.
-        # 'alternate' resolves deterministically from the build seed so
-        # successive releases do not share a dispatcher family.  Ineligible
-        # functions pass through untouched by design; a transformer ERROR
-        # is not an eligibility outcome and must never silently ship an
-        # unvirtualized blob.
-        _vmd = options.get('vm_dispatch')
-        if _vmd == 'alternate':
-            _vmd_seed = options.get('vm_seed', None)
-            if _vmd_seed is None:
-                _vmd_seed = options.get('seed') or options.get('_build_seed') or 0
-            _vmd = 'a' if (int(_vmd_seed) % 2 == 0) else 'b'
-        if _vmd in ('a', 'b'):
-            from obfuscator.vm_dispatch import VMDispatchTransformer as _VMDisp
-            tree = _VMDisp(seed=options.get('vm_seed', None),
-                           family=_vmd).visit(tree)
         ast.fix_missing_locations(tree)
         code_output = ast.unparse(tree)
         # `from __future__ ...` is a compiler directive, not an import: it must
