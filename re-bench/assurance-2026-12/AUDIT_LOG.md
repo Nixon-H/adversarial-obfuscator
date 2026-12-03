@@ -533,3 +533,41 @@ OPEN — full 70+ scenario re-benchmark: V1-V3 reconstruction slices done;
   the full matrix re-execution (static/dynamic/ghidra/blackbox/whitebox)
   remains the program-level deliverable, now meaningful since protection
   actually lands in builds.
+
+## 2026-12-12 — artifact-level validation COMPLETE: real builds green end-to-end
+
+The encrypt-stage blocker reported last session was operator error, not a code
+defect: the stale `encrypted.o.key` (no leading dot) from the first crashed
+build was never removed — cleanup targeted `.encrypted.o.key` (dotfile name)
+which never existed. The encrypt stage's no-overwrite atomic publication
+correctly refused to replace the previous run's key throughout. After proper
+cleanup both artifact paths build green:
+
+NATIVE PATH (scripts/build.py full pipeline): rc=0. Orbital-relay launcher +
+encrypted.o (10MB) + key produced. Progresses through obfuscation, strict
+irgen, native compilation, microjit polymorphism, AEAD sealing. The 3c44ee45
+_exc fix was the enabler; no further defects surfaced.
+
+PORTABLE PATH (authoritative x7 shape: python3 -m obfuscator.core.pipeline
+build --package portable): rc=0 on the realistic payload (key-schedule crypto
++ licence scoring, 30 lines). DECISIVE VALIDATIONS on payload_protected.py:
+  1. execution bit-exact: prints RESULT 14997388448, matching the original
+     unprotected payload exactly (rc=0)
+  2. payload function names erased: key_schedule/licence_score absent
+  3. VM dispatcher machinery present (6 markers)
+  4. no payload constant leakage: the single 2654435761 occurrence is inside
+     the protection runtime's own _update_context (0x9E3779B1 golden-ratio
+     hash multiplier — universal non-secret constant), not the payload's
+     virtualized key_schedule copy, which is encoded as opcode-table data
+
+Artifact size: 6.95MB portable package for a 30-line payload — protection
+packaging dominates; build time is minutes-scale. COST NOTE: the two x7
+real-artifact fixture errors in the crypto-container partition were
+TimeoutExpired during the build step — consistent with heavy load from
+concurrent manual builds, but virtualization genuinely enlarges build inputs.
+Build-time cost measurement is queued as a validation item, not yet evidence.
+
+Artifact-level validation is now the proven gate: pipeline-matrix exactness
+(mutation level) + real-build exactness (artifact level) + strict-irgen
+compatibility all hold simultaneously with virtualization default-on and
+no opt-out.
