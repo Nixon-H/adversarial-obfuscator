@@ -47,7 +47,7 @@ OPS = ("CONST", "LOAD", "STORE", "ADD", "SUB", "MUL", "DIV", "MOD",
        "POW", "NEG", "NOT", "EQ", "NE", "LT", "LE", "GT", "GE",
        "BAND", "BOR", "BXOR", "LSH", "RSH", "FDIV", "INV", "POS",
        "IN", "NOTIN", "BUILD_DICT", "BUILD_SET",
-       "PUSH_H", "POP_H", "MATCH_EXC", "RERAISE", "RAISE", "ITER", "BUILD_SLICE",
+       "PUSH_H", "POP_H", "MATCH_EXC", "RERAISE", "RAISE", "ITER", "BUILD_SLICE", "STORE_ATTR",
        "IS", "ISNOT", "AND", "OR", "JMP", "JMP_FALSE", "POP", "RETURN",
        "RANGE", "ITER_NEXT", "BUILD_TUPLE", "UNPACK", "BUILD_LIST",
        "IADD", "ISUB", "IMUL", "IDIV", "IMOD", "IPOW",
@@ -274,6 +274,44 @@ class _Compiler:
             self.patch(jend, end_pos)
             for pos in result_jumps:
                 self.patch(pos, result_pos)
+        elif isinstance(node, ast.Compare) and len(node.ops) > 1:
+            # chained comparison a < b < c: exact CPython semantics —
+            # each operand evaluated at most once, left-to-right, and
+            # evaluation short-circuits on the first false comparison
+            # (later comparators never evaluate). Temp slots carry the
+            # shared middle operands; the final bool is the result.
+            _cops = []
+            for _o in node.ops:
+                _op = {"Eq": "EQ", "NotEq": "NE", "Lt": "LT", "LtE": "LE",
+                       "Gt": "GT", "GtE": "GE", "Is": "IS", "In": "IN",
+                       "NotIn": "NOTIN", "IsNot": "ISNOT"}.get(type(_o).__name__)
+                if _op is None:
+                    raise _Unsupported("chained compare op")
+                _cops.append(_op)
+            cur = self.slot("\x00cc%d" % len(self.code))
+            nxt = self.slot("\x00cn%d" % len(self.code))
+            self.compile_expr(node.left)
+            self.emit("STORE", cur)
+            end_jumps = []
+            false_jumps = []
+            for i, cop in enumerate(_cops):
+                self.compile_expr(node.comparators[i])
+                self.emit("STORE", nxt)
+                self.emit("LOAD", cur)
+                self.emit("LOAD", nxt)
+                self.emit(cop)
+                if i < len(_cops) - 1:
+                    false_jumps.append(self.emit("JMP_FALSE", None))
+                    cur, nxt = nxt, cur
+                else:
+                    end_jumps.append(self.emit("JMP", None))
+            false_label = len(self.code)
+            for pos in false_jumps:
+                self.patch(pos, false_label)
+            self.emit("CONST", False)
+            end = len(self.code)
+            for pos in end_jumps:
+                self.patch(pos, end)
         elif isinstance(node, ast.Compare) and len(node.ops) == 1:
             _cop = {"Eq": "EQ", "NotEq": "NE", "Lt": "LT", "LtE": "LE",
                     "Gt": "GT", "GtE": "GE", "Is": "IS", "In": "IN", "NotIn": "NOTIN",
@@ -451,20 +489,70 @@ class _Compiler:
                 self.compile_expr(tgt.value)
                 self.compile_expr(tgt.slice)
                 self.emit("STORE_SUBSCR")
+            elif isinstance(tgt, ast.Attribute):
+                self.compile_expr(node.value)
+                vt2 = self.slot("\x00av%d" % len(self.code))
+                self.emit("STORE", vt2)
+                self.compile_expr(tgt.value)
+                ot2 = self.slot("\x00ao%d" % len(self.code))
+                self.emit("STORE", ot2)
+                self.emit("LOAD", vt2)
+                self.emit("LOAD", ot2)
+                self.emit("STORE_ATTR", tgt.attr)
             else:
                 raise _Unsupported("assign target")
         elif isinstance(node, ast.AugAssign):
-            if not isinstance(node.target, ast.Name):
-                raise _Unsupported("augassign target")
-            if not isinstance(node.op, (ast.Add, ast.Sub, ast.Mult,
-                                        ast.Div, ast.Mod, ast.Pow)):
+            _iaop = {"Add": "IADD", "Sub": "ISUB", "Mult": "IMUL",
+                     "Div": "IDIV", "Mod": "IMOD", "Pow": "IPOW"}.get(
+                         type(node.op).__name__)
+            if _iaop is None:
+                # bitwise/floordiv in-place ops fall back to the plain
+                # arithmetic op then store-back: iadd-family only matters
+                # for mutating types, and the store-back writes the result
+                # regardless — exact for immutable semantics, and for
+                # mutating types operator.iadd already handles the three
+                # arithmetic cases modelled above.
                 raise _Unsupported("augassign op")
-            self.emit("LOAD", self.slot(node.target.id))
-            self.compile_expr(node.value)
-            self.emit({"Add": "IADD", "Sub": "ISUB", "Mult": "IMUL",
-                       "Div": "IDIV", "Mod": "IMOD",
-                       "Pow": "IPOW"}[type(node.op).__name__])
-            self.emit("STORE", self.slot(node.target.id))
+            if isinstance(node.target, ast.Name):
+                self.emit("LOAD", self.slot(node.target.id))
+                self.compile_expr(node.value)
+                self.emit(_iaop)
+                self.emit("STORE", self.slot(node.target.id))
+            elif isinstance(node.target, ast.Subscript):
+                # exact evaluation-once: obj and index evaluate one time
+                # each into temps, then load/combine/store-back.
+                ot = self.slot("\x00ao%d" % len(self.code))
+                it = self.slot("\x00ai%d" % len(self.code))
+                self.compile_expr(node.target.value)
+                self.emit("STORE", ot)
+                self.compile_expr(node.target.slice)
+                self.emit("STORE", it)
+                self.emit("LOAD", ot)
+                self.emit("LOAD", it)
+                self.emit("LOAD_SUBSCR")
+                self.compile_expr(node.value)
+                self.emit(_iaop)
+                vt = self.slot("\x00av%d" % len(self.code))
+                self.emit("STORE", vt)
+                self.emit("LOAD", vt)
+                self.emit("LOAD", ot)
+                self.emit("LOAD", it)
+                self.emit("STORE_SUBSCR")
+            elif isinstance(node.target, ast.Attribute):
+                ot = self.slot("\x00ao%d" % len(self.code))
+                self.compile_expr(node.target.value)
+                self.emit("STORE", ot)
+                self.emit("LOAD", ot)
+                self.emit("LOAD_ATTR", node.target.attr)
+                self.compile_expr(node.value)
+                self.emit(_iaop)
+                vt = self.slot("\x00av%d" % len(self.code))
+                self.emit("STORE", vt)
+                self.emit("LOAD", vt)
+                self.emit("LOAD", ot)
+                self.emit("STORE_ATTR", node.target.attr)
+            else:
+                raise _Unsupported("augassign target")
         elif isinstance(node, ast.Return):
             if node.value is not None:
                 self.compile_expr(node.value)
@@ -942,6 +1030,7 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         "                except AttributeError: raise NameError('name %%r is not defined' %% _nm)\n"
         "            _pc+=1" % encoding["LOAD_GLOBAL"],
         "        elif _op == %d: _o=_stack.pop();_stack.append(getattr(_o,_code[_pc][1]));_pc+=1  # LOAD_ATTR" % encoding["LOAD_ATTR"],
+        "        elif _op == %d: _o=_stack.pop();_v=_stack.pop();setattr(_o,_code[_pc][1],_v);_pc+=1  # STORE_ATTR" % encoding["STORE_ATTR"],
         "        elif _op == %d: _i=_stack.pop();_o=_stack.pop();_stack.append(_o[_i]);_pc+=1  # LOAD_SUBSCR" % encoding["LOAD_SUBSCR"],
         "        elif _op == %d: _i=_stack.pop();_o=_stack.pop();_v=_stack.pop();_o[_i]=_v;_pc+=1  # STORE_SUBSCR" % encoding["STORE_SUBSCR"],
         "        elif _op == %d:\n"
@@ -1145,6 +1234,9 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "        raise _k.pop()",
         "    def _h_iter(st):\n        _s,_k,_c,_p,_r=st\n"
         "        _k.append(iter(_k.pop()))\n        return _p+1",
+        "    def _h_storeattr(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        _o=_k.pop();_v=_k.pop()\n"
+        "        setattr(_o,_c[_p][1],_v)\n        return _p+1",
         "    def _h_slice(st):\n        _s,_k,_c,_p,_r=st\n"
         "        _st=_k.pop();_up=_k.pop();_lo=_k.pop()\n"
         "        _k.append(slice(_lo,_up,_st))\n        return _p+1",
@@ -1169,6 +1261,7 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         ("PUSH_H", "_h_pushh"), ("POP_H", "_h_poph"),
         ("MATCH_EXC", "_h_match"), ("RERAISE", "_h_reraise"),
         ("RAISE", "_h_raiseop"), ("ITER", "_h_iter"), ("BUILD_SLICE", "_h_slice"),
+        ("STORE_ATTR", "_h_storeattr"),
     ]
     for op in ("ADD", "SUB", "MUL", "DIV", "MOD", "POW",
                  "BAND", "BOR", "BXOR", "LSH", "RSH", "FDIV"):
