@@ -81,7 +81,7 @@ OPS = ("CONST", "LOAD", "STORE", "ADD", "SUB", "MUL", "DIV", "MOD",
        "RANGE", "ITER_NEXT", "BUILD_TUPLE", "UNPACK", "BUILD_LIST",
        "IADD", "ISUB", "IMUL", "IDIV", "IMOD", "IPOW",
        "LOAD_GLOBAL", "LOAD_ATTR", "CALL", "LOAD_SUBSCR", "STORE_SUBSCR",
-       "YIELD", "YIELD_FROM")
+       "YIELD", "YIELD_FROM", "MAKE_CLOSURE")
 
 
 class _Unsupported(Exception):
@@ -234,6 +234,17 @@ class _Compiler:
     def patch(self, pos, target):
         op, _ = self.code[pos]
         self.code[pos] = (op, target)
+
+    def compile_nested_def(self, node):
+        """Compile a nested def statement: capture write-once values into
+        copies bound as leading params of the inner dispatcher. Exact for
+        the dominance-proven fragment — see _nested_fragment."""
+        idx, captures = self._nested_map[node.name]
+        for cap in captures:
+            self.emit("LOAD", self.slot(cap))
+        self.emit("BUILD_TUPLE", len(captures))
+        self.emit("MAKE_CLOSURE", idx)
+        self.emit("STORE", self.slot(node.name))
 
     def compile_expr(self, node):
         if isinstance(node, ast.Constant):
@@ -1102,12 +1113,98 @@ def _check_loads_resolve(func):
             # for module-level functions exactly. Nothing to reject here.
 
 
-def compile_function(func, encoding, mask_rng=None, module_binds=frozenset()):
-    """Compile one FunctionDef -> (slots, code, params, defaults, n_posonly)."""
+
+def _nested_fragment(func):
+    """Analyze nested FunctionDefs for the write-once closure fragment.
+
+    Returns [(node, captures)] or raises _Unsupported. Fragment rules:
+    - captures are outer params never reassigned, or names with exactly one
+      store that textually precedes the def at the outer body's top statement
+      level (dominance-secure: no control-flow reordering hazard);
+    - no nonlocal/global/decorators on the inner; inner is itself compilable
+      and contains no further nested defs (single-level fragment);
+    - the inner def never rebinds a captured name (that would be nonlocal
+      semantics — refused) and is not recursive (its own name is not free).
+    Exactness argument: write-once capture-by-dominant-store makes the
+    closure cell indistinguishable from a value copy taken at def time, so
+    binding copies as leading positional params of the inner dispatcher is
+    observably exact. Anything uncertain refuses — the outer then passes
+    through unmodified, preserving exactness by construction.
+    """
+    nested = []
+    outer_params = {a.arg for a in (list(func.args.posonlyargs) + list(func.args.args)
+                                    + list(func.args.kwonlyargs))}
+    if func.args.vararg:
+        outer_params.add(func.args.vararg.arg)
+    if func.args.kwarg:
+        outer_params.add(func.args.kwarg.arg)
+    # names reassigned anywhere in the outer body disqualify param captures
+    param_reassigned = set()
+    top_stores = {}   # name -> lineno of first top-level store
+    n_topstore = {}
+    for st in func.body:
+        for n in ast.walk(st):
+            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
+                if n.id in outer_params:
+                    param_reassigned.add(n.id)
+                n_topstore[n.id] = n_topstore.get(n.id, 0) + 1
+        # top-level straight-line stores only (Assign/AnnAssign to a Name,
+        # not nested inside control flow)
+        if isinstance(st, ast.Assign) and len(st.targets) == 1 and isinstance(st.targets[0], ast.Name):
+            top_stores.setdefault(st.targets[0].id, st.lineno)
+        elif isinstance(st, ast.AnnAssign) and isinstance(st.target, ast.Name) and st.value is not None:
+            top_stores.setdefault(st.target.id, st.lineno)
+    for node in ast.walk(func):
+        if not isinstance(node, ast.FunctionDef) or node is func:
+            continue
+        # single-level: no further nested defs inside the inner
+        for sub in ast.walk(node):
+            if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)) and sub is not node:
+                raise _Unsupported("nested-in-nested def")
+        if node.decorator_list:
+            raise _Unsupported("decorated nested def")
+        # free variables of the inner
+        bound_inner = {a.arg for a in (list(node.args.posonlyargs) + list(node.args.args)
+                                       + list(node.args.kwonlyargs))}
+        if node.args.vararg:
+            bound_inner.add(node.args.vararg.arg)
+        if node.args.kwarg:
+            bound_inner.add(node.args.kwarg.arg)
+        for n in ast.walk(node):
+            if isinstance(n, ast.Name) and isinstance(n.ctx, (ast.Store, ast.Del)):
+                bound_inner.add(n.id)
+            if isinstance(n, (ast.Global, ast.Nonlocal)):
+                raise _Unsupported("nonlocal/global in nested def")
+        if isinstance(node.args, ast.arguments):
+            for d in list(node.args.defaults) + [d for d in node.args.kw_defaults if d is not None]:
+                pass  # default exprs compile in outer scope — handled below
+        free = set()
+        for n in ast.walk(node):
+            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id not in bound_inner:
+                free.add(n.id)
+        if node.name in free:
+            raise _Unsupported("recursive nested def")
+        captures = []
+        for name in sorted(free):
+            if name in outer_params and name not in param_reassigned:
+                captures.append(name)
+            elif name in top_stores and n_topstore.get(name, 0) == 1 and top_stores[name] < node.lineno:
+                captures.append(name)
+            elif name in top_stores or name in outer_params:
+                raise _Unsupported("capture not write-once-dominant: %s" % name)
+            # else: not an outer local at all — global/builtin, not a capture
+        nested.append((node, tuple(captures)))
+    return nested
+
+def compile_function(func, encoding, mask_rng=None, module_binds=frozenset(),
+                     extra_leading=()):
+    """Compile one FunctionDef -> (slots, code, params, defaults, n_posonly,
+    sig_extra, nested). extra_leading: capture names prepended as leading
+    positional params (closure-conversion copies — write-once fragment)."""
     comp = _Compiler(encoding, mask_rng)
     comp.module_binds = frozenset(module_binds)
     comp._func_tree = func
-    params = [a.arg for a in list(func.args.posonlyargs) + list(func.args.args)]
+    params = list(extra_leading) + [a.arg for a in list(func.args.posonlyargs) + list(func.args.args)]
     # extended parameter forms: emitted dispatchers are real Python
     # functions, so *args/**kwargs/kwonly are correct BY CONSTRUCTION —
     # the runtime binds them exactly as CPython would. They enter the
@@ -1138,6 +1235,8 @@ def compile_function(func, encoding, mask_rng=None, module_binds=frozenset()):
                 if _a.name != "*":
                     _locals.add(_a.asname or _a.name)
         if isinstance(_n, ast.ExceptHandler) and _n.name:
+            _locals.add(_n.name)
+        if isinstance(_n, ast.FunctionDef) and _n is not func:
             _locals.add(_n.name)
         if isinstance(_n, ast.For):
             _parts = _for_range_parts(_n)
