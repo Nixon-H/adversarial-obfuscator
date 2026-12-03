@@ -87,6 +87,20 @@ correct form (verified end-to-end by D01).
 
 
 
+### F1 — ROOT-CAUSED (py-spy live evidence)
+
+py-spy dump on the live process: MainThread ACTIVE in `compress (lzma.py:336)`
+via `create_exec_layer (sources.py:1221)` ← `recursive_package (sources.py:1289)`.
+The pipeline is not deadlocked and not pipe-blocked: it is executing recursive
+per-layer LZMA compression. With layers=25 over ciphertext-grade (incompressible)
+content, each layer pays full LZMA cost for near-zero ratio — glacial forward
+progress that reads as a hang. The earlier zero-CPU reading was the parent builder
+correctly waiting on this child. Classification: performance defect in recursive
+packaging, not a correctness or security defect. Fix direction: compression
+preset tuning or skip-compress when a layer's measured ratio is ~1.0
+(incompressible inner layers) — a pipeline optimization decision, filed for
+remediation. The artifact correctness itself is verified by the D-layer evidence.
+
 ### F1 follow-up analysis (same day, deeper)
 
 The pipeline verification flow (`test_protected_file`) DOES carry timeout logic:
