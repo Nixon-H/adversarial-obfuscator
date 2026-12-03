@@ -780,3 +780,19 @@ described the v1 scope (pre-widening — "no Call nodes except range",
 boundary, strict-consumer soundness conditions, and the correctness
 contract. The stale docstring was itself an assurance hazard: reviewers
 reading it would conclude the coverage is far weaker than implemented.
+
+## Lane interim at 65/95 — protection holding completely (2026-12-13)
+
+| Metric | Value |
+|---|---|
+| secrets recovered | **0 / 65** |
+| correct reconstructions | **0 / 46 attempted** |
+| workspace violations | 0 |
+
+Note on artifact versioning: the running lane measures the artifact built
+before the genexp/cross-reference fixes of this session — its `seal` is
+protected by the encrypted container but not yet VM-virtualized. Post-fix
+artifacts are strictly stronger (seal becomes a 13.7KB dispatcher inside
+the same container). The lane result is therefore a LOWER bound on the
+current protection level, not the final measurement. Rebuild + relaunch
+after the `absolute` heavyweight build completes is the continuation step.
