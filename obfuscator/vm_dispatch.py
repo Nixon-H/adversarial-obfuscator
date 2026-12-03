@@ -1071,6 +1071,10 @@ def _eligible(func):
         if isinstance(_n, (ast.Global, ast.Nonlocal)):
             return False
     try:
+        # nested defs must fit the write-once closure fragment precisely —
+        # eligibility is a contract, not just a prefilter.
+        if any(isinstance(_n, ast.FunctionDef) and _n is not func for _n in ast.walk(func)):
+            _nested_fragment(func)
         probe = ast.parse(ast.unparse(func))
         # Scan the BODY only: the root def itself is not a nested def.
         body_mod = ast.Module(body=list(probe.body[0].body), type_ignores=[])

@@ -173,7 +173,7 @@ def test_widened_isa_call_attr_global_semantics():
 
 def test_ineligible_untouched():
     cases = [
-        "def f():\n    x = 1\n    def g():\n        return x\n    return g()\n",  # closure
+        "def f():\n    x = 1\n    x = 2\n    def g():\n        return x\n    return g()\n",  # closure w/ reassigned capture — outside fragment
         "def f():\n    global Q\n    Q = 1\n    return Q\n",     # global
         "async def f():\n    return 1\n",                        # async
     ]
@@ -624,6 +624,70 @@ def test_generator_close_finally_and_baseexception_routing():
         gen.close()
         # finally runs, but the except-Exception clause must NOT catch it
         assert log == ["fin"], (fam, log)
+
+
+def test_closures_exact():
+    """Write-once-capture nested defs virtualize: captures compile as leading
+    positional params of the inner dispatcher, bound at def-time through real
+    factory closures. Exactness dimensions pinned below."""
+    # factory pattern — independent instances with distinct captures
+    src = ("def outer(key):\n    iv = key * 2\n"
+           "    def inner(block):\n        return block ^ key ^ iv\n"
+           "    return inner\n")
+    ns0 = _exec_ns(src, "o")
+    for fam in ("a",):
+        code, stats = virtualize_source(src, seed=7, family=fam)
+        assert stats["virtualized"] == 1, stats
+        ns = _exec_ns(code, "v")
+        assert ns["outer"](3)(5) == ns0["outer"](3)(5) == (5 ^ 3 ^ 6)
+        # independent instances don't share capture state
+        assert ns["outer"](10)(0) == ns0["outer"](10)(0) == (0 ^ 10 ^ 20)
+        # repeated calls of one closure
+        c = ns["outer"](1)
+        assert c(100) == ns0["outer"](1)(100)
+
+    # param-only capture (no store dominance needed — always bound)
+    src2 = ("def make(a):\n    def add(x):\n        return x + a\n"
+            "    return add\n")
+    ns0 = _exec_ns(src2, "o2")
+    code, stats = virtualize_source(src2, seed=7, family="a")
+    assert stats["virtualized"] == 1, stats
+    ns = _exec_ns(code, "v2")
+    assert ns["make"](40)(2) == ns0["make"](40)(2) == 42
+
+    # capture used in nested control flow inside the inner function
+    src3 = ("def outer(base):\n"
+            "    def inner(xs):\n        r = 0\n"
+            "        for x in xs:\n            r += x * base\n"
+            "        return r\n    return inner\n")
+    ns0 = _exec_ns(src3, "o3")
+    code, stats = virtualize_source(src3, seed=7, family="a")
+    assert stats["virtualized"] == 1, stats
+    ns = _exec_ns(code, "v3")
+    assert ns["outer"](3)([1, 2, 3]) == ns0["outer"](3)([1, 2, 3]) == 18
+
+    # exceptions inside inner functions propagate exactly
+    src4 = ("def outer(d):\n    def inner(x):\n        return x // d\n"
+            "    return inner\n")
+    ns0 = _exec_ns(src4, "o4")
+    code, _ = virtualize_source(src4, seed=7, family="a")
+    ns = _exec_ns(code, "v4")
+    for fac in (ns0["outer"], ns["outer"]):
+        try:
+            fac(0)(5)
+            assert False
+        except ZeroDivisionError:
+            pass
+
+    # negative fragment enforcement: these must pass through unmodified
+    negatives = [
+        "def f():\n    x = 1\n    x = 2\n    def g():\n        return x\n    return g()\n",
+        "def f():\n    def g():\n        return 1\n    def h():\n        def z():\n            return 2\n        return z()\n    return h()\n",
+    ]
+    for src_n in negatives:
+        for fam in ("a", "b"):
+            code, stats = virtualize_source(src_n, seed=7, family=fam)
+            assert stats["virtualized"] == 0, (src_n[:40], fam, stats)
 
 
 def test_cipher_payload_shape_virtualizes_exactly():
