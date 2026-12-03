@@ -1414,7 +1414,7 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         ("    " + _ln) if _ln.strip() else _ln for _ln in body.split("\n"))
     body = (
         "        try:\n" + _shifted + "\n"
-        "        except Exception:\n"
+        "        except BaseException:\n"  # BaseException: GeneratorExit/SystemExit/KeyboardInterrupt must route into VM finally handlers — real Python runs finally for them
         "            _exc=__import__('sys').exc_info()[1]\n"
         "            if _hs:\n"
         "                _pc,_d=_hs.pop()\n"
@@ -1707,7 +1707,7 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "        if _h is None: raise RuntimeError('bad opcode')\n"
         "        try:\n"
         "            _st[3]=_h(_st)\n"
-        "        except Exception:\n"
+        "        except BaseException:\n"  # BaseException: GeneratorExit/SystemExit/KeyboardInterrupt must route into VM finally handlers — real Python runs finally for them
         "            _exc=__import__('sys').exc_info()[1]\n"
         "            if _hs:\n"
         "                _pc,_d=_hs.pop()\n"

@@ -581,6 +581,51 @@ def test_yield_from_exact():
         assert list(ns["f"]()) == list(ns0["f"]()) == [1, 2, 3]
 
 
+def test_generator_close_finally_and_baseexception_routing():
+    """GeneratorExit is a BaseException, not Exception — the trampoline must
+    route it into the VM handler machinery or finally blocks are skipped when
+    close() lands at a yield inside try/finally. Same for SystemExit in plain
+    functions. Regression for the yield-suspension impedance bug."""
+    src = ("def f(log):\n    try:\n        yield 1\n        yield 2\n"
+           "    finally:\n        log.append('fin')\n")
+    for fam in ("a", "b"):
+        code, _ = virtualize_source(src, seed=7, family=fam)
+        ns = _exec_ns(code, "v")
+        log = []
+        gen = ns["f"](log)
+        next(gen)
+        gen.close()
+        assert log == ["fin"], (fam, log)
+
+    # SystemExit must run finally in plain functions (BaseException routing)
+    src2 = ("def f(log):\n    try:\n        raise SystemExit(3)\n"
+            "    finally:\n        log.append('fin')\n")
+    for fam in ("a", "b"):
+        code, _ = virtualize_source(src2, seed=7, family=fam)
+        ns = _exec_ns(code, "v2")
+        log = []
+        try:
+            ns["f"](log)
+        except SystemExit:
+            pass
+        assert log == ["fin"], (fam, log)
+
+    # except-Exception clauses must NOT catch GeneratorExit even though the
+    # trampoline does — MATCH_EXC isinstance matching decides, not the trampoline
+    src3 = ("def f(log):\n    try:\n        yield 1\n"
+            "    except Exception:\n        log.append('caught')\n"
+            "    finally:\n        log.append('fin')\n")
+    for fam in ("a", "b"):
+        code, _ = virtualize_source(src3, seed=7, family=fam)
+        ns = _exec_ns(code, "v3")
+        log = []
+        gen = ns["f"](log)
+        next(gen)
+        gen.close()
+        # finally runs, but the except-Exception clause must NOT catch it
+        assert log == ["fin"], (fam, log)
+
+
 def test_cipher_payload_shape_virtualizes_exactly():
     """Pin the benchmark cipher payload shape: keystream + seal + main all
     virtualize (3/3) with bit-exact seal/keystream outputs. Regression
