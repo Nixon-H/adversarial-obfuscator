@@ -21,7 +21,7 @@ minimum build with no toolchain, see the quick start in
   until 2026-12-03). Advanced-protection features from `config/default.json`
   still run; add `--exclude advanced-protection` for the ladder alone.
 - **Full source pipeline (IR, LLVM, encryption, Rust relay):**
-  `scripts/build.py` without the skips; needs `cargo`, `g++`, `llc`.
+  `scripts/build.py` without the skips; needs `cargo`, `gcc`, `llc`.
 - **Licensing, trial, HWID, watermark, section splitting, loader gates:** the
   packed loader (`python3 -m obfuscator.core.pipeline build`). The source
   emitter has no payload key, so it refuses those flags.

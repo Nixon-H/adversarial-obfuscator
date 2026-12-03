@@ -62,7 +62,7 @@ matters: repeating `--skip` overwrites the earlier tokens instead of adding
 to them, so `--skip irgen --skip llvmgen` skips only `llvmgen` and the IR
 stage still runs (the same is true of the other multi-token flags —
 `--package`, `--transforms`, `--research`, `--verify`, `--exclude`). Drop the
-skips to run the full IR/LLVM/encrypt/relay stages (needs `cargo`, `g++`,
+skips to run the full IR/LLVM/encrypt/relay stages (needs `cargo`, `gcc`,
 `llc`).
 
 ## 2. Semantic lowering (`--lowering`)

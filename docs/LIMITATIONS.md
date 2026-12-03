@@ -240,7 +240,7 @@ OFCI is close on the outcome; CoDiver is close on the framing.
 | **Maximum flags can time out** | The maximum-flags build with 100 layers did not finish in 600 s | [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §6 |
 | **Lowered artefacts need the shim** | `--lowering` output requires `obfuscator/lowering_shim.py` on `PYTHONPATH` | Documented; the default build does not |
 | **`--package pytoc` / `--package pyinstaller` are best-effort** | They never fail the build; a missing toolchain silently produces a pure-Python artefact | Documented |
-| **Native backends need toolchains** | `cargo`, `g++`, `llc`; a full build is minutes, not seconds | Documented |
+| **Native backends need toolchains** | `cargo`, `gcc`, `llc`; a full build is minutes, not seconds | Documented |
 | **Platform coverage** | Linux x86_64 is primary; ARM64, Windows, and macOS are partial | [`PLATFORMS.md`](PLATFORMS.md) |
 | **Python 3.10–3.14** | Older and newer versions unsupported | `obfuscator/nyser.py`, `py_matrix.py` |
 | **Kill primitives can destroy work** | A false positive can delete the operator's artefact | Mitigated by default posture; opt-in strict mode restores destructive behaviour |

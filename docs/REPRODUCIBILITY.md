@@ -18,7 +18,7 @@ Related: [`BENCHMARK.md`](BENCHMARK.md), [`RESULTS.md`](RESULTS.md),
 | Interpreter used for verification | CPython 3.13.5 |
 | Supported builder/payload range | Python 3.10–3.14 |
 | Quick start | stdlib only |
-| Full pipeline | `cargo`, `g++`, `llc` (checked at startup) |
+| Full pipeline | `cargo`, `gcc`, `llc` (checked at startup) |
 | Dependency lock | `requirements.lock`, hash-pinned, CI installs with `--require-hashes` |
 
 If a result depends on the interpreter, state which one. The programme spent

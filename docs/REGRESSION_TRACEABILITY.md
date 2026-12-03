@@ -137,11 +137,11 @@ what broke, what fixed it, and what proves the fix stays fixed.
 
 | Finding | Fix commit | Regression test (exact) | Artifact-level verification | Status |
 |---|---|---|---|---|
-| F1 hwid fingerprint mismatch | `21d14d9a` | `test_hwid_lock_integration.py::test_inline_unlock_roundtrip_same_host` | round-2 adaptive artifact re-attack | **Covered** |
+| F1 hwid fingerprint mismatch | `21d14d9a` | `tests/test_hwid_lock_integration.py::test_inline_unlock_roundtrip_same_host` | round-2 adaptive artifact re-attack | **Covered** |
 | F2 self-check injection lanes | `4901e8e6` | `test_selfcheck_injection_lane.py` (6 tests, added `c9848f64`) | post-fix runtime injection refusal | **Covered** |
-| F3 unauthenticated subscribe | `558d0b77` | `test_cloudflare_remote.py::test_subscribe_*` (4 tests) | live workerd exploit rejection | **Covered** |
-| F4 enrolment token co-travel | `bf87a5aa` | `test_cloudflare_remote.py::test_master_and_customer_provisioning_files_are_owner_only` | construction-level provisioning output | **Covered** |
-| F5 native hwid binding | `b416e87e` | `test_hwid_lock_integration.py::test_native_blob_*` (4 tests) | correct-host e2e build + ELF unwrap | **Covered** |
+| F3 unauthenticated subscribe | `558d0b77` | `tests/test_cloudflare_remote.py::test_subscribe_rejects_unauthenticated_requests` + `..._accepts_passkey_signed_request` + `..._assertion_is_endpoint_bound` + `..._rejects_stale_timestamp` (4 tests) | live workerd exploit rejection | **Covered** |
+| F4 enrolment token co-travel | `bf87a5aa` | `tests/test_cloudflare_remote.py::test_master_and_customer_provisioning_files_are_owner_only` | construction-level provisioning output | **Covered** |
+| F5 native hwid binding | `b416e87e` | `tests/test_hwid_lock_integration.py::test_native_blob_hwid_wrapped_when_lock_enabled` + `..._unlock_fails_for_wrong_host` + `..._unwrapped_when_lock_disabled` (3 tests) | correct-host e2e build + ELF unwrap | **Covered** |
 | F6 test-contract drift | `10d14e96` | self-covering | n/a | **Covered** |
 
 No fixed defect currently lacks a regression test reproducing its original
