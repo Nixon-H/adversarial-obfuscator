@@ -6659,6 +6659,23 @@ def _VERIFY_INTEGRITY():
             VARS["FORCE_NATIVE_EXEC"] = True
             _force_native_resolved = True
         else:
+            # 2026-12 assurance round (finding F4): when the operator
+            # explicitly passed --native/--native-only, a compile failure
+            # must fail the BUILD, not ship a Python-mode artifact whose
+            # runtime behaviour is indistinguishable from a native-armed
+            # one. Best-effort native remains available by simply not
+            # passing the flag (--auto-implied native keeps the fallback:
+            # argv inspection, not args.native, because --auto mutates
+            # args.native=True upstream and must not inherit the strict
+            # semantics).
+            _native_cli_explicit = any(
+                a in ("--native", "--native-only") for a in sys.argv[1:])
+            if _native_cli_explicit:
+                UI.fail("Native compilation failed and --native/--native-only "
+                        "was explicitly requested: refusing to ship a "
+                        "Python-mode artifact (fail closed). Omit the flag "
+                        "for a best-effort native build.")
+                raise SystemExit(2)
             UI.fail("Native compilation failed, using Python mode")
             native_blob = ""
             VARS["FORCE_NATIVE_EXEC"] = False

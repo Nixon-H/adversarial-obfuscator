@@ -51,5 +51,10 @@ legitimate workflow loses anything.
 
 ## Status
 
-OPEN — awaiting implementation + regression test asserting build failure
-when native compilation is forced to fail in a controlled repro.
+REMEDIATED — explicit --native/--native-only + compile failure now hard-fails
+the build (SystemExit 2) with a clear operator message; --auto-implied native
+correctly keeps the best-effort fallback (argv-explicitness guard, since
+--auto mutates args.native upstream). Regression: tests/test_native_fallback_f4.py
+5/5 green on the fix, 4/5 correctly fail on the defective implementation
+(stash-verified). Structural pins follow the repo's build-driver-invariant
+convention; trigger condition pinned behaviorally.
