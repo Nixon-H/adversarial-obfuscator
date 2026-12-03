@@ -166,3 +166,13 @@ All work safe in /home/nixon/absmax-scratch/master-wt.
 2. pipeline.py loader-template family audit sections.
 3. Phase 3 remaining claim-level reads.
 4. CI terminal-HEAD matrix completion — blocked on the same remote question.
+
+## Loader-template family section map (resume anchor)
+
+- `generate_hybrid_loader_script` lines 2242-4801 (2,559 lines) — the emitted
+  enforcement loader generator; largest single security-critical function in
+  the tree. Audit in slices of ~300 lines, recording verdicts per slice in
+  COVERAGE_LEDGER.md. Start at 2242.
+- `polymorph_cpp_stub` 4914-4941, `_run_loader_transforms` 8163-8178.
+- Already clean this campaign: _licence_runtime_helpers, key-material sections,
+  native blob chain (3 sections), verify_on_blockscout, auto_deploy_contract.
