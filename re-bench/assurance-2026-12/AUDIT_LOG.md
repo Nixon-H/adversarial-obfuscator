@@ -144,3 +144,25 @@ artifact was built shard-bound (it requires NX_SEAL_SHARD to execute), so:
   remain self-decrypting by construction — documented in the same docstring,
   consistent with the compatibility contract.
 
+
+## Round-close 2026-12-13 (continuation)
+
+Additional closures this round: Ghidra lane complete (GHIDRA_STATIC_ANALYSIS.md
+— near-source reconstruction, Kerckhoffs-consistent verdict); NXS1 key
+provenance closed WITH correction (shard-bound builds genuinely key-gated;
+customer-model decryption disclosed verbatim in MAXIMUM_SECURITY.md — Phase 3
+verified consistency, no overclaim); verify_on_blockscout + auto_deploy_contract
+sections audited clean.
+
+### Repository state — CRITICAL
+gitlab/master was externally force-replaced by root commit 7f389d8d "CI
+verification snapshot (LFS-stripped; source-complete)" — unrelated history,
+lacks the campaign chain. Local commits d7443fc1 + 06ba2f28 hold all evidence;
+NOT pushed (force-push would destroy the snapshot — awaiting operator decision).
+All work safe in /home/nixon/absmax-scratch/master-wt.
+
+### Resume chain
+1. Operator decision on remote reconciliation (force-push vs re-base vs hold).
+2. pipeline.py loader-template family audit sections.
+3. Phase 3 remaining claim-level reads.
+4. CI terminal-HEAD matrix completion — blocked on the same remote question.

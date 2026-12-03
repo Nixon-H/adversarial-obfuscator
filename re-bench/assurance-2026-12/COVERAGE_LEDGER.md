@@ -71,3 +71,13 @@ NOT yet met: 220899 first-party lines are inventoried and scoped, with
 the security-critical crypto/licensing/enforcement surface audited in rounds
 1-2, and the remainder scheduled. This ledger is the tracking instrument;
 it is updated each round and must never claim unaudited coverage.
+
+## pipeline.py section audits — continued 2026-12-13
+
+- `verify_on_blockscout` (1486-1521): CLEAN. checked_urlopen pins the
+  connection against DNS-rebinding SSRF (documented rationale in comments);
+  all failure paths return False, response type-checked, exact-status
+  comparison, 30s timeout. Best-effort semantics correct — no security
+  decision depends on explorer verification succeeding.
+- `auto_deploy_contract` key handling (1523-1556): CLEAN. Throwaway-key path
+  writes 0600 with fsync and full cleanup on error; key never printed.
