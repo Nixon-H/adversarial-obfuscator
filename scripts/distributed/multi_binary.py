@@ -493,5 +493,7 @@ def _binary_worker(bid: int, filepath: str, binary: bytes, queue):
     import hashlib
     with open(filepath, "rb") as f:
         stored = f.read()
-    assert hashlib.sha256(stored).hexdigest() == hashlib.sha256(binary).hexdigest()
+    if hashlib.sha256(stored).hexdigest() != hashlib.sha256(binary).hexdigest():
+        raise RuntimeError("staged binary hash mismatch -- refusing to queue a "
+                           "corrupted copy")
     queue.put(bid)

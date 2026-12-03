@@ -87,10 +87,14 @@ class BGVParameters:
     relin_base: int = 16
 
     def __post_init__(self):
-        assert self.n > 0 and (self.n & (self.n - 1)) == 0, "n must be a power of 2"
-        assert self.t < self.q, "plaintext modulus t must be less than ciphertext modulus q"
-        assert self._is_prime(self.q), "q must be prime"
-        assert self._is_prime(self.t), "t must be prime"
+        if not (self.n > 0 and (self.n & (self.n - 1)) == 0):
+            raise ValueError("n must be a power of 2")
+        if not self.t < self.q:
+            raise ValueError("plaintext modulus t must be less than ciphertext modulus q")
+        if not self._is_prime(self.q):
+            raise ValueError("q must be prime")
+        if not self._is_prime(self.t):
+            raise ValueError("t must be prime")
 
     @staticmethod
     def _is_prime(x: int) -> bool:

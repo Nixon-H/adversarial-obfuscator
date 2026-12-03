@@ -47,11 +47,13 @@ def stage_rolling_keys(payload_path=None):
             for i in range(0, len(data), chunk_size)
         ]
         bound = binder.bind_fragments(fragments)
-        assert binder.verify_chain(bound), "Rolling key chain verification must pass"
+        if not binder.verify_chain(bound):
+            raise RuntimeError("Rolling key chain verification must pass")
         log("ROLLING_KEYS", f"Bound {len(bound)} fragments with rolling keys")
         if len(bound) >= 2:
             swapped = [bound[1], bound[0]] + bound[2:]
-            assert not binder.verify_chain(swapped), "Reorder must fail with rolling keys"
+            if binder.verify_chain(swapped):
+                raise RuntimeError("Reorder must fail with rolling keys")
             log("ROLLING_KEYS", "Rolling key reorder detection: PASS")
     else:
         fragments = [
@@ -59,7 +61,8 @@ def stage_rolling_keys(payload_path=None):
             for i in range(4)
         ]
         bound = binder.bind_fragments(fragments)
-        assert binder.verify_chain(bound), "Rolling key chain must verify"
+        if not binder.verify_chain(bound):
+            raise RuntimeError("Rolling key chain must verify")
         log("ROLLING_KEYS", f"Bound {len(bound)} test fragments with rolling keys")
 
     rolling_config = {

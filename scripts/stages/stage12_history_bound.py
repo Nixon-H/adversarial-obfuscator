@@ -83,7 +83,8 @@ def stage_execution_history_binding(config=None):
 
             if len(bound) >= 2:
                 swapped = [bound[1], bound[0]] + bound[2:]
-                assert not binder.verify_chain(swapped), "Reorder must fail"
+                if binder.verify_chain(swapped):
+                    raise RuntimeError("Reorder must fail")
                 log("HISTORY_BOUND", "Reorder verification: PASS (reordered chain rejected)")
 
         log("HISTORY_BOUND", "Execution-history-bound decryption configured")

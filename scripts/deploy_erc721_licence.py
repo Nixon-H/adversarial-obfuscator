@@ -249,7 +249,9 @@ def main():
                           "data": "0x6352211e" + hex(1)[2:].rjust(64, "0")})
     onchain_owner = "0x" + result.hex()[-40:]
     print(f"ownerOf(1) = {onchain_owner}")
-    assert onchain_owner.lower() == owner.lower(), "mint owner mismatch"
+    if onchain_owner.lower() != owner.lower():
+        raise SystemExit("mint owner mismatch -- refusing to issue a licence "
+                         "against a token owned by someone else")
 
     print()
     print("=" * 70)
