@@ -62,7 +62,8 @@ OPS = ("CONST", "LOAD", "STORE", "ADD", "SUB", "MUL", "DIV", "MOD",
        "IS", "ISNOT", "AND", "OR", "JMP", "JMP_FALSE", "POP", "RETURN",
        "RANGE", "ITER_NEXT", "BUILD_TUPLE", "UNPACK", "BUILD_LIST",
        "IADD", "ISUB", "IMUL", "IDIV", "IMOD", "IPOW",
-       "LOAD_GLOBAL", "LOAD_ATTR", "CALL", "LOAD_SUBSCR", "STORE_SUBSCR")
+       "LOAD_GLOBAL", "LOAD_ATTR", "CALL", "LOAD_SUBSCR", "STORE_SUBSCR",
+       "YIELD")
 
 
 class _Unsupported(Exception):
@@ -97,7 +98,7 @@ def _for_range_parts(node):
 #: swallowed that as "ineligible", and the whole VM corpus reported zero
 #: eligible functions there.
 _BANNED_NODES = (
-    ast.Yield, ast.YieldFrom, ast.Await,
+    ast.YieldFrom, ast.Await,
     ast.Global, ast.Nonlocal, ast.Lambda,
     ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Starred,
     ast.Delete,  # Slice compiles via BUILD_SLICE — exact object semantics
@@ -291,6 +292,15 @@ class _Compiler:
                     kw_names.append(kw.arg)
                     self.compile_expr(kw.value)
                 self.emit("CALL_EX", (len(node.args), tuple(star_flags), tuple(kw_names)))
+        elif isinstance(node, ast.Yield):
+            # The emitted dispatcher carries a native `yield` in its YIELD
+            # branch, making it a real generator function — suspension,
+            # resumption, send-values, close/throw correct by construction.
+            if node.value is not None:
+                self.compile_expr(node.value)
+            else:
+                self.emit("CONST", None)
+            self.emit("YIELD")
         elif isinstance(node, ast.Attribute):
             if not isinstance(node.ctx, ast.Load):
                 raise _Unsupported("non-load attribute in expr")
@@ -1217,7 +1227,7 @@ def _match_unpack_text(source):
 
 
 def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
-              encoding, seed, doc=None, sig_extra=None):
+              encoding, seed, doc=None, sig_extra=None, has_yield=False):
     """VM-A: switch/table dispatcher (if/elif opcode chain).
 
     Elif-branch order shuffled per seed (handler-layout diversification).
@@ -1287,6 +1297,12 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         "        elif _op == %d: _c=_stack.pop();_pc=_code[_pc][1] if not _c else _pc+1  # JMP_FALSE" % encoding["JMP_FALSE"],
         "        elif _op == %d: pass  # POP" % encoding["POP"],
         "        elif _op == %d: _ret=_stack.pop();_pc=_n  # RETURN" % encoding["RETURN"],
+    ] + ([
+        # present only when the payload yields: the native yield makes the
+        # emitted def a real generator — suspension/send/close correct by
+        # construction. The sent value is pushed back onto the VM stack.
+        "        elif _op == %d: _stack.append((yield _stack.pop())); _pc+=1  # YIELD" % encoding["YIELD"],
+    ] if has_yield else []) + [
         "        elif _op == %d: _s=_stack.pop();_e=_stack.pop();_t=_stack.pop();_stack.append(iter(range(_t,_e,_s)));_pc+=1  # RANGE" % encoding["RANGE"],
         "        elif _op == %d:" % encoding["ITER_NEXT"],
         "            _it=_stack[-1]",
@@ -1802,12 +1818,19 @@ class VMDispatchTransformer(ast.NodeTransformer):
                 # plaintext attribute uses but cannot see table strings.
                 self.referenced_attrs.add(_ins[1])
         doc = ast.get_docstring(node)
-        if self.family == "b":
+        has_yield = any(isinstance(_n, ast.Yield) for _n in ast.walk(node))
+        if self.family == "b" and not has_yield:
             src = emit_vm_b(node.name, params, defaults, n_posonly,
                             slots, code, encoding, enc_seed, doc, sig_extra)
         else:
+            # Generator payloads always take the VM-A shape even in
+            # family-B builds: VM-B handlers are closures, and a yield
+            # inside a closure would make the closure — not the
+            # dispatcher — the generator. Correctness first; family
+            # diversification is preserved for non-generator functions.
             src = emit_vm_a(node.name, params, defaults, n_posonly,
-                            slots, code, encoding, enc_seed, doc, sig_extra)
+                            slots, code, encoding, enc_seed, doc, sig_extra,
+                            has_yield=has_yield)
         new_tree = ast.parse(src)
         ast.fix_missing_locations(new_tree)
         self.stats["virtualized"] += 1

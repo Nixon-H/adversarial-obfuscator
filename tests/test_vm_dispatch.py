@@ -176,7 +176,6 @@ def test_ineligible_untouched():
         "def f():\n    x = 1\n    def g():\n        return x\n    return g()\n",  # closure
         "def f():\n    global Q\n    Q = 1\n    return Q\n",     # global
         "async def f():\n    return 1\n",                        # async
-        "def f(x):\n    y = yield x\n    return y\n",            # yield
     ]
     for src in cases:
         for fam in ("a", "b"):
@@ -453,6 +452,87 @@ def test_decorated_functions_exact():
         code, stats = virtualize_source(src3, seed=9, family=fam)
         ns = _exec_ns(code, "v3")
         assert ns["f"]() == ns0["f"]() == 52
+
+
+def test_generators_exact():
+    """Generators virtualize: the dispatcher carries a native yield in its
+    YIELD branch, making it a real generator function — suspension,
+    resumption, send-values, close/throw correct by construction.
+    run_all compares return values; generators need iteration, so compare
+    through explicit probes."""
+    src = "def f(n):\n    for i in range(n):\n        yield i * i\n"
+    ns0 = _exec_ns(src, "o")
+    for fam in ("a", "b"):
+        code, stats = virtualize_source(src, seed=7, family=fam)
+        assert stats["virtualized"] == 1, (fam, stats)
+        ns = _exec_ns(code, "v")
+        assert list(ns["f"](4)) == list(ns0["f"](4)) == [0, 1, 4, 9]
+        assert list(ns["f"](0)) == []
+
+    # laziness: calling must not execute the body
+    src_l = "def f(log):\n    log.append('started')\n    yield 1\n"
+    code, _ = virtualize_source(src_l, seed=7, family="a")
+    ns = _exec_ns(code, "vl")
+    log = []
+    gen = ns["f"](log)
+    assert log == [], "generator body ran at call time — laziness broken"
+    assert type(gen).__name__ == "generator"
+
+    # send-values exact
+    src_s = "def f():\n    x = yield 1\n    y = yield x + 1\n    yield y\n"
+    ns0 = _exec_ns(src_s, "os")
+    for fam in ("a", "b"):
+        code, _ = virtualize_source(src_s, seed=7, family=fam)
+        ns = _exec_ns(code, "vs")
+        g0, g1 = ns0["f"](), ns["f"]()
+        for g in (g0, g1):
+            next(g)
+        assert g0.send(10) == g1.send(10) == 11
+
+    # bare yields produce None; close() terminates cleanly
+    src_b = "def f():\n    yield\n    yield 5\n    yield\n"
+    ns0 = _exec_ns(src_b, "ob")
+    for fam in ("a", "b"):
+        code, _ = virtualize_source(src_b, seed=7, family=fam)
+        ns = _exec_ns(code, "vb")
+        assert list(ns["f"]()) == list(ns0["f"]()) == [None, 5, None]
+        g = ns["f"]()
+        next(g)
+        g.close()
+        try:
+            next(g)
+            assert False, "continued after close"
+        except StopIteration:
+            pass
+
+    # return value surfaces as StopIteration.value
+    src_r = "def f():\n    yield 1\n    return 99\n"
+    for fam in ("a", "b"):
+        code, _ = virtualize_source(src_r, seed=7, family=fam)
+        ns = _exec_ns(code, "vr")
+        g = ns["f"]()
+        next(g)
+        try:
+            next(g)
+            assert False
+        except StopIteration as e:
+            assert e.value == 99, e.value
+
+    # yield inside try/except — unwinding interaction exact
+    src_t = ("def f(xs):\n    for x in xs:\n        try:\n"
+             "            yield 10 // x\n        except ZeroDivisionError:\n"
+             "            yield -1\n")
+    ns0 = _exec_ns(src_t, "ot")
+    for fam in ("a", "b"):
+        code, _ = virtualize_source(src_t, seed=7, family=fam)
+        ns = _exec_ns(code, "vt")
+        assert list(ns["f"]([2, 0, 5])) == list(ns0["f"]([2, 0, 5])) == [5, -1, 2]
+
+    # non-generator functions must not become generators
+    src_p = "def f(x):\n    return x * 2\n"
+    code, _ = virtualize_source(src_p, seed=7, family="a")
+    ns = _exec_ns(code, "vp")
+    assert ns["f"](21) == 42
 
 
 def test_cipher_payload_shape_virtualizes_exactly():
