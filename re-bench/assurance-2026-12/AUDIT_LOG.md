@@ -32,3 +32,33 @@ authorization (opencode-go/deepseek-v4.1-flash primary; tokenharbor fallbacks).
   are reasoning-first and need large token budgets to reach final content.
 - GitHub reachable again; CI matrices in the rapid-push supersession cycle, latest
   queued at 43c95ab0.
+
+## Session continuation (round 3) — commits 67c3df41..e89b5110
+
+- 67c3df41: hostguard value-identity digest hardening + tests/test_hostguard_hardening.py
+  regression (external-review remediation batch item 1; item 2 verify_builtin
+  classified inherent pre-Python limitation, documented not fixed)
+- 7871b7a3: ruff lint fix in test_licensing.py regression test
+- 08fe5ac1: ASSURANCE_REPORT remediation completion record
+- e89b5110: COVERAGE_LEDGER.md — mechanical inventory: 1027 impl files,
+  327k total lines; 220,899 first-party lines in audit scope after explicit
+  exclusions (vendored corpus fixtures, generated embedded-data headers).
+  Crypto/licensing/totp/hostguard/pipeline-build-path audited; remainder scheduled.
+- evidence/codebase_inventory.json committed (machine-verifiable file census)
+
+## CI state at session end
+
+- e89b5110 matrix run 47100311077 in progress, zero failures observed:
+  portable artefact windows+macos lanes already green; linux/deep-matrix/
+  flag-matrix lanes in progress. Supersession cancellations on earlier SHAs
+  were the rapid-push pattern, not failures. VERIFY ON RESUME:
+  gh run view 47100311077 — any red lane must be root-caused per Phase 11.
+
+## Exact resume state for next session
+
+1. Confirm matrix 47100311077 green; investigate any failure first.
+2. Coverage ledger is the audit-tracking instrument: pick next unaudited
+   first-party files by security-relevance (obfuscator/core/pipeline.py
+   9413 lines is largest first-party; sources.py 7800; transforms.py 3772).
+3. All scenario/external-review evidence in re-bench/assurance-2026-12/;
+   55 scenarios zero compromises stands; hostguard hardening pushed.
