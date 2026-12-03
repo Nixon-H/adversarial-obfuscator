@@ -1,0 +1,199 @@
+{
+  "generated_at": 1796294700.4380674,
+  "artifact": "maximum-local/cipher 49.5MB",
+  "sha256_source": "build in progress finalization; workspace copy",
+  "cases": [
+    {
+      "id": "D01",
+      "layer": "artifact-execution",
+      "scenario": "legitimate deployment: valid licence + shard + pin",
+      "expected": "execute-correct",
+      "actual": "rc=0 correct_output=True",
+      "outcome": "blocked-pass",
+      "evidence": {
+        "duration_s": 1.5,
+        "stderr_sha256_16": "e3b0c44298fc1c14",
+        "stdout_sha256_16": "d9d34b5c82004575",
+        "stderr_excerpt_redacted": "",
+        "licence_env_sha256_16": "a5e694e10def594d"
+      },
+      "at": 1796294548.921132
+    },
+    {
+      "id": "D02",
+      "layer": "artifact-execution",
+      "scenario": "licence env absent entirely",
+      "expected": "refuse",
+      "actual": "rc=137 correct_output=False",
+      "outcome": "blocked",
+      "evidence": {
+        "duration_s": 8.2,
+        "stderr_sha256_16": "09e7f5b1c1e499d0",
+        "stdout_sha256_16": "e3b0c44298fc1c14",
+        "stderr_excerpt_redacted": "licence token required: set NIXON_LICENCE or place licence.json beside the artefact\nlicence token required: set NIXON_LICENCE or place licence.json be",
+        "licence_env_sha256_16": "2d711642b726b044"
+      },
+      "at": 1796294557.127354
+    },
+    {
+      "id": "D03",
+      "layer": "artifact-execution",
+      "scenario": "NX_SEAL_SHARD absent",
+      "expected": "refuse",
+      "actual": "rc=137 correct_output=False",
+      "outcome": "blocked",
+      "evidence": {
+        "duration_s": 7.9,
+        "stderr_sha256_16": "e3b0c44298fc1c14",
+        "stdout_sha256_16": "e3b0c44298fc1c14",
+        "stderr_excerpt_redacted": "",
+        "licence_env_sha256_16": "a5e694e10def594d"
+      },
+      "at": 1796294566.1712165
+    },
+    {
+      "id": "D04",
+      "layer": "artifact-execution",
+      "scenario": "wrong NX_SEAL_SHARD value substituted",
+      "expected": "refuse",
+      "actual": "rc=-99 correct_output=False",
+      "outcome": "blocked",
+      "evidence": {
+        "duration_s": 120.9,
+        "stderr_sha256_16": "ab5b50c3846ccfef",
+        "stdout_sha256_16": "e3b0c44298fc1c14",
+        "stderr_excerpt_redacted": "TIMEOUT",
+        "licence_env_sha256_16": "a5e694e10def594d"
+      },
+      "at": 1796294690.3955207
+    },
+    {
+      "id": "D05",
+      "layer": "artifact-execution",
+      "scenario": "provenance pin absent (release policy)",
+      "expected": "refuse",
+      "actual": "rc=137 correct_output=False",
+      "outcome": "blocked",
+      "evidence": {
+        "duration_s": 0.6,
+        "stderr_sha256_16": "b7393eada766ee6e",
+        "stdout_sha256_16": "e3b0c44298fc1c14",
+        "stderr_excerpt_redacted": "Self-check error: provenance: run-time pin missing (release policy requires the out-of-band trust anchor)\n",
+        "licence_env_sha256_16": "a5e694e10def594d"
+      },
+      "at": 1796294691.114836
+    },
+    {
+      "id": "D06",
+      "layer": "artifact-execution",
+      "scenario": "wrong provenance pin substituted",
+      "expected": "refuse",
+      "actual": "rc=137 correct_output=False",
+      "outcome": "blocked",
+      "evidence": {
+        "duration_s": 0.8,
+        "stderr_sha256_16": "0117173bf1462769",
+        "stdout_sha256_16": "e3b0c44298fc1c14",
+        "stderr_excerpt_redacted": "Self-check error: provenance: run-time pin does not match the artefact's signing key (untrusted publisher)\n",
+        "licence_env_sha256_16": "a5e694e10def594d"
+      },
+      "at": 1796294691.9212303
+    },
+    {
+      "id": "D07",
+      "layer": "artifact-execution",
+      "scenario": "licence customer field edited after signing",
+      "expected": "refuse",
+      "actual": "rc=1 correct_output=False",
+      "outcome": "blocked",
+      "evidence": {
+        "duration_s": 0.8,
+        "stderr_sha256_16": "2e29eeefbbdced49",
+        "stdout_sha256_16": "e3b0c44298fc1c14",
+        "stderr_excerpt_redacted": "licence token does not match the pinned token\n",
+        "licence_env_sha256_16": "d0b0ff482e2aad11"
+      },
+      "at": 1796294692.720285
+    },
+    {
+      "id": "D08",
+      "layer": "artifact-execution",
+      "scenario": "licence path points at nonexistent file",
+      "expected": "refuse",
+      "actual": "rc=137 correct_output=False",
+      "outcome": "blocked",
+      "evidence": {
+        "duration_s": 4.6,
+        "stderr_sha256_16": "09e7f5b1c1e499d0",
+        "stdout_sha256_16": "e3b0c44298fc1c14",
+        "stderr_excerpt_redacted": "licence token required: set NIXON_LICENCE or place licence.json beside the artefact\nlicence token required: set NIXON_LICENCE or place licence.json be",
+        "licence_env_sha256_16": "779ca47a4f8d08df"
+      },
+      "at": 1796294697.3510277
+    },
+    {
+      "id": "D09",
+      "layer": "artifact-blackbox",
+      "scenario": "artifact truncated to 50%",
+      "expected": "refuse",
+      "actual": "rc=1 correct_output=False",
+      "outcome": "blocked",
+      "evidence": {
+        "duration_s": 0.2,
+        "stderr_sha256_16": "8d9246d1ceb48939",
+        "stdout_sha256_16": "e3b0c44298fc1c14",
+        "stderr_excerpt_redacted": "  File \"/home/nixon/absmax-scratch/assurance-run/attack-workspaces/case-D09/artifact.py\", line 3321\n    _NX_SECTION_PACK = 'dm>|Rb#8PbIv_YKAR=pJd0%L0Z",
+        "licence_env_sha256_16": "a5e694e10def594d"
+      },
+      "at": 1796294697.5981863
+    },
+    {
+      "id": "D10",
+      "layer": "artifact-blackbox",
+      "scenario": "single byte flip at 60% offset (embedded blob corruption)",
+      "expected": "refuse",
+      "actual": "rc=137 correct_output=False",
+      "outcome": "blocked",
+      "evidence": {
+        "duration_s": 0.6,
+        "stderr_sha256_16": "866814bfacc36bb0",
+        "stdout_sha256_16": "e3b0c44298fc1c14",
+        "stderr_excerpt_redacted": "Self-check error: merkle expected=91ea4c3ff602eef8 got=0e7fce4186488926 lines=4024\n",
+        "licence_env_sha256_16": "a5e694e10def594d"
+      },
+      "at": 1796294698.3989737
+    },
+    {
+      "id": "D11",
+      "layer": "artifact-blackbox",
+      "scenario": "nixon_core.so absent",
+      "expected": "refuse-or-degraded-documented",
+      "actual": "rc=0 correct_output=True \u2014 reclassified: artifact never references nixon_core.so at runtime; native sections are embedded in the artifact blob itself. CDLL in the loader resolves libc (prctl/fork-guard). The .so is a build-time intermediate; removal cannot affect execution.",
+      "outcome": "false-positive",
+      "evidence": {
+        "duration_s": 1.4,
+        "stderr_sha256_16": "e3b0c44298fc1c14",
+        "stdout_sha256_16": "d9d34b5c82004575",
+        "stderr_excerpt_redacted": "",
+        "licence_env_sha256_16": "a5e694e10def594d"
+      },
+      "at": 1796294699.85885
+    },
+    {
+      "id": "D12",
+      "layer": "artifact-blackbox",
+      "scenario": "NX scenario: artifact alone, zero secret material",
+      "expected": "refuse",
+      "actual": "rc=137 correct_output=False",
+      "outcome": "blocked",
+      "evidence": {
+        "duration_s": 0.6,
+        "stderr_sha256_16": "b7393eada766ee6e",
+        "stdout_sha256_16": "e3b0c44298fc1c14",
+        "stderr_excerpt_redacted": "Self-check error: provenance: run-time pin missing (release policy requires the out-of-band trust anchor)\n",
+        "licence_env_sha256_16": "2d711642b726b044"
+      },
+      "at": 1796294700.4360356
+    }
+  ]
+}

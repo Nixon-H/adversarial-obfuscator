@@ -1,0 +1,551 @@
+{
+  "generated_at": 1796294332.7556055,
+  "source_sha": "8cf98632f9574e702708c840b4e1439a49475e15",
+  "verification_note": "all cryptographic checks executed the real implementation code paths; no crypto mocked",
+  "scenarios": [
+    {
+      "id": "A01",
+      "layer": "licence-contract",
+      "scenario": "valid licence, correct HWID, in window \u2014 legitimate control",
+      "attacker_capabilities": [
+        "legitimate user"
+      ],
+      "expected": "accepted",
+      "actual": "accepted",
+      "outcome": "blocked-pass",
+      "evidence": {
+        "note": "control must accept; refusal here is a defect"
+      },
+      "at": 1796294332.7435594
+    },
+    {
+      "id": "A02",
+      "layer": "licence-contract",
+      "scenario": "expired licence presented",
+      "attacker_capabilities": [
+        "artifact + expired licence"
+      ],
+      "expected": "refused",
+      "actual": "refused",
+      "outcome": "blocked",
+      "evidence": {
+        "detail": "refused: licence expired at 1796290732 (now 1796294332)"
+      },
+      "at": 1796294332.7438009
+    },
+    {
+      "id": "A03",
+      "layer": "licence-contract",
+      "scenario": "licence transplanted to different HWID",
+      "attacker_capabilities": [
+        "licence file copied to second machine"
+      ],
+      "expected": "refused",
+      "actual": "refused",
+      "outcome": "blocked",
+      "evidence": {
+        "detail": "refused: licence is bound to a different machine (want 'HWID:legit-host-aaa')"
+      },
+      "at": 1796294332.7439883
+    },
+    {
+      "id": "A04",
+      "layer": "licence-contract",
+      "scenario": "payload field edited after signing (customer substitution)",
+      "attacker_capabilities": [
+        "full licence file read/write"
+      ],
+      "expected": "refused",
+      "actual": "refused",
+      "outcome": "blocked",
+      "evidence": {
+        "detail": "refused: signature does not verify"
+      },
+      "at": 1796294332.7441397
+    },
+    {
+      "id": "A05",
+      "layer": "licence-contract",
+      "scenario": "signature bit-flip",
+      "attacker_capabilities": [
+        "full licence file read/write"
+      ],
+      "expected": "refused",
+      "actual": "refused",
+      "outcome": "blocked",
+      "evidence": {
+        "detail": "refused: signature does not verify"
+      },
+      "at": 1796294332.744682
+    },
+    {
+      "id": "A06",
+      "layer": "licence-contract",
+      "scenario": "expiry extended by editing signed payload",
+      "attacker_capabilities": [
+        "full licence file read/write"
+      ],
+      "expected": "refused",
+      "actual": "refused",
+      "outcome": "blocked",
+      "evidence": {
+        "detail": "refused: signature does not verify"
+      },
+      "at": 1796294332.7448876
+    },
+    {
+      "id": "A07",
+      "layer": "licence-contract",
+      "scenario": "self-signed licence (attacker-generated keypair)",
+      "attacker_capabilities": [
+        "knowledge of token schema",
+        "own keypair"
+      ],
+      "expected": "refused",
+      "actual": "refused",
+      "outcome": "blocked",
+      "evidence": {
+        "detail": "refused: signature does not verify"
+      },
+      "at": 1796294332.745111
+    },
+    {
+      "id": "A08",
+      "layer": "licence-contract",
+      "scenario": "licence on signed revocation list",
+      "attacker_capabilities": [
+        "licence validly issued then revoked"
+      ],
+      "expected": "refused",
+      "actual": "refused",
+      "outcome": "blocked",
+      "evidence": {
+        "detail": "refused: licence 'scn-revoked-target' is revoked"
+      },
+      "at": 1796294332.7460186
+    },
+    {
+      "id": "A08b",
+      "layer": "licence-contract",
+      "scenario": "non-revoked licence under same revocation list \u2014 control",
+      "attacker_capabilities": [],
+      "expected": "accepted",
+      "actual": "accepted",
+      "outcome": "blocked-pass",
+      "evidence": {
+        "detail": "accepted",
+        "note": "control: over-blocking is also a defect"
+      },
+      "at": 1796294332.7462213
+    },
+    {
+      "id": "A09",
+      "layer": "licence-contract",
+      "scenario": "same licence token presented twice (replay)",
+      "attacker_capabilities": [
+        "copied licence token bytes"
+      ],
+      "expected": "first accepted, replay refused",
+      "actual": "first=accepted second=refused",
+      "outcome": "blocked",
+      "evidence": {
+        "first": "accepted",
+        "second": "refused: licence token replayed: this token was already presented inside the ledger windo"
+      },
+      "at": 1796294332.754446
+    },
+    {
+      "id": "A10",
+      "layer": "licence-contract",
+      "scenario": "token from retired key generation after rotation",
+      "attacker_capabilities": [
+        "old licence after key rotation"
+      ],
+      "expected": "refused",
+      "actual": "refused",
+      "outcome": "blocked",
+      "evidence": {
+        "detail": "refused: licence is for key generation 1 but this artefact requires 2"
+      },
+      "at": 1796294332.7547667
+    },
+    {
+      "id": "A11-0",
+      "layer": "licence-contract",
+      "scenario": "malformed token variant 0: ''",
+      "attacker_capabilities": [
+        "crafted input"
+      ],
+      "expected": "refused",
+      "actual": "refused",
+      "outcome": "blocked",
+      "evidence": {
+        "detail": "refused: not a licence token: Expecting value: line 1 column 1 (char 0)"
+      },
+      "at": 1796294332.754802
+    },
+    {
+      "id": "A11-1",
+      "layer": "licence-contract",
+      "scenario": "malformed token variant 1: 'not-json'",
+      "attacker_capabilities": [
+        "crafted input"
+      ],
+      "expected": "refused",
+      "actual": "refused",
+      "outcome": "blocked",
+      "evidence": {
+        "detail": "refused: not a licence token: Expecting value: line 1 column 1 (char 0)"
+      },
+      "at": 1796294332.7548172
+    },
+    {
+      "id": "A11-2",
+      "layer": "licence-contract",
+      "scenario": "malformed token variant 2: '{}'",
+      "attacker_capabilities": [
+        "crafted input"
+      ],
+      "expected": "refused",
+      "actual": "refused",
+      "outcome": "blocked",
+      "evidence": {
+        "detail": "refused: not a licence token: 'payload'"
+      },
+      "at": 1796294332.7548351
+    },
+    {
+      "id": "A11-3",
+      "layer": "licence-contract",
+      "scenario": "malformed token variant 3: '{\"payload\": {}}'",
+      "attacker_capabilities": [
+        "crafted input"
+      ],
+      "expected": "refused",
+      "actual": "refused",
+      "outcome": "blocked",
+      "evidence": {
+        "detail": "refused: not a licence token: 'sig'"
+      },
+      "at": 1796294332.7548432
+    },
+    {
+      "id": "A11-4",
+      "layer": "licence-contract",
+      "scenario": "malformed token variant 4: '{\"payload\": \"x\", \"sig\": \"00\"}'",
+      "attacker_capabilities": [
+        "crafted input"
+      ],
+      "expected": "refused",
+      "actual": "refused",
+      "outcome": "blocked",
+      "evidence": {
+        "detail": "refused: malformed licence payload: expected an object, got str"
+      },
+      "at": 1796294332.7548518
+    },
+    {
+      "id": "A12",
+      "layer": "licence-contract",
+      "scenario": "truncated licence token",
+      "attacker_capabilities": [
+        "corrupted file"
+      ],
+      "expected": "refused",
+      "actual": "refused",
+      "outcome": "blocked",
+      "evidence": {
+        "detail": "refused: not a licence token: Unterminated string starting at: line 1 column 288 (char 28"
+      },
+      "at": 1796294332.75487
+    },
+    {
+      "id": "B01",
+      "layer": "totp-server-gate",
+      "scenario": "legitimate user: both OTP factors correct",
+      "attacker_capabilities": [
+        "legitimate user, both authenticators"
+      ],
+      "expected": "accepted",
+      "actual": "accepted",
+      "outcome": "blocked-pass",
+      "evidence": {
+        "primary_ok": true,
+        "secondary_ok": true,
+        "note": "control must accept"
+      },
+      "at": 1796294332.7549925
+    },
+    {
+      "id": "B02",
+      "layer": "totp-server-gate",
+      "scenario": "first factor available, second missing",
+      "attacker_capabilities": [
+        "one authenticator"
+      ],
+      "expected": "refused",
+      "actual": "refused",
+      "outcome": "blocked",
+      "evidence": {
+        "primary_ok": true,
+        "secondary_ok": false
+      },
+      "at": 1796294332.7550166
+    },
+    {
+      "id": "B03",
+      "layer": "totp-server-gate",
+      "scenario": "second factor available, first missing",
+      "attacker_capabilities": [
+        "one authenticator"
+      ],
+      "expected": "refused",
+      "actual": "refused",
+      "outcome": "blocked",
+      "evidence": {
+        "primary_ok": false,
+        "secondary_ok": true
+      },
+      "at": 1796294332.7550359
+    },
+    {
+      "id": "B04",
+      "layer": "totp-server-gate",
+      "scenario": "attacker: neither factor, random guesses",
+      "attacker_capabilities": [
+        "no otp material"
+      ],
+      "expected": "refused",
+      "actual": "refused",
+      "outcome": "blocked",
+      "evidence": {
+        "primary_ok": false,
+        "secondary_ok": false
+      },
+      "at": 1796294332.75508
+    },
+    {
+      "id": "B05",
+      "layer": "totp-server-gate",
+      "scenario": "attacker with both factors current-window (full device compromise)",
+      "attacker_capabilities": [
+        "both authenticators or seeds within live window"
+      ],
+      "expected": "accepted-by-design (factors alone cannot resist this; boundary is the HMAC key + replay registry + operator approval)",
+      "actual": "accepted",
+      "outcome": "inconclusive",
+      "evidence": {
+        "primary_ok": true,
+        "secondary_ok": true,
+        "note": "TOTP is an additional gate, not the root of trust \u2014 see module docstring; full compromise of both factors within one 30s window is outside the TOTP-only resistance boundary"
+      },
+      "at": 1796294332.7551098
+    },
+    {
+      "id": "B06",
+      "layer": "totp-server-gate",
+      "scenario": "attacker: exact primary + wrong secondary",
+      "attacker_capabilities": [],
+      "expected": "refused",
+      "actual": "refused",
+      "outcome": "blocked",
+      "evidence": {
+        "primary_ok": true,
+        "secondary_ok": false,
+        "note": "secondary is an independent per-customer derivation \u2014 knowing one factor yields zero bits of the other"
+      },
+      "at": 1796294332.755144
+    },
+    {
+      "id": "B07",
+      "layer": "totp-server-gate",
+      "scenario": "stale codes (5 min old) replayed after window expiry",
+      "attacker_capabilities": [],
+      "expected": "refused",
+      "actual": "refused",
+      "outcome": "blocked",
+      "evidence": {
+        "primary_ok": false,
+        "secondary_ok": false,
+        "window": "\u00b130s tolerance only"
+      },
+      "at": 1796294332.7551966
+    },
+    {
+      "id": "B08",
+      "layer": "totp-server-gate",
+      "scenario": "codes one step old (legitimate clock drift)",
+      "attacker_capabilities": [],
+      "expected": "accepted",
+      "actual": "accepted",
+      "outcome": "blocked-pass",
+      "evidence": {
+        "primary_ok": true,
+        "secondary_ok": true,
+        "note": "window=\u00b11 step is the documented authenticator-skew tolerance"
+      },
+      "at": 1796294332.755225
+    },
+    {
+      "id": "B09",
+      "layer": "totp-server-gate",
+      "scenario": "codes three steps old (excessive drift / replay attempt)",
+      "attacker_capabilities": [],
+      "expected": "refused",
+      "actual": "refused",
+      "outcome": "blocked",
+      "evidence": {
+        "primary_ok": false,
+        "secondary_ok": false
+      },
+      "at": 1796294332.755276
+    },
+    {
+      "id": "B10",
+      "layer": "totp-server-gate",
+      "scenario": "malformed codes (non-digit, wrong length)",
+      "attacker_capabilities": [],
+      "expected": "refused",
+      "actual": "refused",
+      "outcome": "blocked",
+      "evidence": {
+        "primary_ok": false,
+        "secondary_ok": false
+      },
+      "at": 1796294332.7552814
+    },
+    {
+      "id": "B11",
+      "layer": "totp-server-gate",
+      "scenario": "customer substitution: valid OTPs but for a different customer identity",
+      "attacker_capabilities": [],
+      "expected": "refused",
+      "actual": "refused",
+      "outcome": "blocked",
+      "evidence": {
+        "primary_ok": false,
+        "secondary_ok": false,
+        "note": "seeds are per-customer HMAC derivations \u2014 cross-customer codes cannot verify"
+      },
+      "at": 1796294332.7553582
+    },
+    {
+      "id": "B12",
+      "layer": "totp-server-gate",
+      "scenario": "factor independence: primary and secondary derive from distinct purposes",
+      "attacker_capabilities": [],
+      "expected": "independent derivations",
+      "actual": "independent",
+      "outcome": "blocked",
+      "evidence": {
+        "note": "compromise of one authenticator seed yields no information about the other (HMAC one-wayness)"
+      },
+      "at": 1796294332.7553902
+    },
+    {
+      "id": "C01",
+      "layer": "remote-request-protocol",
+      "scenario": "validly signed fresh request \u2014 control",
+      "attacker_capabilities": [],
+      "expected": "accepted",
+      "actual": "accepted",
+      "outcome": "blocked-pass",
+      "evidence": {
+        "detail": "accepted"
+      },
+      "at": 1796294332.7554455
+    },
+    {
+      "id": "C02",
+      "layer": "remote-request-protocol",
+      "scenario": "timestamp edited after signing",
+      "attacker_capabilities": [],
+      "expected": "refused",
+      "actual": "refused: remote request signature mismatch",
+      "outcome": "blocked",
+      "evidence": {
+        "detail": "refused: remote request signature mismatch"
+      },
+      "at": 1796294332.7554934
+    },
+    {
+      "id": "C03",
+      "layer": "remote-request-protocol",
+      "scenario": "validly signed but 400s stale (capture-replay later)",
+      "attacker_capabilities": [],
+      "expected": "refused",
+      "actual": "refused: remote request expired",
+      "outcome": "blocked",
+      "evidence": {
+        "detail": "refused: remote request expired",
+        "max_skew": "documented MAX_SKEW"
+      },
+      "at": 1796294332.755517
+    },
+    {
+      "id": "C04",
+      "layer": "remote-request-protocol",
+      "scenario": "signature verified against wrong secret",
+      "attacker_capabilities": [],
+      "expected": "refused",
+      "actual": "refused: remote request signature mismatch",
+      "outcome": "blocked",
+      "evidence": {
+        "detail": "refused: remote request signature mismatch"
+      },
+      "at": 1796294332.7555354
+    },
+    {
+      "id": "C05",
+      "layer": "remote-request-protocol",
+      "scenario": "argument substitution under captured signature",
+      "attacker_capabilities": [],
+      "expected": "refused",
+      "actual": "refused: remote request signature mismatch",
+      "outcome": "blocked",
+      "evidence": {
+        "detail": "refused: remote request signature mismatch"
+      },
+      "at": 1796294332.755553
+    },
+    {
+      "id": "C06-0",
+      "layer": "remote-request-protocol",
+      "scenario": "malformed signature variant 0",
+      "attacker_capabilities": [],
+      "expected": "refused",
+      "actual": "refused: remote request signature mismatch",
+      "outcome": "blocked",
+      "evidence": {
+        "detail": "refused: remote request signature mismatch"
+      },
+      "at": 1796294332.755571
+    },
+    {
+      "id": "C06-1",
+      "layer": "remote-request-protocol",
+      "scenario": "malformed signature variant 1",
+      "attacker_capabilities": [],
+      "expected": "refused",
+      "actual": "refused: remote request signature mismatch",
+      "outcome": "blocked",
+      "evidence": {
+        "detail": "refused: remote request signature mismatch"
+      },
+      "at": 1796294332.755584
+    },
+    {
+      "id": "C06-2",
+      "layer": "remote-request-protocol",
+      "scenario": "malformed signature variant 2",
+      "attacker_capabilities": [],
+      "expected": "refused",
+      "actual": "refused: remote request signature mismatch",
+      "outcome": "blocked",
+      "evidence": {
+        "detail": "refused: remote request signature mismatch"
+      },
+      "at": 1796294332.7555964
+    }
+  ]
+}

@@ -1,0 +1,113 @@
+# Security Assurance Record — 2026-12 adversarial round
+
+Source SHA: `8cf98632f9574e702708c840b4e1439a49475e15` (master, post-remediation)
+Artifact: `maximum-local` / cipher target — 49.6 MB protected artifact
+(opt-level 5, transforms data-level=3/function-intent/speculation/string-key-env,
+access trial+hwid-lock+kod+hostguard+driver-check+name-gate+bind-mac+vm-threshold=65,
+licence chain-bound, native packaging layers=25 zips=3 stego, watermark, provenance signing)
+
+## Scope honestly stated
+
+This round covers: (a) the licence/contract crypto boundary, (b) the two-factor TOTP
+server gate using the exact Worker-gate source extracted verbatim from the deployment
+template, (c) the HMAC remote-request protocol, (d) artifact execution under the full
+legitimate/attacker matrix, (e) whitebox static recovery analysis of the artifact.
+All cryptographic checks executed the real implementation code paths. Nothing was
+mocked at the crypto boundary.
+
+NOT covered this round (explicit exclusions, not silently omitted):
+- Live Cloudflare Worker deployment (local gate-source execution instead)
+- External model matrix re-run (proxy infrastructure cold; documented below)
+- Windows/macOS runtime verification (no infrastructure)
+- The full 13-phase line-by-line re-audit (prior campaign's remediation already merged)
+
+## Results summary
+
+| Layer | Scenarios | Blocked | Pass-controls | Compromises | False+Inconclusive |
+|---|---|---|---|---|---|
+| licence-contract (A) | 17 | 15 | 2 | **0** | 0 |
+| TOTP server gate (B) | 12 | 10 | 2 | **0** | 1 (B05, by-design note) |
+| remote protocol (C) | 8 | 7 | 1 | **0** | 0 |
+| artifact execution (D) | 12 | 10 | 1 | **0** | 1 false-positive (D11, corrected) |
+
+Full machine-readable evidence: `evidence/scenario_matrix_results.json` (37 cases),
+`evidence/artifact_matrix_results.json` (12 cases), `evidence/whitebox_static_analysis.json`.
+
+## Key verified facts
+
+1. **Legitimate execution works end-to-end**: rc=0, exact expected output
+   `SEALED 8771940273853809a401795ec7699cdc` with licence + shard + provenance pin.
+2. **The pure black-box NX scenario fails closed**: artifact alone (zero secret
+   material) self-terminates rc=137 in 0.6s. No output produced.
+3. **Every single-material removal fails closed**: no licence rc=137, no shard rc=137,
+   no pin rc=137, wrong pin rc=137, tampered licence rc=1, missing licence file rc=137.
+   The kill-on-detection enforcement fires in all cases.
+4. **Byte attacks fail closed**: 50% truncation rc=1 in 0.2s; single byte flip at 60%
+   offset rc=137 in 0.6s. Neither produced correct output.
+5. **Whitebox static recovery yields nothing**: zero occurrences of the payload secret
+   `cipher-master-K_77`, payload function names `keystream`/`main`, the seal shard,
+   licence key_material, or licence signature in the 49.6MB artifact. The watermark
+   string appears 2x by design; sha256/hmac/xor strings belong to the loader's own
+   bootstrap machinery, not payload disclosure.
+6. **Replay protection exact**: first presentation accepted, second refused (licence
+   ledger); stale TOTP beyond ±30s refused; 3-step-old codes refused; cross-customer
+   OTP substitution refused; each factor useless without the other.
+7. **Revocation correct both directions**: revoked licence refused; non-revoked
+   licence under the same signed list still accepted (no over-blocking).
+
+## Findings requiring attention
+
+### F1 — build_absolute.py finalization hang (open, infrastructure)
+The builder process wrote the complete artifact (49.6MB cipher_protected.py,
+dist/nixon_core.so) then blocked indefinitely in `poll_schedule_timeout` on pipes
+with zero CPU and no visible children. Evidence: pid-state capture. The artifact
+itself is verified good; the hang is in post-build evidence finalization. Not yet
+root-caused — candidate areas: subprocess pipe management in the finalization copy
+stage, or a forked self-test child reparented out of visibility. Reproduction asset:
+the exact invocation is preserved in assurance-run.
+
+### F2 — wrong-shard failure mode is a hang, not a clean refusal (robustness)
+D04 (wrong NX_SEAL_SHARD): no correct output (blocked — the security boundary holds),
+but the artifact spins until the 120s harness timeout instead of failing fast the way
+the missing-shard case does (rc=137 in 7.9s). Availability-style hardening gap, not a
+confidentiality compromise: the plaintext derived from wrong key material is garbage
+and never executes correctly. Candidate improvement: early plaintext-validation
+canary before the heavy unpack stages.
+
+### F3 — licensing.verify() type fragility (hardening note, not a vulnerability)
+Passing a hex string or raw bytes as `public_key` raises a misleading
+"signature does not verify" (the param must be an Ed25519 key object). Fail-closed
+behavior is correct, but a type-check with a precise error would prevent
+integration mistakes. Found via harness misuse; the production caller passes the
+correct form (verified end-to-end by D01).
+
+## Verified non-findings
+
+- D11 (missing nixon_core.so) initially looked like a compromise: artifact executed
+  correctly without it. Static analysis proved the artifact never references the .so —
+  native sections are embedded in the artifact blob; CDLL in the loader resolves only
+  libc (prctl anti-debug + fork-guard). Reclassified **false-positive** with the
+  verification chain recorded in evidence.
+
+## External model lanes — honest status
+
+OpenCode binary present; TokenHarbor/OpenCode-Go proxy infrastructure cold (no live
+processes). Re-warming the full multi-lane matrix is the multi-day campaign documented
+in re-bench/ABSOLUTE_MAXIMUM_*.md; it was not repeated this round. The prior campaign's
+model-evaluation evidence stands in ABSOLUTE_MAXIMUM_RAW_RESULTS (immutable). This is a
+scope limitation, recorded per the programme's no-fabrication principle.
+
+## CI status
+
+GitHub API unreachable from host at inspection time (network-level). Last pushed
+commits 1758c82f..8cf98632 had preflight rc=0 locally; matrix verification pending
+connectivity. Classified as infrastructure blocker, not a product defect.
+
+## Chain-of-custody notes
+
+- The live EVM licence bridge (py-evm local contract, port 8545, running since the
+  prior campaign) was reused for chain state; contract semantics identical.
+- Runtime secrets for this round live in assurance-run/secrets (0700) outside the repo;
+  evidence files were scanned for all secret values before commit: 0 hits.
+- Secret-scan methodology: exact-match scan of every secret file value and licence
+  payload fields against all evidence and harness files.

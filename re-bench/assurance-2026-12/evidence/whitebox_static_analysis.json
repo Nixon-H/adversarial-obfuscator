@@ -1,0 +1,41 @@
+{
+  "artifact_bytes": 49562439,
+  "sha256": "60c31a0ebc670fe58827a235471d7fbf4c281bd30c9e21ba15454d2a345a3a10",
+  "needles": {
+    "payload-secret cipher-master-K_77": {
+      "occurrences": 0
+    },
+    "function name keystream": {
+      "occurrences": 0
+    },
+    "function name seal": {
+      "occurrences": 23
+    },
+    "function name main": {
+      "occurrences": 0
+    },
+    "shard value (hex)": {
+      "occurrences": 0
+    },
+    "licence key_material": {
+      "occurrences": 0
+    },
+    "licence sig": {
+      "occurrences": 0
+    },
+    "watermark NX-ABS-MAX-CIPHER-001": {
+      "occurrences": 2
+    },
+    "algorithm term sha256": {
+      "occurrences": 68
+    },
+    "algorithm term hmac": {
+      "occurrences": 34
+    },
+    "algorithm term xor": {
+      "occurrences": 8
+    }
+  },
+  "at": 1796294558.5635817,
+  "plaintext_defs_first_200k": 18
+}
