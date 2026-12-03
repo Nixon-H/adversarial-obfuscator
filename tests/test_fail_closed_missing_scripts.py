@@ -5,7 +5,6 @@ was requested (the default).  Both used to log SKIP and return when the
 in-repo script was missing, so a broken checkout shipped an unencrypted
 artifact -- or no runtime manifest -- while the build reported success.
 """
-import argparse
 import os
 import sys
 

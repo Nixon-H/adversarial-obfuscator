@@ -77,7 +77,6 @@ def test_ttl_zero_means_no_expiry(monkeypatch):
     the old encoding (issued + 0) made the sidecar expire in under a
     second. The never-expiring encoding is null, which the download
     verifier already treats as no-expiry."""
-    import time
     from scripts.artifact_sign import default_metadata
     monkeypatch.setenv("NIXON_ARTIFACT_TTL", "0")
     meta = default_metadata()
@@ -95,7 +94,6 @@ def test_ttl_positive_offsets_from_issue(monkeypatch):
 
 
 def test_ttl_unset_uses_default_window(monkeypatch):
-    import time
     from scripts.artifact_sign import default_metadata, DEFAULT_ARTIFACT_TTL_SECONDS
     monkeypatch.delenv("NIXON_ARTIFACT_TTL", raising=False)
     meta = default_metadata()
