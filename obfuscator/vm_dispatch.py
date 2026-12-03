@@ -47,7 +47,7 @@ OPS = ("CONST", "LOAD", "STORE", "ADD", "SUB", "MUL", "DIV", "MOD",
        "POW", "NEG", "NOT", "EQ", "NE", "LT", "LE", "GT", "GE",
        "BAND", "BOR", "BXOR", "LSH", "RSH", "FDIV", "INV", "POS",
        "IN", "NOTIN", "BUILD_DICT", "BUILD_SET",
-       "PUSH_H", "POP_H", "MATCH_EXC", "RERAISE", "RAISE",
+       "PUSH_H", "POP_H", "MATCH_EXC", "RERAISE", "RAISE", "ITER",
        "IS", "ISNOT", "AND", "OR", "JMP", "JMP_FALSE", "POP", "RETURN",
        "RANGE", "ITER_NEXT", "BUILD_TUPLE", "UNPACK", "BUILD_LIST",
        "IADD", "ISUB", "IMUL", "IDIV", "IMOD", "IPOW",
@@ -143,6 +143,7 @@ class _Compiler:
         self.slots = {}      # var name -> slot index
         self.code = []       # (number, arg) list
         self._loops = []     # active loop contexts for break/continue fixups
+        self._next_slot = 0  # dense monotonic slot-index source
         # Hardening A4: masks INT CONST args as (v^m, m) pairs so table
         # literals never carry original integers in clear. Bools excluded
         # (True/1 identity semantics under `is`); Nones/floats/strings
@@ -150,8 +151,12 @@ class _Compiler:
         self.mask_rng = mask_rng
 
     def slot(self, name):
+        # Monotonic counter, NOT len(slots): comprehension compilation
+        # temporarily aliases the loop variable's name onto the mangled
+        # binding slot, so key count and index space diverge by design.
         if name not in self.slots:
-            self.slots[name] = len(self.slots)
+            self.slots[name] = self._next_slot
+            self._next_slot += 1
         return self.slots[name]
 
     def emit(self, op, arg=None):
@@ -289,6 +294,87 @@ class _Compiler:
             self.patch(jfalse, len(self.code))
             self.compile_expr(node.orelse)
             self.patch(jend, len(self.code))
+        elif isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp)):
+            # Comprehensions desugar into the exact loop CPython runs:
+            # evaluate the outermost iterable ONCE (in the enclosing
+            # scope), iterate, filter in source order, collect. Loop
+            # variables bind to collision-proof mangled slots — Python 3
+            # comprehension variables never leak to function scope, and
+            # the mangled names are unreferenceable from payload code,
+            # so the non-leak semantics are unobservable. Generator
+            # expressions stay unsupported: lazy semantics are not
+            # approximated by eager loops.
+            is_dict = isinstance(node, ast.DictComp)
+            coll_slot = self.slot("\x00coll%d" % len(self.code))
+            if is_dict:
+                self.emit("BUILD_DICT", 0)
+            elif isinstance(node, ast.SetComp):
+                self.emit("BUILD_SET", 0)
+            else:
+                self.emit("BUILD_LIST", 0)
+            self.emit("STORE", coll_slot)
+
+            def _comp_levels(comp_node, gens, idx):
+                if idx >= len(gens):
+                    # collection step
+                    if is_dict:
+                        self.compile_expr(comp_node.key)
+                        ktmp = self.slot("\x00ck%d" % len(self.code))
+                        self.emit("STORE", ktmp)
+                        self.compile_expr(comp_node.value)
+                        vtmp = self.slot("\x00cv%d" % len(self.code))
+                        self.emit("STORE", vtmp)
+                        # STORE_SUBSCR pops index, obj, value in that
+                        # order — stack must be [.., value, obj, index]
+                        self.emit("LOAD", vtmp)
+                        self.emit("LOAD", coll_slot)
+                        self.emit("LOAD", ktmp)
+                        self.emit("STORE_SUBSCR")
+                    else:
+                        self.compile_expr(comp_node.elt)
+                        etmp = self.slot("\x00ce%d" % len(self.code))
+                        self.emit("STORE", etmp)
+                        self.emit("LOAD", coll_slot)
+                        self.emit("LOAD_ATTR", "add" if isinstance(node, ast.SetComp) else "append")
+                        self.emit("LOAD", etmp)
+                        self.emit("CALL", 1)
+                        self.emit("POP")
+                    return
+                gen = gens[idx]
+                if gen.is_async:
+                    raise _Unsupported("async comprehension")
+                if not isinstance(gen.target, ast.Name):
+                    raise _Unsupported("comprehension non-name target")
+                self.compile_expr(gen.iter)
+                self.emit("ITER")
+                top = len(self.code)
+                self._loops.append([[], top])
+                jout = self.emit("ITER_NEXT", None)
+                self.emit("STORE", self.slot("\x00comp_" + gen.target.id))
+                # loop-variable binding must be visible under the real
+                # name inside the body: alias via the mangled slot is
+                # NOT needed — compile the body with the real name bound
+                # to the same slot index.
+                real_slot = self.slots.get(gen.target.id)
+                self.slots[gen.target.id] = self.slots["\x00comp_" + gen.target.id]
+                for cond in gen.ifs:
+                    self.compile_expr(cond)
+                    jf = self.emit("JMP_FALSE", None)
+                    self.patch(jf, top)  # filter fail: next iteration
+                _comp_levels(comp_node, gens, idx + 1)
+                self.emit("JMP", top)
+                self.patch(jout, len(self.code))
+                if real_slot is None:
+                    del self.slots[gen.target.id]
+                else:
+                    self.slots[gen.target.id] = real_slot
+                ctx = self._loops.pop()
+                end = len(self.code)
+                for pos in ctx[0]:
+                    self.patch(pos, end)
+
+            _comp_levels(node, node.generators, 0)
+            self.emit("LOAD", coll_slot)
         elif isinstance(node, ast.Tuple):
             # Tuple display: evaluate left-to-right, pack. Exact
             # (evaluation order and packing match CPython display).
@@ -797,6 +883,7 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         "            _f=_stack.pop()\n"
         "            _stack.append(_f(*_as));_pc+=1  # CALL" % encoding["CALL"],
         "        elif _op == %d: _hs.append((_code[_pc][1],len(_stack)));_pc+=1  # PUSH_H" % encoding["PUSH_H"],
+        "        elif _op == %d: _stack.append(iter(_stack.pop()));_pc+=1  # ITER" % encoding["ITER"],
         "        elif _op == %d: _hs.pop();_pc+=1  # POP_H" % encoding["POP_H"],
         "        elif _op == %d: _t=_stack.pop();_stack.append(isinstance(_stack[-1],_t));_pc+=1  # MATCH_EXC" % encoding["MATCH_EXC"],
         "        elif _op == %d: raise _stack.pop()  # RERAISE" % encoding["RERAISE"],
@@ -988,6 +1075,8 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "        raise _k.pop()",
         "    def _h_raiseop(st):\n        _s,_k,_c,_p,_r=st\n"
         "        raise _k.pop()",
+        "    def _h_iter(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        _k.append(iter(_k.pop()))\n        return _p+1",
     ]
     rng.shuffle(defs)
     cmp_ops = ["EQ", "NE", "LT", "LE", "GT", "GE", "IS", "ISNOT", "IN", "NOTIN"]
@@ -1008,7 +1097,7 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         ("BUILD_DICT", "_h_builddict"), ("BUILD_SET", "_h_buildset"),
         ("PUSH_H", "_h_pushh"), ("POP_H", "_h_poph"),
         ("MATCH_EXC", "_h_match"), ("RERAISE", "_h_reraise"),
-        ("RAISE", "_h_raiseop"),
+        ("RAISE", "_h_raiseop"), ("ITER", "_h_iter"),
     ]
     for op in ("ADD", "SUB", "MUL", "DIV", "MOD", "POW",
                  "BAND", "BOR", "BXOR", "LSH", "RSH", "FDIV"):
