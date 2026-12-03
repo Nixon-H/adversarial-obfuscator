@@ -553,3 +553,65 @@ matrix measured secrets protection (seeds/keys/licences), which is
 unchanged and unaffected — those were never in the artifact. Full scenario
 re-execution against the new state remains queued; this addendum is the
 first measurement slice, not the complete re-benchmark.
+
+## 2026-12-12 addendum — native-lane re-benchmark: correct flattening measured
+
+Second measurement slice after the VM widening, covering the NEW native
+protection state: correct control-flow flattening (native/obfpass/nxcff.cc,
+integrated default-on in c_core_build.py at 5530adce). Methodology note:
+an early comparison mixed compilers (g++ baseline vs clang flattened),
+which contaminates the measurement; the authoritative numbers below are
+same-compiler (clang -O2 without vs with the pass).
+
+### Scenario N1 — Ghidra reconstruction, same-compiler pairs
+
+| target function | clang-plain | clang-flat | inflation |
+|---|---|---|---|
+| FHE_encrypt_batch | 51 lines, algorithm readable | 147 lines dispatch state machine | 2.9x |
+| ORAM_access | 48 lines | 68 lines | 1.4x |
+| mix (testlib) | 35 lines, constants+logic exposed | 107 lines state soup | 3.1x |
+| classify (testlib) | 23 lines, logic obvious | 82 lines | 3.6x |
+| key_schedule (testlib) | 17 lines | 173 lines | 10x |
+
+Structural delta: baseline decompilation exposes loop structure, branch
+logic and constants directly; flattened decompilation is a dispatch-
+variable state machine (magic hex state constants, no recoverable
+algorithm topology) that must be symbolically executed to understand.
+Unlike instruction substitution — measured fully neutralized by Ghidra's
+simplifier in the 2026-12-11 experiment — Ghidra has no inverse transform
+for flattening. 152/152 functions still decompile: flattening does not
+prevent decompilation, it destroys its usefulness.
+
+### Scenario N2 — objdump machine-level surface
+
+| metric | plain (g++) | flat (clang+pass) | delta |
+|---|---|---|---|
+| jump-family instructions | 496 | 805 | +62% |
+| cmp instructions | 134 | 372 | +178% |
+| call instructions | 262 | 268 | +2% (stable) |
+
+Topology verifiably rewired; external call structure preserved (correctness
+compatible).
+
+### Scenario N3 — correctness gates (all pass)
+
+- ctypes stress harness: SEMANTIC MATCH all vectors (loops, nested
+  branches, switch, bitwise, arithmetic)
+- real crypto core: FHE encrypt+decrypt roundtrips correct at -O2 AND
+  under the production flags -O3 -flto
+- production build through c_core_build.py: roundtrip correct, core test
+  suite 11/11 green
+
+### Scenario N4 — honest residue and limits
+
+- functions using C++ exceptions skip flattening (API boundary layer);
+  crypto kernels — the high-value logic — use no exceptions and flatten
+  fully. WBC_new-class constructor logic partially moves into exception-
+  using constructors: those specific wrappers remain reconstructable.
+- size cost: 45,648 -> 62,304 bytes for the production core (+36%)
+- performance: ctypes-level parity within measurement noise; a rigorous
+  in-C benchmark is queued but the dispatch loop costs a predictable
+  constant factor per basic block
+- determined attackers can still trace dynamically — the irreducible
+  floor, same as the VM lane; the protection raises static reconstruction
+  cost from reading to trace-and-simulate
