@@ -1101,6 +1101,20 @@ class IrCompiler:
         self.continue_targets = old_continues
         self.const_locals = old_const_locals
 
+        # A nested def binds its name in the ENCLOSING scope in Python.
+        # Calls resolve through the prescan frame defs, but a plain value
+        # reference (`return inner`, or passing the function object) reads
+        # the symbol table -- without a binding here the read became the
+        # fallback 0 in lenient mode and failed the strict unresolved-name
+        # check on a name that is bound in Python.  The IR has no function
+        # objects, so the binding is the opaque-zero handle the compiler
+        # already uses for class and builtin values.
+        if old_func is not None and node.name not in self.symbols:
+            alloca_inst = self._alloca_in_entry(IrType.i32())
+            self.current_block.store(
+                IrType.i32(), IrValue.const_int(0), alloca_inst.result)
+            self.symbols[node.name] = (alloca_inst, IrType.i32())
+
     def _has_return_value(self, node: ast.FunctionDef) -> bool:
         """Check if a function has any return statement with a value."""
         for n in ast.walk(node):
@@ -1153,7 +1167,32 @@ class IrCompiler:
                 gep_inst = self.current_block.gep(base, index)
                 self._store_value(val, gep_inst.result)
             elif isinstance(target, ast.Tuple) or isinstance(target, ast.List):
-                pass
+                self._bind_destructured_names(target, val)
+
+    def _bind_destructured_names(self, target, val):
+        """Bind every name in a tuple/list destructuring target.
+
+        Destructuring used to be silently ignored, so the element names
+        resolved to nothing: reads became the fallback 0 in lenient mode
+        and strict mode failed the build on names that ARE bound in
+        Python.  The IR cannot model element extraction, so each name is
+        bound to the whole value -- opaque, but bound, which is what the
+        strict check exists to distinguish.  Starred targets bind the
+        same way; nested destructuring recurses.
+        """
+        for elt in target.elts:
+            if isinstance(elt, ast.Starred):
+                elt = elt.value
+            if isinstance(elt, ast.Name):
+                if elt.id in self.symbols:
+                    alloca_inst, _ = self.symbols[elt.id]
+                    self._store_value(val, alloca_inst.result)
+                else:
+                    alloca_inst = self._alloca_in_entry(IrType.i32())
+                    self._store_value(val, alloca_inst.result)
+                    self.symbols[elt.id] = (alloca_inst, IrType.i32())
+            elif isinstance(elt, (ast.Tuple, ast.List)):
+                self._bind_destructured_names(elt, val)
 
     def _compile_aug_assign(self, node: ast.AugAssign):
         """
@@ -1375,6 +1414,20 @@ class IrCompiler:
         """Dispatch an expression node to its specific compiler."""
         if isinstance(node, ast.Constant):
             return self._make_constant_value(node.value)
+        if isinstance(node, ast.NamedExpr):
+            # Walrus: the target is bound in the containing scope in
+            # Python.  Without the binding the name resolved to nothing,
+            # tripping the strict unresolved-name check on a bound name.
+            value = self._compile_expr(node.value)
+            if isinstance(node.target, ast.Name):
+                if node.target.id in self.symbols:
+                    alloca_inst, _ = self.symbols[node.target.id]
+                    self._store_value(value, alloca_inst.result)
+                else:
+                    alloca_inst = self._alloca_in_entry(IrType.i32())
+                    self._store_value(value, alloca_inst.result)
+                    self.symbols[node.target.id] = (alloca_inst, IrType.i32())
+            return value
         if isinstance(node, ast.Name):
             return self._compile_name(node)
         if isinstance(node, ast.BinOp):
@@ -1607,6 +1660,18 @@ class IrCompiler:
             gname = self.module.add_global(f"__nx_class_{node.id}", "i32", "0")
             handle = IrValue(IrType.ptr(), name="@" + gname)
             return self.current_block.load(IrType.i32(), handle).result
+        # A nested function referenced as a value from a scope where its
+        # symbol-table binding is not visible (a sibling nested def read
+        # inside another nested def -- a closure over the enclosing
+        # scope, which the IR cannot model).  The name IS bound in
+        # Python; calls resolve through the prescan frame defs, so this
+        # path only serves value references.  Same opaque-handle
+        # treatment as class and builtin values.
+        for scope_frame in self._func_scope_stack:
+            if node.id in scope_frame.get("defs", {}):
+                gname = self.module.add_global(f"__nx_funcobj_{node.id}", "i32", "0")
+                handle = IrValue(IrType.ptr(), name="@" + gname)
+                return self.current_block.load(IrType.i32(), handle).result
         # The IR cannot represent this name.  Record it: in strict mode
         # the build fails instead of shipping a zero.
         if node.id not in self.unresolved:

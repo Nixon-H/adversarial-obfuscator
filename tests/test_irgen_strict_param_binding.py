@@ -76,3 +76,42 @@ def test_strict_mode_still_fails_unbound_even_with_varargs_present():
             "def f(*args, **kwargs):\n"
             "    return genuinely_unbound_name_xyz\n"
         )
+
+
+def test_tuple_unpacking_binds_element_names():
+    _strict("def f():\n    a, b = 1, 2\n    return a\n")
+
+
+def test_starred_unpacking_binds_starred_name():
+    _strict("def f():\n    a, *rest = [1, 2]\n    return rest\n")
+
+
+def test_nested_tuple_unpacking_binds_recursively():
+    _strict("def f():\n    (a, (b, c)) = (1, (2, 3))\n    return c\n")
+
+
+def test_walrus_binds_target_in_strict_mode():
+    _strict("def f():\n    if (n := 5) > 1:\n        return n\n")
+
+
+def test_nested_function_name_is_bound_in_enclosing_scope():
+    _strict("def f():\n    def inner():\n        return 1\n    return inner\n")
+
+
+def test_sibling_nested_function_value_reference_across_scopes():
+    # A nested def read as a value inside another nested def -- a closure
+    # the IR cannot model, but the name is bound in Python and must not
+    # trip the strict check.
+    _strict(
+        "def f():\n"
+        "    def inner():\n"
+        "        return 1\n"
+        "    def inner2():\n"
+        "        return inner\n"
+        "    return inner2\n"
+    )
+
+
+def test_strict_still_fails_unbound_after_tuple_unpack():
+    with pytest.raises(UnresolvedNameError):
+        _strict("def f():\n    a, b = 1, 2\n    return c_undefined\n")
