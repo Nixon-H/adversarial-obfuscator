@@ -174,7 +174,6 @@ def test_ineligible_untouched():
         "async def f():\n    return 1\n",                        # async
         "def f(x):\n    y = yield x\n    return y\n",            # yield
         "@deco\ndef f():\n    return 1\n",                       # decorated
-        "def f(x):\n    import os\n    return x\n",              # import
     ]
     for src in cases:
         for fam in ("a", "b"):

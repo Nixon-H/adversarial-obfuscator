@@ -47,7 +47,7 @@ OPS = ("CONST", "LOAD", "STORE", "ADD", "SUB", "MUL", "DIV", "MOD",
        "POW", "NEG", "NOT", "EQ", "NE", "LT", "LE", "GT", "GE",
        "BAND", "BOR", "BXOR", "LSH", "RSH", "FDIV", "INV", "POS",
        "IN", "NOTIN", "BUILD_DICT", "BUILD_SET",
-       "PUSH_H", "POP_H", "MATCH_EXC", "RERAISE", "RAISE", "ITER",
+       "PUSH_H", "POP_H", "MATCH_EXC", "RERAISE", "RAISE", "ITER", "BUILD_SLICE",
        "IS", "ISNOT", "AND", "OR", "JMP", "JMP_FALSE", "POP", "RETURN",
        "RANGE", "ITER_NEXT", "BUILD_TUPLE", "UNPACK", "BUILD_LIST",
        "IADD", "ISUB", "IMUL", "IDIV", "IMOD", "IPOW",
@@ -87,9 +87,9 @@ def _for_range_parts(node):
 #: eligible functions there.
 _BANNED_NODES = (
     ast.Yield, ast.YieldFrom, ast.Await,
-    ast.Import, ast.ImportFrom, ast.Global, ast.Nonlocal, ast.Lambda,
+    ast.Global, ast.Nonlocal, ast.Lambda,
     ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Starred,
-    ast.Delete,
+    ast.Delete,  # Slice compiles via BUILD_SLICE — exact object semantics
 )
 if hasattr(ast, "TryStar"):
     _BANNED_NODES = _BANNED_NODES + (ast.TryStar,)
@@ -209,8 +209,6 @@ class _Compiler:
         elif isinstance(node, ast.Subscript):
             if not isinstance(node.ctx, ast.Load):
                 raise _Unsupported("non-load subscript in expr")
-            if isinstance(node.slice, ast.Slice):
-                raise _Unsupported("slice")
             self.compile_expr(node.value)
             self.compile_expr(node.slice)
             self.emit("LOAD_SUBSCR")
@@ -375,6 +373,20 @@ class _Compiler:
 
             _comp_levels(node, node.generators, 0)
             self.emit("LOAD", coll_slot)
+        elif isinstance(node, ast.Slice):
+            if node.lower is not None:
+                self.compile_expr(node.lower)
+            else:
+                self.emit("CONST", None)
+            if node.upper is not None:
+                self.compile_expr(node.upper)
+            else:
+                self.emit("CONST", None)
+            if node.step is not None:
+                self.compile_expr(node.step)
+            else:
+                self.emit("CONST", None)
+            self.emit("BUILD_SLICE", 3)
         elif isinstance(node, ast.Tuple):
             # Tuple display: evaluate left-to-right, pack. Exact
             # (evaluation order and packing match CPython display).
@@ -435,8 +447,6 @@ class _Compiler:
                 for elt in reversed(tgt.elts):
                     self.emit("STORE", self.slot(elt.id))
             elif isinstance(tgt, ast.Subscript):
-                if isinstance(tgt.slice, ast.Slice):
-                    raise _Unsupported("slice store")
                 self.compile_expr(node.value)
                 self.compile_expr(tgt.value)
                 self.compile_expr(tgt.slice)
@@ -525,6 +535,51 @@ class _Compiler:
             self.emit("POP")
         elif isinstance(node, ast.Pass):
             pass
+        elif isinstance(node, ast.Import):
+            # Compiled through __import__ itself — the exact machinery
+            # CPython's IMPORT_NAME uses, so module caching/path semantics
+            # are exact by construction. `import a.b` binds the top package
+            # (empty-fromlist __import__ behaviour); `import a.b as c`
+            # binds the leaf via the attribute chain, matching IMPORT_FROM.
+            for alias in node.names:
+                self.emit("LOAD_GLOBAL", "__import__")
+                self.emit("CONST", alias.name)
+                self.emit("CALL", 1)
+                parts = alias.name.split(".")
+                if alias.asname is not None:
+                    # leaf-module binding: walk the attribute chain
+                    if len(parts) > 1:
+                        tmp = self.slot("\x00imp%d" % len(self.code))
+                        self.emit("STORE", tmp)
+                        self.emit("LOAD", tmp)
+                        for p in parts[1:]:
+                            self.emit("LOAD_ATTR", p)
+                        self.emit("STORE", self.slot(alias.asname))
+                    else:
+                        self.emit("STORE", self.slot(alias.asname))
+                else:
+                    # binds the TOP-level package object
+                    self.emit("STORE", self.slot(parts[0]))
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                raise _Unsupported("relative import")
+            if any(a.name == "*" for a in node.names):
+                raise _Unsupported("star import")
+            # fromlist protocol: __import__(name, ..., fromlist) returns
+            # the leaf module with the names importable; attribute reads
+            # bind them, matching IMPORT_FROM's getattr semantics.
+            for alias in node.names:
+                self.emit("LOAD_GLOBAL", "__import__")
+                self.emit("CONST", node.module or "")
+                self.emit("CONST", None)
+                self.emit("CONST", None)
+                self.emit("CONST", (alias.name,))
+                self.emit("CALL", 4)
+                tmp = self.slot("\x00impf%d" % len(self.code))
+                self.emit("STORE", tmp)
+                self.emit("LOAD", tmp)
+                self.emit("LOAD_ATTR", alias.name)
+                self.emit("STORE", self.slot(alias.asname or alias.name))
         elif isinstance(node, ast.Raise):
             # explicit `raise expr` only. Bare re-raise needs active-
             # exception tracking with nested save/restore — skipped as
@@ -702,6 +757,18 @@ def compile_function(func, encoding, mask_rng=None):
     for _n in ast.walk(func):
         if isinstance(_n, ast.Name) and isinstance(_n.ctx, (ast.Store, ast.Del)):
             _locals.add(_n.id)
+        # binding forms that carry no Name(Store) node in the AST:
+        # import aliases bind the top package or the as-name; exception
+        # handlers bind the `as` target.
+        if isinstance(_n, ast.Import):
+            for _a in _n.names:
+                _locals.add(_a.asname or _a.name.split(".")[0])
+        if isinstance(_n, ast.ImportFrom):
+            for _a in _n.names:
+                if _a.name != "*":
+                    _locals.add(_a.asname or _a.name)
+        if isinstance(_n, ast.ExceptHandler) and _n.name:
+            _locals.add(_n.name)
         if isinstance(_n, ast.For):
             _parts = _for_range_parts(_n)
             if _parts is not None:
@@ -884,6 +951,7 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         "            _stack.append(_f(*_as));_pc+=1  # CALL" % encoding["CALL"],
         "        elif _op == %d: _hs.append((_code[_pc][1],len(_stack)));_pc+=1  # PUSH_H" % encoding["PUSH_H"],
         "        elif _op == %d: _stack.append(iter(_stack.pop()));_pc+=1  # ITER" % encoding["ITER"],
+        "        elif _op == %d: _st=_stack.pop();_up=_stack.pop();_lo=_stack.pop();_stack.append(slice(_lo,_up,_st));_pc+=1  # BUILD_SLICE" % encoding["BUILD_SLICE"],
         "        elif _op == %d: _hs.pop();_pc+=1  # POP_H" % encoding["POP_H"],
         "        elif _op == %d: _t=_stack.pop();_stack.append(isinstance(_stack[-1],_t));_pc+=1  # MATCH_EXC" % encoding["MATCH_EXC"],
         "        elif _op == %d: raise _stack.pop()  # RERAISE" % encoding["RERAISE"],
@@ -1077,6 +1145,9 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "        raise _k.pop()",
         "    def _h_iter(st):\n        _s,_k,_c,_p,_r=st\n"
         "        _k.append(iter(_k.pop()))\n        return _p+1",
+        "    def _h_slice(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        _st=_k.pop();_up=_k.pop();_lo=_k.pop()\n"
+        "        _k.append(slice(_lo,_up,_st))\n        return _p+1",
     ]
     rng.shuffle(defs)
     cmp_ops = ["EQ", "NE", "LT", "LE", "GT", "GE", "IS", "ISNOT", "IN", "NOTIN"]
@@ -1097,7 +1168,7 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         ("BUILD_DICT", "_h_builddict"), ("BUILD_SET", "_h_buildset"),
         ("PUSH_H", "_h_pushh"), ("POP_H", "_h_poph"),
         ("MATCH_EXC", "_h_match"), ("RERAISE", "_h_reraise"),
-        ("RAISE", "_h_raiseop"), ("ITER", "_h_iter"),
+        ("RAISE", "_h_raiseop"), ("ITER", "_h_iter"), ("BUILD_SLICE", "_h_slice"),
     ]
     for op in ("ADD", "SUB", "MUL", "DIV", "MOD", "POW",
                  "BAND", "BOR", "BXOR", "LSH", "RSH", "FDIV"):
