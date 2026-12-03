@@ -258,8 +258,15 @@ def test_skip_flags_do_not_conflict_with_unused_features():
     from scripts.conflicts import KNOWN_CONFLICTS, ConflictDetector
 
     detector = ConflictDetector(KNOWN_CONFLICTS)
-    assert detector.check_flags({"skip_llvmgen": True}) == []
-    assert detector.check_flags({"skip_irgen": True}) == []
+    # Since 882bb96c REQUIRES fires when a skip is enabled WITHOUT its
+    # companion: skip_llvmgen alone leaves no ELF for the encryptor, so
+    # exactly that one requires-conflict must be reported — but no
+    # feature-interaction conflict, which is what this test pins.
+    llvmgen_conflicts = detector.check_flags({"skip_llvmgen": True})
+    assert len(llvmgen_conflicts) == 1
+    assert llvmgen_conflicts[0].flag_b == "skip_encrypt"
+    irgen_conflicts = detector.check_flags({"skip_irgen": True})
+    assert all(c.flag_b in ("skip_llvmgen",) for c in irgen_conflicts)
 
 
 def test_skip_flag_conflicts_when_the_feature_is_requested():

@@ -197,16 +197,19 @@ def test_pipeline_opt_in_end_to_end():
     assert _pipeline_run(src, {"rep_diversify": True}).strip() == "55"
 
 
-def test_pipeline_default_off_unchanged():
-    # Default pipeline (no opt-in) must not contain rep/vm artifacts and
-    # must run identically: new passes are strictly opt-in.
+def test_pipeline_default_on_virtualizes():
+    # Operator decision 2026-12-12: VM dispatch is default-ON in every
+    # build (protection is not optional). The default pipeline MUST
+    # virtualize eligible functions and still execute exactly. This
+    # replaces the pre-decision contract that pinned strictly-opt-in.
     import contextlib
     import io as _io
     from obfuscator.core.pipeline import ObfuscationTransformer
     src = "def f(a):\n    return a + 1\nprint(f(41))\n"
     t = ObfuscationTransformer(seed=11)
     out = t.transform(src, options={})
-    assert "while _pc" not in out and "_handlers" not in out
+    assert "while _pc" in out or "_handlers" in out, \
+        "default pipeline must virtualize — protection is default-on"
     ns, buf = {}, _io.StringIO()
     with contextlib.redirect_stdout(buf):
         exec(compile(out, "<pipe>", "exec"), ns)
