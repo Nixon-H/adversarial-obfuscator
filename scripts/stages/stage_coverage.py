@@ -51,7 +51,7 @@ def stage_coverage(args, ir_module, pipeline_state=None):
         log("COVERAGE", "No IR module available, skipping coverage generation")
         return None
 
-    output_dir = getattr(args, "coverage_output", os.path.join(BUILD_DIR, "coverage"))
+    output_dir = getattr(args, "coverage_output", None) or os.path.join(BUILD_DIR, "coverage")
     os.makedirs(output_dir, exist_ok=True)
 
     log("COVERAGE", "Generating protection coverage map...")

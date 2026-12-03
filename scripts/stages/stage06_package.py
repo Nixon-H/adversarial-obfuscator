@@ -44,7 +44,11 @@ def stage_package(payload, obfuscated_output, obfuscated_name, opts):
 
     if os.path.exists(obfuscated_output):
         dst = os.path.join(BUILD_DIR, obfuscated_name)
-        shutil.copy2(obfuscated_output, dst)
+        # -o build/<name>_obfuscated.py is the documented output shape: the
+        # staging file IS the destination then, and copy2 onto itself raises
+        # SameFileError mid-build.
+        if os.path.abspath(obfuscated_output) != os.path.abspath(dst):
+            shutil.copy2(obfuscated_output, dst)
         log("PACKAGE", f"  Payload: {dst}")
         os.remove(obfuscated_output)
         # Phase-4 wiring + ADR-0005: optional artifact signing sidecar

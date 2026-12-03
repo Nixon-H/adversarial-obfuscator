@@ -554,7 +554,12 @@ def _run_report_namespace(opts, values, catalog, params, flag):
     if explicit is None:
         explicit = set()
         opts._explicit_dests = explicit
-    names = list(catalog) if "all" in values else values
+    # Mutation entries never ride the 'all' expansion: a report-generation
+    # command must not silently rewrite source-controlled state (the
+    # security gate baseline) as a side effect.  They run when explicitly
+    # named only.
+    _MUTATING = {"update-baseline"}
+    names = [n for n in catalog if n not in _MUTATING] if "all" in values else values
     for item in names:
         if item.startswith("no-") and "=" not in item:
             negated = item[3:]
@@ -1463,7 +1468,13 @@ in config/default.json.
 
             from obfuscator.core.pipeline import build_pipeline as _adapt_pipe
             _protected = _adapt_pipe(source, extra_options=pipeline_opts)
-            _adapt_path = opts.payload.replace('.py', '_adaptive.py')
+            # .replace('.py', ...) is a no-op on extensionless payloads,
+            # which resolved to the payload path itself and OVERWROTE the
+            # user's original source.  Adaptive output is an intermediate:
+            # it belongs in BUILD_DIR, never beside the payload.
+            _adapt_path = os.path.join(
+                BUILD_DIR,
+                os.path.splitext(os.path.basename(opts.payload))[0] + '_adaptive.py')
             with open(_adapt_path, 'w', encoding='utf-8') as f:
                 f.write(_protected)
             log("ADAPTIVE", f"Protected → {_adapt_path}")
@@ -1967,7 +1978,12 @@ in config/default.json.
             from scripts.watermark.semantic_watermark import embed_watermark, verify_watermark
             from irgen.compile import compile_py_to_ir, ir_module_to_text
 
-            with open(opts.payload, encoding='utf-8') as f:
+            # The watermark must embed into the OBFUSCATED artifact's IR,
+            # not the original payload's: stage_ir_compile built ir_output
+            # from obfuscated_output, and recompiling the plaintext input
+            # here used to overwrite it -- silently discarding every
+            # obfuscation layer for the entire native/LLVM path.
+            with open(obfuscated_output, encoding='utf-8') as f:
                 payload_source = f.read()
 
             module = compile_py_to_ir(payload_source)
@@ -2617,7 +2633,13 @@ in config/default.json.
         stage_ssa_mutation(ir_output if not opts.skip_irgen else None, opts.ssa_variants)
 
     if opts.state_isa:
-        stage_state_isa(history_len=opts.state_isa_history_len, seed=42)
+        # Hardcoding seed=42 gave every artefact the identical ISA rotation
+        # schedule, defeating the diversity the stage exists for.  Same
+        # contract as the other randomized stages: --seed reproduces,
+        # otherwise derive from the process random source.
+        _isa_explicit = getattr(opts, 'seed', None)
+        _isa_seed = (int(_isa_explicit) & 0xFFFFFFFF) if _isa_explicit is not None             else int.from_bytes(__import__('secrets').token_bytes(4), 'big')
+        stage_state_isa(history_len=opts.state_isa_history_len, seed=_isa_seed)
 
     if opts.per_exec_recompile:
         stage_per_exec_recompile()

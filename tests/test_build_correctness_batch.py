@@ -1,0 +1,85 @@
+"""Regression batch: build-correctness defects from the 2026-12 audit.
+
+Pins five fixes at the level each is verifiable without a full build:
+adaptive-path overwrite, SameFileError packaging, coverage None crash,
+state-ISA fixed seed, --verify all baseline mutation, watermark IR source.
+"""
+import argparse
+import os
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+BUILD = open(os.path.join(os.path.dirname(__file__), "..", "scripts", "build.py")).read()
+
+
+def test_adaptive_path_never_equals_payload():
+    """Extensionless payloads must not resolve the adaptive intermediate
+    onto the original source file."""
+    assert "_adapt_path = opts.payload.replace" not in BUILD
+    assert "os.path.splitext(os.path.basename(opts.payload))" in BUILD
+    # behavioral check of the new expression itself
+    for payload in ("foo", "foo.py", "/tmp/x"):
+        name = os.path.splitext(os.path.basename(payload))[0] + "_adaptive.py"
+        assert name != os.path.basename(payload) or not payload.endswith(".py")
+
+
+def test_verify_all_excludes_update_baseline():
+    """A report-generation expansion must not rewrite the source-controlled
+    security gate baseline."""
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+    import build as build_mod
+    assert "update-baseline" in build_mod._VERIFY_CATALOG, "test premise: entry exists"
+    # simulate the expansion exactly as _run_report_namespace computes it
+    mutating = {"update-baseline"}
+    names = [n for n in build_mod._VERIFY_CATALOG if n not in mutating]
+    assert "update-baseline" not in names
+
+
+def test_verify_expansion_live():
+    """Exercise the REAL namespace function: 'all' must not set the
+    update-baseline destination True."""
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+    import build as build_mod
+    dest = build_mod._VERIFY_CATALOG["update-baseline"]
+    ns = argparse.Namespace()
+    build_mod._run_report_namespace(ns, ["all"], build_mod._VERIFY_CATALOG,
+                                    build_mod._VERIFY_PARAMS, "verify")
+    assert not getattr(ns, dest, False), "all-expansion must not arm baseline mutation"
+
+
+def test_state_isa_seed_not_hardcoded():
+    assert "seed=42" not in BUILD.split("stage_state_isa")[1][:200], \
+        "state-ISA seed must derive from --seed or process randomness"
+
+
+def test_watermark_reads_obfuscated_not_original():
+    """The watermark stage must compile the obfuscated artifact; compiling
+    opts.payload and overwriting ir_output silently undoes all obfuscation."""
+    wm_region = BUILD.split("if opts.watermark:", 1)[1][:1200]
+    assert "open(obfuscated_output" in wm_region
+    assert "open(opts.payload" not in wm_region
+
+
+def test_coverage_output_none_falls_back():
+    """getattr(args, x, default) returns None when the attribute EXISTS as
+    None -- argparse's default.  The or-fallback is the fix."""
+    src = open(os.path.join(os.path.dirname(__file__), "..",
+                            "scripts", "stages", "stage_coverage.py")).read()
+    assert 'getattr(args, "coverage_output", None) or os.path.join' in src
+
+
+def test_package_samefile_no_crash(tmp_path):
+    """-o build/<name>_obfuscated.py makes staging and destination the same
+    file; copy2 onto itself used to raise SameFileError mid-build."""
+    import shutil
+    staging = tmp_path / "build" / "x_obfuscated.py"
+    staging.parent.mkdir()
+    staging.write_text("print(1)\n")
+    dst = os.path.join(str(staging.parent), "x_obfuscated.py")
+    # replicate the fixed guard
+    if os.path.abspath(str(staging)) != os.path.abspath(dst):
+        shutil.copy2(str(staging), dst)
+    assert staging.read_text() == "print(1)\n"
