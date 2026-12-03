@@ -133,6 +133,59 @@ def test_renamer_interaction_cross_references_exact():
         assert run(out) == ref, opts
 
 
+def test_closure_lambda_pipeline_renaming_exact():
+    """Closure/lambda payloads must stay exact through the full pipeline in
+    every renaming configuration. Capture parameters are dispatcher-internal,
+    but capture pass-through expressions and factory call sites are emitted
+    code shapes that renaming passes transform — this pins the interaction
+    verified 2026-12-04 (unicode_ids x alternate/a, symbol_rename x b,
+    rename_internal x a all exact)."""
+    import io
+    import contextlib
+    from obfuscator.core.pipeline import apply_ast_mutation
+
+    src = (
+        "def seal(data, key):\n"
+        "    iv = key * 3\n"
+        "    def mix(block):\n"
+        "        return (block ^ key ^ iv) & 0xFF\n"
+        "    out = []\n"
+        "    for i in range(len(data)):\n"
+        "        out.append(mix(data[i]))\n"
+        "    return bytes(out)\n"
+        "\n"
+        "def make_adder(base):\n"
+        "    f = lambda x: x + base\n"
+        "    return f\n"
+        "\n"
+        "def main():\n"
+        "    add5 = make_adder(5)\n"
+        "    print('R', seal(b'abc', 7).hex(), add5(10))\n"
+        "\n"
+        "main()\n")
+
+    def run(code):
+        g = {'__name__': '__nm__'}
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            exec(compile(code, '<x>', 'exec'), g)
+        return buf.getvalue()
+
+    ref = run(src)
+    for opts in (
+        {'vm_dispatch': 'alternate', 'unicode_ids': True,
+         'enhanced_junk': True, 'master_seed': 42},
+        {'vm_dispatch': 'a', 'unicode_ids': True,
+         'enhanced_junk': True, 'master_seed': 7},
+        {'vm_dispatch': 'b', 'unicode_ids': False,
+         'symbol_rename': True, 'master_seed': 9},
+        {'vm_dispatch': 'a', 'rename_internal': True,
+         'master_seed': 11},
+    ):
+        out, _ = apply_ast_mutation(src, opts)
+        assert run(out) == ref, opts
+
+
 def test_internal_rename_interaction_attr_strings_exact():
     """Regression for the rename_internal/LOAD_ATTR channel (2026-12-13).
 
