@@ -35,6 +35,24 @@ be silently omitted. Per-file audit status is tracked here as rounds proceed.
 | pipeline build path (LZMA/packaging) | root-cause audited (F1) | py-spy evidence, de10152f |
 | remaining ~960 first-party files | NOT YET LINE-AUDITED | scheduled subsequent rounds |
 
+## pipeline.py section audit — round 4 (AST-sectioned line-by-line)
+
+Method per programme: AST section map (66 top-level sections, machine-verified
+line ranges in evidence), security-critical sections audited line-by-line first.
+
+| lines | section | verdict |
+|---|---|---|
+| 4991-5128 | `_licence_runtime_helpers` | CLEAN — pin/ expiry/ chain enforcement uniformly fail-closed; SystemExit re-raise ordering correct; candidate-loop `except: continue` terminates fail-closed; alert relay correctly independent of refusal |
+| 46-76 | `_write_private_key_file` | CLEAN — mkstemp+fchmod0600+fsync+atomic-replace, no symlink/umask window, correct fd ownership on error |
+| 5337-5353 | `_verify_build_licence_document` | CLEAN — build-time verify passes the same hwid it embeds, so machine-bound tokens fail at build not at customer |
+| 5272-5309 | `_key_binding_source` | CLEAN — licence mode structurally blanks the salt (the B2 dead-string-leak remediation is load-bearing); literal-breaking chars rejected; env-only consistency verified |
+
+Defects found: 0. Hardening notes: 0 actionable (one theoretical \r-in-salt
+availability edge; salt charset is operator hex in practice, not a defect).
+
+Remaining pipeline.py security sections queued: compile_payload_to_cython
+(898-1042), native blob functions, verify_on_blockscout.
+
 ## Honest scope statement
 
 Acceptance criterion 1 (every file line-audited with explicit coverage) is
