@@ -324,3 +324,31 @@ general Python bytecode VM. Weeks-scale correctness-critical engineering,
 NOT a flag flip. Honest intermediate option: even partial widening
 (CALL + LOAD_ATTR for whitelisted builtins) would cover a meaningful
 function class. This is the real decision input for the protection roadmap.
+
+## Native obfuscation experiment — COMPLETE matrix (all primitives measured)
+
+Substitution pass (NxSubstPass) results — the final primitive:
+- implementation correct: crypto roundtrip 4/4 EXACT-MATCH (encrypt+decrypt)
+- substitution verifiably landed: xor/and instruction density 221 -> 420
+- GHIDRA VERDICT: zero measurable effect. mean reconstruction lines identical
+  (53/53), WBC_decrypt_ex identical (80/80 lines), pseudocode unchanged.
+  ROOT CAUSE: Ghidra's decompiler carries algebraic normalisation rules —
+  (a^b)+2*(a&b) is in its simplification rulebook and collapses back to a+b
+  before pseudocode emission. Classic substitution is cosmetic against a
+  modern decompiler. This is the documented reason real resistance requires
+  control-flow transformation, not arithmetic rewriting.
+
+FINAL MATRIX:
+| primitive       | correctness | size delta | ghidra delta | verdict |
+| block-split+opq | exact       | +10.4%     | +7% lines    | ineffective |
+| substitution    | exact       | 0%         | 0%           | fully neutralised |
+| flattening      | BROKEN      | +41.7%     | (moot)       | correct impl = multi-day compiler engineering |
+
+STRATEGIC CONCLUSION (evidence-backed): no cheap pass-plugin path yields
+meaningful native reconstruction resistance. The only real lanes are
+(a) production-grade flattening/virtualization — multi-day compiler work,
+linux-first, conflicting with the all-platforms requirement; or
+(b) investing the same effort in the Python VM-ISA widening, which protects
+the payload itself (the asset that actually matters), is portable by
+construction, and has a measurable reconstruction-cost ceiling far above
+anything native-machine-code obfuscation can reach. The measurements say B.
