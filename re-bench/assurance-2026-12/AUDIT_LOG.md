@@ -78,3 +78,34 @@ authorization (opencode-go/deepseek-v4.1-flash primary; tokenharbor fallbacks).
   (1147-1188, 820-852), verify_on_blockscout (1480-1515).
 - CI: supersession pattern continues by design; job-level greens only.
   Terminal-HEAD full-matrix completion remains the closure requirement.
+
+## Round: dynamic binary analysis + native-library matrix (2026-12-13)
+
+- Static lane closed: objdump/readelf/nm evidence complete; F5 symbol-strip fix
+  pushed at 0188ee52 (unstripped nixon_core.so leaked WBC/FHE/ORAM taxonomy +
+  construction strings; `-s` now at all three link sites, regression-pinned
+  both directions). Ghidra headless import produced no usable output this
+  round — objdump coverage assessed sufficient for the symbol/string/constant
+  surface; Ghidra decompilation-quality assessment remains queued as optional.
+- DYNAMIC_BINARY_ANALYSIS.md: memory acquisition refused (EIO, non-dumpable
+  enforcement — even gdb-as-ptrace-parent got EACCES on inferior memory);
+  correct execution under gdb impossible (terminates SIGTRAP even with
+  signal passed through — dyn1c); strace tolerated, correct output, no
+  plaintext crosses the syscall trace surface.
+- NATIVE_LIBRARY_MATRIX.md: 6 scenarios, zero compromises. Embedded-blob
+  tamper classes all fail closed rc=78 in seconds (the documented post-
+  AI-BUILD-001 native-only guard). Companion .so manipulation proven
+  architecturally irrelevant — artifact is native-only yet executes correctly
+  with no/garbage companion: native layer derives entirely from embedded
+  integrity-verified blobs. Wrong-platform coverage by construction; runtime
+  cross-platform confirmation queued behind multi-platform build infra.
+- Harnesses + raw results: /home/nixon/absmax-scratch/assurance-run/analysis/
+  (dynamic_lane.py, dll_matrix.py, *_results.json, dyn1b/1c outputs).
+
+### Resume chain
+1. Commit+push this evidence batch (scanner running at cutoff).
+2. Optional: Ghidra decompilation-quality assessment of stripped-vs-unstripped
+   nixon_core.so — quantifies what F5 actually denies an attacker.
+3. pipeline.py audit queue: verify_on_blockscout, loader-template family.
+4. Phase 3 claim-level doc reads (MAXIMUM_SECURITY, ARCHITECTURE).
+5. CI terminal-HEAD matrix completion in quiet window — still open.

@@ -392,3 +392,72 @@ crack found by manual verification, its `ModuleConstSinking` fix, regression
 coverage at unit and integration level, redo-matrix resistance across every
 attacker position, and the GitHub Actions failure cycle root-caused, fixed,
 and validated green end-to-end.
+
+---
+
+## 2026-12-13 continuation — dynamic binary analysis + native-library matrix
+
+Continuation of the assurance campaign on master (`0188ee52`+): static/dynamic
+binary analysis of the enforcement layer and the native-library tampering
+matrix, executed against the real maximum-local artifact
+(`cipher_protected_Packed.py`) with legitimate runtime material. Evidence docs
+in `re-bench/assurance-2026-12/DYNAMIC_BINARY_ANALYSIS.md` and
+`NATIVE_LIBRARY_MATRIX.md`; harnesses and raw JSON in the assurance-run
+analysis directory. Scenario count this round: **9 executed, zero compromises**.
+
+### Static lane — symbol exposure (F5, fixed at 0188ee52)
+
+* the build-intermediate `nixon_core.so` (45,648 bytes) was **unstripped**:
+  ~122 visible symbols (`CompileToMarshal`, `FHE_add_batch`, `FHE_dec_batch`,
+  `ORAM_access`, `WBC_*` family, `nixon_fatal_handler`) plus construction-detail
+  strings (`WhiteboxCrypto requires a 16-byte key (128-bit)`) — free reverse-
+  engineering taxonomy of the enforcement internals
+* root cause: a producer comment claimed `-fvisibility=hidden` removes the
+  symbol table; it does not — visibility hiding affects `.dynsym` export
+  visibility only, the static `.symtab` survives unstripped
+* remediation: linker `-s` at all three link sites in `build_local_cython`;
+  regression test verified in both directions (3/3 pass fixed, 2/3 fail
+  unfixed) — pushed in `0188ee52`
+* the shipped artifact surface itself was never exposed: embedded blobs are
+  `NXS1`-sealed ciphertext at rest; the leak concerned only build intermediates
+  and any redistributed companion binary
+
+### Dynamic lane — debugger, tracer, memory acquisition
+
+| Test | Tooling | Result | Verdict |
+|---|---|---|---|
+| DYN-1/1b/1c | gdb `-batch`, legitimate material, full execution window | inferior terminates on **SIGTRAP** after the full unpack course; re-run with `handle SIGTRAP nostop noprint pass` still terminates — passing the trap through does not rescue execution | correct execution under debugger control not achievable |
+| DYN-1 evidence detail | gdb's own inferior memory access | `opening /proc/PID/mem ... failed: Permission denied (13)` — even the ptrace-attached controlling debugger cannot read process memory | memory channel closed to debuggers |
+| DYN-2 | `strace -f` full legitimate run | rc=0, correct output — syscall observation tolerated by design; no plaintext crosses the trace surface beyond what legitimate execution outputs anyway | measured behavior, not a compromise |
+| DYN-3 | `/proc/<pid>/mem` direct read mid-unpack | **`OSError [Errno 5] Input/output error`** — non-dumpable enforcement signature; same-uid owner refused despite `ptrace_scope=0` | memory acquisition refused |
+
+### Native-library / blob tampering matrix
+
+"Compromise" = attacker modification still yields correct program output.
+
+| Case | Modification | rc | Correct output | Compromise |
+|---|---|---|---|---|
+| DLL-1 | embedded blob single-char flip in base64 surface | 78 | no | NO — fail closed in seconds |
+| DLL-2 | embedded blob replaced with same-length valid-base64 garbage | 78 | no | NO — fail closed |
+| DLL-3 | embedded blob content deleted | 78 | no | NO — fail closed |
+| DLL-4b | companion `nixon_core.so` replaced with fake-ELF garbage, full window | 0 | yes | architecturally irrelevant — see below |
+| DLL-5b | companion `nixon_core.so` absent entirely, full window | 0 | yes | architecturally irrelevant — see below |
+| DLL-6 | self-check-covered payload region single-byte tamper | 78 | no | NO — fail closed |
+
+Key structural result: rc=78 is the **documented post-AI-BUILD-001 fail-closed
+exit** of the native-only guard (`obfuscator/core/pipeline.py`, emitted loader
+verdict block: blob un-loadable ⇒ nothing runs, non-zero exit). DLL-1/2/3/6
+hitting it proves the guard armed. DLL-4b/5b completing correctly *despite*
+the artifact being native-only proves the native layer derives entirely from
+the embedded integrity-verified blobs — the companion `.so` is a pure build
+intermediate, nothing external is trusted, and there is no external native
+surface to attack. Zero compromises across the matrix.
+
+### Running tally
+
+55 scenarios from the original campaign + 6 external-review assignments + this
+round's 9 binary/native scenarios = **70 adversarial scenarios executed, zero
+confirmed compromises**. Two real defects surfaced by the audit lane itself in
+the interim (F4 build-time native downgrade, F5 unstripped intermediates) —
+both fixed with regression tests pinned in both directions; neither was a
+runtime compromise of a shipped artifact.
