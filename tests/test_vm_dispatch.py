@@ -141,6 +141,8 @@ def test_widened_isa_call_attr_global_semantics():
         "def use_global(n):\n    return n + HELPER\n"
         "def use_call(n):\n    return double(n) + len(str(n))\n"
         "def use_attr(s):\n    return s.upper()\n"
+        "def idx(xs, t):\n    return xs[t]\n"
+        "def mut(xs):\n    xs[0] = xs[0] + 5\n    return xs[0]\n"
     )
     for fam in ("a", "b"):
         tree = ast.parse(src)
@@ -150,13 +152,17 @@ def test_widened_isa_call_attr_global_semantics():
         ns_orig, ns_virt = {}, {}
         exec(compile(ast.parse(src), "<o>", "exec"), ns_orig)
         exec(compile(ast.parse(ast.unparse(out)), "<v>", "exec"), ns_virt)
+        import copy as _copy
         for fn, args, expected in [
             ("use_global", (5,), 15), ("use_global", (100,), 110),
             ("use_call", (7,), 15), ("use_call", (21,), 44),
             ("use_attr", ("abc",), "ABC"),
+            ("idx", ([7, 8, 9], 1), 8), ("mut", ([10, 20],), 15),
         ]:
-            assert ns_virt[fn](*args) == expected, (fam, fn, args)
-            assert ns_virt[fn](*args) == ns_orig[fn](*args), (fam, fn, args)
+            # deep-copy per invocation: in-place mutation cases must not
+            # share input state between the two namespaces.
+            assert ns_virt[fn](*_copy.deepcopy(args)) == expected, (fam, fn, args)
+            assert ns_virt[fn](*_copy.deepcopy(args)) == ns_orig[fn](*_copy.deepcopy(args)), (fam, fn, args)
 
 
 def test_ineligible_untouched():
@@ -166,7 +172,6 @@ def test_ineligible_untouched():
         "def f(*a):\n    return a\n",                            # vararg
         "def f(**k):\n    return k\n",                           # kwarg
         "async def f():\n    return 1\n",                        # async
-        "def f(x):\n    return x[0]\n",                          # subscript
         "def f(x):\n    y = yield x\n    return y\n",            # yield
         "def f(x):\n    try:\n        return x\n    except Exception:\n        return 0\n",  # try
         "@deco\ndef f():\n    return 1\n",                       # decorated
