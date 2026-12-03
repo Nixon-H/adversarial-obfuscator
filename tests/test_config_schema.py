@@ -267,11 +267,13 @@ def test_nested_bomb_under_unknown_key_neutralized():
     """
     node = cur = {}
     for _ in range(100):
-        cur["a"] = {}
-        cur = cur["a"]
-    clean, warnings = validate_config({"shadow_compiler": node})
+        cur["zz"] = {}
+        cur = cur["zz"]
+    d = _base()
+    d["shadow_compiler"]["zz_bomb"] = node
+    clean, warnings = validate_config(d)
     assert any("unknown config key" in w for w in warnings)
-    assert "a" not in clean["shadow_compiler"]
+    assert "zz_bomb" not in clean["shadow_compiler"]
 
 
 def test_parser_depth_bomb_rejected(tmp_path):
@@ -419,3 +421,28 @@ def test_loader_valid_config_unchanged():
         assert feats.get(name) is True, name
     assert feats.get("ephemeral_isa") is True
     assert feats.get("microjit") is True
+
+
+class TestRequiredParentSectionBypass:
+    """Regression: required security leaves must not be bypassable by
+    omitting their parent section.  _validate_node fills and checks leaves
+    only inside sections present in the input, so {"shadow_compiler": {}}
+    used to pass validation with an unknown protection posture."""
+
+    def test_empty_shadow_compiler_refused(self):
+        with pytest.raises(ConfigError, match="missing required security field"):
+            validate_config({"shadow_compiler": {}})
+
+    def test_each_required_parent_omission_refused(self):
+        for section in ("encrypt", "runtime", "adversarial_loop"):
+            d = _base()
+            del d["shadow_compiler"][section]
+            with pytest.raises(ConfigError, match="missing required security field"):
+                validate_config(d)
+
+    def test_complete_config_still_validates(self):
+        clean, _warnings = validate_config(_base())
+        sc = clean["shadow_compiler"]
+        assert "cipher" in sc["encrypt"]
+        assert "exec_guard" in sc["runtime"]
+        assert "deobfuscation_threshold" in sc["adversarial_loop"]

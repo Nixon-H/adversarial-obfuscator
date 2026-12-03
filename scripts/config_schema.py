@@ -708,6 +708,26 @@ def validate_config(data, *, strict=False):
                                  "protection posture")
     warnings = []
     clean = _validate_node(data, "", strict, warnings, 0, [0])
+    # Required-leaf enforcement fires inside _validate_node only for
+    # sections that exist in the input: an intermediate section like
+    # ``encrypt`` has no SCHEMA entry of its own, so the fill loop never
+    # materializes it and a config such as {"shadow_compiler": {}} walked
+    # past every required-field check.  Fail closed here instead: each
+    # required path must resolve in the clean output, however deep the
+    # omission was.  (Filling the sections in is NOT the fix -- that would
+    # resurrect opt-in keys with schema defaults in every partial config.)
+    for req in sorted(REQUIRED_PATHS):
+        node = clean
+        missing = False
+        for part in req.split("."):
+            if isinstance(node, dict) and part in node:
+                node = node[part]
+            else:
+                missing = True
+                break
+        if missing:
+            _fail(req, "missing required security field -- refusing to "
+                       "build with an unknown protection posture")
     for c in check_conflicts(clean):
         warnings.append(c)
     return clean, warnings
