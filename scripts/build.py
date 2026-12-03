@@ -4716,6 +4716,35 @@ in config/default.json.
     else:
         log("SKIP", "Self-critique disabled by the anti-REA gate (selective control: --exclude rea.self-critique)")
 
+    # Final-artifact re-signing: stage06 signs at package time, but later
+    # phases mutate the packaged file (diagnostic marker, proof-section
+    # injection, adaptive rewrite) and every mutation invalidates the
+    # sidecar.  Re-signing here -- after the last possible mutation --
+    # authenticates the artifact the user actually receives.  No-op when
+    # signing is not configured or nothing was packaged.
+    try:
+        _sign_env2 = str(getattr(opts, "sign_key_env", "") or "")
+        _raw_key2 = os.environ.get(_sign_env2, "") if _sign_env2 else ""
+        from scripts.artifact_sign import (
+            sign_artifact_auto as _rs_sign,
+            default_metadata as _rs_meta,
+            write_sidecar as _rs_write,
+            resolve_ed25519_private_key as _rs_ed,
+        )
+        _ed_priv2 = _rs_ed()
+        _final_art = os.path.join(BUILD_DIR, obfuscated_name)
+        if (_raw_key2 or _ed_priv2 is not None) and os.path.exists(_final_art):
+            _meta2 = _rs_meta(extra={
+                "build_id": str(getattr(opts, "build_id", "") or ""),
+                "file": os.path.basename(_final_art),
+            })
+            _key2 = bytes.fromhex(_raw_key2) if _raw_key2 else None
+            _sig2 = _rs_sign(_final_art, _key2, _meta2)
+            if _sig2 is not None:
+                _sidecar2 = _rs_write(_final_art, _sig2)
+                log("SIGN", f"Final artifact re-signed: {_sidecar2}")
+    except Exception as _rs_err:
+        log("WARN", f"final re-signing failed (non-fatal): {_rs_err}")
     if _scripts_common.ERROR_COUNT:
         log("ERROR", f"Pipeline incomplete: {_scripts_common.ERROR_COUNT} phase error(s); refusing successful exit")
         sys.exit(1)

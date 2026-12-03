@@ -82,3 +82,17 @@ def test_package_samefile_no_crash(tmp_path):
     if os.path.abspath(str(staging)) != os.path.abspath(dst):
         shutil.copy2(str(staging), dst)
     assert staging.read_text() == "print(1)\n"
+
+
+def test_final_resign_after_all_mutation_points():
+    """Regression: the packaged artifact was signed in stage06, then the
+    diagnostic marker, proof-section injection, and adaptive rewrite all
+    mutated the bytes -- the sidecar authenticated a file that no longer
+    exists.  The final re-sign must come after every mutation point."""
+    resign_idx = BUILD.find("Final artifact re-signed")
+    assert resign_idx > 0, "final re-signing step missing"
+    assert BUILD.find("inject_proof_section") < resign_idx
+    assert BUILD.find("_mark_diagnostic2") < resign_idx
+    # and it must come before the error-count gate so a signing failure
+    # cannot mask real build errors
+    assert resign_idx < BUILD.find("if _scripts_common.ERROR_COUNT:")
