@@ -515,4 +515,24 @@ def find_internal_methods(tree, all_names=None):
             except Exception:
                 continue
             result.add((cls_name, meth_name))
+    # Soundness filters for name collisions.  The proof keys classes by
+    # bare name, so two same-named classes (nested or not) share one entry
+    # and neither can be proven cleanly; and the consumers flatten pairs to
+    # bare method names, so a name defined by several classes is only safe
+    # when EVERY defining class proves it internal.  Both filters only
+    # ever shrink the result -- declining a rename is always sound.
+    class_def_counts = {}  # type: Dict[str, int]
+    for _n in ast.walk(tree):
+        if isinstance(_n, ast.ClassDef):
+            class_def_counts[_n.name] = class_def_counts.get(_n.name, 0) + 1
+    duplicated = {c for c, k in class_def_counts.items() if k > 1}
+    if duplicated:
+        result = {(c, m) for (c, m) in result if c not in duplicated}
+    owners = {}  # type: Dict[str, set]
+    for cls_name, meths in defined.items():
+        for meth_name in meths:
+            owners.setdefault(meth_name, set()).add(cls_name)
+    for meth_name, classes in owners.items():
+        if len(classes) > 1 and any((c, meth_name) not in result for c in classes):
+            result = {(c, m) for (c, m) in result if m != meth_name}
     return result

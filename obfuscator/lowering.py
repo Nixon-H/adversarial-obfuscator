@@ -213,9 +213,11 @@ class _LoweringRewriter(ast.NodeTransformer):
     # Method-style op lookup: method name -> set of dotted ops using it.
     # Filled lazily from the registry op set on first visit.
 
-    def __init__(self, active: frozenset, op_set: frozenset) -> None:
+    def __init__(self, active: frozenset, op_set: frozenset,
+                 shadowed: "frozenset | set" = frozenset()) -> None:
         self.active = active
         self.op_set = op_set
+        self.shadowed = shadowed
         self.rewrites = 0
 
     def _dotted(self, node: ast.AST) -> "str | None":
@@ -242,7 +244,16 @@ class _LoweringRewriter(ast.NodeTransformer):
         # 1) Exact registry hit (bare builtins like len(x), or explicit
         #    dotted roots like str.join(sep, it) / dict.fromkeys(...)).
         #    No receiver is prepended: the source already names the root.
+        #    The dotted ROOT must genuinely resolve to the type: when any
+        #    binding site shadows it (``def f(str): ... str.join(...)``),
+        #    the attribute access is the parameter's method, not the
+        #    type's unbound one, and rewriting would change which object
+        #    the program calls.  Bare names need no check here -- they are
+        #    already filtered out of the op set when shadowed.
         if dotted in self.op_set:
+            root = dotted.split(".", 1)[0]
+            if "." in dotted and root in self.shadowed:
+                return node
             node.func = ast.Name(id=_op_token(dotted), ctx=ast.Load())
             self.rewrites += 1
             return node
@@ -348,7 +359,7 @@ def lower_source(source: str, families) -> tuple[str, int]:
         op for op in call_ops
         if "." in op or op not in shadowed
     )
-    rw = _LoweringRewriter(active, call_ops)
+    rw = _LoweringRewriter(active, call_ops, shadowed)
     tree = rw.visit(tree)
     ast.fix_missing_locations(tree)
     return ast.unparse(tree), rw.rewrites

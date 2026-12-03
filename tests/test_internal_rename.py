@@ -224,3 +224,51 @@ def test_def_use_consistency_with_flag():
     assert "helper" not in defs
     assert "compute" in defs  # externally used: kept
     assert len([d for d in defs if d not in ("compute",)]) >= 1
+
+
+class TestNameCollisionSoundness:
+    """Regression: the proof keys classes by bare name and consumers flatten
+    pairs to bare method names, so collisions must shrink the proof.
+    Declining a rename is always sound; a wrong rename is not."""
+
+    def _find(self, src):
+        import ast
+        from obfuscator.internal_rename import find_internal_methods
+        return find_internal_methods(ast.parse(src))
+
+    def test_duplicate_class_names_excluded(self):
+        src = ('def a():\n'
+               '    class Inner:\n'
+               '        def secret(self): return 1\n'
+               '        def use(self): return self.secret()\n'
+               '    return Inner()\n'
+               'def b():\n'
+               '    class Inner:\n'
+               '        def secret(self): return 2\n'
+               '        def use(self): return self.secret()\n'
+               '    return Inner()\n')
+        assert self._find(src) == set()
+
+    def test_cross_class_uniformly_internal_kept(self):
+        src = ('class A:\n'
+               '    def secret(self): return 1\n'
+               '    def use(self): return self.secret()\n'
+               'class B:\n'
+               '    def secret(self): return 2\n'
+               '    def use(self): return self.secret()\n')
+        r = self._find(src)
+        assert ("A", "secret") in r and ("B", "secret") in r
+
+    def test_single_class_unaffected(self):
+        src = ('class C:\n'
+               '    def secret(self): return 1\n'
+               '    def use(self): return self.secret()\n')
+        assert ("C", "secret") in self._find(src)
+
+    def test_foreign_receiver_use_still_blocks(self):
+        src = ('class A:\n'
+               '    def secret(self): return 1\n'
+               '    def use(self): return self.secret()\n'
+               'def handler(request):\n'
+               '    return request.secret()\n')
+        assert ("A", "secret") not in self._find(src)

@@ -100,3 +100,46 @@ def test_native_build_option_subset_forwards_lowering():
     native_end = text.index("if _native_ast_opts.get('vm_dispatch')", native_start)
     native_block = text[native_start:native_end]
     assert "'lowering': str(getattr(args, 'lowering', '') or '')," in native_block
+
+
+class TestDottedRootShadowing:
+    """Regression: a dotted registry op whose ROOT name is shadowed anywhere
+    in the source must not be rewritten -- str.join inside ``def f(str)``
+    is the parameter's attribute, not the type's unbound method.  The op-set
+    filter only ever guarded bare builtins; dotted roots sailed through the
+    ``"." in op`` short-circuit."""
+
+    def _lower(self, src):
+        from obfuscator.lowering import lower_source, resolve_families
+        return lower_source(src, resolve_families("all"))
+
+    def test_shadowed_dotted_root_not_rewritten(self):
+        out, n = self._lower('def f(str):\n    return str.join("-", ["a"])\n')
+        assert n == 0
+        assert "_nxk_" not in out
+
+    def test_unshadowed_dotted_root_still_rewritten(self):
+        out, n = self._lower('def f(sep):\n    return str.join(sep, ["a"])\n')
+        assert n == 1
+        assert "_nxk_" in out
+
+    def test_shadow_in_unrelated_scope_is_conservative(self):
+        """Union-of-binding-sites semantics: even a shadow in a sibling
+        function declines the rewrite -- sound by conservatism, matching
+        the documented bare-name policy."""
+        src = ('def g(str):\n    pass\n'
+               'def f(sep):\n    return str.join(sep, ["a"])\n')
+        out, n = self._lower(src)
+        assert n == 0
+
+    def test_method_dispatch_unaffected_by_root_shadow(self):
+        """Receiver-prefixed method rewrites never resolve through the root
+        binding, so shadowing str must not cost them coverage."""
+        src = 'def f(str):\n    s = "x,y"\n    return s.split(",")\n'
+        out, n = self._lower(src)
+        assert n == 1
+
+    def test_import_aliased_root_shadow_blocks(self):
+        src = 'import str as str\n' if False else 'str = type("x", (), {})\ndef f(sep):\n    return str.join(sep, [])\n'
+        out, n = self._lower(src)
+        assert n == 0

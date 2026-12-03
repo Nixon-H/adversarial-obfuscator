@@ -1160,8 +1160,14 @@ class StringLiteralObfuscator(ast.NodeTransformer):
                     pass
                 try:
                     seal = self._session["encrypt"](original, self._allowlist)
-                except Exception:
-                    return node
+                except Exception as exc:
+                    # Fail closed: an encryption error must never ship the
+                    # string as silent plaintext -- the artifact is weaker
+                    # than requested and the log said nothing.  Content is
+                    # deliberately not included (it may be the secret).
+                    raise RuntimeError(
+                        "string sealing failed (len=%d) -- refusing "
+                        "plaintext fallback" % len(original)) from exc
                 if seal is None:
                     return node
                 if original in self.string_table:
@@ -1204,8 +1210,10 @@ class StringLiteralObfuscator(ast.NodeTransformer):
                 pass
             try:
                 seal = self._session["encrypt"](hexed, self._allowlist)
-            except Exception:
-                return node
+            except Exception as exc:
+                raise RuntimeError(
+                    "bytes sealing failed (len=%d) -- refusing "
+                    "plaintext fallback" % len(hexed)) from exc
             if seal is None:
                 return node
         else:
