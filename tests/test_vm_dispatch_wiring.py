@@ -7,13 +7,11 @@ unvirtualized blobs silently. The native path now defaults to 'alternate'
 (operator decision: coherent default-on) and 'off' is the opt-out.
 """
 import ast
-import pytest
 
 
 def _run_sources_options(options):
     """Exercise exactly the resolution block in sources.py by transforming
     a small payload through the obfuscation options path."""
-    from obfuscator.vm_dispatch import VMDispatchTransformer
     # replicate the resolution logic as wired: alternate -> seed parity
     vmd = options.get('vm_dispatch')
     if vmd == 'alternate':
