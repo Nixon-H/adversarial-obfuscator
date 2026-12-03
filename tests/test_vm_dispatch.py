@@ -690,6 +690,52 @@ def test_closures_exact():
             assert stats["virtualized"] == 0, (src_n[:40], fam, stats)
 
 
+def test_lambdas_exact():
+    """Capturing lambdas virtualize through the closure-conversion machinery:
+    write-once captures bind as leading params of a synthetic inner unit."""
+    # basic capture
+    src = "def outer(base):\n    f = lambda x: x + base\n    return f(10)\n"
+    ns0 = _exec_ns(src, "o")
+    for fam in ("a",):
+        code, stats = virtualize_source(src, seed=7, family=fam)
+        assert stats["virtualized"] == 1, stats
+        ns = _exec_ns(code, "v")
+        assert ns["outer"](5) == ns0["outer"](5) == 15
+
+    # lambda as call argument — the map pattern
+    src2 = ("def outer(base):\n    xs = [1, 2, 3]\n"
+            "    return list(map(lambda x: x * base, xs))\n")
+    ns0 = _exec_ns(src2, "o2")
+    code, stats = virtualize_source(src2, seed=7, family="a")
+    assert stats["virtualized"] == 1, stats
+    ns = _exec_ns(code, "v2")
+    assert ns["outer"](3) == ns0["outer"](3) == [3, 6, 9]
+
+    # non-capturing lambda
+    src3 = "def outer(x):\n    f = lambda a: a * 2\n    return f(x)\n"
+    code, stats = virtualize_source(src3, seed=7, family="a")
+    assert stats["virtualized"] == 1, stats
+    ns = _exec_ns(code, "v3")
+    assert ns["outer"](21) == 42
+
+    # multiple lambdas in one function — independent capture copies
+    src4 = "def f(a):\n    g = lambda x: x + a\n    h = lambda y: y * a\n    return g(1) + h(2)\n"
+    ns0 = _exec_ns(src4, "o4")
+    code, stats = virtualize_source(src4, seed=7, family="a")
+    assert stats["virtualized"] == 1, stats
+    ns = _exec_ns(code, "v4")
+    assert ns["f"](10) == ns0["f"](10) == 31
+
+    # negative enforcement
+    negs = [
+        "def f():\n    x = 1\n    x = 2\n    g = lambda: x\n    return g()\n",
+        "def f():\n    g = lambda: x\n    x = 1\n    return g()\n",
+    ]
+    for src_n in negs:
+        code, stats = virtualize_source(src_n, seed=7, family="a")
+        assert stats["virtualized"] == 0, (src_n[:40], stats)
+
+
 def test_cipher_payload_shape_virtualizes_exactly():
     """Pin the benchmark cipher payload shape: keystream + seal + main all
     virtualize (3/3) with bit-exact seal/keystream outputs. Regression

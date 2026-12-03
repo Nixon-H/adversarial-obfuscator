@@ -178,11 +178,12 @@ def _check_supported(tree):
         if isinstance(node, _BANNED_NODES):
             if isinstance(node, ast.Starred) and id(node) in allowed_starred:
                 continue
-            if isinstance(node, ast.FunctionDef):
+            if isinstance(node, (ast.FunctionDef, ast.Lambda)):
                 # the scan tree is the bare body — the parent wrapper is
                 # absent, so per-parent fragment analysis cannot run here.
-                # compile_function re-validates via _nested_fragment on the
-                # real parent and refuses exactly; failure is pass-through.
+                # compile_function re-validates via _nested_fragment /
+                # _lambda_captures on the real parent and refuses exactly;
+                # failure is pass-through.
                 continue
             # FunctionDef/ClassDef handled at top level; nested ones banned.
             # (Top-level scan below exempts the root function itself.)
@@ -338,6 +339,14 @@ class _Compiler:
                     kw_names.append(kw.arg)
                     self.compile_expr(kw.value)
                 self.emit("CALL_EX", (len(node.args), tuple(star_flags), tuple(kw_names)))
+        elif isinstance(node, ast.Lambda):
+            if not hasattr(self, "_lambda_map") or id(node) not in self._lambda_map:
+                raise _Unsupported("lambda outside closure fragment")
+            _ix, _caps = self._lambda_map[id(node)]
+            for _cap in _caps:
+                self.emit("LOAD", self.slot(_cap))
+            self.emit("BUILD_TUPLE", len(_caps))
+            self.emit("MAKE_CLOSURE", _ix)
         elif isinstance(node, ast.Yield):
             # The emitted dispatcher carries a native `yield` in its YIELD
             # branch, making it a real generator function — suspension,
@@ -1075,6 +1084,9 @@ def _eligible(func):
         # eligibility is a contract, not just a prefilter.
         if any(isinstance(_n, ast.FunctionDef) and _n is not func for _n in ast.walk(func)):
             _nested_fragment(func)
+        for _ln in ast.walk(func):
+            if isinstance(_ln, ast.Lambda):
+                _lambda_captures(_ln, func)
         probe = ast.parse(ast.unparse(func))
         # Scan the BODY only: the root def itself is not a nested def.
         body_mod = ast.Module(body=list(probe.body[0].body), type_ignores=[])
@@ -1137,6 +1149,10 @@ def _check_loads_resolve(func):
             # module globals -> builtins chain, matching CPython semantics
             # for module-level functions exactly. Nothing to reject here.
 
+
+
+def _in_tree(root, node):
+    return any(n is node for n in ast.walk(root))
 
 
 def _nested_fragment(func):
@@ -1221,6 +1237,52 @@ def _nested_fragment(func):
         nested.append((node, tuple(captures)))
     return nested
 
+
+def _lambda_captures(lam, func):
+    """Write-once-dominant captures of one lambda within outer func — same
+    fragment rules as nested defs. Returns sorted capture tuple, or raises
+    _Unsupported."""
+    outer_params = {a.arg for a in (list(func.args.posonlyargs) + list(func.args.args)
+                                    + list(func.args.kwonlyargs))}
+    if func.args.vararg:
+        outer_params.add(func.args.vararg.arg)
+    if func.args.kwarg:
+        outer_params.add(func.args.kwarg.arg)
+    param_reassigned = set()
+    top_stores = {}
+    n_topstore = {}
+    for st in func.body:
+        for n in ast.walk(st):
+            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
+                if n.id in outer_params:
+                    param_reassigned.add(n.id)
+                n_topstore[n.id] = n_topstore.get(n.id, 0) + 1
+        if isinstance(st, ast.Assign) and len(st.targets) == 1 and isinstance(st.targets[0], ast.Name):
+            top_stores.setdefault(st.targets[0].id, st.lineno)
+        elif isinstance(st, ast.AnnAssign) and isinstance(st.target, ast.Name) and st.value is not None:
+            top_stores.setdefault(st.target.id, st.lineno)
+    bound = {a.arg for a in (list(lam.args.posonlyargs) + list(lam.args.args)
+                             + list(lam.args.kwonlyargs))}
+    if lam.args.vararg:
+        bound.add(lam.args.vararg.arg)
+    if lam.args.kwarg:
+        bound.add(lam.args.kwarg.arg)
+    # no nested functions inside the lambda body (single-level fragment)
+    for sub in ast.walk(lam.body):
+        if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            raise _Unsupported("nested-in-lambda")
+    free = {n.id for n in ast.walk(lam.body)
+            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id not in bound}
+    captures = []
+    for name in sorted(free):
+        if name in outer_params and name not in param_reassigned:
+            captures.append(name)
+        elif name in top_stores and n_topstore.get(name, 0) == 1 and top_stores[name] < lam.lineno:
+            captures.append(name)
+        elif name in top_stores or name in outer_params:
+            raise _Unsupported("lambda capture not write-once-dominant: %s" % name)
+    return tuple(captures)
+
 def compile_function(func, encoding, mask_rng=None, module_binds=frozenset(),
                      extra_leading=()):
     """Compile one FunctionDef -> (slots, code, params, defaults, n_posonly,
@@ -1275,12 +1337,24 @@ def compile_function(func, encoding, mask_rng=None, module_binds=frozenset(),
     # closure conversion: analyze nested defs, compile each inner unit
     # recursively with captures as leading positional params.
     comp._nested_map = {}
+    comp._lambda_map = {}
     nested_units = []
+    lambda_units = []
     if not extra_leading:  # single-level fragment: no nesting inside nesting
         for _nd, _caps in _nested_fragment(func):
             _ix = len(nested_units)
             comp._nested_map[_nd.name] = (_ix, _caps)
             nested_units.append((_nd, _caps))
+        _nested_ids = {id(_nd) for _nd, _ in nested_units}
+        for _ln in ast.walk(func):
+            if isinstance(_ln, ast.Lambda):
+                # lambdas inside nested units compile with those units
+                if any(_ln is not _nd and _in_tree(_nd, _ln) for _nd, _c in nested_units):
+                    continue
+                _caps = _lambda_captures(_ln, func)
+                _ix = len(nested_units) + len(lambda_units)
+                comp._lambda_map[id(_ln)] = (_ix, _caps)
+                lambda_units.append((_ln, _caps))
     for stmt in func.body:
         if (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant)
                 and isinstance(stmt.value.value, str) and stmt is func.body[0]):
@@ -1297,6 +1371,13 @@ def compile_function(func, encoding, mask_rng=None, module_binds=frozenset(),
     for _nd, _caps in nested_units:
         nested_out.append((_nd.name, _caps) + tuple(compile_function(
             _nd, encoding, mask_rng, module_binds, extra_leading=_caps)))
+    for _ln, _caps in lambda_units:
+        _syn = ast.FunctionDef(
+            name="_lam", args=_ln.args,
+            body=[ast.Return(value=_ln.body)],
+            decorator_list=[])
+        nested_out.append(("_lam", _caps) + tuple(compile_function(
+            _syn, encoding, mask_rng, module_binds, extra_leading=_caps)))
     return comp.slots, comp.code, params, defaults, n_posonly, sig_extra, nested_out
 
 
