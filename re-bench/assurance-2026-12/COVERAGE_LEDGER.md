@@ -53,6 +53,17 @@ availability edge; salt charset is operator hex in practice, not a defect).
 Remaining pipeline.py security sections queued: compile_payload_to_cython
 (898-1042), native blob functions, verify_on_blockscout.
 
+## pipeline.py section audit — round 6 (native blob chain)
+
+| lines | section | verdict |
+|---|---|---|
+| 1147-1188 | `find_native_blobs` | CLEAN with hardening note — CI-cache fallback is correctly payload-digest-bound (substitution impossible by construction); hit path is announced not silent; the broad except on cache-consultation failure is bounded downstream by the F4 strictness fix but silently hides cache-corruption from operators (observability note only, not a defect). Trust dependency recorded: resolve_blobs_for_targets in cibuild/integrate.py is the provenance anchor, queued for its own audit |
+| 820-852 | `native_blob_loadability` | CLEAN — object-format verification per platform before arming FORCE_NATIVE_MODE; truncated/wrong-format/silent-empty compiles all rejected with reasons; correct fail-closed control of exactly the class F4's fix now hard-enforces |
+| 898-1042 | `compile_payload_to_cython` | CLEAN (round-4/5 read in full) — self-check digest bake-in sound; enforcement.c-missing refuses the build fail-closed; hardening flags correct; behavior-changing cython directives correctly excluded with evidence |
+
+Defects found in chain: 0. The F4 fallback defect found earlier this round
+was IN this chain's consumer (6648-6664) and is remediated.
+
 ## Honest scope statement
 
 Acceptance criterion 1 (every file line-audited with explicit coverage) is
