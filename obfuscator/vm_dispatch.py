@@ -956,7 +956,19 @@ class _Compiler:
             self.emit("RAISE")
         elif isinstance(node, ast.Try):
             if node.finalbody and node.handlers:
-                raise _Unsupported("try/except/finally combined")
+                # Python defines combined try/except/finally as exactly the
+                # nesting `try: try/except[/else] finally: end` — desugar into
+                # that shape and compile through the two verified machines
+                # (handler regions inside, inline-finally outside). Correct
+                # by construction: else-clause exceptions propagate past the
+                # handlers but are covered by the finally, exactly like the
+                # language reference specifies.
+                inner = ast.Try(body=node.body, handlers=node.handlers,
+                                orelse=node.orelse, finalbody=[])
+                outer = ast.Try(body=[inner], handlers=[], orelse=[],
+                                finalbody=node.finalbody)
+                self.compile_stmt(outer)
+                return
             if node.finalbody:
                 # pure try/finally, single-level (nested stays banned):
                 # CPython inlines the finally at every exit; so do we —
@@ -1096,6 +1108,90 @@ class _Compiler:
             if not self._loops:
                 raise _Unsupported("continue outside loop")
             self.emit("JMP", self._loops[-1][1])
+        elif isinstance(node, ast.With):
+            # PEP 343 desugaring into the verified try/except/finally machine.
+            # Special-method lookup on the TYPE (not the instance), the
+            # (type, value, traceback) triple, suppression on truthy __exit__,
+            # and the no-double-call guard all match the reference semantics.
+            # `with a, b:` nests left-to-right by recursion. Non-name `as`
+            # targets and break/continue escaping the body are conservative
+            # refusals (the latter via the try/finally escaping-scan).
+            if len(node.items) > 1:
+                # multiple items: exactly equivalent to nesting
+                inner = ast.With(items=node.items[1:], body=node.body)
+                outer = ast.With(items=node.items[:1], body=[inner])
+                self.compile_stmt(outer)
+                return
+            item = node.items[0]
+            seq = getattr(self, "_with_seq", 0)
+            self._with_seq = seq + 1
+            pfx = "\x00w%d_" % seq
+            # the desugared temps are compile-time inventions absent from the
+            # original-AST local_names prescan — register them or every load
+            # resolves as a global (NameError at runtime). \x00-prefixed:
+            # no collision with user names is possible.
+            for tmp in ("mgr", "exit", "enter", "value", "hit", "exc"):
+                self.local_names.add(pfx + tmp)
+            def _n(nm, ctx):
+                return ast.Name(id=pfx + nm, ctx=ctx)
+            body_stmts = []
+            if item.optional_vars is not None:
+                if not isinstance(item.optional_vars, ast.Name):
+                    raise _Unsupported("with-as non-name target")
+                body_stmts.append(ast.Assign(
+                    targets=[ast.Name(id=item.optional_vars.id, ctx=ast.Store())],
+                    value=_n("value", ast.Load())))
+            body_stmts.extend(node.body)
+            exit_args = lambda triple: ast.Call(
+                func=_n("exit", ast.Load()),
+                args=[_n("mgr", ast.Load())] + triple, keywords=[])
+            none3 = [ast.Constant(None), ast.Constant(None), ast.Constant(None)]
+            exc_triple = [
+                ast.Call(func=ast.Name(id="type", ctx=ast.Load()),
+                         args=[_n("exc", ast.Load())], keywords=[]),
+                _n("exc", ast.Load()),
+                ast.Attribute(value=_n("exc", ast.Load()),
+                              attr="__traceback__", ctx=ast.Load())]
+            desugared = [
+                ast.Assign(targets=[ast.Name(id=pfx + "mgr", ctx=ast.Store())],
+                           value=item.context_expr),
+                ast.Assign(targets=[ast.Name(id=pfx + "exit", ctx=ast.Store())],
+                           value=ast.Attribute(
+                               value=ast.Call(func=ast.Name(id="type", ctx=ast.Load()),
+                                              args=[_n("mgr", ast.Load())], keywords=[]),
+                               attr="__exit__", ctx=ast.Load())),
+                ast.Assign(targets=[ast.Name(id=pfx + "enter", ctx=ast.Store())],
+                           value=ast.Attribute(
+                               value=ast.Call(func=ast.Name(id="type", ctx=ast.Load()),
+                                              args=[_n("mgr", ast.Load())], keywords=[]),
+                               attr="__enter__", ctx=ast.Load())),
+                ast.Assign(targets=[ast.Name(id=pfx + "value", ctx=ast.Store())],
+                           value=ast.Call(func=_n("enter", ast.Load()),
+                                          args=[_n("mgr", ast.Load())], keywords=[])),
+                ast.Assign(targets=[ast.Name(id=pfx + "hit", ctx=ast.Store())],
+                           value=ast.Constant(False)),
+                ast.Try(
+                    body=body_stmts,
+                    handlers=[ast.ExceptHandler(
+                        type=ast.Name(id="BaseException", ctx=ast.Load()),
+                        name=pfx + "exc",
+                        body=[
+                            ast.Assign(targets=[ast.Name(id=pfx + "hit", ctx=ast.Store())],
+                                       value=ast.Constant(True)),
+                            ast.If(test=ast.UnaryOp(op=ast.Not(),
+                                                    operand=exit_args(exc_triple)),
+                                   body=[ast.Raise(exc=_n("exc", ast.Load()))],
+                                   orelse=[]),
+                        ])],
+                    orelse=[],
+                    finalbody=[
+                        ast.If(test=ast.UnaryOp(op=ast.Not(),
+                                                operand=_n("hit", ast.Load())),
+                               body=[ast.Expr(value=exit_args(none3))],
+                               orelse=[])]),
+            ]
+            for st in desugared:
+                self.compile_stmt(st)
         else:
             raise _Unsupported("stmt %s" % type(node).__name__)
 

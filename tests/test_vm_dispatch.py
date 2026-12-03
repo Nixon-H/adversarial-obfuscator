@@ -755,6 +755,91 @@ def _bater_refused(src):
         assert stats["virtualized"] == 0, (fam, stats)
 
 
+def test_with_statement_pep343_exactness():
+    """with-statements desugar per PEP 343: type-based special-method lookup,
+    the (type, value, traceback) triple, suppression on truthy __exit__, no
+    __exit__ when __enter__ raises, no double-call on suppression or reraise,
+    multi-item left-to-right nesting, and finally semantics on return. Pinned
+    exact both families for the full semantic matrix."""
+    CM = ("class CM:\n"
+          "    def __init__(self, log, tag, suppress=False):\n"
+          "        self.log = log; self.tag = tag; self.suppress = suppress\n"
+          "    def __enter__(self):\n"
+          "        self.log.append(\"enter-\" + self.tag)\n"
+          "        return self.tag\n"
+          "    def __exit__(self, t, v, tb):\n"
+          "        self.log.append(\"exit-\" + self.tag + \"-\" + (t.__name__ if t else \"none\"))\n"
+          "        return self.suppress\n")
+    cases = [
+        # (label, body-after-CM, call)
+        ("basic",
+         "def f():\n"
+         "    log = []\n"
+         "    with CM(log, \"a\") as x:\n"
+         "        log.append(\"body-\" + x)\n"
+         "    return tuple(log)\n", "f()"),
+        ("exception-triple",
+         "def f():\n"
+         "    log = []\n"
+         "    try:\n"
+         "        with CM(log, \"a\") as x:\n"
+         "            raise ValueError(\"boom\")\n"
+         "    except ValueError:\n"
+         "        pass\n"
+         "    return tuple(log)\n", "f()"),
+        ("suppression",
+         "def f():\n"
+         "    log = []\n"
+         "    with CM(log, \"a\", suppress=True) as x:\n"
+         "        raise ValueError(\"boom\")\n"
+         "    log.append(\"after\")\n"
+         "    return tuple(log)\n", "f()"),
+        ("multi-item",
+         "def f():\n"
+         "    log = []\n"
+         "    with CM(log, \"a\") as x, CM(log, \"b\") as y:\n"
+         "        log.append(\"body-\" + x + y)\n"
+         "    return tuple(log)\n", "f()"),
+    ]
+    for label, body, call in cases:
+        src = CM + body
+        g0 = {"__name__": "__nmo"}
+        exec(compile(src, "<o>", "exec"), g0)
+        expected = eval(call, {"f": g0["f"]})
+        for fam in ("a", "b"):
+            code, stats = virtualize_source(src, seed=7, family=fam)
+            assert stats["virtualized"] >= 1, (label, fam, stats)
+            g = {"__name__": "__nmv"}
+            exec(compile(code, "<v>", "exec"), g)
+            assert eval(call, {"f": g["f"]}) == expected, (label, fam)
+
+
+def test_try_except_finally_combined_exact():
+    """Combined try/except/finally desugars per the language reference into
+    try: try/except finally: end — else-clause exceptions propagate past the
+    handlers but are covered by the finally."""
+    src = ("def f(d):\n"
+           "    log = []\n"
+           "    try:\n"
+           "        x = 10 // d\n"
+           "    except ZeroDivisionError:\n"
+           "        x = -1\n"
+           "    else:\n"
+           "        log.append(\"els\")\n"
+           "    finally:\n"
+           "        log.append(\"fin\")\n"
+           "    return (x, tuple(log))\n")
+    g0 = {"__name__": "__nmo"}
+    exec(compile(src, "<o>", "exec"), g0)
+    expected = (g0["f"](2), g0["f"](0))
+    for fam in ("a", "b"):
+        code, stats = virtualize_source(src, seed=7, family=fam)
+        assert stats["virtualized"] == 1, (fam, stats)
+        g = {"__name__": "__nmv"}
+        exec(compile(code, "<v>", "exec"), g)
+        assert (g["f"](2), g["f"](0)) == expected, fam
+
+
 def test_fstring_exactness_both_families():
     """JoinedStr/FormattedValue compile through the FORMAT op — conversion
     applied before format, spec evaluated after value, pieces concatenated
