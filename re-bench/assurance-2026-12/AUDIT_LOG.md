@@ -389,3 +389,43 @@ properly — pin with a factorial/fibonacci test.
 Effort estimate stands at weeks-scale for full coverage; CALL+LOAD_GLOBAL
 alone (no attrs) already covers pure-functional logic — a meaningful first
 increment measurable via pycdc reconstruction-cost delta.
+
+## 2026-12-12 — VM-ISA widening campaign: pipeline integration verified end-to-end
+
+Increment chain this campaign (each regression-gated 13/13 + preflight green):
+break/continue (781be523) → bitwise/floordiv/in-compare/dict/set ops + lazy-cmp
+exactness fix (b0f5ba8d) → try/except/raise with CPython-exact stack-depth
+unwinding (2cb5ef97) → ast.Expr compile + pipeline ordering fix (72e57d95) →
+comprehensions (948424cc) → slices + in-function imports (9ba4e245) → chained
+comparisons + augmented assignment + STORE_ATTR (68575c34) → starred/keyword
+calls + starred displays (090dd815) → general iteration + callable-valued
+calls + AnnAssign (3baab138) → try/finally inline-copy model (8cd1a240) →
+varargs/kwonly/kwarg (bb54c190).
+
+Wide-corpus coverage progression: 23% → 34% → 39% → 47% → 75% → 77%+.
+ELIGIBILITY IS EXACTNESS-GATED THROUGHOUT: unsupported shapes skip as
+plaintext, never approximate semantics.
+
+DECISIVE PIPELINE MATRIX (apply_ast_mutation strict, vm_dispatch both families):
+  A/crypto    exact=True loops-leak=False const-leak=False
+  A/logic     exact=True loops-leak=False const-leak=False
+  A/dataproc  exact=True loops-leak=False const-leak=False
+  B/crypto    exact=True loops-leak=False const-leak=False
+  B/logic     exact=True loops-leak=False const-leak=False
+  B/dataproc  exact=True loops-leak=False const-leak=False
+Payloads spanned: key-schedule crypto with try/except + bitwise ops, licence
+scoring with dict/get/min chains, data processing with comprehensions +
+nested iteration. All virtualize through the real pipeline; execution is
+bit-exact against originals; no plaintext loops or round constants survive.
+
+Two latent integration defects found and fixed during the campaign:
+1. vm_dispatch previously ran AFTER body-mutating passes — junk injection
+   made every function ineligible, so real builds had ZERO virtualization
+   despite default-on wiring. Reordered before mutators (72e57d95).
+2. ast.Expr (bare expression statements — the most common statement shape
+   in real code) was uncompilable until 72e57d95.
+
+Remaining honest gaps (all skip-safe, never miscompiled): generator
+expressions (lazy semantics — not approximated), lambda/nested closures,
+`with` statements, double-star calls, bare re-raise, combined
+try/except/finally, nested try/finally.
