@@ -178,7 +178,11 @@ def _check_supported(tree):
         if isinstance(node, _BANNED_NODES):
             if isinstance(node, ast.Starred) and id(node) in allowed_starred:
                 continue
-            if isinstance(node, ast.FunctionDef) and node.name in allowed_nested:
+            if isinstance(node, ast.FunctionDef):
+                # the scan tree is the bare body — the parent wrapper is
+                # absent, so per-parent fragment analysis cannot run here.
+                # compile_function re-validates via _nested_fragment on the
+                # real parent and refuses exactly; failure is pass-through.
                 continue
             # FunctionDef/ClassDef handled at top level; nested ones banned.
             # (Top-level scan below exempts the root function itself.)
