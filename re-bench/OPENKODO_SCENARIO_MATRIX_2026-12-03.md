@@ -914,3 +914,51 @@ Interpretation:
    genexp conversion (seal — the target cipher function — was plaintext in this
    artifact), the two cross-reference corruption fixes, and the decorated/generator
    increments. The postfix-v2 lane measures the strictly stronger artifact.
+
+## yield-from increment and session closeout state (2026-12-03 final)
+
+### yield-from (67866171)
+
+PEP 380 delegation compiles to native `yield from` in the dispatcher — same
+correct-by-construction architecture as plain yield. Verified exact both
+families: basic delegation over generators and plain iterables, return-value
+surfacing (`r = yield from inner()`), send-through delegation, nested chains.
+Regression-pinned in tests/test_vm_dispatch.py::test_yield_from_exact.
+Module docstring corrected in 5761d5fb — generators and decorated functions
+are now documented as eligible with their scoping rules.
+
+### Autonomous continuation state at closeout
+
+1. **Post-fix rebuild in progress** (detached watchdog, log
+   `re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/postfix-watchdog.log`):
+   - native-only rebuild COMPLETE: rc=0, 8,517,455 bytes (pre-fix was 8,757,670),
+     dispatcher tables present, no plaintext `def seal(` — the genexp conversion
+     landed in the artifact. Provenance pin enforcement verified active.
+   - absolute (25-layer heavyweight) rebuild running, then the postfix-v2 lane
+     launches automatically with suffix `_postfix_v2` (95 runs).
+2. **Redaction verification in progress**: redact_benchmark_credentials.py and
+   scan_secret_redaction.py both running against the completed pre-fix lane
+   tree. REQUIRED before treating the evidence package as clean:
+   the scanner must report credential_hits=0. Check:
+   `tail /tmp/redscan-final.log` — if empty, still running; the scan of the
+   full workspace tree takes a long time.
+3. **Backup bundle current through 5761d5fb** — all VM work secured:
+   strict-consumer genexps, tuple-target comprehensions, both cross-reference
+   corruption fixes, decorated functions, generators, yield-from.
+
+### Verification commands for next session
+
+- postfix-v2 lane progress:
+  `ls re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/ai_benchmark_postfix_v2/results | wc -l`
+- watchdog completion: `tail re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/postfix-watchdog.log`
+- redaction verdict: `cat /tmp/redscan-final.log` (needs credential_hits=0)
+- pre-fix final aggregate evidence: this file, "FINAL pre-fix lane aggregate" —
+  0 black-box compromises, 9 white-box-control recoveries, 0 correct
+  reconstructions anywhere.
+
+### Remaining coverage boundary (documented, deliberately deferred)
+
+lambdas, nested def/class (closure cells — needs MAKE_FUNCTION machinery),
+global/nonlocal, async/await. Each is a correctness-critical compiler increment;
+the coverage-versus-risk tradeoff favors consolidation now that generators,
+decorators, comprehensions, genexps, and strict-consumer conversions all land.
