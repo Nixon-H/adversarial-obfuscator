@@ -131,3 +131,41 @@ def test_renamer_interaction_cross_references_exact():
     ):
         out, _ = apply_ast_mutation(src, opts)
         assert run(out) == ref, opts
+
+
+def test_internal_rename_interaction_attr_strings_exact():
+    """Regression for the rename_internal/LOAD_ATTR channel (2026-12-13).
+
+    LOAD_ATTR embeds method names as table strings, invisible to the
+    internal-renamer proof. With rename_internal enabled, renaming a
+    module method while a virtualized caller resolves it by attr string
+    corrupted the artifact. The fix subtracts VM-referenced attrs from
+    both internal-rename allowlists. Pin: exactness with rename_internal +
+    unicode_ids + virtualization all active."""
+    import io
+    import contextlib
+    from obfuscator.core.pipeline import apply_ast_mutation
+
+    src = (
+        "class Engine:\n"
+        "    def seal_block(self, x):\n"
+        "        return (x * 3) % 17\n"
+        "\n"
+        "def run(x):\n"
+        "    e = Engine()\n"
+        "    return e.seal_block(x) + 1\n"
+        "\n"
+        "print('OUT', run(5))\n")
+
+    def run(code):
+        g = {'__name__': '__nm'}
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            exec(compile(code, '<x>', 'exec'), g)
+        return buf.getvalue()
+
+    ref = run(src)
+    out, _ = apply_ast_mutation(src, {
+        'vm_dispatch': 'alternate', 'unicode_ids': True,
+        'rename_internal': True, 'master_seed': 42})
+    assert run(out) == ref

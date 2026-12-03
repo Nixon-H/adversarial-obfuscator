@@ -796,3 +796,16 @@ artifacts are strictly stronger (seal becomes a 13.7KB dispatcher inside
 the same container). The lane result is therefore a LOWER bound on the
 current protection level, not the final measurement. Rebuild + relaunch
 after the `absolute` heavyweight build completes is the continuation step.
+
+## Coverage measurement on real-world Python + skip-cause analysis (2026-12-13)
+
+Post-fix coverage measured on the project's own sources (40 files, 697
+module+class functions): **54% virtualize**. Skip-cause frequency:
+decorated 24, nested-def 21, lambda 11, global/nonlocal 3 — the remaining
+mass is uncompilable-shape content (match statements, non-strict genexps,
+complex expression forms), each passing through unmodified by design.
+Decorated-function virtualization (decorators apply externally to the
+emitted real-function dispatcher — correct by construction for black-box
+decorators) is identified as the next tractable increment but deliberately
+not attempted in this session: each coverage increment is correctness-
+critical compiler work requiring full verification budget.
