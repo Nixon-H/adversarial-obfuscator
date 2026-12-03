@@ -48,6 +48,7 @@ OPS = ("CONST", "LOAD", "STORE", "ADD", "SUB", "MUL", "DIV", "MOD",
        "BAND", "BOR", "BXOR", "LSH", "RSH", "FDIV", "INV", "POS",
        "IN", "NOTIN", "BUILD_DICT", "BUILD_SET",
        "PUSH_H", "POP_H", "MATCH_EXC", "RERAISE", "RAISE", "ITER", "BUILD_SLICE", "STORE_ATTR",
+       "CALL_EX", "BUILD_LIST_EX", "BUILD_TUPLE_EX", "BUILD_SET_EX",
        "IS", "ISNOT", "AND", "OR", "JMP", "JMP_FALSE", "POP", "RETURN",
        "RANGE", "ITER_NEXT", "BUILD_TUPLE", "UNPACK", "BUILD_LIST",
        "IADD", "ISUB", "IMUL", "IDIV", "IMOD", "IPOW",
@@ -103,6 +104,19 @@ def _check_supported(tree):
     # result object would need a slot type the VM does not model) is out.
     # Calls inside range bounds are also out (bound exprs must be pure).
     allowed_calls = set()
+    # Starred nodes directly inside call args compile through CALL_EX —
+    # exempt exactly those from the blanket ban; starred anywhere else
+    # (displays compile piecewise below, targets stay banned) still hits.
+    allowed_starred = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            for _a in node.args:
+                if isinstance(_a, ast.Starred):
+                    allowed_starred.add(id(_a))
+        if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+            for _e in node.elts:
+                if isinstance(_e, ast.Starred):
+                    allowed_starred.add(id(_e))
     for node in ast.walk(tree):
         if isinstance(node, ast.For) and _for_range_parts(node) is not None:
             allowed_calls.add(id(node.iter))
@@ -115,9 +129,9 @@ def _check_supported(tree):
             raise _Unsupported("attribute store/delete")
         if isinstance(node, ast.Call):
             if id(node) not in allowed_calls:
-                # positional-only this increment; keywords/starred unsupported
-                if node.keywords or any(isinstance(a, ast.Starred) for a in node.args):
-                    raise _Unsupported("call shape")
+                # func must be a Name or Attribute chain — nothing exotic
+                if any(kw.arg is None for kw in node.keywords):
+                    raise _Unsupported("double-star call")
                 # func must be a Name or Attribute chain — nothing exotic
                 _f = node.func
                 while isinstance(_f, ast.Attribute):
@@ -125,6 +139,8 @@ def _check_supported(tree):
                 if not isinstance(_f, ast.Name):
                     raise _Unsupported("call func shape")
         if isinstance(node, _BANNED_NODES):
+            if isinstance(node, ast.Starred) and id(node) in allowed_starred:
+                continue
             # FunctionDef/ClassDef handled at top level; nested ones banned.
             # (Top-level scan below exempts the root function itself.)
             raise _Unsupported(type(node).__name__)
@@ -190,17 +206,35 @@ class _Compiler:
                 # globals() is exactly the namespace CPython would use).
                 self.emit("LOAD_GLOBAL", node.id)
         elif isinstance(node, ast.Call):
-            # positional-only calls this increment; keywords/starred are
-            # explicit skips, never silent miscompilation.
-            if node.keywords:
-                raise _Unsupported("keyword call")
-            for a in node.args:
-                if isinstance(a, ast.Starred):
-                    raise _Unsupported("starred call")
-            self.compile_expr(node.func)
-            for a in node.args:
-                self.compile_expr(a)
-            self.emit("CALL", len(node.args))
+            _has_star = any(isinstance(a, ast.Starred) for a in node.args)
+            if not node.keywords and not _has_star:
+                self.compile_expr(node.func)
+                for a in node.args:
+                    self.compile_expr(a)
+                self.emit("CALL", len(node.args))
+            else:
+                # full call shape: positional pieces (starred pieces
+                # compile their inner iterable; the handler extends),
+                # then keyword values in source order. Exactness: func
+                # evaluates first, pieces left-to-right, matching
+                # CPython for the standard pos-then-kw shape; duplicate
+                # keywords and type errors surface from the real call.
+                self.compile_expr(node.func)
+                star_flags = []
+                for a in node.args:
+                    if isinstance(a, ast.Starred):
+                        star_flags.append(True)
+                        self.compile_expr(a.value)
+                    else:
+                        star_flags.append(False)
+                        self.compile_expr(a)
+                kw_names = []
+                for kw in node.keywords:
+                    if kw.arg is None:
+                        raise _Unsupported("double-star call")
+                    kw_names.append(kw.arg)
+                    self.compile_expr(kw.value)
+                self.emit("CALL_EX", (len(node.args), tuple(star_flags), tuple(kw_names)))
         elif isinstance(node, ast.Attribute):
             if not isinstance(node.ctx, ast.Load):
                 raise _Unsupported("non-load attribute in expr")
@@ -439,6 +473,21 @@ class _Compiler:
                     raise _Unsupported("starred display")
                 self.compile_expr(elt)
             self.emit("BUILD_LIST", len(node.elts))
+        elif isinstance(node, (ast.List, ast.Tuple, ast.Set)) and any(
+                isinstance(e, ast.Starred) for e in node.elts):
+            # piecewise construction: plain pieces append, starred pieces
+            # extend — exact unpacking semantics in source order.
+            flags = []
+            for e in node.elts:
+                if isinstance(e, ast.Starred):
+                    flags.append(True)
+                    self.compile_expr(e.value)
+                else:
+                    flags.append(False)
+                    self.compile_expr(e)
+            op = {"List": "BUILD_LIST_EX", "Tuple": "BUILD_TUPLE_EX",
+                  "Set": "BUILD_SET_EX"}[type(node).__name__]
+            self.emit(op, (len(node.elts), tuple(flags)))
         elif isinstance(node, ast.Dict):
             # dict display: keys/values evaluated pairwise in source order
             # (exact CPython order), then BUILD_DICT zips them off.
@@ -1038,6 +1087,42 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         "            _as=[_stack.pop() for _ in range(_m)];_as.reverse()\n"
         "            _f=_stack.pop()\n"
         "            _stack.append(_f(*_as));_pc+=1  # CALL" % encoding["CALL"],
+        "        elif _op == %d:\n"
+        "            _m,_fl=_code[_pc][1]\n"
+        "            _ps=[_stack.pop() for _ in range(_m)];_ps.reverse()\n"
+        "            _r=[]\n"
+        "            for _pi in range(_m):\n"
+        "                if _fl[_pi]: _r.extend(_ps[_pi])\n"
+        "                else: _r.append(_ps[_pi])\n"
+        "            _stack.append(list(_r));_pc+=1  # BUILD_LIST_EX" % encoding["BUILD_LIST_EX"],
+        "        elif _op == %d:\n"
+        "            _m,_fl=_code[_pc][1]\n"
+        "            _ps=[_stack.pop() for _ in range(_m)];_ps.reverse()\n"
+        "            _r=[]\n"
+        "            for _pi in range(_m):\n"
+        "                if _fl[_pi]: _r.extend(_ps[_pi])\n"
+        "                else: _r.append(_ps[_pi])\n"
+        "            _stack.append(tuple(_r));_pc+=1  # BUILD_TUPLE_EX" % encoding["BUILD_TUPLE_EX"],
+        "        elif _op == %d:\n"
+        "            _m,_fl=_code[_pc][1]\n"
+        "            _ps=[_stack.pop() for _ in range(_m)];_ps.reverse()\n"
+        "            _r=[]\n"
+        "            for _pi in range(_m):\n"
+        "                if _fl[_pi]: _r.extend(_ps[_pi])\n"
+        "                else: _r.append(_ps[_pi])\n"
+        "            _stack.append(set(_r));_pc+=1  # BUILD_SET_EX" % encoding["BUILD_SET_EX"],
+        "        elif _op == %d:\n"
+        "            _np,_sf,_kn=_code[_pc][1]\n"
+        "            _kws={}\n"
+        "            for _kn2 in reversed(_kn): _kws[_kn2]=_stack.pop()\n"
+        "            _pc2=_np\n"
+        "            _pcs=[_stack.pop() for _ in range(_pc2)];_pcs.reverse()\n"
+        "            _f=_stack.pop()\n"
+        "            _as=[]\n"
+        "            for _pi in range(_pc2):\n"
+        "                if _sf[_pi]: _as.extend(_pcs[_pi])\n"
+        "                else: _as.append(_pcs[_pi])\n"
+        "            _stack.append(_f(*_as,**_kws));_pc+=1  # CALL_EX" % encoding["CALL_EX"],
         "        elif _op == %d: _hs.append((_code[_pc][1],len(_stack)));_pc+=1  # PUSH_H" % encoding["PUSH_H"],
         "        elif _op == %d: _stack.append(iter(_stack.pop()));_pc+=1  # ITER" % encoding["ITER"],
         "        elif _op == %d: _st=_stack.pop();_up=_stack.pop();_lo=_stack.pop();_stack.append(slice(_lo,_up,_st));_pc+=1  # BUILD_SLICE" % encoding["BUILD_SLICE"],
@@ -1203,6 +1288,25 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "        _as=[_k.pop() for _ in range(_m)];_as.reverse()\n"
         "        _f=_k.pop()\n"
         "        _k.append(_f(*_as))\n        return _p+1",
+        "    def _h_buildex(st, _ctor):\n        _s,_k,_c,_p,_r=st\n"
+        "        _m,_fl=_c[_p][1]\n"
+        "        _ps=[_k.pop() for _ in range(_m)];_ps.reverse()\n"
+        "        _r=[]\n"
+        "        for _pi in range(_m):\n"
+        "            if _fl[_pi]: _r.extend(_ps[_pi])\n"
+        "            else: _r.append(_ps[_pi])\n"
+        "        _k.append(_ctor(_r))\n        return _p+1",
+        "    def _h_callex(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        _np,_sf,_kn=_c[_p][1]\n"
+        "        _kws={}\n"
+        "        for _kn2 in reversed(_kn): _kws[_kn2]=_k.pop()\n"
+        "        _pcs=[_k.pop() for _ in range(_np)];_pcs.reverse()\n"
+        "        _f=_k.pop()\n"
+        "        _as=[]\n"
+        "        for _pi in range(_np):\n"
+        "            if _sf[_pi]: _as.extend(_pcs[_pi])\n"
+        "            else: _as.append(_pcs[_pi])\n"
+        "        _k.append(_f(*_as,**_kws))\n        return _p+1",
         "    def _h_loadsubs(st):\n        _s,_k,_c,_p,_r=st\n"
         "        _i=_k.pop();_o=_k.pop()\n"
         "        _k.append(_o[_i])\n        return _p+1",
@@ -1254,7 +1358,7 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         ("BUILD_TUPLE", "_h_buildtuple"), ("UNPACK", "_h_unpack"),
         ("BUILD_LIST", "_h_buildlist"),
         ("LOAD_GLOBAL", "_h_loadglobal"), ("LOAD_ATTR", "_h_loadattr"),
-        ("CALL", "_h_call"), ("LOAD_SUBSCR", "_h_loadsubs"),
+        ("CALL", "_h_call"), ("CALL_EX", "_h_callex"), ("LOAD_SUBSCR", "_h_loadsubs"),
         ("STORE_SUBSCR", "_h_storesubs"),
         ("INV", "_h_inv"), ("POS", "_h_pos"),
         ("BUILD_DICT", "_h_builddict"), ("BUILD_SET", "_h_buildset"),
@@ -1269,6 +1373,8 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
     for op in ("IADD", "ISUB", "IMUL", "IDIV", "IMOD", "IPOW"):
         table.append((op, None))
     for op in cmp_ops:
+        table.append((op, None))
+    for op in ("BUILD_LIST_EX", "BUILD_TUPLE_EX", "BUILD_SET_EX"):
         table.append((op, None))
     table.append(("AND", None))
     table.append(("OR", None))
@@ -1292,6 +1398,11 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         elif op in cmp_which:
             tlines.append("        %d: (lambda st,_w=%r: _h_cmp(st,_w)),"
                           % (encoding[op], cmp_which[op]))
+        elif op in ("BUILD_LIST_EX", "BUILD_TUPLE_EX", "BUILD_SET_EX"):
+            ctor = {"BUILD_LIST_EX": list, "BUILD_TUPLE_EX": tuple,
+                    "BUILD_SET_EX": set}[op]
+            tlines.append("        %d: (lambda st,_c=%s: _h_buildex(st,_c)),"
+                          % (encoding[op], ctor.__name__))
         else:
             w = "and" if op == "AND" else "or"
             tlines.append("        %d: (lambda st,_w=%r: _h_bool(st,_w)),"
