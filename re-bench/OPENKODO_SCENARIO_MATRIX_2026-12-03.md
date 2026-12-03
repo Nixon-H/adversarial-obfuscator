@@ -334,3 +334,28 @@ irgen/llvmgen batch green).
 outright; every artifact that was successfully built and benchmarked (including
 the fixed scenario artifact) compiled identically before and after. No redo
 required.
+
+## Addendum — full strict-binding false-positive family closed (eb2cd4a7, ec2f14f0)
+
+The proactive audit that followed the vararg fix swept every Python binding
+construct against strict compilation and found the failure was one instance
+of a family.  All now fixed and regression-pinned:
+
+| Construct | Defect | Fix |
+|---|---|---|
+| `*args`/`**kwargs`/kwonly/posonly params | never bound in the symbol table | bound like positional params |
+| tuple/list destructuring (`a, b = ...`, `a, *rest = ...`) | documented as "silently ignored" — element names unbound | recursive binding of every target name |
+| walrus `(n := ...)` | not compiled at all | compiles as bind-and-yield |
+| nested def value references (`return inner`) | def name never bound in enclosing scope | bound as opaque-zero handle (same pattern as class/builtin values) |
+| sibling nested-def reads across scopes | no resolution path | prescan frame defs fallback |
+| annotated assignment `x: int = ...` | no dispatch entry | compiles as plain assignment |
+
+Verification: 36/36 seeded strict-compile runs clean across 6 payload shapes
+× 3 seeds × 2 flag configs; 6/6 seeds clean on the exact CI fixture;
+25,495 tests pass across the 40 irgen-consuming test files; strictness
+preserved (genuinely unbound names still fail, pinned in both directions).
+
+Coverage gap closed structurally: seeded emitter→irgen integration tests
+(`tests/test_emitter_irgen_strict_integration.py`) now pin the contract in
+pytest that was previously enforced only by the cancellable post-test CI
+build step — the reason the defect class stayed invisible for so long.
