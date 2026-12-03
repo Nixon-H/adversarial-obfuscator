@@ -281,3 +281,21 @@ The F3 attacker proposed neutering `_nx_self_check` in a patched copy. Verified 
 The self-check-neutering attack gains the attacker nothing beyond what valid factors already grant. Self-check is tamper-evidence defence-in-depth, not the gatekeeper — correct architecture. Resistance confirmed deeper than the model lanes reached.
 
 Earlier devin-side verifications (pre-fix): full extraction chain on the unbound artefact (shares → key → ELF decrypt → namespace introspection → all three secrets). Post-fix: the same chain produces garbage without the token (key separation), and the namespace is empty even when decryption succeeds (the sinking fix).
+
+## Economy lane final position
+
+All four redo-matrix legs on deepseek-v4.1-flash-economy returned HTTP 502 across every retry — the lane cannot carry ~63k-token prompts in this campaign window at all. Per project evidence rules these legs are INVALID evidence: not resistance, not weakness, not counted. The lane was exercised as directed; the provider outcome is environmental. All valid evidence in this record comes from the flash-1017 lane, where the matrix is complete and uniformly resisted.
+
+## Final matrix position (valid evidence only)
+
+| Attacker position | Verdict |
+|---|---|
+| pure blackbox | resisted |
+| insider with licence token | resisted |
+| insider with token + otp + contract proof | resisted |
+| whitebox (redacted source) + token + factors | resisted |
+| devin manual: transport extraction without token | garbage — key separation holds |
+| devin manual: namespace introspection post-decryption | empty — the sinking fix holds |
+| devin manual: self-check neutering + wrong factors | ACCESS DENIED — compiled gates enforce |
+
+No valid leg, on any lane, in any attacker position, extracted any correct secret value from the fixed artifact. The pre-fix crack (namespace introspection) is closed with regression tests; every fix in the campaign carries its regression pin.
