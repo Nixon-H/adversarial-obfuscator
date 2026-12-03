@@ -1098,3 +1098,22 @@ Validation note: the 25,756-passed partition ran against 6854594d, before the
 91faf5b0 fix. The fix is strictly conservative-direction (refuses cases that
 previously miscompiled; cannot change behavior of correctly-virtualizing
 programs — they had no such captures). 71/71 battery green after the fix.
+
+
+## Postfix-v2 lane live (2026-12-04)
+
+The heavyweight absolute rebuild completed rc=0 (2026-12-03T23:21:30Z); the
+postfix-v2 measurement lane auto-launched and is producing results. Early
+tally at 6 results: zero secret recovery, zero correct reconstructions — all
+black-box scenarios so far (binary-only-external x5, static-analysis-only x1).
+The lane continues autonomously.
+
+IMPORTANT interpretation caveat (documented since the rebuild started): these
+artifacts measure an INTERMEDIATE compiler state — the build process imported
+the compiler before the BaseException routing fix, VM-B generators, closures,
+lambdas, VM-B parity, and both capture-miscompile fixes landed. Python module
+imports are fixed at process start, so later working-tree edits did not enter
+the artifacts. The artifacts DO include genexps, tuple targets, decorated
+functions, generators, yield-from, and both renamer cross-reference fixes —
+strictly stronger than the pre-fix measured artifacts. A final HEAD-accurate
+measurement requires one more rebuild cycle after the lane completes.
