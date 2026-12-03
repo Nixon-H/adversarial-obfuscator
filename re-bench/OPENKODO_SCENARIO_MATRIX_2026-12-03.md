@@ -665,3 +665,24 @@ but the crypto-container partition's 2 errors were fixture-setup timeouts
 during concurrent Ghidra/build load; same partition passes rc=0 under the
 canonical runner per the 2026-12-01 correction. Not pursued further absent
 evidence of a real regression.
+
+## Coverage-boundary verification — async/genexp/cipher-payload probes (2026-12-13)
+
+Direct probes of the widened ISA's correctness boundary on the exact benchmark
+payload shapes:
+
+| Probe | Result | Interpretation |
+|---|---|---|
+| `async def` with await in body | passes through unmodified; surrounding sync functions virtualize; `asyncio.run` exact both families | conservative exclusion — no corruption vector |
+| `async def` without await | also passes through unmodified | transformer only candidates plain `FunctionDef`; documented coverage gap, not a correctness risk |
+| genexp closure inside `seal` (`bytes(a ^ b for a, b in zip(data, ks))`) | **bit-exact both families** on the real cipher payload | genexp exactness verified on the benchmark shape itself |
+| benchmark cipher.py end-to-end | keystream + seal virtualize (2/3); trivial 1-statement `main` driver skips in the compile path — minor coverage leak, no semantic impact | payload crypto is inside the VM; driver plaintext is behaviorally content-free |
+| hard residue confirmed | lambdas/closures/nested-function capture, generators/yield, global/nonlocal — remain ineligible | the honest documented gap; closure conversion is the weeks-scale increment not attempted |
+
+**Post-hardening benchmark artifact**: `absolute-native-only` cipher rebuilt
+with the full current protection stack (VM default-on + flattened 62,304-byte
+nixon_core.so), build rc=0 in 234s, 8,757,670 bytes, sha256
+a30296b9caf6eefe415d3f36e5157a1672bd04f6b5e1974c92af09eafe1684b9. Static
+surface measurement: zero plaintext `def keystream`/`def seal`, zero round
+constants, zero dispatcher markers visible in the encrypted container — as
+designed, since virtualization composes underneath packing/encryption.
