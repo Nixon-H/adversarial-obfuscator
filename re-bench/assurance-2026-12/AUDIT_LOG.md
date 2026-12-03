@@ -352,3 +352,40 @@ linux-first, conflicting with the all-platforms requirement; or
 the payload itself (the asset that actually matters), is portable by
 construction, and has a measurable reconstruction-cost ceiling far above
 anything native-machine-code obfuscation can reach. The measurements say B.
+
+## VM-ISA widening — implementation blueprint (from architecture read)
+
+Architecture confirmed: transformer (obfuscator/vm_dispatch.py, 847 lines)
+converts eligible function bodies into custom VM bytecode; the interpreter
+ships as GENERATED SOURCE embedded in the artifact (emit_vm_a switch family,
+emit_vm_b threaded family); execution via per-op handler functions with
+per-build shuffled opcode encoding (seed-diversified).
+
+Exact integration points for CALL widening (in dependency order):
+1. OPS tuple (line 46): add CALL, LOAD_GLOBAL, LOAD_ATTR — encoding shuffles
+   automatically (seed-derived), no additional crypto work
+2. emission: compile Call/Attribute/Name-global AST nodes into the new ops —
+   the existing node walkers in the transformer show the pattern
+3. runtime handlers: the emitted interpreter template needs handler defs —
+   LOAD_GLOBAL reads from a globals dict passed into the dispatcher wrapper
+   (the wrapper must thread func.__globals__ through); CALL pops callable +
+   nargs and invokes; LOAD_ATTR does getattr with constant attr name
+4. eligibility: relax _check_loads_resolve for names that are resolvable
+   globals at transform time — CRITICAL correctness rule: only names that
+   are module-global or builtin may pass; closure cells stay unsupported
+   (they genuinely can't resolve through __globals__)
+5. verification gate per increment: semantic-preservation tests comparing
+   virtualized vs original across input matrices BEFORE any coverage claims;
+   the project's own tests/test_vm_dispatch* suite is the harness pattern
+
+Correctness risks ranked: (1) mutable-globals capture semantics — runtime
+resolution via __globals__ is correct-by-construction here; (2) method calls
+need LOAD_ATTR+CALL composition — test self-calls carefully; (3) exceptions
+inside calls propagate through the interpreter boundary — needs explicit
+pass-through testing; (4) recursion — virtualized function calling itself
+resolves through globals correctly IF the module-level def name is rebound
+properly — pin with a factorial/fibonacci test.
+
+Effort estimate stands at weeks-scale for full coverage; CALL+LOAD_GLOBAL
+alone (no attrs) already covers pure-functional logic — a meaningful first
+increment measurable via pycdc reconstruction-cost delta.
