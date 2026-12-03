@@ -63,7 +63,7 @@ OPS = ("CONST", "LOAD", "STORE", "ADD", "SUB", "MUL", "DIV", "MOD",
        "RANGE", "ITER_NEXT", "BUILD_TUPLE", "UNPACK", "BUILD_LIST",
        "IADD", "ISUB", "IMUL", "IDIV", "IMOD", "IPOW",
        "LOAD_GLOBAL", "LOAD_ATTR", "CALL", "LOAD_SUBSCR", "STORE_SUBSCR",
-       "YIELD")
+       "YIELD", "YIELD_FROM")
 
 
 class _Unsupported(Exception):
@@ -98,7 +98,7 @@ def _for_range_parts(node):
 #: swallowed that as "ineligible", and the whole VM corpus reported zero
 #: eligible functions there.
 _BANNED_NODES = (
-    ast.YieldFrom, ast.Await,
+    ast.Await,
     ast.Global, ast.Nonlocal, ast.Lambda,
     ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Starred,
     ast.Delete,  # Slice compiles via BUILD_SLICE — exact object semantics
@@ -301,6 +301,12 @@ class _Compiler:
             else:
                 self.emit("CONST", None)
             self.emit("YIELD")
+        elif isinstance(node, ast.YieldFrom):
+            # PEP 380 delegation: native `yield from` in the dispatcher —
+            # send/throw/close delegation and the subgenerator return value
+            # all correct by construction.
+            self.compile_expr(node.value)
+            self.emit("YIELD_FROM")
         elif isinstance(node, ast.Attribute):
             if not isinstance(node.ctx, ast.Load):
                 raise _Unsupported("non-load attribute in expr")
@@ -1302,6 +1308,7 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         # emitted def a real generator — suspension/send/close correct by
         # construction. The sent value is pushed back onto the VM stack.
         "        elif _op == %d: _stack.append((yield _stack.pop())); _pc+=1  # YIELD" % encoding["YIELD"],
+        "        elif _op == %d: _stack.append((yield from _stack.pop())); _pc+=1  # YIELD_FROM" % encoding["YIELD_FROM"],
     ] if has_yield else []) + [
         "        elif _op == %d: _s=_stack.pop();_e=_stack.pop();_t=_stack.pop();_stack.append(iter(range(_t,_e,_s)));_pc+=1  # RANGE" % encoding["RANGE"],
         "        elif _op == %d:" % encoding["ITER_NEXT"],
@@ -1818,7 +1825,7 @@ class VMDispatchTransformer(ast.NodeTransformer):
                 # plaintext attribute uses but cannot see table strings.
                 self.referenced_attrs.add(_ins[1])
         doc = ast.get_docstring(node)
-        has_yield = any(isinstance(_n, ast.Yield) for _n in ast.walk(node))
+        has_yield = any(isinstance(_n, (ast.Yield, ast.YieldFrom)) for _n in ast.walk(node))
         if self.family == "b" and not has_yield:
             src = emit_vm_b(node.name, params, defaults, n_posonly,
                             slots, code, encoding, enc_seed, doc, sig_extra)

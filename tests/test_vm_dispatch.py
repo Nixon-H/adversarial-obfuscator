@@ -535,6 +535,52 @@ def test_generators_exact():
     assert ns["f"](21) == 42
 
 
+def test_yield_from_exact():
+    """yield-from delegates natively in the dispatcher — PEP 380 send/throw/
+    close delegation and subgenerator return values correct by construction."""
+    src = ("def inner():\n    yield 1\n    yield 2\n\n"
+           "def f():\n    yield from inner()\n    yield from [3, 4]\n    yield 5\n")
+    ns0 = _exec_ns(src, "o")
+    for fam in ("a", "b"):
+        code, stats = virtualize_source(src, seed=7, family=fam)
+        assert stats["virtualized"] >= 1, (fam, stats)
+        ns = _exec_ns(code, "v")
+        assert list(ns["f"]()) == list(ns0["f"]()) == [1, 2, 3, 4, 5]
+
+    # the subgenerator return value surfaces as the yield-from value
+    src2 = ("def inner():\n    yield 1\n    return 42\n\n"
+            "def f():\n    r = yield from inner()\n    yield r\n")
+    ns0 = _exec_ns(src2, "o2")
+    for fam in ("a", "b"):
+        code, _ = virtualize_source(src2, seed=7, family=fam)
+        ns = _exec_ns(code, "v2")
+        assert list(ns["f"]()) == list(ns0["f"]()) == [1, 42]
+
+    # send-values delegate through the chain
+    src3 = ("def inner():\n    x = yield 1\n    yield x * 10\n\n"
+            "def f():\n    yield from inner()\n")
+    ns0 = _exec_ns(src3, "o3")
+    for fam in ("a", "b"):
+        code, _ = virtualize_source(src3, seed=7, family=fam)
+        ns = _exec_ns(code, "v3")
+        vals = []
+        for factory in (ns0["f"], ns["f"]):
+            g = factory()
+            next(g)
+            vals.append(g.send(7))
+        assert vals[0] == vals[1] == 70
+
+    # nested delegation chains
+    src4 = ("def a():\n    yield 1\n\n"
+            "def b():\n    yield from a()\n    yield 2\n\n"
+            "def f():\n    yield from b()\n    yield 3\n")
+    ns0 = _exec_ns(src4, "o4")
+    for fam in ("a", "b"):
+        code, _ = virtualize_source(src4, seed=7, family=fam)
+        ns = _exec_ns(code, "v4")
+        assert list(ns["f"]()) == list(ns0["f"]()) == [1, 2, 3]
+
+
 def test_cipher_payload_shape_virtualizes_exactly():
     """Pin the benchmark cipher payload shape: keystream + seal + main all
     virtualize (3/3) with bit-exact seal/keystream outputs. Regression
