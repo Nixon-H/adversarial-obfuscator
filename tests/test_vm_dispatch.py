@@ -401,6 +401,16 @@ def test_strict_conversion_refuses_shadowed_builtin():
         assert isinstance(r[1], _t.GeneratorType), type(r[1])
 
 
+def test_genexp_interaction_edges_exact():
+    """Interaction of the strict-consumer conversion with other recent
+    machinery: try-region unwinding and filtered tuple targets."""
+    assert_agree("def f(xs):\n    try:\n        return ('ok', sum(1 // x for x in xs))\n"
+                 "    except ZeroDivisionError:\n        return ('zde', 0)\n",
+                 ([1, 2],), ([1, 0, 2],), ([],))
+    assert_agree("def f(ps):\n    return sum(a * b for a, b in ps if a > 1)\n",
+                 ([(1, 5), (3, 4), (2, 2)],), ([],))
+
+
 def test_cipher_payload_shape_virtualizes_exactly():
     """Pin the benchmark cipher payload shape: keystream + seal + main all
     virtualize (3/3) with bit-exact seal/keystream outputs. Regression
