@@ -1415,7 +1415,7 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
     body = (
         "        try:\n" + _shifted + "\n"
         "        except BaseException:\n"  # BaseException: GeneratorExit/SystemExit/KeyboardInterrupt must route into VM finally handlers — real Python runs finally for them
-        "            _exc=__import__('sys').exc_info()[1]\n"
+        "            _exc=_nx_sys.exc_info()[1]\n"  # pre-imported: __import__ fails during interpreter teardown when generators finalize
         "            if _hs:\n"
         "                _pc,_d=_hs.pop()\n"
         "                _stack[:]=_stack[:_d]\n"
@@ -1442,8 +1442,24 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
     return _match_unpack_text(_vm_src)
 
 
+def _gen_loop_b(encoding):
+    """VM-B dispatch-loop body for generator payloads: yield ops execute
+    inline in the dispatcher frame (never in a closure — a yield inside a
+    closure would make the closure, not the dispatcher, the generator),
+    everything else stays threaded through the handler table."""
+    return (
+        "        try:\n"
+        "            if _op == %d: _st[1].append((yield _st[1].pop())); _st[3]+=1\n"
+        "            elif _op == %d: _st[1].append((yield from _st[1].pop())); _st[3]+=1\n"
+        "            else:\n"
+        "                _h=_handlers.get(_op)\n"
+        "                if _h is None: raise RuntimeError('bad opcode')\n"
+        "                _st[3]=_h(_st)\n"
+    ) % (encoding["YIELD"], encoding["YIELD_FROM"])
+
+
 def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
-              encoding, seed, doc=None, sig_extra=None):
+              encoding, seed, doc=None, sig_extra=None, has_yield=False):
     """VM-B: threaded/indirect dispatcher (handler table + shared workers).
 
     Handlers are closures invoked as handlers[op](st); definition and
@@ -1685,7 +1701,7 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
             tlines.append("        %d: (lambda st,_w=%r: _h_bool(st,_w)),"
                           % (encoding[op], w))
     doc_line = '    """%s"""\n' % doc.replace('"""', '"') if doc else ""
-    _vm_src = (
+    _vm_src = ((
         "def %s(%s):\n%s"
         "    import sys as _nx_sys\n"
         "    import operator as _nx_vmop\n"
@@ -1703,12 +1719,14 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "    _n=len(_code)\n"
         "    while _st[3]<_n:\n"
         "        _op=_code[_st[3]][0]\n"
+    ) + (_gen_loop_b(encoding) if has_yield else (
         "        _h=_handlers.get(_op)\n"
         "        if _h is None: raise RuntimeError('bad opcode')\n"
         "        try:\n"
         "            _st[3]=_h(_st)\n"
+    )) + (
         "        except BaseException:\n"  # BaseException: GeneratorExit/SystemExit/KeyboardInterrupt must route into VM finally handlers — real Python runs finally for them
-        "            _exc=__import__('sys').exc_info()[1]\n"
+        "            _exc=_nx_sys.exc_info()[1]\n"  # pre-imported: __import__ fails during interpreter teardown when generators finalize
         "            if _hs:\n"
         "                _pc,_d=_hs.pop()\n"
         "                _st[3]=_pc\n"
@@ -1717,7 +1735,7 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "            else:\n"
         "                raise\n"
         "    return _ret[0]\n"
-    ) % (func_name, _signature(params, defaults, n_posonly, sig_extra), doc_line,
+    )) % (func_name, _signature(params, defaults, n_posonly, sig_extra), doc_line,
          _slot_name_table(slots), nslots, inits, _code_table(code),
          "\n".join(defs), "\n".join(tlines))
     return _match_unpack_text(_vm_src)
@@ -1843,15 +1861,13 @@ class VMDispatchTransformer(ast.NodeTransformer):
                 self.referenced_attrs.add(_ins[1])
         doc = ast.get_docstring(node)
         has_yield = any(isinstance(_n, (ast.Yield, ast.YieldFrom)) for _n in ast.walk(node))
-        if self.family == "b" and not has_yield:
+        if self.family == "b":
+            # VM-B supports generators directly: yield ops execute inline
+            # in the dispatcher frame, everything else stays threaded.
             src = emit_vm_b(node.name, params, defaults, n_posonly,
-                            slots, code, encoding, enc_seed, doc, sig_extra)
+                            slots, code, encoding, enc_seed, doc, sig_extra,
+                            has_yield=has_yield)
         else:
-            # Generator payloads always take the VM-A shape even in
-            # family-B builds: VM-B handlers are closures, and a yield
-            # inside a closure would make the closure — not the
-            # dispatcher — the generator. Correctness first; family
-            # diversification is preserved for non-generator functions.
             src = emit_vm_a(node.name, params, defaults, n_posonly,
                             slots, code, encoding, enc_seed, doc, sig_extra,
                             has_yield=has_yield)
