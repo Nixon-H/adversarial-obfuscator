@@ -37,6 +37,11 @@ except Exception:
         _NX_BUILTINS_DICT = {}
 
 
+# 2026-12 assurance round, external-review hardening: the digest covered
+# key NAMES only, so reassigning a value in place left it byte-identical.
+# Value identity is now mixed in: rebinding a name to a different object
+# trips check_host within the same process. Cost-raising inside the
+# documented in-process limitation, not a trust boundary.
 def _nx_digest_ns(ns):
     try:
         _keys = sorted(ns.keys())
@@ -45,6 +50,10 @@ def _nx_digest_ns(ns):
     _h = _hashlib.sha256()
     for _k in _keys:
         _h.update(str(_k).encode("utf-8", errors="ignore"))
+        try:
+            _h.update(str(id(ns.get(_k))).encode("ascii"))
+        except Exception:
+            _h.update(b"?")
         _h.update(b"\\x00")
     return _h.hexdigest()
 
