@@ -1117,3 +1117,63 @@ the artifacts. The artifacts DO include genexps, tuple targets, decorated
 functions, generators, yield-from, and both renamer cross-reference fixes —
 strictly stronger than the pre-fix measured artifacts. A final HEAD-accurate
 measurement requires one more rebuild cycle after the lane completes.
+
+
+## VM-ISA widening round 2 (2026-12-04) — coverage 54% to 66%
+
+Five increments landed, all exact both families, validated by fresh
+unit-static-2 partition: 25,756 passed, zero regressions (sole failure the
+confirmed pre-existing documented-flags contract):
+
+| increment | mechanism | key exactness evidence |
+|---|---|---|
+| f-strings (6d2b1239) | FORMAT op both families | conversions, specs, nested specs, empty spec, eval order, error propagation |
+| with-statements (da69b998) | PEP 343 desugar into verified try machinery | suppression, triple-passing, enter/exit failure semantics, return-in-with |
+| try/except/finally combined (da69b998) | language-reference nesting desugar | else-clause exception coverage correct |
+| in-place bitwise ops (ac4ff3c6) | operator-module in-place functions | immutable exactness + mutation identity |
+| multi-target assign (ac4ff3c6) | evaluate-once bind-left-to-right | shared-mutation identity |
+
+CRITICAL methodology lesson of the round: two defects were found only by
+harness-hardening, invisible to behavior-only probing. (1) local_names was a
+frozenset — desugar temp-name registration raised AttributeError, swallowed
+by the transformer, so with-statements silently never virtualized. (2) the
+exactness probes used modules mixing class definitions: non-virtualized
+passthrough is trivially behavior-exact, camouflaging the failure. The
+honest pattern — isolate the target as the only function in the module so
+the stats count is proof — is now the pinned regression harness standard.
+
+## genexp-as-object — the next increment, design
+
+Frontier measurement after round 2: genexp-position analysis on project
+sources shows sole-call-arg dominates (160 positions; strict-consumer
+conversion already covers the true-builtin cases). The sound general
+conversion, correct by construction per PEP 289:
+
+    f(x*2 for x in xs)
+    =>
+    def \x00geN(\x00it0, <captures>):   # hoisted before the statement
+        for x in \x00it0:
+            yield x*2
+    f(\x00geN(xs))
+
+- outermost iterable becomes a PARAMETER: it evaluates inline at exactly the
+  genexp's expression position (eager-eval ordering exact by construction);
+  nested iterables stay lazy inside the body
+- generator-function call creates the object without running the body —
+  exactly genexp creation semantics
+- captures through the verified closure machinery under the same write-once-
+  dominant fragment; comprehension loop variables are local to the synthetic
+  def (not captures), matching py3 non-leaking semantics
+- def hoisting before the enclosing top-level statement is exact because
+  write-once dominance makes capture-binding timing unobservable
+- conservative refusals: genexps nested inside genexp clauses, captures
+  failing the fragment, multi-target non-name shapes
+
+Implementation note: inject synthetic defs into func.body BEFORE the closure
+fragment analysis runs, so the standard machinery picks them up; expression
+positions mutate inline to the factory call. Estimated the deepest surgery
+of the series — staged implementation with checkpoint commits.
+
+## lane status
+
+postfix-v2 lane at 46/95 results, zero-compromise holding so far.
