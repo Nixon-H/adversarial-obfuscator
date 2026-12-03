@@ -91,6 +91,7 @@ OPS = ("CONST", "LOAD", "STORE", "ADD", "SUB", "MUL", "DIV", "MOD",
        "IS", "ISNOT", "AND", "OR", "JMP", "JMP_FALSE", "POP", "RETURN",
        "RANGE", "ITER_NEXT", "BUILD_TUPLE", "UNPACK", "BUILD_LIST",
        "IADD", "ISUB", "IMUL", "IDIV", "IMOD", "IPOW",
+       "IBAND", "IBOR", "IBXOR", "ILSH", "IRSH", "IFDIV",
        "LOAD_GLOBAL", "LOAD_ATTR", "CALL", "LOAD_SUBSCR", "STORE_SUBSCR",
        "YIELD", "YIELD_FROM", "MAKE_CLOSURE", "FORMAT")
 
@@ -721,7 +722,19 @@ class _Compiler:
             self.compile_nested_def(node)
         elif isinstance(node, ast.Assign):
             if len(node.targets) != 1:
-                raise _Unsupported("multi-target assign")
+                # a = b = v: value evaluates ONCE, targets bind left-to-right
+                # to the same object. Correct desugar through a temp slot —
+                # restricted to all-Name targets (mixed shapes conservative).
+                if not all(isinstance(t, ast.Name) for t in node.targets):
+                    raise _Unsupported("multi-target assign")
+                tmp = "\x00mt%d" % len(self.code)
+                self.local_names.add(tmp)
+                self.compile_expr(node.value)
+                self.emit("STORE", self.slot(tmp))
+                for t in node.targets:
+                    self.emit("LOAD", self.slot(tmp))
+                    self.emit("STORE", self.slot(t.id))
+                return
             tgt = node.targets[0]
             if isinstance(tgt, ast.Name):
                 self.compile_expr(node.value)
@@ -756,15 +769,14 @@ class _Compiler:
                 raise _Unsupported("assign target")
         elif isinstance(node, ast.AugAssign):
             _iaop = {"Add": "IADD", "Sub": "ISUB", "Mult": "IMUL",
-                     "Div": "IDIV", "Mod": "IMOD", "Pow": "IPOW"}.get(
+                     "Div": "IDIV", "Mod": "IMOD", "Pow": "IPOW",
+                     "BitAnd": "IBAND", "BitOr": "IBOR", "BitXor": "IBXOR",
+                     "LShift": "ILSH", "RShift": "IRSH",
+                     "FloorDiv": "IFDIV"}.get(
                          type(node.op).__name__)
             if _iaop is None:
-                # bitwise/floordiv in-place ops fall back to the plain
-                # arithmetic op then store-back: iadd-family only matters
-                # for mutating types, and the store-back writes the result
-                # regardless — exact for immutable semantics, and for
-                # mutating types operator.iadd already handles the three
-                # arithmetic cases modelled above.
+                # MatMult (@=) has no operator-module in-place spelling in
+                # this table and no real-world payload use — conservative.
                 raise _Unsupported("augassign op")
             if isinstance(node.target, ast.Name):
                 self.emit("LOAD", self.slot(node.target.id))
@@ -1497,7 +1509,10 @@ def compile_function(func, encoding, mask_rng=None, module_binds=frozenset(),
                 _locals.add(_parts[0])
             elif isinstance(_n.target, ast.Name):
                 _locals.add(_n.target.id)
-    comp.local_names = frozenset(_locals | set(bind_extra))
+    # mutable: desugaring passes (with-statements, multi-target assign)
+    # register compile-time temp names into this set during compilation.
+    # freshly constructed per compile — no shared state to defend.
+    comp.local_names = set(_locals | set(bind_extra))
     for p in params + bind_extra:
         comp.slot(p)
     # closure conversion: analyze nested defs, compile each inner unit
@@ -1704,6 +1719,12 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         ("IDIV", "_b=_stack.pop();_a=_stack.pop();_stack.append(_nx_vmop.itruediv(_a,_b))"),
         ("IMOD", "_b=_stack.pop();_a=_stack.pop();_stack.append(_nx_vmop.imod(_a,_b))"),
         ("IPOW", "_b=_stack.pop();_a=_stack.pop();_stack.append(_nx_vmop.ipow(_a,_b))"),
+        ("IBAND", "_b=_stack.pop();_a=_stack.pop();_stack.append(_nx_vmop.iand(_a,_b))"),
+        ("IBOR", "_b=_stack.pop();_a=_stack.pop();_stack.append(_nx_vmop.ior(_a,_b))"),
+        ("IBXOR", "_b=_stack.pop();_a=_stack.pop();_stack.append(_nx_vmop.ixor(_a,_b))"),
+        ("ILSH", "_b=_stack.pop();_a=_stack.pop();_stack.append(_nx_vmop.ilshift(_a,_b))"),
+        ("IRSH", "_b=_stack.pop();_a=_stack.pop();_stack.append(_nx_vmop.irshift(_a,_b))"),
+        ("IFDIV", "_b=_stack.pop();_a=_stack.pop();_stack.append(_nx_vmop.ifloordiv(_a,_b))"),
         ("NEG", "_stack.append(-_stack.pop())"),
         ("NOT", "_stack.append(not _stack.pop())"),
         ("EQ", "_b=_stack.pop();_a=_stack.pop();_stack.append(_a==_b)"),
@@ -1931,7 +1952,13 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "        elif _w=='mul': _k.append(_nx_vmop.imul(_a,_b))\n"
         "        elif _w=='div': _k.append(_nx_vmop.itruediv(_a,_b))\n"
         "        elif _w=='mod': _k.append(_nx_vmop.imod(_a,_b))\n"
-        "        else: _k.append(_nx_vmop.ipow(_a,_b))\n"
+        "        elif _w=='pow': _k.append(_nx_vmop.ipow(_a,_b))\n"
+        "        elif _w=='band': _k.append(_nx_vmop.iand(_a,_b))\n"
+        "        elif _w=='bor': _k.append(_nx_vmop.ior(_a,_b))\n"
+        "        elif _w=='bxor': _k.append(_nx_vmop.ixor(_a,_b))\n"
+        "        elif _w=='lsh': _k.append(_nx_vmop.ilshift(_a,_b))\n"
+        "        elif _w=='rsh': _k.append(_nx_vmop.irshift(_a,_b))\n"
+        "        else: _k.append(_nx_vmop.ifloordiv(_a,_b))\n"
         "        return _p+1",
         "    def _h_cmp(st, _w):\n        _s,_k,_c,_p,_r=st\n"
         # LAZY dispatch, never a result dict: a dict literal evaluates
@@ -2084,7 +2111,8 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
     for op in ("ADD", "SUB", "MUL", "DIV", "MOD", "POW",
                  "BAND", "BOR", "BXOR", "LSH", "RSH", "FDIV"):
         table.append((op, None))  # per-op closures below
-    for op in ("IADD", "ISUB", "IMUL", "IDIV", "IMOD", "IPOW"):
+    for op in ("IADD", "ISUB", "IMUL", "IDIV", "IMOD", "IPOW",
+               "IBAND", "IBOR", "IBXOR", "ILSH", "IRSH", "IFDIV"):
         table.append((op, None))
     for op in cmp_ops:
         table.append((op, None))
@@ -2104,9 +2132,12 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
                  "BXOR": "bxor", "LSH": "lsh", "RSH": "rsh", "FDIV": "fdiv"}[op]
             tlines.append("        %d: (lambda st,_w=%r: _h_arith(st,_w)),"
                           % (encoding[op], w))
-        elif op in ("IADD", "ISUB", "IMUL", "IDIV", "IMOD", "IPOW"):
+        elif op in ("IADD", "ISUB", "IMUL", "IDIV", "IMOD", "IPOW",
+                    "IBAND", "IBOR", "IBXOR", "ILSH", "IRSH", "IFDIV"):
             w = {"IADD": "add", "ISUB": "sub", "IMUL": "mul",
-                 "IDIV": "div", "IMOD": "mod", "IPOW": "pow"}[op]
+                 "IDIV": "div", "IMOD": "mod", "IPOW": "pow",
+                 "IBAND": "band", "IBOR": "bor", "IBXOR": "bxor",
+                 "ILSH": "lsh", "IRSH": "rsh", "IFDIV": "fdiv"}[op]
             tlines.append("        %d: (lambda st,_w=%r: _h_inplace(st,_w)),"
                           % (encoding[op], w))
         elif op in cmp_which:

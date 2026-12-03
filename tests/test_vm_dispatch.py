@@ -759,19 +759,25 @@ def test_with_statement_pep343_exactness():
     """with-statements desugar per PEP 343: type-based special-method lookup,
     the (type, value, traceback) triple, suppression on truthy __exit__, no
     __exit__ when __enter__ raises, no double-call on suppression or reraise,
-    multi-item left-to-right nesting, and finally semantics on return. Pinned
-    exact both families for the full semantic matrix."""
-    CM = ("class CM:\n"
-          "    def __init__(self, log, tag, suppress=False):\n"
-          "        self.log = log; self.tag = tag; self.suppress = suppress\n"
-          "    def __enter__(self):\n"
-          "        self.log.append(\"enter-\" + self.tag)\n"
-          "        return self.tag\n"
-          "    def __exit__(self, t, v, tb):\n"
-          "        self.log.append(\"exit-\" + self.tag + \"-\" + (t.__name__ if t else \"none\"))\n"
-          "        return self.suppress\n")
+    and finally semantics on return. Pinned exact both families.
+
+    HARNESS NOTE (2026-12-04 methodology fix): target functions are isolated
+    as the ONLY function in the virtualized module with fixtures injected
+    through globals — the stats count then proves the target itself
+    virtualized. Modules mixing class definitions camouflage passthrough as
+    exactness (a non-virtualized passthrough is trivially behavior-exact)."""
+    cm_ns = {"__name__": "__cm"}
+    exec(compile(
+        "class CM:\n"
+        "    def __init__(self, log, tag, suppress=False):\n"
+        "        self.log = log; self.tag = tag; self.suppress = suppress\n"
+        "    def __enter__(self):\n"
+        "        self.log.append(\"enter-\" + self.tag)\n"
+        "        return self.tag\n"
+        "    def __exit__(self, t, v, tb):\n"
+        "        self.log.append(\"exit-\" + self.tag + \"-\" + (t.__name__ if t else \"none\"))\n"
+        "        return self.suppress\n", "<cm>", "exec"), cm_ns)
     cases = [
-        # (label, body-after-CM, call)
         ("basic",
          "def f():\n"
          "    log = []\n"
@@ -794,24 +800,85 @@ def test_with_statement_pep343_exactness():
          "        raise ValueError(\"boom\")\n"
          "    log.append(\"after\")\n"
          "    return tuple(log)\n", "f()"),
-        ("multi-item",
+        ("no-as-var",
          "def f():\n"
          "    log = []\n"
-         "    with CM(log, \"a\") as x, CM(log, \"b\") as y:\n"
-         "        log.append(\"body-\" + x + y)\n"
+         "    with CM(log, \"a\"):\n"
+         "        log.append(\"body\")\n"
          "    return tuple(log)\n", "f()"),
     ]
     for label, body, call in cases:
-        src = CM + body
+        g0 = {"__name__": "__nmo", "CM": cm_ns["CM"]}
+        exec(compile(body, "<o>", "exec"), g0)
+        expected = eval(call, {"f": g0["f"]})
+        for fam in ("a", "b"):
+            code, stats = virtualize_source(body, seed=7, family=fam)
+            # the module contains ONLY the target function — virtualized==1
+            # proves it virtualized (no passthrough camouflage)
+            assert stats["virtualized"] == 1, (label, fam, stats)
+            g = {"__name__": "__nmv", "CM": cm_ns["CM"]}
+            exec(compile(code, "<v>", "exec"), g)
+            assert eval(call, {"f": g["f"]}) == expected, (label, fam)
+
+
+def test_with_multi_item_refused_nested_finally():
+    """`with a, b:` nests the inner try/finally inside the outer one — the
+    single-level inline-finally machine cannot chain return paths through
+    two finally regions, so this is a conservative refusal, never an
+    approximation. Pin the refusal contract."""
+    src = ("def f():\n"
+           "    log = []\n"
+           "    with open(__file__) as x, open(__file__) as y:\n"
+           "        pass\n"
+           "    return 1\n")
+    for fam in ("a", "b"):
+        code, stats = virtualize_source(src, seed=7, family=fam)
+        assert stats["virtualized"] == 0, (fam, stats)
+
+
+def test_multi_target_assign_exact():
+    """a = b = v evaluates once, binds left-to-right to the same object —
+    pinned including shared-mutation identity."""
+    cases = [
+        ("def f(v):\n    a = b = v + 1\n    return (a, b)\n", "f(5)"),
+        ("def f():\n    a = b = [1]\n    a.append(2)\n    return (a, b)\n", "f()"),
+        ("def f(v):\n    a = b = c = v * 2\n    return (a, b, c)\n", "f(4)"),
+    ]
+    for src, call in cases:
         g0 = {"__name__": "__nmo"}
         exec(compile(src, "<o>", "exec"), g0)
         expected = eval(call, {"f": g0["f"]})
         for fam in ("a", "b"):
             code, stats = virtualize_source(src, seed=7, family=fam)
-            assert stats["virtualized"] >= 1, (label, fam, stats)
+            assert stats["virtualized"] == 1, (fam, stats)
             g = {"__name__": "__nmv"}
             exec(compile(code, "<v>", "exec"), g)
-            assert eval(call, {"f": g["f"]}) == expected, (label, fam)
+            assert eval(call, {"f": g["f"]}) == expected, fam
+
+
+def test_inplace_bitwise_ops_exact():
+    """the extended in-place family (&= |= ^= <<= >>= //=) compiles through
+    operator-module in-place functions — exact for immutable semantics AND
+    mutation identity on mutable types."""
+    cases = [
+        ("def f(x, y):\n    x &= y\n    return x\n", "f(12, 10)"),
+        ("def f(x, y):\n    x |= y\n    return x\n", "f(12, 10)"),
+        ("def f(x, y):\n    x ^= y\n    return x\n", "f(12, 10)"),
+        ("def f(x, y):\n    x <<= y\n    return x\n", "f(3, 4)"),
+        ("def f(x, y):\n    x >>= y\n    return x\n", "f(48, 3)"),
+        ("def f(x, y):\n    x //= y\n    return x\n", "f(17, 5)"),
+        ("def f():\n    xs = [1]\n    ys = xs\n    xs += [2]\n    return (xs, ys)\n", "f()"),
+    ]
+    for src, call in cases:
+        g0 = {"__name__": "__nmo"}
+        exec(compile(src, "<o>", "exec"), g0)
+        expected = eval(call, {"f": g0["f"]})
+        for fam in ("a", "b"):
+            code, stats = virtualize_source(src, seed=7, family=fam)
+            assert stats["virtualized"] == 1, (fam, stats)
+            g = {"__name__": "__nmv"}
+            exec(compile(code, "<v>", "exec"), g)
+            assert eval(call, {"f": g["f"]}) == expected, fam
 
 
 def test_try_except_finally_combined_exact():
