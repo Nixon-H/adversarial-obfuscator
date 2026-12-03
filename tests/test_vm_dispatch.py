@@ -173,7 +173,6 @@ def test_ineligible_untouched():
         "def f(**k):\n    return k\n",                           # kwarg
         "async def f():\n    return 1\n",                        # async
         "def f(x):\n    y = yield x\n    return y\n",            # yield
-        "def f(x):\n    try:\n        return x\n    except Exception:\n        return 0\n",  # try
         "@deco\ndef f():\n    return 1\n",                       # decorated
         "def f(x):\n    import os\n    return x\n",              # import
     ]

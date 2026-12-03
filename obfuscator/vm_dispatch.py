@@ -47,6 +47,7 @@ OPS = ("CONST", "LOAD", "STORE", "ADD", "SUB", "MUL", "DIV", "MOD",
        "POW", "NEG", "NOT", "EQ", "NE", "LT", "LE", "GT", "GE",
        "BAND", "BOR", "BXOR", "LSH", "RSH", "FDIV", "INV", "POS",
        "IN", "NOTIN", "BUILD_DICT", "BUILD_SET",
+       "PUSH_H", "POP_H", "MATCH_EXC", "RERAISE", "RAISE",
        "IS", "ISNOT", "AND", "OR", "JMP", "JMP_FALSE", "POP", "RETURN",
        "RANGE", "ITER_NEXT", "BUILD_TUPLE", "UNPACK", "BUILD_LIST",
        "IADD", "ISUB", "IMUL", "IDIV", "IMOD", "IPOW",
@@ -85,7 +86,7 @@ def _for_range_parts(node):
 #: swallowed that as "ineligible", and the whole VM corpus reported zero
 #: eligible functions there.
 _BANNED_NODES = (
-    ast.Yield, ast.YieldFrom, ast.Await, ast.Try,
+    ast.Yield, ast.YieldFrom, ast.Await,
     ast.Import, ast.ImportFrom, ast.Global, ast.Nonlocal, ast.Lambda,
     ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Starred,
     ast.Delete,
@@ -429,6 +430,82 @@ class _Compiler:
             self.emit("POP")
         elif isinstance(node, ast.Pass):
             pass
+        elif isinstance(node, ast.Raise):
+            # explicit `raise expr` only. Bare re-raise needs active-
+            # exception tracking with nested save/restore — skipped as
+            # unsupported rather than approximated.
+            if node.exc is None:
+                raise _Unsupported("bare raise")
+            self.compile_expr(node.exc)
+            self.emit("RAISE")
+        elif isinstance(node, ast.Try):
+            if node.finalbody:
+                raise _Unsupported("try/finally")
+            # break/continue whose target exits the try region would
+            # leak the handler frame onto the VM handler stack (Python
+            # unwinds regions on jump; this ISA's jumps are raw pcs).
+            # Loops nested INSIDE the try are fine — their break/continue
+            # targets stay within the region. Reject exactly the escaping
+            # shape, never approximate it.
+            def _escaping_jump(stmts, depth=0):
+                for st in stmts:
+                    if isinstance(st, (ast.Break, ast.Continue)) and depth == 0:
+                        return True
+                    if isinstance(st, (ast.While, ast.For)):
+                        # loop interior: jumps bind to this loop, not outer
+                        if _escaping_jump(st.orelse, depth):
+                            return True
+                    elif isinstance(st, ast.If):
+                        if _escaping_jump(st.body, depth) or _escaping_jump(st.orelse, depth):
+                            return True
+                    elif isinstance(st, ast.Try):
+                        if (_escaping_jump(st.body, depth) or
+                                _escaping_jump(st.orelse, depth) or
+                                any(_escaping_jump(h.body, depth) for h in st.handlers)):
+                            return True
+                return False
+            if (_escaping_jump(node.body) or
+                    any(_escaping_jump(h.body) for h in node.handlers) or
+                    _escaping_jump(node.orelse)):
+                raise _Unsupported("break/continue escaping try region")
+            # Handler-region model: PUSH_H registers the dispatch pc in
+            # the VM's handler stack; any exception inside the region
+            # (including from nested CALLs) is redirected there by the
+            # dispatch loop with the exception object pushed on the
+            # stack. The dispatch chain evaluates type expressions in
+            # source order exactly like CPython's exception matching.
+            push = self.emit("PUSH_H", None)
+            for s in node.body:
+                self.compile_stmt(s)
+            self.emit("POP_H")
+            jmp_else = self.emit("JMP", None)
+            dispatch = len(self.code)
+            self.patch(push, dispatch)
+            end_jumps = []
+            for h in node.handlers:
+                if h.type is not None:
+                    self.compile_expr(h.type)
+                    self.emit("MATCH_EXC")
+                    jnext = self.emit("JMP_FALSE", None)
+                else:
+                    jnext = None
+                if h.name:
+                    self.emit("STORE", self.slot(h.name))
+                else:
+                    self.emit("POP")
+                for s in h.body:
+                    self.compile_stmt(s)
+                end_jumps.append(self.emit("JMP", None))
+                if jnext is not None:
+                    self.patch(jnext, len(self.code))
+            # no handler matched: re-raise to outer frames / propagate
+            self.emit("RERAISE")
+            self.patch(jmp_else, len(self.code))
+            for s in node.orelse:
+                self.compile_stmt(s)
+            end = len(self.code)
+            for pos in end_jumps:
+                self.patch(pos, end)
         elif isinstance(node, ast.Break):
             if not self._loops:
                 raise _Unsupported("break outside loop")
@@ -710,12 +787,34 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         "            _as=[_stack.pop() for _ in range(_m)];_as.reverse()\n"
         "            _f=_stack.pop()\n"
         "            _stack.append(_f(*_as));_pc+=1  # CALL" % encoding["CALL"],
+        "        elif _op == %d: _hs.append((_code[_pc][1],len(_stack)));_pc+=1  # PUSH_H" % encoding["PUSH_H"],
+        "        elif _op == %d: _hs.pop();_pc+=1  # POP_H" % encoding["POP_H"],
+        "        elif _op == %d: _t=_stack.pop();_stack.append(isinstance(_stack[-1],_t));_pc+=1  # MATCH_EXC" % encoding["MATCH_EXC"],
+        "        elif _op == %d: raise _stack.pop()  # RERAISE" % encoding["RERAISE"],
+        "        elif _op == %d: raise _stack.pop()  # RAISE" % encoding["RAISE"],
         "        else: raise RuntimeError('bad opcode')",
     ])
     # POP must drop: fix the placeholder above into a real pop.
     body = body.replace(
         "elif _op == %d: pass  # POP" % encoding["POP"],
         "elif _op == %d: _stack.pop();_pc+=1  # POP" % encoding["POP"])
+    # exception interception: the whole dispatch chain runs inside a
+    # try; any Python exception (zero-div, nested CALL propagation,
+    # explicit RAISE) redirects to the innermost VM handler region with
+    # the exception object pushed on the operand stack. Uniform +4 shift
+    # of the chain preserves its internal relative indentation exactly.
+    _shifted = "\n".join(
+        ("    " + _ln) if _ln.strip() else _ln for _ln in body.split("\n"))
+    body = (
+        "        try:\n" + _shifted + "\n"
+        "        except Exception as _exc:\n"
+        "            if _hs:\n"
+        "                _pc,_d=_hs.pop()\n"
+        "                _stack[:]=_stack[:_d]\n"
+        "                _stack.append(_exc)\n"
+        "            else:\n"
+        "                raise"
+    )
     doc_line = '    """%s"""\n' % doc.replace('"""', '"') if doc else ""
     _vm_src = (
         "def %s(%s):\n%s"
@@ -728,7 +827,7 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         "    _missing=object()\n"
         "    _slotnames=%r\n"
         "    _slots=[_missing]*%d\n%s\n"
-        "    _stack=[]\n    _code=%s\n    _n=len(_code)\n    _pc=0\n    _ret=None\n"
+        "    _stack=[]\n    _hs=[]\n    _code=%s\n    _n=len(_code)\n    _pc=0\n    _ret=None\n"
         "    while _pc<_n:\n        _op=_code[_pc][0]\n%s\n    return _ret\n"
     ) % (func_name, _signature(params, defaults, n_posonly), doc_line,
          _slot_name_table(slots), nslots, inits, _code_table(code), body)
@@ -869,6 +968,17 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "        _n=_c[_p][1]\n"
         "        _es=[_k.pop() for _ in range(_n)];_es.reverse()\n"
         "        _k.append(set(_es))\n        return _p+1",
+        "    def _h_pushh(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        _hs.append((_c[_p][1],len(_k)))\n        return _p+1",
+        "    def _h_poph(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        _hs.pop()\n        return _p+1",
+        "    def _h_match(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        _t=_k.pop()\n"
+        "        _k.append(isinstance(_k[-1],_t))\n        return _p+1",
+        "    def _h_reraise(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        raise _k.pop()",
+        "    def _h_raiseop(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        raise _k.pop()",
     ]
     rng.shuffle(defs)
     cmp_ops = ["EQ", "NE", "LT", "LE", "GT", "GE", "IS", "ISNOT", "IN", "NOTIN"]
@@ -887,6 +997,9 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         ("STORE_SUBSCR", "_h_storesubs"),
         ("INV", "_h_inv"), ("POS", "_h_pos"),
         ("BUILD_DICT", "_h_builddict"), ("BUILD_SET", "_h_buildset"),
+        ("PUSH_H", "_h_pushh"), ("POP_H", "_h_poph"),
+        ("MATCH_EXC", "_h_match"), ("RERAISE", "_h_reraise"),
+        ("RAISE", "_h_raiseop"),
     ]
     for op in ("ADD", "SUB", "MUL", "DIV", "MOD", "POW",
                  "BAND", "BOR", "BXOR", "LSH", "RSH", "FDIV"):
@@ -933,7 +1046,7 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "    _missing=object()\n"
         "    _slotnames=%r\n"
         "    _slots=[_missing]*%d\n%s\n"
-        "    _stack=[]\n    _code=%s\n    _ret=[None]\n"
+        "    _stack=[]\n    _hs=[]\n    _code=%s\n    _ret=[None]\n"
         "%s\n"
         "    _handlers={\n%s\n    }\n"
         "    _st=[_slots,_stack,_code,0,_ret]\n"
@@ -942,7 +1055,16 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "        _op=_code[_st[3]][0]\n"
         "        _h=_handlers.get(_op)\n"
         "        if _h is None: raise RuntimeError('bad opcode')\n"
-        "        _st[3]=_h(_st)\n"
+        "        try:\n"
+        "            _st[3]=_h(_st)\n"
+        "        except Exception as _exc:\n"
+        "            if _hs:\n"
+        "                _pc,_d=_hs.pop()\n"
+        "                _st[3]=_pc\n"
+        "                _st[1][:]=_st[1][:_d]\n"
+        "                _st[1].append(_exc)\n"
+        "            else:\n"
+        "                raise\n"
         "    return _ret[0]\n"
     ) % (func_name, _signature(params, defaults, n_posonly), doc_line,
          _slot_name_table(slots), nslots, inits, _code_table(code),
