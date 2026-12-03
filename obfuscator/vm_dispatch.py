@@ -1242,9 +1242,15 @@ def _nested_fragment(func):
                 captures.append(name)
             elif name in top_stores and n_topstore.get(name, 0) == 1 and top_stores[name] < node.lineno:
                 captures.append(name)
-            elif name in top_stores or name in outer_params:
+            elif (name in top_stores or name in outer_params
+                    or n_topstore.get(name, 0) > 0):
+                # bound in the outer in ANY form (assign, for-target, with-as,
+                # except-as, walrus) but not write-once-dominant — the closure
+                # cell is observably different from a copy: refuse. Treating it
+                # as a global would be a silent miscompile (NameError at runtime
+                # where the original reads the cell).
                 raise _Unsupported("capture not write-once-dominant: %s" % name)
-            # else: not an outer local at all — global/builtin, not a capture
+            # else: genuinely not an outer local — global/builtin, not a capture
         nested.append((node, tuple(captures)))
     return nested
 
@@ -1290,7 +1296,8 @@ def _lambda_captures(lam, func):
             captures.append(name)
         elif name in top_stores and n_topstore.get(name, 0) == 1 and top_stores[name] < lam.lineno:
             captures.append(name)
-        elif name in top_stores or name in outer_params:
+        elif (name in top_stores or name in outer_params
+                or n_topstore.get(name, 0) > 0):
             raise _Unsupported("lambda capture not write-once-dominant: %s" % name)
     return tuple(captures)
 

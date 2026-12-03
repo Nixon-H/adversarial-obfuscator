@@ -736,6 +736,33 @@ def test_lambdas_exact():
         assert stats["virtualized"] == 0, (src_n[:40], stats)
 
 
+def test_loop_capture_refused_no_miscompile():
+    """CRITICAL correctness pin: captures of for-targets (and any non-write-once
+    binding form) must be REFUSED, never treated as globals. Before the fix,
+    `for i in ...: def g(): return i` fell through the fragment analysis as
+    'not an outer local' and compiled the capture as a global load — a silent
+    miscompile raising NameError where the original reads the closure cell."""
+    src = ("def f(n):\n    fs = []\n    for i in range(n):\n"
+           "        def g():\n            return i\n        fs.append(g)\n"
+           "    return [h() for h in fs]\n")
+    for fam in ("a", "b"):
+        code, stats = virtualize_source(src, seed=7, family=fam)
+        assert stats["virtualized"] == 0, (fam, stats)
+    src_l = ("def f(n):\n    fs = []\n    for i in range(n):\n"
+             "        fs.append(lambda: i)\n    return [h() for h in fs]\n")
+    for fam in ("a", "b"):
+        code, stats = virtualize_source(src_l, seed=7, family=fam)
+        assert stats["virtualized"] == 0, (fam, stats)
+    # with-as and walrus bindings are equally non-write-once captures
+    src_w = ("def f():\n    def g():\n        return x\n"
+             "    x = 1\n    return g()\n")
+    # forward reference — store after def — already covered elsewhere but
+    # pinned here as the same miscompile class
+    for fam in ("a", "b"):
+        code, stats = virtualize_source(src_w, seed=7, family=fam)
+        assert stats["virtualized"] == 0, (fam, stats)
+
+
 def test_cipher_payload_shape_virtualizes_exactly():
     """Pin the benchmark cipher payload shape: keystream + seal + main all
     virtualize (3/3) with bit-exact seal/keystream outputs. Regression
