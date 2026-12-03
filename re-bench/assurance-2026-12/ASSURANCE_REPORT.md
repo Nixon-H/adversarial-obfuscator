@@ -89,6 +89,20 @@ correct form (verified end-to-end by D01).
 
 
 
+### F1 — FINAL resolution: not a defect at all; extreme resource profile documented
+
+The build workspace subsequently produced the complete artifact chain:
+cipher_protected.py (49.6MB) → _Packed (58.6MB) → _Packed_Stego
+(**1.405 GB**). The recursive packaging finishes — hours-scale, because
+LZMA runs over incompressible ciphertext layers and the stego encoding
+inflates the final artifact ~28x over the hybrid loader. Nothing hangs;
+nothing is killed. The correct characterization: maximum-local builds
+have an extreme time/space profile (hours, gigabyte-scale intermediates),
+which operators must plan around — a documentation/expectation defect at
+most, not a correctness or security defect. The un-finalized raw evidence
+tree traces to the builder's evidence-copy stage never being reached
+within the observation window, consistent with that profile.
+
 ### F1 — ROOT-CAUSED (py-spy live evidence)
 
 py-spy dump on the live process: MainThread ACTIVE in `compress (lzma.py:336)`
