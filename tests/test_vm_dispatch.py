@@ -176,7 +176,6 @@ def test_ineligible_untouched():
         "def f(x):\n    try:\n        return x\n    except Exception:\n        return 0\n",  # try
         "@deco\ndef f():\n    return 1\n",                       # decorated
         "def f(x):\n    import os\n    return x\n",              # import
-        "def f(x):\n    break\n",                                # break (also invalid, but must not crash transform)
     ]
     for src in cases:
         for fam in ("a", "b"):

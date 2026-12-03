@@ -83,7 +83,7 @@ def _for_range_parts(node):
 #: swallowed that as "ineligible", and the whole VM corpus reported zero
 #: eligible functions there.
 _BANNED_NODES = (
-    ast.Yield, ast.YieldFrom, ast.Await, ast.Try, ast.Break, ast.Continue,
+    ast.Yield, ast.YieldFrom, ast.Await, ast.Try,
     ast.Import, ast.ImportFrom, ast.Global, ast.Nonlocal, ast.Lambda,
     ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Starred,
     ast.Delete,
@@ -139,6 +139,7 @@ class _Compiler:
         self.local_names = frozenset()  # set by compile_function before use
         self.slots = {}      # var name -> slot index
         self.code = []       # (number, arg) list
+        self._loops = []     # active loop contexts for break/continue fixups
         # Hardening A4: masks INT CONST args as (v^m, m) pairs so table
         # literals never carry original integers in clear. Bools excluded
         # (True/1 identity semantics under `is`); Nones/floats/strings
@@ -354,6 +355,8 @@ class _Compiler:
             self.patch(jend, len(self.code))
         elif isinstance(node, ast.While):
             top = len(self.code)
+            # continue target = the test evaluation point (re-test semantics)
+            self._loops.append([[], top])
             self.compile_expr(node.test)
             jfalse = self.emit("JMP_FALSE", None)
             for s in node.body:
@@ -362,6 +365,10 @@ class _Compiler:
             self.patch(jfalse, len(self.code))
             for s in node.orelse:
                 self.compile_stmt(s)
+            ctx = self._loops.pop()
+            end = len(self.code)
+            for pos in ctx[0]:
+                self.patch(pos, end)
         elif isinstance(node, ast.For):
             parts = _for_range_parts(node)
             if parts is None:
@@ -376,6 +383,10 @@ class _Compiler:
             self.compile_expr(step)
             self.emit("RANGE")
             top = len(self.code)
+            # continue target = iterator advance (top), matching CPython:
+            # continue in a for-loop fetches the next item, does not re-enter
+            # the body with the stale one
+            self._loops.append([[], top])
             jout = self.emit("ITER_NEXT", None)
             self.emit("STORE", self.slot(tname))
             for s in node.body:
@@ -387,13 +398,27 @@ class _Compiler:
             # the stack (was IndexError on every counted loop).
             for s in node.orelse:
                 self.compile_stmt(s)
+            ctx = self._loops.pop()
+            end = len(self.code)
+            for pos in ctx[0]:
+                self.patch(pos, end)
         elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant):
             self.compile_expr(node.value)
             self.emit("POP")
         elif isinstance(node, ast.Pass):
             pass
-        elif isinstance(node, (ast.Break, ast.Continue)):
-            raise _Unsupported("break/continue")
+        elif isinstance(node, ast.Break):
+            if not self._loops:
+                raise _Unsupported("break outside loop")
+            # patched when the innermost loop finishes: target = after the
+            # entire loop INCLUDING any else clause (else is skipped on break,
+            # exactly like CPython — the fallthrough path enters else instead)
+            pos = self.emit("JMP", None)
+            self._loops[-1][0].append(pos)
+        elif isinstance(node, ast.Continue):
+            if not self._loops:
+                raise _Unsupported("continue outside loop")
+            self.emit("JMP", self._loops[-1][1])
         else:
             raise _Unsupported("stmt %s" % type(node).__name__)
 
