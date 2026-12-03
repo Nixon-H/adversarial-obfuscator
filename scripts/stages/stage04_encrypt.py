@@ -62,10 +62,10 @@ def stage_encrypt_binary(input_o, output_enc):
 def _microjit_rewriting_enabled():
     """Resolve the microjit feature through the canonical layer.
 
-    Reads the union of ``features.microjit`` across all three protection
-    namespaces (advanced_protection/phase2/phase2_extras) via
-    shadow_config.feature_enabled -- true in ANY namespace resolves true,
-    so the escape hatch is setting the feature false in EVERY namespace
+    Reads the union of ``features.microjit`` across the main and
+    extras feature tables via shadow_config.feature_enabled -- true in
+    EITHER table resolves true, so the escape hatch is setting the
+    feature false in BOTH tables
     that carries it (see shadow_config.DOCUMENTED_PRECEDENCE, rule R3).
 
     Defaults to True when no namespace carries the key or the config is

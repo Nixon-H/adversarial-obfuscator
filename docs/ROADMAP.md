@@ -121,7 +121,7 @@ Python Source
 - [x] CLI: `python -m obfuscator.classification classify <source.py> -o report.txt`
 - [x] Config-driven thresholds (`crown_jewel_threshold`, `jit_threshold`)
 - [x] Build pipeline integration (`--classify`, `--advanced protection`, `--advanced protection-only`)
-- [x] Verification script: `scripts/verify_phase2.py`
+- [x] Verification script: `scripts/verify_advanced_protection.py`
 
 ### Why
 Without classification every function gets the same protection. Crown jewel functions (crypto, licensing, key derivation) deserve VM bytecode isolation. JIT targets (startup config, init) benefit from encrypted templates rather than bloated protection. The pass routes each function to the right pipeline path.
@@ -354,8 +354,8 @@ These techniques are available but **disabled by default**. They add complexity 
 - Phase 13: Data-flow obfuscation (affine encoding, value splitting, MBA expressions) — 9 tests
 - Phase 14: Semantic fragmentation (algorithm decomposition, coordinator, pointer table) — 6 tests
 - Phase 15: IR-level watermarking (BCH error correction, embed/detect, per-customer builds) — 13 tests
-- All 11 Phase 2 component imports verified working via `scripts/verify_phase2.py`
-- Phase 2 unit tests: run `python3 scripts/verify_phase2.py` (per-component import + behaviour checks)
+- All 11 Phase 2 component imports verified working via `scripts/verify_advanced_protection.py`
+- Phase 2 unit tests: run `python3 scripts/verify_advanced_protection.py` (per-component import + behaviour checks)
 
 ### Optional Extras (behind `--advanced protection-extras` flag, wired as pipeline step 17)
 - Anti-debug API calls, process/VM detection, header wiping, self-delete, AMSI/ETW bypass

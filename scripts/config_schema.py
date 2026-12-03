@@ -250,46 +250,47 @@ SCHEMA = {
 # True in the shipped config; every flag silently disables one protection
 # when False, so wrong types are security-critical (but False itself is a
 # legitimate posture choice and never errors).
-_ADV_FEATURES = (
+_MAIN_TABLE_FEATURES = (
     "provenance_removal", "dataflow_obfuscation", "variant_pool",
     "semantic_fragmentation", "jit_templates", "mutation", "watermark",
     "adversarial", "microjit", "entropy_flatten", "bitslice",
     "chaff_circuits", "classification", "vm_isa", "ephemeral_isa",
 )
-_PHASE2_FEATURES = (
+_LEGACY_VERBATIM_FEATURES = (
     "provenance_removal", "dataflow_obfuscation", "variant_pool",
     "semantic_fragmentation", "jit_templates", "watermarking", "vm",
     "mutating_isa", "adversarial", "replay_poison", "timing_traps",
     "oram", "microjit", "ephemeral_isa", "ledger_proof",
 )
-_EXTRAS_FEATURES = (
+_EXTRAS_TABLE_FEATURES = (
     "bitslicing", "chaff_circuits", "entropy_flatten", "tee",
     "speculative_traps", "transient_exec", "crypto_cfg", "port_entangle",
 )
-# Consolidated 2026-12: the phase2/phase2_extras namespaces were merged
-# into advanced_protection with verbatim key spellings (the union merge
-# is key-exact, so resolution results are unchanged). The canonical list
-# is the union of the three legacy lists -- EXCEPT watermarking/vm: those
-# are pipeline opt-in keys (stages fire only via --watermark/--vm-dispatch)
-# that build.py reads from the merged pipeline cfg. In the legacy layout
-# they lived in the phase2 namespace the pipeline merge never read, so
-# they were inert; carrying them here would re-add them with the schema
-# default True and silently enable watermark embedding and VM compilation
-# in every default build.
-_FEATURES = sorted((set(_ADV_FEATURES) | set(_PHASE2_FEATURES) | set(_EXTRAS_FEATURES)) - {"watermarking", "vm"})
+# Consolidated 2026-12: the advanced-protection configuration lives in
+# one namespace with verbatim key spellings (the union merge is key-exact,
+# so resolution results are unchanged). The canonical list is the union of
+# the key groups below -- EXCEPT watermarking/vm: those are pipeline
+# opt-in keys (stages fire only via --watermark/--vm-dispatch) that
+# build.py reads from the merged pipeline cfg. They were never part of the
+# merged pipeline configuration, so they were inert as config keys;
+# carrying them here would re-add them with the schema default True and
+# silently enable watermark embedding and VM compilation in every default
+# build.
+_FEATURES = sorted((set(_MAIN_TABLE_FEATURES) | set(_LEGACY_VERBATIM_FEATURES) | set(_EXTRAS_TABLE_FEATURES)) - {"watermarking", "vm"})
 for _name in _FEATURES:
     SCHEMA["shadow_compiler.advanced_protection.features." + _name] = \
         _BOOL_SEC(True)
-for _name in _EXTRAS_FEATURES:
+for _name in _EXTRAS_TABLE_FEATURES:
     SCHEMA["shadow_compiler.advanced_protection.extras.features." + _name] = \
         _BOOL_SEC(True)
 SCHEMA["shadow_compiler.advanced_protection.extras.enabled"] = _BOOL_SEC(True)
 del _name
 
 # required=True is only meaningful on leaves whose absence must abort the
-# build. advanced_protection.enabled has a legitimate fallback (phase2), so
-# it stays optional-with-default; cipher / exec_guard / threshold have no
-# safe fallback and are required. shadow_compiler itself is always required.
+# build. advanced_protection.enabled degrades harmlessly (absent simply
+# resolves off, and the schema default fills it True), so it stays
+# optional-with-default; cipher / exec_guard / threshold have no safe
+# fallback and are required. shadow_compiler itself is always required.
 REQUIRED_PATHS = frozenset((
     "shadow_compiler.encrypt.cipher",
     "shadow_compiler.runtime.exec_guard",
@@ -605,8 +606,8 @@ def check_conflicts(clean):
                        "copy is dead config" % (key, detail))
 
     # 2. VM subsystem off while VM features requested: build.py gates
-    #    stage_vm_compile on phase2_cfg.features.vm, independent of
-    #    vm.enabled -> inconsistent posture signal.
+    #    stage_vm_compile on the merged cfg features.vm key, independent
+    #    of vm.enabled -> inconsistent posture signal.
     if sc.get("vm", {}).get("enabled", True) is False and (
             _feat("vm", "vm_isa", "mutating_isa", "ephemeral_isa")):
         out.append("conflict: vm.enabled is off but VM features "

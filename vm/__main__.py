@@ -53,8 +53,8 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     # Master gate via the canonical resolution layer (shadow_config),
     # reached through the vm.vm_isa wrapper so this package has exactly
-    # one delegating copy. The union rule: advanced_protection.enabled
-    # OR phase2.enabled (see shadow_config.DOCUMENTED_PRECEDENCE).
+    # one delegating copy: advanced_protection.enabled
+    # (see shadow_config.DOCUMENTED_PRECEDENCE).
     from .vm_isa import _advanced_protection_enabled as _canonical_gate
     advanced_protection_enabled = _canonical_gate()
 

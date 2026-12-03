@@ -6,7 +6,7 @@ CLI gate verdict. Before the fix, --anti-rea-level off zeroed the CLI side
 but the config side kept the feature alive -- the off-switch was a lie for
 every config-backed shield. The build now records effective per-family
 verdicts on opts._rea_family_enabled and subtracts them from the merged
-phase2 feature set.
+advanced-protection feature set.
 """
 import sys
 import os

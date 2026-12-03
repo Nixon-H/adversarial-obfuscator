@@ -37,8 +37,7 @@ def _base():
 
 def _cfg(adv_enabled=True, adv_feats=None, extras_feats=None, drop_adv=False):
     """Build a minimal synthetic config in the consolidated single-namespace
-    shape (the phase2/phase2_extras namespaces were merged into
-    advanced_protection verbatim; extras live under it)."""
+    shape (extras live nested under advanced_protection)."""
     sc = {}
     if not drop_adv:
         ap = {"enabled": adv_enabled, "features": dict(adv_feats or {})}
@@ -101,8 +100,8 @@ class TestDefaultResolutionUnchanged:
         effect of config repair."""
         from scripts.stages.stage02_config import load_advanced_protection_config
         opts = argparse.Namespace(
-            phase2=True, advanced_protection_only=None, phase2_only="",
-            phase2_extras=False, adversarial_injection=False,
+            advanced_protection_only=None,
+            adversarial_injection=False,
             ephemeral_isa=False, microjit=False, oram=False, rop=False,
         )
         cfg = load_advanced_protection_config(opts)
@@ -148,12 +147,12 @@ class TestDefaultResolutionUnchanged:
         assert _microjit_rewriting_enabled() is True
 
     def test_extras_attachment_preserved(self):
-        """cfg["extras"] still carries the verbatim phase2_extras
-        namespace for stage_optional_extras (backwards compat)."""
+        """cfg["extras"] still carries the verbatim extras table
+        for stage_optional_extras (backwards compat)."""
         from scripts.stages.stage02_config import load_advanced_protection_config
         opts = argparse.Namespace(
-            phase2=True, advanced_protection_only=None, phase2_only="",
-            phase2_extras=False, adversarial_injection=False,
+            advanced_protection_only=None,
+            adversarial_injection=False,
             ephemeral_isa=False, microjit=False, oram=False, rop=False,
         )
         cfg = load_advanced_protection_config(opts)
@@ -192,8 +191,8 @@ class TestDisableSemantics:
         assert shadow_config.feature_enabled(_cfg(adv_feats={"microjit": True}), "microjit") is True
 
     def test_extras_feature_unions_with_main_table(self):
-        """The extras table participates in the union exactly as the old
-        phase2_extras namespace did: true in either table resolves true."""
+        """The extras table participates in the canonical union:
+        true in either table resolves true."""
         cfg = _cfg(adv_feats={"tee": False}, extras_feats={"tee": True})
         assert shadow_config.feature_enabled(cfg, "tee") is True
 
@@ -249,7 +248,7 @@ class TestDisableSemantics:
 
 class TestMicrojitResolution:
     """microjit is the one cross-namespace conflict the shipped config
-    carried: true in advanced_protection, false in phase2. Resolution:
+    carried across the pre-consolidation tables. Resolution:
     ENABLED, because the transform is real (irgen/microjit.py), wired
     (encrypt/encrypt.py::_polymorph_text applies it in-band before AEAD
     sealing; scripts/build.py:2025 defaults the pipeline flag on;
@@ -271,8 +270,8 @@ class TestMicrojitResolution:
     def test_pipeline_merge_microjit_enabled(self):
         from scripts.stages.stage02_config import load_advanced_protection_config
         opts = argparse.Namespace(
-            phase2=True, advanced_protection_only=None, phase2_only="",
-            phase2_extras=False, adversarial_injection=False,
+            advanced_protection_only=None,
+            adversarial_injection=False,
             ephemeral_isa=False, microjit=False, oram=False, rop=False,
         )
         cfg = load_advanced_protection_config(opts)
@@ -306,8 +305,8 @@ class TestMicrojitResolution:
 
 class TestBackwardsCompatibility:
     def test_consolidated_single_namespace_in_shipped_config(self):
-        """The phase2/phase2_extras namespaces were merged into
-        advanced_protection verbatim; the retired keys must not come back."""
+        """The consolidated config carries exactly one protection
+        namespace; the retired ordinal-spelling keys must not come back."""
         sc = _base()[SC]
         assert "advanced_protection" in sc
         assert "enabled" in sc["advanced_protection"]
@@ -398,14 +397,14 @@ class TestBackwardsCompatibility:
 
     def test_loader_missing_file_still_degrades_exactly(self, monkeypatch):
         """The exact legacy degrade shape is preserved."""
-        import scripts.stages.stage02_config as p2
-        monkeypatch.setattr(p2, "DEFAULT_CONFIG", "/nonexistent/default.json")
+        import scripts.stages.stage02_config as stage02
+        monkeypatch.setattr(stage02, "DEFAULT_CONFIG", "/nonexistent/default.json")
         opts = argparse.Namespace(
-            phase2=False, advanced_protection_only=None, phase2_only=None,
-            phase2_extras=False, adversarial_injection=False,
+            advanced_protection_only=None,
+            adversarial_injection=False,
             ephemeral_isa=False, microjit=False, oram=False, rop=False,
         )
-        assert p2.load_advanced_protection_config(opts) == {"features": {}}
+        assert stage02.load_advanced_protection_config(opts) == {"features": {}}
 
 
 # ---------------------------------------------------------------------------
@@ -441,8 +440,8 @@ class TestConflictDetection:
             assert ns in rep["namespaces"]
 
     def test_oram_documented_quirk(self):
-        """oram is the inverse mirror of the microjit case: it is false in
-        the only namespace that carries it (phase2), so the canonical
+        """oram is the inverse mirror of the microjit case: it is false
+        in the feature table that carries it, so the canonical
         union view resolves it OFF -- while the build pipeline's
         CLI-override layer separately force-enables it from
         runtime.oram.enabled. Both halves of that behavior are pinned
@@ -450,8 +449,8 @@ class TestConflictDetection:
         assert shadow_config.resolve_features(_base())["oram"] is False
         from scripts.stages.stage02_config import load_advanced_protection_config
         opts = argparse.Namespace(
-            phase2=True, advanced_protection_only=None, phase2_only="",
-            phase2_extras=False, adversarial_injection=False,
+            advanced_protection_only=None,
+            adversarial_injection=False,
             ephemeral_isa=False, microjit=False, oram=False, rop=False,
         )
         cfg = load_advanced_protection_config(opts)
@@ -475,7 +474,8 @@ class TestConflictDetection:
     def test_precedence_is_documented(self):
         doc = shadow_config.DOCUMENTED_PRECEDENCE
         assert "union" in doc
-        assert "advanced_protection" in doc and "phase2" in doc
+        assert "advanced_protection" in doc
+        assert "phase2" not in doc, "retired ordinal vocabulary in user-facing precedence doc"
 
 
 class TestOptInKeyHazardPinned:
@@ -534,9 +534,9 @@ class TestExcludeAdvancedProtectionMasterGate:
         import argparse
         from scripts.stages.stage02_config import load_advanced_protection_config
         base = dict(
-            phase2=True, advanced_protection=False,
-            advanced_protection_only=None, phase2_only="",
-            phase2_extras=False, advanced_protection_extras=False,
+            advanced_protection=False,
+            advanced_protection_only=None,
+            advanced_protection_extras=False,
             adversarial_injection=False, ephemeral_isa=False,
             microjit=False, oram=False, rop=False,
             _advanced_protection_excluded=False,

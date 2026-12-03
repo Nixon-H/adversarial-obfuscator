@@ -42,8 +42,8 @@ GROUPS = [
     } or f.startswith("skip-")),
     ("Obfuscation ladder and AST transforms", lambda f: f.startswith("no-") or f in {
         "opt-level", "lowering", "lowering-level", "validate", "validate-fail",
-        "advanced-protection", "advanced-protection-only", "phase2",
-        "phase2-extras", "phase2-only", "classify", "adaptive",
+        "advanced-protection", "advanced-protection-only", "classify",
+        "adaptive",
         "adaptive-adversarial", "adaptive-classifier-loop",
         "adversarial-injection", "adversarial-level", "adversarial-loop",
         "adversarial-bench", "adversarial-bench-count",

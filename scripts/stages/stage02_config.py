@@ -3,7 +3,7 @@ stage02_config.py
 
 Purpose:
 Generates the minimal build config file and loads the full advanced
-protection configuration (aka "phase2") from default.json, merging
+protection configuration from default.json, merging
 in CLI overrides for features such as adversarial injection, ephemeral
 ISA, micro-JIT, ORAM, and ROP compilation.
 
@@ -54,7 +54,7 @@ def load_advanced_protection_config(opts) -> dict:
     """
     Load and merge advanced protection configuration from default.json and CLI flags.
 
-    Reads shadow_compiler.advanced_protection (or fallback phase2) from the
+    Reads shadow_compiler.advanced_protection from the
     default config, then applies CLI overrides for individual features.
 
     Args:
@@ -84,12 +84,9 @@ def load_advanced_protection_config(opts) -> dict:
         if cfg:
             # Master-gate coherence with the canonical layer
             # (shadow_config, rule R1): the pipeline-wide enabled flag is
-            # the union of the two master switches, so this pipeline
-            # config cannot disagree with the per-module
-            # _advanced_protection_enabled() gates when the namespaces conflict
-            # (advanced_protection.enabled=false + phase2.enabled=true
-            # resolves ON in both places). In the shipped config both
-            # switches are true, so default builds are unaffected.
+            # resolved through the same canonical implementation the
+            # per-module _advanced_protection_enabled() gates delegate to,
+            # so this pipeline config cannot disagree with them.
             try:
                 from shadow_config import master_enabled as _canonical_master
                 cfg["enabled"] = bool(_canonical_master(default))

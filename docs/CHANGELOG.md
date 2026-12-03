@@ -11,6 +11,21 @@ checks they agree).
 > compared.
 
 ## Unreleased
+### Changed (2026-12-05)
+- **Retired ordinal/umbrella vocabulary purged from code and docs.** The
+  2026-12 structural rename consolidated the protection configuration into
+  the single `advanced_protection` namespace and banned vague structural
+  names, but vestigial vocabulary survived in user-facing strings and
+  comments: `shadow_config.DOCUMENTED_PRECEDENCE` still described a union
+  of retired namespaces, stage09's SKIP log told users to pass the
+  nonexistent `--phase2` flag, `scripts/verify_phase2.py` kept a meaningless
+  ordinal name (renamed to `scripts/verify_advanced_protection.py`, matching
+  what it verifies), schema constants `_PHASE2_FEATURES`/`_EXTRAS_FEATURES`
+  became `_LEGACY_VERBATIM_FEATURES`/`_EXTRAS_TABLE_FEATURES`, the evidence
+  category `"phase2"` became `"advanced-protection"`, and dead CLI-grouping
+  vocabulary was dropped. No resolution semantics changed: the master gate
+  was already `advanced_protection.enabled` alone and feature resolution
+  was already the exact-key union of the main and extras tables.
 
 ### Changed (2026-11-12)
 

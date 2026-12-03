@@ -40,7 +40,7 @@ from typing import Optional
 
 
 def _load_config() -> dict:
-    """Load the project config for phase2 gating."""
+    """Load the project config for advanced-protection gating."""
     config_path = os.path.join(
         os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
         "config", "default.json"
@@ -53,11 +53,11 @@ def _load_config() -> dict:
 
 
 def _advanced_protection_enabled() -> bool:
-    """Check if phase2 (advanced protection) is enabled in config.
+    """Check if advanced protection is enabled in config.
 
     Delegates to shadow_config.advanced_protection_enabled(), the canonical
     resolution layer shared by every consumer package (union of the
-    advanced_protection/phase2 master switches; see
+    advanced_protection master switch; see
     shadow_config.DOCUMENTED_PRECEDENCE). Kept as a module-level
     wrapper: tests and needle tooling patch this name.
     """

@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 
 class TestProvenance:
     @pytest.fixture(autouse=True)
-    def enable_phase2(self):
+    def enable_advanced_protection(self):
         import obfuscator.provenance as prov
         orig = prov._ADVANCED_PROTECTION_ENABLED
         prov._ADVANCED_PROTECTION_ENABLED = True

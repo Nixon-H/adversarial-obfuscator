@@ -44,7 +44,7 @@ _CONFIG_PATH = os.path.join(
 _ADVANCED_PROTECTION_ENABLED = True
 try:
     # Import-time snapshot of the canonical master gate (shadow_config
-    # resolves the union of the advanced_protection/phase2 master
+    # resolves the consolidated advanced_protection master
     # switches; see shadow_config.DOCUMENTED_PRECEDENCE). The snapshot
     # structure is unchanged: gates in this module read the module
     # global, and any failure to resolve leaves the historical
@@ -65,7 +65,7 @@ from .compile import IrModule, IrFunction, IrBlock, IrInstruction, IrValue, IrTy
 
 
 def _advanced_protection_enabled() -> bool:
-    """Check if phase2 (advanced protection) is enabled."""
+    """Check if advanced protection is enabled."""
     return _ADVANCED_PROTECTION_ENABLED
 
 

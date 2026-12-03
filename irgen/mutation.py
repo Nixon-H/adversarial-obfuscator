@@ -26,7 +26,7 @@ Threat model: Binary diffing, VM opcode recovery, signature detection.
 Dependencies:
     - irgen.compile (IrModule)
     - vm.vm_isa (VMOpcode)
-    - config/default.json (for phase2 gate)
+    - config/default.json (for the advanced-protection gate)
 """
 
 from __future__ import annotations
@@ -37,11 +37,11 @@ import struct
 
 
 def _advanced_protection_enabled() -> bool:
-    """Check if phase2 (advanced protection) is enabled in config.
+    """Check if advanced protection is enabled in config.
 
     Delegates to shadow_config.advanced_protection_enabled(), the canonical
     resolution layer shared by every consumer package (union of the
-    advanced_protection/phase2 master switches; see
+    advanced_protection master switch; see
     shadow_config.DOCUMENTED_PRECEDENCE). Kept as a module-level
     wrapper: tests and needle tooling patch this name.
     """

@@ -108,7 +108,7 @@ def test_removed_alias_spellings_are_rejected():
         ["build", "src.py", "--poison-all"],      # alias of --provenance-poison
         ["build", "src.py", "--gpu"],             # alias of --gpu-execution
         ["build", "src.py", "--cpu-gpu-hybrid"],  # alias of --gpu-hybrid
-        ["build", "src.py", "--advanced-protection"],  # alias of --phase2
+        ["build", "src.py", "--advanced-protection"],
     ):
         with pytest.raises(SystemExit):
             _parse(argv)

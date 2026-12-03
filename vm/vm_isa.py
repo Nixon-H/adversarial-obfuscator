@@ -39,9 +39,8 @@ def _advanced_protection_enabled() -> bool:
 
     Delegates to shadow_config.advanced_protection_enabled(), the canonical
     resolution layer shared by every consumer package. The master gate
-    is the union of the master switches:
-      shadow_compiler.advanced_protection.enabled OR
-      shadow_compiler.phase2.enabled
+    is the single consolidated switch:
+      shadow_compiler.advanced_protection.enabled
     (see shadow_config.DOCUMENTED_PRECEDENCE). It resolves False if the
     config file does not exist or is malformed JSON.
 

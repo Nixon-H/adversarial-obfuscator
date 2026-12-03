@@ -124,15 +124,15 @@ def stage_adversarial_injection(payload, output, opts):
     Args:
         payload: path to input .py file
         output: path for the modified output
-        opts: argparse.Namespace with adversarial_level and phase2 config
+        opts: argparse.Namespace with adversarial_level and advanced-protection config
     """
     log("ADVERSARIAL_INJ", "Running adversarial injection (dead code + prompt injection)...")
 
-    phase2_cfg = vars(opts).get("_advanced_protection_cfg", {})
+    protection_cfg = vars(opts).get("_advanced_protection_cfg", {})
 
-    enabled = (phase2_cfg.get("enabled", False) and phase2_cfg.get("features", {}).get("adversarial", False)) or getattr(opts, "adversarial_injection", False)
+    enabled = (protection_cfg.get("enabled", False) and protection_cfg.get("features", {}).get("adversarial", False)) or getattr(opts, "adversarial_injection", False)
     if not enabled:
-        log("SKIP", "Adversarial injection not enabled (enable via --phase2 or --adversarial-injection)")
+        log("SKIP", "Adversarial injection not enabled (enable via --advanced-protection or --adversarial-injection)")
         return
 
     try:

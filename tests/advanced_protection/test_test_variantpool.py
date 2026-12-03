@@ -18,7 +18,7 @@ def add(a, b):
         dec = affine_decode(enc, A, b)
         assert dec == x
 
-    def test_generate_variants_phase2_disabled(self, monkeypatch):
+    def test_generate_variants_protection_disabled(self, monkeypatch):
         from irgen.variant_pool import generate_variants
         monkeypatch.setattr("irgen.variant_pool._advanced_protection_enabled", lambda: False)
         with pytest.raises(RuntimeError, match="Advanced Protection must be enabled"):
@@ -31,7 +31,7 @@ def add(a, b):
         assert len(result) == 4
         assert all(isinstance(v, str) for v in result)
 
-    def test_select_variant_phase2_disabled(self, monkeypatch):
+    def test_select_variant_protection_disabled(self, monkeypatch):
         from irgen.variant_pool import select_variant
         monkeypatch.setattr("irgen.variant_pool._advanced_protection_enabled", lambda: False)
         variants = ["a", "b", "c"]

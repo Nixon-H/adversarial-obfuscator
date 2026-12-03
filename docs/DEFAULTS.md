@@ -67,11 +67,13 @@ Source: `config/default.json` (`shadow_compiler` namespace).
 - `encrypt`: chacha20-poly1305, block_size 64, rodata encryption and entropy
   flattening enabled.
 
-Precedence note: `shadow_config.py` resolves the union of
-`advanced_protection.enabled`/`phase2.enabled` as the master gate, and the
-feature tables union across all three namespaces — enabled anywhere wins.
-This is deliberate design (see AGENTS.md); consumers must go through
-`_phase2_enabled()`.
+Precedence note: `shadow_config.py` is the canonical resolution layer.
+The master gate is the single consolidated switch
+`advanced_protection.enabled`; feature flags union per exact key across
+the main feature table and the nested `extras.features` table — true in
+either table wins, so disabling a feature requires false in every table
+that carries it. Consumers must go through
+`_advanced_protection_enabled()` (which delegates to `shadow_config`).
 
 ## 4. Runtime enforcement defaults (inside artefacts)
 

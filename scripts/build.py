@@ -435,7 +435,7 @@ def _apply_rea_shields(opts):
     # consumers subtract config-file enables when the user disabled a
     # family explicitly: config union semantics are additive by design,
     # but a CLI disable is the highest-priority user intent -- otherwise
-    # "off" is a lie for every config-backed shield (the phase2 config
+    # "off" is a lie for every config-backed shield (the protection config
     # ships features.adversarial=true in config/default.json, and the
     # injection phase ORs the two sources).
     _stealth_survivors = {"decoy"}

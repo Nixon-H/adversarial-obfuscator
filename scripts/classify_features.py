@@ -376,7 +376,7 @@ def gather_evidence(f):
         }
     flag = f["cli_flag"]
     slug = _slug(name)
-    internal = flag in ("(internal)", "(phase)", "(phase2)", "(none)",
+    internal = flag in ("(internal)", "(none)",
                         "(advanced protection: default-on)",
                         "(advanced protection extras)", "(retired)")
 
