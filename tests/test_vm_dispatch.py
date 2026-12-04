@@ -1439,3 +1439,62 @@ def test_attribute_store_exact_semantics():
 def test_attribute_delete_still_refused():
     res = _vexact('class C:\n    pass\ndef f(x):\n    c = C()\n    c.v = x\n    del c.v\n    return 1\n', 'f(1)')
     assert res['a'] == 'REFUSED' and res['b'] == 'REFUSED', res
+
+
+def test_for_target_attribute_exact():
+    """for c.v in xs — the iteration-produced value occupies the value
+    position exactly like the assignment statement's RHS; object
+    evaluation follows iteration order-for-order."""
+    assert_agree(
+        'def f(xs):\n'
+        '    c = type("C", (), {})()\n'
+        '    c.total = 0\n'
+        '    for c.total in xs:\n'
+        '        pass\n'
+        '    return c.total',
+        ([3, 1, 4],), ([],),
+    )
+
+
+def test_for_target_attribute_body_use_exact():
+    assert_agree(
+        'def f(xs):\n'
+        '    c = type("C", (), {})()\n'
+        '    c.v = 0\n'
+        '    out = []\n'
+        '    for c.v in xs:\n'
+        '        out.append(c.v * 2)\n'
+        '    return out',
+        ([3, 1, 4],),
+    )
+
+
+def test_for_target_subscript_exact():
+    assert_agree(
+        'def f(xs):\n'
+        '    d = {}\n'
+        '    for d["k"] in xs:\n'
+        '        pass\n'
+        '    return d["k"]',
+        ([3, 1, 4],),
+    )
+    assert_agree(
+        'def f(xs):\n'
+        '    d = {}\n'
+        '    for d[len(xs)] in xs:\n'
+        '        pass\n'
+        '    return d[len(xs)]',
+        ([3, 1, 4],),
+    )
+
+
+def test_for_target_nested_attribute_exact():
+    assert_agree(
+        'def f(xs):\n'
+        '    a = type("A", (), {})()\n'
+        '    a.b = type("B", (), {})()\n'
+        '    for a.b.v in xs:\n'
+        '        pass\n'
+        '    return a.b.v',
+        ([7, 8],),
+    )

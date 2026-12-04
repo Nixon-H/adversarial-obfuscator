@@ -932,7 +932,7 @@ class _Compiler:
                 self.compile_expr(node.iter)
                 self.emit("ITER")
                 target = node.target
-            if not isinstance(target, ast.Name) and not (
+            if not isinstance(target, (ast.Name, ast.Attribute, ast.Subscript)) and not (
                     isinstance(target, ast.Tuple) and
                     all(isinstance(e, ast.Name) for e in target.elts)):
                 raise _Unsupported("for target shape")
@@ -944,6 +944,24 @@ class _Compiler:
             jout = self.emit("ITER_NEXT", None)
             if isinstance(target, ast.Name):
                 self.emit("STORE", self.slot(target.id))
+            elif isinstance(target, ast.Attribute):
+                # item on the stack is the iteration-produced value — the
+                # same value-first ordering as the assignment statement
+                # (iteration inherently precedes the object evaluation).
+                vt3 = self.slot("\x00fv%d" % len(self.code))
+                self.emit("STORE", vt3)
+                self.compile_expr(target.value)
+                ot3 = self.slot("\x00fo%d" % len(self.code))
+                self.emit("STORE", ot3)
+                self.emit("LOAD", vt3)
+                self.emit("LOAD", ot3)
+                self.emit("STORE_ATTR", target.attr)
+            elif isinstance(target, ast.Subscript):
+                # item already occupies the value position; object and
+                # slice compile after it exactly like the assign path.
+                self.compile_expr(target.value)
+                self.compile_expr(target.slice)
+                self.emit("STORE_SUBSCR")
             else:
                 self.emit("UNPACK", len(target.elts))
                 for elt in reversed(target.elts):
