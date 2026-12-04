@@ -1644,3 +1644,35 @@ def test_nested_finally_in_finally_exact():
         '    return log',
         (0,),
     )
+
+
+def test_dict_unpack_display_exact():
+    """`{**m, "k": v}` piecewise construction: each piece compiles to one
+    stack item in source order, BUILD_DICT_EX assembles forward — merge
+    order, duplicate-wins, and non-string keys all exact."""
+    assert_agree(
+        'def f(x):\n'
+        '    a = {"k": 1}\n'
+        '    return {**a, "j": x, **{"z": 3}}',
+        (2,),
+    )
+    assert_agree(
+        'def f(x):\n'
+        '    return {**{"a": 1}, "a": x, **{"b": 3}}',
+        (2,),
+    )
+
+
+def test_dict_unpack_merge_errors_exact():
+    """Non-mapping unpack raises TypeError with the exact message — and
+    unlike call-kwargs there is no string-key restriction."""
+    assert_agree(
+        'def f(x):\n'
+        '    return {**x}',
+        (5,), ([(1, 2)],), ({"a": 1},),
+    )
+    assert_agree(
+        'def f(x):\n'
+        '    return {**{1: 2, (3,): x}}',
+        (4,),
+    )

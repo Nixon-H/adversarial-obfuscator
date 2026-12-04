@@ -87,7 +87,7 @@ OPS = ("CONST", "LOAD", "STORE", "ADD", "SUB", "MUL", "DIV", "MOD",
        "BAND", "BOR", "BXOR", "LSH", "RSH", "FDIV", "INV", "POS",
        "IN", "NOTIN", "BUILD_DICT", "BUILD_SET",
        "PUSH_H", "POP_H", "MATCH_EXC", "RERAISE", "RAISE", "ITER", "BUILD_SLICE", "STORE_ATTR",
-       "CALL_EX", "BUILD_LIST_EX", "BUILD_TUPLE_EX", "BUILD_SET_EX",
+       "CALL_EX", "BUILD_LIST_EX", "BUILD_TUPLE_EX", "BUILD_SET_EX", "BUILD_DICT_EX",
        "IS", "ISNOT", "AND", "OR", "JMP", "JMP_FALSE", "POP", "RETURN", "DEL",
        "RANGE", "ITER_NEXT", "BUILD_TUPLE", "UNPACK", "BUILD_LIST",
        "IADD", "ISUB", "IMUL", "IDIV", "IMOD", "IPOW",
@@ -675,13 +675,28 @@ class _Compiler:
         elif isinstance(node, ast.Dict):
             # dict display: keys/values evaluated pairwise in source order
             # (exact CPython order), then BUILD_DICT zips them off.
-            # None keys (dict-unpacking `**x`) are unsupported shapes.
             if any(k is None for k in node.keys):
-                raise _Unsupported("dict-unpack display")
-            for k, v in zip(node.keys, node.values):
-                self.compile_expr(k)
-                self.compile_expr(v)
-            self.emit("BUILD_DICT", len(node.keys))
+                # dict-unpack pieces `{**m, "k": v}`: piecewise construction
+                # exactly like starred list displays — each piece compiles
+                # to ONE stack item ((key, value) tuple for plain pieces,
+                # the mapping for unpack pieces) in source order, then
+                # BUILD_DICT_EX assembles forward with exact merge order.
+                flags = []
+                for k, v in zip(node.keys, node.values):
+                    if k is None:
+                        flags.append(True)
+                        self.compile_expr(v)
+                    else:
+                        flags.append(False)
+                        self.compile_expr(k)
+                        self.compile_expr(v)
+                        self.emit("BUILD_TUPLE", 2)
+                self.emit("BUILD_DICT_EX", (len(node.keys), tuple(flags)))
+            else:
+                for k, v in zip(node.keys, node.values):
+                    self.compile_expr(k)
+                    self.compile_expr(v)
+                self.emit("BUILD_DICT", len(node.keys))
         elif isinstance(node, ast.Set):
             for e in node.elts:
                 self.compile_expr(e)
@@ -2168,6 +2183,20 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         "        elif _op == %d:\n"
         "            _m,_fl=_code[_pc][1]\n"
         "            _ps=[_stack.pop() for _ in range(_m)];_ps.reverse()\n"
+        "            _r={}\n"
+        "            for _pi in range(_m):\n"
+        "                if _fl[_pi]:\n"
+        "                    _mm=_ps[_pi]\n"
+        "                    if not hasattr(_mm,'keys'): raise TypeError(\"\'\"+type(_mm).__name__+\"\' object is not a mapping\")\n"
+        "                    for _dk in _mm.keys():\n"
+        "                        _r[_dk]=_mm[_dk]\n"
+        "                else:\n"
+        "                    _rk,_rvv=_ps[_pi]\n"
+        "                    _r[_rk]=_rvv\n"
+        "            _stack.append(_r);_pc+=1  # BUILD_DICT_EX" % encoding["BUILD_DICT_EX"],
+        "        elif _op == %d:\n"
+        "            _m,_fl=_code[_pc][1]\n"
+        "            _ps=[_stack.pop() for _ in range(_m)];_ps.reverse()\n"
         "            _r=[]\n"
         "            for _pi in range(_m):\n"
         "                if _fl[_pi]: _r.extend(_ps[_pi])\n"
@@ -2422,6 +2451,20 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "            if _fl[_pi]: _r.extend(_ps[_pi])\n"
         "            else: _r.append(_ps[_pi])\n"
         "        _k.append(_ctor(_r))\n        return _p+1",
+        "    def _h_builddictex(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        _m,_fl=_c[_p][1]\n"
+        "        _ps=[_k.pop() for _ in range(_m)];_ps.reverse()\n"
+        "        _rr={}\n"
+        "        for _pi in range(_m):\n"
+        "            if _fl[_pi]:\n"
+        "                _mm=_ps[_pi]\n"
+        "                if not hasattr(_mm,'keys'): raise TypeError(\"'\"+type(_mm).__name__+\"' object is not a mapping\")\n"
+        "                for _dk in _mm.keys():\n"
+        "                    _rr[_dk]=_mm[_dk]\n"
+        "            else:\n"
+        "                _rk,_rvv=_ps[_pi]\n"
+        "                _rr[_rk]=_rvv\n"
+        "        _k.append(_rr)\n        return _p+1",
         "    def _h_callex(st):\n        _s,_k,_c,_p,_r=st\n"
         "        _np,_sf,_kn=_c[_p][1]\n"
         "        _kws=_kwmerge(_kn,_np,_k)\n"
@@ -2496,6 +2539,7 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         ("RAISE", "_h_raiseop"), ("ITER", "_h_iter"), ("BUILD_SLICE", "_h_slice"),
         ("STORE_ATTR", "_h_storeattr"), ("MAKE_CLOSURE", "_h_makeclosure"),
         ("FORMAT", "_h_format"),
+        ("BUILD_DICT_EX", "_h_builddictex"),
     ]
     for op in ("ADD", "SUB", "MUL", "DIV", "MOD", "POW",
                  "BAND", "BOR", "BXOR", "LSH", "RSH", "FDIV"):
