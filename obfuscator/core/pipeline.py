@@ -2112,19 +2112,26 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
         # a Python traceback and DISCARDED gcc's message -- the build then
         # degraded to "Native compilation failed, using Python mode" and
         # every benchmark would have been measuring the fallback.
-        gcc_result = subprocess.run(_gcc_argv, cwd=build_dir,
-                                    capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                    # the -flto link of a payload-scale
-                                    # transformed unit exceeds ten minutes
-                                    # on memory-constrained hosts — the
-                                    # 600s ceiling killed ld mid-write and
-                                    # the build then failed with the
-                                    # downstream "no loadable blob" error
-                                    # (measured 2026-12-04 on an 81MB
-                                    # payload, 7.6GB host). This ceiling
-                                    # bounds only wall time, never the
-                                    # artifact bytes.
-                                    timeout=3600)
+        try:
+            gcc_result = subprocess.run(_gcc_argv, cwd=build_dir,
+                                        capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                        # the -flto link of a payload-scale
+                                        # transformed unit exceeds ten minutes
+                                        # on memory-constrained hosts — the
+                                        # 600s ceiling killed ld mid-write and
+                                        # the build then failed with the
+                                        # downstream "no loadable blob" error
+                                        # (measured 2026-12-04 on an 81MB
+                                        # payload, 7.6GB host; the link
+                                        # measured ~45min at 99% CPU in
+                                        # swap-backed memory pressure, so
+                                        # the ceiling is generous). This
+                                        # ceiling bounds only wall time,
+                                        # never the artifact bytes.
+                                        timeout=5400)
+        except subprocess.TimeoutExpired:
+            print(" [!] gcc compile of transformed C exceeded the time ceiling")
+            return None, None
         if gcc_result.returncode != 0:
             _err = (gcc_result.stderr or "")[-2000:]
             print(f" [!] gcc compile of transformed C failed:\n{_err}")
@@ -2141,7 +2148,7 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
                           "payload.c", "enforcement.c"] + _link_extra
             gcc_result = subprocess.run(_gcc_retry, cwd=build_dir,
                                         capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                        timeout=600)
+                                        timeout=5400)
             if gcc_result.returncode != 0:
                 print(" [!] retry without optional flags also failed:\n%s"
                       % ((gcc_result.stderr or "")[-2000:],))
