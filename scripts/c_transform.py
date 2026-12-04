@@ -1030,10 +1030,18 @@ def substitute_constants_mba(source: str, seed: bytes,
     # exactly the constant-expression case C forbids.
     _CONST_ASSIGN = re.compile(r"=\s*(-?\d+)\s*;")
     chosen = []
+    # brace depth tracked incrementally: finditer yields matches in
+    # ascending order, so advancing a running counter over the segment
+    # since the previous match yields exactly the prefix count — the
+    # per-match `source[:m.start()].count()` it replaces was quadratic
+    # on multi-MB payloads (hours of allocator churn; measured 2026-12-04
+    # on a 76 MB payload).
+    depth = 0
+    scanned = 0
     for m in _CONST_ASSIGN.finditer(source):
-        # brace depth at the match: count { and } in the prefix
-        prefix = source[:m.start()]
-        depth = prefix.count("{") - prefix.count("}")
+        seg = source[scanned:m.start()]
+        depth += seg.count("{") - seg.count("}")
+        scanned = m.start()
         if depth <= 0:
             continue  # file scope: C requires a constant expression here
         # NEVER substitute inside a control-flow header. The subset-sum
@@ -1093,18 +1101,31 @@ def substitute_constants_mba(source: str, seed: bytes,
     # bug that turned 100 into 3811 mid-development.
     slots = []
     count = 0
-    # Splice from the END so earlier offsets stay valid.
-    out = source
+    # Single-pass splice: per-constant `out[:pos] + seg + out[pos+span:]`
+    # rebuilds the whole file once per substitution — quadratic on
+    # multi-MB payloads (same 2026-12-04 measurement). Expressions are
+    # generated in the SAME descending-position order so rng consumption
+    # and slot ordering are bit-identical to the quadratic version, then
+    # assembled in ascending order in one concatenation.
+    pieces = []
     for pos, span, value in sorted(chosen, key=lambda t: -t[0]):
         expr = _mba_expression_with_slot(abs(value), rng, rounds, slots)
         if value < 0:
             expr = "(-(%s))" % expr
-        segment = out[pos:pos + span]
+        segment = source[pos:pos + span]
         # replace only the integer inside this exact span
         new_seg = re.sub(r"-?\d+", "(%s)" % expr, segment, count=1)
-        out = out[:pos] + new_seg + out[pos + span:]
+        pieces.append((pos, span, new_seg))
         count += 1
-    new_source = out
+    pieces.sort(key=lambda t: t[0])
+    parts = []
+    cursor = 0
+    for pos, span, new_seg in pieces:
+        parts.append(source[cursor:pos])
+        parts.append(new_seg)
+        cursor = pos + span
+    parts.append(source[cursor:])
+    new_source = "".join(parts)
     if count == 0:
         return source, 0
     decl = ("\n/* MBA runtime slots (volatile: not constant-foldable). */\n"
