@@ -360,6 +360,17 @@ class _Compiler:
                     kw_names.append(kw.arg)
                     self.compile_expr(kw.value)
                 self.emit("CALL_EX", (len(node.args), tuple(star_flags), tuple(kw_names)))
+        elif isinstance(node, ast.NamedExpr):
+            # (target := value): value evaluates once, binds the name, and
+            # the expression result IS the value — STORE-then-LOAD exact.
+            # Comprehension-scope walrus binds in the ENCLOSING function
+            # per PEP 572; inline-compiled comprehensions share this slot
+            # namespace so they are exact by construction. Genexp-hoisted
+            # units would bind in the wrong frame — hoisting refuses them
+            # (guard at the hoist scan).
+            self.compile_expr(node.value)
+            self.emit("STORE", self.slot(node.target.id))
+            self.emit("LOAD", self.slot(node.target.id))
         elif isinstance(node, ast.Lambda):
             if not hasattr(self, "_lambda_map") or id(node) not in self._lambda_map:
                 raise _Unsupported("lambda outside closure fragment")
@@ -1569,7 +1580,7 @@ def _hoist_genexps(func):
         for sub in ast.walk(node):
             if isinstance(sub, (ast.GeneratorExp, ast.Lambda,
                                 ast.FunctionDef, ast.AsyncFunctionDef,
-                                ast.Await)):
+                                ast.Await, ast.NamedExpr)):
                 return True
         return False
 
