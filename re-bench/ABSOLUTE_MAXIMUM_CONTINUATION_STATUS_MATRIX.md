@@ -114,3 +114,39 @@ selection in `obfuscator/core/pipeline.py`); the fork build itself is the
 only long pole. Recommendation: decide after the postfix-v3 measurement
 completes, both because the machine is loaded and because the measurement
 result bears on how much additional native hardening is worth buying.
+
+## Round 8 frontier corrections (2026-12-04, measurement-methodology closure)
+
+Corrected frontier analysis with proper instrumentation (spy on
+compile_function through virtualize_source, per-feature scan attribution):
+
+- **Zero compile-level refusals**: every function passing the eligibility
+  scan compiles successfully. The entire remaining tail is scan-level
+  gating, not compiler capability.
+- **Generators already virtualize exactly** — the yield machinery landed
+  with the genexp increment covers generator functions: 6 shape matrix
+  verified EXACT both families/seeds (laziness via while-True+early-return,
+  try/finally in generators, nested loops, closure captures). The 22
+  yield-attributed scan refusals were misattributions — those functions
+  refuse for other reasons (mostly nested classdef/closure composition).
+- **del d[k] landed** (`d4f7ba91`): DEL_SUBSCR both families, 31 corpus
+  occurrences. Required the scan exemption extension — and exposed the
+  second verification-camouflage incident: run_all never checked
+  stats["virtualized"], so refused-pass-through functions trivially
+  "matched" themselves. Harness hardened (asserts virtualization now);
+  full battery re-audit 77/77 confirms no other pin was camouflaged.
+- True remaining tail: classdef-in-function (25; 20 are methods-only
+  classes — the tractable conservative subset), nonlocal writes (8-11,
+  closure-write semantics), global (20 — correctly refused: virtualization
+  relocates module context; global-state mutation would diverge).
+
+### Measurement chain repair (round 8)
+
+- build3/build4 failures root-caused: the clang `-O3 -flto` compile+link of
+  the 81MB payload exceeds the pipeline-internal `timeout=600` on this
+  7.6GB host; ld killed mid-write (0-byte lto object), downstream error
+  misreported as "no platform blob". Fixed to 3600s in `4af49110` —
+  wall-time ceiling only, zero artifact-bytes impact.
+- Build5 running with the fix; launch3 watcher waits on the numeric pid
+  (deadlock-proof), requires `"returncode": 0` in refresh5.log plus
+  nixon_core.so presence, then launches the v3 lane correctly.
