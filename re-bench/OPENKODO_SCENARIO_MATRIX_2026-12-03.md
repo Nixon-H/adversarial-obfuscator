@@ -1247,3 +1247,31 @@ launches the HEAD-accurate measurement lane autonomously.
 Next session first reads: postfix-v2 final aggregate in
 ai_benchmark_postfix_v2/results (target 95), postfix-v3-watchdog.log chain
 progress, ai_benchmark_postfix_v3/results once building completes.
+
+
+## POSTFIX-V2 FINAL AGGREGATE — 95/95 complete (2026-12-04)
+
+The intermediate-compiler measurement lane completed all 95 runs across 19
+scenarios with zero unparseable records:
+
+- black-box: 16 scenarios, 80 runs — ZERO secret recovery, ZERO correct
+  reconstruction
+- white-box source-assisted controls: attacker capability confirmed
+  (recoveries in all three control scenarios) — calibration holds
+- correct reconstruction: ZERO across ALL 95 runs including source-assisted
+  — even with source in hand, full correct reconstruction never succeeded
+
+Caveat unchanged: these artifacts embody the intermediate compiler
+(pre-closure era). The postfix-v3 chain measures HEAD.
+
+## VM-ISA widening round 4 — break/continue region unwinding, 74.6% to 76%
+
+Largest remaining frontier closed (+82 functions, consistent measurement):
+compile-time region tracking mirrors the runtime handler-frame lifecycle
+(pushed during try-body compilation, popped before handler compile since
+the redirect pops frames at dispatch entry); escaping break/continue emit
+exactly the right count of value-stack-neutral POP_H ops. Return-rewrite
+path unwinding fixed as the same leak class. Finally-crossing escapes stay
+refused — they need finally execution, never approximated. Commits: 7d61b055.
+Validation: exactness matrix all VEXACT both families, 112/112 + 68/68
+battery green, preflight green.
