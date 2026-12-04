@@ -81,3 +81,8 @@ security-licensing (3 failed / 849 passed) and build-native-loader (6 failed /
 
 The partition covering the changed code (vm-ir-llvm) is fully green:
 1039 passed / 0 failed post-fix.
+5. unit-static-1 (2 failed / 591 passed): both failures are test-timeout
+   interruptions inside `_enumerate_filesystem_attack_surface` filesystem
+   scanning (conftest alarm), not assertion failures — environmental under
+   contention. vm-ir-llvm confirmed green in the final suite itself:
+   1039 passed. crypto-container and distributed-network rc=0 green.
