@@ -245,3 +245,36 @@ ld grandchildren, whose concurrent links exhaust host memory) is
 documented; build6 runs with clean memory. launch4 watcher (numeric-pid,
 deadlock-proof) requires the build's own returncode: 0 plus the corrected
 artifact path before firing the postfix-v3 lane.
+
+## Round 9 continuation — lambda captures + decorated nested defs
+
+5. `a10be391` — lambda-capture relaxation: `_lambda_captures` duplicated
+   the write-once logic independently of `_nested_fragment`; replaced with
+   the same exactness condition (no post-construction binding + dominance
+   floor). Exact: multi-store, branch stores, reassigned params, import
+   captures. Refuses identically to nested defs: post-lambda stores, loop
+   stores, unbound paths, except-as captures. 12+ corpus functions were
+   lambda-write-once-gated in the scan decomposition.
+6. `e8824f39` — decorated nested defs (5 corpus occurrences): exact
+   emission through synthetic chain `d1(d2(tmp))` reproducing CPython
+   decorator ordering (expressions outermost-first, applications
+   innermost-first); construction-before-expression-evaluation proven
+   unobservable. Verified exact: module-scope decorators, cache,
+   stacked, capture interactions, decorator-expr-reads-local, siblings,
+   lambda composition, try/finally nesting. Depth-2 wrapper-producing
+   decorators defined in the same body remain correctly refused by the
+   nested-in-nested gate. Debugging note: compile-time temp slots must
+   register in `local_names` or synthetic loads compile as global loads.
+
+Residual tail decomposition (101 scan-gated + ~40 compile-gated):
+- 12+10 nonlocal-shaped — the remaining deep item: writeable closure
+  cells need fragment-interface surgery (copied captures cannot observe
+  post-construction writes; exact implementation requires late-binding
+  capture indirection or cell-sharing between fragments)
+- 13 recursive nested defs — genuinely hard fixpoint (copy-at-construction
+  reads the def's own name before it binds); refusal correct for copy
+  semantics
+- 9 nested-in-nested defs — recursive fragment analysis, medium depth
+- loop-contained/post-def/unbound captures — correctly refused by design
+- non-name unpack targets (6), break/continue-in-finally (5), genexp-expr
+  (4), multi-target assign (4), MatMult (4, deliberately skipped)
