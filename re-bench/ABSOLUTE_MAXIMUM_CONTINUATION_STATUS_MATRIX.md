@@ -197,3 +197,51 @@ Copy-in capture semantics means nonlocal writes CANNOT propagate through
 the fragment interface — writeable shared cells are required, which is
 fragment-interface surgery, not a compile increment. 8-11 corpus
 occurrences; defer unless coverage math justifies the surgery.
+
+## Round 9 increments (2026-12-04, coverage 94.0% → 96.5%+)
+
+Compile-level increments, all verified exact both VM families and seeds 7/8,
+battery 84/84 through the hardened harness, preflight green per commit:
+
+1. `5db2cea9` — AnnAssign non-name targets (`self.x: int = v`, 106 corpus
+   occurrences): desugared through verified normal-assignment machinery.
+   Empirical semantics pin: bare annotations in function bodies are never
+   evaluated; annotation-only statements are no-ops.
+2. `8c168f98` — relative imports (27 occurrences): existing import machinery
+   extended with correct level/globals. Verified in real package context,
+   both `from . import x` and `from .mod import name` shapes.
+3. `6c4cd6a8` — `global` statements: correct-by-construction design since
+   emitted dispatchers are module-level in the same module namespace.
+   Global-aware load/store routing, VM runtime support in both families,
+   Global statements become compile-time no-ops. Bypass fixes in augassign
+   and walrus reload paths. Namespace side effects verified byte-exact.
+4. `3c5921e8` + `57fce3df` — capture-analysis relaxation, the deep
+   weeks-scale item: write-once-dominance replaced with the precise
+   exactness condition (no binding can execute after closure construction)
+   plus the dominance floor (capture provably bound at construction).
+   - Sound static rule: refuse iff the def or any binding site is
+     loop-contained, any binding site textually follows the def, or the
+     capture may be unbound at construction (non-param without a dominating
+     top-level binding). Dominating bindings include assigns, imports, and
+     nested def/class names.
+   - EXACTNESS-CRITICAL guard: except-as bindings carry a post-everything
+     sentinel because CPython implicitly deletes them at handler end
+     (invisible in the AST) — copy semantics diverge otherwise.
+   - Adversarially verified: nested-if stores, elif stores, store-in-with,
+     multi-closure same-var, sibling capture, augassign-before-def all
+     exact; unbound-path captures refuse in all lanes.
+
+Scan-gate architecture note (unchanged): compile re-validates everything
+the scan passes; conservative pass-through preserves exactness. Zero
+compile-level refusals remain for shapes the scan admits; the residual
+tail is deliberate gating of genuinely divergent semantics: nonlocal
+writes (writeable cells need fragment-interface surgery), loop-contained
+bindings, post-def stores, match/async singles.
+
+Native build chain: build6 launched with hardened pipeline (5400s LTO
+link ceiling, TimeoutExpired handling). The orphan-grandchild cascade
+(build3/4 pathology: subprocess timeout kills the direct child but not
+ld grandchildren, whose concurrent links exhaust host memory) is
+documented; build6 runs with clean memory. launch4 watcher (numeric-pid,
+deadlock-proof) requires the build's own returncode: 0 plus the corrected
+artifact path before firing the postfix-v3 lane.
