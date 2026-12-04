@@ -737,6 +737,39 @@ class _Compiler:
         for _ in escape:
             self.emit("POP_H")
 
+    def _emit_unpack_target_stores(self, elts, depth=0):
+        """After UNPACK n has pushed the n elements (forward order, last on
+        top): drain into positional temps in reverse, then store into the
+        targets strictly left-to-right — CPython's observable order for
+        non-name targets (object expressions evaluate just before their own
+        store, after the full unpack)."""
+        n = len(elts)
+        temps = [self.slot("\x00ut%d_%d" % (depth, i)) for i in range(n)]
+        for i in range(n - 1, -1, -1):
+            self.emit("STORE", temps[i])
+        for i, elt in enumerate(elts):
+            if isinstance(elt, ast.Name):
+                self.emit("LOAD", temps[i])
+                self.emit("STORE", self.slot(elt.id))
+            elif isinstance(elt, ast.Attribute):
+                self.compile_expr(elt.value)
+                ot4 = self.slot("\x00uo%d_%d" % (depth, i))
+                self.emit("STORE", ot4)
+                self.emit("LOAD", temps[i])
+                self.emit("LOAD", ot4)
+                self.emit("STORE_ATTR", elt.attr)
+            elif isinstance(elt, ast.Subscript):
+                self.emit("LOAD", temps[i])
+                self.compile_expr(elt.value)
+                self.compile_expr(elt.slice)
+                self.emit("STORE_SUBSCR")
+            elif isinstance(elt, ast.Tuple):
+                self.emit("LOAD", temps[i])
+                self.emit("UNPACK", len(elt.elts))
+                self._emit_unpack_target_stores(elt.elts, depth + 1)
+            else:
+                raise _Unsupported("unpack target shape")
+
     def compile_stmt(self, node):
         if isinstance(node, ast.Expr):
             # bare expression statement: evaluate, discard result.
@@ -784,12 +817,12 @@ class _Compiler:
                 # by _check_supported). UNPACK replicates CPython exactly:
                 # tuple(value), length check with identical messages.
                 for elt in tgt.elts:
-                    if not isinstance(elt, ast.Name):
+                    if not isinstance(elt, (ast.Name, ast.Attribute,
+                                            ast.Subscript, ast.Tuple)):
                         raise _Unsupported("non-name unpack target")
                 self.compile_expr(node.value)
                 self.emit("UNPACK", len(tgt.elts))
-                for elt in reversed(tgt.elts):
-                    self.emit("STORE", self.slot(elt.id))
+                self._emit_unpack_target_stores(tgt.elts)
             elif isinstance(tgt, ast.Subscript):
                 self.compile_expr(node.value)
                 self.compile_expr(tgt.value)
@@ -934,7 +967,8 @@ class _Compiler:
                 target = node.target
             if not isinstance(target, (ast.Name, ast.Attribute, ast.Subscript)) and not (
                     isinstance(target, ast.Tuple) and
-                    all(isinstance(e, ast.Name) for e in target.elts)):
+                    all(isinstance(e, (ast.Name, ast.Attribute, ast.Subscript, ast.Tuple))
+                        for e in target.elts)):
                 raise _Unsupported("for target shape")
             top = len(self.code)
             # continue target = iterator advance (top), matching CPython:
@@ -964,8 +998,7 @@ class _Compiler:
                 self.emit("STORE_SUBSCR")
             else:
                 self.emit("UNPACK", len(target.elts))
-                for elt in reversed(target.elts):
-                    self.emit("STORE", self.slot(elt.id))
+                self._emit_unpack_target_stores(target.elts)
             for s in node.body:
                 self.compile_stmt(s)
             self.emit("JMP", top)

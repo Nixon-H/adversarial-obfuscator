@@ -1498,3 +1498,51 @@ def test_for_target_nested_attribute_exact():
         '    return a.b.v',
         ([7, 8],),
     )
+
+
+def test_unpack_nonname_targets_exact():
+    """Mixed unpack targets drain into positional temps (reverse, matching
+    the UNPACK push order) then store strictly left-to-right — CPython's
+    observable order for object-expression evaluation."""
+    assert_agree(
+        'def f(pair):\n'
+        '    c = type("C", (), {})()\n'
+        '    a, c.v = pair\n'
+        '    return (a, c.v)',
+        ((10, 20),),
+    )
+    assert_agree(
+        'def f(pair):\n'
+        '    d = {}\n'
+        '    a, d["k"] = pair\n'
+        '    return (a, d["k"])',
+        ((10, 20),),
+    )
+
+
+def test_unpack_nested_tuple_exact():
+    assert_agree(
+        'def f(pair):\n'
+        '    a, (b, c) = pair\n'
+        '    return (a, b, c)',
+        ((1, (2, 3)),),
+    )
+    assert_agree(
+        'def f(pair):\n'
+        '    d = {}\n'
+        '    a, (d["k"], c) = pair\n'
+        '    return (a, d["k"], c)',
+        ((1, (2, 3)),),
+    )
+
+
+def test_for_target_mixed_unpack_exact():
+    assert_agree(
+        'def f(xs):\n'
+        '    d = {}\n'
+        '    out = []\n'
+        '    for a, d["k"] in xs:\n'
+        '        out.append((a, d["k"]))\n'
+        '    return out',
+        ([(1, 2), (3, 4)],),
+    )
