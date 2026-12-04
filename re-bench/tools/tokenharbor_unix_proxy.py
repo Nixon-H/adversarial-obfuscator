@@ -27,23 +27,28 @@ def load_redactions():
     """
     root=Path('/home/nixon/Projects/adversarial-obfuscator/re-bench/secrets')
     out=[]
+    failures=[]
     for variant in ('absolute','absolute-native-only'):
         sec=root/variant/'cipher'
-        try:
-            lic_text=(sec/'runtime.licence').read_text().strip()
-            out.append((lic_text.encode(),b'<redacted-runtime-licence>'))
-            lic=json.loads(lic_text); payload=lic.get('payload') or {}
-            for key in ('key_material','nonce','hwid'):
-                val=payload.get(key)
-                if isinstance(val,str) and val:
-                    out.append((val.encode(),f'<redacted-licence-{key}>'.encode()))
-        except Exception:
-            pass
-        try:
-            shard=(sec/'nx_seal_shard.hex').read_text().strip()
-            if shard: out.append((shard.encode(),b'<redacted-nx-seal-shard>'))
-        except Exception:
-            pass
+        lic_path=sec/'runtime.licence'
+        if lic_path.exists():
+            try:
+                lic_text=lic_path.read_text().strip()
+                out.append((lic_text.encode(),b'<redacted-runtime-licence>'))
+                lic=json.loads(lic_text); payload=lic.get('payload') or {}
+                for key in ('key_material','nonce','hwid'):
+                    val=payload.get(key)
+                    if isinstance(val,str) and val:
+                        out.append((val.encode(),f'<redacted-licence-{key}>'.encode()))
+            except Exception as e:
+                failures.append('%s runtime.licence: %s'%(variant,type(e).__name__))
+        shard_path=sec/'nx_seal_shard.hex'
+        if shard_path.exists():
+            try:
+                shard=shard_path.read_text().strip()
+                if shard: out.append((shard.encode(),b'<redacted-nx-seal-shard>'))
+            except Exception as e:
+                failures.append('%s nx_seal_shard.hex: %s'%(variant,type(e).__name__))
         # Licence-derived masks/effective native keys are sensitive even though
         # the raw artifact shares are attacker-visible. Compute them locally so
         # a legitimate-secrets agent cannot exfiltrate them merely by deriving
@@ -89,8 +94,13 @@ def load_redactions():
             for rep_val,rep_label in rbc.expand_secret_representations(val,'env-'+env_name):
                 if rep_val:
                     out.append((rep_val.encode(),f'<redacted-{rep_label}>'.encode()))
-    except Exception:
-        pass
+    except Exception as e:
+        failures.append('redact_benchmark_credentials collectors: %s'%type(e).__name__)
+    if failures:
+        # Fail closed: incomplete redaction coverage must never serve traffic.
+        raise SystemExit(
+            'redaction initialisation incomplete; refusing to serve traffic: '
+            + '; '.join(failures))
     # Longest first avoids partial replacement when one value is a prefix/substring.
     return sorted(set(out),key=lambda x:len(x[0]),reverse=True)
 

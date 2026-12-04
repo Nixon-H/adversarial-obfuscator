@@ -15,8 +15,12 @@ ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'re-bench/tools'))
 try:
     import redact_benchmark_credentials as rbc
-except Exception:
-    rbc=None
+except Exception as e:
+    # Fail closed: without the collector module there is no redaction
+    # coverage at all, so relaying traffic would leak runtime secrets.
+    raise SystemExit(
+        'redaction collector module unavailable; refusing to serve traffic: '
+        + type(e).__name__)
 
 ALLOWED_HOSTS={'opencode.ai','models.opencode.ai'}
 STATS=Path(os.environ.get('ABSMAX_MITM_STATS','/home/nixon/absmax-tokenharbor-proxy/opencode-mitm-stats.jsonl'))
@@ -44,14 +48,18 @@ def collect_exact_secrets():
             for val,label in rbc.collect_license_derived_secrets():
                 if val and len(val)>=8:
                     pairs.append((label,val))
-        except Exception:
-            pass
+        except Exception as e:
+            raise SystemExit(
+                'licence-derived secret collection failed; refusing to serve traffic: '
+                + type(e).__name__)
         try:
             for name,val in rbc.collect_env_secrets():
                 if val and len(val)>=8:
                     pairs.append(('env-'+name,val))
-        except Exception:
-            pass
+        except Exception as e:
+            raise SystemExit(
+                'env secret collection failed; refusing to serve traffic: '
+                + type(e).__name__)
     # Optional non-sensitive test canary used only for local validation.
     canary=os.environ.get('ABSMAX_MITM_TEST_CANARY')
     if canary:
