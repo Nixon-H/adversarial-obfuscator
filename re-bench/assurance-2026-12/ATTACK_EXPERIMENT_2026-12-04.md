@@ -230,7 +230,7 @@ The benchmark artifacts attacked above predated default-on vm_dispatch
 (NIXON_VM_DISPATCH='alternate' since 2026-12, no opt-out). The remaining
 question — does the VM layer change the "skeleton vs source" verdict — is
 now measured by building the attacker lifter
-(absmax-scratch/attack-exp/vm_lifter.py) against freshly virtualized
+(re-bench/tools/vm_lifter.py) against freshly virtualized
 payloads.
 
 **Measured result: the dispatcher self-describes, semantics recover ~100%.**
