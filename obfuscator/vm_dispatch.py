@@ -88,7 +88,7 @@ OPS = ("CONST", "LOAD", "STORE", "ADD", "SUB", "MUL", "DIV", "MOD",
        "IN", "NOTIN", "BUILD_DICT", "BUILD_SET",
        "PUSH_H", "POP_H", "MATCH_EXC", "RERAISE", "RAISE", "ITER", "BUILD_SLICE", "STORE_ATTR",
        "CALL_EX", "BUILD_LIST_EX", "BUILD_TUPLE_EX", "BUILD_SET_EX",
-       "IS", "ISNOT", "AND", "OR", "JMP", "JMP_FALSE", "POP", "RETURN",
+       "IS", "ISNOT", "AND", "OR", "JMP", "JMP_FALSE", "POP", "RETURN", "DEL",
        "RANGE", "ITER_NEXT", "BUILD_TUPLE", "UNPACK", "BUILD_LIST",
        "IADD", "ISUB", "IMUL", "IDIV", "IMOD", "IPOW",
        "IBAND", "IBOR", "IBXOR", "ILSH", "IRSH", "IFDIV",
@@ -185,6 +185,11 @@ def _check_supported(tree):
         if isinstance(node, _BANNED_NODES):
             if isinstance(node, ast.Starred) and id(node) in allowed_starred:
                 continue
+            if isinstance(node, ast.Delete):
+                # Name-target deletes compile through the DEL op exactly;
+                # compile validates locality — failure is pass-through.
+                if all(isinstance(t, ast.Name) for t in node.targets):
+                    continue
             if isinstance(node, (ast.FunctionDef, ast.Lambda)):
                 # the scan tree is the bare body — the parent wrapper is
                 # absent, so per-parent fragment analysis cannot run here.
@@ -1038,6 +1043,19 @@ class _Compiler:
                 return
             self.compile_expr(node.exc)
             self.emit("RAISE")
+        elif isinstance(node, ast.Delete):
+            # del NAME: the slot returns to the _missing sentinel — the LOAD
+            # machinery then raises UnboundLocalError with exact messages,
+            # matching native unbound semantics. del of an already-unbound
+            # local raises at the DEL itself (runtime check in the op).
+            # Non-name targets (subscript/attribute) stay refused — those
+            # are container/object mutations, not binding deletions.
+            for target in node.targets:
+                if not isinstance(target, ast.Name):
+                    raise _Unsupported("delete target shape")
+                if target.id not in self.local_names and target.id not in self.slots:
+                    raise _Unsupported("delete non-local")
+                self.emit("DEL", self.slot(target.id))
         elif isinstance(node, ast.Try):
             if node.finalbody and node.handlers:
                 # Python defines combined try/except/finally as exactly the
@@ -2008,6 +2026,11 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         "            if _v is _missing: raise UnboundLocalError(_unbound(_slotnames[_code[_pc][1]]))",
         "            _stack.append(_v); _pc+=1",
         "        elif _op == %d: _slots[_code[_pc][1]]=_stack.pop(); _pc+=1  # STORE" % encoding["STORE"],
+        "        elif _op == %d:\n"
+        "            _di=_code[_pc][1]\n"
+        "            if _slots[_di] is _missing: raise UnboundLocalError(_unbound(_slotnames[_di]))\n"
+        "            _slots[_di]=_missing\n"
+        "            _pc+=1\n" % encoding["DEL"],
     ] + shuffled + [
         "        elif _op == %d: _pc=_code[_pc][1]  # JMP" % encoding["JMP"],
         "        elif _op == %d: _c=_stack.pop();_pc=_code[_pc][1] if not _c else _pc+1  # JMP_FALSE" % encoding["JMP_FALSE"],
@@ -2212,6 +2235,9 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "        _k.append(_v)\n        return _p+1",
         "    def _h_store(st):\n        _s,_k,_c,_p,_r=st\n"
         "        _s[_c[_p][1]]=_k.pop()\n        return _p+1",
+        "    def _h_del(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        if _s[_c[_p][1]] is _missing: raise UnboundLocalError(_unbound(_slotnames[_c[_p][1]]))\n"
+        "        _s[_c[_p][1]]=_missing\n        return _p+1",
         "    def _h_makeclosure(st):\n        _s,_k,_c,_p,_r=st\n"
         "        _k.append(_vmfacs[_c[_p][1]](*_k.pop()))\n        return _p+1",
         "    def _h_neg(st):\n        _s,_k,_c,_p,_r=st\n"
@@ -2385,7 +2411,7 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         ("BUILD_TUPLE", "_h_buildtuple"), ("UNPACK", "_h_unpack"),
         ("BUILD_LIST", "_h_buildlist"),
         ("LOAD_GLOBAL", "_h_loadglobal"), ("LOAD_ATTR", "_h_loadattr"),
-        ("CALL", "_h_call"), ("CALL_EX", "_h_callex"), ("LOAD_SUBSCR", "_h_loadsubs"),
+        ("CALL", "_h_call"), ("CALL_EX", "_h_callex"), ("DEL", "_h_del"), ("LOAD_SUBSCR", "_h_loadsubs"),
         ("STORE_SUBSCR", "_h_storesubs"),
         ("INV", "_h_inv"), ("POS", "_h_pos"),
         ("BUILD_DICT", "_h_builddict"), ("BUILD_SET", "_h_buildset"),
