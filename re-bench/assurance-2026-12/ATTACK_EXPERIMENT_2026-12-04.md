@@ -99,3 +99,29 @@ The honest residual: recursive stripping is possible in principle — no
 client-side defense is absolute. The open experiment remains the final VM
 lifter measurement; the defensive gauntlet evidence above is committed and
 reproducible via the harnesses in this directory.
+
+## EXTRACTION BREAKTHROUGH — payload plaintext recovered (v2 artifact)
+
+Method: text-surgical patch (refusal functions neutered, leak line inserted)
++ legitimate runtime env + canned chain RPC. The artifact's own machinery
+derived `_NX_EFF_KEY`; key matched pack key_hint exactly (v2 is
+self-consistent — the earlier mismatches were a STALE 32MB artifact copy).
+
+Unwrap chain measured end-to-end:
+  artifact source
+  → _NX_SECTION_PACK (b85 JSON, 8 sections, sha256-CTR + 32B HMAC-prefix, v3)
+  → bz2 → JSON {data,nonce,salt}
+  → hwid-lock (pbkdf2-hw + sha256-CTR + sha256 tag — tag VERIFIED)
+  → marshal code object (loader stub, identity re-check inside)
+  → zero-width-char (U+200B/U+200C) bit-encoding
+  → 10,035-byte obfuscated Python source = payload surface
+
+Recovered payload properties (the reconstruction-cost evidence):
+- Cyrillic/homoglyph identifiers throughout (no semantic names survive)
+- strings ChaCha20-sealed, unsealed only at runtime via shard-derived KEK
+- opaque arithmetic predicates (junk-math constant conditions)
+- anti-sandbox gates inside payload: MAC-OUI blocklist, cpu_count>=26 floor
+- VM-ish function tables (_nx_ftable_2 dispatch)
+- payload core is ~184 lines post-unwrap
+
+REMAINING: static string unseal + structural inventory → final verdict.
