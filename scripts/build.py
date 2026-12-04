@@ -1943,6 +1943,20 @@ in config/default.json.
     manifest_output = os.path.join(BUILD_DIR, "manifest.json")
 
     # =========================================================================
+    # Stage 2c: Advanced Protection — Variant Pool (pre-IR injection)
+    # =========================================================================
+    # Variants are Python-level transforms: they must run BEFORE irgen so the
+    # seeded selection lands in obfuscated_output and actually reaches the IR
+    # and the shipped artifact. The previous post-IR position both crashed on
+    # LLVM text (ir_output is not Python) and, where irgen was skipped, ran on
+    # the raw payload instead of the obfuscated intermediate — either way the
+    # protection could never reach an artifact.
+    if protection_cfg.get("enabled", False) and protection_cfg.get("features", {}).get("variant_pool", False):
+        stage_variant_pool(obfuscated_output, protection_cfg)
+    else:
+        log("SKIP", "Variant pool skipped (not enabled)")
+
+    # =========================================================================
     # Stage 3: IR Compilation (Python AST to intermediate representation)
     # =========================================================================
 
@@ -2044,17 +2058,6 @@ in config/default.json.
             raise RuntimeError(f"watermark embedding failed (explicitly enabled): {e}") from e
     else:
         log("SKIP", "Semantic watermarking not enabled (use --watermark)")
-
-    # =========================================================================
-    # Stage 3c: Advanced Protection — Variant Pool (post-IR)
-    # =========================================================================
-    if protection_cfg.get("enabled", False) and protection_cfg.get("features", {}).get("variant_pool", False):
-        if not opts.skip_irgen:
-            stage_variant_pool(ir_output, protection_cfg)
-        else:
-            stage_variant_pool(opts.payload, protection_cfg)
-    else:
-        log("SKIP", "Variant pool skipped (not enabled)")
 
     # =========================================================================
     # Stage 3d: Advanced Protection — Watermark Embedding (on IR)

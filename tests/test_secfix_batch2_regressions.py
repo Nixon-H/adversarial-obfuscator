@@ -377,3 +377,30 @@ def test_f9_section_split_degrade_fails_closed():
     i = src.index('section-split emission failed')
     window = src[i:i + 400]
     assert '_section_armed = False' not in window
+
+
+def test_variant_pool_stage_is_python_wired_and_injects():
+    """Variant pool must receive Python, run pre-irgen, and inject.
+
+    Measured 2026-12-04: the stage was wired ir_output (LLVM IR text) into
+    ast.parse on every successful irgen build — a guaranteed crash — and on
+    skip-irgen builds it ran on the raw payload instead of the obfuscated
+    intermediate. Nothing ever injected a selection, so no artifact ever
+    carried variant diversity. The pins below lock the root-fixed wiring.
+    """
+    import inspect
+    import scripts.build as build_mod
+    src = inspect.getsource(build_mod)
+    # Input must be the obfuscated intermediate, never the IR file or raw payload
+    assert "stage_variant_pool(ir_output" not in src
+    assert "stage_variant_pool(opts.payload" not in src
+    assert "stage_variant_pool(obfuscated_output" in src
+    # The invocation must precede stage_ir_compile in the module source
+    vp = src.index("stage_variant_pool(obfuscated_output")
+    ir = src.index("stage_ir_compile(obfuscated_output")
+    assert vp < ir, "variant pool must run before IR compilation for injection to ship"
+
+    import scripts.stages.stage07_advanced_protection as st7
+    s7 = inspect.getsource(st7.stage_variant_pool)
+    assert "select_variant" in s7, "seeded selection missing — injection incomplete"
+    assert "atomic_write(source" in s7, "no write-back — variants cannot reach the artifact"

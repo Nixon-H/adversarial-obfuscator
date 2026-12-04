@@ -261,6 +261,27 @@ report's honesty invariant everywhere; linux runs unchanged (7 passed).
 Mac battery at HEAD: 88 passed, 3 skipped -- green on arm64 for the first
 time.
 
+
+**Variant-pool wiring — broken-forever feature root-fixed (found 2026-12-04
+during the vm-dispatch end-to-end build):** scripts/build.py's variant-pool
+stage was fed ir_output — LLVM IR text — into ast.parse on every successful
+irgen build, a guaranteed IndentationError crash (fail-closed since the F9
+fix, previously silent). Where irgen was skipped it ran on the raw payload
+instead of the obfuscated intermediate. And even with correct input nothing
+injected a selection: generate_variants wrote metadata files no consumer
+read, so no artifact ever carried variant diversity. Root fix: invocation
+moved before stage_ir_compile with obfuscated_output as the unified input
+on both paths, and the documented one-variant-per-build-seed selection is
+now written back over the intermediate, so the diversity reaches the IR
+and the shipped artifact for the first time. Verified end-to-end: full
+default build completes (previously crashed), injection log fires, artifact
+executes with correct output (RESULT 941 == 17*114 % 997). Known-incomplete
+targeting documented: the crown-jewel function name is the literal
+placeholder 'target', so the structural transform slots no-op on real
+payloads and variants currently contribute per-seed variable scrambling;
+wiring the crown-jewel selection is a product decision, not a bug. Pinned
+in test_secfix_batch2_regressions.
+
 **Residual posture**: the remaining build_project cluster (5576-8047, 8 handlers)
 carries the warn-by-design philosophy already annotated in-source ("WARN by
 default, REFUSE only when asked" — deliberate drift tolerance). No further silent

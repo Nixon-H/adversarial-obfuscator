@@ -117,6 +117,25 @@ def stage_variant_pool(source, config):
         }
         atomic_write(pool_config_path, json.dumps(pool_config, indent=2))
         log("VARIANT_POOL", f"Pool config written to {pool_config_path}")
+
+        # Injection: the module contract is one variant per build, selected
+        # deterministically from the build seed. Writing the selection back
+        # over the intermediate is what makes the diversity real — without
+        # this the pool files sat on disk and no artifact ever carried a
+        # variant (measured 2026-12-04: the stage crashed on LLVM input in
+        # irgen builds and ran on the raw payload otherwise). Where the
+        # target function is absent the generators return the source
+        # unchanged, so the write-back is a semantic no-op — correct for
+        # payloads without the configured crown jewel.
+        from irgen.variant_pool import select_variant
+        chosen = select_variant(variants, b"build", 0)
+        if isinstance(chosen, bytes):
+            chosen = chosen.decode("utf-8", errors="replace")
+        if chosen and chosen != src:
+            atomic_write(source, chosen)
+            log("VARIANT_POOL", "Seeded variant injected into the intermediate")
+        else:
+            log("VARIANT_POOL", "Selection identical to source — no injection needed")
     except Exception as e:
         # Explicitly-enabled protection that cannot run is a build failure
         # (audit F9), not a skip: the user asked for this protection.
