@@ -222,3 +222,43 @@ not a wall. This matches the project's stated design premise: protection layers
 multiply cost; they do not claim unbreakability. Runtime defenses (anti-debug,
 integrity checks) remain meaningful because they force the attacker to choose
 static-only analysis — they just cannot do more than that.
+
+
+## Addendum — VM-dispatch lifter measurement (2026-12-04, closes W1)
+
+The benchmark artifacts attacked above predated default-on vm_dispatch
+(NIXON_VM_DISPATCH='alternate' since 2026-12, no opt-out). The remaining
+question — does the VM layer change the "skeleton vs source" verdict — is
+now measured by building the attacker lifter
+(absmax-scratch/attack-exp/vm_lifter.py) against freshly virtualized
+payloads.
+
+**Measured result: the dispatcher self-describes, semantics recover ~100%.**
+
+- Both dispatch families ship the opcode map in plaintext inside the
+  artifact. Family a: an `elif _op == N:` chain where each handler body is
+  literal Python (`_stack.append(_a + _b)`). Family b: named handler
+  functions (`_h_jmp`, `_h_load`) that literally label their semantics.
+- The per-build shuffled opcode numbering prevents only CROSS-build map
+  reuse; within one artifact the dispatcher IS the key. Fingerprinting the
+  13 opcodes present in a test payload took mechanical pattern matching.
+- Lifter output vs original, measured on `check_key` (for-loop, subscript,
+  call, compare, return): every constant recovered (XOR-masked pairs decode
+  to 0, 7, 4314, ...), all slot names (`k`, `total`, `i`) and global names
+  (`len`, `ord`, `range`) read in the clear, control flow explicit as
+  JMP/ITER_NEXT. Symbolic lifting produced semantic-near-source:
+  `total = (total + (ord(k[i]) * (i + 7)))`, `return (total == 4314)`.
+- What the attacker still lacks: idiomatic structure (for-loop lands as
+  goto+iterator, needs a CFG structurer), comments, cosmetic naming.
+  Estimated additional effort past the disassembler: an afternoon per
+  payload for source-grade reconstruction.
+
+**Verdict update:** vm_dispatch multiplies attacker cost by one more
+harness (disassembler + CFG structurer) but the recovered artifact is a
+*high-quality* skeleton — closer to recreate-the-code than the
+homoglyph/affine layers' output. The protection value is real but modest:
+it turns "readable obfuscated Python" into "assembly-level complete
+semantics", it does not turn it into noise. Consistent with the
+overarching finding: every layer multiplies cost; none are unbreakable;
+the composition is the defense.
+
