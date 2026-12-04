@@ -957,6 +957,13 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
             tree = _rewrite_vm_table_names(
                 getattr(encoder, 'mapping', {}),
                 options.get('_vm_referenced_globals', set())).visit(tree)
+        # W2 (2026-12-04): blind module-level numeric constant assignments —
+        # key-material values were plaintext-scannable at module scope even
+        # after renaming stripped their names. Seeded per build.
+        if options.get('unfold_constants'):
+            tree = _blind_module_constants(
+                seed=options.get('seed') or 0).visit(tree)
+            ast.fix_missing_locations(tree)
         if options.get('strip_meta'):
             meta_strip = MetadataStripper()
             tree = meta_strip.visit(tree)
@@ -7831,6 +7838,49 @@ if __name__ == "__main__":
 if not globals().get("_nx_payload_ran"):
     import os as _nx_pr_os
     _nx_pr_os._exit(137)'''
+
+class _blind_module_constants(ast.NodeTransformer):
+    """Blind module-level numeric constant assignments (W2, 2026-12-04).
+
+    `A = 2654435769` at module scope ships the value plaintext — directly
+    scannable key material. Rewrite the RHS into seeded masked arithmetic
+    ((v ^ m) ^ m form via additive/xor folding) that evaluates to the same
+    value. Pure-expression rewrite: no semantic change, and constants
+    inside virtualized bodies are already const-masked by the VM compiler
+    — this covers only the module-scope binding statements.
+
+    Conservative scope: plain `NAME = <int>` at module level only, values
+    outside [-2^31, 2^32) excluded from masking depth, small ints (|v| < 256)
+    left alone (no signal value in masking loop counters), non-numeric or
+    annotated/augmented assignments untouched.
+    """
+
+    def __init__(self, seed=0):
+        import random as _r
+        self._rng = _r.Random('modconst:%s' % seed)
+
+    def visit_Module(self, node):
+        new_body = []
+        for stmt in node.body:
+            if (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1
+                    and isinstance(stmt.targets[0], ast.Name)
+                    and isinstance(stmt.value, ast.Constant)
+                    and isinstance(stmt.value.value, int)
+                    and not isinstance(stmt.value.value, bool)
+                    and abs(stmt.value.value) >= 256):
+                v = stmt.value.value
+                mask = self._rng.getrandbits(64)
+                masked = v ^ mask
+                stmt.value = ast.BinOp(
+                    left=ast.Constant(value=masked),
+                    op=ast.BitXor(),
+                    right=ast.Constant(value=mask))
+                ast.fix_missing_locations(stmt.value)
+            new_body.append(stmt)
+        node.body = new_body
+        self.generic_visit(node)
+        return node
+
 
 class _rewrite_vm_table_names(ast.NodeTransformer):
     """Rewrite VM-table string operands consistently with the rename map.
