@@ -1220,3 +1220,30 @@ artifacts (evidence integrity), rebuilds both artifacts from HEAD (the
 68%-coverage compiler with all rounds), and launches the postfix-v3 lane —
 the HEAD-accurate measurement. Verified invocation surface mirrors the v2
 chain exactly (ABSMAX_BENCHMARK_SUFFIX env, build_absolute.py variants).
+
+
+## Path C status summary (2026-12-04 close)
+
+Path A (Python VM-ISA widening): coverage 54% to 68% across three rounds —
+f-strings, with-statements, combined try/except/finally, in-place bitwise
+family, multi-target assign, genexp-as-object with true laziness. All exact
+both families, all validated by fresh partitions (25,756 passed zero
+regressions at each gate), pipeline-exact in all renaming configurations.
+Two critical capture miscompiles and the harness-camouflage methodology flaw
+found and fixed along the way. Remaining frontier documented: break/continue
+through try regions (26, hard inline-finally chaining), bare raise (11,
+needs active-exception tracking), small tails — diminishing returns,
+correctness-critical fresh-budget items.
+
+Path B (native flattening): nixon_core.so + .nxcff-pass.so present in
+builds — integrated and measured per prior sessions.
+
+Measurement chain state: postfix-v2 lane at 82/95 — secret recovery ONLY in
+the source-assisted white-box control (calibration confirming attacker
+capability), zero black-box compromise holding. postfix-v3 watchdog armed:
+on v2 exit, preserves v2 artifacts, rebuilds from HEAD (68% compiler),
+launches the HEAD-accurate measurement lane autonomously.
+
+Next session first reads: postfix-v2 final aggregate in
+ai_benchmark_postfix_v2/results (target 95), postfix-v3-watchdog.log chain
+progress, ai_benchmark_postfix_v3/results once building completes.
