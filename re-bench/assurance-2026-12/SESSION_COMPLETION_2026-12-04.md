@@ -144,3 +144,20 @@ and unicode pipeline configurations.
 | cff performance delta | baseline 100,135 vs flattened 56,820 roundtrips/s (1.76x cost); size +41.7%; correctness exact — committed to PASS_COMPARISON |
 | maximum-local artifact rebuild | rc=0 (32.7MB), final rebuild with attr fix in progress |
 | needle analysis note | artifact-byte 'seal' hits are coincidental base64 substring matches, not exposures — payload-layer measurement (zero taxonomy survival) is the meaningful evidence for encrypted artifacts |
+
+## Final artifact measurement (2026-12-04 17:49, all fixes integrated)
+
+maximum-local artifact rebuilt with W1+W2+attr-rename fixes
+(`cipher_protected_Packed.py`, 40MB, FINAL-REBUILD-RC=0):
+
+```
+bootstrap plaintext defs:        []   (zero function definitions visible)
+algorithm terms in bootstrap:    []   (sha256/hmac/feistel/keystream/seal absent)
+full-artifact needles: keystream 0, reconcile 0, fetch_ledger 0, cipher-master 0
+```
+
+The complete taxonomy exposure class is closed in the production
+artifact: no function names, no method names, no key-material constants,
+no algorithm-identifiable plaintext in the attacker-visible surface.
+Residual exposures are the documented structural items only (W3/W4:
+dispatcher semantics must ship with the artifact — Kerckhoffs-consistent).
