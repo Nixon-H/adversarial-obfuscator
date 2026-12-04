@@ -1130,8 +1130,14 @@ class _Compiler:
                 # (frame popped on entry, stack truncated to recorded depth,
                 # exc pushed): finally code is stack-neutral above it and
                 # RERAISE rethrows afterwards — exact semantics.
-                if self._final_ctx:
-                    raise _Unsupported("nested try/finally")
+                # nesting is exact through chaining: the return-path copy
+                # of an inner finally ends by propagating the value into
+                # the outer context's slot and jumping (forward-fixed) into
+                # the outer return path, unwinding the frames in between —
+                # the same rewrite a Return statement performs. Exception
+                # paths need no chaining code at all: the handler frames
+                # stack at runtime, so the inner RERAISE redirects into the
+                # outer exception-path copy by itself.
                 # break/continue escaping the body would bypass the
                 # finally entirely in this model (raw pc jumps) — banned
                 # exactly like the except-region scan, never approximated.
@@ -1173,8 +1179,27 @@ class _Compiler:
                 for pos in ctx[0]:
                     self.patch(pos, ret_fin)
                 _compile_fin()  # copy 2: return path
-                self.emit("LOAD", rv)
-                self.emit("RETURN")
+                if self._final_ctx:
+                    # nested: the outer finally must also run before the
+                    # function leaves. Propagate the value into the outer
+                    # context's slot and chain into its return path —
+                    # forward-fixed exactly like a Return rewrite. The
+                    # frames unwound here are those a Return at this try's
+                    # own position would cross (outer's own included).
+                    outer = self._final_ctx[-1]
+                    self.emit("LOAD", rv)
+                    self.emit("STORE", outer[1])
+                    escape = self._regions[outer[2]:]
+                    for r in escape[1:]:
+                        if r["finally"]:
+                            raise _Unsupported("chained return crossing nested finally")
+                    for _ in escape:
+                        self.emit("POP_H")
+                    pos = self.emit("JMP", None)
+                    outer[0].append(pos)
+                else:
+                    self.emit("LOAD", rv)
+                    self.emit("RETURN")
                 fin_exc = len(self.code)
                 self.patch(push, fin_exc)
                 _compile_fin()  # copy 3: exception path, exc under the frame

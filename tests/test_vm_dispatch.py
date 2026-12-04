@@ -942,19 +942,20 @@ def test_with_statement_pep343_exactness():
             assert eval(call, {"f": g["f"]}) == expected, (label, fam)
 
 
-def test_with_multi_item_refused_nested_finally():
-    """`with a, b:` nests the inner try/finally inside the outer one — the
-    single-level inline-finally machine cannot chain return paths through
-    two finally regions, so this is a conservative refusal, never an
-    approximation. Pin the refusal contract."""
+def test_with_multi_item_virtualizes_exactly():
+    """`with a, b:` nests the inner try/finally inside the outer one.
+    Was a conservative refusal while the inline-finally machine was
+    single-level; the return-path chaining increment made nesting exact —
+    verified semantically in test_multi_item_with_exact. Pin the
+    virtualization contract (never a passthrough)."""
     src = ("def f():\n"
-           "    log = []\n"
-           "    with open(__file__) as x, open(__file__) as y:\n"
+           "    import io\n"
+           "    with io.StringIO() as x, io.StringIO() as y:\n"
            "        pass\n"
            "    return 1\n")
     for fam in ("a", "b"):
         code, stats = virtualize_source(src, seed=7, family=fam)
-        assert stats["virtualized"] == 0, (fam, stats)
+        assert stats["virtualized"] == 1, (fam, stats)
 
 
 def test_multi_target_assign_exact():
@@ -1545,4 +1546,101 @@ def test_for_target_mixed_unpack_exact():
         '        out.append((a, d["k"]))\n'
         '    return out',
         ([(1, 2), (3, 4)],),
+    )
+
+
+def test_nested_try_finally_exact():
+    """Nested try/finally chains exactly: return paths propagate the value
+    into the outer context and forward-jump into its return copy; exception
+    paths chain through the runtime handler frames with no code at all."""
+    assert_agree(
+        'def f(x):\n'
+        '    log = []\n'
+        '    try:\n'
+        '        try:\n'
+        '            log.append("body")\n'
+        '        finally:\n'
+        '            log.append("inner")\n'
+        '    finally:\n'
+        '        log.append("outer")\n'
+        '    return log',
+        (0,),
+    )
+
+
+def test_nested_finally_return_chain_exact():
+    assert_agree(
+        'def f(x):\n'
+        '    try:\n'
+        '        try:\n'
+        '            return x * 2\n'
+        '        finally:\n'
+        '            pass\n'
+        '    finally:\n'
+        '        pass',
+        (5,), (10,),
+    )
+    # triple nesting
+    assert_agree(
+        'def f(x):\n'
+        '    try:\n'
+        '        try:\n'
+        '            try:\n'
+        '                return x + 1\n'
+        '            finally:\n'
+        '                pass\n'
+        '        finally:\n'
+        '            pass\n'
+        '    finally:\n'
+        '        pass',
+        (10,),
+    )
+
+
+def test_nested_finally_exception_chain_exact():
+    assert_agree(
+        'def f(x):\n'
+        '    log = []\n'
+        '    try:\n'
+        '        try:\n'
+        '            try:\n'
+        '                raise ValueError("deep")\n'
+        '            finally:\n'
+        '                log.append("inner")\n'
+        '        finally:\n'
+        '            log.append("outer")\n'
+        '    except ValueError:\n'
+        '        log.append("caught")\n'
+        '    return log',
+        (0,),
+    )
+
+
+def test_multi_item_with_exact():
+    """Multi-item with-statements desugar into nested try/finally — the
+    chaining increment unlocks them with exact PEP 343 semantics."""
+    assert_agree(
+        'def f(x):\n'
+        '    import io\n'
+        '    out = []\n'
+        '    with io.StringIO() as a, io.StringIO() as b:\n'
+        '        out.append("both")\n'
+        '    return out',
+        (0,),
+    )
+
+
+def test_nested_finally_in_finally_exact():
+    assert_agree(
+        'def f(x):\n'
+        '    log = []\n'
+        '    try:\n'
+        '        log.append("body")\n'
+        '    finally:\n'
+        '        try:\n'
+        '            log.append("outer-fin")\n'
+        '        finally:\n'
+        '            log.append("inner-fin-of-fin")\n'
+        '    return log',
+        (0,),
     )
