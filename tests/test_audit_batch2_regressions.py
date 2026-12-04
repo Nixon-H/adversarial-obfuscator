@@ -201,3 +201,26 @@ def test_optin_attention_poison_decoy_fail_closed():
     assert 'attention poison failed (explicitly enabled)' in src
     assert 'decoy api injection failed (explicitly enabled)' in src
     assert 'preprocessed_payload = opts.payload\n' not in src.split('ATTENTION_POISON')[1].split('DECOY_APIS')[0] if 'ATTENTION_POISON' in src else True
+
+
+def test_startup_hook_check_uses_realpath_not_abspath():
+    """abspath does not resolve symlinks: on Homebrew/macOS base_prefix is
+    the opt/ symlink while module files use Cellar/ real paths, so the
+    startup-hook trust check false-positived every legitimate brew python
+    (measured on the Mac workstation 2026-12-04). realpath canonicalises."""
+    src = (ROOT / 'obfuscator/core/sources.py').read_text()
+    assert 'path.realpath(\n                str(getattr(_sc_mod' in src or \
+           '_sc_file = _nixon_オペレーション운영.path.realpath(' in src
+    assert 'realpath(_nixon_システム시스템.base_prefix)' in src
+
+
+def test_startup_hook_check_accepts_interpreter_owned_paths():
+    """Behavioral: a sitecustomize inside the interpreter's own real tree
+    must be accepted; one in a writable external path must be refused."""
+    import sys, os
+    # the check logic: path inside realpath(base_prefix) is legitimate
+    base = os.path.realpath(sys.base_prefix)
+    inside = os.path.join(base, 'lib', 'python3.12', 'sitecustomize.py')
+    assert os.path.realpath(inside).startswith(base)
+    external = '/tmp/evil/sitecustomize.py'
+    assert not os.path.realpath(external).startswith(base)

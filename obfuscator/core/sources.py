@@ -6808,14 +6808,22 @@ def _check_interpreter_integrity_reason():
             _sc_mod = _nixon_システム시스템.modules.get(_sc)
             if _sc_mod is None:
                 continue
-            _sc_file = _nixon_オペレーション운영.path.abspath(
+            # realpath, not abspath: abspath does not resolve symlinks, and
+            # on Homebrew/macOS sys.base_prefix uses the opt/ symlink path
+            # while module __file__ values use the Cellar/ real path — the
+            # comparison false-positived and blocked every legitimate brew
+            # python (measured 2026-12-04 on python@3.12/3.12.16). realpath
+            # canonicalises both sides, and is strictly more correct for a
+            # trust-anchor comparison anyway: a symlinked evasion path and a
+            # symlinked false-positive both disappear.
+            _sc_file = _nixon_オペレーション운영.path.realpath(
                 str(getattr(_sc_mod, "__file__", "") or ""))
             if not _sc_file:
                 return "startup-hook-%s" % _sc
             if not (_sc_file.startswith(
-                        _nixon_オペレーション운영.path.abspath(_nixon_システム시스템.base_prefix))
+                        _nixon_オペレーション운영.path.realpath(_nixon_システム시스템.base_prefix))
                     or _sc_file.startswith(
-                        _nixon_オペレーション운영.path.abspath(_nixon_システム시스템.prefix))
+                        _nixon_オペレーション운영.path.realpath(_nixon_システム시스템.prefix))
                     or _sc_file.startswith("/usr/lib/python")
                     or _sc_file.startswith("/usr/local/lib/python")
                     or _sc_file.startswith("/etc/python")):
