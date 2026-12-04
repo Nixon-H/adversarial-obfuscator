@@ -43,6 +43,13 @@ def run_all(source, *argsets, seeds=(7, 8), families=("a", "b")):
     for fam in families:
         for s in seeds:
             code, stats = virtualize_source(source, seed=s, family=fam)
+            # exactness comparisons are vacuous unless virtualization
+            # actually happened — a refused function passes through
+            # unmodified and trivially "matches" itself (the del-subscript
+            # camouflage incident of 2026-12-04). run_all is the honest
+            # harness: refusal contracts must use virtualize_source stats
+            # directly instead.
+            assert stats["virtualized"] >= 1, (fam, s, stats)
             ns = {}
             exec(compile(code, "<vm>", "exec"), ns)
             fns = [v for v in ns.values() if callable(v)]
@@ -1675,4 +1682,30 @@ def test_dict_unpack_merge_errors_exact():
         'def f(x):\n'
         '    return {**{1: 2, (3,): x}}',
         (4,),
+    )
+
+
+def test_del_subscript_exact():
+    """del d[k]: object/index evaluate in source order, deletion is the
+    container's own delitem — errors propagate byte-exact."""
+    assert_agree(
+        'def f(d):\n'
+        '    del d["k"]\n'
+        '    return d',
+        ({"k": 1, "j": 2},),
+    )
+    assert_agree(
+        'def f(d):\n'
+        '    del d["nope"]\n'
+        '    return d',
+        ({"k": 1},),
+    )
+    assert_agree(
+        'def f(xs):\n'
+        '    d = dict(xs)\n'
+        '    for k in list(d):\n'
+        '        if d[k] > 1:\n'
+        '            del d[k]\n'
+        '    return d',
+        ({"a": 1, "b": 2, "c": 3},),
     )
