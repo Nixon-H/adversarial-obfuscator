@@ -1275,3 +1275,37 @@ path unwinding fixed as the same leak class. Finally-crossing escapes stay
 refused — they need finally execution, never approximated. Commits: 7d61b055.
 Validation: exactness matrix all VEXACT both families, 112/112 + 68/68
 battery green, preflight green.
+
+
+## VM-ISA widening round 5 — coverage 76% to 92% (2026-12-04)
+
+The decisive coverage round. Five increments, all exact both families:
+
+- attribute stores unblocked (+661 functions, 76.5 to 87.9): the eligibility
+  scan blanket-refused attribute stores despite STORE_ATTR being correctly
+  implemented (value-first evaluation order matching CPython, setattr
+  machinery making descriptor protocol exact by construction). Gate narrowed
+  to delete-only. The single largest increment of the program.
+- double-star calls (+230 to 91.9): _kwmerge runtime helper replicates
+  CPython keyword-merge exactly — source-order processing, mapping checks,
+  string-key enforcement, duplicate detection; the real call performs final
+  binding. Error messages byte-exact for stable-qualname callees.
+- assert statements: correct-by-construction desugar per the language
+  reference, message-evaluation laziness exact.
+- walrus (NamedExpr): STORE-then-LOAD; PEP 572 comprehension scoping exact
+  for inline comprehensions; genexp hoisting refuses walrus shapes.
+- starred displays: shadowed-branch structural fix — piecewise BUILD_*_EX
+  machinery existed but plain List/Tuple branches raised first.
+- del statements: DEL op restores the _missing sentinel; unbound semantics
+  exact through the pre-existing machinery.
+
+Coverage now 5346/5811 = 92.0% of project-source functions. Program started
+at 54%. Remaining hard tail: for-target attribute/subscript shapes (26),
+nested try/finally (21), ClassDef-in-function (17), non-name unpack (13),
+recursive/nested-in-nested defs — genuinely intricate compiler work.
+
+Methodology notes: two scan-gates were obsolete artifacts blocking correctly
+implemented machinery (attribute stores, starred displays) — the frontier
+analysis now cross-checks compile support before treating refusals as gaps.
+Measurement corruption caveat: concurrent probe+pytest execution produced a
+false 1.2% coverage reading once; measurements run standalone now.
