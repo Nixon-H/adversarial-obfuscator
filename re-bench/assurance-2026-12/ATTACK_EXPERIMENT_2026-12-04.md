@@ -30,3 +30,29 @@ SECURITY NOTE: the fact that even a well-resourced static replication with
 full customer secrets has not yet reproduced the key is itself partial
 reconstruction-cost evidence — but it is NOT yet resistance evidence: the
 selective-execution escalation has not been tried and is expected to succeed.
+
+## Consequence-neutralization phase — attack evidence
+
+Harness `consequence_neutralize.py`: the strongest customer-attacker model —
+the artifact executes its own derivation inside an attacker-controlled module
+interposition layer (proxied sys/os, no-op exits, fake fork, capture-wrapped
+exec/compile/eval). Attacker possesses licence + seal shard + provenance pin.
+
+Measured outcomes:
+1. **Detection fires even here**: `identity: execution context mismatch` —
+   the artifact detected the interposition layer itself before key derivation.
+2. First harness iteration (exit-as-exception) failed structurally: exceptions
+   unwind module execution, so refusals cannot be "continued past" that way.
+   Exit-as-no-op is the correct neutralization — execution then proceeds past
+   `os._exit(1)` linearly.
+3. After neutralization, execution stalls in the licence chain-verification
+   path (network RPC). The attacker must additionally neutralize or satisfy
+   network-bound verification — each layer adds engineering cost.
+
+This is the concrete gauntlet a customer-attacker must clear to reach the
+decryption phase: (a) detect-and-evade or neuter interpreter integrity,
+identity, startup-hook, compile-hook checks; (b) correctly neutralize refusal
+consequences without unwinding execution; (c) satisfy or bypass chain/network
+verification; (d) only then does key derivation complete — and what decrypts
+is VM-virtualized tables, not source. The lifter phase measurement remains
+the final open experiment.
