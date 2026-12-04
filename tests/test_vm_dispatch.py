@@ -1709,3 +1709,47 @@ def test_del_subscript_exact():
         '    return d',
         ({"a": 1, "b": 2, "c": 3},),
     )
+
+
+def test_generator_functions_exact():
+    """Generator functions virtualize exactly — the yield machinery covers
+    them: laziness, iteration state, early return termination."""
+    for fam in ("a", "b"):
+        for seed in (7, 8):
+            code, stats = virtualize_source(
+                'def f(n):\n'
+                '    for i in range(n):\n'
+                '        yield i * 2',
+                seed=seed, family=fam)
+            assert stats["virtualized"] >= 1, (fam, stats)
+            ns = {}
+            exec(compile(code, "<vm>", "exec"), ns)
+            vf = [v for v in ns.values() if callable(v)][0]
+            assert list(vf(3)) == [0, 2, 4], (fam, seed)
+            # laziness: partial consumption holds state correctly
+            g = vf(5)
+            assert next(g) == 0
+            assert next(g) == 2
+            assert list(g) == [4, 6, 8], (fam, seed)
+
+
+def test_generator_control_flow_exact():
+    """try/finally inside generators, conditional yields, early return."""
+    for fam in ("a", "b"):
+        code, stats = virtualize_source(
+            'def f(n):\n'
+            '    try:\n'
+            '        if n > 0:\n'
+            '            yield 1\n'
+            '        else:\n'
+            '            yield 2\n'
+            '        yield 3\n'
+            '    finally:\n'
+            '        pass',
+            seed=7, family=fam)
+        assert stats["virtualized"] >= 1, (fam, stats)
+        ns = {}
+        exec(compile(code, "<vm>", "exec"), ns)
+        vf = [v for v in ns.values() if callable(v)][0]
+        assert list(vf(1)) == [1, 3], fam
+        assert list(vf(0)) == [2, 3], fam
