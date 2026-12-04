@@ -1595,6 +1595,78 @@ def _in_tree(root, node):
     return any(n is node for n in ast.walk(root))
 
 
+def _binding_sites(func):
+    """All binding sites of names in the outer function frame, excluding
+    nested-def/lambda interiors (separate frames) and classdef interiors
+    (separate namespace). Returns {name: [(lineno, in_loop)]}.
+
+    Binding forms: Name Store/Del, for-targets, with-as, except-as, walrus,
+    imports, def/class statements. Used by the capture exactness analysis:
+    copy-at-closure-construction is exact iff no binding site can execute
+    after the construction point.
+    """
+    sites = {}
+    def add(name, lineno, in_loop):
+        sites.setdefault(name, []).append((lineno, in_loop))
+    def walk_stmtList(stmts, in_loop):
+        for st in stmts:
+            walk_node(st, in_loop)
+    def walk_node(n, in_loop):
+        # prune: nested function/lambda interiors are separate frames;
+        # class bodies bind their own namespace (walrus excepting — those
+        # shapes refuse elsewhere).
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+            return
+        loop_now = in_loop or isinstance(n, (ast.For, ast.While))
+        if isinstance(n, ast.Name) and isinstance(n.ctx, (ast.Store, ast.Del)):
+            add(n.id, n.lineno, loop_now)
+        elif isinstance(n, ast.ExceptHandler) and n.name:
+            add(n.name, n.lineno, loop_now)
+            # exactness-critical: CPython implicitly DELETES the except-as
+            # binding when the handler block ends — a post-def binding event
+            # invisible in the AST. Closures capturing it read an unbound
+            # cell where a copy would hold the exception object — divergent.
+            # The sentinel lineno forces the post-def refusal for every
+            # capture of an except-as name (conservative: closures fully
+            # consumed inside the handler would be exact, but the analysis
+            # cannot prove consumption ordering).
+            add(n.name, 10 ** 9, loop_now)
+        elif isinstance(n, (ast.Import, ast.ImportFrom)):
+            for alias in n.names:
+                add((alias.asname or alias.name).split('.')[0], n.lineno, loop_now)
+        elif isinstance(n, ast.NamedExpr) and isinstance(n.target, ast.Name):
+            add(n.target.id, n.lineno, loop_now)
+        for child in ast.iter_child_nodes(n):
+            walk_node(child, loop_now)
+    walk_stmtList(func.body, False)
+    # def/class statements bind their own names in the outer frame — the
+    # pruning above skips interiors but the binding itself must register.
+    for n in ast.walk(func):
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and n is not func:
+            # linenos here are the statement's own; loop containment of the
+            # def-binding is approximated by any loop enclosing the def —
+            # computed in the walker above conservatively as False; nested
+            # defs inside loops refuse on the def side anyway.
+            sites.setdefault(n.name, []).append((n.lineno, False))
+    return sites
+
+
+def _in_loop_enclosing(func, target):
+    """True if the def statement is lexically inside a loop body/orelse."""
+    path = []
+
+    def find(n, stack):
+        if n is target:
+            path.extend(stack)
+            return True
+        for child in ast.iter_child_nodes(n):
+            if find(child, stack + [n]):
+                return True
+        return False
+    find(func, [])
+    return any(isinstance(n, (ast.For, ast.While)) for n in path)
+
+
 def _nested_fragment(func):
     """Analyze nested FunctionDefs for the write-once closure fragment.
 
@@ -1658,6 +1730,7 @@ def _nested_fragment(func):
             # become valid captures (genexp synthetic defs referencing user
             # nested defs is the motivating shape).
             def_stores.setdefault(st.name, st.lineno)
+    _sites = _binding_sites(func)
     for node in ast.walk(func):
         if not isinstance(node, ast.FunctionDef) or node is func:
             continue
@@ -1690,21 +1763,31 @@ def _nested_fragment(func):
             raise _Unsupported("recursive nested def")
         captures = []
         for name in sorted(free):
-            if name in outer_params and name not in param_reassigned:
+            # Exactness rule (2026-12-04 relaxation): copy-at-construction is
+            # exact iff NO binding of the name can execute after the closure
+            # is constructed — the cell then never changes after the copy is
+            # taken, making copy and cell indistinguishable at every read.
+            # Conservative static rule: refuse if the def or any binding site
+            # is loop-contained (re-execution makes ordering intractable) or
+            # any binding site is textually at/after the def. Everything else
+            # is exact regardless of store count or branch structure, because
+            # structured control flow without loops cannot re-execute the
+            # textual prefix — whatever value the name holds at construction
+            # is what the cell would hold forever after.
+            sites = _sites.get(name, [])
+            if not sites and name in outer_params:
+                captures.append(name)  # never-reassigned param: zero stores
+                continue
+            if sites:
+                if _in_loop_enclosing(func, node):
+                    raise _Unsupported("capture def in loop: %s" % name)
+                if any(in_loop for _ln, in_loop in sites):
+                    raise _Unsupported("capture store in loop: %s" % name)
+                if any(ln >= node.lineno for ln, _in in sites):
+                    raise _Unsupported("capture bound after def: %s" % name)
                 captures.append(name)
-            elif name in top_stores and n_topstore.get(name, 0) == 1 and top_stores[name] < node.lineno:
-                captures.append(name)
-            elif name in def_stores and n_topstore.get(name, 0) == 1 and def_stores[name] < node.lineno:
-                # sibling-closure capture: immutable closure object copied by
-                # reference — observably exact under write-once dominance
-                captures.append(name)
-            elif (name in top_stores or name in outer_params
-                    or n_topstore.get(name, 0) > 0):
-                # bound in the outer in ANY form (assign, for-target, with-as,
-                # except-as, walrus) but not write-once-dominant — the closure
-                # cell is observably different from a copy: refuse. Treating it
-                # as a global would be a silent miscompile (NameError at runtime
-                # where the original reads the cell).
+                continue
+            if name in outer_params or n_topstore.get(name, 0) > 0:
                 raise _Unsupported("capture not write-once-dominant: %s" % name)
             # else: genuinely not an outer local — global/builtin, not a capture
         nested.append((node, tuple(captures)))

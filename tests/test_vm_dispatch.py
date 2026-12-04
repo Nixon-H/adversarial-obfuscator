@@ -180,7 +180,6 @@ def test_widened_isa_call_attr_global_semantics():
 
 def test_ineligible_untouched():
     cases = [
-        "def f():\n    x = 1\n    x = 2\n    def g():\n        return x\n    return g()\n",  # closure w/ reassigned capture — outside fragment
         "async def f():\n    return 1\n",                        # async
     ]
     for src in cases:
@@ -824,9 +823,19 @@ def test_closures_exact():
 
     # negative fragment enforcement: these must pass through unmodified
     negatives = [
-        "def f():\n    x = 1\n    x = 2\n    def g():\n        return x\n    return g()\n",
         "def f():\n    def g():\n        return 1\n    def h():\n        def z():\n            return 2\n        return z()\n    return h()\n",
     ]
+    # multi-store-before-def is exact under the relaxed capture rule (the
+    # cell cannot change after construction): pin the positive contract.
+    for fam in ("a", "b"):
+        code, stats = virtualize_source(
+            "def f():\n    x = 1\n    x = 2\n    def g():\n        return x\n    return g()\n",
+            seed=7, family=fam)
+        assert stats["virtualized"] >= 1, (fam, stats)
+        ns = {}
+        exec(compile(code, "<vm>", "exec"), ns)
+        vf = [v for v in ns.values() if callable(v) and getattr(v, "__name__", "") == "f"][0]
+        assert vf() == 2, (fam, vf())
     for src_n in negatives:
         for fam in ("a", "b"):
             code, stats = virtualize_source(src_n, seed=7, family=fam)
@@ -1142,10 +1151,21 @@ def test_invisible_binding_form_captures_refused():
                "    except ValueError as e:\n"
                "        g = lambda: str(e)\n"
                "        return g()\n")
-    for probe in (src_ex, src_im, src_lam):
+    # except-as captures must ALWAYS refuse (implicit del at handler end is
+    # a post-def binding event invisible in the AST — copy semantics diverge).
+    # import captures are exact under the relaxed rule: the module object is
+    # immutable and the binding precedes the def with nothing after.
+    for probe in (src_ex, src_lam):
         for fam in ("a", "b"):
             code, stats = virtualize_source(probe, seed=7, family=fam)
             assert stats["virtualized"] == 0, (fam, stats)
+    for fam in ("a", "b"):
+        code, stats = virtualize_source(src_im, seed=7, family=fam)
+        assert stats["virtualized"] >= 1, (fam, stats)
+        ns = {}
+        exec(compile(code, "<vm>", "exec"), ns)
+        vf = [v for v in ns.values() if callable(v) and getattr(v, "__name__", "") == "f"][0]
+        assert vf() == "1", (fam, vf())
 
 
 def test_closure_interaction_edges():
