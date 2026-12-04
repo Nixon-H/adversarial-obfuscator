@@ -1177,3 +1177,26 @@ of the series — staged implementation with checkpoint commits.
 ## lane status
 
 postfix-v2 lane at 46/95 results, zero-compromise holding so far.
+
+
+## VM-ISA widening round 3 (2026-12-04) — genexp-as-object, coverage 66% to 68%
+
+The largest frontier cause closed: generator expressions as first-class lazy
+objects (54 sole-call-arg positions plus assign/return shapes in project
+sources). PEP 289 correct-by-construction desugaring — synthetic nested
+generator functions hoisted before the enclosing statement, outermost
+iterable as call argument (evaluation position exact), generator-function
+call as creation semantics. True laziness proven with infinite source +
+early break; any/all short-circuit exactness replaces the conservative-
+refusal contract. Enabling fixes: boundary-aware yield detection (latent
+nested-generator miscompile), inner-unit has_yield emission detection from
+compiled opcodes, sibling-closure capture acceptance (def-bound write-once).
+
+Validation closure: fresh unit-static-2 partition — 25,756 passed, zero
+regressions (sole failure pre-existing documented-flags). Pipeline exactness
+all four renaming configurations. Coverage now 1013/1470 = 68% (round
+started at 54%: f-strings, with, try-combined, inplace, multi-target,
+genexp-as-object across the day). Commits: 2853dafc, 3c5358bf.
+
+Postfix-v2 lane at 75/95 — zero secret recovery, zero correct
+reconstructions holding.
