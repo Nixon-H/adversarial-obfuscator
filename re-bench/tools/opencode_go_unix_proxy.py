@@ -32,7 +32,9 @@ def load_redactions(root=None):
 
     ``root`` is injectable for tests; production uses the hardcoded secrets tree.
     """
-    root=Path(root) if root else Path('/home/nixon/Projects/adversarial-obfuscator/re-bench/secrets')
+    if root is None:
+        root=os.environ.get('NX_PROXY_SECRETS_ROOT') or '/home/nixon/Projects/adversarial-obfuscator/re-bench/secrets'
+    root=Path(root)
     out=[]
     failures=[]
     for sec in sorted(root.glob('*/cipher')):
