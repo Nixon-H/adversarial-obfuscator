@@ -259,3 +259,32 @@ def test_f13_deploy_master_no_dead_auth_params():
     assert 'auth_hash' not in sig.parameters
     assert 'hmac_key' in sig.parameters
     assert 'ntru_priv' in sig.parameters  # the live param must survive
+
+
+def test_f14_hf_downloads_revision_pinned():
+    """HuggingFace downloads must not float unpinned (supply-chain).
+    Default model resolves to its frozen upstream pin; custom unpinned
+    downloads must warn, never float silently."""
+    src = (ROOT / 'ai-obfuscator.py').read_text()
+    assert '_PINNED_MODEL_REVISIONS' in src
+    assert '"gpt2": "607a30d783dfa663caf39e06633721c8d4cfcd7e"' in src
+    assert 'revision=revision' in src
+    assert '--model-revision' in src
+    assert 'pass --model-revision' in src
+    # explicit resolution order: CLI pin wins over table default
+    assert 'revision = model_revision or _PINNED_MODEL_REVISIONS.get(model_name)' in src
+
+
+def test_f14_loader_signature_accepts_revision():
+    import sys
+    sys.path.insert(0, str(ROOT))
+    src = (ROOT / 'ai-obfuscator.py').read_text()
+    import ast as _a
+    tree = _a.parse(src)
+    for node in _a.walk(tree):
+        if isinstance(node, _a.FunctionDef) and node.name == '_load_llm':
+            args = [a.arg for a in node.args.args]
+            assert 'model_revision' in args
+            break
+    else:
+        raise AssertionError('_load_llm not found')

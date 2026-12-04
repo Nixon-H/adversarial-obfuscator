@@ -794,8 +794,18 @@ def _build_llm_prompt(source: str, mode: str = "full") -> str:
     )
     return header + "Source:\n" + source + "\n"
 
+# Known-good immutable revisions for models this tool downloads by name.
+# gpt2 is frozen upstream (last modified 2024-02-19); the SHA is the
+# openai-community/gpt2 main commit verified against the Hub API. Anything
+# not in this table and not explicitly pinned via --model-revision is a
+# floating supply-chain reference and the loader says so loudly (audit F14).
+_PINNED_MODEL_REVISIONS = {
+    "gpt2": "607a30d783dfa663caf39e06633721c8d4cfcd7e",
+    "openai-community/gpt2": "607a30d783dfa663caf39e06633721c8d4cfcd7e",
+}
+
 def _load_llm(model_path: str = None, model_name: str = "gpt2", device: str = "cpu",
-              download_if_missing: bool = False):
+              download_if_missing: bool = False, model_revision: str = None):
     """
     Attempt to load a local LLM. Returns (tokenizer, model) or None.
     - If model_path is provided and exists, load from disk (local_files_only).
@@ -812,10 +822,19 @@ def _load_llm(model_path: str = None, model_name: str = "gpt2", device: str = "c
                 tokenizer = AutoTokenizer.from_pretrained(str(p), local_files_only=True)
                 model = AutoModelForCausalLM.from_pretrained(str(p), local_files_only=True)
                 return (tokenizer, model)
-        # Fallback: load from hub
-        tokenizer = AutoTokenizer.from_pretrained(model_name, local_files_only=not download_if_missing)
+        # Fallback: load from hub. Explicit revision wins; the default model
+        # falls back to its frozen pin; an unpinned custom model is a floating
+        # reference — never silent about it.
+        revision = model_revision or _PINNED_MODEL_REVISIONS.get(model_name)
+        if revision is None and download_if_missing:
+            print("WARNING: %r has no pinned revision — downloading floating "
+                  "reference (supply-chain risk); pass --model-revision"
+                  % model_name, file=sys.stderr)
+        tokenizer = AutoTokenizer.from_pretrained(model_name, revision=revision,
+                                                  local_files_only=not download_if_missing)
         model = AutoModelForCausalLM.from_pretrained(
             model_name,
+            revision=revision,
             local_files_only=not download_if_missing,
             device_map="auto" if device != "cpu" else None)
         return (tokenizer, model)
@@ -855,6 +874,7 @@ def main():
     parser.add_argument("--model-path", required=False, help="Local path to a HuggingFace model directory.")
     parser.add_argument("--model-name", default="gpt2", help="HuggingFace model name to download/use if local path not provided.")
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cpu", help="Computation device to use.")
+    parser.add_argument("--model-revision", default=None, help="HuggingFace revision (commit SHA/tag) to pin downloads to; unpinned downloads warn loudly")
     parser.add_argument("--download-if-missing", action="store_true", help="Allow downloading model if not present locally.")
     parser.add_argument("--dry-run", action="store_true", help="Print the deobfuscated result but do not write to disk.")
     args = parser.parse_args()
@@ -878,7 +898,8 @@ def main():
 
     # Try to load a local model
     llm = _load_llm(model_path=args.model_path, model_name=args.model_name,
-                    device=args.device, download_if_missing=args.download_if_missing)
+                    device=args.device, download_if_missing=args.download_if_missing,
+                    model_revision=args.model_revision)
     if llm is None:
         # Fallback to Path A
         deobf = deobfuscate_offline_ascii(src)
