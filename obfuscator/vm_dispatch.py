@@ -803,25 +803,56 @@ class _Compiler:
         else:
             raise _Unsupported("expr %s" % type(node).__name__)
 
-    def _unwind_regions(self):
-        """Emit POP_H for each try/except region an escaping break/continue
-        crosses. Regions strictly nest and the loop context recorded the
-        region depth at loop entry, so regions[depth:] is exactly the set
-        being exited — each leaks its PUSH_H frame on a raw jump unless
-        popped here. POP_H is value-stack-neutral bookkeeping, so this is
-        exact semantics (CPython needs nothing at all — its regions are
-        lexical; this ISA's runtime handler stack is what needs unwinding).
-        Escapes across finally regions stay refused: those must EXECUTE the
-        finally body, not just pop bookkeeping."""
+    def _unwind_regions(self, kind=None):
+        """Unwind the region frames an escaping break/continue crosses.
+        Regions strictly nest and the loop context recorded the region
+        depth at loop entry, so regions[depth:] is exactly the set being
+        exited. Pure except-region escapes: emit POP_H per frame — the
+        bookkeeping is value-stack-neutral, exact semantics. Finally
+        regions must EXECUTE their bodies, not just pop: chain into the
+        innermost crossed finally's dedicated transfer copy, which runs
+        the body and re-chains outward — the same pending-transfer design
+        as the return-path chaining. Returns True when the escape was
+        chained (the jump emission happened here), False for the direct
+        case (caller emits the loop jump as before)."""
         if not self._loops:
-            return
+            return False
         depth = self._loops[-1][2]
         escape = self._regions[depth:]
-        for r in escape:
+        if not any(r["finally"] for r in escape):
+            for _ in escape:
+                self.emit("POP_H")
+            return False
+        # chained case: the escape slice is ordered shallow-to-deep
+        # (regions append on entry), so the INNERMOST crossed finally is
+        # the LAST one in the slice — the chain must execute it first and
+        # propagate outward. Except regions deeper than it (inside it)
+        # pop first, deepest-first to match the runtime stack order; the
+        # shallower ones are handled per-level by the chain copies.
+        fin_idx = None
+        for i, r in enumerate(escape):
             if r["finally"]:
-                raise _Unsupported("break/continue escaping finally region")
-        for _ in escape:
+                fin_idx = i  # keep the last — innermost
+        for _ in reversed(escape[fin_idx + 1:]):
             self.emit("POP_H")
+        # correlate the region to its compile context: the finally pushed
+        # its region right after recording len(regions) in ctx[2], so the
+        # region index IS ctx[2].
+        abs_idx = depth + fin_idx
+        target_ctx = None
+        for c in self._final_ctx:
+            if c[2] == abs_idx:
+                target_ctx = c
+                break
+        if target_ctx is None:
+            raise _Unsupported("break/continue escape: finally ctx missing")
+        loop = self._loops[-1]
+        key = (kind, id(loop))
+        if key not in target_ctx[3]:
+            target_ctx[3][key] = (loop, [])
+        pos = self.emit("JMP", None)
+        target_ctx[3][key][1].append(pos)
+        return True
 
     def _emit_unpack_target_stores(self, elts, depth=0):
         """After UNPACK n has pushed the n elements (forward order, last on
@@ -1358,10 +1389,15 @@ class _Compiler:
                                     any(_fin_escaping(h.body, depth) for h in st.handlers)):
                                 return True
                     return False
-                if _fin_escaping(node.body) or _fin_escaping(node.finalbody):
+                if _fin_escaping(node.finalbody):
+                    # escaping break/continue INSIDE the finally body itself
+                    # stays refused: the transfer copies recompile the body
+                    # per chain level and a recursive escape inside the copy
+                    # has no fixed point in this model. Body escapes compile
+                    # exactly through the chained transfer copies below.
                     raise _Unsupported("break/continue in try/finally")
                 rv = self.slot("\x00rv%d" % len(self.code))
-                ctx = [[], rv, len(self._regions)]
+                ctx = [[], rv, len(self._regions), {}]
                 self._final_ctx.append(ctx)
                 push = self.emit("PUSH_H", None)
                 self._regions.append({"finally": True})
@@ -1405,6 +1441,54 @@ class _Compiler:
                 self.patch(push, fin_exc)
                 _compile_fin()  # copy 3: exception path, exc under the frame
                 self.emit("RERAISE")
+                # transfer copies: break/continue escapes chained through
+                # this finally. Each pops its own frame, executes the body,
+                # then continues outward — popping intermediate except
+                # regions, re-chaining into the next enclosing finally's
+                # own transfer copy (forward-fixed at its tail), or making
+                # the final loop jump. Exactly the return-path chaining
+                # discipline applied to loop transfers.
+                for (kind, _lid), (loop, positions) in ctx[3].items():
+                    copy_start = len(self.code)
+                    for pos in positions:
+                        self.patch(pos, copy_start)
+                    self.emit("POP_H")
+                    _compile_fin()
+                    remaining = self._regions[loop[2]:]
+                    # the slice is ordered shallow-to-deep; the chain must
+                    # reach the DEEPEST enclosing finally still present —
+                    # each level handles exactly one hop outward.
+                    fin_next = None
+                    for _i, _r in enumerate(remaining):
+                        if _r["finally"]:
+                            fin_next = _i  # keep the last — innermost remaining
+                    # pop except regions deeper than the chain target
+                    # (they sit inside it), deepest-first, before the jump.
+                    if fin_next is not None:
+                        for _ in reversed(remaining[fin_next + 1:]):
+                            self.emit("POP_H")
+                    else:
+                        for _ in reversed(remaining):
+                            self.emit("POP_H")
+                    if fin_next is not None:
+                        abs_idx = loop[2] + fin_next
+                        outer_ctx = None
+                        for c in self._final_ctx:
+                            if c[2] == abs_idx:
+                                outer_ctx = c
+                                break
+                        if outer_ctx is None:
+                            raise _Unsupported("chained transfer ctx missing")
+                        pos = self.emit("JMP", None)
+                        key = (kind, id(loop))
+                        if key not in outer_ctx[3]:
+                            outer_ctx[3][key] = (loop, [])
+                        outer_ctx[3][key][1].append(pos)
+                    elif kind == "break":
+                        pos = self.emit("JMP", None)
+                        loop[0].append(pos)
+                    else:
+                        self.emit("JMP", loop[1])
                 self.patch(jmp_end, len(self.code))
                 # note: the try-body scan below still applies (break/
                 # continue escaping is rejected); the finally copies are
@@ -1455,14 +1539,14 @@ class _Compiler:
             # patched when the innermost loop finishes: target = after the
             # entire loop INCLUDING any else clause (else is skipped on break,
             # exactly like CPython — the fallthrough path enters else instead)
-            self._unwind_regions()
-            pos = self.emit("JMP", None)
-            self._loops[-1][0].append(pos)
+            if not self._unwind_regions("break"):
+                pos = self.emit("JMP", None)
+                self._loops[-1][0].append(pos)
         elif isinstance(node, ast.Continue):
             if not self._loops:
                 raise _Unsupported("continue outside loop")
-            self._unwind_regions()
-            self.emit("JMP", self._loops[-1][1])
+            if not self._unwind_regions("continue"):
+                self.emit("JMP", self._loops[-1][1])
         elif isinstance(node, ast.With):
             # PEP 343 desugaring into the verified try/except/finally machine.
             # Special-method lookup on the TYPE (not the instance), the

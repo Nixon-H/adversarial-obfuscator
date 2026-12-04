@@ -1455,12 +1455,29 @@ def test_break_continue_escaping_except_regions_exact():
         assert res['a'] == 'VEXACT' and res['b'] == 'VEXACT', (label, res)
 
 
-def test_break_crossing_finally_still_refused():
-    """escapes across finally regions must EXECUTE the finally body —
-    POP_H bookkeeping alone is wrong, so refusal stays."""
-    src = 'def f(xs):\n    for x in xs:\n        try:\n            if x > 1:\n                break\n        finally:\n            pass\n    return x\n'
+def test_break_crossing_finally_exact():
+    """escapes across finally regions EXECUTE the finally body through
+    chained transfer copies: the break/continue jumps into the innermost
+    crossed finally's dedicated copy, which runs the body and re-chains
+    outward level by level — the return-path chaining design applied to
+    loop transfers. Exactness verified against CPython for frame balance,
+    exception interaction, nesting depth 3, and copy dedupe."""
+    src = 'def f(xs):\n    for x in xs:\n        try:\n            if x > 1:\n                break\n        finally:\n            xs.append(0)\n    return xs'
     res = _vexact(src, 'f([1,2])')
-    assert res['a'] == 'REFUSED' and res['b'] == 'REFUSED', res
+    assert res['a'] == 'VEXACT' and res['b'] == 'VEXACT', res
+    cases = [
+        ('continue chained', 'def f():\n    r = []\n    for i in range(4):\n        try:\n            if i % 2:\n                continue\n            r.append(("body", i))\n        finally:\n            r.append(("fin", i))\n    return r', 'f()'),
+        ('nested depth2', 'def f():\n    r = []\n    for i in range(4):\n        try:\n            try:\n                if i == 2:\n                    break\n            finally:\n                r.append("inner%d" % i)\n        finally:\n            r.append("outer%d" % i)\n    return r', 'f()'),
+        ('nested depth3', 'def f():\n    r = []\n    for i in range(3):\n        try:\n            try:\n                try:\n                    if i == 1:\n                        break\n                finally:\n                    r.append("f3-%d" % i)\n            finally:\n                r.append("f2-%d" % i)\n        finally:\n            r.append("f1-%d" % i)\n    return r', 'f()'),
+        ('exc after chain balanced', 'def f():\n    r = []\n    try:\n        for i in range(4):\n            try:\n                if i == 2:\n                    break\n            finally:\n                r.append(i)\n        raise KeyError("after")\n    except KeyError:\n        r.append("caught")\n    return r', 'f()'),
+        ('exc in finally transfer', 'def f():\n    r = []\n    try:\n        for i in range(4):\n            try:\n                if i == 2:\n                    break\n            finally:\n                r.append(i)\n                if i == 2:\n                    raise ValueError("fin")\n    except ValueError:\n        r.append("caught")\n    return r', 'f()'),
+        ('while continue nested', 'def f():\n    r = []\n    i = 0\n    while i < 4:\n        i += 1\n        try:\n            try:\n                if i == 2:\n                    continue\n            finally:\n                r.append(("in", i))\n        finally:\n            r.append(("out", i))\n    return r', 'f()'),
+        ('shared break+continue', 'def f():\n    r = []\n    for i in range(6):\n        try:\n            if i == 1:\n                continue\n            if i == 4:\n                break\n        finally:\n            r.append(i)\n    return r', 'f()'),
+        ('mixed except chain', 'def f():\n    r = []\n    for i in range(4):\n        try:\n            try:\n                try:\n                    if i == 2:\n                        break\n                except Exception:\n                    pass\n            finally:\n                r.append("mid%d" % i)\n        finally:\n            r.append("out%d" % i)\n    return r', 'f()'),
+    ]
+    for label, src, call in cases:
+        res = _vexact(src, call)
+        assert res['a'] == 'VEXACT' and res['b'] == 'VEXACT', (label, res)
 
 
 def test_return_path_region_unwinding_exact():
