@@ -1842,15 +1842,21 @@ def prepare_obfuscated_source(source_path, ast_opts=None):
     # present; never breaks existing callers — all keys via .get()).
     try:
         from obfuscator.macros import collect_macros as _collect_macros, apply_macros as _apply_macros
+    except Exception:
+        _collect_macros = None
+    if _collect_macros is not None:
         _hwid = str(ast_opts.get('hwid', '') or '')
         if _collect_macros(source_code):
+            # Macros are present and must be expanded: a failure here ships
+            # the unexpanded source as a silent broken artifact (audit:
+            # opt-in security transforms fail open). Expansion failure is
+            # fatal. The import itself stays tolerant because macro expansion
+            # is a no-op for payloads without macros.
             source_code = _apply_macros(source_code, hwid=_hwid)
-    except Exception:
-        pass
     # V10 name gate (opt-in): privileged call sites resolve through a
     # per-build token map instead of appearing as literals.
-    try:
-        if ast_opts.get('name_gate', False):
+    if ast_opts.get('name_gate', False):
+        try:
             from obfuscator.name_gate import (
                 build_mapping as _ng_build,
                 emit_gate_snippet as _ng_emit,
@@ -1860,15 +1866,19 @@ def prepare_obfuscated_source(source_path, ast_opts=None):
             _ng_seed = str(ast_opts.get('build_id', '') or '').encode() or _ng_os.urandom(16)
             _ng_map = _ng_build(_ng_seed)
             source_code = _ng_emit(_ng_map) + _ng_rewrite(source_code, _ng_map)
-    except Exception:
-        pass
+        except Exception as _ng_exc:
+            # Opt-in security transform: failing open here emits the ORIGINAL
+            # untransformed source behind a successful-looking build (audit:
+            # fail-open transform). Any failure is fatal.
+            raise RuntimeError(
+                f"name_gate transform failed (explicitly enabled): {_ng_exc}") from _ng_exc
     # V10 semantic lowering (opt-in via --lowering CSV): rewrite covered
     # call sites to _nxk_* kernel calls + prepend the shim import. The
     # --pytoc path later swaps the shim import for the native kernel
     # module (same call shapes, per-build renamed impl symbols).
-    try:
-        _low_spec = str(ast_opts.get('lowering', '') or '')
-        if _low_spec:
+    _low_spec = str(ast_opts.get('lowering', '') or '')
+    if _low_spec:
+        try:
             from obfuscator.lowering import (
                 emit_shim_import as _low_import,
                 lower_source as _low_src,
@@ -1880,8 +1890,11 @@ def prepare_obfuscated_source(source_path, ast_opts=None):
                 _low_imp = _low_import(_low_active)
                 if _low_n:
                     source_code = (_low_imp + _low_body) if _low_imp else _low_body
-    except Exception:
-        pass
+        except Exception as _low_exc:
+            # Opt-in semantic lowering: failing open ships the unlowered
+            # source (audit: fail-open transform). Any failure is fatal.
+            raise RuntimeError(
+                f"semantic lowering failed (explicitly enabled): {_low_exc}") from _low_exc
     print("    [+] Pre-obfuscating source for native build...")
     protected_code, _ = apply_ast_mutation(source_code, options=ast_opts, strict=True)
     return protected_code

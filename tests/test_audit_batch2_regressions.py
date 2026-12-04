@@ -131,3 +131,54 @@ def test_f9_variant_pool_failure_raises():
     # source path that does not exist -> generate_variants input read fails
     with pytest.raises(RuntimeError, match='explicitly enabled'):
         st7.stage_variant_pool('/nonexistent/payload.py', {'build_seed': 'x'})
+
+
+def test_f9b_optin_transforms_fail_closed():
+    """prepare_obfuscated_source must not emit the original source when an
+    explicitly-enabled transform fails (audit: fail-open transform)."""
+    src = (ROOT / 'obfuscator/core/pipeline.py').read_text()
+    assert 'name_gate transform failed (explicitly enabled)' in src
+    assert 'semantic lowering failed (explicitly enabled)' in src
+    assert 'Expansion failure is' in src and 'fatal' in src
+
+
+def test_f9b_name_gate_failure_raises_behavioral():
+    """Behavioral: enabling name_gate with a broken rewrite path must raise,
+    not silently return untransformed source."""
+    import sys
+    sys.path.insert(0, str(ROOT))
+    import pytest
+    from obfuscator.core.pipeline import prepare_obfuscated_source
+    import tempfile, os
+    # craft a payload file; monkeypatch the rewrite to explode
+    import obfuscator.name_gate as ng
+    orig = ng.rewrite_calls
+    ng.rewrite_calls = lambda *a, **k: (_ for _ in ()).throw(ValueError('broken-rewrite'))
+    try:
+        with tempfile.NamedTemporaryFile('w', suffix='.py', delete=False) as f:
+            f.write("print('hello')\n")
+            path = f.name
+        try:
+            with pytest.raises(RuntimeError, match='explicitly enabled'):
+                prepare_obfuscated_source(path, ast_opts={'name_gate': True})
+        finally:
+            os.unlink(path)
+    finally:
+        ng.rewrite_calls = orig
+
+
+def test_f9b_no_opts_no_regression():
+    """Backward compat: default builds (no opt-ins) still succeed and return
+    transformed source without raising."""
+    import sys
+    sys.path.insert(0, str(ROOT))
+    from obfuscator.core.pipeline import prepare_obfuscated_source
+    import tempfile, os
+    with tempfile.NamedTemporaryFile('w', suffix='.py', delete=False) as f:
+        f.write("print('hello world')\n")
+        path = f.name
+    try:
+        out = prepare_obfuscated_source(path, ast_opts={})
+        assert isinstance(out, str) and len(out) > 0
+    finally:
+        os.unlink(path)
