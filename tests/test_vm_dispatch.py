@@ -1894,3 +1894,42 @@ def test_relative_import_virtualizes():
             "def f():\n    from .helper import VALUE\n    return VALUE",
             seed=7, family=fam)
         assert stats2["virtualized"] >= 1, (fam, stats2)
+
+
+def test_nonlocal_cells_exact():
+    """nonlocal declarations virtualize exactly through writeable closure
+    cells: the resolution frame allocates a one-element cell at frame
+    entry, accesses indirect through it, and capture passes the cell
+    object itself — writes visible across frames by object identity,
+    exactly CPython cell semantics. Copy-exactness validation does not
+    apply because no copy is taken: cell-sharing is immune to rebinding
+    order, loop stores, and construction timing by construction."""
+    assert_agree(
+        "def f():\n    x = 1\n    def g():\n        nonlocal x\n        x = 2\n"
+        "    g()\n    return x", ())
+    assert_agree(
+        "def f():\n    count = 0\n    def inc():\n        nonlocal count\n"
+        "        count += 1\n    inc()\n    inc()\n    return count", ())
+    assert_agree(
+        "def f():\n    x = 10\n    def g():\n        nonlocal x\n        x = x + 5\n"
+        "    g()\n    return x", ())
+    assert_agree(
+        "def f():\n    x = 0\n    def inc():\n        nonlocal x\n        x += 1\n"
+        "    def get():\n        return x\n    inc()\n    inc()\n    return get()",
+        ())
+    assert_agree(
+        "def f():\n    total = 0\n    def add(v):\n        nonlocal total\n"
+        "        total += v\n    for i in range(4):\n        add(i)\n    return total",
+        ())
+    assert_agree(
+        "def f():\n    x = 1\n    def g():\n        nonlocal x\n        x = 99\n"
+        "    r = x\n    g()\n    return r + x", ())
+    assert_agree(
+        "def f():\n    x = 0\n    def inc():\n        nonlocal x\n        x += 1\n"
+        "    r = lambda: x\n    inc()\n    return r()", ())
+    assert_agree(
+        "def f():\n    x = 0\n    def g():\n        nonlocal x\n        x += 1\n"
+        "    for i in range(2):\n        x = i\n    g()\n    return x", ())
+    assert_agree(
+        "def f():\n    x = 0\n    def g():\n        def h():\n            nonlocal x\n"
+        "            x += 1\n        h()\n    g()\n    return x", ())
