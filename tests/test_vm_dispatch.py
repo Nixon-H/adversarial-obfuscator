@@ -181,7 +181,6 @@ def test_widened_isa_call_attr_global_semantics():
 def test_ineligible_untouched():
     cases = [
         "def f():\n    x = 1\n    x = 2\n    def g():\n        return x\n    return g()\n",  # closure w/ reassigned capture — outside fragment
-        "def f():\n    global Q\n    Q = 1\n    return Q\n",     # global
         "async def f():\n    return 1\n",                        # async
     ]
     for src in cases:
@@ -196,6 +195,22 @@ def test_ineligible_untouched():
             assert not _eligible(fn), "should be ineligible: %r" % src[:40]
             code, stats = virtualize_source(src, seed=7, family=fam)
             assert stats["virtualized"] == 0, src[:40]
+
+
+def test_global_writes_exact():
+    """global-declared names bind the module namespace exactly: the emitted
+    dispatcher is a module-level function in the same namespace, so global
+    writes/reads/augassign/del propagate observably."""
+    for fam in ("a", "b"):
+        for seed in (7, 8):
+            code, stats = virtualize_source(
+                "def f():\n    global COUNT\n    COUNT = COUNT + 1\n    return COUNT",
+                seed=seed, family=fam)
+            assert stats["virtualized"] >= 1, (fam, seed, stats)
+            ns_v = {"COUNT": 10}
+            exec(compile(code, "<vm>", "exec"), ns_v)
+            vf = [v for v in ns_v.values() if callable(v) and getattr(v, "__name__", "") == "f"][0]
+            assert vf() == 11 and ns_v["COUNT"] == 11, (fam, seed)
 
 
 def test_determinism_and_variety():

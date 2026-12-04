@@ -94,7 +94,7 @@ OPS = ("CONST", "LOAD", "STORE", "ADD", "SUB", "MUL", "DIV", "MOD",
        "RANGE", "ITER_NEXT", "BUILD_TUPLE", "UNPACK", "BUILD_LIST",
        "IADD", "ISUB", "IMUL", "IDIV", "IMOD", "IPOW",
        "IBAND", "IBOR", "IBXOR", "ILSH", "IRSH", "IFDIV",
-       "LOAD_GLOBAL", "LOAD_ATTR", "CALL", "LOAD_SUBSCR", "STORE_SUBSCR",
+       "LOAD_GLOBAL", "STORE_GLOBAL", "DEL_GLOBAL", "LOAD_ATTR", "CALL", "LOAD_SUBSCR", "STORE_SUBSCR",
        "YIELD", "YIELD_FROM", "MAKE_CLOSURE", "FORMAT")
 
 
@@ -131,7 +131,7 @@ def _for_range_parts(node):
 #: eligible functions there.
 _BANNED_NODES = (
     ast.Await,
-    ast.Global, ast.Nonlocal, ast.Lambda,
+    ast.Nonlocal, ast.Lambda,
     ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Starred,
     ast.Delete,  # Slice compiles via BUILD_SLICE — exact object semantics
 )
@@ -268,6 +268,23 @@ class _Compiler:
             self._fn_bindings = binds
         return name in self._fn_bindings
 
+    def _load_name(self, name):
+        """Load a user-visible binding: global-declared names read the
+        module namespace (mirroring _store_name), everything else slots."""
+        if name in getattr(self, "_global_names", ()):
+            self.emit("LOAD_GLOBAL", name)
+        else:
+            self.emit("LOAD", self.slot(name))
+
+    def _store_name(self, name):
+        """Store top-of-stack into a user-visible binding: global-declared
+        names write the module namespace (exact — the dispatcher is a
+        module-level function in the same namespace), everything else slots."""
+        if name in getattr(self, "_global_names", ()):
+            self.emit("STORE_GLOBAL", name)
+        else:
+            self.emit("STORE", self.slot(name))
+
     def slot(self, name):
         # Monotonic counter, NOT len(slots): comprehension compilation
         # temporarily aliases the loop variable's name onto the mangled
@@ -294,7 +311,7 @@ class _Compiler:
             self.emit("LOAD", self.slot(cap))
         self.emit("BUILD_TUPLE", len(captures))
         self.emit("MAKE_CLOSURE", idx)
-        self.emit("STORE", self.slot(node.name))
+        self._store_name(node.name)
 
     def compile_expr(self, node):
         if isinstance(node, ast.Constant):
@@ -382,8 +399,8 @@ class _Compiler:
             # units would bind in the wrong frame — hoisting refuses them
             # (guard at the hoist scan).
             self.compile_expr(node.value)
-            self.emit("STORE", self.slot(node.target.id))
-            self.emit("LOAD", self.slot(node.target.id))
+            self._store_name(node.target.id)
+            self._load_name(node.target.id)
         elif isinstance(node, ast.Lambda):
             if not hasattr(self, "_lambda_map") or id(node) not in self._lambda_map:
                 raise _Unsupported("lambda outside closure fragment")
@@ -776,7 +793,7 @@ class _Compiler:
         for i, elt in enumerate(elts):
             if isinstance(elt, ast.Name):
                 self.emit("LOAD", temps[i])
-                self.emit("STORE", self.slot(elt.id))
+                self._store_name(elt.id)
             elif isinstance(elt, ast.Attribute):
                 self.compile_expr(elt.value)
                 ot4 = self.slot("\x00uo%d_%d" % (depth, i))
@@ -814,7 +831,7 @@ class _Compiler:
                 pass  # bare annotated declaration: complete no-op
             elif isinstance(node.target, ast.Name):
                 self.compile_expr(node.value)
-                self.emit("STORE", self.slot(node.target.id))
+                self._store_name(node.target.id)
             else:
                 # non-name targets — self.x: T = v and d[k]: T = v are
                 # exactly the plain assignments in function bodies
@@ -896,7 +913,7 @@ class _Compiler:
             self.emit("LOAD", self.slot(_bt))
             self.emit("LOAD", self.slot(_ns))
             self.emit("CALL", 3)
-            self.emit("STORE", self.slot(node.name))
+            self._store_name(node.name)
         elif isinstance(node, ast.Assign):
             if len(node.targets) != 1:
                 # a = b = v: value evaluates ONCE, targets bind left-to-right
@@ -910,12 +927,12 @@ class _Compiler:
                 self.emit("STORE", self.slot(tmp))
                 for t in node.targets:
                     self.emit("LOAD", self.slot(tmp))
-                    self.emit("STORE", self.slot(t.id))
+                    self._store_name(t.id)
                 return
             tgt = node.targets[0]
             if isinstance(tgt, ast.Name):
                 self.compile_expr(node.value)
-                self.emit("STORE", self.slot(tgt.id))
+                self._store_name(tgt.id)
             elif isinstance(tgt, ast.Tuple):
                 # Destructuring: all elements plain Names (Starred banned
                 # by _check_supported). UNPACK replicates CPython exactly:
@@ -956,10 +973,10 @@ class _Compiler:
                 # this table and no real-world payload use — conservative.
                 raise _Unsupported("augassign op")
             if isinstance(node.target, ast.Name):
-                self.emit("LOAD", self.slot(node.target.id))
+                self._load_name(node.target.id)
                 self.compile_expr(node.value)
                 self.emit(_iaop)
-                self.emit("STORE", self.slot(node.target.id))
+                self._store_name(node.target.id)
             elif isinstance(node.target, ast.Subscript):
                 # exact evaluation-once: obj and index evaluate one time
                 # each into temps, then load/combine/store-back.
@@ -1081,7 +1098,7 @@ class _Compiler:
             self._loops.append([[], top, len(self._regions)])
             jout = self.emit("ITER_NEXT", None)
             if isinstance(target, ast.Name):
-                self.emit("STORE", self.slot(target.id))
+                self._store_name(target.id)
             elif isinstance(target, ast.Attribute):
                 # item on the stack is the iteration-produced value — the
                 # same value-first ordering as the assignment statement
@@ -1140,12 +1157,12 @@ class _Compiler:
                         self.emit("LOAD", tmp)
                         for p in parts[1:]:
                             self.emit("LOAD_ATTR", p)
-                        self.emit("STORE", self.slot(alias.asname))
+                        self._store_name(alias.asname)
                     else:
-                        self.emit("STORE", self.slot(alias.asname))
+                        self._store_name(alias.asname)
                 else:
                     # binds the TOP-level package object
-                    self.emit("STORE", self.slot(parts[0]))
+                    self._store_name(parts[0])
         elif isinstance(node, ast.ImportFrom):
             if any(a.name == "*" for a in node.names):
                 raise _Unsupported("star import")
@@ -1177,7 +1194,7 @@ class _Compiler:
                 self.emit("STORE", tmp)
                 self.emit("LOAD", tmp)
                 self.emit("LOAD_ATTR", alias.name)
-                self.emit("STORE", self.slot(alias.asname or alias.name))
+                self._store_name(alias.asname or alias.name)
         elif isinstance(node, ast.Assert):
             # assert test[, msg] is exactly `if not test: raise AssertionError[(msg)]`
             # — the language reference defines it so; compile through the
@@ -1194,6 +1211,11 @@ class _Compiler:
                 body=[ast.Raise(exc=exc)], orelse=[])
             desugared = ast.fix_missing_locations(desugared)
             self.compile_stmt(desugared)
+        elif isinstance(node, ast.Global):
+            # pure compile-time declaration — zero runtime semantics; the
+            # global-name set was collected in compile_function and routes
+            # all binding/load operations. Correct-by-construction no-op.
+            pass
         elif isinstance(node, ast.Raise):
             if node.exc is None:
                 # bare raise re-raises the active exception. Within one
@@ -1228,6 +1250,11 @@ class _Compiler:
                     continue
                 if not isinstance(target, ast.Name):
                     raise _Unsupported("delete target shape")
+                if target.id in getattr(self, "_global_names", ()):
+                    # del of a global-declared name removes the MODULE
+                    # binding — exact through the shared namespace.
+                    self.emit("DEL_GLOBAL", target.id)
+                    continue
                 if target.id not in self.local_names and target.id not in self.slots:
                     raise _Unsupported("delete non-local")
                 self.emit("DEL", self.slot(target.id))
@@ -1357,7 +1384,7 @@ class _Compiler:
                 self.emit("STORE", exc_slot)
                 if h.name:
                     self.emit("LOAD", exc_slot)
-                    self.emit("STORE", self.slot(h.name))
+                    self._store_name(h.name)
                 for s in h.body:
                     self.compile_stmt(s)
                 self._exc_handlers.pop()
@@ -1490,7 +1517,7 @@ def _eligible(func):
     # vararg/kwarg/kwonly correct by construction: emitted dispatchers
     # are real Python functions whose signatures carry them natively.
     for _n in ast.walk(func):
-        if isinstance(_n, (ast.Global, ast.Nonlocal)):
+        if isinstance(_n, ast.Nonlocal):
             return False
     try:
         # nested defs must fit the write-once closure fragment precisely —
@@ -1586,6 +1613,10 @@ def _nested_fragment(func):
     through unmodified, preserving exactness by construction.
     """
     nested = []
+    _declared_global = set()
+    for _gn in ast.walk(func):
+        if isinstance(_gn, ast.Global):
+            _declared_global.update(_gn.names)
     outer_params = {a.arg for a in (list(func.args.posonlyargs) + list(func.args.args)
                                     + list(func.args.kwonlyargs))}
     if func.args.vararg:
@@ -1677,6 +1708,12 @@ def _nested_fragment(func):
                 raise _Unsupported("capture not write-once-dominant: %s" % name)
             # else: genuinely not an outer local — global/builtin, not a capture
         nested.append((node, tuple(captures)))
+    for _nd2, _caps2 in nested:
+        for _cn in _caps2:
+            if _cn in _declared_global:
+                # a global-declared capture is module-namespace shared mutable
+                # state, never a write-once cell — copy semantics diverge.
+                raise _Unsupported("capture-global diverges")
     return nested
 
 
@@ -1986,7 +2023,16 @@ def compile_function(func, encoding, mask_rng=None, module_binds=frozenset(),
     # mutable: desugaring passes (with-statements, multi-target assign)
     # register compile-time temp names into this set during compilation.
     # freshly constructed per compile — no shared state to defend.
-    comp.local_names = set(_locals | set(bind_extra))
+    # global-declared names bind the MODULE namespace, not slots — the
+    # emitted dispatcher is a module-level function in the same namespace,
+    # so writes through globals() are observably exact. They are excluded
+    # from the slot space entirely: loads resolve through the natural
+    # non-local path (LOAD_GLOBAL), stores route through STORE_GLOBAL.
+    comp._global_names = set()
+    for _gn in ast.walk(func):
+        if isinstance(_gn, ast.Global):
+            comp._global_names.update(_gn.names)
+    comp.local_names = set((_locals | set(bind_extra)) - comp._global_names)
     for p in params + bind_extra:
         comp.slot(p)
     # closure conversion: analyze nested defs, compile each inner unit
@@ -2272,6 +2318,17 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         "                try: _stack.append(getattr(__import__('builtins'),_nm))\n"
         "                except AttributeError: raise NameError('name %%r is not defined' %% _nm)\n"
         "            _pc+=1" % encoding["LOAD_GLOBAL"],
+        "        elif _op == %d:\n"
+        "            _nm=_code[_pc][1]\n"
+        "            _v=_stack.pop()\n"
+        "            globals()[_nm]=_v\n"
+        "            _pc+=1" % encoding["STORE_GLOBAL"],
+        "        elif _op == %d:\n"
+        "            _nm=_code[_pc][1]\n"
+        "            _g=globals()\n"
+        "            if _nm in _g: del _g[_nm]\n"
+        "            else: raise NameError('name %%r is not defined' %% _nm)\n"
+        "            _pc+=1" % encoding["DEL_GLOBAL"],
         "        elif _op == %d: _o=_stack.pop();_stack.append(getattr(_o,_code[_pc][1]));_pc+=1  # LOAD_ATTR" % encoding["LOAD_ATTR"],
         "        elif _op == %d: _o=_stack.pop();_v=_stack.pop();setattr(_o,_code[_pc][1],_v);_pc+=1  # STORE_ATTR" % encoding["STORE_ATTR"],
         "        elif _op == %d: _i=_stack.pop();_o=_stack.pop();_stack.append(_o[_i]);_pc+=1  # LOAD_SUBSCR" % encoding["LOAD_SUBSCR"],
@@ -2555,6 +2612,14 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "            try: _k.append(getattr(__import__('builtins'),_nm))\n"
         "            except AttributeError: raise NameError('name %r is not defined' % _nm)\n"
         "        return _p+1",
+        "    def _h_storeglobal(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        globals()[_c[_p][1]]=_k.pop()\n        return _p+1",
+        "    def _h_delglobal(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        _nm=_c[_p][1]\n"
+        "        _g=globals()\n"
+        "        if _nm in _g: del _g[_nm]\n"
+        "        else: raise NameError('name %r is not defined' % _nm)\n"
+        "        return _p+1",
         "    def _h_loadattr(st):\n        _s,_k,_c,_p,_r=st\n"
         "        _o=_k.pop()\n"
         "        _k.append(getattr(_o,_c[_p][1]))\n        return _p+1",
@@ -2649,7 +2714,8 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         ("RETURN", "_h_ret"), ("RANGE", "_h_range"), ("ITER_NEXT", "_h_next"),
         ("BUILD_TUPLE", "_h_buildtuple"), ("UNPACK", "_h_unpack"),
         ("BUILD_LIST", "_h_buildlist"),
-        ("LOAD_GLOBAL", "_h_loadglobal"), ("LOAD_ATTR", "_h_loadattr"),
+        ("LOAD_GLOBAL", "_h_loadglobal"), ("STORE_GLOBAL", "_h_storeglobal"),
+        ("DEL_GLOBAL", "_h_delglobal"), ("LOAD_ATTR", "_h_loadattr"),
         ("CALL", "_h_call"), ("CALL_EX", "_h_callex"), ("DEL", "_h_del"),
         ("DEL_SUBSCR", "_h_delsubscr"), ("LOAD_SUBSCR", "_h_loadsubs"),
         ("STORE_SUBSCR", "_h_storesubs"),
