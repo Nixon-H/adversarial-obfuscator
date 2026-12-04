@@ -278,3 +278,33 @@ Residual tail decomposition (101 scan-gated + ~40 compile-gated):
 - loop-contained/post-def/unbound captures — correctly refused by design
 - non-name unpack targets (6), break/continue-in-finally (5), genexp-expr
   (4), multi-target assign (4), MatMult (4, deliberately skipped)
+
+## Nested-in-nested design analysis (round-9 investigation, 9 occurrences)
+
+The compile recursion EXISTS but is deliberately depth-limited:
+`compile_function` processes nested fragments only `if not extra_leading`
+— inner fragments never analyze their own nested defs, and
+`_nested_fragment` refuses any depth-2 shape at the scan.
+
+Relaxation path (medium-depth, est. next-increment candidate):
+1. Remove the `if not extra_leading` depth guard — the analysis machinery
+   is frame-relative (`_nested_fragment(func)` takes the enclosing frame),
+   so h-inside-g analysis against g's frame should transfer directly.
+2. Transitive copies are exact iff EVERY copy point satisfies the
+   exactness rule independently: h captures copy g-locals at h's
+   construction inside g; those may themselves be copies of f-locals.
+   Copy-of-copy chains preserve exactness because each link is a pure
+   read of a never-changing cell.
+3. The factory chain composes: h's factory is module-level, capture
+   values flow through g's frame as slot loads — no new emission
+   machinery needed beyond removing the gate.
+4. Risks requiring verification: `_binding_sites` pruning of nested
+   interiors at each level, dominance-floor interaction with capture
+   params (which are params of g — always bound at entry — so the floor
+   is trivially satisfied for transitive captures), recursion-through-
+   depth-2 (self-captures at any level must still refuse).
+
+Recursive nested defs (13 occurrences) are a separate, genuinely-hard
+item: copy-at-construction reads the def's own name BEFORE the def
+statement binds it — a fixpoint copy semantics cannot represent without
+late-binding indirection. Refusal is correct for the copy architecture.
