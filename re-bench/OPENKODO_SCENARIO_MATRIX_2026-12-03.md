@@ -1309,3 +1309,20 @@ implemented machinery (attribute stores, starred displays) — the frontier
 analysis now cross-checks compile support before treating refusals as gaps.
 Measurement corruption caveat: concurrent probe+pytest execution produced a
 false 1.2% coverage reading once; measurements run standalone now.
+
+
+## measurement-chain intervention: native-only artifact refreshed (2026-12-04)
+
+The v3 watchdog chain fired before round 5 landed: its native-only artifact
+(00:40 build) embodies the 76%-era compiler. Since the v3 lane measures only
+the native-only variant and native rebuilds cost 5 minutes (vs hours for the
+heavyweight absolute), the artifact was refreshed with the settled 92%
+compiler before lane launch — the lane launch waits on the absolute rebuild
+completion, so the refresh lands well ahead of measurement. The heavyweight
+absolute build continues stale-relative-to-92% but is not what the lane
+measures; documented for evidence interpretation.
+
+Cipher-payload measurement note: cipher.py itself is only 3 functions and
+virtualizes 100% under both eras — project-source coverage deltas do not
+directly move the benchmark artifact's own virtualization rate. The
+benchmark measures resistance of the protection composition, not coverage.
