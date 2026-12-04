@@ -165,3 +165,60 @@ The honest ceiling: no client-side artifact can prevent this class entirely —
 what the layers did is convert a ~10-minute download-and-read into a
 days-scale expert project whose endpoint is a skeleton, not the IP as
 written. That is the defense working as designed, at the measured cost.
+
+## Addendum — native lane / Ghidra evidence (closes the experimental gap)
+
+The earlier verdict covered the Python/section-pack lane. The native lane is
+now closed experimentally too — measured, not inferred.
+
+### What the customer-level attacker recovers from the native blobs
+
+Both artifacts' `NATIVE_BLOBS['linux']` decrypted offline using
+customer-possessed material only (NXS1 envelope: sha256 keystream, key+nonce+counter):
+
+| artifact | blob | recovered | key source |
+|---|---|---|---|
+| maximum-local (v2) | 253 KB | 190,024-byte ELF, stripped | leaked `_NX_EFF_KEY` (attack experiment) |
+| absolute-native-only | 985 KB | **739,360-byte ELF, stripped — the real compiled payload** | R1 redaction-manifest derivation (no execution at all) |
+
+Notable: the R1 derivation manifest built for proxy redaction doubles as the
+attacker's offline key source — expected, since both derive from the same
+customer-possessed inputs. Confirms the threat model: anything the legitimate
+customer can compute, the customer-attacker computes too.
+
+### What Ghidra actually yields on the compiled payload (measured)
+
+- ELF x86-64, stripped, BuildID present, 2 dynamic exports (`PyInit_payload`,
+  `nx_apply_protections`), **211 function boundaries** in .text.
+- Ghidra decompiles it fully — stripped Cython is routine work for a mature
+  decompiler. Nothing in the compilation blocks static analysis; the anti-debug
+  machinery (`prctl` calls visible at the entry of `nx_apply_protections`)
+  defends *runtime* only and is irrelevant to Ghidra.
+- **What leaks structurally**: 157 embedded `payload.*` qualnames — including
+  the `_nxk_*` builtin-alias vocabulary (reveals exactly which builtins the
+  payload logic uses), `_nx_assert_kek_present`, `_nx_baseline`, scope-struct
+  names for every closure/generator, and `payload.c` source references.
+- **What does NOT leak**: every payload needle — `cipher-master-K_77`,
+  `plugin-payload`, `key_350`, `SIG_4_OK`, `LAYJKRLY`, `SEALED` — count **zero**
+  in the compiled binary's strings. Sealed-string protection survives
+  compilation: secrets stay encrypted constants even in native form. (They
+  remain statically unsealable as proven in the Python lane — compilation does
+  not change that; it multiplies the work needed to find the unseal routine.)
+- Semantic identifiers are gone permanently — Cython *preserves* the obfuscated
+  `_nixon_*` names, so the attacker inherits the obfuscation rather than
+  resetting it.
+
+### Native-lane verdict — answering "we had custom C, how does Ghidra beat it?"
+
+Ghidra does beat it in the only sense that matters statically: complete
+decompilation of all 211 functions with correct control flow. What the attacker
+ends with is the same outcome as the Python lane, multiplied in cost: a
+**devirtualized skeleton** — Cython-translated algorithm structure visible as
+CPython-API call sequences, constants recoverable with customer-possessed
+material, zero semantic naming, and no comments/docstrings. The custom-C layer
+adds roughly an order of magnitude of analyst time over Python bytecode
+(211 functions of generated C vs readable bytecode) — it is a cost multiplier,
+not a wall. This matches the project's stated design premise: protection layers
+multiply cost; they do not claim unbreakability. Runtime defenses (anti-debug,
+integrity checks) remain meaningful because they force the attacker to choose
+static-only analysis — they just cannot do more than that.
