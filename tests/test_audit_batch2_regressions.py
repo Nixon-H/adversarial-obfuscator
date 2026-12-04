@@ -182,3 +182,13 @@ def test_f9b_no_opts_no_regression():
         assert isinstance(out, str) and len(out) > 0
     finally:
         os.unlink(path)
+
+
+def test_crypto_multiprocess_never_returns_plaintext_on_failure():
+    """GPU worker failure/timeout must raise, never pass crypto_data through
+    as a fake successful encryption result (audit: plaintext passthrough)."""
+    src = (ROOT / 'scripts/gpu/hybrid_protection.py').read_text()
+    assert 'refusing plaintext passthrough' in src
+    assert 'results.get("gpu", crypto_data)' not in src
+    # the gpu_error tag the worker reports must actually be checked now
+    assert '"gpu_error" in results' in src

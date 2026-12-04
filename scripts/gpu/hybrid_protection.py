@@ -240,8 +240,22 @@ class HybridProtector:
                 proc.terminate()
                 proc.join(timeout=2)
 
-        cpu_result = results.get("cpu", self.seed)
-        gpu_result = results.get("gpu", crypto_data)
+        # FAIL CLOSED (audit 2026-12-04): the previous defaults returned the
+        # ORIGINAL UNENCRYPTED crypto_data as the gpu result and a bare seed as
+        # the cpu result whenever a worker errored, died, or timed out — silent
+        # plaintext passthrough indistinguishable from successful encryption.
+        # The gpu_error tag the worker reports was never even checked.
+        if "gpu_error" in results:
+            raise RuntimeError(
+                "gpu crypto worker failed; refusing plaintext passthrough: %s"
+                % results["gpu_error"])
+        if "cpu" not in results or "gpu" not in results:
+            missing = [t for t in ("cpu", "gpu") if t not in results]
+            raise RuntimeError(
+                "crypto worker(s) %s died or timed out without reporting; "
+                "refusing plaintext passthrough" % ",".join(missing))
+        cpu_result = results["cpu"]
+        gpu_result = results["gpu"]
         return cpu_result, gpu_result
 
     def get_cpu_trace(self) -> List[str]:
