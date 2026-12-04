@@ -308,3 +308,13 @@ Recursive nested defs (13 occurrences) are a separate, genuinely-hard
 item: copy-at-construction reads the def's own name BEFORE the def
 statement binds it — a fixpoint copy semantics cannot represent without
 late-binding indirection. Refusal is correct for the copy architecture.
+
+CORRECTION (same-day experimental evidence): the nested-in-nested
+relaxation is NOT gate-removal-only. The experiment (removing both the
+`extra_leading` depth guard and the scan refusal) showed all depth-2
+shapes still refusing through a further gate, and depth-2 lambda
+composition crashing with `tuple index out of range` in the emission —
+the nested-unit indexing assumes single-level structure. Real work
+required: nested-unit index allocation across recursion levels plus
+identifying the residual scan gate. Experiment reverted; committed
+state clean at the pre-experiment HEAD.
