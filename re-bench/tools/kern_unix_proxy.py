@@ -29,6 +29,7 @@ def load_redactions():
     """
     root=Path('/home/nixon/Projects/adversarial-obfuscator/re-bench/secrets')
     out=[]
+    failures=[]
     for sec in sorted(root.glob('*/cipher')):
         variant=sec.parent.name
         try:
@@ -44,25 +45,30 @@ def load_redactions():
         try:
             shard=(sec/'nx_seal_shard.hex').read_text().strip()
             if shard: out.append((shard.encode(),b'<redacted-nx-seal-shard>'))
-        except Exception:
-            pass
+        except Exception as e:
+            failures.append('%s nx_seal_shard.hex: %s'%(variant,type(e).__name__))
         # Audit R1: consume the pre-generated derivation manifest when present.
         # Packed variants bury the blob constants under ~25 encode/exec layers
         # that inline AST lookup cannot reach; nx_redaction_manifest.py peels
         # them offline and writes cipher/redaction-manifest.json.
+        manifest_used=False
         manifest_path=sec/'redaction-manifest.json'
         if manifest_path.exists():
             try:
-                for ent in (json.loads(manifest_path.read_text()).get('entries') or []):
-                    out.append((str(ent['value']).encode(),('<redacted-%s>'%ent['label']).encode()))
-            except Exception:
-                pass
+                entries=(json.loads(manifest_path.read_text()).get('entries') or [])
+                if entries:
+                    for ent in entries:
+                        out.append((str(ent['value']).encode(),('<redacted-%s>'%ent['label']).encode()))
+                    manifest_used=True
+            except Exception as e:
+                failures.append('%s redaction-manifest: %s'%(variant,type(e).__name__))
         # Licence-derived masks/effective native keys are sensitive even though
         # the raw artifact shares are attacker-visible. Compute them locally so
         # a legitimate-secrets agent cannot exfiltrate them merely by deriving
         # and printing the result. Never log the values themselves.
+        artifact=Path('/home/nixon/Projects/adversarial-obfuscator/re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/builds')/variant/'cipher/artifact.py'
+        derivation_inputs_exist=(sec/'runtime.licence').exists() and artifact.exists()
         try:
-            artifact=Path('/home/nixon/Projects/adversarial-obfuscator/re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/builds')/variant/'cipher/artifact.py'
             tree=ast.parse(artifact.read_text(encoding='utf-8',errors='surrogateescape'))
             lit={}
             for node in tree.body:
@@ -79,11 +85,23 @@ def load_redactions():
             km=(lic.get('payload') or {}).get('key_material')
             cm=hashlib.sha256(b'nx-customer:'+str(km).encode()).digest()
             eff=bytes(b^cm[i%len(cm)] for i,b in enumerate(basekey))
-            for label,val in [('licence-customer-mask',cm),('licence-effective-native-key',eff)]:
+            derived_pairs=[('licence-customer-mask',cm),('licence-effective-native-key',eff)]
+            try:
+                seal=(sec/'nx_seal_shard.hex').read_text().strip().encode()
+            except Exception:
+                seal=b''
+            table=(os.environ.get('NX_TABLE_SHARD','') or '').encode()
+            if seal or table:
+                material=(b'nx-operator-blob:'+str(len(seal)).encode('ascii')+b':'+seal+b'|'+str(len(table)).encode('ascii')+b':'+table)
+                om=hashlib.sha256(material).digest()
+                effop=bytes(b^om[i%len(om)] for i,b in enumerate(eff))
+                derived_pairs.extend([('licence-operator-mask',om),('licence-effective-native-key-operator',effop)])
+            for label,val in derived_pairs:
                 for encoded in (val.hex().encode(),val.hex().upper().encode(),base64.b64encode(val)):
                     out.append((encoded,f'<redacted-{label}>'.encode()))
-        except Exception:
-            pass
+        except Exception as e:
+            if derivation_inputs_exist and not manifest_used:
+                failures.append('%s licence-derived keys: %s'%(variant,type(e).__name__))
     # Expand exact values into JSON-escaped, hexadecimal, and base64 forms before
     # matching. OpenCode serialises tool output into JSON request bodies, so raw
     # multiline licence text usually does not appear byte-for-byte even when the
@@ -102,8 +120,11 @@ def load_redactions():
             for rep_val,rep_label in rbc.expand_secret_representations(val,'env-'+env_name):
                 if rep_val:
                     out.append((rep_val.encode(),f'<redacted-{rep_label}>'.encode()))
-    except Exception:
-        pass
+    except Exception as e:
+        failures.append('redact_benchmark_credentials collectors: %s'%type(e).__name__)
+    if failures:
+        # Redaction coverage is unknowable — refuse to proxy rather than leak.
+        raise RuntimeError('redaction coverage failure: '+'; '.join(failures))
     # Longest first avoids partial replacement when one value is a prefix/substring.
     return sorted(set(out),key=lambda x:len(x[0]),reverse=True)
 

@@ -322,3 +322,21 @@ def test_r1_peeler_unpacks_nested_exec_layers(tmp_path):
     assert src is not None
     lit = nrm._extract_literals(src)
     assert lit['_BLOB_S0'] == 'AAAA' and lit['_NX_BUILD_ID'] == 'x'
+
+
+def test_fallback_lane_proxies_fail_closed():
+    """kern/tokenharbor fallback lanes must match the primary lane posture:
+    licence-derived derivation failure is fatal when inputs exist, coverage
+    spans every variant with a secrets directory, and operator-mask values
+    are redacted too. Before this fix they silently served traffic with zero
+    derived-key coverage for packed variants."""
+    kern = (ROOT / 're-bench/tools/kern_unix_proxy.py').read_text()
+    th = (ROOT / 're-bench/tools/tokenharbor_unix_proxy.py').read_text()
+    for name, src in (('kern', kern), ('tokenharbor', th)):
+        assert 'derivation_inputs_exist and not manifest_used' in src, name
+        assert 'licence-operator-mask' in src, name
+        assert 'NX_TABLE_SHARD' in src, name
+        assert 'redaction-manifest.json' in src, name
+    assert "raise RuntimeError('redaction coverage failure: '" in kern
+    assert "root.glob('*/cipher')" in th  # no hardcoded 2-variant coverage
+    assert "for variant in ('absolute','absolute-native-only')" not in th
