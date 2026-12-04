@@ -14,7 +14,6 @@ import sys
 from unittest import mock
 
 from obfuscator.core.c_core_build import (
-    LIB_NAME,
     _platform_link_tail,
     _windows_pylibname,
     platform_alias_name,

@@ -1,5 +1,4 @@
 """Regression pins for audit findings F3, F6, F10, F11 (2026-12-04 batch 1)."""
-import ast
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent

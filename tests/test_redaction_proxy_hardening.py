@@ -125,6 +125,7 @@ def test_incomplete_secret_tail_stays_within_carry():
     pending = b'A' * 100 + secret[:40]  # 140 bytes, secret incomplete
     cut = len(pending) - carry  # 77 — before the secret region entirely
     n = _scan_clamp(pending, carry, redactions)
+    assert n <= cut  # the scan never emits into the carry-protected tail
     emitted = pending[:n]
     assert b'x' not in emitted  # no secret byte can be emitted
 
