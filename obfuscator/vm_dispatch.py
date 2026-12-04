@@ -22,13 +22,15 @@ through UNMODIFIED (never miscompiled):
   targets), expression statements, if/while/for (general iteration via
   ITER/ITER_NEXT, tuple loop targets, break/continue with exact loop-else),
   return, try/except/else/raise with CPython-exact stack-depth unwinding,
-  try/finally (inline-copy, single level), import/from-import in body.
+  try/finally (inline-copy, nested exactly through return-path chaining),
+  del (sentinel-exact), assert, import/from-import in body.
 - expressions: arithmetic incl. floor-div and bitwise, comparisons incl.
   chained and in/not-in (lazy exactness), boolean ops, ifexp, calls
   (positional/starred/keyword via CALL_EX), attribute load/store,
   subscript load/store incl. slices, dict/list/set/tuple displays incl.
-  starred displays, comprehensions (list/set/dict; tuple targets via
-  UNPACK; non-leak via mangled slots), f-strings, walrus.
+  starred and double-starred (dict-unpack) displays, comprehensions
+  (list/set/dict; tuple targets via UNPACK; non-leak via mangled slots),
+  f-strings, walrus.
 - generator expressions: ONLY in strict-consumer position — f(genexp)
   where f in _STRICT_CONSUMERS (bytes/bytearray/list/tuple/set/frozenset/
   sum/min/max/sorted) converts to the provably equivalent eager
