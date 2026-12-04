@@ -53,3 +53,20 @@ build path. No defeat claims: flattening raises reconstruction cost; it
 does not make reconstruction impossible (see GHIDRA_STATIC_ANALYSIS.md —
 static algorithm secrecy is structurally unattainable for shipped native
 code; the protection model never depended on it).
+
+## Performance/size delta — measured (2026-12-04 final)
+
+FHE encrypt+decrypt roundtrip throughput through the real ctypes API
+(16 x uint32 batch, 300 iterations, same-process comparison):
+
+| variant | roundtrips/s | size | correct |
+|---|---|---|---|
+| baseline | 100,135 | 39,304 B | yes |
+| cff-flattened | 56,820 | 55,688 B | yes |
+
+Cost of the flattening protection: **1.76x throughput reduction, +41.7%
+size** — in exchange for the measured decompilation inflation
+(wb_feistel_block 249→506 lines, total 3138→4793). Honest tradeoff
+record: protection is real but not free; the crypto hot path cost is
+bounded and correctness is exact. No defeat claims — these are the
+measurements.
