@@ -932,25 +932,32 @@ class _Compiler:
         elif isinstance(node, ast.Assign):
             if len(node.targets) != 1:
                 # a = b = v: value evaluates ONCE, targets bind left-to-right
-                # to the same object. Correct desugar through a temp slot —
-                # restricted to all-Name targets (mixed shapes conservative).
-                if not all(isinstance(t, ast.Name) for t in node.targets):
+                # to the same object. Correct desugar through a temp slot,
+                # delegating each target store to the verified single-target
+                # machinery as a synthetic Assign — attribute/subscript/
+                # unpack targets replicate exactly, including store-time
+                # subexpression evaluation order (the temp load is a pure
+                # slot read, unobservable).
+                if not all(isinstance(t, (ast.Name, ast.Attribute, ast.Subscript, ast.Tuple))
+                           for t in node.targets):
                     raise _Unsupported("multi-target assign")
                 tmp = "\x00mt%d" % len(self.code)
                 self.local_names.add(tmp)
                 self.compile_expr(node.value)
                 self.emit("STORE", self.slot(tmp))
                 for t in node.targets:
-                    self.emit("LOAD", self.slot(tmp))
-                    self._store_name(t.id)
+                    self.compile_stmt(ast.Assign(
+                        targets=[t], value=ast.Name(id=tmp, ctx=ast.Load())))
                 return
             tgt = node.targets[0]
             if isinstance(tgt, ast.Name):
                 self.compile_expr(node.value)
                 self._store_name(tgt.id)
-            elif isinstance(tgt, ast.Tuple):
-                # Destructuring: all elements plain Names (Starred banned
-                # by _check_supported). UNPACK replicates CPython exactly:
+            elif isinstance(tgt, (ast.Tuple, ast.List)):
+                # Destructuring: List targets are semantically identical to
+                # Tuple targets in assignment position (CPython compiles
+                # both to the same UNPACK_SEQUENCE shape). Starred banned
+                # by _check_supported. UNPACK replicates CPython exactly:
                 # tuple(value), length check with identical messages.
                 for elt in tgt.elts:
                     if not isinstance(elt, (ast.Name, ast.Attribute,
