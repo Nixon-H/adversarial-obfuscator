@@ -1,0 +1,48 @@
+{
+ "artifact_bytes": 40039613,
+ "sha256": "00ab2e6a7841e1f384525bb5ff919635e1c0188c9105a6d6d462077f575d01c0",
+ "at": 1796392990.771079,
+ "plaintext_defs_first_200k": 0,
+ "needles": {
+  "payload-secret cipher-master-K_77": {
+   "occurrences": 0
+  },
+  "function name keystream": {
+   "occurrences": 0
+  },
+  "function name seal": {
+   "occurrences": 0
+  },
+  "function name main": {
+   "occurrences": 0
+  },
+  "shard value (hex)": {
+   "occurrences": 0
+  },
+  "licence key_material": {
+   "occurrences": 0
+  },
+  "licence sig": {
+   "occurrences": 0
+  },
+  "watermark NX-ABS-MAX-CIPHER-001": {
+   "occurrences": 0
+  },
+  "algorithm term sha256": {
+   "occurrences": 0
+  },
+  "algorithm term hmac": {
+   "occurrences": 2
+  },
+  "algorithm term xor": {
+   "occurrences": 0
+  }
+ },
+ "methodology": "token-delimited matching (word boundaries) \u2014 improvement over raw substring scan which false-positives inside base64 blobs; secrets counted for presence only, never written to evidence",
+ "artifact": "final 17:49 generation with W1/W2/attr fixes",
+ "prior_artifact": {
+  "bytes": 49562439,
+  "seal_occurrences": 23,
+  "note": "pre-fix Dec 3 generation"
+ }
+}
