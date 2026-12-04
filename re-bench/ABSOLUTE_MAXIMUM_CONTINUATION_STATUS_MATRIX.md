@@ -318,3 +318,15 @@ the nested-unit indexing assumes single-level structure. Real work
 required: nested-unit index allocation across recursion levels plus
 identifying the residual scan gate. Experiment reverted; committed
 state clean at the pre-experiment HEAD.
+
+## Round 10 — nonlocal writeable cells; coverage 99.2% (2026-12-04, commits `e00f3ad7`, `3a67aa65`)
+
+**Landmark**: nonlocal declarations in nested defs now virtualize exactly through writeable closure cells — the deepest remaining semantic item and the largest single coverage blocker in the corpus.
+
+- **Design**: the resolution frame allocates a one-element cell (`MAKE_CELL`) at frame entry; all loads/stores of the cell-shared name indirect through it (`LOAD_CELL`/`STORE_CELL` in both VM families); closure capture passes the cell object itself. Writes are visible across frames by object identity — exactly CPython cell semantics.
+- **Key exactness insight**: copy-exactness validation does not apply because no copy is taken — cell-sharing is exact at any construction point, immune to rebinding order, loop stores, and post-def stores by construction. Nonlocal names are mandatory captures even when write-only.
+- **Cell-ness propagation**: `cell_caps` threads through the compile recursion so read-only sibling closures capturing a cell-shared name indirect correctly even without their own nonlocal declaration; depth-2 transitive chains compose per-frame.
+- **Verified EXACT** both families/seeds: write/read-back, counters, augassign, multi-write, two-closure sharing, loop iteration, write-before-read ordering, lambda reads of cells, loop-store immunity, depth-2 transitive chains. 9 permanent regression pins (`test_nonlocal_cells_exact`); battery 85/85.
+- **Coverage**: 97.1% → **99.2%** (6078/6129). The blanket nonlocal ban in `_eligible` had a blast radius far beyond direct nonlocal users — any function containing nonlocal anywhere in its subtree was refused.
+- **Residual tail** (~51 functions): correctly-refused copy-semantics shapes (loop-store captures of copy-captured names, recursive-mutual defs), exotic singles (match/async/matmult/genexp-expr), break/continue-in-finally (pending-transfer design), comprehension non-name targets.
+- **Build chain**: outer pipeline timeout hardened to 6h (`1dc4dfbe`); build7 relaunched with watcher armed (verdict gate + freshness gate + correct artifact path).
