@@ -2114,7 +2114,17 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
         # every benchmark would have been measuring the fallback.
         gcc_result = subprocess.run(_gcc_argv, cwd=build_dir,
                                     capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                    timeout=600)
+                                    # the -flto link of a payload-scale
+                                    # transformed unit exceeds ten minutes
+                                    # on memory-constrained hosts — the
+                                    # 600s ceiling killed ld mid-write and
+                                    # the build then failed with the
+                                    # downstream "no loadable blob" error
+                                    # (measured 2026-12-04 on an 81MB
+                                    # payload, 7.6GB host). This ceiling
+                                    # bounds only wall time, never the
+                                    # artifact bytes.
+                                    timeout=3600)
         if gcc_result.returncode != 0:
             _err = (gcc_result.stderr or "")[-2000:]
             print(f" [!] gcc compile of transformed C failed:\n{_err}")
