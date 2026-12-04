@@ -330,3 +330,21 @@ state clean at the pre-experiment HEAD.
 - **Coverage**: 97.1% → **99.2%** (6078/6129). The blanket nonlocal ban in `_eligible` had a blast radius far beyond direct nonlocal users — any function containing nonlocal anywhere in its subtree was refused.
 - **Residual tail** (~51 functions): correctly-refused copy-semantics shapes (loop-store captures of copy-captured names, recursive-mutual defs), exotic singles (match/async/matmult/genexp-expr), break/continue-in-finally (pending-transfer design), comprehension non-name targets.
 - **Build chain**: outer pipeline timeout hardened to 6h (`1dc4dfbe`); build7 relaunched with watcher armed (verdict gate + freshness gate + correct artifact path).
+
+## Round 11 — break/continue through try/finally; Path A implementable tail exhausted (2026-12-04, commit `2f79b119`)
+
+**Landmark**: break/continue escaping try/finally virtualizes exactly through chained transfer copies — the return-path chaining design applied to loop transfers. The last multi-occurrence implementable item in the corpus tail.
+
+- **Design**: the escape anchors into the innermost crossed finally's lazily-emitted transfer copy (region slices order shallow-to-deep; both the initial anchor and each chain hop target the LAST finally in the slice). Each copy pops its own frame, executes the body, re-chains outward level by level. Copies dedupe per (kind, loop).
+- **Verified EXACT** both families/seeds: single/depth-2/depth-3 nesting, mixed except/finally chains, exception-after-break frame balance, exception-in-finally-during-transfer, while+for, loop-else, copy dedupe, shared break+continue. Corpus-confirmed on `build_local_cython`. 9 pin shapes; battery 85/85; preflight green.
+- Escapes inside the finally body itself stay refused (no fixed point in the copy model); no corpus occurrences.
+
+### Path A completion assessment (2026-12-04)
+
+The implementable tail is now exhausted. Residual refusals decompose as:
+- **Correct refusals under copy semantics** (must not implement): loop-store captures of copy-captured names, mutual recursion, unbound-path captures — exactness impossible by construction; pass-through preserves correctness.
+- **Null-value exotics**: comprehension attr/subscript targets measured at **zero corpus occurrences** — verified before implementing, correctly skipped.
+- **Marginal singles**: match statements (2), matmult (4, numpy-specific), exotic genexp positions (4) — each low protection value at high implementation cost.
+- Eligibility-metric coverage 99.2% (6078/6129); compile-level exactness higher still since the metric counts scan acceptance only.
+
+Session trajectory across the full campaign: 94.0% → 99.2%, with every increment verified exact both VM families/seeds through the adversarial-matrix discipline.
