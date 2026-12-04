@@ -887,15 +887,14 @@ def test_lambdas_exact():
     ns = _exec_ns(code, "v4")
     assert ns["f"](10) == ns0["f"](10) == 31
 
-    # negative enforcement
-    negs = [
-        # capture bound after the lambda — post-construction binding means
-        # the cell changes after the copy: correctly refused.
+    # capture bound after the lambda is exact through universal capture
+    # cells: the lambda shares the frame's cell, the post-construction
+    # store lands in the same cell, and the call-time read observes it —
+    # precisely CPython closure semantics (2026-12-04).
+    res = _vexact(
         "def f():\n    g = lambda: x\n    x = 1\n    return g()\n",
-    ]
-    for src_n in negs:
-        code, stats = virtualize_source(src_n, seed=7, family="a")
-        assert stats["virtualized"] == 0, (src_n[:40], stats)
+        "f()")
+    assert res['a'] == 'VEXACT' and res['b'] == 'VEXACT', res
 
     # multi-store before the lambda is exact under the relaxed rule (the
     # cell cannot change after construction): pin the positive contract.
@@ -1237,6 +1236,50 @@ def test_recursive_capture_cells_exact():
         res = _vexact(src, call)
         assert res['a'] == 'VEXACT' and res['b'] == 'VEXACT', res
 
+
+
+def test_cell_missing_cross_frame_raises():
+    """REGRESSION (2026-12-04): the per-dispatcher `_missing=object()`
+    sentinel made cross-frame cell reads diverge — a cell written in the
+    outer frame never identity-matched the inner frame's own sentinel
+    object, so reading an unbound shared cell returned the sentinel as a
+    VALUE instead of raising UnboundLocalError. Cells now represent the
+    unbound state as the empty list — no sentinel identity involved."""
+    for src, call in [
+        # read of never-bound capture must raise lazily at call time and
+        # be catchable, then bind and read correctly
+        ("def f():\n    g = lambda: x\n    try:\n        g()\n"
+         "        return 'no-raise'\n    except (NameError, UnboundLocalError):\n"
+         "        x = 7\n        return g()\n", "f()"),
+        # del of a captured name empties the shared cell — closure observes
+        ("def f():\n    x = 1\n    def g():\n        return x\n    del x\n"
+         "    try:\n        g()\n        return 'no'\n"
+         "    except (NameError, UnboundLocalError):\n        return 'caught'\n", "f()"),
+        # del then rebind: the closure sees the new value through the cell
+        ("def f():\n    x = 1\n    def g():\n        return x\n    a = g()\n"
+         "    del x\n    x = 2\n    return (a, g())\n", "f()"),
+        # depth-2 transitive: innermost reads the missing cell and raises
+        ("def f():\n    def g():\n        def h():\n            return x\n"
+         "        return h\n    try:\n        g()()\n        return 'no'\n"
+         "    except (NameError, UnboundLocalError):\n        x = 3\n"
+         "        return g()()\n", "f()"),
+    ]:
+        res = _vexact(src, call)
+        assert res['a'] == 'VEXACT' and res['b'] == 'VEXACT', res
+
+
+def test_lambda_capture_cells_exact():
+    """Lambda captures route through universal capture cells exactly like
+    nested-def captures: loop-variable captures observe the final value,
+    post-lambda stores are visible, reassigned params capture exactly."""
+    for src, call in [
+        ("def f(n):\n    fs = []\n    for i in range(n):\n"
+         "        fs.append(lambda: i)\n    return [h() for h in fs]\n", "f(3)"),
+        ("def f():\n    x = 1\n    g = lambda: x\n    x = 2\n    return g()\n", "f()"),
+        ("def f(x):\n    g = lambda: x + 1\n    x = 99\n    return g()\n", "f(10)"),
+    ]:
+        res = _vexact(src, call)
+        assert res['a'] == 'VEXACT' and res['b'] == 'VEXACT', res
 
 
 def test_loop_capture_cells_exact():

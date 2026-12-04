@@ -96,7 +96,7 @@ OPS = ("CONST", "LOAD", "STORE", "ADD", "SUB", "MUL", "DIV", "MOD",
        "IBAND", "IBOR", "IBXOR", "ILSH", "IRSH", "IFDIV",
        "LOAD_GLOBAL", "STORE_GLOBAL", "DEL_GLOBAL", "LOAD_ATTR", "CALL", "LOAD_SUBSCR", "STORE_SUBSCR",
        "YIELD", "YIELD_FROM", "MAKE_CLOSURE", "FORMAT",
-       "MAKE_CELL", "LOAD_CELL", "STORE_CELL")
+       "MAKE_CELL", "LOAD_CELL", "STORE_CELL", "DEL_CELL")
 
 
 class _Unsupported(Exception):
@@ -1351,7 +1351,14 @@ class _Compiler:
                     continue
                 if target.id not in self.local_names and target.id not in self.slots:
                     raise _Unsupported("delete non-local")
-                self.emit("DEL", self.slot(target.id))
+                if target.id in getattr(self, "_cell_names", ()):
+                    # cell-shared del empties the shared cell in place —
+                    # every capturing frame observes the deletion, exactly
+                    # CPython. Plain DEL would overwrite the slot itself,
+                    # orphaning the live cell object (silent divergence).
+                    self.emit("DEL_CELL", self.slot(target.id))
+                else:
+                    self.emit("DEL", self.slot(target.id))
         elif isinstance(node, ast.Try):
             if node.finalbody and node.handlers:
                 # Python defines combined try/except/finally as exactly the
@@ -2075,6 +2082,22 @@ def _nested_fragment(func, capture_params=()):
     return nested
 
 
+def _lambda_captures_free(lam):
+    """Free variable names of one lambda body — the capture candidates.
+    Excludes the lambda's own params; nested-in-lambda is refused
+    elsewhere so no frame pruning is needed here."""
+    bound = set()
+    for a in (lam.args.posonlyargs + lam.args.args + lam.args.kwonlyargs):
+        bound.add(a.arg)
+    if lam.args.vararg:
+        bound.add(lam.args.vararg.arg)
+    if lam.args.kwarg:
+        bound.add(lam.args.kwarg.arg)
+    return {n.id for n in ast.walk(lam.body)
+            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)
+            and n.id not in bound}
+
+
 def _lambda_captures(lam, func):
     """Write-once-dominant captures of one lambda within outer func — same
     fragment rules as nested defs. Returns sorted capture tuple, or raises
@@ -2131,26 +2154,18 @@ def _lambda_captures(lam, func):
     captures = []
     sites = _binding_sites(func)
     for name in sorted(free):
-        if name in outer_params and name not in param_reassigned:
+        if name in outer_params:
             captures.append(name)
             continue
         if not sites.get(name) and name not in outer_params:
             # never bound in the outer frame: global/builtin load, not a
             # capture — resolved at runtime through the globals chain.
             continue
-        # exactness relaxation (mirrors _nested_fragment): copy-at-
-        # construction is exact iff no binding can execute after the
-        # construction point and the capture is provably bound there.
-        if _in_loop_enclosing(func, lam):
-            raise _Unsupported("lambda capture in loop: %s" % name)
-        if any(in_loop for _ln, in_loop in sites.get(name, ())):
-            raise _Unsupported("lambda capture store in loop: %s" % name)
-        if any(ln >= lam.lineno for ln, _in in sites.get(name, ())):
-            raise _Unsupported("lambda capture bound after lambda: %s" % name)
-        if name not in outer_params and not (
-                (name in top_stores and top_stores[name] < lam.lineno)
-                or (name in def_stores and def_stores[name] < lam.lineno)):
-            raise _Unsupported("lambda capture may be unbound at def: %s" % name)
+        # universal capture cells: no ordering analysis — the capture IS
+        # the shared cell, exact under rebinding, loop construction, and
+        # unbound-at-construction error timing. Reassigned params capture
+        # exactly too: the param cell-init moves the argument into the
+        # cell and later stores update it in place.
         captures.append(name)
     return tuple(captures)
 
@@ -2447,6 +2462,20 @@ def compile_function(func, encoding, mask_rng=None, module_binds=frozenset(),
         # pass-through captures arrive as cell objects through cell_caps
         # propagation and need no local creation.
         comp._cell_names.update(n for n in _capture_needs(_st) if n in _locals)
+    # lambda captures cell-route identically: the capture load passes the
+    # cell object at closure construction, so loop rebinding, post-lambda
+    # stores, and construction ordering are all exact by sharing. Frame-
+    # scoped discovery mirrors the compile loop — lambdas nested inside
+    # nested defs belong to the inner frame's scan, not this one.
+    for _ln in ast.walk(func):
+        if not isinstance(_ln, ast.Lambda):
+            continue
+        if any(_ln is not _nd2 and _in_tree(_nd2, _ln)
+               for _nd2 in _scan_direct):
+            continue
+        for _n2 in _lambda_captures_free(_ln):
+            if _n2 in _locals:
+                comp._cell_names.add(_n2)
     # cell names that are capture params arrive as cells — exclude from
     # creation set; locals get a fresh cell at frame entry.
     comp._cell_create = comp._cell_names - set(extra_leading)
@@ -2750,12 +2779,15 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         "            _dk=_stack.pop();_do=_stack.pop()\n"
         "            del _do[_dk]\n"
         "            _pc+=1\n" % encoding["DEL_SUBSCR"],
-        "        elif _op == %d: _slots[_code[_pc][1]]=[_missing]; _pc+=1  # MAKE_CELL" % encoding["MAKE_CELL"],
+        "        elif _op == %d: _slots[_code[_pc][1]]=[]; _pc+=1  # MAKE_CELL" % encoding["MAKE_CELL"],
         "        elif _op == %d:\n"
-        "            _v=_slots[_code[_pc][1]][0]\n"
-        "            if _v is _missing: raise UnboundLocalError(_unbound(_slotnames[_code[_pc][1]]))\n"
-        "            _stack.append(_v); _pc+=1\n" % encoding["LOAD_CELL"],
-        "        elif _op == %d: _slots[_code[_pc][1]][0]=_stack.pop(); _pc+=1  # STORE_CELL" % encoding["STORE_CELL"],
+        "            _c=_slots[_code[_pc][1]]\n"
+        "            if not _c: raise UnboundLocalError(_unbound(_slotnames[_code[_pc][1]]))\n"
+        "            _stack.append(_c[0]); _pc+=1\n" % encoding["LOAD_CELL"],
+        "        elif _op == %d: _slots[_code[_pc][1]][:]=[_stack.pop()]; _pc+=1  # STORE_CELL" % encoding["STORE_CELL"],
+        "        elif _op == %d:\n"
+        "            if not _slots[_code[_pc][1]]: raise UnboundLocalError(_unbound(_slotnames[_code[_pc][1]]))\n"
+        "            _slots[_code[_pc][1]][:]=[]; _pc+=1\n" % encoding["DEL_CELL"],
     ] + shuffled + [
         "        elif _op == %d: _pc=_code[_pc][1]  # JMP" % encoding["JMP"],
         "        elif _op == %d: _c=_stack.pop();_pc=_code[_pc][1] if not _c else _pc+1  # JMP_FALSE" % encoding["JMP_FALSE"],
@@ -3086,13 +3118,16 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "    def _h_storeglobal(st):\n        _s,_k,_c,_p,_r=st\n"
         "        globals()[_c[_p][1]]=_k.pop()\n        return _p+1",
         "    def _h_makecell(st):\n        _s,_k,_c,_p,_r=st\n"
-        "        _s[_c[_p][1]]=[_missing]\n        return _p+1",
+        "        _s[_c[_p][1]]=[]\n        return _p+1",
         "    def _h_loadcell(st):\n        _s,_k,_c,_p,_r=st\n"
-        "        _v=_s[_c[_p][1]][0]\n"
-        "        if _v is _missing: raise UnboundLocalError(_unbound(_slotnames[_c[_p][1]]))\n"
-        "        _k.append(_v)\n        return _p+1",
+        "        _cc=_s[_c[_p][1]]\n"
+        "        if not _cc: raise UnboundLocalError(_unbound(_slotnames[_c[_p][1]]))\n"
+        "        _k.append(_cc[0])\n        return _p+1",
         "    def _h_storecell(st):\n        _s,_k,_c,_p,_r=st\n"
-        "        _s[_c[_p][1]][0]=_k.pop()\n        return _p+1",
+        "        _s[_c[_p][1]][:]=[_k.pop()]\n        return _p+1",
+        "    def _h_delcell(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        if not _s[_c[_p][1]]: raise UnboundLocalError(_unbound(_slotnames[_c[_p][1]]))\n"
+        "        _s[_c[_p][1]][:]=[]\n        return _p+1",
         "    def _h_delglobal(st):\n        _s,_k,_c,_p,_r=st\n"
         "        _nm=_c[_p][1]\n"
         "        _g=globals()\n"
@@ -3195,7 +3230,7 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         ("BUILD_LIST", "_h_buildlist"),
         ("LOAD_GLOBAL", "_h_loadglobal"), ("STORE_GLOBAL", "_h_storeglobal"),
         ("MAKE_CELL", "_h_makecell"), ("LOAD_CELL", "_h_loadcell"),
-        ("STORE_CELL", "_h_storecell"),
+        ("STORE_CELL", "_h_storecell"), ("DEL_CELL", "_h_delcell"),
         ("DEL_GLOBAL", "_h_delglobal"), ("LOAD_ATTR", "_h_loadattr"),
         ("CALL", "_h_call"), ("CALL_EX", "_h_callex"), ("DEL", "_h_del"),
         ("DEL_SUBSCR", "_h_delsubscr"), ("LOAD_SUBSCR", "_h_loadsubs"),
