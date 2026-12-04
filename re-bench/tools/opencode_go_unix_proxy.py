@@ -32,29 +32,39 @@ def load_redactions():
     """
     root=Path('/home/nixon/Projects/adversarial-obfuscator/re-bench/secrets')
     out=[]
+    failures=[]
     for sec in sorted(root.glob('*/cipher')):
         variant=sec.parent.name
-        try:
-            lic_text=(sec/'runtime.licence').read_text().strip()
-            out.append((lic_text.encode(),b'<redacted-runtime-licence>'))
-            lic=json.loads(lic_text); payload=lic.get('payload') or {}
-            for key in ('key_material','nonce','hwid'):
-                val=payload.get(key)
-                if isinstance(val,str) and val:
-                    out.append((val.encode(),f'<redacted-licence-{key}>'.encode()))
-        except Exception:
-            pass
-        try:
-            shard=(sec/'nx_seal_shard.hex').read_text().strip()
-            if shard: out.append((shard.encode(),b'<redacted-nx-seal-shard>'))
-        except Exception:
-            pass
+        lic_path=sec/'runtime.licence'
+        if lic_path.exists():
+            try:
+                lic_text=lic_path.read_text().strip()
+                out.append((lic_text.encode(),b'<redacted-runtime-licence>'))
+                lic=json.loads(lic_text); payload=lic.get('payload') or {}
+                for key in ('key_material','nonce','hwid'):
+                    val=payload.get(key)
+                    if isinstance(val,str) and val:
+                        out.append((val.encode(),f'<redacted-licence-{key}>'.encode()))
+            except Exception as e:
+                failures.append('%s runtime.licence: %s'%(variant,type(e).__name__))
+        shard_path=sec/'nx_seal_shard.hex'
+        if shard_path.exists():
+            try:
+                shard=shard_path.read_text().strip()
+                if shard: out.append((shard.encode(),b'<redacted-nx-seal-shard>'))
+            except Exception as e:
+                failures.append('%s nx_seal_shard.hex: %s'%(variant,type(e).__name__))
         # Licence-derived masks/effective native keys are sensitive even though
         # the raw artifact shares are attacker-visible. Compute them locally so
         # a legitimate-secrets agent cannot exfiltrate them merely by deriving
         # and printing the result. Never log the values themselves.
+        # Derivation inputs: the licence parse above and the artifact blob. If both
+        # exist, derivation failure means licence-derived values are exfiltratable
+        # but unredacted — fatal. If the artifact does not exist, the derived values
+        # do not exist either, so there is nothing to leak and skipping is correct.
+        artifact=Path('/home/nixon/Projects/adversarial-obfuscator/re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/builds')/variant/'cipher/artifact.py'
+        derivation_inputs_exist=lic_path.exists() and artifact.exists()
         try:
-            artifact=Path('/home/nixon/Projects/adversarial-obfuscator/re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/builds')/variant/'cipher/artifact.py'
             tree=ast.parse(artifact.read_text(encoding='utf-8',errors='surrogateescape'))
             lit={}
             for node in tree.body:
@@ -85,12 +95,16 @@ def load_redactions():
             for label,val in derived_pairs:
                 for encoded in (val.hex().encode(),val.hex().upper().encode(),base64.b64encode(val)):
                     out.append((encoded,f'<redacted-{label}>'.encode()))
-        except Exception:
-            pass
+        except Exception as e:
+            if derivation_inputs_exist:
+                failures.append('%s licence-derived keys: %s'%(variant,type(e).__name__))
     # Expand exact values into JSON-escaped, hexadecimal, and base64 forms before
     # matching. OpenCode serialises tool output into JSON request bodies, so raw
     # multiline licence text usually does not appear byte-for-byte even when the
     # model is relaying that exact file content back to the provider.
+    # The collector module is part of this repository: if it is missing or its
+    # collectors raise, redaction coverage is unknowable — that is fatal, not
+    # skippable. Empty collector results are fine (no such secrets exist).
     try:
         import redact_benchmark_credentials as rbc
         for val,label in rbc.collect_license_derived_secrets():
@@ -105,8 +119,15 @@ def load_redactions():
             for rep_val,rep_label in rbc.expand_secret_representations(val,'env-'+env_name):
                 if rep_val:
                     out.append((rep_val.encode(),f'<redacted-{rep_label}>'.encode()))
-    except Exception:
-        pass
+    except Exception as e:
+        failures.append('redact_benchmark_credentials collectors: %s'%type(e).__name__)
+    if failures:
+        # Fail closed: a proxy that cannot account for every present secret must
+        # never serve provider traffic. Raising here aborts module import, so the
+        # proxy cannot start, and any test/import consumer sees the failure loudly.
+        raise SystemExit(
+            'redaction initialisation incomplete; refusing to serve traffic: '
+            + '; '.join(failures))
     # Longest first avoids partial replacement when one value is a prefix/substring.
     return sorted(set(out),key=lambda x:len(x[0]),reverse=True)
 
@@ -295,7 +316,26 @@ class Handler(BaseHTTPRequestHandler):
                     out=pending;pending=b''
                 elif len(pending)>carry:
                     cut=len(pending)-carry
-                    out=pending[:cut];pending=pending[cut:]
+                    # A secret beginning before the cut but ending after it would
+                    # otherwise be emitted as an unmatched partial prefix and could
+                    # never be reassembled for later redaction. Scan the full
+                    # pending buffer first: any match spanning the cut clamps
+                    # emission back to the match start, so the whole secret stays
+                    # buffered until it can be redacted complete.
+                    earliest=cut
+                    for secret,_label in REDACTIONS:
+                        if not secret:
+                            continue
+                        pos=pending.find(secret)
+                        while pos!=-1:
+                            end=pos+len(secret)
+                            if pos<cut<end:
+                                earliest=min(earliest,pos)
+                                break
+                            pos=pending.find(secret,pos+1)
+                    out=pending[:earliest];pending=pending[earliest:]
+                    if not out:
+                        return
                 else:
                     return
                 redacted,n=redact_bytes(out)
