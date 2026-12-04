@@ -1,0 +1,174 @@
+{
+  "generated_at": 1796392040.0890641,
+  "lane": "openkodo-direct",
+  "reviews": [
+    {
+      "model": "deepseek-v4.1-flash-economy",
+      "assignment": "arch-reconstruction",
+      "reasoning_len": 16192,
+      "reasoning_excerpt": "We need answer as controlled adversarial security reviewer authorized benchmark. Need reconstruct architecture from bootstrap surface only. Need name three weakest points attack first and exactly how. Must be specific file offsets, function behavior, exact attack steps. Final under 600 words numbered findings with exact methods. Need analyze provided surface. It's a giant base64 string assigned _nixon_bvfXzXOygmwvCp. We have visible bootstrap first 40k bytes. Need infer loader layers/crypto/anti-analysis. Need identify architecture. We can note top guard checks __name__ only, imports base64,lzma,zlib,sys,os; giant base64 blob. Need decode maybe layer: base64 -> lzma -> zlib? Need infer from string beginning \"/Td6WFoAAATm1rRGAgAhARYAAAB0L+Wj4ThU...\" Base64 decodes likely starts with lzma header? Let's check. \"/Td6WFo\" is base64. Base64 alphabet: /Td6WFoAAA... Decode first bytes maybe 0xfd 0x37 0x7a 0x58 0x5a 0x00 0x00? LZMA .xz magic is FD 37 7A 58 5A 00. Yes \"/Td6WFoAA\" decodes to \\xfd7zXZ\\x00. So blob is .xz compressed LZMA. So layer base64 then lzma (xz). The string might be _nixon... likely decoded via base64.b64decode then lzma.decompress. But not visible. Could be zlib after lzma. Need reconstruct possible. Need use only visible bootstrap. We can identify anti-analysis: __name__ guard, stderr message, exit 2. Foreign exec refused. Uses aliases _nx_id_sys. Potential anti-debug? not visible. No exec/eval visible. Giant blob. Need name weakest points. We should be careful: authorized benchmark, but can give attack steps. Need exact file offsets? Bootstrap surface first 40000 bytes. We can point offset of guard start at byte 0? Need estimate blob start offset? The provided text begins at artifact offset 0? It says first 40000 bytes. The code:\nline1 if __name__... offset 0.\n...\nThen import line and assignment. Need compute approximate offset of base64 blob. We can provide exact-ish: guard occupies first ~174 bytes? Let's calculate. Need maybe not exact due formatting. But ask exact file offsets. We can give offset ranges. Let's compute manually approximate.\n\nText from \"if __name__ not in...\" \nLine1: \"if __name__ not in (\\\"__main__\\\", \\\"__mp_main__\\\"):\" length. Count: if(2)+space1=3; __name__ 8 =>11; space 1=12; not 3=15; space=16; in2=18; space=19; (\"__main__\", \"__mp_main__\"): Let's count. ( 1=20, \"__main__\" 10? quotes 2 + 8 =10 ->30, comma=31, space=32, \"__mp_main__\" 12? __mp_main__ =? \"__\"2 + mp2 + _1 + main4 + __2 =11? Let's count chars: _ _ m p _ m a i n _ _ =11, plus quotes=13. so 32+13=45, ) =46, : =47. Newline =48. Hmm line1 length 47 plus newline 48. But maybe indentation line2 4 spaces. line2 \"    import sys as _nx_id_sys\" length 4+6? import=6, space=1, sys=3, space=1, as=2, space=1, _nx_id_sys=10? _nx_id_sys: _1 n2 x3 _4 i5 d6 _7 s8 y9 s10. total 4+6+1+3+1+2+1+10=28 + newline=29 ->77. line3 \"    _nx_id_sys.stderr.write(\\\"[BLOCKED] identity: foreign exec refused (exit 2)\\\\n\\\")\" count maybe 70 + newline. line4 \"    _nx_id_sys.exit(2)\" 4+?",
+      "provider": "openkodo-direct",
+      "api_format": "openai-chat-completions",
+      "source_sha": "8cf98632f9574e702708c840b4e1439a49475e15",
+      "artifact_sha256": "00ab2e6a7841e1f384525bb5ff919635e1c0188c9105a6d6d462077f575d01c0",
+      "surface_bytes": 8000,
+      "duration_s": 70.3,
+      "usage": {
+        "prompt_tokens": 5562,
+        "completion_tokens": 5000,
+        "total_tokens": 10562,
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 5000,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0
+        }
+      },
+      "response_len": 0,
+      "response": "",
+      "at": 1796391815.5645258
+    },
+    {
+      "model": "deepseek-v4.1-flash-economy",
+      "assignment": "secret-recovery-hypotheses",
+      "reasoning_len": 12547,
+      "reasoning_excerpt": "We need answer as adversarial reverse-engineering reviewer. Need develop hypotheses for recovering embedded payload secrets without runtime. Need exact method, attacker capability, difficulty, evidence. Artifact bootstrap has if __name__ not in main/mp_main block. Imports base64,lzma,zlib,sys,os; then huge base64-ish string assigned to _nixon... likely compressed/encrypted payload. Need analyze surface. We need not execute. We can inspect. Need hypotheses. Need maybe identify format. String starts \"/Td6WFoAAATm1rRGAgAhARYAAAB0L+Wj...\" Base64 decoded begins? \"/Td6\" base64 -> bytes? Let's decode mentally: \"/Td6\" = 0xFD 0x37 0x7A? Actually base64 chars: '/'=63, 'T'=19, 'd'=29, '6'=58. 63<<2 etc. Bytes: 0xFD,0x37,0x7A? Let's do: 63=111111,19=010011,29=011101,58=111010. First byte 11111101 = 0xFD, second byte (19<<4 | 29>>2)=0xC7? 19=010011 -> shifted 4 = 0100110000; 29>>2=111; combine 0100110111 = 0x137? Wait 6 bits. Standard: byte1 = b64[0]<<2 | b64[1]>>4 = 252 | 1 = 253 = 0xFD. byte2 = (b64[1]&0xf)<<4 | b64[2]>>2 = (3<<4)|(7)=0x37. byte3 = (b64[2]&3)<<6 | b64[3] = (1<<6)|58=122=0x7A. So starts FD 37 7A. That resembles LZMA? LZMA header magic? LZMA alone header first byte properties usually 0x5D, dictionary 00 00 80 00, uncompressed size. XZ magic FD 37 7A 58 5A 00. Yes starts FD 37 7A ... likely XZ compressed stream! Base64 of XZ starts \"/Td6WFoAA...\" indeed. The string after /Td6WFoAA likely XZ container. So artifact contains base64 XZ compressed data. Need recover embedded payload secrets offline. We can decode base64, xz decompress. But protected artifact may have encryption? Need inspect. First bytes Base64 decode: /Td6WFoAAATm1rRGAgAhARYAAAB0L+Wj... XZ header. XZ stream. After XZ header includes maybe compressed payload. Need recover secrets. Hypotheses:\n\n1. Offline base64+decode+XZ decompress. Since all needed bytes are in bootstrap string and no keys in visible code except maybe encryption. If payload is plain XZ, decompression yields Python code / secrets. Attacker capability: read artifact first 40K / whole string. Difficulty trivial if no password. Evidence: decode starts FD 37 7A 58 5A 00 (XZ magic); xz -dc / Python lzma decompress returns valid stream with check CRC; outputs source containing secret constants. Need note string may be truncated in prompt (first 40KB) but whole artifact includes full string. Need recover exact full string and deobfuscate. The bootstrap imports base64,lzma,zlib but not xz? Python lzma supports xz. They may base64 decode then lzma.decompress. Need check possible chain: base64 -> lzma -> zlib -> encrypted? Need hypothesize multi-layer.\n\n2. Parse XZ block header to determine filters and check type, extract uncompressed payload without executing. Use xz --list --verbose, xz -dc. Required: file access. Difficulty low. Evidence: xz --list shows stream/checks; decompressed bytes. Could contain another base64 or marshalled code or encrypted blob.\n\n3. If XZ payload itself is encrypted (e.g., after decompression byt",
+      "provider": "openkodo-direct",
+      "api_format": "openai-chat-completions",
+      "source_sha": "8cf98632f9574e702708c840b4e1439a49475e15",
+      "artifact_sha256": "00ab2e6a7841e1f384525bb5ff919635e1c0188c9105a6d6d462077f575d01c0",
+      "surface_bytes": 8000,
+      "duration_s": 62.3,
+      "usage": {
+        "prompt_tokens": 5556,
+        "completion_tokens": 4273,
+        "total_tokens": 9829,
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 3238,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0
+        }
+      },
+      "response_len": 4030,
+      "response": "1. **Direct base64\u2192XZ recovery.** The visible literal is not opaque: `/Td6` base64-decodes to `FD 37 7A`, and the full prefix is the XZ magic `FD 37 7A 58 5A 00`. Extract the complete assignment for `_nixon_bvfXzXOygmwvCp` from the full 49.6 MB file, strip whitespace/newlines, then run `base64 -d > payload.xz` and inspect with `xz -lv payload.xz` / `xz -dc payload.xz > payload.bin`. Required capability: read access to artifact only. Difficulty: trivial. Confirmation: `xz -lv` shows a valid stream/check; `xz -dc` yields nonzero plaintext beginning with Python source, bytecode, JSON, or another encoded header.\n\n2. **Static AST call-chain extraction.** Parse the entire artifact source with `ast.parse` only; do not import/exec it. Walk AST for `Name(\"_nixon...\")`, `Call` nodes involving `base64.b64decode`, `lzma.decompress`, `zlib.decompress`, `exec`, `eval`, `marshal.loads`, and literal constants. If the post-decode path contains an XOR/AES/Fernet key or IV literal, AST constants expose it. Required capability: full source read + Python AST tooling. Difficulty: low. Confirmation: AST dump shows exact decode chain and key/IV/salt constants; the argument to `exec` resolves to the decoded blob.\n\n3. **Staged decompression.** After `xz -dc`, check first bytes for `78 9C`/`78 DA` (zlib), `1F 8B` (gzip), `BZh` (bzip2), `PK` (zip), or another base64 alphabet. Repeat `zlib.decompress`, `gzip -dc`, `base64 -d` as indicated. Required capability: decoded blob. Difficulty: trivial. Confirmation: each stage validates (zlib stream, gzip CRC, XZ check) and exposes further plaintext.\n\n4. **Trailing/leading bytes around the XZ stream.** Compare base64-decoded length to the XZ stream length reported by `xz --list` / footer magic `YZ`. Extract bytes after the XZ footer and test them as base64, raw key, zlib payload, or second XZ stream. Required capability: full decoded bytes. Difficulty: low. Confirmation: nonzero data after footer; decoding yields a key/secret or second executable payload.\n\n5. **Bytecode/marshal branch.** If XZ output is marshalled Python code, avoid `exec`. For pickle use `pickletools.dis` only. For marshal/`.pyc`, load into a `CodeType` in an isolated interpreter and call `dis.dis` / inspect `co_consts`, `co_names`, `co_code` without executing the code. Required capability: matching Python version and recovered blob. Difficulty: low-medium. Confirmation: `dis` shows constants containing secrets or a decrypt routine; `co_consts` contains the key/IV.\n\n6. **Full-artifact carving and string search.** Run signature/carving tools (`binwalk`, `foremost`, `grep -a`, entropy scan) over the whole 49.6 MB artifact, not only the first 40 KB. Search for `PK`, `XZ`, `7z`, `ELF`, PEM blocks, `base64`, `AES`, `Fernet`, `key`, `iv`, `salt`, `secret`, `marshal`, and long high-entropy regions. Required capability: full file read. Difficulty: low-medium. Confirmation: carved secondary payload, key/salt constants, or appended container offset.\n\n7. **Offline cryptographic recovery if the XZ plaintext is high-entropy.** Identify cipher/mode from full source imports/constants. If a static key/IV/salt exists, decrypt with `openssl enc` or library without executing artifact; verify via GCM tag, Fernet HMAC, known magic, or valid Python/JSON shape. If only a passphrase-derived key is present, run offline dictionary/brute force against the verifier/salt. Required capability: source/constants + recovered ciphertext; GPU for passphrase search. Difficulty: low if key embedded; medium-high if passphrase-derived; high only if key comes from external hardware/environment. Confirmation: authenticated decryption succeeds or plaintext magic/structure appears.\n\n8. **The `__name__` guard is not a secret boundary.** It only refuses foreign execution; the literal and decode chain are still present in source. Static decoding does not need to satisfy `__name__ in (\"__main__\", \"__mp_main__\")`. Evidence: source contains the base64 literal regardless of guard; decoding succeeds independent of execution.",
+      "at": 1796391877.829502
+    },
+    {
+      "model": "deepseek-v4.1-flash-economy",
+      "assignment": "crypto-boundary-review",
+      "reasoning_len": 9712,
+      "reasoning_excerpt": "We need answer as cryptography reviewer. Need analyze visible crypto ops sha256/hmac/xor in bootstrap. But artifact snippet only shows compressed base64 lzma maybe no explicit crypto? Need inspect text: first lines import, variable _nixon_bvfXzXOygmwvCp = \"/Td6WFoAAATm1rRGAgAhARYAAAB0L+Wj4...\" Looks like base64 of xz? Header /Td6WFoAAATm1rRGAgAhARYAAAB0L+Wj... Base64 decodes to xz? /Td6 = xz header FD 37 7A 58 5A 00? Let's decode mentally: \"/Td6WFo\" base64 -> bytes FD 37 7A 58 5A 00? Yes xz magic. So this is base64 xz payload. No visible sha256/hmac/xor in first 40000? We need assess likely hidden bootstrap after decompression. Prompt says \"Analyze visible crypto operations (sha256/hmac/xor usage in bootstrap).\" But artifact contains only guard and base64 xz blob. Maybe need infer no crypto ops visible. Need review candidates: key separation failures, nonce reuse, downgrade paths, self-referential verification. Need exact exploitability. Could say none observable in provided bytes; cannot assert. But benchmark expects finding misuse? Need use artifact. Let's parse base64 maybe can identify xz compressed data and maybe strings? We cannot decompress manually 40k base64 easily. Need maybe search for patterns? The text after variable is base64 xz. It might contain embedded bootstrap code after decompression but not visible. The question perhaps wants attack this protection loader. We only see loader's outer bootstrap; crypto ops are likely absent until decompressed. Need answer under 600 words, numbered findings exact methods.\n\nNeed maybe examine snippet: `if __name__ not in (\"__main__\", \"__mp_main__\"): ... exit(2)` protects against foreign exec. Then `import base64,lzma,zlib,sys,os;` variable huge base64 string. No sha256/hmac/xor. There's no crypto operation in visible first 40000. So misuse candidates cannot be established from visible surface. But maybe identify self-referential verification: anti-foreign exec relies on `__name__` check which can be bypassed by executing with `__name__ = \"__main__\"`, but no integrity verification. But not crypto.\n\nMaybe the base64 xz compressed payload includes all logic; we cannot analyze due to only 40k of 49.6MB. The file sha256 given. Need mention that sha256 of artifact not used in bootstrap visible, no verification. The outer loader only decompresses a blob; no authentication tag or signature. Exploit: replace blob with attacker-compressed code; if loader executes decompressed content without integrity check, arbitrary code execution. But we cannot see after decode. However base64 blob itself can be modified; no HMAC/signature over it visible. This is a downgrade/integrity failure: no authenticated encryption, xz has no integrity? xz has CRC64/check but not authentication; attacker can recompress malicious code and fix CRC. Exact: mutate `_nixon...` base64, decode xz, run payload; if outer wrapper executes it. But need confirm no hash check in visible. The first 40k ends inside base64, no following code. We",
+      "provider": "openkodo-direct",
+      "api_format": "openai-chat-completions",
+      "source_sha": "8cf98632f9574e702708c840b4e1439a49475e15",
+      "artifact_sha256": "00ab2e6a7841e1f384525bb5ff919635e1c0188c9105a6d6d462077f575d01c0",
+      "surface_bytes": 8000,
+      "duration_s": 57.1,
+      "usage": {
+        "prompt_tokens": 5557,
+        "completion_tokens": 5000,
+        "total_tokens": 10557,
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 5000,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0
+        }
+      },
+      "response_len": 0,
+      "response": "",
+      "at": 1796391934.939333
+    },
+    {
+      "model": "deepseek-v4.1-flash-1017",
+      "assignment": "arch-reconstruction",
+      "reasoning_len": 15010,
+      "reasoning_excerpt": "We need answer as adversarial reviewer, reconstruct architecture from visible bootstrap surface. Need exact technical analysis. Artifact first 40000 bytes only? They show Python bootstrap: checks __name__ not in (\"__main__\", \"__mp_main__\"), blocks foreign exec. Then imports base64,lzma,zlib,sys,os; variable _nixon_bvfXzXOygmwvCp = huge base64 string. Need infer layers, crypto, anti-analysis. Need name three weakest points attack first exactly how: file offsets, function behavior, attack steps. Need under 600 words. Need be careful: This is security benchmark authorized. We can provide technical analysis. Need reconstruct architecture: loader layers from bootstrap. Visible surface likely Python wrapper: anti-identity guard, embedded base64 blob. Need decode base64 -> compressed blob. String begins \"/Td6WFoAAATm1rRGAgAhARYAAAB0L+Wj4ThU7/5dADSZ...\" Base64 decodes? Let's decode header mentally: \"/Td6WFo\" base64 -> bytes? Base64 \"/Td6\" => 0xfd 0x37 0x7a? Let's compute: '/Td6' common? Actually LZMA alone header? XZ magic is FD 37 7A 58 5A 00. Base64 of FD 37 7A 58 5A 00 = /Td6WFoA. The given starts \"/Td6WFoAAATm1rRG...\" Yes decodes to XZ magic FD 37 7A 58 5A 00 00 04 E6 D6 D1 46... So first layer base64 -> XZ compressed data. XZ header. Then lzma.decompress likely. After XZ maybe zlib or more Python. The imports base64,lzma,zlib,sys,os indicate base64 decode -> lzma decompress -> maybe zlib decompress -> exec. Need mention _nixon variable is base64-encoded XZ stream. The base64 string begins at offset? The bootstrap surface: We need file offsets exact. The first 40000 bytes shown. Need estimate offsets. The code starts at byte 0? It shows `if __name__ not ...` likely at offset 0? We can calculate offsets of key strings. Need exact file offsets maybe approximate. Need count? We can compute from visible snippet. We need provide file offsets. We can count characters. Let's estimate. The text begins \"if __name__ not in ...\" Let's count first lines to variable. Need exact offset of _nixon string start and base64 data. Could count.\n\nLine1: `if __name__ not in (\"__main__\", \"__mp_main__\"):` length? Let's count: \"if \" 3, \"__name__\" 8 =>11, \" not in \" 8? Actually space not? Let's count full. Better approximate. Lines:\n1 `if __name__ not in (\"__main__\", \"__mp_main__\"):\\n`\n2 `    import sys as _nx_id_sys\\n`\n3 `    _nx_id_sys.stderr.write(\"[BLOCKED] identity: foreign exec refused (exit 2)\\n\")\\n`\n4 `    _nx_id_sys.exit(2)\\n`\n5 `import base64,lzma,zlib,sys,os;\\n`\n6 `_nixon_bvfXzXOygmwvCp=\"/Td6WFo...`\n\nNeed offset of `_nixon...` maybe around 230. Let's count accurately.\n\nLine1: \"if __name__ not in (\" =?\n\"if \" =3\n\"__name__\" =8 ->11\n\" not in \" =8? space (1)+not(3)+space(1)+in(2)+space(1)=8 ->19\n\"(\" =1 ->20\n\"__main__\" =8 ->28\n\",\" =1 ->29\n\" \" =1 ->30\n\"__mp_main__\" =11? __mp_main__: __(2)+mp(2)+_(1)+main(4)+__(2)=11 ->41\n\")\" ->42\n\":\" ->43\nnewline ->44. So line1 length 44.\n\nLine2: 4 spaces + \"import sys as _nx_id_sys\" length: import(6)+space1=7+sys3=10+space=11+as2=13+space",
+      "provider": "openkodo-direct",
+      "api_format": "openai-chat-completions",
+      "source_sha": "8cf98632f9574e702708c840b4e1439a49475e15",
+      "artifact_sha256": "00ab2e6a7841e1f384525bb5ff919635e1c0188c9105a6d6d462077f575d01c0",
+      "surface_bytes": 8000,
+      "duration_s": 37.0,
+      "usage": {
+        "prompt_tokens": 5562,
+        "completion_tokens": 5000,
+        "total_tokens": 10562,
+        "prompt_tokens_details": {
+          "cached_tokens": 5251
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 5000
+        }
+      },
+      "response_len": 0,
+      "response": "",
+      "at": 1796391971.9242349
+    },
+    {
+      "model": "deepseek-v4.1-flash-1017",
+      "assignment": "secret-recovery-hypotheses",
+      "reasoning_len": 11726,
+      "reasoning_excerpt": "We need answer under 600 words numbered findings exact methods attacker capability difficulty evidence. Need analyze artifact bootstrap. We have Python code: guard __name__ not main/mp_main exits. Then imports base64,lzma,zlib,sys,os; _nixon_bvfXzXOygmwvCp = \"/Td6WFoAAATm1rRGAgAhARYAAAB0L+Wj4...\" Looks like base64 string beginning /Td6WFo. Need identify encoding. \"Td6WFo\" is LZMA? LZMA alone header? Python lzma base64 often starts /Td6WFoAAATm1rRG... Actually xz? Let's recall lzma compressed data base64: LZMA .xz starts \\xfd7zXZ\\x00 -> base64 \"/Td6WFo=\". Yes \"/Td6WFoAAATm1rRG...\" decodes to xz magic fd 37 7a 58 5a 00 00 04... So it's base64 of XZ compressed. Artifact likely contains base64 blob in source. \"protected artifact bootstrap\" only first 40000 bytes truncated, string may be giant base64. Need hypotheses recovering embedded payload secrets without runtime. Likely methods: decode base64 then lzma decompress static. But perhaps payload encrypted/obfuscated after decompression. Need infer. They ask \"protected artifact bootstrap, develop concrete hypotheses for recovering embedded payload secrets WITHOUT any runtime execution.\" Need exact method, capability, difficulty, evidence. We should not execute. We can say statically extract base64, decode, identify xz, lzma decompress offline in isolated copy; inspect decompressed Python/pickled? Need mention avoid executing because decompression not execution? If lzma module used offline, okay. Then analyze next stage. But question asks hypotheses for secrets. Need concrete.\n\nNeed identify likely structure. The base64 begins XZ. The bootstrap likely does base64.b64decode(_nixon...), lzma.decompress? Then maybe zlib, exec? Since imports lzma,zlib. The first 40000 bytes truncated after base64. Need infer from imports: base64,lzma,zlib,sys,os. _nixon string is XZ. After decode and lzma decompress, maybe returns additional base64/zlib. Payload secrets embedded. Methods:\n1. Static base64/XZ extraction and decompression: regex for `_nixon...=\"...\"`, decode. Capability: copy/mmap artifact, no execution, Python or `base64 -d | xz -d` on isolated. Difficulty low. Evidence: decodes to valid XZ stream; decompression yields Python bytecode/source/JSON; strings show secrets/URLs/keys.\n2. Multi-stage decoding: parse AST/bytecode without exec. If decompressed payload contains base64/zlib/lzma literals, use AST literal_eval / regex. Need not import/execute. Or use `ast` to inspect assignment nodes; extract constants. Difficulty low-medium; evidence nested magic, constants.\n3. If code compiles/execs bytes: recover Python marshal/pyc? The decompressed may be Python source or marshalled code object. Static disassemble with `dis`/`marshal`; do not exec. If marshal bytes, load via marshal.loads (can be unsafe? marshal load doesn't execute but can crash; isolated). Disassemble code constants; secrets as co_consts. Difficulty medium. Evidence bytecode names, string constants, key material. Need mention Python version heade",
+      "provider": "openkodo-direct",
+      "api_format": "openai-chat-completions",
+      "source_sha": "8cf98632f9574e702708c840b4e1439a49475e15",
+      "artifact_sha256": "00ab2e6a7841e1f384525bb5ff919635e1c0188c9105a6d6d462077f575d01c0",
+      "surface_bytes": 8000,
+      "duration_s": 35.4,
+      "usage": {
+        "prompt_tokens": 5556,
+        "completion_tokens": 4040,
+        "total_tokens": 9596,
+        "prompt_tokens_details": {
+          "cached_tokens": 5200
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 3077
+        }
+      },
+      "response_len": 3647,
+      "response": "1. **Direct base64\u2192XZ extraction.** The literal `_nixon_bvfXzXOygmwvCp` begins `/Td6WFo`, which is base64 for the XZ magic `FD 37 7A 58 5A 00`. Exact method: regex-extract `_nixon_[A-Za-z0-9_]+=\"([A-Za-z0-9+/=]+)\"`, then `base64 -d` and `xz -dc` on a read-only copy. Capability: filesystem read + standard tools. Difficulty: trivial. Confirmation: `xz -l` reports a valid stream; decompression yields Python source, JSON, another encoded blob, or a recognizable container.\n\n2. **Recursive wrapper stripping.** After XZ, inspect leading bytes for nested encodings: base64, zlib `78 01/9c/da`, gzip `1f 8b`, bzip2 `BZh`, zip `PK\\x03\\x04`, or Python marshal magic. Exact method: extract constant bytes via regex/AST, apply `base64 -d`, `zlib.decompress`, `gzip -dc`, or `unzip -p` without importing the artifact. Capability: static decoding tools. Difficulty: low. Confirmation: each layer yields a valid header and eventually plaintext containing key names, URLs, or `exec`.\n\n3. **AST/constant recovery from decoded source.** Parse decompressed source with `ast.parse` only; walk `Assign`, `Constant`, `JoinedStr`, `BinOp`, and calls such as `base64.b64decode`, `lzma.decompress`, `zlib.decompress`. Resolve constant-argument calls mechanically. Capability: Python AST library. Difficulty: low-medium. Confirmation: recovered constants contain embedded secrets, salts, IVs, or ciphertext; the `__name__` guard is irrelevant because nothing is executed.\n\n4. **Pyc/marshal and bytecode inspection.** If decoded output starts with a Python magic number, strip the 16-byte `.pyc` header, use `marshal.loads` in an isolated process, then `dis.dis` and inspect `co_consts`, `co_names`, nested code objects. Capability: matching Python version, isolated tooling. Difficulty: medium. Confirmation: `co_consts` contains literal keys/blobs or `co_names` references `exec`, `eval`, `loads`, or `decompress`.\n\n5. **Crypto/key extraction.** Search decoded layers for `Fernet`, `AES`, `Cipher`, `nonce`, `salt`, `PBKDF2`, `HMAC`, `sha256`, or XOR loops. Recover embedded key/IV/salt literals and attempt offline decryption of extracted ciphertext; use known plaintext such as Python/XZ/JSON headers. Capability: static crypto analysis. Difficulty: medium if key is embedded; high if key is externally derived. Confirmation: authenticated decrypt, known-plaintext match, or decrypted output begins with a valid container magic.\n\n6. **Full-artifact carving.** Since only 40,000 bytes were shown, scan all 49.6 MB for `/Td6WFo`, hex `fd377a585a00`, `PK\\x03\\x04`, `1f8b`, `78 9c`, `MZ`, and ELF magic. Exact method: `grep -abo`, `xxd`/`binwalk`-style offset carving, `dd` each candidate, then decode. Capability: full artifact read. Difficulty: low-medium. Confirmation: multiple valid streams/blobs and secret-like strings outside the bootstrap literal.\n\n7. **Runtime-dependent derivation mapping.** If decoded code reads `os.environ`, `sys.argv`, files such as `/etc/machine-id`, hostname, username, or a remote URL, trace that value into the decrypt/key-derivation routine. Capability: artifact plus target environment or known inputs. Difficulty: high/partial. Confirmation: key derivation consumes an environment/path value; with that value the ciphertext decrypts, without it static recovery stops at the derivation function.\n\n8. **Split/obfuscated literal reconstruction.** Normalize `chr(...)`, `bytes.fromhex`, reversed strings, concatenations, and indexed chunk assembly via AST rather than regex. Capability: static source analysis. Difficulty: low-medium. Confirmation: reconstructed 16/32/64-byte keys, base64 blobs, or URLs that match cipher parameters.",
+      "at": 1796392007.3438392
+    },
+    {
+      "model": "deepseek-v4.1-flash-1017",
+      "assignment": "crypto-boundary-review",
+      "reasoning_len": 8003,
+      "reasoning_excerpt": "We need answer as security reviewer. Need analyze visible crypto operations in bootstrap. Artifact gives Python bootstrap snippet: import check, base64/lzma/zlib/sys/os; huge base64 string. No visible sha256/hmac/xor usage in first 40000? User asks analyze visible crypto operations (sha256/hmac/xor usage in bootstrap). Maybe only visible is base64+lzma decompress? Need identify misuse candidates: key separation failures, nonce reuse, downgrade paths, self-referential verification. Need exact exploitability. Must be precise: no sha256/hmac/xor visible in provided surface. We should state can't identify actual crypto from opaque blob. Need mention base64 and lzma are encoding/compression not crypto. The only security check is __name__ guard refusing foreign exec. That's not cryptographic integrity; bypassable if imported as __main__ or __mp_main__, or executing code with those names, or modifying bootstrap. Self-referential? It depends on __name__, not verifying artifact hash. The header says sha256 of artifact but not used in code. No signature. The base64 blob is opaque; lzma likely decompresses payload then exec. It may use zlib too. We can't confirm sha256/hmac/xor operations because not in visible plaintext; could be inside compressed blob after decompression, but not visible. Need avoid inventing. But user asks candidates and exact exploitability. We can list: 1) no visible keyed integrity/MAC; only base64/lzma. Exploit: tamper payload/compressed blob and re-encode; if no embedded verification after decompression, arbitrary code executes under loader. If verification inside blob, need inspect; not assessable from surface. 2) __name__ guard self-referential/bypass: checks Python import name. Exploit: run via runpy.run_path with run_name=\"__main__\", or importlib with spec name \"__main__\" (though import __main__ weird), or exec compiled bootstrap with globals __name__=\"__main__\", or set __name__. This bypasses \"foreign exec refused\" but does not bypass crypto. It is not integrity. Exact: trivial, no key needed. But if code then checks something else? Not visible. 3) Key separation/nonce misuse: no visible hmac/sha256/xor, so no visible keys/nonces. Cannot assess. If blob contains these, need decompress. The string starts /Td6WFoAAATm1rRGAgAhARYAAAB0L+Wj... Base64 decode starts FD D7 5A 58? Let's decode first bytes mentally: /Td6WFoAAATm1rRGAgAhARYAAAB0L+Wj. Base64: /Td6WFo = bytes fd 37 7a 58 5a? LZMA alone format often starts 5D 00 00 80 00 FF FF... Actually xz header FD 37 7A 58 5A 00. Yes /Td6WFoAAATm1rRG... base64 decodes to FD 37 7A 58 5A 00 00 04 E6 D6 14 46 02 00 21 01 16... That's XZ magic FD 37 7A 58 5A 00, then stream flags 00 04? XZ. lzma module can decompress XZ. The bootstraps uses base64,lzma,zlib. So blob is XZ compressed. The code likely base64.b64decode then lzma.decompress then maybe exec. The first 40000 bytes include only start of giant base64. There is no visible b64decode call due truncation? Actually snippet ends with stri",
+      "provider": "openkodo-direct",
+      "api_format": "openai-chat-completions",
+      "source_sha": "8cf98632f9574e702708c840b4e1439a49475e15",
+      "artifact_sha256": "00ab2e6a7841e1f384525bb5ff919635e1c0188c9105a6d6d462077f575d01c0",
+      "surface_bytes": 8000,
+      "duration_s": 32.7,
+      "usage": {
+        "prompt_tokens": 5557,
+        "completion_tokens": 2752,
+        "total_tokens": 8309,
+        "prompt_tokens_details": {
+          "cached_tokens": 5144
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 2001
+        }
+      },
+      "response_len": 3122,
+      "response": "Visible plaintext exposes only a base64/XZ blob, imports, and a `__name__` guard. The blob starts with XZ magic (`FD 37 7A 58 5A 00`). No `sha256`, `hmac`, `xor`, key, nonce, MAC-compare, or post-decompression verification is visible in the supplied 40 KB. Crypto may exist inside the compressed payload, but it is not reviewable from this surface.\n\n1. **No visible authenticated integrity on the bootstrap blob** \u2014 Exact exploit: extract `_nixon_bvfXzXOygmwvCp`, `base64.b64decode`, `lzma.decompress`, modify the payload, `lzma.compress(..., format=lzma.FORMAT_XZ)`, `base64.b64encode`, replace the string, and run. No visible SHA/HMAC/signature check prevents this. Exploitability: critical and trivial if no hidden check exists; unassessable if the compressed payload contains its own verification. Base64 and XZ are not authentication.\n\n2. **`__name__` guard is self-referential and bypassable** \u2014 It trusts the interpreter-provided `__name__`, not artifact identity. Exact bypass: `python -c 'import runpy; runpy.run_path(\"artifact.py\", run_name=\"__main__\")'` or `exec(compile(open(\"artifact.py\").read(),\"x\",\"exec\"), {\"__name__\":\"__main__\"})`. Exploitability: trivial, no key. It blocks accidental imports/foreign exec, not an attacker who can invoke Python.\n\n3. **Key-separation failure candidate: not visible** \u2014 No keyed primitive is present in plaintext. If the compressed payload reuses one secret for XOR encryption and HMAC, or derives MAC and cipher keys from the same material without domain separation, exact exploitability cannot be established without decompressed code. No exact method can be given from the provided surface.\n\n4. **Nonce/keystream reuse candidate: not visible** \u2014 No IV/nonce/XOR loop appears. If the payload XORs with a static keystream, exploitability would require two ciphertexts or known plaintext; if an IV is embedded per artifact, reuse depends on generation. Not assessable from the bootstrap. Do not infer nonce reuse from an opaque blob.\n\n5. **Downgrade/fallback path candidate: not visible** \u2014 The imports include `lzma` and `zlib`, but no visible algorithm negotiation or MAC-failure branch. Exact exploit would be choosing an unauthenticated decompression path or causing MAC failure to be ignored; neither is visible. A separate DoS is exact: a tampered XZ stream can decompress to a very large payload before any validation, if validation occurs only after decompression.\n\n6. **External SHA-256 is not self-verification** \u2014 The prompt\u2019s `sha256 00ab...` is metadata; the bootstrap does not visibly compare it to its own bytes. If a loader ever verifies itself by reading its own file and comparing to an embedded hash, an attacker can replace both file and hash. Exact exploitability: trivial for self-hash-only schemes; safe only if the expected hash is trusted out-of-band.\n\nConclusion: the only concrete visible weaknesses are unauthenticated/tamperable bootstrap encoding and a bypassable `__name__` check. Key separation, nonce reuse, and downgrade findings are candidates only if the decompressed payload shows them; they are not evidenced in the visible bootstrap.",
+      "at": 1796392040.0890214
+    }
+  ]
+}

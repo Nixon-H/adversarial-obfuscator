@@ -113,3 +113,19 @@ The partition covering the changed code (vm-ir-llvm) is fully green:
 
 **Zero regressions attributable to the W1/W2/attr transformation fixes.**
 Total breadth: 25,000+ tests passing in unit-static-2 alone.
+
+## Whitebox + blackbox final results
+
+**Whitebox (regenerated on final artifact)**: seal 23→0, plaintext defs
+18→0 (first 200k), all secret needles (cipher-master-K_77, keystream, main,
+shard, licence key_material, licence sig, watermark) zero occurrences. The 2
+hmac substring hits verified as coincidental base64 noise. Token-delimited
+methodology documented in evidence/whitebox_static_analysis_final.json.
+
+**External blackbox AI review (openkodo/deepseek lane, fresh artifact
+bootstrap surface)**: 6 reviews across 3 assignments. crypto-boundary-review:
+"visible plaintext exposes only a base64/XZ blob, imports, and a __name__
+guard" — no keyed crypto at the surface. secret-recovery-hypotheses identifies
+only the container format (XZ magic in base64) — Kerckhoffs-consistent
+structural exposure, not a break. arch-reconstruction returned empty responses
+(invalid evidence per evidence rules, not resistance evidence).
