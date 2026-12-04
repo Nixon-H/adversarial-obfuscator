@@ -219,8 +219,12 @@ protection snippets present in the shipped loader, gate armed.
 - honey_pack decoy emit (~4386): decoys are declared optional layers by design —
   "a decoy that cannot be built is not a build failure" — shipping a broken decoy
   would be worse than none. Optional-layer semantics documented in place.
-- section-split degrade path (~4333): visible `UI.warn` + deliberate single-blob
-  fallback, not silent — operator sees the downgrade at build time.
+- section-split degrade path (~4333): **RECLASSIFIED AND FIXED after review.**
+  Warn-then-degrade is still silent degradation for a DEFAULT-ON protection —
+  --section-split defaults True with --no-section-split as the explicit opt-out,
+  the identical shape as split-bootstrap which already fails closed. Now raises
+  SystemExit with the opt-out instruction. Live-verified: a full sectioned
+  watermark build completes with `_NX_SECTION_PACK` emitted correctly.
 - residue shuffle (`_apply_residue`): documented best-effort randomization-on-top
   contract, explicitly returns input unchanged on failure.
 - diagnostic side-channel writes (`residue_map` stash, `_NIXON_LAST_TRANSFORMS`):
