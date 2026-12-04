@@ -129,3 +129,9 @@ leak-*
 timeout-*
 *.attention_poison.py
 *.attention_poison.py.decoy.py
+
+# Regenerable benchmark measurement output — evidence is distilled in
+# re-bench/assurance-*/ docs; raw multi-GB artifacts must never be committed
+# (stripped from history 2026-12-04 after blocking the GitHub 100MB limit).
+re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/postfix-v2-measured-artifacts/
+re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/prefix-measured-artifacts/
