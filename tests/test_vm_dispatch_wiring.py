@@ -133,6 +133,48 @@ def test_renamer_interaction_cross_references_exact():
         assert run(out) == ref, opts
 
 
+def test_genexp_pipeline_renaming_exact():
+    """genexp-hoisted payloads must stay exact through the full pipeline in
+    every renaming configuration. The synthetic _vmg-prefixed names are
+    function-local (never module-global strings), so the cross-reference
+    corruption class does not apply — pinned to stay that way."""
+    import io
+    import contextlib
+    from obfuscator.core.pipeline import apply_ast_mutation
+
+    src = (
+        "def process(data, factor):\n"
+        "    scaled = sum(x * factor for x in data)\n"
+        "    filtered = [x for x in data if x > 1]\n"
+        "    return scaled + len(filtered)\n"
+        "\n"
+        "def main():\n"
+        "    print('R', process([1, 2, 3], 10))\n"
+        "\n"
+        "main()\n")
+
+    def run(code):
+        g = {'__name__': '__nm__'}
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            exec(compile(code, '<x>', 'exec'), g)
+        return buf.getvalue()
+
+    ref = run(src)
+    for opts in (
+        {'vm_dispatch': 'alternate', 'unicode_ids': True,
+         'enhanced_junk': True, 'master_seed': 42},
+        {'vm_dispatch': 'a', 'unicode_ids': True,
+         'enhanced_junk': True, 'master_seed': 7},
+        {'vm_dispatch': 'b', 'unicode_ids': False,
+         'symbol_rename': True, 'master_seed': 9},
+        {'vm_dispatch': 'a', 'rename_internal': True,
+         'master_seed': 11},
+    ):
+        out, _ = apply_ast_mutation(src, opts)
+        assert run(out) == ref, opts
+
+
 def test_closure_lambda_pipeline_renaming_exact():
     """Closure/lambda payloads must stay exact through the full pipeline in
     every renaming configuration. Capture parameters are dispatcher-internal,
