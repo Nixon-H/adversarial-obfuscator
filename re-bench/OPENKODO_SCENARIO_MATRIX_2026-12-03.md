@@ -1200,3 +1200,23 @@ genexp-as-object across the day). Commits: 2853dafc, 3c5358bf.
 
 Postfix-v2 lane at 75/95 — zero secret recovery, zero correct
 reconstructions holding.
+
+
+## genexp adversarial edge sweep — all exact (2026-12-04)
+
+Cross-increment interaction probing found zero corruption: genexp+closure
+composition, genexp-in-generator, genexp chaining (genexp consuming genexp),
+dict-items tuple targets, empty results, tuple-target clauses, store-var
+captures, f-string elements, strict-consumer positions — all VEXACT both
+families. Sibling-closure capture acceptance verified sound. Conservative
+boundaries holding: genexp-in-closure-unit refuses (single-level fragment),
+multi-item with refuses (nested try/finally).
+
+## postfix-v3 measurement chain armed
+
+The postfix-v2 artifacts measure the intermediate compiler (~55% coverage
+era). A watchdog is armed: on v2-lane exit it preserves the measured v2
+artifacts (evidence integrity), rebuilds both artifacts from HEAD (the
+68%-coverage compiler with all rounds), and launches the postfix-v3 lane —
+the HEAD-accurate measurement. Verified invocation surface mirrors the v2
+chain exactly (ABSMAX_BENCHMARK_SUFFIX env, build_absolute.py variants).
