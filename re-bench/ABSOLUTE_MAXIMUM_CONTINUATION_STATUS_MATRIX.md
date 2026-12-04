@@ -150,3 +150,50 @@ compile_function through virtualize_source, per-feature scan attribution):
 - Build5 running with the fix; launch3 watcher waits on the numeric pid
   (deadlock-proof), requires `"returncode": 0` in refresh5.log plus
   nixon_core.so presence, then launches the v3 lane correctly.
+
+## ClassDef-in-function implementation design (round-8 analysis, for next increment)
+
+Target: 25 corpus occurrences, 20 methods-only classes (the tractable subset).
+
+Key architecture facts established:
+- `_nested_fragment(func)` yields `(node, captures)` per nested def; fragments
+  compile inner units recursively with captures as leading positional params
+  (copy-in semantics — exact under write-once dominance-secure captures).
+- `comp._nested_map[defname] = (index, captures)`; `compile_nested_def` emits
+  the capture-copy call sequence at the def site.
+- **Python semantics favor exactness here**: methods in a class body CANNOT
+  see class-namespace names (no class-cell scoping) — they capture only
+  enclosing-function locals, which is precisely the existing closure case.
+  The class body itself executes statements sequentially in a fresh
+  namespace dict.
+
+Implementation sketch (conservative subset v1):
+1. Gate: methods-only bodies (FunctionDef + optionally simple Assign with
+   no class-namespace ordering dependencies), simple Name/Attribute bases,
+   no keywords/metaclass, no decorators initially.
+2. Compile: BUILD_DICT(0)-into-temp; per body stmt — FunctionDef → existing
+   compile_nested_def then STORE_SUBSCR into ns; simple Assign → compile
+   value, STORE_SUBSCR. Then `type(name, bases_tuple, ns)` via LOAD_GLOBAL
+   type + BUILD_TUPLE for bases + CALL, STORE to class name slot.
+3. Scan exemption mirroring the gate.
+4. Exactness verification must include: method capture of outer write-once
+   locals, base-class attribute inheritance, instantiation + method calls,
+   multi-inheritance MRO, class-attr shadowing.
+5. Accepted-divergence risk to resolve BEFORE implementing: custom
+   metaclass bases — `type()` construction diverges. Empirically none of
+   the 25 corpus shapes use custom metaclasses, but the gate cannot detect
+   them statically. Options: (a) document accepted divergence, (b) use
+   `type(bases[0])` as the constructor (closer to CPython's resolution for
+   the common single-inheritance case), (c) refuse classes with any base
+   beyond object... investigation needed: what does CPython actually do —
+   `type(base)` IS the metaclass for simple cases, so constructing via the
+   most-derived metaclass replicates exactly. Recommendation: implement
+   metaclass = type(first-base) with __mro_entries__/metaclass-conflict
+   cases deferred to refusal where statically detectable.
+
+## nonlocal-write analysis (round 8)
+
+Copy-in capture semantics means nonlocal writes CANNOT propagate through
+the fragment interface — writeable shared cells are required, which is
+fragment-interface surgery, not a compile increment. 8-11 corpus
+occurrences; defer unless coverage math justifies the surgery.
