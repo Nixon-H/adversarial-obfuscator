@@ -237,6 +237,13 @@ protection snippets present in the shipped loader, gate armed.
 - Cosmetic OSError/ValueError guards in CLI/file-handling paths (main, build_parser,
   _write_private_key_file): noise-level defensive code, no protection semantics.
 
+
+**build.py sweep (completing F9 coverage):** all 7 pure-pass silent handlers in
+scripts/build.py classified — seed-value fallback, 3 diagnostic-logging guards,
+2 adaptive-benchmark JSON probe fallbacks, 1 proof-marking cosmetic. None carry
+protection semantics; diagnostics are advisory by design. F9 sweep is complete
+across both build paths.
+
 **Residual posture**: the remaining build_project cluster (5576-8047, 8 handlers)
 carries the warn-by-design philosophy already annotated in-source ("WARN by
 default, REFUSE only when asked" — deliberate drift tolerance). No further silent
