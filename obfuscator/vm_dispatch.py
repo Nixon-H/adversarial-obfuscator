@@ -2480,10 +2480,28 @@ def compile_function(func, encoding, mask_rng=None, module_binds=frozenset(),
                 _ix = len(nested_units) + len(lambda_units)
                 comp._lambda_map[id(_ln)] = (_ix, _caps)
                 lambda_units.append((_ln, _caps))
+    # parameter names that are cell-shared must initialize their cell
+    # with the ARGUMENT value, not the missing sentinel: the dispatcher
+    # binds params into slots before the prologue runs, so the sequence
+    # load-param-then-create-then-store moves the value into the cell.
+    # (Nonlocal writes targeting a parameter diverged without this —
+    # reads saw the raw sentinel object, measured 2026-12-04.)
+    _param_names = set()
+    for _a in (func.args.posonlyargs + func.args.args + func.args.kwonlyargs):
+        _param_names.add(_a.arg)
+    if func.args.vararg:
+        _param_names.add(func.args.vararg.arg)
+    if func.args.kwarg:
+        _param_names.add(func.args.kwarg.arg)
     for _cn in sorted(comp._cell_create):
         if _cn in comp._global_names:
             raise _Unsupported("nonlocal-global name collision")
-        comp.emit("MAKE_CELL", comp.slot(_cn))
+        if _cn in _param_names:
+            comp.emit("LOAD", comp.slot(_cn))
+            comp.emit("MAKE_CELL", comp.slot(_cn))
+            comp.emit("STORE_CELL", comp.slot(_cn))
+        else:
+            comp.emit("MAKE_CELL", comp.slot(_cn))
     for stmt in func.body:
         if (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant)
                 and isinstance(stmt.value.value, str) and stmt is func.body[0]):
