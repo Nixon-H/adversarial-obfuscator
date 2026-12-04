@@ -1,0 +1,19 @@
+{
+  "finding": "D01 legitimate-execution failures were environmental, not artifact defects",
+  "root_causes": [
+    "assurance-run secrets (mtime 16:04) were written by the pkill-terminated build; the final artifact (17:49) was built against master-wt secrets (17:23) with a different provenance keypair",
+    "the enforcement correctly detected the mismatch: 'provenance: run-time pin does not match the artefact signing key' — positive enforcement evidence, not a defect",
+    "after secrets sync, licence chain verification failed with connection refused: the py-evm bridge on port 8545 (a chain-of-custody dependency documented in ASSURANCE_REPORT.md) was no longer running"
+  ],
+  "resolution": [
+    "secrets synced from re-bench/secrets/maximum-local/cipher (17:23, matching the 17:49 artifact)",
+    "ERC721 recompiled with cached solc v0.8.26; evm_rpc_bridge relaunched on 127.0.0.1:8545",
+    "deterministic redeployment verified: contract 0x51a240271AB8AB9f9a21C82d9a85396b704E164d and chain_id 131277322940537 reproduce exactly (py-evm deployer+nonce determinism)"
+  ],
+  "decisive_probe": {
+    "command": "fresh cipher_protected.py + synced secrets + live bridge",
+    "rc": 0,
+    "stdout": "SEALED 8771940273853809a401795ec7699cdc",
+    "meaning": "legitimate deployment executes correctly end-to-end through provenance, licence-chain, decryption, and payload layers with all W1/W2/attr transformation fixes present"
+  }
+}
