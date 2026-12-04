@@ -1,0 +1,92 @@
+# Audit response — cloud-session audit of 2026-12-04 (base commit 0188ee5)
+
+Status matrix for the 15 high-confidence findings corroborated by the cloud
+audit (`adversarial-obfuscator-audit.md` / `adversarial-obfuscator-full-audit.md`,
+retrieved from the cloud session box). Fixes were made against master-wt HEAD,
+each with regression pins, each verified non-breaking against blast-radius
+suites. Nothing was patched over: every fix is at the mechanism root.
+
+## Fixed and verified (10 findings)
+
+| # | Finding | Root fix | Regression pin |
+|---|---------|----------|----------------|
+| F1 | Redaction proxies fail open on incomplete initialisation (high/security) | `opencode_go_unix_proxy.py`, `tokenharbor_unix_proxy.py`, `opencode_mitm_addon.py`: present-but-unloadable secret files and collector failures are now fatal at load (`SystemExit` — the proxy cannot start). Absent files remain correctly non-fatal (nothing exists to leak). Derivation failure is fatal exactly when both inputs exist; when the artifact/constants are absent the derived values do not exist and skipping is correct. | `tests/test_redaction_proxy_hardening.py` — 9/9 |
+| F2 | Streaming redaction misses secrets split at the emit boundary (high/security) | `opencode_go_unix_proxy.py` emit(): the full pending buffer is scanned before cutting; any match spanning the cut clamps emission to the match start, so a partial secret is never emitted raw and never reassembly-lost. Carry-region protection for incomplete tails preserved. | same file — spanning/incomplete/carry/normal-window pins |
+| F3 | `--verify-mba` wired to wrong result type (medium/correctness) | `scripts/build.py`: `validate()` returns a plain bool; the consumer used `.equivalent`, raising AttributeError into the swallowing except on every pair — MBA verification never actually ran. Consumer now uses the bool. | `tests/test_audit_batch1_regressions.py` — 6/6 |
+| F4 | Timing traps unreachable on return/exception exits (medium/correctness) | `obfuscator/timing_traps.py`: the end-timestamp and threshold check were linearly sequenced after the body — dead code on every normal exit. Body now wrapped in `try/finally`; the check runs on return, exception, and fall-through paths. | `tests/test_audit_batch2_regressions.py` — behavioral AST pin; existing pins in test_ast_prologue/config_resolution/gadget_fix green |
+| F5 | Affine dataflow auto-selection breaks string secrets (medium/correctness) | `obfuscator/dataflow.py`: auto-detection now only selects assignments of integer constants (bool excluded). String/bytes secrets are no longer rewritten into broken integer arithmetic. Explicit user opt-in unchanged. | batch2 — type-matrix behavioral pins |
+| F6 | Artefact gate discards boolean property results (medium/benchmark-validity) | `scripts/transfer/artefact_gate.py`: explicit `False` from a property is now recorded as a definitive rejection instead of discarded. | batch1 structural pin |
+| F7 | Native harness ignores failed builds (medium/CI correctness) | `scripts/ci/runner_execution_test.py`: nonzero build rc fails fast BEFORE the artifact-existence check (previously a stale/partial artifact green-lit failed builds). | batch2 ordering pin |
+| F8 | Obfuscation fixture converts build failure into skip (high/CI validity) | `tests/test_obfuscated_payload.py`: build exceptions now propagate as test failures. A failing product build is a defect, not an environment skip. | batch2 absence pin |
+| F10 | Shamir coefficients use non-cryptographic randomness (medium/security) | `scripts/dispersal/payload_dispersal.py`: coefficients now `secrets.randbelow` (CSPRNG). Predictable coefficients collapse the threshold scheme. | batch1 — structural pin + split/recover round-trip behavioral pin |
+| F11 | Silent cryptographic downgrade in fragment encryption (medium/security) | `scripts/fragment/fragment_compiler.py`: missing `encrypt.aes` now raises (fail closed); the XOR-keystream fallback was **deleted**, not merely made unreachable. | batch1 — absence pin + positive AES-path control |
+
+**Live validation of the F1 fix**: on first import after the fix, the proxy
+correctly refused to start on this host — `maximum-packed` licence-derived keys
+are statically underivable because that variant's artifact stores blob constants
+under obfuscated names, yet those values are runtime-computable by an attacker
+holding the (test) licence. The pre-fix proxy was silently serving traffic with
+that coverage hole; the post-fix proxy fails closed exactly as designed. The
+coverage gap itself is a **separate pre-existing issue** (derivation does not
+understand the obfuscated constant layout) — see remaining-work item R1.
+
+## Remaining work — scoped, not rushed
+
+These are real but were deliberately NOT rushed: the operator requirement is
+no regressions and no new bugs from fixes, and these need design decisions or
+multi-path surgery that a hasty edit would violate.
+
+- **R1 (follows F1)**: licence-derived-key redaction coverage for variants
+  whose artifacts store `_BLOB_S0/_BLOB_S1/_NX_BUILD_ID` under obfuscated
+  module names. Root fix direction: the build should emit a derivation
+  manifest (variant → constant locations) alongside artifacts, or the
+  derivation should structurally match the blob constants rather than fixed
+  names. Until then the proxies fail closed for those variants — the correct
+  security posture per the audit's own "fix redaction before further lanes".
+- **F9 — enabled protection stages fail open** (high/security/design):
+  `stage07_advanced_protection.py` (7 swallowing handlers) and pipeline
+  degradation paths log SKIP and ship a weaker artifact than configured.
+  Correct fix requires a product-level design: which stages are mandatory
+  when enabled (fail the build) vs genuinely optional/best-effort, plus an
+  explicit `allow_degraded` escape hatch for development. Blanket fatal-on-
+  failure would break legitimate best-effort stages; blanket tolerance is
+  today's bug. Design proposal needed before implementation; pipeline.py
+  alone has 228 exception handlers requiring classification.
+- **F12 — `target_python` ignored in cython build** (medium/correctness):
+  confirmed real: `build_local_cython(source_content, target_python=None,…)`
+  at `obfuscator/core/pipeline.py:1888` never references the parameter; the
+  .pyx header hardcodes `language_level=3`. Semantic impact is limited
+  (language_level only distinguishes py2/py3), so the honest fix is either
+  wiring it through or removing the parameter — a contract decision, with
+  two separate cython build paths to keep consistent. Not rushed.
+- **F13 — cloud licence worker unused auth params** and **F14 — HuggingFace
+  unpinned revisions**: not yet located in the master-wt tree under the
+  audit's names (the audit base is 0188ee5; naming may differ). Needs exact
+  citation cross-check against the full audit artifacts tarball still on the
+  cloud box (`~/repos/adversarial-obfuscator-full-audit-artifacts.tar.gz`).
+- **F15 — generated stego artifacts dominate the checkout** (repo health):
+  ~1.0 GiB of committed LFS fixtures under `tests/fixtures/portable/`.
+  Fix is a repo-policy decision (regenerate-on-demand vs keep) — needs
+  operator sign-off because it rewrites how fixture-dependent tests run.
+- **Dead conditionals** (5 confirmed sites) + misc quality defects from the
+  audit tail: not yet swept.
+
+## Verification status of the fix batches
+
+- 9/9 redaction-proxy pins; 6/6 batch-1 pins; 6/6 batch-2 pins — all green.
+- Blast-radius suites green after each batch: dataflow (cli+split),
+  fragment-safety, artefact-gate, hook-timing, ast-prologue,
+  config-resolution, gadget-fix.
+- No existing feature was removed or degraded: the only deletion is the
+  unreachable XOR fallback cipher (F11), which was itself the security bug.
+
+## Cloud-session / infrastructure state
+
+- Cloud Mac box (Darwin arm64, 12-core, 16GB) reachable via PTY-wrapped
+  `devin ssh`; `caffeinate` anti-sleep running (pid 15001); local keepalive
+  loop (pid 654242) restarts it if it dies. Scriptable exec helper:
+  `/home/nixon/absmax-scratch/mac-run.sh`.
+- Audit documents mirrored at `/home/nixon/absmax-scratch/mac-audit/`
+  (PTY-noise caveat: re-pull with base64 for byte-exact evidence).
+- Mac migration (workstation transfer + benchmarks there) and the
+  end-to-end devirtualization attack experiment are the next-session items.
