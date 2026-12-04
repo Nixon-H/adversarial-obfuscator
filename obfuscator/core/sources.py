@@ -954,8 +954,12 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
             # W1 fix — same table-string rewrite for the encoder mapping
             # (encoder input names are the renamer's outputs; chaining the
             # rewrites keeps tables consistent through both stages).
+            # NOTE: the encoder exposes its rename mapping as `encoded_map`
+            # (NOT `mapping` — that attribute does not exist; the initial W1
+            # wiring silently no-opped here and unicode configurations
+            # corrupted exactly as the pre-W1 reservation design predicted).
             tree = _rewrite_vm_table_names(
-                getattr(encoder, 'mapping', {}),
+                getattr(encoder, 'encoded_map', {}),
                 options.get('_vm_referenced_globals', set())).visit(tree)
         # W2 (2026-12-04): blind module-level numeric constant assignments —
         # key-material values were plaintext-scannable at module scope even
