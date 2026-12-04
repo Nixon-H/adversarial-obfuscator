@@ -1950,3 +1950,37 @@ def test_nonlocal_cells_exact():
     assert_agree(
         "def f():\n    x = 0\n    def g():\n        def h():\n            nonlocal x\n"
         "            x += 1\n        h()\n    g()\n    return x", ())
+
+
+def test_for_break_orphaned_iterator_exact():
+    """for-loop iterators live on the value stack; a break exit skips the
+    exhaustion path that pops them, orphaning the iterator on the stack —
+    corrupting every enclosing loop's ITER_NEXT (measured: infinite loop
+    in nested-for shapes). The break escape drops it exactly like
+    CPython's unwind. Continue must NOT pop: it returns to ITER_NEXT,
+    which reads that same iterator."""
+    assert_agree(
+        "def f():\n    r = []\n    for i in range(2):\n        for j in range(4):\n"
+        "            if j == 2:\n                break\n            r.append((i, j))\n"
+        "    return r", ())
+    assert_agree(
+        "def f():\n    r = []\n    for i in range(2):\n        for j in range(2):\n"
+        "            for k in range(4):\n                if k == 2:\n"
+        "                    break\n                r.append((i, j, k))\n    return r",
+        ())
+    assert_agree(
+        "def f():\n    r = []\n    for i in range(3):\n        for j in range(4):\n"
+        "            if j == 1:\n                continue\n            if j == 3:\n"
+        "                break\n            r.append((i, j))\n    return r", ())
+    assert_agree(
+        "def f():\n    r = []\n    for i in range(5):\n        if i == 2:\n"
+        "            break\n        r.append(i)\n    for k in range(3):\n"
+        "        r.append((\"second\", k))\n    return r", ())
+    assert_agree(
+        "def f():\n    r = []\n    i = 0\n    while i < 3:\n        for j in range(4):\n"
+        "            if j == 2:\n                break\n            r.append((i, j))\n"
+        "        i += 1\n    return r", ())
+    assert_agree(
+        "def f():\n    r = []\n    for i in range(3):\n        j = 0\n"
+        "        while j < 4:\n            if j == 2:\n                break\n"
+        "            r.append((i, j))\n            j += 1\n    return r", ())

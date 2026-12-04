@@ -817,6 +817,15 @@ class _Compiler:
         case (caller emits the loop jump as before)."""
         if not self._loops:
             return False
+        if (kind == "break" and len(self._loops[-1]) > 3
+                and self._loops[-1][3] == "for"):
+            # orphaned-iterator cleanup: the iterator of the loop being
+            # escaped sits on the value-stack top at statement boundaries.
+            # Break exits skip the exhaustion path that would pop it, so
+            # it must be dropped here — exactly like CPython's unwind.
+            # Continue must NOT pop: it jumps back to ITER_NEXT, which
+            # reads that same iterator from the stack top.
+            self.emit("POP")
         depth = self._loops[-1][2]
         escape = self._regions[depth:]
         if not any(r["finally"] for r in escape):
@@ -1135,7 +1144,7 @@ class _Compiler:
         elif isinstance(node, ast.While):
             top = len(self.code)
             # continue target = the test evaluation point (re-test semantics)
-            self._loops.append([[], top, len(self._regions)])
+            self._loops.append([[], top, len(self._regions), "while"])
             self.compile_expr(node.test)
             jfalse = self.emit("JMP_FALSE", None)
             for s in node.body:
@@ -1176,7 +1185,7 @@ class _Compiler:
             # continue target = iterator advance (top), matching CPython:
             # continue in a for-loop fetches the next item, does not re-enter
             # the body with the stale one
-            self._loops.append([[], top, len(self._regions)])
+            self._loops.append([[], top, len(self._regions), "for"])
             jout = self.emit("ITER_NEXT", None)
             if isinstance(target, ast.Name):
                 self._store_name(target.id)
