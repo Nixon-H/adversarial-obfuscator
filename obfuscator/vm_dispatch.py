@@ -1147,20 +1147,32 @@ class _Compiler:
                     # binds the TOP-level package object
                     self.emit("STORE", self.slot(parts[0]))
         elif isinstance(node, ast.ImportFrom):
-            if node.level:
-                raise _Unsupported("relative import")
             if any(a.name == "*" for a in node.names):
                 raise _Unsupported("star import")
             # fromlist protocol: __import__(name, ..., fromlist) returns
             # the leaf module with the names importable; attribute reads
             # bind them, matching IMPORT_FROM's getattr semantics.
+            # Relative imports (level>0) are exact through the same call
+            # with the caller's module globals and level: the emitted
+            # dispatcher is a module-level function in the SAME namespace
+            # the original ran in, so globals() resolves the anchor
+            # package (__package__/__name__/__path__) exactly as CPython's
+            # IMPORT_NAME does.
             for alias in node.names:
                 self.emit("LOAD_GLOBAL", "__import__")
                 self.emit("CONST", node.module or "")
-                self.emit("CONST", None)
-                self.emit("CONST", None)
-                self.emit("CONST", (alias.name,))
-                self.emit("CALL", 4)
+                if node.level:
+                    self.emit("LOAD_GLOBAL", "globals")
+                    self.emit("CALL", 0)
+                    self.emit("CONST", None)
+                    self.emit("CONST", (alias.name,))
+                    self.emit("CONST", node.level)
+                    self.emit("CALL", 5)
+                else:
+                    self.emit("CONST", None)
+                    self.emit("CONST", None)
+                    self.emit("CONST", (alias.name,))
+                    self.emit("CALL", 4)
                 tmp = self.slot("\x00impf%d" % len(self.code))
                 self.emit("STORE", tmp)
                 self.emit("LOAD", tmp)

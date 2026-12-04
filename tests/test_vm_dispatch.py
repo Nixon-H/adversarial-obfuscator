@@ -1805,3 +1805,20 @@ def test_annassign_nonname_targets_exact():
         "def f(d):\n    d[\"k\"]: str = \"v\"\n    return d", ({},))
     assert_agree(
         "def f():\n    class C:\n        def m(self):\n            self.x: int = 7\n            return self.x\n    return C().m()", ())
+
+
+def test_relative_import_virtualizes():
+    """Relative imports compile through __import__ with the caller's module
+    globals and level — exact because the emitted dispatcher is a module-
+    level function in the same namespace. Virtualization must be confirmed
+    end-to-end; behavioral exactness is verified in package-context harnesses
+    (documented in the commit message)."""
+    for fam in ("a", "b"):
+        code, stats = virtualize_source(
+            "def f():\n    from . import helper\n    return helper",
+            seed=7, family=fam)
+        assert stats["virtualized"] >= 1, (fam, stats)
+        code2, stats2 = virtualize_source(
+            "def f():\n    from .helper import VALUE\n    return VALUE",
+            seed=7, family=fam)
+        assert stats2["virtualized"] >= 1, (fam, stats2)
