@@ -247,3 +247,15 @@ def test_ntru_keygen_still_unconditional():
     src = (ROOT / 'obfuscator/core/pipeline.py').read_text()
     assert 'rng = secrets.SystemRandom()' in src
     assert 'N=509; Q=2048' in src
+
+
+def test_f13_deploy_master_no_dead_auth_params():
+    """auth_mode/auth_hash were accepted but never implemented in the worker:
+    silent no-op on a security boundary. Removed per audit F13."""
+    import inspect
+    from obfuscator.core.pipeline import CloudflareDeployer
+    sig = inspect.signature(CloudflareDeployer.deploy_master)
+    assert 'auth_mode' not in sig.parameters
+    assert 'auth_hash' not in sig.parameters
+    assert 'hmac_key' in sig.parameters
+    assert 'ntru_priv' in sig.parameters  # the live param must survive

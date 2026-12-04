@@ -1733,7 +1733,11 @@ class CloudflareDeployer:
             except Exception as e:
                 t.fail(str(e))
                 return False
-    def deploy_master(self, hmac_key, auth_mode="HWID", auth_hash=None, ntru_priv=None):
+    def deploy_master(self, hmac_key, ntru_priv=None):
+        # auth_mode/auth_hash were accepted and never used: the generated
+        # worker ignored them, so passing them implied HWID authentication
+        # that did not exist (audit F13). Removed rather than left as a
+        # silent no-op on a security boundary.
         kv_id=self.get_kv_id()
         if not kv_id:return None
         worker_js=r"""
