@@ -162,7 +162,23 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
         'NX_BUILD_SEED':'20261125',
     })
     t0=time.perf_counter()
-    p=subprocess.run(cmd,cwd=str(ws),env=env,text=True,capture_output=True,timeout=5400)
+    # the outer ceiling must cover the WHOLE pipeline run — cython
+    # generation plus compile plus the LTO links of every blob. On this
+    # memory-constrained host a single payload link alone measured over
+    # 90 minutes in swap-churn; 5400s killed the build mid-link twice
+    # (orphaned ld grandchildren outliving the killed pipeline — the
+    # cascade documented in AGENTS.md). 6h bounds the worst case with
+    # generous headroom; the inner per-step ceilings still apply.
+    try:
+        p=subprocess.run(cmd,cwd=str(ws),env=env,text=True,capture_output=True,timeout=21600)
+    except subprocess.TimeoutExpired as _te:
+        # preserve the partial evidence exactly like a completed run —
+        # downstream verdict logic reads these files.
+        outdir=RAW/'builds'/variant/target
+        outdir.mkdir(parents=True,exist_ok=True)
+        (outdir/'build.stdout.txt').write_text(_te.stdout or '')
+        (outdir/'build.stderr.txt').write_text((_te.stderr or '') + '\n[build_absolute] outer timeout 21600s exceeded\n')
+        raise SystemExit('outer build timeout — partial evidence preserved')
     elapsed=time.perf_counter()-t0
     outdir=RAW/'builds'/variant/target
     outdir.mkdir(parents=True,exist_ok=True)
