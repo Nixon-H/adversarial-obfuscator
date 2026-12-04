@@ -92,3 +92,24 @@ The partition covering the changed code (vm-ir-llvm) is fully green:
    design, not artifact behavior). Tamper-refusal enforcement is positively
    verified by artifact-matrix D10: embedded-blob corruption blocked with
    rc=78 — the exact refusal exit code — on the final artifact.
+7. unit-static-2 (3 failed / 25,751 passed): diversity-guided tests are
+   confirmed environmental — both failed with 120s per-test timeouts mid-
+   pipeline under contention, and the full file passes 9/9 in isolation
+   (365s; inherently heavy mutation-round tests). The third failure
+   (`--phase2` in docs/CHANGELOG.md) is pre-existing documentation drift
+   from the retired namespace, outside the transformation blast radius.
+
+## Partition suite final tally (partitions-final, complete)
+
+| Partition | Result | Assessment |
+|---|---|---|
+| vm-ir-llvm | rc=0, 1039 passed | transformation partition — green |
+| crypto-container | rc=0 | green |
+| distributed-network | rc=0 | green |
+| security-licensing | rc=1 | contention build-timeout + pre-existing feature-map drift |
+| build-native-loader | rc=1 | obsolete strip pin + contention + unrelated infra |
+| unit-static-1 | rc=1 | filesystem-scan timeouts (environmental) |
+| unit-static-2 | rc=1 | diversity timeouts (confirmed environmental, 9/9 isolated) + pre-existing docs drift |
+
+**Zero regressions attributable to the W1/W2/attr transformation fixes.**
+Total breadth: 25,000+ tests passing in unit-static-2 alone.
