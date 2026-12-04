@@ -356,3 +356,24 @@ Session trajectory across the full campaign: 94.0% → 99.2%, with every increme
 **In-house OLLVM-equivalent machinery already exists and is integrated**: `llvmgen` (repo root) implements the pass suite at IR level — `apply_fla` (control-flow flattening), `apply_bcf` (bogus control flow), `apply_sub` (instruction substitution), plus exotic passes beyond classic OLLVM (`apply_crypto_checkpointing`, `apply_replay_poison`, `apply_speculative_traps`, `apply_transient_execution`). Integration points: `scripts/build.py` (two lowering call sites), `scripts/stages/stage08_rop.py`, `scripts/stages/stage11_cfg_mutation.py`. The vm-ir-llvm validation partition passes rc=0. Assembly uses system clang — no toolchain fork needed for the passes themselves.
 
 **Recommendation**: the protection goal ("impossible rather than expensive") is served by completing/hardening the in-house path. If upstream OLLVM is still wanted for its maturity in C-level transformations, operator action needed: free ~20GB disk or attach storage.
+
+## Round 11 — universal capture cells complete; coverage 99.98% (2026-12-04)
+
+Commits: `58923edf` (universal capture cells), `d71c0b2a` (lambda relaxation + cross-frame sentinel fix).
+
+### What landed
+
+- **Universal capture cells** (`58923edf`): every closure capture routes through the shared writeable cell — the semantics CPython implements universally — replacing copy-at-construction entirely. Retired as exact-by-construction: captures stored in loops, captures bound after def, unbound-at-construction error timing, recursion (the call-time self-passage fixpoint machinery REMOVED — recursion, mutual recursion, rebound recursion, loop-constructed recursion, decorated recursion all natural through the cell), walrus/with-as/for-target invisible binding forms.
+- **Lambda relaxation + cross-frame sentinel fix** (`d71c0b2a`): lambda captures cell-route identically. Critical correctness fix measured during adversarial verification: each emitted dispatcher built its own `_missing=object()` sentinel — cross-frame reads of unbound shared cells returned the sentinel object as a VALUE instead of raising. Cells now represent unbound state as the empty list — no sentinel identity involved, correct across frames by construction. New DEL_CELL op empties shared cells in place.
+
+### Coverage
+
+**6129/6130 scan-eligible = 99.98%** (was 94.0% at session start). Sole holdout: `gather_two` — async def in a test fixture, correct scope refusal. Compile-fragment sample 60/60 — scan-eligibility matches compile-success.
+
+### Verification
+
+Battery 88/88 including regression pins for the sentinel bug class (cross-frame missing reads catchable+rebind, del-through-cell visibility, depth-2 transitive chains) and the capture taxonomy (loop/post-def/param/recursion families). Preflight green. Both VM families, seeds 7/8, EXACT throughout.
+
+### Methodology note
+
+The adversarial exactness harness caught the sentinel bug — a silent divergence with NO exception anywhere — that the positive-shape matrix missed because construction-order shapes never exercise cross-frame unbound reads. Error-timing verification is now a mandatory shape class for closure machinery changes.
