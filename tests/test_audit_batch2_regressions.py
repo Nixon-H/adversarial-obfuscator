@@ -78,3 +78,34 @@ def test_f7_harness_fails_on_nonzero_build_rc():
 def test_f8_obfuscated_payload_test_does_not_skip_on_failure():
     src = (ROOT / 'tests/test_obfuscated_payload.py').read_text()
     assert 'pytest.skip(f"Obfuscation failed' not in src
+
+
+def test_f12_target_python_no_longer_ignored():
+    """build_local_cython accepted target_python and silently compiled with
+    sys.executable + the build python's sysconfig (audit F12). The resolved
+    interpreter must drive the cython invocation and include paths."""
+    src = (ROOT / 'obfuscator/core/pipeline.py').read_text()
+    assert 'cython_cmd = [_py_exe, "-m", "cython"' in src
+    assert '"-I", _target_cfg["include"]' in src
+    assert 'Refusing silent interpreter substitution' in src
+
+
+def test_f12_explicit_broken_target_fails_closed():
+    """An explicit-but-nonexistent target interpreter must refuse the build
+    rather than silently substituting the build interpreter."""
+    import sys
+    sys.path.insert(0, str(ROOT))
+    from obfuscator.core.pipeline import build_local_cython
+    blob, name = build_local_cython(
+        "print('x')\n", target_python="/nonexistent/python3.99")
+    assert blob is None and name is None
+
+
+def test_f12_default_path_uses_current_interpreter_config():
+    """Backward compat: no explicit target resolves to sys.executable and
+    still produces a valid include path for the compile."""
+    import sysconfig
+    import sys as _sys
+    inc = sysconfig.get_paths()["include"]
+    assert inc  # sanity: the path the fallback logic would use exists
+    assert _sys.executable

@@ -1903,6 +1903,45 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
     import subprocess
     import sys
     import shutil
+
+    # target_python is the interpreter the artifact must run on. Until the
+    # 2026-12-04 audit (F12) this parameter was accepted and silently ignored:
+    # cython ran under sys.executable and the compile pulled include paths
+    # from the BUILD python's sysconfig, so a cross-interpreter build linked
+    # the wrong C-API surface. Resolve it once here: the target interpreter
+    # itself is the only trustworthy source of its own paths/versions, and an
+    # explicit-but-broken target must fail closed rather than quietly revert
+    # to the build interpreter (a silent interpreter substitution is exactly
+    # the original bug, wearing a seatbelt).
+    if target_python and target_python != sys.executable:
+        if not (os.path.isfile(target_python) and os.access(target_python, os.X_OK)):
+            print(f"    [!] target_python {target_python!r} is not an executable interpreter")
+            print("    [!] Refusing silent interpreter substitution (fail closed).")
+            return None, None
+        _py_exe = target_python
+    else:
+        _py_exe = sys.executable
+    try:
+        _tcfg = subprocess.run(
+            [_py_exe, "-c",
+             "import sysconfig,json;print(json.dumps({"
+             "'include':sysconfig.get_paths()['include'],"
+             "'libdir':sysconfig.get_config_var('LIBDIR') or '',"
+             "'pyver':sysconfig.get_python_version()}))"],
+            capture_output=True, text=True, timeout=60)
+        import json as _json_tcfg
+        _target_cfg = _json_tcfg.loads(_tcfg.stdout.strip()) if _tcfg.returncode == 0 else None
+    except Exception:
+        _target_cfg = None
+    if _target_cfg is None or not _target_cfg.get("include"):
+        if target_python and target_python != sys.executable:
+            print(f"    [!] target_python {target_python!r} cannot report sysconfig")
+            print("    [!] Refusing silent interpreter substitution (fail closed).")
+            return None, None
+        import sysconfig as _lsc_fallback
+        _target_cfg = {"include": _lsc_fallback.get_paths()["include"],
+                       "libdir": _lsc_fallback.get_config_var("LIBDIR") or "",
+                       "pyver": _lsc_fallback.get_python_version()}
     from setuptools import setup, Extension  # noqa: F401 (this line binds a name used by an embedded template)
     from Cython.Build import cythonize  # noqa: F401 (this line binds a name used by an embedded template)
     build_dir = tempfile.mkdtemp(prefix="nixon_local_build_")
@@ -1968,7 +2007,7 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
         # This is the "between Cython and native" layer the architecture
         # calls for: the analyst must reverse the transformed C, not the
         # Cython-generated C.
-        cython_cmd = [sys.executable, "-m", "cython", "-3", "payload.py"]
+        cython_cmd = [_py_exe, "-m", "cython", "-3", "payload.py"]
         cython_result = subprocess.run(cython_cmd, cwd=build_dir,
                                        capture_output=True, text=True, encoding="utf-8", errors="replace",
                                        timeout=600)
@@ -2094,8 +2133,8 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
         if _hf_os == "darwin":
             _link_extra = ["-undefined", "dynamic_lookup"]
         elif _hf_os == "windows":
-            _pylib = _lsc.get_config_var("LIBDIR") or ""
-            _pyv = _lsc.get_python_version().replace(".", "")
+            _pylib = _target_cfg["libdir"]
+            _pyv = _target_cfg["pyver"].replace(".", "")
             if _pylib:
                 _link_extra = ["-L", _pylib, "-lpython%s" % _pyv]
         # "-s": strip .symtab at link time. visibility=hidden only prunes
@@ -2119,7 +2158,7 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
         # building protects nothing.
         _gcc_argv = [_cc, "-shared", "-O3", "-s",
                      "-fvisibility=hidden", "-std=c99"] + _hard_flags + [
-                     "-I", _lsc.get_paths()["include"],
+                     "-I", _target_cfg["include"],
                      "-I", ".", "-o", "payload_module.so",
                      "payload.c", "enforcement.c"] + _link_extra
         # Invoke the compiler DIRECTLY so its diagnostics reach us.  The
