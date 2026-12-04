@@ -30,6 +30,59 @@ import sysconfig
 
 LIB_NAME = "nixon_core.so"
 
+#: Platform-conventional alias name for the dist/ copy callers ship
+#: beside their artifact. The INTERNAL pack name stays ``nixon_core.so``
+#: on every platform: ctypes/dlopen/LoadLibrary are extension-agnostic
+#: (LoadLibrary loads any PE DLL regardless of suffix; dlopen likewise),
+#: so the uniform internal layout is correct everywhere — what differs
+#: per platform is the binary FORMAT, not the filename. The alias exists
+#: because operators expect platform-conventional naming (.pyd on
+#: Windows, .dylib on macOS) when shipping the pair themselves.
+def platform_alias_name() -> str:
+    import sys as _sys
+    if _sys.platform.startswith("win"):
+        return "nixon_core.pyd"
+    if _sys.platform == "darwin":
+        return "nixon_core.dylib"
+    return "nixon_core.so"
+
+
+def _platform_link_tail(libdir: str, libname: str) -> list:
+    """Linker tail for the target platform.
+
+    Linux: libdl/libm are separate; explicit python linkage.
+    macOS: libdl/libm live inside libSystem (passing -ldl/-lm is harmless
+    but unnecessary); python links the same way when building against a
+    framework or posix-layout install.
+    Windows: no libdl; the python import library is pythonXY(.lib) under
+    <prefix>/libs — sysconfig LIBDIR points there on posix layouts only,
+    so the libs dir is derived from the python executable prefix as well.
+    """
+    import sys as _sys
+    if _sys.platform.startswith("win"):
+        libs = []
+        if libdir:
+            libs.append("-L" + libdir)
+        # unconditional: a nonexistent -L is harmless at link time, and
+        # existence-checking would make cross-build behaviour depend on
+        # the build host rather than the target layout (measured as a
+        # test-pin failure 2026-12-04).
+        libs.append("-L" + os.path.join(_sys.prefix, "libs"))
+        libs.append("-l" + libname)
+        return libs
+    if _sys.platform == "darwin":
+        return (["-L" + libdir, "-l" + libname] if libdir
+                else ["-l" + libname])
+    return ["-L" + libdir, "-l" + libname, "-ldl", "-lm"]
+
+
+def _windows_pylibname(ldversion: str) -> str:
+    """pythonXY import-library base name on Windows: LDVERSION there is
+    the concatenated major+minor ('313'), while posix layouts carry
+    'python3.13'-style values already prefixed — handled by callers."""
+    return "python" + ldversion if ldversion else "python3"
+
+
 SOURCES = ("native/core.cpp", "native/whitebox_feistel.cpp")
 
 #: The symbols the LOADER looks for.  ``FHE_*`` and ``ORAM_*`` are not
@@ -61,6 +114,25 @@ def _root() -> str:
     return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
+def _write_platform_alias(built_path: str) -> None:
+    """Copy the built library to the platform-conventional alias name in
+    the same directory (no-op when the alias IS the canonical name).
+    Bytes are identical — the alias exists purely for operator-facing
+    naming convention; the internal pack keeps the uniform name because
+    ctypes/LoadLibrary/dlopen are extension-agnostic. Failures are
+    silent: the canonical artifact is already built, the alias is polish.
+    """
+    try:
+        alias = platform_alias_name()
+        if alias == LIB_NAME:
+            return
+        import shutil
+        shutil.copyfile(built_path,
+                        os.path.join(os.path.dirname(built_path), alias))
+    except Exception:
+        pass
+
+
 def build_c_core(output_dir: str, root: str | None = None) -> str | None:
     """Compile the C core into ``output_dir``; return the path, or None.
 
@@ -83,7 +155,15 @@ def build_c_core(output_dir: str, root: str | None = None) -> str | None:
         include = ""
     libdir = sysconfig.get_config_var("LIBDIR") or ""
     ldversion = sysconfig.get_config_var("LDVERSION") or ""
-    libname = ("python" + ldversion) if ldversion else "python3"
+    import sys as _sys
+    if _sys.platform.startswith("win"):
+        # Windows import libraries are pythonXY.lib — LDVERSION there is
+        # the bare concatenation ('313'); posix LDVERSION ('3.13') would
+        # produce a wrong name, so use the concatenated form explicitly.
+        ldversion = ldversion or "%d%d" % (_sys.version_info[0], _sys.version_info[1])
+        libname = _windows_pylibname(ldversion.replace(".", ""))
+    else:
+        libname = ("python" + ldversion) if ldversion else "python3"
     # CONTROL-FLOW FLATTENING (default-on, no opt-out — operator decision
     # 2026-12-12): when a clang toolchain with matching llvm-config is
     # present, the obfuscation pass plugin is compiled on demand and the
@@ -96,17 +176,22 @@ def build_c_core(output_dir: str, root: str | None = None) -> str | None:
     # still build, not as a protection opt-out.
     flat = _try_flattened_build(out_path, sources, include, libdir, libname)
     if flat:
+        _write_platform_alias(flat)
         return flat
-    cmd = (["g++", "-O2", "-fPIC", "-shared", "-std=c++17",
-            "-DCORE_HAVE_PYTHON_H", "-o", out_path] + sources +
-           ["-I" + include, "-L" + libdir, "-l" + libname, "-ldl", "-lm"])
+    _pic = [] if _sys.platform.startswith("win") else ["-fPIC"]
+    cmd = (["g++", "-O2", "-shared", "-std=c++17"] + _pic +
+           ["-DCORE_HAVE_PYTHON_H", "-o", out_path] + sources +
+           ["-I" + include] + _platform_link_tail(libdir, libname))
     try:
         result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
     except Exception:
         return None
     if result.returncode != 0:
         return None
-    return out_path if os.path.exists(out_path) else None
+    if os.path.exists(out_path):
+        _write_platform_alias(out_path)
+        return out_path
+    return None
 
 
 
@@ -153,10 +238,12 @@ def _try_flattened_build(out_path, sources, include, libdir, libname):
                 capture_output=True, text=True, timeout=300)
             if build.returncode != 0 or not os.path.exists(plug):
                 return None
-        cmd = ([cxx, "-O2", "-fPIC", "-shared", "-std=c++17",
-                "-DCORE_HAVE_PYTHON_H", "-fpass-plugin=" + plug,
+        import sys as _sys
+        _pic = [] if _sys.platform.startswith("win") else ["-fPIC"]
+        cmd = ([cxx, "-O2", "-shared", "-std=c++17"] + _pic +
+               ["-DCORE_HAVE_PYTHON_H", "-fpass-plugin=" + plug,
                 "-o", out_path] + sources +
-               ["-I" + include, "-L" + libdir, "-l" + libname, "-ldl", "-lm"])
+               ["-I" + include] + _platform_link_tail(libdir, libname))
         result = subprocess.run(cmd, capture_output=True, text=True,
                                 timeout=600)
         if result.returncode != 0:
