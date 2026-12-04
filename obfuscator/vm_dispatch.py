@@ -1724,6 +1724,12 @@ def _nested_fragment(func):
             top_stores.setdefault(st.targets[0].id, st.lineno)
         elif isinstance(st, ast.AnnAssign) and isinstance(st.target, ast.Name) and st.value is not None:
             top_stores.setdefault(st.target.id, st.lineno)
+        elif isinstance(st, (ast.Import, ast.ImportFrom)):
+            # top-level import bindings dominate exactly like assigns —
+            # needed by the capture dominance floor (unbound-at-construction
+            # divergence guard)
+            for _a in st.names:
+                top_stores.setdefault((_a.asname or _a.name).split('.')[0], st.lineno)
         elif isinstance(st, ast.FunctionDef):
             # def-bindings are equally write-once when unique: binds exactly
             # once at execution, closure object immutable — sibling closures
@@ -1785,6 +1791,18 @@ def _nested_fragment(func):
                     raise _Unsupported("capture store in loop: %s" % name)
                 if any(ln >= node.lineno for ln, _in in sites):
                     raise _Unsupported("capture bound after def: %s" % name)
+                # dominance floor: native cell capture tolerates the name
+                # being unbound at construction (reads fail lazily at call
+                # time), but the copy reads eagerly — a capture that may be
+                # unbound at construction diverges in error TIMING. Params
+                # are always bound at entry; otherwise require a top-level
+                # store textually preceding the def (top-level straight-line
+                # statements dominate everything after them — no branch can
+                # skip them once execution reaches the def's depth).
+                if name not in outer_params and not (
+                        (name in top_stores and top_stores[name] < node.lineno)
+                        or (name in def_stores and def_stores[name] < node.lineno)):
+                    raise _Unsupported("capture may be unbound at def: %s" % name)
                 captures.append(name)
                 continue
             if name in outer_params or n_topstore.get(name, 0) > 0:
