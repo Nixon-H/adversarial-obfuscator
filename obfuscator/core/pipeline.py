@@ -2102,7 +2102,22 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
         # .dynsym -- the internal symbol table (WBC_/FHE_/ORAM_ et al) still
         # shipped in every blob until the 2026-12 audit measured it. Exports
         # the loader needs live in .dynsym and are unaffected.
-        _gcc_argv = [_cc, "-shared", "-O3", "-flto", "-s",
+        # NO -flto here (2026-12-04, measured): the payload translation
+        # unit is dominated by constant encrypted-blob data — cython
+        # emits tens of megabytes of static arrays — and thin-LTO bitcode
+        # defers ALL machine-code generation into the link, where ld
+        # recompiles the giant unit serially. Measured on the absolute-
+        # maximum 63MB payload, 12-core/7.6GB host: the link ran 90
+        # minutes at ~94% CPU without converging (the 5400s ceiling
+        # fired, orphaning ld mid-write — third build-chain failure).
+        # LTO cannot optimize constant data; its only value here would
+        # be cross-inlining the small enforcement.c surface into the
+        # payload module — marginal blur against an hour-scale cost that
+        # makes the protection unbuildable in practice. Direct codegen
+        # compiles the arrays at emission speed and the link becomes
+        # trivial relocation. A protection layer that cannot finish
+        # building protects nothing.
+        _gcc_argv = [_cc, "-shared", "-O3", "-s",
                      "-fvisibility=hidden", "-std=c99"] + _hard_flags + [
                      "-I", _lsc.get_paths()["include"],
                      "-I", ".", "-o", "payload_module.so",
@@ -2141,7 +2156,7 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
             _core_flags = ["-fPIC", "-fstack-protector-strong"]
             if _hf_os == "linux":
                 _core_flags += ["-Wl,-z,relro,-z,now", "-Wl,-z,noexecstack"]
-            _gcc_retry = [_cc, "-shared", "-O3", "-flto", "-s",
+            _gcc_retry = [_cc, "-shared", "-O3", "-s",
                           "-fvisibility=hidden", "-std=c99"] + _core_flags + [
                           "-I", _lsc.get_paths()["include"],
                           "-I", ".", "-o", "payload_module.so",
