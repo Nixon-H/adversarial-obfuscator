@@ -1789,3 +1789,19 @@ def test_classdef_refusals_pass_through():
         "def f():\n    class C(metaclass=type):\n        pass\n    return 1",
         seed=7, family="a")
     assert stats["virtualized"] == 0, stats
+
+
+def test_annassign_nonname_targets_exact():
+    """Annotated assignments to non-name targets desugar exactly: in
+    function bodies annotations are never evaluated nor stored, so
+    self.x: T = v is exactly self.x = v. Bare declarations are no-ops."""
+    assert_agree(
+        "def f():\n    x: int = 5\n    return x", ())
+    assert_agree(
+        "def f():\n    x: undefined_annotation = 3\n    return x", ())
+    assert_agree(
+        "def f():\n    y: also_undefined\n    return 1", ())
+    assert_agree(
+        "def f(d):\n    d[\"k\"]: str = \"v\"\n    return d", ({},))
+    assert_agree(
+        "def f():\n    class C:\n        def m(self):\n            self.x: int = 7\n            return self.x\n    return C().m()", ())

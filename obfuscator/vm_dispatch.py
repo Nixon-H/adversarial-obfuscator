@@ -810,11 +810,18 @@ class _Compiler:
             # annotations carry no runtime semantics in function bodies
             # (never evaluated, never stored) — only the value assignment
             # is real, and a bare annotated declaration is a no-op.
-            if node.value is not None and isinstance(node.target, ast.Name):
+            if node.value is None:
+                pass  # bare annotated declaration: complete no-op
+            elif isinstance(node.target, ast.Name):
                 self.compile_expr(node.value)
                 self.emit("STORE", self.slot(node.target.id))
-            elif node.value is not None:
-                raise _Unsupported("annassign non-name target")
+            else:
+                # non-name targets — self.x: T = v and d[k]: T = v are
+                # exactly the plain assignments in function bodies
+                # (annotation never evaluated: verified empirically
+                # 2026-12-04 — undefined annotation names raise nothing).
+                # Delegate through the verified Assign target machinery.
+                self.compile_stmt(ast.Assign(targets=[node.target], value=node.value))
         elif isinstance(node, ast.FunctionDef):
             if not hasattr(self, "_nested_map") or node.name not in self._nested_map:
                 raise _Unsupported("nested def outside closure fragment")
