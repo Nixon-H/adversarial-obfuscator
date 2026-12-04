@@ -50,6 +50,12 @@ def main():
     print("building protected artifact (native-only)...")
     proc = subprocess.run(cmd, cwd=work, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
                           timeout=1500)
+    # A nonzero build rc is a failed build even when a stale/partial artifact
+    # exists on disk; checking only artifact presence let CI green-light
+    # failed builds (audit F7).
+    if proc.returncode != 0:
+        fail("build failed rc=%d stdout=%s stderr=%s"
+             % (proc.returncode, (proc.stdout or "")[-200:], (proc.stderr or "")[-400:]))
     artifact = os.path.join(work, "dist", "myapp_protected.py")
     if not os.path.exists(artifact):
         fail("no artifact produced rc=%d stdout=%s stderr=%s"

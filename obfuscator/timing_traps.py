@@ -84,7 +84,13 @@ class _TimingInjector(ast.NodeTransformer):
             )
 
         if_node = ast.If(test=delta_compare, body=[degradation], orelse=[])
-        return [t0_assign] + body + [t1_assign, if_node]
+        # Linear sequencing made the check unreachable for every normal exit:
+        # a return or exception in the body skipped the end-timestamp and the
+        # threshold test entirely (audit F4). try/finally guarantees the check
+        # runs on return, exception, and fall-through paths alike.
+        try_node = ast.Try(body=body, handlers=[], orelse=[],
+                           finalbody=[t1_assign, if_node])
+        return [t0_assign, try_node]
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> ast.FunctionDef:
         node.body = self._make_timing_check(node.body)

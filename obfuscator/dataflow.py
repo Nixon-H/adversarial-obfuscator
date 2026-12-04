@@ -669,6 +669,15 @@ def _auto_detect_sensitive_vars(ast_tree: ast.Module) -> list[str]:
     # without its call sites produced NameError on the first read.
     for node in ast.walk(ast_tree):
         if isinstance(node, ast.Assign):
+            # Affine/MBA encoding is integer arithmetic: auto-selecting a
+            # variable whose value is a string/bytes/other non-int rewrites
+            # it into broken arithmetic at every read site (audit F5). Only
+            # assignments of integer constants are provably safe candidates;
+            # everything else requires explicit user opt-in.
+            if not (isinstance(node.value, ast.Constant)
+                    and isinstance(node.value.value, int)
+                    and not isinstance(node.value.value, bool)):
+                continue
             for target in node.targets:
                 if isinstance(target, ast.Name):
                     for kw in sensitive_keywords:

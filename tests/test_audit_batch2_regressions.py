@@ -1,0 +1,80 @@
+"""Regression pins for audit findings F4, F5, F7, F8 (2026-12-04 batch 2)."""
+import ast
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def test_f4_timing_check_inside_try_finally():
+    """The threshold check must be in a finally body, not linearly sequenced
+    after the original body (unreachable on return/exception exits)."""
+    src = (ROOT / 'obfuscator/timing_traps.py').read_text()
+    assert 'finalbody=[t1_assign, if_node]' in src
+    assert 'return [t0_assign] + body + [t1_assign, if_node]' not in src
+
+
+def test_f4_timing_trap_fires_on_return_path():
+    """Behavioral: a function that returns early still executes the check —
+    the transformed AST must wrap the body in try/finally."""
+    import sys
+    sys.path.insert(0, str(ROOT))
+    from obfuscator.timing_traps import inject_timing_checks
+    source = "def f(x):\n    if x:\n        return 1\n    return 2\n"
+    out = inject_timing_checks(source, {"threshold_ms": 1000})
+    tree = ast.parse(out)
+    fn = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == 'f')
+    # first stmt: t0 assignment; second: the Try node
+    assert any(isinstance(stmt, ast.Try) for stmt in fn.body), \
+        'no Try wrapper in transformed function'
+    try_node = [s for s in fn.body if isinstance(s, ast.Try)][0]
+    assert try_node.finalbody, 'empty finally — check would not run'
+    # the original returns must live inside the try body
+    assert any(isinstance(s, ast.Return) or
+               (isinstance(s, ast.If) and any(isinstance(x, ast.Return) for x in s.body))
+               for s in try_node.body)
+
+
+def test_f5_auto_detect_rejects_string_secret_vars():
+    """String-valued secrets must NOT be auto-selected for integer affine
+    encoding; int-valued ones still are."""
+    import sys
+    sys.path.insert(0, str(ROOT))
+    from obfuscator.dataflow import _auto_detect_sensitive_vars
+    tree = ast.parse(
+        "api_secret = 'abc123'\n"
+        "encryption_key = 12345\n"
+        "token_count = 7\n"
+        "password = b'bytes'\n"
+    )
+    out = set(_auto_detect_sensitive_vars(tree))
+    assert 'encryption_key' in out      # int constant — encodable
+    assert 'token_count' in out         # int constant — encodable
+    assert 'api_secret' not in out      # string — would break under affine
+    assert 'password' not in out        # bytes — would break
+
+
+def test_f5_auto_detect_rejects_nonconstant_and_bool():
+    import sys
+    sys.path.insert(0, str(ROOT))
+    from obfuscator.dataflow import _auto_detect_sensitive_vars
+    tree = ast.parse(
+        "secret_key = compute()\n"
+        "key_flag = True\n"
+    )
+    out = set(_auto_detect_sensitive_vars(tree))
+    assert 'secret_key' not in out      # non-constant RHS — unprovable type
+    assert 'key_flag' not in out        # bool is int subclass but not affine-safe
+
+
+def test_f7_harness_fails_on_nonzero_build_rc():
+    src = (ROOT / 'scripts/ci/runner_execution_test.py').read_text()
+    assert 'if proc.returncode != 0:' in src
+    # the rc check must come BEFORE the artifact existence check
+    rc_pos = src.index('if proc.returncode != 0:')
+    art_pos = src.index('if not os.path.exists(artifact):')
+    assert rc_pos < art_pos
+
+
+def test_f8_obfuscated_payload_test_does_not_skip_on_failure():
+    src = (ROOT / 'tests/test_obfuscated_payload.py').read_text()
+    assert 'pytest.skip(f"Obfuscation failed' not in src

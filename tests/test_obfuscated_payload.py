@@ -22,10 +22,11 @@ def obfuscated_payload():
         result = build_pipeline(source)
         with open(output, "w") as f:
             f.write(result)
-    except Exception as e:
+    except Exception:
         os.unlink(payload)
-        pytest.skip(f"Obfuscation failed: {e}")
-        return None
+        # A failing obfuscation build is a product defect, not an environment
+        # skip: converting it hid real regressions behind green CI (audit F8).
+        raise
 
     os.unlink(payload)
     yield output
