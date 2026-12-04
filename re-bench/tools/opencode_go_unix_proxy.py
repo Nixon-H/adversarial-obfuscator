@@ -23,14 +23,16 @@ if not KEY and KEY_PATH.exists():
     except Exception: KEY=''
 
 
-def load_redactions():
+def load_redactions(root=None):
     """Exact benchmark-runtime secret redaction for provider-bound traffic.
 
     The legitimate-runtime-secrets attacker is intentionally given test secrets,
     but the remote model provider is not an authorized recipient of those values.
     Redact them from both requests and responses while preserving shape labels.
+
+    ``root`` is injectable for tests; production uses the hardcoded secrets tree.
     """
-    root=Path('/home/nixon/Projects/adversarial-obfuscator/re-bench/secrets')
+    root=Path(root) if root else Path('/home/nixon/Projects/adversarial-obfuscator/re-bench/secrets')
     out=[]
     failures=[]
     for sec in sorted(root.glob('*/cipher')):
