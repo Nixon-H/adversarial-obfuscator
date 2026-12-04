@@ -2395,8 +2395,12 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
     try:
         from obfuscator.secure_temp import emit_loader_snippet as _emit_st
         _phase4_suffix += _emit_st() + "\n"
-    except Exception:
-        pass
+    except Exception as _st_exc:
+        # Fail-closed: the secure-temp snippet is emitted for every artefact;
+        # shipping without it silently exposes the temp-file attack surface.
+        raise SystemExit(
+            "secure-temp emission failed: %s (mandatory protection snippet; "
+            "a loader that cannot emit it must not ship)" % (_st_exc,))
     # §4 runtime memory hardening (2026-11-18). Emitted for EVERY artefact and
     # positioned FIRST in the suffix so it takes effect before the payload is
     # decrypted: PR_SET_DUMPABLE=0 makes /proc/<pid>/mem unreadable to other
@@ -2442,8 +2446,13 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
         _nx_fg_text = _emit_fg() + "\n"
         _phase4_prefix = (_nx_mg_text + "\n" + _nx_fg_text
                           + _phase4_prefix)
-    except Exception:
-        pass
+    except Exception as _mg_exc:
+        # Fail-closed: the §4 memory-hardening + fork-guard snippets are
+        # mandatory for every artefact — the fd-open race comment above is
+        # precisely the failure this handler used to hide.
+        raise SystemExit(
+            "memory-hardening emission failed: %s (mandatory protection "
+            "snippet; a loader that cannot emit it must not ship)" % (_mg_exc,))
     try:
         from obfuscator.vm_score import emit_loader_snippet as _emit_vm
         _phase4_suffix += _emit_vm(_vm_thr, bool(kod)) + "\n"
@@ -2460,8 +2469,12 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
             "except Exception:\n"
             "    pass\n"
         )
-    except Exception:
-        pass
+    except Exception as _vm_exc:
+        # Fail-closed: the VM-detection snippet is part of every loader's
+        # protection table; a silent omission ships an unprotected artefact.
+        raise SystemExit(
+            "vm-score emission failed: %s (mandatory protection snippet; "
+            "a loader that cannot emit it must not ship)" % (_vm_exc,))
     # V10 kernel-driver gate (SAFE read-only defensive gate: enumeration +
     # blocklist comparison only; no driver loading, no ring-0). Opt-in via
     # driver_check=True (--driver-check) which bakes the snippet + sets the
@@ -2470,8 +2483,13 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
     try:
         from obfuscator.driver_blocklist import emit_driver_snippet as _emit_drv
         _phase4_suffix += _emit_drv(bool(driver_check)) + "\n"
-    except Exception:
-        pass
+    except Exception as _drv_exc:
+        # Fail-closed: the driver-gate snippet is emitted unconditionally —
+        # its armed/disarmed state is a runtime concern. Emission failure
+        # means a broken tree, not an opt-out.
+        raise SystemExit(
+            "driver-gate emission failed: %s (snippet is emitted for every "
+            "artefact; a loader that cannot emit it must not ship)" % (_drv_exc,))
     try:
         _phase4_suffix += ("_NX_DRIVER_CHECK_ARMED = %r\n" % (bool(driver_check),))
     except Exception:
@@ -4147,8 +4165,13 @@ if __name__ in ("__main__", "__mp_main__"):
         try:
             _plain = _ke_xor(bytes(bytecode_fallback), _raw_key)
             bytecode_fallback = _ke_stream_envelope(_plain, _eff_key, context=b"fallback")
-        except Exception:
-            pass
+        except Exception as _fb_exc:
+            # Fail-closed: the loader unwraps the fallback as an NXS1 envelope.
+            # A blob that failed rewrapping is handed to a consumer expecting
+            # envelope format — that is a build defect, not a degrade path.
+            raise SystemExit(
+                "fallback envelope rewrap failed: %s (loader expects NXS1 "
+                "format; shipping a mismatched blob must not happen)" % (_fb_exc,))
     # NATIVE BLOBS MUST BE PACKED WITH THE SAME KEY THE LOADER DERIVES
     # (audit 2026-11-18).  The packed-loader branch XORs its blobs against
     # _key_raw (+core mix, +customer mask) at pipeline.py:4636 -- but this

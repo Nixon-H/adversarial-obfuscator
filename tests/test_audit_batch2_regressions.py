@@ -340,3 +340,24 @@ def test_fallback_lane_proxies_fail_closed():
     assert "raise RuntimeError('redaction coverage failure: '" in kern
     assert "root.glob('*/cipher')" in th  # no hardcoded 2-variant coverage
     assert "for variant in ('absolute','absolute-native-only')" not in th
+
+
+def test_f9_loader_protection_emits_fail_closed():
+    """F9 residual: generate_hybrid_loader_script must not silently ship a
+    loader missing mandatory protection snippets. The secure-temp,
+    memory-hardening+fork-guard, vm-score, and driver-gate emits are
+    unconditional — their failure is a broken tree, never an opt-out."""
+    src = (ROOT / 'obfuscator/core/pipeline.py').read_text()
+    assert 'secure-temp emission failed' in src
+    assert 'memory-hardening emission failed' in src
+    assert 'vm-score emission failed' in src
+    assert 'driver-gate emission failed' in src
+    assert 'fallback envelope rewrap failed' in src
+    # the four mandatory emits must raise SystemExit, not swallow
+    for frag in ('emit_loader_snippet as _emit_st',
+                 '_emit_fg()',
+                 'emit_loader_snippet as _emit_vm',
+                 'emit_driver_snippet as _emit_drv'):
+        i = src.index(frag)
+        window = src[i:i + 1400]
+        assert 'raise SystemExit' in window, frag

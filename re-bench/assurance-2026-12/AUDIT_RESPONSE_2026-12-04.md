@@ -200,3 +200,40 @@ git rm tests/fixtures/portable/constructs_source_Nixon-Enc_*.py
 
 This is deliberately NOT executed autonomously: 1 GB of tracked content is a
 repo-policy decision even when every consumer check comes back empty.
+
+## Addendum 5 — F9 residual: silent-handler classification sweep (2026-12-04)
+
+Systematic classification of pipeline.py's 205 try/except handlers (49 pure-pass
+silent) by enclosing-function context:
+
+**FIXED — 5 silent protection-emission handlers in `generate_hybrid_loader_script`
+converted to fail-closed** (following the established split-bootstrap SystemExit
+pattern): secure-temp emit, memory-hardening+fork-guard emit, vm-score emit,
+driver-gate emit (all unconditional — emitted for every artefact), plus the
+bytecode-fallback NXS1 rewrap (a blob the loader cannot parse is a build defect,
+not a degrade path). Live-verified: full watermark build completes with all
+protection snippets present in the shipped loader, gate armed.
+
+**CLASSIFIED-LEGITIMATE (documented design, left as-is):**
+
+- honey_pack decoy emit (~4386): decoys are declared optional layers by design —
+  "a decoy that cannot be built is not a build failure" — shipping a broken decoy
+  would be worse than none. Optional-layer semantics documented in place.
+- section-split degrade path (~4333): visible `UI.warn` + deliberate single-blob
+  fallback, not silent — operator sees the downgrade at build time.
+- residue shuffle (`_apply_residue`): documented best-effort randomization-on-top
+  contract, explicitly returns input unchanged on failure.
+- diagnostic side-channel writes (`residue_map` stash, `_NIXON_LAST_TRANSFORMS`):
+  these feed test/manifest introspection only; failure cannot affect the artefact.
+- build_native_vm (766) returns `""` as a failure *indicator* — the empty return
+  is the caller-visible failure signal, not silent corruption.
+- objcopy `.comment` removal (~2284): cosmetic hardening step verified as
+  nonessential in the audit comments; the actual hardening verification happens
+  afterwards ("VERIFY, do not assume").
+- Cosmetic OSError/ValueError guards in CLI/file-handling paths (main, build_parser,
+  _write_private_key_file): noise-level defensive code, no protection semantics.
+
+**Residual posture**: the remaining build_project cluster (5576-8047, 8 handlers)
+carries the warn-by-design philosophy already annotated in-source ("WARN by
+default, REFUSE only when asked" — deliberate drift tolerance). No further silent
+protection-stage omissions were found in the sweep.
