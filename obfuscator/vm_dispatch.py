@@ -627,26 +627,41 @@ class _Compiler:
                 # messages. Each element binds through its own mangled
                 # slot so comprehension non-leak semantics hold for the
                 # whole destructure.
-                if isinstance(gen.target, ast.Name):
-                    tgt_names = [gen.target.id]
-                    unpack = False
-                elif (isinstance(gen.target, ast.Tuple)
-                      and all(isinstance(e, ast.Name) for e in gen.target.elts)):
-                    tgt_names = [e.id for e in gen.target.elts]
-                    unpack = True
-                else:
+                def _comp_leaves(t):
+                    if isinstance(t, ast.Name):
+                        return [t.id]
+                    if isinstance(t, (ast.Tuple, ast.List)):
+                        out = []
+                        for e in t.elts:
+                            r = _comp_leaves(e)
+                            if r is None:
+                                return None
+                            out.extend(r)
+                        return out
+                    return None
+                leaf_names = _comp_leaves(gen.target)
+                if leaf_names is None:
                     raise _Unsupported("comprehension non-name target")
+                tgt_names = leaf_names
                 self.compile_expr(gen.iter)
                 self.emit("ITER")
                 top = len(self.code)
                 self._loops.append([[], top])
                 jout = self.emit("ITER_NEXT", None)
-                if unpack:
-                    self.emit("UNPACK", len(tgt_names))
-                    for nm in reversed(tgt_names):
-                        self.emit("STORE", self.slot("\x00comp_" + nm))
-                else:
-                    self.emit("STORE", self.slot("\x00comp_" + tgt_names[0]))
+                # recursive target emission — stack-discipline correct by
+                # construction: each element consumes exactly one stack
+                # value regardless of nesting depth (UNPACK pops one and
+                # pushes n which the nested recursion then drains).
+                # List targets are semantically identical to Tuple in
+                # comprehension position exactly as in assignment.
+                def _emit_comp_target(t):
+                    if isinstance(t, ast.Name):
+                        self.emit("STORE", self.slot("\x00comp_" + t.id))
+                        return
+                    self.emit("UNPACK", len(t.elts))
+                    for elt in reversed(t.elts):
+                        _emit_comp_target(elt)
+                _emit_comp_target(gen.target)
                 # loop-variable binding must be visible under the real
                 # name inside the body: alias via the mangled slot is
                 # NOT needed — compile the body with the real name bound
