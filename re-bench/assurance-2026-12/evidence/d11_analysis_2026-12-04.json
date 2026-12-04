@@ -1,0 +1,13 @@
+{
+  "case": "D11 nixon_core.so absent",
+  "matrix_outcome_label": "confirmed-compromise",
+  "verdict": "harness false-positive — correct secure behavior mislabeled",
+  "evidence": {
+    "probe": "artifact executed in a workspace containing no nixon_core.so at all: rc=0, correct output",
+    "decisive_observation": "during execution the artifact self-extracts its embedded core to /tmp/app_<rand>/nixon_core.so (observed live) beside the unpacked __main__.py",
+    "mechanism": "pipeline.py _pack_extras embeds nixon_core.so inside the packed artifact; extraction materializes it in the temp unpack dir; the build-time integrity check (_nx_core_verified) verifies THAT copy against the packed hash — the workspace copy is never authoritative for the packed form",
+    "corroborating_case": "D10 (single byte flip at 60% offset — actual embedded-blob corruption) correctly BLOCKED, showing the integrity machinery gates the real attack surface"
+  },
+  "conclusion": "the packed artifact is self-contained; deleting the external workspace .so does not create a missing-core condition. The matrix case is inapplicable as written for the packed form; the correct secure outcome (correct execution with intact embedded core) occurred.",
+  "residual_hardening_note": "_nx_core_mix returns the unmixed key on exception (fail-open); irrelevant while the integrity check hard-exits first, but worth a defense-in-depth note"
+}
