@@ -1325,3 +1325,72 @@ def test_exceptions_through_calls():
     # is covered through module-level recursion instead:
     assert_agree("def f(n):\n    if n <= 1:\n        return 1\n"
                  "    return n * f(n - 1)\n", (5,), (1,))
+
+
+def _vexact(src, call, seed=7):
+    """Virtualize+execute harness: per-family VEXACT/REFUSED/VDIFF."""
+    import obfuscator.vm_dispatch as V
+
+    def ns(code, tag):
+        g = {'__name__': '__nm%s' % tag}
+        exec(compile(code, '<%s>' % tag, 'exec'), g)
+        return g
+
+    g0 = ns(src, 'o')
+    try:
+        expected = eval(call, {'f': g0['f']})
+    except Exception as e:
+        expected = ('exc', type(e).__name__)
+    results = {}
+    for fam in ('a', 'b'):
+        out, st = V.virtualize_source(src, seed=seed, family=fam)
+        if st['virtualized'] == 0:
+            results[fam] = 'REFUSED'
+            continue
+        g = ns(out, 'v')
+        try:
+            got = eval(call, {'f': g['f']})
+            results[fam] = 'VEXACT' if got == expected else 'VDIFF'
+        except Exception as e:
+            match = isinstance(expected, tuple) and expected == ('exc', type(e).__name__)
+            results[fam] = 'VEXACT' if match else 'EXC'
+    return results
+
+
+def test_break_continue_escaping_except_regions_exact():
+    """break/continue crossing pure-except region boundaries unwind the
+    runtime handler stack via compile-time POP_H emission — exact both
+    families across the semantic matrix."""
+    cases = [
+        ('break basic', 'def f(xs):\n    out = []\n    for x in xs:\n        try:\n            if x > 2:\n                break\n            out.append(x)\n        except Exception:\n            pass\n    return tuple(out)\n', 'f([1,2,3,4])'),
+        ('continue', 'def f(xs):\n    out = []\n    for x in xs:\n        try:\n            if x % 2:\n                continue\n            out.append(x)\n        except Exception:\n            pass\n    return tuple(out)\n', 'f([1,2,3,4])'),
+        ('nested trys', 'def f(xs):\n    out = []\n    for x in xs:\n        try:\n            try:\n                if x > 2:\n                    break\n                out.append(x)\n            except ValueError:\n                pass\n        except Exception:\n            pass\n    return tuple(out)\n', 'f([1,2,3,4])'),
+        ('handler-body break', 'def f(xs):\n    out = []\n    for x in xs:\n        try:\n            raise ValueError()\n        except ValueError:\n            if x > 1:\n                break\n            out.append(x)\n    return tuple(out)\n', 'f([1,2,3])'),
+        ('break skips loop-else', 'def f(xs):\n    out = []\n    for x in xs:\n        try:\n            if x > 1:\n                break\n        except Exception:\n            pass\n    else:\n        out.append("else")\n    return tuple(out)\n', 'f([1,2])'),
+        ('routing integrity after unwind', 'def f(xs):\n    out = []\n    for x in xs:\n        try:\n            if x > 1:\n                break\n        except Exception:\n            pass\n    try:\n        raise KeyError()\n    except KeyError:\n        out.append("right")\n    return tuple(out)\n', 'f([1,2])'),
+        ('while-loop variant', 'def f(n):\n    out = []\n    i = 0\n    while i < n:\n        try:\n            i += 1\n            if i == 3:\n                break\n            out.append(i)\n        except Exception:\n            pass\n    return tuple(out)\n', 'f(6)'),
+    ]
+    for label, src, call in cases:
+        res = _vexact(src, call)
+        assert res['a'] == 'VEXACT' and res['b'] == 'VEXACT', (label, res)
+
+
+def test_break_crossing_finally_still_refused():
+    """escapes across finally regions must EXECUTE the finally body —
+    POP_H bookkeeping alone is wrong, so refusal stays."""
+    src = 'def f(xs):\n    for x in xs:\n        try:\n            if x > 1:\n                break\n        finally:\n            pass\n    return x\n'
+    res = _vexact(src, 'f([1,2])')
+    assert res['a'] == 'REFUSED' and res['b'] == 'REFUSED', res
+
+
+def test_return_path_region_unwinding_exact():
+    """return-rewrite jumps into the finally return path cross nested
+    except-regions — the unwinding POP_Hs keep routing exact."""
+    cases = [
+        ('return in except-in-finally', 'def f(x):\n    try:\n        try:\n            if x:\n                raise ValueError()\n            return 1\n        except ValueError:\n            return 2\n    finally:\n        pass\n', 'f(1)'),
+        ('combined shape return', 'def f(x):\n    try:\n        if x:\n            return 1\n        return 0\n    except Exception:\n        return -1\n    finally:\n        pass\n', 'f(1)'),
+        ('combined else-return', 'def f(x):\n    try:\n        v = 10 // x\n    except ZeroDivisionError:\n        return -1\n    else:\n        return v\n    finally:\n        pass\n', 'f(2)'),
+    ]
+    for label, src, call in cases:
+        res = _vexact(src, call)
+        assert res['a'] == 'VEXACT' and res['b'] == 'VEXACT', (label, res)

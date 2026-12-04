@@ -211,6 +211,10 @@ class _Compiler:
         self.slots = {}      # var name -> slot index
         self.code = []       # (number, arg) list
         self._loops = []     # active loop contexts for break/continue fixups
+        # compile-time try-region stack: entries {"finally": bool} pushed
+        # while compiling a try BODY, popped before handlers/orelse compile
+        # (matching the runtime POP_H/redirect-pop lifecycle exactly).
+        self._regions = []
         self._next_slot = 0  # dense monotonic slot-index source
         # try/finally return-rewrite contexts: entries are
         # [ret_fixups(list), retval_slot]. A Return inside a try/finally
@@ -697,6 +701,26 @@ class _Compiler:
         else:
             raise _Unsupported("expr %s" % type(node).__name__)
 
+    def _unwind_regions(self):
+        """Emit POP_H for each try/except region an escaping break/continue
+        crosses. Regions strictly nest and the loop context recorded the
+        region depth at loop entry, so regions[depth:] is exactly the set
+        being exited — each leaks its PUSH_H frame on a raw jump unless
+        popped here. POP_H is value-stack-neutral bookkeeping, so this is
+        exact semantics (CPython needs nothing at all — its regions are
+        lexical; this ISA's runtime handler stack is what needs unwinding).
+        Escapes across finally regions stay refused: those must EXECUTE the
+        finally body, not just pop bookkeeping."""
+        if not self._loops:
+            return
+        depth = self._loops[-1][2]
+        escape = self._regions[depth:]
+        for r in escape:
+            if r["finally"]:
+                raise _Unsupported("break/continue escaping finally region")
+        for _ in escape:
+            self.emit("POP_H")
+
     def compile_stmt(self, node):
         if isinstance(node, ast.Expr):
             # bare expression statement: evaluate, discard result.
@@ -830,6 +854,19 @@ class _Compiler:
                 # finally compiles); fallthrough there re-raises/returns.
                 ctx = self._final_ctx[-1]
                 self.emit("STORE", ctx[1])
+                # the jump into the finally's return path crosses every
+                # region entered since this try/finally began (nested
+                # except-regions leak their frames on a raw jump exactly
+                # like escaping break/continue) — unwind them first.
+                escape = self._regions[ctx[2]:]
+                # escape[0] is this try/finally's OWN region — popped exactly
+                # like the fallthrough path's POP_H before the finally copy.
+                # only NESTED finally regions are forbidden to cross.
+                for r in escape[1:]:
+                    if r["finally"]:
+                        raise _Unsupported("return crossing nested finally region")
+                for _ in escape:
+                    self.emit("POP_H")
                 pos = self.emit("JMP", None)
                 ctx[0].append(pos)
             else:
@@ -847,7 +884,7 @@ class _Compiler:
         elif isinstance(node, ast.While):
             top = len(self.code)
             # continue target = the test evaluation point (re-test semantics)
-            self._loops.append([[], top])
+            self._loops.append([[], top, len(self._regions)])
             self.compile_expr(node.test)
             jfalse = self.emit("JMP_FALSE", None)
             for s in node.body:
@@ -887,7 +924,7 @@ class _Compiler:
             # continue target = iterator advance (top), matching CPython:
             # continue in a for-loop fetches the next item, does not re-enter
             # the body with the stale one
-            self._loops.append([[], top])
+            self._loops.append([[], top, len(self._regions)])
             jout = self.emit("ITER_NEXT", None)
             if isinstance(target, ast.Name):
                 self.emit("STORE", self.slot(target.id))
@@ -1013,11 +1050,13 @@ class _Compiler:
                 if _fin_escaping(node.body) or _fin_escaping(node.finalbody):
                     raise _Unsupported("break/continue in try/finally")
                 rv = self.slot("\x00rv%d" % len(self.code))
-                ctx = [[], rv]
+                ctx = [[], rv, len(self._regions)]
                 self._final_ctx.append(ctx)
                 push = self.emit("PUSH_H", None)
+                self._regions.append({"finally": True})
                 for s in node.body:
                     self.compile_stmt(s)
+                self._regions.pop()
                 self._final_ctx.pop()
                 self.emit("POP_H")
                 fin = node.finalbody
@@ -1043,42 +1082,11 @@ class _Compiler:
                 # a return inside the finally itself is a genuine return
                 # and compiles without rewriting since _final_ctx popped.
                 return
-            # break/continue whose target exits the try region would
-            # leak the handler frame onto the VM handler stack (Python
-            # unwinds regions on jump; this ISA's jumps are raw pcs).
-            # Loops nested INSIDE the try are fine — their break/continue
-            # targets stay within the region. Reject exactly the escaping
-            # shape, never approximate it.
-            def _escaping_jump(stmts, depth=0):
-                for st in stmts:
-                    if isinstance(st, (ast.Break, ast.Continue)) and depth == 0:
-                        return True
-                    if isinstance(st, (ast.While, ast.For)):
-                        # loop interior: jumps bind to this loop, not outer
-                        if _escaping_jump(st.orelse, depth):
-                            return True
-                    elif isinstance(st, ast.If):
-                        if _escaping_jump(st.body, depth) or _escaping_jump(st.orelse, depth):
-                            return True
-                    elif isinstance(st, ast.Try):
-                        if (_escaping_jump(st.body, depth) or
-                                _escaping_jump(st.orelse, depth) or
-                                any(_escaping_jump(h.body, depth) for h in st.handlers)):
-                            return True
-                return False
-            if (_escaping_jump(node.body) or
-                    any(_escaping_jump(h.body) for h in node.handlers) or
-                    _escaping_jump(node.orelse)):
-                raise _Unsupported("break/continue escaping try region")
-            # Handler-region model: PUSH_H registers the dispatch pc in
-            # the VM's handler stack; any exception inside the region
-            # (including from nested CALLs) is redirected there by the
-            # dispatch loop with the exception object pushed on the
-            # stack. The dispatch chain evaluates type expressions in
-            # source order exactly like CPython's exception matching.
             push = self.emit("PUSH_H", None)
+            self._regions.append({"finally": False})
             for s in node.body:
                 self.compile_stmt(s)
+            self._regions.pop()
             self.emit("POP_H")
             jmp_else = self.emit("JMP", None)
             dispatch = len(self.code)
@@ -1114,11 +1122,13 @@ class _Compiler:
             # patched when the innermost loop finishes: target = after the
             # entire loop INCLUDING any else clause (else is skipped on break,
             # exactly like CPython — the fallthrough path enters else instead)
+            self._unwind_regions()
             pos = self.emit("JMP", None)
             self._loops[-1][0].append(pos)
         elif isinstance(node, ast.Continue):
             if not self._loops:
                 raise _Unsupported("continue outside loop")
+            self._unwind_regions()
             self.emit("JMP", self._loops[-1][1])
         elif isinstance(node, ast.With):
             # PEP 343 desugaring into the verified try/except/finally machine.
