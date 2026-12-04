@@ -161,3 +161,40 @@ artifact: no function names, no method names, no key-material constants,
 no algorithm-identifiable plaintext in the attacker-visible surface.
 Residual exposures are the documented structural items only (W3/W4:
 dispatcher semantics must ship with the artifact — Kerckhoffs-consistent).
+
+## Post-rebuild verification update (evening segment)
+
+### Environment root-cause findings (evidence: d01_environment_fix_2026-12-04.json)
+
+The D01 legitimate-execution inconclusive results in earlier matrix runs were
+environmental, not artifact defects:
+
+1. **Stale secret sync**: assurance-run secrets (16:04) were written by the
+   pkill-terminated build; the final artifact (17:49) keys off master-wt
+   secrets (17:23). The provenance enforcement CORRECTLY refused the mismatch
+   — positive enforcement evidence.
+2. **Dead EVM bridge**: the licence-chain check requires the py-evm bridge on
+   127.0.0.1:8545 (chain-of-custody dependency per ASSURANCE_REPORT.md). The
+   bridge was not running; connection refused. Relaunched with solc-v0.8.26
+   recompiled ERC721; deterministic redeployment reproduces contract
+   0x51a240271AB8AB9f9a21C82d9a85396b704E164d and chain_id 131277322940537
+   exactly.
+
+### Decisive correctness probe
+
+Fresh cipher_protected.py + matched secrets + live bridge: **rc=0**,
+stdout `SEALED 8771940273853809a401795ec7699cdc` — legitimate deployment
+executes correctly end-to-end (provenance → licence-chain → decryption →
+payload) with W1/W2/attr fixes present. The exact output string matches the
+dynamic lane's correctness pin.
+
+### Regression repair confirmed at scale
+
+vm-ir-llvm partition re-run post-encoded_map-fix: **1039 passed, 0 failed**.
+
+### Contention caveat
+
+The tamper-matrix single failure (test_end_to_end_artifact_runs_across_seeds)
+was a build-timeout under self-inflicted parallel-lane machine contention
+(native payload-scale links exceed 10 min on this host per AGENTS.md), not an
+artifact execution failure. Timing-sensitive lanes must run serially.
