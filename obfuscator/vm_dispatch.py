@@ -215,6 +215,11 @@ class _Compiler:
         # while compiling a try BODY, popped before handlers/orelse compile
         # (matching the runtime POP_H/redirect-pop lifecycle exactly).
         self._regions = []
+        # active-handler exception slots: one entry per lexically enclosing
+        # except-handler compile. Bare raise is exact through this because
+        # the active exception within a single frame is lexically scoped:
+        # inner handlers shadow outer ones and the stack pops back on exit.
+        self._exc_handlers = []
         self._next_slot = 0  # dense monotonic slot-index source
         # try/finally return-rewrite contexts: entries are
         # [ret_fixups(list), retval_slot]. A Return inside a try/finally
@@ -996,11 +1001,19 @@ class _Compiler:
                 self.emit("LOAD_ATTR", alias.name)
                 self.emit("STORE", self.slot(alias.asname or alias.name))
         elif isinstance(node, ast.Raise):
-            # explicit `raise expr` only. Bare re-raise needs active-
-            # exception tracking with nested save/restore — skipped as
-            # unsupported rather than approximated.
             if node.exc is None:
-                raise _Unsupported("bare raise")
+                # bare raise re-raises the active exception. Within one
+                # frame that is exactly the innermost lexically enclosing
+                # handler's exception — the per-handler slot holds the same
+                # object the redirect pushed, so identity and re-raise
+                # semantics are exact. Outside any handler CPython raises
+                # RuntimeError, but dynamic-exception-state edges (finally
+                # propagation etc.) make the general shape unsafe — refuse.
+                if not self._exc_handlers:
+                    raise _Unsupported("bare raise outside handler")
+                self.emit("LOAD", self._exc_handlers[-1])
+                self.emit("RAISE")
+                return
             self.compile_expr(node.exc)
             self.emit("RAISE")
         elif isinstance(node, ast.Try):
@@ -1099,12 +1112,15 @@ class _Compiler:
                     jnext = self.emit("JMP_FALSE", None)
                 else:
                     jnext = None
+                exc_slot = self.slot("\x00hxc%d" % len(self.code))
+                self._exc_handlers.append(exc_slot)
+                self.emit("STORE", exc_slot)
                 if h.name:
+                    self.emit("LOAD", exc_slot)
                     self.emit("STORE", self.slot(h.name))
-                else:
-                    self.emit("POP")
                 for s in h.body:
                     self.compile_stmt(s)
+                self._exc_handlers.pop()
                 end_jumps.append(self.emit("JMP", None))
                 if jnext is not None:
                     self.patch(jnext, len(self.code))

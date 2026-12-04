@@ -1394,3 +1394,24 @@ def test_return_path_region_unwinding_exact():
     for label, src, call in cases:
         res = _vexact(src, call)
         assert res['a'] == 'VEXACT' and res['b'] == 'VEXACT', (label, res)
+
+
+def test_bare_raise_exact_semantics():
+    """bare raise re-raises the active exception through per-handler slots —
+    exact object identity, nested binding, and outward propagation."""
+    cases = [
+        ('basic re-raise', 'def f(x):\n    try:\n        raise ValueError("orig")\n    except ValueError:\n        raise\n', 'f(1)'),
+        ('propagates to outer', 'def f(x):\n    out = []\n    try:\n        try:\n            raise KeyError("k")\n        except KeyError:\n            out.append("inner")\n            raise\n    except KeyError:\n        out.append("outer")\n    return tuple(out)\n', 'f(1)'),
+        ('nested handler binds innermost', 'def f(x):\n    out = []\n    try:\n        try:\n            raise ValueError()\n        except ValueError:\n            try:\n                raise KeyError()\n            except KeyError:\n                raise\n    except KeyError:\n        out.append("key")\n    except ValueError:\n        out.append("val")\n    return tuple(out)\n', 'f(1)'),
+        ('object identity preserved', 'def f(x):\n    exc = ValueError("shared")\n    try:\n        raise exc\n    except ValueError as e:\n        try:\n            raise\n        except ValueError as e2:\n            return e is e2 and e2 is exc\n    except Exception:\n        return False\n', 'f(1)'),
+    ]
+    for label, src, call in cases:
+        res = _vexact(src, call)
+        assert res['a'] == 'VEXACT' and res['b'] == 'VEXACT', (label, res)
+
+
+def test_bare_raise_outside_handler_refused():
+    """bare raise lexically outside any handler has dynamic-exception-state
+    edges (finally propagation) that make the general shape unsafe — refuse."""
+    res = _vexact('def f(x):\n    raise\n', 'f(1)')
+    assert res['a'] == 'REFUSED' and res['b'] == 'REFUSED', res
