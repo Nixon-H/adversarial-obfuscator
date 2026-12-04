@@ -1329,6 +1329,7 @@ def _nested_fragment(func):
     # names reassigned anywhere in the outer body disqualify param captures
     param_reassigned = set()
     top_stores = {}   # name -> lineno of first top-level store
+    def_stores = {}   # name -> lineno of top-level def-binding statement
     n_topstore = {}
     for st in func.body:
         for n in ast.walk(st):
@@ -1354,6 +1355,12 @@ def _nested_fragment(func):
             top_stores.setdefault(st.targets[0].id, st.lineno)
         elif isinstance(st, ast.AnnAssign) and isinstance(st.target, ast.Name) and st.value is not None:
             top_stores.setdefault(st.target.id, st.lineno)
+        elif isinstance(st, ast.FunctionDef):
+            # def-bindings are equally write-once when unique: binds exactly
+            # once at execution, closure object immutable — sibling closures
+            # become valid captures (genexp synthetic defs referencing user
+            # nested defs is the motivating shape).
+            def_stores.setdefault(st.name, st.lineno)
     for node in ast.walk(func):
         if not isinstance(node, ast.FunctionDef) or node is func:
             continue
@@ -1390,6 +1397,10 @@ def _nested_fragment(func):
                 captures.append(name)
             elif name in top_stores and n_topstore.get(name, 0) == 1 and top_stores[name] < node.lineno:
                 captures.append(name)
+            elif name in def_stores and n_topstore.get(name, 0) == 1 and def_stores[name] < node.lineno:
+                # sibling-closure capture: immutable closure object copied by
+                # reference — observably exact under write-once dominance
+                captures.append(name)
             elif (name in top_stores or name in outer_params
                     or n_topstore.get(name, 0) > 0):
                 # bound in the outer in ANY form (assign, for-target, with-as,
@@ -1415,6 +1426,7 @@ def _lambda_captures(lam, func):
         outer_params.add(func.args.kwarg.arg)
     param_reassigned = set()
     top_stores = {}
+    def_stores = {}
     n_topstore = {}
     for st in func.body:
         for n in ast.walk(st):
@@ -1438,6 +1450,8 @@ def _lambda_captures(lam, func):
             top_stores.setdefault(st.targets[0].id, st.lineno)
         elif isinstance(st, ast.AnnAssign) and isinstance(st.target, ast.Name) and st.value is not None:
             top_stores.setdefault(st.target.id, st.lineno)
+        elif isinstance(st, ast.FunctionDef):
+            def_stores.setdefault(st.name, st.lineno)
     bound = {a.arg for a in (list(lam.args.posonlyargs) + list(lam.args.args)
                              + list(lam.args.kwonlyargs))}
     if lam.args.vararg:
@@ -1456,16 +1470,206 @@ def _lambda_captures(lam, func):
             captures.append(name)
         elif name in top_stores and n_topstore.get(name, 0) == 1 and top_stores[name] < lam.lineno:
             captures.append(name)
+        elif name in def_stores and n_topstore.get(name, 0) == 1 and def_stores[name] < lam.lineno:
+            captures.append(name)
         elif (name in top_stores or name in outer_params
                 or n_topstore.get(name, 0) > 0):
             raise _Unsupported("lambda capture not write-once-dominant: %s" % name)
     return tuple(captures)
+
+def _hoist_genexps(func):
+    """PEP 289 conversion, correct by construction: rewrite generator
+    expressions as calls to synthetic nested generator functions hoisted
+    before the enclosing top-level statement.
+
+        f(x*2 for x in xs)
+        =>
+        def \x00ge0(\x00it0):          # capture params prepend at compile
+            for x in \x00it0:
+                yield x*2
+        f(\x00ge0(xs))
+
+    - the outermost iterable becomes the call argument: it evaluates inline
+      at exactly the genexp's original expression position (eager-eval
+      ordering exact); nested-clause iterables stay lazy inside the body
+    - calling a generator function creates the generator object without
+      running body code — exactly genexp creation semantics
+    - comprehension loop variables are for-targets inside the synthetic def:
+      local, non-leaking — exactly py3 genexp scoping
+    - free names resolve through the closure write-once fragment: copies
+      unobservable under dominance, anything else refused conservatively
+    - def hoisting before the top-level statement is exact because write-once
+      dominance makes capture-binding timing unobservable; defs themselves
+      are side-effect-free
+
+    Conservative exclusions (left for compile refusal): genexps inside
+    nested def/lambda subtrees (their own compile recursion hoists them),
+    genexps containing other genexps or lambdas anywhere in their clauses,
+    async genexp shapes.
+    """
+    counter = [0]
+    # synthetic names become literal identifiers in emitted dispatcher
+    # source (the iterable param is a real parameter of the inner
+    # dispatcher) — they must be valid Python identifiers, so \x00-prefixing
+    # is impossible here. Collision-safety instead: scan every identifier in
+    # the function and extend the prefix until no user name shares it.
+    used_names = set()
+    for _sn in ast.walk(func):
+        if isinstance(_sn, ast.Name):
+            used_names.add(_sn.id)
+        elif isinstance(_sn, (ast.FunctionDef, ast.arg)):
+            used_names.add(_sn.name if hasattr(_sn, "name") else _sn.arg)
+        elif isinstance(_sn, ast.arg):
+            used_names.add(_sn.arg)
+    pfx = "_vmg"
+    while any(nm.startswith(pfx) for nm in used_names):
+        pfx = "_" + pfx
+
+    def _contains_barrier(node):
+        for sub in ast.walk(node):
+            if isinstance(sub, (ast.GeneratorExp, ast.Lambda,
+                                ast.FunctionDef, ast.AsyncFunctionDef,
+                                ast.Await)):
+                return True
+        return False
+
+    def _expand_clauses(elt, generators):
+        """desugar comprehension clauses into nested for/if statements
+        ending in yield — each clause's ifs gate the remainder of its
+        iteration, exactly language-reference semantics."""
+        first = generators[0]
+        if first.iter is None:
+            raise _Unsupported("genexp clause shape")
+        inner = []
+        rest = generators[1:]
+        if rest:
+            inner = _expand_clauses(elt, rest)
+        else:
+            inner = [ast.Expr(value=ast.Yield(value=elt))]
+        body = inner
+        for cond in reversed(first.ifs):
+            body = [ast.If(test=cond, body=body, orelse=[])]
+        return [ast.For(target=first.target, iter=first.iter,
+                        body=body, orelse=[])]
+
+    def _scan_statement(stmt):
+        """find hoistable genexps in stmt, skipping nested def/lambda
+        subtrees. Returns list of (parent, child) in deterministic order."""
+        found = []
+
+        def visit(node, inside_barrier):
+            for child in ast.iter_child_nodes(node):
+                if isinstance(child, ast.GeneratorExp):
+                    if not inside_barrier:
+                        # hoistable position: verify clauses/element contain
+                        # no nested genexp/lambda (their own compile handles
+                        # those; mixing is conservative refusal)
+                        sub_barrier = False
+                        for cl in child.generators:
+                            for sub in ast.walk(cl.iter):
+                                if isinstance(sub, (ast.GeneratorExp, ast.Lambda)):
+                                    sub_barrier = True
+                            for c in cl.ifs:
+                                for sub in ast.walk(c):
+                                    if isinstance(sub, (ast.GeneratorExp, ast.Lambda)):
+                                        sub_barrier = True
+                        for sub in ast.walk(child.elt):
+                            if isinstance(sub, (ast.GeneratorExp, ast.Lambda)):
+                                sub_barrier = True
+                        if not sub_barrier:
+                            found.append((node, child))
+                            continue
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                      ast.Lambda)):
+                    visit(child, True)
+                else:
+                    visit(child, inside_barrier)
+        visit(stmt, False)
+        return found
+
+    def _replace_child(parent, old, new):
+        for field in parent._fields:
+            v = getattr(parent, field)
+            if v is old:
+                setattr(parent, field, new)
+                return True
+            if isinstance(v, list):
+                for i, item in enumerate(v):
+                    if item is old:
+                        v[i] = new
+                        return True
+        return False
+
+    new_body = []
+    for stmt in func.body:
+        pairs = _scan_statement(stmt)
+        for parent, ge in pairs:
+            idx = counter[0]
+            counter[0] += 1
+            name = "%se%d" % (pfx, idx)
+            itparam = "%sit%d" % (pfx, idx)
+            gens = ge.generators
+            if not gens:
+                continue
+            # build synthetic def: outermost iterable becomes the param;
+            # remaining clauses expand into nested for/if with yield
+            outer_iter = gens[0].iter
+            first_target = gens[0].target
+            first_ifs = gens[0].ifs
+            rest = gens[1:]
+            if rest:
+                innermost = _expand_clauses(ge.elt, rest)
+            else:
+                innermost = [ast.Expr(value=ast.Yield(value=ge.elt))]
+            body = innermost
+            for cond in reversed(first_ifs):
+                body = [ast.If(test=cond, body=body, orelse=[])]
+            forloop = ast.For(target=first_target,
+                              iter=ast.Name(id=itparam, ctx=ast.Load()),
+                              body=body, orelse=[])
+            defnode = ast.FunctionDef(
+                name=name,
+                args=ast.arguments(
+                    posonlyargs=[], args=[ast.arg(arg=itparam)],
+                    vararg=None, kwonlyargs=[], kw_defaults=[],
+                    kwarg=None, defaults=[]),
+                body=[forloop], decorator_list=[], returns=None)
+            # synthetic nodes carry no source locations; several analyses
+            # (capture dominance ordering, unparsers) read lineno. Copy the
+            # genexp's own position as the closest truthful answer.
+            for _sn in ast.walk(defnode):
+                if not hasattr(_sn, "lineno"):
+                    _sn.lineno = getattr(ge, "lineno", 0)
+                if not hasattr(_sn, "col_offset"):
+                    _sn.col_offset = getattr(ge, "col_offset", 0)
+            new_body.append(defnode)
+            # replace the genexp inline with the factory call — the outer
+            # iterable expression moves to the call argument position,
+            # preserving exact evaluation order
+            callnode = ast.Call(func=ast.Name(id=name, ctx=ast.Load()),
+                                args=[outer_iter], keywords=[])
+            if not _replace_child(parent, ge, callnode):
+                raise _Unsupported("genexp replacement position")
+        new_body.append(stmt)
+    if counter[0]:
+        func.body = new_body
+    return counter[0]
+
 
 def compile_function(func, encoding, mask_rng=None, module_binds=frozenset(),
                      extra_leading=()):
     """Compile one FunctionDef -> (slots, code, params, defaults, n_posonly,
     sig_extra, nested). extra_leading: capture names prepended as leading
     positional params (closure-conversion copies — write-once fragment)."""
+    # genexp hoisting mutates the AST before any analysis: the prescan,
+    # closure fragment analysis, and statement compile all see the
+    # desugared shape. Synthetic defs inject as ordinary nested defs, so
+    # every downstream mechanism (capture analysis, factory emission)
+    # applies unchanged.
+    try:
+        _hoist_genexps(func)
+    except _Unsupported:
+        pass  # hoist failure leaves the genexp for conservative refusal
     comp = _Compiler(encoding, mask_rng)
     comp.module_binds = frozenset(module_binds)
     comp._func_tree = func
@@ -1662,8 +1866,16 @@ def _emit_nested_block(nested_out, encoding, seed, family):
         name, caps, slots, code, params, defaults, n_posonly, sig_extra, _deep = unit
         impl = "_vmd_%d" % ix
         emitter = emit_vm_b if family == "b" else emit_vm_a
+        # generator detection from the compiled opcodes themselves — the
+        # truthful signal. Hoisted genexp synthetic defs compile to YIELD-
+        # containing units; without this the emitter produced non-generator
+        # dispatchers hitting bad-opcode at runtime.
+        unit_ops = {e[0] for e in code if isinstance(e, tuple)}
+        unit_has_yield = (encoding.get("YIELD") in unit_ops
+                          or encoding.get("YIELD_FROM") in unit_ops)
         inner_src = emitter(impl, params, defaults, n_posonly, slots, code,
-                            encoding, "%s:n%d" % (seed, ix), None, sig_extra)
+                            encoding, "%s:n%d" % (seed, ix), None, sig_extra,
+                            has_yield=unit_has_yield)
         defs.append(inner_src)
         fac = "_vmf_%d" % ix
         facs.append(fac)
@@ -2312,7 +2524,22 @@ class VMDispatchTransformer(ast.NodeTransformer):
                 # plaintext attribute uses but cannot see table strings.
                 self.referenced_attrs.add(_ins[1])
         doc = ast.get_docstring(node)
-        has_yield = any(isinstance(_n, (ast.Yield, ast.YieldFrom)) for _n in ast.walk(node))
+        # yield detection must not descend into nested function boundaries:
+        # a yield inside a nested def (or a hoisted genexp synthetic def)
+        # belongs to THAT function — treating it as the outer's yield would
+        # miscompile the outer into a generator object.
+        def _own_yields(n, root):
+            stack = list(ast.iter_child_nodes(n))
+            while stack:
+                c = stack.pop()
+                if c is not root and isinstance(
+                        c, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                    continue  # nested boundary — yields inside are not ours
+                if isinstance(c, (ast.Yield, ast.YieldFrom)):
+                    return True
+                stack.extend(ast.iter_child_nodes(c))
+            return False
+        has_yield = _own_yields(node, node)
         if self.family == "b":
             # VM-B supports generators directly: yield ops execute inline
             # in the dispatcher frame, everything else stays threaded.

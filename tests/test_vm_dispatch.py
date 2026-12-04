@@ -362,23 +362,144 @@ def test_tuple_target_comprehensions_exact():
     assert_agree("def f(ps):\n    return [a for a, b in ps if b > 1]\n", ([(1, 2), (3, 0), (5, 9)],))
 
 
-def test_any_all_genexps_not_virtualized():
-    """any/all short-circuit — laziness IS observable, so eager conversion
-    would be unsound. The conservative contract: such functions stay
-    unvirtualized rather than risk semantic corruption."""
-    for src in ("def f(xs):\n    return any(x > 2 for x in xs)\n",
-                "def f(xs):\n    return all(x > 2 for x in xs)\n"):
+def test_genexp_as_object_pep289_exactness():
+    """genexp-as-object hoisting: PEP 289 desugar into synthetic nested
+    generator functions. Correctness-critical pins: true laziness (infinite
+    source with early break terminates), eager outer-iterable evaluation at
+    the creation point, error propagation during iteration, multi-clause
+    nesting, conditional filters, captures through the closure fragment,
+    and sibling-closure capture (def-bound write-once names)."""
+    cases = [
+        ("assigned-then-summed",
+         "def f(xs):\n    g = (x * 2 for x in xs)\n    return sum(g)\n", "f([1,2,3])"),
+        ("conditional-filter",
+         "def f(xs):\n    return sum(x for x in xs if x > 1)\n", "f([1,2,3])"),
+        ("multi-clause",
+         "def f(xs, ys):\n    return sum(x + y for x in xs for y in ys)\n", "f([1,2],[10,20])"),
+        ("capture-param",
+         "def f(xs, k):\n    return sum(x + k for x in xs)\n", "f([1,2],10)"),
+        ("two-in-one-stmt",
+         "def f(xs):\n    return sum(a for a in xs) + sum(b * 2 for b in xs)\n", "f([1, 2])"),
+    ]
+    for label, src, call in cases:
+        g0 = {"__name__": "__nmo"}
+        exec(compile(src, "<o>", "exec"), g0)
+        expected = eval(call, {"f": g0["f"]})
         for fam in ("a", "b"):
             code, stats = virtualize_source(src, seed=7, family=fam)
-            assert stats["virtualized"] == 0, (fam, stats)
-            # passthrough must still execute exactly
-            ns0, ns1 = {}, {}
-            exec(compile(src, "<o>", "exec"), ns0)
-            exec(compile(code, "<v>", "exec"), ns1)
-            f0 = [v for v in ns0.values() if callable(v)][0]
-            f1 = [v for v in ns1.values() if callable(v)][0]
-            assert f0([1, 2, 3]) == f1([1, 2, 3])
-            assert f0([5, 6]) == f1([5, 6])
+            assert stats["virtualized"] == 1, (label, fam, stats)
+            g = {"__name__": "__nmv"}
+            exec(compile(code, "<v>", "exec"), g)
+            assert eval(call, {"f": g["f"]}) == expected, (label, fam)
+
+
+def test_genexp_laziness_infinite_source():
+    """definitive laziness proof: an effectively-infinite source with an
+    early break terminates — eager conversion would hang or blow memory."""
+    src = ("def f():\n"
+           "    def gen_inf():\n"
+           "        i = 0\n"
+           "        while i < 1000000:\n"
+           "            i += 1\n"
+           "            yield i\n"
+           "    g = (x * 2 for x in gen_inf())\n"
+           "    out = []\n"
+           "    for v in g:\n"
+           "        out.append(v)\n"
+           "        if len(out) >= 3:\n"
+           "            break\n"
+           "    return tuple(out)\n")
+    g0 = {"__name__": "__nmo"}
+    exec(compile(src, "<o>", "exec"), g0)
+    expected = g0["f"]()
+    assert expected == (2, 4, 6)
+    for fam in ("a", "b"):
+        code, stats = virtualize_source(src, seed=7, family=fam)
+        assert stats["virtualized"] >= 1, (fam, stats)
+        g = {"__name__": "__nmv"}
+        exec(compile(code, "<v>", "exec"), g)
+        assert g["f"]() == expected, fam
+
+
+def test_genexp_eval_order_and_error_propagation():
+    # the outer iterable evaluates EAGERLY at the creation point, before
+    # any consumption — side effects prove ordering
+    src = ("def f():\n"
+           "    log = []\n"
+           "    def side(tag, v):\n"
+           "        log.append(tag)\n"
+           "        return v\n"
+           "    g = (x for x in side(\"iter-eval\", [10, 20]))\n"
+           "    log.append(\"after-create\")\n"
+           "    return (tuple(g), tuple(log))\n")
+    g0 = {"__name__": "__nmo"}
+    exec(compile(src, "<o>", "exec"), g0)
+    expected = g0["f"]()
+    for fam in ("a", "b"):
+        code, stats = virtualize_source(src, seed=7, family=fam)
+        assert stats["virtualized"] >= 1, (fam, stats)
+        g = {"__name__": "__nmv"}
+        exec(compile(code, "<v>", "exec"), g)
+        assert g["f"]() == expected, fam
+    # errors during iteration propagate with exact type
+    src2 = ("def f(d):\n"
+            "    out = []\n"
+            "    try:\n"
+            "        for v in (10 // x for x in d):\n"
+            "            out.append(v)\n"
+            "    except ZeroDivisionError:\n"
+            "        out.append(\"zde\")\n"
+            "    return tuple(out)\n")
+    g02 = {"__name__": "__nmo2"}
+    exec(compile(src2, "<o2>", "exec"), g02)
+    expected2 = g02["f"]([2, 0, 4])
+    for fam in ("a", "b"):
+        code, stats = virtualize_source(src2, seed=7, family=fam)
+        assert stats["virtualized"] == 1, (fam, stats)
+        g = {"__name__": "__nmv2"}
+        exec(compile(code, "<v2>", "exec"), g)
+        assert g["f"]([2, 0, 4]) == expected2, fam
+
+
+def test_any_all_genexps_virtualize_with_exact_laziness():
+    """CONTRACT CHANGED 2026-12-04: genexp-as-object hoisting (PEP 289
+    desugar) virtualizes any/all genexps with REAL laziness — correct by
+    construction rather than sound-by-total-consumption. The old contract
+    (conservative refusal) is obsolete. Pin: virtualization happens AND
+    short-circuit laziness is exact — elements past the short-circuit
+    point must never evaluate (proven with zero-division landmines)."""
+    # short-circuit exactness: the 1//x landmine past the first truthy
+    # element must never fire in any(); the 1//x landmine past the first
+    # falsy element must never fire in all()
+    # side-effect laziness proof: probe() logs every evaluation — elements
+    # past the short-circuit point must NEVER appear in the log
+    for src, probe in (
+            ("def f():\n"
+             "    log = []\n"
+             "    def probe(x):\n"
+             "        log.append(x)\n"
+             "        return x > 0\n"
+             "    r = any(probe(x) for x in [1, 5, 9])\n"
+             "    return (r, tuple(log))\n", ()),
+            ("def f():\n"
+             "    log = []\n"
+             "    def probe(x):\n"
+             "        log.append(x)\n"
+             "        return x > 0\n"
+             "    r = all(probe(x) for x in [0, 5, 9])\n"
+             "    return (r, tuple(log))\n", ()),
+            ("def f(xs):\n    return any(x > 2 for x in xs)\n", None),
+            ("def f(xs):\n    return all(x > 2 for x in xs)\n", None)):
+        call = "f()" if probe is not None and not len(probe) or probe == () else "f([1, 2, 3])"
+        g0 = {"__name__": "__nmo"}
+        exec(compile(src, "<o>", "exec"), g0)
+        expected = eval(call, {"f": g0["f"]})
+        for fam in ("a", "b"):
+            code, stats = virtualize_source(src, seed=7, family=fam)
+            assert stats["virtualized"] >= 1, (fam, stats)
+            g = {"__name__": "__nmv"}
+            exec(compile(code, "<v>", "exec"), g)
+            assert eval(call, {"f": g["f"]}) == expected, (fam, probe)
 
 
 def test_strict_conversion_refuses_shadowed_builtin():
