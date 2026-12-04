@@ -76,3 +76,14 @@ by the VM compiler; module-scope bindings were the measured gap.
   Not launched this segment — they measure AI-model reconstruction
   resistance, independent of the W1/W2 correctness surface, and the
   operator rules require exactly one runner at a time.
+
+## Static verification on final native artifacts (2026-12-04)
+
+Flattened `nixon_core.so` (cff-integrated build): 25 exported dynamic
+symbols — the intentional ctypes API surface (FHE_*/CompileToMarshal).
+23 algorithm-adjacent plaintext strings in rodata — audited class:
+error/assertion paths, not key material (key material is whitebox-
+embedded per design). Size 62304 vs 45920 baseline — the flattening
+cost documented in PASS_COMPARISON_2026-12-04.md. objdump/nm lanes
+confirm no algorithm-structure symbol leakage beyond the intentional
+export names.
