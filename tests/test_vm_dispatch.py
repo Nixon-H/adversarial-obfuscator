@@ -1233,13 +1233,27 @@ def test_closure_interaction_edges():
 
 
 def test_recursive_and_nested_in_nested_refused():
-    # self-referencing nested def — rec is not write-once-dominant capturable
+    # self-referencing nested def — EXACT through call-time self-passage:
+    # the factory passes the finished closure as the leading capture at
+    # every call (the fixpoint copy cannot be taken at construction).
+    _bater_exact(
+        "def f(n):\n"
+        "    def rec(x):\n"
+        "        if x <= 0:\n"
+        "            return 0\n"
+        "        return x + rec(x - 1)\n"
+        "    return rec(n)\n",
+        "f(5)")
+    # rebound-after-def recursion stays refused: CPython recursion reads
+    # the cell at call time (the NEW binding) where self-passage always
+    # calls the original closure — divergent.
     _bater_refused(
         "def f(n):\n"
         "    def rec(x):\n"
         "        if x <= 0:\n"
         "            return 0\n"
         "        return x + rec(x - 1)\n"
+        "    rec = lambda x: 99\n"
         "    return rec(n)\n")
     # closure inside closure — EXACT under recursive fragment analysis
     # (2026-12-04): h captures x (g's never-reassigned param), g captures k,

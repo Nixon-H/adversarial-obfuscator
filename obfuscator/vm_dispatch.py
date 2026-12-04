@@ -307,9 +307,10 @@ class _Compiler:
         copies bound as leading params of the inner dispatcher. Exact for
         the dominance-proven fragment — see _nested_fragment."""
         idx, captures = self._nested_map[node.name]
-        for cap in captures:
+        ncaps = [c for c in captures if c != node.name]
+        for cap in ncaps:
             self.emit("LOAD", self.slot(cap))
-        self.emit("BUILD_TUPLE", len(captures))
+        self.emit("BUILD_TUPLE", len(ncaps))
         self.emit("MAKE_CLOSURE", idx)
         if node.decorator_list:
             # exactness: decorator expressions evaluate outermost-first and
@@ -1903,8 +1904,28 @@ def _nested_fragment(func, capture_params=()):
         # does not itself bind — the inner must re-export them for the
         # copy chain to reach through.
         free = _capture_needs(node)
-        if node.name in free:
-            raise _Unsupported("recursive nested def")
+        recursive = node.name in free
+        if recursive:
+            # recursion is exact through call-time self-passage: the closure
+            # object never changes after construction, so the factory can
+            # pass the finished closure as the self capture at every call —
+            # the fixpoint copy semantics cannot take at construction.
+            # Correctness constraints: the name must not be rebound after
+            # the def (CPython recursion would read the NEW binding where
+            # self-passage always calls the original), must not be loop-
+            # contained (re-execution), and must not be decorated (the name
+            # binds the DECORATED object but self-passage yields the raw
+            # closure — divergent).
+            if node.decorator_list:
+                raise _Unsupported("decorated recursive nested def")
+            _ssites = _sites.get(node.name, [])
+            if any(ln > node.lineno for ln, _in in _ssites):
+                raise _Unsupported("recursive capture rebound after def")
+            if any(in_loop for _ln, in_loop in _ssites):
+                raise _Unsupported("recursive capture in loop")
+            if _in_loop_enclosing(func, node):
+                raise _Unsupported("recursive def in loop")
+            free = set(free) - {node.name}
         captures = []
         for name in sorted(free):
             # Exactness rule (2026-12-04 relaxation): copy-at-construction is
@@ -1946,6 +1967,11 @@ def _nested_fragment(func, capture_params=()):
             if name in outer_params or n_topstore.get(name, 0) > 0:
                 raise _Unsupported("capture not write-once-dominant: %s" % name)
             # else: genuinely not an outer local — global/builtin, not a capture
+        if recursive:
+            # self position first: the factory prepends the finished closure
+            # at call time and construction passes only the remaining caps —
+            # positional alignment holds by this convention.
+            captures.insert(0, node.name)
         nested.append((node, tuple(captures)))
     for _nd2, _caps2 in nested:
         for _cn in _caps2:
@@ -2466,11 +2492,22 @@ def _emit_nested_block(nested_out, encoding, seed, family):
         defs.append(inner_src)
         fac = "_vmf_%d" % ix
         facs.append(fac)
-        defs.append(
-            "def %s(*__caps):\n"
-            "    def _f(*a, **k):\n"
-            "        return %s(*__caps, *a, **k)\n"
-            "    return _f" % (fac, impl))
+        if name in caps:
+            # recursive unit: the closure passes ITSELF as the leading
+            # capture at call time — the fixpoint. Position-first convention
+            # keeps positional alignment with the dispatcher's leading
+            # params; construction passed only the non-self captures.
+            defs.append(
+                "def %s(*__caps):\n"
+                "    def _f(*a, **k):\n"
+                "        return %s(_f, *__caps, *a, **k)\n"
+                "    return _f" % (fac, impl))
+        else:
+            defs.append(
+                "def %s(*__caps):\n"
+                "    def _f(*a, **k):\n"
+                "        return %s(*__caps, *a, **k)\n"
+                "    return _f" % (fac, impl))
     text = "\n".join(defs)
     return "\n".join("    " + ln if ln.strip() else ln for ln in text.split("\n")), facs
 
