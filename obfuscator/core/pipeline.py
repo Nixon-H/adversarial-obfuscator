@@ -4350,14 +4350,21 @@ if __name__ in ("__main__", "__mp_main__"):
                 print("  [!] hostile-host wrapper skipped: %s" % (_hard_wrap_exc,))
             _section_armed = True
             fallback_blob_val = "SECTIONED"
+        except SystemExit:
+            raise
         except Exception as _ss_exc:
-            try:
-                UI.warn("Section split failed (%s); using the single blob" % (_ss_exc,))
-            except Exception:
-                pass
-            _section_armed = False
-            _section_pack_val = ""
-            _section_snippet = ""
+            # Fail-closed (2026-12-04): section splitting is ON BY DEFAULT, so
+            # a silent fallback to the single blob shipped an artefact whose
+            # encryption structure was weaker than configured while the build
+            # metadata implied sectioned protection -- the exact silent-
+            # degradation class this project forbids. The split-bootstrap
+            # gate already fails the build the same way. Operators who need
+            # the single blob opt out explicitly with --no-section-split.
+            raise SystemExit(
+                "section-split emission failed: %s "
+                "(the split is on by default; pass --no-section-split to "
+                "build the single blob deliberately rather than ship a "
+                "silently degraded artefact)" % (_ss_exc,))
     # The section pack and its join helper are emitted in the suffix, not
     # in the template: the template is also consumed directly by tests
     # that exec fragments of it, and it must stay free of build-time

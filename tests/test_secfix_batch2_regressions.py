@@ -361,3 +361,19 @@ def test_f9_loader_protection_emits_fail_closed():
         i = src.index(frag)
         window = src[i:i + 1400]
         assert 'raise SystemExit' in window, frag
+
+
+def test_f9_section_split_degrade_fails_closed():
+    """Section splitting is ON by default (the CLI test pins it). A silent
+    fallback to the single blob shipped weaker encryption than configured
+    while metadata implied sections — identical defect class as the
+    split-bootstrap gate already fixed. --no-section-split is the opt-out."""
+    src = (ROOT / 'obfuscator/core/pipeline.py').read_text()
+    assert 'section-split emission failed' in src
+    assert '--no-section-split' in src
+    # the degrade block must raise, not silently clear the armed state
+    assert 'using the single blob' not in src
+    # the fallback-armed flag must not be reachable on emission failure
+    i = src.index('section-split emission failed')
+    window = src[i:i + 400]
+    assert '_section_armed = False' not in window
