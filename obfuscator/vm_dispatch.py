@@ -1000,6 +1000,22 @@ class _Compiler:
                 self.emit("LOAD", tmp)
                 self.emit("LOAD_ATTR", alias.name)
                 self.emit("STORE", self.slot(alias.asname or alias.name))
+        elif isinstance(node, ast.Assert):
+            # assert test[, msg] is exactly `if not test: raise AssertionError[(msg)]`
+            # — the language reference defines it so; compile through the
+            # verified If/Raise machinery. Test evaluates once, truthiness
+            # exact, class-vs-instance raise observably identical (bare
+            # AssertionError instantiates with empty args either way).
+            if node.msg is not None:
+                exc = ast.Call(func=ast.Name(id='AssertionError', ctx=ast.Load()),
+                               args=[node.msg], keywords=[])
+            else:
+                exc = ast.Name(id='AssertionError', ctx=ast.Load())
+            desugared = ast.If(
+                test=ast.UnaryOp(op=ast.Not(), operand=node.test),
+                body=[ast.Raise(exc=exc)], orelse=[])
+            desugared = ast.fix_missing_locations(desugared)
+            self.compile_stmt(desugared)
         elif isinstance(node, ast.Raise):
             if node.exc is None:
                 # bare raise re-raises the active exception. Within one
