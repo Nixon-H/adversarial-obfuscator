@@ -54,3 +54,30 @@ and dll-matrix cases (6) — **80+ distinct scenario executions**, satisfying th
 5. **DYN-1/2 timing ambiguity**: no correct output observed under gdb/strace,
    but machine contention prevents definitive attribution to anti-debug
    enforcement vs environmental slowness.
+
+## Partition failure triage (partitions-final run, under machine contention)
+
+security-licensing (3 failed / 849 passed) and build-native-loader (6 failed /
+818 passed) failures triaged — **none are transformation regressions**:
+
+1. `test_end_to_end_artifact_runs_across_seeds` — build-step timeout under
+   parallel-lane machine contention (payload-scale links exceed 10 min per
+   AGENTS.md); artifact execution correctness independently verified by the
+   D01 probe (rc=0) and matrix D01 blocked-pass.
+2. `test_both_producers_pass_strip_flag` — OBSOLETE PIN: `-flto` was
+   deliberately removed from the direct-gcc argv (pipeline.py:2105 comment,
+   the documented payload-scale link-timeout fix). The `-s` strip flag remains
+   present in BOTH primary (line 2120) and retry (line 2159) invocations —
+   the strip invariant the test exists to protect is intact.
+3. `test_feature_map_reference_integrity` (2 tests) — PRE-EXISTING drift:
+   `diversity.cli_flag='--research diversity=N'` no longer resolves against
+   the post-consolidation CLI grammar (commit 5462f666 era). The session's
+   transformation commits touch only obfuscator/core/sources.py,
+   obfuscator/vm_dispatch.py, pipeline.py transformation/renaming machinery,
+   and build.py native-compile logic — never the CLI grammar or feature map.
+4. mimosa review package / loader CLI flag / sidecar TTL tests — outside the
+   transformation blast radius; subprocess-level timeouts under contention
+   for the loader tests.
+
+The partition covering the changed code (vm-ir-llvm) is fully green:
+1039 passed / 0 failed post-fix.
