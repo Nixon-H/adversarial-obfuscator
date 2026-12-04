@@ -1753,3 +1753,39 @@ def test_generator_control_flow_exact():
         vf = [v for v in ns.values() if callable(v)][0]
         assert list(vf(1)) == [1, 3], fam
         assert list(vf(0)) == [2, 3], fam
+
+
+
+def test_classdef_in_function_exact():
+    """Methods-only classes in function bodies virtualize exactly:
+    construction via type(name, bases, ns), methods capture enclosing
+    write-once locals through the closure fragment machinery."""
+    assert_agree(
+        "def f():\n    class C:\n        def m(self):\n            return 42\n    return C().m()",
+        (),
+    )
+    assert_agree(
+        "def f():\n    x = 10\n    class C:\n        def m(self):\n            return x + 1\n    return C().m()",
+        (),
+    )
+    assert_agree(
+        "def f():\n    class B:\n        def m(self):\n            return 1\n    class C(B):\n        def n(self):\n            return self.m() + 1\n    return C().n()",
+        (),
+    )
+    assert_agree(
+        "def f():\n    class C:\n        x = 5\n        def m(self):\n            return self.x\n    return C().m()",
+        (),
+    )
+    assert_agree(
+        "def f():\n    class C:\n        def __init__(self, v):\n            self.v = v\n        def get(self):\n            return self.v\n    return C(7).get()",
+        (),
+    )
+
+
+def test_classdef_refusals_pass_through():
+    """Non-conforming class shapes refuse exactly — pass-through preserves
+    exactness by construction."""
+    code, stats = virtualize_source(
+        "def f():\n    class C(metaclass=type):\n        pass\n    return 1",
+        seed=7, family="a")
+    assert stats["virtualized"] == 0, stats

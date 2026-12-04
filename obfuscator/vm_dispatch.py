@@ -201,6 +201,13 @@ def _check_supported(tree):
                 # _lambda_captures on the real parent and refuses exactly;
                 # failure is pass-through.
                 continue
+            if isinstance(node, ast.ClassDef):
+                # same validation-by-compile shape: the compile gate accepts
+                # only the conservative methods-only subset (no keywords,
+                # no decorators, simple bases, FunctionDef/Pass/simple-Assign
+                # bodies) and refuses everything else exactly — pass-through
+                # preserves exactness by construction.
+                continue
             # FunctionDef/ClassDef handled at top level; nested ones banned.
             # (Top-level scan below exempts the root function itself.)
             raise _Unsupported(type(node).__name__)
@@ -812,6 +819,77 @@ class _Compiler:
             if not hasattr(self, "_nested_map") or node.name not in self._nested_map:
                 raise _Unsupported("nested def outside closure fragment")
             self.compile_nested_def(node)
+        elif isinstance(node, ast.ClassDef):
+            # Conservative methods-only subset — the exactness argument:
+            # methods in a class body cannot see class-namespace names
+            # (Python has no class-cell scoping), so they capture only
+            # enclosing-function locals — precisely the write-once closure
+            # fragment case already compiled exactly. The class body
+            # executes its statements in order into a fresh namespace
+            # dict, then type(name, bases, ns) constructs the class —
+            # CPython's own construction for the no-metaclass-keyword case
+            # (type is the metaclass whenever every base's metaclass is
+            # type; custom-metaclass bases are an accepted divergence
+            # documented in the round-8 design note).
+            if node.keywords:
+                raise _Unsupported("classdef keywords")
+            if node.decorator_list:
+                raise _Unsupported("classdef decorators")
+            for _b in node.bases:
+                if not isinstance(_b, (ast.Name, ast.Attribute)):
+                    raise _Unsupported("classdef complex base")
+            for _st in node.body:
+                if isinstance(_st, ast.FunctionDef):
+                    if (not hasattr(self, "_nested_map")
+                            or _st.name not in self._nested_map):
+                        raise _Unsupported("classdef method outside fragment")
+                elif isinstance(_st, ast.Pass):
+                    pass
+                elif (isinstance(_st, ast.Assign) and len(_st.targets) == 1
+                        and isinstance(_st.targets[0], ast.Name)):
+                    pass
+                else:
+                    raise _Unsupported("classdef body shape")
+            # CPython order: bases evaluate first, then the body executes,
+            # then the class is constructed and bound.
+            _bt = "\x00cb%d" % len(self.code)
+            self.local_names.add(_bt)
+            for _b in node.bases:
+                self.compile_expr(_b)
+            self.emit("BUILD_TUPLE", len(node.bases))
+            self.emit("STORE", self.slot(_bt))
+            _ns = "\x00cn%d" % len(self.code)
+            self.local_names.add(_ns)
+            self.emit("BUILD_DICT", 0)
+            self.emit("STORE", self.slot(_ns))
+            for _st in node.body:
+                if isinstance(_st, ast.Pass):
+                    continue
+                if isinstance(_st, ast.Assign):
+                    self.compile_expr(_st.value)
+                else:
+                    # method closure construction inline — the value must
+                    # sit deepest for STORE_SUBSCR; using a temp local
+                    # named after the method would collide observably with
+                    # an enclosing local of the same name.
+                    _ix, _caps = self._nested_map[_st.name]
+                    for _cap in _caps:
+                        self.emit("LOAD", self.slot(_cap))
+                    self.emit("BUILD_TUPLE", len(_caps))
+                    self.emit("MAKE_CLOSURE", _ix)
+                self.emit("LOAD", self.slot(_ns))
+                _key = _st.targets[0].id if isinstance(_st, ast.Assign) else _st.name
+                self.compile_expr(ast.Constant(value=_key))
+                self.emit("STORE_SUBSCR")
+            # type(name, bases, ns) — bare Name compiles through the
+            # runtime global resolution path, exactly as user code's own
+            # type references do.
+            self.compile_expr(ast.Name(id="type", ctx=ast.Load()))
+            self.compile_expr(ast.Constant(value=node.name))
+            self.emit("LOAD", self.slot(_bt))
+            self.emit("LOAD", self.slot(_ns))
+            self.emit("CALL", 3)
+            self.emit("STORE", self.slot(node.name))
         elif isinstance(node, ast.Assign):
             if len(node.targets) != 1:
                 # a = b = v: value evaluates ONCE, targets bind left-to-right
@@ -1875,6 +1953,10 @@ def compile_function(func, encoding, mask_rng=None, module_binds=frozenset(),
         if isinstance(_n, ast.ExceptHandler) and _n.name:
             _locals.add(_n.name)
         if isinstance(_n, ast.FunctionDef) and _n is not func:
+            _locals.add(_n.name)
+        if isinstance(_n, ast.ClassDef):
+            # class statements bind their name in the enclosing scope —
+            # the construction STOREs into this slot exactly as a def does.
             _locals.add(_n.name)
         if isinstance(_n, ast.For):
             _parts = _for_range_parts(_n)
