@@ -1,0 +1,87 @@
+/home/nixon/.local/lib/python3.13/site-packages/pytest_asyncio/plugin.py:299: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the "fixture" caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session"
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+..................................................F..................... [  8%]
+........................................................................ [ 16%]
+........................................................................ [ 25%]
+........................................................................ [ 33%]
+........F.F............................................................. [ 42%]
+........................................................................ [ 50%]
+........................................................................ [ 59%]
+........................................................................ [ 67%]
+........................................................................ [ 76%]
+........................................................................ [ 84%]
+........................................................................ [ 92%]
+............................................................             [100%]
+=================================== FAILURES ===================================
+__________________ test_end_to_end_artifact_runs_across_seeds __________________
+tests/test_adversarial_seal_integrity.py:105: in test_end_to_end_artifact_runs_across_seeds
+    proc = subprocess.run(
+/usr/lib/python3.13/subprocess.py:556: in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.13/subprocess.py:1222: in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.13/subprocess.py:2128: in _communicate
+    ready = selector.select(timeout)
+            ^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.13/selectors.py:398: in select
+    fd_event_list = self._selector.poll(timeout)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/conftest.py:104: in _nixon_test_alarm
+    raise TimeoutError(
+E   TimeoutError: test exceeded the 900s per-test timeout (set NIXON_TEST_TIMEOUT to raise it, or mark the test with nixon_timeout)
+_________________ test_feature_map_has_no_dangling_references __________________
+tests/test_feature_map_reference_integrity.py:23: in test_feature_map_has_no_dangling_references
+    assert not issues, format_issues(issues)
+E   AssertionError: feature map has 1 dangling reference(s):
+E       diversity.cli_flag='--research diversity=N': does not resolve against the live CLI grammar
+E   assert not [Issue(feature='diversity', field='cli_flag', value='--research diversity=N', problem='does not resolve against the live CLI grammar')]
+_________________ test_namespaced_cli_controls_resolve_exactly _________________
+tests/test_feature_map_reference_integrity.py:50: in test_namespaced_cli_controls_resolve_exactly
+    assert analyzer.trace_cli_flag(invocation), invocation
+E   AssertionError: --research diversity=N
+E   assert []
+E    +  where [] = trace_cli_flag('--research diversity=N')
+E    +    where trace_cli_flag = <scripts.reachability.analyzer.ReachabilityAnalyzer object at 0x7fd23077b250>.trace_cli_flag
+
+---------------------------------------------------------------------------------------------------------------------- benchmark: 25 tests ----------------------------------------------------------------------------------------------------------------------
+Name (time in ns)                                    Min                         Max                       Mean                     StdDev                     Median                       IQR            Outliers             OPS            Rounds  Iterations
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+test_metrics_collector_to_dict_time             150.9355 (1.0)            4,995.7419 (1.0)             180.8670 (1.0)              54.6443 (1.0)             164.9032 (1.0)              8.8709 (1.0)    21247;29416  5,528,925.2287 (1.0)      188466          31
+test_bench_scorer_normalized_index              417.0015 (2.76)          23,413.9989 (4.69)            644.9431 (3.57)            468.8143 (8.58)            464.9992 (2.82)           337.0005 (37.99)    1014;657  1,550,524.3081 (0.28)      13397           1
+test_gate_check_time_single                   1,778.9989 (11.79)         44,305.9998 (8.87)          2,132.7694 (11.79)           746.0582 (13.65)         1,909.0003 (11.58)           69.0015 (7.78)    5240;8293    468,873.9434 (0.08)      47204           1
+test_report_generation_time                   3,825.9986 (25.35)         98,874.0012 (19.79)         4,835.1824 (26.73)         1,816.2568 (33.24)         4,305.0004 (26.11)          367.7501 (41.46)   2617;6042    206,817.4304 (0.04)      30367           1
+test_regression_checker_init_time            13,385.0008 (88.68)         73,970.0008 (14.81)        14,892.5312 (82.34)         2,844.7192 (52.06)        14,274.0009 (86.56)          638.9987 (72.03)     499;965     67,147.7525 (0.01)       9821           1
+test_full_gate_check_all_gates               14,655.0010 (97.09)        144,570.0000 (28.94)        16,929.7041 (93.60)         4,365.6158 (79.89)        15,528.0013 (94.16)          526.0008 (59.29)   3715;4669     59,067.7777 (0.01)      29531           1
+test_bench_load_time                         15,364.9999 (101.80)       728,251.0014 (145.77)       18,251.6376 (100.91)        9,925.0109 (181.63)       16,137.0008 (97.86)        1,406.9992 (158.61)   711;1980     54,789.6041 (0.01)      11888           1
+test_bench_comparison_exact                  25,731.0003 (170.48)       221,786.0001 (44.40)        32,051.7847 (177.21)        9,189.9406 (168.18)       28,397.0003 (172.20)       1,952.0012 (220.05)  1033;1408     31,199.5107 (0.01)       6786           1
+test_bench_comparison_fuzzy                  29,426.9994 (194.96)       190,908.0001 (38.21)        35,077.9941 (193.94)        9,158.7810 (167.61)       31,890.5004 (193.39)       1,438.9998 (162.22)   858;1138     28,507.9015 (0.01)       6424           1
+test_metrics_collection_time                 49,814.0016 (330.03)   183,939,250.0005 (>1000.0)     172,166.3384 (951.89)    4,220,723.2440 (>1000.0)      58,762.5000 (356.35)      19,270.5002 (>1000.0)     2;184      5,808.3363 (0.00)       1900           1
+test_bench_tracker_query_by_severity         68,600.9989 (454.51)       203,143.9999 (40.66)        74,942.7620 (414.35)       11,276.1604 (206.36)       70,264.9995 (426.10)       2,946.0007 (332.10)  1064;1435     13,343.5167 (0.00)       8357           1
+test_report_generation_time                  85,671.0012 (567.60)     1,637,740.0007 (327.83)      159,970.7306 (884.47)      145,648.5453 (>1000.0)     117,322.4991 (711.46)      58,562.0000 (>1000.0)     50;86      6,251.1435 (0.00)        798           1
+test_bench_tracker_query_by_category        105,681.0015 (700.17)       258,677.0006 (51.78)       125,076.9756 (691.54)       23,142.8281 (423.52)      114,897.4998 (696.76)      19,753.9994 (>1000.0) 1514;1072      7,995.0766 (0.00)       8050           1
+test_bench_full_replay_simulation           191,184.0009 (>1000.0)      761,555.0003 (152.44)      232,076.4334 (>1000.0)      55,249.9108 (>1000.0)     208,534.0002 (>1000.0)     30,227.0018 (>1000.0)   410;440      4,308.9252 (0.00)       3062           1
+test_bench_scorer_recommendations           275,967.0006 (>1000.0)      565,627.9991 (113.22)      322,043.7709 (>1000.0)      59,701.3193 (>1000.0)     294,674.0005 (>1000.0)     40,515.0004 (>1000.0)   317;308      3,105.1680 (0.00)       1938           1
+test_bench_capture_time                     289,144.0017 (>1000.0)   30,063,760.0012 (>1000.0)   8,464,263.8968 (>1000.0)   4,727,244.9556 (>1000.0)   8,079,439.0005 (>1000.0)  7,760,438.4996 (>1000.0)     915;2        118.1438 (0.00)       2248           1
+test_bench_scorer_raw_debt                  347,948.0001 (>1000.0)      709,048.9999 (141.93)      400,240.6094 (>1000.0)      61,154.8673 (>1000.0)     374,468.5000 (>1000.0)     40,361.0002 (>1000.0)   321;317      2,498.4971 (0.00)       2312           1
+test_bench_tracker_record_overhead          371,959.0004 (>1000.0)      908,015.0012 (181.76)      434,215.9451 (>1000.0)      99,954.0899 (>1000.0)     393,900.4991 (>1000.0)     33,485.0010 (>1000.0)     62;82      2,303.0016 (0.00)        510           1
+test_bench_scorer_top_items                 475,480.9997 (>1000.0)    1,131,439.9999 (226.48)      551,904.7694 (>1000.0)     114,162.7579 (>1000.0)     498,911.9989 (>1000.0)     71,857.7498 (>1000.0)   177;178      1,811.9068 (0.00)       1175           1
+test_bench_scorer_category_breakdown        500,653.0009 (>1000.0)    1,104,009.9998 (220.99)      585,833.6482 (>1000.0)     114,128.5602 (>1000.0)     529,527.9998 (>1000.0)     80,322.9996 (>1000.0)   219;191      1,706.9692 (0.00)       1518           1
+test_bench_generate_report                1,753,991.0004 (>1000.0)    4,132,170.0010 (827.14)    2,161,506.8410 (>1000.0)     501,682.7868 (>1000.0)   1,915,438.0007 (>1000.0)    482,230.9998 (>1000.0)     70;35        462.6402 (0.00)        415           1
+test_bench_tracker_to_dict                1,777,939.0000 (>1000.0)    5,723,405.0000 (>1000.0)   2,580,941.4042 (>1000.0)     688,692.0002 (>1000.0)   2,424,178.9997 (>1000.0)    599,782.2500 (>1000.0)     40;19        387.4555 (0.00)        287           1
+test_bench_large_tracker                 25,288,348.9993 (>1000.0)  157,277,618.0001 (>1000.0)  34,195,783.8947 (>1000.0)  20,713,178.5802 (>1000.0)  30,348,827.5003 (>1000.0)  4,177,365.9996 (>1000.0)       1;1         29.2434 (0.00)         38           1
+test_unified_orchestration_time          32,853,336.0007 (>1000.0)   48,863,341.9991 (>1000.0)  38,153,112.9630 (>1000.0)   3,577,958.7534 (>1000.0)  37,879,469.0005 (>1000.0)  4,536,875.5013 (>1000.0)       7;1         26.2102 (0.00)         27           1
+test_symbolic_analysis_time              33,445,071.0016 (>1000.0)   41,497,260.9997 (>1000.0)  36,486,168.1543 (>1000.0)   2,389,775.4226 (>1000.0)  36,705,504.0006 (>1000.0)  3,065,021.7495 (>1000.0)       4;0         27.4076 (0.00)         13           1
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+Legend:
+  Outliers: 1 Standard Deviation from Mean; 1.5 IQR (InterQuartile Range) from 1st Quartile and 3rd Quartile.
+  OPS: Operations Per Second, computed as 1 / Mean
+=========================== short test summary info ============================
+FAILED tests/test_adversarial_seal_integrity.py::test_end_to_end_artifact_runs_across_seeds
+FAILED tests/test_feature_map_reference_integrity.py::test_feature_map_has_no_dangling_references
+FAILED tests/test_feature_map_reference_integrity.py::test_namespaced_cli_controls_resolve_exactly
+3 failed, 849 passed in 1230.47s (0:20:30)

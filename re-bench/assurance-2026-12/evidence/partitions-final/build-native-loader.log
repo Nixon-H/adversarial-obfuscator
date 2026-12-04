@@ -1,0 +1,96 @@
+/home/nixon/.local/lib/python3.13/site-packages/pytest_asyncio/plugin.py:299: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the "fixture" caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session"
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+...........................................F............................ [  8%]
+........................................................................ [ 17%]
+........................................................................ [ 26%]
+........................................................................ [ 34%]
+........................................................................ [ 43%]
+..........................FF............................................ [ 52%]
+..........................................F.F........................... [ 60%]
+...................................................................s.... [ 69%]
+..................s....................F................................ [ 78%]
+........................................................................ [ 87%]
+.............................................................s.......... [ 95%]
+...................................                                      [100%]
+=================================== FAILURES ===================================
+_______________________ test_a_zero_ttl_means_no_expiry ________________________
+tests/test_artifact_sidecar_binding.py:89: in test_a_zero_ttl_means_no_expiry
+    assert sig["metadata"]["expires_at"] == sig["metadata"]["issued_at"]
+E   assert None == 1796388878
+____________ test_the_watermark_flag_arms_the_loader_watermark_gate ____________
+tests/test_loader_cli_flags.py:72: in test_the_watermark_flag_arms_the_loader_watermark_gate
+    proc = subprocess.run(
+/usr/lib/python3.13/subprocess.py:556: in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.13/subprocess.py:1222: in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.13/subprocess.py:2128: in _communicate
+    ready = selector.select(timeout)
+            ^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.13/selectors.py:398: in select
+    fd_event_list = self._selector.poll(timeout)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/conftest.py:104: in _nixon_test_alarm
+    raise TimeoutError(
+E   TimeoutError: test exceeded the 180s per-test timeout (set NIXON_TEST_TIMEOUT to raise it, or mark the test with nixon_timeout)
+____________________ test_the_lock_hwid_flag_does_not_warn _____________________
+tests/test_loader_cli_flags.py:95: in test_the_lock_hwid_flag_does_not_warn
+    proc = subprocess.run(
+/usr/lib/python3.13/subprocess.py:556: in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.13/subprocess.py:1222: in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.13/subprocess.py:2128: in _communicate
+    ready = selector.select(timeout)
+            ^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.13/selectors.py:398: in select
+    fd_event_list = self._selector.poll(timeout)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/conftest.py:104: in _nixon_test_alarm
+    raise TimeoutError(
+E   TimeoutError: test exceeded the 180s per-test timeout (set NIXON_TEST_TIMEOUT to raise it, or mark the test with nixon_timeout)
+_______ test_the_package_names_a_real_prose_false_positive_in_transforms _______
+tests/test_mimosa_review_package.py:85: in test_the_package_names_a_real_prose_false_positive_in_transforms
+    assert "exec" in text, (
+E   AssertionError: the cited line should be the comment containing 'exec': '# Decode to BYTES, then UTF-8. The old bootstrap did chr(int(bits,2)) per'
+E   assert 'exec' in '# Decode to BYTES, then UTF-8. The old bootstrap did chr(int(bits,2)) per'
+___________ test_sources_request_sites_are_inside_emitted_templates ____________
+tests/test_mimosa_review_package.py:125: in test_sources_request_sites_are_inside_emitted_templates
+    assert _SINK in text or _ALIASED in text, (
+E   AssertionError: cited line sources.py:2214 no longer holds a request call: 'for i in range(len(result)):'
+E   assert ('urlopen(' in '        for i in range(len(result)):\n' or '.request.urlopen' in '        for i in range(len(result)):\n')
+_____________________ test_both_producers_pass_strip_flag ______________________
+tests/test_native_strip_f5.py:39: in test_both_producers_pass_strip_flag
+    assert src.count('"-flto", "-s",') >= 2,         "both the primary and the retry gcc argv must strip"
+E   AssertionError: both the primary and the retry gcc argv must strip
+E   assert 0 >= 2
+E    +  where 0 = <built-in method count of str object at 0x27d04350>('"-flto", "-s",')
+E    +    where <built-in method count of str object at 0x27d04350> = 'import sys, os, zipfile, base64, io, tokenize, py_compile, shutil, tempfile, random, hashlib, lzma, struct, time, jso...logged to: {os.path.abspath(\'build_error.log\')}")\n        sys.exit(1)\n\n\nif __name__ == "__main__":\n    main()\n'.count
+
+------------------------------------------------------------------------------------------------------ benchmark: 5 tests -----------------------------------------------------------------------------------------------------
+Name (time in us)                              Min                    Max                  Mean                StdDev                Median                   IQR            Outliers         OPS            Rounds  Iterations
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+test_bench_diagram_generation              52.6030 (1.0)       8,228.2020 (2.57)       130.8357 (1.0)        166.9794 (1.13)        93.0120 (1.0)         52.8445 (1.0)       400;536  7,643.1733 (1.0)        5925           1
+test_bench_table_generation               279.2760 (5.31)      3,203.3200 (1.0)        416.2174 (3.18)       147.1827 (1.0)        369.3760 (3.97)       125.4475 (2.37)       211;96  2,402.5905 (0.31)       1787           1
+test_bench_bundle_verification          3,590.1510 (68.25)     6,032.7950 (1.88)     4,317.8467 (33.00)      446.2949 (3.03)     4,205.1990 (45.21)      537.3580 (10.17)        55;9    231.5969 (0.03)        218           1
+test_bench_full_artifact_generation     6,723.1720 (127.81)   10,613.9260 (3.31)     7,962.4455 (60.86)      640.6089 (4.35)     7,886.5955 (84.79)      872.8290 (16.52)        31;1    125.5896 (0.02)        110           1
+test_bench_bundle_creation              7,554.9900 (143.62)   13,607.6480 (4.25)     9,462.3654 (72.32)    1,066.4457 (7.25)     9,264.8100 (99.61)    1,595.6955 (30.20)        38;1    105.6818 (0.01)        103           1
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+Legend:
+  Outliers: 1 Standard Deviation from Mean; 1.5 IQR (InterQuartile Range) from 1st Quartile and 3rd Quartile.
+  OPS: Operations Per Second, computed as 1 / Mean
+=========================== short test summary info ============================
+FAILED tests/test_artifact_sidecar_binding.py::test_a_zero_ttl_means_no_expiry
+FAILED tests/test_loader_cli_flags.py::test_the_watermark_flag_arms_the_loader_watermark_gate
+FAILED tests/test_loader_cli_flags.py::test_the_lock_hwid_flag_does_not_warn
+FAILED tests/test_mimosa_review_package.py::test_the_package_names_a_real_prose_false_positive_in_transforms
+FAILED tests/test_mimosa_review_package.py::test_sources_request_sites_are_inside_emitted_templates
+FAILED tests/test_native_strip_f5.py::test_both_producers_pass_strip_flag - A...
+6 failed, 818 passed, 3 skipped in 980.84s (0:16:20)
