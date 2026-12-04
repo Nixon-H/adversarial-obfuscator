@@ -5,7 +5,7 @@ The proxy exists so benchmark sandboxes can use the operator-authorised
 DeepSeek V4.1 Flash model without inheriting or reading the real API credential.
 It logs metadata only: no prompts, completions, headers, or credential material.
 """
-import ast, base64, hashlib, json, os, socket, socketserver, sys, threading, time, urllib.request, urllib.error
+import ast, base64, hashlib, json, os, socketserver, sys, time, urllib.request, urllib.error
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
