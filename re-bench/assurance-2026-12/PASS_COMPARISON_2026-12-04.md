@@ -70,3 +70,18 @@ size** — in exchange for the measured decompilation inflation
 record: protection is real but not free; the crypto hot path cost is
 bounded and correctness is exact. No defeat claims — these are the
 measurements.
+
+## Python payload-layer cost — measured (2026-12-04)
+
+VM-dispatch virtualization cost on a keystream/XOR crypto hot loop
+(200 iterations, execution-only, compile excluded):
+
+| layer | cost | note |
+|---|---|---|
+| Python VM dispatch | **58.9x** | interpreter-in-interpreter — the documented structural cost of Python-level virtualization |
+| native cff flattening | 1.76x | the cheap layer — why key crypto lives in the native core |
+
+Honest cost architecture: the native core carries hot crypto at 1.76x
+while Python payload logic pays interpreter cost — acceptable for
+licensing/orchestration logic that runs once per operation, never for
+bulk data paths. Both measurements are exactness-verified.
