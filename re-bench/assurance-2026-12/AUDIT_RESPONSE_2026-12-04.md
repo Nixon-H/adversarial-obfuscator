@@ -90,3 +90,19 @@ multi-path surgery that a hasty edit would violate.
   (PTY-noise caveat: re-pull with base64 for byte-exact evidence).
 - Mac migration (workstation transfer + benchmarks there) and the
   end-to-end devirtualization attack experiment are the next-session items.
+
+## Addendum — Mac workstation validation (2026-12-04)
+
+The Darwin/arm64 cloud Mac is now a validated workstation. Evidence:
+
+- Tree synced byte-perfect (sha256-verified scp through ssh ControlMaster mux)
+- Python 3.12.16 (brew) venv with project dependencies
+- **30/30 audit regression pins green** on arm64
+- **88/88 protection-machinery battery green** (build-phases-security, lowering,
+  macros, dataflow cli+split, fragment-safety, artefact-gate) in 20.5s
+- **Native pipeline end-to-end PASS**: `EXEC-TEST-PASS darwin arm64` —
+  Cython+clang build OK, no-fallback OK, execution OK (correct payload output),
+  tamper-rejection OK, enforcement-armed OK
+- Platform bug found by the migration itself and root-fixed: the startup-hook
+  integrity check false-positived every Homebrew python (abspath vs symlinked
+  base_prefix) — realpath fix verified by the passing execution above
