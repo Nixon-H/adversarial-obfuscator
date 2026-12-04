@@ -156,7 +156,10 @@ The Darwin/arm64 cloud Mac is now a validated workstation. Evidence:
   manifest; malformed manifest is fatal where the proxy is fail-closed
   (opencode-go). Live verification: all 6 variants derive (maximum-packed via
   peel), proxy `load_redactions()` = 435 pairs / **0 failures**.
-- Residual noted honestly: kern/tokenharbor fallback-lane proxies predate the
-  F1 hardening and still silently pass on inline derivation failure; manifest
-  presence now covers the gap regardless, but aligning their posture with the
-  primary lane is scoped future work if those lanes are re-authorized.
+- **Residual CLOSED (same day)**: kern/tokenharbor fallback lanes are now
+  aligned with the primary lane — derivation failure fatal when inputs exist,
+  operator-mask coverage added to both, kern gained the failures mechanism it
+  lacked entirely, tokenharbor's hardcoded 2-variant coverage (which left every
+  maximum-* variant unredacted) now globs all secrets directories. All three
+  lanes live-verify identically: 435 pairs, 312 licence-derived, 57 operator-mask.
+  Regression pins added.
