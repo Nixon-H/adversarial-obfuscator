@@ -73,14 +73,23 @@ def test_memguard_snippet_runs_and_reports_its_effect():
     namespace = {}
     exec(compile((emit_snippet()).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<memguard>", "exec"), namespace)
     result = namespace.get("_NX_MEM_HARDENING") or {}
-    assert result.get("dumpable") == "ok", \
-        "PR_SET_DUMPABLE did not apply: %r" % (result.get("dumpable"),)
+    if sys.platform.startswith("linux"):
+        assert result.get("dumpable") == "ok", \
+            "PR_SET_DUMPABLE did not apply: %r" % (result.get("dumpable"),)
+    else:
+        # prctl does not exist outside Linux; the honest report records the
+        # control as unavailable rather than silently pretending success.
+        assert str(result.get("dumpable", "")).startswith("unavailable"), \
+            "non-linux dumpable report neither applied nor honestly " \
+            "unavailable: %r" % (result.get("dumpable"),)
     assert result.get("core_limit") == "0", \
         "core dump limit not zeroed: %r" % (result.get("core_limit"),)
 
 
 # ── 2. the control is real: /proc/<pid>/mem becomes unreadable ────────────
 
+@pytest.mark.skipif(not sys.platform.startswith("linux"),
+                    reason="PR_SET_DUMPABLE and /proc/pid/mem are Linux-only")
 def test_prctl_dumpable_blocks_external_memory_read():
     """Measured behaviour of PR_SET_DUMPABLE=0, as the loader relies on it."""
     workdir = tempfile.mkdtemp(prefix="dumpable-")
@@ -186,6 +195,8 @@ def test_fork_guard_is_emitted_after_enforcement():
         "would exist in the stage-0 process" % (fork_at, first_decode)
 
 
+@pytest.mark.skipif(not sys.platform.startswith("linux"),
+                    reason="PR_GET_DUMPABLE and /proc/pid/mem are Linux-only")
 def test_fork_guard_child_is_born_non_dumpable(tmp_path):
     """The process that will hold plaintext refuses memory opens from birth.
 

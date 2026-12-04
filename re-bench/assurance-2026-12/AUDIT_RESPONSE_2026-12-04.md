@@ -244,6 +244,23 @@ scripts/build.py classified — seed-value fallback, 3 diagnostic-logging guards
 protection semantics; diagnostics are advisory by design. F9 sweep is complete
 across both build paths.
 
+
+**memguard test platform-gating (darwin workstation enablement):** three
+memguard tests asserted Linux-only mechanisms unconditionally -- libc.so.6,
+prctl(PR_SET/GET_DUMPABLE), and /proc/<pid>/mem -- none of which exist on
+macOS. Exposed when the darwin/arm64 workstation battery ran 3-fail. Verified
+non-regression: the F9 emit-handler changes touched only loader-generator
+error handling, not snippet content, and the fork architecture itself runs
+correctly on darwin (runner execution test passes, enforcement armed).
+Platform posture, documented: the /proc/<pid>/mem channel the guard closes
+does not exist on macOS -- memory access there requires task_for_pid with
+kernel entitlements, a different and already-gated channel; the relevant
+darwin anti-attach layer is the native enforcement bitmask path. The tests
+now skip linux-only mechanism assertions off-linux while asserting the
+report's honesty invariant everywhere; linux runs unchanged (7 passed).
+Mac battery at HEAD: 88 passed, 3 skipped -- green on arm64 for the first
+time.
+
 **Residual posture**: the remaining build_project cluster (5576-8047, 8 handlers)
 carries the warn-by-design philosophy already annotated in-source ("WARN by
 default, REFUSE only when asked" — deliberate drift tolerance). No further silent
