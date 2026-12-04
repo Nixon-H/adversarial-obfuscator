@@ -163,3 +163,40 @@ The Darwin/arm64 cloud Mac is now a validated workstation. Evidence:
   maximum-* variant unredacted) now globs all secrets directories. All three
   lanes live-verify identically: 435 pairs, 312 licence-derived, 57 operator-mask.
   Regression pins added.
+
+## Addendum 4 — F15 stego fixtures: assessment complete, decision staged (2026-12-04)
+
+**Measured facts:**
+
+- `tests/fixtures/portable/` holds ~1018 MB across 11 files. The weight is four
+  stego builds: `constructs_source_Nixon-Enc_Debug_stego.py` (562 MB),
+  `Silent_stego` (162 MB), `Debug_Packed_Stego` (162 MB), `Silent_Packed_Stego`
+  (151 MB), plus two non-stego packed builds (~6.6 MB each, negligible).
+- **Zero consumers exist.** Exhaustive search of tests, scripts, pydeobsbench,
+  re-bench tooling, CI workflows, Makefile: nothing loads any
+  `constructs_source_Nixon-Enc_*` file. The only references are the inventory
+  JSON (a catalog, not a consumer) and the files' own report.
+- CI's `portable-deep-matrix.yml` builds `--stego` artifacts **fresh** from
+  source in its matrix — the regeneration path is exercised continuously and
+  takes ~128 s per the committed report. The deliberately-committed fixture is
+  `secure_demo_protected.py` (340 KB, documented in the README, CI-consumed) —
+  unaffected by this item.
+- Provenance is fully recorded in `constructs_source_Nixon-Enc.report.json`:
+  2.6 KB source, build invocation, sha256 per output. Regeneration is
+  deterministic modulo build timestamps.
+
+**Recommendation (operator decision pending):** untrack the four stego giants
+and the two packed siblings (they are build outputs, not features — nothing
+references them, and git history plus the preservation bundles retain them
+permanently). Keep: source, README, report.json, secure_demo pair. Net effect:
+~1 GB off every clone and the working tree, at zero functional cost. The exact
+commands, when approved:
+
+```
+git rm tests/fixtures/portable/constructs_source_Nixon-Enc_*.py
+# regeneration, if ever needed:
+#   ai-obf build tests/fixtures/portable/constructs_source.py --stego ...  (128s)
+```
+
+This is deliberately NOT executed autonomously: 1 GB of tracked content is a
+repo-policy decision even when every consumer check comes back empty.
