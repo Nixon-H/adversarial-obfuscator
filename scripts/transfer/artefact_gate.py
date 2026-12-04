@@ -146,7 +146,14 @@ def check_one(label, code, props, k, workdir, seed=4242):
     for fn in funcs:
         for prop in props:
             try:
-                prop(fn)
+                prop_result = prop(fn)
+                # Boolean-returning properties vote on the candidate; a
+                # returned False is a definitive rejection the gate must
+                # honour rather than discard (audit F6). Properties that
+                # return None/non-boolean are exercisers, not voters.
+                if prop_result is False:
+                    fails.append("%s seed=%d k=%d: property returned False" % (label, seed, k))
+                    return fails
             except NameError as exc:
                 fails.append("%s seed=%d k=%d: NameError when exercising: %s" % (label, seed, k, exc))
                 return fails

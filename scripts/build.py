@@ -1675,7 +1675,11 @@ in config/default.json.
                         try:
                             vresult = mba_validator.validate(orig_fn, obf_fn)
                             mba_validations += 1
-                            if vresult.equivalent:
+                            # validate() returns a plain bool; the earlier
+                            # .equivalent attribute access raised AttributeError
+                            # into the surrounding except on every pair, so MBA
+                            # verification silently never ran (audit F3).
+                            if vresult:
                                 mba_passed += 1
                         except Exception as _mba_err:
                             log("VALIDATE", f"MBA validation error on function pair: {_mba_err}")

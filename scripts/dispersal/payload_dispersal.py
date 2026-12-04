@@ -9,6 +9,7 @@ Reconstruction requires a quorum of shares (threshold-based).
 import hashlib
 import os
 import random
+import secrets as _secrets
 import struct
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -74,8 +75,11 @@ class ShamirSharing:
             bytearray(len(secret_ints)) for _ in range(num_shares)
         ]
         for byte_idx, byte_val in enumerate(secret_ints):
+            # Coefficients are the entire secrecy of the share: a
+            # non-cryptographic PRNG makes them predictable from output
+            # observation, collapsing the threshold scheme (audit F10).
             coeffs = [byte_val] + [
-                random.randint(0, ShamirSharing.PRIME - 1)
+                _secrets.randbelow(ShamirSharing.PRIME)
                 for _ in range(threshold - 1)
             ]
             for share_idx in range(num_shares):

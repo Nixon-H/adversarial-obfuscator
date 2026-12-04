@@ -73,25 +73,20 @@ def aes_ctr_encrypt_fragment(
 ) -> bytes:
     """Encrypt fragment data using AES-256-CTR (pure Python).
 
-    Uses the encrypt.aes module if available, otherwise falls back
-    to a simple XOR keystream derived from the key.
+    Requires the encrypt.aes module that ships with this repository. There
+    is deliberately no fallback cipher: a silent downgrade changes the
+    security contract without any signal (audit F11).
     """
     try:
         from encrypt.aes import aes256_ctr_encrypt
         nonce = hashlib.sha256(key).digest()[:8]
         return aes256_ctr_encrypt(plaintext, key, nonce)
-    except ImportError:
-        pass
-    from hashlib import sha256
-    nonce = sha256(key).digest()[:8]
-    keystream = b''
-    counter = 0
-    while len(keystream) < len(plaintext):
-        block = nonce + struct.pack('>Q', counter)
-        keystream += sha256(key + block).digest()
-        counter += 1
-    keystream = keystream[:len(plaintext)]
-    return bytes(p ^ k for p, k in zip(plaintext, keystream))
+    except ImportError as e:
+        # encrypt.aes ships with this repository, so ImportError means a
+        # broken installation and must fail closed.
+        raise RuntimeError(
+            'encrypt.aes unavailable; refusing silent cipher downgrade'
+        ) from e
 
 
 class FragmentAnalyzer:
