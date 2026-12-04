@@ -46,3 +46,41 @@ temp-drained left-to-right target stores after UNPACK for ordering
 exactness), dict-unpack displays (genuine gap — needs piecewise merge loops
 in expression emission; mapping-check semantics without string-key or
 duplicate restrictions differ from call-kwargs merge).
+
+## Round 7 (2026-12-04, head `aaa07500`) — coverage 94.1%, quadratic scaling fix
+
+### Compiler increments
+
+- **nested try/finally** (`3f156170`): exact through return-path chaining —
+  inner return copies propagate into the outer context's slot and forward-jump
+  into its return path; exception paths chain through the runtime handler
+  frames with zero code. Unlocked multi-item with-statements as a composition
+  consequence. 14 verification shapes + 6 cross-machinery interaction shapes
+  (closures, genexps, loops, withs, fstring/walrus) all exact both families.
+- **dict-unpack displays** (`7ace0403`): `{**m, "k": v}` piecewise merge —
+  per-piece stack items assembled forward by BUILD_DICT_EX; merge order,
+  duplicate-wins, non-string keys, mapping protocol, and byte-exact
+  not-a-mapping errors verified.
+- Coverage measurement (module-level defs + class methods, virtualize_source
+  aggregation): **5411/5748 = 94.1%**.
+
+### Native pipeline scaling fix — Path B relevant
+
+`aaa07500`: substitute_constants_mba was quadratic twice (per-match prefix
+brace counting + per-substitution whole-file splice). On the 81MB payload the
+native rebuild churned 35+ minutes in the pass at 98% CPU before intervention.
+Fixed linear-time, verified byte-identical output against the pre-fix
+implementation. Production validation: the restarted build cleared the pass in
+minutes and entered the gcc compile phase. Lesson for Path B: any text-pass
+tooling over generated C must be single-pass by construction; profile on
+payload-scale inputs, not samples.
+
+### Measurement chain state
+
+Native-only artifact rebuild in gcc compile phase at documentation time;
+relaunch watchdog armed to verify artifact completeness and launch the
+postfix-v3 lane (tokenharbor/deepseek-v4.1-flash-1017, --parallel 6,
+suffix _postfix_v3) on completion. Frontier tail after round 7:
+ClassDef-in-function (hard: class-body namespace semantics diverge from
+function locals — closures don't capture class scope), relative imports
+(module structure, not VM semantics).
