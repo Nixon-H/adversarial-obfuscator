@@ -85,3 +85,21 @@ Honest cost architecture: the native core carries hot crypto at 1.76x
 while Python payload logic pays interpreter cost — acceptable for
 licensing/orchestration logic that runs once per operation, never for
 bulk data paths. Both measurements are exactness-verified.
+
+## Production-artifact Ghidra validation (2026-12-04, durable harness)
+
+Harness now durable at `re-bench/tools/ghidra_harness/` (DecompileExport.java
++ run script — the /tmp-resident predecessor was lost to host volatility).
+Production cff-integrated core measured under the same harness:
+
+| metric | baseline | production cff | ratio |
+|---|---|---|---|
+| total decompilation lines | 3396 | 4883 | 1.44x |
+| wb_feistel_block lines | ~249 | 508 | ~2.04x |
+| wb_derive_tables lines | — | 1180 | dominant cost |
+| decompile failures | 0 | 0 | inflation is genuine output, not analyzer timeout |
+
+Consistency check: reproduces the committed PASS_COMPARISON matrix within
+harness-counting noise (506 vs 508). NOTE: the v1-experiment nxcore_flat.so
+in obfax measures SMALLER than baseline — that artifact predates the
+production pass design; it is not evidence about the integrated cff.
