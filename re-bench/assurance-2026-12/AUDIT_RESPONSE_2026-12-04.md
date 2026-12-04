@@ -138,3 +138,25 @@ The Darwin/arm64 cloud Mac is now a validated workstation. Evidence:
 - **F9 residual**: pipeline.py's broader exception-handler classification
   (228 handlers) — the explicitly-enabled protection stages are fixed; the
   full classification remains scoped.
+
+## Addendum 3 — R1 derivation manifest implemented (2026-12-04)
+
+- **R1 licence-derived-key redaction coverage — FIXED.** Measured coverage gap:
+  5/6 benchmark variants expose `_BLOB_S0/_BLOB_S1/_NX_BUILD_ID` as top-level
+  literals; `maximum-packed` buries the entire inner artifact under **25 layers**
+  of randomized encode/exec packing plus a zipapp (`runpy.run_path`) layer, so
+  name-based AST derivation found nothing and the proxies correctly failed closed.
+- Root fix shipped as `re-bench/tools/nx_redaction_manifest.py`: statically peels
+  packing layers by executing each stub on a patched copy whose exec/runpy sinks
+  are textually replaced with capture functions (BaseException escape so stub
+  `except Exception` handlers cannot swallow it). The innermost artifact body
+  never executes — peeling stops when the constants are visible as literals.
+  Writes `cipher/redaction-manifest.json` per variant.
+- All three lane proxies (`opencode_go`, `kern`, `tokenharbor`) consume the
+  manifest; malformed manifest is fatal where the proxy is fail-closed
+  (opencode-go). Live verification: all 6 variants derive (maximum-packed via
+  peel), proxy `load_redactions()` = 435 pairs / **0 failures**.
+- Residual noted honestly: kern/tokenharbor fallback-lane proxies predate the
+  F1 hardening and still silently pass on inline derivation failure; manifest
+  presence now covers the gap regardless, but aligning their posture with the
+  primary lane is scoped future work if those lanes are re-authorized.

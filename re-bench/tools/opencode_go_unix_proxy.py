@@ -68,6 +68,24 @@ def load_redactions(root=None):
         # do not exist either, so there is nothing to leak and skipping is correct.
         artifact=Path('/home/nixon/Projects/adversarial-obfuscator/re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/builds')/variant/'cipher/artifact.py'
         derivation_inputs_exist=lic_path.exists() and artifact.exists()
+        # Audit R1: prefer the pre-generated derivation manifest when present.
+        # Packed variants bury the blob constants under ~25 encode/exec layers
+        # that inline AST lookup cannot reach; nx_redaction_manifest.py peels
+        # them offline and writes cipher/redaction-manifest.json. A malformed
+        # manifest is fatal, same as a derivation failure.
+        manifest_used=False
+        manifest_path=sec/'redaction-manifest.json'
+        if manifest_path.exists():
+            try:
+                entries=json.loads(manifest_path.read_text()).get('entries') or []
+                if entries:
+                    for ent in entries:
+                        out.append((str(ent['value']).encode(),('<redacted-%s>'%ent['label']).encode()))
+                    manifest_used=True
+                else:
+                    failures.append('%s redaction-manifest: empty entries'%variant)
+            except Exception as e:
+                failures.append('%s redaction-manifest: %s'%(variant,type(e).__name__))
         try:
             tree=ast.parse(artifact.read_text(encoding='utf-8',errors='surrogateescape'))
             lit={}
@@ -100,7 +118,7 @@ def load_redactions(root=None):
                 for encoded in (val.hex().encode(),val.hex().upper().encode(),base64.b64encode(val)):
                     out.append((encoded,f'<redacted-{label}>'.encode()))
         except Exception as e:
-            if derivation_inputs_exist:
+            if derivation_inputs_exist and not manifest_used:
                 failures.append('%s licence-derived keys: %s'%(variant,type(e).__name__))
     # Expand exact values into JSON-escaped, hexadecimal, and base64 forms before
     # matching. OpenCode serialises tool output into JSON request bodies, so raw

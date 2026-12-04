@@ -288,3 +288,37 @@ def test_f14_loader_signature_accepts_revision():
             break
     else:
         raise AssertionError('_load_llm not found')
+
+
+def test_r1_redaction_manifest_tooling_exists():
+    """R1: packed variants bury _BLOB_S0/_BLOB_S1/_NX_BUILD_ID under nested
+    encode/exec packing, defeating name-based AST derivation. The manifest
+    generator must peel layers statically and the proxies must consume the
+    manifest. This is the licence-derived-key redaction coverage boundary."""
+    tool = (ROOT / 're-bench/tools/nx_redaction_manifest.py').read_text()
+    assert '_peel_to_constants' in tool
+    assert '__capwrite__' in tool and '__caprunpath__' in tool
+    assert 'class _Done(BaseException)' in tool  # layers swallow plain Exception
+    for proxy in ('opencode_go_unix_proxy.py', 'kern_unix_proxy.py',
+                  'tokenharbor_unix_proxy.py'):
+        src = (ROOT / 're-bench/tools' / proxy).read_text()
+        assert 'redaction-manifest.json' in src, proxy
+
+
+def test_r1_peeler_unpacks_nested_exec_layers(tmp_path):
+    """The peeler must reach constants through nested encode+exec packing."""
+    import sys as _s
+    _s.path.insert(0, str(ROOT / 're-bench/tools'))
+    import nx_redaction_manifest as nrm
+    import base64 as b64, lzma as _lz
+    inner = '_BLOB_S0 = "AAAA"\n_BLOB_S1 = "BBBB"\n_NX_BUILD_ID = "x"\n'
+    layer = inner
+    for i in range(3):
+        blob = b64.b64encode(_lz.compress(layer.encode())).decode()
+        layer = 'import base64,lzma\nD = "%s"\nexec(lzma.decompress(base64.b64decode(D)))\n' % blob
+    lit = nrm._extract_literals(layer)
+    assert '_BLOB_S0' not in lit  # outer layer hides them
+    src, depth = nrm._peel_to_constants(layer)
+    assert src is not None
+    lit = nrm._extract_literals(src)
+    assert lit['_BLOB_S0'] == 'AAAA' and lit['_NX_BUILD_ID'] == 'x'

@@ -46,6 +46,17 @@ def load_redactions():
             if shard: out.append((shard.encode(),b'<redacted-nx-seal-shard>'))
         except Exception:
             pass
+        # Audit R1: consume the pre-generated derivation manifest when present.
+        # Packed variants bury the blob constants under ~25 encode/exec layers
+        # that inline AST lookup cannot reach; nx_redaction_manifest.py peels
+        # them offline and writes cipher/redaction-manifest.json.
+        manifest_path=sec/'redaction-manifest.json'
+        if manifest_path.exists():
+            try:
+                for ent in (json.loads(manifest_path.read_text()).get('entries') or []):
+                    out.append((str(ent['value']).encode(),('<redacted-%s>'%ent['label']).encode()))
+            except Exception:
+                pass
         # Licence-derived masks/effective native keys are sensitive even though
         # the raw artifact shares are attacker-visible. Compute them locally so
         # a legitimate-secrets agent cannot exfiltrate them merely by deriving
