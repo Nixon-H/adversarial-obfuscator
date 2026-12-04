@@ -84,3 +84,33 @@ suffix _postfix_v3) on completion. Frontier tail after round 7:
 ClassDef-in-function (hard: class-body namespace semantics diverge from
 function locals — closures don't capture class scope), relative imports
 (module structure, not VM semantics).
+
+## Path B feasibility assessment (2026-12-04, operator decision point)
+
+Resource measurement on this host: **9.8 GB free disk**, 12 cores, memory
+tight under measurement-chain load. A full obfuscator-llvm fork build needs
+25-50 GB of object space — **infeasible on this disk as-is**; even a
+minimised Release+tools-off build is marginal. Options for the operator:
+
+1. **Clear disk or add storage**, then the fork build is a launch-and-wait
+   task (hours of compile, autonomous).
+2. **Re-scope**: the in-house `llvmgen/` package already implements the
+   classic OLLVM pass vocabulary at IR-text level (bcf/fla/sub plus the
+   project-specific replay/crypto_cfg/speculative passes, all pinned by
+   `tests/test_ollvm_pass_assemblability.py`), assembled through the
+   installed vanilla `llc`/`clang` toolchain. The incremental value of an
+   actual fork is hiding the obfuscation below IR-text level (defeating
+   IR-pattern recognition of the passes themselves) — real but narrower
+   than it appears, since attackers of the shipped artifact never see IR
+   at all, only machine code. The text-level passes' artifacts do survive
+   into machine code as recognisable *code* patterns — that is the honest
+   residual fork value.
+3. **Hybrid**: harden only `nixon_core.so` (62 KB) through a fork — a
+   minimised clang build is far cheaper than full LLVM and the core is
+   the highest-value native target.
+
+The native pipeline integration point is trivial (`shutil.which` compiler
+selection in `obfuscator/core/pipeline.py`); the fork build itself is the
+only long pole. Recommendation: decide after the postfix-v3 measurement
+completes, both because the machine is loaded and because the measurement
+result bears on how much additional native hardening is worth buying.
