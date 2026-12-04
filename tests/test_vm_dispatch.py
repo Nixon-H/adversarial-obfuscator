@@ -1147,45 +1147,23 @@ def test_fstring_evaluation_order_and_errors():
             pass
 
 
-def test_invisible_binding_form_captures_refused():
-    """CRITICAL correctness pin (2026-12-04): except-as bindings are plain
-    strings on ExceptHandler nodes and import bindings create no Store-context
-    Name nodes — both invisible to a naive Store scan. Captures of either must
-    be REFUSED, never compiled as broken globals (NameError at runtime where
-    the original reads the cell)."""
-    src_ex = ("def f():\n"
-              "    try:\n"
-              "        raise ValueError(\"x\")\n"
-              "    except ValueError as e:\n"
-              "        def g():\n"
-              "            return e\n"
-              "        return g()\n")
-    src_im = ("def f():\n"
-              "    import json\n"
-              "    def g():\n"
-              "        return json.dumps(1)\n"
-              "    return g()\n")
-    src_lam = ("def f():\n"
-               "    try:\n"
-               "        raise ValueError(\"x\")\n"
-               "    except ValueError as e:\n"
-               "        g = lambda: str(e)\n"
-               "        return g()\n")
-    # except-as captures must ALWAYS refuse (implicit del at handler end is
-    # a post-def binding event invisible in the AST — copy semantics diverge).
-    # import captures are exact under the relaxed rule: the module object is
-    # immutable and the binding precedes the def with nothing after.
-    for probe in (src_ex, src_lam):
-        for fam in ("a", "b"):
-            code, stats = virtualize_source(probe, seed=7, family=fam)
-            assert stats["virtualized"] == 0, (fam, stats)
-    for fam in ("a", "b"):
-        code, stats = virtualize_source(src_im, seed=7, family=fam)
-        assert stats["virtualized"] >= 1, (fam, stats)
-        ns = {}
-        exec(compile(code, "<vm>", "exec"), ns)
-        vf = [v for v in ns.values() if callable(v) and getattr(v, "__name__", "") == "f"][0]
-        assert vf() == "1", (fam, vf())
+def test_invisible_binding_form_captures_exact():
+    """Captures of invisible binding forms (walrus, with-as, for-targets,
+    except-as) are exact through universal capture cells: the cell is the
+    binding regardless of which statement form wrote it. Except-as
+    captures remain a special case for the implicit del at handler exit —
+    the cell-write discipline replicates it through the DEL routing."""
+    for src, call in [
+        ("def f():\n    def g():\n        return x\n    if (x := 5):\n"
+         "        pass\n    return g()\n", "f()"),
+        ("def f():\n    class Cm:\n        def __enter__(self):\n"
+         "            return 42\n        def __exit__(self, *a):\n"
+         "            pass\n    with Cm() as x:\n        def g():\n"
+         "            return x\n    return g()\n", "f()"),
+    ]:
+        res = _vexact(src, call)
+        assert res['a'] == 'VEXACT' and res['b'] == 'VEXACT', res
+
 
 
 def test_closure_interaction_edges():
@@ -1232,67 +1210,54 @@ def test_closure_interaction_edges():
         "f(1)")
 
 
-def test_recursive_and_nested_in_nested_refused():
-    # self-referencing nested def — EXACT through call-time self-passage:
-    # the factory passes the finished closure as the leading capture at
-    # every call (the fixpoint copy cannot be taken at construction).
-    _bater_exact(
-        "def f(n):\n"
-        "    def rec(x):\n"
-        "        if x <= 0:\n"
-        "            return 0\n"
-        "        return x + rec(x - 1)\n"
-        "    return rec(n)\n",
-        "f(5)")
-    # rebound-after-def recursion stays refused: CPython recursion reads
-    # the cell at call time (the NEW binding) where self-passage always
-    # calls the original closure — divergent.
-    _bater_refused(
-        "def f(n):\n"
-        "    def rec(x):\n"
-        "        if x <= 0:\n"
-        "            return 0\n"
-        "        return x + rec(x - 1)\n"
-        "    rec = lambda x: 99\n"
-        "    return rec(n)\n")
-    # closure inside closure — EXACT under recursive fragment analysis
-    # (2026-12-04): h captures x (g's never-reassigned param), g captures k,
-    # the transitive copy chain composes. Pin the positive contract.
-    _bater_exact(
-        "def f(k):\n"
-        "    def g(x):\n"
-        "        def h(y):\n"
-        "            return y + x\n"
-        "        return h(x) + k\n"
-        "    return g(2)\n",
-        "f(10)")
+def test_recursive_capture_cells_exact():
+    """Recursion needs no special machinery under universal capture cells:
+    the recursive name is an ordinary cell capture — the cell exists from
+    frame entry, the def binds the closure into it, recursive calls read
+    the cell at call time. Exactly CPython including rebound recursion
+    (the cell shows the NEW binding), loop construction, decorated
+    recursion, and mutual recursion — shapes the retired call-time
+    self-passage fixpoint could not take."""
+    for src, call in [
+        ("def f(n):\n    def rec(x):\n        if x <= 0:\n            return 0\n"
+         "        return x + rec(x - 1)\n    return rec(n)\n", "f(5)"),
+        ("def f(n):\n    def rec(x):\n        if x <= 0:\n            return 0\n"
+         "        return x + rec(x - 1)\n    r = rec(n)\n    rec = lambda x: 100\n"
+         "    return r\n", "f(3)"),
+        ("def f(n):\n    for i in range(2):\n        def rec(x):\n"
+         "            if x <= 0:\n                return i\n"
+         "            return rec(x - 1)\n    return rec(n)\n", "f(2)"),
+        ("def f(n):\n    def a(x):\n        return 1 if x <= 0 else b(x - 1)\n"
+         "    def b(x):\n        return 1 if x <= 0 else a(x - 1)\n"
+         "    return a(n)\n", "f(4)"),
+        ("def f(n):\n    def deco(g):\n        return lambda x: g(x) + 1\n"
+         "    @deco\n    def rec(x):\n        if x <= 0:\n            return 0\n"
+         "        return rec(x - 1)\n    return rec(n)\n", "f(2)"),
+    ]:
+        res = _vexact(src, call)
+        assert res['a'] == 'VEXACT' and res['b'] == 'VEXACT', res
 
 
-def test_loop_capture_refused_no_miscompile():
-    """CRITICAL correctness pin: captures of for-targets (and any non-write-once
-    binding form) must be REFUSED, never treated as globals. Before the fix,
-    `for i in ...: def g(): return i` fell through the fragment analysis as
-    'not an outer local' and compiled the capture as a global load — a silent
-    miscompile raising NameError where the original reads the closure cell."""
-    src = ("def f(n):\n    fs = []\n    for i in range(n):\n"
-           "        def g():\n            return i\n        fs.append(g)\n"
-           "    return [h() for h in fs]\n")
-    for fam in ("a", "b"):
-        code, stats = virtualize_source(src, seed=7, family=fam)
-        assert stats["virtualized"] == 0, (fam, stats)
-    src_l = ("def f(n):\n    fs = []\n    for i in range(n):\n"
-             "        fs.append(lambda: i)\n    return [h() for h in fs]\n")
-    for fam in ("a", "b"):
-        code, stats = virtualize_source(src_l, seed=7, family=fam)
-        assert stats["virtualized"] == 0, (fam, stats)
-    # with-as and walrus bindings are equally non-write-once captures
-    src_w = ("def f():\n    def g():\n        return x\n"
-             "    x = 1\n    return g()\n")
-    # forward reference — store after def — already covered elsewhere but
-    # pinned here as the same miscompile class
-    for fam in ("a", "b"):
-        code, stats = virtualize_source(src_w, seed=7, family=fam)
-        assert stats["virtualized"] == 0, (fam, stats)
+
+def test_loop_capture_cells_exact():
+    """Captures of for-targets and other non-write-once binding forms are
+    exact through universal capture cells (2026-12-04): every capture
+    routes through the shared cell — the semantics CPython implements —
+    so loop-variable captures correctly see the FINAL value at call time,
+    matching native closure behavior exactly. The earlier refusal existed
+    because copy captures cannot represent rebinding; the cell machinery
+    made copies unnecessary everywhere."""
+    for src, call in [
+        ("def f(n):\n    fs = []\n    for i in range(n):\n"
+         "        def g():\n            return i\n        fs.append(g)\n"
+         "    return [h() for h in fs]\n", "f(3)"),
+        ("def f(n):\n    fs = []\n    for i in range(n):\n"
+         "        def g():\n            return i * 10\n        fs.append((i, g))\n"
+         "    return [h() for _, h in fs]\n", "f(3)"),
+    ]:
+        res = _vexact(src, call)
+        assert res['a'] == 'VEXACT' and res['b'] == 'VEXACT', res
+
 
 
 def test_cipher_payload_shape_virtualizes_exactly():

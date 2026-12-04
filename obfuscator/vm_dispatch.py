@@ -316,7 +316,11 @@ class _Compiler:
         copies bound as leading params of the inner dispatcher. Exact for
         the dominance-proven fragment — see _nested_fragment."""
         idx, captures = self._nested_map[node.name]
-        ncaps = [c for c in captures if c != node.name]
+        # universal capture cells: the recursion self-name passes at
+        # construction exactly like every other capture — the cell exists
+        # from frame entry and the def binds the closure into it below,
+        # so recursive calls read the finished object at call time.
+        ncaps = list(captures)
         for cap in ncaps:
             self.emit("LOAD", self.slot(cap))
         self.emit("BUILD_TUPLE", len(ncaps))
@@ -2018,28 +2022,15 @@ def _nested_fragment(func, capture_params=()):
         # does not itself bind — the inner must re-export them for the
         # copy chain to reach through.
         free = set(_capture_needs(node)) | set(_node_nonlocal)
-        recursive = node.name in free
-        if recursive:
-            # recursion is exact through call-time self-passage: the closure
-            # object never changes after construction, so the factory can
-            # pass the finished closure as the self capture at every call —
-            # the fixpoint copy semantics cannot take at construction.
-            # Correctness constraints: the name must not be rebound after
-            # the def (CPython recursion would read the NEW binding where
-            # self-passage always calls the original), must not be loop-
-            # contained (re-execution), and must not be decorated (the name
-            # binds the DECORATED object but self-passage yields the raw
-            # closure — divergent).
-            if node.decorator_list:
-                raise _Unsupported("decorated recursive nested def")
-            _ssites = _sites.get(node.name, [])
-            if any(ln > node.lineno for ln, _in in _ssites):
-                raise _Unsupported("recursive capture rebound after def")
-            if any(in_loop for _ln, in_loop in _ssites):
-                raise _Unsupported("recursive capture in loop")
-            if _in_loop_enclosing(func, node):
-                raise _Unsupported("recursive def in loop")
-            free = set(free) - {node.name}
+        # recursion needs no special machinery under universal capture
+        # cells (2026-12-04): the recursive name is an ordinary cell
+        # capture — the cell exists from frame entry, the def binds the
+        # closure INTO it, and recursive calls read the cell at call
+        # time. Exactly CPython — including rebound recursion (a later
+        # rebind is what the cell would show), loop construction, and
+        # decorated recursion (the cell holds the decorated object).
+        # The call-time self-passage fixpoint it replaces could take
+        # none of those shapes.
         captures = []
         for name in sorted(free):
             if name in _node_nonlocal:
@@ -2058,39 +2049,22 @@ def _nested_fragment(func, capture_params=()):
             # structured control flow without loops cannot re-execute the
             # textual prefix — whatever value the name holds at construction
             # is what the cell would hold forever after.
+            # universal capture cells (2026-12-04): every capture routes
+            # through the shared cell — the semantics CPython implements —
+            # so copy-exactness ordering analysis is unnecessary: loop
+            # stores, post-def rebinding, construction inside loops, and
+            # unbound-at-construction paths are ALL exact through the
+            # cell, including error timing (the cell's missing sentinel
+            # raises lazily at call time exactly like CPython's cell).
             sites = _sites.get(name, [])
-            if not sites and name in outer_params:
-                captures.append(name)  # never-reassigned param: zero stores
-                continue
-            if sites:
-                if _in_loop_enclosing(func, node):
-                    raise _Unsupported("capture def in loop: %s" % name)
-                if any(in_loop for _ln, in_loop in sites):
-                    raise _Unsupported("capture store in loop: %s" % name)
-                if any(ln >= node.lineno for ln, _in in sites):
-                    raise _Unsupported("capture bound after def: %s" % name)
-                # dominance floor: native cell capture tolerates the name
-                # being unbound at construction (reads fail lazily at call
-                # time), but the copy reads eagerly — a capture that may be
-                # unbound at construction diverges in error TIMING. Params
-                # are always bound at entry; otherwise require a top-level
-                # store textually preceding the def (top-level straight-line
-                # statements dominate everything after them — no branch can
-                # skip them once execution reaches the def's depth).
-                if name not in outer_params and not (
-                        (name in top_stores and top_stores[name] < node.lineno)
-                        or (name in def_stores and def_stores[name] < node.lineno)):
-                    raise _Unsupported("capture may be unbound at def: %s" % name)
+            if sites or name in outer_params:
+                # bound in this frame (or a capture param of it): a genuine
+                # cell capture. Pass-throughs count through capture_params
+                # membership in outer_params.
                 captures.append(name)
-                continue
-            if name in outer_params or n_topstore.get(name, 0) > 0:
-                raise _Unsupported("capture not write-once-dominant: %s" % name)
-            # else: genuinely not an outer local — global/builtin, not a capture
-        if recursive:
-            # self position first: the factory prepends the finished closure
-            # at call time and construction passes only the remaining caps —
-            # positional alignment holds by this convention.
-            captures.insert(0, node.name)
+            # else: genuinely not an outer local — a global/builtin free
+            # name resolves through the module namespace, never a cell.
+            continue
         nested.append((node, tuple(captures)))
     for _nd2, _caps2 in nested:
         for _cn in _caps2:
@@ -2443,11 +2417,36 @@ def compile_function(func, encoding, mask_rng=None, module_binds=frozenset(),
     for _st in ast.walk(func):
         if isinstance(_st, ast.Nonlocal):
             comp._own_nonlocal.update(_st.names)
-    for _st in func.body:
-        if isinstance(_st, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            for _inner in ast.walk(_st):
-                if isinstance(_inner, ast.Nonlocal):
-                    comp._cell_names.update(_inner.names)
+    # the scan must mirror _nested_fragment's discovery EXACTLY: frame-
+    # scoped nodes pruned of nested interiors, with direct methods of
+    # class bodies included — methods capture enclosing-function locals
+    # exactly as sibling nested defs do, and a scan that misses them
+    # diverges the cell routing from the fragment compile (measured:
+    # evaluation-order pin compile errors, 2026-12-04).
+    _scan_direct = []
+    for _fn in _frame_scoped_nodes(func):
+        if isinstance(_fn, ast.FunctionDef) and _fn is not func:
+            _scan_direct.append(_fn)
+        elif isinstance(_fn, ast.ClassDef):
+            for _st2 in _fn.body:
+                if isinstance(_st2, ast.FunctionDef):
+                    _scan_direct.append(_st2)
+    for _st in _scan_direct:
+        for _inner in ast.walk(_st):
+            if isinstance(_inner, ast.Nonlocal):
+                comp._cell_names.update(_inner.names)
+        # universal capture cells (2026-12-04): every captured name routes
+        # through the shared cell, not a copy — exact under rebinding,
+        # loop stores, post-def stores, and construction-order variance
+        # because it IS the semantics CPython implements. Copy captures
+        # were an optimization exact only under the dominance rules; the
+        # cell machinery makes them unnecessary everywhere.
+        # only names actually BOUND in this frame may cell-route here:
+        # a captured name that resolves to module globals or an outer
+        # scope must not create a shadowing [missing] cell in this frame —
+        # pass-through captures arrive as cell objects through cell_caps
+        # propagation and need no local creation.
+        comp._cell_names.update(n for n in _capture_needs(_st) if n in _locals)
     # cell names that are capture params arrive as cells — exclude from
     # creation set; locals get a fresh cell at frame entry.
     comp._cell_create = comp._cell_names - set(extra_leading)
@@ -2661,22 +2660,11 @@ def _emit_nested_block(nested_out, encoding, seed, family):
         defs.append(inner_src)
         fac = "_vmf_%d" % ix
         facs.append(fac)
-        if name in caps:
-            # recursive unit: the closure passes ITSELF as the leading
-            # capture at call time — the fixpoint. Position-first convention
-            # keeps positional alignment with the dispatcher's leading
-            # params; construction passed only the non-self captures.
-            defs.append(
-                "def %s(*__caps):\n"
-                "    def _f(*a, **k):\n"
-                "        return %s(_f, *__caps, *a, **k)\n"
-                "    return _f" % (fac, impl))
-        else:
-            defs.append(
-                "def %s(*__caps):\n"
-                "    def _f(*a, **k):\n"
-                "        return %s(*__caps, *a, **k)\n"
-                "    return _f" % (fac, impl))
+        defs.append(
+            "def %s(*__caps):\n"
+            "    def _f(*a, **k):\n"
+            "        return %s(*__caps, *a, **k)\n"
+            "    return _f" % (fac, impl))
     text = "\n".join(defs)
     return "\n".join("    " + ln if ln.strip() else ln for ln in text.split("\n")), facs
 
