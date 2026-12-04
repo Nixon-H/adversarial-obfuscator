@@ -311,6 +311,21 @@ class _Compiler:
             self.emit("LOAD", self.slot(cap))
         self.emit("BUILD_TUPLE", len(captures))
         self.emit("MAKE_CLOSURE", idx)
+        if node.decorator_list:
+            # exactness: decorator expressions evaluate outermost-first and
+            # applications innermost-first — the synthetic chain d1(d2(tmp))
+            # reproduces that ordering precisely (d1-expr, d2-expr, then
+            # inner-then-outer calls). Construction preceding the decorator
+            # expression evaluation is unobservable: closure construction
+            # has no side effects and capture loads cannot raise under the
+            # dominance floor.
+            tmp = "\x00ndeco%d" % len(self.code)
+            self.local_names.add(tmp)
+            self._store_name(tmp)
+            expr = ast.Name(id=tmp, ctx=ast.Load())
+            for _dec in reversed(node.decorator_list):
+                expr = ast.Call(func=_dec, args=[expr], keywords=[])
+            self.compile_expr(expr)
         self._store_name(node.name)
 
     def compile_expr(self, node):
@@ -1744,8 +1759,7 @@ def _nested_fragment(func):
         for sub in ast.walk(node):
             if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)) and sub is not node:
                 raise _Unsupported("nested-in-nested def")
-        if node.decorator_list:
-            raise _Unsupported("decorated nested def")
+
         # free variables of the inner
         bound_inner = {a.arg for a in (list(node.args.posonlyargs) + list(node.args.args)
                                        + list(node.args.kwonlyargs))}
