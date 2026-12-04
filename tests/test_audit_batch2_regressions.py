@@ -109,3 +109,25 @@ def test_f12_default_path_uses_current_interpreter_config():
     inc = sysconfig.get_paths()["include"]
     assert inc  # sanity: the path the fallback logic would use exists
     assert _sys.executable
+
+
+def test_f9_stage07_handlers_propagate_not_swallow():
+    """Explicitly-enabled protection stages must fail the build, not log SKIP
+    and ship a silently-weakened artifact (audit F9)."""
+    src = (ROOT / 'scripts/stages/stage07_advanced_protection.py').read_text()
+    assert 'not available:' not in src  # all swallowing SKIP logs gone
+    assert src.count('explicitly enabled') >= 7  # all seven propagate
+    bsrc = (ROOT / 'scripts/build.py').read_text()
+    assert 'watermark embedding failed (explicitly enabled)' in bsrc
+
+
+def test_f9_variant_pool_failure_raises():
+    """Behavioral: a variant-pool stage whose machinery fails must raise
+    rather than return silently."""
+    import sys
+    sys.path.insert(0, str(ROOT))
+    from scripts.stages import stage07_advanced_protection as st7
+    import pytest
+    # source path that does not exist -> generate_variants input read fails
+    with pytest.raises(RuntimeError, match='explicitly enabled'):
+        st7.stage_variant_pool('/nonexistent/payload.py', {'build_seed': 'x'})

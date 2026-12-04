@@ -2032,10 +2032,12 @@ in config/default.json.
                 else:
                     log("WATERMARK", "Watermark verification: FAILED")
                     sys.exit(1)
-        except ImportError as e:
-            log("ERROR", f"Watermark import failed: {e}")
         except Exception as e:
-            log("ERROR", f"Watermark embedding failed: {e}")
+            # --watermark is an explicit opt-in: a failing embed must fail
+            # the build rather than ship an unwatermarked artifact behind
+            # an ERROR log that looks identical to success in the output
+            # (audit F9, driver layer).
+            raise RuntimeError(f"watermark embedding failed (explicitly enabled): {e}") from e
     else:
         log("SKIP", "Semantic watermarking not enabled (use --watermark)")
 

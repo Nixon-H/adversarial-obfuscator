@@ -117,8 +117,10 @@ def stage_variant_pool(source, config):
         }
         atomic_write(pool_config_path, json.dumps(pool_config, indent=2))
         log("VARIANT_POOL", f"Pool config written to {pool_config_path}")
-    except (ImportError, Exception) as e:
-        log("SKIP", f"Variant pool not available: {e}")
+    except Exception as e:
+        # Explicitly-enabled protection that cannot run is a build failure
+        # (audit F9), not a skip: the user asked for this protection.
+        raise RuntimeError(f"variant pool stage failed (explicitly enabled): {e}") from e
 
 
 def stage_provenance_removal(source, config, replace_mode=False):
@@ -149,8 +151,8 @@ def stage_provenance_removal(source, config, replace_mode=False):
             log("PROVENANCE", "Applied automated replacements: error codes + string encoding + constant obfuscation")
         else:
             log("PROVENANCE", f"Provenance removal loaded for {len(src)} bytes (diagnostic only)")
-    except (ImportError, Exception) as e:
-        log("SKIP", f"Provenance removal not available: {e}")
+    except Exception as e:
+        raise RuntimeError(f"provenance removal stage failed (explicitly enabled): {e}") from e
 
 
 def stage_dataflow_obfuscation(source, config):
@@ -174,8 +176,8 @@ def stage_dataflow_obfuscation(source, config):
         with open(source, "w", encoding='utf-8') as f:
             f.write(output)
         log("DATAFLOW", f"Applied data-flow obfuscation to {source} ({len(output)} bytes)")
-    except (ImportError, Exception) as e:
-        log("SKIP", f"Data-flow obfuscation not available: {e}")
+    except Exception as e:
+        raise RuntimeError(f"dataflow obfuscation stage failed (explicitly enabled): {e}") from e
 
 
 def stage_watermark_embedding(ir_module, config):
@@ -215,10 +217,8 @@ def stage_watermark_embedding(ir_module, config):
         with open(wm_path, "w", encoding='utf-8') as f:
             json.dump(wm_data, f, indent=2)
         log("WATERMARK", f"Watermark metadata written to {wm_path}")
-    except ImportError as e:
-        log("SKIP", f"Watermark import failed: {e}")
     except Exception as e:
-        log("ERROR", f"Watermark embedding failed: {e}")
+        raise RuntimeError(f"watermark embedding stage failed (explicitly enabled): {e}") from e
 
 
 def stage_vm_compile(ir_module, config):
@@ -256,10 +256,8 @@ def stage_vm_compile(ir_module, config):
             with open(vm_path, "wb") as f:
                 f.write(bc)
             log("VM_COMPILE", f"  Wrote bytecode to {vm_path}")
-    except ImportError as e:
-        log("SKIP", f"VM compile import failed: {e}")
     except Exception as e:
-        log("ERROR", f"VM compile failed: {e}")
+        raise RuntimeError(f"vm compile stage failed (explicitly enabled): {e}") from e
 
 
 def stage_jit_generate(ir_module, config):
@@ -280,8 +278,8 @@ def stage_jit_generate(ir_module, config):
         with open(jit_path, "w", encoding='utf-8') as f:
             json.dump(template, f, indent=2)
         log("JIT_GEN", f"JIT template written to {jit_path}")
-    except (ImportError, Exception) as e:
-        log("SKIP", f"JIT template generation not available: {e}")
+    except Exception as e:
+        raise RuntimeError(f"jit template generation stage failed (explicitly enabled): {e}") from e
 
 
 def stage_adaptive_classifier_loop(payload, opts):
@@ -359,5 +357,5 @@ def stage_adaptive_classifier_loop(payload, opts):
                 log("ADAPTIVE_LOOP", f"  Re-classified {len(reclassified)} functions")
 
         log("ADAPTIVE_LOOP", "Adaptive classification loop complete")
-    except (ImportError, Exception) as e:
-        log("SKIP", f"Adaptive classifier loop not available: {e}")
+    except Exception as e:
+        raise RuntimeError(f"adaptive classifier loop stage failed (explicitly enabled): {e}") from e
