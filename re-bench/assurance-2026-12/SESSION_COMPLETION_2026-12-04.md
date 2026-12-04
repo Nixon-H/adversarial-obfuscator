@@ -108,3 +108,39 @@ This is the customer-shard-attacker surface: after NXS1 decryption, the
 payload's taxonomy, key-material constants, and architecture are absent
 from the static artifact; what remains is the VM-dispatch noise floor
 plus the documented structural items (W3/W4).
+
+## Follow-on segment (2026-12-04 evening) — regression repair + method exposure closed
+
+### Regression found and fixed (the pins worked)
+
+The partition re-run surfaced 4 failures in test_vm_dispatch_wiring.py —
+the pre-existing cross-reference corruption pins catching a REAL bug in
+the initial W1 wiring: `getattr(encoder, 'mapping', {})` — an attribute
+that does not exist on UnicodeIdentifierEncoder (`encoded_map` is the
+real one), so unicode-renaming configurations corrupted exactly as the
+pre-W1 reservation design predicted (`AttributeError: module 'builtins'
+has no attribute 'seal'`). Fixed in `0bf60e38`; all 4 contracts pass,
+battery 98/98 then 114/114.
+
+### Method-name exposure closed (`24cbd941`)
+
+The `rename_internal` machinery — already enabled in the maximum
+profiles — was silently dead for virtualized payloads: the proof ran on
+the post-virtualization tree where all attribute uses are already
+consumed into opcode-table strings, so it vacuously accepted nothing.
+Two-part fix: proof now computed on the pre-virtualization tree and
+threaded through both renaming stages; `_rewrite_vm_table_names`
+extended to LOAD_ATTR operands. Verified: the benchmark-caught exposure
+class (`fetch_ledger`/`reconcile`, measured 2/5 leakage in the original
+benchmark) now renames fully with execution exact in both native-form
+and unicode pipeline configurations.
+
+### Verification matrix additions
+
+| Lane | Result |
+|---|---|
+| internal_rename + wiring + dispatch battery | 114/114 |
+| blast-radius (rename/mutation/cfg) | 44/44 rc=0 |
+| cff performance delta | baseline 100,135 vs flattened 56,820 roundtrips/s (1.76x cost); size +41.7%; correctness exact — committed to PASS_COMPARISON |
+| maximum-local artifact rebuild | rc=0 (32.7MB), final rebuild with attr fix in progress |
+| needle analysis note | artifact-byte 'seal' hits are coincidental base64 substring matches, not exposures — payload-layer measurement (zero taxonomy survival) is the meaningful evidence for encrypted artifacts |
