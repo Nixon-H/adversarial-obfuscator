@@ -348,3 +348,11 @@ The implementable tail is now exhausted. Residual refusals decompose as:
 - Eligibility-metric coverage 99.2% (6078/6129); compile-level exactness higher still since the metric counts scan acceptance only.
 
 Session trajectory across the full campaign: 94.0% → 99.2%, with every increment verified exact both VM families/seeds through the adversarial-matrix discipline.
+
+## Path B feasibility assessment (2026-12-04)
+
+**Upstream OLLVM toolchain build: blocked by disk capacity.** Root filesystem has 8.4GB free vs 20-40GB needed for an LLVM/Clang build tree (even minimized X86-only release builds need ~12-15GB, marginal against 8.4GB with no headroom for the install). No secondary storage is mounted. Building upstream OLLVM requires the operator to free space or attach storage.
+
+**In-house OLLVM-equivalent machinery already exists and is integrated**: `llvmgen` (repo root) implements the pass suite at IR level — `apply_fla` (control-flow flattening), `apply_bcf` (bogus control flow), `apply_sub` (instruction substitution), plus exotic passes beyond classic OLLVM (`apply_crypto_checkpointing`, `apply_replay_poison`, `apply_speculative_traps`, `apply_transient_execution`). Integration points: `scripts/build.py` (two lowering call sites), `scripts/stages/stage08_rop.py`, `scripts/stages/stage11_cfg_mutation.py`. The vm-ir-llvm validation partition passes rc=0. Assembly uses system clang — no toolchain fork needed for the passes themselves.
+
+**Recommendation**: the protection goal ("impossible rather than expensive") is served by completing/hardening the in-house path. If upstream OLLVM is still wanted for its maturity in C-level transformations, operator action needed: free ~20GB disk or attach storage.
