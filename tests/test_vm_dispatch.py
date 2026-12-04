@@ -1415,3 +1415,27 @@ def test_bare_raise_outside_handler_refused():
     edges (finally propagation) that make the general shape unsafe — refuse."""
     res = _vexact('def f(x):\n    raise\n', 'f(1)')
     assert res['a'] == 'REFUSED' and res['b'] == 'REFUSED', res
+
+
+def test_attribute_store_exact_semantics():
+    """attribute stores compile through STORE_ATTR/setattr — exact including
+    descriptor protocol, evaluation order (value before object, CPython),
+    augassign, and error propagation. The historical blanket scan gate was
+    obsolete; only attribute DELETE stays refused."""
+    cases = [
+        ('basic stores', 'class C:\n    pass\ndef f(x):\n    c = C()\n    c.val = x\n    c.other = x * 2\n    return c.val + c.other\n', 'f(5)'),
+        ('property setter (descriptor protocol)', 'class C:\n    def __init__(self):\n        self._v = 0\n    @property\n    def val(self):\n        return self._v\n    @val.setter\n    def val(self, x):\n        self._v = x * 10\ndef f(x):\n    c = C()\n    c.val = x\n    return c.val\n', 'f(5)'),
+        ('augassign', 'class C:\n    pass\ndef f(x):\n    c = C()\n    c.val = 1\n    c.val += x\n    c.val *= 2\n    return c.val\n', 'f(10)'),
+        ('setattr error propagates', 'class Frozen:\n    def __setattr__(self, k, v):\n        raise AttributeError("frozen")\ndef f(x):\n    c = Frozen()\n    try:\n        c.val = x\n    except AttributeError:\n        return "caught"\n    return "unreached"\n', 'f(1)'),
+        ('evaluation order value-before-object', 'class C:\n    pass\ndef f():\n    log = []\n    def rhs():\n        log.append("rhs")\n        return 1\n    def obj():\n        log.append("obj")\n        return C()\n    obj().val = rhs()\n    return tuple(log)\n', 'f()'),
+        ('nested chains', 'class C:\n    pass\ndef f(x):\n    a = C()\n    a.b = C()\n    a.b.c = x\n    return a.b.c\n', 'f(7)'),
+        ('stores in loops (self-mutation idiom)', 'class Acc:\n    def __init__(self):\n        self.total = 0\ndef f(xs):\n    a = Acc()\n    for x in xs:\n        a.total += x\n    return a.total\n', 'f([1,2,3])'),
+    ]
+    for label, src, call in cases:
+        res = _vexact(src, call)
+        assert res['a'] == 'VEXACT' and res['b'] == 'VEXACT', (label, res)
+
+
+def test_attribute_delete_still_refused():
+    res = _vexact('class C:\n    pass\ndef f(x):\n    c = C()\n    c.v = x\n    del c.v\n    return 1\n', 'f(1)')
+    assert res['a'] == 'REFUSED' and res['b'] == 'REFUSED', res

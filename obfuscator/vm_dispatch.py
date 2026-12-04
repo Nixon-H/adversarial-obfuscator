@@ -177,8 +177,8 @@ def _check_supported(tree):
             except _Unsupported:
                 pass
     for node in ast.walk(tree):
-        if isinstance(node, ast.Attribute) and not isinstance(node.ctx, ast.Load):
-            raise _Unsupported("attribute store/delete")
+        if isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Del):
+            raise _Unsupported("attribute delete")
         if isinstance(node, ast.Call):
             if id(node) not in allowed_calls:
                 # func must be a Name or Attribute chain — nothing exotic
