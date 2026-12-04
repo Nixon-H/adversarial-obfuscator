@@ -192,3 +192,12 @@ def test_crypto_multiprocess_never_returns_plaintext_on_failure():
     assert 'results.get("gpu", crypto_data)' not in src
     # the gpu_error tag the worker reports must actually be checked now
     assert '"gpu_error" in results' in src
+
+
+def test_optin_attention_poison_decoy_fail_closed():
+    """attention_poison/decoy_apis reverting to original payload on failure
+    shipped silently-untransformed builds (audit: fail-open transform)."""
+    src = (ROOT / 'scripts/build.py').read_text()
+    assert 'attention poison failed (explicitly enabled)' in src
+    assert 'decoy api injection failed (explicitly enabled)' in src
+    assert 'preprocessed_payload = opts.payload\n' not in src.split('ATTENTION_POISON')[1].split('DECOY_APIS')[0] if 'ATTENTION_POISON' in src else True

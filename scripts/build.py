@@ -1550,8 +1550,11 @@ in config/default.json.
                     _f.write(_ap_out)
                 log("ATTENTION_POISON", f"Written to {preprocessed_payload} (explosion ratio: {_ap_injector.explosion_ratio():.2f}x)")
             except Exception as _e:
-                log("ATTENTION_POISON", f"Failed to apply attention poison: {_e}")
-                preprocessed_payload = opts.payload
+                # Opt-in transform: reverting to the original payload ships an
+                # untransformed build indistinguishable from success (audit:
+                # fail-open transform). Enabled means required: fail the build.
+                raise RuntimeError(
+                    f"attention poison failed (explicitly enabled): {_e}") from _e
         if opts.decoy_apis:
             log("DECOY_APIS", f"Injecting {opts.decoy_api_count} decoy API functions")
             try:
@@ -1575,7 +1578,8 @@ in config/default.json.
                 preprocessed_payload = _da_path
                 log("DECOY_APIS", f"Written to {preprocessed_payload}")
             except Exception as _e:
-                log("DECOY_APIS", f"Failed to inject decoy APIs: {_e}")
+                raise RuntimeError(
+                    f"decoy api injection failed (explicitly enabled): {_e}") from _e
 
     # =========================================================================
     # Stage 1: AST Obfuscation
