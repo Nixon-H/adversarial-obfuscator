@@ -106,3 +106,35 @@ The Darwin/arm64 cloud Mac is now a validated workstation. Evidence:
 - Platform bug found by the migration itself and root-fixed: the startup-hook
   integrity check false-positived every Homebrew python (abspath vs symlinked
   base_prefix) — realpath fix verified by the passing execution above
+
+## Addendum 2 — remaining findings resolved (2026-12-04 continued)
+
+- **F13 licence-worker dead auth params — FIXED.** `deploy_master` accepted
+  `auth_mode`/`auth_hash` and never used them in the generated worker —
+  implying HWID authentication that did not exist. Params removed (zero
+  in-tree callers passed them); silent no-op on a security boundary is worse
+  than absence. Regression pin + phantom-worker/pipeline-security suites green.
+- **F14 HuggingFace unpinned revisions — FIXED.** `_load_llm` now resolves
+  revisions as explicit CLI pin > frozen-table pin > loud warning. Default
+  gpt2 pinned to `607a30d783dfa663caf39e06633721c8d4cfcd7e` (verified against
+  the Hub API; upstream frozen since 2024-02-19). `--model-revision` added.
+  Scoped decision documented: unpinned custom models warn rather than fail
+  hard — hard-fail is a product decision for the operator.
+- **Dead-conditionals sweep — DONE (all 5 audit sites).** Dead `_hard_marker`
+  variable, dead padding/kind/print branches, cosmetic `if True:` wrapper
+  around licence-worker keygen dedented. Semantics unchanged; 20/20 pins.
+- **macOS realpath platform bug — FIXED** (discovered by the Mac migration
+  itself; startup-hook trust check false-positived every Homebrew python).
+- **Attack experiment — COMPLETE with verdict**; see
+  ATTACK_EXPERIMENT_2026-12-04.md. Payload plaintext extracted through the
+  full 7-layer chain; reconstruction verdict measured: skeleton-not-source,
+  algorithm structure exposed, semantic identifiers permanently gone.
+
+### Still open (operator decisions or design work)
+
+- **F15** ~1GB stego fixtures: tracked-vs-regenerated policy — operator decision.
+- **R1** redaction derivation manifest: fail-closed posture is correct until
+  the build emits authoritative derivation metadata; design work, not yet implemented.
+- **F9 residual**: pipeline.py's broader exception-handler classification
+  (228 handlers) — the explicitly-enabled protection stages are fixed; the
+  full classification remains scoped.
