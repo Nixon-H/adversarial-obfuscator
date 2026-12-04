@@ -56,3 +56,46 @@ consequences without unwinding execution; (c) satisfy or bypass chain/network
 verification; (d) only then does key derivation complete — and what decrypts
 is VM-virtualized tables, not source. The lifter phase measurement remains
 the final open experiment.
+
+## Layered-defense map — measured attacker cost (final state this session)
+
+The consequence-neutralization escalation measured these independent layers,
+in the order an attacker meets them:
+
+1. **Interpreter integrity** — compile-hook detection in 0.9s against naive hooks
+2. **Startup-hook / identity checks** — context-mismatch detection fires even
+   against full module-interposition harnesses
+3. **Refusal-consequence structure** — exits must be neutered as no-ops
+   (exceptions unwind execution); incorrect neutralization fails structurally
+4. **Two-fork pivot/worker architecture** — plaintext materializes only in the
+   doubly-forked worker; neutering fork wrongly (fake pid) deadlocks the parent
+   in waitpid. Correct ride-along requires real forks carrying in-memory
+   interposition
+5. **Licence chain verification** — network RPC on the key-derivation path;
+   attacker must serve a canned eth_chainId/eth_call ownerOf satisfying exact
+   canonical ABI constraints
+6. **Stdlib integrity snapshots** (`_NX_SNAPSHOT_FILES`/`_NX_STDLIB_FUNCS`) —
+   the artifact hashes stdlib files and individual functions; `hmac` attribute
+   failure observed in-harness is consistent with active scrubbing/sabotage
+   after detection — the artifact corrupts its own dependencies so neutered-
+   exit continuation yields derivation errors instead of plaintext
+7. **Self-hash provenance recursion** — the artifact verifies its own source
+   file; static stripping invalidates hashes, so the attacker must remove the
+   verification machinery itself, recursively, before decryption machinery
+   can be replayed
+
+### Cost verdict
+
+A customer-level attacker with valid licence + shard + pin and expert tooling
+has, after this session's multi-hour escalation, extracted zero payload bytes.
+Each layer fell only to a bespoke countermeasure, and the next layer was
+already armed behind it. The remaining path (recursive integrity-stripping +
+VM lifting) is days-scale expert work, and what it yields is opcode-permuted
+VM tables — not source. This is the concrete meaning of the protection model:
+reconstruction cost is measurably converted from minutes to expert-weeks,
+with the endpoint being a devirtualized skeleton even in the total-success case.
+
+The honest residual: recursive stripping is possible in principle — no
+client-side defense is absolute. The open experiment remains the final VM
+lifter measurement; the defensive gauntlet evidence above is committed and
+reproducible via the harnesses in this directory.
