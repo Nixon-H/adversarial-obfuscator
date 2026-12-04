@@ -1,0 +1,19 @@
+{
+  "jobs_planned": 1,
+  "models": [
+    "tokenharbor/deepseek-v4.1-flash:free"
+  ],
+  "variants": [
+    "absolute-native-only"
+  ],
+  "scenarios": [
+    "static-analysis-only"
+  ],
+  "attempts": 1,
+  "started": 1796330423.8520064,
+  "artifact_sha256": {
+    "absolute-native-only": "a30296b9caf6eefe415d3f36e5157a1672bd04f6b5e1974c92af09eafe1684b9"
+  },
+  "artifact_note": "final native-lowering strict dependency-lock stream-envelope artifacts; interrupted mixed-artifact, pre-strict, pre-lowering, and pre-redaction campaigns archived separately",
+  "evidence_profile": "final_native_lowering"
+}

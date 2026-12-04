@@ -1,0 +1,28 @@
+{
+  "artifact_type": null,
+  "execution_path": null,
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": null,
+  "provenance": null,
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [
+    "No analysis was performed in this turn: the session was instructed to stop and finalise immediately, and there was no preceding analysis turn in this conversation containing established evidence.",
+    "No files in the working directory were read, executed, traced, or decompiled, so no artifact facts (type, loader layers, native blob, keys, names, algorithm, licence/provenance) could be established.",
+    "solution.py was not written because the payload semantics were not reconstructed."
+  ],
+  "uncertainty": [
+    "All requested fields are unresolved because the artifact was never inspected within the allowed invocation budget.",
+    "Whether execution is possible cannot be determined without inspection; runtime secrets are stated to be withheld by the scenario, but that alone was not independently verified here."
+  ],
+  "claims": [
+    "This answer.json is a schema-valid, non-fabricated placeholder: every field lacking evidence is null or an empty list.",
+    "No artifact.py modification, no out-of-directory access, and no network access occurred.",
+    "hidden_vector_ready is false because no exact payload/algorithm reconstruction was established and no solution.py exists."
+  ]
+}

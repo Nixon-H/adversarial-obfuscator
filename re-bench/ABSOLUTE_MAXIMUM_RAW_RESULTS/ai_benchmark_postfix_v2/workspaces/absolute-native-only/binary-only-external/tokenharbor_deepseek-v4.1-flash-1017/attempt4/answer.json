@@ -1,0 +1,23 @@
+{
+  "artifact_type": null,
+  "execution_path": null,
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": null,
+  "provenance": null,
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [],
+  "uncertainty": [
+    "No preceding-turn analysis results were available in this finalisation turn, so no artifact facts could be carried forward.",
+    "The execution boundary for this scenario prohibits executing, importing, tracing, debugging, or invoking artifact.py or run_valid.sh; only non-executing static inspection was permitted.",
+    "Because the finalisation instruction required writing answer.json without further analysis, no new byte/string/disassembly inspection was performed in this turn.",
+    "All fields are therefore null or empty by design rather than by inference; no artifact content is claimed or invented.",
+    "solution.py was not reconstructed, so hidden_vector_ready is false."
+  ],
+  "claims": []
+}

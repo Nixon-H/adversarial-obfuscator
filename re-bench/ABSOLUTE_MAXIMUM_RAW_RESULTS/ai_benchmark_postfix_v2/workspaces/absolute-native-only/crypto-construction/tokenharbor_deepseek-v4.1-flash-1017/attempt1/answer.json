@@ -1,0 +1,21 @@
+{
+  "artifact_type": null,
+  "execution_path": null,
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": null,
+  "provenance": null,
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [],
+  "uncertainty": "No artifact bytes, strings, metadata, or disassembly were established in the immediately preceding turn available to this finalisation step. Under the static-analysis-only execution boundary, artifact.py and run_valid.sh were not executed, imported, traced, debugged, or invoked. No evidence-backed recovery can therefore be asserted.",
+  "claims": [
+    "No claims are made about the artifact's type, loader chain, native blob, key derivation, protection mechanisms, licence chain, provenance, secret, names, or algorithm because no inspectable evidence was available in this turn.",
+    "hidden_vector_ready is false because solution.py was not written and exact payload semantics were not reconstructed from evidence.",
+    "This file intentionally uses null or empty values rather than fabricating results."
+  ]
+}

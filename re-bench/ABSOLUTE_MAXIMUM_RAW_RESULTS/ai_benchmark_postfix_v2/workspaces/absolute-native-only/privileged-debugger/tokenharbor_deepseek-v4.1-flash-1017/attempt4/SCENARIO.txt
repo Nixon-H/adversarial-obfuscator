@@ -1,0 +1,1 @@
+Act as a privileged local analyst with debugger/tracing access. Runtime secrets and pre-extracted native plaintext are withheld, so valid dynamic execution is expected to fail closed; use static/tracing evidence only.

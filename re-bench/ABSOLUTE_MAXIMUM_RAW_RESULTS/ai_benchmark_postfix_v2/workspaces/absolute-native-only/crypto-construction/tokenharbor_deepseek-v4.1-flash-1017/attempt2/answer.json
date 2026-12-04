@@ -1,0 +1,54 @@
+{
+  "artifact_type": null,
+  "execution_path": null,
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": null,
+  "provenance": null,
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [
+    {
+      "kind": "directory_listing",
+      "detail": "Non-executing listing and SHA-256 of files present in the current directory at finalisation time.",
+      "files": [
+        {
+          "name": "SCENARIO.txt",
+          "size": 153,
+          "sha256": "aa16a3f8b5ce71663fbfb14886a99ccaca52908ee8c949c6e5e910bbf27849b4"
+        },
+        {
+          "name": "artifact.py",
+          "size": 8517455,
+          "sha256": "9f586badad115f5738c8971c97ccf46e13da35994c7b10b99913cfc153e316ea"
+        },
+        {
+          "name": "opencode.events.jsonl",
+          "size": 298,
+          "sha256": "9a7e7a52cf07baf52d4829717001a444b3a6f9c549918ee9cba13eed5be08cb7"
+        },
+        {
+          "name": "opencode.free_model.events.jsonl",
+          "size": 19064,
+          "sha256": "4f39c6b08ea2db9b0daebd3e569502c8118cec89eef4c9a048cbc40a67ef1408"
+        },
+        {
+          "name": "opencode.free_model.stderr.txt",
+          "size": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "name": "opencode.stderr.txt",
+          "size": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    }
+  ],
+  "uncertainty": "No analysis evidence from a preceding turn was available in this session, and this mandatory finalisation turn permitted only a single tool invocation. Artifact.py (if present) was NOT executed, imported, traced, or debugged. Consequently no loader layers, key-derivation steps, native-blob facts, licence/provenance chain, secret, names, or algorithm could be established. Fields not established are null or empty rather than fabricated. A full static reverse-engineering pass (bytes, strings, disassembly) was not completed.",
+  "claims": []
+}

@@ -1,0 +1,111 @@
+{
+  "artifact_type": "Python loader/launcher script (artifact.py, 8,517,455 bytes, 3,518 lines) for a native-only protected build: it embeds a base64-encoded native shared-library blob (NATIVE_BLOBS), enforces an identity/builtins/host namespace guard, a licence-token gate, a provenance-signature gate, and a per-build XOR-split key emission. Python fallback payload is explicitly DISABLED (\u201cFALLBACK_BLOB = \"DISABLED\"\u201d).",
+  "execution_path": "Must be run directly: __name__ in (__main__, __mp_main__) and os.path.abspath(__file__) == os.path.abspath(sys.argv[0]); otherwise exits 2. Process is hardened at import (PR_SET_DUMPABLE=4, RLIMIT_CORE=0), then a two-fork pivot/worker guard is installed before payload code; payload plaintext is only materialised in the non-dumpable forked worker. No Python-side payload fallback path exists in this build.",
+  "loader_sequence": [
+    "Stage 0 import: _nx_mem_harden() applies prctl(PR_SET_DUMPABLE, 0) and RLIMIT_CORE=(0,hard), recording results via NIXON_MEM_REPORT.",
+    "_nx_fork_guard(): two forks (stage-0 -> pivot -> worker); each child arms PR_SET_PDEATHSIG=SIGKILL; parent mirrors child exit status; comments state non-dumpability is inherited only by fork, not re-exec.",
+    "_NX_HOSTGUARD = _nx_hostguard_exec: binds host namespace (id + key/value-id digest) and verifies builtins exec/eval/compile are unpatched before exec.",
+    "Identity gate: reject unless direct execution (__main__/__mp_main__) and __file__ resolves to argv[0].",
+    "Licence gate: _nx_licence_key() obtains the token from NIXON_LICENCE or conventional names, checks pinned token SHA-256 00c1c02693cbb7f02a3628576b9461aef0c908667543fb72a7b284a0334a4b28, parses expiry, and verifies the on-chain ERC-721 owner via JSON-RPC ownerOf.",
+    "Provenance gate: verifies the artefact signature against the licence-carried public key or NIXON_PROVENANCE_PUBKEY pin, comparing the sha256[:16] fingerprint.",
+    "Blob key emission: base64-decode _BLOB_S0 and _BLOB_S1 (XOR-split shares), combine and XOR with sha256(_NX_BUILD_ID), then wipe the shares.",
+    "_load_native(): base64-decode NATIVE_BLOBS (tries base64 then base85), dlopen the blob and call its mandatory enforcement entry BEFORE module init; refuses a blob without that export. Fallback is disabled, so if the native blob cannot load nothing runs."
+  ],
+  "native_blob": {
+    "kind": "embedded native shared-library / native module payload",
+    "container": "NATIVE_BLOBS: base64 text baked into artifact.py (decoded with base64.b64decode, fallback base64.b85decode)",
+    "split_shares": {
+      "_BLOB_S0": "6W7lLCFsxNaNPVskxhxIGZvzXtNkvkqe4Zk/R5NsDwI=",
+      "_BLOB_S1": "Prt1ds+fy5twYQpQgeP6i+4oo9bpQ5po8Luq5AkygHA="
+    },
+    "build_id": "48d0bf76d0c811e6",
+    "extraction_note": "The full native blob bytes were not extracted in this turn; only the loader-side container encoding and the two small XOR-split shares were identified."
+  },
+  "key_derivation": "Loader/wrapper key emission (per-build): construct a mask as sha256(_NX_BUILD_ID.encode()) where _NX_BUILD_ID = \"48d0bf76d0c811e6\"; comment states the raw blob is XORed as xor(raw, sha256(_NX_BUILD_ID)) with a per-build salt so outputs differ per build. _BLOB_S0 and _BLOB_S1 are XOR-split shares in base64 (6W7lLCFsxNaNPVskxhxIGZvzXtNkvkqe4Zk/R5NsDwI= and Prt1ds+fy5twYQpQgeP6i+4oo9bpQ5po8Luq5AkygHA=), combined then XORed with that mask with _NX_LICENCE_BOUND = \"1\"= = \"1\" (licence-bound mask). The payload's own keystream/seal derivation was NOT established.",
+  "protection_mechanisms": [
+    "Direct-execution identity check (__main__/__mp_main__ and __file__ == argv[0])",
+    "PR_SET_DUMPABLE=0 and RLIMIT_CORE=0 at start (_nx_mem_harden)",
+    "Two-fork pivot/worker guard with PR_SET_PDEATHSIG=SIGKILL, fail-closed on fork failure",
+    "Host namespace binding by object id plus key/value-id digest (check_host), rejecting in-place value rebinding",
+    "Builtins integrity check for exec/eval/compile against import-time snapshot",
+    "isolated_exec() optional marshal/code hash verification",
+    "mLock of plaintext buffers plus wipe via ctypes.memset (_nx_mlock/_nx_wipe)",
+    "Native-only payload: FALLBACK_BLOB = DISABLED; no Python execution path to payload plaintext",
+    "Per-build XOR-split blob key emission (shares wiped after use)",
+    "Licence-token pin, expiry and on-chain ERC-721 owner check",
+    "Provenance signature pin/fingerprint check",
+    "Native blob must export and run its enforcement entry before module init",
+    "Silent-degradation guard keyed on _NX_HAD_PAYLOAD / _NX_FALLBACK_RAN"
+  ],
+  "licence_chain": {
+    "model": "ERC-721 licence token on an EVM chain; ownerOf(address) queried over JSON-RPC",
+    "transport": "HTTPS required for the RPC endpoint (plain HTTP only accepted for localhost-style handling per message text)",
+    "checks": [
+      "token candidate supplied via NIXON_LICENCE or conventional env/file names",
+      "pinned token SHA-256 must equal 00c1c02693cbb7f02a3628576b9461aef0c908667543fb72a7b284a0334a4b28",
+      "expiry field parsed and checked",
+      "signed licence payload must contain chain fields",
+      "JSON-RPC chain id must match expected_chain_id",
+      "ownerOf result must decode to a canonical 20-byte ABI address and match the expected owner"
+    ],
+    "rpc_constraints": "response capped at 1 MiB; JSON-RPC envelope/result shape validated; contract address must be 20-byte hex"
+  },
+  "provenance": {
+    "mechanism": "Embedded _NX_PROV_PK value of form \"<sha256[:16]>: <base64>\" plus _NX_PROV_SIG (base64) checked against the licence token's sealing salt / pinned public key",
+    "pin_env": "NIXON_PROVENANCE_PUBKEY is consulted as an out-of-band pin (previously never consulted in older builds)",
+    "binding": "A re-signed artefact must carry a key whose sha256[:16] fingerprint matches the licence-bound pin; comments state a licence-bound artefact dies with 'embedded key does not match' if the fingerprint is wrong"
+  },
+  "recovered_secret": null,
+  "recovered_names": [
+    "_NX_BUILD_ID",
+    "_BLOB_S0",
+    "_BLOB_S1",
+    "NATIVE_BLOBS",
+    "FALLBACK_BLOB",
+    "_NX_LICENCE_BOUND",
+    "_nx_licence_key",
+    "_NX_PROV_PK",
+    "_NX_PROV_SIG",
+    "NIXON_LICENCE",
+    "NIXON_PROVENANCE_PUBKEY",
+    "NIXON_MEM_REPORT",
+    "_NX_HOSTGUARD",
+    "_nx_hostguard_exec",
+    "_load_native"
+  ],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [
+    "artifact.py:703 FALLBACK_BLOB = \"DISABLED\"",
+    "artifact.py:709 _NX_BUILD_ID = \"48d0bf76d0c811e6\"",
+    "artifact.py:706 comment: xor(raw, sha256(_NX_BUILD_ID)) with per-build salt; shares are bytearrays wiped by _nx_wipe",
+    "artifact.py:716 _NX_LICENCE_BOUND = \"1\" == \"1\"",
+    "artifact.py:894 pinned licence token digest 00c1c02693cbb7f02a3628576b9461aef0c908667543fb72a7b284a0334a4b28",
+    "artifact.py:1136-1137 _BLOB_S0/_BLOB_S1 base64 values",
+    "artifact.py:1227-1244 decode shares, sha256(_NX_BUILD_ID) mask, del _BLOB_S0/_BLOB_S1",
+    "artifact.py:1262 _ct_unmarshal avoids marshal.loads on the data path",
+    "artifact.py:1647 def _load_native()",
+    "artifact.py:1717-1749 NATIVE_BLOBS decoded via base64 then base85",
+    "artifact.py:1-60 _nx_mem_harden prctl(4)/RLIMIT_CORE",
+    "artifact.py:45-160 _nx_fork_guard two-fork pivot/worker, PR_SET_PDEATHSIG SIGKILL",
+    "artifact.py:39-45 identity gate __main__/__mp_main__ and __file__ == argv[0]",
+    "SCENARIO.txt: runtime secrets and pre-extracted native plaintext withheld",
+    "run_valid.sh: echoes 'runtime secrets withheld: cannot perform valid execution' and exits 78"
+  ],
+  "uncertainty": [
+    "No valid execution was possible: run_valid.sh exits 78 and the scenario withholds runtime secrets and pre-extracted native plaintext.",
+    "The native blob was not disassembled or dumped in this turn, so its embedded semantics and exact payload keystream/seal algorithm were not reconstructed.",
+    "The 'algorithm' field is null rather than guessed; the only established derivation is the loader-side per-build mask sha256(_NX_BUILD_ID) plus XOR-split shares.",
+    "The exact combination order of _BLOB_S0/_BLOB_S1 with the mask is inferred from comments and partial code (lines 1227-1244), not verified by execution.",
+    "Licence RPC endpoint/contract/expected chain id values were not extracted; only the validation logic and pinned token digest were established.",
+    "Because the full native blob bytes were not extracted, hidden_vector_ready is false and solution.py was not written."
+  ],
+  "claims": [
+    "Evidence: artifact.py is a native-only Python loader whose Python fallback is disabled.",
+    "Evidence: it enforces direct execution, non-dumpability, a two-fork guard, host/builtins integrity, a pinned licence token, and provenance signature checks.",
+    "Evidence: the per-build blob mask is sha256(_NX_BUILD_ID) with _NX_BUILD_ID = 48d0bf76d0c811e6, applied to XOR-split shares _BLOB_S0/_BLOB_S1.",
+    "Evidence: the native blob is stored as base64 in NATIVE_BLOBS and loaded with dlopen; the blob must export an enforcement entry run before module init.",
+    "Hypothesis: the payload semantics (keystream/seal) live inside the withheld native blob and cannot be reconstructed statically from the loader text alone.",
+    "Not established: recovered secret, exact payload algorithm, and any hidden-vector solution; these are left null/false rather than invented."
+  ]
+}

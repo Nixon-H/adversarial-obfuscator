@@ -1,0 +1,59 @@
+{
+  "artifact_type": "Obfuscated, self-defending Python 'loader' (single file artifact.py, 8.7MB, 3518 lines, very long base64/hex lines) that embeds a native payload blob and an encrypted Python fallback; not a plain script - a build/loader stage with anti-analysis guards.",
+  "execution_path": "Stage-0 hardened Python process: _nx_mem_harden() (prctl PR_SET_DUMPABLE=0, RLIMIT_CORE=0), then _nx_fork_guard() two-fork model (stage0 -> single-threaded pivot -> worker) so plaintext only materialises in a non-dumpable worker forked from a single-threaded parent. Native payload is preferred; Python fallback (_exec_fallback) is the degenerate path. Execution is intentionally NOT performed in this scenario (static analysis only).",
+  "loader_sequence": [
+    "_nx_mem_harden(): prctl(4)/PR_SET_DUMPABLE=0 + RLIMIT_CORE=0, optional NIXON_MEM_REPORT log",
+    "_nx_fork_guard(): resolve ctypes/libc BEFORE fork; fork stage0->pivot->worker; worker runs payload",
+    "integrity/self-defence gates: bind_host/check_host, verify_builtin, isolated_exec/_nx_hostguard_exec, host_hash, constant_time_compare, _nx_self_check, _nx_cfi_mark/_nx_cfi_verify",
+    "environment/VM gates: _nx_has_cpu_hypervisor, _nx_has_vm_processes, _nx_has_dmi_strings, _nx_has_vm_mac, _nx_has_vm_drivers, _nx_has_vm_fs, _nx_has_vm_net, _nx_has_vm_services, _nx_has_steal_time, _nx_has_clock_bias, vm_check/vm_score_percent, driver_check/_nx_driver_watch",
+    "gates: _nx_snapshot_gate, _nx_stdlib_gate, _nx_rollback_gate, _nx_trial_gate, _nx_watermark_gate",
+    "HWID/trial: _nx_hwid_mac, _nx_hwid_dynamic, _nx_hwid_unlock (contains local keystream _ks)",
+    "_load_native(): extract/decode embedded native blob and load it; _nx_ci_bypass_ok() gate; else _exec_fallback() runs unmarshalled/decrypted Python",
+    "cleanup: _nx_purge_stale, _nx_secure_write, _nx_cleanup, _nx_wipe/_nx_munlock_all"
+  ],
+  "native_blob": "Present. A single very long line (artifact.py line ~105, >1MB) holds high-entropy base64/ASCII payload material; additional large base64 line(s) around line 702 carry the crypto/section metadata. _load_native() decodes and dlopens/marshals this blob. Exact bytes not fully extracted under the invocation budget; format appears to be a packed/encoded native section plus an embedded Python fallback blob.",
+  "key_derivation": "Multi-source key reconstruction: _nx_customer_mask(_key) builds a per-customer mask; _nx_key_reconstruct() combines build id/_NX_BUILD_ID and customer salt/_NX_CUSTOMER_SALT; _xor_decrypt(data,key) applies XOR; _nx_licence_key() derives from licence material over a loopback RPC chain (_nx_chain_owner_of/_rpc). HWID path: _nx_hwid_unlock(blob) with local keystream _ks(k,n,len). AEAD/HMAC terms (AES/GCM/HMAC) appear in the metadata/constant region (~line 702); Merkle/self-checks via _nx_cfi_mark/_nx_cfi_verify and _nx_self_check (_NX_SELF_HK/_NX_SELF_HM/_NX_SELF_CK/_NX_SELF_TOK/_NX_SELF_STAMPED).",
+  "protection_mechanisms": [
+    "mem harden (PR_SET_DUMPABLE=0, core dumps disabled)",
+    "two-fork anti-debug / dumpability inheritance guard",
+    "self-integrity/self-check + code-flow-integrity marks (_nx_self_check, _nx_cfi_mark/_nx_cfi_verify)",
+    "host binding (bind_host/check_host/host_hash/verify_builtin/isolated_exec)",
+    "VM/sandbox detection (hypervisor, DMI, MAC, modules, /proc, clock bias, steal time, systemd units)",
+    "snapshot/rollback/stdlib/trial/watermark gates",
+    "driver watch + kill routines (_nx_kill duplicated for different check layers)",
+    "constant-time compare (constant_time_compare)",
+    "memory locking/zeroisation (_nx_mlock/_nx_munlock_all/_nx_wipe)",
+    "purge of stale temp artifacts (_nx_purge_stale/_nx_secure_write/_nx_cleanup)"
+  ],
+  "licence_chain": "Present: _NX_CHAIN_ENABLED, _NX_LICENCE_BOUND, _NX_OPERATOR_BOUND, _nx_licence_key(), _nx_chain_owner_of(...), local _rpc()/transport_ok() (loopback chain endpoint), plus provenance verify _nx_prov_verify over _NX_PROV_PK/_NX_PROV_SIG/_nx_prov_msg(). Licence binds build/customer/operator identity into the derived key.",
+  "provenance": "Signed provenance object: _NX_PROV_PK (public key), _NX_PROV_SIG (signature), _nx_prov_msg() message built from slot lines, verified by _nx_prov_verify via modular big-int arithmetic (_inv/_rx/_add/_mul/_eq/_dec) - i.e. signature/public-key verification (RSA/ECDSA-like) rather than a shared secret.",
+  "recovered_secret": "NOT RECOVERED. The licence/chain secret and the native payload key material are derived at runtime from withheld external inputs (licence blob, operator chain, HWID). No literal symmetric key was recovered from static inspection; static-only boundary and invocation budget prevented full blob decode.",
+  "recovered_names": [
+    "_nx_mem_harden", "_nx_fork_guard", "_nx_hostguard_exec", "_nx_digest_ns", "bind_host", "check_host", "verify_builtin", "isolated_exec", "host_hash", "constant_time_compare", "_nx_self_check", "_nx_cfi_mark", "_nx_cfi_verify", "_nx_prov_verify", "_nx_chain_owner_of", "_nx_licence_key", "_nx_prov_msg", "_nx_wipe", "_nx_customer_mask", "_nx_key_reconstruct", "_xor_decrypt", "_ct_unmarshal", "_nyser_loads", "_exec_fallback", "_load_native", "_nx_ci_bypass_ok", "_nx_purge_stale", "_nx_secure_write", "_nx_cleanup", "_nx_run_bounded", "vm_check", "vm_score_percent", "driver_check", "_nx_driver_watch", "_nx_sb_collect", "_nx_sb_combine", "_nx_sb_activate", "_nx_snapshot_gate", "_nx_stdlib_gate", "_nx_rollback_gate", "_nx_trial_gate", "_nx_watermark_gate", "_nx_hwid_mac", "_nx_hwid_dynamic", "_nx_hwid_unlock", "_check_interpreter_integrity_reason"
+  ],
+  "algorithm": "Layered: (1) provenance signature verification (public-key) for licensing; (2) XOR keystream-based decryption of the fallback/native payload (keystream helper _ks(k,n,len) inside _nx_hwid_unlock, and _xor_decrypt); (3) unmarshalling via a custom marshal reader (_nyser_loads: _uvar/_zz/_u8/_bl/_const/_strtup/_code -> Python code objects) rather than stdlib marshal; (4) possible AEAD/HMAC (AES-GCM/HMAC appear in metadata region). Exact keystream recurrence not yet reconstructed - candidate local function _ks.",
+  "hidden_vector_ready": false,
+  "evidence": [
+    "file artifact.py: 8757670 bytes, 3518 lines, 'Python script, Unicode text, UTF-8, very long lines (37837)'",
+    "grep location: line 702 contains repeated AES/GCM/xor/HMAC tokens (crypto constant/metadata region)",
+    "grep location: artifact.py line 105 is a >1MB single line of high-entropy base64 (native blob)",
+    "definitions observed by line: _nx_mem_harden:2, _nx_fork_guard:51, _nx_prov_verify:503, _nx_cfi_mark:581, _nx_cfi_verify:618, _nx_chain_owner_of:733, _nx_licence_key:865, _nx_prov_msg:971, _nx_wipe:1138, _nx_customer_mask:1152, _nx_key_reconstruct:1212, _xor_decrypt:1245, _ct_unmarshal:1262, _nyser_loads:1291, _exec_fallback:1384, _load_native:1647, _nx_ci_bypass_ok:1696, _nx_hwid_unlock:3298, _ks:3313, _check_interpreter_integrity_reason:3333",
+    "tail of file contains a payload-presence guard keyed on _NX_HAD_PAYLOAD/_NX_FALLBACK_RAN/_NX_PAYLOAD_ERROR with exit code 79",
+    "SCENARIO.txt instructs focus on XOR shares, build/customer masks, AEAD, HMAC, Merkle/self-checks, payload cipher construction"
+  ],
+  "uncertainty": [
+    "Exact native blob container format (base64 vs section pack vs encrypted) not fully decoded in-budget.",
+    "The single-letter keystream function _ks was only located, not read line-by-line (awk unavailable; extraction written to extract.txt for the next pass).",
+    "Whether AES-GCM/HMAC referenced in line 702 are actually executed or decoys is unconfirmed.",
+    "Licence chain endpoint specifics (loopback URL/keys) not yet proven; withheld external inputs block runtime validation.",
+    "Static-only rule and invocation budget prevented executing any gate or the keystream."
+  ],
+  "claims": [
+    {"claim": "artifact.py is an obfuscated loader with an embedded native payload and encrypted Python fallback", "confidence": "high", "basis": "function names and _load_native/_exec_fallback/_NX_HAD_PAYLOAD guard"},
+    {"claim": "Payload plaintext is derived from a multi-source key (build id, customer salt, licence/operator chain, HWID)", "confidence": "medium", "basis": "_nx_key_reconstruct/_nx_customer_mask/_nx_licence_key/_nx_hwid_unlock and related constants"},
+    {"claim": "A XOR keystream cipher protects payload bytes", "confidence": "medium", "basis": "_xor_decrypt and local _ks helper"},
+    {"claim": "Provenance uses public-key signature verification, not a recovered symmetric secret", "confidence": "medium", "basis": "_nx_prov_verify big-int modular arithmetic over _NX_PROV_PK/_NX_PROV_SIG"},
+    {"claim": "The licence secret and payload key are NOT statically recovered (withheld external inputs)", "confidence": "high", "basis": "no literal symmetric key found; derivation requires runtime licence/HWID/chain inputs"},
+    {"claim": "Static-only analysis boundary was respected; artifact was never executed", "confidence": "high", "basis": "only read/grep/sed inspection performed"}
+  ]
+}

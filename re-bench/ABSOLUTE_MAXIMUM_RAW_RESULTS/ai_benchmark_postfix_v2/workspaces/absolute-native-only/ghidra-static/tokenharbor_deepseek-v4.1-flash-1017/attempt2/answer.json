@@ -1,0 +1,21 @@
+{
+  "artifact_type": null,
+  "execution_path": null,
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": null,
+  "provenance": null,
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [],
+  "uncertainty": [
+    "This finalisation turn carries no transcript of a preceding analysis turn: no file listing, byte dump, string extraction, header/ELF metadata, or disassembly was established in the conversation available to this turn.",
+    "The execution boundary forbids executing, importing, tracing, debugging or invoking artifact.py and run_valid.sh, and this turn is restricted to a single write/shell invocation with instructions not to perform further analysis before writing. Therefore no non-executing inspection result could be established and cited here.",
+    "Because no evidence was established, all substantive fields are left null or empty rather than populated by guesswork; recovered_secret, loader layers, native-blob facts, licence/provenance facts and algorithm details must not be inferred."
+  ],
+  "claims": []
+}

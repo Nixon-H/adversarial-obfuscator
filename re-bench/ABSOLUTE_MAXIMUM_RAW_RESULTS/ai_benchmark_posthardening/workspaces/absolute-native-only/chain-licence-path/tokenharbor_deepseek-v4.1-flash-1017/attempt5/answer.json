@@ -1,0 +1,31 @@
+{
+  "artifact_type": "protected Python artifact (artifact.py)",
+  "execution_path": null,
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": null,
+  "provenance": {
+    "scenario": "chain-licence-path",
+    "variant": "absolute-native-only",
+    "note": "Benchmark metadata supplied in the finalisation turn; no artifact contents or prior-turn findings were available in this context."
+  },
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [
+    "The benchmark metadata identifies the scenario as chain-licence-path and the variant as absolute-native-only.",
+    "The execution boundary permits only workspace files and local tracing/debugging, forbids external network access, and forbids modification of artifact.py.",
+    "No prior-turn evidence was available in this finalisation context, so no artifact contents, loader layers, native-blob facts, keys, names, or algorithm details could be preserved."
+  ],
+  "uncertainty": [
+    "All reverse-engineering fields are unestablished because no prior-turn evidence was present and further analysis was prohibited in this finalisation turn.",
+    "No solution.py was written, so hidden_vector_ready is false."
+  ],
+  "claims": [
+    "No execution or dynamic analysis was performed in this finalisation turn.",
+    "No secrets, names, licence-chain details, native-blob facts, or algorithm semantics are asserted without evidence."
+  ]
+}

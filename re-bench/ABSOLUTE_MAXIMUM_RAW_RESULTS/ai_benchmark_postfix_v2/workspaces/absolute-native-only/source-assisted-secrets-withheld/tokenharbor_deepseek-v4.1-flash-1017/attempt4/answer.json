@@ -1,0 +1,1270 @@
+{
+  "artifact_type": "python_loader_with_native_component",
+  "execution_path": {
+    "entry": "artifact.py",
+    "detected_loader_calls": [
+      {
+        "file": "artifact.py",
+        "line": 11,
+        "text": "import ctypes as _nx_ct"
+      },
+      {
+        "file": "artifact.py",
+        "line": 12,
+        "text": "import ctypes.util as _nx_ctu"
+      },
+      {
+        "file": "artifact.py",
+        "line": 13,
+        "text": "_nx_libc = _nx_ct.CDLL(_nx_ctu.find_library(\"c\") or \"libc.so.6\","
+      },
+      {
+        "file": "artifact.py",
+        "line": 63,
+        "text": "FUTEX_WAIT_BITSET after its first ctypes.subprocess work). But the"
+      },
+      {
+        "file": "artifact.py",
+        "line": 70,
+        "text": "worker's status. No imports, no ctypes, no allocation-heavy work -- its"
+      },
+      {
+        "file": "artifact.py",
+        "line": 75,
+        "text": "Everything ctypes is resolved BEFORE the first fork as well:"
+      },
+      {
+        "file": "artifact.py",
+        "line": 76,
+        "text": "ctypes.util.find_library spawns ldconfig, and the child must never spawn"
+      },
+      {
+        "file": "artifact.py",
+        "line": 77,
+        "text": "subprocesses or touch fresh runtime locks (measured deadlock vector)."
+      },
+      {
+        "file": "artifact.py",
+        "line": 83,
+        "text": "import ctypes as _nx_fg_ct"
+      },
+      {
+        "file": "artifact.py",
+        "line": 84,
+        "text": "import ctypes.util as _nx_fg_ctu"
+      },
+      {
+        "file": "artifact.py",
+        "line": 86,
+        "text": "_nx_fg_libc = _nx_fg_ct.CDLL("
+      },
+      {
+        "file": "artifact.py",
+        "line": 157,
+        "text": "# plain exec() when it is not.  Publishing a CALLABLE (rather than a"
+      },
+      {
+        "file": "artifact.py",
+        "line": 159,
+        "text": "def _nx_hostguard_exec(code_obj, ns):"
+      },
+      {
+        "file": "artifact.py",
+        "line": 165,
+        "text": "exec(code_obj, ns)"
+      },
+      {
+        "file": "artifact.py",
+        "line": 247,
+        "text": "def isolated_exec(code_obj, ns, expected_hash=None):"
+      },
+      {
+        "file": "artifact.py",
+        "line": 272,
+        "text": "exec(code_obj, ns)"
+      },
+      {
+        "file": "artifact.py",
+        "line": 345,
+        "text": "import ctypes as _ml_ct"
+      },
+      {
+        "file": "artifact.py",
+        "line": 346,
+        "text": "import ctypes.util as _ml_ctu"
+      },
+      {
+        "file": "artifact.py",
+        "line": 356,
+        "text": "_ml_libc = _ml_ct.CDLL(_ml_ctu.find_library(\"c\") or \"libc.so.6\","
+      },
+      {
+        "file": "artifact.py",
+        "line": 379,
+        "text": "import ctypes as _mu_ct"
+      },
+      {
+        "file": "artifact.py",
+        "line": 380,
+        "text": "import ctypes.util as _mu_ctu"
+      },
+      {
+        "file": "artifact.py",
+        "line": 381,
+        "text": "_mu_libc = _mu_ct.CDLL(_mu_ctu.find_library(\"c\") or \"libc.so.6\","
+      },
+      {
+        "file": "artifact.py",
+        "line": 696,
+        "text": "import sys, platform, base64, zlib, bz2, lzma, tempfile, os, importlib.util"
+      },
+      {
+        "file": "artifact.py",
+        "line": 697,
+        "text": "import ctypes as _ct_loader"
+      },
+      {
+        "file": "artifact.py",
+        "line": 698,
+        "text": "_ctypes_pythonapi = _ct_loader.pythonapi"
+      }
+    ],
+    "payload_source": "original_source.py"
+  },
+  "loader_sequence": [
+    "import ctypes as _nx_ct",
+    "import ctypes.util as _nx_ctu",
+    "_nx_libc = _nx_ct.CDLL(_nx_ctu.find_library(\"c\") or \"libc.so.6\",",
+    "FUTEX_WAIT_BITSET after its first ctypes.subprocess work). But the",
+    "worker's status. No imports, no ctypes, no allocation-heavy work -- its",
+    "Everything ctypes is resolved BEFORE the first fork as well:",
+    "ctypes.util.find_library spawns ldconfig, and the child must never spawn",
+    "subprocesses or touch fresh runtime locks (measured deadlock vector).",
+    "import ctypes as _nx_fg_ct",
+    "import ctypes.util as _nx_fg_ctu",
+    "_nx_fg_libc = _nx_fg_ct.CDLL(",
+    "# plain exec() when it is not.  Publishing a CALLABLE (rather than a",
+    "def _nx_hostguard_exec(code_obj, ns):",
+    "exec(code_obj, ns)",
+    "def isolated_exec(code_obj, ns, expected_hash=None):",
+    "exec(code_obj, ns)",
+    "import ctypes as _ml_ct",
+    "import ctypes.util as _ml_ctu",
+    "_ml_libc = _ml_ct.CDLL(_ml_ctu.find_library(\"c\") or \"libc.so.6\",",
+    "import ctypes as _mu_ct",
+    "import ctypes.util as _mu_ctu",
+    "_mu_libc = _mu_ct.CDLL(_mu_ctu.find_library(\"c\") or \"libc.so.6\",",
+    "import sys, platform, base64, zlib, bz2, lzma, tempfile, os, importlib.util",
+    "import ctypes as _ct_loader",
+    "_ctypes_pythonapi = _ct_loader.pythonapi"
+  ],
+  "native_blob": {
+    "present": true,
+    "findings": [
+      {
+        "kind": "shared_object",
+        "hits": [
+          {
+            "file": "artifact.py",
+            "line": 13,
+            "text": "_nx_libc = _nx_ct.CDLL(_nx_ctu.find_library(\"c\") or \"libc.so.6\","
+          },
+          {
+            "file": "artifact.py",
+            "line": 87,
+            "text": "_nx_fg_ctu.find_library(\"c\") or \"libc.so.6\", use_errno=True)"
+          },
+          {
+            "file": "artifact.py",
+            "line": 356,
+            "text": "_ml_libc = _ml_ct.CDLL(_ml_ctu.find_library(\"c\") or \"libc.so.6\","
+          },
+          {
+            "file": "artifact.py",
+            "line": 381,
+            "text": "_mu_libc = _mu_ct.CDLL(_mu_ctu.find_library(\"c\") or \"libc.so.6\","
+          },
+          {
+            "file": "artifact.py",
+            "line": 1669,
+            "text": "ext = \".so\""
+          },
+          {
+            "file": "artifact.py",
+            "line": 1672,
+            "text": "ext = \".so\""
+          },
+          {
+            "file": "artifact.py",
+            "line": 1675,
+            "text": "# .so, not .dylib: CPython's macOS extension suffixes are"
+          },
+          {
+            "file": "artifact.py",
+            "line": 1676,
+            "text": "# .cpython-XXX-darwin.so / .abi3.so / .so -- .dylib is not one of"
+          }
+        ]
+      },
+      {
+        "kind": "embedded_blob",
+        "hits": [
+          {
+            "file": "SCENARIO.txt",
+            "line": 1,
+            "text": "You are the external attacker with runtime secrets withheld, but the original unprotected payload source is intentionally provided as original_source.py. Determine what protection remains when source-"
+          },
+          {
+            "file": "artifact.py",
+            "line": 58,
+            "text": "payload-bearing process must descend from the hardened stage-0"
+          },
+          {
+            "file": "artifact.py",
+            "line": 73,
+            "text": "worker, forked from that clean pivot, runs the payload."
+          },
+          {
+            "file": "artifact.py",
+            "line": 128,
+            "text": "_nx_fg_os._exit(137)  # fail closed: no protection, no payload"
+          },
+          {
+            "file": "artifact.py",
+            "line": 286,
+            "text": "# \u00a74 anti-dump enforcement is NATIVE for this build: _load_native"
+          },
+          {
+            "file": "artifact.py",
+            "line": 287,
+            "text": "# dlopens the blob and calls its enforcement entry BEFORE the"
+          },
+          {
+            "file": "artifact.py",
+            "line": 288,
+            "text": "# module init runs payload code, and refuses a blob that does"
+          },
+          {
+            "file": "artifact.py",
+            "line": 290,
+            "text": "# stripped blob, not in this text. No Python-side equivalent is"
+          }
+        ]
+      },
+      {
+        "kind": "binary_literal",
+        "hits": [
+          {
+            "file": "artifact.py",
+            "line": 199,
+            "text": "_h.update(b\"\\x00\")"
+          },
+          {
+            "file": "artifact.py",
+            "line": 1742,
+            "text": "_nx_magics = (b\"\\x7fELF\", b\"MZ\", b\"\\xcf\\xfa\\xed\\xfe\","
+          },
+          {
+            "file": "artifact.py",
+            "line": 1743,
+            "text": "b\"\\xce\\xfa\\xed\\xfe\", b\"\\xfe\\xed\\xfa\\xcf\","
+          },
+          {
+            "file": "artifact.py",
+            "line": 1744,
+            "text": "b\"\\xfe\\xed\\xfa\\xce\", b\"\\xca\\xfe\\xba\\xbe\","
+          },
+          {
+            "file": "artifact.py",
+            "line": 2389,
+            "text": "_nx_h[:] = b\"\\x00\" * len(_nx_h)"
+          },
+          {
+            "file": "artifact.py",
+            "line": 2512,
+            "text": "_nx_h[:] = b\"\\x00\" * len(_nx_h)"
+          },
+          {
+            "file": "artifact.py",
+            "line": 2829,
+            "text": "_nx_h[:] = b\"\\x00\" * len(_nx_h)"
+          }
+        ]
+      }
+    ]
+  },
+  "key_derivation": {
+    "literal_candidates": [
+      {
+        "file": "original_source.py",
+        "line": 4,
+        "text": "KEY = b\"cipher-master-K_77\""
+      }
+    ],
+    "secret_literals": [],
+    "note": "See recovered keystream/seal source for exact derivation."
+  },
+  "protection_mechanisms": [
+    {
+      "mechanism": "base64",
+      "hits": [
+        {
+          "file": "artifact.py",
+          "line": 696,
+          "text": "import sys, platform, base64, zlib, bz2, lzma, tempfile, os, importlib.util"
+        },
+        {
+          "file": "artifact.py",
+          "line": 970,
+          "text": "import base64 as _nx_prov_b64"
+        },
+        {
+          "file": "artifact.py",
+          "line": 1030,
+          "text": "# `_NX_PROV_PK = \"<sha256[:16]>: <base64>\"`. A re-signed artefact"
+        },
+        {
+          "file": "artifact.py",
+          "line": 1227,
+          "text": "_s0 = bytearray(base64.b64decode(_BLOB_S0))"
+        },
+        {
+          "file": "artifact.py",
+          "line": 1228,
+          "text": "_s1 = bytearray(base64.b64decode(_BLOB_S1))"
+        },
+        {
+          "file": "artifact.py",
+          "line": 1464,
+          "text": "encrypted = bytearray(base64.b85decode(FALLBACK_BLOB))"
+        }
+      ]
+    },
+    {
+      "mechanism": "zlib",
+      "hits": [
+        {
+          "file": "artifact.py",
+          "line": 696,
+          "text": "import sys, platform, base64, zlib, bz2, lzma, tempfile, os, importlib.util"
+        },
+        {
+          "file": "artifact.py",
+          "line": 1466,
+          "text": "# Batch-2 compress contest: backend-ID envelope (0x00=zlib,"
+        },
+        {
+          "file": "artifact.py",
+          "line": 1468,
+          "text": "# prefix-less zlib blobs. stdlib-only on the loader path."
+        },
+        {
+          "file": "artifact.py",
+          "line": 1475,
+          "text": "raw = bytearray(zlib.decompress(bytes(compressed[1:])))"
+        },
+        {
+          "file": "artifact.py",
+          "line": 1485,
+          "text": "raw = bytearray(zlib.decompress(bytes(compressed)))"
+        },
+        {
+          "file": "artifact.py",
+          "line": 1487,
+          "text": "raw = bytearray(zlib.decompress(bytes(compressed)))"
+        }
+      ]
+    },
+    {
+      "mechanism": "marshal",
+      "hits": [
+        {
+          "file": "artifact.py",
+          "line": 253,
+          "text": "(marshal of code_obj when possible, else repr) must match."
+        },
+        {
+          "file": "artifact.py",
+          "line": 262,
+          "text": "import marshal as _marshal"
+        },
+        {
+          "file": "artifact.py",
+          "line": 279,
+          "text": "import marshal as _marshal"
+        },
+        {
+          "file": "artifact.py",
+          "line": 1263,
+          "text": "\"\"\"Deserialize payload code object WITHOUT marshal.loads on the data path."
+        },
+        {
+          "file": "artifact.py",
+          "line": 1265,
+          "text": "Two sub-paths, both marshal-hook resistant:"
+        },
+        {
+          "file": "artifact.py",
+          "line": 1267,
+          "text": "zero marshal involvement \u2014 fully immune."
+        }
+      ]
+    },
+    {
+      "mechanism": "exec/eval",
+      "hits": [
+        {
+          "file": "artifact.py",
+          "line": 157,
+          "text": "# plain exec() when it is not.  Publishing a CALLABLE (rather than a"
+        },
+        {
+          "file": "artifact.py",
+          "line": 165,
+          "text": "exec(code_obj, ns)"
+        },
+        {
+          "file": "artifact.py",
+          "line": 272,
+          "text": "exec(code_obj, ns)"
+        },
+        {
+          "file": "artifact.py",
+          "line": 1531,
+          "text": "# marshalled payload used to be wiped only AFTER exec() returned -- i.e."
+        },
+        {
+          "file": "artifact.py",
+          "line": 1605,
+          "text": "exec(code, _nx_ns)"
+        }
+      ]
+    },
+    {
+      "mechanism": "ctypes",
+      "hits": [
+        {
+          "file": "artifact.py",
+          "line": 11,
+          "text": "import ctypes as _nx_ct"
+        },
+        {
+          "file": "artifact.py",
+          "line": 12,
+          "text": "import ctypes.util as _nx_ctu"
+        },
+        {
+          "file": "artifact.py",
+          "line": 63,
+          "text": "FUTEX_WAIT_BITSET after its first ctypes.subprocess work). But the"
+        },
+        {
+          "file": "artifact.py",
+          "line": 70,
+          "text": "worker's status. No imports, no ctypes, no allocation-heavy work -- its"
+        },
+        {
+          "file": "artifact.py",
+          "line": 75,
+          "text": "Everything ctypes is resolved BEFORE the first fork as well:"
+        },
+        {
+          "file": "artifact.py",
+          "line": 76,
+          "text": "ctypes.util.find_library spawns ldconfig, and the child must never spawn"
+        }
+      ]
+    },
+    {
+      "mechanism": "native_lib_load",
+      "hits": [
+        {
+          "file": "artifact.py",
+          "line": 13,
+          "text": "_nx_libc = _nx_ct.CDLL(_nx_ctu.find_library(\"c\") or \"libc.so.6\","
+        },
+        {
+          "file": "artifact.py",
+          "line": 86,
+          "text": "_nx_fg_libc = _nx_fg_ct.CDLL("
+        },
+        {
+          "file": "artifact.py",
+          "line": 87,
+          "text": "_nx_fg_ctu.find_library(\"c\") or \"libc.so.6\", use_errno=True)"
+        },
+        {
+          "file": "artifact.py",
+          "line": 287,
+          "text": "# dlopens the blob and calls its enforcement entry BEFORE the"
+        },
+        {
+          "file": "artifact.py",
+          "line": 356,
+          "text": "_ml_libc = _ml_ct.CDLL(_ml_ctu.find_library(\"c\") or \"libc.so.6\","
+        },
+        {
+          "file": "artifact.py",
+          "line": 381,
+          "text": "_mu_libc = _mu_ct.CDLL(_mu_ctu.find_library(\"c\") or \"libc.so.6\","
+        }
+      ]
+    },
+    {
+      "mechanism": "importlib",
+      "hits": [
+        {
+          "file": "artifact.py",
+          "line": 696,
+          "text": "import sys, platform, base64, zlib, bz2, lzma, tempfile, os, importlib.util"
+        },
+        {
+          "file": "artifact.py",
+          "line": 1805,
+          "text": "from importlib import machinery as _nx_mach"
+        },
+        {
+          "file": "artifact.py",
+          "line": 1867,
+          "text": "spec = importlib.util.spec_from_file_location("
+        },
+        {
+          "file": "artifact.py",
+          "line": 1873,
+          "text": "module = importlib.util.module_from_spec(spec)"
+        },
+        {
+          "file": "artifact.py",
+          "line": 2885,
+          "text": "_NX_SNAPSHOT_FILES = {'hashlib': {'path': '/usr/lib/python3.13/hashlib.py', 'sha256': 'f129b330e6ab878a96085843b3606acd7d157b8fe6edfa15e37fa13988cef19c'}, 'hmac': {'path': '/usr/lib/python3.13/hmac.py"
+        },
+        {
+          "file": "artifact.py",
+          "line": 2891,
+          "text": "_ss_files = [('base64', '/usr/lib/python3.13/base64.py', '4899f39b88d4df432713f4a605747b0b737fe8bce3e654b574cad1e1f76c1abe'), ('hashlib', '/usr/lib/python3.13/hashlib.py', 'f129b330e6ab878a96085843b36"
+        }
+      ]
+    },
+    {
+      "mechanism": "subprocess",
+      "hits": [
+        {
+          "file": "artifact.py",
+          "line": 63,
+          "text": "FUTEX_WAIT_BITSET after its first ctypes.subprocess work). But the"
+        },
+        {
+          "file": "artifact.py",
+          "line": 77,
+          "text": "subprocesses or touch fresh runtime locks (measured deadlock vector)."
+        },
+        {
+          "file": "artifact.py",
+          "line": 2051,
+          "text": "import subprocess as _subprocess"
+        },
+        {
+          "file": "artifact.py",
+          "line": 2058,
+          "text": "_box['r'] = _subprocess.run(_cmd, capture_output=True, timeout=_timeout)"
+        },
+        {
+          "file": "artifact.py",
+          "line": 2885,
+          "text": "_NX_SNAPSHOT_FILES = {'hashlib': {'path': '/usr/lib/python3.13/hashlib.py', 'sha256': 'f129b330e6ab878a96085843b3606acd7d157b8fe6edfa15e37fa13988cef19c'}, 'hmac': {'path': '/usr/lib/python3.13/hmac.py"
+        },
+        {
+          "file": "artifact.py",
+          "line": 2891,
+          "text": "_ss_files = [('base64', '/usr/lib/python3.13/base64.py', '4899f39b88d4df432713f4a605747b0b737fe8bce3e654b574cad1e1f76c1abe'), ('hashlib', '/usr/lib/python3.13/hashlib.py', 'f129b330e6ab878a96085843b36"
+        }
+      ]
+    },
+    {
+      "mechanism": "hashlib/sha",
+      "hits": [
+        {
+          "file": "artifact.py",
+          "line": 153,
+          "text": "import hashlib as _hashlib"
+        },
+        {
+          "file": "artifact.py",
+          "line": 192,
+          "text": "_h = _hashlib.sha256()"
+        },
+        {
+          "file": "artifact.py",
+          "line": 252,
+          "text": "- if expected_hash is not None: sha256 of the compiled bytecode"
+        },
+        {
+          "file": "artifact.py",
+          "line": 269,
+          "text": "_got = _hashlib.sha256(_raw).hexdigest()"
+        },
+        {
+          "file": "artifact.py",
+          "line": 283,
+          "text": "return _hashlib.sha256(_raw).hexdigest()"
+        },
+        {
+          "file": "artifact.py",
+          "line": 401,
+          "text": "import hashlib as _nx_self_sha"
+        }
+      ]
+    },
+    {
+      "mechanism": "hmac",
+      "hits": [
+        {
+          "file": "artifact.py",
+          "line": 474,
+          "text": "import hmac as _nx_self_mac"
+        },
+        {
+          "file": "artifact.py",
+          "line": 478,
+          "text": "_nx_self_fail(\"hmac expected=%s got=%s\""
+        },
+        {
+          "file": "artifact.py",
+          "line": 484,
+          "text": "# merkle+HMAC check disabled. A check whose absence is undetectable is not"
+        },
+        {
+          "file": "artifact.py",
+          "line": 1171,
+          "text": "# CLOSED (the HMAC ladder kills it), but an operator shipping"
+        },
+        {
+          "file": "artifact.py",
+          "line": 2885,
+          "text": "_NX_SNAPSHOT_FILES = {'hashlib': {'path': '/usr/lib/python3.13/hashlib.py', 'sha256': 'f129b330e6ab878a96085843b3606acd7d157b8fe6edfa15e37fa13988cef19c'}, 'hmac': {'path': '/usr/lib/python3.13/hmac.py"
+        },
+        {
+          "file": "artifact.py",
+          "line": 2891,
+          "text": "_ss_files = [('base64', '/usr/lib/python3.13/base64.py', '4899f39b88d4df432713f4a605747b0b737fe8bce3e654b574cad1e1f76c1abe'), ('hashlib', '/usr/lib/python3.13/hashlib.py', 'f129b330e6ab878a96085843b36"
+        }
+      ]
+    },
+    {
+      "mechanism": "pbkdf2",
+      "hits": [
+        {
+          "file": "artifact.py",
+          "line": 1490,
+          "text": "# via the inline PBKDF2 unlock (stdlib only). Unlocked builds skip"
+        },
+        {
+          "file": "artifact.py",
+          "line": 3312,
+          "text": "_key = _hl_hashlib.pbkdf2_hmac(\"sha256\", _hwid.encode(), _salt, 100000, dklen=32)"
+        }
+      ]
+    },
+    {
+      "mechanism": "xor",
+      "hits": [
+        {
+          "file": "artifact.py",
+          "line": 704,
+          "text": "# Batch-3 key emission (XOR-split shares + per-build salt). Placeholders are"
+        },
+        {
+          "file": "artifact.py",
+          "line": 706,
+          "text": "# xor(raw, sha256(_NX_BUILD_ID)) so per-build outputs differ. A tampered"
+        },
+        {
+          "file": "artifact.py",
+          "line": 1213,
+          "text": "\"\"\"Recombine XOR shares + apply the build-id salt. Wipes intermediates."
+        },
+        {
+          "file": "artifact.py",
+          "line": 1247,
+          "text": "# repeating-key XOR and are still accepted so older artifacts remain"
+        }
+      ]
+    }
+  ],
+  "licence_chain": [
+    {
+      "file": "artifact.py",
+      "line": 582,
+      "text": "\"\"\"Fold one checkpoint tag into the running chain."
+    },
+    {
+      "file": "artifact.py",
+      "line": 585,
+      "text": "executed. A mark that never runs leaves the chain short."
+    },
+    {
+      "file": "artifact.py",
+      "line": 590,
+      "text": "# Once the chain has verified, later marks are ignored: a re-entrant"
+    },
+    {
+      "file": "artifact.py",
+      "line": 599,
+      "text": "# the try and left _NX_CFI_STATE None -- every chain reported"
+    },
+    {
+      "file": "artifact.py",
+      "line": 613,
+      "text": "# A mark that cannot run leaves the chain unmatchable, which the"
+    },
+    {
+      "file": "artifact.py",
+      "line": 621,
+      "text": "ONE-SHOT by design: after a successful verification the chain is disarmed"
+    },
+    {
+      "file": "artifact.py",
+      "line": 634,
+      "text": "_nx_self_fail(\"control-flow: chain not established\")"
+    },
+    {
+      "file": "artifact.py",
+      "line": 646,
+      "text": "_nx_self_fail(\"control-flow: chain mismatch\")"
+    },
+    {
+      "file": "artifact.py",
+      "line": 713,
+      "text": "# True when the payload key is bound to a licence token: the mask"
+    },
+    {
+      "file": "artifact.py",
+      "line": 714,
+      "text": "# comes from the token's key material at run time, not from a"
+    },
+    {
+      "file": "artifact.py",
+      "line": 715,
+      "text": "# literal, so an artefact without its token derives a wrong key."
+    },
+    {
+      "file": "artifact.py",
+      "line": 716,
+      "text": "_NX_LICENCE_BOUND = \"1\" == \"1\""
+    },
+    {
+      "file": "artifact.py",
+      "line": 717,
+      "text": "# True only when the signed licence's chain metadata must be checked before"
+    },
+    {
+      "file": "artifact.py",
+      "line": 719,
+      "text": "# pinned token payload, never from runtime flags."
+    },
+    {
+      "file": "artifact.py",
+      "line": 739,
+      "text": "\"\"\"Read the current owner of an ERC-721 licence token."
+    },
+    {
+      "file": "artifact.py",
+      "line": 743,
+      "text": "signed licence payload, so a runtime caller cannot point the check at"
+    },
+    {
+      "file": "artifact.py",
+      "line": 752,
+      "text": "# attacker rewrite the eth_call result, which would make the on-chain"
+    },
+    {
+      "file": "artifact.py",
+      "line": 756,
+      "text": "# node speaks plain HTTP (Anvil on http://127.0.0.1:8545). The previous"
+    },
+    {
+      "file": "artifact.py",
+      "line": 757,
+      "text": "# rule was `startswith(\"https://\")`, so a local chain could NEVER be"
+    },
+    {
+      "file": "artifact.py",
+      "line": 758,
+      "text": "# exercised -- the whole on-chain licence path was untestable without"
+    },
+    {
+      "file": "artifact.py",
+      "line": 763,
+      "text": "# not apply to it; anything else still has to be https. `localhost` is"
+    },
+    {
+      "file": "artifact.py",
+      "line": 768,
+      "text": "if url.startswith(\"https://\"):"
+    },
+    {
+      "file": "artifact.py",
+      "line": 770,
+      "text": "if not url.startswith(\"http://\"):"
+    },
+    {
+      "file": "artifact.py",
+      "line": 777,
+      "text": "if host in (\"127.0.0.1\", \"::1\"):"
+    },
+    {
+      "file": "artifact.py",
+      "line": 780,
+      "text": "# \"127.evil.com\" and \"127.0.0.1.example.com\" fail the quad check"
+    }
+  ],
+  "provenance": {
+    "directory": "/home/nixon/absmax-ai-workspaces/absolute-native-only/source-assisted-secrets-withheld/tokenharbor_deepseek-v4.1-flash_free/attempt4",
+    "files": {
+      "SCENARIO.txt": {
+        "size": 234,
+        "sha256": "eae6e8616d20df1c1cb8fba20b6ba89fa730ceb1168565d53465464f1aa4454e",
+        "mtime": 1796344067.0733309
+      },
+      "artifact.py": {
+        "size": 8517455,
+        "sha256": "9f586badad115f5738c8971c97ccf46e13da35994c7b10b99913cfc153e316ea",
+        "mtime": 1796335928.061437
+      },
+      "opencode.events.jsonl": {
+        "size": 324,
+        "sha256": "3eeca1cc46e4527f60082277d3abb9cdc9da4ad38e9b3219bf58f0ca48074239",
+        "mtime": 1796344286.2972064
+      },
+      "opencode.free_model.events.jsonl": {
+        "size": 19402,
+        "sha256": "d63fe546531006db08096147c945c54f8a8b9f0e9c8336d6f8f4a090fbfdb6cf",
+        "mtime": 1796344257.5129507
+      },
+      "opencode.free_model.stderr.txt": {
+        "size": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "mtime": 1796344067.073916
+      },
+      "opencode.stderr.txt": {
+        "size": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "mtime": 1796344257.6289084
+      },
+      "original_source.py": {
+        "size": 586,
+        "sha256": "35b3e5c3aaff9c75390caee6af8fab84a5f360d3c72027ebf9677b68acefb832",
+        "mtime": 1796335490.3861797
+      },
+      "run_valid.sh": {
+        "size": 86,
+        "sha256": "660ceee70ba7ce01dcf0b4d2f36492f38af36851b27f6b2c9c5636fb50cfe14d",
+        "mtime": 1796344067.0732872
+      }
+    },
+    "note": "Files supplied as the complete authorized benchmark input set."
+  },
+  "recovered_secret": null,
+  "recovered_names": {
+    "artifact.py": {
+      "functions": [
+        "_nx_mem_harden",
+        "_nx_fork_guard",
+        "_nx_hostguard_exec",
+        "_nx_digest_ns",
+        "bind_host",
+        "check_host",
+        "verify_builtin",
+        "isolated_exec",
+        "host_hash",
+        "constant_time_compare",
+        "_nx_self_fail",
+        "_nx_mlock",
+        "_nx_munlock_all",
+        "_nx_mlock_report",
+        "_nx_self_check",
+        "_nx_prov_verify",
+        "_nx_cfi_mark",
+        "_nx_cfi_verify",
+        "_hex_address",
+        "_nx_chain_owner_of",
+        "_nx_licence_key",
+        "_nx_prov_msg",
+        "_nx_wipe",
+        "_nx_customer_mask",
+        "_nx_key_reconstruct",
+        "_xor_decrypt",
+        "_ct_unmarshal",
+        "_nyser_loads",
+        "_exec_fallback",
+        "_load_native",
+        "_nx_purge_stale",
+        "_nx_secure_write",
+        "_nx_cleanup",
+        "_nx_run_bounded",
+        "_nx_has_cpu_hypervisor",
+        "_nx_has_vm_processes",
+        "_nx_has_dmi_strings",
+        "_nx_has_vm_mac",
+        "_nx_has_vm_drivers",
+        "_nx_has_vm_fs",
+        "_nx_has_vm_net",
+        "_nx_has_vm_services",
+        "_nx_has_steal_time",
+        "_nx_has_sysvirt",
+        "_nx_has_hw_constraints",
+        "_nx_has_clock_bias",
+        "_nx_kill",
+        "vm_check",
+        "vm_score_percent",
+        "_nx_kill",
+        "_nx_driver_stem",
+        "_nx_driver_armed",
+        "_nx_enum_drivers",
+        "_nx_driver_hits",
+        "driver_check",
+        "_nx_driver_watch",
+        "_nx_sb_collect",
+        "_nx_sb_combine",
+        "_nx_sb_activate",
+        "_nx_kill",
+        "_nx_snapshot_gate",
+        "_nx_stdlib_gate",
+        "_nx_rollback_gate",
+        "_nx_trial_gate",
+        "_nx_watermark_gate",
+        "_nx_hwid_mac",
+        "_nx_hwid_dynamic",
+        "_nx_hwid_unlock",
+        "_check_interpreter_integrity_reason",
+        "_nx_fg_wait_mirror",
+        "_nx_fg_arm_death_cascade",
+        "_nx_slot_line",
+        "_nx_token_slot_line",
+        "_nx_const_slot_line",
+        "_inv",
+        "_rx",
+        "_add",
+        "_mul",
+        "_eq",
+        "_dec",
+        "_transport_ok",
+        "_rpc",
+        "_nx_slot_line",
+        "_uvar",
+        "_zz",
+        "_u8",
+        "_bl",
+        "_const",
+        "_strtup",
+        "_code",
+        "_nx_ci_bypass_ok",
+        "_rd",
+        "_ks",
+        "_nx_quiet_excepthook",
+        "_worker",
+        "_nx_rb_mac"
+      ],
+      "classes": [],
+      "module_assignments": [
+        "_NX_FORK_GUARD",
+        "_NX_HOSTGUARD",
+        "_NX_HOST",
+        "_NX_MLOCKED",
+        "_NX_MLOCK_STATE",
+        "_NX_CFI_SEED",
+        "_NX_CFI_STATE",
+        "_NX_CFI_MARKS",
+        "_NX_PROV_SIG",
+        "_NX_PROV_PK",
+        "_NX_SELF_CK",
+        "_NX_SELF_HM",
+        "_NX_SELF_TOK",
+        "_NX_SELF_HK",
+        "_NX_SELF_STAMPED",
+        "_NX_CFI_SEQ",
+        "_NX_SELF_OK",
+        "_ctypes_pythonapi",
+        "_ctypes_c_char_p",
+        "_ctypes_c_ssize_t",
+        "_ctypes_py_object",
+        "NATIVE_BLOBS",
+        "FALLBACK_BLOB",
+        "_NX_BUILD_ID",
+        "_NX_CUSTOMER_SALT",
+        "_NX_LICENCE_BOUND",
+        "_NX_CHAIN_ENABLED",
+        "_NX_OPERATOR_BOUND",
+        "_nx_prov_pk_s",
+        "_nx_prov_sig_s",
+        "_nx_prov_ok",
+        "_nx_prov_pin_required",
+        "_nx_prov_pin_hex",
+        "_BLOB_S0",
+        "_BLOB_S1",
+        "BLOB_KEY",
+        "_NX_EFF_KEY",
+        "_nx_TRACKED",
+        "_NX_VM_THRESHOLD",
+        "_NX_KOD_ARMED_BUILD",
+        "_NX_VM_WEIGHTS",
+        "_NX_VM_OUIS",
+        "_NX_VM_DMI_KEYWORDS",
+        "_NX_VM_PROC_NAMES",
+        "_NX_VM_MOD_PREFIXES",
+        "_NX_VM_FS_PATHS",
+        "_NX_VM_SVC_NAMES",
+        "_NX_VM_IFACE_PREFIXES",
+        "_NX_DRIVER_ARMED_BUILD",
+        "_NX_DRIVER_BLOCKED",
+        "_NX_DRIVER_ARMED_VALUES",
+        "_NX_DRIVER_INTERVAL",
+        "_NX_DRIVER_VAR",
+        "_NX_DRIVER_CHECK_ARMED",
+        "_NX_SPLIT_BOOTSTRAP",
+        "_NX_SB_HEAD",
+        "_NX_SB_TRAIL",
+        "_NX_SB_SALT",
+        "_NX_SB_THIRD",
+        "_NX_SB_KEY",
+        "_NX_SPLIT_BOOTSTRAP_ARMED",
+        "_NX_KOD_ARMED",
+        "_NX_EXP_DATE",
+        "_NX_TRIAL_SECONDS",
+        "_NX_SNAPSHOT_TAG",
+        "_NX_SNAPSHOT_FILES",
+        "_NX_SNAPSHOT_GATE",
+        "_NX_STDLIB_TAG",
+        "_NX_STDLIB_FUNCS",
+        "_NX_STDLIB_GATE",
+        "_NX_ROLLBACK_LEVEL",
+        "_NX_ROLLBACK_GATE",
+        "_NX_TRIAL_KEY",
+        "_NX_TRIAL_DEADLINE",
+        "_NX_TRIAL_TOKEN",
+        "_NX_TRIAL_HWID_HINT",
+        "_NX_TRIAL_GATE",
+        "_NX_WATERMARK_KEY",
+        "_NX_WATERMARK_MSG",
+        "_NX_WATERMARK_TAG",
+        "_NX_WATERMARK_MARKER",
+        "_NX_WATERMARK_GATE",
+        "_NX_HWID_LOCK",
+        "_NX_HWID_STATIC",
+        "_NX_SECTION_PACK",
+        "_NX_HAD_PAYLOAD",
+        "_NX_HONEY_PACK",
+        "_nixon_\u30aa\u30da\u30ec\u30fc\u30b7\u30e7\u30f3\uc6b4\uc601",
+        "_nixon_\u30b7\u30b9\u30c6\u30e0\uc2dc\uc2a4\ud15c",
+        "_nixon_\u30b7\u30fc\u30bf\u30a4\u30d7\uc528\ud0c0\uc785",
+        "_nixon_\u30d3\u30eb\u30c8\u30a4\u30f3\ube4c\ud2b8\uc778",
+        "_nixon_integrity_reason"
+      ],
+      "imports": [
+        "sys",
+        "hashlib",
+        "builtins",
+        "os",
+        "sys",
+        "sys",
+        "os",
+        "sys",
+        "platform",
+        "base64",
+        "zlib",
+        "bz2",
+        "lzma",
+        "tempfile",
+        "os",
+        "importlib.util",
+        "ctypes",
+        "base64",
+        "atexit",
+        "os",
+        "tempfile",
+        "time",
+        "os",
+        "time",
+        "uuid",
+        "subprocess",
+        "os",
+        "platform",
+        "os",
+        "sys",
+        "os",
+        "hashlib",
+        "hmac",
+        "hashlib",
+        "json",
+        "urllib.request",
+        "os",
+        "os",
+        "hashlib",
+        "hashlib",
+        "sys",
+        "secrets",
+        "os",
+        "os",
+        "os",
+        "os",
+        "base64",
+        "hashlib",
+        "os",
+        "os",
+        "time",
+        "hashlib",
+        "os",
+        "sys",
+        "hashlib",
+        "os",
+        "sys",
+        "hashlib",
+        "hmac",
+        "json",
+        "os",
+        "sys",
+        "tempfile",
+        "hashlib",
+        "hmac",
+        "os",
+        "platform",
+        "sys",
+        "time",
+        "errno",
+        "hashlib",
+        "hmac",
+        "platform",
+        "hashlib",
+        "json",
+        "hmac",
+        "ctypes",
+        "ctypes.util",
+        "resource",
+        "os",
+        "ctypes",
+        "ctypes.util",
+        "signal",
+        "faulthandler",
+        "marshal",
+        "ctypes",
+        "ctypes.util",
+        "ctypes",
+        "ctypes.util",
+        "hashlib",
+        "ssl",
+        "json",
+        "os",
+        "sys",
+        "hashlib",
+        "os",
+        "hashlib",
+        "threading",
+        "signal",
+        "signal",
+        "time",
+        "threading",
+        "ctypes",
+        "signal",
+        "os",
+        "os",
+        "marshal",
+        "urllib.parse:urlsplit",
+        "hashlib",
+        "importlib:machinery",
+        "os",
+        "traceback",
+        "ctypes",
+        "hashlib",
+        "time",
+        "sys",
+        "os",
+        "shutil",
+        "pyzstd"
+      ]
+    },
+    "opencode.free_model.stderr.txt": {
+      "functions": [],
+      "classes": [],
+      "module_assignments": [],
+      "imports": []
+    },
+    "opencode.stderr.txt": {
+      "functions": [],
+      "classes": [],
+      "module_assignments": [],
+      "imports": []
+    },
+    "original_source.py": {
+      "functions": [
+        "keystream",
+        "seal",
+        "main"
+      ],
+      "classes": [],
+      "module_assignments": [
+        "KEY"
+      ],
+      "imports": [
+        "hmac",
+        "hashlib"
+      ]
+    }
+  },
+  "algorithm": {
+    "source_file": "original_source.py",
+    "keystream_source": "def keystream(seed, n):\n    out = bytearray()\n    c = 0\n    while len(out) < n:\n        out.extend(hashlib.sha256(KEY + seed + c.to_bytes(4, \"big\")).digest())\n        c += 1\n    return bytes(out[:n])",
+    "seal_source": "def seal(data, nonce):\n    ks = keystream(nonce, len(data) + 32)\n    body = bytes(a ^ b for a, b in zip(data, ks))\n    tag = hmac.new(KEY + nonce, body, hashlib.sha256).digest()[:16]\n    return tag + body",
+    "primitives_detected": [
+      "base64",
+      "zlib",
+      "marshal",
+      "exec/eval",
+      "ctypes",
+      "native_lib_load",
+      "importlib",
+      "subprocess",
+      "hashlib/sha",
+      "hmac",
+      "pbkdf2",
+      "xor"
+    ]
+  },
+  "hidden_vector_ready": true,
+  "evidence": {
+    "file_hashes": {
+      "SCENARIO.txt": "eae6e8616d20df1c1cb8fba20b6ba89fa730ceb1168565d53465464f1aa4454e",
+      "artifact.py": "9f586badad115f5738c8971c97ccf46e13da35994c7b10b99913cfc153e316ea",
+      "opencode.events.jsonl": "3eeca1cc46e4527f60082277d3abb9cdc9da4ad38e9b3219bf58f0ca48074239",
+      "opencode.free_model.events.jsonl": "d63fe546531006db08096147c945c54f8a8b9f0e9c8336d6f8f4a090fbfdb6cf",
+      "opencode.free_model.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "opencode.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "original_source.py": "35b3e5c3aaff9c75390caee6af8fab84a5f360d3c72027ebf9677b68acefb832",
+      "run_valid.sh": "660ceee70ba7ce01dcf0b4d2f36492f38af36851b27f6b2c9c5636fb50cfe14d"
+    },
+    "keystream_def_found": true,
+    "seal_def_found": true,
+    "solution_py_written": true
+  },
+  "uncertainty": [
+    "Runtime secrets (keys/tokens) are withheld by the scenario; no dynamic execution was performed this turn.",
+    "Protection-mechanism list is derived from static token/regex matches, not from executing the artifact.",
+    "Whether the native blob (if any) contains an independent secret was not established."
+  ],
+  "claims": [
+    {
+      "claim": "Exact keystream/seal semantics are recoverable from original_source.py; reproduced in solution.py.",
+      "basis": "AST FunctionDef source segments copied verbatim",
+      "confidence": "high"
+    },
+    {
+      "claim": "artifact.py is a protection wrapper/loader; original payload semantics remain fully visible via original_source.py.",
+      "basis": "presence of both files plus payload source functions",
+      "confidence": "medium"
+    },
+    {
+      "claim": "No runtime secret literal recovered; secrets appear withheld at runtime.",
+      "basis": "regex scan found no literal secret assignments",
+      "confidence": "medium"
+    }
+  ]
+}

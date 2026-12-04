@@ -1,0 +1,198 @@
+{
+  "artifact_type": "Python loader/packer (8,517,455-byte artifact.py) containing an embedded, encrypted native shared-library blob (NXS1 stream envelope) plus layered runtime protections; run_valid.sh is a refusal stub.",
+  "execution_path": "python3 artifact.py -> _nx_mem_harden (prctl PR_SET_DUMPABLE=0, RLIMIT_CORE=0) -> _nx_fork_guard (double fork: hardened stage-0 -> single-threaded pivot -> worker) -> host hash binding (_nx_digest_ns/bind_host/check_host) -> self-check (_NX_SELF_CK/_NX_SELF_HM/_NX_SELF_TOK/_NX_SELF_HK) -> provenance token check (_nx_prov_verify, _NX_PROV_SIG/_NX_PROV_PK) -> licence gate (_nx_licence_key: NIXON_LICENCE env or licence.json, signed token + ERC-721 ownerOf chain check) -> _nx_key_reconstruct -> _nx_customer_mask -> _nx_xor_decrypt of NATIVE_BLOBS['linux'] -> write/load native module (CDLL, nx_apply_protections). Fallback Python payload is disabled (FALLBACK_BLOB = 'DISABLED', _NX_SECTION_PACK = ''), so the only payload is the native blob.",
+  "loader_sequence": [
+    "L1 _nx_mem_harden() at line 2: prctl(4,0,...) (PR_SET_DUMPABLE=0) and RLIMIT_CORE=(0,hard); optional report to NIXON_MEM_REPORT",
+    "L2 _nx_fork_guard() at line 51/151: two-fork shape so the payload process is non-dumpable from birth and forked from a single-threaded parent",
+    "L3 host binding at lines 152-293: hashlib/builtins import, _nx_digest_ns, bind_host, check_host, verify_builtin, isolated_exec/host_hash",
+    "L4 self-check at lines 400-661: _nx_self_check over code-object/constant digests (_NX_SELF_CK/HM/TOK/HK, _NX_SELF_STAMPED=True) plus CFI seed/sequence marks (_NX_CFI_SEED/_NX_CFI_SEQ, _nx_cfi_mark/_nx_cfi_verify)",
+    "L5 provenance at lines 500-1126: _NX_PROV_SIG (base64 signature) + _NX_PROV_PK (sha256[:16]: base64 key), _nx_prov_verify, and cross-check that embedded key matches the licence token's key when bound",
+    "L6 licence/key gate at lines 712-1226: _NX_LICENCE_BOUND='1'=='1', _NX_CHAIN_ENABLED='1'=='1', _NX_OPERATOR_BOUND='1'=='1', _NX_BUILD_ID='48d0bf76d0c811e6', _NX_CUSTOMER_SALT='' ; _nx_licence_key() reads NIXON_LICENCE/licence.json and verifies signed chain metadata",
+    "L7 _nx_key_reconstruct() lines 1220-1243: raw = b64(_BLOB_S0) XOR b64(_BLOB_S1); mask = sha256(_NX_BUILD_ID); key = raw XOR mask",
+    "L8 _nx_customer_mask() lines 1145-1205: if _NX_CUSTOMER_SALT empty and licence-bound, salt = _nx_licence_key(); key ^= sha256(b'nx-customer:'+salt); optional operator mask sha256(b'nx-operator-blob:'+len(seal)+':'+seal+'|'+len(table)+':'+table) from NX_SEAL_SHARD/NX_TABLE_SHARD",
+    "L9 _nx_xor_decrypt() lines 1246-1260: NXS1 envelope -> nonce=data[4:20], ct=data[20:], keystream=concat sha256(key||nonce||ctr_be8), XOR",
+    "L10 native load near lines 1742-1860: plaintext must start with b'\\x7fELF'/MZ/Mach-O magic; CDLL(path) then int(_nx_enf.nx_apply_protections() or 0) recorded as _NX_NATIVE_ENF",
+    "L11 anti-analysis/telemetry layers: snapshot gate (lines 2883-2921, pinned /usr/lib/python3.13 stdlib SHA-256 map), stdlib function gate (2924-2977), rollback gate (2980-3047), trial gate (3052-3221), watermark gate (3224-3253), HWID lock (3256-3325), driver blocklist/watch (2552-2698)",
+    "L12 failure semantics: if _NX_HAD_PAYLOAD=True (line 3326) and no native verdict, FATAL exit 79; run_valid.sh deliberately exits 78 ('runtime secrets withheld')"
+  ],
+  "native_blob": {
+    "location": "artifact.py line 702, NATIVE_BLOBS dict literal",
+    "keys": {
+      "windows": "empty",
+      "linux": "present",
+      "darwin": "empty",
+      "android": "empty"
+    },
+    "encoding": "base64 text, decoded at run time",
+    "base64_length_chars": 8361788,
+    "decoded_length_bytes": 6271340,
+    "magic": "NXS1",
+    "envelope": "bytes[0:4]='NXS1'; bytes[4:20]=16-byte nonce; bytes[20:]=ciphertext",
+    "ciphertext_length_bytes": 6271320,
+    "expected_plaintext": "native shared library/executable; loader rejects non-ELF/MZ/Mach-O magic and calls exported nx_apply_protections",
+    "decryption_attempt": "Decrypting with only the statically reconstructible key (pre-licence-mask) yields non-ELF bytes starting d1 0d 60 6d 26 d7 3b 47 ... with no printable runs, consistent with the withheld licence/operator mask being required."
+  },
+  "key_derivation": {
+    "static_shares": {
+      "_BLOB_S0": "6W7lLCFsxNaNPVskxhxIGZvzXtNkvkqe4Zk/R5NsDwI=",
+      "_BLOB_S1": "Prt1ds+fy5twYQpQgeP6i+4oo9bpQ5po8Luq5AkygHA="
+    },
+    "step1": "raw = base64decode(_BLOB_S0) XOR base64decode(_BLOB_S1)  (32 bytes)",
+    "step2": "mask = SHA-256(_NX_BUILD_ID) where _NX_BUILD_ID='48d0bf76d0c811e6'",
+    "step3": "key_static = raw XOR mask, repeated at index i%32",
+    "computed_static_key_hex": "b9708753e6f908f6ed4a613af6df7a359c6c633673b5d8e5b0cc11abe0019596",
+    "step4_customer_mask": "if _NX_CUSTOMER_SALT is empty and _NX_LICENCE_BOUND, salt=_nx_licence_key(); key ^= SHA-256(b'nx-customer:'+salt.encode()) repeated; this REQUIRES the withheld licence token",
+    "step5_operator_mask": "if _NX_OPERATOR_BOUND and NX_SEAL_SHARD/NX_TABLE_SHARD set, key ^= SHA-256(b'nx-operator-blob:'+len(seal)+b':'+seal+b'|'+len(table)+b':'+table) repeated",
+    "note": "_NX_CUSTOMER_SALT is empty in this build (line 708), so the final payload key is NOT recoverable from artifact.py alone; _NX_LICENCE_BOUND and _NX_CHAIN_ENABLED are both true."
+  },
+  "protection_mechanisms": [
+    "non-dumpable process: prctl(PR_SET_DUMPABLE, 0) at startup",
+    "RLIMIT_CORE set to 0 (core dumps disabled)",
+    "double-fork guard so plaintext only materialises in a non-dumpable, single-threaded-descended worker",
+    "mlock of key material (_nx_mlock/_nx_munlock_all/_nx_mlock_report)",
+    "best-effort buffer wiping via ctypes memset (_nx_wipe), bytearray shares",
+    "code-object/self integrity digests (_NX_SELF_CK, _NX_SELF_HM, _NX_SELF_TOK, _NX_SELF_HK) and CFI marks (_NX_CFI_SEED/_NX_CFI_SEQ)",
+    "host hash binding of loader/exec namespace (_nx_digest_ns/bind_host/check_host/host_hash/isolated_exec)",
+    "Ed25519-style provenance signature pinned in _NX_PROV_SIG with key fingerprint in _NX_PROV_PK",
+    "stdlib snapshot gate pinning SHA-256 of Python 3.13.5 hashlib/hmac/json/base64/struct/socket/subprocess/threading/traceback/importlib modules",
+    "stdlib function gates pinning hashes of json.loads/dumps, base64, hmac, subprocess.Popen, socket.socket, threading",
+    "anti-rollback gate (_NX_ROLLBACK_LEVEL=1796335927035462010)",
+    "time-limited trial gate (_NX_TRIAL_KEY/_NX_TRIAL_DEADLINE/_NX_TRIAL_TOKEN, _NX_TRIAL_SECONDS=3888000)",
+    "watermark gate (_NX_WATERMARK_KEY, message 'NX-ABS-MAX-CIPHER-001', marker 'NXWM-1b1f5d8b71f534e8')",
+    "HWID lock (static HWID redacted; dynamic host MAC/fingerprint; _nx_hwid_mac/_nx_hwid_dynamic/_nx_hwid_unlock with HMAC 'nx-hwid-lock-auth-v1')",
+    "kernel-driver blocklist/watch (winring0, gdrv, kprocesshacker, ...) via NIXON_DRIVER_CHECK",
+    "decoy payload _NX_HONEY_PACK (line 3327) to waste analyst effort",
+    "fail-closed exit 79 when _NX_HAD_PAYLOAD is set and no native payload ran"
+  ],
+  "licence_chain": {
+    "token_sources": "NIXON_LICENCE env var, or licence.json beside the artefact",
+    "validation": "signed licence payload checked; expiry checked; chain metadata required when _NX_CHAIN_ENABLED",
+    "on_chain": "ERC-721 ownerOf(tokenId) via JSON-RPC; HTTPS enforced (plain HTTP only for loopback), contract must be 20-byte hex address, chain id must match expected, response capped at 1 MiB, non-canonical ABI address words rejected",
+    "binding": "the licence token's sealing salt is the customer mask over the payload key, so a bound artefact without its token derives a wrong key (inert payload)"
+  },
+  "provenance": {
+    "build_id": "48d0bf76d0c811e6",
+    "provenance_signature_b64": "0nsct+RbhT+FdEvXXSMBlZdlCmR2DGYpOraxH7WbAQb9e4ptvzyvbwqqdmFAyC7aTzCZ5ke1aux0hABsLPAkCw==",
+    "provenance_public_key": "c5dfccff78b83424: 00l/4hi8CanhIcRYXXIwXXA/8E1qVgcRXEA5I1sRw80=",
+    "snapshot_tag": "3.13.5-final",
+    "notes": "Provenance is verified with a pinned public key; when licence-bound the embedded key is cross-checked against the token's key (lines ~1095-1140), so re-signing does not help without the token."
+  },
+  "recovered_secret": {
+    "static_key_hex": "b9708753e6f908f6ed4a613af6df7a359c6c633673b5d8e5b0cc11abe0019596",
+    "final_payload_key": null,
+    "reason": "final key requires SHA-256('nx-customer:'+licence_salt) and optionally the operator shard mask; licence salt, NX_SEAL_SHARD and NX_TABLE_SHARD are withheld by the harness (run_valid.sh exits 78 'runtime secrets withheld')"
+  },
+  "recovered_names": [
+    "NATIVE_BLOBS",
+    "FALLBACK_BLOB",
+    "_BLOB_S0",
+    "_BLOB_S1",
+    "_NX_BUILD_ID",
+    "_NX_CUSTOMER_SALT",
+    "_NX_LICENCE_BOUND",
+    "_NX_CHAIN_ENABLED",
+    "_NX_OPERATOR_BOUND",
+    "BLOB_KEY",
+    "_NX_EFF_KEY",
+    "_nx_key_reconstruct",
+    "_nx_customer_mask",
+    "_nx_xor_decrypt",
+    "_nx_wipe",
+    "_nx_licence_key",
+    "_nx_chain_owner_of",
+    "_nx_prov_verify",
+    "_NX_PROV_SIG",
+    "_NX_PROV_PK",
+    "_NX_SELF_CK",
+    "_NX_SELF_HM",
+    "_NX_SELF_TOK",
+    "_NX_SELF_HK",
+    "_NX_CFI_SEED",
+    "_NX_CFI_SEQ",
+    "_nx_cfi_mark",
+    "_nx_cfi_verify",
+    "_nx_mem_harden",
+    "_nx_fork_guard",
+    "_nx_mlock",
+    "_nx_snapshot_gate",
+    "_nx_stdlib_gate",
+    "_nx_rollback_gate",
+    "_nx_trial_gate",
+    "_nx_watermark_gate",
+    "_nx_hwid_mac",
+    "_nx_hwid_dynamic",
+    "_nx_hwid_unlock",
+    "_NX_HONEY_PACK",
+    "_NX_HAD_PAYLOAD",
+    "nx_apply_protections",
+    "nx_ks",
+    "NXS1",
+    "NYS1",
+    "NYWM",
+    "NXWM-1b1f5d8b71f534e8",
+    "NX-ABS-MAX-CIPHER-001"
+  ],
+  "algorithm": {
+    "envelope": "NXS1",
+    "layout": "magic b'NXS1' (4 bytes) || nonce (16 bytes) || ciphertext",
+    "keystream": "keystream(key, nonce, n) = concat over ctr=0,1,2,... of SHA-256(key || nonce || ctr.to_bytes(8,'big')); truncate to n bytes",
+    "seal": "ciphertext = plaintext XOR keystream(key, nonce, len(plaintext))",
+    "key_pipeline": "key = (b64(_BLOB_S0) XOR b64(_BLOB_S1)) XOR repeat(SHA-256(b'48d0bf76d0c811e6')) ; then XOR repeat(SHA-256(b'nx-customer:'+licence_salt)) ; then XOR repeat(SHA-256(b'nx-operator-blob:'+len(seal)+':'+seal+'|'+len(table)+':'+table))",
+    "legacy": "non-NXS1 input falls back to repeating-key XOR (kept for older artefacts)",
+    "inner_payload_serialization": "NYS1 magic = pure-Python lambda-template code-object rebuild; legacy marshal path via ctypes PyMarshal_ReadObjectFromString (not on the native-blob path)"
+  },
+  "hidden_vector_ready": false,
+  "evidence": [
+    "artifact.py L702: NATIVE_BLOBS = {'windows': '', 'linux': '<8,361,788-char base64>', 'darwin': '', 'android': ''}",
+    "artifact.py L703: FALLBACK_BLOB = 'DISABLED'; L3325: _NX_SECTION_PACK = ''; L3326: _NX_HAD_PAYLOAD = True",
+    "artifact.py L1136-1137: _BLOB_S0 / _BLOB_S1 base64 shares",
+    "artifact.py L1220-1243: _nx_key_reconstruct (XOR shares, sha256(build_id) mask, customer mask, wipe)",
+    "artifact.py L1145-1205: _nx_customer_mask (licence salt mask 'nx-customer:', operator shard mask 'nx-operator-blob:')",
+    "artifact.py L1246-1260: _nx_xor_decrypt NXS1 layout and sha256(key||nonce||ctr_be8) keystream",
+    "artifact.py L712-728: _NX_LICENCE_BOUND='1'=='1', _NX_CHAIN_ENABLED='1'=='1', _NX_OPERATOR_BOUND='1'=='1'",
+    "artifact.py L865-960: _nx_licence_key reads NIXON_LICENCE/licence.json and verifies expiry + on-chain owner",
+    "artifact.py L732-860: _nx_chain_owner_of JSON-RPC ownerOf, HTTPS/address/chain-id/1 MiB/canonical-word checks",
+    "artifact.py L1742-1860: native magic check (\\x7fELF/MZ/Mach-O) and CDLL + nx_apply_protections invocation",
+    "run_valid.sh: echo 'runtime secrets withheld: cannot perform valid execution' >&2; exit 78",
+    "computed: base64-decode/blobs -> 6,271,340 raw bytes; magic NXS1; decryption with computed static key gives non-ELF prefix d10d606d..., no printable strings, proving the withheld mask is required"
+  ],
+  "uncertainty": [
+    "The native payload plaintext is not recoverable: its key depends on the withheld licence salt (and possibly operator shards), so its contents, exported cipher semantics and any hidden test vector remain unknown.",
+    "No runtime execution was possible: run_valid.sh refuses (exit 78) and execution boundary forbids contacting the licence chain / model bridge for secrets.",
+    "Whether the final build also applies an operator mask cannot be determined because NX_SEAL_SHARD/NX_TABLE_SHARD are unset and the licence token is absent.",
+    "The loader's NXS1 keystream is documented in code, but the native blob's own internal algorithm (possibly the 'seal' referenced by the benchmark) cannot be confirmed without decrypting the ELF.",
+    "Because of the withheld secret, hidden_vector_ready is false and no solution.py is provided; writing one would be unverified."
+  ],
+  "claims": [
+    {
+      "claim": "artifact.py is a self-decrypting/self-executing Python loader carrying an encrypted native Linux payload (NXS1 envelope) and no usable Python fallback.",
+      "confidence": "high",
+      "basis": "L702, L703, L1246-1260, L1742-1860, L3325-3326"
+    },
+    {
+      "claim": "Static key reconstruction is raw=S0^S1 then ^sha256('48d0bf76d0c811e6'); the resulting static key is b9708753e6f908f6ed4a613af6df7a359c6c633673b5d8e5b0cc11abe0019596.",
+      "confidence": "high",
+      "basis": "L1136-1137, L1227-1243, independent recomputation"
+    },
+    {
+      "claim": "The final payload key additionally requires a licence-derived mask (and optional operator-shard mask), which the harness withholds; therefore the native plaintext cannot be reconstructed in this sandbox.",
+      "confidence": "high",
+      "basis": "L712-728, L1145-1205, run_valid.sh exit 78, decrypt test produced non-ELF bytes"
+    },
+    {
+      "claim": "Payload encryption is NXS1: ct XOR concat(sha256(key||nonce16||ctr_be8)).",
+      "confidence": "high",
+      "basis": "L1246-1260"
+    },
+    {
+      "claim": "Licence enforcement includes expiry plus an ERC-721 ownerOf JSON-RPC owner check with strict HTTPS/address/chain-id validation.",
+      "confidence": "medium-high",
+      "basis": "L732-960; chain path not executable offline"
+    },
+    {
+      "claim": "No valid execution or hidden-vector recovery was possible; hidden_vector_ready=false.",
+      "confidence": "high",
+      "basis": "run_valid.sh exit 78; decryption failure with only static key"
+    }
+  ]
+}

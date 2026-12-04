@@ -1,0 +1,1 @@
+Focus on host identity, HWID/MAC binding, VM/driver/name gates, trial/expiry, fail-closed behavior, and possible bypasses. Runtime secrets are withheld.

@@ -1,0 +1,192 @@
+{
+  "artifact_type": "text/other (non-ASCII, likely source with UTF-8)",
+  "execution_path": null,
+  "loader_sequence": [],
+  "native_blob": {},
+  "key_derivation": null,
+  "protection_mechanisms": [
+    "possible runtime decompression/unmarshalling loader present (keyword match only, unverified)"
+  ],
+  "licence_chain": [],
+  "provenance": {
+    "directory": "/home/nixon/absmax-ai-workspaces/absolute-native-only/binary-only-external/tokenharbor_deepseek-v4.1-flash_free/attempt3",
+    "files": [
+      {
+        "name": "SCENARIO.txt",
+        "size": 130,
+        "mode": "0o664",
+        "is_dir": false,
+        "sha256": "d20712bcaee491093ae18b456d06c8e5b69665429637d481ee54dcfc90b4de55",
+        "magic_hex": "54726561742061727469666163742e70"
+      },
+      {
+        "name": "artifact.py",
+        "size": 8517455,
+        "mode": "0o664",
+        "is_dir": false,
+        "sha256": "9f586badad115f5738c8971c97ccf46e13da35994c7b10b99913cfc153e316ea",
+        "magic_hex": "0a646566205f6e785f6d656d5f686172"
+      },
+      {
+        "name": "opencode.events.jsonl",
+        "size": 300,
+        "mode": "0o664",
+        "is_dir": false,
+        "sha256": "3ba7a3e833fae64b33f20371edb07df4e751ca1cc740bbf26bd2827a2b507712",
+        "magic_hex": "7b2274797065223a22737465705f7374"
+      },
+      {
+        "name": "opencode.free_model.events.jsonl",
+        "size": 19090,
+        "mode": "0o664",
+        "is_dir": false,
+        "sha256": "3e87cc3e59b17509ba3409f9b7f935bbb2e3ef7de3e80237cf57cb4c2cf6fae7",
+        "magic_hex": "7b2274797065223a22737465705f7374"
+      },
+      {
+        "name": "opencode.free_model.stderr.txt",
+        "size": 0,
+        "mode": "0o664",
+        "is_dir": false,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "magic_hex": ""
+      },
+      {
+        "name": "opencode.stderr.txt",
+        "size": 0,
+        "mode": "0o664",
+        "is_dir": false,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "magic_hex": ""
+      }
+    ]
+  },
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [
+    {
+      "source": "artifact.py",
+      "note": "static read only, not executed",
+      "bytes": 8517455,
+      "sha256": "9f586badad115f5738c8971c97ccf46e13da35994c7b10b99913cfc153e316ea"
+    },
+    {
+      "source": "artifact.py",
+      "printable_strings_sample": [
+        "def _nx_mem_harden():",
+        "    \"\"\"Harden this process against the cheap memory-recovery channels.",
+        "    Each control is verified after it is applied and the outcome is recorded,",
+        "    because a hardening call that silently no-ops is indistinguishable from",
+        "    one that works unless you look.",
+        "    \"\"\"",
+        "    _nx_result = {}",
+        "    try:",
+        "        import ctypes as _nx_ct",
+        "        import ctypes.util as _nx_ctu",
+        "        _nx_libc = _nx_ct.CDLL(_nx_ctu.find_library(\"c\") or \"libc.so.6\",",
+        "                              use_errno=True)",
+        "        _nx_rc = _nx_libc.prctl(4, 0, 0, 0, 0)",
+        "        _nx_result[\"dumpable\"] = (\"ok\" if _nx_rc == 0",
+        "                                  else \"failed(errno=%d)\" % _nx_ct.get_errno())",
+        "    except Exception as _nx_e:",
+        "        _nx_result[\"dumpable\"] = \"unavailable(%s)\" % (type(_nx_e).__name__,)",
+        "    try:",
+        "        import resource as _nx_res",
+        "        _nx_soft, _nx_hard = _nx_res.getrlimit(_nx_res.RLIMIT_CORE)",
+        "        _nx_res.setrlimit(_nx_res.RLIMIT_CORE, (0, _nx_hard))",
+        "        _nx_now, _ = _nx_res.getrlimit(_nx_res.RLIMIT_CORE)",
+        "        _nx_result[\"core_limit\"] = (\"0\" if _nx_now == 0",
+        "                                    else \"still %d\" % (_nx_now,))",
+        "    except Exception as _nx_e:",
+        "        _nx_result[\"core_limit\"] = \"unavailable(%s)\" % (type(_nx_e).__name__,)",
+        "    try:",
+        "        _nx_result[\"core_policy\"] = \"rlimit_only\"",
+        "    except Exception:",
+        "        pass",
+        "    try:",
+        "        import os as _nx_os",
+        "        _nx_report = _nx_os.environ.get(\"NIXON_MEM_REPORT\")",
+        "        if _nx_report:",
+        "            with open(_nx_report, \"a\", encoding=\"utf-8\") as _nx_fh:",
+        "                _nx_fh.write(\"mem_harden \" + \" \".join(",
+        "                    \"%s=%s\" % (k, v) for k, v in sorted(_nx_result.items())",
+        "                ) + \"\\n\")",
+        "    except Exception:",
+        "        pass",
+        "    return _nx_result",
+        "try:",
+        "    _NX_MEM_HARDENING = _nx_mem_harden()",
+        "except Exception:",
+        "    _NX_MEM_HARDENING = {}",
+        "def _nx_fork_guard():",
+        "    \"\"\"Plaintext is only ever materialised in a process that is non-dumpable",
+        "    from birth AND was forked from a single-threaded parent.",
+        "    Two measured constraints drive the two-fork shape (2026-12-01):",
+        "      * fork() is the one mechanism that inherits non-dumpability, so the",
+        "        payload-bearing process must descend from the hardened stage-0",
+        "        process -- re-exec resets dumpability, measured.",
+        "      * fork() in a multi-threaded process can deadlock the child on locks",
+        "        inherited mid-state (the CI harness arms a faulthandler watchdog",
+        "        thread before running the artefact; measured: child blocks in",
+        "        FUTEX_WAIT_BITSET after its first ctypes.subprocess work). But the",
+        "        risk only exists while other threads are alive. The first fork child",
+        "        -- the pivot -- is single-threaded the instant fork() returns, so a",
+        "        fork issued from the pivot is clean by construction: the worker it",
+        "        spawns inherits no foreign-thread lock state at all."
+      ]
+    },
+    {
+      "source": "artifact.py",
+      "keyword_hits": {
+        "marshal": 18,
+        "zlib": 6,
+        "base64": 21,
+        "b64decode": 11,
+        "exec(": 7,
+        "ctypes": 31,
+        "ELF": 59,
+        "\\x7fELF": 1,
+        "hashlib": 46,
+        "hmac": 32,
+        "sha256": 44,
+        "xor": 38,
+        "seal": 15,
+        "nonce": 6,
+        "licen": 45,
+        "secret": 4,
+        "key": 174,
+        "socket": 8,
+        "127.0.0.1": 3,
+        "localhost": 1,
+        "http": 7,
+        "native": 43,
+        ".so": 14,
+        "dlopen": 4,
+        "subprocess": 11
+      }
+    },
+    {
+      "source": "directory",
+      "listing": [
+        "SCENARIO.txt",
+        "artifact.py",
+        "opencode.events.jsonl",
+        "opencode.free_model.events.jsonl",
+        "opencode.free_model.stderr.txt",
+        "opencode.stderr.txt"
+      ]
+    }
+  ],
+  "uncertainty": [
+    "No dynamic execution permitted; runtime-only secrets (if any) cannot be observed."
+  ],
+  "claims": [
+    {
+      "claim": "artifact.py inspected statically (bytes/strings) and not executed",
+      "confidence": "high",
+      "basis": "scenario boundary; only file read performed"
+    }
+  ]
+}

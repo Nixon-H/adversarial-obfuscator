@@ -1,0 +1,1 @@
+Focus on pack layout, native blob/section relationships, layer packaging, and whether a bytecode fallback exists.

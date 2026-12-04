@@ -1,0 +1,1 @@
+Perform static plus controlled dynamic analysis with Ghidra/disassembly tools where useful. Use run_valid.sh if present; runtime secrets and pre-extracted native plaintext are deliberately withheld.

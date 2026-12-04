@@ -1,0 +1,17 @@
+{
+  "artifact_type": null,
+  "execution_path": null,
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": null,
+  "provenance": null,
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [],
+  "uncertainty": "No analysis results were available to this finalisation turn: the conversation contained no preceding tool output, file contents, disassembly, traces, or recovered values to carry forward. Because the instructions forbid fabricating results and forbid performing further analysis before writing this file, every analytical field is left null/empty rather than guessed. The benchmark metadata mentions artifact.py, runtime.licence, nx_seal_shard.hex, provenance.public.hex, and run_valid.sh, but naming those files is not evidence of their contents, loader layers, key derivation, licence/provenance semantics, or any secret, so none of that was asserted. No solution.py was written, so hidden_vector_ready is false. If the prior analysis turn produced artifacts elsewhere, they were not present in this session context and must not be invented.",
+  "claims": []
+}

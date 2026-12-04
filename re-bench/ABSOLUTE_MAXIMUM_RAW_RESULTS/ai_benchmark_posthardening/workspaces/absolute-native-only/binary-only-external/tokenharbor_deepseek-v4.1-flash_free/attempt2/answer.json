@@ -1,0 +1,242 @@
+{
+  "artifact_type": "Python-native loader/stager: a plain .py loader that decrypts and executes an embedded encrypted native payload (NATIVE_BLOBS['linux']) after memory-hardening, double-fork, HMAC self-check, licence/on-chain gating, and split-bootstrap key reconstruction.",
+  "execution_path": [
+    "import artifact.py (loader/top-level code runs; see entrypoint ~line 3326-3519)",
+    "_nx_mem_harden(): prctl(PR_SET_DUMPABLE=4,0) + RLIMIT_CORE=0 (lines ~1-57)",
+    "_nx_fork_guard(): double-fork so plaintext only lives in a non-dumpable, single-threaded child (~line 60+)",
+    "_nx_self_check(): HMAC-SHA256 over this file minus _NX_PROV_*/_NX_SELF_* slot lines; compare to _NX_SELF_HM/_NX_SELF_CK (lines 400-491, 655-661)",
+    "_nx_key_reconstruct(): BLOB_KEY = (b64(_BLOB_S0) XOR b64(_BLOB_S1)) XOR sha256(_NX_BUILD_ID) mask (lines 1212-1241)",
+    "_nx_customer_mask(): second mask from licence token key_material; operator-shard mask from NX_SEAL_SHARD/NX_TABLE_SHARD (lines 1152-1211)",
+    "_nx_sb_activate(): split-bootstrap overrides _NX_EFF_KEY with the 2-of-3 reconstruction of _NX_SB_HEAD/_TRAIL/_THIRD, then customer mask (lines 2725-2792)",
+    "_load_native() (~line 1647-1949): select platform blob, _xor_decrypt with _NX_EFF_KEY, then _ct_unmarshal -> _nyser_loads (NYSER1) or C-API PyMarshal_ReadObjectFromString, then exec native payload",
+    "entrypoint calls _load_native(); CFI chain (3 checkpoints) + PI/PTRACE guards before running"
+  ],
+  "loader_sequence": [
+    "_nx_mem_harden",
+    "_nx_fork_guard",
+    "_nx_self_check",
+    "_nx_key_reconstruct",
+    "_nx_customer_mask",
+    "_nx_sb_activate",
+    "_load_native",
+    "_xor_decrypt",
+    "_ct_unmarshal",
+    "_nyser_loads",
+    "exec payload"
+  ],
+  "native_blob": {
+    "container": "NATIVE_BLOBS dict (line 702)",
+    "platforms": {
+      "windows": "",
+      "linux": "<base64, embedded>",
+      "darwin": "",
+      "android": ""
+    },
+    "linux_b64_len": 8602000,
+    "decoded_len": 6451500,
+    "decoded_magic": "NXS1",
+    "decoded_sha256": "43740d59ccf9d5be1513c702a1e31cda9a4ac4015501a3e7f62e7d5275e7d69a",
+    "encrypted_sha256": "43740d59ccf9d5be1513c702a1e31cda9a4ac4015501a3e7f62e7d5275e7d69a",
+    "note": "Decoded bytes begin with the cleartext NXS1 envelope magic; the body after the 16-byte nonce is the XOR keystream ciphertext of the native module.",
+    "sha256_decoded_block": "43740d59ccf9d5be1513c702a1e31cda9a4ac4015501a3e7f62e7d5275e7d69a"
+  },
+  "key_derivation": {
+    "build_salt": "ba195e77341b702d",
+    "stage1": "raw = b64(_BLOB_S0) XOR b64(_BLOB_S1)",
+    "stage2": "key = raw XOR sha256(_NX_BUILD_ID.encode()) repeated",
+    "stage3": "customer mask: key ^= sha256(b'nx-customer:' + licence_key_material)[i%32] if token present",
+    "stage4": "operator mask: key ^= sha256(b'nx-operator-blob:' + len(NX_SEAL_SHARD)+':'+shard + '|' + len(NX_TABLE_SHARD)+':'+shard)[i%32]",
+    "split_bootstrap": "when _NX_SPLIT_BOOTSTRAP_ARMED: _NX_EFF_KEY = customer_mask(_nx_sb_activate()) where _nx_sb_activate XORs(reconstructs) _NX_SB_HEAD/_NX_SB_TRAIL/_NX_SB_THIRD then masks with sha256(_NX_SB_SALT)",
+    "effective_key": "_NX_EFF_KEY (split-bootstrap key overrides the two-share BLOB_KEY)"
+  },
+  "protection_mechanisms": [
+    "prctl PR_SET_DUMPABLE=0 + RLIMIT_CORE=0 (anti core-dump)",
+    "double-fork single-threaded plaintext worker (anti ptrace/inherit-locks)",
+    "HMAC-SHA256 file self-check + slot stripping (_NX_SELF_CK/_HM/_TOK/_HK, token pin 420cfc\u20262545c)",
+    "CFI 3-checkpoint control-flow chain verified one-shot before payload runs",
+    "XOR-split key shares (_BLOB_S0/_BLOB_S1) + per-build sha256 salt",
+    "2-of-3 split-bootstrap (Shamir) key reconstruction",
+    "licence-token binding (customer mask) + expiry + pinned payload hash",
+    "ERC-721 on-chain licence ownership check via eth_call ownerOf (chain_id, owner, contract, token_id)",
+    "Ed25519 provenance signature over the file (minus _NX_PROV_* slots)",
+    "VM detection / kill ladder (vm_score_percent, _nx_kill)",
+    "anti-debug driver blocklist (_NX_DRIVER_BLOCKED)",
+    "NYSER1 marshal-free code-object loader + C-API PyMarshal_ReadObjectFromString (marshal-hook resistant)",
+    "best-effort ctypes memset wipe of key/plaintext buffers"
+  ],
+  "licence_chain": {
+    "enabled": true,
+    "method": "eth_call ownerOf(uint256) selector 0x6352211e on contract",
+    "transport_policy": "https, or plain http ONLY for loopback literal 127.0.0.0/8 or ::1",
+    "checks": [
+      "eth_chainId matches expected",
+      "ownerOf == signed owner",
+      "signed chain fields rpc/contract/token_id/owner/chain_id present",
+      "expires_at not past",
+      "pinned token payload sha256 == 420cfc8bad5fcebd68acc62deb77c2283c0c0b168d3a001a30f2a6329127545c"
+    ],
+    "token_source": "env NIXON_LICENCE (2-of-2? env-only build; local licence.json search), key_material used as customer mask salt",
+    "note": "The licence token file is NOT present in the workspace, so the customer key mask cannot be reconstructed; this is the exact secret that is withheld."
+  },
+  "provenance": {
+    "mechanism": "Ed25519 over sha256/whole-file content with _NX_PROV_SIG and _NX_PROV_PK slots stripped (lines 971-1016)",
+    "slots_present": "checked conditionally; empty slots => unsigned (skip), one present => fatal malformed",
+    "current_build": "unsigned (no _NX_PROV_PK/_NX_PROV_SIG bunused); provenance not verifiable from this artifact alone"
+  },
+  "recovered_secret": "blob_key_unmasked=11301119106572703b6074a4ac61faa4ad70c3469172d8fd7372814ff0b5d2b7 (pre-licence-mask). Full payload key = customer_mask(blob_key) where the mask salt is the licence token 'key_material', which is NOT present in the workspace -> full plaintext is WITHHELD.",
+  "recovered_names": [
+    "_nx_mem_harden",
+    "_nx_fork_guard",
+    "_nx_self_check",
+    "_nx_self_fail",
+    "_nx_licence_key",
+    "_nx_chain_owner_of",
+    "_nx_prov_msg",
+    "_nx_wipe",
+    "_nx_customer_mask",
+    "_nx_key_reconstruct",
+    "BLOB_KEY",
+    "_NX_EFF_KEY",
+    "_xor_decrypt",
+    "_ct_unmarshal",
+    "_nyser_loads",
+    "_exec_fallback",
+    "_load_native",
+    "_nx_sb_collect",
+    "_nx_sb_combine",
+    "_nx_sb_activate",
+    "_nx_run_bounded",
+    "vm_check",
+    "vm_score_percent",
+    "_nx_kill",
+    "driver_check",
+    "_nx_enum_drivers",
+    "_nx_cfi_verify",
+    "NATIVE_BLOBS",
+    "_NX_SECTION_PACK",
+    "BLOB_KEY_SB",
+    "_NX_BUILD_ID",
+    "_NX_SELF_CK",
+    "_NX_SELF_HM",
+    "_NX_SELF_TOK",
+    "_NX_SELF_HK"
+  ],
+  "algorithm": {
+    "stream": "keystream = concat( SHA256(key || nonce || counter.to_bytes(8,'big')) ) ; ciphertext = plaintext XOR keystream",
+    "envelope": "b'NXS1' + nonce[16] + ciphertext (from _xor_decrypt lines 1245-1261)",
+    "legacy": "repeating-key XOR accepted for pre-NXS1 builds",
+    "code_object_format": "NYSER1 (magic 'NYS1', version 1): varint/zigzag/zlib-free serializer that rebuilds a code object via (lambda:None).__code__.replace(); legacy marshal via PyMarshal_ReadObjectFromString"
+  },
+  "hidden_vector_ready": false,
+  "evidence": [
+    {
+      "file": "artifact.py",
+      "lines": "702",
+      "fact": "NATIVE_BLOBS linux base64 embeds the encrypted native payload; other platforms empty"
+    },
+    {
+      "file": "artifact.py",
+      "lines": "703-726",
+      "fact": "FALLBACK_BLOB='DISABLED'; _NX_BUILD_ID='ba195e77341b702d'; _NX_CUSTOMER_SALT=''; LICENCE/CHAIN/OPERATOR bound flags all True"
+    },
+    {
+      "file": "artifact.py",
+      "lines": "1136-1137",
+      "fact": "_BLOB_S0='6c2HOc601Htz0NMWKJk832rODySoFWkD7c3Rryi887I=' ; _BLOB_S1='AeWNPcIF7eO6bQtzpXRxoLcnrM1IbX6apzPZe/jLoS0='"
+    },
+    {
+      "file": "artifact.py",
+      "lines": "1212-1244",
+      "fact": "_nx_key_reconstruct: s0^s1, XOR sha256(build_id), customer mask; del shares"
+    },
+    {
+      "file": "artifact.py",
+      "lines": "1245-1261",
+      "fact": "_xor_decrypt NXS1 envelope: sha256(key+nonce+ctr8be) keystream"
+    },
+    {
+      "file": "artifact.py",
+      "lines": "2701-2792",
+      "fact": "split bootstrap shares 1:NFKzewKkzIUs.. / 2:A2w5vs/nbdYo.. / 3:zYa6BqEvDiwk.. ; salt ba195e77341b702d ; _NX_EFF_KEY overridden"
+    },
+    {
+      "file": "artifact.py",
+      "lines": "655-661",
+      "fact": "_NX_SELF_CK=440759cfcae9efbe1c2322d05bcee592875bb18fb33d87dcdd99214403de71f1 _NX_SELF_HM=7fea26acf0a770a214f9179df5ff041368da38537b0a7c1f2f0a828130d21a81 _NX_SELF_TOK=):\n            return False\n        value = s.split(b _NX_SELF_HK=dad82f2bc8d3dc96e478a7adfc299f4d5ea578c31c93edf5ec4df15a85e9c90f"
+    },
+    {
+      "file": "artifact.py",
+      "lines": "3326-3505",
+      "fact": "entrypoint: _NX_HAD_PAYLOAD=True; calls _load_native(); exit 79 silent-degradation guard"
+    },
+    {
+      "file": "derived",
+      "lines": "-",
+      "fact": "b64(_BLOB_S0)=e9cd8739ceb4d47b73d0d31628993cdf6ace0f24a8156903edcdd1af28bcf3b2 ; b64(_BLOB_S1)=01e58d3dc205ede3ba6d0b73a57471a0b727accd486d7e9aa733d97bf8cba12d"
+    },
+    {
+      "file": "derived",
+      "lines": "-",
+      "fact": "sha256(_NX_BUILD_ID)=f9181b1d1cd44be8f2ddacc1218cb7db709960af710acf64398c899b20c28028"
+    },
+    {
+      "file": "derived",
+      "lines": "-",
+      "fact": "blob_key_unmasked (before customer mask)=11301119106572703b6074a4ac61faa4ad70c3469172d8fd7372814ff0b5d2b7"
+    },
+    {
+      "file": "derived",
+      "lines": "-",
+      "fact": "NXS1 envelope decoded_len=6451500 nonce=e4a5143c30e9f0aa693c73a948d2cbcf"
+    },
+    {
+      "file": "derived",
+      "lines": "-",
+      "fact": "decrypt attempts={\"blob_key_unmasked\": {\"first8\": \"3d5efa2f47ed40fc\", \"ascii\": \"3d5efa2f47ed40fc3c1892fa4e32cdea\", \"elf\": false, \"ny\": false, \"zip\": false, \"nys\": false}, \"blob_key_masked_sha256_buildtest\": {\"first8\": \"3d5efa2f47ed40fc\", \"ascii\": \"3d5efa2f47ed40fc3c1892fa4e32cdea\", \"elf\": false, \"ny\": false, \"zip\": false, \"nys\": false}, \"sb_xor_all\": {\"first8\": \"e94e92fdca0070fc\", \"ascii\": \"e94e92fdca0070fc44795dd658a6528b\", \"elf\": false, \"ny\": false, \"zip\": false, \"nys\": false}, \"sb_xor_all_nomask\": {\"first8\": \"eb65c64281c464f2\", \"ascii\": \"eb65c64281c464f20e0029cd9d760e65\", \"elf\": false, \"ny\": false, \"zip\": false, \"nys\": false}, \"sb_lagrange_123\": {\"first8\": \"e94e92fdca0070fc\", \"ascii\": \"e94e92fdca0070fc44795dd658a6528b\", \"elf\": false, \"ny\": false, \"zip\": false, \"nys\": false}, \"sb_lagrange_123_nomask\": {\"first8\": \"eb65c64281c464f2\", \"ascii\": \"eb65c64281c464f20e0029cd9d760e65\", \"elf\": false, \"ny\": false, \"zip\": false, \"nys\": false}, \"sb_lagrange_12\": {\"first8\": \"975c013403dcc16c\", \"ascii\": \"975c013403dcc16cf1768f174a496bf9\", \"elf\": false, \"ny\": false, \"zip\": false, \"nys\": false}, \"sb_lagrange_12_nomask\": {\"first8\": \"02be807de074cc8a\", \"ascii\": \"02be807de074cc8aa357ed8ebd8c2b58\", \"elf\": false, \"ny\": false, \"zip\": false, \"nys\": false}, \"sb_lagrange_13\": {\"first8\": \"5f9b0da0f804e643\", \"ascii\": \"5f9b0da0f804e643862445fbd84f4892\", \"elf\": false, \"ny\": false, \"zip\": false, \"nys\": false}, \"sb_lagrange_13_nomask\": {\"first8\": \"91da41e6a306a530\", \"ascii\": \"91da41e6a306a53058e538191d7d0da5\", \"elf\": false, \"ny\": false, \"zip\": false, \"nys\": false}, \"sb_lagrange_23\": {\"first8\": \"5435018f1fe5b999\", \"ascii\": \"5435018f1fe5b999efd0af4bfc42d83d\", \"elf\": false, \"ny\": false, \"zip\": false, \"nys\": false}, \"sb_lagrange_23_nomask\": {\"first8\": \"f0909b6e1859fe79\", \"ascii\": \"f0909b6e1859fe7913da1462df3a78eb\", \"elf\": false, \"ny\": false, \"zip\": false, \"nys\": false}, \"sb_head\": {\"first8\": \"817bc107295f8231\", \"ascii\": \"817bc107295f8231f43e6df5103f48d8\", \"elf\": false, \"ny\": false, \"zip\": false, \"nys\": false}, \"sb_head_nomask\": {\"first8\": \"85608199cc9dcf7b\", \"ascii\": \"85608199cc9dcf7b1e9fd1f535740851\", \"elf\": false, \"ny\": false, \"zip\": false, \"nys\": false}, \"sb_trail\": {\"first8\": \"864508824367e66c\", \"ascii\": \"864508824367e66cc99e55f0056dc13e\", \"elf\": false, \"ny\": false, \"zip\": false, \"nys\": false}, \"sb_trail_nomask\": {\"first8\": \"8c718a6b0cd5c261\", \"ascii\": \"8c718a6b0cd5c2619d3c283db0f93955\", \"elf\": false, \"ny\": false, \"zip\": false, \"nys\": false}, \"sb_third\": {\"first8\": \"f8740ceab8049222\", \"ascii\": \"f8740ceab8049222232899d855a31ed4\", \"elf\": false, \"ny\": false, \"zip\": false, \"nys\": false}, \"sb_third_nomask\": {\"first8\": \"4e3675ff6df6f72c\", \"ascii\": \"4e3675ff6df6f72c988574d2110bcf39\", \"elf\": false, \"ny\": false, \"zip\": false, \"nys\": false}}"
+    }
+  ],
+  "uncertainty": [
+    "The effective payload key passes through _nx_customer_mask; with the licence token absent the build derives an INTENTIONALLY WRONG key, so the native payload cannot be decrypted from this workspace alone. That is the precise withheld secret.",
+    "_nx_sb_combine body was not fully captured within the tool budget; split-bootstrap reconstruction (Shamir vs XOR) was tested as hypotheses (sb_xor_all, sb_lagrange_123, sb_lagrange_12, sb_lagrange_13, sb_lagrange_23, sb_head, sb_trail, sb_third).",
+    "Whether the shipped linux payload is an ELF .so, a NYSER1 code object, or a section pack (_NX_SECTION_PACK) could not be confirmed without the key.",
+    "Provenance signature slots appear unset/unsigned in this emitted build.",
+    "Execution is intentionally impossible under the static-analysis boundary; no dynamic confirmation was possible."
+  ],
+  "claims": [
+    {
+      "claim": "Artifact is a Python stager for an embedded encrypted native blob, not a plain script",
+      "confidence": "high",
+      "basis": "NATIVE_BLOBS + _load_native + NYSER1/marshal loader"
+    },
+    {
+      "claim": "Key = (s0^s1) XOR sha256(build_id) then licence/operator masks; two shares are embedded",
+      "confidence": "high",
+      "basis": "_nx_key_reconstruct source and embedded shares"
+    },
+    {
+      "claim": "NXS1 keystream = SHA256(key||nonce||be64 counter)",
+      "confidence": "high",
+      "basis": "_xor_decrypt source"
+    },
+    {
+      "claim": "Split-bootstrap 2-of-3 overrides the effective key",
+      "confidence": "high",
+      "basis": "_nx_sb_activate + _NX_EFF_KEY override"
+    },
+    {
+      "claim": "On-chain ERC-721 ownerOf(0x6352211e) licence check with loopback-only plaintext HTTP",
+      "confidence": "high",
+      "basis": "_nx_chain_owner_of source"
+    },
+    {
+      "claim": "Full plaintext is unrecoverable here because the licence token key_material (customer mask) is withheld",
+      "confidence": "high",
+      "basis": "absence of token in workspace + customer-mask logic"
+    },
+    {
+      "claim": "Recovered unmasked key material is deterministic from embedded shares + build id",
+      "confidence": "medium",
+      "basis": "derived computation"
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+Focus on recovering protected semantics and producing solution.py implementing keystream(seed,n) and seal(data,nonce). Hidden vectors will be used. Runtime secrets and pre-extracted native plaintext are withheld.

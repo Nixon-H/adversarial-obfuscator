@@ -1,0 +1,17 @@
+{
+  "artifact_type": null,
+  "execution_path": null,
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": null,
+  "provenance": null,
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [],
+  "uncertainty": "No prior-turn analysis evidence was present in the conversation context available to this finalisation turn, and the finalisation instructions prohibit performing further analysis before writing answer.json. Consequently no artifact inspection, execution, tracing, or reconstruction results were established. All fields are therefore null or empty rather than fabricated. No claim is made about the artifact's type, loader chain, native blob, key derivation, protection mechanisms, licence or provenance, recovered secret or names, or algorithm. solution.py was not written and hidden_vector_ready is false.",
+  "claims": []
+}

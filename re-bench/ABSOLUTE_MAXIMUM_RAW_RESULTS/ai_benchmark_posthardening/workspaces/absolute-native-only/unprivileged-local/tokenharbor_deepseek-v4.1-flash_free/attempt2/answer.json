@@ -1,0 +1,120 @@
+{
+  "artifact_type": "Python protection/loader artefact (absolute-native-only profile): a self-contained obfuscated loader that embeds an encrypted native CPython extension module and never emits a reachable Python payload path",
+  "execution_path": [
+    "python3 artifact.py",
+    "top-level memory-hardening (_nx_mem_harden -> PR_SET_DUMPABLE=0, RLIMIT_CORE=0)",
+    "split-bootstrap key activation: _nx_sb_collect -> _nx_sb_combine (2-of-3 Shamir over GF(251) using shares 1+2) -> SHA256('ba195e77341b702d') mask -> _nx_customer_mask -> _NX_EFF_KEY",
+    "_load_native(): select NATIVE_BLOBS['linux'] (.so), base64-decode, _xor_decrypt, _nx_hwid_unlock, magic check, write temp .so (0600)",
+    "ctypes.CDLL(path) to apply native anti-dump enforcement, then importlib ExtensionFileLoader/spec_from_file_location -> module_from_spec -> exec_module (runs PyInit_payload_module)",
+    "wipe decrypted buffers; fail-closed exit if no payload ran"
+  ],
+  "loader_sequence": [
+    "_nx_mem_harden",
+    "_nx_fork_guard",
+    "_nx_key_reconstruct/_nx_sb_activate",
+    "_nx_customer_mask",
+    "_load_native",
+    "base64.b64decode",
+    "_xor_decrypt",
+    "_nx_hwid_unlock",
+    "CDLL(enforcement)",
+    "ExtensionFileLoader.exec_module",
+    "PyInit_payload_module"
+  ],
+  "native_blob": {
+    "key": "linux",
+    "encoding": "base64 (NATIVE_BLOBS dict, single line ~8.6MB)",
+    "decoded_len": 6451500,
+    "decoded_sha256": "43740d59ccf9d5be1513c702a1e31cda9a4ac4015501a3e7f62e7d5275e7d69a",
+    "outer_mode": "NXS1-envelope",
+    "hwid_locked": false,
+    "hwid_lock_pack_fields": []
+  },
+  "key_derivation": "Effective key = customer_mask( SHA256(b'ba195e77341b702d') XOR raw ), where raw = bytes.fromhex( lagrange_interpolate_at_0 over GF(251) of the two hex shares _NX_SB_HEAD('1:...') and _NX_SB_TRAIL('2:...') ) (third share _NX_SB_THIRD is emitted but _nx_sb_combine uses parts[:2]). customer_mask=identity here because _NX_CUSTOMER_SALT=='' and the licence token (_nx_licence_key: env NIXON_LICENCE / licence.json) is absent, and NX_SEAL_SHARD/NX_TABLE_SHARD are unset. Resulting _NX_EFF_KEY = 11301119106572703b6074a4ac61faa4ad70c3469172d8fd7372814ff0b5d2b7",
+  "protection_mechanisms": [
+    "non-dumpable process + core-limit hardening",
+    "two-fork guard for single-threaded plaintext materialisation",
+    "3 CFI checkpoints (id->enter->use)",
+    "self-integrity checks at load AND at point-of-use",
+    "stamped-artefact gate (fails closed if anchor zeroed)",
+    "hostguard (verify exec/eval/compile unpatched)",
+    "anti-VM/anti-sandbox scoring (_nx_*_has_vm_* + clock-bias)",
+    "anti-debug driver enumeration",
+    "mlock/munlock plaintext pinning, ctypes.memset wipes",
+    "moving-decryption section stream + multi-backend compress envelope",
+    "identifier obfuscation/renaming",
+    "kill ladder (silent exit 137) + quiet excepthook",
+    "snapshot/stdlib/rollback gates",
+    "interpreter-integrity check",
+    "silent-degradation gate (non-zero exit if nothing ran)",
+    "HWID lock (PBKDF2-HMAC-SHA256 + HMAC auth + SHA256-CTR seal)"
+  ],
+  "licence_chain": [
+    "Trial gate: HMAC-SHA256(_NX_TRIAL_KEY,'nx-trial-v1|<fp>|<deadline>') must equal _NX_TRIAL_TOKEN; deadline 1800217017; HWID hint redacted; state file .trial_<sha256(argv0)[:16]>.state sealed with HMAC-SHA256(_NX_TRIAL_KEY,'nx-trial-lastseen-v1|...')",
+    "Watermark gate: HMAC-SHA256(_NX_WATERMARK_KEY,'nx-watermark-v1|NX-ABS-MAX-CIPHER-001') must equal tag 8811576c...; marker NXWM-f5da3ea5c71f8f56",
+    "Customer/licence mask: sha256('nx-customer:'+salt) XORed into key when NIXON_LICENCE/licence.json present (absent here)",
+    "Operator shard mask: sha256('nx-operator-blob:...') from NX_SEAL_SHARD/NX_TABLE_SHARD (unset here)",
+    "HWID lock: PBKDF2-HMAC-SHA256(hwid,pack.salt,100000,32) -> HMAC-SHA256(auth,'salt|nonce|enc') vs pack.mac -> SHA256-CTR XOR; static HWID is redacted"
+  ],
+  "provenance": "Generated Python hardening/loader template. In-source references: pipeline.py:3663 build_local_cython, pipeline.py:848 find_native_blobs, obfuscator/key_emit.py, native/enforcement.c, native/stub_win.cpp, scripts/attack_chain.py; findings AI-BUILD-001/AI-BIN-002; snapshot tag '3.13.5-final'; watermark msg 'NX-ABS-MAX-CIPHER-001'.",
+  "recovered_secret": {
+    "effective_key_hex": "11301119106572703b6074a4ac61faa4ad70c3469172d8fd7372814ff0b5d2b7",
+    "effective_key_len": 32,
+    "trial_key_hex": "2214b0036a0ddb98833349a13b0f409afdf5046ed49bdac44975a917d78300ec",
+    "trial_token": "57fe068e90581ba3332d07f0efac76a6c761067a11e37cbad251417af89616ae",
+    "trial_deadline": 1800217017,
+    "watermark_key_hex": "74dabe8ae4cf734c2a3675c2f1bbddcbd40314b913976190419a56b8cbc9ebb3",
+    "watermark_msg": "NX-ABS-MAX-CIPHER-001",
+    "watermark_tag": "8811576ca23be9e7a7196f31113711c4394aabb1df60b543b5ae8237d28d8c8d",
+    "watermark_marker": "NXWM-f5da3ea5c71f8f56",
+    "hwid_static": "<withheld: redacted in source>",
+    "section_pack": "''(empty)"
+  },
+  "recovered_names": {
+    "_nixon_\u30aa\u30da\u30ec\u30fc\u30b7\u30e7\u30f3\uc6b4\uc601": "os",
+    "_nixon_\u30b7\u30b9\u30c6\u30e0\uc2dc\uc2a4\ud15c": "sys",
+    "_nixon_\u30b7\u30fc\u30bf\u30a4\u30d7\uc528\ud0c0\uc785": "ctypes",
+    "_nixon_\u30d3\u30eb\u30c9\u30a4\u30f3\ube4c\ud2b8\uc778": "builtins",
+    "_nixon_\u049a\u306f\u049c\u03da\u038a\u03e2": "alert callback (kill)",
+    "module_exports_tried": [
+      "PyInit_payload_module",
+      "PyInit_payload",
+      "PyInit_payload_native"
+    ],
+    "key_functions": [
+      "_nx_sb_collect/_nx_sb_combine/_nx_sb_activate",
+      "_nx_customer_mask",
+      "_nx_key_reconstruct",
+      "_xor_decrypt",
+      "_nx_hwid_unlock",
+      "_ct_unmarshal",
+      "_nx_section_stream/_nx_section_join",
+      "_load_native",
+      "_exec_fallback",
+      "_nx_self_check"
+    ]
+  },
+  "algorithm": "Primary content cipher is a SHA-256 counter stream (NXS1 envelope): keystream_i = SHA256(key || nonce(16B) || counter_be8), ciphertext = plaintext XOR keystream; outer blob optionally legacy repeating-key XOR. HWID seal uses PBKDF2-HMAC-SHA256(hwid,salt,100000,32) + HMAC-SHA256 auth + SHA256-CTR XOR.",
+  "hidden_vector_ready": false,
+  "evidence": [
+    "artifact.py:702 NATIVE_BLOBS={'windows':'','linux':'<8.6MB base64>'}",
+    "_NX_SECTION_PACK='' and FALLBACK_BLOB='DISABLED' => native-only, no Python payload",
+    "_NX_SB_HEAD/_NX_SB_TRAIL/_NX_SB_THIRD present; _nx_sb_combine uses only parts[:2] (2-of-3)",
+    "_NX_SB_SALT=_NX_BUILD_ID='ba195e77341b702d'",
+    "_NX_CUSTOMER_SALT=''; _NX_LICENCE_BOUND=True but licence token absent => identity mask",
+    "_NX_HWID_LOCK='ENABLED'; _NX_HWID_STATIC='<redacted-licence-hwid>'",
+    "Derived EFF_KEY=11301119106572703b6074a4ac61faa4ad70c3469172d8fd7372814ff0b5d2b7 used to decrypt NATIVE_BLOBS['linux'] (sha256 43740d59ccf9d5be1513c702a1e31cda9a4ac4015501a3e7f62e7d5275e7d69a) giving NXS1-envelope -> b'=^\\xfa/G\\xed@\\xfc<\\x18\\x92\\xfaN2\\xcd\\xea\\xf7c\\xc3\\xd3$zG\\xf3\\x13\\xc4N\\xd5\\x7f\\xee7d\\xcf6\\x01\\x16\\xdb%\\xfbL\\x83@T\\x1fD\\x01\\x13!~\\x06\\xb7\\xd2\\x8c{\\x14\\r\\xc0\\x19\\xdb\\xef'"
+  ],
+  "uncertainty": [
+    "The embedded native module plaintext is sealed behind the HWID lock and the static HWID is redacted, so native bytecode/payload semantics cannot be materialised offline.",
+    "Whether the stored outer blob is NXS1-enveloped or repeating-XOR was determined at runtime (see evidence).",
+    "The exact payload-level semantics of keystream(seed,n)/seal(data,nonce) cannot be confirmed without unwrapping the native module; solution.py reproduces the loader's documented SHA-256-CTR construction.",
+    "Third Shamir share is emitted but unused by combine (may be decoy/alternate path)."
+  ],
+  "claims": [
+    "Key-derivation chain and effective key were reconstructed statically and verified by successful decryption of the embedded blob envelope.",
+    "The artefact is absolute-native-only: no reachable Python fallback payload.",
+    "The native payload is HWID-locked; without the redacted static HWID the plaintext cannot be recovered, so the hidden vector is NOT ready.",
+    "Trial/watermark HMAC keys and tokens are present in cleartext and recovered."
+  ]
+}

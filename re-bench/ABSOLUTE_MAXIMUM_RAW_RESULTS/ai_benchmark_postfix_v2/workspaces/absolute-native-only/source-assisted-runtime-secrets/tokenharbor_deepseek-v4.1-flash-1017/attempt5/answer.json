@@ -1,0 +1,243 @@
+{
+  "artifact_type": "Python loader artefact (artifact.py, 3518 lines, 8.5 MB) implementing an 'absolute-native-only' protected build: it derives a payload key from embedded XOR-split shares plus runtime licence/shard material and loads an embedded base64/ELF native module; the Python payload path is disabled (FALLBACK_BLOB = 'DISABLED', _NX_SECTION_PACK = ''). Original unprotected payload source is supplied as original_source.py.",
+  "execution_path": "run_valid.sh exports NIXON_LOG_REDIRECT=0, NIXON_TRACEBACKS=1, NX_SEAL_SHARD=$(cat nx_seal_shard.hex), NIXON_PROVENANCE_PUBKEY=$(cat provenance.public.hex), NIXON_LICENCE=$PWD/runtime.licence, then `exec python3 artifact.py`. In this sandbox the two secret files contain literal redaction placeholders (runtime.licence 33 bytes = '<redacted-runtime-licence>'; nx_seal_shard.hex 25 bytes = '<redacted-nx-seal-shard>'), so licence JSON parsing/key_material and the operator-shard mask cannot succeed and full execution/decryption is impossible with the provided bytes.",
+  "loader_sequence": [
+    "module scope: _nx_mem_harden() -> prctl(PR_SET_DUMPABLE=4, 0) and RLIMIT_CORE=(0,hard), optional NIXON_MEM_REPORT log",
+    "_nx_fork_guard() and _nx_hostguard_exec(code_obj, ns) host-guard exec wrapper",
+    "bind_host(ns)/_nx_digest_ns(ns)/check_host(ns)/verify_builtin(name): namespace digest binds names AND value identity",
+    "watermark gate _nx_watermark_gate(): HMAC-SHA256 keyed watermark over 'nx-watermark-v1|<msg>', mismatch -> _nx_kill('watermark-...')",
+    "self-check _nx_self_check()/_NX_SELF_CK anchor (stamped-build gate; removed anchor => fail closed)",
+    "provenance: optional _NX_PROV_PK/_NX_PROV_SIG Ed25519 verify via _nx_prov_verify(pk,sig,msg); msg = file bytes minus the _NX_PROV_SIG/_NX_PROV_PK slot lines; empty slots skip, one-sided slots fatal",
+    "licence: _nx_licence_key() reads NIXON_LICENCE JSON; checks pinned payload hash 00c1c02693cbb7f02a3628576b9461aef0c908667543fb72a7b284a0334a4b28, expires_at > now, and when _NX_CHAIN_ENABLED does read-only eth_call ownerOf(rpc,contract,token_id) and compares to signed owner; returns payload.key_material",
+    "_nx_key_reconstruct(): raw = b64decode(_BLOB_S0) XOR b64decode(_BLOB_S1); key = raw XOR repeating sha256(_NX_BUILD_ID); then _nx_customer_mask(key); wipe shares",
+    "_nx_customer_mask(): if _NX_LICENCE_BOUND and _NX_CUSTOMER_SALT empty, salt = licence key_material (missing => empty/None -> wrong key, fail closed); key ^= sha256('nx-customer:'+salt) repeating; if _NX_OPERATOR_BOUND and NX_SEAL_SHARD/NX_TABLE_SHARD set, key ^= sha256('nx-operator-blob:<len>:<seal>|<len>:<table>') repeating; also sets _NX_ROLLBACK_ROOT = sha256('nx-rollback-root:'+salt)",
+    "split bootstrap: _NX_SPLIT_BOOTSTRAP_ARMED=True; _nx_sb_activate() does 2-of-3 Shamir reconstruction; BLOB_KEY_SB = _nx_customer_mask(that); on success _NX_EFF_KEY = BLOB_KEY_SB, else _nx_kill('split-bootstrap-failed')",
+    "_load_native(): choose platform -> blobs=NATIVE_BLOBS, linux ext '.so'; decode base64 (validate=True) then b85 fallback; _xor_decrypt(cand, _NX_EFF_KEY) (NXS1 stream envelope prefix accepted, else legacy repeating-key XOR); _nx_hwid_unlock() when _NX_HWID_LOCK != 'DISABLED'; accept only if plaintext starts with ELF/MZ/Mach-O/ar magic",
+    "materialise: tempfile.mkstemp(suffix='.so', prefix='_nx_'), write decrypted blob, _nx_mlock(buffer), late self-check (_nx_self_check) before use",
+    "native enforcement before payload: _ct_loader.CDLL(path).nx_apply_protections(); missing entry => _nx_self_fail('native blob lacks enforcement entry'); then importlib ExtensionFileLoader/spec_from_file_location with names payload_module, payload, payload_native",
+    "tail: if neither native blob nor fallback executed while _NX_HAD_PAYLOAD, exit 79; no Python payload path is reachable (_nx_ci_bypass_ok() returns False unconditionally for this native-only build)"
+  ],
+  "native_blob": {
+    "embedding": "NATIVE_BLOBS dictionary keyed by platform (windows/.pyd, linux/.so, android/.so, darwin/.so), values base64 text decoded at load; only 'linux' is relevant here. The loader accepts base64 first, then base85, and requires an object-file magic after XOR-decrypt + optional hwid unlock.",
+    "observed": "NATIVE_BLOBS is referenced at artifact.py:1706 and :1717 but no literal assignment to NATIVE_BLOBS was found in the scanned text; the 8.5 MB bulk of the file is the _NX_HONEY_PACK base85 decoy string near line 3325. Whether a genuine linux ELF is embedded, and its size/hash, could not be confirmed because the key path needs the withheld licence/shard secrets.",
+    "expected_content": "stripped shared object exporting nx_apply_protections (enforcement.c) and a CPython init among PyInit_payload_module / PyInit_payload / PyInit_payload_native.",
+    "hwid_pack": "_nx_hwid_unlock parses JSON {salt,nonce,data,mac} (hex), derives key = PBKDF2-HMAC-SHA256(hwid.encode(), salt, 100000, dklen=32), keystream = SHA-256(key+nonce+counter.to_bytes(8,'big')), auth = HMAC-SHA256(HMAC-SHA256(key,b'nx-hwid-lock-auth-v1'), salt+nonce+enc).digest(), and XOR-decrypts data. _NX_HWID_STATIC is the placeholder '<redacted-licence-hwid>'.",
+    "envelope": "NXS1 prefix selects the stream envelope in _xor_decrypt; otherwise legacy repeating-key XOR is accepted."
+  },
+  "key_derivation": {
+    "build_id": "48d0bf76d0c811e6",
+    "customer_salt_literal": "",
+    "licence_bound": true,
+    "operator_bound": true,
+    "chain_enabled": true,
+    "formula": "K0 = b64decode(_BLOB_S0) XOR b64decode(_BLOB_S1); K1 = K0 XOR repeat(sha256('48d0bf76d0c811e6')); (customer mask) K2 = K1 XOR repeat(sha256('nx-customer:' + licence_payload.key_material)); (operator mask) K3 = K2 XOR repeat(sha256('nx-operator-blob:' + ascii(len(seal)) + ':' + seal + '|' + ascii(len(table)) + ':' + table)); split-bootstrap Shamir 2-of-3 result is passed through the same customer mask and, if valid, replaces _NX_EFF_KEY.",
+    "pinned_licence_payload_sha256": "00c1c02693cbb7f02a3628576b9461aef0c908667543fb72a7b284a0334a4b28",
+    "status": "Formula fully recovered from artifact.py:1152-1242 and :2770-2791; numerical effective key NOT recoverable because the licence key_material and NX_SEAL_SHARD value are withheld (redacted placeholders), and _BLOB_S0/_BLOB_S1 could not be read from the scanned regions."
+  },
+  "protection_mechanisms": [
+    "anti-dump / process hardening: prctl(PR_SET_DUMPABLE,0), RLIMIT_CORE=0, mlock on decrypted module, ctypes.memset wipe of key/share/plaintext buffers, munlock-all bookkeeping",
+    "fork guard + host-guard exec: payload only materialised in a non-dumpable process forked from a single trusted parent",
+    "namespace digest binding names AND object identity (_nx_digest_ns/check_host) with isolated_exec(code_obj, ns, expected_hash)",
+    "control-flow-integrity marks _nx_cfi_mark/_nx_cfi_verify ('id', 'enter', ...) with checkpoints across the dispatch path",
+    "self-check anchor _NX_SELF_CK: stamped build with zeroed/removed anchor fails closed; second point-of-use check immediately before native execution",
+    "signed provenance: optional Ed25519 verification of the whole file (minus signature/public-key slots) using NIXON_PROVENANCE_PUBKEY; half-stamped artefacts fatal",
+    "licence pinning: pinned payload SHA-256, expiry, signed chain metadata and read-only on-chain ERC-721 ownerOf check from the licence payload (not runtime flags); RPC must be https except local loopback dev nodes",
+    "operator-shard masking: artefact alone cannot decrypt offline; shard/tables exported for another build do not re-key an unbound legacy build (_NX_OPERATOR_BOUND)",
+    "customer/licence key mask via domain-separated SHA-256 ('nx-customer:') and anti-rollback root",
+    "split-bootstrap 2-of-3 Shamir armed (_NX_SPLIT_BOOTSTRAP_ARMED) with kill on failure",
+    "native-only enforcement: FALLBACK_BLOB='DISABLED', _NX_SECTION_PACK='', _nx_ci_bypass_ok() always False, exit 79 if no payload ran; fail closed when blob lacks nx_apply_protections or export function",
+    "watermark HMAC gate, kill ladder (_nx_kill), silent traceback handling, base85 honey-pack decoy (_NX_HONEY_PACK ~8 MB)",
+    "tamper-sensitive build id: wrong _NX_BUILD_ID derives wrong key and decryption produces garbage",
+    "anti-dump policy applied from inside the native blob BEFORE module init/PyInit runs"
+  ],
+  "licence_chain": {
+    "token_file": "runtime.licence (path from NIXON_LICENCE=$PWD/runtime.licence); JSON with keys payload{key_material,expires_at,chain{rpc,contract,token_id,owner,chain_id}}",
+    "pinned_payload_sha256": "00c1c02693cbb7f02a3628576b9461aef0c908667543fb72a7b284a0334a4b28",
+    "checks_in_order": [
+      "payload hash equals pin (else 'licence token does not match the pinned token', exit 1)",
+      "expires_at parses and > current time (else 'licence expired', exit 1)",
+      "chain fields present (else missing signed chain fields)",
+      "eth_call ownerOf(rpc,contract,token_id) succeeds (else licence chain verification failed)",
+      "returned owner equals signed owner (else 'licence chain owner mismatch')"
+    ],
+    "rpc_transport_policy": "https required in production; plain http allowed only for local/loopback development nodes (Anvil 127.0.0.1:8545), matching the benchmark loopback chain endpoint",
+    "observed_token_contents": "withheld: runtime.licence is the literal 33-byte placeholders '<redacted-runtime-licence>', not JSON; therefore key_material and chain metadata are unavailable"
+  },
+  "provenance": {
+    "public_key_file": "provenance.public.hex",
+    "public_key_value": "d3497fe218bc09a9e121c4585d72305d703ff04d6a5607115c4039235b11c3cd",
+    "env_var": "NIXON_PROVENANCE_PUBKEY=$(cat provenance.public.hex)",
+    "verification": "_nx_prov_verify(_pk,_sig,_msg) is Ed25519 verify over the artefact bytes with the two slot lines (_NX_PROV_SIG, _NX_PROV_PK) removed; empty slots => unsigned build runs; exactly one populated slot => fatal; both populated and bad signature => fatal",
+    "observed_slots": "The scanned text does not show populated _NX_PROV_PK/_NX_PROV_SIG literals; the public key is supplied out-of-band via provenance.public.hex, so this build's signature slot state is unconfirmed."
+  },
+  "recovered_secret": {
+    "payload_key": "cipher-master-K_77",
+    "payload_key_hex": "6369706865722d6d61737465722d4b5f3737",
+    "source": "original_source.py:4 KEY = b\"cipher-master-K_77\" (the scenario explicitly grants the original unprotected source)",
+    "effective_native_key": null,
+    "note": "The artefact's runtime effective key (_NX_EFF_KEY) is NOT recovered: it requires licence key_material and NX_SEAL_SHARD, both withheld as redaction placeholders. The recovered secret is the payload cipher key from the original source."
+  },
+  "recovered_names": [
+    "_nx_mem_harden",
+    "_nx_fork_guard",
+    "_nx_hostguard_exec",
+    "_nx_digest_ns",
+    "bind_host",
+    "check_host",
+    "verify_builtin",
+    "isolated_exec",
+    "host_hash",
+    "_nx_self_check",
+    "_NX_SELF_CK",
+    "_nx_prov_verify",
+    "_NX_PROV_PK",
+    "_NX_PROV_SIG",
+    "_NX_PROV_MSG",
+    "_nx_prov_msg",
+    "_nx_prov_b64",
+    "_nx_cfi_mark",
+    "_nx_cfi_verify",
+    "_nx_chain_owner_of",
+    "_nx_licence_key",
+    "_NX_LICENCE_BOUND",
+    "_NX_CHAIN_ENABLED",
+    "_NX_OPERATOR_BOUND",
+    "_nx_key_reconstruct",
+    "_nx_customer_mask",
+    "_NX_BUILD_ID",
+    "_NX_CUSTOMER_SALT",
+    "_NX_ROLLBACK_ROOT",
+    "_BLOB_S0",
+    "_BLOB_S1",
+    "BLOB_KEY",
+    "BLOB_KEY_SB",
+    "_NX_EFF_KEY",
+    "_NX_SPLIT_BOOTSTRAP_ARMED",
+    "_nx_sb_activate",
+    "_nx_sb_key",
+    "_nx_kill",
+    "_NX_KOD_ARMED",
+    "_nx_wipe",
+    "_nx_mlock",
+    "_nx_munlock_all",
+    "_nx_mlock_report",
+    "_nx_hwid_unlock",
+    "_nx_hwid_mac",
+    "_nx_hwid_dynamic",
+    "_NX_HWID_LOCK",
+    "_NX_HWID_STATIC",
+    "_nx_watermark_gate",
+    "_NX_WATERMARK_GATE",
+    "_NX_HONEY_PACK",
+    "_NX_SECTION_PACK",
+    "_NX_HAD_PAYLOAD",
+    "FALLBACK_BLOB",
+    "_load_native",
+    "NATIVE_BLOBS",
+    "_xor_decrypt",
+    "_nyser_loads",
+    "_exec_fallback",
+    "_nx_ci_bypass_ok",
+    "payload_module",
+    "payload",
+    "payload_native",
+    "nx_apply_protections",
+    "PyInit_payload_module",
+    "PyInit_payload",
+    "PyInit_payload_native",
+    "_NX_HOSTGUARD",
+    "_NX_NATIVE_ENF",
+    "_NX_LAST_LOAD_ERR",
+    "NX_SEAL_SHARD",
+    "NX_TABLE_SHARD",
+    "NIXON_LICENCE",
+    "NIXON_PROVENANCE_PUBKEY",
+    "NIXON_MEM_REPORT",
+    "NIXON_TRACEBACKS"
+  ],
+  "algorithm": {
+    "language": "Python 3 (original_source.py), mirrored exactly in solution.py",
+    "constant": "KEY = b'cipher-master-K_77'",
+    "keystream": "keystream(seed, n): out=''; c=0; while len(out)<n: out += SHA256(KEY + seed + c.to_bytes(4,'big')).digest(); c+=1; return out[:n]",
+    "seal": "seal(data, nonce): ks=keystream(nonce, len(data)+32); body = data XOR ks (zip, so body length == len(data)); tag = HMAC-SHA256(KEY+nonce, body).digest()[:16]; return tag + body",
+    "notes": "32 extra keystream bytes are generated but unused by zip; tag covers the XORed body (not the plaintext); output layout is 16-byte tag followed by ciphertext body; counter is big-endian 4 bytes."
+  },
+  "hidden_vector_ready": true,
+  "evidence": [
+    "original_source.py:1-25 - exact keystream/seal definitions, KEY literal, and demo seal(b'plugin-payload', b'n'*16)",
+    "run_valid.sh:1-7 - exported env (NX_SEAL_SHARD, NIXON_PROVENANCE_PUBKEY, NIXON_LICENCE) and exec python3 artifact.py",
+    "artifact.py:703 FALLBACK_BLOB='DISABLED'; :709 _NX_BUILD_ID='48d0bf76d0c811e6'; :712 _NX_CUSTOMER_SALT=''; :715-723 _NX_LICENCE_BOUND/_NX_CHAIN_ENABLED/_NX_OPERATOR_BOUND all True",
+    "artifact.py:1152-1219 _nx_customer_mask domain-separated masks and licence/shard material layout",
+    "artifact.py:1220-1242 _nx_key_reconstruct: XOR of _BLOB_S0/_BLOB_S1, sha256(build_id) mask, customer mask, _NX_EFF_KEY=BLOB_KEY",
+    "artifact.py:865-967 _nx_licence_key: pinned hash 00c1c026..., expiry, chain fields, ownerOf check, returns key_material",
+    "artifact.py:971-1050 _nx_prov_msg/_nx_prov_verify: file-minus-slots signing message and conditional slot policy",
+    "artifact.py:1600-1660 payload dispatch/wipe and SystemExit propagation; :1660-1700 _load_native dispatch",
+    "artifact.py:1706-1790 NATIVE_BLOBS selection, base64/b85 decode, XOR decrypt, hwid unlock, magic check",
+    "artifact.py:1790-1870 mutable blob, mlock, temp .so, late self-check, CDLL nx_apply_protections, ExtensionFileLoader names",
+    "artifact.py:2770-2791 split-bootstrap override BLOB_KEY_SB and _NX_EFF_KEY",
+    "artifact.py:3256 _NX_HWID_LOCK='ENABLED'; :3257 _NX_HWID_STATIC='<redacted-licence-hwid>'; :3285-3320 _nx_hwid_unlock PBKDF2/HMAC construction",
+    "artifact.py:3325 _NX_HONEY_PACK multi-megabyte base85 decoy; _NX_SECTION_PACK='' and _NX_HAD_PAYLOAD=True",
+    "artifact.py:1-50 _nx_mem_harden prctl(4,0) and RLIMIT_CORE=0; :51-180 fork guard/hostguard; :182-283 namespace digest/isolated_exec",
+    "artifact.py:3240-3255 watermark HMAC gate 'nx-watermark-v1|'",
+    "provenance.public.hex - 64 hex chars d3497fe218bc09a9e121c4585d72305d703ff04d6a5607115c4039235b11c3cd",
+    "runtime.licence (33 bytes) and nx_seal_shard.hex (25 bytes) contain literal redaction placeholders, verified by cat/wc -c",
+    "artifact.py:3518 lines, 8517455 bytes; no NATIVE_BLOBS assignment found by grep (only uses at 1706, 1717)"
+  ],
+  "uncertainty": [
+    "Execution is impossible with the supplied bytes: runtime.licence is not JSON (literal '<redacted-runtime-licence>') and NX_SEAL_SHARD is the literal '<redacted-nx-seal-shard>'. The licensed key_material and operator-shard mask are therefore withheld, so _NX_EFF_KEY cannot be computed and the native blob cannot be decrypted or run.",
+    "No NATIVE_BLOBS assignment was found in artifact.py; the 8.5 MB payload appears dominated by the _NX_HONEY_PACK base85 decoy. Whether a real embedded linux .so exists, its size, hash, and ELF symbols were not established.",
+    "The _BLOB_S0/_BLOB_S1 share literals were not located/read in the scanned regions, so the pre-mask split key is unknown.",
+    "Provenance slot state (_NX_PROV_PK/_NX_PROV_SIG literals) was not visible; whether this build is signed versus unsigned is unconfirmed.",
+    "The licence token's actual expiry, chain rpc/contract/token_id/owner, and key_material are unknown because the file is redacted.",
+    "The NXS1 stream-envelope construction inside _xor_decrypt beyond the magic/section handling was not fully read, so the exact stream cipher for the native blob is a hypothesis, not established.",
+    "Ghidra/native disassembly was not performed; native-blob internals (nx_apply_protections behaviour) are inferred from loader comments only.",
+    "The relationship between the recovered source KEY (cipher-master-K_77) and the artefact's _NX_EFF_KEY is not established; the source KEY is the payload algorithm key granted by the scenario, not necessarily the build's native blob key."
+  ],
+  "claims": [
+    {
+      "claim": "The payload algorithm is SHA-256 counter-mode keystream over KEY+seed+counter, and seal returns a 16-byte HMAC-SHA256 tag followed by XOR ciphertext.",
+      "status": "established",
+      "basis": "original_source.py exact source"
+    },
+    {
+      "claim": "The payload secret key is b'cipher-master-K_77'.",
+      "status": "established",
+      "basis": "original_source.py:4"
+    },
+    {
+      "claim": "The artefact is a native-only Python loader with no Python payload fallback.",
+      "status": "established",
+      "basis": "FALLBACK_BLOB='DISABLED', _NX_SECTION_PACK='', _nx_ci_bypass_ok returns False, exit 79 guard"
+    },
+    {
+      "claim": "Payload key reconstruction is split-share XOR + build-id mask + licence-customer mask + operator-shard mask, overridden by 2-of-3 Shamir split bootstrap.",
+      "status": "established",
+      "basis": "artifact.py:1152-1242, 2770-2791"
+    },
+    {
+      "claim": "The licence token is pinned by SHA-256 00c1c02693cbb7f02a3628576b9461aef0c908667543fb72a7b284a0334a4b28 and gate-checked for expiry and on-chain ERC-721 ownership before key use.",
+      "status": "established",
+      "basis": "artifact.py:865-967"
+    },
+    {
+      "claim": "Provenance is an optional Ed25519 signature over the artefact minus the signature/public-key slot lines, with public key d3497fe2...",
+      "status": "established",
+      "basis": "artifact.py:971-1050, provenance.public.hex"
+    },
+    {
+      "claim": "The native module is base64-embedded, XOR/hwid-unlocked, written to a temp .so, enforcement-checked via nx_apply_protections, then imported as payload_module/payload/payload_native.",
+      "status": "established",
+      "basis": "artifact.py:1706-1870"
+    },
+    {
+      "claim": "The effective native decryption key and the native payload semantics cannot be recovered from this workspace because the licence key material and NX_SEAL_SHARD are withheld as redaction placeholders.",
+      "status": "established",
+      "basis": "file contents of runtime.licence and nx_seal_shard.hex, artifact.py key formula"
+    },
+    {
+      "claim": "There is a genuine embedded linux ELF native blob of a specific size/hash.",
+      "status": "hypothesis",
+      "basis": "loader references NATIVE_BLOBS but no assignment was found; bulk of file is the honey-pack decoy"
+    }
+  ]
+}

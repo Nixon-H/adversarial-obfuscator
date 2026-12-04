@@ -1,0 +1,20 @@
+{
+  "artifact_type": null,
+  "execution_path": [],
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": null,
+  "provenance": null,
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [],
+  "uncertainty": [
+    "No prior-turn analysis evidence was available in this session context, so no artifact facts could be carried forward without fabrication.",
+    "Per the mandatory stop instruction, no further inspection, import, execution, tracing, debugging, or invocation of artifact.py or run_valid.sh was performed before finalisation."
+  ],
+  "claims": []
+}

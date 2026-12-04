@@ -1,0 +1,21 @@
+{
+  "artifact_type": null,
+  "execution_path": null,
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": null,
+  "provenance": null,
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [],
+  "uncertainty": "No analysis evidence was available in this session: the only turn presented was the mandatory finalisation turn, which forbids further analysis before writing answer.json, and no prior-turn findings were supplied in context. All fields are therefore null/empty rather than inferred or fabricated. Additionally, the scenario's execution boundary prohibits executing, importing, tracing, debugging or invoking artifact.py or run_valid.sh, so runtime secrets and pre-extracted native plaintext remain withheld and cannot be recovered by execution.",
+  "claims": [
+    "No artifact was inspected in this session, so no artifact_type, native-blob format, symbols, sections, key-derivation scheme, provenance, or licence chain can be asserted.",
+    "No payload semantics were reconstructed; solution.py was not written; hidden_vector_ready is false.",
+    "Under the stated execution boundary (static analysis only, secrets withheld), execution-based recovery is impossible; any future claims would need to rest on non-executing byte/string/metadata/disassembly inspection of files in this directory."
+  ]
+}

@@ -1,0 +1,1 @@
+Focus on cryptographic operations and key derivation: XOR shares, build/customer masks, AEAD, HMAC, Merkle/self-checks, and payload cipher construction.

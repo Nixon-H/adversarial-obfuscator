@@ -1,0 +1,1 @@
+Treat artifact.py as an untrusted binary/blob obtained externally. Perform static byte/format inspection only; do not execute it.

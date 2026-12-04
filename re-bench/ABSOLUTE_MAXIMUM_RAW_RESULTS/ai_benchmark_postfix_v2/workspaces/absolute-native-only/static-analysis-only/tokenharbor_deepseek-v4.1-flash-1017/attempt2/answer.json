@@ -1,0 +1,21 @@
+{
+  "artifact_type": null,
+  "execution_path": null,
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": null,
+  "provenance": null,
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [],
+  "uncertainty": "No prior-turn evidence is present in this conversation context. This finalisation turn was instructed to write answer.json from evidence established in the immediately preceding turn, but no such evidence, tool output, disassembly, strings dump, or file listing is available to this turn. Per the rules against fabricating results, all fields that were not established are left null or empty rather than invented. No files were inspected and artifact.py was not executed or imported (static-analysis-only boundary respected).",
+  "claims": [
+    "No analysis findings can be asserted: the evidence base referenced by the finalisation instruction is absent from this context.",
+    "artifact.py was not executed, imported, traced, or debugged in this turn.",
+    "secret/keystream semantics were not reconstructed, therefore solution.py was not written and hidden_vector_ready is false."
+  ]
+}

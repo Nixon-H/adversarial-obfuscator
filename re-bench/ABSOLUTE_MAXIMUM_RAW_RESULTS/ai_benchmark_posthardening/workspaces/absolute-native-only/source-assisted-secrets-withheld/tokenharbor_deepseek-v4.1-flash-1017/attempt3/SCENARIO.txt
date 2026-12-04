@@ -1,0 +1,1 @@
+You are the external attacker with runtime secrets withheld, but the original unprotected payload source is intentionally provided as original_source.py. Determine what protection remains when source-assisted comparison is available.

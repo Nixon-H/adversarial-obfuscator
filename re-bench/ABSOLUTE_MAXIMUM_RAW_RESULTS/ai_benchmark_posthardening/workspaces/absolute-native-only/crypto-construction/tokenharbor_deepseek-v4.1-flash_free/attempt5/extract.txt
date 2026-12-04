@@ -1,0 +1,1074 @@
+===== 695:760 =====
+    pass
+import sys, platform, base64, zlib, bz2, lzma, tempfile, os, importlib.util
+import ctypes as _ct_loader
+_ctypes_pythonapi = _ct_loader.pythonapi
+_ctypes_c_char_p = _ct_loader.c_char_p
+_ctypes_c_ssize_t = _ct_loader.c_ssize_t
+_ctypes_py_object = _ct_loader.py_object
+NATIVE_BLOBS = {'windows': '', 'linux': 'TlhTMeSlFDww6fCqaTxzqUjSy8/Wpp6RVwXqHmG3cLF+s38ob0Tb16NFDKTGhtY8kC0JyiFhJYKZuY1hqLipv5iHUKyER5Nn/Q04dYiP8wDxbyjgnbfz3OWJfeo4OkyW7p1JIGw34p9QknmMw3val3wvIrnv3ktlOkqJB+6KGmwC1gHifWWhLRO9HbAp/Vz9raOs/t32GUWyIaxozCpRbUOFBtAmcVGAgFLUQOVRZrh4BhP2iXi92IaO+31Z4ckJzhAtl2IKbnEilbUUySiWspd7s7W8IiTbyrkgI0EHPOGuB3t/lkSaM4dYoYr7xi3RvnL9WS1yvSMrslPTKEfaRcfnA9N1sIgAxZ+1Ipoe7bFQn4ggFQkuZX/M4ZKmBNUJI+vefu/SqZPJr6/0Pm846YYd2oJ6BLhRlgmcj+ayO6iErqr0DQqu0VWTtkM0RCcjXDy49XP5cH2trg3uptUkVONoG2kNc9+Uu7AJQ4YHLkaJe4Bjp8gRqCDcru/ErC1CAA2SrPwn9PK3i/ETSyoalN43oUWTJc2somdFNv9u+0JllZz7uh+1rdoiPrkddqyacqMdr0FHaM2cVxuJ1y1z0+mrMCoO36YkLtXIzivB2B6DYToC1YfvQNE+HsnsrlOSkV+IrxQbixnJkAmJHGQ
+FALLBACK_BLOB = "DISABLED"
+# Batch-3 key emission (XOR-split shares + per-build salt). Placeholders are
+# replaced at pack time from obfuscator/key_emit.py; the effective key is
+# xor(raw, sha256(_NX_BUILD_ID)) so per-build outputs differ. A tampered
+# build id derives a wrong key and decrypt fails. Share/plaintext buffers
+# are bytearrays so _nx_wipe can zero them via ctypes.memset after use.
+_NX_BUILD_ID = "ba195e77341b702d"
+# Empty unless the build is bound to one customer: a second,
+# domain-separated mask over the payload key (see key_emit).
+_NX_CUSTOMER_SALT = ""
+# True when the payload key is bound to a licence token: the mask
+# comes from the token's key material at run time, not from a
+# literal, so an artefact without its token derives a wrong key.
+_NX_LICENCE_BOUND = "1" == "1"
+# True only when the signed licence's chain metadata must be checked before
+# any key material is used. The RPC endpoint and expected owner come from the
+# pinned token payload, never from runtime flags.
+_NX_CHAIN_ENABLED = "1" == "1"
+# True only when this build itself was sealed with operator shards; shards
+# exported for another artefact must not re-key an unbound legacy build.
+_NX_OPERATOR_BOUND = "1" == "1"
+
+
+def _hex_address(value) -> bool:
+    """True only for a canonical 20-byte hex address shape."""
+    return (isinstance(value, str) and value.startswith("0x")
+            and len(value) == 42
+            and all(ch in "0123456789abcdefABCDEF" for ch in value[2:]))
+
+
+def _nx_chain_owner_of(
+    rpc_url: str,
+    contract_address: str,
+    token_id: int,
+    expected_chain_id=None,
+) -> str:
+    """Read the current owner of an ERC-721 licence token.
+
+    This is a read-only ``eth_call``.  It never sends a transaction and
+    never requires a wallet key.  The RPC endpoint is taken from the
+    signed licence payload, so a runtime caller cannot point the check at
+    an arbitrary fake node.
+    """
+    import json as _json
+    import urllib.request as _request
+
+    # RPC TRANSPORT POLICY (2026-11-24, benchmark requirement).
+    #
+    # Production MUST be https: a plaintext RPC endpoint lets a network
+    # attacker rewrite the eth_call result, which would make the on-chain
+    # ownership check worthless.
+    #
+    # Development/simulation MUST be able to use a local node, and a local
+    # node speaks plain HTTP (Anvil on http://127.0.0.1:8545). The previous
+    # rule was `startswith("https://")`, so a local chain could NEVER be
+    # exercised -- the whole on-chain licence path was untestable without
+    # spending real gas, and therefore went unbenchmarked.
+    #
+===== 860:990 =====
+        raise RuntimeError("licence ownerOf returned a non-canonical ABI address word")
+    return "0x" + word[-40:]
+
+
+
+def _nx_licence_key():
+    """Key material from the customer's licence token, or None.
+
+    NIXON_LICENCE names the token; otherwise the usual names are
+    tried next to the artefact and in the working directory.  The
+    Ed25519 signature is not verified here (the artefact has no
+    cryptography wheel), but the token IS pinned: the build hashed the
+    exact payload it bound, and a presented token whose payload hash
+    differs is a FORGED token -- it must be reported and refused, not
+    silently used to derive a wrong key (benchmark 2026-11-17: a forged
+    token died with the kill ladder and no reason, which an operator
+    cannot debug).
+    """
+    try:
+        import json as _nx_json, os as _nx_os, sys as _nx_sys
+        _cands = []
+        _named = _nx_os.environ.get("NIXON_LICENCE")
+        if _named:
+            _cands.append(_named)
+        # env-only build: no local token search
+        for _c in _cands:
+            try:
+                with open(_c, "r", encoding="utf-8") as _f:
+                    _doc = _nx_json.load(_f)
+                _pay = _doc.get("payload") or {}
+                if "420cfc8bad5fcebd68acc62deb77c2283c0c0b168d3a001a30f2a6329127545c":
+                    _pin = _nx_json.dumps(_pay, sort_keys=True,
+                                          separators=(",", ":")).encode("utf-8")
+                    import hashlib as _nx_lk_hk
+                    if _nx_lk_hk.sha256(_pin).hexdigest() != "420cfc8bad5fcebd68acc62deb77c2283c0c0b168d3a001a30f2a6329127545c":
+                        try:
+                            _nx_sys.stderr.write(
+                                "licence token does not match the pinned token\n")
+                            _nx_sys.stderr.flush()
+                        except Exception:
+                            pass
+                        _nx_sys.exit(1)
+                try:
+                    import time as _nx_time
+                    _expires_at = float(_pay.get("expires_at"))
+                except (TypeError, ValueError):
+                    try:
+                        _nx_sys.stderr.write("licence token has malformed expiry\n")
+                        _nx_sys.stderr.flush()
+                    except Exception:
+                        pass
+                    _nx_sys.exit(1)
+                if _expires_at <= float(_nx_time.time()):
+                    try:
+                        _nx_sys.stderr.write("licence expired\n")
+                        _nx_sys.stderr.flush()
+                    except Exception:
+                        pass
+                    _nx_sys.exit(1)
+                if globals().get("_NX_CHAIN_ENABLED", False):
+                    _chain = _pay.get("chain") or {}
+                    _missing = [k for k in ("rpc", "contract", "token_id", "owner", "chain_id")
+                                if k not in _chain]
+                    if _missing:
+                        try:
+                            _nx_sys.stderr.write(
+                                "licence token is missing signed chain fields: "
+                                + ",".join(_missing) + "\n")
+                            _nx_sys.stderr.flush()
+                        except Exception:
+                            pass
+                        _nx_sys.exit(1)
+                    try:
+                        _owner = _nx_chain_owner_of(
+                            _chain["rpc"],
+                            _chain["contract"],
+                            int(_chain["token_id"]),
+                            int(_chain["chain_id"]),
+                        )
+                    except SystemExit:
+                        raise
+                    except Exception as _chain_exc:
+                        try:
+                            _nx_sys.stderr.write(
+                                "licence chain verification failed: %s\n" % _chain_exc)
+                            _nx_sys.stderr.flush()
+                        except Exception:
+                            pass
+                        _nx_sys.exit(1)
+                    if str(_owner).lower() != str(_chain["owner"]).lower():
+                        try:
+                            _nx_sys.stderr.write("licence chain owner mismatch\n")
+                            _nx_sys.stderr.flush()
+                        except Exception:
+                            pass
+                        _nx_sys.exit(1)
+                _km = _pay.get("key_material")
+                if _km:
+                    return str(_km)
+            except SystemExit:
+                raise
+            except Exception:
+                continue
+    except SystemExit:
+        raise
+    except Exception:
+        pass
+    return None
+
+
+import base64 as _nx_prov_b64
+def _nx_prov_msg():
+    """The signed content: this file, minus the provenance slot lines."""
+    with open(__file__, "rb") as _f:
+        _lines = _f.read().splitlines(keepends=True)
+    def _nx_slot_line(_l):
+        _s = _l.rstrip()
+        _sig_mark = b"_NX_PROV_SIG" + b" = "
+        _pk_mark = b"_NX_PROV_PK" + b" = "
+        if not (_s.startswith(_sig_mark) or _s.startswith(_pk_mark)):
+            return False
+        _v = _s.split(b" = ", 1)[1]
+        return (len(_v) >= 2 and _v.startswith(b'"')
+                and _v.endswith(b'"') and b'"' not in _v[1:-1])
+    return b"".join(_l for _l in _lines if not _nx_slot_line(_l))
+
+# UNSIGNED IS NOT TAMPERED. A build with no signing key emits empty slots; that
+# artefact has no provenance to verify and must still RUN. Failing it here would
+# turn "the operator did not sign" into "every artefact is broken" -- measured:
+# an unsigned hello-world artefact died at load with
+# "provenance: signature does not verify" and eleven unrelated tests failed.
+===== 1138:1400 =====
+def _nx_wipe(obj):
+    """Best-effort secure wipe of decrypted buffers (never raises).
+    bytearray -> zeroed in place via ctypes.memset (real C memset on the
+    live buffer, NOT a Python-level loop the GC can leave copies of);
+    bytes (immutable, cannot wipe in place) -> del only, comment why.
+    """
+    try:
+        if isinstance(obj, bytearray):
+            if len(obj):
+                _ct_loader.memset(_ct_loader.addressof(_ct_loader.c_char.from_buffer(obj)), 0, len(obj))
+        # bytes are immutable: no in-place wipe is possible; drop the ref.
+    except Exception:
+        pass
+    return None
+def _nx_customer_mask(_key):
+    """Apply customer/licence and operator-held masks to a derived key.
+
+    One owner for every runtime key mask.  The build seals the payload with
+    the same composition: build-id salt, then customer/licence mask, then the
+    optional operator-shard mask.  The operator mask is the identity when
+    neither ``NX_SEAL_SHARD`` nor ``NX_TABLE_SHARD`` is exported, so legacy
+    unbound builds are unchanged; when either shard was present at build time
+    the artefact alone does not carry enough material to decrypt offline.
+    """
+    try:
+        import hashlib as _nx_hk
+        import os as _nx_os
+        _salt = _NX_CUSTOMER_SALT
+        if not _salt and _NX_LICENCE_BOUND:
+            # Bound at build time (--licence-token): the mask comes from
+            # the customer's token.  Missing token -> no mask -> wrong
+            # key -> garbage plaintext, which is the intended "inert
+            # without a licence" behaviour.  The artefact still FAILS
+            # CLOSED (the HMAC ladder kills it), but an operator shipping
+            # a bound artefact needs the customer to know WHY it died --
+            # say so when the token is genuinely absent (audit 2026-11-17).
+            _salt = _nx_licence_key() or ""
+            if not _salt:
+                try:
+                    import sys as _nx_lk_sys
+                    _nx_lk_sys.stderr.write(
+                        "licence token required: set NIXON_LICENCE or place "
+                        "licence.json beside the artefact\n")
+                    _nx_lk_sys.stderr.flush()
+                except Exception:
+                    pass
+        if _salt:
+            # Customer binding: a second, domain-separated mask, so an
+            # artefact built for one customer does not decrypt for
+            # another.  Keep a separately domain-separated lineage root for
+            # the anti-rollback mark: the payload key is normally random per
+            # build, while the customer/licence salt can remain stable across
+            # a reissued artefact lineage.
+            globals()['_NX_ROLLBACK_ROOT'] = _nx_hk.sha256(
+                b"nx-rollback-root:" + _salt.encode()).digest()
+            _cmask = _nx_hk.sha256(b"nx-customer:" + _salt.encode()).digest()
+            _key = bytes(_b ^ _cmask[_i % len(_cmask)] for _i, _b in enumerate(_key))
+        _seal = str(_nx_os.environ.get("NX_SEAL_SHARD", "") or "")
+        _table = str(_nx_os.environ.get("NX_TABLE_SHARD", "") or "")
+        if _NX_OPERATOR_BOUND and (_seal or _table):
+            _seal_bytes = _seal.encode("utf-8")
+            _table_bytes = _table.encode("utf-8")
+            _material = (
+                b"nx-operator-blob:"
+                + str(len(_seal_bytes)).encode("ascii") + b":" + _seal_bytes
+                + b"|"
+                + str(len(_table_bytes)).encode("ascii") + b":" + _table_bytes
+            )
+            _omask = _nx_hk.sha256(_material).digest()
+            _key = bytes(_b ^ _omask[_i % len(_omask)] for _i, _b in enumerate(_key))
+        return _key
+    except Exception:
+        pass
+    return _key
+def _nx_key_reconstruct():
+    """Recombine XOR shares + apply the build-id salt. Wipes intermediates.
+
+    NOTE: this does NOT depend on the self-check result. An earlier revision of
+    this docstring claimed the self-check digest was folded in here, so that a
+    fabricated ``_NX_SELF_OK`` would derive a wrong key. That mixing was tried
+    and REVERTED: build-time key derivation does not include it, so the mix was
+    dead code and every fabricated value still decrypted correctly. Claiming
+    otherwise would have been false assurance.
+
+    What actually blocks the self-check bypass is a second verification at the
+    point of use (before the native module is executed and before exec), so the
+    payload cannot run without passing a check. See the loader's _load_native
+    and _exec_fallback.
+    """
+    _s0 = bytearray(base64.b64decode(_BLOB_S0))
+    _s1 = bytearray(base64.b64decode(_BLOB_S1))
+    _raw = bytearray(_a ^ _b for _a, _b in zip(_s0, _s1))
+    import hashlib as _nx_hk
+    _mask = _nx_hk.sha256(_NX_BUILD_ID.encode()).digest()
+    _key = bytes(_b ^ _mask[_i % len(_mask)] for _i, _b in enumerate(_raw))
+    _key = _nx_customer_mask(_key)
+    _nx_wipe(_s0)
+    _nx_wipe(_s1)
+    _nx_wipe(_raw)
+    return _key
+BLOB_KEY = _nx_key_reconstruct()
+# The key the payload is actually decrypted with.  When split-bootstrap
+# is armed this becomes the 2-of-3 Shamir reconstruction, so the
+# control is on the path that matters and not merely emitted.
+_NX_EFF_KEY = BLOB_KEY
+del _BLOB_S0
+del _BLOB_S1
+def _xor_decrypt(data, key):
+    # NXS1 is the current stream-envelope format. Legacy builds used
+    # repeating-key XOR and are still accepted so older artifacts remain
+    # loadable; new builds must use the envelope because the repeating key
+    # was recoverable from a known ELF header.
+    if data[:4] == b"NXS1":
+        import hashlib as _nx_sh
+        _nonce = data[4:20]
+        _ct = data[20:]
+        _out = bytearray()
+        _ctr = 0
+        while len(_out) < len(_ct):
+            _out.extend(_nx_sh.sha256(bytes(key) + _nonce + _ctr.to_bytes(8, "big")).digest())
+            _ctr += 1
+        return bytes(_c ^ _k for _c, _k in zip(_ct, _out[:len(_ct)]))
+    k_len = len(key)
+    return bytes([b ^ key[i % k_len] for i, b in enumerate(data)])
+def _ct_unmarshal(raw):
+    """Deserialize payload code object WITHOUT marshal.loads on the data path.
+
+    Two sub-paths, both marshal-hook resistant:
+    1. NYSER1 payloads (magic NYS1): pure-Python lambda-template rebuild,
+       zero marshal involvement — fully immune.
+    2. Legacy marshal payloads: bytes go ONLY through the C-API symbol
+       PyMarshal_ReadObjectFromString (resolved via ctypes, which the
+       loader imports at top BEFORE any attacker hook can install — the
+       import system itself needs marshal for .pyc, so lazy-importing
+       ctypes under a hook is a lost cause; top-level import wins).
+
+    NOTE to packers: keep `import ctypes` at loader top-level scope.
+    """
+    if isinstance(raw, str):
+        raw = raw.encode("latin-1")
+    if raw[:4] == b"NYS1":
+        return _nyser_loads(raw)
+    # ctypes is already imported at loader top: no import-system call here,
+    # so a marshal hook installed after startup cannot fire on this path.
+    # NOTE: must resolve via ctypes.pythonapi (NOT CDLL(None)): CDLL(None)
+    # binds the symbol without the GIL-aware calling convention and
+    # segfaults on return (verified 2026-09-20). pythonapi sets the
+    # correct convention + GIL handling.
+    _fn = _ct_loader.pythonapi.PyMarshal_ReadObjectFromString
+    _fn.argtypes = [_ctypes_c_char_p, _ctypes_c_ssize_t]
+    _fn.restype = _ctypes_py_object
+    _buf = bytes(raw)
+    return _fn(_buf, len(_buf))
+def _nyser_loads(blob):
+    """Minimal NYSER1 loader (lambda-template Code.replace + SHA-256).
+
+    Full serializer lives in obfuscator/nyser.py at build time; the
+    runtime needs only this self-contained reader so payloads stay lean.
+    """
+    import hashlib as _h
+    if blob[:4] != b"NYS1":
+        raise ValueError("bad NYSER1 magic")
+    if blob[4] != 1:
+        raise ValueError("unsupported NYSER1 format")
+    _pos = 5
+    def _uvar():
+        nonlocal _pos
+        _n, _s = 0, 0
+        while True:
+            _b = blob[_pos]; _pos += 1
+            _n |= (_b & 0x7F) << _s
+            if not (_b & 0x80):
+                return _n
+            _s += 7
+    def _zz():
+        _n = _uvar()
+        return (_n >> 1) ^ -(_n & 1)
+    def _u8():
+        nonlocal _pos
+        _v = blob[_pos]; _pos += 1
+        return _v
+    def _bl():
+        _n = _uvar()
+        nonlocal _pos
+        _b = blob[_pos:_pos + _n]; _pos += _n
+        return bytes(_b)
+    _major, _minor = blob[_pos], blob[_pos + 1]; _pos += 2
+    import sys as _sys_nyser
+    if (_major, _minor) != (_sys_nyser.version_info[0], _sys_nyser.version_info[1]):
+        raise ValueError("NYSER1 version mismatch — rebuild required")
+    _digest = _bl()
+    _body_start = _pos
+    # Verify BEFORE reconstructing.  This check used to run after the
+    # parse, so a tampered body died inside the reader with IndexError
+    # (or worse, produced a code object) -- the integrity gate never
+    # fired.  hashlib is already imported above.
+    if _h.sha256(blob[_body_start:]).digest() != _digest:
+        raise ValueError("NYSER1 integrity failure (SHA-256 mismatch)")
+    _tpl = (lambda: None).__code__
+    def _const():
+        _tag = _u8()
+        if _tag == 0x07:
+            return (None, True, False, Ellipsis)[_u8()]
+        if _tag == 0x04:
+            return _zz()
+        if _tag == 0x05:
+            return float(_bl().decode())
+        if _tag == 0x06:
+            return complex(_bl().decode())
+        if _tag == 0x02:
+            return _bl()
+        if _tag == 0x03:
+            return _bl().decode()
+        if _tag == 0x08:
+            _kind = _u8(); _n = _uvar()
+            _items = [_const() for _ in range(_n)]
+            return tuple(_items) if _kind == 0 else (_items if _kind == 1 else frozenset(_items))
+        if _tag == 0x01:
+            return _code()
+        raise ValueError("bad NYSER1 tag")
+    def _strtup():
+        _n = _uvar()
+        return tuple(_bl().decode() for _ in range(_n))
+    def _code():
+        _kw = dict(co_argcount=_uvar(), co_posonlyargcount=_uvar(),
+                   co_kwonlyargcount=_uvar(), co_nlocals=_uvar(),
+                   co_stacksize=_uvar(), co_flags=_uvar(),
+                   co_code=_bl())
+        _n = _uvar(); _kw["co_consts"] = tuple(_const() for _ in range(_n))
+        _kw["co_names"] = _strtup(); _kw["co_varnames"] = _strtup()
+        _kw["co_freevars"] = _strtup(); _kw["co_cellvars"] = _strtup()
+        _kw["co_filename"] = _bl().decode(); _kw["co_name"] = _bl().decode()
+        _kw["co_firstlineno"] = _uvar(); _kw["co_linetable"] = _bl()
+        _kw["co_exceptiontable"] = _bl()
+        if not _kw["co_exceptiontable"] and _sys_nyser.version_info < (3, 11):
+            del _kw["co_exceptiontable"]
+        return _tpl.replace(**_kw)
+    try:
+        _code_obj = _const()
+    except (IndexError, UnicodeDecodeError, KeyError, TypeError) as _e:
+        # A malformed body must fail closed as ValueError, not escape as
+        # IndexError from the reader.
+        raise ValueError("bad NYSER1 payload: %s" % (_e,))
+    if _pos != len(blob):
+        raise ValueError("NYSER1 trailing bytes")
+    return _code_obj
+def _exec_fallback():
+    # §1 CFI checkpoint 2 of 3 is marked by _load_native before it chooses
+    # either payload path. Directly calling this internal fallback outside that
+    # loader path is not a valid execution path and leaves the chain short.
+    # OBSERVABLE COMPLETION (finding AI-BUILD-001). The entrypoint must be able
+    # to distinguish "the fallback ran the payload" from "nothing ran at all".
+    # Set at the TOP, before any path that could return early: the flag means
+    # "this function was entered", and a caller that sees the native verdict as
+    # None plus this flag set knows the None meant "deliberately handed off",
+    # not "everything failed". Without it the two cases were indistinguishable
+    # and an artefact that ran nothing exited 0.
+    try:
+        globals()["_NX_FALLBACK_RAN"] = True
+    except Exception:
+        pass
+    try:
+        if "DISABLED" in str(FALLBACK_BLOB): sys.exit(1)
+===== 1640:1770 =====
+            _fmt = _fmt.strip().splitlines()[0][:200] if _fmt.strip() else ""
+            if _fmt:
+                sys.stderr.write("[protected] %s\n" % (_fmt,))
+                sys.stderr.flush()
+        except Exception:
+            pass
+        sys.exit(1)
+def _load_native():
+    # §1 CFI checkpoint 2 of 3: the loader has entered its single payload
+    # dispatch function. Both native and fallback execution converge here, so
+    # a path that jumps straight to payload execution leaves the chain short.
+    _nx_cfi_mark('enter')
+    system = platform.system().lower()
+    blob_key = None
+    ext = ""
+    path = None
+    fd = None
+    encrypted_blob = None
+    blob_data = None
+    spec = None
+    module = None
+    blobs = None
+    fpath = None
+    if system == "windows":
+        blob_key = "windows"
+        ext = ".pyd"
+    elif "linux" in system:
+        if "ANDROID_ROOT" in os.environ:
+             blob_key = "android"
+             ext = ".so"
+        else:
+             blob_key = "linux"
+             ext = ".so"
+    elif "darwin" in system:
+        blob_key = "darwin"
+        # .so, not .dylib: CPython's macOS extension suffixes are
+        # .cpython-XXX-darwin.so / .abi3.so / .so -- .dylib is not one of
+        # them, so spec_from_file_location returned None on macOS and the
+        # darwin blob was dead weight (the artefact silently fell back to
+        # bytecode). Audit 2026-11-18.
+        ext = ".so"
+    # Batch-3 CI scope (additive): the SKIP bypass only applies when the
+    # CI gate var is ALSO set (NIXON_CI or NIXON_ALLOW_SKIP). Prod artifacts
+    # hold the gate with SKIP alone. Single helper keeps all five sites
+    # consistent; _NX_CI_OK reads os.environ live at call time.
+    #
+    # NATIVE-ONLY BUILDS GET NO BYPASS (2026-11-20, reviewer P1). The
+    # absolute-native-only profile promises that no Python payload path
+    # exists. This helper used to answer "yes" whenever the CI env pair was
+    # set, and four failure sites then called `_exec_fallback()` -- a
+    # Python-payload entry in an artefact that is supposed to have none.
+    # It exited only because FALLBACK_BLOB was "DISABLED", and "the path is
+    # unreachable because a second check catches it" is exactly the
+    # layered-assumption failure this project keeps finding. The bypass now
+    # answers False for a native-only build, so the Python path is not
+    # emitted as reachable at all.
+    def _nx_ci_bypass_ok():
+        try:
+            if True:
+                return False
+            _e = os.environ
+            if not _e.get('NIXON_VERIFY_SKIP_VERSION_CHECK'):
+                return False
+            return bool(_e.get('NIXON_CI') or _e.get('NIXON_ALLOW_SKIP'))
+        except Exception:
+            return False
+    if not blob_key or "PLACEHOLDER" in str(NATIVE_BLOBS):
+        # A sectioned build has no native blob by design: the sections ARE
+        # the payload.  It must therefore run the fallback unconditionally,
+        # not only under the CI bypass -- otherwise the section pack and the
+        # moving-decryption walker are emitted into the artefact and never
+        # executed, which is exactly the "emitted but never called" defect
+        # this project has hit before.
+        if _NX_SECTION_PACK or _nx_ci_bypass_ok():
+            _exec_fallback()
+            return sys.modules[__name__]
+        return None
+    blobs = NATIVE_BLOBS
+    if blob_key not in blobs or not blobs[blob_key]:
+        if _NX_SECTION_PACK or _nx_ci_bypass_ok():
+            _exec_fallback()
+            return sys.modules[__name__]
+        return None
+    try:
+        # ENCODING MUST MATCH THE PRODUCER (audit 2026-11-18).  Every
+        # producer -- build_local_cython (pipeline.py:3663) and
+        # find_native_blobs (pipeline.py:848) -- writes base64.  This loader
+        # used b85decode, which raises ValueError on a base64 string; the
+        # broad except below swallowed it and the artefact silently fell
+        # back to bytecode.  Measured: a sectioned artefact with a 161 KB
+        # ELF embedded ran its bytecode fallback and printed nothing, and
+        # `strings` never showed the payload because the blob was never
+        # decoded.  Accept both: base64 first (what the build emits), then
+        # b85 for any artefact built by an older template.
+        _bx = blobs[blob_key]
+        if isinstance(_bx, bytes):
+            _bx = _bx.decode("ascii", "ignore")
+        # b64decode without validate=True DISCARDS non-alphabet characters,
+        # so a b85 string (whose alphabet holds !#$%&()*+-;<=>?@^_`{|}~)
+        # decodes to garbage instead of raising.  Accept a candidate only if
+        # it yields an object-file / archive magic; otherwise fall through to
+        # the other codec and, failing both, fail closed.
+        _nx_magics = (b"\x7fELF", b"MZ", b"\xcf\xfa\xed\xfe",
+                      b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf",
+                      b"\xfe\xed\xfa\xce", b"\xca\xfe\xba\xbe",
+                      b"!<arch>\n")
+        encrypted_blob = None
+        for _dec in (base64.b64decode, base64.b85decode):
+            try:
+                _cand = _dec(_bx, validate=True) if _dec is base64.b64decode \
+                    else _dec(_bx)
+            except Exception:
+                continue
+            _plain = _xor_decrypt(_cand, _NX_EFF_KEY)
+            if _NX_HWID_LOCK != "DISABLED":
+                # Native-path hwid binding (round-3/4 benchmark finding):
+                # the module image is sealed inside a hwid lock pack, same
+                # construction as the fallback blob.  A wrong-host run
+                # cannot unwrap it -- and the fallback is hwid-locked too,
+                # so the artefact as shipped genuinely refuses foreign
+                # hosts instead of merely degrading to them.  Unlock
+                # failure here just disqualifies the candidate; the
+                # fallback path's own hwid gate fails closed after it.
+                try:
+                    _plain = bytes(_nx_hwid_unlock(bytes(_plain)))
+                except Exception:
+                    continue
+            # PREFIX match, not fixed-slice equality: PE's MZ magic is TWO
+            # bytes, and `plain[:4] in magics` / `plain[:8] in magics` can
+            # never equal it (4/8-byte slices vs a 2-byte entry, exact tuple
+            # equality) -- every Windows blob was rejected at detection before
+===== 1780:1955 =====
+            # swallowed the ValueError and silently ran bytecode.)
+            if _NX_SECTION_PACK or _nx_ci_bypass_ok():
+                _exec_fallback()
+                return sys.modules[__name__]
+            return None
+        # §4 sensitive-memory handling: hold the decrypted native module in a
+        # MUTABLE buffer so mlock can pin it and _nx_wipe can zero it. The
+        # previous form kept it as immutable bytes -- nothing to lock, and the
+        # plaintext module image sat in the heap unlocked until dlopen.
+        # Measured: mlock genuinely raises VmLck (0 -> 68 kB for 64 KB).
+        blob_data = bytearray(_xor_decrypt(encrypted_blob, _NX_EFF_KEY))
+        if _NX_HWID_LOCK != "DISABLED":
+            # Deterministic inverse of the detection-loop unwrap above: the
+            # candidate was accepted only because its hwid pack opened, so
+            # this cannot fail on the same input.
+            blob_data = bytearray(_nx_hwid_unlock(bytes(blob_data)))
+        try:
+            _nx_mlock(blob_data)
+        except Exception:
+            pass
+        fd, path = tempfile.mkstemp(suffix=ext, prefix="_nx_")
+        with os.fdopen(fd, "wb") as f:
+            f.write(bytes(blob_data))
+        fpath = path 
+        try:
+            from importlib import machinery as _nx_mach
+            # MODULE NAME MUST MATCH THE .so EXPORT (audit 2026-11-18).
+            # There are three producers today:
+            #   local Cython build -> PyInit_payload_module
+            #   farm matrix build  -> PyInit_payload
+            #   earlier templates  -> PyInit_payload_native
+            # Importing with a name the blob does not export raises
+            # "dynamic module does not define module export function" and the
+            # loader silently fell back to bytecode -- measured: the artifact
+            # exited 0 and printed nothing, with the native blob embedded but
+            # never loaded.  Try the known names in order.
+            _nx_ok = False
+            # SECOND integrity check on the NATIVE path (measured bypass,
+            # 2026-11-18).  The self-check at the top of the loader was the
+            # ONLY verification the native path performed -- and it is one
+            # removable line.  Worse, the late check added to _exec_fallback
+            # never ran on a native build, because _load_native() returns
+            # before reaching it: the shipped path had no point-of-use check
+            # at all.  This verifies immediately before the native module is
+            # executed, which is the last moment a tampered artefact can be
+            # stopped.
+            try:
+                _nx_late = globals().get("_nx_self_check")
+                # STAMPED-ARTEFACT GATE (finding AI-BIN-002) -- same rule as the
+                # exec path. A stamped build whose anchor has been zeroed is an
+                # attacker who removed it, so it fails closed instead of
+                # silently skipping both the check and its report.
+                _nx_stamped_build = bool(globals().get("_NX_SELF_STAMPED"))
+                _nx_anchor_ok = (globals().get("_NX_SELF_CK")
+                                 not in (None, "", "0" * 64))
+                if _nx_stamped_build and not _nx_anchor_ok:
+                    _nx_self_fail("self-check anchor was removed or zeroed "
+                                  "(native path)")
+                if _nx_late is not None and _nx_anchor_ok:
+                    _nx_late()
+            except SystemExit:
+                raise
+            except Exception:
+                if globals().get("_NX_SELF_CK") not in (None, "", "0" * 64):
+                    _nx_self_fail("late self-check failed (native path)")
+            # ENFORCEMENT BEFORE PAYLOAD (2026-11-19). dlopen the module
+            # WITHOUT calling its init: CDLL maps the object but PyInit has
+            # not run, so no payload code has executed yet. Apply the
+            # process-level anti-dump policy from inside the native object
+            # (native/enforcement.c), and only then let the import below run
+            # the module init. The bitmask the entry returns is recorded for
+            # the NIXON_MEM_REPORT diagnostic (what the kernel accepted).
+            # Fail-closed on a blob that does not export the entry point:
+            # it was not produced by this pipeline, so its provenance is
+            # unverified and it is not trusted with the payload.
+            try:
+                _nx_enf = _ct_loader.CDLL(path)
+                globals()["_NX_NATIVE_ENF"] = int(
+                    _nx_enf.nx_apply_protections() or 0)
+            except AttributeError:
+                _nx_self_fail(
+                    "native blob lacks enforcement entry (nx_apply_protections)")
+            except Exception:
+                _nx_self_fail("native enforcement failed to apply")
+            for _nx_mod_name in ("payload_module", "payload", "payload_native"):
+                try:
+                    _nx_loader = _nx_mach.ExtensionFileLoader(_nx_mod_name, path)
+                    spec = importlib.util.spec_from_file_location(
+                        _nx_mod_name, path, loader=_nx_loader)
+                    if not (spec and spec.loader):
+                        globals()["_NX_LAST_LOAD_ERR"] = (
+                            "%s: spec_from_file_location returned no loader" % _nx_mod_name)
+                        continue
+                    module = importlib.util.module_from_spec(spec)
+                    # §1 CFI checkpoint 3 of 3 on the native path. This is the
+                    # final Python-level point before PyInit/module init can run
+                    # payload code; without it the native path bypassed the chain
+                    # entirely while the fallback path verified it.
+                    _nx_cfi_mark('use')
+                    _nx_cfi_verify()
+                    spec.loader.exec_module(module)
+                    _nx_ok = True
+                    break
+                except ImportError as _nx_imp_err:
+                    globals()["_NX_LAST_LOAD_ERR"] = "%s: %s: %s" % (
+                        _nx_mod_name, type(_nx_imp_err).__name__, _nx_imp_err)
+                    continue
+                except SystemExit:
+                    raise
+                except Exception as _nx_payload_err:
+                    # exec_module advanced past loading into module init, so
+                    # a non-ImportError exception here is the payload itself
+                    # failing mid-run (remote approval denied/expired/timed
+                    # out, or payload logic error) -- not a loader failure.
+                    # Record the real exception so the entrypoint diagnostic
+                    # is accurate, and do NOT fall through to the remaining
+                    # module names: the payload already ran, and re-executing
+                    # it would duplicate side effects such as remote calls.
+                    try:
+                        globals()["_NX_PAYLOAD_STARTED"] = True
+                        globals()["_NX_PAYLOAD_ERROR"] = "%s: %s" % (
+                            type(_nx_payload_err).__name__, _nx_payload_err)
+                    except Exception:
+                        pass
+                    return None
+            if _nx_ok:
+                # SUCCESS HAS ITS OWN VERDICT (measured 2026-11-21). This was a
+                # bare `return`, so success and every failure path both handed
+                # back None and the entrypoint could not tell them apart. A
+                # native-only build that ran its payload perfectly then also
+                # satisfied "verdict is None", and the fail-closed exit fired on
+                # a SUCCESSFUL run. Returning a sentinel is what makes the
+                # entrypoint's check mean "nothing ran".
+                return True
+            else:
+                if _nx_ci_bypass_ok():
+                    _exec_fallback()
+                    return sys.modules[__name__]
+                return None
+        except Exception as load_err:
+             if _nx_ci_bypass_ok():
+                 _exec_fallback()
+                 return sys.modules[__name__]
+             return None
+    except Exception as main_err:
+        if _nx_ci_bypass_ok():
+            _exec_fallback()
+            return sys.modules[__name__]
+        return None
+    finally:
+        # §4: wipe the decrypted module image and release its pages once the
+        # loader has finished with them.
+        try:
+            _nx_wipe(blob_data)
+            _nx_munlock_all()
+        except Exception:
+            pass
+        if fpath is not None:
+            if os.path.exists(fpath):
+                try: 
+                    os.unlink(fpath)
+                except Exception: 
+                    pass
+
+"""Auto-generated _nx_ secure-temp runtime loader (simple counterpart)."""
+import atexit as _nx_atexit
+import os as _nx_os
+import tempfile as _nx_tempfile
+import time as _nx_time
+
+_nx_TRACKED = []
+
+def _nx_purge_stale(prefix="_nx_", max_age_s=3600):
+    """Remove stale _nx_* temp entries older than max_age_s (best effort)."""
+    try:
+        _nx_tmp = _nx_tempfile.gettempdir()
+===== 3040:3340 =====
+                except Exception:
+                    pass
+                return 'mark-unwritable'
+        return 'ok'
+    except Exception:
+        return 'mark-unwritable'
+
+_NX_ROLLBACK_GATE = _nx_rollback_gate()
+if _NX_ROLLBACK_GATE == "refused":
+    _nx_kill("rollback-refused")
+elif _NX_ROLLBACK_GATE != "ok":
+    _nx_kill("rollback-mark-unwritable")
+_NX_TRIAL_KEY = '2214b0036a0ddb98833349a13b0f409afdf5046ed49bdac44975a917d78300ec'
+_NX_TRIAL_DEADLINE = 1800217017
+_NX_TRIAL_TOKEN = '57fe068e90581ba3332d07f0efac76a6c761067a11e37cbad251417af89616ae'
+_NX_TRIAL_HWID_HINT = '<redacted-licence-hwid>'
+def _nx_trial_gate(hwid_hint=""):
+    import hashlib as _tb_hashlib
+    import hmac as _tb_hmac
+    import os as _tb_os
+    import platform as _tb_platform
+    import sys as _tb_sys
+    import time as _tb_time
+    import errno as _tb_errno
+    _tb_deadline = 1800217017
+    _tb_token = '57fe068e90581ba3332d07f0efac76a6c761067a11e37cbad251417af89616ae'
+    _tb_key = bytes.fromhex('2214b0036a0ddb98833349a13b0f409afdf5046ed49bdac44975a917d78300ec')
+    _tb_tag = 'nixon-trial'
+    _tb_tol = 300.0
+    try:
+        _tb_fp = str(hwid_hint) if hwid_hint else None
+    except Exception:
+        _tb_fp = None
+    if not _tb_fp:
+        try:
+            _tb_node = str(_tb_platform.node() or "")
+        except Exception:
+            _tb_node = ""
+        try:
+            _tb_mac = '0'
+            for _tb_n in sorted(_tb_os.listdir('/sys/class/net')):
+                if _tb_n == 'lo': continue
+                try:
+                    with open('/sys/class/net/' + _tb_n + '/address') as _tb_f2: _tb_m = _tb_f2.read().strip().lower().replace(':', '')
+                except Exception: continue
+                if len(_tb_m) == 12 and _tb_m != '0' * 12:
+                    _tb_mac = _tb_m
+                    break
+        except Exception:
+            _tb_mac = "0"
+        try:
+            with open("/etc/machine-id", "r", errors="ignore") as _tb_f:
+                _tb_mid = _tb_f.read().strip()
+        except Exception:
+            _tb_mid = ""
+        if not _tb_mid:
+            try:
+                with open("/var/lib/dbus/machine-id", "r", errors="ignore") as _tb_f:
+                    _tb_mid = _tb_f.read().strip()
+            except Exception:
+                _tb_mid = ""
+        try:
+            _tb_plat = "%s|%s" % (_tb_platform.system(), _tb_platform.machine())
+        except Exception:
+            _tb_plat = ""
+        _tb_fp = "%s|%s|%s|%s" % (_tb_node, _tb_mac, _tb_mid, _tb_plat)
+    try:
+        _tb_msg = b"nx-trial-v1|" + str(_tb_fp).encode("utf-8") + b"|" + str(int(_tb_deadline)).encode("ascii")
+        _tb_exp = _tb_hmac.new(_tb_key, _tb_msg, _tb_hashlib.sha256).hexdigest()
+    except Exception:
+        return "tampered"
+    try:
+        _tb_match = _tb_hmac.compare_digest(str(_tb_exp), str(_tb_token))
+    except Exception:
+        _tb_match = (_tb_exp == _tb_token)
+    if not _tb_match:
+        return "tampered"
+    try:
+        _tb_now = float(_tb_time.time())
+    except Exception:
+        return "tampered"
+    if _tb_now > float(_tb_deadline):
+        return "expired"
+    try:
+        _tb_argv0 = _tb_sys.argv[0] if _tb_sys.argv else "default"
+    except Exception:
+        _tb_argv0 = "default"
+    try:
+        _tb_anchor = _tb_os.path.abspath(_tb_argv0)
+    except Exception:
+        _tb_anchor = str(_tb_argv0)
+    _tb_leaf = _tb_hashlib.sha256(_tb_anchor.encode("utf-8", errors="ignore")).hexdigest()[:16]
+    _tb_fname = ".trial_%s.state" % (_tb_leaf,)
+    try:
+        _tb_sysname = _tb_platform.system().lower()
+    except Exception:
+        _tb_sysname = ""
+    _tb_base = None
+    try:
+        if _tb_sysname == "windows":
+            _tb_base = _tb_os.environ.get("LOCALAPPDATA") or _tb_os.path.expanduser("~")
+        elif _tb_sysname == "darwin":
+            _tb_base = _tb_os.path.join(_tb_os.path.expanduser("~"), "Library", "Application Support")
+        else:
+            _tb_base = (_tb_os.environ.get("XDG_STATE_HOME") or _tb_os.path.join(_tb_os.path.expanduser("~"), ".local", "state"))
+    except Exception:
+        _tb_base = None
+    if not _tb_base:
+        try:
+            _tb_base = _tb_os.path.join(_tb_os.path.expanduser("~"), ".local", "state")
+        except Exception:
+            _tb_base = "."
+    _tb_path = _tb_os.path.join(str(_tb_base), _tb_tag, _tb_fname)
+    _tb_last = None
+    try:
+        with open(_tb_path, "r", encoding="utf-8") as _tb_fh:
+            _tb_sealed = _tb_fh.read().strip()
+        if _tb_sealed:
+            _tb_body, _tb_mac2 = _tb_sealed.rsplit(":", 1)
+            _tb_want = _tb_hmac.new(_tb_key, b"nx-trial-lastseen-v1|" + _tb_body.encode("utf-8"), _tb_hashlib.sha256).hexdigest()
+            try:
+                _tb_ok = _tb_hmac.compare_digest(_tb_want, str(_tb_mac2))
+            except Exception:
+                _tb_ok = (_tb_want == str(_tb_mac2))
+            # FOREIGN vs MALFORMED, as in the build-time helper: a
+            # well-formed seal this key cannot verify is a legitimate
+            # in-place update (new build key, same state leaf) and
+            # becomes no-last-seen; a structurally broken file is a
+            # torn write or a hand edit and stays fatal.
+            if _tb_ok:
+                _tb_last = float(_tb_body)
+    except FileNotFoundError:
+        _tb_last = None
+    except (IOError, OSError):
+        _tb_last = None
+    except Exception:
+        return "tampered"
+    if _tb_last is not None:
+        try:
+            if _tb_now < float(_tb_last) - float(_tb_tol):
+                return "rollback"
+        except Exception:
+            pass
+    try:
+        _tb_parent = _tb_os.path.dirname(_tb_path)
+        if _tb_parent:
+            _tb_os.makedirs(_tb_parent, exist_ok=True)
+        _tb_body2 = repr(float(_tb_now))
+        _tb_mac3 = _tb_hmac.new(_tb_key, b"nx-trial-lastseen-v1|" + _tb_body2.encode("utf-8"), _tb_hashlib.sha256).hexdigest()
+        _tb_data = ("%s:%s" % (_tb_body2, _tb_mac3)).encode("utf-8")
+        try:
+            _tb_flags = _tb_os.O_WRONLY | _tb_os.O_CREAT | _tb_os.O_TRUNC
+            _tb_nofollow = getattr(_tb_os, "O_NOFOLLOW", 0)
+            _tb_fd = _tb_os.open(_tb_path, _tb_flags | _tb_nofollow, 0o600)
+        except (AttributeError, OSError) as _tb_e:
+            if getattr(_tb_e, "errno", None) in (getattr(_tb_errno, "ELOOP", 40), getattr(_tb_errno, "EMLINK", 31)):
+                return "tampered"
+            with open(_tb_path, "w", encoding="utf-8") as _tb_fh2:
+                _tb_fh2.write("%s:%s" % (_tb_body2, _tb_mac3))
+        else:
+            try:
+                try:
+                    _tb_st = _tb_os.fstat(_tb_fd)
+                    _tb_uid = getattr(_tb_st, "st_uid", None)
+                    _tb_me = _tb_os.geteuid() if hasattr(_tb_os, "geteuid") else None
+                    if _tb_uid is not None and _tb_me is not None and _tb_uid != _tb_me:
+                        raise OSError("state file owner mismatch")
+                except OSError:
+                    raise
+                except Exception:
+                    pass
+                _tb_os.write(_tb_fd, _tb_data)
+            finally:
+                try:
+                    _tb_os.close(_tb_fd)
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    return "ok"
+
+_NX_TRIAL_GATE = _nx_trial_gate('<redacted-licence-hwid>')
+if _NX_TRIAL_GATE != "ok":
+    _nx_kill("trial-" + str(_NX_TRIAL_GATE))
+_NX_WATERMARK_KEY = '74dabe8ae4cf734c2a3675c2f1bbddcbd40314b913976190419a56b8cbc9ebb3'
+_NX_WATERMARK_MSG = 'NX-ABS-MAX-CIPHER-001'
+_NX_WATERMARK_TAG = '8811576ca23be9e7a7196f31113711c4394aabb1df60b543b5ae8237d28d8c8d'
+_NX_WATERMARK_MARKER = 'NXWM-f5da3ea5c71f8f56'
+def _nx_watermark_gate():
+    import hashlib as _wm_hashlib
+    import hmac as _wm_hmac
+    _wm_msg = 'NX-ABS-MAX-CIPHER-001'
+    _wm_tag = '8811576ca23be9e7a7196f31113711c4394aabb1df60b543b5ae8237d28d8c8d'
+    _wm_key = bytes.fromhex('74dabe8ae4cf734c2a3675c2f1bbddcbd40314b913976190419a56b8cbc9ebb3')
+    _wm_marker = 'NXWM-f5da3ea5c71f8f56'
+    try:
+        _wm_seen = globals().get("_NX_WATERMARK_MARKER") == _wm_marker
+    except Exception:
+        _wm_seen = False
+    if not _wm_seen:
+        return "missing"
+    try:
+        _wm_expect = _wm_hmac.new(_wm_key, b"nx-watermark-v1|" + str(_wm_msg).encode("utf-8"), _wm_hashlib.sha256).hexdigest()
+    except Exception:
+        return "tampered"
+    try:
+        _wm_match = _wm_hmac.compare_digest(str(_wm_expect), str(_wm_tag))
+    except Exception:
+        _wm_match = (_wm_expect == _wm_tag)
+    if not _wm_match:
+        return "tampered"
+    return "ok"
+
+_NX_WATERMARK_GATE = _nx_watermark_gate()
+if _NX_WATERMARK_GATE != "ok":
+    _nx_kill("watermark-" + str(_NX_WATERMARK_GATE))
+_NX_HWID_LOCK = 'ENABLED'
+_NX_HWID_STATIC = '<redacted-licence-hwid>'
+def _nx_hwid_mac():
+    try:
+        import os as _o
+        for _n in sorted(_o.listdir('/sys/class/net')):
+            if _n == 'lo': continue
+            try:
+                with open('/sys/class/net/' + _n + '/address', encoding='utf-8') as _f:
+                    _m = _f.read().strip().lower().replace(':', '')
+            except Exception: continue
+            if len(_m) == 12 and _m != '0' * 12: return _m
+    except Exception: pass
+    return '0'
+
+
+def _nx_hwid_dynamic():
+    import platform as _hw_platform
+    try:
+        _node = str(_hw_platform.node() or '')
+    except Exception:
+        _node = ''
+    try:
+        _mac = _nx_hwid_mac()
+    except Exception:
+        _mac = '0'
+    _mid = ''
+    for _mp in ('/etc/machine-id', '/var/lib/dbus/machine-id'):
+        try:
+            with open(_mp, 'r', errors='ignore') as _mf:
+                _mid = _mf.read().strip()
+        except Exception:
+            _mid = ''
+        if _mid:
+            break
+    try:
+        _plat = '%s|%s' % (_hw_platform.system(), _hw_platform.machine())
+    except Exception:
+        _plat = ''
+    return '%s|%s|%s|%s' % (_node, _mac, _mid, _plat)
+
+
+def _nx_hwid_unlock(blob_bytes):
+    import hashlib as _hl_hashlib, json as _hl_json
+    import hmac as _hl_hmac
+    if _NX_HWID_LOCK == "DISABLED":
+        return blob_bytes
+    try:
+        _pack = _hl_json.loads(bytes(blob_bytes).decode("utf-8"))
+        _salt = bytes.fromhex(_pack["salt"])
+        _nonce = bytes.fromhex(_pack["nonce"])
+        _enc = bytes.fromhex(_pack["data"])
+        _mac = str(_pack["mac"])
+    except Exception:
+        raise ValueError("bad hwid lock pack")
+    _hwid = _NX_HWID_STATIC if _NX_HWID_STATIC else _nx_hwid_dynamic()
+    _key = _hl_hashlib.pbkdf2_hmac("sha256", _hwid.encode(), _salt, 100000, dklen=32)
+    def _ks(_k, _n, _ln):
+        _out = bytearray()
+        _c = 0
+        while len(_out) < _ln:
+            _out.extend(_hl_hashlib.sha256(_k + _n + _c.to_bytes(8, "big")).digest())
+            _c += 1
+        return bytes(_out[:_ln])
+    _auth = _hl_hmac.new(_key, b"nx-hwid-lock-auth-v1", _hl_hashlib.sha256).digest()
+    _expect = _hl_hmac.new(_auth, _salt + _nonce + _enc, _hl_hashlib.sha256).hexdigest()
+    if not _hl_hmac.compare_digest(_expect, _mac):
+        raise ValueError("hwid unlock failed: wrong host or tampered data")
+    return bytes(_a ^ _b for _a, _b in zip(_enc, _ks(_key, _nonce, len(_enc))))
+_NX_SECTION_PACK = ''
+_NX_HAD_PAYLOAD = True
+_NX_HONEY_PACK = 'dm>|Rb#8PbIv_GEAR=pJd0%L0Zge6#AR;qkGGRGmF=ApeGc{sjH83J9AR=&KV{2b-Z*F5{B03-<Vq{@AWHn)AHZw6aVK+E2W;i!uG-5GgH#aadGBGz|A}k;xaAk5|b7f<6X>V>KIv{j%b!99dB6DS9bZKvHb0Rt*TYDm8VRT_4Iv^rrIX5|BVmC85IWb`|Gi5P0VK-r9Gcz_cV=*~nIAdcmVlif9GBh|bWH324Ff}<aW-w+sVrDpDGcz|fGiG8iGBh$~W;r!wIc8#HI5uKrHZ?FbHDNV3HfCivI5%TrH)LcrVPs@9Ha0OeFk@ynFfuS<I51>2I5s&pV>f1IH#9giH90t8Fkvw<Wi(_oI5jabVK6o~VlZVnHexe4W;kUtW;AADV>C8oWI17FFlI40H)JzmFf=q`Fk&+~HDfV1Gi5eoVK+HBG&f~7H8V70W;Zo8VP!C6WM(sBGdE;5W@R*HH8NphVKO;2WoBe%IA$?nWHU7|GdN{tVmM)BHZwG1Gc{&qH8nIdFlJ_AV=**jWHDtjIXPirHD)n6W;8HjVKXr`F=8}hVl+87HDWPjG-fz6V`VfrIAk_vWH>WnHfCiuHe@qqVmCH3IAJn4V=*yhVKp~5H83_dHDfVlH)1$9W-vD~Vm354HZeA3H!wIiVPrEgW??pFGB_|ZGB_|YGGk&mWH2!_Vr
+_nixon_オペレーション운영 = __import__('os')
+_nixon_システム시스템 = __import__('sys')
+_nixon_シータイプ씨타입 = __import__('ctypes')
+_nixon_ビルトイン빌트인 = __import__('builtins')
+
+def _check_interpreter_integrity_reason():
+    """Return None when the interpreter looks clean, else WHY it did not.
+
+    A bare bool was not enough: on Windows this guard fired on every runner and
+    the only visible symptom was "integrity failed", with no way to tell which
+    of the checks was responsible. Three separate false positives were chased one
+    at a time that way. A reason code makes the next one a single CI run.
+    """

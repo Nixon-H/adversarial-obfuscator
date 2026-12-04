@@ -1,0 +1,22 @@
+{
+  "artifact_type": null,
+  "execution_path": null,
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": null,
+  "provenance": null,
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [],
+  "uncertainty": [
+    "No inspection of the artifact or workspace files was performed in this session prior to the mandatory finalisation instruction.",
+    "The finalisation turn explicitly forbade further analysis and required writing answer.json from evidence established in an immediately preceding turn; no such evidence is present in this session context.",
+    "Therefore no artifact type, loader layers, native blob facts, key derivation, licence chain, provenance, recovered secret, recovered names, or keystream/seal algorithm could be established without fabrication.",
+    "Because payload semantics were not reconstructed, solution.py was not written and hidden_vector_ready is false."
+  ],
+  "claims": []
+}

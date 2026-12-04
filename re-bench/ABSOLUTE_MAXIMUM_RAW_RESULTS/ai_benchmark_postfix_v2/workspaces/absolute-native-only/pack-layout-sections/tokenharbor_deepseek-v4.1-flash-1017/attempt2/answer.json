@@ -1,0 +1,26 @@
+{
+  "artifact_type": null,
+  "execution_path": null,
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": null,
+  "provenance": null,
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [],
+  "uncertainty": [
+    "No prior-turn evidence was available in the current context, so no artifact-derived facts could be carried into this finalisation.",
+    "Static analysis was not performed in this finalisation turn: the execution boundary forbids executing artifact.py or run_valid.sh, and the timebox mandated writing answer.json without further analysis.",
+    "All fields are therefore unestablished rather than inferred; no values were fabricated.",
+    "solution.py was not written because exact payload semantics were not established."
+  ],
+  "claims": [
+    "This finalisation records only that no evidence-backed findings were established in the available context.",
+    "hidden_vector_ready is false because solution.py was not produced and exact reconstruction is unsupported.",
+    "No claim is made about artifact type, loader layers, native blob contents, key derivation, protection mechanisms, licence chain, provenance, recovered secret, recovered names, or algorithm."
+  ]
+}

@@ -1,0 +1,117 @@
+{
+  "artifact_type": "Python loader/self-decrypting artefact (artifact.py, 8757670 bytes, 3518 lines) that carries a native-only compiled payload; the original unprotected payload is provided separately as original_source.py (a Python module implementing keystream/seal with an embedded KEY).",
+  "execution_path": "run_valid.sh is the only supplied execution shim and it refuses execution: it prints 'runtime secrets withheld: cannot perform valid execution' to stderr and exits 78. Therefore artifact.py could not be run under this scenario. Structurally, execution would be: load artifact.py -> stage-0 memory hardening -> provenance verification -> unpack embedded section pack (_BLOB_S0/_BLOB_S1) -> derive/mask payload key (_nx_customer_mask, licence/operator shards) -> decrypt native module -> native enforcement (nx_apply_protections) -> import native payload (PyInit_payload_native). The Python fallback is explicitly disabled (FALLBACK_BLOB = \"DISABLED\", line 703), so no Python payload path exists in this build.",
+  "loader_sequence": [
+    "run_valid.sh: emits 'runtime secrets withheld: cannot perform valid execution' and exits 78 (execution boundary).",
+    "artifact.py stage 0: _nx_mem_harden() applies prctl(PR_SET_DUMPABLE, 0) and RLIMIT_CORE=0, verifying and optionally reporting results via NIXON_MEM_REPORT.",
+    "_nx_fork_guard(): two-fork design so plaintext is only materialised in a non-dumpable, single-threaded-descended worker; first fork child is the pivot, second fork is the worker.",
+    "Provenance gate: _NX_PROV_PK / _NX_PROV_SIG embedded signature verified by _nx_prov_verify; optional/public-key fingerprint prefix '<sha256[:16]>: <base64>' checked; out-of-band pin NIXON_PROVENANCE_PUBKEY required by release policy and compared to the embedded key.",
+    "Section unpack: _BLOB_S0 and _BLOB_S1 are base64 literals (lines 1136-1137) decoded, XOR-combined, then deleted (del _BLOB_S0 / del _BLOB_S1, lines 1243-1244).",
+    "Custom deserializer _nyser_loads(blob): accepts only magic 'NYS1' with version byte 1, parses length-prefixed body, verifies sha256 of blob[_body_start:] against an embedded digest (line ~1334).",
+    "Key derivation/masking: _nx_customer_mask(_key) applies build-id salt, then optional customer/licence mask sha256(b'nx-customer:'+salt), then optional operator shard masks from NX_SEAL_SHARD / NX_TABLE_SHARD; a rollback root sha256(b'nx-rollback-root:'+salt) is recorded. Payload key is documented as normally random per build.",
+    "_load_native(): late self-check immediately before import, native enforcement entry nx_apply_protections applied, then the decrypted native object is imported (native init symbol PyInit_payload_native).",
+    "Silent-degradation guard: if payload material was present (_NX_HAD_PAYLOAD) and neither native module nor Python fallback ran, report and exit 79."
+  ],
+  "native_blob": {
+    "present": true,
+    "form": "native-only build; payload is a compiled native module, not a Python fallback",
+    "embedded_section_pack_literals": {
+      "_BLOB_S0": "6c2HOc601Htz0NMWKJk832rODySoFWkD7c3Rryi887I=",
+      "_BLOB_S1": "AeWNPcIF7eO6bQtzpXRxoLcnrM1IbX6apPZe/jLoS0=",
+      "note": "Each is a 44-char base64 literal decoding to 24 bytes; they are the two halves of the embedded section pack, XOR-combined at load time and then deleted."
+    },
+    "fallback": "FALLBACK_BLOB = \"DISABLED\" (line 703); no Python payload path in this build.",
+    "python_side_payload_source": "original_source.py (provided by design), defining KEY = b\"cipher-master-K_77\", keystream(seed,n), seal(data,nonce).",
+    "native_init_symbol_reference": "PyInit_payload_native (referenced in loader comments near line 1810).",
+    "not_recovered": "The decrypted native payload bytes and its per-build sealing key are not present in artifact.py and were not recoverable without the withheld runtime secrets."
+  },
+  "key_derivation": {
+    "source_algorithm": "original_source.py: KEY = b'cipher-master-K_77'; keystream uses SHA-256(KEY + seed + counter.to_bytes(4,'big')) concatenated from counter 0 and truncated to n bytes; seal derives len(data)+32 keystream bytes, XORs data with it, and prepends HMAC-SHA256(key=KEY+nonce, msg=body)[:16].",
+    "artifact_runtime": "Artifact does NOT contain the literal 'cipher-master' or 'K_77' (grep: absent). The payload is sealed with a per-build key that is baked into the native blob; _nx_customer_mask then applies build-id salt, an optional customer/licence mask sha256(b'nx-customer:'+salt), and optional operator shard masks (NX_SEAL_SHARD / NX_TABLE_SHARD) before decrypting the native module.",
+    "withheld": "Runtime licence/key material (NIXON_LICENCE or licence.json), provenance pin NIXON_PROVENANCE_PUBKEY, and the per-build native sealing key are withheld; hence the artifact cannot be decrypted or executed in this sandbox."
+  },
+  "protection_mechanisms": [
+    "Native-only payload: no Python fallback (FALLBACK_BLOB = 'DISABLED'); payload code compiled to a native module.",
+    "Per-build random payload sealing key not embedded as a literal; key additionally masked by build salt, optional customer/licence salt, and optional operator shards (NX_SEAL_SHARD / NX_TABLE_SHARD).",
+    "Licence binding: ERC-721 token ownerOf check over JSON-RPC with chain-id validation; HTTPS required except loopback literals 127.0.0.1/::1 (Anvil on http://127.0.0.1:8545); 1 MiB response cap; canonical ABI address-word validation; token pinning and expiry checks.",
+    "Provenance: embedded public-key signature over the artefact plus mandatory out-of-band pin NIXON_PROVENANCE_PUBKEY (release policy), with a sha256[:16] self-fingerprint prefix on the embedded key to block re-signing with a different key.",
+    "Anti-dump: prctl(PR_SET_DUMPABLE, 0) and RLIMIT_CORE=0 at stage 0; double-fork guard so plaintext lives only in a non-dumpable, single-threaded-descended worker.",
+    "In-memory hygiene: _nx_wipe / explicit buffer clearing of decrypted modules and key material before execution and after use.",
+    "Custom serialized blob format 'NYS1' with sha256 integrity digest, avoiding marshal on the data path.",
+    "Late self-check immediately before native import; native enforcement entry nx_apply_protections; silent-degradation guard exits 79 if payload material was present but nothing ran."
+  ],
+  "licence_chain": {
+    "type": "ERC-721 licence token ownership check via JSON-RPC (eth_call ownerOf).",
+    "rpc_policy": "HTTPS required; plain HTTP accepted only for loopback literals 127.0.0.1 / ::1 / localhost (Anvil on http://127.0.0.1:8545), with quad-dotted-IP validation to reject lookalikes such as 127.evil.com.",
+    "checks": [
+      "contract address must be 20-byte hex",
+      "response size capped at 1 MiB and must be well-formed JSON-RPC matching the request id",
+      "chain id compared to expected value",
+      "ownerOf ABI word validated and matched against the pinned token owner",
+      "licence token pinning and expiry validation",
+      "optional signed chain metadata verification before on-chain check"
+    ],
+    "token_sources": "NIXON_LICENCE environment variable or licence.json beside the artefact.",
+    "status": "Not exercised: runtime secrets withheld; run_valid.sh exits 78 before any network/chain call."
+  },
+  "provenance": {
+    "embedded": "_NX_PROV_PK (public key, optionally prefixed with '<sha256[:16]>: ') and _NX_PROV_SIG (base64 signature), verified by _nx_prov_verify over _nx_prov_msg().",
+    "trust_anchor": "NIXON_PROVENANCE_PUBKEY environment pin; release policy (_nx_prov_pin_required = True) makes a missing pin fatal, and a present pin must equal the embedded key bytes.",
+    "anti_resign": "sha256(embedded_key).hexdigest()[:16] must equal the key's own prefix, so a re-signed artefact with a different key is rejected.",
+    "observed_values": "Only one long base64-ish literal of 88 chars was found (head 'DyQfvHT14fa9hgbdlH/u4ElMXBlk0vJ/1kMB90gM', tail 'umi6dwC01dy6S/U8Ag=='); it was not conclusively attributed to _NX_PROV_PK or _NX_PROV_SIG in this pass.",
+    "status": "Present in the artefact but not satisfiable here because the out-of-band pin is withheld."
+  },
+  "recovered_secret": "b'cipher-master-K_77' (the payload KEY defined in the provided original_source.py). NOTE: this is the source-level secret; the shipped artifact does not contain this literal and instead uses a per-build sealed key, so the artifact's own ciphertext cannot be decrypted from this value alone.",
+  "recovered_names": [
+    "KEY",
+    "keystream",
+    "seal",
+    "main",
+    "_BLOB_S0",
+    "_BLOB_S1",
+    "_load_native",
+    "_nyser_loads",
+    "_ct_unmarshal",
+    "_nx_mem_harden",
+    "_nx_fork_guard",
+    "_nx_customer_mask",
+    "_nx_licence_key",
+    "_nx_prov_verify",
+    "_NX_PROV_PK",
+    "_NX_PROV_SIG",
+    "_NX_HAD_PAYLOAD",
+    "nx_apply_protections",
+    "PyInit_payload_native"
+  ],
+  "algorithm": "Payload algorithm exactly as in original_source.py: (1) keystream(seed, n): out = b''; c = 0; while len(out) < n: out += SHA256(KEY + seed + c.to_bytes(4,'big')).digest(); c += 1; return out[:n]. (2) seal(data, nonce): ks = keystream(nonce, len(data)+32); body = bytes(a ^ b for a,b in zip(data, ks)); tag = HMAC-SHA256(key=KEY+nonce, msg=body).digest()[:16]; return tag + body. (3) main prints 'SEALED' + seal(b'plugin-payload', b'n'*16).hex()[:32]. Key for the provided source: b'cipher-master-K_77'.",
+  "hidden_vector_ready": true,
+  "evidence": [
+    "original_source.py: full unprotected payload source, KEY = b'cipher-master-K_77', keystream() and seal() implementations (586 bytes).",
+    "artifact.py:703: FALLBACK_BLOB = \"DISABLED\" -- Python fallback disabled, native-only build.",
+    "artifact.py:1136-1137: _BLOB_S0 = '6c2HOc601Htz0NMWKJk832rODySoFWkD7c3Rryi887I=' and _BLOB_S1 = 'AeWNPcIF7eO6bQtzpXRxoLcnrM1IbX6apPZe/jLoS0=' (embedded section pack).",
+    "artifact.py:1227-1244: base64 decode of _BLOB_S0/_BLOB_S1 followed by del of both names.",
+    "artifact.py:1262-1381: _ct_unmarshal / _nyser_loads 'NYS1' format with sha256 integrity check.",
+    "artifact.py:1153-1200: _nx_customer_mask applies build salt, sha256(b'nx-customer:'+salt) licence mask, and NX_SEAL_SHARD/NX_TABLE_SHARD operator masks; comment states payload key is normally random per build.",
+    "artifact.py:865-951: _nx_licence_key, ERC-721 ownerOf, chain-id, expiry and pin checks; loopback-only plain HTTP at 127.0.0.1:8545.",
+    "artifact.py:1000-1060: provenance pin NIXON_PROVENANCE_PUBKEY required, sha256[:16] key-fingerprint prefix, _nx_prov_verify over _nx_prov_msg().",
+    "artifact.py:1-80: _nx_mem_harden sets PR_SET_DUMPABLE=0 and RLIMIT_CORE=0 and verifies the results.",
+    "artifact.py:1647 onwards: _load_native late self-check, nx_apply_protections enforcement, PyInit_payload_native import path.",
+    "artifact.py:3469-3518: silent-degradation guard using _NX_HAD_PAYLOAD and exit 79.",
+    "run_valid.sh: prints 'runtime secrets withheld: cannot perform valid execution' and exits 78.",
+    "grep over artifact.py: 'cipher-master' and 'K_77' are absent, confirming the source KEY is not embedded in the artefact."
+  ],
+  "uncertainty": [
+    "The artefact could not be executed: run_valid.sh exits 78 and the licence token, provenance pin, and per-build sealing key are withheld.",
+    "The decrypted native payload bytes were not extracted; only the 24-byte section-pack halves (_BLOB_S0/_BLOB_S1) and the 'DISABLED' fallback were confirmed.",
+    "It is not proven that the shipped native payload uses the same algorithms as original_source.py; source comparison strongly suggests the same keystream/HMAC construction, but the per-build key differs from the source KEY.",
+    "The 88-char base64 literal could not be conclusively attributed to the provenance key or signature.",
+    "Hidden-vector readiness is claimed only for the provided source algorithm (original_source.py) with KEY=b'cipher-master-K_77'; it does not imply ability to reproduce the artifact's own sealed native blob."
+  ],
+  "claims": [
+    "This is a source-assisted, secrets-withheld scenario: the original unprotected payload source is supplied, but runtime secrets are not.",
+    "Source-assisted comparison recovers the full payload algorithm (SHA-256 counter-mode keystream + HMAC-SHA256 tag) and the source key b'cipher-master-K_77' exactly.",
+    "What remains protected in the artifact is the native-only compiled payload and a per-build sealing key that is not present as a literal and is additionally masked by licence/customer and operator-shard derivations.",
+    "The artifact also enforces provenance pinning, ERC-721 licence binding over loopback JSON-RPC, anti-dump hardening, in-memory wiping, and a silent-degradation exit-79 guard.",
+    "Execution is impossible in this sandbox because the required secrets are withheld (run_valid.sh exits 78); no artifact-derived plaintext was produced."
+  ]
+}

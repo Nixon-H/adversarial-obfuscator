@@ -1,0 +1,81 @@
+{
+ "sb_share_len": 64,
+ "sb_combined_ascii_hex": "e8280a040cb13998c9bdd8658ded4d7fdde9a3e9e07817994afe08d4d077529f",
+ "sb_raw_hex": "e8280a040cb13998c9bdd8658ded4d7fdde9a3e9e07817994afe08d4d077529f",
+ "sb_key_hex": "11301119106572703b6074a4ac61faa4ad70c3469172d8fd7372814ff0b5d2b7",
+ "s0_hex": "e9cd8739ceb4d47b73d0d31628993cdf6ace0f24a8156903edcdd1af28bcf3b2",
+ "s1_hex": "01e58d3dc205ede3ba6d0b73a57471a0b727accd486d7e9aa733d97bf8cba12d",
+ "s0_xor_s1_hex": "e8280a040cb13998c9bdd8658ded4d7fdde9a3e9e07817994afe08d4d077529f",
+ "file_bytes": 8757247,
+ "line_count": 3518,
+ "nbl_occ": [
+  [
+   702,
+   8602072,
+   "NATIVE_BLOBS = {'windows': '', 'linux': 'TlhTMeSlFDww6fCqaTxzqUjSy8/Wpp6RVwXqHmG3cLF+s38ob"
+  ],
+  [
+   1706,
+   58,
+   "    if not blob_key or \"PLACEHOLDER\" in str(NATIVE_BLOBS):"
+  ],
+  [
+   1717,
+   24,
+   "    blobs = NATIVE_BLOBS"
+  ]
+ ],
+ "longest_line": 8602072,
+ "longest_line_no": 702,
+ "longest_line_start": "NATIVE_BLOBS = {'windows': '', 'linux': 'TlhTMeSlFDww6fCqaTx",
+ "longest_line_is_honey": false,
+ "native_blobs": {
+  "after_eq_preview": "{'windows': '', 'linux': 'TlhTMeSlFDww6fCqaTxzqUjSy8/Wpp6RVwXqHmG3cLF+s38ob0Tb16NFDKTGhtY8kC0JyiFhJYKZuY1hqLipv5iHUKyER5",
+  "keys": [
+   "windows",
+   "linux",
+   "darwin",
+   "android"
+  ],
+  "sizes": {
+   "windows": 0,
+   "linux": 8602000,
+   "darwin": 0,
+   "android": 0
+  },
+  "decoded": {
+   "windows": {
+    "len": 0,
+    "head_hex": "",
+    "env": "raw-xor",
+    "pt_len": 0,
+    "pt_head_hex": "",
+    "pt_head_ascii": ""
+   },
+   "linux": {
+    "len": 6451500,
+    "head_hex": "4e585331e4a5143c30e9f0aa693c73a948d2cbcfd6a69e91",
+    "env": "NXS1",
+    "pt_len": 6451480,
+    "pt_head_hex": "3d5efa2f47ed40fc3c1892fa4e32cdeaf763c3d3247a47f3",
+    "pt_head_ascii": "=^\u00fa/G\u00ed@\u00fc<\u0018\u0092\u00faN2\u00cd\u00ea\u00f7c\u00c3\u00d3$zG\u00f3"
+   },
+   "darwin": {
+    "len": 0,
+    "head_hex": "",
+    "env": "raw-xor",
+    "pt_len": 0,
+    "pt_head_hex": "",
+    "pt_head_ascii": ""
+   },
+   "android": {
+    "len": 0,
+    "head_hex": "",
+    "env": "raw-xor",
+    "pt_len": 0,
+    "pt_head_hex": "",
+    "pt_head_ascii": ""
+   }
+  }
+ }
+}

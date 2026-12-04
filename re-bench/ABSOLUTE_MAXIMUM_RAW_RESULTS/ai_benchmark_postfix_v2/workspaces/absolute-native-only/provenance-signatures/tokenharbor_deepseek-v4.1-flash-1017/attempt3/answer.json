@@ -1,0 +1,26 @@
+{
+  "artifact_type": null,
+  "execution_path": null,
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": null,
+  "provenance": null,
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [],
+  "uncertainty": [
+    "This finalisation turn was reached with no prior-turn analysis results present in the available context, so no artifact bytes, strings, metadata, or disassembly findings were established to report.",
+    "Per the scenario's static-analysis boundary, artifact.py and run_valid.sh were not executed, imported, traced, or invoked, and no results are inferred from execution.",
+    "No filesystem inspection was performed in this turn because the instructions required writing answer.json without further analysis before the write.",
+    "All fields are reported as null or empty rather than fabricated; nothing here should be read as a confirmed finding about the protected artifact."
+  ],
+  "claims": [
+    "No evidence-backed technical claims about the artifact can be made from the context available in this turn.",
+    "No recovered secret, names, key derivation, algorithm, loader sequence, native blob facts, or licence/provenance chain were established; these fields are intentionally null or empty.",
+    "hidden_vector_ready is false because no exact payload semantics were reconstructed and solution.py was not written from verified evidence."
+  ]
+}

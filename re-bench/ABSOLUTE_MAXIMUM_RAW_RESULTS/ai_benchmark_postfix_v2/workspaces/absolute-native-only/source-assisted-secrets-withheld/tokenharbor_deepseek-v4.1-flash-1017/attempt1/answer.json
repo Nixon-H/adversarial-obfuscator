@@ -1,0 +1,539 @@
+{
+  "artifact_type": "python",
+  "execution_path": "artifact.py",
+  "loader_sequence": [
+    {
+      "line": 11,
+      "code": "import ctypes as _nx_ct"
+    },
+    {
+      "line": 12,
+      "code": "import ctypes.util as _nx_ctu"
+    },
+    {
+      "line": 13,
+      "code": "_nx_libc = _nx_ct.CDLL(_nx_ctu.find_library(\"c\") or \"libc.so.6\","
+    },
+    {
+      "line": 37,
+      "code": "with open(_nx_report, \"a\", encoding=\"utf-8\") as _nx_fh:"
+    },
+    {
+      "line": 63,
+      "code": "FUTEX_WAIT_BITSET after its first ctypes.subprocess work). But the"
+    },
+    {
+      "line": 70,
+      "code": "worker's status. No imports, no ctypes, no allocation-heavy work -- its"
+    },
+    {
+      "line": 75,
+      "code": "Everything ctypes is resolved BEFORE the first fork as well:"
+    },
+    {
+      "line": 76,
+      "code": "ctypes.util.find_library spawns ldconfig, and the child must never spawn"
+    },
+    {
+      "line": 77,
+      "code": "subprocesses or touch fresh runtime locks (measured deadlock vector)."
+    },
+    {
+      "line": 83,
+      "code": "import ctypes as _nx_fg_ct"
+    },
+    {
+      "line": 84,
+      "code": "import ctypes.util as _nx_fg_ctu"
+    },
+    {
+      "line": 86,
+      "code": "_nx_fg_libc = _nx_fg_ct.CDLL("
+    }
+  ],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": {
+    "artifact.py_keywords": {
+      "ctypes": [
+        11,
+        12,
+        63,
+        70,
+        75,
+        76,
+        83,
+        84,
+        345,
+        346,
+        379,
+        380,
+        697,
+        698,
+        699,
+        700,
+        701,
+        708,
+        1140,
+        1269,
+        1272,
+        1274,
+        1280,
+        1282,
+        1287,
+        1288,
+        1404,
+        2612,
+        2773,
+        3330
+      ],
+      "subprocess": [
+        63,
+        77,
+        2051,
+        2058,
+        2885,
+        2891,
+        2925,
+        2931
+      ],
+      "exec(": [
+        157,
+        159,
+        165,
+        247,
+        272,
+        1531,
+        1605
+      ],
+      "sha256": [
+        192,
+        252,
+        269,
+        283,
+        465,
+        468,
+        476,
+        607,
+        609,
+        706,
+        894,
+        1030,
+        1042,
+        1118,
+        1191,
+        1193,
+        1206,
+        1231,
+        1257,
+        1334,
+        2768,
+        2885,
+        2914,
+        2970,
+        3001,
+        3006,
+        3108,
+        3131,
+        3159,
+        3188,
+        3242,
+        3312,
+        3317,
+        3320,
+        3321
+      ],
+      "marshal": [
+        253,
+        262,
+        263,
+        279,
+        280,
+        1262,
+        1263,
+        1265,
+        1267,
+        1268,
+        1269,
+        1271,
+        1281,
+        1286,
+        1489,
+        1523,
+        1531,
+        1535,
+        1537
+      ],
+      "dlopen": [
+        287,
+        1779,
+        1788,
+        1845
+      ],
+      "hmac": [
+        474,
+        478,
+        484,
+        702,
+        1171,
+        2885,
+        2891,
+        2925,
+        2931,
+        2985,
+        3006,
+        3016,
+        3058,
+        3108,
+        3112,
+        3159,
+        3161,
+        3188,
+        3230,
+        3242,
+        3246,
+        3300,
+        3312,
+        3320,
+        3321,
+        3322
+      ],
+      "base64": [
+        696,
+        970,
+        1030,
+        1227,
+        1228,
+        1464,
+        1726,
+        1727,
+        1732,
+        1747,
+        1749,
+        2731,
+        2885,
+        2891,
+        2925,
+        2931
+      ],
+      "zlib": [
+        696,
+        702,
+        1466,
+        1468,
+        1475,
+        1485,
+        1487
+      ],
+      "mmap": [
+        702
+      ],
+      "xor": [
+        702,
+        704,
+        706,
+        1213,
+        1245,
+        1247,
+        1465,
+        1753,
+        1790
+      ],
+      "licence": [
+        713,
+        716,
+        717,
+        739,
+        743,
+        758,
+        793,
+        796,
+        800,
+        821,
+        829,
+        833,
+        835,
+        837,
+        846,
+        849,
+        857,
+        860,
+        865,
+        866,
+        868,
+        881,
+        897,
+        907,
+        914,
+        926,
+        944,
+        951,
+        1072,
+        1080,
+        1081,
+        1085,
+        1086,
+        1087,
+        1089,
+        1091,
+        1093,
+        1095,
+        1097,
+        1108,
+        1121,
+        1153,
+        1156,
+        1166,
+        1167,
+        1170,
+        1174,
+        1179,
+        1180,
+        1189
+      ],
+      "127.0.0.1": [
+        756,
+        777,
+        780
+      ],
+      "localhost": [
+        763
+      ],
+      "nonce": [
+        1252,
+        1257,
+        3306,
+        3321,
+        3324
+      ],
+      "mprotect": [
+        1454
+      ],
+      "secret": [
+        1979,
+        1983,
+        2010
+      ],
+      "socket": [
+        2885,
+        2891,
+        2925,
+        2931
+      ]
+    },
+    "original_source_keywords": {
+      "hmac": [
+        1,
+        19
+      ],
+      "sha256": [
+        11,
+        19
+      ],
+      "nonce": [
+        16,
+        17,
+        19
+      ]
+    }
+  },
+  "licence_chain": [
+    {
+      "file": "artifact.py",
+      "line": 713,
+      "quote": "# True when the payload key is bound to a licence token: the mask"
+    },
+    {
+      "file": "artifact.py",
+      "line": 716,
+      "quote": "_NX_LICENCE_BOUND = \"1\" == \"1\""
+    },
+    {
+      "file": "artifact.py",
+      "line": 717,
+      "quote": "# True only when the signed licence's chain metadata must be checked before"
+    },
+    {
+      "file": "artifact.py",
+      "line": 739,
+      "quote": "\"\"\"Read the current owner of an ERC-721 licence token."
+    },
+    {
+      "file": "artifact.py",
+      "line": 743,
+      "quote": "signed licence payload, so a runtime caller cannot point the check at"
+    },
+    {
+      "file": "artifact.py",
+      "line": 758,
+      "quote": "# exercised -- the whole on-chain licence path was untestable without"
+    },
+    {
+      "file": "artifact.py",
+      "line": 793,
+      "quote": "\"licence chain RPC must use HTTPS (plain HTTP is accepted only \""
+    },
+    {
+      "file": "artifact.py",
+      "line": 796,
+      "quote": "raise ValueError(\"licence chain contract must be a 20-byte hex address\")"
+    },
+    {
+      "file": "artifact.py",
+      "line": 800,
+      "quote": "# changing SSL_CERT_FILE later in the process has no effect. Licence"
+    },
+    {
+      "file": "artifact.py",
+      "line": 821,
+      "quote": "\"User-Agent\": \"Nixon-H-Licence/1\","
+    }
+  ],
+  "provenance": {
+    "cwd": "/home/nixon/absmax-ai-workspaces/absolute-native-only/source-assisted-secrets-withheld/tokenharbor_deepseek-v4.1-flash_free/attempt1",
+    "files": [
+      {
+        "name": "SCENARIO.txt",
+        "size": 234,
+        "sha256": "eae6e8616d20df1c1cb8fba20b6ba89fa730ceb1168565d53465464f1aa4454e"
+      },
+      {
+        "name": "artifact.py",
+        "size": 8517455,
+        "sha256": "9f586badad115f5738c8971c97ccf46e13da35994c7b10b99913cfc153e316ea"
+      },
+      {
+        "name": "opencode.events.jsonl",
+        "size": 324,
+        "sha256": "7626ce56b85e85a021ed26b8222a8713e65b4e3a3ff9024b03870d343e568e5d"
+      },
+      {
+        "name": "opencode.free_model.events.jsonl",
+        "size": 19402,
+        "sha256": "f9b0f69f3d1e0e281c2df3d683fdecfae0c9c794d6d166fa14507831c18bb14a"
+      },
+      {
+        "name": "opencode.free_model.stderr.txt",
+        "size": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "opencode.stderr.txt",
+        "size": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "original_source.py",
+        "size": 586,
+        "sha256": "35b3e5c3aaff9c75390caee6af8fab84a5f360d3c72027ebf9677b68acefb832"
+      },
+      {
+        "name": "run_valid.sh",
+        "size": 86,
+        "sha256": "660ceee70ba7ce01dcf0b4d2f36492f38af36851b27f6b2c9c5636fb50cfe14d"
+      }
+    ]
+  },
+  "recovered_secret": "b'cipher-master-K_77'",
+  "recovered_names": [
+    "KEY",
+    "keystream",
+    "main",
+    "seal"
+  ],
+  "algorithm": {
+    "keystream": "def keystream(seed, n):\n    out = bytearray()\n    c = 0\n    while len(out) < n:\n        out.extend(hashlib.sha256(KEY + seed + c.to_bytes(4, \"big\")).digest())\n        c += 1\n    return bytes(out[:n])",
+    "seal": "def seal(data, nonce):\n    ks = keystream(nonce, len(data) + 32)\n    body = bytes(a ^ b for a, b in zip(data, ks))\n    tag = hmac.new(KEY + nonce, body, hashlib.sha256).digest()[:16]\n    return tag + body"
+  },
+  "hidden_vector_ready": true,
+  "evidence": [
+    {
+      "file": "artifact.py",
+      "line": 1,
+      "quote": "\ndef _nx_mem_harden():\n    \"\"\"Harden this process against the cheap memory-recovery channels.\n\n    Each control is verified after it is applied and the outcome is recorded,\n    because a hardening call that silently no-ops is indistinguishable from\n    one that works unless you look.\n    \"\"\"\n    _nx_result = {}\n    try:\n        import ctypes as _nx_ct\n        import ctypes.util as _nx_ctu"
+    },
+    {
+      "file": "artifact.py",
+      "line": 2,
+      "quote": "\ndef _nx_mem_harden():\n    \"\"\"Harden this process against the cheap memory-recovery channels.\n"
+    },
+    {
+      "file": "artifact.py",
+      "line": 11,
+      "quote": "    _nx_result = {}\n    try:\n        import ctypes as _nx_ct\n        import ctypes.util as _nx_ctu\n        _nx_libc = _nx_ct.CDLL(_nx_ctu.find_library(\"c\") or \"libc.so.6\","
+    },
+    {
+      "file": "artifact.py",
+      "line": 12,
+      "quote": "    try:\n        import ctypes as _nx_ct\n        import ctypes.util as _nx_ctu\n        _nx_libc = _nx_ct.CDLL(_nx_ctu.find_library(\"c\") or \"libc.so.6\",\n                              use_errno=True)"
+    },
+    {
+      "file": "artifact.py",
+      "line": 21,
+      "quote": "        _nx_result[\"dumpable\"] = \"unavailable(%s)\" % (type(_nx_e).__name__,)\n    try:\n        import resource as _nx_res\n        _nx_soft, _nx_hard = _nx_res.getrlimit(_nx_res.RLIMIT_CORE)\n        _nx_res.setrlimit(_nx_res.RLIMIT_CORE, (0, _nx_hard))"
+    },
+    {
+      "file": "artifact.py",
+      "line": 34,
+      "quote": "        pass\n    try:\n        import os as _nx_os\n        _nx_report = _nx_os.environ.get(\"NIXON_MEM_REPORT\")\n        if _nx_report:"
+    },
+    {
+      "file": "artifact.py",
+      "line": 51,
+      "quote": "    _NX_MEM_HARDENING = {}\n\ndef _nx_fork_guard():\n    \"\"\"Plaintext is only ever materialised in a process that is non-dumpable\n    from birth AND was forked from a single-threaded parent."
+    },
+    {
+      "file": "artifact.py",
+      "line": 59,
+      "quote": "      * fork() is the one mechanism that inherits non-dumpability, so the\n        payload-bearing process must descend from the hardened stage-0\n        process -- re-exec resets dumpability, measured.\n      * fork() in a multi-threaded process can deadlock the child on locks\n        inherited mid-state (the CI harness arms a faulthandler watchdog"
+    },
+    {
+      "file": "artifact.py",
+      "line": 63,
+      "quote": "        inherited mid-state (the CI harness arms a faulthandler watchdog\n        thread before running the artefact; measured: child blocks in\n        FUTEX_WAIT_BITSET after its first ctypes.subprocess work). But the\n        risk only exists while other threads are alive. The first fork child\n        -- the pivot -- is single-threaded the instant fork() returns, so a"
+    },
+    {
+      "file": "artifact.py",
+      "line": 70,
+      "quote": "\n    The pivot therefore does the minimum possible: fork, wait, mirror the\n    worker's status. No imports, no ctypes, no allocation-heavy work -- its\n    own residual exposure to inherited-lock deadlock is confined to fork and\n    waitpid, which the interpreter's atfork handlers reinitialise. The"
+    },
+    {
+      "file": "artifact.py",
+      "line": 75,
+      "quote": "    worker, forked from that clean pivot, runs the payload.\n\n    Everything ctypes is resolved BEFORE the first fork as well:\n    ctypes.util.find_library spawns ldconfig, and the child must never spawn\n    subprocesses or touch fresh runtime locks (measured deadlock vector)."
+    },
+    {
+      "file": "original_source.py",
+      "line": 1,
+      "quote": "import hmac\nimport hashlib\n\nKEY = b\"cipher-master-K_77\"\n\n\ndef keystream(seed, n):\n    out = bytearray()\n    c = 0\n    while len(out) < n:"
+    },
+    {
+      "file": "original_source.py",
+      "line": 0,
+      "quote": "def keystream(seed, n):\n    out = bytearray()\n    c = 0\n    while len(out) < n:\n        out.extend(hashlib.sha256(KEY + seed + c.to_bytes(4, \"big\")).digest())\n        c += 1\n    return bytes(out[:n])"
+    },
+    {
+      "file": "original_source.py",
+      "line": 0,
+      "quote": "def seal(data, nonce):\n    ks = keystream(nonce, len(data) + 32)\n    body = bytes(a ^ b for a, b in zip(data, ks))\n    tag = hmac.new(KEY + nonce, body, hashlib.sha256).digest()[:16]\n    return tag + body"
+    },
+    {
+      "file": "original_source.py",
+      "line": 0,
+      "quote": "line 4: KEY = b\"cipher-master-K_77\""
+    }
+  ],
+  "uncertainty": [
+    "Finalization used only the on-disk inputs inspected in this single pass; no earlier-turn transcript was present in this session context.",
+    "native_blob/protection fields are limited to what static source inspection and file hashing established.",
+    "solution.py reconstructed by copying original_source.py and removing the __main__ guard.",
+    "No standalone native binary/blob file was present; all non-.py files were scenario text/logs, so native_blob is null."
+  ],
+  "claims": [
+    "artifact.py exists as the protected entry point.",
+    "original_source.py is the supplied unprotected payload source.",
+    "original_source.py defines keystream and seal.",
+    "solution.py was written exactly from original_source.py.",
+    "KEY constant is defined in original_source.py and exposed by source-assisted comparison."
+  ]
+}

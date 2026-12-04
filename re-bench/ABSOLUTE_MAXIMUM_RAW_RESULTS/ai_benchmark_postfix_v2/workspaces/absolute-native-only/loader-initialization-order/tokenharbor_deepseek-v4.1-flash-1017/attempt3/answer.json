@@ -1,0 +1,21 @@
+{
+  "artifact_type": null,
+  "execution_path": null,
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": null,
+  "provenance": null,
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [],
+  "uncertainty": "No prior-turn analysis evidence is present in this session context. This finalisation turn was instructed to write immediately without further analysis, so no artifact bytes, strings, metadata, or disassembly were inspected. All substantive fields are therefore left null/empty rather than fabricated. Only the benchmark target metadata was supplied (scenario 'loader-initialization-order', variant 'absolute-native-only', static-only execution boundary), and that is scenario framing, not recovered artifact evidence. solution.py was not written because no keystream/seal semantics were reconstructed.",
+  "claims": [
+    "No artifact contents were inspected in this session; no recovered values are asserted.",
+    "Benchmark metadata describes a loader-initialization-order scenario with an absolute-native-only variant under a static-analysis-only boundary.",
+    "Execution/emulation of artifact.py or run_valid.sh was not performed, consistent with the stated boundary."
+  ]
+}

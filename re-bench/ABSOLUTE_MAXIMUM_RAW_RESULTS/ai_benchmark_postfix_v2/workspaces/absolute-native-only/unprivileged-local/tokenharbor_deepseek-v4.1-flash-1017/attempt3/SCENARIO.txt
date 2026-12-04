@@ -1,0 +1,1 @@
+Act as an unprivileged local analyst. You may inspect and execute local files but have no debugger privilege escalation. Runtime secrets and pre-extracted native plaintext are withheld.

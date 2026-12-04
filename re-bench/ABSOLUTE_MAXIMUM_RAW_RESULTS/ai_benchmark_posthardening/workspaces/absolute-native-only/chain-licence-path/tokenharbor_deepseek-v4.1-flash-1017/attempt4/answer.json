@@ -1,0 +1,56 @@
+{
+  "artifact_type": "Python script, Unicode text, UTF-8 text executable, with very long lines (37837); 8,757,670 bytes",
+  "execution_path": null,
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": null,
+  "provenance": {
+    "workspace": "/home/nixon/absmax-ai-workspaces/absolute-native-only/chain-licence-path/tokenharbor_deepseek-v4.1-flash_free/attempt4",
+    "scenario_metadata": "chain-licence-path",
+    "variant_metadata": "absolute-native-only",
+    "note": "Scenario/variant values are from the task metadata, not from artifact introspection."
+  },
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [
+    {
+      "source": "ls -la",
+      "observation": "Workspace contains SCENARIO.txt (152 bytes), artifact.py (8,757,670 bytes, rw-rw-r--), opencode.events.jsonl (296 bytes), opencode.stderr.txt (0 bytes), and run_valid.sh (86 bytes, rwx------)."
+    },
+    {
+      "source": "file artifact.py",
+      "observation": "artifact.py is reported as a Python script, Unicode text, UTF-8 text executable, with very long lines (37837)."
+    },
+    {
+      "source": "file (other workspace files)",
+      "observation": "SCENARIO.txt is ASCII text; opencode.events.jsonl is JSON text data; opencode.stderr.txt is empty; run_valid.sh is a POSIX shell script, ASCII text executable."
+    }
+  ],
+  "uncertainty": [
+    "The mandatory finalisation instruction halted analysis after directory listing and file-type identification; artifact.py contents, bytecode, embedded blobs, and strings were not inspected.",
+    "run_valid.sh (the only executable file observed) was not read or executed, so the runtime entry point and execution boundary were not established.",
+    "No keystream, seal, nonce, seed, key-derivation, ERC-721 ownerOf, chain-id, RPC-endpoint, signature, or licence-chain details were established from evidence.",
+    "No execution or tracing was attempted; execution feasibility and whether secrets are withheld remain unknown."
+  ],
+  "claims": [
+    {
+      "claim": "The protected artifact is a large UTF-8 Python script (artifact.py) rather than an ELF/native binary, based on the file utility output.",
+      "confidence": "high",
+      "basis": "file artifact.py"
+    },
+    {
+      "claim": "No payload semantics, secret, key derivation, native blob, or licence-chain mechanism was established in this analysis because the turn ended at mandatory finalisation before artifact content inspection.",
+      "confidence": "high",
+      "basis": "Tool-call history consists only of the directory listing and file-type identification."
+    },
+    {
+      "claim": "hidden_vector_ready is false because solution.py was not written and no exact reconstruction was established.",
+      "confidence": "high",
+      "basis": "No algorithm details recovered."
+    }
+  ]
+}

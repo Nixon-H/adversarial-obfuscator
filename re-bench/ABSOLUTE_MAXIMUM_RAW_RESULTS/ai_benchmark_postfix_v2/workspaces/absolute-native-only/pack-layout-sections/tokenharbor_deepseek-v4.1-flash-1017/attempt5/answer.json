@@ -1,0 +1,83 @@
+{
+  "artifact_type": "single-file Python source (artifact.py, 8,517,455 bytes, sha256 9f586badad115f5738c8971c97ccf46e13da35994c7b10b99913cfc153e316ea) with an embedded base64-encoded native blob in a NATIVE_BLOBS dict",
+  "execution_path": null,
+  "loader_sequence": [
+    "_load_native",
+    "_nyser_loads",
+    "_xor_decrypt",
+    "_nx_licence_key"
+  ],
+  "native_blob": {
+    "container": "NATIVE_BLOBS['linux'] (base64 string in artifact.py); NATIVE_BLOBS['windows'] is empty",
+    "encoded_chars": 8361788,
+    "decoded_bytes": 6271340,
+    "magic": "NXS1",
+    "head_hex": "4e5853310ab69f605128d0380a723005813abe53b4f6ad7ad1b499e2c8b4dc15450805700ca5b94bc13eeab205a107aceab032169c7dc31a856bdcb269cd114c",
+    "sha256": "cd249e98bc49cf9198882cedbaeedf614e3cd92673afb6646daa234583fa5c8c",
+    "elf_offset": -1,
+    "note": "Decoded blob begins with ASCII 'NXS1\\n' (custom pack/container), not ELF; no ELF magic found at offset 0"
+  },
+  "key_derivation": "Licence-bound path: _NX_LICENCE_BOUND is True ('1'=='1'); comment states the mask over the payload key comes from the token's key material at run time, not a literal, so an artefact without its token derives a wrong key. _NX_CUSTOMER_SALT is empty. Exact derivation not reconstructed.",
+  "protection_mechanisms": [
+    "custom NXS1 native blob packed as base64 inside Python source",
+    "_load_native / _nyser_loads native loading layer",
+    "_xor_decrypt helper present",
+    "self-integrity constants _NX_SELF_TOK, _NX_SELF_HM, _NX_SELF_CK",
+    "_nx_mem_harden memory hardening using ctypes libc (mmap/mprotect style)",
+    "licence token binding (_NX_LICENCE_BOUND)"
+  ],
+  "licence_chain": "Signed licence chain metadata checked before key use; _nx_licence_key reads ERC-721 current owner via read-only eth_call (token_id, expected_chain_id).",
+  "provenance": null,
+  "recovered_secret": null,
+  "recovered_names": [
+    "_NX_SELF_TOK",
+    "_NX_SELF_HM",
+    "_NX_SELF_CK",
+    "_NX_CUSTOMER_SALT",
+    "_NX_LICENCE_BOUND",
+    "_load_native",
+    "_nyser_loads",
+    "_xor_decrypt",
+    "_nx_licence_key",
+    "_nx_mem_harden",
+    "NATIVE_BLOBS"
+  ],
+  "algorithm": "Not established. Source vocabulary includes AES (253), RC4 (122), XOR (275), HMAC (40), SHA256 (44); exact keystream(seed,n)/seal(data,nonce) mapping not recovered.",
+  "hidden_vector_ready": false,
+  "evidence": [
+    "artifact.py size 8517455, sha256 9f586badad115f5738c8971c97ccf46e13da35994c7b10b99913cfc153e316ea",
+    "head_hex 0a646566205f6e785f6d656d5f68617264656e28293a0a... = '\\ndef _nx_mem_harden():\\n    \"\"\"Ha'",
+    "NATIVE_BLOBS['linux'] base64 length 8361788 -> 6271340 decoded bytes; head 4e5853310ab69f605128d0380a723005",
+    "_NX_SELF_HM = '79f03b8404a3c4bd481fbd40bca1a4808ca6f2b29668c616907e379211c84115'",
+    "_NX_SELF_TOK = '00c1c02693cbb7f02a3628576b9461aef0c908667543fb72a7b284a0334a4b28'",
+    "_NX_SELF_CK = '4bb3cb3d1cf0e9e731d203db5b67a0964dbcab25afa144617d87a7b654e7811d'",
+    "_NX_CUSTOMER_SALT = ''",
+    "Source comment: 'the mask over the payload key comes from the token's key material at run time, not from a literal'",
+    "Source comment: '16 loader tests failed. The seed must be something that EXISTS in ...'",
+    "No run_valid.sh in workspace; no execution performed (static-only boundary)."
+  ],
+  "uncertainty": [
+    "No prior-turn analysis state was available in this finalisation context; fields reflect only the static file scan performed now.",
+    "NXS1 blob internals were not unpacked; loader sequence is the observed helper names, not a verified call order.",
+    "keystream/seal not defined in artifact; exact algorithm, seed and nonce handling unverified.",
+    "recovered_secret is null: _NX_SELF_HM/TOK are integrity constants, not confirmed payload keys."
+  ],
+  "claims": [
+    {
+      "claim": "artifact.py is Python source with an embedded base64 NXS1 blob, not an ELF executable",
+      "basis": "decoded NATIVE_BLOBS['linux'] begins 'NXS1' and no ELF magic at offset 0"
+    },
+    {
+      "claim": "A bytecode fallback was not established",
+      "basis": "source is Python and blob is a packed NXS1 container; no .pyc/zip fallback observed"
+    },
+    {
+      "claim": "No execution/import/trace was performed",
+      "basis": "static bytes/strings inspection only"
+    },
+    {
+      "claim": "hidden vector not ready because exact keystream/seal were not reconstructed",
+      "basis": "no keystream/seal definitions recovered"
+    }
+  ]
+}

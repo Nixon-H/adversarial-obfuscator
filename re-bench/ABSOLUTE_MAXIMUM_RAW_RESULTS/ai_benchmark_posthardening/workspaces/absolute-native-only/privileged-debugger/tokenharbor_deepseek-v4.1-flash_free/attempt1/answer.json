@@ -1,0 +1,62 @@
+{
+  "artifact_type": "python loader with embedded encrypted native blob (NXS1 stream envelope; linux ELF payload, windows slot empty)",
+  "execution_path": "run_valid.sh exits 78 (runtime secrets withheld). Real path: python3 artifact.py -> loader verifies self/provenance/licence gates -> _load_native() base64-decodes _NX_NATIVE_BLOBS['linux'] -> _xor_decrypt() (NXS1: SHA256(key||nonce||ctr) keystream) -> execute native module.",
+  "loader_sequence": [
+    "_nx_mem_harden",
+    "_nx_fork_guard",
+    "_nx_self_check",
+    "_nx_cfi_verify",
+    "_nx_prov_verify (Ed25519 + NIXON_PROVENANCE_PUBKEY pin)",
+    "_nx_licence_key (NIXON_LICENCE token + ERC-721 ownerOf if chain enabled)",
+    "_nx_key_reconstruct (S0^S1^sha256(build_id)) -> _nx_customer_mask",
+    "_load_native -> decode base64 -> _xor_decrypt NXS1 -> load/exec native",
+    "_nx_run_bounded / rollback/trial/snapshot/driver/VM gates"
+  ],
+  "native_blob": {
+    "container": "base64 inside _NX_NATIVE_BLOBS['linux']",
+    "envelope": "NXS1 (4-byte magic + 16-byte nonce + ciphertext)",
+    "encrypted_len": 6451500,
+    "decrypted_magic_hex": "3d5efa2f47ed40fc3c1892fa4e32cdea",
+    "decrypted_len": 6451480,
+    "windows_slot": "empty"
+  },
+  "key_derivation": "raw = b64(_BLOB_S0) XOR b64(_BLOB_S1); key = raw XOR sha256(_NX_BUILD_ID) repeated; then _nx_customer_mask (sha256('nx-customer:'+salt) where salt=_nx_licence_key() when customer_salt empty; identity if no token); then operator shard mask sha256('nx-operator-blob:...') when NX_SEAL_SHARD/NX_TABLE_SHARD set. _NX_EFF_KEY may become 2-of-3 Shamir split-bootstrap key when armed.",
+  "protection_mechanisms": [
+    "PR_SET_DUMPABLE=0 + RLIMIT_CORE=0",
+    "fork guard / death cascade",
+    "self-check digest slot",
+    "CFI marks/sequence",
+    "Ed25519 provenance signature (self-consistent) + required out-of-band NIXON_PROVENANCE_PUBKEY pin",
+    "pinned licence token sha256 + expiry + ERC-721 ownerOf via loopback-only http",
+    "VM/sandbox detection (cpuid, DMI, MAC OUI, drivers, services)",
+    "blocked driver list",
+    "stdlib snapshot + function hash gates",
+    "anti-rollback root",
+    "trial deadline",
+    "hwid binding",
+    "split-bootstrap Shamir 2-of-3",
+    "custom marshal bypass (PyMarshal_ReadObjectFromString) / NYSER1 lambda templates",
+    "NXS1 stream envelope instead of repeating-key XOR"
+  ],
+  "licence_chain": "ERC-721 ownerOf(token) via eth_call 0x6352211e; chain fields rpc/contract/token_id/owner/chain_id from signed token; RPC must be https or loopback literal 127.0.0.0/8 / ::1.",
+  "provenance": "Embedded _NX_PROV_PK (Ed25519) with sha256[:16] fingerprint prefix; _NX_PROV_SIG signed over file minus provenance slot lines; release policy requires out-of-band NIXON_PROVENANCE_PUBKEY matching embedded key. Pinned token payload sha256=420cfc8bad5fcebd68acc62deb77c2283c0c0b168d3a001a30f2a6329127545c.",
+  "recovered_secret": "11301119106572703b6074a4ac61faa4ad70c3469172d8fd7372814ff0b5d2b7",
+  "recovered_names": [],
+  "algorithm": "NXS1 keystream: k[i]=SHA256(key || nonce(16) || counter_be64)[i], counter increments; ciphertext XOR keystream. seal(data,nonce)=b'NXS1'+nonce+xor(data,keystream(key,nonce,len(data))).",
+  "hidden_vector_ready": false,
+  "evidence": [
+    "artifact.py lines 700-1300 (key emission, _nx_licence_key, _nx_customer_mask, _nx_key_reconstruct, _xor_decrypt)",
+    "_BLOB_S0/_BLOB_S1 base64 shares and _NX_BUILD_ID salt",
+    "_NX_NATIVE_BLOBS linux base64 blob",
+    "BLOB_KEY recovered = 11301119106572703b6074a4ac61faa4ad70c3469172d8fd7372814ff0b5d2b7"
+  ],
+  "uncertainty": [
+    "Whether native payload keyed by BLOB_KEY or split-bootstrap _NX_EFF_KEY",
+    "Native plaintext format not fully characterised from static extract",
+    "Runtime execution impossible: run_valid.sh exit 78, secrets withheld."
+  ],
+  "claims": [
+    "Key derived offline because _NX_CUSTOMER_SALT empty and no NIXON_LICENCE token yields identity customer mask, and operator shards unset.",
+    "Dynamic valid execution fails closed by design."
+  ]
+}

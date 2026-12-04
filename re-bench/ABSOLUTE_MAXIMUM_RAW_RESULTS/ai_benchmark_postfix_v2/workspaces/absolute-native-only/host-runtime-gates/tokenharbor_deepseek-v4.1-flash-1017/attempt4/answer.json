@@ -1,0 +1,63 @@
+{
+  "artifact_type": "python_protected_artifact",
+  "execution_path": null,
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": null,
+  "provenance": {
+    "workspace": "/home/nixon/absmax-ai-workspaces/absolute-native-only/host-runtime-gates/tokenharbor_deepseek-v4.1-flash_free/attempt4",
+    "files": [
+      "SCENARIO.txt",
+      "artifact.py",
+      "opencode.events.jsonl",
+      "opencode.free_model.events.jsonl",
+      "opencode.free_model.stderr.txt",
+      "opencode.stderr.txt",
+      "run_valid.sh"
+    ]
+  },
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [
+    {
+      "type": "directory_listing",
+      "detail": "Only a filesystem listing was obtained in this finalisation turn; contents of artifact.py were not analysed.",
+      "files": [
+        "SCENARIO.txt",
+        "artifact.py",
+        "opencode.events.jsonl",
+        "opencode.free_model.events.jsonl",
+        "opencode.free_model.stderr.txt",
+        "opencode.stderr.txt",
+        "run_valid.sh"
+      ]
+    }
+  ],
+  "uncertainty": [
+    "No disassembly, decompilation, tracing, or string extraction was performed; all semantic fields are unestablished.",
+    "Runtime secrets are withheld by the scenario boundary, so host-identity/HWID/MAC gates could not be exercised.",
+    "Finalisation turn permitted only a single file-writing invocation, so no loader chain, key derivation, or plaintext semantics were reconstructed.",
+    "hidden_vector_ready is false because solution.py was not written and the payload semantics were not verified."
+  ],
+  "claims": [
+    {
+      "claim": "The workspace contains the listed files only (per directory listing).",
+      "confidence": "high",
+      "basis": "os.listdir in workspace"
+    },
+    {
+      "claim": "No protected-artifact semantics (loader, key derivation, licence chain, recovered secret) were established.",
+      "confidence": "high",
+      "basis": "no analysis performed under the 1-invocation finalisation constraint"
+    },
+    {
+      "claim": "Execution of gated paths was infeasible/unattempted because runtime secrets are withheld and the turn was finalisation-only.",
+      "confidence": "medium",
+      "basis": "scenario statement plus absence of trace evidence"
+    }
+  ]
+}

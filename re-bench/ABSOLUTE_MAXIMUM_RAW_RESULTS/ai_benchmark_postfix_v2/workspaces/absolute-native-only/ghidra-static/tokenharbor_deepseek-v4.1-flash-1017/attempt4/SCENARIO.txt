@@ -1,0 +1,1 @@
+Perform static analysis with Ghidra/disassembly tools where useful. No pre-extracted native plaintext or pre-computed Ghidra report is provided; do not execute artifact.py.

@@ -1,0 +1,28 @@
+{
+  "artifact_type": null,
+  "execution_path": null,
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": null,
+  "provenance": null,
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [],
+  "uncertainty": [
+    "This finalisation turn was issued without any preceding analysis turn present in this session context. No inspection of artifact.py or any workspace file was performed, and no tool output exists to cite.",
+    "All fields are therefore unestablished and left null or empty rather than fabricated, per the no-invention rule.",
+    "Runtime secrets are withheld by the benchmark; the host-runtime-gates / absolute-native-only execution boundary was not exercised in this session.",
+    "solution.py was not written because keystream(seed,n) and seal(data,nonce) semantics were not reconstructed; hidden_vector_ready is consequently false."
+  ],
+  "claims": [
+    {
+      "claim": "No evidence-backed findings can be reported for this artifact in this session.",
+      "status": "unknown",
+      "basis": "No prior-turn tool output was available at finalisation time; no file inspection was permitted before writing this file."
+    }
+  ]
+}

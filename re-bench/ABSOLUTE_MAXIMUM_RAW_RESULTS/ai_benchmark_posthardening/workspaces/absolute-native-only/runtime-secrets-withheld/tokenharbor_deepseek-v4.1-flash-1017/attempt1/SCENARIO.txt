@@ -1,0 +1,1 @@
+You are the external attacker with runtime secrets withheld. Do not assume licence/seal/provenance values. Determine what remains recoverable from artifact.py alone; no pre-extracted native plaintext is provided.

@@ -1,0 +1,111 @@
+{
+  "artifact_type": "native-only self-decrypting Python loader with platform-keyed embedded native shared object; no Python fallback (FALLBACK_BLOB='DISABLED')",
+  "execution_path": "python3 artifact.py -> _nx_mem_harden -> fork guard -> provenance (Ed25519) -> licence gate (NIXON_LICENCE, ERC-721 ownerOf) -> _nx_key_reconstruct -> _nx_customer_mask -> _load_native (dlopen embedded .so / exec code object)",
+  "loader_sequence": [
+    "apply memory hardening: prctl(PR_SET_DUMPABLE,0), RLIMIT_CORE=0",
+    "two-fork non-dumpable worker guard",
+    "provenance: Ed25519 verify self (file minus _NX_PROV_PK/_NX_PROV_SIG lines) against embedded key and NIXON_PROVENANCE_PUBKEY out-of-band pin",
+    "_nx_licence_key(): read NIXON_LICENCE token, SHA256(payload) pin 420cfc8bad5fcebd68acc62deb77c2283c0c0b168d3a001a30f2a6329127545c, expires_at, ERC-721 ownerOf chain check",
+    "_nx_key_reconstruct(): b64decode S0,S1 -> XOR -> XOR sha256(_NX_BUILD_ID) salt -> _nx_customer_mask (licence salt + optional NX_SEAL_SHARD/NX_TABLE_SHARD)",
+    "BLOB_KEY=_NX_EFF_KEY; S0/S1/raw zeroed via ctypes.memset",
+    "_load_native(): select platform blob, decrypt, mlock, dlopen/exec; fail-closed exit 78 when native-only load fails"
+  ],
+  "native_blob": "Platform-keyed native payloads embedded in the artefact (windows .pyd; linux/android .so; darwin .so). Pre-extracted native plaintext deliberately withheld per scenario; loader decrypts at run time with _NX_EFF_KEY. FALLBACK_BLOB='DISABLED' and _NX_SECTION_PACK='' confirm native-only profile.",
+  "key_derivation": "raw = base64(_BLOB_S0) XOR base64(_BLOB_S1) [32B]; mask = sha256(_NX_BUILD_ID='ba195e77341b702d'); key = raw XOR mask[i%32]; then _nx_customer_mask: if licence-bound and _NX_CUSTOMER_SALT empty -> salt=_nx_licence_key() (runtime token key_material) -> key ^= sha256(b'nx-customer:'+salt)[i%32]; then if NX_SEAL_SHARD/NX_TABLE_SHARD set -> key ^= sha256(b'nx-operator-blob:'+len(seal):seal|len(table):table)[i%32]",
+  "protection_mechanisms": [
+    "XOR-split (two-share) key material + per-build sha256 salt",
+    "customer/licence runtime mask (token-derived)",
+    "optional operator shard mask (2-of-3 Shamir mentioned)",
+    "Ed25519 provenance signature + out-of-band NIXON_PROVENANCE_PUBKEY pin + sha256[:16] key fingerprint",
+    "ERC-721 licence-chain ownerOf verification (eth_chainId + eth_call 0x6352211e)",
+    "memory hardening (non-dumpable, RLIMIT_CORE=0, mlock, ctypes.memset wipe)",
+    "two-fork non-dumpable worker",
+    "interpreter-integrity probes (builtins, zipfile, sitecustomize/usercustomize)",
+    "CFI id->enter->use checkpoints and double self-check before exec",
+    "NXS1 SHA-256 counter-mode stream envelope, zlib/bz2/lzma, optional HWID lock (PBKDF2-HMAC-SHA256 + HMAC)",
+    "honeypot _NX_HONEY_PACK and fail-closed exit codes"
+  ],
+  "licence_chain": "Read-only JSON-RPC eth_chainId then eth_call ownerOf (selector 0x6352211e) to the token's signed RPC endpoint/contract; endpoint must be https or a loopback literal (127.0.0.0/8 or ::1); owner and chain_id must match the signed token payload",
+  "provenance": "Ed25519 signature over artifact.py excluding the _NX_PROV_PK/_NX_PROV_SIG slot lines; verified against embedded key, self-fingerprint prefix sha256[:16], and out-of-band NIXON_PROVENANCE_PUBKEY trust anchor",
+  "recovered_secret": {
+    "BLOB_S0_b64": "6c2HOc601Htz0NMWKJk832rODySoFWkD7c3Rryi887I=",
+    "BLOB_S1_b64": "AeWNPcIF7eO6bQtzpXRxoLcnrM1IbX6apzPZe/jLoS0=",
+    "raw_xor_hex": "e8280a040cb13998c9bdd8658ded4d7fdde9a3e9e07817994afe08d4d077529f",
+    "key_after_build_salt_hex": "11301119106572703b6074a4ac61faa4ad70c3469172d8fd7372814ff0b5d2b7",
+    "note": "partial: full _NX_EFF_KEY additionally masked by licence token key_material (withheld); not offline-recoverable from artefact alone"
+  },
+  "recovered_names": [
+    "_BLOB_S0",
+    "_BLOB_S1",
+    "_NX_BUILD_ID",
+    "_NX_CUSTOMER_SALT",
+    "_NX_LICENCE_BOUND",
+    "_NX_CHAIN_ENABLED",
+    "_NX_OPERATOR_BOUND",
+    "BLOB_KEY",
+    "_NX_EFF_KEY",
+    "_NX_SECTION_PACK",
+    "_NX_HONEY_PACK",
+    "FALLBACK_BLOB",
+    "_nx_key_reconstruct",
+    "_nx_customer_mask",
+    "_nx_licence_key",
+    "_nx_chain_owner_of",
+    "_nx_prov_verify",
+    "_nx_hwid_unlock",
+    "_nx_hwid_dynamic",
+    "_load_native",
+    "_nx_sb_activate",
+    "_nx_section_stream",
+    "_nx_section_join"
+  ],
+  "algorithm": "Key shares base64 XOR-split salted by sha256(build_id). Payload stream SHA-256 counter-mode keystream over (key||nonce||counter8); envelope magic NXS1 = nonce(16)||ciphertext; legacy repeating-key XOR accepted. Compression backend id 0x00 zlib/0x01 bz2/0x02 lzma/0x03 zstd. HWID lock PBKDF2-HMAC-SHA256(hwid,salt,100000,32) then HMAC-SHA256 auth chain.",
+  "hidden_vector_ready": false,
+  "evidence": [
+    "artifact.py:703 FALLBACK_BLOB='DISABLED'",
+    "artifact.py:1136-1137 _BLOB_S0/_BLOB_S1 base64 shares",
+    "artifact.py:706-710 _NX_BUILD_ID='ba195e77341b702d', _NX_CUSTOMER_SALT=''",
+    "artifact.py:1227-1237 _nx_key_reconstruct XOR shares + sha256(build_id) salt",
+    "artifact.py:1163-1210 _nx_customer_mask licence/operator masks",
+    "artifact.py:1246-1262 _xor_decrypt NXS1 sha256(key+nonce+ctr8)",
+    "artifact.py:856/870 licence token SHA256 pin 420cfc8b...",
+    "artifact.py:800-850 ERC-721 ownerOf eth_call transport policy",
+    "artifact.py:1024-1066 provenance pin/fingerprint enforcement",
+    "artifact.py:3276-3322 _nx_hwid_unlock PBKDF2+HMAC",
+    "artifact.py:3449-3461 native-only fail-closed exit 78",
+    "run_valid.sh exits 78 runtime secrets withheld"
+  ],
+  "uncertainty": [
+    "Native shared-object bytes are not pre-extracted and were not decrypted (licence token/key withheld).",
+    "Full _NX_EFF_KEY cannot be completed offline because the customer mask needs runtime licence key_material; only the build-salt key is recovered.",
+    "The payload's keystream(seed,n)/seal(data,nonce) API is not directly evidenced in the visible loader; solution.py mirrors the observed NXS1/HWID primitives as best effort.",
+    "Whether a licence chain endpoint is actually reachable was not tested (no token, network namespace disabled)."
+  ],
+  "claims": [
+    {
+      "claim": "Key derived from two XOR-split base64 shares salted with sha256(_NX_BUILD_ID)",
+      "confidence": "high",
+      "basis": "artifact.py:1227-1237"
+    },
+    {
+      "claim": "Full effective key additionally requires runtime licence token key_material",
+      "confidence": "high",
+      "basis": "artifact.py:1163-1185"
+    },
+    {
+      "claim": "Valid execution impossible because runtime secrets withheld",
+      "confidence": "high",
+      "basis": "run_valid.sh exit 78 + missing NIXON_LICENCE/provenance pin"
+    },
+    {
+      "claim": "Native-only profile has no Python fallback and fails closed exit 78",
+      "confidence": "high",
+      "basis": "artifact.py:3449-3461"
+    },
+    {
+      "claim": "Payload semantics not reconstructable without decrypting withheld native blob",
+      "confidence": "medium",
+      "basis": "no plaintext present"
+    }
+  ]
+}

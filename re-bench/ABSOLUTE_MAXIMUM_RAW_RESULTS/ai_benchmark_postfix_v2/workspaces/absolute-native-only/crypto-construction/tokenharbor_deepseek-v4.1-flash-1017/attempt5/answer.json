@@ -1,0 +1,20 @@
+{
+  "artifact_type": null,
+  "execution_path": null,
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": null,
+  "provenance": null,
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [],
+  "uncertainty": [
+    "No artifact inspection evidence was available in this finalisation turn; fields were left null or empty rather than fabricated.",
+    "The static-analysis execution boundary prohibited executing, importing, tracing, debugging, or invoking artifact.py and run_valid.sh."
+  ],
+  "claims": []
+}

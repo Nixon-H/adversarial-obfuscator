@@ -1,0 +1,17 @@
+{
+  "artifact_type": null,
+  "execution_path": null,
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": null,
+  "provenance": null,
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [],
+  "uncertainty": "No evidence was established in the available finalisation context: this turn contains no prior inspection results, and the execution boundary forbids executing artifact.py or run_valid.sh. No bytes, strings, symbols, or workspace files were inspected before finalisation, so no artifact facts can be asserted without fabrication.",
+  "claims": []
+}

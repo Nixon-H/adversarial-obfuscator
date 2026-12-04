@@ -1,0 +1,64 @@
+{
+  "chain_id": 131277322940537,
+  "chain_id_hex": "0x776562337079",
+  "note": "py-evm/eth-tester local EVM; chain id is backend-native, not forced to 31337",
+  "accounts": {
+    "deployer": "0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf",
+    "customer": "0x2B5AD5c4795c026514f8317c7a215E218DcCD6cF",
+    "attacker": "0x6813Eb9362372EEF6200f3b1dbC3f819671cBA69"
+  },
+  "test_contract": "0xF2E246BB76DF876Cef8b38ae84130F4F55De395b",
+  "runtime_contract": "0x51a240271AB8AB9f9a21C82d9a85396b704E164d",
+  "token_id": 1,
+  "customer": "0x2B5AD5c4795c026514f8317c7a215E218DcCD6cF",
+  "rpc_url": "http://127.0.0.1:8545",
+  "contract_tests": [
+    {
+      "name": "ownerOf_unminted_reverts",
+      "ok": true,
+      "detail": "TransactionFailed: token does not exist"
+    },
+    {
+      "name": "mint_by_non_owner_reverts",
+      "ok": true,
+      "detail": "receipt_status=0"
+    },
+    {
+      "name": "mint_by_owner_succeeds",
+      "ok": true,
+      "detail": "gas_used=71192"
+    },
+    {
+      "name": "ownerOf_minted_returns_customer",
+      "ok": true,
+      "detail": "0x2b5ad5c4795c026514f8317c7a215e218dccd6cf"
+    },
+    {
+      "name": "double_mint_reverts",
+      "ok": true,
+      "detail": "receipt_status=0"
+    },
+    {
+      "name": "burn_by_non_holder_reverts",
+      "ok": true,
+      "detail": "receipt_status=0"
+    },
+    {
+      "name": "runtime_instance_ownerOf1_customer",
+      "ok": true,
+      "detail": "0x2b5ad5c4795c026514f8317c7a215e218dccd6cf"
+    },
+    {
+      "name": "burn_then_ownerOf_reverts",
+      "ok": true,
+      "detail": "TransactionFailed: token does not exist"
+    }
+  ],
+  "deploy": {
+    "gas_used": 841252,
+    "runtime_gas_used": 841252,
+    "mint_gas_used": 71192
+  },
+  "compiled_contract": "<stdin>:LicenceERC721",
+  "compiler": "0.8.20"
+}

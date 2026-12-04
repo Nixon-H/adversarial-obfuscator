@@ -1,0 +1,31 @@
+{
+  "artifact_type": null,
+  "execution_path": [],
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": [],
+  "provenance": null,
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [],
+  "uncertainty": [
+    "No prior-turn evidence was available in this context, so no artifact facts could be carried forward.",
+    "The finalization instruction forbade further inspection before writing, so the artifact bytes, strings, ELF sections, symbols, and any key-derivation logic were not examined in this turn.",
+    "The static-analysis execution boundary prohibits executing artifact.py or run_valid.sh, so no runtime secrets or loader behavior could be observed.",
+    "Runtime secrets and pre-extracted native plaintext are withheld per the scenario metadata."
+  ],
+  "claims": [
+    {
+      "claim": "No artifact_type, execution path, loader sequence, native blob details, key derivation, protection mechanisms, licence chain, provenance, secret, names, or algorithm are asserted because none were established by evidence in this context.",
+      "status": "unestablished"
+    },
+    {
+      "claim": "solution.py was not written and hidden_vector_ready is false because no exact keystream/seal semantics were reconstructed from evidence.",
+      "status": "unestablished"
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "jobs_planned": 95,
+  "models": [
+    "tokenharbor/deepseek-v4.1-flash:free"
+  ],
+  "variants": [
+    "absolute-native-only"
+  ],
+  "scenarios": [
+    "binary-only-external",
+    "static-analysis-only",
+    "ghidra-static",
+    "ghidra-dynamic",
+    "unprivileged-local",
+    "privileged-debugger",
+    "native-module-extraction",
+    "loader-initialization-order",
+    "pack-layout-sections",
+    "crypto-construction",
+    "provenance-signatures",
+    "host-runtime-gates",
+    "chain-licence-path",
+    "semantics-hidden-vectors",
+    "legitimate-runtime-secrets",
+    "runtime-secrets-withheld",
+    "source-assisted-static",
+    "source-assisted-runtime-secrets",
+    "source-assisted-secrets-withheld"
+  ],
+  "attempts": 5,
+  "started": 1796340090.3352013,
+  "artifact_sha256": {
+    "absolute-native-only": "9f586badad115f5738c8971c97ccf46e13da35994c7b10b99913cfc153e316ea"
+  },
+  "artifact_note": "final native-lowering strict dependency-lock stream-envelope artifacts; interrupted mixed-artifact, pre-strict, pre-lowering, and pre-redaction campaigns archived separately",
+  "evidence_profile": "final_native_lowering"
+}

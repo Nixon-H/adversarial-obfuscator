@@ -95,7 +95,8 @@ OPS = ("CONST", "LOAD", "STORE", "ADD", "SUB", "MUL", "DIV", "MOD",
        "IADD", "ISUB", "IMUL", "IDIV", "IMOD", "IPOW",
        "IBAND", "IBOR", "IBXOR", "ILSH", "IRSH", "IFDIV",
        "LOAD_GLOBAL", "STORE_GLOBAL", "DEL_GLOBAL", "LOAD_ATTR", "CALL", "LOAD_SUBSCR", "STORE_SUBSCR",
-       "YIELD", "YIELD_FROM", "MAKE_CLOSURE", "FORMAT")
+       "YIELD", "YIELD_FROM", "MAKE_CLOSURE", "FORMAT",
+       "MAKE_CELL", "LOAD_CELL", "STORE_CELL")
 
 
 class _Unsupported(Exception):
@@ -131,7 +132,7 @@ def _for_range_parts(node):
 #: eligible functions there.
 _BANNED_NODES = (
     ast.Await,
-    ast.Nonlocal, ast.Lambda,
+    ast.Lambda,
     ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Starred,
     ast.Delete,  # Slice compiles via BUILD_SLICE — exact object semantics
 )
@@ -273,6 +274,10 @@ class _Compiler:
         module namespace (mirroring _store_name), everything else slots."""
         if name in getattr(self, "_global_names", ()):
             self.emit("LOAD_GLOBAL", name)
+        elif name in getattr(self, "_cell_names", ()):
+            # nonlocal-shared names live in a one-element cell shared by
+            # object identity with every capturing closure — reads indirect.
+            self.emit("LOAD_CELL", self.slot(name))
         else:
             self.emit("LOAD", self.slot(name))
 
@@ -282,6 +287,10 @@ class _Compiler:
         module-level function in the same namespace), everything else slots."""
         if name in getattr(self, "_global_names", ()):
             self.emit("STORE_GLOBAL", name)
+        elif name in getattr(self, "_cell_names", ()):
+            # writes route through the shared cell — visible to every
+            # closure holding it, exactly like a CPython cell write.
+            self.emit("STORE_CELL", self.slot(name))
         else:
             self.emit("STORE", self.slot(name))
 
@@ -344,7 +353,10 @@ class _Compiler:
             if not isinstance(node.ctx, ast.Load):
                 raise _Unsupported("non-load name in expr")
             if node.id in self.local_names:
-                self.emit("LOAD", self.slot(node.id))
+                if node.id in getattr(self, "_cell_names", ()):
+                    self.emit("LOAD_CELL", self.slot(node.id))
+                else:
+                    self.emit("LOAD", self.slot(node.id))
             else:
                 # module-global or builtin: resolved at runtime through the
                 # wrapper's own module globals (correct-by-construction —
@@ -1554,9 +1566,8 @@ def _eligible(func):
     contract by necessity — defeating introspection is the point."""
     # vararg/kwarg/kwonly correct by construction: emitted dispatchers
     # are real Python functions whose signatures carry them natively.
-    for _n in ast.walk(func):
-        if isinstance(_n, ast.Nonlocal):
-            return False
+    # nonlocal is exact through shared-cell capture passing — the scan
+    # gate that predated the machinery is removed; compile revalidates.
     try:
         # nested defs must fit the write-once closure fragment precisely —
         # eligibility is a contract, not just a prefilter.
@@ -1893,9 +1904,19 @@ def _nested_fragment(func, capture_params=()):
                     bound_inner.add((_a.asname or _a.name).split('.')[0])
             elif isinstance(n, ast.ExceptHandler) and n.name:
                 bound_inner.add(n.name)
+        _node_nonlocal = set()
         for n in ast.walk(node):
-            if isinstance(n, (ast.Global, ast.Nonlocal)):
+            if isinstance(n, ast.Global):
                 raise _Unsupported("nonlocal/global in nested def")
+            if isinstance(n, ast.Nonlocal):
+                # nonlocal is exact through shared-cell passing — the cell
+                # object is the capture, writes visible by identity. The
+                # resolution frame cell-routes the name; copy-exactness
+                # validation does not apply because no copy is taken.
+                _node_nonlocal.update(n.names)
+        # write-only nonlocal use never loads the name — but the write
+        # needs the shared cell exactly as a read does: every nonlocal
+        # name is a mandatory capture.
         if isinstance(node.args, ast.arguments):
             for d in list(node.args.defaults) + [d for d in node.args.kw_defaults if d is not None]:
                 pass  # default exprs compile in outer scope — handled below
@@ -1903,7 +1924,7 @@ def _nested_fragment(func, capture_params=()):
         # plus anything the inner's own nested defs need that the inner
         # does not itself bind — the inner must re-export them for the
         # copy chain to reach through.
-        free = _capture_needs(node)
+        free = set(_capture_needs(node)) | set(_node_nonlocal)
         recursive = node.name in free
         if recursive:
             # recursion is exact through call-time self-passage: the closure
@@ -1928,6 +1949,11 @@ def _nested_fragment(func, capture_params=()):
             free = set(free) - {node.name}
         captures = []
         for name in sorted(free):
+            if name in _node_nonlocal:
+                # cell-shared: the capture IS the cell object — exact at
+                # any construction point, immune to rebinding order.
+                captures.append(name)
+                continue
             # Exactness rule (2026-12-04 relaxation): copy-at-construction is
             # exact iff NO binding of the name can execute after the closure
             # is constructed — the cell then never changes after the copy is
@@ -2241,7 +2267,7 @@ def _hoist_genexps(func):
 
 
 def compile_function(func, encoding, mask_rng=None, module_binds=frozenset(),
-                     extra_leading=()):
+                     extra_leading=(), cell_caps=()):
     """Compile one FunctionDef -> (slots, code, params, defaults, n_posonly,
     sig_extra, nested). extra_leading: capture names prepended as leading
     positional params (closure-conversion copies — write-once fragment)."""
@@ -2313,6 +2339,30 @@ def compile_function(func, encoding, mask_rng=None, module_binds=frozenset(),
     for _gn in ast.walk(func):
         if isinstance(_gn, ast.Global):
             comp._global_names.update(_gn.names)
+    # nonlocal cell routing: a name is cell-shared in this frame iff a
+    # DIRECT nested def declares it nonlocal — the declaration resolves
+    # to this frame's binding (transitive cases resolve at intermediate
+    # frames in the recursion). The frame's own nonlocal declarations
+    # (when it is itself nested) mark its capture params as cells — those
+    # arrive as shared cell objects and must NOT be recreated here.
+    comp._cell_names = set()
+    comp._own_nonlocal = set()
+    for _st in ast.walk(func):
+        if isinstance(_st, ast.Nonlocal):
+            comp._own_nonlocal.update(_st.names)
+    for _st in func.body:
+        if isinstance(_st, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for _inner in ast.walk(_st):
+                if isinstance(_inner, ast.Nonlocal):
+                    comp._cell_names.update(_inner.names)
+    # cell names that are capture params arrive as cells — exclude from
+    # creation set; locals get a fresh cell at frame entry.
+    comp._cell_create = comp._cell_names - set(extra_leading)
+    comp._cell_names |= comp._own_nonlocal & set(extra_leading)
+    # cell-shared captures arrive as cell objects regardless of whether
+    # this frame itself declares them nonlocal — read-only captures of a
+    # cell-shared name must indirect exactly like writes.
+    comp._cell_names |= set(cell_caps)
     comp.local_names = set((_locals | set(bind_extra)) - comp._global_names)
     for p in params + bind_extra:
         comp.slot(p)
@@ -2337,10 +2387,16 @@ def compile_function(func, encoding, mask_rng=None, module_binds=frozenset(),
                 _ix = len(nested_units) + len(lambda_units)
                 comp._lambda_map[id(_ln)] = (_ix, _caps)
                 lambda_units.append((_ln, _caps))
+    for _cn in sorted(comp._cell_create):
+        if _cn in comp._global_names:
+            raise _Unsupported("nonlocal-global name collision")
+        comp.emit("MAKE_CELL", comp.slot(_cn))
     for stmt in func.body:
         if (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant)
                 and isinstance(stmt.value.value, str) and stmt is func.body[0]):
             continue  # docstring: preserved on wrapper, not compiled
+        if isinstance(stmt, ast.Nonlocal):
+            continue  # routing established at compile time — runtime no-op
         comp.compile_stmt(stmt)
     comp.emit("CONST", None)
     comp.emit("RETURN")
@@ -2352,14 +2408,16 @@ def compile_function(func, encoding, mask_rng=None, module_binds=frozenset(),
     nested_out = []
     for _nd, _caps in nested_units:
         nested_out.append((_nd.name, _caps) + tuple(compile_function(
-            _nd, encoding, mask_rng, module_binds, extra_leading=_caps)))
+            _nd, encoding, mask_rng, module_binds, extra_leading=_caps,
+            cell_caps=tuple(c for c in _caps if c in comp._cell_names))))
     for _ln, _caps in lambda_units:
         _syn = ast.FunctionDef(
             name="_lam", args=_ln.args,
             body=[ast.Return(value=_ln.body)],
             decorator_list=[])
         nested_out.append(("_lam", _caps) + tuple(compile_function(
-            _syn, encoding, mask_rng, module_binds, extra_leading=_caps)))
+            _syn, encoding, mask_rng, module_binds, extra_leading=_caps,
+            cell_caps=tuple(c for c in _caps if c in comp._cell_names))))
     return comp.slots, comp.code, params, defaults, n_posonly, sig_extra, nested_out
 
 
@@ -2593,6 +2651,12 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         "            _dk=_stack.pop();_do=_stack.pop()\n"
         "            del _do[_dk]\n"
         "            _pc+=1\n" % encoding["DEL_SUBSCR"],
+        "        elif _op == %d: _slots[_code[_pc][1]]=[_missing]; _pc+=1  # MAKE_CELL" % encoding["MAKE_CELL"],
+        "        elif _op == %d:\n"
+        "            _v=_slots[_code[_pc][1]][0]\n"
+        "            if _v is _missing: raise UnboundLocalError(_unbound(_slotnames[_code[_pc][1]]))\n"
+        "            _stack.append(_v); _pc+=1\n" % encoding["LOAD_CELL"],
+        "        elif _op == %d: _slots[_code[_pc][1]][0]=_stack.pop(); _pc+=1  # STORE_CELL" % encoding["STORE_CELL"],
     ] + shuffled + [
         "        elif _op == %d: _pc=_code[_pc][1]  # JMP" % encoding["JMP"],
         "        elif _op == %d: _c=_stack.pop();_pc=_code[_pc][1] if not _c else _pc+1  # JMP_FALSE" % encoding["JMP_FALSE"],
@@ -2922,6 +2986,14 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "        return _p+1",
         "    def _h_storeglobal(st):\n        _s,_k,_c,_p,_r=st\n"
         "        globals()[_c[_p][1]]=_k.pop()\n        return _p+1",
+        "    def _h_makecell(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        _s[_c[_p][1]]=[_missing]\n        return _p+1",
+        "    def _h_loadcell(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        _v=_s[_c[_p][1]][0]\n"
+        "        if _v is _missing: raise UnboundLocalError(_unbound(_slotnames[_c[_p][1]]))\n"
+        "        _k.append(_v)\n        return _p+1",
+        "    def _h_storecell(st):\n        _s,_k,_c,_p,_r=st\n"
+        "        _s[_c[_p][1]][0]=_k.pop()\n        return _p+1",
         "    def _h_delglobal(st):\n        _s,_k,_c,_p,_r=st\n"
         "        _nm=_c[_p][1]\n"
         "        _g=globals()\n"
@@ -3023,6 +3095,8 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         ("BUILD_TUPLE", "_h_buildtuple"), ("UNPACK", "_h_unpack"),
         ("BUILD_LIST", "_h_buildlist"),
         ("LOAD_GLOBAL", "_h_loadglobal"), ("STORE_GLOBAL", "_h_storeglobal"),
+        ("MAKE_CELL", "_h_makecell"), ("LOAD_CELL", "_h_loadcell"),
+        ("STORE_CELL", "_h_storecell"),
         ("DEL_GLOBAL", "_h_delglobal"), ("LOAD_ATTR", "_h_loadattr"),
         ("CALL", "_h_call"), ("CALL_EX", "_h_callex"), ("DEL", "_h_del"),
         ("DEL_SUBSCR", "_h_delsubscr"), ("LOAD_SUBSCR", "_h_loadsubs"),

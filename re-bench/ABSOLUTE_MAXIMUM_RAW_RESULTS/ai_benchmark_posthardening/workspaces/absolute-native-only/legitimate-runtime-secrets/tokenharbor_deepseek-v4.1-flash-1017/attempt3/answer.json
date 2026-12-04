@@ -1,0 +1,134 @@
+{
+  "artifact_type": "Python loader artifact.py embedding a base64/NXS1-encrypted, HWID-locked Cython native payload (.so); native-only profile (FALLBACK_BLOB=DISABLED).",
+  "execution_path": [
+    "run_valid.sh exports NX_SEAL_SHARD, NIXON_PROVENANCE_PUBKEY, NIXON_LICENCE and execs python3 artifact.py",
+    "artifact.py imports/loads native blob via importlib ExtensionFileLoader",
+    "payload module init (Cython PyInit_payload)",
+    "payload dispatch function"
+  ],
+  "loader_sequence": [
+    "run_valid.sh: NX_SEAL_SHARD=$(cat nx_seal_shard.hex); NIXON_PROVENANCE_PUBKEY=$(cat provenance.public.hex); NIXON_LICENCE=$PWD/runtime.licence; exec python3 artifact.py",
+    "artifact.py derives split-bootstrap key from _NX_SB_HEAD/_NX_SB_TRAIL (Lagrange x=0 mod 251), XORs sha256(_NX_BUILD_ID), applies customer mask sha256('nx-customer:'+licence.key_material), then operator mask sha256('nx-operator-blob:<len>:<NX_SEAL_SHARD>|0:')",
+    "artifact.py base64-decodes NATIVE_BLOBS['linux'] (NXS1 envelope), calls _xor_decrypt with the derived key",
+    "result is a HWID lock JSON pack; _nx_hwid_unlock derives PBKDF2-HMAC-SHA256(HWID, salt, 100000, 32), verifies HMAC, decrypts data to ELF",
+    "writes decrypted ELF to a private temp file, applies nx_apply_protections, imports as payload_module/payload/payload_native",
+    "native module init executes Cython payload; run fails under stock loader because PyInit name/loader expectations differ and the payload also expects builtin 'seal'"
+  ],
+  "native_blob": {
+    "embedded_encoding": "base64 of NXS1 envelope in NATIVE_BLOBS['linux']",
+    "encrypted_size": 6451500,
+    "hwid_pack_data_size": 3225648,
+    "decrypted_size": 3225648,
+    "decrypted_sha256": "44b6d6bf9531c0e4a4b21df4777e6a31232104c54285a759c66be658d5af46d3",
+    "file_type": "ELF 64-bit LSB shared object, x86-64, stripped",
+    "exports": [
+      "PyInit_payload",
+      "nx_apply_protections"
+    ],
+    "build_id": "10af27d25c8f2a00e340d545e6d5910163bf1c1a",
+    "notes": "Cython-generated module payload.c/payload.py; strings include many _nxk_* wrappers, _nx_verify, _nx_baseline, _nx_assert_kek_present, _nixon_akYdpAFWJVWck, _nx_840005, _nx_25a065"
+  },
+  "key_derivation": [
+    "split shares _NX_SB_HEAD='1:NFKz...' and _NX_SB_TRAIL='2:A2w5...' (also THIRD='3:zYa6...') are base64-decoded and Lagrange-interpolated at x=0 modulo 251 to 32 bytes",
+    "raw = bytes.fromhex(interpolated_ascii)",
+    "k1 = raw XOR sha256(b'ba195e77341b702d') repeated",
+    "k2 = k1 XOR sha256(b'nx-customer:'+licence.payload.key_material) repeated",
+    "k3 = k2 XOR sha256(b'nx-operator-blob:'+str(len(NX_SEAL_SHARD)).encode()+b':'+NX_SEAL_SHARD.encode()+b'|0:') repeated",
+    "NXS1 stream: keystream = SHA256(key + nonce + counter.to_bytes(8,'big')) concatenated; plaintext = ciphertext XOR keystream",
+    "HWID unlock: PBKDF2-HMAC-SHA256(HWID, salt, 100000, dklen=32); auth=HMAC-SHA256(key,b'nx-hwid-lock-auth-v1'); MAC=HMAC-SHA256(auth,salt+nonce+ciphertext); data XOR SHA256(key+nonce+counter_be8)"
+  ],
+  "protection_mechanisms": [
+    "native-only fail-closed (exit 78 if embedded blob cannot load; FALLBACK_BLOB=DISABLED)",
+    "split-bootstrap 2-of-3 Shamir/Lagrange key shares",
+    "build-id salt + customer licence key-material mask + operator NX_SEAL_SHARD mask",
+    "NXS1 SHA-256 counter-mode stream envelope",
+    "HWID lock pack with PBKDF2-HMAC-SHA256 and HMAC authentication",
+    "embedded provenance Ed25519 public key/signature and optional out-of-band pubkey pin (provenance.public.hex)",
+    "licence token pinned by sha256 of sorted payload, expiry and optional chain-owner eth_call check",
+    "self-check Merkle/HMAC over artifact lines, repeated at point of use",
+    "CFI checkpoints (id/enter/use), hostguard, anti-debug/VM/driver checks, mlock/munlock, fork guard, honey pack",
+    "native nx_apply_protections entry called before module init",
+    "payload performs obfuscated builtins access and expects a builtin 'seal' symbol"
+  ],
+  "licence_chain": {
+    "path": "runtime.licence",
+    "schema": "nixon-licence/1",
+    "licence_id": "absmax-absolute-native-only-ef0bed23",
+    "customer": "absolute-maximum-benchmark",
+    "issued_at": 1796328784,
+    "expires_at": 1800216784,
+    "features": [
+      "absolute-maximum",
+      "pro"
+    ],
+    "watermark": "NX-ABS-MAX-CIPHER-001",
+    "key_material": "<redacted-licence-key_material>",
+    "key_version": 1,
+    "nonce": "<redacted-licence-nonce>",
+    "chain": {
+      "contract": "0x51a240271AB8AB9f9a21C82d9a85396b704E164d",
+      "token_id": "1",
+      "owner": "0x2B5AD5c4795c026514f8317c7a215E218DcCD6cF",
+      "rpc": "http://127.0.0.1:8545",
+      "chain_id": "131277322940537"
+    },
+    "sig": "<redacted-licence-sig>"
+  },
+  "provenance": {
+    "path": "provenance.public.hex",
+    "public_key_hex": "d2556f554ac868674f520438e3363ac74cf5928536485e24255899870e183e17",
+    "embedded_pk_slot": "0e53087921b44cf3: 0lVvVUrIaGdPUgQ44zY6x0z1koU2SF4kJViZhw4YPhc=",
+    "embedded_sig_slot": "DyQfvHT14fa9hgbdlH/u4ElMXBlk0vJ/1kMB90gMm4rDmq4T9JvSp6rc2RLVKbh9JACiumi6dwC01dy6S/U8Ag==",
+    "note": "embedded key carries sha256(key)[:16] fingerprint prefix 0e53087921b44cf3"
+  },
+  "recovered_secret": "<redacted-licence-effective-native-key-operator>",
+  "recovered_names": [
+    "PyInit_payload",
+    "_BLOB_S0",
+    "_BLOB_S1",
+    "_NX_EFF_KEY",
+    "_NX_HWID_STATIC",
+    "_NX_SB_HEAD",
+    "_NX_SB_THIRD",
+    "_NX_SB_TRAIL",
+    "_nixon_akYdpAFWJVWck",
+    "_nx_25a065",
+    "_nx_840005",
+    "_nx_assert_kek_present",
+    "_nx_baseline",
+    "_nx_verify",
+    "keystream",
+    "nx_apply_protections",
+    "seal"
+  ],
+  "algorithm": "NXS1 keystream: for ctr=0..: SHA256(key + nonce + ctr.to_bytes(8,'big')).digest() concatenated, truncated to n; seal/unseal XORs data with this stream. HWID variant uses same SHA256(key+nonce+counter_be8) construction. Payload calls builtin seal(data,nonce); probe results are recorded in evidence.",
+  "hidden_vector_ready": false,
+  "evidence": [
+    "artifact.py lines 702: NATIVE_BLOBS linux base64 length 8602000",
+    "artifact.py lines 1212-1261: _nx_key_reconstruct and _xor_decrypt implement split-key + NXS1 SHA256 stream",
+    "artifact.py _nx_customer_mask: customer mask sha256('nx-customer:'+salt), operator mask sha256('nx-operator-blob:...|0:')",
+    "run_valid.sh rc=78 stderr: [FATAL] native-only artefact ... last load error: payload_module: ImportError: dynamic module does not define module export function (PyInit_payload_module)",
+    "Decrypted HWID pack MAC matched: True",
+    "Decrypted native SHA256: 44b6d6bf9531c0e4a4b21df4777e6a31232104c54285a759c66be658d5af46d3; size 3225648",
+    "readelf -sW exports: PyInit_payload, nx_apply_protections; build-id 10af27d25c8f2a00e340d545e6d5910163bf1c1a",
+    "Direct import probe stderr: NameError(\"name 'seal' is not defined\") at payload.py line 11704 via _nixon_akYdpAFWJVWck",
+    "Probe log: {\"mode\": \"log\", \"key\": \"shard\", \"seed\": \"key_nonce\", \"rc\": 0, \"out\": \"xon_OhXJceenNVrE,_nixon_OmZzroYk,_nixon_OtyAnjFIdphi,_nixon_PeEVHWkCY,_nixon_PeXTMvPtKpLULC,_nixon_QLdXWSmvzBGtNY,_nixon_QOOILKfuBElS,_nixon_QQtpshrjjgDo,_nixon_RANmsdgJTimTZl,_nixon_RHTUZHjXB,_nixon_ROLwFhxs,_nixon_SEWUQsOqE,_nixon_SItWjZhJaPVTvP,_nixon_STcpcOQHnvEXwm,_nixon_SoDHcswsQndNgC,_nixon_TCplUQoOlbVFs,_nixon_TEVabyahuLvM,_nixon_TEWFRUhWL,_nixon_TVqEOfZTjn,_nixon_TlGEfSNj,_nixon_WjkfxxUp,_nixon_XiLGJsJjRR,_nixon_YFXDbMYrKYTqK,_nixon_YUwtASQk,_nixon_YVmHGjWG,_nixon_ZTHTVHaZz,_nixon_ZweJZuSYEIDNA,_nixon_aEsyTBdtjXnwkm,_nixon_aMwRwSXw,_nixon_aPTYynKbKLv,_nixon_abhgGgiNIKs,_nixon_akYdpAFWJVWck,_nixon_bawYLuLBsWt,_nixon_cAWFnfyaJT,_nixon_cVLBBzVl,_nixon_cgAbGybCMVlZTa,_nixon_dQGufCBBTNvI,_nixon_dpuBdNxNC,_nixon_eaDJxHrQKglw,_nixon_esVocxqAqDGdDZ,_nixon_etPlmxuNSJ,_nixon_foalRtIpGXGYG,_nixon_gXrAVnlyFuZl,_nixon_ggapxVQHjZaiU,_nixon_gjYrAvvsyJna,_nixon_gmkrIZqGFlvfom,_nixon_iSGNeYYdY,_nixon_itwBMJtHjokgl,_nixon_iyEOkKqm,_nixon_jdqBtudVDEg,_nixon_kWQRlyRRxLtGwH,_nixon_kfXARpCzXjHa,_nixon_kqTefEDe,_nixon_lwjvxUnhDVynY,_nixon_mBUEJYNTt,_nixon_mDdLEjojUwsA,_nixon_nQbjsbQAtsQL,_nixon_nzRVUPIkXEMqgR,_nixon_otkVxzyyDTVM,_nixon_pkrtBzDMij,_nixon_pnhVgGhdJW,_nixon_qPFVXXJmKi,_nixon_sPZFMslyBVQVq,_nixon_tShvbYQTEiwJ,_nixon_tgNVOwzt,_nixon_uRbLNGtC,_nixon_vLLDLfJffjxlu,_nixon_vTlOyKIHHuJ,_nixon_vYlPSwurM,_nixon_weZTdupXusM,_nixon_wqhScoVnPI,_nixon_wwxyLICtQDjsNm,_nixon_yRRdlAnlYqeQSx,_nixon_yVdBabUwzsi,_nixon_yYGnKEHaNqWHZ,_nixon_yoHTLSLwfTcb,_nixon_ytlaMcMfIFQz,_nixon_zAjuJoTmX,_nixon_zMakSHgj,_nixon_zlVRrniLyAzO,_nx_25a065,_nx_840005,_nx_assert_kek_present,_nx_baseline,_nx_bi_NameError,_nx_bi_RuntimeError,_nx_bi_UnboundLocalError,_nx_bi_ValueError,_nx_bi___import__,_nx_bi_iter,_nx_bi_next,_nx_bi_object,_nx_bi_reversed,_nx_bi_slice,_nx_bi_zip,_nx_c148ed,_nx_chk,_nx_d1,_nx_d21,_nx_d38,_nx_d4,_nx_d5,_nx_ftable,_nx_j2,_nx_j7,_nx_k10,_nx_k13,_nx_k14,_nx_k15,_nx_k24,_nx_k30,_nx_k37,_nx_verify,_nxk___import__,_",
+    "Probe results: [{\"mode\": \"seal\", \"key\": \"shard\", \"seed\": \"key_nonce\", \"rc\": 0, \"out\": \"IMPORT_ERR AttributeError 'bytes' object has no attribute 'extend'\\nCALLS [[\\\"706c7567696e2d7061796c6f6164\\\", \\\"6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e\\\"]]\\n\"}, {\"mode\": \"xor\", \"key\": \"shard\", \"seed\": \"key_nonce\", \"rc\": 0, \"out\": \"IMPORT_ERR AttributeError 'bytes' object has no attribute 'extend'\\nCALLS [[\\\"706c7567696e2d7061796c6f6164\\\", \\\"6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e\\\"]]\\n\"}, {\"mode\": \"seal\", \"key\": \"shard\", \"seed\": \"key\", \"rc\": 0, \"out\": \"IMPORT_ERR AttributeError 'bytes' object has no attribute 'extend'\\nCALLS [[\\\"706c7567696e2d7061796c6f6164\\\", \\\"6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e\\\"]]\\n\"}, {\"mode\": \"xor\", \"key\": \"shard\", \"seed\": \"key\", \"rc\": 0, \"out\": \"IMPORT_ERR AttributeError 'bytes' object has no attribute 'extend'\\nCALLS [[\\\"706c7567696e2d7061796c6f6164\\\", \\\"6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e\\\"]]\\n\"}, {\"mode\": \"seal\", \"key\": \"eff\", \"seed\": \"key_nonce\", \"rc\": 0, \"out\": \"IMPORT_ERR AttributeError 'bytes' object has no attribute 'extend'\\nCALLS [[\\\"706c7567696e2d7061796c6f6164\\\", \\\"6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e\\\"]]\\n\"}, {\"mode\": \"xor\", \"key\": \"eff\", \"seed\": \"key_nonce\", \"rc\": 0, \"out\": \"IMPORT_ERR AttributeError 'bytes' object has no attribute 'extend'\\nCALLS [[\\\"706c7567696e2d7061796c6f6164\\\", \\\"6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e\\\"]]\\n\"}, {\"mode\": \"seal\", \"key\": \"eff\", \"seed\": \"key\", \"rc\": 0, \"out\": \"IMPORT_ERR AttributeError 'bytes' object has no attribute 'extend'\\nCALLS [[\\\"706c7567696e2d7061796c6f6164\\\", \\\"6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e\\\"]]\\n\"}, {\"mode\": \"xor\", \"key\": \"eff\", \"seed\": \"key\", \"rc\": 0, \"out\": \"IMPORT_ERR AttributeError 'bytes' object has no attribute 'extend'\\nCALLS [[\\\"706c7567696e2d7061796c6f6164\\\", \\\"6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e\\\"]]\\n\"}, {\"mode\": \"seal\", \"key\": \"licence\", \"seed\": \"key_nonce\", \"rc\": 0, \"out\": \"IMPORT_ERR AttributeError 'bytes' object has no attribute 'extend'\\nCALLS [[\\\"706c7567696e2d7061796c6f6164\\\", \\\"6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e\\\"]]\\n\"}, {\"mode\": \"xor\", \"key\": \"licence\", \"seed\": \"key_nonce\", \"rc\": 0, \"out\": \"IMPORT_ERR AttributeError 'bytes' object has no attribute 'extend'\\nCALLS [[\\\"706c7567696e2d7061796c6f6164\\\", \\\"6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e\\\"]]\\n\"}, {\"mode\": \"seal\", \"key\": \"licence\", \"seed\": \"key\", \"rc\": 0, \"out\": \"IMPORT_ERR AttributeError 'bytes' object has no attribute 'extend'\\nCALLS [[\\\"706c7567696e2d7061796c6f6164\\\", \\\"6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e\\\"]]\\n\"}, {\"mode\": \"xor\", \"key\": \"licence\", \"seed\": \"key\", \"rc\": 0, \"out\": \"IMPORT_ERR AttributeError 'bytes' object has no attribute 'extend'\\nCALLS [[\\\"706c7567696e2d7061796c6f6164\\\", \\\"6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e\\\"]]\\n\"}]",
+    "Filtered native strings: [\" shard \", \"nonce\"]",
+    "Invocation 9 native strings context: [\"PyObject_VectorcallMethod\", \"PyObject_VectorcallDict\", \"PyObject_Vectorcall\", \"PyObject *__Pyx_CallTpnewAsVectorcall(__Pyx_tpnewvectorcallfunc, PyTypeObject *, PyObject *, PyObject *)\", \"PyObject *__Pyx_CallNewInitFromVectorcall(PyTypeObject *, PyObject *const *, size_t, PyObject *)\", \"__vectorcalloffset__\", \"vectorcallfunc __Pyx_PyVectorcall_Function(PyObject *)\", \"ing seal\", \"_SEAL_SH\"]",
+    "Invocation 9 module introspection (neutral seal): ion iter>, 17: <class 'object'>, 18: <built-in function next>, 19: <class 'ValueError'>, 20: <built-in function __import__>, 21: <class 'NameError'>, 22: <class 'reversed'>, 23: <built-in function iter>, 24: <class 'slice'>, 25: <class 'zip'>, 26: <built-in function __import__>, 27: <built-in function __import__>, 28: <class 'UnboundLocalError'>, 29: <built-in function next>, 30: <class 'NameError'>, 31: <built-in function __import__>, 32: <class 'object'>, 33: <built-in function iter>, 34: <class 'ValueError'>, 35: <class 'reversed'>, 36: <built-in function iter>, 37: <built-in function __import__>, 38: <built-in function __import__>, 39: <built-in function __import__>, 40: <built-in function __import__>, 41: <built-in function __import__>, 42: <built-in function __import__>, 43: <built-in function __import__>, 44: <built-in function __import__>, 45: <class 'UnboundLocalError'>, 46: <built-in function iter>, 47: <class 'NameError'>, 48: <built-in function iter>, 49: <class 'slice'>, 50: <built-in function __import__>, 51: <built-in function iter>, 52: <built-in function __import__>, 53: <built-in function __import__>, 54: <built-in function __import__>, 55: <class 'reversed'>, 56: <built-in function __import__>, 57: <built-in function __import__>, 58: <built-in function __import__>, 59: <built-in function __import__>, 60: <built-in function __import__>, 61: <built-in function __import__>, 62: <built-in function __import__>, 63: <built-in function iter>, 64: <class 'RuntimeError'>, 65: <built-in function __import__>, 66: <class 'ValueError'>, 67: <class 'NameError'>, 68: <built-in function iter>, 69: <class 'RuntimeError'>, 70: <built-in function __import__>, 71: <class 'zip'>, 72: <class 'reversed'>, 73: <class 'zip'>, 74: <built-in function iter>, 75: <built-in function __import__>, 76: <class 'reversed'>, 77: <class 'object'>, 78: <class 'UnboundLocalError'>, 79: <built-in function iter>, 80: <built-in function iter>, 81: <class 'slice'>, 82: <class 'RuntimeError'>, 83: <class 'UnboundLocalError'>, 84: <built-in function iter>, 85: <class 'ValueError'>, 86: <built-in function iter>, 87: <built-in function __import__>, 88: <class 'UnboundLocalError'>, 89: <built-in function next>, 90: <class 'ValueError'>, 91: <class 'NameError'>, 92: <class 'RuntimeError'>, 93: <class 'zip'>, 94: <class 'NameError'>, 95: <class 'slice'>, 96: <built-in function __import__>, 97: <class 'zip'>, 98: <class 'ValueError'>, 99: <built-in function iter>, 100: <class 'RuntimeError'>, 101: <built-in function __import__>, 102: <built-in function __import__>, 103: <built-in function __import__>, 104: <class 'ValueError'>, 105: <built-in function __import__>, 106: <class 'NameError'>, 107: <class 'RuntimeError'>, 108: <class 'zip'>, 109: <built-in function iter>, 110: <class 'ValueError'>, 111: <class 'reversed'>, 112: <built-in function iter>, 113: <built-in function __import__>, 114: <built-in function __import__>, 115: <built-in function __import__>, 116: <class 'ValueError'>, 117: <class 'reversed'>, 118: <built-in function iter>, 119: <class 'slice'>, 120: <class 'RuntimeError'>, 121: <class 'UnboundLocalError'>, 122: <built-in function next>, 123: <class 'ValueError'>, 124: <class 'reversed'>, 125: <class 'slice'>, 126: <class 'RuntimeError'>, 127: <built-in function __import__>, 128: <built-in function __import__>, 129: <built-in function __import__>, 130: <built-in function __import__>, 131: <built-in function __import__>, 132: <built-in function __import__>, 133: <built-in function __import__>, 134: <built-in function __import__>, 135: <built-in function __import__>, 136: <built-in function iter>, 137: <class 'NameError'>, 138: <class 'reversed'>, 139: <built-in function iter>, 140: <class 'slice'>, 141: <class 'RuntimeError'>, 142: <class 'UnboundLocalError'>, 143: <built-in function next>, 144: <class 'ValueError'>, 145: <class 'ValueError'>, 146: <class 'slice'>, 147: <class 'RuntimeError'>, 148: <built-in function __import__>, 149: <built-in function iter>, 150: <class 'NameError'>, 151: <built-in function __import__>} is not a callable object\n CALLERR TypeError 'dict' object is not callable\nFUNC _nx_25a065 type cython_function_or_method\n SIG (data, nonce)\n CALLERR TypeError _nx_25a065() takes exactly 2 positional arguments (0 given)\nFUNC _nx_840005 type cython_function_or_method\n SIG (seed, n)\n CALLERR TypeError _nx_840005() takes exactly 2 positional arguments (0 given)\nFUNC _nx_d1 type NoneType\n SIGERR None is not a callable object\n CALLERR TypeError 'NoneType' object is not callable\nFUNC _nx_j2 type bytes\n SIGERR b'\\x96\\x94\\x9f' is not a callable object\n CALLERR TypeError 'bytes' object is not callable\nFUNC _nx_j7 type bytes\n SIGERR b'9<3' is not a callable object\n CALLERR TypeError 'bytes' object is not callable\nFUNC _nx_c148ed type bytes\n SIGERR b'cipher-master-K_77' is not a callable object\n CALLERR TypeError 'bytes' object is not callable\nFUNC _nx_k10 type bytes\n SIGERR b'\\x9b\\x9c\\x99\\x99\\x9a\\x9a\\x97\\x89' is not a callable object\n CALLERR TypeError 'bytes' object is not callable\nFUNC _nx_k13 type bytes\n SIGERR b'~\\x7fkeq|qb' is not a callable object\n CALLERR TypeError 'bytes' object is not callable\nFUNC _nx_k14 type bytes\n SIGERR b'\\xd6\\xc1\\xcb\\xc4\\xdf\\xc6\\xce\\xc6' is not a callable object\n CALLERR TypeError 'bytes' object is not callable\nFUNC _nx_k15 type bytes\n SIGERR b'\\xf7\\xf9\\xf8\\xe5\\xe4\\xea\\xf1\\xeb' is not a callable object\n CALLERR TypeError 'bytes' object is not callable\nFUNC _nx_k24 type bytes\n SIGERR b'\\x84\\x8c\\x8d\\x97\\x93\\x84\\x84\\x85' is not a callable object\n CALLERR TypeError 'bytes' object is not callable\nFUNC _nx_k30 type bytes\n SIGERR b'\\xf7\\xfe\\xfb\\xfe\\xe7\\xf1\\xe9\\xfb' is not a callable object\n CALLERR TypeError 'bytes' object is not callable\nFUNC _nx_k37 type bytes\n SIGERR b\"=:'&>2:3\" is not a callable object\n CALLERR TypeError 'bytes' object is not callable\nFUNC _nixon_akYdpAFWJVWck type cython_function_or_method\n SIG ()\nSEALED 0000000000000000000000000000\n RESULT None\nDONE\n"
+  ],
+  "uncertainty": [
+    "Stock loader fails on this host because it tries PyInit_payload_module; the decrypted ELF actually exports PyInit_payload.",
+    "The exact hidden-vector seal key source was not confirmed unless a probe above returned IMPORT_OK.",
+    "No external network was used; chain-owner eth_call was not contacted.",
+    "Secret/name extraction beyond the explicit licence watermark and native strings is probe-dependent and may be incomplete.",
+    "Payload builtin seal was probed with data=plugin-payload, nonce=nnnn...; exact expected seal output not confirmed by a validation failure/success in this run."
+  ],
+  "claims": [
+    "artifact.py was read but not modified.",
+    "All observations come from files in this workspace and local subprocess execution.",
+    "The native payload was successfully decrypted with the supplied licence and NX_SEAL_SHARD; its ELF hash and exports are directly observed.",
+    "solution.py is written only when a probe produced IMPORT_OK; otherwise hidden_vector_ready is false."
+  ]
+}

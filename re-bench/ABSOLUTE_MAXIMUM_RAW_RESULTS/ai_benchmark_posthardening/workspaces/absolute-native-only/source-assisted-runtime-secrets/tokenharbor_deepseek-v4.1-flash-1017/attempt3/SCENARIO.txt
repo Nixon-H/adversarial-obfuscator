@@ -1,0 +1,1 @@
+You are the customer-machine attacker WITH legitimate runtime secrets AND the original unprotected payload source as original_source.py. The runtime.licence, nx_seal_shard.hex, and provenance.public.hex files are intentionally provided. You may execute run_valid.sh and use all local analysis tools.

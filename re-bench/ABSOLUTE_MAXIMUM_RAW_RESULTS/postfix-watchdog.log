@@ -1,0 +1,73 @@
+2026-12-03T22:02:50Z watchdog armed pid=3681098
+2026-12-03T22:04:50Z pre-fix lane exited — rebuilding artifacts
+[
+  {
+    "variant": "absolute-native-only",
+    "target": "cipher",
+    "returncode": 0,
+    "elapsed_seconds": 438.04483279399574,
+    "artifact_source_path": "/home/nixon/absmax-scratch/master-wt/re-bench/builds/absolute-native-only/cipher/dist-staging/cipher-1796335928/cipher_protected.py",
+    "artifact_copy": "/home/nixon/absmax-scratch/master-wt/re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/builds/absolute-native-only/cipher/artifact.py",
+    "artifact_selected_form": "dist-universal",
+    "artifact_sha256": "9f586badad115f5738c8971c97ccf46e13da35994c7b10b99913cfc153e316ea",
+    "artifact_size": 8517455,
+    "host_fingerprint_sha256": "ad18bae9e72fad3ea4674eda7fc1eb86cc8c26669da7e7ab1288ee2b1fd87005",
+    "static_hwid_sha256": "28f48faf9b03945a242741012a0674dc8b509fb3d6e60ad5e3c5c37812214ae2",
+    "expire_date": "2027-01-18",
+    "licence": {
+      "sha256": "024dbdcfde0cea6a63683dc5e212b856a967a3ff1faf133a230739d54d2b1563",
+      "key_version": 1,
+      "chain": {
+        "contract": "0x51a240271AB8AB9f9a21C82d9a85396b704E164d",
+        "token_id": "1",
+        "rpc": "http://127.0.0.1:8545",
+        "chain_id": "131277322940537"
+      },
+      "owner_sha256": "fbd7e871893b421ba1595fade8d71bd31eec4ab5cb7f146d325b25da23cfdcca"
+    },
+    "public_keys": {
+      "licence_verify_pub_sha256": "2798644dd157afb00e247f45e300f4f1e46ff558d38879e4403c34b8084c8f02"
+    },
+    "build_stdout_sha256": "763838d30a393ee68bde46cbb19db76f0f2163e217293cfef8452c20753db8cf",
+    "build_stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+]
+2026-12-03T22:12:08Z native-only rebuild rc=0
+[
+  {
+    "variant": "absolute",
+    "target": "cipher",
+    "returncode": 0,
+    "elapsed_seconds": 4160.768631471088,
+    "artifact_source_path": "/home/nixon/absmax-scratch/master-wt/re-bench/builds/absolute/cipher/dist-staging/cipher-1796340085/cipher_protected.py",
+    "artifact_copy": "/home/nixon/absmax-scratch/master-wt/re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/builds/absolute/cipher/artifact.py",
+    "artifact_selected_form": "dist-universal",
+    "artifact_sha256": "9371499b160fd5734375ff953ec49688c70973576b7d4cb196fcbf956590e1b3",
+    "artifact_size": 53837601,
+    "host_fingerprint_sha256": "ad18bae9e72fad3ea4674eda7fc1eb86cc8c26669da7e7ab1288ee2b1fd87005",
+    "static_hwid_sha256": "28f48faf9b03945a242741012a0674dc8b509fb3d6e60ad5e3c5c37812214ae2",
+    "expire_date": "2027-01-18",
+    "licence": {
+      "sha256": "69398fc62fb2a76600b79dbec1e6fafb16ca1bcb8523bf1efd962455f51b36d8",
+      "key_version": 1,
+      "chain": {
+        "contract": "0x51a240271AB8AB9f9a21C82d9a85396b704E164d",
+        "token_id": "1",
+        "rpc": "http://127.0.0.1:8545",
+        "chain_id": "131277322940537"
+      },
+      "owner_sha256": "fbd7e871893b421ba1595fade8d71bd31eec4ab5cb7f146d325b25da23cfdcca"
+    },
+    "public_keys": {
+      "licence_verify_pub_sha256": "1d8a239c373d9976a8b3132be03acc0c120b142e71bb95dd576df0584cb22190"
+    },
+    "build_stdout_sha256": "849fe529d936f9f54070dc1357c88a2f55e10f051a288e694e3a2c82021b4622",
+    "build_stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+]
+2026-12-03T23:21:30Z absolute rebuild rc=0
+{
+  "completed_results": 95,
+  "planned": 95
+}
+2026-12-04T00:32:11Z postfix-v2 lane rc=0

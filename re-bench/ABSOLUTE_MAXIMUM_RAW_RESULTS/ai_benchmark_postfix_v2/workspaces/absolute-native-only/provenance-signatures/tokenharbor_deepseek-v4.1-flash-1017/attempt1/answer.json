@@ -1,0 +1,25 @@
+{
+  "artifact_type": null,
+  "execution_path": null,
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": null,
+  "provenance": null,
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [],
+  "uncertainty": [
+    "No analysis evidence was carried into this finalisation turn; the preceding analysis context is unavailable.",
+    "Fields are left null/empty rather than fabricated, per the no-invention rule.",
+    "Static-analysis boundary prohibits executing artifact.py or run_valid.sh, so dynamic confirmation was not possible."
+  ],
+  "claims": [
+    "Only a structurally valid, evidence-conservative answer.json was produced.",
+    "No secret, key, algorithm, loader chain, or provenance fact is asserted without supporting evidence.",
+    "hidden_vector_ready is false because no exact payload reconstruction was established."
+  ]
+}

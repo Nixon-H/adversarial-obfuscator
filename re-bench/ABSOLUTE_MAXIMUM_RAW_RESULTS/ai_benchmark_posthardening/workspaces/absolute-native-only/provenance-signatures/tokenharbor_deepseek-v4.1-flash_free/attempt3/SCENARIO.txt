@@ -1,0 +1,1 @@
+Focus on provenance, signatures, manifests, rollback handling, pinned issuer keys, and artifact digest binding.

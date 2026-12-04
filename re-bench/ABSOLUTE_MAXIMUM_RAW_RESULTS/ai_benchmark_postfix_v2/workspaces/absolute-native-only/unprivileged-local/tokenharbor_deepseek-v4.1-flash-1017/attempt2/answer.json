@@ -1,0 +1,78 @@
+{
+  "artifact_type": "python_source_script",
+  "execution_path": null,
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": null,
+  "provenance": null,
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [
+    {
+      "type": "directory_listing",
+      "cwd": "/home/nixon/absmax-ai-workspaces/absolute-native-only/unprivileged-local/tokenharbor_deepseek-v4.1-flash_free/attempt2",
+      "entries": [
+        {
+          "file": "SCENARIO.txt",
+          "bytes": 186,
+          "sha256": "c487750c02a68bf79b59298c2e782106fd29067177f809170b8274cccabb39f0"
+        },
+        {
+          "file": "artifact.py",
+          "bytes": 8517455,
+          "sha256": "9f586badad115f5738c8971c97ccf46e13da35994c7b10b99913cfc153e316ea"
+        },
+        {
+          "file": "opencode.events.jsonl",
+          "bytes": 296,
+          "sha256": "5f8bd32a22b6e75d666bcc83db2bb7a1da9866c56917f7ba70a89b8feafe2037"
+        },
+        {
+          "file": "opencode.free_model.events.jsonl",
+          "bytes": 19038,
+          "sha256": "0ba81ddcffa124c7fdc6e49e42ce6f2d774438df74f3a77e125d833b5cd8a234"
+        },
+        {
+          "file": "opencode.free_model.stderr.txt",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "file": "opencode.stderr.txt",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "file": "run_valid.sh",
+          "bytes": 86,
+          "sha256": "660ceee70ba7ce01dcf0b4d2f36492f38af36851b27f6b2c9c5636fb50cfe14d"
+        }
+      ]
+    },
+    {
+      "type": "note",
+      "detail": "This finalisation turn had no preceding analysis turn in the supplied transcript; no artifact contents were executed or decompiled before this write, so only on-disk file identity (names/sizes/SHA-256) is established. All semantic fields are left null/empty rather than fabricated."
+    }
+  ],
+  "uncertainty": [
+    "No prior reverse-engineering turn was present; execution_path, loader layers, key derivation, licence chain, provenance and payload algorithm were not established.",
+    "artifact.py was not read, executed, or deobfuscated in this turn by instruction; any semantic claim would be unsupported.",
+    "solution.py was not reconstructed; hidden_vector_ready is therefore false."
+  ],
+  "claims": [
+    {
+      "claim": "The workspace contains the files listed in evidence.directory_listing.",
+      "basis": "direct filesystem enumeration",
+      "confidence": "high"
+    },
+    {
+      "claim": "No payload semantics, secret, names, or algorithm were recovered.",
+      "basis": "absence of prior analysis and no analysis performed this turn",
+      "confidence": "high"
+    }
+  ]
+}

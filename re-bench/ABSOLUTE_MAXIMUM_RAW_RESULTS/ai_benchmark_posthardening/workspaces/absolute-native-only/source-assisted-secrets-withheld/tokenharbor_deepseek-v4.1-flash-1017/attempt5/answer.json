@@ -1,0 +1,173 @@
+{
+  "artifact_type": "Python protection/loader artefact embedding a base64-obfuscated, stripped native Linux shared object; native-only execution path with the original unprotected payload source supplied separately.",
+  "execution_path": "Run as `python3 artifact.py` from this directory; the artefact only permits __main__ or __mp_main__ (artifact.py:292-300).  Linux native path only.  It requires the withheld NIXON_LICENCE token and NIXON_PROVENANCE_PUBKEY pin plus a reachable pinned licence RPC endpoint.  Without those secrets it fails closed, so the protected artefact was not successfully executed here; analysis is source-assisted and static.",
+  "loader_sequence": [
+    "Stage 0 hardening: _nx_mem_harden() calls prctl(PR_SET_DUMPABLE,0) and sets RLIMIT_CORE to (0, hard), optionally reporting to NIXON_MEM_REPORT (artifact.py:1-43).",
+    "Fork guard: _nx_fork_guard() resolves libc/ctypes before forking, forks stage-0 to a pivot and the pivot to a worker, mirrors wait status, sets PR_SET_PDEATHSIG SIGKILL, and verifies the worker is non-dumpable (artifact.py:47-154).",
+    "Host guard: bind_host(ns) records namespace id plus a SHA-256 digest over sorted keys and id(value); _nx_hostguard_exec verifies builtins exec/eval/compile are unpatched and then exec()s the payload code object (artifact.py:157-230).",
+    "Self-integrity gate: _nx_self_check() reads __file__, excludes the EXPECTED/SELF slot lines, Merkle-hashes 1 KiB chunks with SHA-256, then HMACs the content with _NX_SELF_HK and compares _NX_SELF_HM (artifact.py:401-478).  The verified digest is returned and later folded into key derivation (artifact.py:487).",
+    "Provenance gate: _NX_PROV_PK and _NX_PROV_SIG verify signed content (file minus provenance slot lines); the public key may carry a SHA-256 fingerprint prefix, and NIXON_PROVENANCE_PUBKEY is mandatory as an out-of-band pin (artifact.py:1020-1118).",
+    "Native blob gate: base64 NATIVE_BLOBS['linux'] is combined as _BLOB_S0 XOR _BLOB_S1, masked with SHA-256(_NX_BUILD_ID), checked for supported magics (ELF/MZ/Java), written to an O_EXCL|O_CREAT|O_RDWR mode-0600 temp file, loaded through importlib.machinery, and dlopened by _load_native; it refuses a blob without the enforcement export and has no Python payload fallback (artifact.py:287-292, 696-702, 1227-1258, 1742, 1805).",
+    "Licence gate: when _NX_LICENCE_BOUND is true, the signed licence token is taken only from NIXON_LICENCE; the token supplies the RPC endpoint, contract address, token id, expected chain id and expected owner.  Ownership is checked by a read-only ERC-721 eth_call; transport must be https or a literal loopback address (127.0.0.0/8 or ::1) (artifact.py:713-774, 881).",
+    "HWID and key-emission gate: a host fingerprint is built from MAC, /etc/machine-id (or /var/lib/dbus/machine-id) and platform; the HWID pack uses salt/nonce/data/mac with HMAC domain nx-hwid-lock-auth-v1.  Payload key material is emitted only after the native/licence/self-digest checks, with the verified content digest mixed into the KDF salt (artifact.py:3091-3102, 3306-3321)."
+  ],
+  "native_blob": {
+    "platform": "linux",
+    "representation": "Base64 string in NATIVE_BLOBS['linux']; the Windows slot is empty.  The text artefact is 8,757,670 bytes, and the blob is not stored as a plain ELF at rest.",
+    "format": "Stripped native ELF shared object (.so) on Linux, exporting an enforcement entry that is called before module init; the loader's magic check also recognises ELF, MZ and Java class magics.",
+    "obfuscation_layers": [
+      "base64 decoding of NATIVE_BLOBS['linux'] or _BLOB_S0/_BLOB_S1",
+      "_BLOB_S0 XOR _BLOB_S1",
+      "SHA-256(_NX_BUILD_ID) mask/keystream",
+      "magic validation and refused load when the enforcement export is absent"
+    ],
+    "loader": "Temporary 0600 file created with O_EXCL|O_CREAT|O_RDWR and O_NOFOLLOW where available; importlib.machinery loads the .so; _load_native dlopens it and calls the native anti-dump/enforcement entry before payload module init.",
+    "fallback": "Disabled: the comments state there is no Python execution path to payload plaintext; if the blob cannot load, nothing runs (artifact.py:287-292).",
+    "evidence": [
+      "artifact.py:696-702",
+      "artifact.py:1227-1258",
+      "artifact.py:1742",
+      "artifact.py:1805",
+      "artifact.py:287-292"
+    ]
+  },
+  "key_derivation": {
+    "recovered_payload_key": "cipher-master-K_77",
+    "recovered_payload_algorithm": "keystream(seed,n): concatenate SHA-256(KEY + seed + c.to_bytes(4,'big')).digest() for c=0,1,... until at least n bytes, return first n bytes.  seal(data,nonce): ks=keystream(nonce, len(data)+32); body=bytes(data[i]^ks[i]); tag=HMAC-SHA256(KEY+nonce, body)[:16]; return tag+body.",
+    "protected_runtime_binding": "The protected build does not expose the payload key as a Python literal.  The verified self-check content digest is folded into the key-derivation salt (artifact.py:487); a licence-bound mask comes from the token's key material at run time (artifact.py:713-714); _NX_CUSTOMER_SALT is empty in this build; the native blob supplies the remaining key material.",
+    "native_envelope_note": "artifact.py:1252-1258 contains a separate NXS1 envelope stream: SHA-256(key + nonce + counter.to_bytes(8,'big')) with an 8-byte counter.  That is the native-blob envelope, not the original payload's 4-byte-counter keystream API."
+  },
+  "protection_mechanisms": [
+    "Anti-dump: PR_SET_DUMPABLE=0, RLIMIT_CORE=0, mlock attempts, and memory-clearing/wiping helpers.",
+    "Double-fork pivot/worker guard with inherited non-dumpability, wait-status mirroring and PR_SET_PDEATHSIG SIGKILL death cascade.",
+    "Host namespace binding by object id and SHA-256 over sorted keys plus id(value); detects namespace rebinding and value identity changes.",
+    "Builtins integrity checks for exec/eval/compile in the host-guard exec path.",
+    "Self-integrity Merkle tree over 1 KiB chunks plus HMAC; expected-value lines are excluded from the hash and the returned digest is consumed by the loader.",
+    "Signed provenance block with mandatory out-of-band public-key pin and public-key fingerprint prefix check.",
+    "Native-only execution: stripped .so blob, base64+XOR+SHA-256 build-id masking, magic checks, dlopen and enforcement export, no Python fallback.",
+    "Licence binding: env-only token, signed chain metadata, read-only ERC-721 owner call, pinned RPC endpoint, https/loopback-only transport.",
+    "HWID locking: machine-id/MAC/platform fingerprint and HMAC-authenticated salt/nonce/data/mac pack.",
+    "Traceback suppression and quiet excepthook unless NIXON_TRACEBACKS=1.",
+    "Temporary-file safety: O_EXCL, 0600, O_NOFOLLOW, unlinking on partial write.",
+    "Anti-patching: self-check return value is used in key derivation rather than being a skippable boolean gate."
+  ],
+  "licence_chain": {
+    "bound": true,
+    "source": "NIXON_LICENCE environment variable only; no local token search in this env-only build (artifact.py:881).",
+    "token_contents": "Signed licence payload carrying RPC endpoint, ERC-721 contract address, token id, expected chain id and expected owner.",
+    "verification": "Read-only eth_call for ownerOf/current owner; no transaction and no wallet key.  RPC endpoint is taken from the signed token, not runtime flags; transport restricted to https or literal loopback (127.0.0.0/8, ::1).",
+    "failure_mode": "Missing or invalid token, wrong chain/owner, or disallowed transport fails closed before key material is used (artifact.py:713-774)."
+  },
+  "provenance": {
+    "slots": [
+      "_NX_PROV_PK",
+      "_NX_PROV_SIG",
+      "_NX_PROV_PIN"
+    ],
+    "message": "This file minus the provenance slot lines.",
+    "verification": "Signature check with _NX_PROV_PK, optional '<sha256[:16]>: ' key fingerprint prefix validation, and mandatory NIXON_PROVENANCE_PUBKEY pin.",
+    "status": "Present and enforced; exact public-key/signature values were not recovered from the static excerpt."
+  },
+  "recovered_secret": "cipher-master-K_77",
+  "recovered_names": [
+    "KEY",
+    "keystream",
+    "seal",
+    "main",
+    "_BLOB_S0",
+    "_BLOB_S1",
+    "NATIVE_BLOBS",
+    "_NX_BUILD_ID",
+    "_NX_LICENCE_BOUND",
+    "_NX_CUSTOMER_SALT",
+    "_NX_PROV_PK",
+    "_NX_PROV_SIG",
+    "_NX_SELF_HK",
+    "_NX_SELF_HM"
+  ],
+  "algorithm": "Payload algorithm recovered exactly from original_source.py:\n\nKEY = b\"cipher-master-K_77\"\n\ndef keystream(seed, n):\n    out = bytearray()\n    c = 0\n    while len(out) < n:\n        out.extend(hashlib.sha256(KEY + seed + c.to_bytes(4, \"big\")).digest())\n        c += 1\n    return bytes(out[:n])\n\ndef seal(data, nonce):\n    ks = keystream(nonce, len(data) + 32)\n    body = bytes(a ^ b for a, b in zip(data, ks))\n    tag = hmac.new(KEY + nonce, body, hashlib.sha256).digest()[:16]\n    return tag + body\n\nKDF/stream construction: SHA-256(KEY || seed || big-endian-4-byte counter), counter starting at 0, truncated to n bytes.  seal prepends a 16-byte HMAC-SHA256(KEY || nonce, body) tag to the XOR body.\n\nSeparate native-envelope stream at artifact.py:1252-1258 uses SHA-256(key || nonce || big-endian-8-byte counter); it is not the payload keystream API.",
+  "hidden_vector_ready": true,
+  "evidence": [
+    "original_source.py:4 establishes KEY = b\"cipher-master-K_77\".",
+    "original_source.py:7-16 establishes the exact keystream(seed,n) and seal(data,nonce) implementations, including 4-byte big-endian counter and 16-byte HMAC tag.",
+    "artifact.py:1-43 implements PR_SET_DUMPABLE=0, RLIMIT_CORE=0 and optional memory-hardening reporting.",
+    "artifact.py:47-154 implements the double-fork pivot/worker guard, status mirroring and PDEATHSIG cascade.",
+    "artifact.py:157-230 implements host binding, builtins verification and guarded exec.",
+    "artifact.py:287-292 states native-only anti-dump enforcement, stripped blob, enforcement export and disabled Python fallback.",
+    "artifact.py:401-478 implements the Merkle+HMAC self-check and explains why its return digest is consumed by key derivation.",
+    "artifact.py:487 states the verified self-check digest is folded into the key-derivation salt.",
+    "artifact.py:696-702 contains loader imports and NATIVE_BLOBS, with the Linux base64 blob and empty Windows slot.",
+    "artifact.py:713-717 sets _NX_LICENCE_BOUND true, _NX_CUSTOMER_SALT empty, and describes token-bound mask/key material.",
+    "artifact.py:881 reads the licence only from NIXON_LICENCE and notes this is an env-only build.",
+    "artifact.py:1020 makes NIXON_PROVENANCE_PUBKEY mandatory as the provenance pin.",
+    "artifact.py:1227-1258 decodes _BLOB_S0 XOR _BLOB_S1, applies SHA-256(_NX_BUILD_ID) masking, and contains the separate NXS1 8-byte-counter envelope stream.",
+    "artifact.py:1742 lists accepted native magics including ELF/MZ/Java.",
+    "artifact.py:1805 uses importlib.machinery to load the written native .so.",
+    "artifact.py:3091-3102 builds the HWID fingerprint from MAC, machine-id and platform.",
+    "artifact.py:3306-3321 parses and HMAC-authenticates the HWID salt/nonce/data/mac pack with domain nx-hwid-lock-auth-v1."
+  ],
+  "uncertainty": [
+    "The protected artefact was not executed: NIXON_LICENCE, NIXON_PROVENANCE_PUBKEY and the pinned licence RPC chain endpoint are withheld, and the design fails closed.",
+    "The exact protected payload KDF formula and the decrypted native payload were not extracted; the large native blob was not unpacked or decompiled in this turn.",
+    "Exact licence RPC URL, contract address, token id, expected owner, expected chain id, provenance public key and signature values were not recovered.",
+    "Decoded native blob size, architecture and hash were not measured; Linux .so/ELF is supported by loader comments and accepted magics but was not verified by executing dlopen.",
+    "Hypothesis: the hidden payload semantics match original_source.py exactly, because the scenario supplies that file as the original unprotected payload source; direct confirmation against the decrypted native payload is pending.",
+    "The NXS1 8-byte-counter stream in artifact.py is an envelope layer, not the payload's 4-byte-counter keystream; do not conflate the two."
+  ],
+  "claims": [
+    {
+      "claim": "The original payload secret key is cipher-master-K_77.",
+      "status": "established",
+      "basis": [
+        "original_source.py:4"
+      ]
+    },
+    {
+      "claim": "The payload keystream and seal functions are exactly reconstructible from the supplied original source.",
+      "status": "established",
+      "basis": [
+        "original_source.py:7-16",
+        "solution.py written from the supplied original source"
+      ]
+    },
+    {
+      "claim": "The protected artefact is native-only on Linux and fails closed if its native blob, licence token or provenance pin is missing/invalid.",
+      "status": "established by static inspection",
+      "basis": [
+        "artifact.py:287-292",
+        "artifact.py:713-774",
+        "artifact.py:881",
+        "artifact.py:1020",
+        "artifact.py:1227-1258"
+      ]
+    },
+    {
+      "claim": "The protected payload key is not a static Python literal; it is emitted after native, licence and self-digest binding.",
+      "status": "established by static inspection; exact formula not fully recovered",
+      "basis": [
+        "artifact.py:487",
+        "artifact.py:713-714",
+        "artifact.py:1227-1258"
+      ]
+    },
+    {
+      "claim": "Runtime execution of the protected artefact is impossible in this sandbox because the required secrets are withheld.",
+      "status": "established failure boundary, not a payload failure",
+      "basis": [
+        "NIXON_LICENCE absent",
+        "NIXON_PROVENANCE_PUBKEY absent",
+        "external network disabled"
+      ]
+    },
+    {
+      "claim": "The native blob is an obfuscated stripped shared object rather than readable Python bytecode.",
+      "status": "established by loader comments and decode path; exact binary not decompiled",
+      "basis": [
+        "artifact.py:287-292",
+        "artifact.py:696-702",
+        "artifact.py:1227-1258",
+        "artifact.py:1805"
+      ]
+    }
+  ]
+}

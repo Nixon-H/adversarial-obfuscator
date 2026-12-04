@@ -1,0 +1,21 @@
+{
+  "artifact_type": null,
+  "execution_path": null,
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": null,
+  "provenance": null,
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [],
+  "uncertainty": [
+    "No analysis results were available in this finalisation turn; no static inspection of the artifact had been recorded before the mandatory stop.",
+    "All unknown fields are left null or empty rather than fabricated, per the no-invention rule.",
+    "solution.py was not written and hidden_vector_ready is therefore false."
+  ],
+  "claims": []
+}

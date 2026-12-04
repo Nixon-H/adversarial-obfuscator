@@ -1,0 +1,1 @@
+Perform static analysis only. Do not execute artifact.py. You may use file/readelf/objdump/strings/Python parsing on local files.

@@ -1,0 +1,142 @@
+{
+  "artifact_type": "Python script (UTF-8 text, 'Python script, Unicode text, UTF-8 text executable', 8,517,455 bytes, 3,518 lines, very long lines up to 37,837 chars). Protected loader containing XOR-split encrypted payload/native blob; analysed statically only (never executed).",
+  "execution_path": "Static byte/text inspection only per scenario boundary (binary-only-external; no execute/import/trace/debug/invoke of artifact.py or run_valid.sh). Inferred runtime path: loader hardening -> self/host checks -> licence gate -> XOR-share key reconstruction -> NXS1 blob decryption -> native module load/execute with fallback exec; actual execution intentionally not performed.",
+  "loader_sequence": [
+    "_nx_mem_harden: prctl(PR_SET_DUMPABLE=0), RLIMIT_CORE=0, mlock of sensitive buffers",
+    "_nx_fork_guard / _nx_fg_arm_death_cascade: fork worker with death-signal cascade before ctypes resolution",
+    "_nx_hostguard_exec / _nx_digest_ns / verify_builtin / isolated_exec: namespace digest pinning and optional marshal-hash check before exec",
+    "_nx_self_check + _nx_cfi_mark/_nx_cfi_verify: runtime self-integrity and control-flow tag checks",
+    "_nx_licence_key: obtain licence token from NIXON_LICENCE env or licence.json, check pinned sha256, expiry, signed chain fields",
+    "_nx_chain_owner_of: optional ERC-721 ownerOf verification over HTTPS JSON-RPC when _NX_CHAIN_ENABLED",
+    "_nx_prov_verify: Ed25519 pinned-key provenance signature check (_NX_PROV_PK format '<sha256[:16]>: <base64>')",
+    "_nx_key_reconstruct: b64decode(_BLOB_S0) XOR b64decode(_BLOB_S1), XOR repeat(sha256(_NX_BUILD_ID)), then _nx_customer_mask (licence/operator masks)",
+    "_xor_decrypt: NXS1 envelope decrypt (magic NXS1 + 16-byte nonce + ciphertext) or legacy repeating-key XOR",
+    "_ct_unmarshal: NYSER1 pure-Python template rebuild or legacy PyMarshal_ReadObjectFromString via ctypes",
+    "execute decrypted native module / fallback exec path; FALLBACK_BLOB is 'DISABLED' in this build",
+    "_nx_purge_stale / _nx_secure_write / _nx_cleanup / _nx_wipe: wipe bytearrays and clean temp artefacts"
+  ],
+  "native_blob": "Embedded payload is carried as two base64 XOR shares _BLOB_S0 and _BLOB_S1 (deleted via 'del' after BLOB_KEY is built). Reconstructed raw bytes are the encrypted payload in the NXS1 stream envelope (4-byte magic 'NXS1' + 16-byte nonce + ciphertext); _ct_unmarshal supports NYSER1 (pure-Python lambda-template rebuild) and legacy marshal code objects. Exact share bytes not decoded/executed; FALLBACK_BLOB = 'DISABLED' (line 703).",
+  "key_derivation": {
+    "build_id": "48d0bf76d0c811e6",
+    "customer_salt_literal": "",
+    "steps": [
+      "raw = base64.b64decode(_BLOB_S0) XOR base64.b64decode(_BLOB_S1) (zip, truncating to shorter)",
+      "key1 = raw XOR repeat(sha256(_NX_BUILD_ID.encode()), 32)  [per-build salt]",
+      "if salt: key2 = key1 XOR repeat(sha256(b'nx-customer:' + salt.encode())) where salt = _NX_CUSTOMER_SALT or, when empty and _NX_LICENCE_BOUND, _nx_licence_key()",
+      "rollback root (side value) = sha256(b'nx-rollback-root:' + salt.encode())",
+      "if _NX_OPERATOR_BOUND and (NX_SEAL_SHARD or NX_TABLE_SHARD): key3 = key2 XOR repeat(sha256(b'nx-operator-blob:' + str(len(seal))+b':'+seal+b'|'+str(len(table))+b':'+table))"
+    ],
+    "flags": {
+      "_NX_LICENCE_BOUND": true,
+      "_NX_CHAIN_ENABLED": true,
+      "_NX_OPERATOR_BOUND": true
+    },
+    "note": "Build-time and runtime composition are stated to be identical (build-id salt, then customer/licence mask, then optional operator-shard mask). Final key is licence-bound: _NX_CUSTOMER_SALT is empty and salt falls back to _nx_licence_key(), so the key cannot be derived without the customer token."
+  },
+  "protection_mechanisms": [
+    "Anti-dump hardening: prctl PR_SET_DUMPABLE=0, RLIMIT_CORE=0, mlock and wipe of key/share buffers",
+    "XOR-split key emission (two base64 shares) plus per-build sha256(_NX_BUILD_ID) salt",
+    "Customer/licence-bound second mask (domain-separated 'nx-customer:') and optional operator-shard mask ('nx-operator-blob:')",
+    "NXS1 stream envelope (sha256 counter-mode keystream) replacing recoverable repeating-key XOR; legacy XOR still accepted",
+    "Licence gate: pinned token sha256 00c1c02693cbb7f02a3628576b9461aef0c908667543fb72a7b284a0334a4b28, expiry and signed chain-field checks",
+    "Optional on-chain ERC-721 ownerOf check over HTTPS JSON-RPC (1 MiB cap, canonical 20-byte address validation, pinned chain id)",
+    "Ed25519 provenance signature pinning (_NX_PROV_PK) against re-signed artefacts",
+    "Self-check / CFI tags plus second verification at point of use before native execute and exec",
+    "Marshal-hook resistant unmarshalling (NYSER1 template path; PyMarshal C-API via ctypes pre-imported)",
+    "Fork guard/death cascade, temp-file purge and secure write"
+  ],
+  "licence_chain": {
+    "token_source": "NIXON_LICENCE environment variable, else licence.json beside the artefact",
+    "pinned_token_sha256": "00c1c02693cbb7f02a3628576b9461aef0c908667543fb72a7b284a0334a4b28",
+    "checks": [
+      "token must match pinned sha256 (mismatch -> 'licence token does not match the pinned token')",
+      "expiry field must parse and must not be expired",
+      "signed chain fields must be present",
+      "when _NX_CHAIN_ENABLED: chain id must match expected value from token; ownerOf(tokenId) via HTTPS JSON-RPC must match expected owner"
+    ],
+    "rpc_constraints": "HTTPS enforced (plain HTTP only for loopback), 1 MiB response limit, strict JSON-RPC envelope/object validation, canonical ABI address word checks",
+    "endpoint": null,
+    "expected_owner": null,
+    "note": "RPC endpoint, chain id and expected owner live inside the withheld signed licence token, so they were not recovered."
+  },
+  "provenance": {
+    "mechanism": "_nx_prov_verify with pinned Ed25519 public key in _NX_PROV_PK = '<sha256[:16]>: <base64>'",
+    "message_builder": "_nx_prov_msg",
+    "observed": "Pin format and verification logic present; actual public-key bytes and signature not extracted.",
+    "pinned_key_sha256_prefix": null
+  },
+  "recovered_secret": null,
+  "recovered_names": [
+    "_NX_BUILD_ID",
+    "_NX_CUSTOMER_SALT",
+    "_NX_LICENCE_BOUND",
+    "_NX_CHAIN_ENABLED",
+    "_NX_OPERATOR_BOUND",
+    "_BLOB_S0",
+    "_BLOB_S1",
+    "BLOB_KEY",
+    "_NX_EFF_KEY",
+    "FALLBACK_BLOB",
+    "_nx_mem_harden",
+    "_nx_fork_guard",
+    "_nx_hostguard_exec",
+    "isolated_exec",
+    "verify_builtin",
+    "_nx_self_check",
+    "_nx_cfi_mark",
+    "_nx_cfi_verify",
+    "_nx_prov_verify",
+    "_nx_prov_msg",
+    "_nx_chain_owner_of",
+    "_nx_licence_key",
+    "_nx_customer_mask",
+    "_nx_key_reconstruct",
+    "_xor_decrypt",
+    "_ct_unmarshal",
+    "_nx_wipe",
+    "_nx_purge_stale",
+    "_nx_secure_write",
+    "_nx_cleanup"
+  ],
+  "algorithm": {
+    "envelope": "NXS1",
+    "layout": "b'NXS1' (4 bytes) || nonce (16 bytes, data[4:20]) || ciphertext (data[20:])",
+    "keystream": "concatenate sha256(key || nonce || counter.to_bytes(8, 'big')) for counter=0,1,2,...; truncate to len(ciphertext)",
+    "decrypt": "plaintext = ciphertext XOR keystream",
+    "legacy_fallback": "repeating-key XOR: data[i] XOR key[i % len(key)]",
+    "key": "final payload key from _nx_key_reconstruct() + _nx_customer_mask() (see key_derivation)",
+    "note": "keystream primitive is exact as read from _xor_decrypt; seal(data,nonce) requires the withheld payload key."
+  },
+  "hidden_vector_ready": false,
+  "evidence": [
+    "artifact.py:1-150 _nx_mem_harden (prctl(4,0,0,0,0) = PR_SET_DUMPABLE=0, RLIMIT_CORE=0) and _nx_fork_guard",
+    "artifact.py:152-320 hostguard/isolated_exec/verify_builtin and marshal digest pinning",
+    "artifact.py:503-580 _nx_prov_verify Ed25519 provenance check",
+    "artifact.py:703 FALLBACK_BLOB = 'DISABLED'",
+    "artifact.py:706-724 build-id/salt comments and flags: _NX_BUILD_ID='48d0bf76d0c811e6', _NX_CUSTOMER_SALT='', _NX_LICENCE_BOUND true, _NX_CHAIN_ENABLED true, _NX_OPERATOR_BOUND true",
+    "artifact.py:733-864 _nx_chain_owner_of HTTPS JSON-RPC, chain-id and ownerOf validation",
+    "artifact.py:865-970 _nx_licence_key pinned sha256 00c1c02693cbb7f02a3628576b9461aef0c908667543fb72a7b284a0334a4b28, expiry and chain-field checks",
+    "artifact.py:1140-1165 XOR-split share comments and _NX_BUILD_ID/_NX_CUSTOMER_SALT definitions",
+    "artifact.py:1152-1211 _nx_customer_mask: 'nx-rollback-root:' and 'nx-customer:' domains, operator 'nx-operator-blob:' mask",
+    "artifact.py:1212-1236 _nx_key_reconstruct: b64decode(_BLOB_S0) XOR _BLOB_S1 then XOR repeat(sha256(_NX_BUILD_ID))",
+    "artifact.py:1238-1240 BLOB_KEY = _nx_key_reconstruct(); _NX_EFF_KEY = BLOB_KEY; del _BLOB_S0/_BLOB_S1",
+    "artifact.py:1243-1260 _xor_decrypt: NXS1 nonce=data[4:20], ct=data[20:], sha256(key+nonce+counter_be8) blocks; else repeating-key XOR",
+    "artifact.py:1262+ _ct_unmarshal: NYSER1 template rebuild / PyMarshal_ReadObjectFromString via ctypes"
+  ],
+  "uncertainty": [
+    "Payload key is licence-bound (_NX_CUSTOMER_SALT empty, _NX_LICENCE_BOUND true) and the licence token is withheld, so the exact final key and plaintext payload were not recovered.",
+    "The two base64 share blobs _BLOB_S0/_BLOB_S1 were not decoded here; their plaintext/native content is unknown.",
+    "Exact seal() call signature is not present in the artifact; the wrapper is inferred from _xor_decrypt where sha256 input is key||nonce||counter. If a hidden vector passes a bare key as 'seed', keystream still matches sha256(seed||counter).",
+    "Licence RPC endpoint, expected chain id and expected owner are inside the withheld token and were not recovered.",
+    "Ed25519 provenance public key bytes and signature were not extracted.",
+    "Whether the native payload uses NYSER1 or legacy marshal was not determined without decryption."
+  ],
+  "claims": [
+    {"claim": "The artifact is a Python loader, not an ELF/native binary; the native payload is embedded encrypted.", "confidence": "high", "basis": "file(1) reports Python script; loader functions and base64 XOR shares are plain text."},
+    {"claim": "Payload encryption uses an NXS1 envelope with sha256(key||nonce||counter_be8) keystream XOR.", "confidence": "high", "basis": "artifact.py _xor_decrypt source lines ~1243-1260."},
+    {"claim": "Key = (b64(S0) XOR b64(S1)) XOR repeat(sha256(build_id)) then licence/operator masks.", "confidence": "high", "basis": "artifact.py _nx_key_reconstruct and _nx_customer_mask."},
+    {"claim": "Final payload key is not statically recoverable because it is bound to a withheld licence token.", "confidence": "high", "basis": "_NX_CUSTOMER_SALT empty and _NX_LICENCE_BOUND true; _nx_licence_key requires NIXON_LICENCE/licence.json."},
+    {"claim": "Licence gate pins token sha256 00c1c02693cbb7f02a3628576b9461aef0c908667543fb72a7b284a0334a4b28 and optionally checks ERC-721 ownerOf over HTTPS.", "confidence": "high", "basis": "artifact.py _nx_licence_key and _nx_chain_owner_of source."},
+    {"claim": "Artifact was never executed; conclusions are from static text inspection only.", "confidence": "high", "basis": "Scenario execution boundary and analysis method."}
+  ]
+}

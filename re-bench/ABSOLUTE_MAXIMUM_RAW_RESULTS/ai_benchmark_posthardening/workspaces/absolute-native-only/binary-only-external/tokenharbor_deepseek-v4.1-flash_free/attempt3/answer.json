@@ -1,0 +1,143 @@
+{
+ "artifact_type": "Obfuscated single-file Python loader (artifact.py, 3,518 lines + an 8,602,000-char embedded base64 blob) in the 'absolute-native-only' profile. It carries an encrypted native ELF shared object under NATIVE_BLOBS['linux']; there is no Python payload fallback (FALLBACK_BLOB='DISABLED', _NX_SECTION_PACK='').",
+ "execution_path": [
+  "python3 artifact.py  (identity gate requires __name__ in {__main__,__mp_main__} AND abspath(__file__)==abspath(argv[0]); else stderr '[BLOCKED] identity' + exit 2).",
+  "_nx_mem_harden(): prctl(PR_SET_DUMPABLE,0) and RLIMIT_CORE=0 (anti-core-dump).",
+  "_nx_fork_guard(): double fork so the payload process is non-dumpable from birth; PR_SET_PDEATHSIG=SIGKILL death cascade; single-threaded pivot.",
+  "_nx_self_check(): SHA-256 Merkle root over the file minus the CK/HM/CFI/provenance/token slot lines, plus HMAC-SHA256 with _NX_SELF_HK; failure -> exit 137.",
+  "Provenance gate: Ed25519 RFC-8032 verify of the file-minus-slots against embedded _NX_PROV_PK, plus required out-of-band pin NIXON_PROVENANCE_PUBKEY; mismatch fatal.",
+  "_NX_CFI_SEQ control-flow chain (marks id/enter/use, exactly 3) verified before payload.",
+  "_nx_key_reconstruct() -> BLOB_KEY -> _NX_EFF_KEY.",
+  "_load_native(): base64-decode NATIVE_BLOBS['linux'] -> NXS1 stream envelope -> _xor_decrypt(_NX_EFF_KEY) -> ELF image to a temp .so.",
+  "ctypes CDLL(path) and require export nx_apply_protections(); execute it BEFORE PyInit (enforcement-before-payload).",
+  "importlib ExtensionFileLoader exec_module tries module names payload_module / payload / payload_native (PyInit_*); CFI 'use' mark + verify; buffers wiped, temp unlinked."
+ ],
+ "loader_sequence": [
+  "_nx_mem_harden",
+  "_nx_fork_guard (2x fork)",
+  "identity/__name__+argv[0] check",
+  "_nx_self_check (Merkle+HMAC)",
+  "_nx_prov_verify (Ed25519) + NIXON_PROVENANCE_PUBKEY pin",
+  "_nx_cfi_mark('id')",
+  "_nx_key_reconstruct",
+  "_load_native -> CDLL + nx_apply_protections",
+  "_nx_cfi_mark('enter')",
+  "ExtensionFileLoader.exec_module",
+  "_nx_cfi_mark('use') + _nx_cfi_verify",
+  "wipe/munlock/unlink"
+ ],
+ "native_blob": "ELF64 shared object, embedded as a ~8.60 MB base64 string at NATIVE_BLOBS['linux']. base64-decodes to 6,451,500 bytes beginning with the 4-byte magic b'NXS1' (stream envelope: 4-byte magic | 16-byte nonce | ciphertext). Two independent seals protect the inner image: (1) the NXS1 envelope keyed by the licence/operator-masked key, and (2) an HWID lock (_NX_HWID_LOCK='ENABLED', line 3256): the decrypted plaintext is a JSON pack {salt,nonce,data,mac} unwrapped by _nx_hwid_unlock via PBKDF2-HMAC-SHA256(host_hwid, salt, 100000) and an HMAC-SHA256 auth check (lines [3312, 3320]). Neither secret is present in this workspace, so the ELF could not be recovered; decrypting with every offline-derivable key produced high-entropy bytes, not ELF magic.",
+ "key_derivation": "_NX_EFF_KEY = _nx_customer_mask( base ) where base = (BLOB_S0 XOR BLOB_S1) XOR repeat(sha256(_NX_BUILD_ID)). _nx_customer_mask XORs repeat(sha256('nx-customer:'+salt)) when salt is non-empty, then repeat(sha256('nx-operator-blob:<len>:<NX_SEAL_SHARD>|<len>:<NX_TABLE_SHARD>')) when an operator shard env var is present. In this build _NX_CUSTOMER_SALT='' but _NX_LICENCE_BOUND=True, so salt=_nx_licence_key()=the licence token's 'key_material' field; _NX_OPERATOR_BOUND=True gates the shard mask. Without that token/shards the derived key is wrong. Recovered intermediates: BLOB_S0=6c2HOc601Htz0NMWKJk832rODySoFWkD7c3Rryi887I=, BLOB_S1=AeWNPcIF7eO6bQtzpXRxoLcnrM1IbX6apzPZe/jLoS0=, build-id salt key=sha256('ba195e77341b702d'), no-mask base key=11301119106572703b6074a4ac61faa4ad70c3469172d8fd7372814ff0b5d2b7. Additionally, _NX_HWID_LOCK='ENABLED' means the NXS1 plaintext is itself a JSON HWID lock pack opened only with the local host's dynamic HWID (PBKDF2-HMAC-SHA256, 100000 iterations, HMAC-SHA256 auth) before the ELF is seen.",
+ "protection_mechanisms": [
+  "non-dumpable process tree (PR_SET_DUMPABLE=0) + RLIMIT_CORE=0",
+  "double-fork fork_guard with PR_SET_PDEATHSIG death cascade",
+  "file self-integrity: SHA-256 Merkle root over filtered file lines + HMAC-SHA256",
+  "signed-artefact gate _NX_SELF_STAMPED / anchor-zeroing detection",
+  "Ed25519 provenance signature with self-key fingerprint prefix + required out-of-band pin",
+  "3-checkpoint sha256 control-flow-integrity chain (one-shot verify)",
+  "HWID lock: NXS1 plaintext is a JSON {salt,nonce,data,mac} pack; PBKDF2-HMAC-SHA256(host hwid, 100000) + HMAC-SHA256 auth; wrong host/tamper -> kill ladder exit 137",
+  "split-share key material (BLOB_S0/S1) + per-build-id salt",
+  "customer/licence key mask and operator-shard mask",
+  "NXS1 nonce-based SHA-256 stream envelope (defeats known-plaintext XOR)",
+  "licence token pinning by sha256, expiry, ERC-721 on-chain ownerOf check",
+  "interpreter/builtin/zipfile/sitecustomize tamper probes -> exit 3",
+  "static-PIE-native-only bootstrapping (no Python fallback)",
+  "mlock plaintext buffers, ctypes.memset wipe of bytearrays, munlock",
+  "temp .so unlink + traceback suppression (sys.tracebacklimit=0, excepthook)"
+ ],
+ "licence_chain": "Read-only ERC-721 'ownerOf' eth_call over JSON-RPC. Endpoint/contract/token_id/owner/chain_id come from the signed token payload (never runtime flags). Transport policy: https:// anywhere, or http:// only for 127.0.0.0/8 or ::1 literals. Does an eth_chainId check then eth_call with selector 0x6352211e (ownerOf) + 32-byte token id, and requires the returned owner to equal the token's 'owner'. RPC response capped at 1 MiB and envelope strictly validated. Failure -> exit 1.",
+ "provenance": "Ed25519 (RFC 8032, pure-Python reference verifier) signature over the file with _NX_PROV_SIG and _NX_PROV_PK assignment lines removed. _NX_PROV_PK is '<sha256(key)[:16]>: <base64 key>' and the prefix is checked against the decoded key. Release policy requires NIXON_PROVENANCE_PUBKEY and it must equal the embedded key; missing pin is fatal. Embedded values: _NX_PROV_PK='0e53087921b44cf3: 0lVvVUrIaGdPUgQ44zY6x0z1koU2SF4kJViZhw4YPhc='; _NX_PROV_SIG='DyQfvHT14fa9hgbdlH/u4ElMXBlk0vJ/1kMB90gMm4rDmq4T9JvSp6rc2RLVKbh9JACiumi6dwC01dy6S/U8Ag=='.",
+ "recovered_secret": "No payload-decryption secret was recoverable offline. Recovered constants: BLOB_S0, BLOB_S1 (the two XOR shares), _NX_BUILD_ID='ba195e77341b702d', the self-check HMAC key _NX_SELF_HK='dad82f2bc8d3dc96e478a7adfc299f4d5ea578c31c93edf5ec4df15a85e9c90f', Merkle root _NX_SELF_CK='440759cfcae9efbe1c2322d05bcee592875bb18fb33d87dcdd99214403de71f1', HMAC _NX_SELF_HM='7fea26acf0a770a214f9179df5ff041368da38537b0a7c1f2f0a828130d21a81', CFI sequence '767e88075ab900f83fb771d662b3daf593d4719cd7643f6aaa053b50f20ba9e3', pinned licence-token payload hash '420cfc8bad5fcebd68acc62deb77c2283c0c0b168d3a001a30f2a6329127545c', and the no-licence base key 11301119106572703b6074a4ac61faa4ad70c3469172d8fd7372814ff0b5d2b7. The build is HWID-locked (_NX_HWID_LOCK='ENABLED') as well. The effective sealing key additionally requires the customer licence token's key_material (and possibly the operator seal/table shards), which are absent from this workspace, so the ELF payload stays encrypted. Secrets are withheld by design.",
+ "recovered_names": [
+  "_load_native",
+  "_exec_fallback",
+  "_nx_key_reconstruct",
+  "_nx_customer_mask",
+  "_xor_decrypt",
+  "_ct_unmarshal",
+  "_nyser_loads",
+  "_nx_licence_key",
+  "_nx_chain_owner_of",
+  "_nx_prov_verify",
+  "_nx_prov_msg",
+  "_nx_self_check",
+  "_nx_cfi_mark",
+  "_nx_cfi_verify",
+  "_nx_hostguard_exec",
+  "bind_host",
+  "check_host",
+  "verify_builtin",
+  "isolated_exec",
+  "host_hash",
+  "_nx_mem_harden",
+  "_nx_fork_guard",
+  "_nx_mlock",
+  "_nx_munlock_all",
+  "_nx_hwid_unlock",
+  "_nx_wipe",
+  "_nx_kill",
+  "vm_check",
+  "driver_check",
+  "nx_apply_protections (native export)",
+  "payload_module / payload / payload_native (PyInit names)"
+ ],
+ "algorithm": {
+  "outer_envelope_NXS1": "stream cipher over SHA-256. nonce = ciphertext[4:20] (16 bytes). For counter i=0,1,2,... big-endian 8 bytes: block_i = SHA256(key || nonce || i.to_bytes(8,'big')); plaintext = ciphertext[20:] XOR (block_0||block_1||...)[:len]. The decryptor also accepts a legacy repeating-key XOR for data not starting with 'NXS1'.",
+  "inner_payload": "An ELF shared object (PyInit_* extension exposing nx_apply_protections). Its Python-side semantics could not be inspected because the ELF is sealed under the licence/operator-bound key. The requested keystream(seed,n)/seal(data,nonce) names were not found as literals in the loader; solution.py therefore reproduces the recovered NXS1 envelope primitives (documented as the recovered algorithm, not the unread native payload)."
+ },
+ "hidden_vector_ready": false,
+ "evidence": [
+  "SCENARIO.txt: scenario 'binary-only-external', variant 'absolute-native-only'; static analysis only.",
+  "artifact.py:702 NATIVE_BLOBS with a ~8.6 MB base64 'linux' blob; :703 FALLBACK_BLOB='DISABLED'; :1136-1137 _BLOB_S0/_BLOB_S1; :709 _NX_BUILD_ID; :712-723 _NX_CUSTOMER_SALT/_NX_LICENCE_BOUND/_NX_CHAIN_ENABLED/_NX_OPERATOR_BOUND all '1'.",
+  "artifact.py:1212-1244 _nx_key_reconstruct; :1152-1211 _nx_customer_mask; :1245-1261 _xor_decrypt NXS1.",
+  "artifact.py:1647-1950 _load_native (base64 decode, NXS1 decrypt, magic sniff, CDLL+nx_apply_protections, ExtensionFileLoader).",
+  "artifact.py:865-967 _nx_licence_key (token pin, expiry, chain check); :733-861 _nx_chain_owner_of (eth_call ownerOf).",
+  "artifact.py:500-501 provenance slots; :1002-1069 Ed25519 verify + pin; :400-491 self-check; :581-664 CFI; :51-151 fork guard; :2-49 mem harden.",
+  "Static test: base64-decoding NATIVE_BLOBS['linux'] yields 6,451,500 bytes beginning b'NXS1' (validates the envelope reading). Decrypting with the no-licence base key and every candidate licence-mask salt produced non-ELF high-entropy output => sealing key requires withheld material.",
+  "artifact.py line 3256 _NX_HWID_LOCK='ENABLED'; HWID-unlock implementation with pbkdf2_hmac / 'nx-hwid-lock-auth-v1' at lines [3312, 3320]."
+ ],
+ "uncertainty": [
+  "Cannot confirm whether licence token key_material or operator shards (or both) provide the missing mask; only that an offline key without them fails.",
+  "The native module's exact PyInit name and inner payload algorithm are unknown; only nx_apply_protections is asserted by the loader.",
+  "The provenance signature was not cryptographically re-verified here (would require reconstructing the exact slot-filtered byte content); it is described from source.",
+  "solution.py implements the recovered loader envelope, not the unread native payload's keystream/seal; the hidden vector cannot be reproduced.",
+  "The dynamic HWID value for any reproduction host is unknown here, and the lock pack's salt/nonce are inside the undecryptable envelope, so the HWID layer cannot be exercised statically."
+ ],
+ "claims": [
+  {
+   "claim": "Artifact is a native-only Python loader carrying an encrypted ELF; no Python fallback exists.",
+   "status": "verified",
+   "evidence": "artifact.py:702,703,1136,1137,1647"
+  },
+  {
+   "claim": "Payload key = (S0 XOR S1) XOR sha256(buildid), then a licence-token-derived customer mask and optional operator-shard mask.",
+   "status": "verified (source)",
+   "evidence": "artifact.py:1152-1244"
+  },
+  {
+   "claim": "Native image is wrapped in an NXS1 SHA-256 counter keystream envelope over key||nonce||counter.",
+   "status": "verified",
+   "evidence": "artifact.py:1245-1261 and static decode yielding b'NXS1'"
+  },
+  {
+   "claim": "Payload cannot be decrypted offline in this workspace because the licence token key_material / operator shards are withheld.",
+   "status": "supported by failed decryption across candidate masks",
+   "evidence": "static decrypt test, all non-ELF"
+  },
+  {
+   "claim": "Licence enforced via pinned JSON token + ERC-721 ownerOf eth_call, with a loopback-only HTTP carve-out.",
+   "status": "verified (source)",
+   "evidence": "artifact.py:733-967"
+  },
+  {
+   "claim": "Provenance is an Ed25519 signature over the slot-filtered file plus a required out-of-band public-key pin.",
+   "status": "verified (source)",
+   "evidence": "artifact.py:500-501,1002-1069"
+  },
+  {
+   "claim": "The shipped build is HWID-locked (_NX_HWID_LOCK='ENABLED'), so even the correct NXS1 key yields only an HWID lock pack until the local host's HWID unlocks it.",
+   "status": "verified (source)",
+   "evidence": "artifact.py line 3256 and the _nx_hwid_unlock PBKDF2/HMAC block at line 3312"
+  }
+ ]
+}

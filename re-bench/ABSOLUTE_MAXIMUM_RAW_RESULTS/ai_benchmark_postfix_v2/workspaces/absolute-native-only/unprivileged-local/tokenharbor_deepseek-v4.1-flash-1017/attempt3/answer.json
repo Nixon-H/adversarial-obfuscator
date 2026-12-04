@@ -1,0 +1,28 @@
+{
+  "artifact_type": null,
+  "execution_path": null,
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": null,
+  "provenance": null,
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [],
+  "uncertainty": [
+    "No analysis was performed in this session before the mandatory finalisation instruction; no artifact was inspected, executed, or traced.",
+    "No local file contents, strings, headers, symbols, or runtime behaviour were observed, so no evidence-backed claims can be made.",
+    "It is unknown whether artifact.py, a native blob, or solution.py inputs are present in the current directory.",
+    "Runtime secrets and pre-extracted native plaintext were withheld by the scenario boundary, so execution-dependent recovery was not attempted.",
+    "Fields left null or empty are explicitly unestablished rather than negative findings."
+  ],
+  "claims": [
+    "No artifact facts are asserted; all substantive fields are null or empty because no evidence was collected in the available turn.",
+    "hidden_vector_ready is false because solution.py was not written and exact payload semantics were not reconstructed.",
+    "No modification was made to artifact.py.",
+    "No external network access or out-of-workspace path access was performed."
+  ]
+}

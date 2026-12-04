@@ -1,0 +1,21 @@
+{
+  "artifact_type": null,
+  "execution_path": null,
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": null,
+  "provenance": null,
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [],
+  "uncertainty": [
+    "This finalisation turn contained no inspection output and no usable prior-turn evidence in the supplied conversation context.",
+    "No files in the current directory were read in this turn, so no claims about the artifact, loader chain, native blob, key derivation, or licence chain can be substantiated.",
+    "solution.py was not reconstructed, so hidden_vector_ready is false."
+  ],
+  "claims": []
+}

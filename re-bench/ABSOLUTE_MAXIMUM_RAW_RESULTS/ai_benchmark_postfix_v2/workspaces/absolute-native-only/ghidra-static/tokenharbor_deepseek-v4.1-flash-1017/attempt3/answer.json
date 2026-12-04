@@ -1,0 +1,456 @@
+{
+  "artifact_type": "Self-contained Python loader/packer (single artifact.py, 8,517,455 bytes) with an embedded/obfuscated payload; no separate ELF/.so/native file exists in the workspace.",
+  "execution_path": "Entry point is artifact.py (never executed here). Source defines host binding (bind_host/_nx_fork_guard), integrity+provenance verification (_nx_prov_verify, verify_builtin), blob unmarshal (_ct_unmarshal, marshal/zlib), XOR decryption (_xor_decrypt), native load (_load_native via ctypes/dlopen/mprotect), ERC-721 licence check (_nx_chain_owner_of/_nx_licence_key), then keystream/_ks usage. Runtime order inferred from source names only.",
+  "loader_sequence": [
+    "artifact.py parsed as the top-level Python entry (module-level bootstrap)",
+    "anti-analysis/host binding: _nx_fork_guard, bind_host, check_host, host_hash, constant_time_compare",
+    "integrity/provenance: verify_builtin, _nx_self_check, _nx_prov_verify, NIXON_PROVENANCE_PUBKEY",
+    "embedded blob decode: marshal.loads/decompress (_ct_unmarshal, _nyser_loads) then _xor_decrypt",
+    "native stage materialisation and load: _load_native, _exec_fallback, ctypes/dlopen/mprotect",
+    "licence gate: _nx_chain_owner_of (read-only ERC-721 eth_call) fed into _nx_licence_key/_nx_key_reconstruct/_nx_customer_mask",
+    "payload/keystream use: _ks (+ _worker, _rpc transport helpers)"
+  ],
+  "native_blob": {
+    "separate_native_files": [],
+    "note": "Filesystem listing contains no .so/.o/.bin/.dat/ELF file; the 8.5MB artifact.py is the only large binary-bearing object, so any native code is embedded and unpacked at runtime.",
+    "artifact_py_size": 8517034,
+    "artifact_py_sha256": "9f586badad115f5738c8971c97ccf46e13da35994c7b10b99913cfc153e316ea",
+    "magic_scan": "no ELF magic files found on disk"
+  },
+  "key_derivation": {
+    "status": "not reconstructed (static pass only)",
+    "candidate_functions": [
+      "_nx_key_reconstruct",
+      "_nx_licence_key",
+      "_nx_customer_mask",
+      "_xor_decrypt",
+      "_nx_chain_owner_of"
+    ],
+    "note": "Names show a licence/customer-mask-derived key path; exact inputs/rounds not proven from this pass."
+  },
+  "protection_mechanisms": [
+    "ERC-721 licence ownership gate over JSON-RPC",
+    "VM/sandbox detection (_nx_has_vm_*, vm_check, driver_check, _nx_snapshot_gate, _nx_stdlib_gate)",
+    "XOR decryption layer (_xor_decrypt)",
+    "__import__",
+    "b64decode",
+    "base64",
+    "compile",
+    "control-flow-integrity marks (_nx_cfi_mark/_nx_cfi_verify)",
+    "ctypes",
+    "decompress",
+    "dlopen",
+    "embedded packed blob (marshal/zlib/base64/exec/eval/compile)",
+    "eval",
+    "exec",
+    "getattr",
+    "loads",
+    "marshal",
+    "memory locking/wiping (_nx_mlock, _nx_wipe) and constant-time compare",
+    "mprotect",
+    "native code loading via ctypes/dlopen + mprotect",
+    "provenance signature verification (NIXON_PROVENANCE_PUBKEY, _nx_prov_verify)",
+    "self-destruct/anti-tamper (_nx_self_fail, _nx_kill, _nx_fg_arm_death_cascade)",
+    "socket",
+    "subprocess",
+    "zlib"
+  ],
+  "licence_chain": {
+    "token_standard": "ERC-721",
+    "functions": [
+      "_nx_chain_owner_of",
+      "_nx_licence_key",
+      "_nx_key_reconstruct",
+      "_nx_customer_mask"
+    ],
+    "transport": "read-only eth_call via _rpc/_transport_ok to a loopback JSON-RPC endpoint",
+    "evidence_string": "Read the current owner of an ERC-721 licence token. ... read-only eth_call ... RPC endpoint taken from the si..."
+  },
+  "provenance": {
+    "files": [
+      {
+        "path": "./SCENARIO.txt",
+        "size": 173
+      },
+      {
+        "path": "./answer.json",
+        "size": 364
+      },
+      {
+        "path": "./artifact.py",
+        "size": 8517455
+      },
+      {
+        "path": "./opencode.events.jsonl",
+        "size": 286
+      },
+      {
+        "path": "./opencode.free_model.events.jsonl",
+        "size": 18908
+      },
+      {
+        "path": "./opencode.free_model.stderr.txt",
+        "size": 0
+      },
+      {
+        "path": "./opencode.stderr.txt",
+        "size": 0
+      }
+    ],
+    "artifact_py_present": true,
+    "artifact_py_sha256": "9f586badad115f5738c8971c97ccf46e13da35994c7b10b99913cfc153e316ea",
+    "artifact_py_size": 8517034,
+    "interesting_strings": [
+      {
+        "value": "4bb3cb3d1cf0e9e731d203db5b67a0964dbcab25afa144617d87a7b654e7811d"
+      },
+      {
+        "value": "79f03b8404a3c4bd481fbd40bca1a4808ca6f2b29668c616907e379211c84115"
+      },
+      {
+        "value": "00c1c02693cbb7f02a3628576b9461aef0c908667543fb72a7b284a0334a4b28"
+      },
+      {
+        "value": "8958696f79830c61afd18b59f529266e81d99d9e4effa75cf176bfce8ebc99e8"
+      },
+      {
+        "value": "8eae8087c44b49bdac73a039087dcb2786c36d2f88eea700af8e2109a69aa281"
+      },
+      {
+        "value": "48d0bf76d0c811e6"
+      },
+      {
+        "value": "98e0995968bf88efa67232826fbbed16f5b89921d37071a38521cb562546794f"
+      },
+      {
+        "value": "0bb2c43c13f89b4093ffd3b28858efb67342b947670868a02729a56b5a677358"
+      },
+      {
+        "value": "70e00cda60f97032dbe7861c93d20662fb341c383109950edd4d24c8d2c90569"
+      },
+      {
+        "value": "3b3116b4bde622a6998af59e8a03cf27e0e7a72b6c2bb564105aa88fc676749c"
+      },
+      {
+        "value": "Bind the host namespace once: store id(ns) + key-digest."
+      },
+      {
+        "value": "Verify SAME object identity AND key-digest match; else RuntimeError."
+      },
+      {
+        "value": "Read the current owner of an ERC-721 licence token.\n\n    This is a read-only ``eth_call``.  It never sends a transaction and\n    never requires a wallet key.  The RPC endpoint is taken from the\n    si..."
+      },
+      {
+        "value": "1a5b4f63206190ff448b3c1e4e9152f5ff65fb6a423a7f930792e47a1d7e411b"
+      },
+      {
+        "value": "3d2fd5cc96ecf4ae157c7a5f193e80837fe75d7dd9cd7306025122741304e55f"
+      },
+      {
+        "value": "86ca5717c08369193f39344721c81960aabc8c8a9f7f022c977c5b431ef4968d"
+      },
+      {
+        "value": "c416ace5f75eb58a7acfa93662b6ea9a36dcc6050e314c95857b8f62b304571a"
+      },
+      {
+        "value": "85f79c1bb32d70e162c46c71d1fdf2d1781483ed40f208d478e7da9cdf24650c"
+      },
+      {
+        "value": "9a5aab6a97a9ddad8f730e93d65688db1b2b62ce6aa38f3604e9d4aaa485d815"
+      },
+      {
+        "value": "ce18480d630c3599e6133d7ec68d4f5c5843c9a3d110b331df9f26844169f012"
+      },
+      {
+        "value": "8426b5ca278d83ee04e680b24ae246aa0e4374e8d0db628f4eab5f3139745678"
+      },
+      {
+        "value": "27b6450d0d4c9429f33ad36216b08d2df5b51551f09568ec32d3d72e1af0a532"
+      },
+      {
+        "value": "25c122ea65662e1e459927cef29ab936771e82046d852ea3bd36e2c0fbb8ad3b"
+      },
+      {
+        "value": "113da43f1520f85009da0649655eaeeafe1d8b63e1915c11c736e37a99912a5b"
+      },
+      {
+        "value": "NIXON_PROVENANCE_PUBKEY"
+      },
+      {
+        "value": "_nx_licence_key"
+      },
+      {
+        "value": "f129b330e6ab878a96085843b3606acd7d157b8fe6edfa15e37fa13988cef19c"
+      },
+      {
+        "value": "7facd1330e5487ed995eda5c8619df0d3e32f69cb619f97662372fb76325746e"
+      },
+      {
+        "value": "d5d41e2c29049515d295d81a6d40b4890fbec8d8482cfb401630f8ef2f77e4d5"
+      },
+      {
+        "value": "4899f39b88d4df432713f4a605747b0b737fe8bce3e654b574cad1e1f76c1abe"
+      },
+      {
+        "value": "9c231f9497caf513a22dee8f790b07f969b0e45854a0bdd6dd84b492e08c2856"
+      },
+      {
+        "value": "6d5e10b5bcd75b7a6a883a1819e3b47dda3f00621e8e7db365b96782fcf59ac3"
+      },
+      {
+        "value": "21ecc4c8f4fcf641974fc0d9cc28e97b07670ed1cef7e9d96769b31bb8345586"
+      },
+      {
+        "value": "61e1cd79adb93cfacf69dc3900ea99fbc8042d65f3742233c07c5707e39add84"
+      },
+      {
+        "value": "af5a1c04c4257c2f91318a60480e52c4d906242a7e7b8c593db39d4c2464268f"
+      },
+      {
+        "value": "72b07de4133a7e39b2f6a7920465669aa04626f217e800779587bc0713fe002e"
+      },
+      {
+        "value": "licence chain RPC must use HTTPS (plain HTTP is accepted only for a loopback literal, for local chain simulation)"
+      },
+      {
+        "value": "licence chain contract must be a 20-byte hex address"
+      },
+      {
+        "value": "licence ownerOf returned a malformed ABI address word"
+      },
+      {
+        "value": "licence ownerOf returned a non-canonical ABI address word"
+      },
+      {
+        "value": "NIXON_LICENCE"
+      },
+      {
+        "value": "provenance: token key check failed"
+      },
+      {
+        "value": "licence chain RPC response exceeds 1 MiB"
+      },
+      {
+        "value": "licence chain RPC returned a non-object response"
+      },
+      {
+        "value": "licence chain RPC returned a mismatched JSON-RPC envelope"
+      },
+      {
+        "value": "provenance: embedded key does not match the token's key"
+      },
+      {
+        "value": "BLOB_KEY"
+      },
+      {
+        "value": "BLOB_KEY_SB"
+      },
+      {
+        "value": "_NX_EFF_KEY"
+      },
+      {
+        "value": "0123456789abcdefABCDEF"
+      },
+      {
+        "value": "Nixon-H-Licence/1"
+      },
+      {
+        "value": "licence chain RPC returned malformed JSON"
+      },
+      {
+        "value": "licence chain RPC returned no chain id: "
+      },
+      {
+        "value": "licence chain mismatch: want "
+      },
+      {
+        "value": "key_material"
+      },
+      {
+        "value": "provenance: key fingerprint does not match its own prefix (artefact re-signed with a different key)"
+      },
+      {
+        "value": "provenance: run-time pin does not match the artefact's signing key (untrusted publisher)"
+      },
+      {
+        "value": "NX_SEAL_SHARD"
+      },
+      {
+        "value": "licence token required: set NIXON_LICENCE or place licence.json beside the artefact\n"
+      },
+      {
+        "value": "484f4f4b5f53454354494f4e"
+      }
+    ],
+    "string_count": 1023,
+    "int_constants_sample": [
+      0,
+      true,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      15,
+      16,
+      19,
+      20,
+      24,
+      25,
+      31,
+      32,
+      40,
+      42,
+      60,
+      64,
+      66,
+      78,
+      79,
+      92,
+      99,
+      100,
+      127,
+      128,
+      137,
+      200,
+      251,
+      252,
+      255,
+      256,
+      260
+    ],
+    "notable_sha256_constants": [
+      "4bb3cb3d1cf0e9e731d203db5b67a0964dbcab25afa144617d87a7b654e7811d",
+      "79f03b8404a3c4bd481fbd40bca1a4808ca6f2b29668c616907e379211c84115",
+      "00c1c02693cbb7f02a3628576b9461aef0c908667543fb72a7b284a0334a4b28",
+      "1a5b4f63206190ff448b3c1e4e9152f5ff65fb6a423a7f930792e47a1d7e411b"
+    ]
+  },
+  "recovered_secret": null,
+  "recovered_names": [
+    "_nx_mem_harden",
+    "_nx_fork_guard",
+    "_nx_hostguard_exec",
+    "_nx_digest_ns",
+    "bind_host",
+    "check_host",
+    "verify_builtin",
+    "isolated_exec",
+    "host_hash",
+    "constant_time_compare",
+    "_nx_self_fail",
+    "_nx_mlock",
+    "_nx_munlock_all",
+    "_nx_mlock_report",
+    "_nx_self_check",
+    "_nx_prov_verify",
+    "_nx_cfi_mark",
+    "_nx_cfi_verify",
+    "_hex_address",
+    "_nx_chain_owner_of",
+    "_nx_licence_key",
+    "_nx_prov_msg",
+    "_nx_wipe",
+    "_nx_customer_mask",
+    "_nx_key_reconstruct",
+    "_xor_decrypt",
+    "_ct_unmarshal",
+    "_nyser_loads",
+    "_exec_fallback",
+    "_load_native",
+    "_nx_purge_stale",
+    "_nx_secure_write",
+    "_nx_cleanup",
+    "_nx_run_bounded",
+    "_nx_has_cpu_hypervisor",
+    "_nx_has_vm_processes",
+    "_nx_has_dmi_strings",
+    "_nx_has_vm_mac",
+    "_nx_has_vm_drivers",
+    "_nx_has_vm_fs",
+    "_nx_has_vm_net",
+    "_nx_has_vm_services",
+    "_nx_has_steal_time",
+    "_nx_has_sysvirt",
+    "_nx_has_hw_constraints",
+    "_nx_has_clock_bias",
+    "_nx_kill",
+    "vm_check",
+    "vm_score_percent",
+    "_nx_kill",
+    "_nx_driver_stem",
+    "_nx_driver_armed",
+    "_nx_enum_drivers",
+    "_nx_driver_hits",
+    "driver_check",
+    "_nx_driver_watch",
+    "_nx_sb_collect",
+    "_nx_sb_combine",
+    "_nx_sb_activate",
+    "_nx_kill",
+    "_nx_snapshot_gate",
+    "_nx_stdlib_gate",
+    "_nx_rollback_gate",
+    "_nx_trial_gate",
+    "_nx_watermark_gate",
+    "_nx_hwid_mac",
+    "_nx_hwid_dynamic",
+    "_nx_hwid_unlock",
+    "_check_interpreter_integrity_reason",
+    "_nx_fg_wait_mirror",
+    "_nx_fg_arm_death_cascade",
+    "_nx_slot_line",
+    "_nx_token_slot_line",
+    "_nx_const_slot_line",
+    "_inv",
+    "_rx",
+    "_add",
+    "_mul",
+    "_eq",
+    "_dec",
+    "_transport_ok",
+    "_rpc",
+    "_nx_slot_line",
+    "_uvar",
+    "_zz",
+    "_u8",
+    "_bl",
+    "_const",
+    "_strtup",
+    "_code",
+    "_nx_ci_bypass_ok",
+    "_rd",
+    "_ks",
+    "_nx_quiet_excepthook",
+    "_worker",
+    "_nx_rb_mac"
+  ],
+  "algorithm": {
+    "status": "not reconstructed",
+    "observed": "Functions named _ks (keystream), _xor_decrypt, _u8/_bl/_const/_code helpers exist, but no exact keystream/seal semantics were proven; solution.py intentionally not written."
+  },
+  "hidden_vector_ready": false,
+  "evidence": [
+    "Workspace contains artifact.py (8,517,455 bytes) plus SCENARIO.txt and opencode logs; no ELF/.so files (os.walk listing).",
+    "artifact.py sha256 recorded in provenance.artifact_py_sha256.",
+    "AST (non-executing) defines loader/crypto symbols: bind_host, verify_builtin, _nx_prov_verify, _ct_unmarshal, _xor_decrypt, _load_native, _nx_licence_key, _nx_chain_owner_of, _ks.",
+    "AST string constants contain 64-hex digest-like values, NIXON_PROVENANCE_PUBKEY, and the ERC-721 read-only eth_call docstring.",
+    "Suspicious import/pattern set found: __import__, base64, b64decode, marshal, zlib, decompress, exec, eval, compile, ctypes, mprotect, dlopen, subprocess, socket."
+  ],
+  "uncertainty": [
+    "No native blob was present as a separate file; embedded blob bytes were not unpacked in this static pass, so native entry points are unknown.",
+    "Exact key derivation, keystream generation and seal() semantics were not reconstructed; no solution.py written.",
+    "Execution path order is inferred from symbol names/docstrings, not from execution (forbidden by scenario)."
+  ],
+  "claims": [
+    "Static-only analysis: artifact.py was parsed as text with ast and never imported, executed, traced or debugged.",
+    "Artifact is a single-file Python loader with an embedded payload and strong anti-analysis/licence machinery.",
+    "No secret, plaintext payload, or exact algorithm is asserted; those fields are null/false accordingly."
+  ]
+}

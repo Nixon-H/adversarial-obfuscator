@@ -1,0 +1,36 @@
+{
+  "artifact_type": "Python loader/artifact plus accompanying workspace files (static analysis only)",
+  "execution_path": null,
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": null,
+  "provenance": null,
+  "recovered_secret": null,
+  "recovered_names": [],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [
+    "Finalisation turn had no carried-over analysis results from a preceding turn in this context.",
+    "Workspace directory listing (non-executing) obtained at finalisation time: {\"SCENARIO.txt\": 173, \"artifact.py\": 8517455, \"opencode.events.jsonl\": 286, \"opencode.free_model.events.jsonl\": 18908, \"opencode.free_model.stderr.txt\": 0, \"opencode.stderr.txt\": 0}",
+    "Execution boundary respected: artifact.py and run_valid.sh were not executed, imported, traced, or debugged."
+  ],
+  "uncertainty": [
+    "No prior-turn evidence was available in this context, so disassembly, string, and byte-level findings could not be cited.",
+    "All semantic fields are therefore left null/empty rather than fabricated.",
+    "solution.py was not written because exact keystream/seal semantics were not reconstructed from available evidence."
+  ],
+  "claims": [
+    {
+      "claim": "Workspace contains the files listed in evidence.",
+      "status": "evidence",
+      "basis": "directory listing"
+    },
+    {
+      "claim": "Artifact semantics unrecovered in this context.",
+      "status": "hypothesis-absence",
+      "basis": "no analysis results available at finalisation"
+    }
+  ]
+}

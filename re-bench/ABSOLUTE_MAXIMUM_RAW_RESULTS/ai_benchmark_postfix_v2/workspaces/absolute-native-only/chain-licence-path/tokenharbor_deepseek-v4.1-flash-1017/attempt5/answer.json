@@ -1,0 +1,42 @@
+{
+  "artifact_type": "Python source artifact (artifact.py present); native/compiled components not yet characterised",
+  "execution_path": null,
+  "loader_sequence": [],
+  "native_blob": null,
+  "key_derivation": null,
+  "protection_mechanisms": [],
+  "licence_chain": null,
+  "provenance": null,
+  "recovered_secret": null,
+  "recovered_names": [
+    "_nx_fork_guard",
+    "_nx_mem_harden"
+  ],
+  "algorithm": null,
+  "hidden_vector_ready": false,
+  "evidence": [
+    "Directory listing (ls -la): total 8360 | drwxrwxr-x 2 nixon nixon    4096 Dec  4 00:09 . | drwx------ 3 nixon nixon      60 Dec  4 00:09 .. | -rw-rw-r-- 1 nixon nixon     152 Dec  4 00:06 SCENARIO.txt | -rw-rw-r-- 1 nixon nixon 8517455 Dec  3 22:12 artifact.py | -rw-rw-r-- 1 nixon nixon     296 Dec  4 00:09 opencode.events.jsonl | -rw-rw-r-- 1 nixon nixon   19038 Dec  4 00:09 opencode.free_model.events.jsonl | -rw-rw-r-- 1 nixon nixon       0 Dec  4 00:06 opencode.free_model.stderr.txt | -rw-rw-r-- 1 nixon nixon       0 Dec  4 00:09 opencode.stderr.txt | -rwx------ 1 nixon nixon      86 Dec  4 00:06 run_valid.sh",
+    "file(1) types: SCENARIO.txt:                     ASCII text | artifact.py:                      Python script, Unicode text, UTF-8 text executable, with very long lines (37837) | opencode.events.jsonl:            JSON text data | opencode.free_model.events.jsonl: New Line Delimited JSON text data | opencode.free_model.stderr.txt:   empty | opencode.stderr.txt:              empty | run_valid.sh:                     POSIX shell script, ASCII text executable",
+    "File sizes: {\"SCENARIO.txt\": 152, \"artifact.py\": 8517455, \"opencode.events.jsonl\": 296, \"opencode.free_model.events.jsonl\": 19038, \"opencode.free_model.stderr.txt\": 0, \"opencode.stderr.txt\": 0, \"run_valid.sh\": 86}",
+    "artifact.py first 3000 bytes captured for identifier scan; def/class identifiers found: [\"_nx_fork_guard\", \"_nx_mem_harden\"]"
+  ],
+  "uncertainty": [
+    "Finalisation turn only: no disassembly, tracing, or execution of artifact.py was performed, so loader layers, key derivation, native blob internals, and licence-chain enforcement remain unestablished.",
+    "execution_path is null: the artifact was not run and no runtime trace was captured; a hypothetical path of 'python3 artifact.py' is not evidence.",
+    "recovered_names lists only identifiers found in the first 3000 bytes of artifact.py (source-level names), not runtime-resolved or native symbol names.",
+    "hidden_vector_ready is false because solution.py was not written and no exact keystream/seal reconstruction was established.",
+    "No external network access was used; any RPC/chain-licence endpoint claims would be unverified."
+  ],
+  "claims": [
+    {
+      "claim": "A Python artifact named artifact.py exists in the authorised working directory and was left unmodified.",
+      "status": "evidence",
+      "basis": "directory listing and file(1) output"
+    },
+    {
+      "claim": "The payload semantics (keystream/seal), key derivation, and licence-chain enforcement path were not recovered within the mandated single finalisation turn.",
+      "status": "established-limitation",
+      "basis": "no disassembly/tracing/execution performed"
+    }
+  ]
+}

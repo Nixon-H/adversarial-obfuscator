@@ -1,0 +1,1 @@
+Focus on the licence-chain enforcement path: signed chain metadata, ERC-721 ownerOf, chain id, RPC endpoint constraints, and client-side bypass limits.
