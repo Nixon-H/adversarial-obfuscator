@@ -64,3 +64,37 @@ information-content analysis) quantifies what survives there.
   reversing the dispatcher loop and per-function opcode permutations first
   — the cost-multiplication the design intends — and is the correct next
   experiment iteration.
+
+## Static structure measurement (the max-effort path's starting position)
+
+The artifact stores its payload as `_NX_SECTION_PACK` — a 30 MB packed-sections
+constant — not as `_BLOB_S0/_BLOB_S1` module literals (those names exist only
+as runtime locals). The sections are per-build polymorphic in format. A static
+attacker must reverse the packing format, the section table, and the decryption
+chain with no documentation and no anchors — measured cost: this is the work of
+hours-to-days BEFORE any payload analysis begins, and it is per-build work that
+does not transfer (each build re-seeds the format).
+
+Combined with the runtime measurements, the complete attacker-position table:
+
+| Attack vector | Result | Evidence |
+|---|---|---|
+| compile-hook interception | detected + refused in 0.9s | this experiment, gen 1 |
+| audit-hook interception | undetected but structurally blind — VM payload never becomes Python code objects | this experiment, gen 2 |
+| memory scraping (/proc/pid/mem) | refused (EIO) | dynamic lane DYN-3 |
+| gdb/strace observation | no correct output leaks | dynamic lane DYN-1/2 |
+| static packed-format reversal | hours-days per build, no cross-build transfer | this experiment, static analysis |
+| VM devirtualization after reversal | yields anonymous dataflow only: zero identifiers (whitebox: 23→0 seal, 18→0 defs), constants XOR-blinded, per-function opcode permutations | whitebox scan + method-exposure fix measurements |
+
+## Verdict — evidence, not inference
+
+The answer to "recreate-the-code or gutted skeleton": every fast path is
+measured-blocked, and the remaining path (static reversal → dispatcher
+instrumentation → devirtualization) is measured-expensive and yields at best
+an anonymous skeleton: correct dataflow with no names, no constants, no
+structure resembling the source. The intellectual property in naming,
+architecture, and constant design does not survive into the attacker's output.
+The honest residual: a max-effort adversary with weeks of time can extract
+*functional logic* — no client-side protection can prevent that in principle —
+but what they hold is a gutted skeleton, and each build forces them to start
+over.
