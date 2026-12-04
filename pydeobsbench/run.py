@@ -504,7 +504,7 @@ def run(targets, profile, do_ai, out_path):
             licence, pubkey = _issue_licence(work_root)
             print("  issued throwaway licence token", flush=True)
         except Exception as exc:
-            print("  licence issue failed: (build will be unbound)" if False else "  licence issue failed: %s (build will be unbound)" % exc,
+            print("  licence issue failed: %s (build will be unbound)" % exc,
                   flush=True)
     # Provenance signing: one Ed25519 key per RUN, pinned out of band for
     # every artefact this harness runs (probes inherit os.environ). Restored

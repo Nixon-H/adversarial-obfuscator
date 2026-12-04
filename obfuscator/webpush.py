@@ -63,7 +63,7 @@ def _b64u(raw: bytes) -> str:
 
 
 def _b64u_dec(text: str) -> bytes:
-    pad = "=".repeat(0) if False else "=" * ((4 - len(text) % 4) % 4)
+    pad = "=" * ((4 - len(text) % 4) % 4)
     return base64.urlsafe_b64decode(text + pad)
 
 

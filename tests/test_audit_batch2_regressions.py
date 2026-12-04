@@ -224,3 +224,26 @@ def test_startup_hook_check_accepts_interpreter_owned_paths():
     assert os.path.realpath(inside).startswith(base)
     external = '/tmp/evil/sitecustomize.py'
     assert not os.path.realpath(external).startswith(base)
+
+
+def test_dead_conditionals_swept():
+    """Audit: five confirmed dead/misleading conditionals — visible glitches
+    that make high-risk security code harder to audit."""
+    pipe = (ROOT / 'obfuscator/core/pipeline.py').read_text()
+    assert '"\\nif __name__" if False else None' not in pipe
+    # the licence-worker NTRU block is unconditional but no `if True:` wrapper
+    assert 'if True:\n                # Licence-worker' not in pipe
+    webpush = (ROOT / 'obfuscator/webpush.py').read_text()
+    assert 'repeat(0) if False' not in webpush
+    cat = (ROOT / 'scripts/ci/flag_catalogue.py').read_text()
+    assert '"boolean" if False else "value"' not in cat
+    run = (ROOT / 'pydeobsbench/run.py').read_text()
+    assert 'if False else "  licence issue failed' not in run
+
+
+def test_ntru_keygen_still_unconditional():
+    """The if-True wrapper was cosmetic: key material generation must still
+    run unconditionally (SystemRandom, no PRNG seeding)."""
+    src = (ROOT / 'obfuscator/core/pipeline.py').read_text()
+    assert 'rng = secrets.SystemRandom()' in src
+    assert 'N=509; Q=2048' in src

@@ -165,7 +165,7 @@ def catalogue():
         if value is None:
             entries.append({"flag": name, "kind": "excluded", "why": "needs a filesystem path"})
             continue
-        entries.append({"flag": name, "kind": "boolean" if False else "value",
+        entries.append({"flag": name, "kind": "value",
                         "argv": [name, value]})
     return entries
 

@@ -7797,7 +7797,6 @@ def _VERIFY_INTEGRITY():
             # exiting, because `sys.exit` is a one-byte patch.
             try:
                 _hard_name = VARS["FUNC_HARD"]
-                _hard_marker = "\nif __name__" if False else None
                 _hard_hook = (
                     "\n"
                     "try:\n"
@@ -8898,24 +8897,23 @@ def main():
             gh_token = cm.get("github_token")
             ntru_priv_key = None
             ntru_pub_key = None
-            if True:
-                # Licence-worker key material must not be reduced to a
-                # 32-bit PRNG seed: a deployed private key is long-lived and
-                # brute-forceable if seeded this way. SystemRandom draws the
-                # sparse coefficient positions directly from os.urandom.
-                rng = secrets.SystemRandom()
-                N=509; Q=2048
-                priv = [0]*N
-                for i in rng.sample(range(N), 15): priv[i] = 1
-                for i in rng.sample(range(N), 15): priv[i] = -1 if priv[i] == 0 else priv[i]
-                g_p = [0]*N
-                for i in rng.sample(range(N), 12): g_p[i] = 1
-                for i in rng.sample(range(N), 12): g_p[i] = -1 if g_p[i] == 0 else g_p[i]
-                pub = [0]*N
-                for i in range(N):
-                    for j in range(N): pub[(i+j)%N] = (pub[(i+j)%N] + g_p[i] * priv[j]) % Q
-                ntru_priv_key = priv
-                ntru_pub_key = repr(pub)
+            # Licence-worker key material must not be reduced to a
+            # 32-bit PRNG seed: a deployed private key is long-lived and
+            # brute-forceable if seeded this way. SystemRandom draws the
+            # sparse coefficient positions directly from os.urandom.
+            rng = secrets.SystemRandom()
+            N=509; Q=2048
+            priv = [0]*N
+            for i in rng.sample(range(N), 15): priv[i] = 1
+            for i in rng.sample(range(N), 15): priv[i] = -1 if priv[i] == 0 else priv[i]
+            g_p = [0]*N
+            for i in rng.sample(range(N), 12): g_p[i] = 1
+            for i in rng.sample(range(N), 12): g_p[i] = -1 if g_p[i] == 0 else g_p[i]
+            pub = [0]*N
+            for i in range(N):
+                for j in range(N): pub[(i+j)%N] = (pub[(i+j)%N] + g_p[i] * priv[j]) % Q
+            ntru_priv_key = priv
+            ntru_pub_key = repr(pub)
             if auto_cf:
                 print("\n[*] [Phase 1] Cloudflare Infrastructure...")
                 if not cf_token: print(" [!] Missing Cloudflare Token"); sys.exit(1)
