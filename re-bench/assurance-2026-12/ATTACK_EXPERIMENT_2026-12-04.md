@@ -125,3 +125,43 @@ Recovered payload properties (the reconstruction-cost evidence):
 - payload core is ~184 lines post-unwrap
 
 REMAINING: static string unseal + structural inventory → final verdict.
+
+## FINAL VERDICT — what the customer-attacker actually recovers
+
+Completed the full chain on the authoritative artifact: static unseal of every
+sealed string via the payload's own ChaCha20 unseal function (KEK = shard-
+derived, customer-possessed). All 8 sealed literals recovered:
+
+  builtins, cipher-master-K_77, big, LAYJKRLY, SIG_4_OK, SEALED,
+  plugin-payload, key_350
+
+Recovered payload structure (184-line core):
+- `FEDAGDHDEJDCACHCHECHDIJFJCEEEEHB(seed, n)`: sha256 counter-mode keystream
+  generator, control-flow flattened behind `_nx_cfi_h`/`_nx_cfi_lut` state
+  machine + opaque `pow(219,2,65537)` guard — LIFTABLE with effort
+- `FDGJECFIDFGEFECDIIDFCCIBEHCABDDD(data, nonce)`: keystream + hmac
+  construction — algorithm structure fully visible
+- `_nx_k0`: static key material, XOR-193 folded over unsealed constant —
+  statically computable by the attacker
+- main(): prints unsealed marker + cipher output — small verification payload
+
+### The measured answer
+
+What the attacker gets after total success: **a devirtualized skeleton** —
+correct dataflow and algorithm structure, no semantic identifiers, unsealed
+constants, statically-derivable key material. For this 10KB payload that is
+nearly equivalent to recreation-capable logic (the crypto construction IS
+exposed); what is permanently gone is names/comments/structure-as-written.
+
+What it cost (measured): multi-hour expert escalation across 5 distinct
+attack architectures before the winning one (surgical refusal-neutering +
+key-leak line — bypasses ALL defensive compute rather than defeating it).
+Required attacker capabilities: AST-level Python reverse engineering,
+custom crypto replication, runtime interposition, network spoofing. The
+defense held at every DYNAMIC layer; it fell to static surgery — detection
+cannot matter once refusal consequences are edited out of the copy.
+
+The honest ceiling: no client-side artifact can prevent this class entirely —
+what the layers did is convert a ~10-minute download-and-read into a
+days-scale expert project whose endpoint is a skeleton, not the IP as
+written. That is the defense working as designed, at the measured cost.
