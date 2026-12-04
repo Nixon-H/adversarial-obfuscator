@@ -1704,7 +1704,81 @@ def _in_loop_enclosing(func, target):
     return any(isinstance(n, (ast.For, ast.While)) for n in path)
 
 
-def _nested_fragment(func):
+def _frame_scoped_nodes(func):
+    """Nodes belonging to func's own frame for capture analysis, pruning
+    nested interiors: nested def/class bodies and lambda bodies are
+    separate frames/namespaces — their interior loads are NOT this frame's
+    free variables and their interior stores are NOT this frame's
+    bindings. Decorator expressions, def default expressions, class base/
+    keyword expressions DO evaluate in this frame and are included. The
+    nested def/class statement nodes themselves are included (their names
+    bind in this frame)."""
+    nodes = []
+    def walk(n):
+        if n is not func and isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            nodes.append(n)
+            for d in n.decorator_list:
+                walk(d)
+            for d in list(n.args.defaults) + [x for x in n.args.kw_defaults if x is not None]:
+                walk(d)
+            return
+        if isinstance(n, ast.Lambda):
+            return
+        if isinstance(n, ast.ClassDef):
+            nodes.append(n)
+            for b in n.bases:
+                walk(b)
+            for k in n.keywords:
+                walk(k)
+            for d in n.decorator_list:
+                walk(d)
+            return
+        nodes.append(n)
+        for c in ast.iter_child_nodes(n):
+            walk(c)
+    for st in func.body:
+        walk(st)
+    return nodes
+
+
+def _capture_needs(node):
+    """Names node requires from its enclosing frame, transitively: its own
+    frame-scoped free variables plus the needs of its direct nested defs
+    that are not bound in node's own frame. Copy-semantics closure
+    conversion requires the intermediate frame to re-export captures it
+    never uses itself — in CPython the inner closure reads the outer cell
+    through the scope chain, but the copy architecture can only copy what
+    the intermediate frame actually holds."""
+    params = {a.arg for a in (list(node.args.posonlyargs) + list(node.args.args)
+                              + list(node.args.kwonlyargs))}
+    if node.args.vararg:
+        params.add(node.args.vararg.arg)
+    if node.args.kwarg:
+        params.add(node.args.kwarg.arg)
+    fnodes = _frame_scoped_nodes(node)
+    bound = set(params)
+    for n in fnodes:
+        if isinstance(n, ast.Name) and isinstance(n.ctx, (ast.Store, ast.Del)):
+            bound.add(n.id)
+        elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            bound.add(n.name)
+        elif isinstance(n, (ast.Import, ast.ImportFrom)):
+            for _a in n.names:
+                bound.add((_a.asname or _a.name).split('.')[0])
+        elif isinstance(n, ast.ExceptHandler) and n.name:
+            bound.add(n.name)
+    needs = {n.id for n in fnodes
+             if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)
+             and n.id not in bound}
+    for inner in fnodes:
+        if isinstance(inner, (ast.FunctionDef, ast.AsyncFunctionDef)) and inner is not node:
+            for req in _capture_needs(inner):
+                if req not in bound:
+                    needs.add(req)
+    return needs
+
+
+def _nested_fragment(func, capture_params=()):
     """Analyze nested FunctionDefs for the write-once closure fragment.
 
     Returns [(node, captures)] or raises _Unsupported. Fragment rules:
@@ -1732,6 +1806,10 @@ def _nested_fragment(func):
         outer_params.add(func.args.vararg.arg)
     if func.args.kwarg:
         outer_params.add(func.args.kwarg.arg)
+    # capture params of THIS frame are available bindings for its nested
+    # defs — the transitive copy chain places them in slots exactly like
+    # real params (bound at entry, before any nested construction).
+    outer_params |= set(capture_params)
     # names reassigned anywhere in the outer body disqualify param captures
     param_reassigned = set()
     top_stores = {}   # name -> lineno of first top-level store
@@ -1774,13 +1852,27 @@ def _nested_fragment(func):
             # nested defs is the motivating shape).
             def_stores.setdefault(st.name, st.lineno)
     _sites = _binding_sites(func)
-    for node in ast.walk(func):
-        if not isinstance(node, ast.FunctionDef) or node is func:
+    # direct nested defs only: transitive ones (h inside g inside f)
+    # belong to their own enclosing frame — analyzing them here misreads
+    # their captures against the wrong frame's bindings. The frame-scoped
+    # walk includes nested def statement nodes but prunes their interiors,
+    # so its FunctionDef members are exactly the direct nested defs.
+    # Class bodies are pruned too, but their direct methods ARE this
+    # frame's closure-fragment members: Python methods capture enclosing-
+    # function locals, never class-namespace names — their analysis
+    # belongs here exactly as sibling nested defs do.
+    _direct = []
+    for _fn in _frame_scoped_nodes(func):
+        if isinstance(_fn, ast.FunctionDef) and _fn is not func:
+            _direct.append(_fn)
+        elif isinstance(_fn, ast.ClassDef):
+            for _st in _fn.body:
+                if isinstance(_st, ast.FunctionDef):
+                    _direct.append(_st)
+    for node in _direct:
+        if node is func:
             continue
-        # single-level: no further nested defs inside the inner
-        for sub in ast.walk(node):
-            if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)) and sub is not node:
-                raise _Unsupported("nested-in-nested def")
+
 
         # free variables of the inner
         bound_inner = {a.arg for a in (list(node.args.posonlyargs) + list(node.args.args)
@@ -1789,18 +1881,28 @@ def _nested_fragment(func):
             bound_inner.add(node.args.vararg.arg)
         if node.args.kwarg:
             bound_inner.add(node.args.kwarg.arg)
-        for n in ast.walk(node):
+        _frame_nodes = _frame_scoped_nodes(node)
+        for n in _frame_nodes:
             if isinstance(n, ast.Name) and isinstance(n.ctx, (ast.Store, ast.Del)):
                 bound_inner.add(n.id)
+            elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                bound_inner.add(n.name)
+            elif isinstance(n, (ast.Import, ast.ImportFrom)):
+                for _a in n.names:
+                    bound_inner.add((_a.asname or _a.name).split('.')[0])
+            elif isinstance(n, ast.ExceptHandler) and n.name:
+                bound_inner.add(n.name)
+        for n in ast.walk(node):
             if isinstance(n, (ast.Global, ast.Nonlocal)):
                 raise _Unsupported("nonlocal/global in nested def")
         if isinstance(node.args, ast.arguments):
             for d in list(node.args.defaults) + [d for d in node.args.kw_defaults if d is not None]:
                 pass  # default exprs compile in outer scope — handled below
-        free = set()
-        for n in ast.walk(node):
-            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id not in bound_inner:
-                free.add(n.id)
+        # transitive capture requirements: own frame-scoped free variables
+        # plus anything the inner's own nested defs need that the inner
+        # does not itself bind — the inner must re-export them for the
+        # copy chain to reach through.
+        free = _capture_needs(node)
         if node.name in free:
             raise _Unsupported("recursive nested def")
         captures = []
@@ -2194,8 +2296,8 @@ def compile_function(func, encoding, mask_rng=None, module_binds=frozenset(),
     comp._lambda_map = {}
     nested_units = []
     lambda_units = []
-    if not extra_leading:  # single-level fragment: no nesting inside nesting
-        for _nd, _caps in _nested_fragment(func):
+    if True:  # recursive fragments: each frame analyzed against itself
+        for _nd, _caps in _nested_fragment(func, capture_params=extra_leading):
             _ix = len(nested_units)
             comp._nested_map[_nd.name] = (_ix, _caps)
             nested_units.append((_nd, _caps))
@@ -2331,6 +2433,7 @@ def _emit_nested_block(nested_out, encoding, seed, family):
         return "", []
     defs = []
     facs = []
+    import re as _re
     for ix, unit in enumerate(nested_out):
         name, caps, slots, code, params, defaults, n_posonly, sig_extra, _deep = unit
         impl = "_vmd_%d" % ix
@@ -2345,6 +2448,21 @@ def _emit_nested_block(nested_out, encoding, seed, family):
         inner_src = emitter(impl, params, defaults, n_posonly, slots, code,
                             encoding, "%s:n%d" % (seed, ix), None, sig_extra,
                             has_yield=unit_has_yield)
+        if _deep:
+            # recursive nesting: the unit's own nested defs splice into its
+            # dispatcher source through the same two anchors the top level
+            # uses (_vmfacs placeholder + _stack init). Indentation composes
+            # because the recursive block comes back body-indented and the
+            # whole assembly is uniformly re-indented on embedding.
+            _sblk, _sfacs = _emit_nested_block(_deep, encoding,
+                                               "%s:n%d" % (seed, ix), family)
+            _initline = "    _vmfacs = (%s%s)" % (
+                ",".join(_sfacs), "," if len(_sfacs) == 1 else "")
+            inner_src = _re.sub(r"    _vmfacs\s*=\s*\(\)", _initline,
+                                inner_src, count=1)
+            inner_src = _re.sub(r"(?m)^    _stack\s*=\s*\[\]",
+                                lambda _m: _sblk + "\n    _stack = []",
+                                inner_src, count=1)
         defs.append(inner_src)
         fac = "_vmf_%d" % ix
         facs.append(fac)

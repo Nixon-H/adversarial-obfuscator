@@ -822,9 +822,18 @@ def test_closures_exact():
             pass
 
     # negative fragment enforcement: these must pass through unmodified
-    negatives = [
-        "def f():\n    def g():\n        return 1\n    def h():\n        def z():\n            return 2\n        return z()\n    return h()\n",
-    ]
+    negatives = []
+    # nested-in-nested is exact under the recursive fragment analysis —
+    # pin as a positive contract (the z-in-h-in-f transitive shape).
+    for fam in ("a", "b"):
+        code, stats = virtualize_source(
+            "def f():\n    def g():\n        return 1\n    def h():\n        def z():\n            return 2\n        return z()\n    return h()\n",
+            seed=7, family=fam)
+        assert stats["virtualized"] >= 1, (fam, stats)
+        ns = {}
+        exec(compile(code, "<vm>", "exec"), ns)
+        vf = [v for v in ns.values() if callable(v) and getattr(v, "__name__", "") == "f"][0]
+        assert vf() == 2, (fam, vf())
     # multi-store-before-def is exact under the relaxed capture rule (the
     # cell cannot change after construction): pin the positive contract.
     for fam in ("a", "b"):
@@ -1232,14 +1241,17 @@ def test_recursive_and_nested_in_nested_refused():
         "            return 0\n"
         "        return x + rec(x - 1)\n"
         "    return rec(n)\n")
-    # closure inside closure — outside the supported fragment
-    _bater_refused(
+    # closure inside closure — EXACT under recursive fragment analysis
+    # (2026-12-04): h captures x (g's never-reassigned param), g captures k,
+    # the transitive copy chain composes. Pin the positive contract.
+    _bater_exact(
         "def f(k):\n"
         "    def g(x):\n"
         "        def h(y):\n"
         "            return y + x\n"
         "        return h(x) + k\n"
-        "    return g(2)\n")
+        "    return g(2)\n",
+        "f(10)")
 
 
 def test_loop_capture_refused_no_miscompile():
