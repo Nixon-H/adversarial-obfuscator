@@ -632,18 +632,16 @@ class _Compiler:
             else:
                 self.emit("CONST", None)
             self.emit("BUILD_SLICE", 3)
-        elif isinstance(node, ast.Tuple):
+        elif isinstance(node, ast.Tuple) and not any(
+                isinstance(e, ast.Starred) for e in node.elts):
             # Tuple display: evaluate left-to-right, pack. Exact
             # (evaluation order and packing match CPython display).
             for elt in node.elts:
-                if isinstance(elt, ast.Starred):
-                    raise _Unsupported("starred display")
                 self.compile_expr(elt)
             self.emit("BUILD_TUPLE", len(node.elts))
-        elif isinstance(node, ast.List):
+        elif isinstance(node, ast.List) and not any(
+                isinstance(e, ast.Starred) for e in node.elts):
             for elt in node.elts:
-                if isinstance(elt, ast.Starred):
-                    raise _Unsupported("starred display")
                 self.compile_expr(elt)
             self.emit("BUILD_LIST", len(node.elts))
         elif isinstance(node, (ast.List, ast.Tuple, ast.Set)) and any(
