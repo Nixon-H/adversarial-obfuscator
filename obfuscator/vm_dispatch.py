@@ -3389,6 +3389,12 @@ class VMDispatchTransformer(ast.NodeTransformer):
         # apply_ast_mutation can exempt them from renaming.
         self.referenced_globals = set()
         self.referenced_attrs = set()
+        # string constants embedded as DATA (CONST operands) in emitted
+        # tables — disjoint-use tracking for the rename-consistent table
+        # rewrite: a string that is BOTH a referenced global name and a
+        # data constant cannot be rewritten positionlessly, so the
+        # pipeline keeps such overlaps reserved (correct-safe).
+        self.referenced_const_strings = set()
 
     def visit_Module(self, node):
         # Compute every name bound anywhere in the module BEFORE visiting:
@@ -3468,9 +3474,12 @@ class VMDispatchTransformer(ast.NodeTransformer):
             module_binds=getattr(self, '_module_binds', frozenset()))
         _lg = encoding["LOAD_GLOBAL"]
         _la = encoding["LOAD_ATTR"]
+        _co = encoding.get("CONST")
         for _ins in code:
             if _ins[0] == _lg and isinstance(_ins[1], str):
                 self.referenced_globals.add(_ins[1])
+            elif _ins[0] == _co and isinstance(_ins[1], str):
+                self.referenced_const_strings.add(_ins[1])
             elif _ins[0] == _la and isinstance(_ins[1], str):
                 # method/attribute names are invisible to rename_internal
                 # for the same reason — the internal-renamer proof rewrites

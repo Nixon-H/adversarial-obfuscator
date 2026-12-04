@@ -658,6 +658,18 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
             # table strings either way.
             options['_vm_referenced_globals'] = set(
                 getattr(_vmdisp, 'referenced_globals', set()))
+            # W1 rename-consistency (2026-12-04): names referenced ONLY as
+            # globals (never as data constants) can be renamed consistently
+            # — binding by the renamer, table strings by the positional
+            # rewrite below. Overlap names (same string is both a global
+            # reference and a CONST payload) stay reserved: positionless
+            # rewriting cannot distinguish their uses without corrupting
+            # data. The reserved set is narrowed accordingly at the
+            # renamer/encoder reservation sites.
+            options['_vm_const_strings'] = set(
+                getattr(_vmdisp, 'referenced_const_strings', set()))
+            options['_vm_rename_overlap'] = (
+                options['_vm_referenced_globals'] & options['_vm_const_strings'])
             options['_vm_referenced_attrs'] = set(
                 getattr(_vmdisp, 'referenced_attrs', set()))
         ast.fix_missing_locations(tree)
@@ -804,7 +816,7 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
             # stage): without this, renaming `def seal` while a virtualized
             # caller resolves "seal" by string at runtime corrupts the
             # artifact.
-            renamer.reserved.update(options.get('_vm_referenced_globals', set()))
+            renamer.reserved.update(options.get('_vm_rename_overlap', set()))
             # V10 internal-rename (opt-in, default OFF): prove internal-only
             # methods first, then allow the renamer to rename exactly those
             # (defs + attribute uses rewrite consistently; __all__ exports
@@ -862,6 +874,15 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
             # apply_ast_mutation's broad except swallowed it, and every caller
             # received the ORIGINAL source back with no error. Reverting a change
             # must include its call sites.
+            # W1 fix (2026-12-04): rewrite VM-table global-reference strings
+            # consistently with the renamer mapping. This is NOT a renamer
+            # repair pass (those were reverted rounds 123-125): it rewrites
+            # string DATA inside `_code` literals the renamer never sees, and
+            # only strings proven to be pure global references (never data
+            # constants — overlaps stay reserved upstream).
+            tree = _rewrite_vm_table_names(
+                getattr(renamer, 'mapping', {}),
+                options.get('_vm_referenced_globals', set())).visit(tree)
             if options.get('log_file'):
                 renamer.save_rename_log(options['log_file'])
         if options.get('unicode_ids'):
@@ -912,7 +933,7 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
             # VM-table cross-reference integrity: same reserve as the
             # renamer path — unicode-encoded defs break string-resolved
             # cross-calls inside virtualized bodies otherwise.
-            encoder.reserved.update(options.get('_vm_referenced_globals', set()))
+            encoder.reserved.update(options.get('_vm_rename_overlap', set()))
             encoder.reserved.update(_nonlocal_vars)
             # V10 internal-rename (opt-in, default OFF): same proof set as
             # the renamer so unicode encoding renames exactly the proven
@@ -930,6 +951,12 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
                 except Exception:
                     pass
             tree = encoder.visit(tree)
+            # W1 fix — same table-string rewrite for the encoder mapping
+            # (encoder input names are the renamer's outputs; chaining the
+            # rewrites keeps tables consistent through both stages).
+            tree = _rewrite_vm_table_names(
+                getattr(encoder, 'mapping', {}),
+                options.get('_vm_referenced_globals', set())).visit(tree)
         if options.get('strip_meta'):
             meta_strip = MetadataStripper()
             tree = meta_strip.visit(tree)
@@ -7804,6 +7831,42 @@ if __name__ == "__main__":
 if not globals().get("_nx_payload_ran"):
     import os as _nx_pr_os
     _nx_pr_os._exit(137)'''
+
+class _rewrite_vm_table_names(ast.NodeTransformer):
+    """Rewrite VM-table string operands consistently with the rename map.
+
+    W1 fix (2026-12-04): names referenced from inside virtualized bodies
+    become string data in the `_code` opcode tables — invisible to the
+    AST renamer. Without this pass the pipeline either preserved the
+    binding names entirely (the old `_vm_referenced_globals` reservation,
+    measured taxonomy exposure) or corrupted the artifact. The rewrite is
+    conservative: only strings that are (a) in the rename mapping, (b)
+    tracked as referenced globals, and (c) NOT tracked as data constants
+    are rewritten — overlap uses stay reserved upstream so they never
+    appear in the mapping at all.
+    """
+
+    def __init__(self, mapping, referenced_globals):
+        self.mapping = dict(mapping or {})
+        self.referenced_globals = set(referenced_globals or ())
+
+    def visit_Assign(self, node):
+        self.generic_visit(node)
+        # match `_code = ((num, arg), (num, arg), ...)` table literals
+        if not (len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)
+                and node.targets[0].id == '_code'
+                and isinstance(node.value, ast.Tuple)):
+            return node
+        for elt in node.value.elts:
+            if (isinstance(elt, ast.Tuple) and len(elt.elts) == 2
+                    and isinstance(elt.elts[1], ast.Constant)
+                    and isinstance(elt.elts[1].value, str)):
+                cur = elt.elts[1].value
+                if (cur in self.mapping and cur in self.referenced_globals):
+                    elt.elts[1] = ast.Constant(value=self.mapping[cur])
+        return node
+
 
 class _apply_final_rename(ast.NodeTransformer):
     """Apply the renamer's final mapping to every binding it may have missed.
