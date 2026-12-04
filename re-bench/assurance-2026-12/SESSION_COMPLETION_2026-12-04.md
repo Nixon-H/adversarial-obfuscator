@@ -87,3 +87,24 @@ embedded per design). Size 62304 vs 45920 baseline — the flattening
 cost documented in PASS_COMPARISON_2026-12-04.md. objdump/nm lanes
 confirm no algorithm-structure symbol leakage beyond the intentional
 export names.
+
+## End-to-end integration verification (final evidence, 2026-12-04)
+
+Full-defaults pipeline on a realistic licensing payload
+(hashlib import + key-material constant + cross-function calls + class
+service + dict/object attribute usage):
+
+```
+SECRET_KEY_MATERIAL       survives: False
+proprietary_license_check survives: False
+EntitlementService        survives: False
+2654435769 (the constant) survives: False
+compiles: True
+execution exact: True — output "{'allowed': True, 'feature': 'export'}"
+    identical to the untransformed original
+```
+
+This is the customer-shard-attacker surface: after NXS1 decryption, the
+payload's taxonomy, key-material constants, and architecture are absent
+from the static artifact; what remains is the VM-dispatch noise floor
+plus the documented structural items (W3/W4).
