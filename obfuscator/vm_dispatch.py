@@ -1854,6 +1854,9 @@ def _lambda_captures(lam, func):
             top_stores.setdefault(st.targets[0].id, st.lineno)
         elif isinstance(st, ast.AnnAssign) and isinstance(st.target, ast.Name) and st.value is not None:
             top_stores.setdefault(st.target.id, st.lineno)
+        elif isinstance(st, (ast.Import, ast.ImportFrom)):
+            for _a in st.names:
+                top_stores.setdefault((_a.asname or _a.name).split('.')[0], st.lineno)
         elif isinstance(st, ast.FunctionDef):
             def_stores.setdefault(st.name, st.lineno)
     bound = {a.arg for a in (list(lam.args.posonlyargs) + list(lam.args.args)
@@ -1869,16 +1872,29 @@ def _lambda_captures(lam, func):
     free = {n.id for n in ast.walk(lam.body)
             if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id not in bound}
     captures = []
+    sites = _binding_sites(func)
     for name in sorted(free):
         if name in outer_params and name not in param_reassigned:
             captures.append(name)
-        elif name in top_stores and n_topstore.get(name, 0) == 1 and top_stores[name] < lam.lineno:
-            captures.append(name)
-        elif name in def_stores and n_topstore.get(name, 0) == 1 and def_stores[name] < lam.lineno:
-            captures.append(name)
-        elif (name in top_stores or name in outer_params
-                or n_topstore.get(name, 0) > 0):
-            raise _Unsupported("lambda capture not write-once-dominant: %s" % name)
+            continue
+        if not sites.get(name) and name not in outer_params:
+            # never bound in the outer frame: global/builtin load, not a
+            # capture — resolved at runtime through the globals chain.
+            continue
+        # exactness relaxation (mirrors _nested_fragment): copy-at-
+        # construction is exact iff no binding can execute after the
+        # construction point and the capture is provably bound there.
+        if _in_loop_enclosing(func, lam):
+            raise _Unsupported("lambda capture in loop: %s" % name)
+        if any(in_loop for _ln, in_loop in sites.get(name, ())):
+            raise _Unsupported("lambda capture store in loop: %s" % name)
+        if any(ln >= lam.lineno for ln, _in in sites.get(name, ())):
+            raise _Unsupported("lambda capture bound after lambda: %s" % name)
+        if name not in outer_params and not (
+                (name in top_stores and top_stores[name] < lam.lineno)
+                or (name in def_stores and def_stores[name] < lam.lineno)):
+            raise _Unsupported("lambda capture may be unbound at def: %s" % name)
+        captures.append(name)
     return tuple(captures)
 
 def _hoist_genexps(func):

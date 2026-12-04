@@ -880,12 +880,23 @@ def test_lambdas_exact():
 
     # negative enforcement
     negs = [
-        "def f():\n    x = 1\n    x = 2\n    g = lambda: x\n    return g()\n",
+        # capture bound after the lambda — post-construction binding means
+        # the cell changes after the copy: correctly refused.
         "def f():\n    g = lambda: x\n    x = 1\n    return g()\n",
     ]
     for src_n in negs:
         code, stats = virtualize_source(src_n, seed=7, family="a")
         assert stats["virtualized"] == 0, (src_n[:40], stats)
+
+    # multi-store before the lambda is exact under the relaxed rule (the
+    # cell cannot change after construction): pin the positive contract.
+    for fam in ("a", "b"):
+        code, stats = virtualize_source(
+            "def f():\n    x = 1\n    x = 2\n    g = lambda: x\n    return g()\n",
+            seed=7, family=fam)
+        assert stats["virtualized"] >= 1, (fam, stats)
+        ns = _exec_ns(code, "vms")
+        assert ns["f"]() == 2, (fam, ns["f"]())
 
 
 def _bater_exact(src, call):
