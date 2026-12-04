@@ -86,3 +86,9 @@ The partition covering the changed code (vm-ir-llvm) is fully green:
    scanning (conftest alarm), not assertion failures — environmental under
    contention. vm-ir-llvm confirmed green in the final suite itself:
    1039 passed. crypto-container and distributed-network rc=0 green.
+6. `test_end_to_end_artifact_runs_across_seeds` re-run in low contention still
+   times out at the build step (300s subprocess timeout vs 10-26 minute real
+   maximum-strength build times on this host — infrastructure-limited by
+   design, not artifact behavior). Tamper-refusal enforcement is positively
+   verified by artifact-matrix D10: embedded-blob corruption blocked with
+   rc=78 — the exact refusal exit code — on the final artifact.
