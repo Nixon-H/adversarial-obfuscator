@@ -179,14 +179,9 @@ def _check_supported(tree):
     for node in ast.walk(tree):
         if isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Del):
             raise _Unsupported("attribute delete")
-        if isinstance(node, ast.Call):
-            if id(node) not in allowed_calls:
-                # func must be a Name or Attribute chain — nothing exotic
-                if any(kw.arg is None for kw in node.keywords):
-                    raise _Unsupported("double-star call")
-                # any callable-valued expression may be called: compile_expr
-                # handles node.func recursively and CALL invokes whatever
-                # object lands on the stack — exact by construction.
+        # calls need no gating: any callable-valued expression may be called —
+        # compile_expr handles node.func recursively and CALL invokes whatever
+        # object lands on the stack — exact by construction.
         if isinstance(node, _BANNED_NODES):
             if isinstance(node, ast.Starred) and id(node) in allowed_starred:
                 continue
@@ -355,8 +350,10 @@ class _Compiler:
                         self.compile_expr(a)
                 kw_names = []
                 for kw in node.keywords:
-                    if kw.arg is None:
-                        raise _Unsupported("double-star call")
+                    # ** pieces encode as None placeholders in source order;
+                    # the runtime merge replicates CPython's exact keyword
+                    # merge (mapping check, string keys, duplicate detection)
+                    # before the real call performs final binding.
                     kw_names.append(kw.arg)
                     self.compile_expr(kw.value)
                 self.emit("CALL_EX", (len(node.args), tuple(star_flags), tuple(kw_names)))
@@ -2079,8 +2076,7 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         "            _stack.append(set(_r));_pc+=1  # BUILD_SET_EX" % encoding["BUILD_SET_EX"],
         "        elif _op == %d:\n"
         "            _np,_sf,_kn=_code[_pc][1]\n"
-        "            _kws={}\n"
-        "            for _kn2 in reversed(_kn): _kws[_kn2]=_stack.pop()\n"
+        "            _kws=_kwmerge(_kn,_np,_stack)\n"
         "            _pc2=_np\n"
         "            _pcs=[_stack.pop() for _ in range(_pc2)];_pcs.reverse()\n"
         "            _f=_stack.pop()\n"
@@ -2130,6 +2126,35 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         "        if _nx_sys.version_info >= (3, 11):\n"
         "            return f\"cannot access local variable {_name!r} where it is not associated with a value\"\n"
         "        return f\"local variable {_name!r} referenced before assignment\"\n"
+        "    def _kwfn(_f):\n"
+        "        _qn=getattr(_f,'__qualname__',None) or getattr(_f,'__name__',None)\n"
+        "        if _qn is None:\n"
+        "            return type(_f).__name__\n"
+        "        _mod=getattr(_f,'__module__',None)\n"
+        "        if _mod and _mod!='builtins':\n"
+        "            return _mod+'.'+_qn\n"
+        "        return _qn\n"
+        "    def _kwmerge(_kn,_np,_st2):\n"
+        "        _cnt=len(_kn)\n"
+        "        _f=_st2[-(1+_np+_cnt)]\n"
+        "        _kws={}\n"
+        "        _vals=[_st2.pop() for _x in range(_cnt)]\n"
+        "        _vals.reverse()\n"
+        "        for _nm,_kv in zip(_kn,_vals):\n"
+        "            if _nm is None:\n"
+        "                if not hasattr(_kv,'keys'):\n"
+        "                    raise TypeError('%%s() argument after ** must be a mapping, not %%s'%%(_kwfn(_f),type(_kv).__name__))\n"
+        "                for _dk in _kv.keys():\n"
+        "                    if not isinstance(_dk,str):\n"
+        "                        raise TypeError('keywords must be strings')\n"
+        "                    if _dk in _kws:\n"
+        "                        raise TypeError(\"%%s() got multiple values for keyword argument '%%s'\"%%(_kwfn(_f),_dk))\n"
+        "                    _kws[_dk]=_kv[_dk]\n"
+        "            else:\n"
+        "                if _nm in _kws:\n"
+        "                    raise TypeError(\"%%s() got multiple values for keyword argument '%%s'\"%%(_kwfn(_f),_nm))\n"
+        "                _kws[_nm]=_kv\n"
+        "        return _kws\n"
         "    _missing=object()\n"
         "    _slotnames=%r\n"
         "    _slots=[_missing]*%d\n%s\n"
@@ -2297,8 +2322,7 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "        _k.append(_ctor(_r))\n        return _p+1",
         "    def _h_callex(st):\n        _s,_k,_c,_p,_r=st\n"
         "        _np,_sf,_kn=_c[_p][1]\n"
-        "        _kws={}\n"
-        "        for _kn2 in reversed(_kn): _kws[_kn2]=_k.pop()\n"
+        "        _kws=_kwmerge(_kn,_np,_k)\n"
         "        _pcs=[_k.pop() for _ in range(_np)];_pcs.reverse()\n"
         "        _f=_k.pop()\n"
         "        _as=[]\n"
@@ -2424,6 +2448,35 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "        if _nx_sys.version_info >= (3, 11):\n"
         "            return f\"cannot access local variable {_name!r} where it is not associated with a value\"\n"
         "        return f\"local variable {_name!r} referenced before assignment\"\n"
+        "    def _kwfn(_f):\n"
+        "        _qn=getattr(_f,'__qualname__',None) or getattr(_f,'__name__',None)\n"
+        "        if _qn is None:\n"
+        "            return type(_f).__name__\n"
+        "        _mod=getattr(_f,'__module__',None)\n"
+        "        if _mod and _mod!='builtins':\n"
+        "            return _mod+'.'+_qn\n"
+        "        return _qn\n"
+        "    def _kwmerge(_kn,_np,_st2):\n"
+        "        _cnt=len(_kn)\n"
+        "        _f=_st2[-(1+_np+_cnt)]\n"
+        "        _kws={}\n"
+        "        _vals=[_st2.pop() for _x in range(_cnt)]\n"
+        "        _vals.reverse()\n"
+        "        for _nm,_kv in zip(_kn,_vals):\n"
+        "            if _nm is None:\n"
+        "                if not hasattr(_kv,'keys'):\n"
+        "                    raise TypeError('%%s() argument after ** must be a mapping, not %%s'%%(_kwfn(_f),type(_kv).__name__))\n"
+        "                for _dk in _kv.keys():\n"
+        "                    if not isinstance(_dk,str):\n"
+        "                        raise TypeError('keywords must be strings')\n"
+        "                    if _dk in _kws:\n"
+        "                        raise TypeError(\"%%s() got multiple values for keyword argument '%%s'\"%%(_kwfn(_f),_dk))\n"
+        "                    _kws[_dk]=_kv[_dk]\n"
+        "            else:\n"
+        "                if _nm in _kws:\n"
+        "                    raise TypeError(\"%%s() got multiple values for keyword argument '%%s'\"%%(_kwfn(_f),_nm))\n"
+        "                _kws[_nm]=_kv\n"
+        "        return _kws\n"
         "    _missing=object()\n"
         "    _slotnames=%r\n"
         "    _slots=[_missing]*%d\n%s\n"
