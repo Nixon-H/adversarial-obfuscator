@@ -647,6 +647,26 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
                 "protection is not optional)" % (_vmd,))
         if _vmd in ('a', 'b'):
             from obfuscator.vm_dispatch import VMDispatchTransformer as _VMDisp
+            # internal-rename proof MUST run on the pre-virtualization tree:
+            # virtualization consumes every attribute/method use into opcode
+            # table strings, so the proof's use-analysis finds an empty tree
+            # afterwards and vacuously accepts nothing (measured 2026-12-04:
+            # find_internal_methods returns pairs on the original tree, the
+            # empty set on the transformed tree). The proof result is a
+            # property of the original program semantics — compute it here
+            # and thread it through to both renaming stages.
+            if options.get('rename_internal'):
+                try:
+                    from obfuscator.internal_rename import find_internal_methods as _fim
+                    from obfuscator.all_preserve import extract_all_names as _exan
+                    try:
+                        _an_pre, _ = _exan(tree)
+                    except Exception:
+                        _an_pre = []
+                    options['_internal_rename_names'] = sorted(
+                        {m for _, m in _fim(tree, _an_pre)})
+                except Exception:
+                    options['_internal_rename_names'] = []
             _vmdisp = _VMDisp(seed=options.get('vm_seed', None),
                               family=_vmd)
             tree = _vmdisp.visit(tree)
@@ -672,6 +692,8 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
                 options['_vm_referenced_globals'] & options['_vm_const_strings'])
             options['_vm_referenced_attrs'] = set(
                 getattr(_vmdisp, 'referenced_attrs', set()))
+            options['_vm_attr_overlap'] = (
+                options['_vm_referenced_attrs'] & options['_vm_const_strings'])
         ast.fix_missing_locations(tree)
 
         tree = _red.visit(tree)
@@ -823,9 +845,10 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
             # are excluded inside the proof itself).
             if options.get('rename_internal'):
                 try:
-                    from obfuscator.internal_rename import find_internal_methods as _find_internal
-                    _internal_pairs = _find_internal(tree, _all_names)
-                    _internal_names = sorted({m for _, m in _internal_pairs})
+                    _internal_names = list(options.get('_internal_rename_names') or [])
+                    if not _internal_names and '_internal_rename_names' not in options:
+                        from obfuscator.internal_rename import find_internal_methods as _fim2
+                        _internal_names = sorted({m for _, m in _fim2(tree, _all_names)})
                     # Never fight reserved markers/exports: the proof
                     # already excludes __all__, but belt-and-suspenders
                     # against loader markers costs nothing.
@@ -833,7 +856,7 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
                     # VM-table attr strings are invisible to the proof —
                     # renaming them corrupts virtualized attribute uses.
                     _internal_names = [n for n in _internal_names
-                                       if n not in options.get('_vm_referenced_attrs', set())]
+                                       if n not in options.get('_vm_attr_overlap', set())]
                     if _internal_names:
                         renamer.allow_internal_rename_names(_internal_names)
                 except Exception:
@@ -882,7 +905,8 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
             # constants — overlaps stay reserved upstream).
             tree = _rewrite_vm_table_names(
                 getattr(renamer, 'mapping', {}),
-                options.get('_vm_referenced_globals', set())).visit(tree)
+                options.get('_vm_referenced_globals', set()),
+                options.get('_vm_referenced_attrs', set())).visit(tree)
             if options.get('log_file'):
                 renamer.save_rename_log(options['log_file'])
         if options.get('unicode_ids'):
@@ -940,12 +964,13 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
             # internal methods (defs + attribute uses stay in sync).
             if options.get('rename_internal'):
                 try:
-                    from obfuscator.internal_rename import find_internal_methods as _find_internal_u
-                    _pairs_u = _find_internal_u(tree, _all_names)
-                    _names_u = sorted({m for _, m in _pairs_u})
+                    _names_u = list(options.get('_internal_rename_names') or [])
+                    if not _names_u and '_internal_rename_names' not in options:
+                        from obfuscator.internal_rename import find_internal_methods as _fim3
+                        _names_u = sorted({m for _, m in _fim3(tree, _all_names)})
                     _names_u = [n for n in _names_u if n not in encoder.reserved]
                     _names_u = [n for n in _names_u
-                                if n not in options.get('_vm_referenced_attrs', set())]
+                                if n not in options.get('_vm_attr_overlap', set())]
                     if _names_u:
                         encoder.allow_internal_rename_names(_names_u)
                 except Exception:
@@ -960,7 +985,8 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
             # corrupted exactly as the pre-W1 reservation design predicted).
             tree = _rewrite_vm_table_names(
                 getattr(encoder, 'encoded_map', {}),
-                options.get('_vm_referenced_globals', set())).visit(tree)
+                options.get('_vm_referenced_globals', set()),
+                options.get('_vm_referenced_attrs', set())).visit(tree)
         # W2 (2026-12-04): blind module-level numeric constant assignments —
         # key-material values were plaintext-scannable at module scope even
         # after renaming stripped their names. Seeded per build.
@@ -7900,9 +7926,13 @@ class _rewrite_vm_table_names(ast.NodeTransformer):
     appear in the mapping at all.
     """
 
-    def __init__(self, mapping, referenced_globals):
+    def __init__(self, mapping, referenced_globals, referenced_attrs=()):
         self.mapping = dict(mapping or {})
         self.referenced_globals = set(referenced_globals or ())
+        # attr-reference strings (LOAD_ATTR operands) get the same treatment
+        # for the internal-rename mapping: methods called inside virtualized
+        # bodies are string operands invisible to the renamer otherwise.
+        self.referenced_names = self.referenced_globals | set(referenced_attrs or ())
 
     def visit_Assign(self, node):
         self.generic_visit(node)
@@ -7917,7 +7947,7 @@ class _rewrite_vm_table_names(ast.NodeTransformer):
                     and isinstance(elt.elts[1], ast.Constant)
                     and isinstance(elt.elts[1].value, str)):
                 cur = elt.elts[1].value
-                if (cur in self.mapping and cur in self.referenced_globals):
+                if (cur in self.mapping and cur in self.referenced_names):
                     elt.elts[1] = ast.Constant(value=self.mapping[cur])
         return node
 
