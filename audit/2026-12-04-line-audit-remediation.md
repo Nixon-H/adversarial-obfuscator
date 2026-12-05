@@ -82,6 +82,9 @@ Ledger addendum 2 (fourth window, HEAD pending): **ALL 26 CRITICALS FIXED**.
 | LA-027 | high | constant folding truncated comparison operands to i1 | operand width from inst.ty |
 | LA-028 | high | folding used Python floor division | truncating machine division/remainder |
 | LA-034 | high | timing hard-exit didn't exit | llvm.trap termination after corruption; end-to-end llvm-as/llc/clang/run harness proves the trap fires (SIGILL) |
+| LA-021 | high | jit_pipeline dropped target functions with no callable replacement | fail-closed NotImplementedError — never emit silently-broken modules |
+| LA-023 | high | micro-JIT register swap maps unvalidated | composed-bijection validation (explicit + implicit identity): non-injective/colliding/out-of-range/non-integer maps fail closed |
+| LA-042 | high | variants left no binding under the original callable name | module-level alias emitted post-scramble binding the original name to the renamed implementation; end-to-end exec pins |
 | pre-existing | — | orphaned compute_integrity_tag test broke cargo test compilation since LA-099 | removed (function was deleted as superseded forgery-aid) |
 
 **Crypto-integrity cluster design note (LA-086/087)**: the decrypt APIs were
@@ -91,10 +94,9 @@ scaffolding — fixed in place to the correct contract: wire format
 crypto_cfg's established construction. When the encryption-side tooling is
 built, the contract is already correct.
 
-HIGH-SEVERITY QUEUE (next, in order of blast radius): LA-021 (JIT removes
-target functions), LA-023 (micro-JIT register maps unvalidated), LA-025
+HIGH-SEVERITY QUEUE (next, in order of blast radius): LA-025
 (inverse opcode remapping broken), LA-029 (block merging stale phis),
-LA-032/033 (TEE stub serialization), LA-042/044/045 (variants/watermark),
+LA-032/033 (TEE stub serialization), LA-044/045 (watermark),
 LA-050+ (LLVM lowering string phis).
 
 Remaining criticals: LA-086/087/095 (crypto-integrity cluster — design-level;
