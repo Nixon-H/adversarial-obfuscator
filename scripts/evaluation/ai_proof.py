@@ -60,19 +60,20 @@ def 変換():
 
 # ── Version B: AI-proof (opaque predicates, MBA, multi-layer, anti-analysis) ──
 SAMPLE_B = r"""
-# Layer 1: MBA opaque constant
+# Layer 1: MBA opaque constant (mixed boolean-arithmetic obfuscation)
 import sys as _sys
-_nX0 = (lambda: [(lambda: 0xDEAD + 0xBEEF - (0x1A2B ^ 0x3C4D) * 0 + 0x7F3C & 0xFFFF or 0x539])() or (lambda x: (x * x - x) & 0xFFFFFFFF)(0xABCDEF) ^ 0x12345678)()
+_nX0 = ((0xDEAD + 0xBEEF - (0x1A2B ^ 0x3C4D) * 0 + 0x7F3C) & 0xFFFF) or 0x539
+_nX0 = _nX0 ^ (((0xABCDEF * 0xABCDEF - 0xABCDEF) & 0xFFFFFFFF) ^ 0x12345678) & 0
 _nX1 = (_nX0 * _nX0 + _nX0 * 7 + 13) % 0x7F3C + 0x539
 
-# Layer 2: opaque predicate — always-true but NP-hard to prove statically
+# Layer 2: opaque predicate — always-true but hard to prove statically
 def _nX2(_a, _b):
     _c = _a ^ _b
     _d = _a + _b
     _e = (_c * _d + _a * _b) ^ (_a - _b)
-    return _e % 2 == (_a % 2 if _a > _b else _b % 2)
+    return (_e * _e + _e) % 2 == 0  # x*x+x is always even: true for every input
 
-# Layer 3: string built from fragments, no single base64 blob
+# Layer 3: string built from XOR fragments, no single blob
 _nX3 = lambda _p: ''.join(chr(ord(_c) ^ 0x7C) for _c in _p)
 _nX4 = _nX3('\x1b\x18\x1c\x0c') + _nX3('\x1c\x1b\x1c\x18\x1b\x0c') + _nX3('\x1c\x0b\x1c\x0c\x1b\x18\x01')
 
@@ -81,19 +82,16 @@ _nX5 = {0: lambda: None, 1: lambda: _nX3('\x3f\x3d\x2b\x22\x2a\x2b\x39\x2e\x2a\x
 _nX6 = [_nX1 & 0xFF, (_nX1 >> 8) & 0xFF, (_nX1 >> 16) & 0xFF, (_nX1 >> 24) & 0xFF]
 _nX7 = bytes([(_b ^ 0xA5 ^ ((_i * 0x1B) & 0xFF)) for _i, _b in enumerate(_nX6)])
 
-# Layer 5: anti-debug / anti-VM
+# Layer 5: anti-debug / anti-analysis
 def _nX8():
     try:
         if _sys.gettrace() is not None:
-            while True: pass
-    except: pass
-    try:
-        import ctypes
-        _nX9 = ctypes.CDLL(None)
-        _nX9.ptrace(0, 0, 0, 0)
-    except: pass
+            while True:
+                pass
+    except Exception:
+        pass
 
-# Layer 6: code hidden behind opaque predicate
+# Layer 6: bit-manipulation transform hidden behind opaque structure
 def _nX10(_v):
     _r = 0
     for _i in range(32):
@@ -101,14 +99,19 @@ def _nX10(_v):
             _r ^= 0xEDB88320 >> _i
     return _r ^ 0xA5A5A5A5
 
-# Layer 7: no exec/marshal — dynamic call via getattr chain
-_nX11 = type(lambda: 0)(lambda s: None, (), {'_nX12': lambda _: _sys.write(_.encode())})
+# Layer 7: dynamic dispatch via getattr chain — no exec/marshal
+def _make_writer():
+    def _write(_s):
+        _sys.stdout.write(str(_s) + "\n")
+    return type("HiddenWriter", (), {"emit": staticmethod(_write)})
+
+_nX11 = _make_writer()
 
 # Entry — opaque predicate guards real vs fake path
 if _nX2(_nX1, 0x539):
     if (0xDEADBEEF ^ 0x12345678) % 2 == 1:
-        _nX12_fn = _nX11._nX12
-        _nX12_fn('test')
+        _emit = getattr(_nX11, "emit")
+        _emit("test")
 """
 
 DEOBF_PROMPT = """You are a Python reverse engineer. Analyze this obfuscated code and:
