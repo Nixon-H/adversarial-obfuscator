@@ -25,7 +25,7 @@ typedef struct {
 
 int simd_dispatch(SimdVmState *vm, const uint8_t *opcodes, size_t num_opcodes);
 int simd_dispatch_scalar(SimdVmState *vm, const uint8_t *opcodes, size_t num_opcodes);
-int simd_opcode_decode(const uint8_t *opcodes, size_t num_opcodes, uint8_t *decoded, size_t *decoded_count);
+int simd_opcode_decode(const uint8_t *opcodes, size_t num_opcodes, uint8_t *decoded, size_t decoded_cap, size_t *decoded_count);
 int simd_available(void);
 void simd_vm_init(SimdVmState *vm);
 

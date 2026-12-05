@@ -115,11 +115,59 @@ static void test_jump_out_of_bounds_halts(void) {
     TEST("simd-dispatch out-of-bounds jump target halts", vm.halted == 1);
 }
 
+/* Regression: opcodes outside the implemented range used to clamp to zero
+ * -- handler_nop -- so malformed bytecode silently ran as no-ops instead of
+ * failing (line audit LA-065).  They must halt fail-closed now. */
+static void test_unknown_opcode_halts(void) {
+    /* 0xFF is beyond every table bound. */
+    uint8_t prog_bad[] = { 0xFF };
+    SimdVmState vm;
+    simd_vm_init(&vm);
+    simd_dispatch_scalar(&vm, prog_bad, sizeof(prog_bad));
+    TEST("scalar unknown opcode halts, not nop", vm.halted == 1);
+
+    simd_vm_init(&vm);
+    vm.use_simd = 1;
+    simd_dispatch(&vm, prog_bad, sizeof(prog_bad));
+    TEST("simd-dispatch unknown opcode halts, not nop", vm.halted == 1);
+
+    /* 10 is inside MAX_HANDLERS but has no implemented handler -- already
+     * halted before the fix; pinned so the two halt paths stay distinct. */
+    uint8_t prog_unimpl[] = { 10 };
+    simd_vm_init(&vm);
+    simd_dispatch_scalar(&vm, prog_unimpl, sizeof(prog_unimpl));
+    TEST("unimplemented in-range opcode halts", vm.halted == 1);
+
+    /* Control: opcode 0 is a real nop and must still run clean. */
+    uint8_t prog_nop2[] = { 0 };
+    simd_vm_init(&vm);
+    simd_dispatch_scalar(&vm, prog_nop2, sizeof(prog_nop2));
+    TEST("real nop still executes without halting", vm.halted == 0);
+}
+
+static void test_decode_capacity_bound(void) {
+    /* The decode API used to write num_opcodes bytes with no capacity
+     * bound (LA-065).  It must now refuse an undersized buffer. */
+    uint8_t ops[] = { 0, 1, 2, 3, 4 };
+    uint8_t small[2] = { 0xAA, 0xAA };
+    size_t count = 0;
+    int rc = simd_opcode_decode(ops, sizeof(ops), small, sizeof(small), &count);
+    TEST("decode refuses undersized buffer", rc == -1);
+    TEST("undersized decode leaves count untouched", count == 0);
+
+    uint8_t big[5] = { 0 };
+    rc = simd_opcode_decode(ops, sizeof(ops), big, sizeof(big), &count);
+    TEST("decode accepts correctly sized buffer", rc == 0);
+    TEST("decode count matches input", count == 5);
+}
+
 int main(void) {
     test_memory_window();
     test_operand_bounds();
     test_jump_transfers_control();
     test_jump_out_of_bounds_halts();
+    test_unknown_opcode_halts();
+    test_decode_capacity_bound();
 
     int avail = simd_available();
     printf("simd_available() = %d\n", avail);
@@ -132,7 +180,7 @@ int main(void) {
     uint8_t opcodes[] = {0, 1, 2, 10, 3};
     uint8_t decoded[16] = {0};
     size_t decoded_count = 0;
-    int ret = simd_opcode_decode(opcodes, 5, decoded, &decoded_count);
+    int ret = simd_opcode_decode(opcodes, 5, decoded, sizeof(decoded), &decoded_count);
     TEST("decode returns 0", ret == 0);
     TEST("decode count == 5", decoded_count == 5);
     TEST("decode op0 valid", decoded[0] == 1);
@@ -144,12 +192,18 @@ int main(void) {
     TEST("scalar nop returns 0", ret == 0);
     TEST("scalar nop advances pc", vm.pc == 1);
 
+    /* LA-066: these used to assert only the return code -- a handler that
+     * misdecoded its operands or computed garbage still returned 0 and the
+     * tests passed.  They now pin the destination-register VALUES.  The
+     * operand encoding is one register nibble per byte: byte1 = dst,
+     * byte2 = src. */
     simd_vm_init(&vm);
     vm.regs[0] = 5;
     vm.regs[1] = 10;
     uint8_t prog_add[] = {1, 0x00, 0x11};
     ret = simd_dispatch_scalar(&vm, prog_add, 3);
     TEST("scalar add returns 0", ret == 0);
+    TEST("scalar add computes dst += src", vm.regs[0] == 15);
 
     simd_vm_init(&vm);
     vm.regs[0] = 20;
@@ -157,6 +211,7 @@ int main(void) {
     uint8_t prog_sub[] = {2, 0x00, 0x11};
     ret = simd_dispatch_scalar(&vm, prog_sub, 3);
     TEST("scalar sub returns 0", ret == 0);
+    TEST("scalar sub computes dst -= src", vm.regs[0] == 13);
 
     simd_vm_init(&vm);
     vm.regs[0] = 6;
@@ -164,6 +219,7 @@ int main(void) {
     uint8_t prog_mul[] = {3, 0x00, 0x11};
     ret = simd_dispatch_scalar(&vm, prog_mul, 3);
     TEST("scalar mul returns 0", ret == 0);
+    TEST("scalar mul computes dst *= src", vm.regs[0] == 42);
 
     simd_vm_init(&vm);
     vm.regs[0] = 0xFF;
@@ -171,6 +227,7 @@ int main(void) {
     uint8_t prog_xor[] = {4, 0x00, 0x11};
     ret = simd_dispatch_scalar(&vm, prog_xor, 3);
     TEST("scalar xor returns 0", ret == 0);
+    TEST("scalar xor computes dst ^= src", vm.regs[0] == 0xF0);
 
     simd_vm_init(&vm);
     vm.regs[0] = 0xFF;
@@ -178,6 +235,7 @@ int main(void) {
     uint8_t prog_and[] = {5, 0x00, 0x11};
     ret = simd_dispatch_scalar(&vm, prog_and, 3);
     TEST("scalar and returns 0", ret == 0);
+    TEST("scalar and computes dst &= src", vm.regs[0] == 0x0F);
 
     simd_vm_init(&vm);
     vm.regs[0] = 0xF0;
@@ -185,6 +243,7 @@ int main(void) {
     uint8_t prog_or[] = {6, 0x00, 0x11};
     ret = simd_dispatch_scalar(&vm, prog_or, 3);
     TEST("scalar or returns 0", ret == 0);
+    TEST("scalar or computes dst |= src", vm.regs[0] == 0xFF);
 
     simd_vm_init(&vm);
     uint8_t prog_nop_dispatch[] = {0};

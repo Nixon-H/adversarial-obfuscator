@@ -139,6 +139,11 @@ static simd_handler_fn handlers[SIMD_VM_MAX_HANDLERS] = {
  * replaces pc.  Positional, like handler_operand_bytes -- keep in step. */
 #define SIMD_OP_JMP 9
 
+/* Count of implemented handlers in the table above (indices 0..9).  Table
+ * slots beyond it are NULL and halt; validity checks must use this, not a
+ * bare literal. */
+#define SIMD_VM_IMPLEMENTED_OPS 10
+
 /* Control-flow transfer after a handler runs.  Linear handlers advance pc
  * by their instruction length; a jump instead replaces pc with the target
  * the handler placed in regs[14] -- the channel the loop-bound check
@@ -179,11 +184,16 @@ void simd_vm_init(SimdVmState *vm) {
 }
 
 int simd_opcode_decode(const uint8_t *opcodes, size_t num_opcodes,
-                       uint8_t *decoded, size_t *decoded_count) {
+                       uint8_t *decoded, size_t decoded_cap,
+                       size_t *decoded_count) {
     if (!opcodes || !decoded || !decoded_count) return -1;
+    /* The old signature had no capacity: it wrote num_opcodes bytes into
+     * the caller's buffer unconditionally -- an unbounded write whenever
+     * the caller sized the buffer smaller than the input (LA-065). */
+    if (decoded_cap < num_opcodes) return -1;
     for (size_t i = 0; i < num_opcodes; i++) {
         uint8_t op = opcodes[i];
-        decoded[i] = (op < 10) ? 1 : 0;
+        decoded[i] = (op < SIMD_VM_IMPLEMENTED_OPS) ? 1 : 0;
     }
     *decoded_count = num_opcodes;
     return 0;
@@ -209,7 +219,17 @@ static int simd_dispatch_sse(SimdVmState *vm, const uint8_t *opcodes, size_t num
             while (pc - base < 16 && pc < num_opcodes && !vm->halted
                    && vm->regs[14] < num_opcodes) {
                 uint8_t op = temp[pc - base];
-                op = (op < SIMD_VM_MAX_HANDLERS) ? op : 0;
+                /* Unknown opcodes used to clamp to zero -- handler_nop --
+                 * so malformed or mutated bytecode silently executed as a
+                 * stream of no-ops instead of failing (line audit LA-065).
+                 * Fail-closed: anything without an implemented handler
+                 * halts the VM.  Bytes 10..31 already halt through the NULL
+                 * table entries; bytes 32+ now halt here instead of
+                 * becoming nop. */
+                if (op >= SIMD_VM_MAX_HANDLERS) {
+                    vm->halted = 1;
+                    break;
+                }
                 simd_handler_fn handler = vm->handlers[op];
                 if (!handler) {
                     vm->halted = 1;
@@ -227,7 +247,10 @@ static int simd_dispatch_sse(SimdVmState *vm, const uint8_t *opcodes, size_t num
             }
         } else {
             uint8_t op = opcodes[pc];
-            op = (op < SIMD_VM_MAX_HANDLERS) ? op : 0;
+            if (op >= SIMD_VM_MAX_HANDLERS) {
+                vm->halted = 1;
+                break;
+            }
             simd_handler_fn handler = vm->handlers[op];
             if (handler) {
                 if (pc + handler_operand_bytes[op] > num_opcodes) {
@@ -267,7 +290,12 @@ int simd_dispatch_scalar(SimdVmState *vm, const uint8_t *opcodes, size_t num_opc
     size_t pc = vm->pc;
     while (pc < num_opcodes && !vm->halted && vm->regs[14] < num_opcodes) {
         uint8_t op = opcodes[pc];
-        op = (op < SIMD_VM_MAX_HANDLERS) ? op : 0;
+        /* Fail-closed like the SSE paths: unknown opcodes halt rather
+         * than clamping to nop (line audit LA-065). */
+        if (op >= SIMD_VM_MAX_HANDLERS) {
+            vm->halted = 1;
+            break;
+        }
         simd_handler_fn handler = vm->handlers[op];
         if (handler) {
             int advance;
