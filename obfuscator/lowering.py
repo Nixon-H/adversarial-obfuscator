@@ -111,8 +111,8 @@ FAMILIES: dict[str, dict] = {
 DEFAULT_ON = frozenset(n for n, f in FAMILIES.items() if f["default_on"])
 
 
-def _op_token(op: str) -> str:
-    return "_nxk_" + op.replace(".", "_").replace(" ", "_")
+def _op_token(op: str, prefix: str = "_nxk_") -> str:
+    return prefix + op.replace(".", "_").replace(" ", "_")
 
 
 def _recv_class(name: str) -> "str | None":
@@ -214,9 +214,11 @@ class _LoweringRewriter(ast.NodeTransformer):
     # Filled lazily from the registry op set on first visit.
 
     def __init__(self, active: frozenset, op_set: frozenset,
-                 shadowed: "frozenset | set" = frozenset()) -> None:
+                 shadowed: "frozenset | set" = frozenset(),
+                 prefix: str = "_nxk_") -> None:
         self.active = active
         self.op_set = op_set
+        self.prefix = prefix
         self.shadowed = shadowed
         self.rewrites = 0
 
@@ -254,7 +256,7 @@ class _LoweringRewriter(ast.NodeTransformer):
             root = dotted.split(".", 1)[0]
             if "." in dotted and root in self.shadowed:
                 return node
-            node.func = ast.Name(id=_op_token(dotted), ctx=ast.Load())
+            node.func = ast.Name(id=_op_token(dotted, self.prefix), ctx=ast.Load())
             self.rewrites += 1
             return node
         # 2) Object method call: recv.<meth>(...) with a plain-Name
@@ -287,7 +289,7 @@ class _LoweringRewriter(ast.NodeTransformer):
                 return node
             op = matches[0]
             recv = node.func.value
-            node.func = ast.Name(id=_op_token(op), ctx=ast.Load())
+            node.func = ast.Name(id=_op_token(op, self.prefix), ctx=ast.Load())
             node.args = [recv] + list(node.args)
             self.rewrites += 1
             return node
@@ -338,7 +340,7 @@ def _active_ops(active: frozenset) -> frozenset:
     return frozenset(ops)
 
 
-def lower_source(source: str, families) -> tuple[str, int]:
+def lower_source(source: str, families, prefix: str = "_nxk_") -> tuple[str, int]:
     """Rewrite covered call sites; return (new_source, rewrite_count).
 
     Prepends ``from lowering_shim import ...``? No — the loader provides
@@ -359,16 +361,16 @@ def lower_source(source: str, families) -> tuple[str, int]:
         op for op in call_ops
         if "." in op or op not in shadowed
     )
-    rw = _LoweringRewriter(active, call_ops, shadowed)
+    rw = _LoweringRewriter(active, call_ops, shadowed, prefix)
     tree = rw.visit(tree)
     ast.fix_missing_locations(tree)
     return ast.unparse(tree), rw.rewrites
 
 
-def emit_shim_import(active) -> str:
+def emit_shim_import(active, prefix: str = "_nxk_") -> str:
     """Import line binding every needed ``_nxk_*`` name from the shim."""
     active = active if isinstance(active, frozenset) else resolve_families(active)
-    names = sorted(_op_token(o) for o in _active_ops(active)
+    names = sorted(_op_token(o, prefix) for o in _active_ops(active)
                    if o not in ("BinOp", "Compare", "BoolOp", "Not", "Subscript",
                                 "JoinedStr", "FormattedValue", "AugAssign"))
     if not names:
@@ -385,7 +387,31 @@ def lower_source_self_contained(source: str, families) -> tuple[str, int]:
     instead. Future imports in the payload remain before the inserted shim
     body; the shim's own future import is not needed at runtime.
     """
-    lowered, rewrites = lower_source(source, families)
+    # Line audit LA-176: the shim's ``_nxk_*`` definitions are inlined into
+    # the payload wholesale — if the payload already binds any of those
+    # spellings (its own helper, a leftover generated artifact, deliberate
+    # interference), the shim definitions overwrite the payload's bindings
+    # or vice versa, and generated call sites bind to the wrong function.
+    # Choose a collision-free prefix BEFORE lowering so definitions and
+    # call sites agree, escalating deterministically (_nxk2_, _nxk3_, ...)
+    # — never random, builds stay reproducible.
+    payload_bound = _bound_names(ast.parse(source))
+    prefix = "_nxk_"
+    n = 1
+    while True:
+        candidate_names = {
+            _op_token(o, prefix)
+            for o in _active_ops(resolve_families(families)
+                                 if not isinstance(families, frozenset) else families)
+        }
+        if not (payload_bound & candidate_names) and not any(
+                b.startswith(prefix) for b in payload_bound):
+            break
+        n += 1
+        prefix = "_nxk%d_" % n
+        if n > 1000:
+            raise ValueError("no collision-free shim prefix available")
+    lowered, rewrites = lower_source(source, families, prefix)
     if not rewrites:
         return lowered, rewrites
     tree = ast.parse(lowered)
@@ -404,6 +430,23 @@ def lower_source_self_contained(source: str, families) -> tuple[str, int]:
         if isinstance(node, ast.ImportFrom) and node.module == "__future__":
             continue
         shim_nodes.append(node)
+    if prefix != "_nxk_":
+        for node in shim_nodes:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) \
+                    and node.name.startswith("_nxk_"):
+                node.name = prefix + node.name[len("_nxk_"):]
+            elif isinstance(node, ast.Assign):
+                for t in node.targets:
+                    if isinstance(t, ast.Name) and t.id.startswith("_nxk_"):
+                        t.id = prefix + t.id[len("_nxk_"):]
+        # internal cross-references inside shim bodies must follow the rename
+        for node in shim_nodes:
+            for sub in ast.walk(node):
+                if isinstance(sub, ast.Name) and sub.id.startswith("_nxk_"):
+                    sub.id = prefix + sub.id[len("_nxk_"):]
+                elif isinstance(sub, ast.Attribute) and isinstance(sub.value, ast.Name) \
+                        and sub.value.id.startswith("_nxk_"):
+                    sub.value.id = prefix + sub.value.id[len("_nxk_"):]
     insert_at = 0
     if (tree.body and isinstance(tree.body[0], ast.Expr)
             and isinstance(tree.body[0].value, ast.Constant)
