@@ -1,0 +1,111 @@
+# Line-audit remediation — status and continuation plan (2026-12-04)
+
+## Source corpus
+
+A line-by-line audit of the non-generated source tree (1,344 files / 321,226
+lines) was performed in the Darwin cloud session and lives in
+`/Users/devin/repos/adversarial-line-audit/` on that machine (`findings.md`,
+`PROGRESS.md`, `coverage-ledger.csv`, `methodology.md`). A base64 archive copy
+is extracted locally at `~/absmax-scratch/adversarial-line-audit/`. The corpus
+contains ~1,485 numbered findings (LA-001…LA-1615, numbering has gaps):
+26 critical, 117 high, ~84 medium/low with severity tags; the remainder are
+test-epistemics findings.
+
+IMPORTANT: the audit ran against the cloud snapshot, not necessarily current
+HEAD. **Every finding must be verified against current HEAD before fixing** —
+line numbers rot, and some defects may already be repaired. Verify first,
+reproduce second, root-fix third, regression-pin fourth. Never trust the
+finding text alone.
+
+## Fixed this session (verified against HEAD, reproduced, root-fixed, pinned)
+
+| Finding | Commit | Fix summary |
+|---|---|---|
+| LA-016 destructuring binds whole aggregate | earlier today | positional `gep`+load extraction per element; nested destructuring recurses; starred names bind positionally (documented IR ceiling — no slice/remainder op) |
+| LA-018 inversion hardcodes i32 | `c8a986fc` | width taken from operand type (i1/i8/i16/i32/i64), mirroring `not` |
+| LA-019 async silently dropped | `c8a986fc` | strict rejects (honors failure-over-wrong-IR contract); lenient binds names opaquely like classes/closures |
+| LA-013 kwargs silently dropped | `8363983c`~1 | exact keywords slot-map onto callee's positional params when signature known (correct reordering); unknown-signature exact kwargs strict-reject; `**` spread stays the documented forwarding ceiling |
+| LA-014 for-else silently omitted | `8363983c` | else body compiles on the exhaustion edge only; break skips it correctly (while-else was already correct) |
+| LA-017 chained comparisons eager | `8da683c6` | short-circuit wiring mirroring `_compile_boolop`: each comparator compiles lazily in its own branch-guarded block, outcomes merge by phi |
+| LA-007 IR parser corrupts round-trip | `7bc5364e` | call operands parsed and attached; phi `[val, label X]` pairs correctly regexed and attached; load type comma stripped |
+
+Regression pins: `tests/test_lineaudit_irgen_regressions.py` (11 tests).
+Blast radius: 24,646-test sweep green; full irgen suite 59/59 green.
+
+## Architectural contract established this session — read before continuing
+
+The IR compiler's documented philosophy, pinned by pre-existing tests:
+**strict mode = names must resolve + failure preferable to wrong IR;
+lenient mode = best-effort with the documented ceiling** (opaque binding for
+unrepresentable features — classes, closure values, async, `**` forwarding).
+Fixes must honor BOTH the audit's correctness demand AND prior pinned
+contracts — two existing tests conflicted with naive fixes and were
+reconciled, not deleted:
+
+1. `test_starred_unpacking_binds_starred_name` — pins name-binding only;
+   positional approximation satisfies it (value-exactness for positionals is
+   the LA-016 fix; the starred element itself is the ceiling).
+2. `test_emitted_transparent_wrapper_shape_compiles_strict` — the mutation
+   pipeline's `*args/**kwargs` forwarding wrapper must keep compiling;
+   exact keywords strict-reject, spread stays ceiling.
+3. `test_chained_comparison_uses_the_previous_comparator` — its core
+   invariant (second comparison compares the previous comparator, not the
+   boolean) survives; the AND-shape assertion was updated to the stronger
+   short-circuit shape because the fix supersedes it.
+
+## Critical findings — UNFIXED, highest priority for continuation
+
+LA-037 ROP compilation breaks function semantics
+LA-039 generated stack pivot executes the cookie as code
+LA-064 SIMD VM jump handler never changes the program counter
+LA-073 `enable_exec_guard` drops and unmaps the guard immediately
+LA-079 HPC measurement opens a new zeroed counter after the measured work
+LA-082 transient-execution hook erases executable code as transient data
+LA-086 deterministic CTR nonces → keystream reuse (history/proof/HPC decryption)
+LA-087 decrypted blocks unauthenticated before JIT execution
+LA-092 software-attestation responses unkeyed/forgeable
+LA-094 `execute_in_enclave` does not execute the payload
+LA-095 TEE attestation vacuous + forgeable software response
+LA-098 microjit decrypts twice, executes transformed ciphertext
+LA-099 JIT template specialization ignores encrypted template content
+LA-108 mutating VM pipeline discards mutation output — no-op interpreter
+LA-109 VM pipeline concatenates encrypted containers without lengths/offsets
+LA-110 generated C VM reads jump targets in opposite endianness
+LA-112 generated C VM unbounded output copy (`input_len` bytes)
+LA-135 entropy branches crash every instrumented function (UnboundLocalError)
+LA-151 downloaded native artifacts cached as verified without provenance
+LA-172 split-bootstrap embeds every Shamir share in the same artifact
+LA-179 adaptive homoglyph renaming scope-insensitive
+LA-185 prompt constants before `from __future__` → invalid Python
+LA-186 non-escaping local instance proof misses ordinary aliases
+LA-191 VM-B comparison handler eagerly evaluates every operator
+LA-200 moving/streaming section decryption leaves plaintext copies in memory
+LA-205 farm artifact signing does not protect downloaded artifacts
+
+Plus 117 highs: LA-021/023/025/027/028 (JIT/microjit correctness),
+LA-032/033/034 (TEE/timing), LA-038+ (ROP fallbacks), and many more.
+
+## Recommended continuation order
+
+1. **Cheap crash/corruption criticals first**: LA-135 (UnboundLocalError),
+   LA-064 (VM pc), LA-073 (exec guard), LA-110 (endianness), LA-112 (unbounded
+   copy) — mechanical, high-value.
+2. **Crypto integrity cluster**: LA-086/087/092/095 — nonce reuse and
+   unauthenticated execution are genuine security holes; design carefully,
+   these touch protection architecture.
+3. **JIT/microjit correctness cluster**: LA-021/023/025/027/028/098/099/108/109.
+4. **Architectural**: LA-172 (Shamir shares co-embedded — defeats the scheme's
+   purpose), LA-094/095 (TEE vacuity) — need design decisions, possibly
+   documented-ceiling resolutions instead of full implementation.
+5. Test-epistemics findings (the majority of the corpus) — sweep after the
+   implementation defects.
+
+## Methodology reminders
+
+- Never batch-fix without per-finding reproduction evidence.
+- Keep pins in `tests/test_lineaudit_irgen_regressions.py` or component-
+  appropriate files; obey the structural naming convention (no `audit` in
+  structural names — prose/documents are fine).
+- Run preflight pipefail-aware before pushing (`set -o pipefail`).
+- The test-suite update rule: when a fix supersedes a prior pinned shape,
+  UPDATE the pin to the stronger correct invariant; never delete coverage.
