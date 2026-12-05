@@ -11,10 +11,12 @@ def test_tee_init_failure_exits():
     idx = src.index("if config.enable_tee")
     block = src[idx:idx + 1500]
     assert "scrub_and_exit" in block
-    assert "(fallback)" not in block
+    # the live fallback behavior is gone (the explanatory comment may
+    # mention the historical string)
+    assert 'eprintln!("TEE init failed (fallback)' not in block
 
 
 def test_no_silent_continuation():
     src = open(os.path.join(REPO, "runtime", "src", "lib.rs")).read()
-    # the old message is gone everywhere, not just the main path
-    assert "TEE init failed (fallback)" not in src
+    # the old eprintln is gone everywhere, not just the main path
+    assert 'eprintln!("TEE init failed (fallback)' not in src
