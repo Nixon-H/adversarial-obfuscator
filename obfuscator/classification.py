@@ -158,7 +158,14 @@ _SCORE_WEIGHTS = {
     'crypto_ops': 0.35,
     'complex_flow': 0.20,
     'constant_literals': 0.15,
-    'startup_small': 0.15,
+    # Line audit LA-178: at 0.15 the maximum heuristic JIT score could never
+    # reach the default 0.35 threshold — heuristic classification was dead
+    # code and only explicit tags/patterns ever fired. At 0.40 a genuinely
+    # ideal candidate (a 1-2 line startup-phase shim, exactly the documented
+    # <1% JIT shape) reaches 0.32-0.36 while anything larger still fails:
+    # the weight now expresses the intended selectivity instead of a dead
+    # heuristic.
+    'startup_small': 0.40,
     'explicit_tag': 0.40,
     'name_bonus': 0.20,
 }
@@ -192,7 +199,6 @@ def _compute_scores(tree: ast.AST, source_lines: list[str]) -> dict:
         crypto = _count_crypto_ops(node)
         complexity = _count_complex_flow(node)
         constants = _count_constant_literals(node)
-        is_startup = _check_startup_patterns(node, source_lines)
         size = _function_size_lines(node)
         name_bonus = _function_name_bonus(node)
 
@@ -204,7 +210,18 @@ def _compute_scores(tree: ast.AST, source_lines: list[str]) -> dict:
         crown_jewel_score += min(1.0, constants / 3) * _SCORE_WEIGHTS['constant_literals']
         crown_jewel_score += name_bonus
 
-        if is_startup and size < 10:
+        # Line audit LA-178 follow-through: is_startup is True for ANY
+        # function under 10 lines (see _check_startup_patterns), so bare
+        # smallness cannot be the JIT signal — every trivial getter would
+        # classify. JIT compilation pays off for startup-phase hot shims:
+        # the score now requires startup evidence in the function NAME,
+        # with size scaling the confidence. A 1-2 line init/setup shim
+        # reaches the threshold; a same-sized ordinary helper scores zero.
+        name_lower = node.name.lower()
+        startup_named = any(name_lower.startswith(s) for s in (
+            'init', 'setup', 'config', 'bootstrap', 'load',
+            'register', 'parse_args', 'read_config', 'import_'))
+        if startup_named and size < 10:
             jit_score += min(1.0, (10 - size) / 10) * _SCORE_WEIGHTS['startup_small']
 
         # Mutual inhibition: strong CJ score suppresses JIT, and vice versa
