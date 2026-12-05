@@ -153,11 +153,28 @@ def glab_cli_status():
 
 
 def load_config():
-    try:
-        with open(CONFIG_PATH) as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return {}
+    """CI credential configuration.
+
+    Line audit LA-156: the onboarding wizard writes provider tokens to
+    ``config.json`` while this layer historically read only
+    ``cibuild.json`` — users completing onboarding stayed unauthenticated.
+    Both files are legitimate user config in the same 0700 directory with
+    the same 0600 permission model; read the CI-specific file first and
+    merge the wizard-written file underneath it (CI-specific keys win).
+    """
+    out = {}
+    wizard_path = os.path.join(CONFIG_DIR, "config.json")
+    for path in (CONFIG_PATH, wizard_path):
+        try:
+            with open(path) as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict):
+            for key, val in data.items():
+                if key not in out and val is not None:
+                    out[key] = val
+    return out
 
 
 def save_config(cfg):
