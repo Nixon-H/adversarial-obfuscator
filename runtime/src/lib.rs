@@ -158,8 +158,17 @@ pub fn init_runtime(config: &RuntimeConfig) {
         // Intentional abort-on-failure: without the guard pages the
         // process cannot meet its W^X invariant, so starting anyway
         // would silently run unprotected. expect() => panic => abort.
-        let _guard = exec_guard::ExecGuard::new(config.scratch_buffer_size)
+        //
+        // The guard must live for the PROCESS lifetime: binding it to a
+        // block-local `_guard` dropped it at the end of this if-block,
+        // and ExecGuard::drop unmaps the pages -- the "enabled" guard
+        // protected nothing during actual payload execution (line audit
+        // LA-073).  Forget it intentionally, the same pattern the JIT
+        // scratch page already uses: the OS reclaims the pages at process
+        // exit, which is exactly when the guard may cease to exist.
+        let guard = exec_guard::ExecGuard::new(config.scratch_buffer_size)
             .expect("ExecGuard::new failed in init_runtime");
+        std::mem::forget(guard);
     }
     if config.enable_replay_poison {
         let seed = derive_seed(&[0u8; 32], b"replay_poison");
@@ -180,7 +189,12 @@ pub fn init_runtime(config: &RuntimeConfig) {
         let _ = scheduler.port_config.alu_ports;
     }
     if config.enable_transient_exec {
-        let _mgr = transient::TransientExecManager::new();
+        // Same lifetime defect as the exec guard one block up: the
+        // block-local `_mgr` dropped immediately, and its Drop unregisters
+        // every block -- so the exit-time wipe registry was empty for the
+        // entire payload run.  Keep it alive for the process lifetime.
+        let mgr = transient::TransientExecManager::new();
+        std::mem::forget(mgr);
         transient::wipe_registry_on_exit();
     }
 
@@ -322,6 +336,34 @@ mod tests {
         let config = RuntimeConfig {
             enable_memguard: true,
             scratch_buffer_size: 0,
+            ..quiet_config()
+        };
+        init_runtime(&config);
+    }
+
+    /// Regression: the exec guard used to be bound block-locally and drop
+    /// -- unmapping its pages -- before init_runtime even returned, so the
+    /// "enabled" guard protected nothing (line audit LA-073).  The guard is
+    /// a process-lifetime invariant now (mem::forget).  This test exercises
+    /// the enabled path: it must complete without panicking or unmapping
+    /// anything the rest of the runtime depends on.
+    #[test]
+    fn init_runtime_exec_guard_enabled_survives_init() {
+        let config = RuntimeConfig {
+            enable_exec_guard: true,
+            scratch_buffer_size: 4096,
+            ..quiet_config()
+        };
+        init_runtime(&config);
+    }
+
+    /// Same lifetime class as the exec guard: the transient-exec manager
+    /// dropped instantly and unregistered every block.  Exercise the
+    /// enabled path.
+    #[test]
+    fn init_runtime_transient_exec_enabled_survives_init() {
+        let config = RuntimeConfig {
+            enable_transient_exec: true,
             ..quiet_config()
         };
         init_runtime(&config);

@@ -6,6 +6,7 @@ extern "C" {
         opcodes: *const u8,
         num_opcodes: usize,
         decoded: *mut u8,
+        decoded_cap: usize,
         decoded_count: *mut usize,
     ) -> i32;
     fn simd_available() -> i32;
@@ -65,10 +66,14 @@ impl SimdVm {
         let mut decoded = vec![0u8; self.opcodes.len()];
         let mut count: usize = 0;
         let ret = unsafe {
+            // decoded is allocated at exactly opcodes.len(), so the
+            // capacity argument can never reject -- it exists so the C
+            // side fails closed instead of writing past smaller buffers.
             simd_opcode_decode(
                 self.opcodes.as_ptr(),
                 self.opcodes.len(),
                 decoded.as_mut_ptr(),
+                decoded.len(),
                 &mut count,
             )
         };

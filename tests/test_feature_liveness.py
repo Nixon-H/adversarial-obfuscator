@@ -63,6 +63,27 @@ class TestCallGraphIsNotANameMatch:
         assert declared == {"live_one", "dead_one"}
         assert cg.unreachable_modules(synthetic) == {"dead_one"}
 
+    def test_exec_guard_and_transient_manager_are_process_lifetime(self):
+        """Regression LA-073: block-local bindings dropped the ExecGuard
+        (unmapping its pages) and the TransientExecManager (unregistering
+        every block) before init_runtime returned -- both protections were
+        vacuous for the whole payload run.  The fix keeps them alive with
+        mem::forget; this pin fails if anyone reintroduces a droppable
+        binding."""
+        from scripts.reachability import rust_callgraph as cg
+        body = cg.init_runtime_body()
+        import re
+        guard_block = re.search(
+            r"enable_exec_guard\s*\{(.*?)\n    \}", body, re.S)
+        assert guard_block, "exec-guard block not found in init_runtime"
+        assert "mem::forget" in guard_block.group(1), \
+            "exec guard must be forgotten, not dropped at block end"
+        transient_block = re.search(
+            r"enable_transient_exec\s*\{(.*?)\n    \}", body, re.S)
+        assert transient_block, "transient-exec block not found"
+        assert "mem::forget" in transient_block.group(1), \
+            "transient manager must be forgotten, not dropped at block end"
+
     def test_init_runtime_actually_parsed(self):
         from scripts.reachability import rust_callgraph as cg
         body = cg.init_runtime_body()
