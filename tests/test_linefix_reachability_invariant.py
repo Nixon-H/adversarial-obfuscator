@@ -36,7 +36,6 @@ def test_call_detection_handles_assignments():
 
 def test_unreachable_stage_detected(tmp_path):
     """Negative control: an exported-but-uncalled stage must violate."""
-    import os
     stages = tmp_path / "scripts" / "stages"
     stages.mkdir(parents=True)
     (stages / "__init__.py").write_text(

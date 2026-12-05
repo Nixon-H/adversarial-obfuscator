@@ -6,14 +6,20 @@ independent_review/reviewer.py
 # claim_verifier/verifier.py (per-claim evidence scoring, F172).
 
 Purpose:
-Provides an independent audit mechanism that examines the build pipeline for
-reachability of phase functions, proof logic presence, benchmark validity,
+Provides an INTERNAL self-review cross-check that examines the build pipeline
+for reachability of phase functions, proof logic presence, benchmark validity,
 evidence artifacts, and exaggerated security claims.
 
 Architectural Role:
-Acts as an external auditor — not part of the build pipeline itself — that
-cross-checks the pipeline's own artifacts for completeness and honesty. Its
-output is consumed by the meta-assurance reporting layer (F197, F200).
+LA-615 truth-in-labeling: despite the module name, this reviewer is NOT an
+independent audit. It ships inside the same repository, under the same author
+control, as the pipeline it reviews -- independence cannot be manufactured
+from within. Its checks are structural presence checks over source text and
+file existence, NOT behavioral evidence: a check passing means the referenced
+structure exists, never that it executes correctly. Genuine independence
+requires an auditor outside author control; this module is a consistency
+cross-check and must be read as such. Its output is consumed by the
+meta-assurance reporting layer (F197, F200).
 
 Security Relevance:
 Detects unreachable code (dead features), missing proof logic, absent or
@@ -41,8 +47,10 @@ class IndependentReviewer:
     Created on demand by independent_review(); discarded after report generation.
 
     Security:
-    Serves as an objective third-party check that neither the pipeline nor its
-    authors can easily manipulate.
+    Not a third-party check (LA-615): this is author-controlled internal
+    self-review instrumentation -- it was historically mislabeled as an
+    objective third-party check.  Reports carry an explicit independence
+    provenance label so no consumer can mistake it for external audit.
     """
     def __init__(self, root_dir: str | None = None):
         self.root = root_dir or _ROOT
@@ -304,6 +312,11 @@ def independent_review() -> dict:
     """
     reviewer = IndependentReviewer()
     result = {
+        # LA-615: consumers must not read this output as independent or
+        # as behavioral evidence.  It is internal self-review of structural
+        # presence only.
+        "independence": "internal_self_review_not_independent",
+        "evidence_basis": "structural_presence_not_execution",
         "reachability_review": reviewer.check_reachability(),
         "proof_review": reviewer.check_proofs(),
         "benchmark_review": reviewer.check_benchmarks(),

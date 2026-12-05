@@ -180,7 +180,10 @@ class TestIndependentReviewTopLevel:
     def test_independent_audit_all_keys_present(self):
         result = independent_review()
         expected_keys = {"reachability_review", "proof_review", "benchmark_review", "evidence_review", "claim_verification"}
-        assert set(result.keys()) == expected_keys
+        # LA-615: provenance keys are additive truth-in-labeling metadata.
+        provenance_keys = {"independence", "evidence_basis"}
+        assert set(result.keys()) == expected_keys | provenance_keys
+        assert result["independence"] == "internal_self_review_not_independent"
 
 
 # =========================================================================
