@@ -11,6 +11,7 @@ and nothing called the check, so ``--integrity`` only added dead code that
 would have aborted the process if it had ever been wired up.
 """
 
+import re
 import zlib
 
 
@@ -39,7 +40,7 @@ def inject_integrity_check(llvm_ir: str) -> str:
 @__shadow_ir_blob = private constant [{len(payload)} x i8] c"{literal}"
 @__shadow_text_crc32 = internal constant i32 {checksum}
 
-declare i32 @exit(i32)
+declare void @exit(i32) noreturn
 
 @llvm.global_ctors = appending global [1 x {{ i32, ptr, ptr }}] [{{ i32, ptr, ptr }} {{ i32 65535, ptr @__shadow_integrity_check, ptr null }}]
 
@@ -139,12 +140,69 @@ done:
 }}
 
 define internal void @__shadow_tamper_handler() {{
-  call i32 @exit(i32 -1)
+  call void @exit(i32 -1)
   unreachable
 }}
 """
 
     lines = llvm_ir.split("\n")
+
+    # Line audit LA-049: injection used to define @llvm.global_ctors and the
+    # @__shadow_* symbols unconditionally — composing with any other
+    # constructor-using instrumentation (or a second integrity pass)
+    # produced duplicate symbol definitions and invalid LLVM.  Composition-
+    # correct treatment: merge into an existing single-line global_ctors
+    # array, and fail closed honestly on shadow-symbol collisions.
+    shadow_syms = ("@__shadow_ir_blob", "@__shadow_text_crc32",
+                   "@__shadow_integrity_check", "@__shadow_crc32_impl",
+                   "@__shadow_tamper_handler", "@__shadow_crc32_init_table")
+    for sym in shadow_syms:
+        if sym + " =" in llvm_ir or ("define" in llvm_ir and
+                                    any(sym in ln and "define" in ln
+                                        for ln in lines)):
+            raise ValueError(
+                f"integrity injection collides with existing symbol {sym}: "
+                "input is already instrumented or uses conflicting names; "
+                "refusing to emit invalid LLVM")
+
+    ctor_entry = ("{ i32, ptr, ptr } { i32 65535, "
+                  "ptr @__shadow_integrity_check, ptr null }")
+    ctor_re = re.compile(
+        r"@llvm\.global_ctors\s*=\s*appending\s+global\s+"
+        r"\[(\d+) x \{ i32, ptr, ptr \}\]\s*\[(.*)\]\s*$")
+    merged_ctors = None
+    ctors_line_idx = None
+    for i, line in enumerate(lines):
+        m = ctor_re.search(line.strip())
+        if m:
+            ctors_line_idx = i
+            count = int(m.group(1))
+            entries_text = m.group(2).strip()
+            existing = re.findall(
+                r"\{ i32, ptr, ptr \}\s*\{ i32 \d+, ptr [^,]+, ptr [^}]+\}",
+                entries_text)
+            # fall back: count entry groups by '{ i32' occurrences
+            if not existing:
+                raise ValueError(
+                    "existing @llvm.global_ctors uses a layout this merger "
+                    "cannot parse; refusing to emit invalid LLVM")
+            merged_entries = existing + [ctor_entry]
+            merged_ctors = (
+                "@llvm.global_ctors = appending global "
+                f"[{count + 1} x {{ i32, ptr, ptr }}] "
+                "[" + ", ".join(merged_entries) + "]")
+            break
+
+    if ctors_line_idx is not None:
+        del lines[ctors_line_idx]
+
+    # funcs contains a self-contained ctors definition — strip it when merging
+    func_lines = funcs.strip().split("\n")
+    if merged_ctors is not None:
+        func_lines = [ln for ln in func_lines
+                      if not ln.strip().startswith("@llvm.global_ctors")]
+        func_lines.insert(0, merged_ctors)
+
     # Insert after the module preamble (source_filename/target lines).
     # Inserting after `target datalayout` alone left `target triple`
     # below the injected functions, which llc rejects.
@@ -153,6 +211,5 @@ define internal void @__shadow_tamper_handler() {{
         stripped = line.strip()
         if stripped.startswith(("target ", "source_filename")):
             insert_at = i + 1
-    result = (lines[:insert_at] + funcs.strip().split("\n")
-              + lines[insert_at:])
+    result = lines[:insert_at] + func_lines + lines[insert_at:]
     return "\n".join(result)

@@ -109,8 +109,18 @@ def test_watermark_block_is_not_its_own_successor():
     assert len(branches) == 8
     for blk in branches:
         assert len(blk.terminator.operands) == 3
+        # no watermark block is its own successor
         assert blk.terminator.operands[1] != blk.label
-        assert blk.terminator.operands[1] == blk.terminator.operands[2]
+        assert blk.terminator.operands[2] != blk.label
+        # LA-044 reconciliation: the pre-fix contract pinned both edges
+        # identical — degenerate dead topology.  Corrected integration
+        # gives each watermark block two DISTINCT edges: exactly one to a
+        # dead block, the semantically-taken one to a live victim target.
+        true_edge, false_edge = blk.terminator.operands[1], blk.terminator.operands[2]
+        assert true_edge != false_edge
+        true_dead = str(true_edge).startswith("_wm_dead")
+        false_dead = str(false_edge).startswith("_wm_dead")
+        assert true_dead != false_dead
 
 
 def test_microjit_pins_stack_pointers():
