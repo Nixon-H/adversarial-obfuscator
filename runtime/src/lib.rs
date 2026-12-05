@@ -34,6 +34,25 @@ fn derive_seed(base: &[u8; 32], ctx: &[u8]) -> [u8; 32] {
     ledger::sha256(&combined)
 }
 
+/// Base key material for the protection subsystems.
+///
+/// Line audit LA-074: degradation, replay-poison, crypto-CFG, port
+/// entanglement and the decrypt sanity exercise all used to derive from
+/// `&[0u8; 32]` — a public constant — so every build's protection keys and
+/// checkpoints were identical, deterministic, and reproducible by anyone
+/// who read the source. A protection keyed by public material is not a
+/// protection. The base is now fresh OS-CSPRNG entropy per process run;
+/// per-context separation still comes from `derive_seed(base, ctx)`, which
+/// is what that construction is for. Entropy failure is fatal rather than
+/// a silent fall back to predictable material, consistent with the
+/// crate-internal randomness policy in random.rs.
+fn protection_base() -> [u8; 32] {
+    let mut base = [0u8; 32];
+    random::fill_random(&mut base)
+        .expect("OS CSPRNG unavailable — refusing to key protections predictably");
+    base
+}
+
 pub struct RuntimeConfig {
     pub enable_crypto_cfg: bool,
     pub enable_memguard: bool,
@@ -154,7 +173,7 @@ pub fn init_runtime(config: &RuntimeConfig) {
     if config.enable_timing_traps {
         if timing::check_timing_trap(1000) {
             if config.enable_degradation {
-                let seed = derive_seed(&[0u8; 32], b"degradation");
+                let seed = derive_seed(&protection_base(), b"degradation");
                 let mut engine = degradation::DegradationEngine::new(seed);
                 engine.maybe_corrupt();
             }
@@ -177,7 +196,7 @@ pub fn init_runtime(config: &RuntimeConfig) {
         std::mem::forget(guard);
     }
     if config.enable_replay_poison {
-        let seed = derive_seed(&[0u8; 32], b"replay_poison");
+        let seed = derive_seed(&protection_base(), b"replay_poison");
         let mut engine = replay_poison::ReplayPoisonEngine::new(seed);
         let _ = engine.inject_entropy();
     }
@@ -190,7 +209,7 @@ pub fn init_runtime(config: &RuntimeConfig) {
     }
     if config.enable_port_entangle {
         let scheduler = port_entangle::ExecutionPortScheduler::new();
-        let base_key = derive_seed(&[0u8; 32], b"port_entangle");
+        let base_key = derive_seed(&protection_base(), b"port_entangle");
         let _derived = port_entangle::derive_key_from_timing(&base_key, config.port_entangle_seed);
         let _ = scheduler.port_config.alu_ports;
     }
@@ -207,7 +226,7 @@ pub fn init_runtime(config: &RuntimeConfig) {
 
 
     if config.enable_crypto_cfg {
-        let seed = derive_seed(&[0u8; 32], b"crypto_cfg");
+        let seed = derive_seed(&protection_base(), b"crypto_cfg");
         let mut cfg_state = crypto_cfg::CfgStateChain::new(seed);
         let token = cfg_state.advance();
         let _ = token;
@@ -238,7 +257,10 @@ pub fn init_runtime(config: &RuntimeConfig) {
         }
     }
     if config.enable_decrypt {
-        let key = decrypt::derive_block_key(&[0u8; 32], 0);
+        // Same LA-074 class: even the sanity exercise keyed itself with a
+        // public constant. Entropy-keyed, it exercises exactly the machinery
+        // real decryption uses.
+        let key = decrypt::derive_block_key(&protection_base(), 0);
         let _ = derive_seed(&key, b"decrypt_sanity");
         let _ = key;
     }
