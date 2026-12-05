@@ -77,7 +77,25 @@ def assign_class_ids(source: str) -> dict[str, int]:
     tree = ast.parse(source)
     visitor = _ClassIdVisitor()
     visitor.visit(tree)
-    return {name: class_id_for_name(name) for name in visitor.names}
+    # Line audit LA-130: raw truncation to u32 collides well inside a
+    # batch of wrappers, but the width is a wire-format constraint
+    # (runtime/src/jit.rs embeds the id as a u32 immediate in machine
+    # code), so widening is not available. Distinctness within the batch
+    # is instead guaranteed by deterministic rehashing: colliding names
+    # are rehashed with a counter suffix, in sorted order, so the mapping
+    # remains stable for identical source. Distinctness across
+    # independently compiled batches cannot be verified at this layer.
+    assigned: dict[str, int] = {}
+    used: set[int] = set()
+    for name in sorted(visitor.names):
+        cid = class_id_for_name(name)
+        counter = 0
+        while cid in used:
+            counter += 1
+            cid = class_id_for_name("%s#%d" % (name, counter))
+        assigned[name] = cid
+        used.add(cid)
+    return assigned
 
 
 def emit_wrapper_call(func_name: str, class_id: int) -> str:
