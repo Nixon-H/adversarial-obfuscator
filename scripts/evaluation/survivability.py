@@ -1,3 +1,4 @@
+import os
 from dataclasses import dataclass
 from typing import List, Optional
 
@@ -41,13 +42,36 @@ class SurvivabilityIndex:
         active_layers = []
         layer_flags = config.get('layers', config)
 
-        if layer_flags.get('watermark', True):
+        # LA-508: the pre-fix defaulted every layer flag to True, so a
+        # normal config={} call probed and reported watermark/VM/CFG/
+        # fragment layers as active even when the artifact was built
+        # without them -- contaminating the combined index with evidence
+        # about protections that never ran.  Absent explicit config,
+        # detect layers from the artifact's own evidence instead.
+        artifact_text = ""
+        if isinstance(protected_artifact, str):
+            try:
+                if os.path.isfile(protected_artifact):
+                    with open(protected_artifact, encoding="utf-8", errors="ignore") as fh:
+                        artifact_text = fh.read()
+                else:
+                    artifact_text = protected_artifact
+            except (IOError, OSError):
+                artifact_text = ""
+
+        def _layer_active(name, markers):
+            if name in layer_flags:
+                return bool(layer_flags[name])
+            # no explicit flag: detect from artifact evidence
+            return any(m in artifact_text for m in markers) if artifact_text else False
+
+        if _layer_active('watermark', ('_wm_', 'watermark', 'WM_')):
             active_layers.append('watermark')
-        if layer_flags.get('vm_opcode', True):
+        if _layer_active('vm_opcode', ('opcode', 'OPCODE', '_vm_', 'dispatch')):
             active_layers.append('vm_opcode')
-        if layer_flags.get('cfg', True):
+        if _layer_active('cfg', ('_state', 'cfg_flatten', 'while True:')):
             active_layers.append('cfg')
-        if layer_flags.get('fragment', True):
+        if _layer_active('fragment', ('fragment', '_frag', 'PART_')):
             active_layers.append('fragment')
 
         watermark_survival = None

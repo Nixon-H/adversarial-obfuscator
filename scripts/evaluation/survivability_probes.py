@@ -109,9 +109,23 @@ def probe_cfg(artifact) -> float:
     Returns 1.0 if CFG is completely different (high resistance),
     0.0 if identical (no resistance).
     """
-    orig_blocks = _extract_cfg_blocks(artifact)
+    # LA-507: _extract_cfg_blocks resolves a file path to contents but
+    # _normalize_source does not -- the pre-fix probe passed the path
+    # string itself into normalization, so the "normalized" text was the
+    # path (usually invalid Python) and reconstruction was structurally
+    # empty, making resistance a constant regardless of the artifact.
+    # Resolve the artifact ONCE and give both sides the real contents.
+    source_text = artifact
+    if isinstance(artifact, str) and os.path.isfile(artifact):
+        try:
+            with open(artifact, 'r') as fh:
+                source_text = fh.read()
+        except (IOError, OSError):
+            return 0.0
 
-    normalized = _normalize_source(artifact)
+    orig_blocks = _extract_cfg_blocks(source_text)
+
+    normalized = _normalize_source(source_text)
     recon_blocks = _reconstruct_cfg(normalized)
 
     if not orig_blocks:
