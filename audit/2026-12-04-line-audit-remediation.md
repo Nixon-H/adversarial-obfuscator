@@ -869,3 +869,9 @@ Operator directive: critical/high/medium only, stability+security focus.
 - **LA-307 critical FIXED**: bench classified every exception as vulnerability — inverted measurement (clean rejection scored worse than silent acceptance). Only hang/exhaustion/recursion count now. Pin: test_linefix_adversarial_classification (3).
 
 Process notes: self-reference pin trap hit twice more (LA-302, LA-304) — pins must target the exact fabrication, not the historical comment. A background-shell commit chain silently died once (LA-304 nearly lost) — verify git log after every commit.
+
+## Addendum — implementation-defect criticals (LA-338/339/347), 2026-12-06 late
+
+- **LA-347 critical FIXED** (`45e2496f`): documented `-o build/<name>_obfuscated.py` output shape caused packaging to delete the final artifact — copy skipped (same file) but os.remove ran unconditionally. Remove now conditional on a genuinely distinct staging file. Witnessed both directions. Pin: test_linefix_package_artifact_survival (3).
+- **LA-339 critical FIXED** (`2ec05a61`): MBA substitution rewrote integer-looking text inside string literals/char literals/comments — syntactically valid C with silently corrupted runtime strings. One-pass string/char/comment mask with escape handling now excludes those positions. Witnessed: literal intact across seeds, genuine constants still transform. Pin: test_linefix_mba_string_safety (3).
+- **LA-338 critical FIXED** (`d8b5b825`): encrypt_strings anchored on bare-name find + first-later-brace — with a forward declaration, the decrypt call landed in an unrelated function and payload strings stayed encrypted or multiply-XORed. Anchor is now the definition shape (name + params + opening brace). Witnessed all four match/no-match cases. Pin: test_linefix_string_injection (3).
