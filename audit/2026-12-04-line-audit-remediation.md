@@ -299,3 +299,16 @@ Verification: 79/79 vm+rop battery, 128/128 rop suites. Mac validation battery g
 
 Process notes: the LA-045 load_ir span replacement initially truncated the trailing main guard (caught by behavioral CLI verification before commit — the CLI went inert, exposing the deletion); round-trip exactness iterated to byte-exactness through brace-handling, signature, and param-sigil fidelity fixes.
 
+## Addendum 9 — LA-046 through LA-049 + fixed-set reconciliation (2026-12-05)
+
+| Finding | Commit | Fix summary |
+|---|---|---|
+| LA-046 | 50c60afe | `_coerce_build_seed` canonicalized: hex-looking strings of even length decode as hex (the serialization format generate_watermark emits), passphrases encode — generation/detection now interoperate on the same seed |
+| LA-047 | 50c60afe | per-bit watermark taken-edge correctness: verified fixed by the LA-044 topology rewrite (`taken_idx = 2 if bit_val == 1 else 1`); regression-pinned end-to-end — embed/write/reload/detect recovers exact mixed-bit watermarks |
+| LA-048 | fa53b9da | integrity injection declared `exit` as i32-returning — an ABI violation; now `declare void @exit(i32) noreturn` with matching call site, llvm-as verified |
+| LA-049 | fa53b9da | integrity injection merged duplicate `@llvm.global_ctors` definitions when composed with other constructor-using instrumentation; now merges entries into one array and fails closed honestly on shadow-symbol collisions |
+
+Fixed-set reconciliation: git-history scan shows the omitted history segment additionally fixed LA-037/038/039/040/041 (ROP compiler constant-folding, exact-register pop enforcement, ELF validation) plus scattered others — campaign total is ~70 findings, not the lower running estimate. `test_review_round3.py::test_watermark_block_is_not_its_own_successor` pinned the pre-LA-044 degenerate topology (both edges identical) and escaped the original LA-044 blast radius; reconciled to the corrected distinct-edge contract in fa53b9da.
+
+Deferred with assessment: LA-050 (llvmgen/lower.py substitutes zero/null for string phi inputs) — correct lowering requires materializing string constants as globals with ptr-typed phis, an architectural lowering decision; single substitution site at `_phi_placeholder` consumer, string phis originate in irgen decoys. Candidate treatments next window: correct global-materialization lowering or fail-closed honest refusal.
+
