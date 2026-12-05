@@ -748,14 +748,19 @@ class VMInterpreter:
 
     def _handle_leave(self):
         """
-        LEAVE: Pop FLAGS and PC from stack (inverse of ENTER).
+        LEAVE: Restore FLAGS and PC from the stack — the inverse of ENTER.
 
-        Requires at least 2 entries on the stack. Does nothing if
-        fewer than 2 entries are available (no halt).
+        Line audit LA-114: this used to pop and DISCARD both entries, so
+        the control state ENTER saved never round-tripped — frames exited
+        with whatever FLAGS/PC the interior happened to leave behind.
+        ENTER pushes PC first then FLAGS, so FLAGS is on top: pop order is
+        FLAGS then PC, each restored into its register.
         """
         if len(self.state["stack"]) >= 2:
-            self.state["stack"].pop()
-            self.state["stack"].pop()
+            flags = self.state["stack"].pop()
+            pc = self.state["stack"].pop()
+            self._set_reg(self.REG_FLAGS, flags)
+            self._set_reg(self.REG_PC, pc)
 
     def _handle_enc_load(self):
         """
