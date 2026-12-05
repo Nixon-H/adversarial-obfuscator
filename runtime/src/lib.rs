@@ -255,7 +255,10 @@ pub fn init_runtime(config: &RuntimeConfig) {
         let _ = hpc_key::derive_key_from_hpc(&base_key, config.hpc_seed);
     }
     if config.enable_sw_attestation {
-        let engine = std::sync::Arc::new(sw_attestation::AttestationEngine::new());
+        // Per-build attestation key derived from the embedded mutation seed:
+        // forging a response now requires reversing the artifact (LA-092).
+        let attestation_key = derive_seed(&config.mutation_seed, b"sw_attestation");
+        let engine = std::sync::Arc::new(sw_attestation::AttestationEngine::new(attestation_key));
         unsafe {
             engine.register_critical_region(
                 &INTEGRITY_MAGIC as *const _ as *const u8,
@@ -263,6 +266,11 @@ pub fn init_runtime(config: &RuntimeConfig) {
             );
         }
         engine.start();
+        // Line audit LA-093: the Arc used to drop at the end of this block,
+        // so the monitor thread's Weak could never upgrade and the thread
+        // exited immediately -- the attestation monitor never ran.  Same
+        // defect class as the exec guard; same established remedy.
+        std::mem::forget(engine);
         eprintln!("sw_attestation: attestation engine started");
     }
 
@@ -298,7 +306,8 @@ pub fn init_runtime(config: &RuntimeConfig) {
         }
         if config.enable_sw_attestation {
             let _measurement = tee_system.get_measurement();
-            let engine = std::sync::Arc::new(sw_attestation::AttestationEngine::new());
+            let attestation_key = derive_seed(&config.mutation_seed, b"sw_attestation");
+            let engine = std::sync::Arc::new(sw_attestation::AttestationEngine::new(attestation_key));
             // The returned measurement is a local array. Watch static storage,
             // not a pointer that would dangle after this block returns.
             unsafe {

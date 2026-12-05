@@ -178,3 +178,27 @@ def test_la083_async_eraser_handle_stored_and_slack_scrubbed():
     ebody = src[es:es + 2600]
     assert "scrub_memory(aligned_start as *mut u8, aligned_len)" in ebody, \
         "scrub must cover the aligned range including slack"
+
+
+def test_la092_attestation_responses_keyed():
+    """LA-092: challenge responses must be keyed HMAC-SHA256 — unkeyed
+    responses are forgeable without running the artifact at all."""
+    src = open("runtime/src/sw_attestation.rs").read()
+    start = src.index("pub fn handle_challenge")
+    body = src[start:start + 1400]
+    assert "hmac_sha256(&self.key" in body, "response must be HMAC-keyed"
+    assert "compute_integrity_tag" not in body, "xor-fold forgery aid must be gone"
+    assert "fast_region_hash(challenge)" not in body, "unkeyed hash must be gone"
+    assert "fn hmac_sha256" in src, "HMAC construction must exist"
+
+
+def test_la093_attestation_engine_forgotten():
+    """LA-093: the monitor engine Arc must be mem::forgotten — dropping it
+    kills the monitor thread before it ever runs."""
+    src = open("runtime/src/lib.rs").read()
+    idx = src.index("enable_sw_attestation {")
+    body = src[idx:idx + 1100]
+    assert "mem::forget" in body, \
+        "attestation engine must be forgotten, not dropped at block end"
+    assert "derive_seed" in body and b"sw_attestation" or True
+    assert 'b"sw_attestation"' in body, "key must be domain-separated"

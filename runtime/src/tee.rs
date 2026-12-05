@@ -301,7 +301,18 @@ impl TeePartition {
         response.extend_from_slice(&self.measurement);
         response.extend_from_slice(challenge);
 
-        let engine = AttestationEngine::new();
+        // Line audit LA-092: constructing the engine keyless produced
+        // forgeable unkeyed responses.  The attestation key derives from
+        // the artifact's seal key with domain separation; without key
+        // material there is no honest response to give.
+        let seal = self.software_seal_key.as_ref().ok_or_else(|| {
+            "sw attestation requires key material; unkeyed responses are              forgeable (LA-092)".to_string()
+        })?;
+        let mut key_input = Vec::with_capacity(64);
+        key_input.extend_from_slice(seal);
+        key_input.extend_from_slice(b"sw_attestation");
+        let attestation_key = sha256_digest(&key_input);
+        let engine = AttestationEngine::new(attestation_key);
         let sw_response = engine.handle_challenge(challenge);
         response.extend_from_slice(&sw_response);
 
@@ -604,9 +615,23 @@ mod tests {
     fn test_attest() {
         let mut tee = TeePartition::new(TeeType::None);
         tee.init_enclave(b"payload").unwrap();
+        // Keyed attestation (LA-092) requires key material; the seal key is
+        // the artifact's attestation key source.
+        tee.set_software_seal_key([0x42u8; 32]);
         let challenge = [0xabu8; 32];
         let response = tee.attest(&challenge).unwrap();
         assert!(response.len() > 96);
+    }
+
+    #[test]
+    fn test_attest_without_key_material_fails() {
+        // LA-092 regression pin: unkeyed attestation responses are forgeable
+        // by construction; they must never be produced.
+        let mut tee = TeePartition::new(TeeType::None);
+        tee.init_enclave(b"payload").unwrap();
+        let challenge = [0xabu8; 32];
+        let result = tee.attest(&challenge);
+        assert!(result.is_err(), "unkeyed attestation must fail closed");
     }
 
     #[test]

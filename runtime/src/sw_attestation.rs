@@ -10,13 +10,34 @@ const HASH_CAPACITY: usize = 32;
 static CHALLENGE_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 pub struct ChallengeHandler {
+    key: [u8; 32],
     last_challenge: Mutex<[u8; 32]>,
     last_response: Mutex<[u8; 32]>,
 }
 
+/// HMAC-SHA256 over the runtime's SHA-256 (ledger::sha256), RFC 2104.
+fn hmac_sha256(key: &[u8; 32], data: &[u8]) -> [u8; 32] {
+    const BLOCK: usize = 64;
+    let mut k = [0u8; BLOCK];
+    k[..32].copy_from_slice(key);
+    let mut inner = Vec::with_capacity(BLOCK + data.len());
+    for b in k.iter() {
+        inner.push(b ^ 0x36);
+    }
+    inner.extend_from_slice(data);
+    let inner_hash = crate::ledger::sha256(&inner);
+    let mut outer = Vec::with_capacity(BLOCK + 32);
+    for b in k.iter() {
+        outer.push(b ^ 0x5c);
+    }
+    outer.extend_from_slice(&inner_hash);
+    crate::ledger::sha256(&outer)
+}
+
 impl ChallengeHandler {
-    pub fn new() -> Self {
+    pub fn new(key: [u8; 32]) -> Self {
         ChallengeHandler {
+            key,
             last_challenge: Mutex::new([0u8; 32]),
             last_response: Mutex::new([0u8; 32]),
         }
@@ -25,14 +46,20 @@ impl ChallengeHandler {
     pub fn handle_challenge(&self, challenge: &[u8]) -> Vec<u8> {
         let counter = CHALLENGE_COUNTER.fetch_add(1, Ordering::SeqCst);
 
+        // Line audit LA-092: the old response was counter || sha256(challenge)
+        // || xor-fold -- no secret key anywhere, so any attacker or emulator
+        // could mint valid-looking responses without running the protected
+        // artifact at all.  The response is now bound to the artifact's
+        // embedded per-build attestation key through HMAC-SHA256 over the
+        // counter and challenge; forging requires reversing the artifact.
         let mut response = Vec::with_capacity(64);
         response.extend_from_slice(&counter.to_le_bytes());
 
-        let hash = Self::fast_region_hash(challenge);
-        response.extend_from_slice(&hash);
-
-        let integrity = Self::compute_integrity_tag(&response);
-        response.extend_from_slice(&integrity);
+        let mut mac_input = Vec::with_capacity(8 + challenge.len());
+        mac_input.extend_from_slice(&counter.to_le_bytes());
+        mac_input.extend_from_slice(challenge);
+        let mac = hmac_sha256(&self.key, &mac_input);
+        response.extend_from_slice(&mac);
 
         if let Ok(mut lc) = self.last_challenge.lock() {
             let len = challenge.len().min(32);
@@ -201,9 +228,9 @@ pub struct AttestationEngine {
 }
 
 impl AttestationEngine {
-    pub fn new() -> Self {
+    pub fn new(attestation_key: [u8; 32]) -> Self {
         AttestationEngine {
-            challenge_handler: ChallengeHandler::new(),
+            challenge_handler: ChallengeHandler::new(attestation_key),
             memory_watch: MemoryWatch::new(),
             running: AtomicBool::new(false),
         }
@@ -281,7 +308,7 @@ mod tests {
 
     #[test]
     fn test_challenge_response_roundtrip() {
-        let handler = ChallengeHandler::new();
+        let handler = ChallengeHandler::new([0x42u8; 32]);
         let challenge = b"test challenge data";
         let response = handler.handle_challenge(challenge);
         assert!(response.len() >= 8);
@@ -290,7 +317,7 @@ mod tests {
 
     #[test]
     fn test_challenge_counter_increments() {
-        let handler = ChallengeHandler::new();
+        let handler = ChallengeHandler::new([0x42u8; 32]);
         let r1 = handler.handle_challenge(b"data");
         let r2 = handler.handle_challenge(b"data");
         assert_ne!(r1[..8], r2[..8]);
@@ -298,7 +325,7 @@ mod tests {
 
     #[test]
     fn test_challenge_unique_per_input() {
-        let handler = ChallengeHandler::new();
+        let handler = ChallengeHandler::new([0x42u8; 32]);
         let r1 = handler.handle_challenge(b"input1");
         let r2 = handler.handle_challenge(b"input2");
         assert_ne!(r1, r2);
@@ -338,20 +365,20 @@ mod tests {
 
     #[test]
     fn test_attestation_engine_create() {
-        let engine = AttestationEngine::new();
+        let engine = AttestationEngine::new([0x42u8; 32]);
         assert!(!engine.running.load(Ordering::SeqCst));
     }
 
     #[test]
     fn test_attestation_engine_handle_challenge() {
-        let engine = AttestationEngine::new();
+        let engine = AttestationEngine::new([0x42u8; 32]);
         let response = engine.handle_challenge(b"test challenge");
         assert!(!response.is_empty());
     }
 
     #[test]
     fn test_attestation_engine_verify_integrity() {
-        let engine = AttestationEngine::new();
+        let engine = AttestationEngine::new([0x42u8; 32]);
         let data = 0x42u8;
         unsafe { engine.register_critical_region(&data, 1) };
         let result = engine.verify_integrity();
