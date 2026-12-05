@@ -66,10 +66,16 @@ class ReasoningLoopInjector:
         while (insert_idx < len(tree.body)
                and isinstance(tree.body[insert_idx], (ast.Import, ast.ImportFrom))):
             insert_idx += 1
+        taken = set()
+        for sub in ast.walk(tree):
+            if isinstance(sub, ast.Name):
+                taken.add(sub.id)
+            elif isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                taken.add(sub.name)
         for func in funcs:
             if depth < 2:
                 continue
-            chain = self._build_chain(func.name, depth)
+            chain = self._build_chain(func.name, depth, taken)
             trap_funcs = self._build_trap_functions(chain, func)
             self._inject_trap_into_func(func, chain)
             for tf in trap_funcs:
@@ -79,12 +85,28 @@ class ReasoningLoopInjector:
         ast.fix_missing_locations(tree)
         return tree
 
-    def _build_chain(self, entry_name: str, depth: int) -> list[str]:
+    def _build_chain(self, entry_name: str, depth: int,
+                     taken: set | None = None) -> list[str]:
         names = [entry_name]
+        # Line audit LA-139: trap names are inserted at module scope, so a
+        # collision with a payload name — or another generated trap —
+        # silently overwrites a function and rewires the call graph.
+        # Names are allocated collision-free against the scope's
+        # identifiers and against each other.
+        if taken is None:
+            taken = set()
         for _ in range(depth - 1):
             # Seeded RNG (self._rng), not secrets.token_hex: reproducible
             # per-seed builds instead of unseeded global randomness.
-            names.append(f"_nx_trap_{self._rng.getrandbits(32):08x}")
+            candidate = f"_nx_trap_{self._rng.getrandbits(32):08x}"
+            attempts = 0
+            while candidate in taken and attempts < 100:
+                candidate = f"_nx_trap_{self._rng.getrandbits(32):08x}"
+                attempts += 1
+            if candidate in taken:
+                raise RuntimeError("unable to allocate collision-free trap name")
+            taken.add(candidate)
+            names.append(candidate)
         names.append(entry_name)
         return names
 
@@ -152,7 +174,18 @@ class ReasoningLoopInjector:
             body=[trap_call],
             orelse=[],
         )
-        func.body.insert(0, wrapper)
+        # Line audit LA-138: Python recognizes a docstring only as the
+        # FIRST statement of the body. Inserting the trap at index 0
+        # demoted the payload's documentation to a no-op expression and
+        # set __doc__ to None. The trap goes after the docstring when one
+        # is present — instrumentation must not eat introspection metadata.
+        idx = 0
+        if (func.body
+                and isinstance(func.body[0], ast.Expr)
+                and isinstance(func.body[0].value, ast.Constant)
+                and isinstance(func.body[0].value.value, str)):
+            idx = 1
+        func.body.insert(idx, wrapper)
 
     def _make_opaque_predicate(self, break_cycle: bool) -> ast.Compare:
         a = self._rng.randint(5, 50)
