@@ -958,9 +958,47 @@ def _unescape_ir_string(s: str) -> str:
     return "".join(out)
 
 
+def _promote_string_slots(module: dict) -> None:
+    """Type-consistency promotion for pointer-carrying slots.
+
+    Line audit LA-052: the parse side correctly stores a string constant
+    as a pointer to its interned global bytes, but nothing updated the
+    receiving slot — `store ptr` (8 bytes on x86_64) landed in an
+    `alloca i32` (4 bytes), a pointer-width write into a narrower slot
+    corrupting adjacent stack, while loads still read back i32.  LLVM
+    opaque pointers make mixed stores type-legal, so the ONLY correct
+    invariant is size/semantic consistency: any slot that receives a
+    pointer-typed store is pointer-typed — its alloca widens and its
+    loads read pointers.
+    """
+    for func in module.get("functions", []):
+        blocks = func.get("blocks", [])
+        ptr_slots: set[str] = set()
+        for block in blocks:
+            for instr in block.get("instructions", []):
+                if (instr.get("opcode") == "store"
+                        and instr.get("type") == "ptr"):
+                    slot = str(instr.get("ptr", "")).strip()
+                    if slot.startswith("%"):
+                        ptr_slots.add(slot)
+        if not ptr_slots:
+            continue
+        for block in blocks:
+            for instr in block.get("instructions", []):
+                if (instr.get("opcode") == "alloca"
+                        and str(instr.get("result", "")).strip() in ptr_slots
+                        and instr.get("type") != "ptr"):
+                    instr["type"] = "ptr"
+                elif (instr.get("opcode") == "load"
+                        and str(instr.get("ptr", "")).strip() in ptr_slots
+                        and instr.get("type") != "ptr"):
+                    instr["type"] = "ptr"
+
+
 def lower_ir_to_llvm(ir_text: str, module_name: str = "nixon_module") -> str:
     parser = NixonIRParser(ir_text)
     module = parser.parse()
+    _promote_string_slots(module)
 
     target_triple = "x86_64-pc-linux-gnu"
     data_layout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
