@@ -932,6 +932,37 @@ class MicroJITEngine:
         """
         if not register_map:
             return code
+        # Line audit LA-023: the map documents as a bijection but was never
+        # validated — a caller passing a non-injective or out-of-range map
+        # silently MERGED distinct architectural registers, corrupting the
+        # rewritten block's semantics while remaining well-formed bytes.
+        # Validate the composed map (explicit entries plus implicit identity
+        # for unmentioned registers) before rewriting anything:
+        #   * every key/value must be a register number in 0..15;
+        #   * explicit values must be injective;
+        #   * no explicit value may collide with the identity mapping of a
+        #     register that has no explicit entry.
+        for old_r, new_r in register_map.items():
+            if not isinstance(old_r, int) or not isinstance(new_r, int) \
+                    or isinstance(old_r, bool) or isinstance(new_r, bool) \
+                    or not (0 <= old_r <= 15) or not (0 <= new_r <= 15):
+                raise ValueError(
+                    "register_map entries must be register numbers 0-15, "
+                    "got %r -> %r" % (old_r, new_r))
+        explicit_values = list(register_map.values())
+        if len(set(explicit_values)) != len(explicit_values):
+            raise ValueError(
+                "register_map is not injective: duplicate target registers")
+        unmapped_identity = set(range(16)) - set(register_map.keys())
+        # a value colliding with an unmapped identity is fine ONLY when it is
+        # that register's own identity entry (old == new), which preserves
+        # the composed bijection
+        for old_r, new_r in register_map.items():
+            if new_r in unmapped_identity and new_r != old_r:
+                raise ValueError(
+                    "register_map is not a composed bijection: target %d "
+                    "collides with the implicit identity of unmapped "
+                    "register %d" % (new_r, new_r))
         if not _fully_decodable(code):
             # VEX/EVEX or an unknown opcode: a partial rewrite would corrupt
             # instruction boundaries, so leave the block untouched.
