@@ -284,3 +284,18 @@ Key analysis notes for the crypto cluster (LA-086/087/092/095) — NOT yet fixed
   host must decrypt. Verify the host-side decrypt wiring exists before relying on end-to-end VM execution.
 
 Verification: 79/79 vm+rop battery, 128/128 rop suites. Mac validation battery green at 57831ac1 (23/23 pins).
+
+## Addendum 8 — LA-030 through LA-045 (2026-12-05)
+
+| Finding | Commit | Fix summary |
+|---|---|---|
+| LA-030 | 3703dc9c | ORAM annotation verification-gated (AST-invariance): annotations no longer insert into multiline string literals; detection parses real comments via tokenize, rejecting string/prose false positives |
+| LA-031 | e91527c2 | SSA variant generation seed-parameterized (name-only public reproducibility gone); phi positions are honest permutations of actual leading phi nodes rather than decorative indices |
+| LA-032/LA-033 | 824060c6 | TEE enclave-stub generation and cross-boundary partition fail closed honestly — the argc/argv interface carries no element sizes so correct serialization is impossible within the design; clean no-cross-call partitioning still works |
+| LA-035/LA-036 | a874146d | port-entanglement function pattern accepts dotted/quoted LLVM names; body scanning ignores braces inside strings and comments |
+| LA-043 | (variant CLI) | generate writes the variant-pool JSON that select requires; end-to-end CLI round-trip works (both argparse layers) |
+| LA-044 | 4c3fbd2a | watermark blocks integrate into control-flow topology by victim-edge interception (reachable from entry, semantically transparent taken-edge) with splice fallback for straight-line functions — no longer dead unreachable debris |
+| LA-045 | 9da29f38 | load_ir parses br/jmp/ret terminators structurally, preserves every non-terminator instruction byte-exactly as raw-text passthrough (new _raw_text support in IrInstruction), keeps function signatures — the pre-fix NOP-filled parse corrupted input IR; gen emits metadata JSON, embed consumes it; ECC watermarks round-trip end-to-end |
+
+Process notes: the LA-045 load_ir span replacement initially truncated the trailing main guard (caught by behavioral CLI verification before commit — the CLI went inert, exposing the deletion); round-trip exactness iterated to byte-exactness through brace-handling, signature, and param-sigil fidelity fixes.
+
