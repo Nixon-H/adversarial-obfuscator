@@ -31,3 +31,18 @@ def test_la185_docstring_keeps_position():
     _inject_prompt_constants(tree, ["injected"], 0)
     assert isinstance(tree.body[0], ast.Expr)
     assert tree.body[0].value.value == "doc"
+
+
+def test_la191_cmp_dispatch_is_lazy():
+    """LA-191 verified already-remediated; pin the invariant: comparison
+    dispatch must be an if/elif chain — a result dict eagerly evaluates
+    every operator, raising on type-incompatible pairs the program never
+    invoked."""
+    src = open("obfuscator/vm_dispatch.py").read()
+    idx = src.index("_h_cmp")
+    body = src[idx:idx + 1500]
+    assert "elif" in body, "comparison dispatch must be lazy elif-chain"
+    # the eager-dict shape: a dict literal containing multiple comparisons
+    import re
+    assert not re.search(r"\{[^}]*_a==_b[^}]*_a<_b[^}]*\}", body), \
+        "eager comparison dict detected"
