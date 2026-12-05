@@ -112,30 +112,49 @@ _OPERAND_WIDTHS: dict[int, int] = {
 }
 
 
-def remap_bytecode(bytecode: bytearray, opcode_map: dict[int, int]) -> bytearray:
+def remap_bytecode(bytecode: bytearray, opcode_map: dict[int, int], *, reverse: bool = False) -> bytearray:
     """
     Remap bytecode opcodes using the given opcode map.
 
     Walks the stream at INSTRUCTION BOUNDARIES using each opcode's fixed
     operand width and copies operand bytes verbatim: the wire format has no
     operand type tags, so remapping operand bytes would corrupt them (the
-    old byte-at-a-time loop did exactly that). Input opcode bytes are logical
-    opcodes and are mapped directly. Passing the inverse map restores the
-    original stream. An inverse-then-forward lookup is wrong for a full
-    permutation because a logical opcode can equal another opcode's physical
-    value and be misclassified before the direct mapping.
+    old byte-at-a-time loop did exactly that).
+
+    ``opcode_map`` is always the forward logical-to-physical map.  With
+    ``reverse=True`` it is inverted internally and operand widths are looked
+    up from the RECOVERED logical opcode.
+
+    Line audit LA-025: the pre-fix contract told callers to pass an inverse
+    map to undo a remap, but the walking loop keyed operand widths with the
+    INPUT byte against the logical-keyed width table — correct only in the
+    forward direction.  An inverse walk indexed the table with PHYSICAL
+    bytes, so any permutation crossing width classes desynchronized the
+    stream and corrupted every following instruction boundary while
+    appearing successful.  Direction is now explicit and widths are always
+    keyed by the true logical opcode, mirroring vm/ephemeral_isa.py.
     """
     if len(bytecode) == 0:
         return bytearray(bytecode)
+
+    if reverse:
+        walk_map = {physical: logical for logical, physical in opcode_map.items()}
+    else:
+        walk_map = dict(opcode_map)
 
     remapped = bytearray()
 
     i = 0
     n = len(bytecode)
     while i < n:
-        logical = bytecode[i]
-        physical = opcode_map.get(logical, logical)
-        remapped.append(physical & 0xFF)
+        opcode_byte = bytecode[i]
+        out_opcode = walk_map.get(opcode_byte, opcode_byte)
+        remapped.append(out_opcode & 0xFF)
+        # Width is a property of the LOGICAL opcode.  Forward walks read
+        # logical bytes directly; reverse walks recover the logical opcode
+        # from the inverse lookup.  Keying by the input byte in both cases
+        # was the LA-025 desynchronization defect.
+        logical = opcode_byte if not reverse else out_opcode
         width = _OPERAND_WIDTHS.get(logical, 0)
         remapped.extend(bytecode[i + 1:i + 1 + width])
         i += 1 + width
