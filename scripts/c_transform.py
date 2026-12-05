@@ -160,15 +160,23 @@ def encrypt_strings(source: str, seed: bytes,
     # (implicit int), not a call -- gcc reported
     #   conflicting types for '__nx_decrypt_strings'; have 'int()'
     # because the call was at module level.
-    tab_pos = new_source.find(_CYX_STRING_TAB_INIT)
-    if tab_pos >= 0:
-        # Find the opening brace of __Pyx_InitStrings.
-        brace = new_source.find("{", tab_pos)
-        if brace >= 0:
-            insert_at = brace + 1
-            newline = "\n" if new_source[insert_at - 1] != "\n" else ""
-            new_source = (new_source[:insert_at] + newline + call
-                          + new_source[insert_at:])
+    # LA-338: bare-name find() hits the forward declaration
+    # `static int __Pyx_InitStrings(void);` when one exists, and the
+    # first later `{` then belongs to some unrelated function -- the
+    # decrypt call landed in the wrong body while the real InitStrings
+    # never ran it, leaving payload strings encrypted (or multiply-XORed
+    # if the wrong body runs repeatedly).  Match the DEFINITION: the
+    # name, its parameter list, then the opening brace -- a prototype
+    # ends in ';' and can never match this shape.
+    defm = re.search(
+        re.escape(_CYX_STRING_TAB_INIT) + r"\s*\([^)]*\)\s*\{",
+        new_source)
+    if defm:
+        brace = defm.end() - 1
+        insert_at = brace + 1
+        newline = "\n" if new_source[insert_at - 1] != "\n" else ""
+        new_source = (new_source[:insert_at] + newline + call
+                      + new_source[insert_at:])
     return new_source, count
 
 
