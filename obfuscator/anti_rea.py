@@ -981,6 +981,61 @@ class AntiReaInjector(ast.NodeTransformer):
         body += "\n\n" + oblig_src
 
         added = ast.parse(body).body
+
+        # Line audit LA-198: every generated name — arch/evidence/canary
+        # constants, BPE identifiers, decoy functions — landed in the module
+        # namespace with no hygiene check against payload bindings, so a
+        # payload already using the spelling was overwritten or captured.
+        # The generated forest is self-contained and decoy names are
+        # re-derived from the AST below, so colliding bindings rename
+        # consistently in place: deterministic, no regeneration roulette.
+        payload_bindings = set()
+        for _pn in ast.walk(node):
+            if isinstance(_pn, ast.Name) and isinstance(_pn.ctx, (ast.Store, ast.Del)):
+                payload_bindings.add(_pn.id)
+            elif isinstance(_pn, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                payload_bindings.add(_pn.name)
+        generated_binds = {}  # spelling -> True, in first-seen order
+        for _piece in added:
+            for _gn in ast.walk(_piece):
+                if isinstance(_gn, ast.Name) and isinstance(_gn.ctx, (ast.Store, ast.Del)):
+                    generated_binds.setdefault(_gn.id, True)
+                elif isinstance(_gn, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    generated_binds.setdefault(_gn.name, True)
+        collisions = sorted(set(generated_binds) & payload_bindings)
+        if collisions:
+            rename_map = {}
+            for coll in collisions:
+                n = 1
+                while "%s__nx%d" % (coll, n) in payload_bindings or "%s__nx%d" % (coll, n) in generated_binds:
+                    n += 1
+                rename_map[coll] = "%s__nx%d" % (coll, n)
+
+            class _GeneratedRenamer(ast.NodeTransformer):
+                def visit_Name(self, n):
+                    if n.id in rename_map:
+                        n.id = rename_map[n.id]
+                    return n
+
+                def visit_FunctionDef(self, n):
+                    if n.name in rename_map:
+                        n.name = rename_map[n.name]
+                    self.generic_visit(n)
+                    return n
+
+                def visit_AsyncFunctionDef(self, n):
+                    return self.visit_FunctionDef(n)
+
+                def visit_ClassDef(self, n):
+                    if n.name in rename_map:
+                        n.name = rename_map[n.name]
+                    self.generic_visit(n)
+                    return n
+
+            _renamer = _GeneratedRenamer()
+            added = [_renamer.visit(_piece) for _piece in added]
+            ast.fix_missing_locations(ast.Module(body=list(added), type_ignores=[]))
+
         # BEFORE the payload body, not after it. A woven call runs at the top of a
         # real function, and if that function is called by module-level code the
         # decoy must already exist -- appending put the definitions after the
