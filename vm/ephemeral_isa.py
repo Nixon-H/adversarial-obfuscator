@@ -563,35 +563,47 @@ def decode_instruction_length(
 
     The logical_opcode is used to look up the expected operand byte count
     from OPCODE_OPERAND_BYTES.
+
+    Line audit LA-103 failure contract: truncated or malformed operand
+    data raises ValueError. The previous design clamped reads to the end
+    of the buffer and returned partially-missing operands as if they were
+    complete, so corrupt bytecode executed with silently shifted semantics
+    instead of failing validation. Corrupt input must never decode.
     """
     if pc >= len(bytecode):
-        return 0, b""
+        raise ValueError("decode_instruction_length: pc out of range")
 
     if encoding_mode == "fixed":
         n_op = OPCODE_OPERAND_BYTES.get(logical_opcode, 0)
         end = pc + 1 + n_op
-        consumed = min(end, len(bytecode)) - pc
+        if end > len(bytecode):
+            raise ValueError(
+                f"truncated fixed-mode instruction at pc {pc}: "
+                f"need {n_op} operand bytes, have {len(bytecode) - pc - 1}")
         operand_data = bytecode[pc + 1:pc + 1 + n_op] if n_op > 0 else b""
-        return consumed, operand_data
+        return end - pc, operand_data
 
     elif encoding_mode == "variable":
         if pc + 1 >= len(bytecode):
-            return 1, b""
+            raise ValueError(f"truncated variable-mode length byte at pc {pc}")
         total_len = bytecode[pc]
         if total_len < 2:
-            return 1, b""
+            raise ValueError(f"malformed variable-mode length {total_len} at pc {pc}")
         end = pc + total_len
-        cap_end = min(end, len(bytecode))
+        if end > len(bytecode):
+            raise ValueError(
+                f"truncated variable-mode instruction at pc {pc}: "
+                f"declared length {total_len} exceeds remaining {len(bytecode) - pc}")
         op_start = pc + 2
-        operand_data = bytecode[op_start:cap_end] if op_start < cap_end else b""
-        return cap_end - pc, operand_data
+        operand_data = bytecode[op_start:end] if op_start < end else b""
+        return end - pc, operand_data
 
     elif encoding_mode == "field_shuffle":
         n_op = OPCODE_OPERAND_BYTES.get(logical_opcode, 0)
         if pc + 1 + n_op > len(bytecode):
-            n_op = len(bytecode) - pc - 1
-            if n_op < 0:
-                return 1, b""
+            raise ValueError(
+                f"truncated field_shuffle instruction at pc {pc}: "
+                f"need {n_op} operand bytes, have {len(bytecode) - pc - 1}")
         shuffled = bytecode[pc + 1:pc + 1 + n_op]
         if field_perm and n_op > 0:
             unshuffled = apply_field_unshuffle(bytes(shuffled), field_perm)
@@ -599,4 +611,4 @@ def decode_instruction_length(
             unshuffled = bytes(shuffled)
         return 1 + n_op, unshuffled
 
-    return 1 + len(bytecode) - pc - 1, bytecode[pc + 1:]
+    raise ValueError(f"unknown encoding mode: {encoding_mode!r}")
