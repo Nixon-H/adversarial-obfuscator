@@ -155,3 +155,33 @@ C signature in `native/`, sweep ALL consumers: Rust extern blocks (runtime/src),
 Python ctypes/cffi, and the generated-C toolchains.  The Rust crate links
 `native/simd_vm.c` directly via build.rs.  Verification must include
 `cargo test --lib` in runtime/ — 245/245 green after the alignment fix.
+
+## ROP cluster + LA-108 completion record (continuation 2, HEAD bacc303b)
+
+Fixed and pushed:
+- **LA-037** (critical) — ROP compiler semantic model rebuilt fail-closed: binary/icmp results constant-fold
+  correctly instead of recording zero; load/alloca results tracked as runtime provenance and any attempt to
+  materialize them raises `RopSemanticsError`; br/jmp/divergent-phi/unknown opcodes reject honestly.
+  Dead loads do not block compilation (precise boundary). Pins: `tests/test_linefix_rop_regressions.py`.
+- **LA-038** (high) — `_emit_pop_imm` wrong-register fallback eliminated; missing exact pop gadget fails the compile.
+- **LA-039** (critical) — stack pivot rewritten: `ret` kickoff (pops chain[0] into rip) replaces `jmp rsp`
+  (which executed chain data as code); cookie preserved in r15 instead of pushed onto the executing stack.
+  Stale pin in test_review_round3 reconciled.
+- **LA-040** (high) — gadget scanning validates ELF by content not filename; silent substitution of /bin/ls or
+  libc eliminated; gadget addresses are correct ELF vaddrs (the old code double-counted a hardcoded 0x400000 base).
+- **LA-041** (high) — `db <byte>` pseudo-decode eliminated; capstone-accurate decoding when installed (it is,
+  v5.0.7) with strict fail-closed hand-rolled fallback. /bin/true scan: 77 honest gadgets, zero db bytes.
+- **LA-108** (critical) — mutating VM pipeline now encrypts the MUTATED bytecode (previously discarded) and
+  generates the interpreter from the mutation's opcode permutation via the ephemeral machinery (exact same
+  dispatch-key wiring). Pins: `tests/test_linefix_vm_mutation_regressions.py` — level-difference sensitivity,
+  dispatch-table identity, and not-the-unmutated-form.
+
+Key analysis notes for the crypto cluster (LA-086/087/092/095) — NOT yet fixed:
+- LA-086: `make_nonce` = SHA256(key)[..8] || ctx-le. Whether keystream reuse is exploitable depends on the
+  build-time ENCRYPTION side reusing the same derivation — requires cross-language (Python build + Rust runtime)
+  analysis before designing. Do not one-line-patch this: nonce derivation, key derivation, and fragment
+  uniqueness interact. Design-level fix.
+- LA-108 note: `generate_ephemeral_interpreter_source` documents that the C runtime cannot AES-decrypt —
+  host must decrypt. Verify the host-side decrypt wiring exists before relying on end-to-end VM execution.
+
+Verification: 79/79 vm+rop battery, 128/128 rop suites. Mac validation battery green at 57831ac1 (23/23 pins).
