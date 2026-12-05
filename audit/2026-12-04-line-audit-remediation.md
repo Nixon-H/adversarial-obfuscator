@@ -899,3 +899,8 @@ Process notes: replace-with-count-1 hit the wrong of two same-shaped anchors onc
 - **LA-503 critical FIXED**: multi-tool extraction zeroed protection inputs (same disease as LA-489); tool_simulator ladders doubly inverted. Corrected + pre-existing tests reconciled to resistance semantics. Semantics note: components are now consistently resistance ESTIMATES (higher = more resistant) across all benches; two pre-existing tests that pinned the inverted ordering were reconciled with documentation.
 
 Process: self-reference pin trap hit again (LA-490 comment). Semantic-direction analysis required care — the incoherence was pre-existing across the whole evaluation layer.
+
+## Addendum — survivability criticals, 2026-12-06 late+++
+
+- **LA-507 critical FIXED** (`551e61be` joint): probe_cfg passed the artifact PATH into normalization — structurally empty measurement. Path resolved once, real contents measured.
+- **LA-508 critical FIXED** (joint): all layer flags defaulted True — phantom protections probed/reported. Explicit config or artifact evidence now drives activation.
