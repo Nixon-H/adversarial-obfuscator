@@ -696,7 +696,14 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
                 options['_vm_referenced_attrs'] & options['_vm_const_strings'])
         ast.fix_missing_locations(tree)
 
-        tree = _red.visit(tree)
+        # Line audit LA-230: temporal redundancy honours the configuration
+        # contract. It used to run unconditionally — even a caller who
+        # explicitly disabled every mutation pass got rewritten signatures
+        # with no opt-out at all. Default stays enabled (protection is the
+        # default posture), but an explicit False is now honoured exactly
+        # like break_decompiler and the other passes.
+        if options.get('temporal_redundancy', True):
+            tree = _red.visit(tree)
         # Counter-REA shields, ported from BLA. FIRST for the same reason the
         # redundancy wrapper is: they append decoy defs and chaff constants that
         # the later passes would otherwise rewrite or drop, and they must be
