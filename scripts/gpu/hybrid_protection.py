@@ -32,8 +32,14 @@ def gpu_parallel_transform(data: List[int], seed: int) -> List[int]:
 
 
 class HybridProtector:
-    def __init__(self, seed: int = 0xDEADBEEF):
+    def __init__(self, seed: int = 0xDEADBEEF, secret: bytes = b""):
         self.seed = seed
+        # LA-609: caller-supplied secret key material is the ONLY source
+        # of actual secrecy.  Without it the transformation is keyed
+        # obfuscation (public-seed derivation) -- honestly labeled via
+        # secrecy_level, never represented as encryption-grade secrecy.
+        self._key_material = secret if secret else b"public-seed:" + seed.to_bytes(8, "little")
+        self.secrecy_level = "keyed" if secret else "obfuscation_only"
         self.gpu_executor = GPUExecutor(use_gpu=None)
         self.cpu_control_flow: List[str] = []
         self.gpu_crypto_ops: List[Dict[str, Any]] = []
@@ -58,25 +64,50 @@ class HybridProtector:
         self.gpu_crypto_ops = gpu_ops
         return cpu_ops, gpu_ops
 
+    @staticmethod
+    def _keystream(key: bytes, length: int) -> bytes:
+        """sha256-counter keystream expansion.
+
+        LA-609: the pre-fix cipher was repeating-key XOR with a fixed
+        0xA5 mask -- a 16-byte repeating key over structured code is
+        trivially broken even WITHOUT key access.  The keystream now
+        expands the key material with a counter-chained hash, so the
+        effective key length spans the whole input.
+        """
+        out = bytearray()
+        counter = 0
+        while len(out) < length:
+            out.extend(hashlib.sha256(key + counter.to_bytes(4, "little")).digest())
+            counter += 1
+        return bytes(out[:length])
+
     def encrypt_gpu_code(self, code: bytes, key: bytes) -> bytes:
-        encrypted = bytearray(len(code))
-        for i in range(len(code)):
-            k = key[i % len(key)]
-            encrypted[i] = code[i] ^ k ^ 0xA5
-        return bytes(encrypted)
+        ks = self._keystream(key, len(code))
+        return bytes(c ^ k for c, k in zip(code, ks))
 
     def decrypt_gpu_code(self, encrypted: bytes, key: bytes) -> bytes:
-        decrypted = bytearray(len(encrypted))
-        for i in range(len(encrypted)):
-            k = key[i % len(key)]
-            decrypted[i] = encrypted[i] ^ k ^ 0xA5
-        return bytes(decrypted)
+        ks = self._keystream(key, len(encrypted))
+        return bytes(c ^ k for c, k in zip(encrypted, ks))
+
+    def _fragment_key(self, fragment_id: int) -> bytes:
+        """Derive the fragment key at use-time -- never persisted.
+
+        LA-609: the pre-fix stored keys in gpu_key_store IN THE SAME
+        OBJECT as the ciphertext, so anyone with the artifact held both
+        -- zero secrecy regardless of cipher strength.  Keys are now
+        re-derived from the protector's key material on each use.
+        """
+        return hashlib.sha256(
+            b"gpu-frag-key:" + self._key_material + fragment_id.to_bytes(8, "little")
+        ).digest()
 
     def store_gpu_code(self, fragment_id: int, code: bytes) -> Tuple[int, bytes]:
-        key = hashlib.sha256(f"{self.seed}:{fragment_id}".encode()).digest()[:16]
+        # LA-609: the key is derived at use-time and NEVER written into
+        # gpu_key_store beside the ciphertext.  gpu_key_store is retained
+        # as a (now permanently empty) attribute for API compatibility.
+        key = self._fragment_key(fragment_id)
         encrypted = self.encrypt_gpu_code(code, key)
         self.gpu_code_store[fragment_id] = encrypted
-        self.gpu_key_store[f"frag_{fragment_id}"] = key
         return fragment_id, encrypted
 
     def load_gpu_code(self, fragment_id: int) -> bytes:
@@ -87,9 +118,7 @@ class HybridProtector:
         if fragment_id not in self.gpu_code_store:
             raise KeyError("unknown gpu fragment id: %r" % (fragment_id,))
         encrypted = self.gpu_code_store[fragment_id]
-        key = self.gpu_key_store.get("frag_%s" % fragment_id)
-        if not key:
-            raise KeyError("missing gpu key for fragment id: %r" % (fragment_id,))
+        key = self._fragment_key(fragment_id)
         return self.decrypt_gpu_code(encrypted, key)
 
     def execute_gpu_crypto(self, data: bytes, kernel_type: str = "encrypt") -> bytes:
