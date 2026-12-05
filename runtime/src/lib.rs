@@ -143,6 +143,12 @@ pub fn init_runtime(config: &RuntimeConfig) {
             if !ledger::full_integrity_check(&text_section, proof) {
                 selfdestruct::scrub_and_exit(1);
             }
+        } else {
+            // Line audit LA-076: an enabled ledger check with no proof
+            // metadata is a packaging violation, not a configuration to
+            // honor — silently skipping converted the protection into a
+            // no-op exactly when the operator believed it was armed.
+            selfdestruct::scrub_and_exit(1);
         }
     }
     if config.enable_timing_traps {
