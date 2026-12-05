@@ -1,0 +1,33 @@
+"""Regression pins for obfuscator/adversarial.py line-audit fixes."""
+import sys, os, ast
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+
+def test_la185_docstring_future_import_stays_valid():
+    """Constants must not land before `from __future__` — the count loop
+    used to break on the docstring and insert at index 1, producing
+    invalid Python."""
+    from obfuscator.adversarial import _inject_prompt_constants
+    tree = ast.parse('"""doc"""\nfrom __future__ import annotations\nimport os\nx = 1\n')
+    _inject_prompt_constants(tree, ["injected"], 0)
+    out = ast.unparse(tree)
+    compile(out, "<t>", "exec")  # raises SyntaxError if invalid
+    # the constant must come after the future import
+    assert out.index("annotations") < out.index("_nx_prompt_0")
+
+
+def test_la185_future_only_module_stays_valid():
+    from obfuscator.adversarial import _inject_prompt_constants
+    tree = ast.parse("from __future__ import annotations\nx = 1\n")
+    _inject_prompt_constants(tree, ["injected"], 0)
+    compile(ast.unparse(tree), "<t>", "exec")
+
+
+def test_la185_docstring_keeps_position():
+    """The module docstring must remain body[0] — it is not a docstring
+    otherwise."""
+    from obfuscator.adversarial import _inject_prompt_constants
+    tree = ast.parse('"""doc"""\nx = 1\n')
+    _inject_prompt_constants(tree, ["injected"], 0)
+    assert isinstance(tree.body[0], ast.Expr)
+    assert tree.body[0].value.value == "doc"

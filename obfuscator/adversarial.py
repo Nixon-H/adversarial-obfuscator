@@ -358,12 +358,20 @@ def _inject_prompt_constants(
     """
     if not prompts or not tree.body:
         return
-    pos = _count_imports(tree)
-    # Never displace the module docstring: it must stay body[0].
-    first = tree.body[0]
+    # Line audit LA-185: _count_imports iterates from body[0], so a module
+    # docstring -- not an import -- stopped the count at zero and the
+    # constants landed at index 1, BEFORE any `from __future__ import`,
+    # which Python forbids after any other statement.  The correct index
+    # skips the docstring first, then rides past the whole consecutive
+    # import block.
+    body = tree.body
+    first = body[0]
+    pos = 0
     if (isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant)
             and isinstance(first.value.value, str)):
-        pos = max(pos, 1)
+        pos = 1  # docstring keeps body[0]
+    while pos < len(body) and isinstance(body[pos], (ast.Import, ast.ImportFrom)):
+        pos += 1
     for offset, text in enumerate(prompts):
         name = "_nx_prompt_%d" % (start_index + offset)
         stmt = ast.Assign(
