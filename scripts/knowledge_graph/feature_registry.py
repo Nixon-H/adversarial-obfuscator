@@ -390,7 +390,12 @@ ALL_FEATURES = [
         "conflicts_with": [],
     },
     {
-        "id": "challenge_response",
+        # LA-648: this entry previously shared the canonical id
+        # 'challenge_response' with the fragment-integrity feature -- a
+        # silent violation of the registry's unique-ID invariant that
+        # dropped one feature from every consumer.  It is a DISTINCT
+        # feature (remote attestation) and now carries a distinct id.
+        "id": "attestation_challenge_response",
         "name": "Challenge-Response Attestation",
         "description": "Cryptographic challenge-response for remote integrity verification",
         "category": "verification",
@@ -429,15 +434,18 @@ ALL_FEATURES = [
         "depends_on": [],
         "conflicts_with": [],
     },
-    {
-        "id": "class_dispatch",
-        "name": "Execution-Path Dispatch",
-        "description": "Dispatch execution paths to different JIT codegen strategies",
-        "category": "execution",
-        "depends_on": [],
-        "conflicts_with": [],
-    },
 ]
+
+# LA-648: the unique-ID invariant is enforced at load time.  The pre-fix
+# dict comprehensions silently overwrote duplicate registrations, which
+# is exactly how 'challenge_response' and 'class_dispatch' each dropped
+# a feature from every consumer.
+_seen_ids: set = set()
+for _f in ALL_FEATURES:
+    if _f["id"] in _seen_ids:
+        raise RuntimeError(
+            f"duplicate feature id {_f['id']!r} in registry -- unique-ID invariant violated")
+    _seen_ids.add(_f["id"])
 
 FEATURE_NAMES = {f["id"]: f["name"] for f in ALL_FEATURES}
 FEATURE_CATEGORIES = {f["id"]: f["category"] for f in ALL_FEATURES}
