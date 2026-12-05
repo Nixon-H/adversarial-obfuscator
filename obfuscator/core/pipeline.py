@@ -6711,7 +6711,12 @@ def _VERIFY_INTEGRITY():
         # only exists after the network key fetch, and Cython rejects a module
         # global that is read but never assigned.  A missing key still yields
         # None != bytes, so the gate behaves exactly as before.
-        'runtime_check_code': f"if globals().get('_RUNTIME_KEY') != bytes.fromhex('{runtime_key}'): import sys; sys.exit(0)",
+        # Line audit LA-234: key-mismatch exit status is honest. sys.exit(0)
+        # made a tampered or wrongly-keyed artifact indistinguishable from a
+        # successful run to every orchestrator, test harness, and operator —
+        # authentication failure must never report success. The exit is still
+        # silent (no output leaks the failure mode), but the status is truth.
+        'runtime_check_code': f"if globals().get('_RUNTIME_KEY') != bytes.fromhex('{runtime_key}'): import sys; sys.exit(1)",
         'force_native': repr(VARS.get("FORCE_NATIVE_EXEC", False))
     }
     # The three gates whose class sources are conditional must be emitted
