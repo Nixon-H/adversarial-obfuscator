@@ -161,6 +161,12 @@ def emit_key_loader(share0_b64: str, share1_b64: str, build_id: str,
     if '"' in build_id or "\\" in build_id or "\n" in build_id or "\r" in build_id:
         raise ValueError("build_id contains unsafe characters")
     salt = str(customer_salt or "")
+    # Line audit LA-123: the salt is interpolated into a quoted literal in
+    # the GENERATED Python below, exactly like build_id — it needs the same
+    # validation. build_id was checked and customer_salt was not, so a
+    # customer-controlled salt injected arbitrary source into the loader.
+    if '"' in salt or "\\" in salt or "\n" in salt or "\r" in salt:
+        raise ValueError("customer_salt contains unsafe characters")
     operator_bound = bool(
         os.environ.get("NX_SEAL_SHARD") or os.environ.get("NX_TABLE_SHARD"))
     out = (
