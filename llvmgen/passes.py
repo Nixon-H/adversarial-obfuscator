@@ -93,19 +93,30 @@ def _get_blocks(body_lines: list[str]) -> list[dict]:
 
         label_match = re.match(r'^([a-zA-Z_$][a-zA-Z0-9_.$]*)\s*:', stripped)
         if label_match:
-            if current_block is not None:
-                current_block["lines"] = current_lines
-                blocks.append(current_block)
-            current_block = {
-                "name": label_match.group(1),
-                "lines": [],
-            }
-            current_lines = []
+            label = label_match.group(1)
+            if current_block is not None and current_block["name"] == label \
+                    and not blocks:
+                # the implicit entry block continues into its explicit
+                # label — same block, no split
+                pass
+            else:
+                if current_block is not None:
+                    current_block["lines"] = current_lines
+                    blocks.append(current_block)
+                current_block = {"name": label, "lines": []}
+                current_lines = []
             after_label = line[line.index(":") + 1:].strip()
             if after_label:
                 indent = "  " if not line.startswith(" ") else line[:len(line) - len(line.lstrip())]
                 current_lines.append(f"{indent}{after_label}")
-        elif current_block is not None:
+        else:
+            # Line audit LA-057: instructions before the first explicit
+            # label belong to the implicit entry block — dropping them
+            # silently deleted real code (the entry block of a function
+            # need not carry a label in LLVM).
+            if current_block is None:
+                current_block = {"name": "entry", "lines": []}
+                current_lines = []
             current_lines.append(line)
 
     if current_block is not None:
