@@ -10,11 +10,9 @@ Runtime macros (left for runtime; implemented by :func:`emit_runtime_helpers`):
 """
 
 import ast
-import io
 import os as _os
 import re
 import sys as _sys
-import tokenize
 
 MACROS = {
     "IS_OBFUSCATED",
@@ -52,21 +50,44 @@ def collect_macros(source: str) -> set[str]:
 
 
 def _replace_is_obfuscated_tokens(source: str) -> str:
-    """Replace bare IS_OBFUSCATED Name tokens with True (string-level)."""
+    """Replace bare ``IS_OBFUSCATED`` Name reads with True.
+
+    Line audit LA-127: the former token-level rewrite replaced every NAME
+    token with that text, including attribute accesses
+    (``obj.IS_OBFUSCATED``), function definitions, and user assignments —
+    corrupting valid payload source. AST positions restrict the splice to
+    bare Load-context Name nodes, exactly like the GET_HWID expansion
+    below: attribute text lives in Attribute nodes, definitions are not
+    Name nodes, and user-owned store targets carry Store context.
+    """
     try:
-        toks = list(tokenize.generate_tokens(io.StringIO(source).readline))
-    except Exception:
+        tree = ast.parse(source)
+    except SyntaxError:
         return source
-    out = []
-    for tok in toks:
-        if tok.type == tokenize.NAME and tok.string == "IS_OBFUSCATED":
-            out.append((tokenize.NAME, "True"))
-        else:
-            out.append((tok.type, tok.string))
-    try:
-        return tokenize.untokenize(out)
-    except Exception:
+    spans = []
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Name)
+                and node.id == "IS_OBFUSCATED"
+                and isinstance(node.ctx, ast.Load)
+                and node.end_lineno is not None
+                and node.end_col_offset is not None):
+            spans.append((node.lineno, node.col_offset,
+                          node.end_lineno, node.end_col_offset))
+    if not spans:
         return source
+    data = source.encode("utf-8")
+    lines = data.splitlines(keepends=True)
+    starts = [0]
+    for line in lines:
+        starts.append(starts[-1] + len(line))
+
+    def _pos(line_no, col):
+        return starts[line_no - 1] + col
+
+    for start_line, start_col, end_line, end_col in sorted(spans, reverse=True):
+        data = (data[:_pos(start_line, start_col)] + b"True"
+                + data[_pos(end_line, end_col):])
+    return data.decode("utf-8")
 
 
 _GET_HWID_RE = re.compile(r"(?<![A-Za-z0-9_.])GET_HWID\s*\(\s*\)")

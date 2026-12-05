@@ -451,3 +451,11 @@ Process note: the Mac workstation requirement keeps proving itself — the arm64
 | LA-125 | 5346e92b | affine auto-selection enforces the unsigned 64-bit range contract; out-of-range constants no longer compile-then-crash |
 | LA-126 | verified | already fixed — try/finally carries the check; regression pin added so the return-bypass cannot regress |
 
+## Addendum 24 — LA-127: macro expansion context (2026-12-05)
+
+| Finding | Commit | Fix summary |
+|---|---|---|
+| LA-127 | pending | IS_OBFUSCATED expansion uses AST-position splicing restricted to bare Load-context Name reads; attributes, definitions, and user assignments survive |
+
+Mac validation at this point: 329 passed, 3 skipped on Darwin/arm64.
+
