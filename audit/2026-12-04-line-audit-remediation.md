@@ -513,8 +513,9 @@ Mac validation before this cluster: 341 passed, 3 skipped on Darwin/arm64.
 | LA-154 | prior (hidden window) | sidecar provenance for non-GitHub lanes; verified fixed with pins |
 | LA-155 | prior (hidden window) | CLI calls list_repositories matching provider API; verified fixed |
 | LA-156 | prior (hidden window) | auth layer reads wizard config path; verified fixed with pins |
-| LA-158 | pending | recommendation unions all observed models |
-| LA-159 | pending | cracked gates resistance as documented primary signal; recall refines |
-| LA-160 | pending | error-status cells excluded as invalid evidence |
-| LA-163 | pending | emitted kill ladder zeroes bare buffers instead of shredding to ints |
+| LA-158 | a4d096ee | recommendation unions all observed models |
+| LA-159 | a4d096ee | cracked gates resistance as documented primary signal; recall refines |
+| LA-160 | a4d096ee | error-status cells excluded as invalid evidence |
+| LA-162 | f00200bc | global/nonlocal declarations rewritten consistently with renamed targets |
+| LA-163 | 482fbcf2 | emitted kill ladder zeroes bare buffers instead of shredding to ints |
 
