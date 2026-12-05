@@ -543,3 +543,12 @@ Mac validation at 503730b3: 395 linefix pins passed, 3 skipped, 0 failed on Darw
 | LA-174 | 1483fcda | semantic digests cover behavior-deciding fields |
 | LA-175 | 1483fcda | verification path independent of builtins.__import__ |
 
+
+## Addendum 32 — docstring cluster + classification/renaming correctness (2026-12-04 late window)
+
+- LA-173 high (d793a44b): `hook_detector.py` stored the original `sys.addaudithook` in the predictable module global `_nx_orig_addaudithook` — payload code could reach in and bypass the gate. Fixed capture-by-default in the closure, canary registration routed through the gate wrapper itself, original global deleted. 24/24 blast radius + pins.
+- LA-167 med / LA-169 med / LA-181 med (ab8af99c): three modules destroyed docstrings at injection — `speculation_obfuscation` guard insertion at body index 0, `llm_resilient` honey insertion ahead of module docstrings, `adaptive_rewriter` opaque-predicate wrapping + exec/eval + junk injection. All sites now use `_leading_docstring_index`-aware insertion. Window incident: a text-match edit anchored on `class ` matched prose inside a docstring and corrupted `adaptive_rewriter.py` — repaired via index-based byte surgery, parse-checked. Lesson banked: never anchor text edits on keywords that appear in prose.
+- LA-178 high (572be09b): heuristic JIT classification was unreachable by construction — `startup_small` weight 0.15 could never reach the default 0.35 threshold, so only explicit tags/patterns ever fired and the heuristic path was dead code. Rescaled to 0.40 so genuine ideal candidates (tiny startup-phase shims, the documented <1% JIT shape) reach 0.32–0.36, AND the gate now requires startup evidence in the function name — bare smallness (every trivial getter) no longer avalanches in, larger startup functions stay excluded. Pins: tests/test_linefix_jit_classification.py.
+- LA-180 high (d3deca2a): the LIVE form of the audit's attribute-renaming defect — class-scope bindings entered the rename map, so method definitions were renamed while attribute access sites (never rewritten, correctly) kept the original spelling: the object's own interface broke with AttributeError. Root fix: class-scope bindings never enter the map at all — class attributes are a dynamic interface (getattr/hasattr/duck typing) no static analysis can prove, so both renaming directions are unsound. Non-class per-binding renaming verified preserved. Pins: tests/test_linefix_class_interface_pins.py.
+
+Window state: ~126 findings fixed-or-verified, 103 pin files, pushed through d3deca2a.
