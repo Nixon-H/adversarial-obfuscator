@@ -278,6 +278,82 @@ class MicroFragmentExecutor:
             i += chunk_size
         return self.fragments
 
+    def _fragment_dependencies(self) -> dict:
+        """Compute read/write name sets per fragment from decrypted content.
+
+        Returns {index: (writes, reads)}.  LA-555: randomized execution
+        permuted arbitrary dependent statements -- permutations violating
+        data dependencies break correctness, and no amount of
+        'commutative merging' repairs sequential dependency violations.
+        """
+        import ast as _ast
+        deps = {}
+        for frag in self.fragments:
+            key = _derive_sequence_key(self.master_key, frag.index)
+            try:
+                plain = _xor_encrypt(frag.encrypted, key).decode("utf-8")
+                tree = _ast.parse(plain)
+            except Exception:
+                deps[frag.index] = (set(), set())
+                continue
+            writes, reads = set(), set()
+            for node in _ast.walk(tree):
+                if isinstance(node, _ast.Name):
+                    if isinstance(node.ctx, (_ast.Store, _ast.Del)):
+                        writes.add(node.id)
+                    elif isinstance(node.ctx, _ast.Load):
+                        reads.add(node.id)
+                elif isinstance(node, (_ast.FunctionDef, _ast.AsyncFunctionDef, _ast.ClassDef)):
+                    writes.add(node.name)
+                elif isinstance(node, _ast.Import):
+                    for a in node.names:
+                        writes.add((a.asname or a.name).split(".")[0])
+                elif isinstance(node, _ast.ImportFrom):
+                    for a in node.names:
+                        writes.add(a.asname or a.name)
+            deps[frag.index] = (writes, reads)
+        return deps
+
+    def _random_linear_extension(self, seed: int) -> list:
+        """Random permutation RESPECTING fragment data dependencies.
+
+        LA-555: a raw shuffle permutes dependent statements arbitrarily --
+        fragments that define values used by later fragments fail or
+        compute wrong results.  This produces a random linear extension
+        of the dependency poset: every write-before-read edge is
+        preserved, while genuinely independent fragments still permute
+        freely (the timing-randomization property survives honestly).
+        """
+        import random as _random
+        deps = self._fragment_dependencies()
+        n = len(self.fragments)
+        # edge: a before b if b reads something a writes and a < b originally
+        edges = {i: set() for i in range(n)}  # i -> successors
+        indegree = {i: 0 for i in range(n)}
+        for b in range(n):
+            for a in range(b):
+                a_writes = deps.get(a, (set(), set()))[0]
+                b_reads = deps.get(b, (set(), set()))[1]
+                if a_writes & b_reads:
+                    if b not in edges[a]:
+                        edges[a].add(b)
+                        indegree[b] += 1
+        rng = _random.Random(seed)
+        available = [i for i in range(n) if indegree[i] == 0]
+        order = []
+        while available:
+            pick = rng.choice(available)
+            available.remove(pick)
+            order.append(pick)
+            for succ in edges[pick]:
+                indegree[succ] -= 1
+                if indegree[succ] == 0:
+                    available.append(succ)
+        if len(order) != n:
+            # dependency cycle -- fall back to natural order honestly
+            return list(range(n))
+        return order
+
     def execute_all_randomized(self, instructions: Optional[List[str]] = None,
                                 seed: int = 0) -> dict:
         """
@@ -295,9 +371,10 @@ class MicroFragmentExecutor:
         if instructions is not None:
             self.fragment_ir_instructions(instructions)
 
-        indices = list(range(len(self.fragments)))
-        rng = random.Random(seed)
-        rng.shuffle(indices)
+        # LA-555: raw shuffles permute dependent statements and break
+        # correctness -- a dependency-respecting random linear extension
+        # preserves both semantics and honest order randomness.
+        indices = self._random_linear_extension(seed)
 
         # LA-553: same sandbox construction as execute_all -- the safe
         # set belongs under __builtins__ in one shared namespace.
