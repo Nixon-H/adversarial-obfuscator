@@ -459,3 +459,11 @@ Process note: the Mac workstation requirement keeps proving itself — the arm64
 
 Mac validation at this point: 329 passed, 3 skipped on Darwin/arm64.
 
+## Addendum 25 — LA-128/129: hostguard binding and secure-temp lifecycle (2026-12-05)
+
+| Finding | Commit | Fix summary |
+|---|---|---|
+| LA-128 | 36d4f608 | hostguard binding one-shot with baseline-entry semantics: rebinding fails closed, additions tolerated, modification/deletion of baseline entries detected, strong-reference identity (id() reuse after GC closed), primary exec path verifies |
+| LA-129 | 36d4f608 | secure-temp cleanup overwrites content before unlinking; media limits honestly disclosed |
+
+Note: LA-128 and LA-129 landed in a single commit (36d4f608) — the LA-128 preflight overlapped the LA-129 implementation, and the later commit swept both change sets. All regression pins are present; the commit message under-describes the content.
