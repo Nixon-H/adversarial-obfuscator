@@ -109,3 +109,31 @@ LA-032/033/034 (TEE/timing), LA-038+ (ROP fallbacks), and many more.
 - Run preflight pipefail-aware before pushing (`set -o pipefail`).
 - The test-suite update rule: when a fix supersedes a prior pinned shape,
   UPDATE the pin to the stronger correct invariant; never delete coverage.
+
+## In-progress analysis banked for continuation — LA-064 (verified at HEAD)
+
+`native/simd_vm.c` — `handler_jmp` writes the jump target into `regs[14]` but
+returns the linear instruction length (5); both dispatch loops
+(`simd_dispatch_scalar` and the SSE inner/outer loops) only ever do
+`pc += advance`, so every jump is a no-op fall-through. VERIFIED against
+current HEAD 2026-12-04.
+
+Root-fix design (security-tightening, never loosening — operator constraint):
+- After `advance = handler(...)` in ALL THREE loop sites (scalar loop, SSE
+  batch inner loop, SSE tail loop), when the opcode is the jmp handler index:
+  the target in `regs[14]` must BECOME pc, validated first:
+  `if (regs[14] >= num_opcodes) { vm->halted = 1; break; }` — fail-closed,
+  out-of-bounds targets halt rather than execute or wrap. This TIGHTENS the
+  current posture (today a corrupt target silently falls through).
+- Do NOT clamp or modulo the target — that would be silent semantic corruption.
+- The jmp opcode index is 9 in the handlers table; check whether a named
+  constant exists before hardcoding, prefer the constant.
+- The `vm->regs[14] < num_opcodes` loop-condition already hints the design
+  intended regs[14] as control-flow state.
+- Regression test: hand-assemble a bytecode blob with a forward jump over a
+  halt/store, run both scalar and SSE dispatch, assert the jumped-to region
+  executes and the skipped region does not; plus a negative test asserting
+  an out-of-bounds target halts. Check how existing native C tests are wired
+  (search tests/ for simd_vm) before writing the harness.
+- LA-065 (unknown opcodes clamped to NOP instead of halting) is the sibling
+  fix in the same file — same pass candidate, same fail-closed principle.
