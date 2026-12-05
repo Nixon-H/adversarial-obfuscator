@@ -62,10 +62,23 @@ the test binary until the declaration was updated — the blast-radius class
 that matters most in this codebase); preflight pipes mask exit status (never
 pipe preflight); test files must use `test_linefix_*` prefix.
 
+Ledger addendum (third window, HEAD `47a972ac`):
+
+| LA-172 | crit | split-bootstrap shares co-located — threshold claim cosmetic | honest security-posture disclosure correcting the overclaim in module docstring + TRANSFORMS.md + DEFAULTS.md; white-box externalization documented as the real fix direction (deployment decision, not silently imposed) |
+| LA-200 | crit | plaintext tagged buffers never wiped | wipe in both moving/streaming decryption paths |
+| LA-205 | crit | farm artifact signing never covered the compiled binaries | workflow signs the payload itself via artifact_sign (Ed25519-preferred), sidecar ships in upload; end-to-end sign/verify/tamper pins |
+| LA-155 | high | `ci repositories` calls nonexistent method — always AttributeError | corrected to `list_repositories` |
+| LA-156 | high | wizard tokens stored where auth never reads | auth reads config.json + cibuild.json, CI-specific precedence |
+
+Running total: **39 findings fixed** of ~1,485. arm64 validation battery
+green on the Mac workstation (venv operational at /Users/devin/absmax-wt).
+
 Remaining criticals: LA-086/087/095 (crypto-integrity cluster — design-level;
-analysis notes below), LA-154/155 (gitlab provenance parity), LA-172
-(split-bootstrap embeds every Shamir share in one artifact), LA-205 (farm
-artifact signing gap). Then the 117 highs.
+analysis notes in first-window section), LA-154 (gitlab provenance parity —
+architectural), then the 117 highs. LESSON banked the hard way this window:
+preflight chained with `echo` masks rc — gate commits on the rc directly with
+an if statement, never `cmd; echo rc=$?; &&`-chains.
+
 
 ## Fixed this session (verified against HEAD, reproduced, root-fixed, pinned)
 
