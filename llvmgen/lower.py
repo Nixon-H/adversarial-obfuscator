@@ -214,26 +214,6 @@ def _split_args_outside_strings(s: str) -> list:
     return out
 
 
-def _phi_placeholder(ptype: str) -> str:
-    """A legal constant for a phi entry of the given type.
-
-    A phi entry must be a value of the phi's type; a string literal there is
-    rejected by llc ("expected value token").  irgen can emit one (a decoy
-    whose branches return different string constants), so the lowering
-    substitutes a type-correct constant instead of forwarding the literal.
-    """
-    t = ptype.strip()
-    if t == "i1":
-        return "false"
-    if t.startswith("i") and t[1:].isdigit():
-        return "0"
-    if t == "ptr":
-        return "null"
-    if t in ("float", "double", "half"):
-        return "0.0" if t != "half" else "0xH0000"
-    return "zeroinitializer"
-
-
 class NixonIRParser:
     def __init__(self, text: str):
         self.text = text
@@ -833,17 +813,20 @@ def _emit_instruction(instr: dict) -> str:
         return f"{result_prefix}call {ret_type} {_llvm_id(callee)}({args})"
 
     if opcode == "phi":
-        # A phi entry must be a VALUE of the phi's type.  irgen can put a
-        # string literal there (a decoy's `"enterprise"` / `"none"`), and
-        # `_value_ref` passes literals through, so llc rejected the module
-        # with "expected value token".  Substitute a legal constant of the
-        # phi's type for any literal entry.
+        # Line audit LA-050: the previous treatment substituted a
+        # type-correct zero/null placeholder for string-literal phi
+        # entries — the control-flow-dependent string value became
+        # integer zero while the native build appeared fine.  That is
+        # exactly the silent-corruption class `_reject_string_operand`
+        # exists to refuse everywhere else in this lowering: the IR
+        # models strings as opaque handles, nothing interns them, and
+        # no honest constant stands in for one.  Reject loudly, same as
+        # every other string operand; correct support belongs in irgen
+        # emitting string runtime calls, per the documented design.
         ptype = instr["type"]
         entries = []
         for inc in instr.get("incoming", []):
-            val = _value_ref(inc["value"])
-            if val.strip().startswith('"'):
-                val = _phi_placeholder(ptype)
+            val = _reject_string_operand(_value_ref(inc["value"]))
             entries.append(f"[{val}, %{inc['label']}]")
         return f"{result_prefix}phi {ptype} {', '.join(entries)}"
 
