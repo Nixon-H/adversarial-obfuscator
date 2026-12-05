@@ -181,6 +181,19 @@ class FunctionIntentObfuscator(ast.NodeTransformer):
             node.id = self._name_map[node.id]
         return node
 
+    def visit_Global(self, node: ast.Global) -> ast.Global:
+        # Line audit LA-162: Global/Nonlocal declarations store names as
+        # plain strings, never as Name nodes — visit_Name cannot reach
+        # them. Renaming the assignment target without the declaration
+        # changed program semantics: the declared global binding and the
+        # renamed target silently diverged.
+        node.names = [self._name_map.get(n, n) for n in node.names]
+        return node
+
+    def visit_Nonlocal(self, node: ast.Nonlocal) -> ast.Nonlocal:
+        node.names = [self._name_map.get(n, n) for n in node.names]
+        return node
+
     @staticmethod
     def _is_private(name: str) -> bool:
         return name.startswith("_") and not (name.startswith("__") and name.endswith("__"))

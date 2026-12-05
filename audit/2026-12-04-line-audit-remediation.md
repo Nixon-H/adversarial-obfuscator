@@ -502,3 +502,19 @@ Mac validation before this cluster: 341 passed, 3 skipped on Darwin/arm64.
 | LA-149 | a2b3eed5 | cache consumers unpack (entry, manifest) tuples; ci verify/cache list functional |
 | LA-150 | 45691846 | missing manifest raises SelectionError family instead of raw TypeError |
 
+## Addendum 29 — LA-146/151-160/163: benchmark-scoring, artifact-security verification, kill-ladder cluster (2026-12-05)
+
+| Finding | Commit | Fix summary |
+|---|---|---|
+| LA-146 | 7af31d22 | string-form rewriting excludes annotation positions; introspection text survives byte-identical |
+| LA-151 | prior (hidden window) | provenance verification default-on; verified fixed with pins |
+| LA-152 | prior (hidden window) | manifest filename basename confinement; verified fixed with pins |
+| LA-153 | prior (hidden window) | expected_commit enforced at retrieval; verified fixed with pins |
+| LA-154 | prior (hidden window) | sidecar provenance for non-GitHub lanes; verified fixed with pins |
+| LA-155 | prior (hidden window) | CLI calls list_repositories matching provider API; verified fixed |
+| LA-156 | prior (hidden window) | auth layer reads wizard config path; verified fixed with pins |
+| LA-158 | pending | recommendation unions all observed models |
+| LA-159 | pending | cracked gates resistance as documented primary signal; recall refines |
+| LA-160 | pending | error-status cells excluded as invalid evidence |
+| LA-163 | pending | emitted kill ladder zeroes bare buffers instead of shredding to ints |
+
