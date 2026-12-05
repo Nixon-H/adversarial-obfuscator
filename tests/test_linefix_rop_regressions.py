@@ -127,3 +127,59 @@ def test_la039_cookie_does_not_corrupt_chain_stack():
     assert 0x50 not in stub[10:]
     # integrity cookie materializes in r15 for later verification
     assert bytes([0x49, 0x89, 0xC7]) in stub
+
+
+def test_la040_non_elf_rejects_no_substitution():
+    """A non-ELF reference binary must fail honestly — never silently
+    substitute /bin/ls or libc gadgets into the database."""
+    import tempfile, os
+    from irgen.rop_compiler import generate_gadget_database
+    with tempfile.NamedTemporaryFile(delete=False) as f:
+        f.write(b"definitely not an elf")
+        path = f.name
+    try:
+        with pytest.raises(ValueError):
+            generate_gadget_database(path)
+    finally:
+        os.unlink(path)
+
+
+def test_la040_gadget_addresses_are_vaddrs_not_double_based():
+    """ELF vaddrs already encode the link base; adding 0x400000 double-counts
+    it.  Scanned addresses must be the raw section vaddrs."""
+    from irgen.rop_compiler import scan_native_gadgets, _find_text_section
+    try:
+        data = open("/bin/true", "rb").read()
+    except OSError:
+        pytest.skip("/bin/true unavailable")
+    text_start, text_end = _find_text_section(data)
+    if text_start is None:
+        pytest.skip("no .text located")
+    gadgets = scan_native_gadgets(data, 0)
+    assert gadgets, "no gadgets found in real binary"
+    # every gadget address must lie within the .text vaddr range —
+    # none may carry a phantom +0x400000 base
+    for g in gadgets[:200]:
+        assert text_start <= g.address < text_end
+
+
+def test_la041_unknown_bytes_fail_decode():
+    """Undecodable bytes must fail, not masquerade as one-byte db data."""
+    from irgen.rop_compiler import _decode_inst
+    n, _ = _decode_inst(b"\x62\xff\x00", 0)
+    assert n == 0
+
+
+def test_la041_scanned_signatures_contain_no_db_bytes():
+    """Real-binary scan must produce zero db pseudo-instructions while
+    still finding real gadgets — correctness without coverage collapse."""
+    from irgen.rop_compiler import scan_native_gadgets
+    try:
+        data = open("/bin/true", "rb").read()
+    except OSError:
+        pytest.skip("/bin/true unavailable")
+    gadgets = scan_native_gadgets(data, 0)
+    assert len(gadgets) > 20
+    for g in gadgets:
+        for inst in g.instructions:
+            assert not inst.startswith("db ")

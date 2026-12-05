@@ -29,6 +29,7 @@ Dependencies: None (standard library only: json, os, subprocess, struct, sys).
 
 import hashlib
 import json
+import re
 import os
 import subprocess
 
@@ -707,31 +708,30 @@ def generate_gadget_database(binary_path: str) -> dict:
 
     subprocess.run(['cargo', 'build', '--release', '-p', 'nixon-runtime'], capture_output=True, text=True, timeout=120)
 
-    test_binary = binary_path
-    if not test_binary.endswith(".o") and not test_binary.endswith(".so") and not test_binary.endswith(".exe"):
-        test_binary = None
-
-    if test_binary is None:
-        possible = [
-            "/bin/ls",
-            "/bin/sh",
-            "/usr/bin/python3",
-            "/usr/lib/x86_64-linux-gnu/libc.so.6",
-        ]
-        for p in possible:
-            if os.path.exists(p):
-                test_binary = p
-                break
-
-    if test_binary is None:
-        raise FileNotFoundError("No reference binary available for gadget scanning")
-
-    with open(test_binary, "rb") as f:
+    # Line audit LA-040: the old gate rejected the requested binary unless
+    # its NAME ended in .o/.so/.exe -- real executables usually have no
+    # extension -- and then silently substituted /bin/ls, /bin/sh, python3,
+    # or libc, building chains out of gadgets belonging to a completely
+    # unrelated binary.  Binaries are validated by CONTENT (ELF magic);
+    # a requested binary that is not a scannable ELF fails honestly rather
+    # than being replaced behind the caller's back.
+    with open(binary_path, "rb") as f:
         binary_data = f.read()
 
-    base_addr = 0x400000
+    if not binary_data.startswith(b"\x7fELF"):
+        raise ValueError(
+            "reference binary %r is not an ELF object; refusing to scan or "
+            "substitute a different binary (LA-040)" % binary_path)
 
-    gadgets = scan_native_gadgets(binary_data, base_addr)
+    # Addressing: ELF section virtual addresses ARE the runtime addresses
+    # for non-PIE executables (ET_EXEC) and load-relative offsets for
+    # PIE/shared objects (ET_DYN).  The old code passed base 0x400000,
+    # which scan_native_gadgets ADDED to the vaddr -- double-counting the
+    # link base for ET_EXEC and fabricating an absolute base for ET_DYN
+    # binaries whose real runtime base is chosen by the loader.  Base 0
+    # yields correct vaddrs in both cases; consumers of ET_DYN databases
+    # must relocate by the actual load base at runtime.
+    gadgets = scan_native_gadgets(binary_data, 0)
 
     db = {}
     for g in gadgets:
@@ -893,12 +893,48 @@ def _find_file_offset(binary: bytes, vaddr: int) -> int | None:
     return None
 
 
+def _capstone_disasm_range(code: bytes, start: int, end: int) -> list[str] | None:
+    """Decode [start, end) with capstone when it is installed.
+
+    Returns None when capstone is unavailable OR the bytes do not decode
+    as a contiguous instruction stream covering the whole range -- partial
+    or gapped decode means the boundary guess was wrong and the gadget is
+    not real.  Operand formatting is normalized to the signature
+    conventions the gadget matchers use ("mov [rdi], rax" rather than
+    capstone's "mov qword ptr [rdi], rax").
+    """
+    try:
+        import capstone
+    except ImportError:
+        return None
+    md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
+    instrs: list[str] = []
+    pos = start
+    for insn in md.disasm(code[start:end], start):
+        if insn.address != pos:
+            return None  # gap: capstone skipped undecodable bytes
+        text = (insn.mnemonic + " " + insn.op_str).strip()
+        text = re.sub(r"\b(?:qword|dword|word|byte) ptr ", "", text)
+        instrs.append(text)
+        pos += insn.size
+    if pos != end or not instrs:
+        return None
+    return instrs
+
+
 def _disasm_range(code: bytes, start: int, end: int) -> list[str] | None:
     """
     Disassemble a range of x86_64 machine code bytes.
 
     Returns a list of instruction strings, or None on decode failure.
+    Capstone -- a complete, correct x86 decoder -- is used when installed;
+    the strict hand-rolled decoder is the fallback.  Both are fail-closed:
+    undecodable bytes reject the candidate gadget rather than inventing
+    "db" pseudo-instructions (line audit LA-041).
     """
+    cs = _capstone_disasm_range(code, start, end)
+    if cs is not None:
+        return cs
     instrs = []
     pos = start
     while pos < end:
@@ -1131,7 +1167,13 @@ def _decode_inst(code: bytes, pos: int) -> tuple[int, str]:
     if b == 0x57:
         return 1, "push rdi"
 
-    return 1, f"db {b:#04x}"
+    # Line audit LA-041: unknown bytes used to decode as a one-byte "db"
+    # pseudo-instruction.  x86 is variable-length: accepting arbitrary
+    # bytes desynchronizes every following decode in the gadget AND puts
+    # unverifiable byte sequences into the database -- a chain built from
+    # them executes instructions nobody audited.  Decode failure must
+    # fail; _disasm_range already propagates it.
+    return 0, ""
 
 
 def _is_interesting_gadget(sig: str) -> bool:
