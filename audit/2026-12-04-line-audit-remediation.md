@@ -425,10 +425,18 @@ Process note: the Mac workstation requirement keeps proving itself — the arm64
 
 | Finding | Commit | Fix summary |
 |---|---|---|
-| LA-107 | pending | register allocation is genuine live-interval allocation: modulo-shape collisions compile correctly, genuine pressure fails closed; one self-introduced NameError regression caught by the test suite and fixed before commit |
+| LA-107 | 86f4e38d | register allocation is genuine live-interval allocation: modulo-shape collisions compile correctly, genuine pressure fails closed; one self-introduced NameError regression caught by the test suite and fixed before commit |
 | LA-108/109/110 | verified | already fixed in earlier history — mutation applies before encryption, archives are length-framed, generated C reads little-endian; pin coverage confirmed behaviorally including C compilation |
 | LA-114 | 8c9001fe | LEAVE restores the FLAGS/PC control state ENTER saved instead of discarding it |
-| LA-115 | pending | rekey/state-ISA posture corrected to honest disclosure: rotation is dispatch-metadata diversity; true decode mutation requires architectural suffix re-encoding (design documented); pins verify rotation functions and decoding correctly stays stable |
-| LA-116 | pending | encrypted memory accesses halt on out-of-range consistent with plain LOAD/STORE — witness-verified (the first vacuous confirmation was caught and the verification strengthened) |
-| LA-117 | pending | relay anti-debug detections enforce: --antidebug exits nonzero on detection |
+| LA-115 | c7dfecd0 | rekey/state-ISA posture corrected to honest disclosure: rotation is dispatch-metadata diversity; true decode mutation requires architectural suffix re-encoding (design documented); pins verify rotation functions and decoding correctly stays stable |
+| LA-116 | b917134c | encrypted memory accesses halt on out-of-range consistent with plain LOAD/STORE — witness-verified (the first vacuous confirmation was caught and the verification strengthened) |
+| LA-117 | 0192a4f6 | relay anti-debug detections enforce: --antidebug exits nonzero on detection |
+
+## Addendum 22 — LA-118/119/121: relay detector and protocol cluster (2026-12-05)
+
+| Finding | Commit | Fix summary |
+|---|---|---|
+| LA-118 | fa30ce6e | anti-debug detectors all real: vacuous always-pass ptrace entry removed (tracerpid covers the surface; TRACEME detection impossible without hanging the process), seccomp fork-blocking triggers for ENOSYS/EPERM instead of log-and-pass |
+| LA-119 | verified | already fixed — it is the LA-069 machinery: build.rs now actively refuses cleartext seeds |
+| LA-121 | 665ed75b | Rust remote handlers receive signed kwargs end-to-end; Rust/Python semantics identical |
 
