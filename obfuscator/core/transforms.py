@@ -3908,10 +3908,22 @@ class TemporalRedundancyWrapper(ast.NodeTransformer):
     def visit_Module(self, node):
         out = []
         module_bindings = _module_bound_names(node)
+        # Line audit LA-220: ``stmt.name + "_impl"`` with no collision check
+        # meant a payload already defining ``foo_impl`` alongside ``foo`` had
+        # its own function silently overwritten by the renamed copy — or the
+        # wrapper invoked the wrong implementation entirely. Escalate the
+        # suffix deterministically until the name is free of every module
+        # binding and every name this pass has already allocated.
+        allocated = set()
         for stmt in node.body:
             if isinstance(stmt, ast.FunctionDef) and is_pure_function(
                     stmt, module_bindings):
                 impl = stmt.name + "_impl"
+                _n = 1
+                while impl in module_bindings or impl in allocated:
+                    impl = "%s_impl%d" % (stmt.name, _n)
+                    _n += 1
+                allocated.add(impl)
                 original = ast.parse(ast.unparse(stmt)).body[0]
                 original.name = impl
                 wrapper = ast.parse(
