@@ -483,6 +483,24 @@ def generate_variants(
         variant_seed = _blake2b(seed + f"variant_{i}".encode())
         variant_source = gen(python_source, function_name, variant_seed)
         scrambled = _scramble_variable_names(variant_source, variant_seed)
+        # Line audit LA-042: the renamed copy consistently rewrote internal
+        # references but left NO binding under the original name — every
+        # external caller broke even though the variant advertises semantic
+        # equivalence.  The public contract is restored here, AFTER the
+        # scrambler (which would otherwise rewrite the alias target as a
+        # user variable): a module-level alias binding the original name to
+        # the renamed implementation.  The renamed def is a function name,
+        # which the scrambler preserves, so the alias target is stable.
+        import ast as _ast_check
+        try:
+            _tree = _ast_check.parse(scrambled)
+            renamed_defs = [n.name for n in _tree.body
+                            if isinstance(n, (_ast_check.FunctionDef, _ast_check.AsyncFunctionDef))
+                            and n.name.startswith(function_name + "_")]
+            if renamed_defs and "\n" + function_name + " =" not in scrambled:
+                scrambled = scrambled.rstrip() + "\n\n" + function_name + " = " + renamed_defs[0] + "\n"
+        except SyntaxError:
+            pass
         variants.append(scrambled)
 
     while len(variants) < num_variants:
