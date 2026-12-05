@@ -152,13 +152,6 @@ impl ChallengeHandler {
         hash
     }
 
-    fn compute_integrity_tag(data: &[u8]) -> [u8; 16] {
-        let mut tag = [0u8; 16];
-        for (i, b) in data.iter().enumerate() {
-            tag[i % 16] ^= b;
-        }
-        tag
-    }
 }
 
 pub struct MemoryWatch {
@@ -385,11 +378,6 @@ mod tests {
         assert!(result);
     }
 
-    #[test]
-    fn test_compute_integrity_tag() {
-        let tag = ChallengeHandler::compute_integrity_tag(b"test");
-        assert_ne!(tag, [0u8; 16]);
-    }
 
     #[test]
     fn test_compute_integrity_tag_deterministic() {

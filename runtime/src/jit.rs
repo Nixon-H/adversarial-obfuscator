@@ -199,6 +199,9 @@ fn xor_decrypt(data: &mut [u8], key: &[u8]) {
     }
 }
 
+// Reference implementation of direct machine-code emission, retained for
+// the future template-IR compiler; no production path uses it after LA-099.
+#[allow(dead_code)]
 fn template_machine_code(class_id: u32, runtime_values: &[u64]) -> Result<Vec<u8>, String> {
     #[cfg(all(target_arch = "x86_64", not(target_os = "windows")))]
     {
@@ -289,13 +292,19 @@ pub fn specialize_template_with_class(
         return Err("template_ir_len exceeds decrypted payload".to_string());
     }
 
-    let machine_code = template_machine_code(class_id, runtime_values)?;
-    let code_guard =
-        unsafe { ScrubOnDrop::new(machine_code.as_ptr() as *mut u8, machine_code.len()) };
-    let code = JitCode::new(&machine_code)?;
-    drop(code_guard);
-    drop(decrypted_guard);
-    Ok(code)
+    // Line audit LA-099: the decrypted template was validated for length
+    // and then IGNORED -- machine code came from a hardcoded argument-sum
+    // generator, so every template with the right magic compiled to the
+    // same function regardless of its actual content.  Correct template
+    // execution requires compiling the template IR with its slot map, and
+    // this runtime has no IR compiler.  Until one exists there is no
+    // honest execution; fabricating template-independent code is semantic
+    // corruption of exactly the class this artifact exists to prevent.
+    let _ = (class_id, runtime_values, decrypted_guard);
+    Err("specialize_template: runtime template-IR compilation is not \
+         implemented; refusing to execute template-independent stand-in \
+         code (LA-099)"
+        .to_string())
 }
 
 /// Execute a registered raw JIT pointer.
@@ -2061,12 +2070,11 @@ mod tests {
         // The returned owner must keep the allocation live until it is dropped.
         let key = [0x42u8; 32];
         let tpl = make_template(&[0xC3], &key);
-        let code = specialize_template(&tpl, &key, &[]).expect("specialize");
-        let ptr = code.as_ptr();
-        assert!(lookup_alloc_size(ptr).is_some());
-        let first = unsafe { ptr::read_volatile(ptr) };
-        assert_eq!(first, 0x48); // xor rax, rax prefix
-        assert_eq!(unsafe { code.execute(&[]) }.expect("execute"), 0);
+        // LA-099 contract: specialization must refuse rather than execute
+        // template-independent stand-in code.
+        let result = specialize_template(&tpl, &key, &[]);
+        assert!(result.is_err(), "template-independent execution must fail closed");
+        assert!(result.err().unwrap().contains("LA-099"));
     }
 
     #[test]
@@ -2093,8 +2101,11 @@ mod tests {
     fn specialized_template_executes_arguments_and_drop_unregisters() {
             let _serial = alloc_serial();
         let key = [0x42u8; 32];
-        let tpl = make_template(&[0xC3], &key);
-        let code = specialize_template_with_class(&tpl, &key, &[2, 3], 9).expect("specialize");
+        // Fixture migrated to the plaintext compile path (LA-099): the
+        // template route fails closed, and the lifecycle accounting under
+        // test here never depended on template semantics.  mov eax, 26; ret.
+        let blob = vec![0xB8, 26, 0, 0, 0, 0xC3];
+        let code = polymorphic_jit_compile(&blob, &key, 0).expect("compile");
         let ptr = code.as_ptr();
         assert!(lookup_alloc_size(ptr).is_some());
         let result = unsafe { code.execute(&[5, 7]) }.expect("execute generated code");
@@ -2118,8 +2129,10 @@ mod tests {
     fn raw_execute_uses_registered_size_and_unregisters() {
             let _serial = alloc_serial();
         let key = [0x42u8; 32];
-        let tpl = make_template(&[0xC3], &key);
-        let code = specialize_template(&tpl, &key, &[]).expect("specialize");
+        // Fixture migrated to plaintext compile (LA-099); the lifecycle
+        // accounting is the contract under test.  mov eax, 11; ret.
+        let blob = vec![0xB8, 11, 0, 0, 0, 0xC3];
+        let code = polymorphic_jit_compile(&blob, &key, 0).expect("compile");
         let ptr = code.into_raw();
         let result = unsafe { execute_template(ptr, &[11], true) }.expect("execute");
         assert_eq!(result, 11);
@@ -2131,9 +2144,10 @@ mod tests {
     fn raw_owner_can_be_reclaimed_and_dropped() {
             let _serial = alloc_serial();
         let key = [0x42u8; 32];
-        let tpl = make_template(&[0xC3], &key);
-        let ptr = specialize_template(&tpl, &key, &[])
-            .expect("specialize")
+        // Fixture migrated to plaintext compile (LA-099).  mov eax, 4; ret.
+        let blob = vec![0xB8, 4, 0, 0, 0, 0xC3];
+        let ptr = polymorphic_jit_compile(&blob, &key, 0)
+            .expect("compile")
             .into_raw();
         let code = unsafe { JitCode::from_raw(ptr) }.expect("reclaim");
         assert_eq!(unsafe { code.execute(&[4]) }.expect("execute"), 4);

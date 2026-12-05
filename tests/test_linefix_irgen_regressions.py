@@ -215,3 +215,14 @@ def test_la098_polymorphic_compile_never_decrypts():
         "compile path must not decrypt — input is already plaintext"
     assert "plaintext_block" in body, \
         "parameter must honestly name the plaintext contract"
+
+
+def test_la099_template_specialization_fails_closed():
+    """LA-099: template execution requires an IR compiler the runtime lacks;
+    executing template-independent stand-in code is semantic corruption."""
+    src = open("runtime/src/jit.rs").read()
+    start = src.index("pub fn specialize_template_with_class")
+    body = src[start:start + 3200]
+    assert "refusing to execute template-independent" in body
+    assert "template_machine_code(class_id, runtime_values)?" not in body.split("Err(")[0], \
+        "the hardcoded generator must not feed execution before the error"

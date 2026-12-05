@@ -43,7 +43,6 @@ def test_la110_generated_c_reads_u32_little_endian(tmp_path):
 def test_la110_python_side_agrees_with_compiler():
     """The Python interpreter must reconstruct what the compiler emits —
     the in-repo reference behavior the C side is now aligned to."""
-    from vm.vm_isa import VMOperand
     import struct
     # compiler encoding contract: ABS_ADDR is little-endian
     val = 11

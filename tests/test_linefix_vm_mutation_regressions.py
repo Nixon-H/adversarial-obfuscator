@@ -23,7 +23,6 @@ def test_la108_interpreter_matches_mutation_opcode_map():
     """The generated interpreter's dispatch table must be built from the
     SAME permutation the mutation applied — otherwise the VM cannot
     execute its own bytecode."""
-    import hashlib
     from vm import mutating_vm_pipeline
     from irgen.mutation import generate_opcode_map
     from vm.ephemeral_isa import generate_interpreter_dispatch_table
