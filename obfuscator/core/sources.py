@@ -5435,9 +5435,14 @@ class {JIT_AST_CLS}:
         self._compile_count = 0
     def {METHOD_ENCRYPT_AST}(self, source_code):
         try:
-            tree = _nixon_アスト추상구문트리.parse(source_code)
-            ast_dump = _nixon_アスト추상구문트리.dump(tree)
-            ast_bytes = ast_dump.encode('utf-8')
+            # Line audit LA-225: the payload of this encryption is the SOURCE
+            # itself. The old code encrypted ``ast.dump(tree)`` — a debug text
+            # representation that is not valid Python — and the decrypt side
+            # tried slicing constructor-shaped fragments back out of it. The
+            # parse here is validation only; roundtripping goes through
+            # source, which ``ast.parse`` reconstructs exactly.
+            _nixon_アスト추상구문트리.parse(source_code)
+            ast_bytes = source_code.encode('utf-8')
             k_h = _nixon_ハッシュ해시.sha256(self._key).digest()
             encrypted = bytearray(ast_bytes)
             for i in range(len(encrypted)):
@@ -5456,8 +5461,8 @@ class {JIT_AST_CLS}:
                 if i % 32 == 0:
                     k_h = _nixon_ハッシュ해시.sha256(k_h + i.to_bytes(4, 'little')).digest()
                 decrypted[i] ^= k_h[i % 32]
-            ast_dump = bytes(decrypted).decode('utf-8')
-            tree = _nixon_アスト추상구문트리.parse(ast_dump.split("Module(body=")[1].rsplit(")", 1)[0] if "Module(body=" in ast_dump else "pass")
+            recovered_source = bytes(decrypted).decode('utf-8')
+            tree = _nixon_アスト추상구문트리.parse(recovered_source)
             if randomize_names:
                 tree = self._randomize_vars(tree)
             code = compile(tree, '<jit>', 'exec')
