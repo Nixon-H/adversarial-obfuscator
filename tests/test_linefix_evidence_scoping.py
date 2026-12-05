@@ -49,7 +49,7 @@ def test_claim_collision_no_overwrite():
 def test_collision_evidence_streams_separate(tmp_path):
     from scripts.evidence.ledger import EvidenceLedger
     ledger = EvidenceLedger()
-    k1 = ledger.register_claim("Encrypted execution", "encrypt", "security", "theoretical")
+    ledger.register_claim("Encrypted execution", "encrypt", "security", "theoretical")
     ledger.register_claim("Encrypted execution", "FHE-VM", "security", "theoretical")
     tf = tmp_path / "ev.bin"
     tf.write_bytes(b"x")
