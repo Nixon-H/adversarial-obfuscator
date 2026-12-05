@@ -49,6 +49,12 @@ class KnowledgeEntry:
     source: str
     timestamp: str
     tags: list[str] = field(default_factory=list)
+    # LA-643: every entry must declare what its knowledge claim rests on.
+    # Keyword presence in a file is not a failure pattern; a JSON file
+    # that parses is not verification knowledge; a declared assumption is
+    # not a validated one.  Values: declared_unvalidated / commit_record /
+    # report_content / tested_failure_modes / unvalidated_extraction.
+    evidence_basis: str = "unvalidated_extraction"
     evidence: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
@@ -114,6 +120,7 @@ class SecurityKnowledgeBase:
                                 "%Y-%m-%dT%H:%M:%S", time.gmtime()
                             ),
                             tags=[feature, assumption],
+                            evidence_basis="declared_unvalidated",
                         )
                     )
 
@@ -144,23 +151,34 @@ class SecurityKnowledgeBase:
                         cont = f.read()
                 except OSError:
                     continue
-                fail_matches = list(
-                    re.finditer(r"(fail|error|exception)", cont, re.IGNORECASE)
-                )
-                if not fail_matches:
+                # LA-643: a file CONTAINING the words fail/error/exception
+                # is not a failure pattern -- nearly every test file
+                # mentions errors incidentally.  Knowledge requires tests
+                # that actually exercise failure behavior: pytest.raises
+                # blocks, assertRaises, or dedicated failure-mode test
+                # functions.  Everything else is noise, not knowledge.
+                raises_count = len(re.findall(
+                    r"pytest\.raises\(|assertRaises\(|raises\(", cont))
+                failure_tests = len(re.findall(
+                    r"def test_\w*(?:fail|error|invalid|reject|negative|broken)\w*\(",
+                    cont, re.IGNORECASE))
+                if not (raises_count or failure_tests):
                     continue
                 self._counter += 1
                 self.entries.append(
                     KnowledgeEntry(
                         entry_id=f"KB-{self._counter:04d}",
                         category="failure_pattern",
-                        title=f"Failure patterns in {fname}",
-                        description=f"Found {len(fail_matches)} failure/error/exception references",
+                        title=f"Tested failure modes in {fname}",
+                        description=(
+                            f"{raises_count} exception-assertion blocks, "
+                            f"{failure_tests} failure-mode test functions"),
                         source=os.path.relpath(fpath, self.root),
                         timestamp=time.strftime(
                             "%Y-%m-%dT%H:%M:%S", time.gmtime()
                         ),
                         tags=["failure", fname.replace(".py", "")],
+                        evidence_basis="tested_failure_modes",
                     )
                 )
 
@@ -215,6 +233,7 @@ class SecurityKnowledgeBase:
                     ),
                     tags=["fix", "git"],
                     evidence=lines[:10],
+                            evidence_basis="commit_record",
                 )
             )
         except (subprocess.SubprocessError, FileNotFoundError):
@@ -289,18 +308,35 @@ class SecurityKnowledgeBase:
                     data = json.load(f)
             except (OSError, json.JSONDecodeError):
                 continue
+            # LA-643: parsing as JSON is not knowledge.  Extract what the
+            # report actually CONCLUDES -- verdicts, scores, pass/fail
+            # tallies -- so the entry carries the verification content,
+            # honestly labeled as report content (the report's own claims,
+            # not re-validation).
+            verdict_bits = []
+            for key in ("passed", "overall_passed", "verdict", "result",
+                        "overall_score", "score", "status", "coverage_pct"):
+                if isinstance(data, dict) and key in data:
+                    verdict_bits.append(f"{key}={data[key]}")
+            if isinstance(data, dict):
+                for key in ("total", "total_checks", "violations", "failures"):
+                    if key in data:
+                        verdict_bits.append(f"{key}={data[key]}")
+            summary = "; ".join(str(b)[:80] for b in verdict_bits) if verdict_bits else \
+                f"report parseable, no verdict fields ({len(data)} top-level keys)"
             self._counter += 1
             self.entries.append(
                 KnowledgeEntry(
                     entry_id=f"KB-{self._counter:04d}",
                     category="verification_history",
                     title=f"Verification report: {rf}",
-                    description=f"Loaded {rf} with {len(data)} top-level keys",
+                    description=summary,
                     source=rf,
                     timestamp=time.strftime(
                         "%Y-%m-%dT%H:%M:%S", time.gmtime()
                     ),
                     tags=["verification", rf.replace(".json", "")],
+                    evidence_basis="report_content",
                 )
             )
 

@@ -44,7 +44,9 @@ class TestSecurityKnowledgeBase:
             tdir = os.path.join(td, "tests")
             os.makedirs(tdir)
             with open(os.path.join(tdir, "test_fail.py"), "w") as f:
-                f.write("def test():\n    assert False  # fail\n")
+                # LA-643: fixtures must be genuine failure-mode tests --
+                # the pre-fix fixture was itself keyword noise.
+                f.write("import pytest\n\ndef test_invalid_input_rejected():\n    with pytest.raises(ValueError):\n        raise ValueError('x')\n")
             kb = SecurityKnowledgeBase(td)
             kb.scan_failures()
             failures = [e for e in kb.entries if e.category == "failure_pattern"]
@@ -98,7 +100,7 @@ class TestSecurityKnowledgeBase:
             with open(os.path.join(sdir, "registry.py"), "w") as f:
                 f.write('Assumption("TEE", "Linux", "OS", required=True)\n')
             with open(os.path.join(tdir, "test_fail.py"), "w") as f:
-                f.write("def test():\n    raise Exception('fail')\n")
+                f.write("import pytest\n\ndef test_failure_mode():\n    with pytest.raises(Exception):\n        raise Exception('fail')\n")
             with open(os.path.join(bdir, "proof_coverage_report.json"), "w") as f:
                 json.dump({"overall_coverage": 100.0}, f)
             kb = SecurityKnowledgeBase(td)
