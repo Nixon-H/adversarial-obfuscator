@@ -731,8 +731,85 @@ def embed_watermark(
         tag = _watermark_marker_tag(
             sequence_id, build_seed, bit_idx, bit_val, bch_used)
         label = f"_wm_{sequence_id}_{int(bch_used)}_{bit_idx}_{bit_val}_{tag}"
-        _make_watermark_block(func, pattern_key, bit_val, rand, label=label)
+        before = list(func.blocks)
+        wm_block = _make_watermark_block(func, pattern_key, bit_val, rand, label=label)
+        created = [b for b in func.blocks if b not in before]
 
+        # Line audit LA-044: the pre-fix integration popped whatever block
+        # was LAST — the _wm_dead decoy appended after the watermark block —
+        # moved IT to the deterministic position, and repointed the dead
+        # block's ret terminator (a no-op).  The watermark block itself
+        # never moved, never gained an incoming edge, and stayed trivially
+        # unreachable — strippable by any dead-code elimination, the exact
+        # opposite of topology-linked survival.
+        #
+        # Correct integration has three parts:
+        #   1. move the watermark block itself (object identity, never
+        #      positional guessing) to its deterministic position;
+        #   2. intercept a victim control-flow edge: the victim now enters
+        #      the watermark block, whose taken edge continues to the
+        #      victim's original target.  Execution is transparent — the
+        #      watermark computation is alloca/store/load arithmetic on
+        #      local temporaries with no externally visible effect;
+        #   3. the TAKEN edge depends on the bit encoding: P1 uses an
+        #      opaque-false predicate (false edge, operands[2], taken),
+        #      P0 an opaque-true predicate (true edge, operands[1], taken).
+        victim = None
+        victim_term = None
+        victim_edge = None
+        victim_target = None
+        candidates = []
+        for cand in func.blocks:
+            if cand in created or cand.label.startswith("_wm"):
+                continue
+            term = cand.terminator
+            if term is None:
+                continue
+            if term.opcode == "jmp" and len(term.operands) >= 1:
+                if term.operands[0] != wm_block.label:
+                    candidates.append((cand, term, 0, term.operands[0]))
+            elif term.opcode == "br" and len(term.operands) >= 3:
+                for edge_idx in (1, 2):
+                    if term.operands[edge_idx] != wm_block.label:
+                        candidates.append((cand, term, edge_idx, term.operands[edge_idx]))
+        splice_victim = None
+        if not candidates:
+            # A straight-line function has no branch edge to intercept, but
+            # the watermark can still be topology-linked: splice it into
+            # the linear flow.  The victim block's terminator moves into a
+            # fresh continuation block; the victim jumps into the watermark
+            # block, whose taken edge continues there.  Execution is exactly
+            # transparent even in a single-block function, and later bits
+            # find the new jmp as an ordinary edge candidate.
+            for cand in func.blocks:
+                if cand in created or cand.label.startswith("_wm"):
+                    continue
+                if cand.terminator is not None:
+                    splice_victim = cand
+                    break
+            if splice_victim is not None:
+                cont = func.new_block(label=f"_wm_cont_{rand.randint(0, 0xFFFF):04x}")
+                cont.terminator = splice_victim.terminator
+                cont.terminator.parent_block = cont
+                splice_victim.set_terminator("jmp", operands=[wm_block.label])
+                candidates = [(splice_victim, None, None, cont.label)]
+            else:
+                # no interceptable edge and no terminator to splice — the
+                # honest outcome is rolling back this bit's blocks rather
+                # than embedding dead watermark debris
+                for b in created:
+                    func.blocks.remove(b)
+                continue
+        victim, victim_term, victim_edge, victim_target =             candidates[rand.randrange(len(candidates))]
+
+        if victim_term is not None:
+            victim_term.operands[victim_edge] = wm_block.label
+        wm_term = wm_block.terminator
+        taken_idx = 2 if bit_val == 1 else 1
+        if wm_term is not None and wm_term.opcode == "br" and len(wm_term.operands) >= 3:
+            wm_term.operands[taken_idx] = victim_target
+
+        func.blocks.remove(wm_block)
         insert_pos = (
             int.from_bytes(
                 hashlib.blake2b(
@@ -743,19 +820,7 @@ def embed_watermark(
             )
             % len(func.blocks)
         )
-
-        if insert_pos < len(func.blocks):
-            last = func.blocks.pop()
-            func.blocks.insert(insert_pos, last)
-            # Point the taken edge at the block that now follows, so the
-            # watermark block is not its own successor.
-            if insert_pos + 1 < len(func.blocks):
-                target = func.blocks[insert_pos + 1].label
-            else:
-                target = func.blocks[0].label
-            term = last.terminator
-            if term is not None and term.opcode == "br" and len(term.operands) >= 3:
-                term.operands[1] = target
+        func.blocks.insert(insert_pos, wm_block)
 
     return ir_module
 
