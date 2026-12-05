@@ -519,3 +519,11 @@ Mac validation before this cluster: 341 passed, 3 skipped on Darwin/arm64.
 | LA-162 | f00200bc | global/nonlocal declarations rewritten consistently with renamed targets |
 | LA-163 | 482fbcf2 | emitted kill ladder zeroes bare buffers instead of shredding to ints |
 
+## Addendum 30 — LA-161: hex template correctness (2026-12-05)
+
+| Finding | Commit | Fix summary |
+|---|---|---|
+| LA-161 | 503730b3 | hex_decode decodes uppercase/mixed case correctly, malformed input raises controlled ValueError |
+
+Mac validation at 503730b3: 395 linefix pins passed, 3 skipped, 0 failed on Darwin/arm64.
+
