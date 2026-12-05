@@ -134,18 +134,19 @@ impl HydraMesh {
     ///
     /// - `Off`: no-op, returns `[]`.
     /// - `Monitor`: detect + report only, returns `[]` (dead set unchanged).
-    /// - `Enforce`: marks each dead node respawned (re-inserted into the
-    ///   alive set — the caller must still spawn the replacement thread and
-    ///   confirm with [`HydraMesh::heartbeat`]) and returns their names.
+    /// - `Enforce`: returns the dead nodes' names so the caller can spawn
+    ///   replacements. The nodes are NOT marked alive here — line audit
+    ///   LA-084: they used to be re-inserted optimistically, so a failed or
+    ///   never-attempted respawn silently disappeared from the dead set and
+    ///   every subsequent liveness check believed the node healthy. A node
+    ///   becomes alive only when it actually demonstrates liveness through
+    ///   [`HydraMesh::heartbeat`].
     pub fn respawn_dead(&mut self) -> Vec<String> {
         match self.tier {
             HydraTier::Off | HydraTier::Monitor => Vec::new(),
             HydraTier::Enforce => {
                 let mut dead = self.dead_nodes();
                 dead.sort();
-                for n in &dead {
-                    self.alive.insert(n.clone());
-                }
                 dead
             }
         }
@@ -242,7 +243,11 @@ mod tests {
     }
 
     #[test]
-    fn test_enforce_respawn_marks_alive() {
+    fn test_enforce_respawn_reports_without_false_liveness() {
+        // Line audit LA-084: respawn_dead must report the dead nodes WITHOUT
+        // marking them alive — a respawn that fails or is never attempted
+        // must not disappear from the dead set. Nodes become alive only by
+        // demonstrating liveness through heartbeat.
         let mut m = HydraMesh::with_tier(HydraTier::Enforce);
         m.add_node("n1");
         m.add_node("n2");
@@ -250,11 +255,15 @@ mod tests {
         m.mark_dead("n2");
         let respawned = m.respawn_dead();
         assert_eq!(respawned, vec!["n1".to_string(), "n2".to_string()]);
-        // Dead set cleared (caller must still spawn threads + heartbeat).
-        assert!(m.dead_nodes().is_empty());
-        assert_eq!(m.check_all(), (2, 0));
-        // Second call with nothing dead returns [].
-        assert!(m.respawn_dead().is_empty());
+        // Dead set is truthful: nothing is alive until it heartbeats.
+        assert_eq!(m.dead_nodes().len(), 2);
+        assert_eq!(m.check_all(), (0, 2));
+        // A respawned node that actually comes up heartbeats into alive.
+        assert!(m.heartbeat("n1"));
+        assert_eq!(m.check_all(), (1, 1));
+        assert_eq!(m.dead_nodes(), vec!["n2".to_string()]);
+        // Second respawn scan reports only the still-dead node.
+        assert_eq!(m.respawn_dead(), vec!["n2".to_string()]);
     }
 
     #[test]
