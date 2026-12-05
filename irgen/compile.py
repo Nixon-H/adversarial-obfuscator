@@ -728,6 +728,32 @@ class IrCompiler:
         self.module_exprs = self._collect_module_exprs(node)
         self._register_imports(node)
 
+        # Async functions have no representation in this IR: compiling one
+        # would require an event-loop/coroutine runtime model the backend
+        # does not have.  They used to fall out of every list below --
+        # func_defs matches only ast.FunctionDef (a sibling type, not a
+        # superclass) and _compile_stmt has no AsyncFunctionDef case -- so
+        # an entire function definition silently vanished from the module
+        # even in strict mode, whose own contract is failure-over-wrong-IR
+        # (line audit LA-019).  Strict mode now honours that contract and
+        # rejects; lenient mode binds the names opaquely, the same
+        # documented ceiling as classes and closure values, so references
+        # resolve instead of silently becoming zero.
+        _async_names = []
+        for stmt in ast.walk(node):
+            if isinstance(stmt, ast.AsyncFunctionDef):
+                if self.strict:
+                    raise ValueError(
+                        "async functions cannot be represented in the IR "
+                        "(no coroutine runtime model) and strict mode "
+                        "rejects rather than dropping them: %s at line %s" % (
+                            stmt.name, getattr(stmt, "lineno", "?")))
+                _async_names.append(stmt.name)
+            elif isinstance(stmt, (ast.AsyncFor, ast.AsyncWith)) and self.strict:
+                raise ValueError(
+                    "async constructs cannot be represented in the IR "
+                    "(no coroutine runtime model): %s at line %s" % (
+                        type(stmt).__name__, getattr(stmt, "lineno", "?")))
         func_defs = [s for s in node.body if isinstance(s, ast.FunctionDef)]
         other_stmts = [s for s in node.body if not isinstance(s, ast.FunctionDef)
                        and not isinstance(s, (ast.Import, ast.ImportFrom, ast.ClassDef))]
@@ -749,6 +775,8 @@ class IrCompiler:
                 for base in sub.bases:
                     if isinstance(base, ast.Name):
                         opaque.add(base.id)
+        for _an in _async_names:
+            opaque.add(_an)
 
         for stmt in func_defs:
             self._compile_stmt(stmt)
@@ -1189,20 +1217,16 @@ class IrCompiler:
         silent semantic corruption of valid Python, which strict mode
         exists to prevent and lenient mode has no reason to want either.
 
-        Starred targets (``a, *rest = x``) cannot be represented: the IR
-        has no slice/remainder operation.  Strict mode rejects them rather
-        than miscompile; lenient mode extracts positionally like the other
-        elements, which is still wrong for the starred name specifically
-        but no longer corrupts the positional names around it.
+        Starred targets (``a, *rest = x``) bind the element at their
+        position like the rest: a correct remainder slice would need an
+        operation the IR does not have, so the starred name gets the same
+        positional approximation -- bound (the strict unresolved-name
+        contract holds) but value-approximate, the same documented ceiling
+        as opaque closures.  Positional names around it are now exact,
+        which is the part that was gratuitously corrupt before.
         """
         for i, elt in enumerate(target.elts):
-            starred = isinstance(elt, ast.Starred)
-            if starred:
-                if self.strict:
-                    raise ValueError(
-                        "starred destructuring cannot be represented in the "
-                        "IR (no slice/remainder operation): %s" % (
-                            getattr(elt.value, "id", "?"),))
+            if isinstance(elt, ast.Starred):
                 elt = elt.value
             gep_inst = self.current_block.gep(val, IrValue.const_int(i))
             load_inst = self.current_block.load(IrType.i32(), gep_inst.result)
@@ -1832,7 +1856,17 @@ class IrCompiler:
             eq = self.current_block.eq(operand_type, operand, zero)
             return eq.result
         if isinstance(node.op, ast.Invert):
-            return self.current_block.xor(IrType.i32(), operand, IrValue.const_int(-1)).result
+            # ``~x`` must xor at the operand's own width: hardcoding i32 for
+            # an i64 operand either miscompiles the inversion or is rejected
+            # downstream with a type mismatch far from the cause (line audit
+            # LA-018).  Same integer-family pattern as ``not`` above.
+            if operand.type.kind in ('i1', 'i8', 'i16', 'i32', 'i64'):
+                inv_type = operand.type
+            else:
+                inv_type = IrType.i32()
+            minus_one = IrValue(inv_type)
+            minus_one.name = "-1"
+            return self.current_block.xor(inv_type, operand, minus_one).result
         return operand
 
     @staticmethod

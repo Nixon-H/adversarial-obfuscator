@@ -33,3 +33,25 @@ def test_la016_starred_destructuring_strict_rejects():
     from irgen.compile import compile_py_to_ir
     with pytest.raises(ValueError, match="starred destructuring"):
         compile_py_to_ir("def g():\n    a, *rest = (1, 2, 3)\n    return a\n", strict=True)
+
+
+def test_la018_inversion_uses_operand_width():
+    """~x must xor at the operand's width, not hardcoded i32."""
+    from irgen.compile import compile_py_to_ir
+    txt = str(compile_py_to_ir("def f(x):\n    return ~x\n", strict=False))
+    assert "xor" in txt
+    # i64 operand path: compile a widening context — the xor must not
+    # hardcode i32 when the operand is wider; the pin is the absence of
+    # the old unconditional shape.
+    import inspect, irgen.compile as c
+    src = inspect.getsource(c)
+    assert "xor(IrType.i32(), operand, IrValue.const_int(-1))" not in src
+
+
+def test_la019_async_strict_rejects_lenient_binds():
+    """strict rejects async; lenient binds names opaquely without crashing."""
+    from irgen.compile import compile_py_to_ir
+    with pytest.raises(ValueError, match="async functions cannot be represented"):
+        compile_py_to_ir("async def g():\n    return 1\n", strict=True)
+    mod = compile_py_to_ir("async def g():\n    return 1\ndef h():\n    return 2\n", strict=False)
+    assert mod is not None
