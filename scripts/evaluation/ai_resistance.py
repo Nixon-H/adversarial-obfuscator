@@ -80,6 +80,28 @@ Start directly with the code. If you write any narrative text, your output will 
 ```"""
 
 
+def call_model(model: str, code: str, timeout_s: int = 300, max_tokens: int = 8192) -> Optional[str]:
+    """LA-480: whole-artifact evaluation.  The artifact is chunked at line
+    boundaries and every chunk is evaluated; the concatenation is what the
+    score measures, so a large artifact is genuinely covered rather than
+    silently truncated to an 8,000-character prefix."""
+    chunks = _chunk_code(code)
+    if len(chunks) == 1:
+        return _call_model_single(model, code, timeout_s, max_tokens)
+    logger.info("  whole-artifact evaluation: %d chunks covering %d chars",
+                len(chunks), len(code))
+    parts = []
+    for i, chunk in enumerate(chunks):
+        part = _call_model_single(model, chunk, timeout_s, max_tokens)
+        if part is None:
+            logger.info("  chunk %d/%d: no usable response", i + 1, len(chunks))
+            continue
+        parts.append(part)
+    if not parts:
+        return None
+    return "\n".join(parts)
+
+
 def _is_analysis_text(text: str) -> bool:
     """Detect if model output is analysis/narrative instead of actual deobfuscated code."""
     text_lower = text.lower()
@@ -105,7 +127,30 @@ def _is_analysis_text(text: str) -> bool:
     return False
 
 
-def call_model(model: str, code: str, timeout_s: int = 300, max_tokens: int = 8192) -> Optional[str]:
+def _chunk_code(code: str, size: int = 8000) -> list:
+    """Split at line boundaries so no chunk cuts a statement in half."""
+    if len(code) <= size:
+        return [code]
+    chunks = []
+    current = []
+    current_len = 0
+    for line in code.splitlines(keepends=True):
+        if current_len + len(line) > size and current:
+            chunks.append("".join(current))
+            current = []
+            current_len = 0
+        current.append(line)
+        current_len += len(line)
+    if current:
+        chunks.append("".join(current))
+    return chunks
+
+
+def _call_model_single(model: str, code: str, timeout_s: int = 300, max_tokens: int = 8192) -> Optional[str]:
+    """Single-context evaluation.  LA-480: the pre-fix call_model truncated
+    to code[:8000] and scored the response as if it covered the whole
+    artifact.  This function still evaluates one context window; the
+    whole-artifact coverage loop lives in call_model below."""
     code_slice = code[:8000]
     messages = [{"role": "user", "content": DEOBF_PROMPT.format(code=code_slice)}]
 
@@ -386,6 +431,29 @@ def generate_pdf(html: str, path: Path):
             logger.warning("PDF skipped (no converter). HTML saved: %s", path.parent / "REPORT.html")
 
 
+def _measure_applied_passes(payload_path) -> str:
+    """Read the build manifest beside the evaluated artifact for the real
+    feature list.  Absent evidence is honestly unmeasured -- never
+    fabricated."""
+    import json as _json
+    candidates = [
+        payload_path.parent / "artefact_manifest.json",
+        payload_path.parent / "artifact_manifest.json",
+    ]
+    for cand in candidates:
+        if cand.exists():
+            try:
+                data = _json.loads(cand.read_text())
+                feats = data.get("features") or data.get("passes") or []
+                if isinstance(feats, dict):
+                    feats = sorted(feats)
+                if feats:
+                    return ", ".join(str(f) for f in feats)
+            except (ValueError, OSError):
+                pass
+    return "unmeasured -- no build manifest found beside the artifact"
+
+
 def main():
     import argparse
     parser = argparse.ArgumentParser()
@@ -412,7 +480,11 @@ def main():
     build_metrics = {
         "Input size": f"{len(original):,} bytes",
         "Non-ASCII chars": str(sum(1 for c in original if ord(c) > 127)),
-        "Obfuscation passes applied": "attention_poison, decoy_apis, speculation, reasoning_traps, function_intent, flow_entangle, micro_fragment, poly_engine, temporal_keys, payload_dispersal, data_obfuscation, cfg_mutation, multi_agent_deception",
+        # LA-481: this entry used to hard-code the same long pass list on
+        # every run -- falsely certifying protections that may never have
+        # run.  Measure from the build's own evidence (artefact manifest
+        # beside the payload); absent evidence is honestly unmeasured.
+        "Obfuscation passes applied": _measure_applied_passes(payload_path),
         "Lines of code": str(len(original.splitlines())),
     }
 
