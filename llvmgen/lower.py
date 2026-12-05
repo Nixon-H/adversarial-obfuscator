@@ -860,7 +860,9 @@ def _emit_instruction(instr: dict) -> str:
 
     if opcode in ("getelementptr", "gep"):
         base = instr["ptr"]
-        indices = " ".join(instr.get("indices", []))
+        # LA-051: indices must be comma-separated — " ".join emitted
+        # `i32 0 i32 1` for multi-index GEPs, which is invalid LLVM
+        indices = ", ".join(instr.get("indices", []))
         # The indices are part of the ADDRESS, not decoration: dropping
         # them computes a different pointer.
         tail = (", " + indices) if indices else ""
