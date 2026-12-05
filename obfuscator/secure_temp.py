@@ -274,9 +274,40 @@ def _nx_secure_write(data, suffix="", prefix="_nx_"):
         return _nx_path
     raise OSError("secure write failed: no unique name")
 
+def _nx_overwrite_file(_nx_path):
+    """Best-effort content erasure before unlink (line audit LA-129).
+
+    Plain unlink leaves the bytes recoverable in filesystem blocks until
+    reuse. Overwriting first is strictly stronger — the standard
+    shred-style cost-raising measure. It is not a guarantee on
+    copy-on-write or wear-levelled media and is not represented as one.
+    """
+    try:
+        _size = _nx_os.path.getsize(_nx_path)
+    except OSError:
+        return
+    if _size <= 0:
+        return
+    try:
+        with open(_nx_path, "r+b") as _fh:
+            _chunk = bytes(65536)  # zero-filled; no escape sequences needed in the template
+            _written = 0
+            while _written < _size:
+                _n = _fh.write(_chunk[:min(65536, _size - _written)])
+                if not _n:
+                    break
+                _written += _n
+            try:
+                _nx_os.fsync(_fh.fileno())
+            except OSError:
+                pass
+    except OSError:
+        pass
+
 def _nx_cleanup():
     for _nx_p in list(_nx_TRACKED):
         try:
+            _nx_overwrite_file(_nx_p)
             _nx_os.unlink(_nx_p)
         except OSError:
             pass

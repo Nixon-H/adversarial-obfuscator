@@ -18,7 +18,12 @@ def test_hostguard_value_tamper_detected():
         raise AssertionError("in-place value tamper was not detected")
     except RuntimeError:
         pass
-    # and a clean namespace must not false-positive
+    # and a clean namespace must not false-positive. LA-128 reconciliation:
+    # the rebind this used to rely on IS the vulnerability (payload code
+    # resetting its own baseline), so the clean case uses a fresh snippet
+    # instance instead of rebinding inside the compromised one.
+    ns2 = {}
+    exec(compile(emit_hostguard_snippet(), "snippet", "exec"), ns2)
     clean = {"alpha": 1, "fn": len}
-    ns["bind_host"](clean)
-    assert ns["check_host"](clean) is True
+    ns2["bind_host"](clean)
+    assert ns2["check_host"](clean) is True

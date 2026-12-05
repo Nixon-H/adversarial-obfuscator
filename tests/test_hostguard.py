@@ -41,13 +41,40 @@ def test_different_ns_raises():
         ns["check_host"]({"a": 1, "extra": 2})
 
 
-def test_tampered_keys_raise():
+def test_added_keys_tolerated_baseline_enforced():
+    # LA-128 reconciliation: the old test pinned the defect itself — treating
+    # key ADDITIONS as tampering made check_host unusable in the primary
+    # loader path, because exec'ing a payload legitimately populates the
+    # namespace with its definitions. The corrected contract: additions are
+    # tolerated, but modification or deletion of BASELINE entries is detected.
     ns = _load()
     host = {"a": 1, "b": 2}
     ns["bind_host"](host)
-    host["c"] = 3  # same object, new key -> digest mismatch
+    host["c"] = 3  # legitimate addition (payload definitions)
+    assert ns["check_host"](host) is True
+    # deleting a baseline key is tampering
+    del host["a"]
     with pytest.raises(RuntimeError):
         ns["check_host"](host)
+
+
+def test_modified_baseline_value_raises():
+    ns = _load()
+    sentinel = object()
+    host = {"a": sentinel}
+    ns["bind_host"](host)
+    host["a"] = object()  # rebind baseline entry to a different object
+    with pytest.raises(RuntimeError):
+        ns["check_host"](host)
+
+
+def test_rebind_different_object_refused():
+    ns = _load()
+    host = {"a": 1}
+    ns["bind_host"](host)
+    # bind-once: a different namespace cannot overwrite the baseline
+    with pytest.raises(RuntimeError):
+        ns["bind_host"]({"a": 1})
 
 
 def test_unbound_raises():

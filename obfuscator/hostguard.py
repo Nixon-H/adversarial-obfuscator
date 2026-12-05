@@ -15,8 +15,19 @@ import builtins as _builtins
 # plain exec() when it is not.  Publishing a CALLABLE (rather than a
 # flag) keeps the loader's template free of hostguard-specific names.
 def _nx_hostguard_exec(code_obj, ns):
-    """Bind the host, verify the builtins are unpatched, then exec."""
+    """Bind once, then VERIFY the host on every subsequent exec.
+
+    Line audit LA-128: the original path bound immediately before exec
+    and never compared — whatever namespace existed at that moment became
+    the accepted baseline, and a later rebind silently overwrote it.
+    First-use binding is trust-on-first-use by necessity (the snippet
+    cannot see the namespace before it is handed over), but every exec
+    after the first now verifies the baseline entries: tampering during
+    the first payload's execution is detected at the second exec, and
+    rebinding fails closed inside bind_host itself.
+    """
     bind_host(ns)
+    check_host(ns)
     for _bn in ("exec", "eval", "compile"):
         if not verify_builtin(_bn):
             raise RuntimeError("builtin %s patched" % _bn)
@@ -59,19 +70,50 @@ def _nx_digest_ns(ns):
 
 
 def bind_host(ns):
-    """Bind the host namespace once: store id(ns) + key-digest."""
+    """Bind the host namespace ONCE: store id(ns) + baseline entries.
+
+    Line audit LA-128: the original contract let any later caller rebind
+    and overwrite the baseline, so payload code running inside the first
+    exec could reset detection by calling bind_host again. Binding is
+    now one-shot: a second bind of the same object is a no-op returning
+    the existing baseline, and a rebinding attempt against a different
+    object — or after the baseline exists — fails closed.
+
+    The baseline records the entries present AT BIND TIME. Later key
+    ADDITIONS are legitimate (exec'ing a module populates the namespace
+    with its definitions); what must not change is what was already
+    there. That distinction is exactly what makes check_host usable in
+    the primary loader path.
+    """
     global _NX_HOST
-    _NX_HOST = {"id": id(ns), "digest": _nx_digest_ns(ns)}
+    if _NX_HOST is not None:
+        if ns is _NX_HOST.get("ns"):
+            return _NX_HOST
+        raise RuntimeError("host already bound")
+    # Strong-reference identity: an id() integer can be REUSED by a new
+    # object after the original is garbage-collected, so identity must be
+    # the object itself, not its transient address.
+    _NX_HOST = {"ns": ns, "digest": _nx_digest_ns(ns),
+                "keys": set(ns.keys())}
     return _NX_HOST
 
 
 def check_host(ns):
-    """Verify SAME object identity AND key-digest match; else RuntimeError."""
+    """Verify SAME object identity AND baseline-entry integrity.
+
+    Every key present at bind time must still exist with the same value
+    identity. Keys added after binding (payload module definitions) do
+    not trip the check — they were never part of the trusted baseline.
+    """
     if _NX_HOST is None:
         raise RuntimeError("host not bound")
-    if id(ns) != _NX_HOST.get("id"):
+    if ns is not _NX_HOST.get("ns"):
         raise RuntimeError("host identity mismatch")
-    if _nx_digest_ns(ns) != _NX_HOST.get("digest"):
+    for _k in _NX_HOST.get("keys", set()):
+        if _k not in ns:
+            raise RuntimeError("host namespace tampered")
+    _baseline = {_k: ns[_k] for _k in _NX_HOST.get("keys", set()) if _k in ns}
+    if _nx_digest_ns(_baseline) != _NX_HOST.get("digest"):
         raise RuntimeError("host namespace tampered")
     return True
 
