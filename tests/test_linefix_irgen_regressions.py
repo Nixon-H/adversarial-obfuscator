@@ -120,7 +120,6 @@ def test_la017_chained_comparison_short_circuits():
 def test_la007_ir_parser_roundtrips_call_phi_load():
     """The bitslice IR parser must not drop call operands, phi incoming
     pairs, or corrupt load types."""
-    from irgen.compile import compile_py_to_ir
     from irgen.bitslice import _parse_nixon_ir
     txt = str_compile("def g(x, y):\n    return x + y\n"
                       "def f(a, b):\n    return g(a, b) and b\n")
