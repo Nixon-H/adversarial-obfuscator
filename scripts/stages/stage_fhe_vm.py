@@ -64,8 +64,18 @@ def stage_fhe_vm(args, ir_module=None):
     if target_funcs_str:
         target_funcs = set(f.strip() for f in target_funcs_str.split(',') if f.strip())
 
+    # LA-544: the default BGV parameters are demonstration-scale
+    # (n=8/t=7/q~2^30) -- trivially insecure.  The manifest must carry
+    # the honest security verdict so no consumer can read FHE compilation
+    # here as crown-jewel protection evidence.
+    from scripts.fhe_vm.scheme import BGVParameters
+    security = BGVParameters().security_assessment()
+    if security['demonstration_only']:
+        log("FHE_VM", "WARNING: " + security['verdict'])
+
     manifest = {
         'enabled': True,
+        'security_assessment': security,
         'functions': {},
         'summary': {
             'total_functions': len(ir_module.functions),

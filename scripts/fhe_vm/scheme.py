@@ -96,6 +96,36 @@ class BGVParameters:
         if not self._is_prime(self.t):
             raise ValueError("t must be prime")
 
+    def security_assessment(self) -> dict:
+        """Honest security evaluation of these parameters.
+
+        LA-544: the defaults (n=8, t=7, q~2^30, ternary secret key) are
+        demonstration-scale.  The secret key space over an n=8 ring with
+        ternary coefficients is at most 3^8 = 6561 candidates -- trivially
+        enumerable in milliseconds.  Lattice-estimator security for
+        production BGV assumes n >= 4096 with q >= 2^120 per the
+        HomomorphicEncryption.org standard.  Anything consuming FHE
+        compilation as PROTECTION evidence must see this verdict: these
+        parameters protect nothing against any adversary.
+        """
+        import math
+        # ternary secret-key enumeration space: 3^n
+        keyspace_bits = self.n * math.log2(3)
+        production_grade = self.n >= 4096 and self.q >= 2 ** 120
+        return {
+            'ring_degree': self.n,
+            'plaintext_modulus': self.t,
+            'ciphertext_modulus_bits': self.q.bit_length(),
+            'keyspace_enumeration_bits': round(keyspace_bits, 1),
+            'production_grade': production_grade,
+            'demonstration_only': not production_grade,
+            'verdict': (
+                'production-grade parameters' if production_grade else
+                'DEMONSTRATION PARAMETERS -- trivially insecure: keyspace '
+                'enumerable in milliseconds, no protection against any adversary'
+            ),
+        }
+
     @staticmethod
     def _is_prime(x: int) -> bool:
         if x < 2:
