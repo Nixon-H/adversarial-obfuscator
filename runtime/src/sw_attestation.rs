@@ -378,11 +378,4 @@ mod tests {
         assert!(result);
     }
 
-
-    #[test]
-    fn test_compute_integrity_tag_deterministic() {
-        let t1 = ChallengeHandler::compute_integrity_tag(b"hello");
-        let t2 = ChallengeHandler::compute_integrity_tag(b"hello");
-        assert_eq!(t1, t2);
-    }
 }

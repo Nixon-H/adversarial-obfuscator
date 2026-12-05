@@ -211,43 +211,107 @@ pub fn aes_256_ctr_decrypt_slice(data: &mut [u8], key: &[u8; 32], iv: &[u8; 16])
     aes_256_ctr_decrypt(data, key, iv);
 }
 
+
+// ---------------------------------------------------------------------------
+// Authenticated ciphertext container (Line audit LA-086 / LA-087 root fix)
+//
+// Wire format: [16-byte random nonce] || AES-256-CTR(key, magic || plaintext
+// || sha256(plaintext)).
+//
+// LA-086: the pre-fix design derived CTR nonces deterministically from
+// key+context, so two ciphertexts under one context reused the keystream.
+// The nonce is now a random per-message value carried in-band (the same
+// construction crypto_cfg.rs established), making reuse a non-event.
+//
+// LA-087: the pre-fix design executed or returned CTR output with no
+// authentication — corrupted or attacker-controlled ciphertext became
+// executable machine code.  Decryption now verifies the magic word and the
+// trailing SHA-256 digest (constant-time compare) BEFORE any byte is
+// returned or compiled, so tampering fails closed as a decryption error.
+// ---------------------------------------------------------------------------
+
+const AUTH_CONTAINER_MAGIC: u32 = 0xCFC0DE02;
+
+fn decrypt_authenticated_blob(encrypted: &[u8], key: &[u8; 32]) -> Result<Vec<u8>, String> {
+    if encrypted.len() < 16 + 4 + 32 {
+        return Err("authenticated ciphertext too short".to_string());
+    }
+    let mut iv = [0u8; 16];
+    iv.copy_from_slice(&encrypted[..16]);
+    let mut decrypted = encrypted[16..].to_vec();
+    let _dec_guard = unsafe { ScrubOnDrop::new(decrypted.as_mut_ptr(), decrypted.len()) };
+    aes_256_ctr_decrypt(&mut decrypted, key, &iv);
+
+    if decrypted.len() < 4 + 32 {
+        return Err("authenticated ciphertext too short".to_string());
+    }
+    let magic = u32::from_le_bytes([decrypted[0], decrypted[1], decrypted[2], decrypted[3]]);
+    if magic != AUTH_CONTAINER_MAGIC {
+        return Err("decryption produced invalid data — wrong magic".to_string());
+    }
+    let split = decrypted.len() - 32;
+    let (body, stored_digest) = decrypted.split_at(split);
+    let payload = &body[4..];
+    let digest = crate::ledger::sha256(payload);
+    if !crate::timing::timing_safe_compare(&digest, stored_digest) {
+        return Err("decryption produced invalid data — digest mismatch".to_string());
+    }
+    Ok(payload.to_vec())
+}
+
+/// Encrypt into the authenticated container format.  The nonce is random
+/// per message via the crate CSPRNG, so encrypting the same plaintext twice
+/// under one key yields unrelated ciphertexts.
+pub fn encrypt_authenticated_blob(key: &[u8; 32], plaintext: &[u8]) -> Result<Vec<u8>, String> {
+    let digest = crate::ledger::sha256(plaintext);
+    let mut body = Vec::with_capacity(4 + plaintext.len() + 32);
+    body.extend_from_slice(&AUTH_CONTAINER_MAGIC.to_le_bytes());
+    body.extend_from_slice(plaintext);
+    body.extend_from_slice(&digest);
+
+    let mut iv = [0u8; 16];
+    crate::random::fill_random(&mut iv)?;
+    let mut ciphertext = body;
+    let _ct_guard = unsafe { ScrubOnDrop::new(ciphertext.as_mut_ptr(), ciphertext.len()) };
+    aes_256_ctr_decrypt(&mut ciphertext, key, &iv); // CTR is its own inverse
+
+    let mut result = Vec::with_capacity(16 + ciphertext.len());
+    result.extend_from_slice(&iv);
+    result.extend_from_slice(&ciphertext);
+    Ok(result)
+}
+
 /// Decrypt a block and compile it via polymorphic JIT.
 /// When microjit is enabled, the decrypted block is transformed before execution.
 /// When accumulated_hash is provided, uses history-bound key derivation.
 pub fn decrypt_and_jit(
     encrypted_block: &[u8],
     key: &[u8; 32],
-    iv: &[u8; 16],
     seed: u64,
     enable_microjit: bool,
     accumulated_hash: Option<&[u8; 32]>,
 ) -> Result<JitCode, String> {
     let mut effective_key: [u8; 32];
-    let mut effective_iv: [u8; 16];
     let mut effective_key_guard = None;
 
-    let (used_key, used_iv) = if let Some(acc_hash) = accumulated_hash {
+    let used_key = if let Some(acc_hash) = accumulated_hash {
         let mut combined = Vec::with_capacity(68);
         combined.extend_from_slice(key);
         combined.extend_from_slice(acc_hash);
         combined.extend_from_slice(&seed.to_le_bytes());
         let _combined_guard = unsafe { ScrubOnDrop::new(combined.as_mut_ptr(), combined.len()) };
-        let derived = crate::ledger::sha256(&combined);
-        effective_iv = *iv;
-        for (d, a) in effective_iv.iter_mut().zip(acc_hash.iter()) {
-            *d ^= *a;
-        }
-        effective_key = derived;
+        effective_key = crate::ledger::sha256(&combined);
         effective_key_guard =
             Some(unsafe { ScrubOnDrop::new(effective_key.as_mut_ptr(), effective_key.len()) });
-        (&effective_key, &effective_iv)
+        &effective_key
     } else {
-        (key, iv)
+        key
     };
 
-    let mut decrypted = encrypted_block.to_vec();
-    let _decrypted_guard = unsafe { ScrubOnDrop::new(decrypted.as_mut_ptr(), decrypted.len()) };
-    aes_256_ctr_decrypt(&mut decrypted, used_key, used_iv);
+    // LA-087: authenticate BEFORE compilation — a tampered or corrupted
+    // ciphertext must never reach the JIT as machine code.
+    let decrypted = decrypt_authenticated_blob(encrypted_block, used_key)?;
+    let _decrypted_guard = unsafe { ScrubOnDrop::new(decrypted.as_ptr() as *mut u8, decrypted.len()) };
 
     let result = if enable_microjit {
         crate::jit::polymorphic_jit_compile(&decrypted, used_key, seed)
@@ -258,15 +322,6 @@ pub fn decrypt_and_jit(
     result
 }
 
-fn make_nonce(key: &[u8; 32], ctx: u64) -> [u8; 16] {
-    // Build the output buffer without a zero-array literal: both halves are
-    // overwritten immediately, so there is no hard-coded IV here.
-    let mut nonce = core::array::from_fn(|_| 0u8);
-    nonce[..8].copy_from_slice(&crate::ledger::sha256(key)[..8]);
-    nonce[8..16].copy_from_slice(&ctx.to_le_bytes());
-    nonce
-}
-
 pub fn decrypt_with_hpc_check(
     encrypted: &[u8],
     key: &[u8; 32],
@@ -274,10 +329,8 @@ pub fn decrypt_with_hpc_check(
 ) -> Result<Vec<u8>, String> {
     let mut derived = crate::hpc_key::derive_key_from_hpc(key, hpc_seed)?;
     let _derived_guard = unsafe { ScrubOnDrop::new(derived.as_mut_ptr(), derived.len()) };
-    let mut data = encrypted.to_vec();
-    let iv = make_nonce(&derived, hpc_seed);
-    aes_256_ctr_decrypt(&mut data, &derived, &iv);
-    Ok(data)
+    // LA-086/087: random in-band nonce + authenticated plaintext.
+    decrypt_authenticated_blob(encrypted, &derived)
 }
 
 pub fn decrypt_with_proof_check(
@@ -292,10 +345,8 @@ pub fn decrypt_with_proof_check(
     let mut derived_key = super::ledger::derive_decryption_key(key, proof);
     let _derived_key_guard =
         unsafe { ScrubOnDrop::new(derived_key.as_mut_ptr(), derived_key.len()) };
-    let mut data = encrypted_data.to_vec();
-    let iv = make_nonce(&derived_key, proof.timestamp);
-    aes_256_ctr_decrypt(&mut data, &derived_key, &iv);
-    Ok(data)
+    // LA-086/087: random in-band nonce + authenticated plaintext.
+    decrypt_authenticated_blob(encrypted_data, &derived_key)
 }
 
 /// History-bound decryption: uses accumulated SHA-256 hash of prior fragment
@@ -314,10 +365,8 @@ pub fn decrypt_with_history_bound(
     let _combined_guard = unsafe { ScrubOnDrop::new(combined.as_mut_ptr(), combined.len()) };
     let mut derived = crate::ledger::sha256(&combined);
     let _derived_guard = unsafe { ScrubOnDrop::new(derived.as_mut_ptr(), derived.len()) };
-    let mut data = encrypted_data.to_vec();
-    let iv = make_nonce(&derived, fragment_id as u64);
-    aes_256_ctr_decrypt(&mut data, &derived, &iv);
-    Ok(data)
+    // LA-086/087: random in-band nonce + authenticated plaintext.
+    decrypt_authenticated_blob(encrypted_data, &derived)
 }
 
 #[cfg(test)]
@@ -381,11 +430,9 @@ mod tests {
         // before returning, so Drop wiped+munmapped the RWX pages and the
         // returned pointer dangled (use-after-free).
         let key = test_material::<32>(0x11);
-        let iv = test_material::<16>(0x22);
         let plain = vec![0x48u8, 0x31, 0xC0, 0xC3]; // xor rax,rax; ret
-        let mut enc = plain.clone();
-        aes_256_ctr_decrypt(&mut enc, &key, &iv); // CTR is its own inverse
-        let code = decrypt_and_jit(&enc, &key, &iv, 7, false, None).expect("decrypt_and_jit");
+        let enc = encrypt_authenticated_blob(&key, &plain).expect("encrypt");
+        let code = decrypt_and_jit(&enc, &key, 7, false, None).expect("decrypt_and_jit");
         // Reading the returned pointer must not fault: pages still owned.
         let first = unsafe { std::ptr::read_volatile(code.as_ptr()) };
         assert_eq!(first, 0x48);
@@ -405,14 +452,12 @@ mod tests {
     fn decrypt_and_jit_does_not_mutate_caller_key_on_success_or_error() {
         let key = test_material::<32>(0x11);
         let original = key;
-        let iv = test_material::<16>(0x22);
         let plain = vec![0x48u8, 0x31, 0xC0, 0xC3];
-        let mut enc = plain.clone();
-        aes_256_ctr_decrypt(&mut enc, &key, &iv);
-        let code = decrypt_and_jit(&enc, &key, &iv, 7, false, None).expect("decrypt");
+        let enc = encrypt_authenticated_blob(&key, &plain).expect("encrypt");
+        let code = decrypt_and_jit(&enc, &key, 7, false, None).expect("decrypt");
         assert_eq!(key, original);
         drop(code);
-        assert!(decrypt_and_jit(&[], &key, &iv, 7, false, None).is_err());
+        assert!(decrypt_and_jit(&[], &key, 7, false, None).is_err());
         assert_eq!(key, original);
     }
 
@@ -428,20 +473,48 @@ mod tests {
         combined.extend_from_slice(&accumulated);
         combined.extend_from_slice(&seed.to_le_bytes());
         let derived = crate::ledger::sha256(&combined);
-        let original_iv = test_material::<16>(0x55);
-        let mut derived_iv = original_iv;
-        for (d, a) in derived_iv.iter_mut().zip(accumulated.iter()) {
-            *d ^= *a;
-        }
         let plain = vec![0x48u8, 0x31, 0xC0, 0xC3];
-        let mut enc = plain.clone();
-        aes_256_ctr_decrypt(&mut enc, &derived, &derived_iv);
-        let code = decrypt_and_jit(&enc, &key, &original_iv, seed, false, Some(&accumulated))
+        let enc = encrypt_authenticated_blob(&derived, &plain).expect("encrypt");
+        let code = decrypt_and_jit(&enc, &key, seed, false, Some(&accumulated))
             .expect("decrypt with history");
         assert_eq!(key, original);
         assert_eq!(unsafe { code.execute(&[]) }.expect("execute"), 0);
         drop(code);
-        assert!(decrypt_and_jit(&[], &key, &original_iv, seed, false, Some(&accumulated)).is_err());
+        assert!(decrypt_and_jit(&[], &key, seed, false, Some(&accumulated)).is_err());
         assert_eq!(key, original);
+    }
+
+    #[test]
+    fn authenticated_blob_roundtrips_and_randomizes_nonce() {
+        // LA-086: two encryptions of the same plaintext under one key must
+        // produce different ciphertexts (random per-message nonce).
+        let key = test_material::<32>(0x77);
+        let plain = b"same plaintext twice";
+        let c1 = encrypt_authenticated_blob(&key, plain).expect("encrypt 1");
+        let c2 = encrypt_authenticated_blob(&key, plain).expect("encrypt 2");
+        assert_ne!(c1, c2, "nonce reuse: identical ciphertexts for identical plaintext");
+        assert_ne!(&c1[..16], &c2[..16], "nonce reuse: identical in-band nonces");
+    }
+
+    #[test]
+    fn authenticated_blob_rejects_tampering_fail_closed() {
+        // LA-087: corruption anywhere — nonce, ciphertext body, or digest —
+        // must fail as a decryption error, never produce plaintext.
+        let key = test_material::<32>(0x66);
+        let plain = b"authenticated payload";
+        let good = encrypt_authenticated_blob(&key, plain).expect("encrypt");
+
+        let ok = super::decrypt_authenticated_blob(&good, &key).expect("untampered decrypt");
+        assert_eq!(ok, plain);
+
+        for pos in [0usize, 17, good.len() - 1, good.len() - 33] {
+            let mut bad = good.clone();
+            bad[pos] ^= 0x01;
+            assert!(super::decrypt_authenticated_blob(&bad, &key).is_err(),
+                    "tamper at byte {} accepted", pos);
+        }
+        assert!(super::decrypt_authenticated_blob(&good[..20], &key).is_err());
+        let wrong = test_material::<32>(0x67);
+        assert!(super::decrypt_authenticated_blob(&good, &wrong).is_err());
     }
 }
