@@ -20,6 +20,33 @@ Design constraints (each one is a test):
   about the real key chain.
 * The real payload must remain reachable: the decoy never replaces it.
 
+Line audit LA-137 — the design contradiction resolved honestly. An earlier
+revision of this document promised that an analyst breaking the outer layer
+would find a complete, self-consistent, EXECUTABLE program. That posture is
+self-defeating, and the implementation deliberately does not provide it:
+
+1. If the decoy key is derivable from artefact-public values, the analyst
+   distinguishes real from decoy precisely by that breakability: try the
+   public derivation against both packs, and whichever one decrypts is the
+   decoy. The decoy then confirms which pack is real — negative deception
+   value, worse than shipping none.
+2. The deception that survives knowledgeable analysis is
+   indistinguishability: two opaque, identically shaped packs, neither
+   publicly derivable, forcing the analyst to invest in breaking BOTH at
+   the real payload's depth before learning anything.
+3. The consumable-illusion design only works against analysts unaware of
+   this module's existence — and any honeypot fails against an analyst who
+   knows it is a honeypot. That is not a correctness defect; it is the
+   nature of deception mechanisms.
+
+The implemented posture is therefore: the decoy is sealed under
+operator-held secret material (never emitted), the loader ignores it on
+every path, and builds without a configured operator secret omit the decoy
+entirely rather than ship a publicly derivable one. What the analyst who
+breaks the outer layers actually finds is a second opaque blob that costs
+the same work as the first and teaches nothing — budget consumed either
+way, with no shortcut signal.
+
 The decoy is emitted as an extra sealed pack (``_NX_HONEY_PACK``) with its own
 key hint.  The loader ignores it on the normal path; it exists so that a
 static analyst finds two candidate payloads and cannot tell which is which
