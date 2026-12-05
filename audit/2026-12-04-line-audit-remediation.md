@@ -700,3 +700,74 @@ licence-pin line shapes were not yet audited for circularity.
 LA-233 (verify status), LA-237 (recursive packaging computed but
 pre-packaging file shipped), LA-242 (critical, unread), then remaining
 mediums. Open debts: pipeline-flake debt, Mac-channel loss.
+
+## Addendum 42 — LA-238 + LA-233 + LA-242 (2026-12-06, through 17661c0c)
+
+**LA-238 (critical, 58a99fc6)** — licence artifact digest bound nothing in
+the generic packed representation. Both scans selected lines containing
+`FALLBACK_BLOB = ` / `_NX_SECTION_PACK = `, but chunks ship as
+`{PART_PREFIX}<i> = "<chunk>"` at column 0 — the pre-fix scan selected
+only its own scan-code line (zero of 64,656 payload chunks). Both scans
+now also match lines starting with the exact per-build random prefix,
+threaded through build_context (module-level VARS entry, always present;
+`.format()` fails loud on a missing key). Shape-only matching was
+rejected because licence-material lines share the `name = "string"`
+shape — circularity would return. End-to-end on a real build: recomputed
+digest of the shipped artifact == printed digest, binding 14,683 chunk
+lines. Witness lesson: compare per-variant artifacts (Debug/Silent
+differ), use `--no-section-split` for the chunk representation.
+
+**LA-233 (high, 58a99fc6)** — `--pin-structure` monkeypatched
+`secrets.token_bytes/token_hex/randbelow/choice` and `os.urandom`
+process-globally, never restored — contradicting the documented "key
+material is not pinned" contract and poisoning all later in-process key
+draws. Structural draws now route through the existing `_struct_*`
+infrastructure (vm_seed1/2, VM table picks, VM-generation rng fallback
+migrated; `get_structure_rng` added); the monkeypatching block is gone.
+Witnesses: no monkeypatching survives, structural draws reproduce across
+re-pinning, key material stays OS-random.
+
+**Pre-existing: mixed-concat encryption syntax failure (58a99fc6)** —
+pinned builds (and random builds when the draw hit a mixed group)
+shipped artifacts dying at compile time ("perhaps you forgot a comma").
+Root cause: templates use implicit concatenation mixing plain literals
+and f-strings; the string-table rewrite turns plain literals into
+decrypt CALLS, and a call adjacent to a literal is not concatenation.
+The merge pass was also blind to f-strings on 3.12+ because PEP 701
+tokenizes them as multiple tokens. Fix: mixed groups become explicit
+parenthesised `+` concatenation with PEP 701-aware span handling;
+all-plain groups still merge, all-fstring groups pass through. Proven
+pre-existing by stash-build comparison; post-fix the pinned build
+reaches "All logic gates verified". Harness lesson re-confirmed: the
+build entry is `python3 -m obfuscator.core.pipeline build <src>` with
+PYTHONPATH=<worktree>, NOT `python3 build.py` (does not exist) and NOT
+`python3 obfuscator/core/pipeline.py` (relative-import death).
+
+**LA-242 (critical, 17661c0c)** — self-check line filtering let injected
+code exclude itself. Runtime excluded every line CONTAINING the Merkle
+root or HMAC hex; attacker appends both hexes (plaintext in the
+artifact) in a comment on injected code → the line drops out of
+Merkle/HMAC/keyed-anchor verification while every anchor stays
+byte-identical. Zero-cost injection even licence-bound. Both filters
+now exclude only lines consisting ENTIRELY of simple
+`name = "string"` assignments where one RHS is exactly an anchor value —
+executable code can never match that shape. Pass 1 keys on the stable
+marker values, runtime on the stamped hex; agreement check mirrors the
+runtime predicate exactly. Attack witness on a real artifact: injected
+code executes but the payload never runs — merkle self-check fires and
+the artifact dies (rc=137); untampered control rc=0. The hybrid-loader
+path already had shape-based exclusion (2026-12-02 white-box work);
+this closed the generic packed-loader lane.
+
+### Queue after this window
+- **LA-237 (high)** — recursive packaging computed but pre-packaging
+  file shipped. Facts established: `packed_path` produced at the
+  packaging loop but `generated_files_map[suffix]` never updated;
+  line 9279 ships the pre-packaging path; `_Packed.py` intermediates
+  leak beside the source. Complications per the finding: hybrid loader
+  written after packaging for sectioned builds; verification runs
+  before packaging, so exact shipped packed bytes are never
+  behavior-verified. Fix design not yet chosen — must decide ordering
+  of pack/hybrid/verify, not just update the map.
+- Then continue through the corpus sequentially.
+- Older debt: pipeline-flake debt, Mac-channel loss.
