@@ -480,3 +480,14 @@ Note: LA-128 and LA-129 landed in a single commit (36d4f608) — the LA-128 pref
 
 Mac validation before this cluster: 341 passed, 3 skipped on Darwin/arm64.
 
+## Addendum 27 — LA-135 through LA-140: correctness and posture cluster (2026-12-05)
+
+| Finding | Commit | Fix summary |
+|---|---|---|
+| LA-135 | verified | already fixed — ast.Global declaration present; 300-execution behavioral verification, no UnboundLocalError |
+| LA-136 | pending | IR-level CFG poisoning honestly contracted as non-functional scaffolding (dead metadata + wrong IR shape) |
+| LA-137 | d3a6fd9d | honeypayload design contradiction resolved for indistinguishability; consumable-illusion documented as self-defeating |
+| LA-138 | cd238a67 | reasoning-loop insertion lands after docstrings; introspection metadata preserved |
+| LA-139 | cd238a67 | trap names allocated collision-free; silent function overwrite ended |
+| LA-140 | pending | ES256 side-channel overclaim corrected in both copies; constraint analysis documented |
+

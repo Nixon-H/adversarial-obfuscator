@@ -175,21 +175,65 @@ def verify_record(dist_name):
     return {"checked": checked, "failed": failed, "bad": bad[:10]}
 
 
+def _allow_drift():
+    """Line audit LA-144: the documented escape hatch, implemented.
+
+    The drift error message has always told operators to set
+    NIXON_ALLOW_DEP_DRIFT=1 — but nothing read it, so the documented
+    operational escape did not exist. It now does exactly what the message
+    promises: permits the build while the drift is recorded in the report.
+    """
+    return os.environ.get("NIXON_ALLOW_DEP_DRIFT", "") == "1"
+
+
 def guard_build(lock=None, packages=None, fail=True):
     """Run the checks and, with ``fail``, refuse the build on drift.
 
     Called from the protection compiler so an artefact cannot be produced by an
     environment the lock does not describe. ``fail=False`` returns the report
     for callers that want to warn instead (the opt-out used by packaging tests).
+
+    Line audit LA-143: version comparison alone cannot see a dependency
+    edited in place after installation — the version string survives the
+    edit. The per-file RECORD verification this module documents as
+    "checkable, and done" now actually runs here for every locked package,
+    and a failed verification refuses the build exactly like version
+    drift. Distributions without a RECORD cannot prove integrity and fail
+    closed for the same reason.
     """
     report = check_installed(lock, packages)
-    if not report["ok"] and fail:
+    # Per-file integrity for every locked package that is installed at the
+    # right version — version equality is exactly the case where only
+    # RECORD verification can see tampering.
+    record_results = {}
+    record_bad = []
+    # Verify only the version-matched packages: missing or mismatched ones
+    # are already reported by the version comparison, and version equality
+    # is exactly the case where ONLY per-file integrity can see tampering.
+    for name in report.get("matched", []):
+        row = verify_record(name)
+        record_results[name] = row
+        if row.get("error"):
+            # No RECORD means the distribution cannot prove its integrity
+            # at all — for a provenance gate that is itself a failure.
+            record_bad.append("%s: %s" % (name, row["error"]))
+        elif row.get("failed"):
+            record_bad.append("%s: %d file(s) failed integrity (%s)"
+                              % (name, row["failed"], ", ".join(row.get("bad", [])[:3])))
+    report["record"] = record_results
+    report["record_bad"] = record_bad
+    drifted = (not report["ok"]) or bool(record_bad)
+    if drifted and _allow_drift():
+        report["drift_allowed"] = True
+        return report
+    if drifted and fail:
         detail = []
         for row in report["mismatched"]:
             detail.append("%s: lock %s, installed %s"
                           % (row["name"], row["want"], row["have"]))
         for row in report["missing"]:
             detail.append("%s: %s" % (row.get("name"), row.get("reason")))
+        detail.extend(record_bad[:6])
         raise RuntimeError(
             "dependency drift: this environment does not match "
             "requirements.lock, so an artefact built here would have "
