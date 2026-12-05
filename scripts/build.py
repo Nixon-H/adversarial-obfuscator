@@ -2074,7 +2074,20 @@ in config/default.json.
     # Stage 3e: Advanced Protection — Semantic Fragmentation (on IR)
     # =========================================================================
     if protection_cfg.get("enabled", False) and protection_cfg.get("features", {}).get("semantic_fragmentation", False):
-        log("FRAGMENT", "Semantic fragmentation would run here on IR")
+        # LA-257: this stage used to be the entire implementation -- a log
+        # line reading "would run here on IR" -- while both config tables
+        # enabled the feature, so every default build claimed a protection
+        # that did not exist.  Correct LLVM-level function fragmentation
+        # needs SSA-aware outlining (dominance, phi repair); a textual
+        # approximation would emit invalid IR and break the downstream
+        # native link.  Until a real implementation lands, enabling the
+        # feature must fail the build rather than ship an artefact behind
+        # a false protection claim.
+        raise SystemExit(
+            "semantic_fragmentation is enabled in the protection config but "
+            "has no implementation: the build refuses to ship an artefact "
+            "whose manifest claims a protection that does not exist.  Set "
+            "shadow_compiler irgen/extras semantic_fragmentation to false.")
     else:
         log("SKIP", "Semantic fragmentation skipped (not enabled)")
 

@@ -111,7 +111,9 @@ class TestDefaultResolutionUnchanged:
             "provenance_removal": True,
             "dataflow_obfuscation": True,
             "variant_pool": True,
-            "semantic_fragmentation": True,
+            # LA-257 (2026-12-06): semantic_fragmentation is unimplemented
+            # and now ships False rather than claiming a phantom protection.
+            "semantic_fragmentation": False,
             "jit_templates": True,
             "microjit": True,
             "ephemeral_isa": True,

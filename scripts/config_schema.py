@@ -149,7 +149,7 @@ SCHEMA = {
     "shadow_compiler.irgen.optimization_level": _F("int", 2, False,
                                                    min=0, max=3),
     "shadow_compiler.irgen.variant_pool": _BOOL_SEC(True),
-    "shadow_compiler.irgen.semantic_fragmentation": _BOOL_SEC(True),
+    "shadow_compiler.irgen.semantic_fragmentation": _BOOL_SEC(False),
     "shadow_compiler.irgen.jit_templates": _BOOL_SEC(True),
     "shadow_compiler.irgen.watermarking": _BOOL_SEC(True),
     "shadow_compiler.irgen.bitslicing.enabled": _BOOL_SEC(True),
