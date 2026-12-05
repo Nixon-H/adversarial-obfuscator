@@ -3018,6 +3018,24 @@ class DynamicCodeGenerator(ast.NodeTransformer):
                         and sub.func.id == 'super'
                         and not sub.args and not sub.keywords):
                     return node
+        # Line audit LA-214: the wrapper re-creates the implementation in a
+        # fresh exec namespace on EVERY call, so any self-referential behavior
+        # diverges from the original. Measured live: a function mutating its
+        # own attributes (``f.n = ...``) lost every write because it landed on
+        # the per-call copy — call1=1 call2=1 where the original counts 1,2.
+        # Recursion, identity comparisons, and attribute access through the
+        # function's own name are the same class, and ``globals()`` inside the
+        # replayed body returns the throwaway namespace rather than the module
+        # one, so reads are stale snapshots and writes vanish. None of these
+        # can round-trip through per-call re-creation; bail on all of them.
+        for sub in ast.walk(node):
+            if isinstance(sub, ast.Name) and sub.id == node.name:
+                return node
+            if (isinstance(sub, ast.Call)
+                    and isinstance(sub.func, ast.Name)
+                    and sub.func.id in ('globals', 'vars')
+                    and not sub.args and not sub.keywords):
+                return node
         if len(node.body) >= 3 and random.random() < 0.2:
             try:
                 func_code = ast.unparse(node)
