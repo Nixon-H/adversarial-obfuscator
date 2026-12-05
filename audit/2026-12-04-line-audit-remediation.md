@@ -397,3 +397,9 @@ Process note: the Mac workstation requirement keeps proving itself — the arm64
 | LA-088 | 9a55a900 | integrity verification now checks memory-versus-disk consistency of the executing text — in-memory patching diverges from the loader-mapped bytes and fails closed, instead of verifying only the pristine disk image the attacker never needed to touch; behavioral proof end-to-end on a live process |
 | LA-090 | 0277f972 | CPUID models 140/141/142 classify as Tiger Lake instead of Raptor Lake; Raptor Lake corrected to 183/186/191; the pre-existing test only passed BECAUSE of the misclassification — reconciled |
 
+## Addendum 18 — LA-089: real timing entanglement (2026-12-05)
+
+| Finding | Commit | Fix summary |
+|---|---|---|
+| LA-089 | 268fac27 | port-entangled key derivation now actually measures execution timing through timing_test_loop — the previous derivation was pure arithmetic on public constants. Coarse high-bit quantization carries the emulation-class signal while run-to-run noise stays in discarded low bits; determinism test validates reproducibility on genuine hardware |
+
