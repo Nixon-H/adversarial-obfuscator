@@ -124,6 +124,30 @@ def partition_program(
     to host_mod. Creates new module names with _host and _enclave
     suffixes.
     """
+    # Line audit LA-033: the pre-fix implementation moved critical
+    # function objects into the enclave module but never rewrote
+    # host-side call sites — a host module calling a critical function
+    # was left with a dangling reference to a symbol it no longer
+    # contains, and no indirect boundary-crossing mechanism replaced it.
+    # Correct wiring requires marshalling logic and an enclave dispatcher
+    # that do not exist in-tree (the runtime TEE path is a software
+    # fallback scaffold — see LA-094), so the transformation cannot
+    # produce executable modules.  Refusing is the honest contract:
+    # silently-broken output is never acceptable.
+    for func in ir_module.functions:
+        if func.name in critical_funcs:
+            continue
+        for block in func.blocks:
+            for inst in block.instructions:
+                if (inst.opcode == 'call'
+                        and getattr(inst, 'func_name', None) in critical_funcs):
+                    raise NotImplementedError(
+                        "partition_program cannot produce executable modules: "
+                        f"host function {func.name!r} calls critical function "
+                        f"{inst.func_name!r}, and no cross-boundary call "
+                        "rewriting/marshalling exists (LA-033). Refusing to "
+                        "emit silently-broken modules.")
+
     host_mod = IrModule(f"{ir_module.name}_host")
     enclave_mod = IrModule(f"{ir_module.name}_enclave")
 
@@ -153,6 +177,22 @@ def generate_enclave_entry_stubs(critical_funcs: List[str]) -> str:
     lines.append("// Each stub serializes arguments, crosses the enclave boundary,")
     lines.append("// and deserializes the result.")
     lines.append("")
+
+    # Line audit LA-032: the generated C never serialized argv CONTENTS
+    # into input_buffer (only the four function-ID bytes were written —
+    # the enclave received uninitialized heap), and the interface itself
+    # cannot support correct serialization: void* argv[] carries no
+    # per-argument size information, so there is no correct implementation
+    # of "copy the arguments" within this signature.  Result decoding
+    # similarly collapsed to the first byte.  Correct marshalling requires
+    # typed signatures threaded from the IR — an architectural feature,
+    # not a codegen tweak.  Refuse rather than emit memory-unsafe stubs.
+    raise NotImplementedError(
+        "generate_enclave_entry_stubs cannot generate correct stubs: the "
+        "argc/void*-argv interface carries no per-argument sizes, so "
+        "serialization is impossible within this design, and the pre-fix "
+        "output passed uninitialized memory to the enclave (LA-032). "
+        "Refusing to emit memory-unsafe code.")
 
     for func_name in critical_funcs:
         stub_name = f"tee_enclave_{func_name}"

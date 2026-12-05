@@ -85,11 +85,13 @@ class TestTEE:
             assert any(f.name == n for f in host_mod.functions)
 
     def test_entry_stub_generation(self):
-        stubs = generate_enclave_entry_stubs(["derive_key", "attest"])
-        assert "tee_enclave_derive_key" in stubs
-        assert "tee_enclave_attest" in stubs
-        assert "tee_enclave_call" in stubs
-        assert "malloc" in stubs
+        # LA-032: the generated stubs never serialized argv contents (the
+        # interface cannot — void* argv[] carries no element sizes) and the
+        # enclave received uninitialized memory.  The honest contract is
+        # refusal until typed marshalling exists.
+        import pytest
+        with pytest.raises(NotImplementedError, match="LA-032"):
+            generate_enclave_entry_stubs(["derive_key", "attest"])
 
     def test_config_generation(self):
         config = generate_tee_config(["derive_key", "attest"], tee_type="sgx")
