@@ -407,8 +407,11 @@ def _nxk_bytes_decode(b, *a, **k):
     return b.decode(*a, **k)
 
 
-def _nxk_bytes_hex(b):
-    return b.hex()
+def _nxk_bytes_hex(b, *a, **k):
+    # Line audit LA-187: bytes.hex accepts sep/bytes_per_sep since 3.8 --
+    # the bare wrapper rejected correct payload code using the documented
+    # separator form.  Forward the variadic tail like every sibling helper.
+    return b.hex(*a, **k)
 
 
 def _nxk_bytes_fromhex(*a, **k):
