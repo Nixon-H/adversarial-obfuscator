@@ -273,7 +273,13 @@ def _cmd_mutate(args) -> int:
         "original_size": len(bytecode),
         "mutated_size": len(mutated_bc),
         "mutation_level": args.level,
-        "seed": args.seed.hex(),
+        # Line audit LA-105: the cleartext seed in the output container
+        # handed every recipient the exact input needed to reproduce the
+        # mutation — the protection undid itself at rest. Nothing consumes
+        # the field operationally (the decode metadata the runtime needs is
+        # the opcode_map just below), so the seed is gone entirely; the
+        # fingerprint supports audit correlation without reproduction.
+        "seed_fingerprint": hashlib.sha256(args.seed).hexdigest(),
         "metadata": {
             "opcode_map": {str(k): v for k, v in meta["opcode_map"].items()},
             "handler_permutations_count": len(meta["handler_permutations"]),
