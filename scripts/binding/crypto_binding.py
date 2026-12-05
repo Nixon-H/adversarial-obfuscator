@@ -241,8 +241,19 @@ class CryptoFragmentBinder:
             return None
         bf = bound[index]
         prev = prev_output_hash if prev_output_hash is not None else bf.expected_input_hash
+        # LA-279 chain: binding derives each fragment key with the
+        # accumulator state AS OF THAT FRAGMENT, then evolves it.  The
+        # pre-fix decrypt used self._accumulated_hash -- the FINAL state
+        # after binding the whole chain -- for every fragment, so no
+        # fragment key ever matched and history-bound decryption could
+        # not round-trip at all (not even fragment 0).  The per-fragment
+        # state is already captured on the bound fragment at bind time;
+        # use it.
+        _acc = getattr(bf, "accumulated_hash", None)
+        if _acc is None and self._history_bound_mode:
+            _acc = self._accumulated_hash
         key = derive_fragment_key(prev, self._master_key, index, bf.key_derivation_nonce,
-                                  accumulated_hash=self._accumulated_hash if self._history_bound_mode else None)
+                                  accumulated_hash=_acc if self._history_bound_mode else None)
         expected_next = index + 1 if index + 1 < len(bound) else -1
         return decrypt_fragment(bf.payload_ciphertext, key, bf.iv, bf.tag, index, expected_next)
 

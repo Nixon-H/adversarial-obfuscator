@@ -86,7 +86,12 @@ def test_the_expiry_cannot_be_edited_forward(artifact, monkeypatch):
 def test_a_zero_ttl_means_no_expiry(artifact, monkeypatch):
     monkeypatch.setenv("NIXON_ARTIFACT_TTL", "0")
     sig = sign_artifact(artifact, KEY)
-    assert sig["metadata"]["expires_at"] == sig["metadata"]["issued_at"]
+    # The documented semantic (artifact_sign.py): TTL 0 is "no expiry",
+    # encoded as expires_at=None, and verify skips the window check for
+    # None.  The pre-fix pin expected expires_at == issued_at, which is
+    # the encoding of INSTANT expiry -- it only passed when signing and
+    # verification landed in the same wall-clock second.
+    assert sig["metadata"]["expires_at"] is None
     assert verify_artifact(artifact, KEY, sig) is True
 
 

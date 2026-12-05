@@ -69,10 +69,14 @@ def stage_execution_history_binding(config=None):
             log("HISTORY_BOUND", f"Bound {len(bound)} fragments with history-bound keys")
 
             history_state = {
+                "evidence_kind": "build-time validation only",
+                "note": ("the chain secret is generated and destroyed "
+                         "in-build: nothing consumable ships because no "
+                         "runtime decryptor exists for this mechanism.  "
+                         "This file records that the machinery validated "
+                         "itself, not a runnable decryption chain."),
                 "accumulated_hash": binder._accumulated_hash.hex() if binder._accumulated_hash else None,
-                # Key material withheld: the JSON lands in build/ and would
-                # ship the chain secret next to the fragments it protects.
-                "chain_secret": "<withheld>",
+                "chain_secret": "<destroyed>",
                 "num_fragments": len(bound),
                 "fragment_ids": [bf.fragment_id for bf in bound],
             }
@@ -80,6 +84,29 @@ def stage_execution_history_binding(config=None):
             with open(history_path, "w", encoding='utf-8') as f:
                 json.dump(history_state, f, indent=2)
             log("HISTORY_BOUND", f"Persisted history-bound state to {history_path}")
+
+            # Positive round-trip validation: the bound fragments must
+            # actually decrypt back to the payload in order, or the whole
+            # mechanism is write-only noise.  Uses the in-build secret,
+            # which is still discarded afterwards (nothing consumable
+            # ships -- this stage validates the machinery, it does not
+            # produce a runtime decryption chain).
+            reconstructed = b""
+            roundtrip_ok = True
+            for _fi in range(len(bound)):
+                # No manual prev-hash threading: each bound fragment
+                # carries its expected_input_hash from bind time (and the
+                # chain evolves on CIPHERTEXT hashes, not plaintext).
+                _pt = binder.decrypt_fragment_by_index(bound, _fi)
+                if _pt is None:
+                    roundtrip_ok = False
+                    break
+                reconstructed += _pt
+            if not roundtrip_ok or reconstructed != data:
+                raise RuntimeError(
+                    "history-bound round-trip failed: fragments do not "
+                    "decrypt back to the payload (roundtrip_ok=%s)" % roundtrip_ok)
+            log("HISTORY_BOUND", "Round-trip validation: PASS (payload reconstructed)")
 
             if len(bound) >= 2:
                 swapped = [bound[1], bound[0]] + bound[2:]
@@ -92,3 +119,9 @@ def stage_execution_history_binding(config=None):
         log("ERROR", f"History-bound decryption failed: {e}")
         import traceback
         traceback.print_exc()
+        # LA-279: this catch-all used to swallow EVERYTHING, including the
+        # reorder self-test's deliberate RuntimeError -- the negative test
+        # could never fail the build, and a broken binder shipped green.
+        # An explicitly-enabled protection stage that cannot validate
+        # itself is a failed build, not a log line.
+        raise

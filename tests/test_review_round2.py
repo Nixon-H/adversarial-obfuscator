@@ -500,7 +500,9 @@ def test_research_sidecars_withhold_key_material():
     micro = open("scripts/stages/stage30_micro_fragment.py").read()
     assert '"master_key": "<withheld>"' in micro
     history = open("scripts/stages/stage12_history_bound.py").read()
-    assert '"chain_secret": "<withheld>"' in history
+    # LA-279: the secret is generated for in-build validation and
+    # destroyed; the evidence file says so honestly.
+    assert '"chain_secret": "<destroyed>"' in history
     assert '"chain_secret": chain_secret.hex()' not in history
 
 
