@@ -60,9 +60,66 @@ static void test_operand_bounds(void) {
          rc == 1 || vm.halted);
 }
 
+/* Regression: handler_jmp wrote the target into regs[14] but every dispatch
+ * loop only ever did pc += advance, so a jump executed as a five-byte no-op
+ * and fell through (line audit LA-064).  These pin the corrected contract:
+ * jumps transfer control, out-of-bounds targets halt fail-closed, and both
+ * the scalar and SSE paths agree. */
+static void test_jump_transfers_control(void) {
+    /* load r1 <- mem[r0=0] (=7); jmp -> 11; add r1,r1 (must be skipped);
+     * store r1 -> mem[r2=0].  If the jump falls through, the doubling add
+     * runs and memory[0] ends at 14 instead of 7. */
+    uint8_t prog[] = {
+        7, 1, 0,            /* load r1, [r0] */
+        9, 11, 0, 0, 0,     /* jmp 11 */
+        1, 1, 1,            /* add r1, r1 -- the skip zone */
+        8, 1, 2,            /* store r1 -> [r2] (r2 == 0) */
+    };
+    SimdVmState vm;
+    simd_vm_init(&vm);
+    vm.memory[0] = 7;
+    simd_dispatch_scalar(&vm, prog, sizeof(prog));
+    TEST("scalar jump skips the fall-through add", vm.memory[0] == 7);
+
+    simd_vm_init(&vm);
+    vm.memory[0] = 7;
+    vm.use_simd = 1;
+    simd_dispatch(&vm, prog, sizeof(prog));
+    TEST("simd-dispatch jump skips the fall-through add", vm.memory[0] == 7);
+
+    /* Control: the same program without the jump must run the add --
+     * proves the skip zone is live code, not dead either way. */
+    uint8_t prog_linear[] = {
+        7, 1, 0,            /* load r1, [r0] */
+        1, 1, 1,            /* add r1, r1 */
+        8, 1, 2,            /* store r1 -> [r2] */
+    };
+    simd_vm_init(&vm);
+    vm.memory[0] = 7;
+    simd_dispatch_scalar(&vm, prog_linear, sizeof(prog_linear));
+    TEST("linear control still executes every instruction", vm.memory[0] == 14);
+}
+
+static void test_jump_out_of_bounds_halts(void) {
+    /* A target past the end of the opcode buffer is corruption, not control
+     * flow: the VM must halt fail-closed rather than execute or wrap. */
+    uint8_t prog[] = { 9, 0x27, 0x10, 0, 0 };   /* jmp 4135 */
+    SimdVmState vm;
+    simd_vm_init(&vm);
+    simd_dispatch_scalar(&vm, prog, sizeof(prog));
+    TEST("scalar out-of-bounds jump target halts", vm.halted == 1);
+
+    simd_vm_init(&vm);
+    vm.use_simd = 1;
+    simd_dispatch(&vm, prog, sizeof(prog));
+    TEST("simd-dispatch out-of-bounds jump target halts", vm.halted == 1);
+}
+
 int main(void) {
     test_memory_window();
     test_operand_bounds();
+    test_jump_transfers_control();
+    test_jump_out_of_bounds_halts();
 
     int avail = simd_available();
     printf("simd_available() = %d\n", avail);

@@ -134,6 +134,35 @@ static simd_handler_fn handlers[SIMD_VM_MAX_HANDLERS] = {
     handler_store, handler_jmp,
 };
 
+/* Index of handler_jmp in the table above.  The dispatch loops must know
+ * which opcode transfers control: a jump does not advance linearly, it
+ * replaces pc.  Positional, like handler_operand_bytes -- keep in step. */
+#define SIMD_OP_JMP 9
+
+/* Control-flow transfer after a handler runs.  Linear handlers advance pc
+ * by their instruction length; a jump instead replaces pc with the target
+ * the handler placed in regs[14] -- the channel the loop-bound check
+ * `regs[14] < num_opcodes` was always shaped for, but no loop ever read
+ * (line audit LA-064): every jump executed as a five-byte no-op and fell
+ * through sequentially.
+ *
+ * Fail-closed, never loosening: an out-of-bounds target HALTS the VM
+ * instead of executing or wrapping.  Clamping or modulo-ing the target
+ * would silently corrupt control flow; falling through would execute code
+ * the program never intended.  Returns -1 when the VM must halt. */
+static int simd_vm_advance_pc(SimdVmState *vm, uint8_t op, size_t *pc,
+                              int advance, size_t num_opcodes) {
+    if (op == SIMD_OP_JMP) {
+        if (vm->regs[14] >= num_opcodes) {
+            return -1;
+        }
+        *pc = (size_t)vm->regs[14];
+        return 0;
+    }
+    *pc += (size_t)advance;
+    return 0;
+}
+
 /* Bytes each handler needs: it is the instruction length, and therefore how far
  * past pc it may read. The dispatch loops check it, so a truncated operand run
  * halts instead of reading past the opcode buffer -- handler_jmp reads pc+4 and
@@ -191,7 +220,10 @@ static int simd_dispatch_sse(SimdVmState *vm, const uint8_t *opcodes, size_t num
                     break;
                 }
                 int advance = handler(vm->regs, opcodes, pc);
-                pc += (size_t)advance;
+                if (simd_vm_advance_pc(vm, op, &pc, advance, num_opcodes) != 0) {
+                    vm->halted = 1;
+                    break;
+                }
             }
         } else {
             uint8_t op = opcodes[pc];
@@ -203,7 +235,10 @@ static int simd_dispatch_sse(SimdVmState *vm, const uint8_t *opcodes, size_t num
                     break;
                 }
                 int advance = handler(vm->regs, opcodes, pc);
-                pc += (size_t)advance;
+                if (simd_vm_advance_pc(vm, op, &pc, advance, num_opcodes) != 0) {
+                    vm->halted = 1;
+                    break;
+                }
             } else {
                 vm->halted = 1;
             }
@@ -241,7 +276,10 @@ int simd_dispatch_scalar(SimdVmState *vm, const uint8_t *opcodes, size_t num_opc
                 break;
             }
             advance = handler(vm->regs, opcodes, pc);
-            pc += (size_t)advance;
+            if (simd_vm_advance_pc(vm, op, &pc, advance, num_opcodes) != 0) {
+                vm->halted = 1;
+                break;
+            }
         } else {
             vm->halted = 1;
         }
