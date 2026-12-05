@@ -583,6 +583,17 @@ _WATERMARK_LABEL_RE = re.compile(
 
 
 def _coerce_build_seed(value: Any) -> bytes:
+    """Canonicalize a build seed to bytes.
+
+    Line audit LA-046: generate_watermark stores build_seed in metadata as
+    a hex STRING (``build_id.hex()``), but the pre-fix coercion encoded
+    string seeds as raw ASCII — generation-bound seeds and detection-side
+    coercion produced different bytes for the same seed, so documented
+    workflows only interoperated if the caller secretly knew which
+    representation each stage used.  Canonical rule: hex-looking strings
+    of even length decode as hex (the serialization format); anything else
+    is treated as a passphrase and encoded.
+    """
     if value is None:
         return _DEFAULT_BUILD_SEED
     if isinstance(value, bytes):
@@ -590,6 +601,9 @@ def _coerce_build_seed(value: Any) -> bytes:
     if isinstance(value, (bytearray, memoryview)):
         return bytes(value)
     if isinstance(value, str):
+        text = value.strip()
+        if text and len(text) % 2 == 0 and re.fullmatch(r"[0-9a-fA-F]+", text):
+            return bytes.fromhex(text)
         return value.encode()
     return str(value).encode()
 
