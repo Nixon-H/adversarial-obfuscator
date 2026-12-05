@@ -6662,6 +6662,12 @@ def {FUNC_TBL_INIT}():
     except: pass
     return {VAR_STR_TABLE}
 _nx_salt_m = ({i_salt_val} >> 3) & 0xFF
+class _NxTableTampered(Exception):
+    # Line audit LA-227: string-table authentication failure. This exception
+    # must NEVER collapse into a valid-looking empty string — tampering that
+    # silently alters control flow or configuration is strictly worse than
+    # a dead artifact.
+    pass
 def {FUNC_STR_DEC}(idx):
     try:
         _t = {FUNC_TBL_INIT}()
@@ -6684,18 +6690,19 @@ def {FUNC_STR_DEC}(idx):
             stored_hmac = combined[-8:]
             idx_key = _nixon_ハッシュ해시.sha256(tbl_key + str(idx_cur).encode()).digest()
             expected_hmac = _nixon_エイチマック에이치.new(tbl_key, Nixon_Enc_bytes, _nixon_ハッシュ해시.sha256).digest()[:8]
-            if not _nixon_エイチマック에이치.compare_digest(stored_hmac, expected_hmac): return None
+            if not _nixon_エイチマック에이치.compare_digest(stored_hmac, expected_hmac):
+                raise _NxTableTampered('string-table HMAC mismatch — entry tampered or corrupted')
             return bytes([b ^ idx_key[i % 32] for i, b in enumerate(Nixon_Enc_bytes)])
         if rtype == _ff:
             _p1 = _dec_table_part(route[1], route[2])
             _p2 = _dec_table_part(route[3], route[4])
-            if _p1 is None or _p2 is None: return ""
             _dec = _p1 + _p2
         else:
             _dec = _dec_table_part(tbl, tbl_idx)
-            if _dec is None: return ""
         try: return _dec.decode('utf-8')
         except: return _dec.decode('latin-1')
+    except _NxTableTampered:
+        raise
     except: return ""
 _打印輸出한글ไทย=print;_字符串టెక్స్ట్=str;_整数數字หมาย=int;_浮點小数ทศนิ=float;_布爾真假ค่าจ=bool;_列表清單รายก=list;_字典辭典พจนา=dict;_集合集體เซ็ต=set;_元組組合ทูเพ=tuple;_長度數量ความย=len;_範圍區間ช่วง=range;_枚舉列舉แจกแ=enumerate;_壓縮打包ซิป=zip;_映射對應แผนท=map;_過濾篩選กรอง=filter;_排序整理เรียง=sorted;_反轉倒序กลับ=reversed;_最小极值ต่ำสุ=min;_最大極值สูงสุ=max;_總和加總ผลรว=sum;_絕對值절대값=abs;_四捨五入반올림=round;_幂函次方ยกกำ=pow;_字符符號อักขร=chr;_序號碼值ค่าเล=ord;_十六進位เลขฐ=hex;_八進制ฐานแป=oct;_二進位ไบนา=bin;_表示顯示การแ=repr;_類型種類ประเภ=type;_實例檢查ตรวจส=isinstance;_子類檢查ตรวจร=issubclass;_可呼叫เรียก=callable;_有屬性มีคุณ=hasattr;_取屬性ดึงคุ=getattr;_設屬性ตั้งค=setattr;_刪屬性ลบคุณ=delattr;_開啟打開เปิดไ=open;_輸入接收รับข้=input;_求值計算คำนวณ=eval;_執行運行ดำเนิ=exec;_編譯轉換คอมไพ=compile;_全域變數ตัวแป=(lambda: globals());_區域變數ท้องถ=locals;_屬性詞典คุณสม=vars;_目錄列表ไดเรก=dir;_識別碼รหัสป=id;_雜湊散列แฮช=hash;_物件對象วัตถุ=object;_父類超類ซูเปอ=super;_位元組ไบต์=bytes;_位元陣列อาร์เ=bytearray;_格式格式รูปแบ=format;_迭代器ตัววน=iter;_下一個ถัดไป=next;_任意有任มีใดๆ=any;_全部所有ทั้งหม=all;_例外異常ข้อยก=Exception;_值錯誤ค่าผิด=ValueError;_類型錯誤ชนิดผ=TypeError;_鍵錯誤คีย์ผ=KeyError;_索引錯誤ดัชนี=IndexError;_屬性錯誤คุณสม=AttributeError;_運行錯誤รันไท=RuntimeError;_停止迭代หยุดว=StopIteration
 _REQUIRED_VERSION = {required_python_version}
