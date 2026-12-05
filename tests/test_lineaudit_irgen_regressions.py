@@ -104,3 +104,14 @@ def test_la014_no_else_no_extra_block():
         "def f():\n    total = 0\n    for i in range(3):\n"
         "        total = total + i\n    return total\n")
     assert txt is not None
+
+
+def test_la017_chained_comparison_short_circuits():
+    """a < b < c must branch-guard the second comparator and merge by phi —
+    eager straight-line AND evaluation observably diverges on side effects."""
+    from irgen.compile import compile_py_to_ir
+    mod = compile_py_to_ir("def f(a, b, c):\n    return a < b < c\n", strict=True)
+    func = mod.functions[0] if hasattr(mod, "functions") else None
+    opcodes = [getattr(i, "opcode", "") for b in func.blocks for i in b.instructions]
+    assert "phi" in opcodes
+    assert "and" not in opcodes

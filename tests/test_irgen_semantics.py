@@ -72,9 +72,22 @@ def test_chained_comparison_uses_the_previous_comparator():
     # The second comparison must not consume the first boolean result.
     assert all(getattr(o, "name", None) != first_result
                for o in lts[1].operands)
-    # Both results are combined with an AND.
-    assert any(getattr(i, "opcode", "") == "and"
-               for b in func.blocks for i in b.instructions)
+    # Python chained comparisons short-circuit: the second comparator is
+    # evaluated only when the first comparison passes.  The correct shape
+    # is a conditional branch guarding the second comparison and a phi
+    # merging the outcomes -- NOT a straight-line AND, which evaluates
+    # every comparator eagerly and observably diverges on side effects.
+    opcodes = [(getattr(i, "opcode", "")) for b in func.blocks
+               for i in b.instructions]
+    assert "phi" in opcodes, "chained comparison must merge via phi"
+    assert any(getattr(b, "terminator", None) is not None
+               and getattr(b.terminator, "opcode", getattr(b.terminator, 'op', '')) == "br"
+               or (b.terminator_kind if hasattr(b, "terminator_kind") else "") == "br"
+               for b in func.blocks) or any(
+               getattr(getattr(b, 'terminator', None), 'kind', '') == 'br'
+               for b in func.blocks), "second comparison must be branch-guarded"
+    assert "and" not in opcodes, (
+        "straight-line AND forces eager evaluation -- LA-017 regression")
 def _eq_insts(func):
     return [i for b in func.blocks for i in b.instructions
             if getattr(i, "opcode", "") == "eq"]

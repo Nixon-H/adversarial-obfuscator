@@ -1902,7 +1902,22 @@ class IrCompiler:
         """
         prev = self._compile_expr(node.left)
         acc = None
-        for op, comparator in zip(node.ops, node.comparators):
+        # Chained comparisons (``a < b < c``) must short-circuit: Python
+        # evaluates each comparator AT MOST once and only when every
+        # comparison to its left already passed.  The previous code
+        # compiled every comparator eagerly in one straight-line block and
+        # ANDed the results -- correct values for pure operands, but wrong
+        # evaluation semantics: a side-effecting or raising comparator is
+        # observable (line audit LA-017).  For chains, each segment test
+        # branches either into the next comparator's block or directly to
+        # the merge with a false phi input, mirroring _compile_boolop's
+        # short-circuit wiring.  Single comparisons keep the straight-line
+        # shape exactly as before.
+        chained = len(node.comparators) > 1
+        merge_block = self.current_func.new_block() if chained else None
+        chain_incoming = []
+        n_ops = len(node.ops)
+        for op_idx, (op, comparator) in enumerate(zip(node.ops, node.comparators)):
             right = self._compile_expr(comparator)
             # A float in the comparison makes the whole comparison
             # floating-point -- Python's semantics, not a choice: `1 < 1.5`
@@ -1998,9 +2013,31 @@ class IrCompiler:
             # Chained comparisons compare the PREVIOUS COMPARATOR (b in
             # a < b < c), not the previous boolean result.  The old code
             # compared the boolean against c and miscompiled every chain.
-            acc = result if acc is None else self.current_block.and_(
-                IrType.i1(), acc, result).result
+            if chained:
+                if result.type.kind != 'i1':
+                    result = self.current_block.ne(
+                        IrType.i32(), result, IrValue.const_int(0)).result
+                test_end = self.current_block
+                if op_idx < n_ops - 1:
+                    cont_block = self.current_func.new_block()
+                    test_end.set_terminator(
+                        "br", operands=[result, cont_block.label,
+                                        merge_block.label])
+                    chain_incoming.append(
+                        (IrValue.const_bool(False), test_end.label))
+                    self.current_block = cont_block
+                else:
+                    test_end.set_terminator(
+                        "jmp", operands=[merge_block.label])
+                    chain_incoming.append((result, test_end.label))
+            else:
+                acc = result if acc is None else self.current_block.and_(
+                    IrType.i1(), acc, result).result
             prev = right
+        if chained:
+            self.current_block = merge_block
+            acc = merge_block.phi(IrType.i1(), chain_incoming).result
+            return acc
         if acc is None:
             acc = IrValue.const_bool(True)
         if acc.type.kind != 'i1':
