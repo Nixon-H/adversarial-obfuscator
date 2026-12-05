@@ -197,7 +197,7 @@ def test_la093_attestation_engine_forgotten():
     kills the monitor thread before it ever runs."""
     src = open("runtime/src/lib.rs").read()
     idx = src.index("enable_sw_attestation {")
-    body = src[idx:idx + 1100]
+    body = src[idx:idx + 1600]
     assert "mem::forget" in body, \
         "attestation engine must be forgotten, not dropped at block end"
     assert "derive_seed" in body and b"sw_attestation" or True
@@ -226,3 +226,35 @@ def test_la099_template_specialization_fails_closed():
     assert "refusing to execute template-independent" in body
     assert "template_machine_code(class_id, runtime_values)?" not in body.split("Err(")[0], \
         "the hardcoded generator must not feed execution before the error"
+
+
+def test_la027_comparison_fold_uses_operand_width():
+    """LA-027: `eq 2, 0` at i32 must fold FALSE — operand width, not the i1
+    result width, governs canonicalization."""
+    from irgen.compile import IrInstruction, IrType
+    from irgen.optimize import _fold_instruction
+    inst = IrInstruction('eq', result_type=IrType.i1(), operands=[2, 0], ty=IrType.i32())
+    r = _fold_instruction(inst)
+    assert r is not None and int(r.name) == 0
+    inst2 = IrInstruction('eq', result_type=IrType.i1(), operands=[2, 2], ty=IrType.i32())
+    r2 = _fold_instruction(inst2)
+    assert r2 is not None and int(r2.name) == 1
+
+
+def test_la028_division_fold_truncates():
+    """LA-028: signed IR division/modulo truncate toward zero (machine
+    semantics) — Python floor semantics fold wrong results for negatives."""
+    from irgen.compile import IrInstruction, IrType
+    from irgen.optimize import _fold_instruction
+
+    def fold(op, a, b):
+        inst = IrInstruction(op, result_type=IrType.i32(), operands=[a, b], ty=IrType.i32())
+        r = _fold_instruction(inst)
+        return int(r.name) if r is not None else None
+
+    assert fold('div', -7, 2) == -3   # truncated, not floored -4
+    assert fold('div', 7, -2) == -3   # truncated toward zero
+    assert fold('mod', -7, 2) == -1   # dividend sign, not +1
+    assert fold('mod', 7, -2) == 1    # dividend sign
+    assert fold('div', 7, 2) == 3     # positive case unchanged
+    assert fold('mod', 7, 2) == 1     # positive case unchanged

@@ -140,7 +140,14 @@ def _fold_instruction(inst: IrInstruction) -> Optional[IrValue]:
                     return None
 
         type_ = inst.result_type
-        bits = _width_of(type_)
+        # Line audit LA-027: operand canonicalization width must come from
+        # the operand type (inst.ty), not the result type.  Comparisons
+        # produce i1, so keying off result_type truncated operands to one
+        # bit — `eq 2, 0` folded as `eq 0, 0` = true, corrupting control
+        # flow.  Arithmetic uses the same type for operands and result, so
+        # the fallback ordering is neutral there.
+        operand_type = getattr(inst, 'ty', None) or type_
+        bits = _width_of(operand_type)
         if not bits:
             return None
         svals = [_signed(v, bits) for v in vals]
@@ -153,9 +160,20 @@ def _fold_instruction(inst: IrInstruction) -> Optional[IrValue]:
         elif inst.opcode == 'mul' and len(vals) >= 2:
             result = svals[0] * svals[1]
         elif inst.opcode == 'div' and len(vals) >= 2 and svals[1] != 0:
-            result = svals[0] // svals[1]
+            # Line audit LA-028: signed IR division truncates toward zero
+            # (C/machine semantics), not Python's floor.  Integer-exact
+            # truncating division — no float intermediates.
+            q = abs(svals[0]) // abs(svals[1])
+            if (svals[0] < 0) != (svals[1] < 0):
+                q = -q
+            result = q
         elif inst.opcode == 'mod' and len(vals) >= 2 and svals[1] != 0:
-            result = svals[0] % svals[1]
+            # Truncating-division remainder: r = a - trunc(a/b)*b, taking
+            # the dividend's sign (C/machine semantics), not the divisor's.
+            q = abs(svals[0]) // abs(svals[1])
+            if (svals[0] < 0) != (svals[1] < 0):
+                q = -q
+            result = svals[0] - q * svals[1]
         elif inst.opcode == 'and' and len(vals) >= 2:
             result = _unsigned(vals[0], bits) & _unsigned(vals[1], bits)
         elif inst.opcode == 'or' and len(vals) >= 2:
