@@ -3549,7 +3549,34 @@ in config/default.json.
     if opts.dist_watermark:
         log("DISTRIBUTED", "Distributed watermarking enabled")
         from scripts.distributed.dist_watermark import DistributedWatermark
-        dw = DistributedWatermark(mode=opts.distributed_mode)
+        # LA-426: the pre-fix build constructed DistributedWatermark with
+        # no secret -- ephemeral process memory -- so the encrypted share
+        # files it wrote could never be verified or reconstructed by any
+        # later process.  The watermark secret must be OWNER-DERIVABLE:
+        # explicit env secret first, then HKDF from the owner's signing
+        # key.  With neither available the shares are honestly labelled
+        # build-validation-only rather than silently undecryptable.
+        _wm_secret = None
+        _wm_provenance = "ephemeral-validation-only"
+        _env_hex = os.environ.get("NIXON_WATERMARK_SECRET_HEX", "").strip()
+        if _env_hex:
+            try:
+                _wm_secret = bytes.fromhex(_env_hex)
+                _wm_provenance = "env:NIXON_WATERMARK_SECRET_HEX"
+            except ValueError:
+                pass
+        if _wm_secret is None:
+            _owner_hex = os.environ.get("NIXON_ED25519_PRIVATE_KEY_HEX", "").strip()
+            if _owner_hex:
+                try:
+                    from scripts.binding.crypto_binding import hkdf_expand as _wm_hkdf
+                    _wm_secret = _wm_hkdf(bytes.fromhex(_owner_hex), b"dist-watermark-v1", 32)
+                    _wm_provenance = "hkdf:NIXON_ED25519_PRIVATE_KEY_HEX"
+                except ValueError:
+                    pass
+        dw = DistributedWatermark(watermark_secret=_wm_secret, mode=opts.distributed_mode)
+        if _wm_secret is None:
+            log("DISTRIBUTED", "WARNING: no owner secret available -- watermark shares are build-validation-only")
         watermark_text = opts.watermark.encode() if opts.watermark else b"NixonCorp-Distributed"
         if opts.distributed_mode == "multiprocess":
             shares = dw.shard_and_distribute(watermark_text, opts.dist_watermark_shares)
@@ -3562,6 +3589,28 @@ in config/default.json.
             share_path = os.path.join(wm_dir, f"share_{i}.bin")
             atomic_write(share_path, share.serialize(), mode="wb")
         log("DISTRIBUTED", f"Watermark split into {len(shares)} shares → {wm_dir}")
+        # LA-426: validate the shares actually round-trip under the
+        # secret before shipping them, and record the provenance so the
+        # owner knows how verification re-derives it.
+        _wm_ok = True
+        try:
+            # simulation/multiprocess modes split contiguous chunks --
+            # reconstruction needs ALL shares; shamir needs threshold.
+            # Passing all shares is correct for both.
+            _rec = dw.extract_from_shares(shares)
+            _wm_ok = (_rec == watermark_text)
+        except Exception as _wm_exc:
+            _wm_ok = False
+            log("DISTRIBUTED", f"watermark validation error: {_wm_exc}")
+        if not _wm_ok:
+            raise RuntimeError("distributed watermark shares fail round-trip validation")
+        atomic_write(os.path.join(wm_dir, "provenance.json"), json.dumps({
+            "secret_provenance": _wm_provenance,
+            "validation": "round-trip verified in-build" if _wm_secret is not None
+                          else "build-validation only -- shares are undecryptable without an owner secret",
+            "threshold": dw.threshold,
+            "num_shares": len(shares),
+        }, indent=2))
 
     # Item 118: Distributed Diversity Pools
     if opts.dist_diversity:
