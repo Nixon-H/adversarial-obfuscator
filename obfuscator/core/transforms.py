@@ -3381,6 +3381,24 @@ class FunctionTransformer(ast.NodeTransformer):
         ast.fix_missing_locations(outlined_func)
         ast.fix_missing_locations(node)
         return [outlined_func, node]
+def _pinned_builtin(name):
+    """An attribute access pinned to the real builtins module.
+
+    Line audit LA-219: emitting a bare ``getattr``/``chr``/``ord`` Name into
+    transformed code resolves in PAYLOAD scope at runtime, so a payload that
+    legitimately shadows any of those names silently changed or broke every
+    rewritten attribute lookup. ``__import__("builtins").X`` is proof against
+    shadowing — the same pattern the call-graph aliases already use.
+    """
+    return ast.Attribute(
+        value=ast.Call(
+            func=ast.Name(id="__import__", ctx=ast.Load()),
+            args=[ast.Constant(value="builtins")],
+            keywords=[]),
+        attr=name,
+        ctx=ast.Load())
+
+
 class ReflectionObfuscator(ast.NodeTransformer):
     def __init__(self):
         self.attr_table = {}
@@ -3404,9 +3422,9 @@ class ReflectionObfuscator(ast.NodeTransformer):
                     ),
                     args=[ast.GeneratorExp(
                         elt=ast.Call(
-                            func=ast.Name(id='chr', ctx=ast.Load()),
+                            func=_pinned_builtin('chr'),
                             args=[ast.BinOp(
-                                left=ast.Call(func=ast.Name(id='ord', ctx=ast.Load()), args=[ast.Name(id='c', ctx=ast.Load())], keywords=[]),
+                                left=ast.Call(func=_pinned_builtin('ord'), args=[ast.Name(id='c', ctx=ast.Load())], keywords=[]),
                                 op=ast.BitXor(),
                                 right=ast.Constant(value=key)
                             )],
@@ -3422,7 +3440,7 @@ class ReflectionObfuscator(ast.NodeTransformer):
                     keywords=[]
                 )
                 return ast.Call(
-                    func=ast.Name(id='getattr', ctx=ast.Load()),
+                    func=_pinned_builtin('getattr'),
                     args=[node.value, decrypt_expr],
                     keywords=[]
                 )
