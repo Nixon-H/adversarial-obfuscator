@@ -8675,6 +8675,14 @@ def build_parser():
                        help='Also emit a zero-width-steganography variant: the '
                             'artefact source hidden in Unicode whitespace '
                             'characters, self-decoding at run time')
+    build.add_argument('--trust-launchers', dest='trust_launchers', action='store_true',
+                       help='HIGH-RISK opt-in: also emit Smart-Trust launcher scripts. '
+                            'The Windows launcher installs a self-signed certificate '
+                            'into the user Trusted Root store and adds the payload '
+                            'directory to Microsoft Defender exclusions; the macOS '
+                            'launcher strips the quarantine attribute. These weaken '
+                            'endpoint trust and antivirus posture on any machine that '
+                            'runs them, so they are no longer emitted by default.')
     build.add_argument('--section-split', dest='section_split', action='store_true',
                        default=True,
                        help='Section splitting is ON by default; this flag only '
@@ -9246,7 +9254,10 @@ def main():
                     target_path = os.path.join(dist_dir, clean_py)
                     if os.path.exists(target_path): os.remove(target_path)
                     shutil.move(out_file, target_path)
-                    launchers = generate_trust_launchers(target_path, output_name_base=launcher_base)
+                    if getattr(args, 'trust_launchers', False):
+                        launchers = generate_trust_launchers(target_path, output_name_base=launcher_base)
+                    else:
+                        launchers = None
                     final_rows.append(["Universal Payload", suffix, clean_py])
                     if launchers:
                         if os.path.exists(launchers[0]):
@@ -9264,7 +9275,10 @@ def main():
                 else: tag = "[ Universal ] "
                 UI._out(f" │   ├─ {tag} {fname}")
             UI._out(" │")
-            UI._out(" └── Launchers         : Smart-Trust & Defender Whitelisting [READY]")
+            if getattr(args, 'trust_launchers', False):
+                UI._out(" └── Launchers         : Smart-Trust & Defender Whitelisting [OPT-IN]")
+            else:
+                UI._out(" └── Launchers         : disabled (default) — --trust-launchers opts in")
             UI._out("")
             # A sectioned build ships the HYBRID LOADER as the artefact.  It
             # is written here, after the packer has run, so the recursive
