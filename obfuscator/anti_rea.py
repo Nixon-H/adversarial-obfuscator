@@ -13,9 +13,19 @@ code executes:
   an analyzer spends its budget enumerating things that do not matter.
 * **Muddle** -- leave conflicting or truncated inventories.
 
-Everything here is inert. Decoy functions are defined and never called, the
-constants are plain strings, and no decoy runs work at import time. A payload
-that carries them behaves exactly as it did without them.
+The woven layer is real work by design, and its cost is stated honestly here
+rather than hidden behind the word "inert" (line audit LA-199): weaving inserts
+one guarded call into selected payload functions, and each woven call fans out
+through the decoy labyrinth — depth < 2 with three successors per level, i.e.
+roughly a dozen decoy invocations of a five-round integer mixing loop per woven
+call. The decoys also mutate their own module-level state table as part of the
+mixing. That state is internal to the labyrinth: results are discarded, nothing
+payload-visible is read or written, and the woven call is guarded so even decoy
+failure (RecursionError at a deep payload stack edge, any internal defect) is
+absorbed rather than propagated. What the payload observes is therefore exactly
+its own behaviour plus a bounded, per-call CPU cost — significant enough that it
+must be documented, small enough that it does not alter semantics. Nothing runs
+at import time.
 
 Deliberate divergences from BLA:
 
@@ -1089,7 +1099,15 @@ class AntiReaInjector(ast.NodeTransformer):
 
 
 #: A decoy body is only ever reached through a woven call, never by name.
-_WOVEN_CALL = "_ = %s(0, 0)"
+# Line audit LA-199: an unguarded woven call lets decoy-internal failure
+# propagate into the payload's own functions — RecursionError when the
+# payload already runs deep in the call stack (the decoy recurses three
+# levels deep itself), or any decoy-internal defect, becomes a crash in a
+# function that never had one. That breaks the transform's core promise of
+# behavior preservation, so the call is guarded: decoy failure is absorbed,
+# payload execution is untouched either way.
+_WOVEN_CALL = ("try:\n    _ = %s(0, 0)\n"
+               "except Exception:\n    pass")
 
 
 def weave_decoy_calls(tree, decoy_names, rng, intensity="balanced", exclude=None):
@@ -1100,8 +1118,10 @@ def weave_decoy_calls(tree, decoy_names, rng, intensity="balanced", exclude=None
     and the decoys are dead weight. BLA weaves a decoy call into each real
     function body for exactly this reason.
 
-    The call's result is discarded and the decoys are pure arithmetic, so this
-    costs a little runtime and changes no behaviour.
+    The call's result is discarded, failure is absorbed by the guard, and the
+    only state the decoys touch is their own — so the payload's behaviour is
+    unchanged. The cost is real CPU per call (see the module docstring); it is
+    the price of the exhaust layer, not an accident.
     """
     if not decoy_names:
         return 0

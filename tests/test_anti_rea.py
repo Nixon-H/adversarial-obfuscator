@@ -191,8 +191,11 @@ def test_decoy_calls_are_woven_into_the_payloads_own_functions():
                 if isinstance(n, ast.FunctionDef) and n.name in ("add", "mul")}
     assert customer, "customer functions vanished"
     for fn in customer.values():
-        assert ast.unparse(fn.body[0]).startswith("_ = "), (
-            "%s did not receive a decoy call" % fn.name)
+        # LA-199: the woven call is guarded — a Try whose body holds the
+        # discarded decoy call — so failure can never propagate.
+        _first = ast.unparse(fn.body[0])
+        assert _first.startswith("try:") and "_ = " in _first, (
+            "%s did not receive a guarded decoy call" % fn.name)
     assert _run(out) == "5 6"
 
 
@@ -515,7 +518,8 @@ def test_a_payload_docstring_survives_the_woven_call():
     fn = next(n for n in ast.parse(out).body
               if isinstance(n, ast.FunctionDef) and n.name == "f")
     assert ast.get_docstring(fn) == "Keep me."
-    assert ast.unparse(fn.body[1]).startswith("_ = "), "the call must follow it"
+    _second = ast.unparse(fn.body[1])
+    assert _second.startswith("try:") and "_ = " in _second, "the guarded call must follow it"
     assert _run(out) == "3"
 
 
