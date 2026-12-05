@@ -48,12 +48,32 @@ def stage_payload_dispersal(payload_path: str, opts) -> dict:
         threshold = (num_shares // 2) + 1
         disperser = PayloadDispersal(seed=secrets.randbits(32))
         shares = disperser.disperse(payload, num_shares=num_shares, threshold=threshold)
+        # LA-287: the pre-fix stage wrote share indices plus process-local
+        # mmap addresses -- meaningless the moment the build process
+        # exited -- while the shares themselves never persisted anywhere
+        # and the seed (reconstruction-critical derivation material) sat
+        # in the evidence file.  No runtime reconstructs this mechanism,
+        # so the honest role is build-time validation: a threshold subset
+        # must reconstruct the payload byte-exactly.
+        recovered = disperser.reconstruct(shares[:threshold])
+        if recovered != payload:
+            raise RuntimeError(
+                "payload-dispersal round-trip failed: threshold shares do "
+                "not reconstruct the payload")
+        log("PAYLOAD_DISPERSAL", "Round-trip validation: PASS (threshold reconstruction byte-exact)")
         pd_config = {
+            "evidence_kind": "build-time validation only",
+            "note": ("shares are generated and destroyed in-build; the "
+                     "mmap addresses were process-local noise and are "
+                     "gone.  This file records validation evidence, not a "
+                     "runnable dispersal artefact."),
             "num_shares": len(shares),
             "threshold": threshold,
             "share_indices": [s.index for s in shares],
-            "mmap_addresses": [hex(s.mmap_addr) for s in shares],
-            "seed": disperser.seed,
+            "roundtrip_validated": True,
+            # LA-287: the seed is reconstruction-adjacent derivation
+            # material and must not persist in evidence.
+            "seed": "<destroyed>",
             "enabled": True,
         }
         pd_config_path = os.path.join(BUILD_DIR, "payload_dispersal_config.json")
