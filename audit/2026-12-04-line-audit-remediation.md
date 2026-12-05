@@ -351,3 +351,11 @@ Process note: LA-062 demonstrates why coverage work is in the critical path — 
 
 Process note: preflight correctly blocked the first LA-069 attempt — removing the manifest field broke relay/build.rs's injection requirement, which is what exposed the full seed-transport design and enabled the correct root fix (delete the dead leak machinery entirely) rather than a superficial field rename.
 
+## Addendum 13 — LA-067/068, verification sweep (2026-12-05)
+
+| Finding | Commit | Fix summary |
+|---|---|---|
+| LA-067 | 09db25fe | ctypes ABI suite builds the native library on demand from in-tree sources instead of silently skipping — native regressions can no longer vanish as one skip line; skips only in genuinely toolchain-less environments |
+| LA-068 | 09db25fe | runtime build script tracks simd_vm.h — header edits now invalidate stale object files instead of linking inconsistent ABI assumptions |
+| LA-064/065 | — | verified fixed in prior history: SIMD VM jumps transfer control (13286b3d), unknown opcodes halt fail-closed (6b404daa) |
+
