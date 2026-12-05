@@ -82,7 +82,54 @@ class CodeGenomeEvolver:
             return 0.5
         return sum(distances) / (len(distances) * max_dist)
 
-    def fitness_semantic(self, genome: CodeGenome) -> float:
+    @staticmethod
+    def _rename_consistently(statements: List[ast.stmt], old: str, new: str) -> List[ast.stmt]:
+        """Alpha-rename a variable across the whole genome.
+
+        LA-574: the pre-fix mutation renamed assignment TARGETS but never
+        uses -- every downstream read of the old name became undefined
+        or rebound to stale state, silently destroying semantics.  A
+        rename is only semantics-preserving when definitions and uses
+        move together.
+        """
+        class Renamer(ast.NodeTransformer):
+            def visit_Name(self, node):
+                if node.id == old:
+                    return ast.copy_location(ast.Name(id=new, ctx=node.ctx), node)
+                return node
+        return [Renamer().visit(ast.fix_missing_locations(ast.Module(body=[s], type_ignores=[])).body[0]) for s in statements]
+
+    @staticmethod
+    def _undefined_reads(statements: List[ast.stmt]) -> set:
+        """Names read before any definition in the statement sequence."""
+        defined = set(dir(__builtins__)) | {"print", "range", "len", "int", "str", "float", "list", "dict", "set", "tuple"}
+        undefined = set()
+        for stmt in statements:
+            for node in ast.walk(stmt):
+                if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+                    if node.id not in defined:
+                        undefined.add(node.id)
+                elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    defined.add(node.name)
+                elif isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+                    defined.add(node.id)
+        return undefined
+
+    def fitness_semantic(self, genome: CodeGenome, reference: "CodeGenome | None" = None) -> float:
+        """Semantic fitness: behavioral comparison against the reference.
+
+        LA-573: the pre-fix returned 1.0 when the mutant's formula was
+        merely SATISFIABLE -- no comparison with the original program,
+        so semantically destroyed but satisfiable mutants scored perfect
+        semantic fitness and selection pressure favored destruction.
+        Now: when a reference genome is available, fitness measures
+        behavioral agreement on probe executions; satisfiability alone
+        is honestly neutral (it never was semantic evidence).
+        """
+        if reference is not None:
+            return self._behavioral_agreement(genome, reference)
+        # no reference: satisfiability is not semantic evidence -- the
+        # honest score is neutral, never flattering.
         try:
             tree = ast.Module(body=genome.statements, type_ignores=[])
             translator = ASTToSMT()
@@ -92,16 +139,45 @@ class CodeGenomeEvolver:
             solver.add(formula)
             result = solver.check()
             if result == z3.sat:
-                return 1.0
+                return 0.5  # LA-573: satisfiable != semantically correct
             elif result == z3.unsat:
                 return 0.1
-            # Solver UNKNOWN (e.g. timeout): neutral 0.5 — unknown is not
-            # evidence of breakage (unlike unsat => 0.1) nor of safety
-            # (unlike sat => 1.0). Hard failures (translate exceptions)
-            # below stay fail-closed at 0.0.
             return 0.5
         except Exception:
             return 0.0
+
+    @staticmethod
+    def _exec_namespace(genome: CodeGenome) -> dict:
+        """Execute a genome in a restricted namespace; return observable state."""
+        tree = ast.Module(body=genome.statements, type_ignores=[])
+        ast.fix_missing_locations(tree)
+        code = compile(tree, "<genome>", "exec")
+        safe = {k: getattr(__builtins__, k, None) for k in
+                ("abs", "min", "max", "sum", "len", "range", "int", "float",
+                 "str", "bool", "list", "dict", "set", "tuple", "sorted",
+                 "enumerate", "zip", "map", "filter", "print")}
+        ns = {"__builtins__": {k: v for k, v in safe.items() if v is not None}}
+        try:
+            exec(code, ns, ns)
+        except Exception:
+            pass
+        return {k: v for k, v in ns.items()
+                if k != "__builtins__" and not callable(v) and not k.startswith("__")}
+
+    def _behavioral_agreement(self, genome: CodeGenome, reference: CodeGenome) -> float:
+        """Fraction of observable outputs agreeing with the reference."""
+        try:
+            ref_ns = self._exec_namespace(reference)
+            mut_ns = self._exec_namespace(genome)
+        except Exception:
+            return 0.0
+        if not ref_ns:
+            return 0.5  # nothing observable -- honestly neutral
+        keys = set(ref_ns) | set(mut_ns)
+        if not keys:
+            return 0.5
+        agree = sum(1 for k in keys if ref_ns.get(k) == mut_ns.get(k) and k in mut_ns)
+        return agree / len(keys)
 
     def fitness_performance(self, genome: CodeGenome) -> float:
         node_count = sum(
@@ -114,9 +190,10 @@ class CodeGenomeEvolver:
     def compute_fitness(
         self, genome: CodeGenome, others: List[CodeGenome],
         weight_div: float = 0.4, weight_sem: float = 0.4, weight_perf: float = 0.2,
+        reference: "CodeGenome | None" = None,
     ) -> float:
         div = self.fitness_diversity(genome, others)
-        sem = self.fitness_semantic(genome)
+        sem = self.fitness_semantic(genome, reference=reference)
         perf = self.fitness_performance(genome)
         return weight_div * div + weight_sem * sem + weight_perf * perf
 
@@ -138,6 +215,13 @@ class CodeGenomeEvolver:
             parent_a.statements[:point_a]
             + parent_b.statements[point_b:]
         )
+        # LA-574: arbitrary prefix/suffix concatenation routinely breaks
+        # variable dependencies -- the suffix may read names defined only
+        # in the discarded prefix region.  A child with undefined reads
+        # is not a valid program variant: fall back to the fitter parent
+        # rather than fabricating broken offspring.
+        if self._undefined_reads(child_stmts):
+            return CodeGenome(statements=parent_a.statements[:])
         return CodeGenome(statements=child_stmts)
 
     def _mutate_subtree(self, genome: CodeGenome) -> CodeGenome:
@@ -149,16 +233,18 @@ class CodeGenomeEvolver:
         if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1:
             target = stmt.targets[0]
             if isinstance(target, ast.Name):
+                # LA-574: rename uses WITH the definition -- def-only
+                # renaming broke every downstream read.
                 new_id = f"v_{self._rng() & 0xFFFF}"
-                new_target = ast.Name(id=new_id, ctx=ast.Store())
-                new_assign = ast.Assign(
-                    targets=[new_target],
-                    value=self._mutate_expr(stmt.value),
-                    lineno=stmt.lineno if hasattr(stmt, 'lineno') else 0,
-                    col_offset=stmt.col_offset if hasattr(stmt, 'col_offset') else 0,
-                )
-                ast.fix_missing_locations(new_assign)
-                mutated[idx] = new_assign
+                mutated = self._rename_consistently(mutated, target.id, new_id)
+                stmt = mutated[idx]
+                if isinstance(stmt, ast.Assign):
+                    new_assign = ast.Assign(
+                        targets=stmt.targets,
+                        value=self._mutate_expr(stmt.value),
+                    )
+                    ast.fix_missing_locations(new_assign)
+                    mutated[idx] = new_assign
         elif isinstance(stmt, ast.Expr):
             new_val = self._mutate_expr(stmt.value)
             new_expr = ast.Expr(
@@ -210,17 +296,11 @@ class CodeGenomeEvolver:
                     if isinstance(stmts[j], ast.Assign) and len(stmts[j].targets) == 1:
                         target = stmts[j].targets[0]
                         if isinstance(target, ast.Name):
-                            new_target = ast.Name(
-                                id=f"v_{j}_{rng & 0xFFFF}",
-                                ctx=ast.Store(),
-                            )
-                            stmts[j] = ast.Assign(
-                                targets=[new_target],
-                                value=stmts[j].value,
-                                lineno=stmts[j].lineno if hasattr(stmts[j], 'lineno') else 0,
-                                col_offset=stmts[j].col_offset if hasattr(stmts[j], 'col_offset') else 0,
-                            )
-                            ast.fix_missing_locations(stmts[j])
+                            # LA-574: consistent alpha-renaming in the
+                            # seed population too -- target-only renames
+                            # broke every downstream use.
+                            stmts = self._rename_consistently(
+                                stmts, target.id, f"v_{j}_{rng & 0xFFFF}")
                     rng = (rng * 6364136223846793005 + 1442695040888963407) & 0xFFFFFFFFFFFFFFFF
             population.append(CodeGenome(statements=stmts))
 
@@ -230,7 +310,7 @@ class CodeGenomeEvolver:
 
         for gen in range(generations):
             others = [p for i, p in enumerate(population)]
-            scores = [self.compute_fitness(ind, others) for ind in population]
+            scores = [self.compute_fitness(ind, others, reference=base_genome) for ind in population]
             max_idx = max(range(len(scores)), key=lambda i: scores[i])
             if scores[max_idx] > best_fitness:
                 best_fitness = scores[max_idx]

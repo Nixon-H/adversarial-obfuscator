@@ -83,8 +83,13 @@ class TestCodeGenome:
         import ast
         evolver = CodeGenomeEvolver(seed=42)
         g = CodeGenome(statements=ast.parse("x = 1\ny = x + 1\n", mode="exec").body)
+        # LA-573: satisfiability alone is not semantic evidence -- a
+        # reference-free score is honestly neutral, and behavioral
+        # agreement with a reference is the real semantic signal.
         score = evolver.fitness_semantic(g)
-        assert score == 1.0
+        assert score == 0.5
+        ref = CodeGenome(statements=ast.parse("x = 1\ny = x + 1\n", mode="exec").body)
+        assert evolver.fitness_semantic(g, reference=ref) == 1.0
 
     def test_fitness_performance(self):
         from scripts.evolution.code_genome import CodeGenomeEvolver, CodeGenome
