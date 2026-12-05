@@ -186,12 +186,47 @@ def _function_name_bonus(node: ast.FunctionDef) -> float:
     return 0.0
 
 
+def _qualified_function_names(tree: ast.AST) -> "dict[int, str]":
+    """Map id(function_node) -> dotted qualified name.
+
+    Line audit LA-177: bare-name keying collapses every same-named method,
+    nested function, and cross-class homonym into one dict slot — later AST
+    nodes silently overwrite earlier ones and each function inherits the
+    wrong classification. Qualified keys (``Class.method``, ``outer.inner``)
+    keep every function distinct; module-level functions keep their bare
+    spelling so existing consumers and reports are unchanged for the common
+    case.
+    """
+    out = {}
+
+    def visit(node, chain):
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                qual = ".".join(chain + [child.name]) if chain else child.name
+                out[id(child)] = qual
+                visit(child, chain + [child.name])
+            elif isinstance(child, ast.ClassDef):
+                visit(child, chain + [child.name])
+            elif isinstance(child, (ast.Lambda, ast.ListComp, ast.SetComp,
+                                    ast.DictComp, ast.GeneratorExp)):
+                # comprehensions/lambdas don't create NAMED nested functions
+                # accessible by qualification, but defs can still nest in
+                # lambdas only in theory — descend conservatively
+                visit(child, chain)
+            else:
+                visit(child, chain)
+
+    visit(tree, [])
+    return out
+
+
 def _compute_scores(tree: ast.AST, source_lines: list[str]) -> dict:
     """Compute heuristic scores for every function in the AST.
 
     Returns a dict: {function_name: {'crown_jewel': float, 'jit_target': float}}
     """
     scores = {}
+    quals = _qualified_function_names(tree)
     for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
@@ -230,7 +265,7 @@ def _compute_scores(tree: ast.AST, source_lines: list[str]) -> dict:
         if crown_jewel_score > 0:
             jit_score = max(0.0, jit_score - crown_jewel_score * 0.3)
 
-        scores[node.name] = {
+        scores[quals.get(id(node), node.name)] = {
             'crown_jewel': crown_jewel_score,
             'jit_target': jit_score,
         }
@@ -279,24 +314,31 @@ def classify_functions(source: str, config: dict | None = None) -> dict[str, str
     jit_threshold = config.get('jit_threshold', 0.35)
 
     results = {}
+    quals = _qualified_function_names(tree)
     for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
 
-        name = node.name
+        name = quals.get(id(node), node.name)
+        leaf = node.name
 
-        # Explicit tag takes precedence
+        # Explicit tag takes precedence; decorations are operator-authored
+        # and may spell either the qualified or the bare leaf name
         if name in explicit:
             results[name] = explicit[name]
             continue
+        if leaf in explicit:
+            results[name] = explicit[leaf]
+            continue
 
-        # Pattern match
+        # Pattern match (leaf spelling — patterns describe the function,
+        # not its nesting context)
         if crown_jewel_patterns:
-            if any(re.search(p, name) for p in crown_jewel_patterns):
+            if any(re.search(p, leaf) for p in crown_jewel_patterns):
                 results[name] = 'crown_jewel'
                 continue
         if jit_patterns:
-            if any(re.search(p, name) for p in jit_patterns):
+            if any(re.search(p, leaf) for p in jit_patterns):
                 results[name] = 'jit_target'
                 continue
 
