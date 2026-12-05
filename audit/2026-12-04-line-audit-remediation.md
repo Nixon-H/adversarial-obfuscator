@@ -341,3 +341,13 @@ Notable process items: LA-054's fix surfaced a latent structural defect (dead bl
 
 Process note: LA-062 demonstrates why coverage work is in the critical path — the harness immediately caught a real memory leak class (no destructor exports) that pure analysis had not surfaced.
 
+## Addendum 12 — runtime cluster: LA-069/071, ABI harness portability (2026-12-05)
+
+| Finding | Commit | Fix summary |
+|---|---|---|
+| LA-069 | 851c2f2c | relay build script no longer injects a fresh random seed into the embedded manifest: nothing anywhere consumes the seed back out of RUNTIME_MANIFEST, so the transport existed purely to leak a high-entropy secret recoverable with strings(1). The manifest carries only a SHA-256 fingerprint placeholder; the build now refuses to embed any cleartext seed |
+| LA-071 | 851c2f2c | /proc/self/maps parsing uses split_whitespace — splitn(5) glued the inode number onto the pathname, so own-image identification could never match and text-bound discovery silently failed on every normal binary |
+| — | c20ccd38 | ABI harness pin portability: leak-free assertion enforced on Linux where LeakSanitizer reporting is reliable (macOS ASan reports platform noise) |
+
+Process note: preflight correctly blocked the first LA-069 attempt — removing the manifest field broke relay/build.rs's injection requirement, which is what exposed the full seed-transport design and enabled the correct root fix (delete the dead leak machinery entirely) rather than a superficial field rename.
+
