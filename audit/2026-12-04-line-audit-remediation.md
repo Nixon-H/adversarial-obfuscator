@@ -771,3 +771,53 @@ this closed the generic packed-loader lane.
   of pack/hybrid/verify, not just update the map.
 - Then continue through the corpus sequentially.
 - Older debt: pipeline-flake debt, Mac-channel loss.
+
+## Addendum 43 — LA-237 analysis (2026-12-06, partial — implement next window)
+
+Facts established this window:
+
+1. `recursive_package` (sources.py:1368) does NOT consume its input: it
+   reads `initial_source`, writes `final_output` — both exist after.
+2. Packaging loop (pipeline.py:9259): `t = generated_files_map.get(suffix)`,
+   `packed_path = t.replace(".py", "_Packed.py")`, but
+   `generated_files_map[suffix]` is never updated.
+3. Move step (pipeline.py:9323): `for suffix, out_file in
+   generated_files_map.items()` — ships the PRE-packaging file to dist.
+   The `_Packed.py` onion (a fully functional payload copy!) leaks
+   beside the source.
+4. Sectioned builds: the hybrid loader is written DIRECTLY to dist_dir
+   at pipeline.py:9384 (`_dest2`), bypassing generated_files_map
+   entirely, AFTER the packaging loop — so even if the map were
+   updated, packaging wraps the pre-hybrid artifact, not the shipped
+   hybrid loader. Deliberate ordering per the in-code comment: "the
+   earlier attempt wrote it before packing and the packer turned
+   hello_protected.py into hello_protected_Packed.py, leaving nothing
+   for the move step (and the tests) to find."
+5. Verification/validation runs BEFORE the packaging loop (the logic
+   gates at ~9183) — the exact shipped packed bytes are never
+   behavior-verified even if they were shipped.
+6. num_layers fallback is 100 (default-on in principle), but no
+   `--layers` argparse flag exists anywhere — `args.layers` is always
+   None. OPEN QUESTION: in the la242e2e build (non-interactive,
+   `--no-section-split --in-place`) no packaging ran at all — no
+   "recursive packaging" output, no _Packed.py. Something upstream
+   gates the whole block that has not been identified — CHECK what
+   guards the region before line 9197 (maybe a `portable`/`auto`/
+   section-split interaction or num_layers gets zeroed elsewhere).
+   Resolve this FIRST next window: it determines whether LA-237 is a
+   default-every-build leak or an interactive-only leak.
+
+Correct fix shape (design constraints, not yet implemented):
+- Packaging must apply to the FINAL artifact bytes: the stamped hybrid
+  loader for sectioned builds, the artifact for non-sectioned.
+- Therefore packaging must move AFTER the hybrid-loader write and
+  self-check stamping, or the hybrid write must move before packaging.
+- The move step must ship packed_path when packaging ran; the unpacked
+  intermediate must be securely removed (it is a functional plaintext-
+  key copy of the payload — the leak is the security impact).
+- Behavior verification should cover the shipped packed bytes (at
+  minimum compile + the onion's outer layer executing far enough to
+  unwrap one layer); exact depth TBD during implementation.
+- Tests pin `hello_protected.py` existing post-build beside the source
+  (the move step) — check tests/test fixture expectations before
+  reordering; the in-code comment documents a prior regression here.
