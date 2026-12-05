@@ -41,6 +41,63 @@ import inspect
 import os
 import sys
 
+def _nx_semantic_code_digest(co, hashlib, depth=0):
+    """Line audit LA-174: semantic code digest. Hashing co_code alone let an
+    attacker swap constants or referenced names while keeping byte-identical
+    bytecode — the hash was blind to exactly the fields that decide behavior.
+    This digest covers co_code plus a canonical encoding of co_consts
+    (recursing into nested code objects), co_names and co_varnames.
+
+    Single source of truth: the emitted runtime gate embeds this function's
+    own source verbatim via inspect.getsource — build-time and runtime digest
+    construction cannot drift apart."""
+    _ct = type(co)  # co IS a code object — no types import needed, keeping
+    # the verification path free of import statements entirely (LA-175).
+    h = hashlib.sha256()
+    h.update(bytes(co.co_code))
+    def _consts(cs, d):
+        if d > 64:
+            return
+        for c in cs:
+            if isinstance(c, _ct):
+                h.update(b"C")
+                h.update(bytes(c.co_code))
+                _consts(c.co_consts, d + 1)
+                for nm in c.co_names:
+                    h.update(b"n")
+                    h.update(nm.encode("utf-8", "surrogateescape"))
+            elif isinstance(c, tuple):
+                h.update(b"T")
+                _consts(c, d + 1)
+            elif isinstance(c, frozenset):
+                h.update(b"F")
+                _consts(tuple(sorted(c, key=repr)), d + 1)
+            elif c is None or isinstance(c, (bool, int, float, complex, str, bytes)):
+                h.update(b"L")
+                h.update(type(c).__name__.encode())
+                h.update(repr(c).encode("utf-8", "surrogateescape"))
+            else:
+                h.update(b"O")
+                h.update(type(c).__name__.encode())
+    h.update(b"|consts")
+    _consts(co.co_consts, depth)
+    h.update(b"|names")
+    for nm in co.co_names:
+        h.update(nm.encode("utf-8", "surrogateescape"))
+        h.update(b".")
+    h.update(b"|varnames")
+    for v in co.co_varnames:
+        h.update(v.encode("utf-8", "surrogateescape"))
+        h.update(b".")
+    return h.hexdigest()
+
+
+def _semantic_digest_src():
+    """The embeddable source of the digest helper — verbatim, self-contained."""
+    import inspect
+    return inspect.getsource(_nx_semantic_code_digest)
+
+
 #: Runtime opt-out env var (truthy disables; mirrors hook_detector OPT_OUT_VAR).
 OPT_OUT_VAR = "NIXON_STDLIB_AUDIT_OFF"
 
@@ -189,7 +246,7 @@ def fingerprint_of(path, hint="func"):
     co = _code_of(obj, hint)
     if co is not None:
         try:
-            co_hex = hashlib.sha256(bytes(co.co_code)).hexdigest()
+            co_hex = _nx_semantic_code_digest(co, hashlib)
         except Exception:
             co_hex = ""
     if src_hex and co_hex:
@@ -287,7 +344,7 @@ def verify_audit(runtime_table, expected_tag, runtime_tag=None):
         if co is None:
             continue
         try:
-            got = hashlib.sha256(bytes(co.co_code)).hexdigest()
+            got = _nx_semantic_code_digest(co, hashlib)
         except Exception:
             continue
         if got != str(want):
@@ -342,10 +399,15 @@ def emit_audit_snippet(runtime_table, expected_tag, func_name="_nx_stdlib_gate")
             continue
         clean.append((p, w))
     src = (
-        "def %s():\n" % (func_name,)
-        + "    import hashlib as _sa_hashlib\n"
-        + "    import os as _sa_os\n"
-        + "    import sys as _sa_sys\n"
+        # LA-175: the gate's own module dependencies are imported ONCE at
+        # snippet module level — captured when the loader execs the snippet,
+        # before payload plaintext exists. No import statement remains inside
+        # the gate body, so a monkeypatched builtins.__import__ at call time
+        # cannot control or deny the verifier's resolution path.
+        "import hashlib as _sa_hashlib\n"
+        + "import os as _sa_os\n"
+        + "import sys as _sa_sys\n"
+        + "def %s():\n" % (func_name,)
         + "    _sa_tag = %r\n" % (tag,)
         + "    _sa_funcs = %r\n" % ([(p, w) for (p, w) in clean],)
         + "    try:\n"
@@ -356,7 +418,7 @@ def emit_audit_snippet(runtime_table, expected_tag, func_name="_nx_stdlib_gate")
         + "        return \"disabled\"\n"
         + "    try:\n"
         + "        _sa_vi = _sa_sys.version_info\n"
-        + "        _sa_rt = \"%d.%d.%d-\" % (_sa_vi[0], _sa_vi[1], _sa_vi[2]) + str(_sa_vi[3])\n"
+        + "        _sa_rt = \"%d.%d.%d-%s|%s\" % (_sa_vi[0], _sa_vi[1], _sa_vi[2], str(_sa_vi[3]), _sa_sys.version)\n"
         + "    except Exception:\n"
         + "        return \"version-mismatch\"\n"
         + "    if _sa_rt != _sa_tag:\n"
@@ -364,7 +426,20 @@ def emit_audit_snippet(runtime_table, expected_tag, func_name="_nx_stdlib_gate")
         + "    for (_sa_path, _sa_want) in _sa_funcs:\n"
         + "        try:\n"
         + "            _sa_parts = str(_sa_path).split(\".\")\n"
-        + "            _sa_obj = __import__(_sa_parts[0])\n"
+        + "            # LA-175: never resolve through rebindable builtins.__import__ —\n"
+        + "            # a monkeypatch there controlled what the verifier saw while the\n"
+        + "            # runtime used tampered objects. Prefer the sys.modules entry the\n"
+        + "            # payload runtime itself resolves; fall back to the importlib\n"
+        + "            # bootstrap, which does not consult the builtins alias.\n"
+        + "            _sa_obj = _sa_sys.modules.get(_sa_parts[0])\n"
+        + "            if _sa_obj is None:\n"
+        + "                # importlib itself is reached through sys.modules — an\n"
+        + "                # import STATEMENT here would go through the rebindable\n"
+        + "                # builtins alias the gate must not depend on (LA-175).\n"
+        + "                _sa_il = _sa_sys.modules.get(\"importlib\")\n"
+        + "                if _sa_il is None:\n"
+        + "                    continue\n"
+        + "                _sa_obj = _sa_il.import_module(_sa_parts[0])\n"
         + "            for _sa_part in _sa_parts[1:]:\n"
         + "                _sa_obj = getattr(_sa_obj, _sa_part)\n"
         + "        except Exception:\n"
@@ -386,12 +461,16 @@ def emit_audit_snippet(runtime_table, expected_tag, func_name="_nx_stdlib_gate")
         + "        if _sa_co is None:\n"
         + "            continue\n"
         + "        try:\n"
-        + "            _sa_got = _sa_hashlib.sha256(bytes(_sa_co.co_code)).hexdigest()\n"
+        + "            _sa_got = _nx_semantic_code_digest(_sa_co, _sa_hashlib)\n"
         + "        except Exception:\n"
         + "            continue\n"
         + "        if _sa_got != _sa_want:\n"
         + "            return \"mismatch\"\n"
         + "    return \"ok\"\n"
     )
+    # LA-174: the semantic digest helper rides inside the snippet verbatim
+    # from the single module-level source — build-time and emitted runtime
+    # digest construction cannot drift apart.
+    src = _semantic_digest_src() + "\n" + src
     compile(src, "<nx_stdlib_gate>", "exec")
     return src

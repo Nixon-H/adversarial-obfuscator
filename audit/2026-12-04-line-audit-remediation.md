@@ -527,3 +527,19 @@ Mac validation before this cluster: 341 passed, 3 skipped on Darwin/arm64.
 
 Mac validation at 503730b3: 395 linefix pins passed, 3 skipped, 0 failed on Darwin/arm64.
 
+## Addendum 31 — LA-161/162/163/164/165/166/170/171/172/174/175: integrity-verification cluster (2026-12-05)
+
+| Finding | Commit | Fix summary |
+|---|---|---|
+| LA-161 | 503730b3 | hex_decode uppercase/mixed-case correct, controlled errors |
+| LA-162 | f00200bc | global/nonlocal declarations rewritten consistently with renames |
+| LA-163 | 482fbcf2 | emitted kill ladder zeroes bare buffers |
+| LA-164 | pending | snapshot binding tightened to full interpreter build string |
+| LA-165 | pending | target-side find_spec resolution + visible vacuous verdict |
+| LA-166 | pending | fork guard fails closed when non-dumpability absent/unverifiable |
+| LA-170 | pending | NYSER1 keyed HMAC capability + honest bare-mode posture |
+| LA-171 | pending | co_qualname serialized; format v2 |
+| LA-172 | prior (hidden window) | honest posture — split provides extraction cost, not cryptographic secrecy; verified fixed with pins |
+| LA-174 | pending | semantic digests cover behavior-deciding fields |
+| LA-175 | pending | verification path independent of builtins.__import__ |
+
