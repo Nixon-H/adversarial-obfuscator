@@ -335,6 +335,7 @@ class VMInterpreter:
             VMOpcode.FUSED_LOAD_ADD_STORE: self._handle_fused_load_add_store,
             VMOpcode.FUSED_CMP_JMP: self._handle_fused_cmp_jmp,
             VMOpcode.CMP: self._handle_cmp,
+            VMOpcode.HALT: self._handle_halt,
         }
 
     def _resolve_handler(self, opcode: int) -> Callable:
@@ -440,6 +441,16 @@ class VMInterpreter:
         if result & sign_bit:
             flags |= self.FLAG_SIGN
         self._set_reg(self.REG_FLAGS, flags)
+
+    def _handle_halt(self):
+        """HALT — unconditional execution stop.
+
+        Line audit LA-106: the IR `unreachable` terminator used to compile
+        to NOP, so semantically impossible execution paths fell through
+        into whatever bytes followed. There was no halting primitive in
+        the ISA at all. HALT stops the VM the same way invalid opcodes do.
+        """
+        self.state["halted"] = True
 
     def _handle_nop(self):
         """NOP: No operation."""

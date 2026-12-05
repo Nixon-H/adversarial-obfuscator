@@ -526,7 +526,10 @@ def _translate_terminator(term_inst, opcode_map, rng,
         return [VMInstruction(VMOpcode.RET)]
 
     if opcode == "unreachable":
-        return [VMInstruction(VMOpcode.NOP)]
+        # LA-106: unreachable must stop execution, not fall through into
+        # whatever bytes follow. NOP was semantic corruption of exactly the
+        # paths the IR proves impossible.
+        return [VMInstruction(VMOpcode.HALT)]
 
     raise NotImplementedError(f"unsupported IR terminator '{opcode}' for VM compilation")
 

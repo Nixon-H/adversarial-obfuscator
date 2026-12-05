@@ -90,6 +90,7 @@ _OPCODE_OPERAND_BYTES: dict[int, int] = {
     33: 3,  # FUSED_LOAD_ADD_STORE
     34: 9,  # FUSED_CMP_JMP (reg, u32, u32)
     35: 4,  # CMP (dst, lhs, rhs, predicate)
+    36: 0,  # HALT
 }
 
 
@@ -465,6 +466,7 @@ OPCODE_OPERAND_BYTES: dict[int, int] = {
     33: 3,  # FUSED_LOAD_ADD_STORE
     34: 9,  # FUSED_CMP_JMP (reg, u32, u32)
     35: 4,  # CMP (dst, lhs, rhs, predicate)
+    36: 0,  # HALT
     255: 0, # REKEY
 }
 

@@ -152,6 +152,7 @@ class VMOpcode:
     FUSED_LOAD_ADD_STORE = 33
     FUSED_CMP_JMP = 34
     CMP = 35
+    HALT = 36
 
     LOGICAL_NAMES = {
         0: "NOP", 1: "ADD", 2: "SUB", 3: "MUL", 4: "DIV", 5: "MOD",
@@ -162,6 +163,7 @@ class VMOpcode:
         25: "PUSH", 26: "POP", 27: "ENTER", 28: "LEAVE",
         29: "ENC_LOAD", 30: "ENC_STORE", 31: "ENC_ADD", 32: "ENC_MUL",
         33: "FUSED_LOAD_ADD_STORE", 34: "FUSED_CMP_JMP", 35: "CMP",
+        36: "HALT",
     }
 
 
