@@ -283,14 +283,30 @@ class GPUExecutor:
 
 
 def gpu_process_fragment(data: bytes, kernel_type: str = "mix") -> bytes:
+    """Transform a fragment through the GPU (or software fallback) lanes.
+
+    LA-604/LA-605: the pre-fix sized the lane count from the input but
+    execution caps lanes at MAX_THREADS (64 lanes x 8 bytes = 512 bytes
+    per pass), and transfer_to_gpu truncates input at GLOBAL_MEM_SIZE
+    while transfer_to_cpu requested the original length back -- inputs
+    over 512 bytes left later words untransformed, and inputs over 64KiB
+    silently lost their tails entirely.  The fragment is now processed
+    in honest multi-pass chunks bounded by BOTH constraints, and every
+    byte of the input is accounted for in the output.
+    """
     executor = GPUExecutor()
-    # Each thread processes one 8-byte machine word, so the lane count
-    # must be sized from the input: the old default of 4 threads silently
-    # processed only the first 32 bytes of any longer fragment and copied
-    # the rest back unchanged -- partial transformation presented as full.
-    num_threads = max(1, (len(data) + 7) // 8)
-    kernel = executor.generate_kernel(kernel_type, num_threads=num_threads)
-    kernel["args"] = [len(data)]
-    executor.transfer_to_gpu(data)
-    executor.execute_kernel(kernel)
-    return executor.transfer_to_cpu(len(data))
+    pass_bytes = min(executor.MAX_THREADS * 8, executor.GLOBAL_MEM_SIZE)
+    out = bytearray()
+    for offset in range(0, len(data), pass_bytes):
+        chunk = data[offset:offset + pass_bytes]
+        num_threads = max(1, (len(chunk) + 7) // 8)
+        kernel = executor.generate_kernel(kernel_type, num_threads=num_threads)
+        kernel["args"] = [len(chunk)]
+        executor.global_mem = bytearray(executor.GLOBAL_MEM_SIZE)
+        executor.transfer_to_gpu(chunk)
+        executor.execute_kernel(kernel)
+        out.extend(executor.transfer_to_cpu(len(chunk)))
+    # inputs smaller than one pass still flow through exactly once
+    if not data:
+        return b""
+    return bytes(out)
