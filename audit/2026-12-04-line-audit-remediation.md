@@ -359,3 +359,5 @@ Process note: preflight correctly blocked the first LA-069 attempt — removing 
 | LA-068 | 09db25fe | runtime build script tracks simd_vm.h — header edits now invalidate stale object files instead of linking inconsistent ABI assumptions |
 | LA-064/065 | — | verified fixed in prior history: SIMD VM jumps transfer control (13286b3d), unknown opcodes halt fail-closed (6b404daa) |
 
+
+LA-076 (7c853288): enabled-but-proofless ledger verification now fails closed — packaging omissions cannot silently disarm the protection.
