@@ -4,6 +4,7 @@ use core::arch::asm;
 pub enum CpuGeneration {
     IntelRaptorLake,
     IntelAlderLake,
+    IntelTigerLake,
     AmdZen4,
     AmdZen3,
     Unknown,
@@ -28,6 +29,7 @@ impl PortConfig {
         match gen {
             CpuGeneration::IntelRaptorLake => Self { alu_ports: 4, branch_ports: 1, load_ports: 2, store_ports: 1 },
             CpuGeneration::IntelAlderLake => Self { alu_ports: 4, branch_ports: 1, load_ports: 2, store_ports: 1 },
+            CpuGeneration::IntelTigerLake => Self { alu_ports: 4, branch_ports: 1, load_ports: 2, store_ports: 1 },
             CpuGeneration::AmdZen4 => Self { alu_ports: 4, branch_ports: 1, load_ports: 3, store_ports: 2 },
             CpuGeneration::AmdZen3 => Self { alu_ports: 4, branch_ports: 1, load_ports: 2, store_ports: 2 },
             CpuGeneration::Unknown => Self { alu_ports: 3, branch_ports: 1, load_ports: 2, store_ports: 1 },
@@ -80,9 +82,13 @@ pub fn detect_cpu_generation() -> CpuGeneration {
 
         if is_intel {
             return match (full_family, full_model) {
-                (6, 183) => CpuGeneration::IntelRaptorLake,
+                (6, 183) | (6, 186) | (6, 191) => CpuGeneration::IntelRaptorLake,
                 (6, 151) | (6, 154) => CpuGeneration::IntelAlderLake,
-                (6, 140) | (6, 141) | (6, 142) => CpuGeneration::IntelRaptorLake,
+                // Line audit LA-090: these were mapped to Raptor Lake.
+                // 140/141 are Tiger Lake (-UP3/-H) and 142 its refresh —
+                // a different microarchitecture with different port
+                // behavior; Raptor Lake is 183/186/191.
+                (6, 140) | (6, 141) | (6, 142) => CpuGeneration::IntelTigerLake,
                 _ => CpuGeneration::Unknown,
             };
         }
@@ -103,9 +109,10 @@ pub fn detect_cpu_generation() -> CpuGeneration {
     }
 }
 
-const EXPECTED_TIMING_SIGS: [(CpuGeneration, u64); 4] = [
+const EXPECTED_TIMING_SIGS: [(CpuGeneration, u64); 5] = [
     (CpuGeneration::IntelRaptorLake, 0xA1B2C3D4E5F60708),
     (CpuGeneration::IntelAlderLake, 0xA1B2C3D4E5F60708),
+    (CpuGeneration::IntelTigerLake, 0xB2C3D4E5F6070819),
     (CpuGeneration::AmdZen4, 0x123456789ABCDEF0),
     (CpuGeneration::AmdZen3, 0xFEDCBA9876543210),
 ];
@@ -235,6 +242,7 @@ mod tests {
             cpu,
             CpuGeneration::IntelRaptorLake
                 | CpuGeneration::IntelAlderLake
+                | CpuGeneration::IntelTigerLake
                 | CpuGeneration::AmdZen4
                 | CpuGeneration::AmdZen3
                 | CpuGeneration::Unknown
