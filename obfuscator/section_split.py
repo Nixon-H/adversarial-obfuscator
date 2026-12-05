@@ -1000,6 +1000,12 @@ LOADER_MOVING_SOURCE = '''def {FUNC}(pack_b85, key, sink):
             if len(tagged) < 32:
                 return False
             tag, part = bytes(tagged[:32]), bytes(tagged[32:])
+            # Line audit LA-200: `tagged` holds the full decrypted plaintext
+            # (tag + content) in a mutable buffer that was never wiped, and
+            # the immutable `part` copy cannot be wiped at all.  Minimize
+            # the exposed surface: wipe the mutable buffer immediately.
+            for _i in range(len(tagged)):
+                tagged[_i] = 0
             if not _nx_mhm.compare_digest(
                     _nx_mhm.new(mkey, _mctx + part, _nx_mh.sha256).digest(), tag):
                 return False
@@ -1127,6 +1133,12 @@ LOADER_STREAM_SOURCE = '''def {FUNC}(pack_b85, key):
             if len(tagged) < 32:
                 return None
             tag, part = bytes(tagged[:32]), bytes(tagged[32:])
+            # Line audit LA-200: `tagged` holds the full decrypted plaintext
+            # (tag + content) in a mutable buffer that was never wiped, and
+            # the immutable `part` copy cannot be wiped at all.  Minimize
+            # the exposed surface: wipe the mutable buffer immediately.
+            for _i in range(len(tagged)):
+                tagged[_i] = 0
             if not _nx_shm.compare_digest(
                     _nx_shm.new(mkey, _mctx + part, _nx_sh.sha256).digest(), tag):
                 return None
