@@ -1285,23 +1285,42 @@ class StringLiteralObfuscator(ast.NodeTransformer):
         # GAP #55: ChaCha20 mode emits the self-contained AEAD stub; the
         # legacy XOR preamble is preserved verbatim in _get_xor_preamble.
         if getattr(self, "mode", "xor") == "chacha20" and self._session is not None:
+            # Line audit LA-213: two fail-open paths lived here. If the AEAD
+            # stub emission raised, the method silently returned the XOR
+            # preamble — the operator asked for authenticated encryption and
+            # got repeating-XOR obfuscation with no signal. And if one entry's
+            # encryption raised, the ``except: pass`` skipped its emission
+            # while the transformed call sites still referenced the variable,
+            # guaranteeing a NameError in the artifact. Both are now fail
+            # closed: a requested security mode either holds or the build
+            # fails loudly.
             try:
                 from obfuscator.string_crypto import (
                     emit_decoder_source as _emit, is_allowlisted as _allowed)
                 stub = _emit(self.decoder_name, self._chacha_key,
                              kek_env=getattr(self, "_kek_env", None))
-            except Exception:
-                return self._get_xor_preamble()
+            except Exception as exc:
+                raise RuntimeError(
+                    "chacha20 string protection was requested but the AEAD "
+                    "decoder stub could not be emitted — refusing to "
+                    "downgrade silently to XOR: %s" % (exc,)) from exc
             lines = [stub]
             for original, var_name in self.string_table.items():
+                if _allowed(original, self._allowlist, extra_prefixes=(self._part_prefix,)):
+                    continue
                 try:
-                    if _allowed(original, self._allowlist, extra_prefixes=(self._part_prefix,)):
-                        continue
                     seal = self._session["encrypt"](original, self._allowlist)
-                    if seal is None:
-                        continue
-                    lines.append(f"{var_name} = '{seal}'")
-                except Exception: pass
+                except Exception as exc:
+                    raise RuntimeError(
+                        "string-table entry encryption failed for a variable "
+                        "the transformed code still references (%s) — refusing "
+                        "to emit a dangling artifact" % (var_name,)) from exc
+                if seal is None:
+                    raise RuntimeError(
+                        "string-table entry encryption returned no seal for "
+                        "%s while the transformed code references it — "
+                        "refusing to emit a dangling artifact" % (var_name,))
+                lines.append(f"{var_name} = '{seal}'")
             return '\n'.join(lines)
         return self._get_xor_preamble()
     def _get_xor_preamble(self):
