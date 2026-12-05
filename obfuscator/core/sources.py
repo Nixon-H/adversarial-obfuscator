@@ -2677,11 +2677,28 @@ class {HW_PERF_CLS}:
 '''
 QUANTUM_CRYPTO_SOURCE = r'''
 class {QUANTUM_CRYPTO_CLS}:
-    N = 509
+    # Line audit LA-222: the original construction was not NTRU and could not
+    # decrypt its own ciphertexts — key generation set h = g * f with no
+    # inverse relation, so decryption noise overwhelmed the message on every
+    # sample. Correct textbook NTRU requires the public key h = p * f^-1 * g
+    # (mod q) with f invertible in the ring, and decryption centre-lifts
+    # f * c (mod q) before reducing mod p and multiplying by f^-1 (mod p).
+    # That is what this now implements.
+    #
+    # Parameter honesty: real NTRU uses N=509+, whose key-generation inversion
+    # is O(N^3) — minutes of pure-Python CPU inside an artefact at runtime.
+    # N=107 keeps the algebra exact (same ring, same relations) at ~0.1-1s of
+    # one-time key generation. This is anti-analysis surface, not a protection
+    # boundary: no claim of cryptographic security attaches to it, and callers
+    # must not protect real secrets with it — the string table's AEAD is the
+    # protection mechanism.
+    N = 107
     Q = 2048
+    P = 3
     def __init__(self, seed=None):
         self._rng = __import__('secrets').SystemRandom()
         self._f = None
+        self._fp = None
         self._g = None
         self._h = None
     def {METHOD_GEN_POLY}(self, ones, neg_ones):
@@ -2692,23 +2709,67 @@ class {QUANTUM_CRYPTO_CLS}:
         for i in range(ones, ones + neg_ones):
             poly[positions[i]] = -1
         return poly
-    def {METHOD_POLY_MUL}(self, a, b):
+    def {METHOD_POLY_MUL}(self, a, b, mod=None):
+        mod = mod or self.Q
         result = [0] * self.N
         for i in range(self.N):
             if a[i] == 0: continue
             for j in range(self.N):
                 if b[j] == 0: continue
                 idx = (i + j) % self.N
-                result[idx] = (result[idx] + a[i] * b[j]) % self.Q
-        return result
+                result[idx] = (result[idx] + a[i] * b[j]) % mod
+        return [v % mod for v in result]
     def {METHOD_POLY_ADD}(self, a, b):
         return [(a[i] + b[i]) % self.Q for i in range(self.N)]
+    def {METHOD_POLY_INV}(self, a, mod):
+        # Inverse in (Z/modZ)[x]/(x^N - 1) by inverting the multiplication
+        # matrix over the ring — exact, no floating point. Returns None when a
+        # pivot is non-invertible (composite modulus), and the caller retries.
+        N, n = self.N, self.N
+        M = [[0] * N for _ in range(N)]
+        for j in range(N):
+            for i in range(N):
+                if a[i] != 0:
+                    M[(i + j) % N][j] = (M[(i + j) % N][j] + a[i]) % mod
+        aug = [row[:] + [1 if k == r else 0 for k in range(N)] for r, row in enumerate(M)]
+        def _egcd(x, y):
+            if x == 0: return y, 0, 1
+            g, x1, y1 = _egcd(y % x, x)
+            return g, y1 - (y // x) * x1, x1
+        for col in range(n):
+            piv = -1
+            for row in range(col, n):
+                v = aug[row][col] % mod
+                if v and _egcd(v, mod)[0] == 1:
+                    piv = row
+                    break
+            if piv == -1:
+                return None
+            aug[col], aug[piv] = aug[piv], aug[col]
+            inv = pow(aug[col][col] % mod, -1, mod)
+            aug[col] = [(x * inv) % mod for x in aug[col]]
+            for row in range(n):
+                if row != col and aug[row][col] % mod != 0:
+                    factor = aug[row][col] % mod
+                    aug[row] = [(aug[row][k] - factor * aug[col][k]) % mod for k in range(2 * n)]
+        inv_cols = [row[n:] for row in aug]
+        return [inv_cols[i][0] % mod for i in range(N)]
     def {METHOD_GEN_KEYS}(self):
-        self._f = self.{METHOD_GEN_POLY}(3, 3)
-        self._f[0] = (self._f[0] + 1) % self.Q
-        self._g = self.{METHOD_GEN_POLY}(3, 3)
-        self._h = self.{METHOD_POLY_MUL}(self._g, self._f)
-        return {'public': self._h, 'private': self._f}
+        while True:
+            f = self.{METHOD_GEN_POLY}(3, 3)
+            f[0] = (f[0] + 1) % self.Q
+            fq = self.{METHOD_POLY_INV}(f, self.Q)
+            if fq is None:
+                continue
+            fp = self.{METHOD_POLY_INV}([v % self.P for v in f], self.P)
+            if fp is None:
+                continue
+            g = self.{METHOD_GEN_POLY}(3, 3)
+            # h = p * f^-1 * g (mod q) — the invertible NTRU public-key relation
+            h = self.{METHOD_POLY_MUL}(fq, g)
+            h = [(self.P * v) % self.Q for v in h]
+            self._f, self._fp, self._g, self._h = f, fp, g, h
+            return {'public': h, 'private': f}
     def {METHOD_ENCRYPT}(self, message_bytes, public_key):
         if len(message_bytes) > self.N // 8:
             message_bytes = message_bytes[:self.N // 8]
@@ -2719,15 +2780,21 @@ class {QUANTUM_CRYPTO_CLS}:
                     m[i * 8 + bit] = (byte >> bit) & 1
         r = self.{METHOD_GEN_POLY}(3, 3)
         e = self.{METHOD_POLY_MUL}(public_key, r)
-        c = self.{METHOD_POLY_ADD}(e, m)
-        return c
+        return self.{METHOD_POLY_ADD}(e, m)
     def {METHOD_DECRYPT}(self, ciphertext, private_key):
+        # a = f * c (mod q); centre-lift into (-q/2, q/2]; reduce mod p; the
+        # message is f^-1 * a (mod p) in the ring.
+        fp = self._fp
+        if fp is None:
+            fp = self.{METHOD_POLY_INV}([v % self.P for v in private_key], self.P)
         a = self.{METHOD_POLY_MUL}(ciphertext, private_key)
-        m = [(1 if (v % self.Q) < self.Q // 2 else 0) for v in a]
+        centered = [(v - self.Q if v > self.Q // 2 else v) for v in a]
+        am = [v % self.P for v in centered]
+        m = self.{METHOD_POLY_MUL}(am, fp, self.P)
         result = bytearray(self.N // 8)
         for i in range(len(result)):
             for bit in range(8):
-                if i * 8 + bit < self.N and m[i * 8 + bit]:
+                if i * 8 + bit < self.N and m[i * 8 + bit] % self.P == 1:
                     result[i] |= (1 << bit)
         return bytes(result)
 '''
