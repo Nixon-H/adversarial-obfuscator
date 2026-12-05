@@ -17,6 +17,56 @@ line numbers rot, and some defects may already be repaired. Verify first,
 reproduce second, root-fix third, regression-pin fourth. Never trust the
 finding text alone.
 
+## CONTINUATION LEDGER (updated 2026-12-04, second window) — HEAD `e1a17993`
+
+Running total: **34 findings fixed** of ~1,485. All work on master, pushed.
+
+| Finding | Severity | Area | Root fix |
+|---|---|---|---|
+| LA-135 | crit | entropy branches crash | `global` declaration in instrumented functions |
+| LA-064 | crit | simd_vm jumps never transfer control | fail-closed jump transfer in all 3 dispatch loops; OOB target halts |
+| LA-065 | crit | unknown opcodes clamped to NOP + unbounded decode | fail-closed halt on unknown opcode; bounded decode with explicit length |
+| LA-066 | high | simd_vm arithmetic assertions vacuous | strengthened harness assertions |
+| LA-073 | crit | exec guard drops itself immediately | `mem::forget` liveness (established jit.rs precedent) |
+| LA-110 | crit | generated C VM reads big-endian vs little-endian writer | endianness-matched reader; cross-layer pin |
+| LA-111 | crit | C division/modulo semantics diverge from Python | Python-exact floor division/modulo incl. INT64_MIN edge |
+| LA-112 | crit | unbounded output copy in generated C VM | capacity-bounded `vm_execute` API |
+| LA-109 | high | VM container concatenation unframed | length-framed containers + fail-closed split |
+| LA-113 | high | LEA opcode discards operands | documented effective-address semantics implemented |
+| LA-037 | crit | ROP compiler records zeros for everything | constant-folding, provenance tracking, RopSemanticsError rejection |
+| LA-038 | high | pop-gadget fallback wrong register | exact-register enforcement |
+| LA-039 | crit | pivot executes cookie as code (`jmp rsp` into chain data) | correct `ret` kickoff; cookie in r15; byte-exact verified |
+| LA-040 | high | non-ELF input silently replaced by /bin/ls; double-counted base | ELF validation, no substitution, correct vaddrs |
+| LA-041 | high | fake `db` instructions desync gadgets | capstone 5.0.7 decoding + strict fail-closed fallback |
+| LA-108 | crit | VM mutation output discarded — unmutated bytecode encrypted | mutation applied first; interpreter built from own permutation |
+| LA-079 | crit | HPC delta measured across fresh zeroed counters | one open, two reads, panic-safe fd guard |
+| LA-082 | crit | transient hook scrubs executable text | registration-gated erasure; exit-time registry wipe |
+| LA-083 | med | async eraser handle discarded | handle stored |
+| LA-094 | crit | hollow enclave executes nothing | fail-closed, no pretend execution |
+| LA-092 | crit | attestation responses unkeyed/forgable | domain-separated keyed attestation; Python twin unaffected (independent protocol) |
+| LA-093 | high | attestation engine drop-defect | engine liveness mem::forget |
+| LA-098 | crit | double-decryption garbage executed | decrypt-once-then-transform; 57/57 jit tests |
+| LA-099 | crit | specialize_template validates then ignores template | fail-closed Err; superseded forgery-aid compute_integrity_tag removed |
+| LA-185 | crit | prompt constants before `from __future__` (invalid Python) | future-import-aware insertion index |
+| LA-191 | crit | eager dict comparison raises | already fixed in-tree (lazy elif); pinned structurally |
+| LA-179 | crit | scope-insensitive homoglyph renaming | binding-aware transformer, conservative shadowing; 9 adversarial cases |
+| LA-186 | crit | non-escape proof misses aliasing | allowlist use-verification (sound), aliasing/dict-values/bound-methods escape |
+| LA-200 | crit | plaintext buffers never wiped | tagged bytearray wiped in both decryption paths |
+| LA-151 | crit | attestation decorative (default off) | required by default; `--allow-unsigned` visible opt-out |
+| LA-152 | high | manifest filename path traversal | basename normalization + confinement |
+| LA-153 | med | expected_commit unenforced in direct download | manifest source_commit binding enforced |
+
+Regression pins live in `tests/test_linefix_*` (12 files). Lessons banked
+in-tree: FFI signature changes must sweep Rust extern blocks (LA-065 killed
+the test binary until the declaration was updated — the blast-radius class
+that matters most in this codebase); preflight pipes mask exit status (never
+pipe preflight); test files must use `test_linefix_*` prefix.
+
+Remaining criticals: LA-086/087/095 (crypto-integrity cluster — design-level;
+analysis notes below), LA-154/155 (gitlab provenance parity), LA-172
+(split-bootstrap embeds every Shamir share in one artifact), LA-205 (farm
+artifact signing gap). Then the 117 highs.
+
 ## Fixed this session (verified against HEAD, reproduced, root-fixed, pinned)
 
 | Finding | Commit | Fix summary |
