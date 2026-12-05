@@ -34,7 +34,7 @@ import time
 # Windows/CPython 3.14 and cannot be caught.
 from obfuscator.core.np_safe import np
 
-from .np_obfuscation import MatrixBranchingProgram, randomize_bp
+from .np_obfuscation import MatrixBranchingProgram
 from .equivalence import verify_equivalence, compute_equivalence_score  # noqa: F401 (this line binds a name used by an embedded template)
 from .metrics import compute_program_distance, compute_entropy, indistinguishability_score
 from .ir_adapter import is_io_compatible, ir_to_branching_program
@@ -89,7 +89,12 @@ class IndistinguishabilityObfuscator:
         if not compatible:
             return {'error': f'function not compatible: {reason}'}
 
-        original_bp = ir_to_branching_program(ir_function)
+        # LA-634: conversion raises with the reason chained -- callers
+        # can now distinguish unsupported input from implementation bugs.
+        try:
+            original_bp = ir_to_branching_program(ir_function)
+        except Exception as e:
+            return {'error': f'failed to convert IR to branching program: {e}'}
         if original_bp is None:
             return {'error': 'failed to convert IR to branching program'}
         t1 = time.time()

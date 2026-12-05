@@ -83,11 +83,23 @@ def _is_variable(opnd) -> bool:
         return True
 
 
+class BranchingProgramConversionError(Exception):
+    """Conversion from IR to a branching program failed.  LA-634: the
+    pre-fix caught EVERY exception and returned None -- malformed
+    operations, dataflow inconsistencies, numerical errors, and
+    implementation bugs were indistinguishable from genuinely unsupported
+    input, so callers could neither diagnose nor trust the result."""
+
+
 def ir_to_branching_program(function) -> MatrixBranchingProgram | None:
     try:
         return _build_bp(function)
-    except Exception:
-        return None
+    except BranchingProgramConversionError:
+        raise
+    except Exception as e:
+        raise BranchingProgramConversionError(
+            f"IR-to-branching-program conversion failed: {type(e).__name__}: {e}"
+        ) from e
 
 
 def _build_bp(function) -> MatrixBranchingProgram:

@@ -37,6 +37,9 @@ def verify_equivalence(
     param_count = len(getattr(ir_function, 'params', []))
     mismatches = []
 
+    uninterpretable = 0
+    first_error = None
+
     for _ in range(num_samples):
         inputs = []
         for _p in range(param_count):
@@ -44,18 +47,42 @@ def verify_equivalence(
         input_bits = _to_bits(inputs)
 
         bp_output = obfuscated_bp.evaluate(input_bits, param_values=np.array(inputs, dtype=float))
-        ir_output = _eval_ir_function(ir_function, inputs)
+        try:
+            ir_output = _eval_ir_function(ir_function, inputs)
+        except UninterpretableIR as e:
+            # LA-630: an uninterpretable sample is not a mismatch and not
+            # a match -- it is no evidence at all.
+            uninterpretable += 1
+            if first_error is None:
+                first_error = str(e)
+            continue
 
         if not _approx_equal(bp_output, ir_output, tol=1e-6):
             mismatches.append((str(inputs), ir_output, bp_output))
 
-    score = 1.0 - len(mismatches) / max(num_samples, 1)
+    evaluated = num_samples - uninterpretable
+    score = 1.0 - len(mismatches) / max(evaluated, 1) if evaluated else 0.0
+    if evaluated == 0:
+        # no honest comparison happened at all -- unknown, never a verdict
+        return {
+            'equivalent': None,
+            'score': None,
+            'samples': num_samples,
+            'evaluated': 0,
+            'uninterpretable': uninterpretable,
+            'mismatches': [],
+            'note': 'UNKNOWN — IR uninterpretable: ' + str(first_error),
+        }
     return {
         'equivalent': len(mismatches) == 0,
         'score': score,
         'samples': num_samples,
+        'evaluated': evaluated,
+        'uninterpretable': uninterpretable,
         'mismatches': mismatches,
-        'note': 'MEASURED equivalence — not a formal proof',
+        'note': 'MEASURED equivalence — not a formal proof'
+                + ('' if uninterpretable == 0 else
+                   f' ({uninterpretable} samples uninterpretable, verdict covers {evaluated})'),
     }
 
 
@@ -74,10 +101,24 @@ def _to_bits(values: list[int], bits_per_value: int = 16) -> list[int]:
     return bits or [0]
 
 
+class UninterpretableIR(Exception):
+    """The IR cannot be honestly interpreted -- unknown names, unsupported
+    control flow, division by zero, or missing return shape.  LA-630: the
+    pre-fix substituted ZERO for every one of these cases, so the oracle
+    compared fabricated values and reported equivalence verdicts on
+    semantics it never evaluated."""
+
+
 def _eval_ir_function(ir_function, inputs: list[int]) -> float:
     body = getattr(ir_function, 'blocks', None)
     if not body:
-        return 0.0
+        raise UninterpretableIR("function has no blocks -- nothing to interpret")
+    if len(body) > 1:
+        # LA-630: multi-block control flow is genuinely unsupported by
+        # this interpreter -- the pre-fix silently evaluated the FIRST
+        # block only and treated the result as the function's semantics.
+        raise UninterpretableIR(
+            f"multi-block control flow unsupported ({len(body)} blocks)")
     block = body[0]
     state = {f'%{n}': v for (n, _t), v in zip(
         getattr(ir_function, 'params', []), inputs)}
@@ -99,9 +140,10 @@ def _eval_ir_function(ir_function, inputs: list[int]) -> float:
                 try:
                     return float(v.name)
                 except (ValueError, TypeError):
-                    return 0.0
-        return 0.0
-    return 0.0
+                    raise UninterpretableIR(
+                        f"return operand {v.name!r} unresolvable -- fabricated zero forbidden")
+        raise UninterpretableIR("return terminator has no value operand")
+    raise UninterpretableIR("block has no return terminator -- semantics undefined")
 
 
 def _simulate_inst(inst, state: dict):
@@ -118,7 +160,10 @@ def _simulate_inst(inst, state: dict):
             try:
                 args.append(float(opnd.name))
             except (ValueError, TypeError):
-                args.append(float(state.get(opnd.name, 0)))
+                if opnd.name not in state:
+                    raise UninterpretableIR(
+                        f"unknown operand name {opnd.name!r} -- zero substitution forbidden")
+                args.append(float(state[opnd.name]))
         else:
             args.append(0.0)
 
@@ -169,9 +214,13 @@ def _simulate_inst(inst, state: dict):
         elif op == 'mul':
             state[result_name] = args[0] * args[1]
         elif op == 'div':
-            state[result_name] = args[0] / args[1] if args[1] != 0 else 0.0
+            if args[1] == 0:
+                raise UninterpretableIR("division by zero -- fabricated zero forbidden")
+            state[result_name] = args[0] / args[1]
         elif op == 'mod':
-            state[result_name] = args[0] % args[1] if args[1] != 0 else 0.0
+            if args[1] == 0:
+                raise UninterpretableIR("modulo by zero -- fabricated zero forbidden")
+            state[result_name] = args[0] % args[1]
         elif op == 'and':
             state[result_name] = float(int(args[0]) & int(args[1]))
         elif op == 'or':
