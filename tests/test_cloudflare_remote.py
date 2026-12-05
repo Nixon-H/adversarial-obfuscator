@@ -1683,7 +1683,7 @@ def test_admin_cli_commands(tmp_path, monkeypatch, capsys):
     cr.write_master_provisioning(str(master_file))
     monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
 
-    rc = cr.main(["list-keys", "--worker-url", "http://x/",
+    rc = cr.main(["list-keys", "--worker-url", "https://x/",
                   "--customer-id", "acme",
                   "--master-secret-file", str(master_file)])
     assert rc == 0
@@ -1694,7 +1694,7 @@ def test_admin_cli_commands(tmp_path, monkeypatch, capsys):
     assert len(calls[0]["secret"]) == 64
 
     calls.clear()
-    rc = cr.main(["revoke-stale-keys", "--worker-url", "http://x/",
+    rc = cr.main(["revoke-stale-keys", "--worker-url", "https://x/",
                   "--customer-id", "acme",
                   "--master-secret-file", str(master_file)])
     assert rc == 0
@@ -1704,7 +1704,7 @@ def test_admin_cli_commands(tmp_path, monkeypatch, capsys):
     assert "revoked 1 stale key(s)" in capsys.readouterr().out
 
     calls.clear()
-    rc = cr.main(["revoke-key", "--worker-url", "http://x/",
+    rc = cr.main(["revoke-key", "--worker-url", "https://x/",
                   "--customer-id", "acme", "--key-id", "k-manual",
                   "--master-secret-file", str(master_file)])
     assert rc == 0

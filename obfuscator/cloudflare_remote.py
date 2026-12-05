@@ -3071,6 +3071,19 @@ def admin_call(worker_url, action, master_secret, customer, key_id=""):
     import json as _json
     import urllib.request as _u
 
+    # Line audit LA-207: this call carries the derived admin secret — the
+    # highest-value credential in the remote-administration system — to
+    # whatever URL string the operator typed. A copied or typo'd ``http://``
+    # (or any non-TLS scheme) would expose it in plaintext on the wire.
+    # Admin endpoints are Cloudflare Workers: there is no legitimate
+    # non-HTTPS form, so fail closed before the request is ever built.
+    from urllib.parse import urlsplit as _urlsplit
+    _scheme = _urlsplit(worker_url).scheme.lower()
+    if _scheme != "https":
+        raise RemoteError(
+            "admin endpoint URL must be https:// (got scheme %r) — refusing "
+            "to transmit the admin credential over a non-TLS channel" % (_scheme,))
+
     doc = {
         "type": "admin", "version": 1, "action": action,
         "customer": customer, "secret": derive_admin_secret(master_secret),
