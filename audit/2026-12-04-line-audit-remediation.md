@@ -485,9 +485,20 @@ Mac validation before this cluster: 341 passed, 3 skipped on Darwin/arm64.
 | Finding | Commit | Fix summary |
 |---|---|---|
 | LA-135 | verified | already fixed — ast.Global declaration present; 300-execution behavioral verification, no UnboundLocalError |
-| LA-136 | pending | IR-level CFG poisoning honestly contracted as non-functional scaffolding (dead metadata + wrong IR shape) |
+| LA-136 | f4876e9c | IR-level CFG poisoning honestly contracted as non-functional scaffolding (dead metadata + wrong IR shape) |
 | LA-137 | d3a6fd9d | honeypayload design contradiction resolved for indistinguishability; consumable-illusion documented as self-defeating |
 | LA-138 | cd238a67 | reasoning-loop insertion lands after docstrings; introspection metadata preserved |
 | LA-139 | cd238a67 | trap names allocated collision-free; silent function overwrite ended |
-| LA-140 | pending | ES256 side-channel overclaim corrected in both copies; constraint analysis documented |
+| LA-140 | b8fdc0ee | ES256 side-channel overclaim corrected in both copies; constraint analysis documented |
+
+## Addendum 28 — LA-143/144/147/148/149/150: dependency-provenance and CI-CLI cluster (2026-12-05)
+
+| Finding | Commit | Fix summary |
+|---|---|---|
+| LA-143 | 57116781 | RECORD per-file integrity verification wired into guard_build, targeting exactly the version-matched packages |
+| LA-144 | 57116781 | documented NIXON_ALLOW_DEP_DRIFT escape hatch implemented as promised |
+| LA-147 | 48f1f377 | macOS deployment target enforced as a floor; host detection + fail-closed unknowns |
+| LA-148 | a2b3eed5 | CI CLI console fallback terminates at stdout instead of infinite recursion |
+| LA-149 | a2b3eed5 | cache consumers unpack (entry, manifest) tuples; ci verify/cache list functional |
+| LA-150 | 45691846 | missing manifest raises SelectionError family instead of raw TypeError |
 
