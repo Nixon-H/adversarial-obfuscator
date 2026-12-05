@@ -32,17 +32,27 @@ class AngrSimulator:
         }
 
     def _score_component(self, value: int, threshold: int, slope: float) -> int:
+        """Resistance estimate (higher = harder for the tool) as a monotone
+        function of measured protection evidence.
+
+        LA-489: the pre-fix ladder was doubly inverted.  Zero measured
+        protection returned 95 -- near-maximum resistance for a trivially
+        analyzable artifact -- and the ladder DECREASED as protection
+        evidence increased.  These remain simulation estimates over the
+        measured input signals, but at least they now point in the right
+        direction: no evidence means no resistance, more evidence means
+        more estimated resistance, saturating at 95."""
         if value <= 0:
-            return 95
+            return 5
         if value <= threshold // 4:
-            return 85
+            return 25
         if value <= threshold // 2:
-            return 60
+            return 50
         if value <= threshold:
-            return 35
+            return 70
         ratio = value / threshold
-        score = max(0, 35 - int(ratio * slope * 25))
-        return min(100, score)
+        score = 70 + int(min(ratio - 1.0, 1.0) * slope * 17)
+        return min(95, score)
 
     def composite_score(self, scores: dict) -> float:
         return round(
@@ -74,7 +84,6 @@ class AngrBenchmark:
         proj = angr.Project(path, auto_load_libs=False)
         cfg = proj.analyses.CFGFast()
         blocks_resolved = len(cfg.model.nodes())
-        total_blocks = max(blocks_resolved, 1)
         try:
             state = proj.factory.entry_state()
             simgr = proj.factory.simulation_manager(state)
@@ -83,10 +92,28 @@ class AngrBenchmark:
         except Exception:
             paths_explored = 0
         timeouts = 0
-        bb_recovery = min(100, int(blocks_resolved / max(total_blocks, 1) * 100))
-        path_exploration = min(100, int(paths_explored / max(total_blocks // 10, 1) * 100))
-        cfg_accuracy = min(100, int(bb_recovery * 0.9 + path_exploration * 0.1))
-        composite = round(bb_recovery * 0.35 + path_exploration * 0.35 + cfg_accuracy * 0.30, 2)
+        # LA-490: the pre-fix divided blocks_resolved by itself
+        # -- bb_recovery was
+        # tautologically 100% for every artifact.  No ground-truth block
+        # count exists for a stripped binary, so an honest recovery
+        # percentage is not computable; what IS measurable is the
+        # relationship between the CFG and the exploration: how much of
+        # the resolved graph the explorer reached, and how much of the
+        # binary remains entirely unvisited.
+        try:
+            funcs_recovered = len(cfg.model.functions())
+        except Exception:
+            funcs_recovered = 0
+        # exploration coverage: paths per block -- dense exploration of a
+        # small CFG is weak resistance evidence; sparse coverage of a large
+        # one is strong.  This is a real ratio of measured quantities.
+        coverage_ratio = paths_explored / max(blocks_resolved, 1)
+        bb_recovery = None  # honest: not computable without ground truth
+        path_exploration = min(100, int(coverage_ratio * 100))
+        cfg_accuracy = None
+        # resistance composite: inverse exploration coverage -- high
+        # coverage means the tool walked everything (low resistance)
+        composite = round(max(0, 100 - min(100, int(coverage_ratio * 100))), 2)
         return {
             'bb_recovery': bb_recovery,
             'path_exploration': path_exploration,
@@ -100,12 +127,39 @@ class AngrBenchmark:
 
     @staticmethod
     def _extract_complexity(path: str) -> dict:
+        """LA-489: the pre-fix extraction recorded only file_size, so every
+        protection signal the simulator consumes was zero -- and the
+        simulator's zero branch returned 95% resistance for EVERY artifact,
+        including trivially unprotected ones.  Extract the real signals:
+        obfuscation vocabulary density, non-ASCII identifier mass, and
+        byte entropy -- measurable properties of the actual artifact."""
         metrics = {}
         if path and os.path.isfile(path):
             try:
                 with open(path, 'rb') as f:
                     data = f.read()
                 metrics['file_size'] = len(data)
+                text = data.decode('utf-8', errors='ignore')
+                # measurable obfuscation signals
+                metrics['lambda_density'] = text.count('lambda')
+                metrics['xor_markers'] = text.count('^ 0x') + text.count('xor')
+                metrics['opaque_markers'] = text.count('opaque') + text.count('_nX')
+                metrics['non_ascii_mass'] = sum(1 for c in text if ord(c) > 127)
+                metrics['exec_wrapping'] = sum(text.count(t) for t in
+                                               ('exec(', 'compile(', 'marshal', 'base64', 'zlib'))
+                import math
+                if data:
+                    freq = [0] * 256
+                    for b in data[:65536]:
+                        freq[b] += 1
+                    n = min(len(data), 65536)
+                    entropy = -sum((c / n) * math.log2(c / n) for c in freq if c)
+                    metrics['byte_entropy'] = round(entropy, 3)
+                # map onto the simulator's input channels honestly: these
+                # are the measured protection-strength proxies
+                metrics['protected_blocks'] = metrics['exec_wrapping'] * 4 + metrics['lambda_density']
+                metrics['protected_opaque_predicates'] = metrics['opaque_markers'] + metrics['xor_markers'] // 4
+                metrics['protected_mba_depth'] = min(10, metrics['xor_markers'] // 8)
             except (IOError, OSError) as e:
                 metrics['error'] = str(e)
         return metrics

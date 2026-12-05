@@ -28,17 +28,21 @@ class GhidraSimulator:
         }
 
     def _score_component(self, value: int, threshold: int, slope: float) -> int:
+        """LA-489: monotone resistance estimate -- zero evidence means no
+        resistance, more evidence means more, saturating at 95.  The
+        pre-fix ladder was doubly inverted (zero -> 95, decreasing with
+        protection)."""
         if value <= 0:
-            return 95
+            return 5
         if value <= threshold // 4:
-            return 80
+            return 25
         if value <= threshold // 2:
-            return 55
+            return 50
         if value <= threshold:
-            return 30
+            return 70
         ratio = value / threshold
-        score = max(0, 30 - int(ratio * slope * 25))
-        return min(100, score)
+        score = 70 + int(min(ratio - 1.0, 1.0) * slope * 17)
+        return min(95, score)
 
 
 class GhidraBenchmark:
@@ -92,12 +96,24 @@ class GhidraBenchmark:
 
     @staticmethod
     def _extract_complexity(path: str) -> dict:
+        """LA-489: file_size-only extraction zeroed every protection
+        signal, and the zero branch returned 95% resistance for all
+        artifacts.  Extract real measurable signals."""
         metrics = {}
         if path and os.path.isfile(path):
             try:
                 with open(path, 'rb') as f:
                     data = f.read()
                 metrics['file_size'] = len(data)
+                text = data.decode('utf-8', errors='ignore')
+                metrics['lambda_density'] = text.count('lambda')
+                metrics['xor_markers'] = text.count('^ 0x') + text.count('xor')
+                metrics['opaque_markers'] = text.count('opaque') + text.count('_nX')
+                metrics['exec_wrapping'] = sum(text.count(t) for t in
+                                               ('exec(', 'compile(', 'marshal', 'base64', 'zlib'))
+                metrics['protected_blocks'] = metrics['exec_wrapping'] * 4 + metrics['lambda_density']
+                metrics['protected_opaque_predicates'] = metrics['opaque_markers'] + metrics['xor_markers'] // 4
+                metrics['protected_mba_depth'] = min(10, metrics['xor_markers'] // 8)
             except (IOError, OSError) as e:
                 metrics['error'] = str(e)
         return metrics
