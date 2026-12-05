@@ -86,7 +86,14 @@ def test_version_mismatch_report_only_never_kills():
 def test_missing_file_skipped_not_failed(tmp_path):
     ghost = str(tmp_path / "no_such_stdlib.py")
     files = {"ghost_mod": {"path": ghost, "sha256": "0" * 64}}
-    assert verify_snapshot(files, build_tag()) == "ok"
+    verdict = verify_snapshot(files, build_tag())
+    # Line audit LA-165: a gate that verifies NOTHING must not report a
+    # silent "ok" — that was the exact vacuous-enforcement defect. The
+    # corrected semantics keep the original safety property (missing
+    # files never produce a killing "mismatch") while making zero-coverage
+    # visible as the report-only "vacuous" verdict.
+    assert verdict != "mismatch"
+    assert verdict == "vacuous"
 
 
 def test_opt_out_helper():

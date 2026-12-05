@@ -11,8 +11,18 @@ Version binding (CRITICAL — stdlib bytes differ across CPython
 releases/distro patches, so an unbound hash compare would brick every
 cross-version artifact):
 
-- The build tag ``sys.version`` (``major.minor.micro`` + releaselevel,
-  e.g. ``"3.11.9-final"``) is embedded as ``_NX_SNAPSHOT_TAG``.
+- The build tag embeds ``major.minor.micro-releaselevel`` plus the full
+  ``sys.version`` build string (LA-164): exact-byte comparison is sound
+  only for the byte-identical interpreter build, so enforcement activates
+  exactly there and disables itself (report-only) everywhere else. The
+  residual class — same interpreter build with distribution-patched stdlib
+  .py files — is indistinguishable from attack by construction: operators
+  shipping into patched-fleet environments rebuild snapshots per target
+  distribution or use the documented opt-out. Runtime resolution binds
+  module origins on the TARGET via ``importlib.util.find_spec`` (LA-165),
+  so the comparison covers the stdlib the target actually loads, and a
+  gate that verified zero files returns the visible ``"vacuous"`` verdict
+  instead of a silent ``"ok"``.
 - The runtime snippet enforces ONLY when
   ``_nx_snapshot_tag() == _NX_SNAPSHOT_TAG``; on ANY tag mismatch it
   returns ``"version-mismatch"`` (report-only, never kills) and callers
@@ -74,6 +84,7 @@ CRITICAL_MODULES = (
 
 #: Gate verdicts returned by the runtime gate function.
 GATE_OK = "ok"
+GATE_VACUOUS = "vacuous"
 GATE_DISABLED = "DISABLED"
 GATE_MISMATCH = "mismatch"
 GATE_VERSION_MISMATCH = "version-mismatch"
@@ -88,8 +99,17 @@ def build_tag():
     backports change file bytes without a minor bump.
     """
     try:
+        # Line audit LA-164: the major.minor.micro-releaselevel binding was
+        # too loose for exact-byte comparison — differently BUILT CPython
+        # installations share that tag while their stdlib bytes legitimately
+        # differ, and enforcing across them killed valid deployments. Exact-
+        # byte comparison is sound only for the byte-identical interpreter
+        # build, so the binding is the full sys.version string (which embeds
+        # build date and compiler). Residual ambiguity — same interpreter,
+        # distribution-patched .py files — is indistinguishable from attack
+        # by construction; the module docstring scopes enforcement honestly.
         vi = sys.version_info
-        return "%d.%d.%d-%s" % (vi[0], vi[1], vi[2], vi[3])
+        return "%d.%d.%d-%s|%s" % (vi[0], vi[1], vi[2], vi[3], sys.version)
     except Exception:
         return "unknown"
 
@@ -181,6 +201,7 @@ def _check_snapshot_impl(files, expected_tag=None, runtime_tag=None):
         items = list((files or {}).items())
     except Exception:
         return GATE_OK
+    checked = 0
     for name, entry in items:
         try:
             if str(name) == "__tag__":
@@ -191,20 +212,42 @@ def _check_snapshot_impl(files, expected_tag=None, runtime_tag=None):
             continue
         if not path or not want:
             continue
+        # Line audit LA-165: the check used the build host's absolute
+        # paths verbatim — on a target whose Python prefix differs every
+        # lookup missed and the verdict was a silent vacuous "ok". The
+        # module's origin is resolved on the TARGET via find_spec, so the
+        # comparison binds whatever stdlib the target actually loads.
+        resolved = ""
         try:
-            if not os.path.isfile(path):
-                # Missing on target (frozen/zipimport layout differs
-                # from the build host): skip, don't fail.
+            import importlib.util as _iu
+            spec = _iu.find_spec(str(name))
+            if spec is not None and spec.origin:
+                resolved = str(spec.origin)
+        except Exception:
+            resolved = ""
+        target_path = resolved or path
+        try:
+            if not os.path.isfile(target_path):
+                # No file backing on the target (frozen/builtin/zipimport):
+                # skip, don't fail — but the checked counter keeps the
+                # enforcement coverage visible in the verdict.
                 continue
         except Exception:
             continue
         try:
-            with open(path, "rb") as fh:
+            with open(target_path, "rb") as fh:
                 got = hashlib.sha256(fh.read()).hexdigest()
         except Exception:
             continue
+        checked += 1
         if got != str(want):
             return GATE_MISMATCH
+    if items and checked == 0:
+        # Enforcement was configured but verified NOTHING — exactly the
+        # silent failure LA-165 documented. Report-only: frozen/embedded
+        # deployments legitimately resolve nothing, so this state is
+        # exposed for operator visibility rather than killed on.
+        return GATE_VACUOUS
     return GATE_OK
 
 
@@ -278,25 +321,45 @@ def emit_snapshot_snippet(files, expected_tag, func_name="_nx_snapshot_gate"):
         + "        return \"disabled\"\n"
         + "    try:\n"
         + "        _ss_vi = _ss_sys.version_info\n"
-        + "        _ss_rt = \"%d.%d.%d-\" % (_ss_vi[0], _ss_vi[1], _ss_vi[2]) + str(_ss_vi[3])\n"
+        + "        _ss_rt = \"%d.%d.%d-%s|%s\" % (_ss_vi[0], _ss_vi[1], _ss_vi[2], str(_ss_vi[3]), _ss_sys.version)\n"
         + "    except Exception:\n"
         + "        return \"version-mismatch\"\n"
         + "    if _ss_rt != _ss_tag:\n"
         + "        return \"version-mismatch\"\n"
+        + "    # LA-165: resolve each module origin on the TARGET — the build-host\n"
+        + "    # literal paths miss whenever the target prefix differs, which used\n"
+        + "    # to skip every file and report a silent vacuous ok.\n"
+        + "    try:\n"
+        + "        import importlib.util as _ss_iu\n"
+        + "    except Exception:\n"
+        + "        _ss_iu = None\n"
+        + "    _ss_checked = 0\n"
         + "    for (_ss_name, _ss_path, _ss_want) in _ss_files:\n"
+        + "        _ss_resolved = \"\"\n"
+        + "        if _ss_iu is not None:\n"
+        + "            try:\n"
+        + "                _ss_spec = _ss_iu.find_spec(_ss_name)\n"
+        + "                if _ss_spec is not None and _ss_spec.origin:\n"
+        + "                    _ss_resolved = str(_ss_spec.origin)\n"
+        + "            except Exception:\n"
+        + "                _ss_resolved = \"\"\n"
+        + "        _ss_tp = _ss_resolved or _ss_path\n"
         + "        try:\n"
-        + "            _ss_isfile = _ss_os.path.isfile(_ss_path)\n"
+        + "            _ss_isfile = _ss_os.path.isfile(_ss_tp)\n"
         + "        except Exception:\n"
         + "            continue\n"
         + "        if not _ss_isfile:\n"
         + "            continue\n"
         + "        try:\n"
-        + "            with open(_ss_path, \"rb\") as _ss_fh:\n"
+        + "            with open(_ss_tp, \"rb\") as _ss_fh:\n"
         + "                _ss_got = _ss_hashlib.sha256(_ss_fh.read()).hexdigest()\n"
         + "        except Exception:\n"
         + "            continue\n"
+        + "        _ss_checked += 1\n"
         + "        if _ss_got != _ss_want:\n"
         + "            return \"mismatch\"\n"
+        + "    if _ss_files and _ss_checked == 0:\n"
+        + "        return \"vacuous\"\n"
         + "    return \"ok\"\n"
     )
     compile(src, "<nx_snapshot_gate>", "exec")
