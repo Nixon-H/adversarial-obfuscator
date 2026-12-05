@@ -139,18 +139,47 @@ impl CfgStateChain {
     }
 }
 
+/// HMAC-SHA256 per RFC 2104, over the crate's existing sha256.
+///
+/// Line audit LA-085: the wire format used to authenticate with an unkeyed
+/// sha256 digest inside a malleable CTR stream. Under known plaintext that
+/// is no authenticity at all: the attacker knows the payload, recomputes
+/// the public digest, recovers the keystream, and re-encrypts anything.
+fn hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; 32] {
+    let mut k = [0u8; 64];
+    if key.len() > 64 {
+        let h = sha256(key);
+        k[..32].copy_from_slice(&h);
+    } else {
+        k[..key.len()].copy_from_slice(key);
+    }
+    let mut inner = Vec::with_capacity(64 + msg.len());
+    for b in k.iter() { inner.push(b ^ 0x36); }
+    inner.extend_from_slice(msg);
+    let inner_hash = sha256(&inner);
+    let mut outer = Vec::with_capacity(64 + 32);
+    for b in k.iter() { outer.push(b ^ 0x5c); }
+    outer.extend_from_slice(&inner_hash);
+    sha256(&outer)
+}
+
 pub fn check_block_authorization(
     block_id: u64,
     expected_token: &[u8; 32],
     encrypted_data: &[u8],
 ) -> Result<Vec<u8>, String> {
-    // wire format: random IV (16) || AES-256-CTR(magic || payload || digest)
+    // wire format: random IV (16) || AES-256-CTR(magic || payload) || HMAC-SHA256 (32)
+    // Encrypt-then-MAC: the tag is verified BEFORE any decryption, so a
+    // forged block is rejected without a decryption oracle. The MAC key is
+    // domain-separated from the encryption key.
     if encrypted_data.len() < 16 + 4 + 32 {
         return Err("encrypted data too short".to_string());
     }
     let mut iv = [0u8; 16];
     iv.copy_from_slice(&encrypted_data[..16]);
-    let ciphertext = &encrypted_data[16..];
+    let body = &encrypted_data[16..];
+    let split = body.len() - 32;
+    let (ciphertext, stored_tag) = body.split_at(split);
 
     let mut block_key = {
         let mut input = Vec::with_capacity(40);
@@ -158,32 +187,33 @@ pub fn check_block_authorization(
         input.extend_from_slice(&block_id.to_le_bytes());
         sha256(&input)
     };
+    let mut mac_key = {
+        let mut input = Vec::with_capacity(32 + 3);
+        input.extend_from_slice(&block_key);
+        input.extend_from_slice(b"mac");
+        sha256(&input)
+    };
+
+    let mut mac_input = Vec::with_capacity(16 + ciphertext.len());
+    mac_input.extend_from_slice(&encrypted_data[..16]);
+    mac_input.extend_from_slice(ciphertext);
+    let tag = hmac_sha256(&mac_key, &mac_input);
+    if !crate::timing::timing_safe_compare(&tag, stored_tag) {
+        scrub_slice(&mut block_key);
+        scrub_slice(&mut mac_key);
+        return Err("authentication failed — token mismatch or tampered data".to_string());
+    }
 
     let mut decrypted = ciphertext.to_vec();
     crate::decrypt::aes_256_ctr_decrypt(&mut decrypted, &block_key, &iv);
+    scrub_slice(&mut block_key);
+    scrub_slice(&mut mac_key);
 
     let magic = u32::from_le_bytes([decrypted[0], decrypted[1], decrypted[2], decrypted[3]]);
     if magic != 0xCFC0DE01 {
-        scrub_slice(&mut block_key);
         return Err("decryption produced invalid data — token mismatch".to_string());
     }
-
-    let payload = &decrypted[4..];
-    if payload.len() < 32 {
-        scrub_slice(&mut block_key);
-        return Err("decryption produced invalid data — missing digest".to_string());
-    }
-    let split = payload.len() - 32;
-    let (actual_payload, stored_digest) = payload.split_at(split);
-
-    let digest = sha256(actual_payload);
-    if !crate::timing::timing_safe_compare(&digest, stored_digest) {
-        scrub_slice(&mut block_key);
-        return Err("decryption produced invalid data — digest mismatch".to_string());
-    }
-
-    scrub_slice(&mut block_key);
-    Ok(actual_payload.to_vec())
+    Ok(decrypted[4..].to_vec())
 }
 
 pub fn encrypt_block_data(
@@ -198,11 +228,9 @@ pub fn encrypt_block_data(
         sha256(&input)
     };
 
-    let digest = sha256(plaintext);
-    let mut payload = Vec::with_capacity(4 + plaintext.len() + 32);
+    let mut payload = Vec::with_capacity(4 + plaintext.len());
     payload.extend_from_slice(&0xCFC0DE01u32.to_le_bytes());
     payload.extend_from_slice(plaintext);
-    payload.extend_from_slice(&digest);
 
     // A random per-message IV prevents keystream reuse when the same token
     // and block id are used for more than one plaintext.
@@ -210,16 +238,69 @@ pub fn encrypt_block_data(
     crate::random::fill_random(&mut iv)?;
     let mut ciphertext = payload;
     crate::decrypt::aes_256_ctr_decrypt(&mut ciphertext, &block_key, &iv);
-    scrub_slice(&mut block_key);
 
-    let mut result = Vec::with_capacity(16 + ciphertext.len());
+    let mut mac_key = {
+        let mut input = Vec::with_capacity(32 + 3);
+        input.extend_from_slice(&block_key);
+        input.extend_from_slice(b"mac");
+        sha256(&input)
+    };
+    let mut mac_input = Vec::with_capacity(16 + ciphertext.len());
+    mac_input.extend_from_slice(&iv);
+    mac_input.extend_from_slice(&ciphertext);
+    let tag = hmac_sha256(&mac_key, &mac_input);
+    scrub_slice(&mut block_key);
+    scrub_slice(&mut mac_key);
+
+    let mut result = Vec::with_capacity(16 + ciphertext.len() + 32);
     result.extend_from_slice(&iv);
     result.extend_from_slice(&ciphertext);
+    result.extend_from_slice(&tag);
     Ok(result)
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn hmac_sha256_matches_reference_implementation() {
+        // Cross-verified against Python's hmac+hashlib reference:
+        // key = bytes(range(32)), msg = b"test message for hmac verification"
+        let mut key = [0u8; 32];
+        for (i, b) in key.iter_mut().enumerate() { *b = i as u8; }
+        let tag = hmac_sha256(&key, b"test message for hmac verification");
+        let reference = [
+            0x5d, 0x09, 0x67, 0x94, 0x3a, 0x25, 0x25, 0xe5,
+            0xb3, 0xaf, 0xa1, 0x7d, 0x6e, 0x61, 0x44, 0x94,
+            0x2c, 0xdc, 0x24, 0x77, 0x3c, 0xa3, 0xc0, 0xcd,
+            0x17, 0x4c, 0x6e, 0x4a, 0x19, 0x1e, 0xa0, 0x0a,
+        ];
+        assert_eq!(tag, reference);
+    }
+
+    #[test]
+    fn tampered_ciphertext_is_rejected_before_decryption() {
+        // LA-085 regression: bit-flipping the ciphertext must fail
+        // authentication even though CTR is malleable.
+        let block_id = 7u64;
+        let token = [9u8; 32];
+        let plaintext = b"authorization payload";
+        let mut encrypted = encrypt_block_data(block_id, &token, plaintext).unwrap();
+        // flip one bit in the ciphertext body (past the 16-byte IV)
+        encrypted[20] ^= 0x01;
+        let result = check_block_authorization(block_id, &token, &encrypted);
+        assert!(result.is_err(), "tampered ciphertext must not authenticate");
+    }
+
+    #[test]
+    fn tampered_tag_is_rejected() {
+        let block_id = 7u64;
+        let token = [9u8; 32];
+        let mut encrypted = encrypt_block_data(block_id, &token, b"payload").unwrap();
+        let last = encrypted.len() - 1;
+        encrypted[last] ^= 0x01;
+        assert!(check_block_authorization(block_id, &token, &encrypted).is_err());
+    }
+
     use super::*;
 
     #[test]
