@@ -162,7 +162,18 @@ class FragmentAnalyzer:
                     sub_start = sub_end
             else:
                 fragments.append((start, end))
-            i = boundaries.index(end)
+            # LA-549: the pre-fix advanced via a linear index() search
+            # over the boundary list for control flow.
+            # If end ever escaped the boundary set (merge-scan overshoot,
+            # mutated iteration state) that lookup raised ValueError and
+            # fragment analysis crashed on ordinary bytecode.  Advance by
+            # position instead: end is always boundaries[k] for some k
+            # ahead of i -- find it by scanning forward, which cannot
+            # raise and cannot loop.
+            k = i + 1
+            while k < len(boundaries) and boundaries[k] < end:
+                k += 1
+            i = k
         return fragments
 
     def _instruction_length(self, code: bytes, offset: int) -> int:
