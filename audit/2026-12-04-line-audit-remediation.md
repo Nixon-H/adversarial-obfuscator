@@ -361,3 +361,15 @@ Process note: preflight correctly blocked the first LA-069 attempt — removing 
 
 
 LA-076 (7c853288): enabled-but-proofless ledger verification now fails closed — packaging omissions cannot silently disarm the protection.
+
+## Addendum 14 — LA-072/074/075/078: runtime protection keys and scrub reality (2026-12-05)
+
+| Finding | Commit | Fix summary |
+|---|---|---|
+| LA-072 | 96d67427 | self-destruct scrub wipes real registered secrets instead of a fresh zero buffer — the tamper-exit path goes through `_exit` so atexit wipes never ran there; theater buffer replaced by shared wipe_all_registered (try_lock: a contended lock must not deadlock the exit itself) |
+| LA-074 | 89968d80 | protection subsystems key from fresh OS-CSPRNG entropy per process run instead of public zero constants — degradation, replay-poison, crypto-CFG, port-entanglement and decrypt-sanity were all reproducible by anyone who read the source; entropy failure is fatal per the crate's randomness policy |
+| LA-075 | 5baa06ab | TEE init failure fails closed — a build requesting enclave isolation no longer executes unprotected while printing "(fallback)" |
+| LA-078 | 99bbcb1e | genuine RFC 8439 ChaCha20 replaces homebrew xor-rotate; nonce masks derive from keystream instead of repeating 8-byte LCG output; byte-exact agreement with the Python cryptography reference implementation pinned in crate tests |
+
+Process note: LA-074/075 are the same fail-open class as LA-076 — the runtime cluster shared a pattern of protections that silently degraded to nothing. All four are now fail-closed or honestly keyed.
+
