@@ -73,6 +73,30 @@ Ledger addendum (third window, HEAD `47a972ac`):
 Running total: **39 findings fixed** of ~1,485. arm64 validation battery
 green on the Mac workstation (venv operational at /Users/devin/absmax-wt).
 
+Ledger addendum 2 (fourth window, HEAD pending): **ALL 26 CRITICALS FIXED**.
+
+| LA-086 | crit | deterministic CTR nonces — keystream reuse | random in-band nonces via crate CSPRNG; deterministic make_nonce deleted |
+| LA-087 | crit | no authentication before JIT execution | authenticated container: magic + constant-time SHA-256 digest verified BEFORE any plaintext release or compilation; tamper fail-closed proven |
+| LA-095 | crit | TEE attestation vacuous (ephemeral engine, zero regions) | global engine registry (OnceLock); attest requires registered coverage, binds current memory measurement into the keyed HMAC; vacuous responses fail closed. 4 new Rust regression tests |
+| LA-154 | high(arch) | GitLab lane zero provenance | in-CI artifact_sign signing (Ed25519-preferred), sidecar in-artifact, retrieval verifies fail-closed for non-GitHub providers |
+| LA-027 | high | constant folding truncated comparison operands to i1 | operand width from inst.ty |
+| LA-028 | high | folding used Python floor division | truncating machine division/remainder |
+| LA-034 | high | timing hard-exit didn't exit | llvm.trap termination after corruption; end-to-end llvm-as/llc/clang/run harness proves the trap fires (SIGILL) |
+| pre-existing | — | orphaned compute_integrity_tag test broke cargo test compilation since LA-099 | removed (function was deleted as superseded forgery-aid) |
+
+**Crypto-integrity cluster design note (LA-086/087)**: the decrypt APIs were
+vestigial end-to-end (zero production consumers) but are the execution-path
+scaffolding — fixed in place to the correct contract: wire format
+[16B random nonce || AES-256-CTR(key, magic || plaintext || sha256)] mirroring
+crypto_cfg's established construction. When the encryption-side tooling is
+built, the contract is already correct.
+
+HIGH-SEVERITY QUEUE (next, in order of blast radius): LA-021 (JIT removes
+target functions), LA-023 (micro-JIT register maps unvalidated), LA-025
+(inverse opcode remapping broken), LA-029 (block merging stale phis),
+LA-032/033 (TEE stub serialization), LA-042/044/045 (variants/watermark),
+LA-050+ (LLVM lowering string phis).
+
 Remaining criticals: LA-086/087/095 (crypto-integrity cluster — design-level;
 analysis notes in first-window section), LA-154 (gitlab provenance parity —
 architectural), then the 117 highs. LESSON banked the hard way this window:
