@@ -212,7 +212,14 @@ def _git_commit():
     """
     try:
         out = subprocess.run(
-            ["git", "rev-parse", "HEAD"], capture_output=True, text=True, encoding="utf-8", errors="replace",
+            # Line audit LA-183: rev-parse in the caller's cwd attests whatever
+            # repository contains the invocation directory — a build driven from
+            # the target project signed provenance for the TARGET's revision, not
+            # the compiler's. Anchor git at this module's own location; when the
+            # installed tree is not a checkout, the env-var lane below is the
+            # honest answer — a missing attestation beats a wrong one.
+            ["git", "-C", os.path.dirname(os.path.abspath(__file__)),
+             "rev-parse", "HEAD"], capture_output=True, text=True, encoding="utf-8", errors="replace",
             timeout=15).stdout.strip()
         if out:
             return out
