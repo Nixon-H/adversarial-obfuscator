@@ -1968,6 +1968,23 @@ def _scope_safe_insert_index(body):
     return i
 
 
+def _module_insert_index(body):
+    """Where a new statement may be inserted in a MODULE body without breaking
+    the two prefix invariants: the docstring must stay first, and every
+    ``from __future__ import`` must precede all other statements. Inserting
+    above either produced a module that lost its ``__doc__`` or — for future
+    imports — would not even compile (line audit LA-217).
+    """
+    i = 0
+    if body and isinstance(body[0], ast.Expr) and isinstance(
+            getattr(body[0], "value", None), ast.Constant) and isinstance(body[0].value.value, str):
+        i = 1
+    while (i < len(body) and isinstance(body[i], ast.ImportFrom)
+           and body[i].module == "__future__"):
+        i += 1
+    return i
+
+
 class CallGraphObfuscator(ast.NodeTransformer):
     def __init__(self):
         self.func_table = {}
@@ -2030,11 +2047,14 @@ class CallGraphObfuscator(ast.NodeTransformer):
                 )
             )
             # Emit `_nx_bi_len = len` before the table so the alias resolves.
+            # Insertion must respect the docstring/future-import prefix —
+            # inserting at 0 broke both invariants (line audit LA-217).
+            _mbase = _module_insert_index(node.body)
             for alias, builtin_name in self._builtin_aliases.items():
                 # The VALUE must be an attribute access, not a bare Name:
                 # a bare Name would be renamed like any local, which is the
                 # bug this alias exists to avoid (`_nx_bi_exit = _nx_f24f62`).
-                node.body.insert(0, ast.Assign(
+                node.body.insert(_mbase, ast.Assign(
                     targets=[ast.Name(id=alias, ctx=ast.Store())],
                     value=ast.Attribute(
                         # __import__("builtins") is the MODULE; __builtins__ is
@@ -2048,7 +2068,7 @@ class CallGraphObfuscator(ast.NodeTransformer):
                         ctx=ast.Load(),
                     ),
                 ))
-            node.body.insert(len(self._builtin_aliases), table_init)
+            node.body.insert(_mbase + len(self._builtin_aliases), table_init)
         return node
     def visit_Call(self, node):
         self.generic_visit(node)
@@ -2119,9 +2139,23 @@ class BogusExceptionHandler(ast.NodeTransformer):
                     ast.Raise()
                 ]
             )
+            # Line audit LA-218: the docstring is a docstring only when it is
+            # the FIRST statement of the function body. Copying the entire
+            # body into the Try made the try first, and every wrapped function
+            # silently lost __doc__ — introspection and documentation tooling
+            # broke even though no exception ever fired. The docstring stays
+            # outside; only the real statements are wrapped.
             body_stmts = []
+            wrapped = node.body.copy()
+            if (wrapped and isinstance(wrapped[0], ast.Expr)
+                    and isinstance(wrapped[0].value, ast.Constant)
+                    and isinstance(wrapped[0].value.value, str)):
+                body_stmts.append(wrapped[0])
+                wrapped = wrapped[1:]
+            if not wrapped:
+                return node
             try_block = ast.Try(
-                body=node.body.copy(),
+                body=wrapped,
                 handlers=[fake_except],
                 orelse=[],
                 finalbody=[]
@@ -2906,7 +2940,11 @@ def _nx_verify():
                 at = i
                 break
         node.body[at:at] = [baseline]
-        node.body = helpers + node.body
+        # The helpers must land after the docstring/future-import prefix —
+        # prepending them at index 0 destroyed `__doc__` and invalidated any
+        # future-import-bearing module outright (line audit LA-217).
+        _hat = _module_insert_index(node.body)
+        node.body[_hat:_hat] = helpers
         return node
 class DynamicCodeGenerator(ast.NodeTransformer):
     def __init__(self, use_rust_jit=False):
