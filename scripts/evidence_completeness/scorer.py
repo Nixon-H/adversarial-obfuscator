@@ -493,6 +493,14 @@ class EvidenceCompletenessScorer:
 
             src_files = []
             for sf, sc in source_contents.items():
+                # LA-568: the claim's OWN file cannot be its implementation
+                # evidence -- the pre-fix matched the claim text in the
+                # same file it was extracted from, so every claim became
+                # its own proof (circular self-certification).  Even
+                # cross-file, text echo is reference evidence at most;
+                # see the evidence_semantics note on the report.
+                if os.path.abspath(sf) == os.path.abspath(file_path):
+                    continue
                 if text_l in sc:
                     for kw in ["def ", "class ", "impl ", "fn ", "function "]:
                         if kw in sc:
@@ -574,6 +582,13 @@ class EvidenceCompletenessScorer:
                 }
 
         return {
+            # LA-569: every match in this report is keyword co-occurrence
+            # in file text -- reference evidence at best.  No test was
+            # executed, no assertion inspected, no benchmark validated,
+            # no trace provenance verified.  Consumers must not read
+            # these booleans as validation of anything.
+            "evidence_semantics": "keyword_reference_not_execution",
+            "validated": False,
             "per_claim_results": [
                 {
                     "claim_text": c.claim_text,
