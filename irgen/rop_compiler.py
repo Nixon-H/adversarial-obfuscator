@@ -70,6 +70,15 @@ ALU_GADGET_PATTERNS = {
 }
 
 
+class RopSemanticsError(ValueError):
+    """The IR cannot be compiled to a correct ROP chain.
+
+    Raised instead of emitting a chain that miscomputes: a wrong chain is
+    silent semantic corruption shipped to customers; an honest compile
+    failure is a capability boundary the pipeline can report.
+    """
+
+
 class RopFunctionCompiler:
     """
     Compiles IR functions into ROP gadget chains.
@@ -87,6 +96,11 @@ class RopFunctionCompiler:
         self.gadgets_db = gadgets_db
         self.chain: list[int] = []
         self.var_map: dict[str, int] = {}
+        # SSA names whose values exist only at runtime (load results, call
+        # results, parameters).  They are NOT compile-time constants, and
+        # materializing them as immediates is how the old compiler turned
+        # every load into a silent zero (line audit LA-037).
+        self.runtime_values: set[str] = set()
         self._label_counter = 0
 
     def _next_label(self) -> str:
@@ -175,7 +189,17 @@ class RopFunctionCompiler:
         if isinstance(operand, str):
             op = operand.strip()
             if op.startswith("%") or op.startswith("@"):
-                return self.var_map.get(op, 0)
+                if op in self.runtime_values:
+                    raise RopSemanticsError(
+                        "operand %s is a runtime value (load/call/param); "
+                        "this compiler materializes compile-time constants "
+                        "only -- rejecting rather than emitting zero" % op)
+                if op not in self.var_map:
+                    raise RopSemanticsError(
+                        "operand %s has no compile-time value; the chain "
+                        "cannot reproduce it and a silent zero would "
+                        "corrupt the computation (LA-037)" % op)
+                return self.var_map[op]
             if op.startswith('"') and op.endswith('"'):
                 return _stable_id(op)
             try:
@@ -249,7 +273,14 @@ class RopFunctionCompiler:
         elif opcode == "alloca":
             self._compile_alloca(instr)
         elif opcode in ("br", "jmp"):
-            pass
+            # A linear gadget chain cannot represent control flow, and
+            # ignoring it compiles every path as straight-line fall-through
+            # -- semantic corruption of any function with a branch.  The
+            # honest boundary is straight-line single-block functions.
+            raise RopSemanticsError(
+                "control flow (%s) is not representable in a linear ROP "
+                "chain; refusing to compile a wrong straight-line "
+                "approximation" % opcode)
         elif opcode == "icmp":
             self._compile_icmp(instr)
         elif opcode in ("zext", "sext", "trunc", "ptrtoint", "inttoptr"):
@@ -265,9 +296,12 @@ class RopFunctionCompiler:
         elif opcode == "unreachable":
             pass
         else:
-            result = instr.get("result")
-            if result:
-                self.var_map[result] = 0
+            # An opcode with no handler has no semantics here at all.
+            # Recording its result as zero -- the old behaviour -- turned
+            # every unmodelled instruction into silent downstream
+            # corruption (LA-037).  Reject the function instead.
+            raise RopSemanticsError(
+                "no ROP compilation model for opcode %r" % opcode)
 
     def _compile_binary(self, op: str, instr: dict):
         """
@@ -333,7 +367,15 @@ class RopFunctionCompiler:
                 self.chain.append(rhs & 0xFFFFFFFFFFFFFFFF)
 
         if result:
-            self.var_map[result] = 0
+            # Both operands are compile-time constants here -- runtime
+            # operands already raised in _variable_to_value.  The correct
+            # result is the fold, not the old zero placeholder (LA-037);
+            # downstream uses materialize the true value.
+            folded = {"add": lhs + rhs, "sub": lhs - rhs, "mul": lhs * rhs,
+                      "xor": lhs ^ rhs, "and": lhs & rhs, "or": lhs | rhs,
+                      "shl": lhs << (rhs & 63),
+                      "shr": (lhs % (1 << 64)) >> (rhs & 63)}.get(op, 0)
+            self.var_map[result] = folded & 0xFFFFFFFFFFFFFFFF
 
     def _compile_call(self, instr: dict):
         """
@@ -393,10 +435,20 @@ class RopFunctionCompiler:
         self.chain.append(0x0)
 
     def _compile_load(self, instr: dict):
-        """Compile a load instruction (stub)."""
+        """Compile a load instruction.
+
+        A load produces a RUNTIME value: memory contents are not known at
+        compile time.  The old stub recorded the result as the constant 0,
+        so every computation downstream of any load compiled with literal
+        zeros -- wholesale semantic corruption (LA-037).  The honest model:
+        record the provenance; if anything later tries to materialize the
+        value as an immediate, _variable_to_value raises and the compile
+        fails loudly instead of shipping a wrong chain.  A load whose
+        result is never used constrains nothing and costs nothing.
+        """
         result = instr.get("result")
         if result:
-            self.var_map[result] = 0
+            self.runtime_values.add(result)
 
     def _compile_store(self, instr: dict):
         """
@@ -434,7 +486,11 @@ class RopFunctionCompiler:
             self.chain.append(sub_gadget)
             self.chain.append(size & 0xFFFFFFFFFFFFFFFF)
         if result:
-            self.var_map[result] = 0x100
+            # The old code recorded the fabricated constant 0x100 as "the
+            # address".  A real alloca result is a runtime stack address;
+            # materializing a fake immediate corrupts every load/store
+            # through it.  Track provenance -- uses raise honestly.
+            self.runtime_values.add(result)
 
     def _compile_icmp(self, instr: dict):
         """
@@ -455,7 +511,24 @@ class RopFunctionCompiler:
                 self.chain.append(cmp_gadget)
                 self.chain.append(rhs & 0xFFFFFFFFFFFFFFFF)
         if result:
-            self.var_map[result] = 0
+            # Both operands are compile-time constants here (runtime values
+            # already raised), so the correct result is the fold.  The
+            # predicate falls back to equality when the instr dict does not
+            # carry one -- the same assumption the emission above makes.
+            pred = instr.get("predicate", "eq")
+            folded = {
+                "eq": int(lhs == rhs), "ne": int(lhs != rhs),
+                "lt": int(lhs < rhs), "le": int(lhs <= rhs),
+                "gt": int(lhs > rhs), "ge": int(lhs >= rhs),
+                "slt": int(lhs < rhs), "sle": int(lhs <= rhs),
+                "sgt": int(lhs > rhs), "sge": int(lhs >= rhs),
+                "ult": int(lhs < rhs), "ule": int(lhs <= rhs),
+                "ugt": int(lhs > rhs), "uge": int(lhs >= rhs),
+            }.get(pred)
+            if folded is None:
+                raise RopSemanticsError(
+                    "unknown icmp predicate %r" % pred)
+            self.var_map[result] = folded
 
     def _compile_conv(self, instr: dict):
         """
@@ -477,17 +550,25 @@ class RopFunctionCompiler:
         """
         Compile a phi instruction.
 
-        Selects the first incoming value.
+        A phi selects among incoming values by control-flow provenance, so
+        it only has a compile-time meaning when every incoming value is the
+        SAME constant -- in which case the selection is trivially correct.
+        Picking the first incoming unconditionally, as the old code did,
+        miscompiled every real merge (LA-037).
         """
         result = instr.get("result")
         incoming = instr.get("incoming", [])
-        src_val = 0
-        if incoming:
-            src = incoming[0]
-            if isinstance(src, dict):
-                src_val = self._variable_to_value(src.get("value", 0))
+        vals = []
+        for inc in incoming:
+            if isinstance(inc, dict):
+                vals.append(self._variable_to_value(inc.get("value", 0)))
             else:
-                src_val = self._variable_to_value(src)
+                vals.append(self._variable_to_value(inc))
+        if len(set(vals)) > 1:
+            raise RopSemanticsError(
+                "phi with divergent incoming values %r requires control-flow "
+                "semantics a linear chain cannot represent" % (vals,))
+        src_val = vals[0] if vals else 0
         rax_gadget = self._find_gadget("pop rax; ret")
         if rax_gadget is not None:
             self.chain.append(rax_gadget)
