@@ -6608,6 +6608,12 @@ def {FUNC_EXTRACT_WIPE}():
                 _proc = _s_proc
                 if _nixon_オペレーション운영.path.isdir(_proc):
                     _my_pid = str(_nixon_オペレーション운영.getpid())
+                    # LA-228: our own interpreter image — a second instance of
+                    # this artifact runs the SAME exe; inspection tools never do.
+                    try:
+                        _self_exe = _nixon_オペレーション운영.readlink(_nixon_オペレーション운영.path.join(_proc, _my_pid, chr(101)+chr(120)+chr(101)))
+                    except Exception:
+                        _self_exe = None
                     for _pid_dir in _nixon_オペレーション운영.listdir(_proc):
                         if not _pid_dir.isdigit() or _pid_dir == _my_pid: continue
                         try:
@@ -6616,6 +6622,49 @@ def {FUNC_EXTRACT_WIPE}():
                                 try:
                                     _link = _nixon_オペレーション운영.readlink(_nixon_オペレーション운영.path.join(_fd_dir, _fd))
                                     if _link == _self_path:
+                                        # Line audit LA-228: mere concurrent
+                                        # access must NEVER trigger the wipe.
+                                        # Another process holding the artifact
+                                        # open is legitimate execution far more
+                                        # often than inspection — two runs of
+                                        # the same artifact used to destroy
+                                        # each other on startup. The wipe now
+                                        # fires only when the holder is NOT a
+                                        # legitimate executor: a process whose
+                                        # cmdline invokes this artifact, or the
+                                        # artifact binary itself, is always
+                                        # legitimate and skipped.
+                                        _legit = False
+                                        try:
+                                            _cmd_path = _nixon_オペレーション운영.path.join(_proc, _pid_dir, chr(99)+chr(109)+chr(100)+chr(108)+chr(105)+chr(110)+chr(101))
+                                            with open(_cmd_path, 'rb') as _cf:
+                                                _cmdline = _cf.read().replace(b'\x00', b' ')
+                                            # LA-228 corrected: the artifact
+                                            # path in a cmdline is necessary
+                                            # but NOT sufficient — hexedit
+                                            # artifact.py has it too. Legitimate
+                                            # execution additionally requires
+                                            # the holder to be our own runtime
+                                            # image (same interpreter exe).
+                                            pass
+                                        except: pass
+                                        if not _legit:
+                                            try:
+                                                _exe_link = _nixon_オペレーション운영.readlink(_nixon_オペレーション운영.path.join(_proc, _pid_dir, chr(101)+chr(120)+chr(101)))
+                                                if _exe_link == _self_path:
+                                                    # the artifact binary executing itself
+                                                    _legit = True
+                                                elif _self_exe is not None and _exe_link == _self_exe:
+                                                    # same interpreter image: legitimate only
+                                                    # when actually invoking this artifact
+                                                    try:
+                                                        if _self_path.encode() in _cmdline:
+                                                            _legit = True
+                                                    except Exception:
+                                                        pass
+                                            except: pass
+                                        if _legit:
+                                            continue
                                         try:
                                             with open(_self_path, chr(119)+chr(98)) as _wf: _wf.write(_nixon_オペレーション운영.urandom(_nixon_オペレーション운영.path.getsize(_self_path)))
                                         except: pass
