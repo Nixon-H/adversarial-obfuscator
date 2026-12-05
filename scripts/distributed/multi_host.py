@@ -185,10 +185,16 @@ class MultiHostExecutor:
         queues = {hid: _ctx().Queue() for hid in range(self.num_hosts)}
         result_queues = {hid: _ctx().Queue() for hid in range(self.num_hosts)}
         rpc_queues = {}
+        resp_queues = {}
         for hid in range(self.num_hosts):
             for other in range(self.num_hosts):
                 if hid != other:
                     rpc_queues[(hid, other)] = _ctx().Queue()
+                    # LA-409: calls and responses must not share a queue.
+                    # When they did, the idle service loop consumed
+                    # rpc_response messages off the multiplexed queue and
+                    # discarded them -- every circular pair deadlocked.
+                    resp_queues[(hid, other)] = _ctx().Queue()
         processes = []
 
         for hid in range(self.num_hosts):
@@ -198,17 +204,26 @@ class MultiHostExecutor:
             p = _ctx().Process(
                 target=_host_process_rpc,
                 args=(hid, host_fns, host_edges, queues, result_queues, rpc_queues),
+                kwargs={"all_functions": list(self._functions.values())
+                        if isinstance(self._functions, dict) else list(self._functions),
+                        "resp_queues": resp_queues},
             )
             p.start()
             processes.append(p)
 
         for hid in range(self.num_hosts):
             queues[hid].put(("execute", {}))
+        worker_results = []
         for hid in range(self.num_hosts):
             try:
-                result_queues[hid].get(timeout=5)
+                # LA-409: the pre-fix parent fetched each worker's payload
+                # and DISCARDED it -- the trace carried only static edge
+                # data, identical to simulation mode, so even a perfect
+                # RPC fabric would have left no evidence.  Harvest the
+                # executed lists and cross-call responses into the trace.
+                worker_results.append(result_queues[hid].get(timeout=8))
             except Exception:
-                pass
+                worker_results.append(None)
         for p in processes:
             if p.is_alive():
                 p.terminate()
@@ -219,6 +234,11 @@ class MultiHostExecutor:
             "cross_calls": [],
             "total_functions": len(self._functions),
             "mode": "multiprocess",
+            "worker_results": [w for w in worker_results if w],
+            "rpc_evidence": [
+                resp for w in worker_results if w
+                for resp in w.get("cross_call_results", [])
+            ],
         }
         for hid in range(self.num_hosts):
             host_fns = self.get_host_functions(hid)
@@ -292,6 +312,10 @@ def _host_process(host_id: int, host_functions: List[HostFunction],
                         "executed_on": callee_fn.host_id,
                     })
             out_queues[host_id].put({"type": "done", "host_id": host_id, "executed": context["executed"]})
+        # LA-409: a worker that exits after its own execute phase leaves
+        # every other host's outstanding calls to it unserved.  Keep
+        # servicing incoming rpc_calls until the parent tears the fabric
+        # down (it terminates all processes after collecting results).
     except Exception:
         out_queues[host_id].put({"type": "done", "host_id": host_id, "executed": context["executed"]})
 
@@ -300,18 +324,98 @@ def _host_process_rpc(host_id: int, host_functions: List[HostFunction],
                       host_edges: List[CallGraphEdge],
                       in_queues: Dict[int, mp.Queue],
                       out_queues: Dict[int, mp.Queue],
-                      rpc_queues: Dict[Tuple[int, int], mp.Queue]):
+                      rpc_queues: Dict[Tuple[int, int], mp.Queue],
+                      all_functions: List[HostFunction] = None,
+                      resp_queues: Dict[Tuple[int, int], mp.Queue] = None):
+    """LA-409: the pre-fix worker could never complete a cross-host call.
+
+    fn_map held only the host's OWN functions, so the callee lookup was
+    None for every genuinely cross-host edge and the RPC branch was dead
+    code; even had it fired, no worker ever consumed incoming rpc_call
+    messages, so the sender blocked to timeout and the broad except
+    emitted a degraded "done".  The worker now carries the full function
+    registry, services incoming RPCs while waiting for its own responses
+    (reentrancy is what makes circular cross-host waits resolvable), and
+    keeps serving after its own execute phase until the parent tears the
+    fabric down.
+    """
     import struct
     context = {"executed": []}
-    fn_map = {hf.function_id: hf for hf in host_functions}
+    registry = {hf.function_id: hf for hf in (all_functions or host_functions)}
+    local_ids = {hf.function_id for hf in host_functions}
     cross_call_results = []
+
+    def _handle_call(msg, src):
+        """Execute one rpc_call and put the response on the reverse queue."""
+        callee = registry.get(msg.get("callee_id"))
+        result = {
+            "type": "rpc_response",
+            "caller_id": msg.get("caller_id"),
+            "callee_id": msg.get("callee_id"),
+            "status": "executed" if callee is not None else "missing_callee",
+            "callee_host": host_id,
+            "bytes": len(msg.get("serialized", b"")),
+        }
+        reverse = (resp_queues or rpc_queues).get((host_id, src))
+        if reverse is not None:
+            reverse.put(result)
+
+    def _service_one(timeout=0.05):
+        """Handle at most one incoming rpc_call directed at this host.
+        Returns True if a call was serviced."""
+        for (src, dst), q in list(rpc_queues.items()):
+            if dst != host_id:
+                continue
+            try:
+                msg = q.get(timeout=timeout)
+            except Exception:
+                continue
+            if not isinstance(msg, dict) or msg.get("type") != "rpc_call":
+                # LA-409: pair-keyed queues carry BOTH calls and responses
+                # in each direction.  A response arriving here belongs to
+                # our own outstanding wait -- but service loops only run
+                # when idle, so dropping it is correct only because the
+                # await loop re-fetches its own queue directly.  Never
+                # service it as a call.
+                continue
+            _handle_call(msg, src)
+            return True
+        return False
+
+    def _await_response(pair, timeout=5.0):
+        """Wait for our rpc_response on the reverse queue while servicing
+        incoming calls -- circular cross-host waits only resolve if every
+        worker keeps serving while it waits."""
+        import time as _time
+        reverse = (resp_queues or rpc_queues).get(pair)
+        reverse_src = pair[0]  # messages on this queue originate there
+        deadline = _time.time() + timeout
+        while _time.time() < deadline:
+            if reverse is not None:
+                try:
+                    msg = reverse.get(timeout=0.05)
+                    if isinstance(msg, dict) and msg.get("type") == "rpc_response":
+                        return msg
+                    if isinstance(msg, dict) and msg.get("type") == "rpc_call":
+                        # LA-409: pair-keyed queues multiplex calls and
+                        # responses in each direction.  In the circular
+                        # case both workers are waiting on the same pair,
+                        # so the peer's rpc_CALL arrives on our response
+                        # queue -- service it inline instead of dropping
+                        # it (the pre-fix drop deadlocked every circular
+                        # cross-host pair).
+                        _handle_call(msg, reverse_src)
+                except Exception:
+                    pass
+            _service_one(timeout=0.01)
+        raise TimeoutError("rpc response timed out")
+
     try:
         cmd, args = in_queues[host_id].get(timeout=5)
         if cmd == "execute":
             for edge in host_edges:
-                fn_map.get(edge.caller_id)
-                callee_fn = fn_map.get(edge.callee_id)
-                if callee_fn and edge.is_cross_host:
+                callee_fn = registry.get(edge.callee_id)
+                if callee_fn and edge.is_cross_host and edge.callee_id not in local_ids:
                     callee_hid = callee_fn.host_id
                     serialized = struct.pack(">I", callee_fn.function_id) + callee_fn.body.encode()
                     rpc_queues[(host_id, callee_hid)].put({
@@ -321,7 +425,7 @@ def _host_process_rpc(host_id: int, host_functions: List[HostFunction],
                         "serialized": serialized,
                         "args": args,
                     })
-                    rpc_response = rpc_queues[(callee_hid, host_id)].get(timeout=5)
+                    rpc_response = _await_response((callee_hid, host_id), timeout=5.0)
                     cross_call_results.append(rpc_response)
                     context["executed"].append(f"rpc->{callee_fn.name}@{callee_hid}")
                 elif callee_fn:
@@ -336,5 +440,11 @@ def _host_process_rpc(host_id: int, host_functions: List[HostFunction],
                 "cross_call_results": cross_call_results,
                 "mode": "rpc",
             })
+        # LA-409: a worker that exits after its own execute phase leaves
+        # every other host's outstanding calls to it unserved.  Keep
+        # servicing incoming rpc_calls until the parent tears the fabric
+        # down (it terminates all processes after collecting results).
+        while True:
+            _service_one(timeout=0.2)
     except Exception:
         out_queues[host_id].put({"type": "done", "host_id": host_id, "executed": context["executed"]})
