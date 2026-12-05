@@ -143,6 +143,47 @@ def verify_attestation(binary_path, repo, provider_name="github"):
         return False, "unsigned: no attestation exists for this binary digest"
     return False, "attestation verification failed: %s" % out.strip()[:160]
 
+def verify_sidecar_provenance(zpath, zf, binname):
+    """Sidecar-based provenance for non-sigstore lanes (LA-154).
+
+    The build lane signs the compiled artifact with the artifact_sign
+    scheme; the sidecar rides inside the artifact zip next to the binary.
+    Verification is fail-closed when a verification key is configured and
+    the sidecar is missing, unreadable, or mismatched.  With no key
+    configured at all there is nothing to verify against — the operator's
+    unsigned acceptance is the documented downgrade path.
+
+    Returns (ok, detail).
+    """
+    try:
+        from scripts.artifact_sign import (
+            resolve_key, resolve_ed25519_public_keys, verify_zip_sidecars,
+        )
+    except Exception as e:
+        return False, "artifact_sign unavailable: %s" % e
+    key = resolve_key()
+    pinned = resolve_ed25519_public_keys()
+    if key is None and not pinned:
+        return False, ("no verification key configured (NIXON_ARTIFACT_KEY_HEX/"
+                       "NIXON_SIGN_KEY/ed25519 pins) — cannot establish provenance")
+    sidecar = binname + ".sig.json"
+    try:
+        names = zf.namelist()
+    except Exception:
+        names = []
+    # the sidecar may sit at zip root or inside the lane's output directory
+    has_sidecar = any(n.endswith(sidecar) or n == sidecar for n in names)
+    if not has_sidecar:
+        return False, "unsigned: no %s sidecar in artifact" % sidecar
+    try:
+        count = verify_zip_sidecars(zpath, key)
+    except Exception as e:
+        return False, "sidecar verification failed: %s" % e
+    if count < 1:
+        return False, "no sidecars verified"
+    return True, "sidecar verified (%d)" % count
+
+
 def retrieve_artifacts(provider, repo, run_id, dest_dir, expected_commit=None,
                        require_attestation=True):
     """Download every artifact of the run, verify manifests+checksums,
@@ -208,7 +249,18 @@ def retrieve_artifacts(provider, repo, run_id, dest_dir, expected_commit=None,
                 results[art.name] = {"ok": False, "error": "; ".join(iproblems)}
                 continue
             if require_attestation:
-                aok, adetail = verify_attestation(outbin, repo, provider.name)
+                if provider.name == "github":
+                    aok, adetail = verify_attestation(outbin, repo, provider.name)
+                else:
+                    # Line audit LA-154: non-GitHub lanes have no sigstore
+                    # OIDC, so provenance uses the artifact_sign sidecar
+                    # scheme — the lane signs the compiled binary in-CI and
+                    # the sidecar rides inside the artifact zip.  With a
+                    # verification key configured the check is mandatory;
+                    # without one it is an explicit unsigned acceptance
+                    # (the operator chose --allow-unsigned or accepted the
+                    # documented downgrade).
+                    aok, adetail = verify_sidecar_provenance(zpath, zf, binname)
                 if not aok:
                     results[art.name] = {"ok": False,
                                          "error": "provenance: %s" % adetail}

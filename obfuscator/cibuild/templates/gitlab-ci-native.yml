@@ -35,6 +35,48 @@ stages:
     - test -f "native-out-${TARGET}/manifest.json"
     - test -f "native-out-${TARGET}/checksums.txt"
     - cat "native-out-${TARGET}/manifest.json"
+    # Line audit LA-154: cryptographic provenance for the GitLab lane.
+    # GitLab has no sigstore/OIDC attestation equivalent to GitHub's, so
+    # provenance uses the artifact_sign scheme (Ed25519 preferred, HMAC
+    # fallback) with keys supplied through protected+masked CI/CD variables
+    # (NIXON_ED25519_PRIVATE_KEY_HEX / NIXON_SIGN_KEY / NIXON_ARTIFACT_KEY_HEX).
+    # The sidecar ships inside the artifact output directory, and retrieval
+    # verifies it fail-closed when a verification key is configured.
+    # Unconfigured lanes build unsigned — the retrieval warning-audit then
+    # applies, never silent acceptance.
+    - |
+      python3 - <<'SIGN_EOF'
+      import json, os, sys
+      sys.path.insert(0, os.getcwd())
+      target = os.environ.get("TARGET", "")
+      outdir = "native-out-" + target
+      try:
+          from scripts.artifact_sign import sign_artifact_auto, default_metadata
+      except Exception as exc:
+          print("signing unavailable (artifact_sign import failed):", exc)
+          sys.exit(0)
+      try:
+          manifest = json.load(open(os.path.join(outdir, "manifest.json")))
+      except Exception as exc:
+          print("manifest unreadable, cannot sign:", exc)
+          sys.exit(1)
+      binary = os.path.join(outdir, manifest["filename"])
+      if not os.path.exists(binary):
+          print("built binary missing:", binary)
+          sys.exit(1)
+      sig = sign_artifact_auto(binary, None, default_metadata(extra={
+          "file": manifest["filename"],
+          "target": target,
+          "pipeline": os.environ.get("CI_PIPELINE_ID", ""),
+          "commit": os.environ.get("CI_COMMIT_SHA", ""),
+      }))
+      if sig is None:
+          print("no signing key configured — artifact staged unsigned (auditable)")
+          sys.exit(0)
+      with open(binary + ".sig.json", "w", encoding="utf-8") as fh:
+          json.dump(sig, fh, sort_keys=True)
+      print("signed", binary)
+      SIGN_EOF
 
 native:linux-x86_64:
   extends: .native-build-base
