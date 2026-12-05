@@ -59,11 +59,21 @@ class _EntropyBranchInjector(ast.NodeTransformer):
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> ast.FunctionDef:
         node.body = self._make_entropy_branch(node.body)
+        # The injected branch ASSIGNS the shared index counter.  Without a
+        # global declaration Python treats the name as function-local
+        # throughout the whole body, so the branch's own read of it -- and
+        # every other read -- raises UnboundLocalError the first time the
+        # branch fires: the "protection" randomly crashed every
+        # instrumented function (line audit LA-135).  The counter is
+        # module-level state; declare it accordingly.  The entropy buffer
+        # is only ever indexed, never assigned, so it needs no declaration.
+        node.body.insert(0, ast.Global(names=[self._idx_var]))
         self.generic_visit(node)
         return node
 
     def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> ast.AsyncFunctionDef:
         node.body = self._make_entropy_branch(node.body)
+        node.body.insert(0, ast.Global(names=[self._idx_var]))
         self.generic_visit(node)
         return node
 
