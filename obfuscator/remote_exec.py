@@ -400,6 +400,9 @@ class RemoteRegistry:
         self._secret = bytes(secret)
         self._functions: dict = {}
         self._seen_nonces: dict = {}
+        import threading
+        # Line audit LA-195: replay rejection must be atomic — see handle().
+        self._nonce_lock = threading.Lock()
 
     def register(self, name: str, fn: Callable) -> None:
         self._functions[name] = fn
@@ -408,6 +411,8 @@ class RemoteRegistry:
         for nonce, stamp in list(self._seen_nonces.items()):
             if now - stamp > MAX_SKEW * 2:
                 del self._seen_nonces[nonce]
+
+
 
     def handle(self, body: bytes, *, now: Optional[float] = None) -> bytes:
         """Process one request body; always returns a JSON response."""
@@ -435,10 +440,14 @@ class RemoteRegistry:
                 raise RemoteError("bad request: signature must be a string")
             verify_request(self._secret, function, args, nonce, timestamp,
                            signature, kwargs, now=current)
-            self._prune(current)
-            if nonce in self._seen_nonces:
-                raise RemoteError("remote request replayed")
-            self._seen_nonces[nonce] = current
+            # Line audit LA-195: prune + replay-check + insert are ONE
+            # critical section — the unsynchronized read-check-insert let
+            # concurrent same-nonce requests both pass.
+            with self._nonce_lock:
+                self._prune(current)
+                if nonce in self._seen_nonces:
+                    raise RemoteError("remote request replayed")
+                self._seen_nonces[nonce] = current
             if function not in self._functions:
                 raise RemoteError("unknown remote function %r" % (function,))
             try:

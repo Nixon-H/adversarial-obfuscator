@@ -2378,11 +2378,29 @@ def compile_function(func, encoding, mask_rng=None, module_binds=frozenset(),
     # functions, so *args/**kwargs/kwonly are correct BY CONSTRUCTION —
     # the runtime binds them exactly as CPython would. They enter the
     # binding list after the positional params.
+    # Line audit LA-192: virtualized signatures dropped every annotation —
+    # __annotations__ came back empty, breaking typing frameworks, runtime
+    # annotation consumers, and decorator introspection on exactly the
+    # public API surface virtualization is meant to preserve. Annotations
+    # ride sig_extra as a 4th element: {param: text} plus the return text,
+    # unparsed at compile time so the emitted def line re-evaluates them in
+    # the same module namespace exactly as the original did.
+    _ann = {}
+    for _a in (list(func.args.posonlyargs) + list(func.args.args)
+               + list(func.args.kwonlyargs)):
+        if _a.annotation is not None:
+            _ann[_a.arg] = ast.unparse(_a.annotation)
+    if func.args.vararg is not None and func.args.vararg.annotation is not None:
+        _ann[func.args.vararg.arg] = ast.unparse(func.args.vararg.annotation)
+    if func.args.kwarg is not None and func.args.kwarg.annotation is not None:
+        _ann[func.args.kwarg.arg] = ast.unparse(func.args.kwarg.annotation)
+    _ret_ann = ast.unparse(func.returns) if func.returns is not None else None
     sig_extra = (
         func.args.vararg.arg if func.args.vararg else None,
         [(a.arg, (ast.unparse(d) if d is not None else None))
          for a, d in zip(func.args.kwonlyargs, func.args.kw_defaults)],
         func.args.kwarg.arg if func.args.kwarg else None,
+        (_ann, _ret_ann),
     )
     bind_extra = (([sig_extra[0]] if sig_extra[0] else [])
                   + [n for n, _ in sig_extra[1]]
@@ -2622,16 +2640,49 @@ def _signature(params, defaults, n_posonly, sig_extra=None):
     if n_posonly:
         out.insert(n_posonly, "/")
     if sig_extra is not None:
-        vararg, kwonly, kwarg = sig_extra
+        if len(sig_extra) == 4:
+            vararg, kwonly, kwarg, ann = sig_extra
+            ann_map, _ret = ann
+        else:
+            vararg, kwonly, kwarg = sig_extra
+            ann_map, _ret = {}, None
+        if ann_map:
+            out = [_annotate_param(p, ann_map) for p in out]
         if vararg:
-            out.append("*" + vararg)
+            out.append("*" + _annotate_param(vararg, ann_map))
         elif kwonly:
             out.append("*")
         for name, dflt in kwonly:
-            out.append(name + ("=" + dflt if dflt is not None else ""))
+            out.append(_annotate_param(name, ann_map) + ("=" + dflt if dflt is not None else ""))
         if kwarg:
-            out.append("**" + kwarg)
+            out.append("**" + _annotate_param(kwarg, ann_map))
     return ", ".join(out)
+
+
+def _ret_suffix(sig_extra):
+    """`-> annotation` def-line suffix from sig_extra, or empty."""
+    if sig_extra is not None and len(sig_extra) == 4:
+        _ann, ret = sig_extra[3]
+        if ret:
+            return "->%s" % ret
+    return ""
+
+
+def _annotate_param(spelling, ann_map):
+    """Attach `: annotation` to a parameter spelling, before any default."""
+    if not ann_map:
+        return spelling
+    if "=" in spelling:
+        name, rest = spelling.split("=", 1)
+        bare = name.strip()
+        if bare in ann_map:
+            return "%s: %s=%s" % (bare, ann_map[bare], rest)
+        return spelling
+    bare = spelling.strip().lstrip("*/")
+    if bare in ann_map:
+        prefix = spelling[:len(spelling) - len(spelling.lstrip("*/"))]
+        return "%s%s: %s" % (prefix, bare, ann_map[bare])
+    return spelling
 
 
 def _match_unpack_text(source):
@@ -2932,7 +2983,7 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
     )
     doc_line = '    """%s"""\n' % doc.replace('"""', '"') if doc else ""
     _vm_src = (
-        "def %s(%s):\n%s"
+        "def %s(%s)%s:\n%s"
         "    import sys as _nx_sys\n"
         "    import operator as _nx_vmop\n"
         "    def _unbound(_name):\n"
@@ -2973,7 +3024,8 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         "    _slots=[_missing]*%d\n%s\n"
         "    _stack=[]\n    _hs=[]\n    _exc=None\n    _vmfacs=()\n    _code=%s\n    _n=len(_code)\n    _pc=0\n    _ret=None\n"
         "    while _pc<_n:\n        _op=_code[_pc][0]\n%s\n    return _ret\n"
-    ) % (func_name, _signature(params, defaults, n_posonly, sig_extra), doc_line,
+    ) % (func_name, _signature(params, defaults, n_posonly, sig_extra),
+         _ret_suffix(sig_extra), doc_line,
          _slot_name_table(slots), nslots, inits, _code_table(code), body)
     return _match_unpack_text(_vm_src)
 
@@ -3298,7 +3350,7 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
                           % (encoding[op], w))
     doc_line = '    """%s"""\n' % doc.replace('"""', '"') if doc else ""
     _vm_src = ((
-        "def %s(%s):\n%s"
+        "def %s(%s)%s:\n%s"
         "    import sys as _nx_sys\n"
         "    import operator as _nx_vmop\n"
         "    def _unbound(_name):\n"
@@ -3360,7 +3412,8 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "            else:\n"
         "                raise\n"
         "    return _ret[0]\n"
-    )) % (func_name, _signature(params, defaults, n_posonly, sig_extra), doc_line,
+    )) % (func_name, _signature(params, defaults, n_posonly, sig_extra),
+         _ret_suffix(sig_extra), doc_line,
          _slot_name_table(slots), nslots, inits, _code_table(code),
          "\n".join(defs), "\n".join(tlines))
     return _match_unpack_text(_vm_src)
