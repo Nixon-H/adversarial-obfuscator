@@ -84,6 +84,7 @@ class RepDiversifier(ast.NodeTransformer):
                 node.value = new
         if (self.str_forms and isinstance(node.value, str)
                 and not self._in_docstring_expr
+                and not getattr(self, "_in_annotation", False)
                 and getattr(self, "_joined_depth", 0) == 0):
             new = self._str_form(node.value)
             if new is not None:
@@ -112,6 +113,63 @@ class RepDiversifier(ast.NodeTransformer):
             right=ast.Constant(value=a))
 
     # -- R1b: string forms -------------------------------------------------
+    def _visit_annotation_scope(self, node, attr):
+        # Line audit LA-146: under `from __future__ import annotations` —
+        # and for plain string forward references in every regime — the
+        # annotation IS its source text. Rewriting a string constant in
+        # annotation position to a join-expression changes what
+        # __annotations__, typing.get_type_hints, and documentation
+        # generators observe. Annotations are therefore exclusion zones
+        # for string-form rewriting, exactly like docstrings.
+        target = getattr(node, attr, None)
+        if target is not None:
+            prev = getattr(self, "_in_annotation", False)
+            self._in_annotation = True
+            self.visit(target)
+            self._in_annotation = prev
+        return node
+
+    def visit_AnnAssign(self, node):
+        self._visit_annotation_scope(node, "annotation")
+        # visit everything except the annotation again
+        if node.target:
+            self.visit(node.target)
+        if node.value:
+            self.visit(node.value)
+        return node
+
+    def visit_arg(self, node):
+        if node.annotation is not None:
+            self._visit_annotation_scope(node, "annotation")
+        return node
+
+    def _visit_function_annotations(self, node):
+        # FunctionDef/AsyncFunctionDef carry argument annotations AND the
+        # returns annotation; all of them are source text under deferred
+        # evaluation and must survive byte-identical.
+        for a in list(node.args.posonlyargs) + list(node.args.args) \
+            + list(node.args.kwonlyargs) + [x for x in (node.args.vararg, node.args.kwarg) if x]:
+            if getattr(a, "annotation", None) is not None:
+                self._visit_annotation_scope(a, "annotation")
+        if node.returns is not None:
+            self._visit_annotation_scope(node, "returns")
+
+    def visit_FunctionDef(self, node):
+        self._visit_function_annotations(node)
+        for stmt in node.body:
+            self.visit(stmt)
+        for dec in node.decorator_list:
+            self.visit(dec)
+        return node
+
+    def visit_AsyncFunctionDef(self, node):
+        self._visit_function_annotations(node)
+        for stmt in node.body:
+            self.visit(stmt)
+        for dec in node.decorator_list:
+            self.visit(dec)
+        return node
+
     def visit_Expr(self, node):
         # Bare string statements (docstrings, stray literals): never rewrite.
         if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
