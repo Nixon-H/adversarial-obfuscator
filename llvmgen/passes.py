@@ -882,6 +882,7 @@ def apply_crypto_checkpointing(ir_text: str, config: dict | None = None) -> str:
         new_blocks = []
         block_id_counter = 0
         has_entry = False
+        rename_map = {}  # original block name -> creal body label
 
         for i, block in enumerate(blocks):
             block_name = block["name"]
@@ -915,7 +916,25 @@ def apply_crypto_checkpointing(ir_text: str, config: dict | None = None) -> str:
                 fail_label = _get_new_label("cfail")
                 real_body_label = _get_new_label("creal")
 
-                verify_lines = [
+                # Line audit LA-056: the wrapper interposes on every edge
+                # into this block, so the body's phi nodes can no longer
+                # see their original predecessors — control arrives from
+                # the wrapper alone and every incoming label is wrong.
+                # The merge point has moved to the wrapper: the phis
+                # belong THERE (ahead of the verification calls, keeping
+                # the phi-first block structure LLVM requires).
+                phi_lines = []
+                body_rest = []
+                in_phi_prefix = True
+                for body_line in lines:
+                    if in_phi_prefix and _PHI_RE.match(body_line.strip()):
+                        phi_lines.append(body_line)
+                    else:
+                        in_phi_prefix = False
+                        body_rest.append(body_line)
+                lines[:] = body_rest
+
+                verify_lines = phi_lines + [
                     f"  {tok_var} = call i64 @__cfg_get_current_token()",
                     f"  {vld_var} = call i1 @__cfg_verify_block(i64 {block_id_counter}, i64 {tok_var})",
                     f"  br i1 {vld_var}, label %{real_body_label}, label %{fail_label}",
@@ -937,9 +956,27 @@ def apply_crypto_checkpointing(ir_text: str, config: dict | None = None) -> str:
                 }
                 new_blocks.append(wrapper_block)
 
+                rename_map[block_name] = real_body_label
                 block["name"] = real_body_label
 
             new_blocks.append(block)
+
+        if rename_map:
+            # Phi incoming labels must name the IMMEDIATE predecessor —
+            # after wrapping, control reaches a successor from the
+            # predecessor's creal body, never from the wrapper that now
+            # carries the original name.
+            def _rewrite_phi_line(line):
+                if not _PHI_RE.match(line.strip()):
+                    return line
+                # rewrite each [ value, %label ] pair's label
+                def _pair(m):
+                    val, lbl = m.group(1), m.group(2)
+                    return "[ %s, %%%s ]" % (val, rename_map.get(lbl, lbl))
+                return re.sub(
+                    r"\[\s*([^,\]]+),\s*%([\w.$]+)\s*\]", _pair, line)
+            for nb in new_blocks:
+                nb["lines"] = [_rewrite_phi_line(l) for l in nb["lines"]]
 
         if has_entry and block_id_counter > 0:
             fail_block = {
