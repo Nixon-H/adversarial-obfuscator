@@ -255,6 +255,122 @@ fn memory_layout_hash_for_image(data: &[u8]) -> Option<[u8; 32]> {
     Some(sha256(&layout))
 }
 
+/// Extract the first executable PT_LOAD segment's (p_offset, p_filesz).
+fn exe_segment_offsets(data: &[u8]) -> Option<(u64, u64)> {
+    if data.len() < 52 || data.get(..4)? != b"\x7fELF" {
+        return None;
+    }
+    let is64 = data[4] == 2;
+    let (phoff, phentsize, phnum) = if is64 {
+        if data.len() < 64 { return None; }
+        (
+            read_u64_le(data, 32)? as usize,
+            read_u16_le(data, 54)? as usize,
+            read_u16_le(data, 56)? as usize,
+        )
+    } else {
+        (
+            read_u32_le(data, 28)? as usize,
+            read_u16_le(data, 42)? as usize,
+            read_u16_le(data, 44)? as usize,
+        )
+    };
+    for i in 0..phnum {
+        let off = phoff.checked_add(i.checked_mul(phentsize)?)?;
+        if is64 {
+            let p_type = read_u32_le(data, off)?;
+            let p_flags = read_u32_le(data, off + 4)?;
+            if p_type == 1 && (p_flags & 1) != 0 {
+                let p_offset = read_u64_le(data, off + 8)?;
+                let p_filesz = read_u64_le(data, off + 32)?;
+                return Some((p_offset, p_filesz));
+            }
+        } else {
+            let p_type = read_u32_le(data, off)?;
+            if p_type != 1 {
+                continue;
+            }
+            let p_flags = read_u32_le(data, off + 24)?;
+            if (p_flags & 1) == 0 {
+                continue;
+            }
+            let p_offset = read_u32_le(data, off + 4)? as u64;
+            let p_filesz = read_u32_le(data, off + 16)? as u64;
+            return Some((p_offset, p_filesz));
+        }
+    }
+    None
+}
+
+/// Line audit LA-088: integrity verification used to hash bytes reread
+/// from `/proc/self/exe` — the pristine DISK image. Patching the running
+/// process's memory (ptrace, /proc/pid/mem, injected shellcode overwriting
+/// text) changed nothing the verifier looked at: the check verified an
+/// object the attacker never needed to touch. The meaningful property is
+/// memory-versus-disk consistency: the executable segment bytes in memory
+/// must equal the bytes the loader originally mapped. Any divergence is
+/// in-memory tampering by definition.
+///
+/// Memory layout reasoning: for a PT_LOAD, p_vaddr ≡ p_offset (mod page),
+/// and the kernel places file page `align_down(p_offset)` at the start of
+/// the r-xp mapping. The segment content therefore lives at
+/// `map_start + (p_offset - align_down(p_offset))` for p_filesz bytes.
+/// Text relocations (the one thing that could legitimately rewrite these
+/// bytes) are effectively extinct in modern linked output and would fail
+/// closed here — which is the correct posture for a build that never
+/// produces them.
+pub fn verify_memory_text_matches_disk() -> bool {
+    let image = match fs::read("/proc/self/exe") {
+        Ok(image) => image,
+        Err(_) => return false,
+    };
+    let Some((p_offset, p_filesz)) = exe_segment_offsets(&image) else {
+        return false;
+    };
+    if p_filesz == 0 || p_filesz > 512 * 1024 * 1024 {
+        return false;
+    }
+    let Some((map_start, map_end)) = crate::integrity::find_text_bounds() else {
+        return false;
+    };
+    let page = 4096u64;
+    let aligned = p_offset & !(page - 1);
+    let in_page = p_offset - aligned;
+    let Some(mem_off) = usize::try_from(in_page).ok() else {
+        return false;
+    };
+    let Some(len) = usize::try_from(p_filesz).ok() else {
+        return false;
+    };
+    let Some(content_start) = map_start.checked_add(mem_off) else {
+        return false;
+    };
+    let Some(content_end) = content_start.checked_add(len) else {
+        return false;
+    };
+    if content_end > map_end || content_start < map_start {
+        return false;
+    }
+    let file_off = match usize::try_from(p_offset).ok() {
+        Some(v) => v,
+        None => return false,
+    };
+    if file_off.checked_add(len).map_or(true, |e| e > image.len()) {
+        return false;
+    }
+    let disk_bytes = &image[file_off..file_off + len];
+    let mem_bytes: &[u8] = unsafe {
+        // Reading our own r-xp text bytes in-process: the pages are mapped
+        // for the process lifetime and the range is validated against the
+        // mapping bounds above.
+        core::slice::from_raw_parts(content_start as *const u8, len)
+    };
+    if mem_bytes.len() != disk_bytes.len() {
+        return false;
+    }
+    crate::timing::timing_safe_compare(mem_bytes, disk_bytes)
+}
+
 pub fn verify_memory_layout(proof: &IntegrityProof) -> bool {
     let image = match fs::read("/proc/self/exe") {
         Ok(image) => image,
@@ -271,6 +387,12 @@ pub fn full_integrity_check(text_section: &[u8], proof: &IntegrityProof) -> bool
         return false;
     }
     if !verify_memory_layout(proof) {
+        return false;
+    }
+    // LA-088: the disk-backed proofs above establish identity; this check
+    // establishes that the EXECUTING memory still matches it. Without it
+    // the running image is outside the verified object entirely.
+    if !verify_memory_text_matches_disk() {
         return false;
     }
     let text_hash = sha256(text_section);
@@ -292,6 +414,16 @@ pub fn derive_decryption_key(key: &[u8; 32], proof: &IntegrityProof) -> [u8; 32]
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn memory_text_matches_disk_on_unmodified_process() {
+        // LA-088 core property: in a normal unmodified process, the
+        // executing memory image MUST equal the disk bytes — otherwise the
+        // check fail-closes every genuine run. This exercises the real
+        // /proc/self parsing, ELF offsets, and memory read end to end.
+        #[cfg(target_os = "linux")]
+        assert!(verify_memory_text_matches_disk());
+    }
+
     use super::*;
 
     #[test]
