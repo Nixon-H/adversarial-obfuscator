@@ -607,6 +607,10 @@ def _cli_generate(args: list[str]):
     parser.add_argument("--num-variants", type=int, default=4)
     parser.add_argument("--seed", type=lambda s: bytes.fromhex(s), default=None)
     parser.add_argument("--output-dir", default=None)
+    parser.add_argument("--pool-json", default=None,
+                        help="Write the {fn_name: [variant_sources]} JSON consumed "
+                             "by the select command (default: <output-dir>/variants.json "
+                             "when --output-dir is given)")
     pargs = parser.parse_args(args)
 
     with open(pargs.source) as f:
@@ -623,6 +627,20 @@ def _cli_generate(args: list[str]):
     if pargs.output_dir:
         pool.compile_all_variants(pargs.output_dir)
         print(f"All variants compiled to {pargs.output_dir}/")
+
+    # Line audit LA-043: the generate command never wrote the
+    # {fn_name: [variant_sources]} JSON that the select command requires,
+    # so the advertised CLI workflow could not run end-to-end without
+    # hand-constructing an undocumented intermediate file.  The pool
+    # content IS exactly that mapping — write it.
+    pool_json_path = pargs.pool_json
+    if pool_json_path is None and pargs.output_dir:
+        pool_json_path = os.path.join(pargs.output_dir, "variants.json")
+    if pool_json_path:
+        with open(pool_json_path, "w") as f:
+            json.dump(pool.pool, f, indent=2)
+        print(f"Variant pool JSON written to {pool_json_path} "
+              f"(input for the select command)")
 
     print(f"Build seed: {seed.hex()}")
 
@@ -667,6 +685,10 @@ def main():
     gen_parser.add_argument("--num-variants", type=int, default=4)
     gen_parser.add_argument("--seed", type=lambda s: bytes.fromhex(s), default=None)
     gen_parser.add_argument("--output-dir", default=None)
+    gen_parser.add_argument("--pool-json", default=None,
+                            help="Write the {fn_name: [variant_sources]} JSON consumed "
+                                 "by the select command (default: <output-dir>/variants.json "
+                                 "when --output-dir is given)")
 
     sel_parser = subparsers.add_parser("select", help="Select variants for build")
     sel_parser.add_argument("--seed", required=True, type=lambda s: bytes.fromhex(s))

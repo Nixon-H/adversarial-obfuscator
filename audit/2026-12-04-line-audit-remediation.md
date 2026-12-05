@@ -89,6 +89,13 @@ Ledger addendum 2 (fourth window, HEAD pending): **ALL 26 CRITICALS FIXED**.
 | LA-026 | med | handler permutation emitted PC advance before computes/stores despite claiming semantic preservation | advance now emitted dead last; within-group shuffle diversity preserved |
 | LA-029 | med | basic-block merging left stale phi incoming labels — malformed SSA downstream | successor phi labels rewritten to the merged block; merges decline conservatively when the absorbed block contains phis |
 | LA-024 | low | micro-JIT filler alignment keyed on section-relative offset, ignoring the virtual-address base | alignment test now uses text_addr + offset; unaligned-base filler misclassification regression-pinned |
+| LA-030 | med | ORAM annotation corrupted multiline string values (inserted INTO string content); detection scanned strings/prose textually | annotation correct by construction via AST-invariance reparsing (unsafe annotations reverted); detection tokenizes real COMMENT tokens, validates identifiers |
+| LA-031 | med | SSA variants deterministic from public function name alone; phi positions decorative | build-secret seed mixed into RNG (param/env/entropy); leading phi runs actually permuted SSA-exactly; honest positions |
+| LA-032 | high | TEE entry stubs never serialized argv, decoded first result byte | fail-closed: void* argv[] carries no element sizes — correct serialization impossible within the interface |
+| LA-033 | high | TEE partition left host cross-boundary calls dangling | fail-closed when cross-boundary calls exist; clean partitions preserved |
+| LA-035 | med | port-entangle skipped valid LLVM names (dots/quotes/dollar) | full LLVM identifier syntax in function matching |
+| LA-036 | med | body scanning counted braces inside strings/comments | string- and comment-aware span scanning |
+| LA-043 | med | variant CLI generate/select workflow incompatible | generate writes the {fn: [sources]} pool JSON select consumes; end-to-end round-trip pinned |
 | pre-existing | — | orphaned compute_integrity_tag test broke cargo test compilation since LA-099 | removed (function was deleted as superseded forgery-aid) |
 
 **Crypto-integrity cluster design note (LA-086/087)**: the decrypt APIs were
@@ -98,9 +105,8 @@ scaffolding — fixed in place to the correct contract: wire format
 crypto_cfg's established construction. When the encryption-side tooling is
 built, the contract is already correct.
 
-HIGH-SEVERITY QUEUE (next, in order of blast radius): LA-030/031
+HIGH-SEVERITY QUEUE (next, in order of blast radius): LA-044/045 (watermark),
 (inverse opcode remapping broken), LA-029 (block merging stale phis),
-LA-032/033 (TEE stub serialization), LA-044/045 (watermark),
 LA-050+ (LLVM lowering string phis).
 
 Remaining criticals: LA-086/087/095 (crypto-integrity cluster — design-level;
