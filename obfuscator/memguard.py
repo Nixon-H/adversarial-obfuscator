@@ -303,15 +303,37 @@ def _nx_fork_guard():
     # Worker: forked from a single-threaded parent, non-dumpable since
     # birth. Arm the cascade against the pivot and verify the inheritance.
     _nx_fg_arm_death_cascade()
+    # Line audit LA-166: the inheritance check was diagnostic-only — the
+    # worker recorded PR_GET_DUMPABLE but ran the payload even when the
+    # query reported dumpable=1, voiding the central "plaintext only in a
+    # process non-dumpable from birth" guarantee. Enforcement now follows
+    # the mechanism: on platforms WITH the dumpability control (prctl
+    # resolves) verification is mandatory — a nonzero report OR a failed
+    # query both mean the guarantee is absent and the worker dies rather
+    # than carry plaintext. Platforms without the mechanism at all
+    # (prctl unresolvable — non-Linux) never had this protection layer;
+    # skipping there is platform truth, not a failed check, and preserves
+    # the death-cascade/single-threaded-fork benefits the guard still
+    # provides.
     try:
-        if _nx_fg_libc is not None:
+        _nx_fg_has_prctl = (_nx_fg_libc is not None
+                            and hasattr(_nx_fg_libc, "prctl"))
+    except Exception:
+        _nx_fg_has_prctl = False
+    if _nx_fg_has_prctl:
+        try:
             _nx_fg_d = _nx_fg_libc.prctl(3, 0, 0, 0, 0)  # PR_GET_DUMPABLE
+        except Exception:
+            _nx_fg_d = -1
+        try:
             _nx_fg_rep = _nx_fg_os.environ.get("NIXON_MEM_REPORT")
             if _nx_fg_rep:
                 with open(_nx_fg_rep, "a", encoding="utf-8") as _nx_fg_fh:
                     _nx_fg_fh.write("fork_guard child_dumpable=%s\n" % (_nx_fg_d,))
-    except Exception:
-        pass
+        except Exception:
+            pass
+        if _nx_fg_d != 0:
+            _nx_fg_os._exit(137)  # fail closed: no verified non-dumpability, no payload
     return True
 
 
