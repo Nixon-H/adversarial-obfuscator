@@ -836,3 +836,10 @@ fully-functional `_Packed.py` onion beside the source. The recursive
 packaging prompt fallback (`num_layers = 100`) fires only when
 args.layers is entirely absent — verify which default the table
 supplies before implementing.
+
+
+### 2026-12-06 addendum 45 — LA-237 fixed + operator hard rule: all campaign-added flags removed (`c56330e2`)
+
+**LA-237** (recursive packaging computed but never shipped): packaging now runs post-finalization, packed bytes are behaviour-verified with test_command before replacing anything (fail-closed), os.replace installs the onion atomically. Regression caught in verification: num_layers defaulted to 100 for every non-interactive build — pre-fix that work was discarded, post-fix it would have made every artefact a 100-layer onion and broken scripted builds. Default is now 0 non-interactive; --package layers=N is the only opt-in. Pin: tests/test_linefix_packaging_shipping.py (6 tests).
+
+**Operator hard rule** (2026-12-06, now in AGENTS.md): never add CLI flags; protection ships enabled at maximum unconditionally; nothing that reduces security may exist as an option. Removed 13 flags: --trust-launchers, --exclude-rea{,-bio,-cognitive,-compliance}, --section-split, --no-section-split, --stego, --keep-farm-repo, --non-interactive, --no-split-bootstrap, --no-anti-rea, --anti-rea. Verified zero flags post-dating the pre-campaign baseline remain registered. apply_unified_specs defaults anti_rea/section_split/split_bootstrap True. Wizard auto-detects non-tty. docs/CLI.md regenerated (build 30, loader 25). 302+6 tests green, preflight all gates pass. Process lessons: (1) a write-then-compile heredoc that never wrote the file cost three rounds — verify compile against the on-disk file, not the in-memory string; (2) partial regex deletion of a multi-line argparse registration orphaned continuation lines — delete by exact full block, never by regex prefix.
