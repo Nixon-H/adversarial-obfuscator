@@ -140,6 +140,24 @@ def fuzz_pack(data):
 #: Packs the seed builder actually produced, keyed by their JSON skeleton.
 _KNOWN_GOOD_SKELETONS = set()
 
+#: Full-content digests of builder-produced packs.  LA-582: the
+#: structure-only skeleton deliberately excluded ciphertext and state
+#: digests, so a bit-flipped ciphertext that decrypted to correct-length
+#: plaintext was indistinguishable from a genuine pack -- corrupted-
+#: plaintext acceptance went undetected.  The acceptance whitelist must
+#: bind the FULL pack content: any flip anywhere breaks the digest.
+_KNOWN_GOOD_DIGESTS = set()
+import hashlib as _hashlib
+
+
+def _pack_digest(pack):
+    """Canonical-content digest binding ciphertext, state, and metadata."""
+    try:
+        canon = json.dumps(pack, sort_keys=True, separators=(",", ":"))
+    except (TypeError, ValueError):
+        return None
+    return _hashlib.sha256(canon.encode("utf-8")).hexdigest()
+
 
 def _skeleton(pack):
     """Structure-only fingerprint: no ciphertext, no state digest."""
@@ -172,6 +190,12 @@ def _check_accepted_pack(pack, out):
         skel not in _KNOWN_GOOD_SKELETONS,
         "a pack whose structure %r was never built by the seed generator "
         "decrypted under the key" % (skel,))
+    # LA-582: structure membership is necessary but not sufficient --
+    # the ciphertext itself must be bit-identical to a builder pack.
+    _refuse_if_accepted(
+        _pack_digest(pack) not in _KNOWN_GOOD_DIGESTS,
+        "a pack whose ciphertext or state differs from every builder pack "
+        "decrypted under the key -- corrupted plaintext accepted")
 
 
 def fuzz_manifest(data):
@@ -314,6 +338,7 @@ def _seed_blobs(target):
             except Exception:
                 continue
             _KNOWN_GOOD_SKELETONS.add(_skeleton(pack))
+            _KNOWN_GOOD_DIGESTS.add(_pack_digest(pack))
             seeds.append(json.dumps(pack).encode("utf-8"))
         if seeds:
             base = json.loads(seeds[0].decode("utf-8"))
