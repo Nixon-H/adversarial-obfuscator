@@ -676,7 +676,13 @@ def _auto_detect_sensitive_vars(ast_tree: ast.Module) -> list[str]:
             # everything else requires explicit user opt-in.
             if not (isinstance(node.value, ast.Constant)
                     and isinstance(node.value.value, int)
-                    and not isinstance(node.value.value, bool)):
+                    and not isinstance(node.value.value, bool)
+                    # Line audit LA-125: the affine/MBA runtime rejects
+                    # integers outside the unsigned 64-bit range — selecting
+                    # them here compiles fine but breaks the obfuscated
+                    # module at first execution. Range is part of the type
+                    # contract, so it is part of the selection contract.
+                    and 0 <= node.value.value <= 0xFFFFFFFFFFFFFFFF):
                 continue
             for target in node.targets:
                 if isinstance(target, ast.Name):
