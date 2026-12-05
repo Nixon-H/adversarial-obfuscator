@@ -411,12 +411,24 @@ def check_and_update(build_key, fingerprint, deadline_epoch, token,
                     return "rollback"
             except Exception:
                 pass
+        # Line audit LA-124: the last-seen stamp is a MONOTONIC ratchet.
+        # Persisting the raw current moment whenever the clock steps
+        # backwards inside the tolerance window regresses the recorded
+        # high-water mark; repeated sub-tolerance backward steps then
+        # erase the protection entirely. The written stamp never moves
+        # below the stamp already recorded.
+        stamp = moment
+        if last_seen is not None:
+            try:
+                stamp = max(float(moment), float(last_seen))
+            except Exception:
+                stamp = moment
         if path:
             try:
                 parent = os.path.dirname(path)
                 if parent:
                     os.makedirs(parent, exist_ok=True)
-                _data = seal_last_seen(build_key, moment).encode("utf-8")
+                _data = seal_last_seen(build_key, stamp).encode("utf-8")
                 try:
                     _flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
                     _fd = os.open(path, _flags | getattr(os, "O_NOFOLLOW", 0),
@@ -438,7 +450,7 @@ def check_and_update(build_key, fingerprint, deadline_epoch, token,
                     if os.path.islink(path):
                         return "tampered"
                     with open(path, "w", encoding="utf-8") as fh:
-                        fh.write(seal_last_seen(build_key, moment))
+                        fh.write(seal_last_seen(build_key, stamp))
                     return "ok"
                 else:
                     try:
@@ -671,11 +683,20 @@ def emit_trial_snippet(deadline_epoch, token_hex, build_key_hex,
         + "                return \"rollback\"\n"
         + "        except Exception:\n"
         + "            pass\n"
+        + "    # LA-124: the last-seen stamp is a monotonic ratchet — persisting\n"
+        + "    # the raw clock regresses the high-water mark inside the tolerance\n"
+        + "    # window, so repeated sub-tolerance backward steps erase protection.\n"
+        + "    _tb_stamp = float(_tb_now)\n"
+        + "    if _tb_last is not None:\n"
+        + "        try:\n"
+        + "            _tb_stamp = max(float(_tb_now), float(_tb_last))\n"
+        + "        except Exception:\n"
+        + "            _tb_stamp = float(_tb_now)\n"
         + "    try:\n"
         + "        _tb_parent = _tb_os.path.dirname(_tb_path)\n"
         + "        if _tb_parent:\n"
         + "            _tb_os.makedirs(_tb_parent, exist_ok=True)\n"
-         + "        _tb_body2 = repr(float(_tb_now))\n"
+         + "        _tb_body2 = repr(float(_tb_stamp))\n"
          + "        _tb_mac3 = _tb_hmac.new(_tb_key, b\"nx-trial-lastseen-v1|\" + _tb_body2.encode(\"utf-8\"), _tb_hashlib.sha256).hexdigest()\n"
          + "        _tb_data = (\"%s:%s\" % (_tb_body2, _tb_mac3)).encode(\"utf-8\")\n"
          + "        try:\n"
