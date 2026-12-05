@@ -100,6 +100,16 @@ def select_from_cache(root=None, payload_sha256=None, env=None):
 
 def select_local_file(path, manifest, env=None):
     """Validate an explicitly supplied binary+manifest pair."""
+    # Line audit LA-150: the CLI accepts --binary without --manifest, and
+    # compatibility_problems then indexes None — a raw TypeError escapes
+    # instead of the intended SelectionError-family rejection the command
+    # surface is built around. A missing manifest is an operator-input
+    # problem, so it is reported in the same vocabulary as every other
+    # selection failure.
+    if manifest is None:
+        raise NativeIncompatible(
+            "no manifest supplied: --binary requires --manifest so the "
+            "binary's provenance dimensions can be validated")
     env = env or environment_fingerprint()
     problems = compatibility_problems(manifest, env)
     if problems:
