@@ -70,12 +70,24 @@ public:
         if (key_len != 16) throw std::invalid_argument("WhiteboxCrypto requires a 16-byte key (128-bit)");
         uint8_t key[16];
         for (size_t i = 0; i < 16; ++i) key[i] = key_bytes[i];
+        // Line audit LA-063: drawing the table salt at random per instance
+        // meant two objects built from the SAME key produced incompatible
+        // ciphertexts — the exported API was not an interoperable keyed
+        // cipher at all.  The salt is not a secret in the white-box threat
+        // model (the attacker holds the binary and the tables either way),
+        // so derive it deterministically from the key: every key still gets
+        // its own tables, and same-key instances interoperate.
+        uint8_t salt_input[16 + 8];
+        for (size_t i = 0; i < 16; ++i) salt_input[i] = key[i];
+        const char* domain = "wb-salt";
+        for (size_t i = 0; i < 8; ++i) salt_input[16 + i] = (uint8_t)domain[i];
+        uint8_t digest[32];
+        nixon_wb::wb_sha256(salt_input, sizeof(salt_input), digest);
         uint64_t salt = 0;
-#if defined(__linux__) || defined(__APPLE__)
-        FILE* f = fopen("/dev/urandom", "rb");
-        if (f) { size_t n = fread(&salt, 1, sizeof(salt), f); (void)n; fclose(f); }
-#endif
-        if (salt == 0) salt = (uint64_t)(uintptr_t)this ^ (uint64_t)time(nullptr);
+        for (int i = 0; i < 8; ++i)
+            salt |= (uint64_t)digest[i] << (8 * i);
+        volatile uint8_t* vs = salt_input;
+        for (size_t i = 0; i < sizeof(salt_input); ++i) vs[i] = 0;
         nixon_wb::wb_derive_tables(key, salt, _t);
         volatile uint8_t* vk = key;
         for (int i = 0; i < 16; ++i) vk[i] = 0;
