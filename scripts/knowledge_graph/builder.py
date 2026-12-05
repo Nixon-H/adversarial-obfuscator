@@ -166,7 +166,10 @@ def add_protection_relationships(graph: KnowledgeGraph) -> None:
     ]
     for src, tgt in enhancement_pairs:
         if graph.get_node(src) and graph.get_node(tgt):
-            edge = GraphEdge(source=src, target=tgt, edge_type=EdgeType.ENHANCES, weight=0.8)
+            # LA-649: hard-coded expert assertion -- no measurement or
+            # validation stands behind this relationship or its weight.
+            edge = GraphEdge(source=src, target=tgt, edge_type=EdgeType.ENHANCES, weight=0.8,
+                             metadata={"evidence_basis": "expert_assertion_unvalidated"})
             graph.add_edge(edge)
 
     weakens_pairs = [
@@ -178,7 +181,8 @@ def add_protection_relationships(graph: KnowledgeGraph) -> None:
     ]
     for src, tgt in weakens_pairs:
         if graph.get_node(src) and graph.get_node(tgt):
-            edge = GraphEdge(source=src, target=tgt, edge_type=EdgeType.WEAKENS, weight=0.6)
+            edge = GraphEdge(source=src, target=tgt, edge_type=EdgeType.WEAKENS, weight=0.6,
+                             metadata={"evidence_basis": "expert_assertion_unvalidated"})
             graph.add_edge(edge)
 
     subsumes_pairs = [
@@ -187,7 +191,7 @@ def add_protection_relationships(graph: KnowledgeGraph) -> None:
     ]
     for src, tgt in subsumes_pairs:
         if graph.get_node(src) and graph.get_node(tgt):
-            edge = GraphEdge(source=src, target=tgt, edge_type=EdgeType.SUBSUMES, weight=0.9)
+            edge = GraphEdge(source=src, target=tgt, edge_type=EdgeType.SUBSUMES, weight=0.9, metadata={"evidence_basis": "expert_assertion_unvalidated"})
             graph.add_edge(edge)
 
 
@@ -218,11 +222,14 @@ def add_metric_links(graph: KnowledgeGraph) -> None:
     ]
     for metric_id, feat_id in metric_feature_links:
         if graph.get_node(metric_id) and graph.get_node(feat_id):
+            # LA-649: metric-to-feature coverage links are expert
+            # assertions -- no measured linkage stands behind weight 1.0.
             edge = GraphEdge(
                 source=metric_id,
                 target=feat_id,
                 edge_type=EdgeType.MEASURES,
                 weight=1.0,
+                metadata={"evidence_basis": "expert_assertion_unvalidated"},
             )
             graph.add_edge(edge)
 
@@ -244,11 +251,14 @@ def add_attack_vectors(graph: KnowledgeGraph) -> None:
 
         for target_id in attack["targets"]:
             if graph.get_node(target_id):
+                # LA-649: attack-target relationships are expert assertions
+                # -- no measured attack data stands behind them.
                 edge = GraphEdge(
                     source=attack["id"],
                     target=target_id,
                     edge_type=EdgeType.ATTACKS,
                     weight=0.7,
+                    metadata={"evidence_basis": "expert_assertion_unvalidated"},
                 )
                 graph.add_edge(edge)
 
@@ -277,10 +287,13 @@ def add_proof_links(graph: KnowledgeGraph) -> None:
 
         for target_id in pn["proves"]:
             if graph.get_node(target_id):
+                # LA-649: the existence of a formal proof is asserted,
+                # not verified against any artifact -- honestly labeled.
                 edge = GraphEdge(
                     source=pn["id"],
                     target=target_id,
                     edge_type=EdgeType.PROVES,
+                    metadata={"evidence_basis": "expert_assertion_unvalidated"},
                     weight=1.0,
                 )
                 graph.add_edge(edge)
@@ -302,11 +315,14 @@ def _link_coverage_data(kg: KnowledgeGraph, coverage_map: Any) -> None:
                     properties={"ratio": ratio, "covered": stats.get("functions_covered", 0)},
                 )
                 kg.add_node(metric_node)
+                # measurement-derived: the weight is the computed coverage
+                # ratio, honestly distinct from expert assertions.
                 edge = GraphEdge(
                     source=metric_node.id,
                     target=feat_id,
                     edge_type=EdgeType.MEASURES,
                     weight=ratio,
+                    metadata={"evidence_basis": "measured_coverage_stats"},
                 )
                 kg.add_edge(edge)
     except Exception:
