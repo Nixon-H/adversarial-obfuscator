@@ -68,7 +68,7 @@ def cmd_configure(args):
 
 def cmd_repositories(args):
     provider, disc = resolve_provider(args.provider, args.token)
-    repos = provider.list_repos(limit=args.limit)
+    repos = provider.list_repositories(limit=args.limit)
     for r in repos:
         _out("%s  [%s]  push=%s admin=%s" % (
             r.get("full_name"), r.get("visibility", "?"),
