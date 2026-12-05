@@ -154,19 +154,38 @@ def mutating_vm_pipeline(
             opcode_map[name] = logical
 
         bc = compile_to_bytecode(target_func, opcode_map, build_seed)
-        key = hashlib.sha256(build_seed + func_name.encode()).digest()[:32]
-        encrypted = encrypt_bytecode(bc, key)
-        encrypted_bytecodes[func_name] = encrypted
-        all_bytecode.extend(frame_encrypted_container(encrypted))
 
+        # Line audit LA-108: the mutation used to run AFTER encryption and
+        # its output was discarded -- the embedded bytecode was never
+        # mutated, and the interpreter was generated with no opcode map at
+        # all, so even a correct chain could not execute.  The mutation is
+        # the protection this pipeline exists for: apply it FIRST, encrypt
+        # the mutated bytes, and generate the interpreter from the same
+        # opcode permutation below.
         mutated_bc, meta = mutate_instruction_universe(
             bc, build_seed, level=mutation_level,
         )
+        mutation_opcode_map = meta["opcode_map"]
+
+        key = hashlib.sha256(build_seed + func_name.encode()).digest()[:32]
+        encrypted = encrypt_bytecode(mutated_bc, key)
+        encrypted_bytecodes[func_name] = encrypted
+        all_bytecode.extend(frame_encrypted_container(encrypted))
 
         vm_func = IrFuncCls(f"_vm_{func_name}", IrType.i32())
         modified_ir.functions.append(vm_func)
 
-    interpreter_source = _generate_interpreter_source()
+    # The interpreter must dispatch by the SAME permutation the mutation
+    # applied.  The mutation map is deterministic in (build_seed, level),
+    # so every function shares one interpreter.  Reuse the ephemeral
+    # machinery: it consumes exactly this logical->physical int map shape.
+    from .ephemeral_isa import generate_interpreter_dispatch_table
+    seed_for_dispatch = build_seed[0] if build_seed else None
+    dispatch_table = generate_interpreter_dispatch_table(
+        mutation_opcode_map, build_seed, seed=seed_for_dispatch)
+    interpreter_source = generate_ephemeral_interpreter_source(
+        dispatch_table, mutation_opcode_map,
+        dispatch_key=seed_for_dispatch or 0)
 
     return modified_ir, bytes(all_bytecode), interpreter_source
 
