@@ -13,7 +13,9 @@ def test_shim_hex_variadic():
 def test_lowered_separator_form_executes():
     import io, contextlib
     import obfuscator.lowering as lw
-    src = 'print(bytes(b"\xde\xad\xbe\xef").hex(":"))\n'
+    # escape-free construction: the payload source spells the bytes via
+    # fromhex so no nested escape layers exist at all
+    src = 'print(bytes.fromhex("deadbeef").hex(":"))\n'
     out, n = lw.lower_source_self_contained(src, lw.DEFAULT_ON)
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
