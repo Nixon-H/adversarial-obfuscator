@@ -219,6 +219,14 @@ class PlaintextExposureMetric:
         function_scores = self.compute_function_scores()
 
         recommendations: List[str] = []
+        # LA-516: unmatched plaintext appearances are the worst-case
+        # outcome -- surface them explicitly, since they now count
+        # toward exposure instead of vanishing from the measurement.
+        unmatched = self._tracker.get_unmatched_appearances() if hasattr(self._tracker, "get_unmatched_appearances") else []
+        for comp, fn, _ts in unmatched:
+            recommendations.append(
+                f"CRITICAL: plaintext in '{comp}/{fn}' never disappeared -- "
+                "worst-case memory exposure (never wiped or re-encrypted).")
         if overall > 50:
             recommendations.append("Plaintext exposure score is high (>50). Consider encrypting data earlier.")
         if total_exposure > total_execution_ns // 2:

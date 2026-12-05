@@ -912,3 +912,5 @@ Process: self-reference pin trap hit again (LA-490 comment). Semantic-direction 
 Next criticals in queue: LA-497 (difficulty curves circular synthetic functions), then remaining scan. Mac-workstation requirement still entirely unfulfilled.
 
 - **LA-497 critical FIXED**: difficulty curves generated points from hard-coded power laws then fit power laws back to those same points, reporting r_squared as validation — circular by construction. Now honestly labeled analytic projections (measured=False, model_definition provenance, parameters reported directly), circular fitting theater removed entirely. Pin: test_linefix_difficulty_curves (4).
+
+- **LA-516 critical FIXED**: unmatched plaintext appearances (never wiped — worst case) counted as ZERO exposure since no closing event existed. Now count to end of observation window + surfaced as CRITICAL in report recommendations. Pin: test_linefix_unmatched_exposure (4).

@@ -195,7 +195,36 @@ class ExposureTracker:
                 if appears is not None:
                     total_ns += ev.timestamp_ns - appears.timestamp_ns
                     appears = None
+        if appears is not None:
+            # LA-516: plaintext that appears and never disappears is the
+            # WORST-case exposure outcome -- yet the pre-fix simply
+            # dropped the open window, so never wiping plaintext yielded
+            # ZERO measured exposure.  An unmatched appearance is
+            # exposed until the end of the observation window: the
+            # latest measured event in the stream, or now.
+            measured = [e for e in self._events if e.provenance == "runtime_measured"]
+            window_end = max((e.timestamp_ns for e in measured), default=0)
+            end = max(window_end, time.monotonic_ns()) if window_end else time.monotonic_ns()
+            total_ns += max(end - appears.timestamp_ns, 0)
         return total_ns
+
+    def get_unmatched_appearances(self) -> List[tuple]:
+        """LA-516: component/function pairs whose plaintext appeared and
+        never disappeared within the measured stream -- the worst-case
+        memory-exposure outcome, surfaced explicitly instead of dropped."""
+        open_windows: dict = {}
+        unmatched: List[tuple] = []
+        for ev in self._events:
+            if ev.provenance != "runtime_measured":
+                continue
+            key = (ev.component, ev.function)
+            if ev.event_type == ExposureEventType.PLAINTEXT_APPEARS:
+                open_windows[key] = ev
+            elif ev.event_type == ExposureEventType.PLAINTEXT_DISAPPEARS:
+                open_windows.pop(key, None)
+        for key, ev in open_windows.items():
+            unmatched.append((key[0], key[1], ev.timestamp_ns))
+        return unmatched
 
     def get_total_exposure_time(self) -> int:
         """
