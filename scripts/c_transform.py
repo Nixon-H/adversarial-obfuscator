@@ -1038,7 +1038,62 @@ def substitute_constants_mba(source: str, seed: bytes,
     # on a 76 MB payload).
     depth = 0
     scanned = 0
+    # LA-339: the scan is a plain regex with no lexer, so integer-looking
+    # text INSIDE string literals, char literals and comments was being
+    # MBA-substituted -- silently corrupting runtime string contents
+    # while cc -fsyntax-only still passed.  Build a one-pass mask of
+    # positions inside strings/chars/comments and skip matches there.
+    def _string_comment_mask(s):
+        mask = bytearray(len(s))
+        i, n = 0, len(s)
+        state = 0  # 0=code 1=string 2=char 3=line-comment 4=block-comment
+        while i < n:
+            c = s[i]
+            if state == 0:
+                if c == '"':
+                    state = 1
+                elif c == "'":
+                    state = 2
+                elif c == '/' and i + 1 < n and s[i+1] == '/':
+                    state = 3
+                elif c == '/' and i + 1 < n and s[i+1] == '*':
+                    state = 4
+                i += 1
+                continue
+            mask[i] = 1
+            if state == 1:
+                if c == '\\':
+                    if i + 1 < n:
+                        mask[i+1] = 1
+                    i += 2
+                    continue
+                if c == '"':
+                    state = 0
+            elif state == 2:
+                if c == '\\':
+                    if i + 1 < n:
+                        mask[i+1] = 1
+                    i += 2
+                    continue
+                if c == "'":
+                    state = 0
+            elif state == 3:
+                if c == '\n':
+                    state = 0
+                    i += 1
+                    continue
+            elif state == 4:
+                if c == '*' and i + 1 < n and s[i+1] == '/':
+                    mask[i+1] = 1
+                    state = 0
+                    i += 2
+                    continue
+            i += 1
+        return mask
+    _sc_mask = _string_comment_mask(source)
     for m in _CONST_ASSIGN.finditer(source):
+        if m.start() < len(_sc_mask) and _sc_mask[m.start()]:
+            continue  # inside a string/char/comment: never rewrite text
         seg = source[scanned:m.start()]
         depth += seg.count("{") - seg.count("}")
         scanned = m.start()
