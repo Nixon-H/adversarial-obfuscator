@@ -117,6 +117,15 @@ def stage_attack_replay(args: Any) -> Optional[List[ReplayResult]]:
 
     if replay_flag:
         log("ATTACK_REPLAY", "Replaying captured attacks...")
+        # LA-294: the engine reads redteam_config.binary_path /
+        # redteam_config.source_path, but args carries the payload path
+        # under .payload -- so both lookups returned None and replay
+        # could never run at all.  Wire the resolved paths under the
+        # names the engine actually reads.
+        if not getattr(args, "binary_path", None) and binary_path:
+            args.binary_path = binary_path
+        if not getattr(args, "source_path", None) and source_path:
+            args.source_path = source_path
         replay = AttackReplay(store_dir, args)
         results = replay.replay_all()
 
