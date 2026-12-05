@@ -619,14 +619,22 @@ class VMInterpreter:
         self._set_reg(dst, val)
 
     def _handle_lea(self):
-        """
-        LEA dst, src: Load effective address (placeholder).
+        """LEA dst, src: dst = reg[dst] + reg[src] (effective address).
 
-        Currently consumes operands without effect. In the C interpreter,
-        this would compute address = reg[dst] + reg[src].
+        This used to consume both operands and return without setting
+        anything: bytecode using the documented opcode silently lost the
+        computed address and continued with a stale register (line audit
+        LA-113).  The documented semantics are additive addressing, the
+        same arithmetic shape as ADD but without the arithmetic-carry
+        meaning -- flags follow the result like every data movement.
         """
-        self._read_reg()
-        self._read_reg()
+        dst = self._read_reg()
+        src = self._read_reg()
+        a = self._reg(dst)
+        b = self._reg(src)
+        result = (a + b) & 0xFFFFFFFFFFFFFFFF
+        self._set_reg(dst, result)
+        self._set_flags(result, a, b)
 
     def _handle_jmp(self):
         """JMP target: PC = target (unconditional jump, absolute 32-bit)."""

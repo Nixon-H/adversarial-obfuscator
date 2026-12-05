@@ -156,3 +156,24 @@ def test_la109_pipelines_emit_framed_archive():
     src = inspect.getsource(vm)
     assert "all_bytecode.extend(frame_encrypted_container(encrypted))" in src
     assert "all_bytecode.extend(encrypted)" not in src
+
+
+def test_la113_lea_computes_effective_address():
+    """LEA dst, src must compute dst = reg[dst] + reg[src] — it used to
+    consume both operands and return without any effect."""
+    from vm.interpreter import VMInterpreter
+    vm = VMInterpreter(bytes([15, 2, 3]))  # LEA r2, r3
+    vm.state["regs"][2] = 100
+    vm.state["regs"][3] = 23
+    state = vm.run(max_steps=100)
+    assert state["regs"][2] == 123
+
+
+def test_la113_lea_zero_operand_identity():
+    """LEA with a zero source is the identity — sanity on the flag path."""
+    from vm.interpreter import VMInterpreter
+    vm = VMInterpreter(bytes([15, 2, 3]))
+    vm.state["regs"][2] = 7
+    vm.state["regs"][3] = 0
+    state = vm.run(max_steps=100)
+    assert state["regs"][2] == 7
