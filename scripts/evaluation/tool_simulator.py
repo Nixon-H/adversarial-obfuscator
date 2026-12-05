@@ -53,42 +53,46 @@ class ToolSimulator:
 
     @staticmethod
     def _score_bb_accuracy(blocks: int, sensitivity: int) -> int:
+        # LA-503: monotone resistance estimate -- the pre-fix ladder was
+        # doubly inverted (zero evidence -> 95, decreasing with protection).
         if blocks <= 0:
-            return 95
+            return 5
         if blocks <= sensitivity // 4:
-            return 90
+            return 25
         if blocks <= sensitivity // 2:
-            return 75
+            return 45
         if blocks <= sensitivity:
-            return 60
+            return 65
         ratio = blocks / sensitivity
-        score = max(5, 60 - int(ratio * 1.5 * 40))
+        score = 65 + int(min(ratio - 1.0, 1.0) * 30)
         return min(95, score)
 
     @staticmethod
     def _score_function_recovery(opaque_count: int, limit: int) -> int:
+        # LA-503: monotone resistance estimate (see _score_bb_accuracy).
         if opaque_count <= 0:
-            return 95
+            return 5
         if opaque_count <= limit // 4:
-            return 85
+            return 25
         if opaque_count <= limit // 2:
-            return 65
-        if opaque_count <= limit:
             return 45
+        if opaque_count <= limit:
+            return 65
         ratio = opaque_count / limit
-        score = max(5, 45 - int(ratio * 1.5 * 35))
+        score = 65 + int(min(ratio - 1.0, 1.0) * 30)
         return min(95, score)
 
     @staticmethod
     def _score_decompilation(mba_depth: int, limit: int) -> int:
+        # LA-503: monotone resistance estimate (see _score_bb_accuracy).
         if mba_depth <= 0:
-            return 95
+            return 5
         if mba_depth <= limit // 4:
-            return 80
+            return 25
         if mba_depth <= limit // 2:
-            return 55
+            return 45
         if mba_depth <= limit:
-            return 35
+            return 65
         ratio = mba_depth / limit
-        score = max(5, 35 - int(ratio * 2.0 * 30))
+        score = 65 + int(min(ratio - 1.0, 1.0) * 30)
         return min(95, score)

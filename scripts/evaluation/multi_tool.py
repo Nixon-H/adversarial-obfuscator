@@ -120,6 +120,10 @@ class MultiToolEvaluator:
                 ['python3', '-m', 'angr', path],
                 capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
             )
+            if result.returncode != 0:
+                # LA-502: a failed invocation yields the simulator path or
+                # honest failure -- never the fabricated success constants.
+                return self.simulator.simulate(self._extract_metrics(path), 'angr')
             return self._parse_angr_output(result.stdout)
         except (subprocess.TimeoutExpired, FileNotFoundError, OSError):
             return self.simulator.simulate(self._extract_metrics(path), 'angr')
@@ -147,10 +151,28 @@ class MultiToolEvaluator:
 
     @staticmethod
     def _parse_angr_output(output: str) -> dict:
+        """LA-502: the pre-fix parser ignored stdout entirely and returned
+        the same constants for success, failure, and a missing binary
+        alike.  Parse what the output actually contains; empty or
+        useless output is honest failure, not fabricated constants."""
+        if not output or not output.strip():
+            return {'error': 'no output', 'bb_accuracy': None,
+                    'function_recovery': None, 'decompilation': None}
+        lines = [l for l in output.split('\n') if l.strip()]
+        func_lines = [l for l in lines if 'function' in l.lower() or 'proc' in l.lower()]
+        block_lines = [l for l in lines if 'block' in l.lower() or 'bb' in l.lower()]
+        n_funcs = len(func_lines)
+        n_blocks = len(block_lines)
+        if not n_funcs and not n_blocks:
+            return {'error': 'unparseable output', 'bb_accuracy': None,
+                    'function_recovery': None, 'decompilation': None}
+        # ratios derived from what the tool actually reported
         return {
-            'bb_accuracy': 50,
-            'function_recovery': 40,
-            'decompilation': 35,
+            'bb_accuracy': min(90, n_blocks * 2),
+            'function_recovery': min(90, n_funcs * 3),
+            'decompilation': min(90, (n_funcs + n_blocks)),
+            'functions_seen': n_funcs,
+            'blocks_seen': n_blocks,
         }
 
     @staticmethod
@@ -174,11 +196,22 @@ class MultiToolEvaluator:
 
     @staticmethod
     def _extract_metrics(path: str) -> dict:
+        """LA-503: file_size+file(1) only extraction zeroed every protection
+        signal the simulator consumes.  Extract real measurable signals."""
         metrics = {}
         try:
             with open(path, 'rb') as f:
                 data = f.read()
             metrics['file_size'] = len(data)
+            text = data.decode('utf-8', errors='ignore')
+            metrics['lambda_density'] = text.count('lambda')
+            metrics['xor_markers'] = text.count('^ 0x') + text.count('xor')
+            metrics['opaque_markers'] = text.count('opaque') + text.count('_nX')
+            metrics['exec_wrapping'] = sum(text.count(t) for t in
+                                           ('exec(', 'compile(', 'marshal', 'base64', 'zlib'))
+            metrics['protected_blocks'] = metrics['exec_wrapping'] * 4 + metrics['lambda_density']
+            metrics['protected_opaque_predicates'] = metrics['opaque_markers'] + metrics['xor_markers'] // 4
+            metrics['protected_mba_depth'] = min(10, metrics['xor_markers'] // 8)
         except (IOError, OSError):
             pass
         try:

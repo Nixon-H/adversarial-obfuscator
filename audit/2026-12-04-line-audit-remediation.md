@@ -888,3 +888,14 @@ Process notes: self-reference pin trap hit twice more (LA-302, LA-304) — pins 
 - **LA-438 critical FIXED**: coordinator retained complete plaintext algorithm centrally — only the length is kept (the single consumer needed only a ratio). Pins: test_linefix_recovery_prevention (4).
 
 Process notes: replace-with-count-1 hit the wrong of two same-shaped anchors once (LA-409 service loop landed in the sibling worker — caught by witness); spawn-context workers need module-level functions and file-based witnesses; monkeypatching targets works because the parent resolves the target at Process creation.
+
+## Addendum — evaluation-validity criticals (LA-475 through LA-503), 2026-12-06 late++
+
+- **LA-480 critical FIXED** (`79f2313a` joint): AI benchmark truncated to 8k prefix but scored as full artifact. Whole-artifact line-boundary chunking now covers everything. Pin: test_linefix_ai_resistance (5).
+- **LA-481 critical FIXED** (joint): hard-coded 13-pass list on every report. Passes measured from artefact manifest; absent evidence honestly unmeasured.
+- **LA-489 critical FIXED** (`54713111`): angr/bninja/ghidra simulators — file_size-only extraction zeroed all inputs, zero branch returned 95% resistance for plaintext, ladders decreased with protection. Real signal extraction + monotone resistance estimates. Witnessed plaintext ~5 vs obfuscated ~90. Pin: test_linefix_tool_benches (4).
+- **LA-490 critical FIXED** (joint): angr real path divided blocks_resolved by itself — tautological 100%. Honest non-computable percentages; composite from real exploration-coverage ratio.
+- **LA-502 critical FIXED**: multi-tool _parse_angr_output ignored stdout — hard-coded constants for success/failure/missing alike. Now parses real output, honest failure on empty/unparseable, returncode checked.
+- **LA-503 critical FIXED**: multi-tool extraction zeroed protection inputs (same disease as LA-489); tool_simulator ladders doubly inverted. Corrected + pre-existing tests reconciled to resistance semantics. Semantics note: components are now consistently resistance ESTIMATES (higher = more resistant) across all benches; two pre-existing tests that pinned the inverted ordering were reconciled with documentation.
+
+Process: self-reference pin trap hit again (LA-490 comment). Semantic-direction analysis required care — the incoherence was pre-existing across the whole evaluation layer.

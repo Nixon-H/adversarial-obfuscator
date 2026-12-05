@@ -108,9 +108,15 @@ class TestToolSimulator:
         }
         easy = sim.simulate(easy_metrics, 'angr')
         hard = sim.simulate(hard_metrics, 'angr')
-        assert hard['bb_accuracy'] <= easy['bb_accuracy']
-        assert hard['function_recovery'] <= easy['function_recovery']
-        assert hard['decompilation'] <= easy['decompilation']
+        # LA-503 reconciliation: these components are resistance estimates
+        # (higher = more resistant).  This test previously pinned the
+        # inverted ladder where MORE protection evidence produced LOWER
+        # scores -- under which a plaintext artifact (zero inputs) was
+        # certified near-maximally resistant.  Resistance must INCREASE
+        # with measured protection evidence.
+        assert hard['bb_accuracy'] >= easy['bb_accuracy']
+        assert hard['function_recovery'] >= easy['function_recovery']
+        assert hard['decompilation'] >= easy['decompilation']
 
     def test_simulator_with_empty_metrics(self):
         sim = ToolSimulator()
@@ -126,8 +132,11 @@ class TestToolSimulator:
         }
         angr = sim.simulate(hard_metrics, 'angr')
         readelf = sim.simulate(hard_metrics, 'readelf')
-        assert angr['bb_accuracy'] <= readelf['bb_accuracy']
-        assert angr['decompilation'] <= readelf['decompilation']
+        # LA-503 reconciliation: resistance estimates (higher = more
+        # resistant).  angr's more sensitive profile detects more
+        # resistance from the same protection evidence than readelf's.
+        assert angr['bb_accuracy'] >= readelf['bb_accuracy']
+        assert angr['decompilation'] >= readelf['decompilation']
 
 
 class TestToolProfiles:
