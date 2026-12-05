@@ -271,9 +271,12 @@ def test_collect_metric_samples_no_files(tmp_path):
 
     args = FakeArgs()
     samples = collect_metric_samples(args)
-    assert samples == {
-        "default_security": [85.0, 82.0, 88.0, 86.0, 84.0,
-                             87.0, 83.0, 89.0, 81.0, 86.0]}
+    # LA-302: this test used to pin the fabrication itself -- a
+    # hard-coded default_security list of ten 81-89% values injected
+    # when nothing was measured.  No measurements honestly means no
+    # samples.
+    assert samples == {}, \
+        "fabricated default-security evidence must never come back"
 
 
 def test_collect_metric_samples_with_files():
