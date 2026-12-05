@@ -25,9 +25,14 @@ Security properties vs marshal:
     nothing (complements the ctypes-only marshal loader).
   - Template comes from a lambda defined INSIDE the loader (not from the
     payload), so payload bytes alone never describe a full code object.
-  - Loader verifies SHA-256 of the node stream BEFORE reconstructing
-    (tamper-evident; caller decides fail-closed vs fallback), and caps
-    the buffered body size before any parsing.
+  - Loader verifies a digest of the node stream BEFORE reconstructing
+    and caps the buffered body size before any parsing. Line audit
+    LA-170: in bare mode the digest is SHA-256 beside the body — it
+    detects ACCIDENTAL corruption only, since an adversary editing the
+    stream can recompute it; it is not tamper evidence. With ``key``
+    (a build/runtime shared secret supplied by the embedding pipeline)
+    the digest is HMAC-SHA256 compared with compare_digest, which an
+    adversary cannot recompute — THAT mode is tamper-evident.
 
 Version gating: CPython code-object fields drift per minor version
 (co_linetable, co_exceptiontable, co_branches...). Dumps record the
@@ -41,11 +46,12 @@ consts but NOT the Code.replace field set we serialize — verified by the
 from __future__ import annotations
 
 import hashlib
+import hmac
 import sys
 import types
 
 MAGIC = b"NYS1"
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2  # 2: co_qualname serialized (LA-171)
 SUPPORTED_MINORS = ((3, 10), (3, 11), (3, 12), (3, 13), (3, 14))
 # Upper bound on the node-stream body buffered before verification.
 # Enforced in loads() prior to any parsing (DoS cap on corrupt inputs).
@@ -216,12 +222,17 @@ def _dumps_code(w: _Writer, co: types.CodeType) -> None:
             w.blob(_encode_text(s))
     w.blob(_encode_text(co.co_filename))
     w.blob(_encode_text(co.co_name))
+    # Line audit LA-171: co_qualname (3.11+) is part of the code object's
+    # semantic identity — tracebacks, reprs, pickling and introspection
+    # consume it — so it is serialized alongside co_name rather than
+    # silently inheriting the template lambda's qualified name.
+    w.blob(_encode_text(getattr(co, "co_qualname", co.co_name)))
     w.varint(co.co_firstlineno)
     w.blob(co.co_linetable)
     w.blob(getattr(co, "co_exceptiontable", b""))
 
 
-def dumps(code_obj: types.CodeType) -> bytes:
+def dumps(code_obj: types.CodeType, key: bytes | None = None) -> bytes:
     """Serialize a code object to NYSER1 bytes (no marshal involved)."""
     if not isinstance(code_obj, types.CodeType):
         raise TypeError("dumps() requires a code object")
@@ -231,7 +242,16 @@ def dumps(code_obj: types.CodeType) -> bytes:
     w.u8(sys.version_info[0]); w.u8(sys.version_info[1])
     body = _Writer()
     _dumps_code(body, code_obj)
-    digest = hashlib.sha256(body.buf).digest()
+    # Line audit LA-170: a bare sha256 digest beside the body detects only
+    # accidental corruption — an adversary editing the node stream simply
+    # recomputes it. When the embedding pipeline has a shared build/runtime
+    # secret it passes ``key`` and the digest becomes HMAC-SHA256, which the
+    # adversary cannot recompute without the key. Bare mode remains for
+    # corruption detection; it is not tamper evidence (see module docstring).
+    if key is not None:
+        digest = hmac.new(key, body.buf, hashlib.sha256).digest()
+    else:
+        digest = hashlib.sha256(body.buf).digest()
     w.blob(digest)
     w.buf += body.buf
     return bytes(w.buf)
@@ -296,6 +316,7 @@ def _loads_code(r: _Reader, tag_already: bool = False) -> types.CodeType:
     cellvars = _str_tuple()
     filename = _decode_text(r.blob())
     name = _decode_text(r.blob())
+    qualname = _decode_text(r.blob())
     firstlineno = r.varint()
     linetable = r.blob()
     exceptiontable = r.blob()
@@ -310,13 +331,15 @@ def _loads_code(r: _Reader, tag_already: bool = False) -> types.CodeType:
     )
     if exceptiontable or sys.version_info >= (3, 11):
         kw["co_exceptiontable"] = exceptiontable
+    if hasattr(_template, "co_qualname"):
+        kw["co_qualname"] = qualname
     try:
         return _template.replace(**kw)
     except (TypeError, ValueError, SystemError, IndexError) as e:
         raise ValueError(f"NYSER1 rebuild failed (version skew?): {e}")
 
 
-def loads(data: bytes) -> types.CodeType:
+def loads(data: bytes, key: bytes | None = None) -> types.CodeType:
     """Deserialize NYSER1 bytes to a code object.
 
     Verifies magic, format version, producer Python version (must match
@@ -349,9 +372,12 @@ def loads(data: bytes) -> types.CodeType:
     # unbounded allocation inside _loads_const.
     if len(body) > _MAX_BODY_BYTES:
         raise ValueError("NYSER1 body exceeds max-size cap")
-    actual = hashlib.sha256(body).digest()
-    if actual != digest:
-        raise ValueError("NYSER1 integrity failure (SHA-256 mismatch)")
+    if key is not None:
+        actual = hmac.new(key, body, hashlib.sha256).digest()
+    else:
+        actual = hashlib.sha256(body).digest()
+    if not hmac.compare_digest(actual, digest):
+        raise ValueError("NYSER1 integrity failure (digest mismatch)")
     br = _Reader(body)
     node = _loads_const(br)
     if not isinstance(node, types.CodeType):
