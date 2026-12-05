@@ -67,13 +67,16 @@ def emit_gate_snippet(mapping: dict[str, str]) -> str:
     name appears at any rewritten call site.
     """
     lines = [
-        "from functools import lru_cache as _nxg_lru",
         "_NXG_MAP = {",
     ]
     for dotted in sorted(mapping, key=mapping.get):  # type: ignore[arg-type]
         lines.append(f"    {mapping[dotted]!r}: {dotted!r},")
     lines.append("}")
-    lines.append("@_nxg_lru(maxsize=None)")
+    # Line audit LA-131: this resolver must NOT cache. Ordinary Python
+    # re-resolves os.system/open/... at every call, so payload code that
+    # monkeypatches or replaces a privileged function between calls must
+    # observe the replacement. lru_cache frozen the first resolution
+    # forever, silently changing valid program semantics.
     lines.append("def _nx_get(_token):")
     lines.append("    _dotted = _NXG_MAP[_token]")
     lines.append("    _parts = _dotted.split('.')")
