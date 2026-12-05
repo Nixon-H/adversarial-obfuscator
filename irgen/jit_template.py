@@ -205,6 +205,23 @@ def jit_pipeline(
     if seed is None:
         import secrets
         seed = secrets.token_bytes(32)
+
+    # Line audit LA-021: the pre-fix transformation dropped every target
+    # function body and appended only the __jit_init_<name> initializer —
+    # the resulting module contained no callable implementation of the
+    # function at all, so anything that invoked it failed at runtime while
+    # the pipeline reported success.  A JIT-compiled replacement requires a
+    # working runtime JIT execution path, which does not exist in-tree
+    # (see LA-098/LA-099: the decrypt/compile machinery is scaffolding).
+    # Rather than emit modules that cannot execute, fail closed: callers
+    # must not mistake this scaffolding for a working transformation.
+    raise NotImplementedError(
+        "jit_pipeline cannot produce an executable module: the JIT runtime "
+        "execution path is not implemented (LA-021/LA-098/LA-099). The "
+        "transformation dropped target function bodies without leaving a "
+        "callable replacement; refusing to emit silently-broken modules."
+    )
+
     result = IrModule(ir_module.name + "_jit")
     template_blobs = []
     for func in ir_module.functions:
