@@ -165,15 +165,27 @@ impl Drop for TransientExecManager {
     }
 }
 
-extern "C" fn wipe_handler() {
-    let entries = GLOBAL_REGISTRY
-        .lock()
-        .ok()
-        .and_then(|reg| reg.clone())
-        .unwrap_or_default();
+/// Wipe every registered transient block. Shared by the atexit handler
+/// and the self-destruct path — which exits via `_exit` and therefore
+/// never runs atexit handlers (line audit LA-072).
+///
+/// Locking is best-effort on purpose: this runs on exit/teardown paths
+/// where blocking on a contended mutex could deadlock the very exit the
+/// caller is trying to perform. An uncontended lock is the normal case;
+/// a contended one means another thread is mid-registration, and the
+/// process is going down either way.
+pub(crate) fn wipe_all_registered() {
+    let entries = match GLOBAL_REGISTRY.try_lock() {
+        Ok(reg) => reg.clone().unwrap_or_default(),
+        Err(_) => return,
+    };
     for (addr, size) in entries {
         unsafe { TransientExecManager::erase_block(addr, size) };
     }
+}
+
+extern "C" fn wipe_handler() {
+    wipe_all_registered();
 }
 
 pub fn wipe_registry_on_exit() {

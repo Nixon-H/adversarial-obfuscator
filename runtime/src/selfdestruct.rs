@@ -25,15 +25,16 @@ pub fn arm_self_destruct() {
 fn scrub_and_exit_inner(code: i32) -> ! {
     EXIT_CODE.store(code, Ordering::SeqCst);
 
-    unsafe {
-        let mut tmp = [0u8; 4096];
-        for byte in tmp.iter_mut() {
-            *byte = 0;
-        }
-        for i in 0..16 {
-            core::ptr::write_volatile(&mut tmp[i], 0);
-        }
-    }
+    // Line audit LA-072: the scrub that used to live here wiped a fresh
+    // zero-valued 4096-byte local — memory that never held a secret in its
+    // life — while every real secret stayed exactly where it was. It was
+    // theater in the most literal sense. Real secrets are the memory
+    // regions their owners explicitly registered as transient; wipe those.
+    // This path exits through `_exit` (the register-scrubbing asm below),
+    // so the atexit-registered wipe NEVER runs here — without this call
+    // the tamper-exit path, the one place scrubbing matters most, erased
+    // nothing at all.
+    crate::transient::wipe_all_registered();
 
     #[cfg(target_arch = "x86_64")]
     unsafe {
