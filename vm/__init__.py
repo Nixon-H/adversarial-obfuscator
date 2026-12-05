@@ -258,9 +258,16 @@ static uint8_t vm_read_byte(struct vm_state* vm, const uint8_t* bc, size_t bc_le
 }}
 
 static uint32_t vm_read_u32(struct vm_state* vm, const uint8_t* bc, size_t bc_len) {{
-    uint32_t val = 0;
-    for (int i = 0; i < 4; i++) val = (val << 8) | vm_read_byte(vm, bc, bc_len);
-    return val;
+    /* The compiler writes IMM32/ABS_ADDR little-endian (struct.pack '<I')
+     * and the Python interpreter reconstructs little-endian -- but this
+     * loop assembled big-endian, so every absolute jump/call/branch target
+     * in the generated C VM was byte-swapped (line audit LA-110): control
+     * flow diverged from the Python VM on every multi-byte target. */
+    uint32_t b0 = vm_read_byte(vm, bc, bc_len);
+    uint32_t b1 = vm_read_byte(vm, bc, bc_len);
+    uint32_t b2 = vm_read_byte(vm, bc, bc_len);
+    uint32_t b3 = vm_read_byte(vm, bc, bc_len);
+    return (b3 << 24) | (b2 << 16) | (b1 << 8) | b0;
 }}
 
 static uint8_t vm_read_reg(struct vm_state* vm, const uint8_t* bc, size_t bc_len) {{
