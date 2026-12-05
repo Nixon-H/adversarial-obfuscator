@@ -6982,7 +6982,25 @@ def _VERIFY_INTEGRITY():
                     UI._out(" %sℹ Sectioned build: shipping the hybrid "
                             "loader (section pack + moving decryption)%s"
                             % (UI.CYAN, UI.RESET))
-    except Exception:
+    except Exception as _hybrid_prep_exc:
+        # Line audit LA-235: the hybrid preparation/stamping/signing failure
+        # used to vanish into a silent non-hybrid build — the operator asked
+        # for the stronger artifact and got the weaker one with no signal at
+        # all. The downgrade is now loud and carries the reason, and
+        # NIXON_REQUIRE_HYBRID=1 refuses it outright (same posture as
+        # NIXON_REQUIRE_PROVENANCE for signing).
+        import traceback as _hy_tb
+        _hy_reason = "hybrid preparation failed: %s: %s" % (
+            type(_hybrid_prep_exc).__name__, _hybrid_prep_exc)
+        if os.environ.get("NIXON_REQUIRE_HYBRID") == "1":
+            raise SystemExit(
+                _hy_reason + "; NIXON_REQUIRE_HYBRID=1 refuses to ship the "
+                "non-hybrid package as a silent downgrade")
+        UI.warn(_hy_reason + " -- falling back to the non-hybrid package "
+                "(protection downgrade; investigate before shipping)")
+        UI.warn("hybrid failure detail:\n" + "".join(
+            _hy_tb.format_exception_only(
+                type(_hybrid_prep_exc), _hybrid_prep_exc)))
         _hybrid_src = None
     for i, (suffix, is_debug) in enumerate(variants):
         prefix = "│   └─" if i == len(variants) - 1 else "│   ├─"
