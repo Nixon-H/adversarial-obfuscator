@@ -2,7 +2,7 @@ import sys, os, zipfile, base64, io, tokenize, py_compile, shutil, tempfile, ran
 from datetime import datetime
 from . import utils as _nixon_utils
 from .utils import (
-    ConfigManager, GitHubBuildFarm, HAS_NUMPY, NEXT_H_SOURCE, STRING_SESSION_KEY, UI,
+    ConfigManager, GitHubBuildFarm, NEXT_H_SOURCE, STRING_SESSION_KEY, UI,
     check_dependencies, enable_log_redirect, fast_xor_bytes, next_h
 )
 from .transforms import get_random_var_name, stego_wrap_output
@@ -503,11 +503,12 @@ def get_Nixon_Enc_table(outer_key: bytes | None = None):
     return blob_b85, key_a_b85, key_b_b85
 def get_legacy_count(): return sum(len(t) for t in STRING_TABLES.values())
 def swizzle_bytecode(data, key):
-    if HAS_NUMPY:
-        # Lazy import: numpy is optional, and `utils.np` only exists when
-        # it is installed.  Importing it at module level made the whole
-        # package unimportable on a numpy-less interpreter.
-        from obfuscator.core.np_safe import np
+    # Line audit LA-203: the capability question is answered at point of use
+    # through np_safe's own stub (falsy when numpy is unavailable), not through
+    # an import-time module attribute — importing this module must never probe
+    # anything.
+    from obfuscator.core.np_safe import np
+    if np:
         arr = np.frombuffer(data, dtype=np.uint8).copy()
         k = np.frombuffer(key, dtype=np.uint8)
         k_tiled = np.resize(k, len(arr))

@@ -600,35 +600,67 @@ def _print_banner():
 └───────────────────────────────────┘
 """
     print(banner)
-def _probe_numpy():
-    """Is numpy importable *and* working?
-
-    This used to be a bare `import numpy` at module scope. On Windows with
-    CPython 3.14 numpy crashes the interpreter natively (ACCESS_VIOLATION,
-    0xC0000005) while importing `numpy._core.printoptions`, and a native crash
-    is not an ImportError, so the `except ImportError` guard did not run and
-    merely importing `obfuscator.core` killed the process.
-
-    The probe is a capability test, not a requirement: numpy is not used by this
-    module. So it runs here, catches everything an import can raise, and callers
-    that would have used numpy simply take their fallback path.
-    """
-    import subprocess as _sp
+def _numpy_available():
+    """In-process numpy capability answer via np_safe — never a subprocess."""
     try:
-        # In a SUBPROCESS: on Windows + CPython 3.14 numpy dies with an
-        # ACCESS_VIOLATION while importing, and no except clause can catch a
-        # native crash -- it takes the interpreter with it. A child process can
-        # die without harming the builder.
-        r = _sp.run([sys.executable, "-c", "import numpy"],
-                    stdout=_sp.DEVNULL, stderr=_sp.DEVNULL, timeout=60)
-        return r.returncode == 0
+        from obfuscator.core.np_safe import np as _np, _Unavailable as _U
+        return not isinstance(_np, _U)
     except Exception:
         return False
 
 
-#: Kept as a module attribute for compatibility with callers that read it.
-#: Probed lazily rather than at import: see _probe_numpy.
-HAS_NUMPY = _probe_numpy()
+def _probe_numpy():
+    """Is numpy importable *and* working?
+
+    Historical note: this probe once spawned a subprocess because on Windows
+    with CPython 3.14 numpy crashes the interpreter natively while importing
+    and no except clause can catch that. The subprocess protection now lives
+    in the platform check inside ``np_safe`` — on the crashing pairing numpy
+    is never imported at all — so the probe is a plain in-process capability
+    question and costs nothing when numpy is absent.
+    """
+    return _numpy_available()
+
+
+#: Line audit LA-203: this used to be ``HAS_NUMPY = _probe_numpy()`` at module
+#: scope — a *subprocess* spawned on every import of this module, with a 60s
+#: timeout, in a file whose own docstring claimed the probe was lazy. On
+#: constrained or offline hosts merely importing obfuscator.core stalled.
+#: The probe is now genuinely lazy AND a plain static attribute: a flag object
+#: that resolves the capability through np_safe's in-process platform-guarded
+#: import (no subprocess — the native-crash concern that motivated the
+#: subprocess is already handled there by the Windows/3.14 platform check)
+#: the first time its truthiness is evaluated, and caches the answer.
+class _LazyNumpyFlag:
+    """Numpy capability flag that probes on first evaluation, never at import."""
+
+    def __init__(self):
+        self._resolved = None
+
+    def _probe(self):
+        if self._resolved is None:
+            self._resolved = _numpy_available()
+        return self._resolved
+
+    def __bool__(self):
+        return self._probe()
+
+    def __eq__(self, other):
+        if isinstance(other, bool):
+            return self._probe() == other
+        return NotImplemented
+
+    def __ne__(self, other):
+        eq = self.__eq__(other)
+        if eq is NotImplemented:
+            return eq
+        return not eq
+
+    def __repr__(self):
+        return "HAS_NUMPY(%r)" % (self._resolved,)
+
+
+HAS_NUMPY = _LazyNumpyFlag()
 STRING_SESSION_KEY = secrets.token_bytes(32)
 def _next_h_impl(current, step):
     return int.from_bytes(hashlib.sha256(str(current).encode() + str(step).encode()).digest()[:8], 'little')
@@ -1084,34 +1116,19 @@ class GitHubBuildFarm:
         self.proxies=tor_proxies(tor_proxy) if use_tor else None
         self.headers={"Authorization":f"token {token}","Accept":"application/vnd.github.v3+json"}
         self.base_url="https://api.github.com"
-        if use_tor:self.base_url=self._resolve_doh("api.github.com")
+        # Line audit LA-204: the Tor path used to rewrite this to
+        # ``https://<doh-resolved-ip>`` — which could never establish a valid
+        # TLS connection (GitHub's certificate is not valid for a bare IP),
+        # leaked the DoH query itself OUTSIDE the Tor transport, and was
+        # redundant from the start: ``tor_proxies`` uses ``socks5h://``, so
+        # the Tor exit node already performs DNS resolution remotely, which
+        # is precisely the privacy property the DoH detour was meant to buy.
+        # The base URL therefore stays the real hostname in every mode.
+        if use_tor:
+            print(" [*] [Tor] DNS resolution delegated to the Tor exit node "
+                  "(socks5h) — no local or plaintext-third-party lookup")
         self.repo_name="nixon-build-farm-native"
         self.username=self._get_username()
-    def _resolve_doh(self,domain):
-        try:
-            url=f"https://8.8.8.8/resolve?name={domain}&type=A"
-            import requests
-            r=requests.get(url,timeout=10,proxies=self.proxies)
-            data=r.json()
-            if "Answer" in data:
-                ip=data["Answer"][0]["data"]
-                print(f" [*] [DoH] Resolved {domain} -> {ip}")
-                self.headers["Host"]=domain
-                return f"https://{ip}"
-        except Exception as e:print(f" [!] DoH Resolution Failed: {e}")
-        # Fallback: the plain hostname instead of a DoH-resolved address.
-        # The TRAFFIC still goes through the configured proxy -- every
-        # request carries self.proxies -- so the Tor transport is not
-        # dropped; what is lost is the DoH resolution path itself.  Say
-        # so, because "DoH failed" and "the request left over the direct
-        # connection" are very different statements.
-        if self.proxies:
-            print(f" [!] DoH resolution failed: using {domain} directly "
-                  f"(traffic still goes through the configured proxy)")
-        else:
-            print(f" [!] DoH resolution failed: using {domain} directly, "
-                  f"with NO proxy -- this request will NOT go through Tor")
-        return f"https://{domain}"
     def _get_username(self):
         # Resilient, like the removed Nuitka farm's version was: the username
         # only names the disposable build repo, so an auth failure here must
