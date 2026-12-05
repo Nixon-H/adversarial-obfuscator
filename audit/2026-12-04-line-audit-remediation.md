@@ -373,3 +373,10 @@ LA-076 (7c853288): enabled-but-proofless ledger verification now fails closed �
 
 Process note: LA-074/075 are the same fail-open class as LA-076 — the runtime cluster shared a pattern of protections that silently degraded to nothing. All four are now fail-closed or honestly keyed.
 
+## Addendum 15 — LA-080/085: hardware measurement and cryptographic correctness (2026-12-05)
+
+| Finding | Commit | Fix summary |
+|---|---|---|
+| LA-080 | 141d7cb7 | HPC key derivation measures with one persistent perf counter (the read_pmc before/after pair reintroduced the LA-079 fresh-counter defect — each reading was an independent near-zero); hardware plausibility now derives from a nonzero count after guaranteed-countable work instead of equality with an arithmetic function unrelated to any hardware counter |
+| LA-085 | 2e42b866 | crypto-CFG block authorization uses keyed HMAC-SHA256 encrypt-then-MAC verified before decryption — the unkeyed digest inside malleable CTR gave zero authenticity under known plaintext; HMAC byte-exact against the Python reference; tamper-rejection pinned |
+
