@@ -651,7 +651,10 @@ def _parse_instruction_line(line: str, block: IrBlock, var_types: dict):
         return
 
     if opcode == 'load':
-        ty_str = parts[1]
+        # The serializer emits ``load i32, ptr %p`` -- parts[1] carries a
+        # trailing comma, and IrType('i32,') is a corrupted kind that
+        # silently mismatches every downstream type comparison (LA-007).
+        ty_str = parts[1].rstrip(',')
         if len(parts) >= 4 and parts[2] == 'ptr':
             ptr = IrValue(IrType.ptr())
             ptr.name = parts[3].rstrip(',')
@@ -690,9 +693,30 @@ def _parse_instruction_line(line: str, block: IrBlock, var_types: dict):
 
     if opcode == 'call':
         ret_type_str = parts[1]
-        func_name = parts[2].rstrip('(') if '(' not in parts[2] else parts[2]
+        # The serializer emits ``call i32 @g(%b, 2)`` -- the callee token is
+        # ``@g(``, so a whitespace split leaves the '(' attached, and the
+        # operands were never parsed at all: every reconstructed call lost
+        # its entire argument list (LA-007).  Parse the callee up to '('
+        # and reconstruct the operand values inside the parentheses.
+        m = re.match(r'call\s+(\S+)\s+(@?[\w$.]+)\((.*)\)\s*$', line)
+        if m:
+            ret_type_str = m.group(1)
+            func_name = m.group(2)
+            arg_tokens = [a.strip() for a in m.group(3).split(',') if a.strip()]
+        else:
+            func_name = parts[2].split('(')[0]
+            arg_tokens = []
+        operands = []
+        for tok in arg_tokens:
+            if tok.lstrip('-').isdigit():
+                operands.append(IrValue.const_int(int(tok)))
+            else:
+                vty = IrType(var_types.get(tok, 'i32'))
+                v = IrValue(vty)
+                v.name = tok
+                operands.append(v)
         inst = IrInstruction('call', IrType(ret_type_str) if ret_type_str != 'void' else None,
-                          func_name=func_name)
+                          operands=operands, func_name=func_name)
         inst.parent_block = block
         if result_name:
             inst.result.name = result_name
@@ -701,11 +725,22 @@ def _parse_instruction_line(line: str, block: IrBlock, var_types: dict):
         return
 
     if opcode == 'phi':
-        ty_str = parts[1]
-        incs = []
-        for m in re.finditer(r'\[\s*(\S+)\s*,\s*(\S+)\s*\]', line):
-            incs.append((m.group(1), m.group(2)))
-        inst = IrInstruction('phi', IrType(ty_str))
+        ty_str = parts[1].rstrip(',')
+        # The serializer emits ``[%v, label %block]`` pairs.  The old regex
+        # captured the literal keyword ``label`` as the label -- and then
+        # the pairs were never attached to the instruction at all, so every
+        # reconstructed phi lost all incoming edges (LA-007).
+        operands = []
+        for m in re.finditer(
+                r'\[\s*(\S+)\s*,\s*label\s+(\S+)\s*\]', line):
+            val_tok, label_tok = m.group(1), m.group(2)
+            if val_tok.lstrip('-').isdigit():
+                v = IrValue.const_int(int(val_tok))
+            else:
+                v = IrValue(IrType(var_types.get(val_tok, ty_str)))
+                v.name = val_tok
+            operands.append((v, label_tok))
+        inst = IrInstruction('phi', IrType(ty_str), operands=operands)
         inst.parent_block = block
         if result_name:
             inst.result.name = result_name
