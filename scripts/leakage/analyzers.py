@@ -50,6 +50,43 @@ from .metrics import (
 )
 
 
+def _match_functions(original_ir, obfuscated_ir):
+    """Match functions across original/obfuscated IR.
+
+    LA-654: the pre-fix matched ONLY by name -- so when obfuscation
+    actually renamed functions (its entire purpose), the join was empty,
+    nothing was compared, and zero-comparison fed the similarity math as
+    zero-similarity: leakage read artificially LOW precisely when the
+    protection worked.  Structural comparisons (signatures, params,
+    types) must not depend on the survival of names.  Matching is now
+    name-keyed where possible, positional otherwise (renaming transforms
+    preserve order), with the basis honestly reported.
+    """
+    orig_funcs = list(original_ir.functions)
+    obf_funcs = list(obfuscated_ir.functions)
+    orig_by_name = {f.name: f for f in orig_funcs}
+    obf_by_name = {f.name: f for f in obf_funcs}
+    pairs = []
+    used_obf = set()
+    # name-keyed matches first
+    for name, of in orig_by_name.items():
+        if name in obf_by_name:
+            pairs.append((of, obf_by_name[name]))
+            used_obf.add(id(obf_by_name[name]))
+    basis = "name_keyed"
+    if not pairs and len(orig_funcs) == len(obf_funcs) and len(orig_funcs) > 0:
+        # positional fallback: equal counts + no name overlap means the
+        # renamer hit everything -- order is the only honest correspondence
+        pairs = list(zip(orig_funcs, obf_funcs))
+        basis = "positional"
+    elif not pairs:
+        # LA-654: unequal counts mean insertion/deletion transforms --
+        # ordinal correspondence is unreliable, so structural comparison
+        # is honestly INCONCLUSIVE, never fake-zero similarity.
+        basis = "inconclusive_count_mismatch"
+    return pairs, basis
+
+
 class VariableLeakageAnalyzer:
     """
     Measures variable-level semantic leakage.
@@ -70,16 +107,13 @@ class VariableLeakageAnalyzer:
                 evidence={"error": "IR missing .functions attribute", "inconclusive": True},
             )
         name_preservation = compute_name_preservation(original_ir, obfuscated_ir)
-        orig_funcs = {f.name: f for f in original_ir.functions}
-        obf_funcs = {f.name: f for f in obfuscated_ir.functions}
+        pairs, match_basis = _match_functions(original_ir, obfuscated_ir)
         param_preserved = 0
         param_total = 0
         type_preserved = 0
         type_total = 0
-        for fname, ofunc in obf_funcs.items():
-            if fname in orig_funcs:
-                ofunc_orig = orig_funcs[fname]
-                for (oname, otype), (pname, ptype) in zip(ofunc_orig.params, ofunc.params):
+        for orig_f, obf_f in pairs:
+                for (oname, otype), (pname, ptype) in zip(orig_f.params, obf_f.params):
                     param_total += 1
                     if oname == pname:
                         param_preserved += 1
@@ -100,6 +134,12 @@ class VariableLeakageAnalyzer:
                 "type_preservation": round(type_leakage, 2),
                 "param_count": param_total,
                 "type_count": type_total,
+                "match_basis": match_basis,
+                "functions_compared": len(pairs),
+                # LA-654: positional matching means names were renamed --
+                # structural comparisons are real, but the correspondence
+                # is ordinal, not verified identity.
+                "inconclusive": len(pairs) == 0,
             },
         )
 
@@ -139,8 +179,26 @@ class FunctionLeakageAnalyzer:
                 sig_match += 1.0
             else:
                 sig_match += 0.0
+        # LA-654: when names are obfuscated the intersection is empty and
+        # NOTHING was compared -- the pre-fix fed signature_score=0.0 into
+        # similarity as if signatures genuinely differed, flattering the
+        # protection exactly when it worked.  Structural comparison uses
+        # positional matching in that case.
+        sig_inconclusive = False
+        if sig_total == 0:
+            pairs, match_basis = _match_functions(original_ir, obfuscated_ir)
+            for of, nf in pairs:
+                sig_total += 1
+                if of.return_type.kind == nf.return_type.kind:
+                    sig_match += 1.0
+            sig_inconclusive = len(pairs) == 0
         signature_score = sig_match / max(sig_total, 1) if sig_total > 0 else 0.0
-        similarity = count_match * 0.3 + name_jaccard * 0.4 + signature_score * 0.3
+        if sig_inconclusive:
+            # honestly unmeasurable component: EXCLUDE it and reweight,
+            # never feed zero-comparison as zero-similarity
+            similarity = (count_match * 0.3 + name_jaccard * 0.4) / 0.7
+        else:
+            similarity = count_match * 0.3 + name_jaccard * 0.4 + signature_score * 0.3
         leakage = similarity * 100.0
         return LeakageScore(
             level=LeakageLevel.FUNCTION,
