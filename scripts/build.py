@@ -2304,7 +2304,10 @@ in config/default.json.
                 _code = f.read()
             stage_micro_fragment(_code, opts)
         except Exception as e:
-            log("ERROR", f"Micro-fragment execution failed: {e}")
+            # Opted-in explicitly via --research micro-fragment: a failed
+            # validation must fail the build, not log and ship green.
+            raise RuntimeError(
+                f"micro-fragment stage failed (explicitly enabled): {e}") from e
     else:
         log("SKIP", "Micro-fragment execution not enabled (use --research micro-fragment)")
 

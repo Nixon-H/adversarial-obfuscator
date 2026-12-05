@@ -48,11 +48,30 @@ def stage_micro_fragment(code: str, opts) -> dict:
             fragment_size=fragment_size,
         )
         executor.fragment_code(code)
+        # LA-285: the pre-fix stage discarded the fragments and key while
+        # reporting the feature enabled -- nothing consumable survived.
+        # No runtime ships for this mechanism, so the honest role of the
+        # stage is build-time validation: the fragments must decrypt back
+        # to the exact input in order, or the machinery is noise.
+        from scripts.fragment.micro_fragment import _derive_sequence_key, _xor_encrypt
+        reconstructed = b""
+        for frag in executor.fragments:
+            key = _derive_sequence_key(executor.master_key, frag.index)
+            reconstructed += _xor_encrypt(frag.encrypted, key)
+        if reconstructed != code.encode("utf-8"):
+            raise RuntimeError(
+                "micro-fragment round-trip failed: fragments do not "
+                "decrypt back to the input source")
+        log("MICRO_FRAGMENT", "Round-trip validation: PASS (source reconstructed)")
         mf_config = {
             # master_key withheld from the sidecar (audit round 2).
-            "master_key": "<withheld>",
+            # LA-285: the key is destroyed in-build; this file records
+            # build-time validation evidence, not a runnable artifact.
+            "evidence_kind": "build-time validation only",
+            "master_key": "<destroyed>",
             "fragment_size": fragment_size,
             "total_fragments": len(executor.fragments),
+            "roundtrip_validated": True,
             "enabled": True,
         }
         mf_config_path = os.path.join(BUILD_DIR, "micro_fragment_config.json")

@@ -498,7 +498,8 @@ def test_research_sidecars_withhold_key_material():
     rolling = open("scripts/stages/stage_rolling_keys.py").read()
     assert '"chain_secret": "<withheld>"' in rolling
     micro = open("scripts/stages/stage30_micro_fragment.py").read()
-    assert '"master_key": "<withheld>"' in micro
+    # LA-285: generated for in-build validation and destroyed.
+    assert '"master_key": "<destroyed>"' in micro
     history = open("scripts/stages/stage12_history_bound.py").read()
     # LA-279: the secret is generated for in-build validation and
     # destroyed; the evidence file says so honestly.
