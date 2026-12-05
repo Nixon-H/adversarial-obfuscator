@@ -138,15 +138,12 @@ class RopFunctionCompiler:
             pattern = f"pop r{reg}; ret"
         addr = self._find_gadget(pattern)
         if addr is None:
-            for gaddr, ginfo in self.gadgets_db.items():
-                if isinstance(ginfo, dict):
-                    sig = ginfo.get("signature", "")
-                else:
-                    sig = str(ginfo)
-                if sig.startswith("pop") and "ret" in sig:
-                    addr = int(gaddr)
-                    break
-        if addr is None:
+            # The old fallback accepted ANY "pop ... ret" gadget regardless
+            # of register, then emitted the immediate as if it had landed
+            # in the requested one: a value meant for rdi could execute as
+            # rax -- every argument in the wrong register while the chain
+            # appeared buildable (line audit LA-038).  There is no correct
+            # fallback for a wrong-register pop; the compile must fail.
             raise RuntimeError(f"Cannot find pop gadget for {reg}")
         self.chain.append(addr)
         self.chain.append(value & 0xFFFFFFFFFFFFFFFF)
@@ -632,21 +629,27 @@ class RopFunctionCompiler:
         """
         stub = bytearray()
 
+        # mov rsp, pivot_address -- rsp must point AT the chain head.
         stub.extend([0x48, 0xBC])
         stub.extend(pivot_address.to_bytes(8, 'little'))
 
         stack_cookie = 0xDEADBEEFCAFEBABE ^ _stable_id(repr(tuple(chain)))
-        # mov rax, imm64; push rax -- the cookie has to land on the stack.
-        # `mov rsi, imm64` (48 BE) only parked it in a register.
+        # Line audit LA-039: the old stub pushed the cookie AFTER switching
+        # rsp, so it landed at rsp -- on top of the chain head -- and the
+        # terminal `jmp rsp` then executed the cookie bytes as code.  A ROP
+        # chain is data, not code: execution begins when a `ret` pops the
+        # first gadget address into rip.  The cookie now survives in r15
+        # (integrity state for any later verification step) instead of
+        # corrupting the executing stack.
+        # mov rax, imm64 (cookie)
         stub.extend([0x48, 0xB8])
         stub.extend(stack_cookie.to_bytes(8, 'little'))
-        stub.append(0x50)
-
-        stub.extend([0x49, 0x89, 0xE7])
-
+        # mov r15, rax
+        stub.extend([0x49, 0x89, 0xC7])
+        # mov rbp, rsp -- record the chain base
         stub.extend([0x48, 0x89, 0xE5])
-
-        stub.extend([0xFF, 0xE4])
+        # ret -- pop chain[0] into rip; the chain begins executing
+        stub.append(0xC3)
 
         return bytes(stub)
 

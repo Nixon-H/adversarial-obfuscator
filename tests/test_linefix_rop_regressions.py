@@ -87,3 +87,43 @@ def test_la037_divergent_phi_rejects_uniform_phi_folds():
     c = RopFunctionCompiler(_db())
     c.compile_ir_function(uniform)  # completing without raising IS the contract
     assert c.var_map.get("%1") == 5 or "%1" not in c.var_map
+
+
+def test_la038_wrong_register_pop_fallback_rejects():
+    """A missing pop-rdi gadget must fail the compile; falling back to
+    pop-rax puts the immediate in the wrong register silently."""
+    from irgen.rop_compiler import RopFunctionCompiler
+    db = {hex(0x1000): {"signature": "pop rax; ret"}}
+    with pytest.raises(RuntimeError):
+        RopFunctionCompiler(db)._emit_pop_imm("rdi", 5)
+
+
+def test_la038_exact_register_pop_still_emits():
+    """The exact-gadget path is unchanged: pop rdi emits fine when present."""
+    from irgen.rop_compiler import RopFunctionCompiler
+    db = {hex(0x2000): {"signature": "pop rdi; ret"}}
+    c = RopFunctionCompiler(db)
+    c._emit_pop_imm("rdi", 0x42)
+    assert c.chain == [0x2000, 0x42]
+
+
+def test_la039_pivot_ends_in_ret_not_jmp_rsp():
+    """ROP chains are data: execution must start by ret-popping chain[0],
+    never by jmp rsp executing the chain bytes as code."""
+    from irgen.rop_compiler import RopFunctionCompiler
+    stub = RopFunctionCompiler({}).emit_stack_pivot([0x42424242], 0x1000)
+    assert stub[-1] == 0xC3
+    assert bytes([0xFF, 0xE4]) not in stub
+
+
+def test_la039_cookie_does_not_corrupt_chain_stack():
+    """The cookie must not be pushed onto rsp after the pivot: no push rax
+    (0x50) may follow the rsp switch."""
+    from irgen.rop_compiler import RopFunctionCompiler
+    stub = RopFunctionCompiler({}).emit_stack_pivot([0x42424242], 0x1000)
+    # layout: 48 bc <8> | 48 b8 <8> | 49 89 c7 | 48 89 e5 | c3
+    assert stub[:2] == bytes([0x48, 0xBC])
+    assert int.from_bytes(stub[2:10], "little") == 0x1000
+    assert 0x50 not in stub[10:]
+    # integrity cookie materializes in r15 for later verification
+    assert bytes([0x49, 0x89, 0xC7]) in stub

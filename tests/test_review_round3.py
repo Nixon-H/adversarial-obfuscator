@@ -184,14 +184,22 @@ def test_fragmentation_coordinator_calls_every_fragment():
     assert len(calls) == 4
 
 
-def test_rop_stub_pushes_the_cookie():
+def test_rop_stub_preserves_the_cookie_in_r15():
+    # Line audit LA-039 reconciliation: the pin used to require the cookie
+    # be PUSHED onto the executing stack -- where it overwrote the chain
+    # head and was then executed as code by `jmp rsp`.  The preserved
+    # contract is cookie materialization for integrity checking (now in
+    # r15) plus a ROP-correct kickoff: `ret` pops chain[0] into rip.
     from irgen.rop_compiler import RopFunctionCompiler
 
     compiler = RopFunctionCompiler({})
     stub = compiler.emit_stack_pivot([0x42424242], 0x1000)
-    # mov rax, imm64 ; push rax
+    # mov rax, imm64 cookie ; mov r15, rax
     assert bytes([0x48, 0xB8]) in stub
-    assert stub[stub.index(bytes([0x48, 0xB8])) + 10] == 0x50
+    assert bytes([0x49, 0x89, 0xC7]) in stub
+    # terminates in ret (0xC3), never jmp rsp (0xFF 0xE4)
+    assert stub[-1] == 0xC3
+    assert bytes([0xFF, 0xE4]) not in stub
 
 
 def test_chaff_rotate_avoids_shift_by_width():
