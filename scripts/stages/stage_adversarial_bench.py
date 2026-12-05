@@ -57,7 +57,35 @@ def stage_adversarial_bench(args: Any) -> Optional[dict]:
     suite.load_tests(generator, count=count)
 
     log("ADV_BENCH", f"Running {len(suite.tests)} adversarial tests...")
-    suite.run_all(pipeline=None)
+
+    def _pipeline_probe(source_code: str) -> str:
+        """LA-290: run the adversarial input through the real transformation
+        path rather than a bare exec().  The tests target pipeline
+        subsystems (proof/irgen/mutation/coverage), so the measurement
+        exercises the actual machinery: irgen compilation plus the
+        optimizer, the same path the build itself uses.  A timeout or
+        crash here means the adversarial input defeated the subsystem --
+        that is what the benchmark exists to measure.  The previous
+        pipeline=None run measured a bare interpreter exec, which says
+        nothing about the pipeline at all."""
+        import signal
+
+        def _alarm(signum, frame):
+            raise TimeoutError("pipeline probe timed out (adversarial input caused a hang)")
+
+        from irgen.compile import compile_py_to_ir
+        from irgen.optimize import optimize
+        old_handler = signal.signal(signal.SIGALRM, _alarm)
+        signal.alarm(20)
+        try:
+            module = compile_py_to_ir(source_code, strict=False)
+            module = optimize(module, level=1)
+            return "compiled:%d-functions" % len(getattr(module, "functions", []) or [])
+        finally:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, old_handler)
+
+    suite.run_all(pipeline=_pipeline_probe)
 
     report = suite.generate_report()
 
