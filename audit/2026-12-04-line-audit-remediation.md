@@ -412,3 +412,12 @@ Process note: the Mac workstation requirement keeps proving itself — the arm64
 | LA-101 | c6d30185 | JIT pages write-then-execute, never RWX: RW allocation, seal after copy, writability restored before every scrub; manager gains explicit seal/unseal transitions |
 | LA-102 | 5ebe92d7 | state-ISA rotation is a real seed-derived permutation with encode() inverse — encoder/decoder consistency by construction at every rotation state |
 
+## Addendum 20 — LA-103/104/105/106: VM decode and ISA correctness cluster (2026-12-05)
+
+| Finding | Commit | Fix summary |
+|---|---|---|
+| LA-103 | a945591a | instruction decoding fails closed on truncated/malformed operands in all three encoding modes plus unknown modes — ValueError replaces clamp-and-decode; valid round-trips unaffected |
+| LA-104 | e1f1a090 | Fisher-Yates shuffles exact-uniform via rejection sampling in runtime_derive_isa and the LA-102 permutation generator (same defect class caught in review of the new code) |
+| LA-105 | 6d72ba0c | mutated bytecode containers no longer carry the cleartext mutation seed — SHA-256 fingerprint for audit correlation, opcode_map metadata preserved |
+| LA-106 | 48c6dd90 | IR unreachable compiles to a real HALT opcode (36) instead of fall-through NOP — ISA gains halting primitive, interpreter handler stops execution |
+
