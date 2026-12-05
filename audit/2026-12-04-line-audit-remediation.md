@@ -87,6 +87,7 @@ Ledger addendum 2 (fourth window, HEAD pending): **ALL 26 CRITICALS FIXED**.
 | LA-042 | high | variants left no binding under the original callable name | module-level alias emitted post-scramble binding the original name to the renamed implementation; end-to-end exec pins |
 | LA-025 | high | inverse bytecode remapping keyed operand widths by input bytes — width-crossing permutations desynchronized | explicit reverse parameter; widths always keyed by the true logical opcode, mirroring vm/ephemeral_isa.py; pre-fix desync regression-proven |
 | LA-026 | med | handler permutation emitted PC advance before computes/stores despite claiming semantic preservation | advance now emitted dead last; within-group shuffle diversity preserved |
+| LA-029 | med | basic-block merging left stale phi incoming labels — malformed SSA downstream | successor phi labels rewritten to the merged block; merges decline conservatively when the absorbed block contains phis |
 | pre-existing | — | orphaned compute_integrity_tag test broke cargo test compilation since LA-099 | removed (function was deleted as superseded forgery-aid) |
 
 **Crypto-integrity cluster design note (LA-086/087)**: the decrypt APIs were
@@ -96,7 +97,7 @@ scaffolding — fixed in place to the correct contract: wire format
 crypto_cfg's established construction. When the encryption-side tooling is
 built, the contract is already correct.
 
-HIGH-SEVERITY QUEUE (next, in order of blast radius): LA-029
+HIGH-SEVERITY QUEUE (next, in order of blast radius): LA-024 (micro-JIT filler alignment), LA-030/031
 (inverse opcode remapping broken), LA-029 (block merging stale phis),
 LA-032/033 (TEE stub serialization), LA-044/045 (watermark),
 LA-050+ (LLVM lowering string phis).
