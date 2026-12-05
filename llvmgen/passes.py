@@ -731,7 +731,14 @@ def apply_speculative_traps(ir_text: str, config: dict | None = None) -> str:
             keep_lines.append(f"  {ext_var} = zext i1 {cond_var} to i64")
             keep_lines.append(f"  {hint_var} = call i64 @llvm.expect.i64(i64 {ext_var}, i64 1)")
             keep_lines.append(f"  {trap_var} = icmp ne i64 {hint_var}, 0")
-            keep_lines.append(f"  br i1 {trap_var}, label %{spec_trap}, label %{real_check}")
+            # Line audit LA-055: llvm.expect RETURNS its first argument,
+            # so {trap_var} here is exactly the original condition — and
+            # the pre-fix branch sent the TRUE (legitimate, expected) edge
+            # through the poison noise while the unexpected edge bypassed
+            # it, backwards from the feature's purpose.  The legitimate
+            # edge must go straight to the real dispatch; the unexpected
+            # edge carries the speculative noise.
+            keep_lines.append(f"  br i1 {trap_var}, label %{real_check}, label %{spec_trap}")
             block["lines"] = keep_lines
             new_blocks.append(block)
 
