@@ -85,6 +85,7 @@ Ledger addendum 2 (fourth window, HEAD pending): **ALL 26 CRITICALS FIXED**.
 | LA-021 | high | jit_pipeline dropped target functions with no callable replacement | fail-closed NotImplementedError — never emit silently-broken modules |
 | LA-023 | high | micro-JIT register swap maps unvalidated | composed-bijection validation (explicit + implicit identity): non-injective/colliding/out-of-range/non-integer maps fail closed |
 | LA-042 | high | variants left no binding under the original callable name | module-level alias emitted post-scramble binding the original name to the renamed implementation; end-to-end exec pins |
+| LA-025 | high | inverse bytecode remapping keyed operand widths by input bytes — width-crossing permutations desynchronized | explicit reverse parameter; widths always keyed by the true logical opcode, mirroring vm/ephemeral_isa.py; pre-fix desync regression-proven |
 | pre-existing | — | orphaned compute_integrity_tag test broke cargo test compilation since LA-099 | removed (function was deleted as superseded forgery-aid) |
 
 **Crypto-integrity cluster design note (LA-086/087)**: the decrypt APIs were
@@ -94,7 +95,7 @@ scaffolding — fixed in place to the correct contract: wire format
 crypto_cfg's established construction. When the encryption-side tooling is
 built, the contract is already correct.
 
-HIGH-SEVERITY QUEUE (next, in order of blast radius): LA-025
+HIGH-SEVERITY QUEUE (next, in order of blast radius): LA-026 (handler permutation PC-advance ordering), LA-029
 (inverse opcode remapping broken), LA-029 (block merging stale phis),
 LA-032/033 (TEE stub serialization), LA-044/045 (watermark),
 LA-050+ (LLVM lowering string phis).
