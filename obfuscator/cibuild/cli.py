@@ -22,7 +22,16 @@ def _out(msg):
         _u._console.write(str(msg) + "\n")
         _u._console.flush()
     except Exception:
-        _out(msg)
+        # Line audit LA-148: the handler used to call _out(msg) again with
+        # unchanged state — unbounded recursion on any console failure,
+        # exactly where a diagnostic path must be most reliable. The
+        # documented stdout fallback now actually exists.
+        try:
+            import sys as _sys
+            _sys.stdout.write(str(msg) + "\n")
+            _sys.stdout.flush()
+        except Exception:
+            pass
 
 
 def _print_json(obj):
@@ -131,12 +140,16 @@ def cmd_verify(args):
                                            sel.manifest["abi_tag"]))
         return 0
     entries = cache_mod.find(cache_mod.DEFAULT_ROOT)
-    _print_json([{"sha256": e.sha256[:16], "path": e.binary_path,
-                  "os": (e.manifest or {}).get("os"),
-                  "arch": (e.manifest or {}).get("arch"),
-                  "abi": (e.manifest or {}).get("abi_tag"),
-                  "verified": (e.manifest or {}).get("extra_tags")}
-                 for e in entries])
+    # Line audit LA-149: cache_mod.find returns (entry, manifest) TUPLES —
+    # iterating them as bare entries raised AttributeError on the first
+    # access, so the cache-listing path never worked. Manifests store
+    # "tags", not "extra_tags".
+    _print_json([{"sha256": entry.sha256[:16], "path": entry.binary_path,
+                  "os": (m or {}).get("os"),
+                  "arch": (m or {}).get("arch"),
+                  "abi": (m or {}).get("abi_tag"),
+                  "verified": (m or {}).get("tags")}
+                 for entry, m in entries])
     return 0
 
 
@@ -145,8 +158,8 @@ def cmd_cache(args):
         return cmd_verify(args)
     if args.cache_action == "purge":
         n = 0
-        for e in cache_mod.find(cache_mod.DEFAULT_ROOT):
-            if cache_mod.invalidate(cache_mod.DEFAULT_ROOT, e.sha256):
+        for entry, _m in cache_mod.find(cache_mod.DEFAULT_ROOT):
+            if cache_mod.invalidate(cache_mod.DEFAULT_ROOT, entry.sha256):
                 n += 1
         _out("purged %d cache entries" % n)
         return 0
