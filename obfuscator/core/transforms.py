@@ -3155,13 +3155,17 @@ def {node.name}(*args, **kwargs):
             _lib.nixon_jit_exec.restype = ctypes.c_int
             _cbytes = _code.encode("utf-8")
             _ret = _lib.nixon_jit_exec(_cbytes, len(_cbytes))
-            if _ret == 0:
-                pass
+            # Whatever the native engine reports, execution continues to the
+            # in-process Python path below: it is the only authoritative
+            # result channel (line audit LA-215 — see the note at the
+            # subprocess path). Operators configuring RUNTIME_JIT_SO must
+            # treat the hook as observational, not as the executor.
         except Exception:
             pass
     _jit_bin = os.environ.get("RUNTIME_JIT_BIN", "")
     if _jit_bin and os.path.exists(_jit_bin) and _jit_pinned(_jit_bin, "RUNTIME_JIT_BIN_SHA256"):
         _tmp_fd = None
+        _tmp = None
         try:
             _tmp_fd, _tmp = tempfile.mkstemp(suffix=".jit")
             os.close(_tmp_fd)
@@ -3172,17 +3176,28 @@ def {node.name}(*args, **kwargs):
                 [_jit_bin, "jit", "exec", _tmp],
                 capture_output=True, timeout=5
             )
-            # Delete the plaintext copy on EVERY path, not just success. The whole
-            # point of the XOR/base64 wrap above is that the source is not lying
-            # around; leaving a decrypted .jit in the temp directory defeated it.
-            try:
-                os.remove(_tmp)
-            except OSError:
-                pass
-            if _result.returncode == 0:
-                return _result.stdout
+            # Line audit LA-215: this path used to ``return _result.stdout``
+            # — substituting the subprocess's captured stdout for the Python
+            # function's actual return value. No external execution channel
+            # can reproduce Python return semantics through stdout bytes, so
+            # every caller received garbage whenever the binary "succeeded".
+            # The external JIT channels are analysis/attractant hooks by
+            # contract: they receive the code, but the authoritative result
+            # ALWAYS comes from the in-process Python execution below —
+            # never from what an external engine prints or reports.
         except Exception:
             pass
+        finally:
+            # Line audit LA-216: the plaintext copy is deleted on EVERY path,
+            # not just the one where subprocess.run returned — a timeout or
+            # spawn failure used to fall into the except with the decrypted
+            # source still lying in the temp directory, defeating the entire
+            # XOR/base64 wrap above.
+            if _tmp is not None:
+                try:
+                    os.remove(_tmp)
+                except OSError:
+                    pass
     # Same reason as the Python wrapper: module globals must be visible, or any
     # function touching a global fails with NameError inside the template.
     _ns = dict(globals())
