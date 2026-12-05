@@ -5,6 +5,15 @@ flow. Each S-box lookup is preceded by a data-dependent branch that modifies
 the lookup index. The branch condition depends on previous S-box outputs
 (feedback path). Creates an entangled data-flow graph between AES rounds
 and program state.
+
+Line audit LA-133, honest contract: this module is an OBFUSCATION-ANALYSIS
+transform, not a cryptographic primitive. The entanglement is stateful and
+irreversible BY DESIGN — that is what makes the data-flow graph entangled.
+It implements neither ShiftRows nor MixColumns, the index folding in the
+S-box helper is part of the entanglement rather than AES, and nothing here
+can decrypt. Nothing in the repository consumes it as an encryption round;
+it must never be used as one. If AES-correct encryption is needed, use the
+authenticated containers in runtime/src/decrypt.rs.
 """
 
 import hashlib
@@ -50,6 +59,9 @@ _AES_SBOX = [
 
 
 def _aes_sbox_lookup(index: int) -> int:
+    # NOT a plain AES S-box lookup: the high-bit folding is part of the
+    # entanglement transform. A real AES implementation indexes
+    # _AES_SBOX[index & 0xFF] directly. See the module docstring.
     return _AES_SBOX[(index & 0xFF) ^ ((index >> 8) & 0xFF)]
 
 
@@ -76,7 +88,13 @@ class WhiteboxFlowEntangler:
     """
 
     def __init__(self, seed: Optional[bytes] = None):
-        self._feedback_state = list(seed or os.urandom(16))
+        # Line audit LA-134: feedback updates index modulo 16, so a seed
+        # shorter than 16 bytes does not fail at construction — it fails
+        # with IndexError rounds later, mid-transform. Validate the
+        # contract where the violation happens: at the boundary.
+        if seed is not None and len(seed) != 16:
+            raise ValueError("seed must be exactly 16 bytes")
+        self._feedback_state = list(seed if seed is not None else os.urandom(16))
         self._sbox_history: List[EntangledSBoxNode] = []
         self._entanglement_graph: Dict[int, List[int]] = {}
         self._round = 0
@@ -128,7 +146,13 @@ class WhiteboxFlowEntangler:
         return actual_output
 
     def process_round(self, state: List[int], round_key: List[int]) -> List[int]:
-        """Process one full AES round with entangled S-box lookups."""
+        """Run one entanglement round over a 16-byte state.
+
+        Despite the historical naming this is NOT an AES round: there is
+        no ShiftRows, no MixColumns, the lookups are stateful and
+        irreversible, and no inverse exists or can exist. The name is
+        retained for API compatibility only.
+        """
         new_state = [0] * 16
         for i in range(16):
             sbox_in = state[i] ^ round_key[i]
