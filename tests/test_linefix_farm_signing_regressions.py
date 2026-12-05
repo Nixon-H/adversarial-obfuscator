@@ -1,6 +1,6 @@
 """LA-205 regression pins: farm workflow must sign the compiled artifact
 itself and carry the sidecar in the upload."""
-import sys, os, io, zipfile, json
+import sys, os, zipfile, json
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 
