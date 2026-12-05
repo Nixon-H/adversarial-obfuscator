@@ -53,6 +53,30 @@ class KernelCapabilities:
         )
 
 
+import platform as _platform
+
+
+def _syscall_number(name: str) -> int | None:
+    """Architecture-gated syscall numbers.
+
+    LA-637: the pre-fix hard-coded x86-64 numbers with no architecture
+    gate -- on aarch64 or any other architecture the probes invoked
+    WRONG syscalls and reported capabilities of unrelated kernel
+    interfaces.  Unknown architectures must not probe at all.
+    """
+    machine = _platform.machine().lower()
+    tables = {
+        "x86_64": {"userfaultfd": 323, "bpf": 321},
+        "amd64": {"userfaultfd": 323, "bpf": 321},
+        "aarch64": {"userfaultfd": 282, "bpf": 280},
+        "arm64": {"userfaultfd": 282, "bpf": 280},
+    }
+    table = tables.get(machine)
+    if table is None:
+        return None
+    return table.get(name)
+
+
 def _check_userfaultfd() -> bool:
     """Check if userfaultfd is available at runtime."""
     uffd_path = "/proc/sys/vm/unprivileged_userfaultfd"
@@ -64,18 +88,18 @@ def _check_userfaultfd() -> bool:
                 return True
         if not LIBC:
             return False
-        SYS_userfaultfd = 323
-        _syscall = None
-        for name in ("syscall", "__syscall", "syscall_no_errno"):
-            fn = getattr(LIBC, name, None)
-            if fn is not None:
-                _syscall = fn
-                break
+        SYS_userfaultfd = _syscall_number("userfaultfd")
+        if SYS_userfaultfd is None:
+            return False
+        _syscall = getattr(LIBC, "syscall", None)
         if _syscall is None:
             return False
         _syscall.restype = ctypes.c_long
-        _syscall.argtypes = (ctypes.c_long,)
-        ret = _syscall(SYS_userfaultfd)
+        # LA-637: userfaultfd(2) takes a flags argument -- the pre-fix
+        # passed NOTHING, so the kernel read an uninitialized register
+        # as flags and the probe result was garbage in both directions.
+        _syscall.argtypes = (ctypes.c_long, ctypes.c_uint)
+        ret = _syscall(SYS_userfaultfd, 0)
         if ret >= 0:
             os.close(ret)
             return True
@@ -93,6 +117,14 @@ def _check_seccomp() -> bool:
         prctl = LIBC.prctl
         prctl.restype = ctypes.c_long
         prctl.argtypes = (ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong)
+        # LA-637 honest semantics: PR_GET_SECCOMP reports the CURRENT
+        # mode, not filter-install capability.  A negative return means
+        # the kernel lacks seccomp entirely (support absent); zero or
+        # positive means the kernel implements seccomp (support present).
+        # Whether unprivileged filter installation is permitted is
+        # additionally governed by no_new_privs and sysctl state, which
+        # this probe cannot measure non-destructively -- consumers must
+        # read this as kernel-support, not install-permission.
         ret = prctl(PR_GET_SECCOMP, 0, 0, 0, 0)
         return ret >= 0
     except Exception:
@@ -110,15 +142,26 @@ def _check_ebpf() -> bool:
     if not LIBC:
         return False
     try:
-        NR_bpf = 321
-        _syscall = getattr(LIBC, "syscall", None)
+        NR_bpf = _syscall_number("bpf")
+        if NR_bpf is None:
+            return False
+        # LA-637: errno capture requires a use_errno-enabled CDLL handle;
+        # ctypes.get_errno() on the shared LIBC handle reads garbage.
+        lib_errno = ctypes.CDLL(None, use_errno=True)
+        _syscall = getattr(lib_errno, "syscall", None)
         if _syscall is None:
             return False
         _syscall.restype = ctypes.c_long
         _syscall.argtypes = (ctypes.c_long, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong)
         BPF_PROG_LOAD = 5
         ret = _syscall(NR_bpf, BPF_PROG_LOAD, None, 0)
-        return ret >= 0 or (ret < 0 and ctypes.get_errno() not in (22, 38, 95))
+        if ret >= 0:
+            return True
+        err = ctypes.get_errno()
+        # ENOSYS/EINVAL mean the interface is absent or the probe itself
+        # malformed; EPERM means present but permission-denied (capability
+        # exists, privilege does not) -- honest reporting distinguishes.
+        return err == 1  # EPERM: capability exists but not for this process
     except Exception:
         return False
 

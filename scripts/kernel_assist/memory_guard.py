@@ -201,21 +201,64 @@ class MemoryGuard:
         uffd = None
         try:
             UFFDIO_API = 0xC018AA3F
-            uffd = os.open("/dev/userfaultfd", os.O_RDWR | os.O_CLOEXEC)
+            # LA-638: /dev/userfaultfd does not exist on Linux -- the fd
+            # is created by the userfaultfd(2) syscall, so the pre-fix
+            # open() always failed and monitoring NEVER activated, while
+            # the registration ioctl number was wrong (a 24-byte shape vs the
+            # kernel's 0xC020AA00) and registration failures were
+            # debug-logged then reported active regardless.  Correct
+            # interface: syscall-created fd, validated API handshake,
+            # per-region registration honestly accounted.
+            from scripts.kernel_assist.detector import _syscall_number
+            nr = _syscall_number("userfaultfd")
+            if nr is None:
+                log.info("MemoryGuard: no userfaultfd syscall number for this architecture")
+                return False
+            libc = ctypes.CDLL(None, use_errno=True)
+            sys_uffd = libc.syscall
+            sys_uffd.restype = ctypes.c_long
+            sys_uffd.argtypes = (ctypes.c_long, ctypes.c_uint)
+            O_CLOEXEC = 0o2000000
+            fd = sys_uffd(nr, O_CLOEXEC)
+            if fd < 0:
+                log.info("MemoryGuard: userfaultfd syscall failed (errno %d), monitor disabled",
+                         ctypes.get_errno())
+                return False
+            uffd = int(fd)
+
+            # validated API handshake -- failure means the kernel's uffd
+            # interface is unusable for us, honestly inactive
             api_struct = struct.pack("=QII", 0xAA, 0, 0)
-            fcntl.ioctl(uffd, UFFDIO_API, bytearray(api_struct))
+            try:
+                fcntl.ioctl(uffd, UFFDIO_API, bytearray(api_struct), True)
+            except OSError as e:
+                os.close(uffd)
+                log.info("MemoryGuard: UFFDIO_API handshake failed: %s", e)
+                return False
             self._uffd_fd = uffd
-            UFFDIO_REGISTER = 0xC018AA01
+            UFFDIO_REGISTER = 0xC020AA00  # kernel-correct: _IOWR(0xAA, 0x00, 32-byte struct)
             UFFDIO_REGISTER_MODE_MISSING = 1
+            registered = 0
+            failed = 0
             for region in self._protected_regions:
                 reg_addr = region["addr"]
                 if isinstance(reg_addr, ctypes.c_void_p):
                     reg_addr = reg_addr.value or 0
-                reg_struct = struct.pack("=QQQ", reg_addr, region["size"], UFFDIO_REGISTER_MODE_MISSING)
+                # struct uffdio_register: range(start,len) + mode + ioctls(out)
+                reg_struct = struct.pack("=QQQQ", reg_addr, region["size"], UFFDIO_REGISTER_MODE_MISSING, 0)
                 try:
-                    fcntl.ioctl(uffd, UFFDIO_REGISTER, bytearray(reg_struct))
-                except Exception:
+                    fcntl.ioctl(uffd, UFFDIO_REGISTER, bytearray(reg_struct), True)
+                    registered += 1
+                except OSError:
+                    failed += 1
                     log.debug("UFFDIO_REGISTER failed for region at 0x%x", reg_addr)
+            if self._protected_regions and registered == 0:
+                # LA-638: zero successful registrations means monitoring
+                # observes NOTHING -- reporting active would be fabrication.
+                os.close(uffd)
+                self._uffd_fd = None
+                log.info("MemoryGuard: all uffd registrations failed (%d), monitor honestly inactive", failed)
+                return False
             self._monitoring_active = True
             self._monitoring_thread = threading.Thread(
                 target=self._uffd_monitor_loop,
@@ -223,7 +266,8 @@ class MemoryGuard:
                 daemon=True,
             )
             self._monitoring_thread.start()
-            log.info("MemoryGuard: userfaultfd monitoring active")
+            log.info("MemoryGuard: userfaultfd monitoring active (%d regions, %d failed)",
+                     registered, failed)
             return True
         except Exception:
             if uffd is not None:
