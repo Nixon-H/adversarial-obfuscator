@@ -465,7 +465,7 @@ def _build_x7_artifact(work):
     env["PYTHONPATH"] = REPO_ROOT + os.pathsep + env.get("PYTHONPATH", "")
     command = [
         sys.executable, "-m", "obfuscator.core.pipeline", "build", source,
-        "--in-place", "--package", "portable", "--no-section-split",
+        "--in-place", "--package", "portable",
         "--opt-level", "0",
         "--access", "net-url=https://127.0.0.1:9443/",
     ]

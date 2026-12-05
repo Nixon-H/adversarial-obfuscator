@@ -410,7 +410,7 @@ def test_build_time_emission_failure_fails_closed():
                                           build_id="sb-failclosed",
                                           split_bootstrap=True)
         except SystemExit as exc:
-            assert "--no-split-bootstrap" in str(exc), str(exc)
+            assert "unconditional" in str(exc), str(exc)
         else:
             raise AssertionError(
                 "emission failure did not fail the build: silent degradation")
@@ -418,25 +418,19 @@ def test_build_time_emission_failure_fails_closed():
         sb_mod.split_bootstrap_key = original
 
 
-def test_build_time_emission_failure_opt_out_still_builds():
-    """The documented escape hatch: --no-split-bootstrap builds fine even
-    when the split machinery itself is broken."""
-    import obfuscator.split_bootstrap as sb_mod
-
-    def _boom(key):
-        raise RuntimeError("shamir unavailable in this test")
-
-    original = sb_mod.split_bootstrap_key
-    sb_mod.split_bootstrap_key = _boom
-    try:
-        src, _, _ = generate_hybrid_loader_script(dict(_BLANKS), b"",
-                                                  _RAW_KEY.hex(),
-                                                  build_id="sb-optout",
-                                                  split_bootstrap=False)
-    finally:
-        sb_mod.split_bootstrap_key = original
-    assert "_NX_SPLIT_BOOTSTRAP_ARMED = False" in src
-    compile(src, "<sb_optout>", "exec")
+def test_no_split_bootstrap_cli_flag_exists():
+    """Operator hard rule (2026-12-06): no security-reducing flags.  The
+    --no-split-bootstrap escape hatch is gone; the Shamir split ships
+    unconditionally and the dead spelling must not parse."""
+    import subprocess
+    r = subprocess.run(
+        [sys.executable, "-m", "obfuscator.core.pipeline", "build",
+         "/nonexistent/probe.py", "--no-split-bootstrap"],
+        capture_output=True, text=True, timeout=60,
+        cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    combined = (r.stdout or "") + (r.stderr or "")
+    assert "unrecognized arguments" in combined, \
+        "--no-split-bootstrap must not parse (rc=%d)" % r.returncode
 
 
 def test_runtime_activation_failure_kills_with_137(tmp_path):

@@ -120,12 +120,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - label: no-section-split
-            args: "--no-section-split"
           - label: sections-2
-            args: "--section-split --section-count 2"
+            args: "--section-count 2"
+          - label: sections-6
+            args: "--section-count 6"
           - label: sections-12
-            args: "--section-split --section-count 12"
+            args: "--section-count 12"
           - label: opt-level-1
             args: "--opt-level 1"
           - label: opt-level-2

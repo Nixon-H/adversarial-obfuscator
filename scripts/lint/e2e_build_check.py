@@ -9,7 +9,7 @@ had (roughly 80% of default builds produced a dead artifact).
 
 Usage::
 
-    python3 scripts/lint/e2e_build_check.py [iterations] [--section-split]
+    python3 scripts/lint/e2e_build_check.py [iterations]
 """
 import os
 import shutil
@@ -119,16 +119,15 @@ def _build_and_run(index, extra=()):
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     iterations = int(args[0]) if args else 5
-    # --no-section-split is passed through to the pipeline; --section-split
-    # names the DEFAULT (the pass is on unless --no-section-split), so it
-    # needs no extra flag -- but it is a KNOWN flag now, and unknown --flags
-    # are an error instead of being silently dropped.
-    known = {"--no-section-split", "--section-split"}
+    # Section splitting is unconditional (the dedicated flags were removed
+    # per the operator's no-new-flags rule), so this script takes no
+    # split-control flag at all; unknown --flags remain an error.
+    known = set()
     unknown = [a for a in sys.argv[1:] if a.startswith("--") and a not in known]
     if unknown:
         print("unknown flags: %s" % unknown, file=sys.stderr)
         return 2
-    extra = ["--no-section-split"] if "--no-section-split" in sys.argv else []
+    extra = []
     failures = []
     for i in range(iterations):
         ok, why = _build_and_run(i, extra)

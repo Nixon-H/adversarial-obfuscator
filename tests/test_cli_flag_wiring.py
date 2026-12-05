@@ -1,6 +1,6 @@
 """Regression tests: the counter-REA CLI flags must control real behaviour.
 
-Audit lineage: the ``--no-anti-rea`` / ``--exclude-rea*`` family was found
+Audit lineage: the ``--no-anti-rea`` / dedicated ``--exclude-rea*`` family was found (the dedicated flags were later removed per the operator no-new-flags rule; the generic --exclude rea.* namespace carries the wiring)
 parsing cleanly with zero consuming references -- a operator could pass
 ``--no-anti-rea`` and ship a fully baited artefact, or pass nothing and ship
 an unbaited one, and neither build nor operator could tell.  These tests pin
@@ -75,16 +75,16 @@ def test_default_build_has_every_shield_on():
     assert cfg["anti_rea_classifier_bait"] is True
 
 
-def test_no_anti_rea_turns_the_base_shields_off():
-    cfg = _config(["build", "x.py", "--no-anti-rea"])
-    assert cfg["anti_rea"] is False
-
-
-def test_anti_rea_flags_compose_last_one_wins():
-    # Both spellings write the same dest, so a later flag overrides an
-    # earlier one -- the ordinary argparse contract an operator expects.
-    assert _parse(["build", "x.py", "--no-anti-rea", "--anti-rea"]).anti_rea is True
-    assert _parse(["build", "x.py", "--anti-rea", "--no-anti-rea"]).anti_rea is False
+def test_no_anti_rea_flag_does_not_parse():
+    # Operator hard rule: the shields are unconditional, the weakening
+    # switch must not exist.
+    for dead in ("--no-anti-rea", "--anti-rea"):
+        try:
+            _parse(["build", "x.py", dead])
+            raise AssertionError("%s must not parse" % dead)
+        except SystemExit:
+            pass
+    assert _config(["build", "x.py"])["anti_rea"] is True
 
 
 def test_anti_rea_level_flows_through():
@@ -96,7 +96,7 @@ def test_anti_rea_level_flows_through():
 # ── parser composition: the exclusion family ─────────────────────────────
 
 def test_exclude_rea_turns_off_all_three_bait_layers():
-    cfg = _config(["build", "x.py", "--exclude-rea"])
+    cfg = _config(["build", "x.py", "--exclude", "rea"])
     assert cfg["anti_rea_compliance_bait"] is False
     assert cfg["anti_rea_cognitive_armor"] is False
     assert cfg["anti_rea_classifier_bait"] is False
@@ -105,28 +105,28 @@ def test_exclude_rea_turns_off_all_three_bait_layers():
 
 
 def test_exclude_rea_bio_turns_off_only_the_classifier_layer():
-    cfg = _config(["build", "x.py", "--exclude-rea-bio"])
+    cfg = _config(["build", "x.py", "--exclude", "rea.bio"])
     assert cfg["anti_rea_classifier_bait"] is False
     assert cfg["anti_rea_cognitive_armor"] is True
     assert cfg["anti_rea_compliance_bait"] is True
 
 
 def test_exclude_rea_cognitive_turns_off_only_the_armor_layer():
-    cfg = _config(["build", "x.py", "--exclude-rea-cognitive"])
+    cfg = _config(["build", "x.py", "--exclude", "rea.cognitive"])
     assert cfg["anti_rea_cognitive_armor"] is False
     assert cfg["anti_rea_classifier_bait"] is True
     assert cfg["anti_rea_compliance_bait"] is True
 
 
 def test_exclude_rea_compliance_turns_off_only_the_compliance_layer():
-    cfg = _config(["build", "x.py", "--exclude-rea-compliance"])
+    cfg = _config(["build", "x.py", "--exclude", "rea.compliance"])
     assert cfg["anti_rea_compliance_bait"] is False
     assert cfg["anti_rea_classifier_bait"] is True
     assert cfg["anti_rea_cognitive_armor"] is True
 
 
 def test_selective_exclusions_accumulate():
-    cfg = _config(["build", "x.py", "--exclude-rea-bio", "--exclude-rea-cognitive"])
+    cfg = _config(["build", "x.py", "--exclude", "rea.bio", "--exclude", "rea.cognitive"])
     assert cfg["anti_rea_classifier_bait"] is False
     assert cfg["anti_rea_cognitive_armor"] is False
     assert cfg["anti_rea_compliance_bait"] is True
@@ -136,18 +136,18 @@ def test_unified_exclude_rea_spelling_lands_on_the_same_keys():
     # The unified --exclude family and the per-layer flags write the same
     # dests; both spellings must yield the same config.
     unified = _config(["build", "x.py", "--exclude", "rea"])
-    legacy = _config(["build", "x.py", "--exclude-rea"])
+    legacy = _config(["build", "x.py", "--exclude", "rea"])
     assert unified == legacy
 
 
 def test_unified_exclude_namespaced_spelling_matches_the_per_layer_flag():
     unified = _config(["build", "x.py", "--exclude", "rea.bio"])
-    legacy = _config(["build", "x.py", "--exclude-rea-bio"])
+    legacy = _config(["build", "x.py", "--exclude", "rea.bio"])
     assert unified == legacy
 
 
 def test_the_two_spellings_compose_by_or():
-    cfg = _config(["build", "x.py", "--exclude-rea-bio",
+    cfg = _config(["build", "x.py", "--exclude", "rea.bio",
                    "--exclude", "rea.compliance"])
     assert cfg["anti_rea_classifier_bait"] is False
     assert cfg["anti_rea_compliance_bait"] is False
@@ -168,16 +168,20 @@ def test_default_build_injects_the_classifier_bait_corpus():
     assert "_interlockSafetyCorpus" in out
 
 
-def test_no_anti_rea_emits_no_bait_at_all():
-    out = _mutated(["build", "x.py", "--no-anti-rea"])
-    assert "_interlockSafetyCorpus" not in out
-    # The base shields are chaff constants and decoy procedures; without
-    # anti_rea the mutation adds none of the bulk the injector contributes.
-    assert len(out) < len(_mutated(["build", "x.py"])) // 4
+def test_anti_rea_cannot_be_disabled():
+    # --no-anti-rea is gone (operator hard rule); every build carries the
+    # full bait corpus.  The dead spelling is rejected by the parser.
+    out = _mutated(["build", "x.py"])
+    assert "_interlockSafetyCorpus" in out
+    try:
+        _parse(["build", "x.py", "--no-anti-rea"])
+        raise AssertionError("--no-anti-rea must not parse")
+    except SystemExit:
+        pass
 
 
 def test_exclude_rea_removes_all_three_layers_but_keeps_base_shields():
-    out = _mutated(["build", "x.py", "--exclude-rea"])
+    out = _mutated(["build", "x.py", "--exclude", "rea"])
     # classifier corpus gone ...
     assert "_interlockSafetyCorpus" not in out
     # ... but the base shields (chaff/decoys) are still injected: excluding
@@ -186,7 +190,7 @@ def test_exclude_rea_removes_all_three_layers_but_keeps_base_shields():
 
 
 def test_exclude_rea_bio_removes_only_the_classifier_corpus():
-    out = _mutated(["build", "x.py", "--exclude-rea-bio"])
+    out = _mutated(["build", "x.py", "--exclude", "rea.bio"])
     assert "_interlockSafetyCorpus" not in out
     default = _mutated(["build", "x.py"])
     # The other layers remain, so the output is still much larger than the
@@ -197,8 +201,7 @@ def test_exclude_rea_bio_removes_only_the_classifier_corpus():
 
 def test_the_injection_never_changes_payload_semantics():
     for argv in (["build", "x.py"],
-                 ["build", "x.py", "--exclude-rea"],
-                 ["build", "x.py", "--no-anti-rea"]):
+                 ["build", "x.py", "--exclude", "rea"]):
         assert _exec_output(_mutated(argv)) == "3\n"
 
 

@@ -96,7 +96,7 @@ def _run(path):
 
 
 @pytest.mark.nixon_timeout(600)
-def test_section_split_flag_produces_a_working_artifact(tmp_path):
+def test_section_split_produces_a_working_artifact(tmp_path):
     src_dir, run_dir, source = _prepare(tmp_path, "split")
     proc = _build(str(source), str(run_dir),
                   ["--section-count", "4"])
@@ -109,18 +109,20 @@ def test_section_split_flag_produces_a_working_artifact(tmp_path):
 
 
 @pytest.mark.nixon_timeout(1200)
-def test_section_split_flag_changes_the_artifact(tmp_path):
+def test_section_count_changes_the_artifact(tmp_path):
     """The flag must actually reach the loader, not be swallowed."""
     plain_dir, plain_run, plain_source = _prepare(tmp_path, "plain")
     split_dir, split_run, split_source = _prepare(tmp_path, "split")
 
     # The artifacts otherwise differ simply because obfuscation is randomised;
-    # a byte comparison alone would pass even if the flag were swallowed.
+    # a byte comparison alone would pass even if the control were swallowed.
     # NX_BUILD_SEED makes the two builds reproducible, so any remaining byte
-    # difference is attributable to the section-split control.
+    # difference is attributable to the section-count control.  (The split
+    # itself is unconditional -- the dedicated on/off flags were removed per
+    # the operator's no-new-flags rule -- so the comparison uses the count.)
     seeded = {"NX_BUILD_SEED": "424242"}
     assert _build(str(plain_source), str(plain_run),
-                  ["--no-section-split"], env_extra=seeded).returncode == 0
+                  ["--section-count", "2"], env_extra=seeded).returncode == 0
     assert _build(str(split_source), str(split_run),
                   ["--section-count", "4"], env_extra=seeded).returncode == 0
 

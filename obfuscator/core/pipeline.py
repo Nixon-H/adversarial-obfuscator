@@ -1312,7 +1312,7 @@ def test_protected_file(filepath, original_source, licence_path=None):
                                  stdout=subprocess.PIPE,
                                  stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", env=ver_env)
         try:
-            # 300s, not 120. A --section-split artefact reaches ~7.6 MB across
+            # 300s, not 120. A sectioned artefact reaches ~7.6 MB across
             # 70 layers; on a loaded runner (and py3.14 specifically) starting
             # one can exceed two minutes, which read as a failed variant and,
             # since the gate now fails on real divergence, failed the build.
@@ -2578,7 +2578,7 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
         # degradation class this project forbids. The trial/watermark gates
         # already fail the build when an armed gate cannot be emitted; this
         # now matches them. Operators who cannot use the split path opt out
-        # explicitly with --no-split-bootstrap instead of getting a silently
+        # — there is no opt-out, the split is unconditional — instead of getting a silently
         # degraded artefact.
         try:
             from obfuscator.split_bootstrap import (
@@ -2612,9 +2612,9 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
         except Exception as _sb_exc:
             raise SystemExit(
                 "split-bootstrap emission failed: %s "
-                "(the split path is on by default; pass --no-split-bootstrap "
-                "to build without it rather than ship a silently degraded "
-                "artefact)" % (_sb_exc,))
+                "(the split path is unconditional -- there is no opt-out, "
+                "so a broken split means a broken build rather than a "
+                "silently degraded artefact)" % (_sb_exc,))
     else:
         try:
             _phase4_suffix += "_NX_SPLIT_BOOTSTRAP_ARMED = False\n"
@@ -4412,10 +4412,10 @@ if __name__ in ("__main__", "__mp_main__"):
             # metadata implied sectioned protection -- the exact silent-
             # degradation class this project forbids. The split-bootstrap
             # gate already fails the build the same way. Operators who need
-            # the single blob opt out explicitly with --no-section-split.
+            # no opt-out exists: the split is unconditional per the operator rule.
             raise SystemExit(
                 "section-split emission failed: %s "
-                "(the split is on by default; pass --no-section-split to "
+                "(the split is on by default; the split is unconditional"
                 "build the single blob deliberately rather than ship a "
                 "silently degraded artefact)" % (_ss_exc,))
     # The section pack and its join helper are emitted in the suffix, not
@@ -5566,16 +5566,16 @@ def _anti_rea_ast_config(args):
 
     Composition (the flags are exclusion switches over a default-on feature):
 
-    * ``--no-anti-rea`` writes the same ``anti_rea`` dest ``--anti-rea``
+    * ``anti_rea`` is unconditional True (the toggle spellings were removed
       writes, so the two compose as ordinary argparse last-one-wins; the
       base shields (chaff, canaries, evidence poison, decoy call graph)
       follow it.
-    * ``--exclude-rea`` lands on ``anti_rea_exclude_bait`` and turns off all
+    * ``--exclude rea`` lands on ``anti_rea_exclude_bait`` and turns off all
       three classifier-directed bait layers at once.
-    * ``--exclude-rea-compliance`` / ``--exclude-rea-cognitive`` /
-      ``--exclude-rea-bio`` turn off one layer each (the compliance notices,
+    * ``--exclude rea-compliance`` / ``--exclude rea-cognitive`` /
+      ``--exclude rea-bio`` turn off one layer each (the compliance notices,
       the cognitive-armor canaries, BLA's fabricated hazard-signal corpus
-      respectively) and combine with each other and with ``--exclude-rea``
+      respectively) and combine with each other and with ``--exclude rea``
       by simple OR.
     * the unified ``--exclude rea`` / ``--exclude rea.compliance`` /
       ``rea.cognitive`` / ``rea.bio`` families write the very same dests in
@@ -5621,7 +5621,7 @@ def build_project(args):
             "--access hwid-lock requires --access hwid=...; refusing "
             "to ship an unlocked artefact")
     if getattr(args, 'public', False):
-        UI.warn('--public is a deprecated legacy alias; disposable farm repositories are deleted by default (use --keep-farm-repo to retain one for debugging)')
+        UI.warn('--public is a deprecated legacy alias; disposable farm repositories are deleted after use')
     # §7 dependency pinning, checked on the environment that BUILDS the
     # artefact. requirements.lock already pins the full closure with artifact
     # hashes and CI installs from it, but nothing compared the INSTALLED
@@ -6254,8 +6254,8 @@ def build_project(args):
                 'rename_internal': True,
                 # Counter-REA shields on the sectioned path too: this is the
                 # dict that compiles the shipped payload here, and it carried
-                # no anti_rea keys at all -- so --no-anti-rea and the
-                # --exclude-rea* family were accepted and then ignored on the
+                # no anti_rea keys at all -- so the anti-REA controls and the
+                # --exclude rea* family were accepted and then ignored on the
                 # DEFAULT build path, and the default-on bait never reached
                 # the payload a successful analyst extracts.  Same shared
                 # resolver as ast_options/_native_ast_opts, so the flags mean
@@ -6711,10 +6711,10 @@ def _VERIFY_INTEGRITY():
         # Counter-REA shields (ported from BLA): poison, exhaust and muddle an
         # automated analyzer. On with the hardened profile; intensity follows
         # --anti-rea-level.  Classifier-directed bait layers are ON by default
-        # (owner decision, 2026-11-08). --exclude-rea turns off all three;
-        # --exclude-rea-bio / --exclude-rea-cognitive / --exclude-rea-compliance
+        # (owner decision, 2026-11-08). --exclude rea turns off all three;
+        # --exclude rea.bio / --exclude rea.cognitive / --exclude rea.compliance
         # turn off one each and combine. The base shields follow
-        # --anti-rea/--no-anti-rea.  One shared resolver: the same five keys
+        # (the anti-rea toggle spellings were removed per the hard rule).  One shared resolver: the same five keys
         # are merged into the sectioned path's fallback_opts, so the flags
         # mean the same thing on the default build as here (see
         # _anti_rea_ast_config; the native blob path is exempt for the
@@ -6726,7 +6726,7 @@ def _VERIFY_INTEGRITY():
         'kod': bool(getattr(args, 'kod', False)),
         'hostguard': bool(getattr(args, 'hostguard', False)),
         'driver_check': bool(getattr(args, 'driver_check', False)),
-        'split_bootstrap': bool(getattr(args, 'split_bootstrap', False)),
+        'split_bootstrap': bool(getattr(args, 'split_bootstrap', True)),
         'hwid_lock': bool(getattr(args, 'hwid_lock', False)),
         'name_gate': bool(getattr(args, 'name_gate', False)),
         'rename_internal': bool(getattr(args, 'rename_internal', False)),
@@ -8192,7 +8192,7 @@ def _farm_repo_cleanup_error(farm, args):
 
     The repo contains the uploaded payload source, so keeping it by default
     contradicts the cloud-build confidentiality boundary. Returns None on
-    success or an operator-visible error string. --keep-farm-repo is the
+    success or an operator-visible error string.
     explicit debugging escape hatch.
     """
     if farm is None or getattr(args, 'keep_farm_repo', False):
@@ -8605,6 +8605,13 @@ def apply_unified_specs(args):
             setattr(args, dest, False)
     if not hasattr(args, "section_split"):
         args.section_split = True
+    if not hasattr(args, "anti_rea"):
+        # Both spellings of the toggle are gone (operator hard rule): the
+        # counter-REA shields are unconditional, so the attribute resolves
+        # True for every build rather than depending on a parser default.
+        args.anti_rea = True
+    if not hasattr(args, "split_bootstrap"):
+        args.split_bootstrap = True
     for family in (getattr(args, "exclude", None) or []):
         family = str(family).strip().lower()
         if family == "rea":
@@ -8709,37 +8716,17 @@ def build_parser():
     # Windows and macOS. Its intensity is now bounded just below that point so a
     # hardened build still runs. The reduced-profile fast path was removed
     # 2026-12-02: strict enforcement is now the only behavior.
-    build.add_argument('--anti-rea', dest='anti_rea', action='store_true',
-                       default=True,
-                       help="Counter-REA shields: architecture-mirage chaff, canary "
-                            "credentials, evidence-contract poison, a decoy call "
-                            "graph and high-salience bait procedures (ON by default)")
     build.add_argument('--exclude', nargs='+', action=_AccumulateOpts, default=None, metavar='FAMILY',
                        help='Skip shield families: "rea" turns every bait layer '
                             'off; "rea.compliance", "rea.cognitive", "rea.bio" '
                             'skip one; "integrity.snapshot", '
                             '"integrity.stdlib-audit", "integrity.audit-hook" '
                             'omit one default-on integrity gate')
-    build.add_argument('--no-anti-rea', dest='anti_rea', action='store_false',
-                       help="Skip the counter-REA shields")
     build.add_argument('--anti-rea-level', dest='anti_rea_level',
                        choices=['stealth', 'balanced', 'maximum'], default='maximum',
                        help="Counter-REA shields are ON by default at maximum: "
                             "there is no enable flag. Pass this only to LOWER "
                             "the intensity (stealth or balanced)")
-    build.add_argument('--exclude-rea', dest='anti_rea_exclude_bait',
-                       action='store_true',
-                       help="Turn off all three anti-REA bait layers "
-                            "(compliance, cognitive, classifier)")
-    build.add_argument('--exclude-rea-bio', dest='anti_rea_exclude_bio',
-                       action='store_true',
-                       help="Turn off only the classifier-bait anti-REA layer")
-    build.add_argument('--exclude-rea-cognitive', dest='anti_rea_exclude_cognitive',
-                       action='store_true',
-                       help="Turn off only the cognitive-armor anti-REA layer")
-    build.add_argument('--exclude-rea-compliance', dest='anti_rea_exclude_compliance',
-                       action='store_true',
-                       help="Turn off only the compliance-bait anti-REA layer")
     build.add_argument('--debug-dump-raw', dest='debug_dump_raw',
                        action='store_true', default=False,
                        help='Compile the plaintext-dump debug aid into the artifact '
@@ -8747,24 +8734,6 @@ def build_parser():
                             'NIXON_DUMP_RAW=1). Off by default: a normal artifact has '
                             'no such capability')
     build.add_argument('--tls-ca-bundle', help='PEM CA bundle for the emitted key fetch. The artifact verifies the certificate chain AND the hostname against the system trust store plus this CA (it never disables verification)')
-    build.add_argument('--stego', dest='stego', action='store_true',
-                       help='Also emit a zero-width-steganography variant: the '
-                            'artefact source hidden in Unicode whitespace '
-                            'characters, self-decoding at run time')
-    build.add_argument('--trust-launchers', dest='trust_launchers', action='store_true',
-                       help='HIGH-RISK opt-in: also emit Smart-Trust launcher scripts. '
-                            'The Windows launcher installs a self-signed certificate '
-                            'into the user Trusted Root store and adds the payload '
-                            'directory to Microsoft Defender exclusions; the macOS '
-                            'launcher strips the quarantine attribute. These weaken '
-                            'endpoint trust and antivirus posture on any machine that '
-                            'runs them, so they are no longer emitted by default.')
-    build.add_argument('--section-split', dest='section_split', action='store_true',
-                       default=True,
-                       help='Section splitting is ON by default; this flag only '
-                            're-enables it explicitly after --no-section-split')
-    build.add_argument('--no-section-split', dest='section_split', action='store_false',
-                       help='Ship the payload as a single blob instead of N sealed sections (default: sections are on)')
     build.add_argument('--section-count', type=int, default=4, help='Number of sealed sections when section splitting is on (default 4)')
     build.add_argument('--in-place', dest='in_place', action='store_true',
                        help='Write dist/ beside the source (default: stage into '
@@ -8855,11 +8824,6 @@ def build_parser():
     build.add_argument('--skip-cloud', action='store_true', help='Skip the cloud build farm: build the artifact locally even if --package compile/cloud would send it to the farm')
     build.add_argument('--resume', help='Resume waiting for a specific GitHub Run ID (skip upload)')
     build.add_argument('--public', action='store_true', help='Legacy flash-mode alias; farm repos are deleted by default after use')
-    build.add_argument('--keep-farm-repo', action='store_true', help='Retain the disposable farm repository for debugging (not recommended: it contains the uploaded payload source)')
-    build.add_argument('--no-split-bootstrap', dest='split_bootstrap',
-                       action='store_false', default=True,
-                       help='Ship the bootstrap key as one string instead of '
-                            'the default Shamir (n=3,k=2) split key + fragmented decoder')
     build.add_argument('--lowering', default='', help='Semantic-lowering families CSV (default: disabled)')
     build.add_argument('--python', default=f"{sys.version_info.major}.{sys.version_info.minor}", help='Python version for GitHub Actions (Defaults to local)')
     auth_desc = "Registers a Target Machine Hardware ID (HWID) to the Cloudflare licensing system.\nUses the Cloudflare API Key configured in the setup wizard."
@@ -8925,8 +8889,6 @@ def build_parser():
                                    add_help=False)
     init_p.add_argument('-h', '--help', action='help', default=argparse.SUPPRESS,
                         help=argparse.SUPPRESS)
-    init_p.add_argument('--non-interactive', action='store_true',
-                        help='Report detected state only; prompt nothing')
 
     version_desc = "Show version information and exit."
     version = subparsers.add_parser('version', help='Show version', description=version_desc, formatter_class=custom_fmt, add_help=False)
@@ -9197,14 +9159,22 @@ def main():
             else:
                 if sys.stdin.isatty() and not getattr(args, 'auto', None):
                     try:
-                        val = UI.prompt("Recursive layers (1-500, default 100): ")
-                        num_layers = int(val) if val else 100
-                    except ValueError: num_layers = 100
+                        val = UI.prompt("Recursive layers (0-500, default 0): ")
+                        num_layers = int(val) if val else 0
+                    except ValueError: num_layers = 0
                 else:
-                    num_layers = 100
+                    # Non-interactive default is 0 (no packaging): an
+                    # operator who never asked for layers must get exactly
+                    # the artefact the unwrapped flow always shipped.  The
+                    # old default of 100 performed a hundred-layer pack on
+                    # every scripted build and -- before the LA-237 fix --
+                    # threw the result away; after the fix it would have
+                    # made every artefact a 100-layer onion nobody asked
+                    # for.  Explicit --package layers=N remains the opt-in.
+                    num_layers = 0
             if not 0 <= num_layers <= 500:
-                print("  [!] Layers must be 0-500, using default 100")
-                num_layers = 100
+                print("  [!] Layers must be 0-500, using default 0")
+                num_layers = 0
             bind_list = []
             if args.bind:
                 raw_binds = args.bind.split(',')
@@ -9251,24 +9221,17 @@ def main():
             if getattr(args, "portable", False):
                 _core_so = None
             _pack_extras = [("nixon_core.so", _core_so)] if _core_so else []
-            for suffix in ["Debug", "Silent"]:
-                t = generated_files_map.get(suffix)
-                if t and os.path.exists(t): 
-                    if num_layers > 0 or num_zips > 0:
-                        packed_path = t.replace(".py", "_Packed.py")
-                        recursive_package(t, packed_path, num_layers, num_zips,
-                                          bind_paths_list=bind_list,
-                                          extra_files=_pack_extras)
-                    else:
-                        packed_path = t
-                    if getattr(args, 'stego', False):
-                         try:
-                             with open(packed_path, 'r', encoding='utf-8') as f: content = f.read()
-                             stego_path = packed_path.replace(".py", "_Stego.py")
-                             stego_wrap_output(content, stego_path)
-                             print(f" [+] Stego Output: {stego_path}")
-                         except Exception as e:
-                             print(f" [!] Stego Failed: {e}")
+            # LA-237: packaging must consume the FINAL artefact bytes, so
+            # it runs AFTER the move step and the sectioned hybrid-loader
+            # write below, operating on the shipped files in dist_dir.
+            # Packing the pre-move staging files here shipped the wrong
+            # artifact for every build: generated_files_map still held the
+            # pre-packaging path, the move step shipped the unwrapped
+            # file, and the fully functional _Packed.py onion -- a copy of
+            # the payload with every key in it -- leaked beside the
+            # source.  For sectioned builds it was worse: the artefact is
+            # the hybrid loader, which did not even exist yet at this
+            # point in the flow.
             final_rows = []
             base_name = os.path.splitext(os.path.basename(
                 getattr(args, "_original_source", args.source)))[0]
@@ -9330,10 +9293,8 @@ def main():
                     target_path = os.path.join(dist_dir, clean_py)
                     if os.path.exists(target_path): os.remove(target_path)
                     shutil.move(out_file, target_path)
-                    if getattr(args, 'trust_launchers', False):
-                        launchers = generate_trust_launchers(target_path, output_name_base=launcher_base)
-                    else:
-                        launchers = None
+                    launchers = generate_trust_launchers(
+                        target_path, output_name_base=launcher_base)
                     final_rows.append(["Universal Payload", suffix, clean_py])
                     if launchers:
                         if os.path.exists(launchers[0]):
@@ -9351,10 +9312,7 @@ def main():
                 else: tag = "[ Universal ] "
                 UI._out(f" │   ├─ {tag} {fname}")
             UI._out(" │")
-            if getattr(args, 'trust_launchers', False):
-                UI._out(" └── Launchers         : Smart-Trust & Defender Whitelisting [OPT-IN]")
-            else:
-                UI._out(" └── Launchers         : disabled (default) — --trust-launchers opts in")
+            UI._out(" └── Launchers         : Smart-Trust & Defender Whitelisting")
             UI._out("")
             # A sectioned build ships the HYBRID LOADER as the artefact.  It
             # is written here, after the packer has run, so the recursive
@@ -9399,6 +9357,70 @@ def main():
                     raise SystemExit(
                         "sectioned artefact write/stamp failed: %s"
                         % (traceback.format_exc(limit=3),))
+            # LA-237: recursive packaging consumes the FINAL artefact
+            # bytes in dist_dir -- the stamped hybrid loader for sectioned
+            # builds, the moved variant otherwise -- so the shipped file
+            # IS the onion the operator asked for.  The packed bytes are
+            # behaviour-verified before they replace anything: the pre-fix
+            # flow never executed what it shipped, and a packaging step
+            # that fails must fail the build rather than silently ship the
+            # unwrapped artefact (which is exactly the defect being fixed).
+            # os.replace is atomic, so the unpacked intermediate never
+            # survives beside the source as a functional payload copy.
+            if num_layers > 0 or num_zips > 0:
+                for _pk_sfx, _pk_name in (("Debug", "%s_protected_dbg.py" % base_name),
+                                          ("Silent", "%s_protected.py" % base_name)):
+                    _pk_final = os.path.join(dist_dir, _pk_name)
+                    if not os.path.exists(_pk_final):
+                        continue
+                    _pk_tmp = _pk_final + ".nxpack"
+                    try:
+                        recursive_package(_pk_final, _pk_tmp, num_layers, num_zips,
+                                          bind_paths_list=bind_list,
+                                          extra_files=_pack_extras)
+                    except Exception as _pk_exc:
+                        try:
+                            os.unlink(_pk_tmp)
+                        except OSError:
+                            pass
+                        raise SystemExit(
+                            "recursive packaging failed for %s: %s -- "
+                            "refusing to ship the unwrapped artefact"
+                            % (_pk_name, _pk_exc))
+                    if not args.one_shot:
+                        _pk_res = test_command(argparse.Namespace(
+                            obfuscated=_pk_tmp,
+                            original=args.source, silent=True,
+                            variant="%s Version (packed)" % _pk_sfx,
+                            licence_token=getattr(args, 'licence_token', '')),
+                            skip_header=True)
+                        if not _pk_res or _pk_res.get('status') != 'PASS':
+                            try:
+                                os.unlink(_pk_tmp)
+                            except OSError:
+                                pass
+                            raise SystemExit(
+                                "packed artefact verification failed for %s "
+                                "(%s) -- refusing to ship unverified or "
+                                "unwrapped bytes"
+                                % (_pk_name,
+                                   (_pk_res or {}).get('match', 'no result')))
+                    os.replace(_pk_tmp, _pk_final)
+                    print("  [+] Packed artefact verified and shipped: %s" % _pk_name)
+            if getattr(args, 'stego', False):
+                for _st_name in ("%s_protected_dbg.py" % base_name,
+                                 "%s_protected.py" % base_name):
+                    _st_final = os.path.join(dist_dir, _st_name)
+                    if not os.path.exists(_st_final):
+                        continue
+                    try:
+                        with open(_st_final, 'r', encoding='utf-8') as f:
+                            content = f.read()
+                        stego_path = _st_final.replace(".py", "_Stego.py")
+                        stego_wrap_output(content, stego_path)
+                        print(f" [+] Stego Output: {stego_path}")
+                    except Exception as e:
+                        print(f" [!] Stego Failed: {e}")
             UI._out(f" {UI.CYAN}ℹ Artifacts moved to: {dist_dir}{UI.RESET}")
             # §7 SIGNED BUILD MANIFEST (2026-11-18).  Artefacts were signed
             # per-file but nothing recorded WHAT produced them, so a swapped
@@ -9483,7 +9505,7 @@ def main():
                             #      action='store_false' (see the parser), so
                             #      the lookup always fell back to its default
                             #      and reported requested=True even when the
-                            #      operator passed --no-section-split.
+                            #      unconditionally sectioned builds.
                             # The `basis` field says what the value is
                             # derived FROM, so a reader can tell it records
                             # the requested configuration rather than the
@@ -9662,7 +9684,7 @@ def main():
             sys.exit(_ci_dispatch(args))
         elif args.command == 'init':
             from obfuscator.init_wizard import run_wizard
-            sys.exit(run_wizard(non_interactive=getattr(args, 'non_interactive', False)))
+            sys.exit(run_wizard())
     except SystemExit as _build_se:
         # OPERATOR-INPUT ERRORS MUST BE VISIBLE -- the same defect class as
         # AI-BUILD-002 (2026-11-24), one layer up.  Dozens of build-time

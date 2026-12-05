@@ -124,11 +124,11 @@ include:
 - traceback suppression;
 - 100 recursive packaging layers.
 
-`--opt-level 5` and `--section-split` in the old "maximum-security" recipe were
+`--opt-level 5` and (removed: sections unconditional) in the old "maximum-security" recipe were
 therefore **redundant**: both are already the default on this path. The recipe's
 real additions were `--section-count 6`, `--anti-rea-level maximum`,
 
-The four `--exclude-rea` switches disable bait layers selectively: `--exclude-rea` turns off all three (compliance, cognitive, classifier); `--exclude-rea-bio`, `--exclude-rea-cognitive` and `--exclude-rea-compliance` each turn off one layer. They exist for measuring what each layer contributes; a production artefact should keep all three on.
+The four (removed: use --exclude rea) switches disable bait layers selectively: (removed: use --exclude rea) turns off all three (compliance, cognitive, classifier); (removed: use --exclude rea-bio), (removed: use --exclude rea-cognitive) and (removed: use --exclude rea-compliance) each turn off one layer. They exist for measuring what each layer contributes; a production artefact should keep all three on.
 `--access trial=7d`, and `--watermark`. It did not mention the licence gate, which is
 the strongest key binding.
 
@@ -139,6 +139,13 @@ The licence-bound artefact is a useful, verified control:
 ```
 $ python3 dist/constructs_source_protected.py
 licence token required: set NIXON_LICENCE or place licence.json beside the artefact
+
+build-time environment variables:
+
+- `NIXON_ED25519_PRIVATE_KEY_HEX` — signing key for the signed build
+  manifest (CI secret; never ship it beside the artefact)
+- `NIXON_REQUIRE_HYBRID` — when set to `1`, the build refuses to ship a
+  non-hybrid fallback artefact at all: the hybrid loader is mandatory
 $ echo $?
 1
 
@@ -183,11 +190,11 @@ can be less availability.**
 | Combination | Result | Evidence |
 |---|---|---|
 | `--opt-level 5` on the loader | **Redundant**; loader defaults to full set when `--opt-level` is absent | parser default `None`; `_loader_level` resolves full set |
-| `--section-split` on the loader | **Redundant**; default is on | parser `default=True` |
-| `--section-count N` without `--section-split` | Works, because split is on by default | parser test |
-| `--section-split` + `--lowering native` (no fallback payload) | **Silently skipped**; sections need a fallback payload | code: `if section_split and _plain and not native_only` |
+| (removed: sections unconditional) on the loader | **Redundant**; default is on | parser `default=True` |
+| `--section-count N` without (removed: sections unconditional) | Works, because split is on by default | parser test |
+| (removed: sections unconditional) + `--lowering native` (no fallback payload) | **Silently skipped**; sections need a fallback payload | code: `if section_split and _plain and not native_only` |
 | `--fast` (removed 2026-12-02: strict enforcement is unconditional) + `--strict-detections` | **Order-dependent**; both write the same dest; last wins | parser test: fast→strict = True, strict→fast = False |
-| `--anti-rea-level maximum` + `--no-anti-rea` | **`--no-anti-rea` wins**; level is ignored | parser test; `anti_rea` false |
+| `--anti-rea-level maximum` + (removed: anti-REA shields are unconditional) | **(removed: anti-REA shields are unconditional) wins**; level is ignored | parser test; `anti_rea` false |
 | `--access hwid-lock` without `hwid=STR` | **Silently disabled** | `hwid_lock=(flag and bool(hwid))` |
 | `--licence token=` + `--licence salt=` | **Token wins**; its `key_material` becomes the salt | pipeline: `_customer_salt = _lic_key_material` |
 | `--access trial=7d expire=DATE` | Two time gates; prefer one | both parsed; no conflict check |
@@ -613,7 +620,7 @@ run — breaks re-runs, add only for burn-after-use payloads), `--exclude …`
 (nothing: every shield family is on), `--fast` (removed 2026-12-02: strict enforcement is unconditional) / `--public` /
 `--debug-dump-raw` / `--pin-structure` (weaken or debug — never in a max
 build), `--tor`/`--tor-proxy` (build-host privacy, not artifact security),
-`--resume`/`--exclude-android`/`--python` (farm ops), `--keep-farm-repo`
+`--resume`/`--exclude-android`/`--python` (farm ops), (removed)
 (debug only: retains the disposable farm repository, which contains the
 uploaded payload source — never use it for a release build). `--package
 native-only` is NO LONGER in the excluded list (2026-11-20): it has its
@@ -621,8 +628,8 @@ own measured command above.
 
 Measured on the 2,635-byte payload: **69–99 s**, **1.46–8.25 MB**, runs with
 the token, exits 1 without it. Do not add `--opt-level 5` (the ladder is already at its
-maximum on this path) or `--section-split` (sectioned sealing is now the
-default; `--no-section-split` is the opt-out).
+maximum on this path) or (removed: sections unconditional) (sectioned sealing is now the
+default; (removed: section splitting is unconditional) is the opt-out).
 
 ## Already ON by default (2026-11-12 consolidation)
 
@@ -801,7 +808,7 @@ weaker posture — that trade-off is now measured rather than assumed.
 - `--research temporal-keys` is inert and costs ~24 s.
 - `--research crypto-binding` does not decrypt at run time.
 - `--research code-genome` at defaults is 1,500 evaluations and can stall a build.
-- `--opt-level 5`, `--section-split` are redundant on the loader.
+- `--opt-level 5`, (removed: sections unconditional) are redundant on the loader.
 - `--fast` (removed 2026-12-02: strict enforcement is unconditional) and `--strict-detections` fight over one dest.
 - At 100 layers, the maximum-flags build exceeded 600 s.
 - Licensing/trial/watermark do not make the code harder to read.
@@ -820,9 +827,9 @@ operator infrastructure), **payload** (requires payload cooperation),
 |---|---|---|---|
 | Memory hardening | **auto** | no flag exists; enforcement leads every loader | `obfuscator/memguard.py`; ARCHITECTURE invariant 8 |
 | `--package stego` + cloud farm | **incompat** | `all` never includes cloud; adding cloud to stego conflicts by design | `--package` help text |
-| `--package native-only` + `--section-split` | **silent** | sections need the Python fallback payload; split is skipped when `native_only` | `pipeline.py` `if section_split and _plain and not native_only` |
+| `--package native-only` + (removed: sections unconditional) | **silent** | sections need the Python fallback payload; split is skipped when `native_only` | `pipeline.py` `if section_split and _plain and not native_only` |
 | `--fast` (removed 2026-12-02: strict enforcement is unconditional) + `--strict-detections` | **order-dependent** | both write the same dest; the later flag wins | parser; `action='store_false'` shared dest |
-| `--no-anti-rea` + `--anti-rea-level` | **silent** | `--no-anti-rea` wins; the level is ignored | parser test |
+| (removed: anti-REA shields are unconditional) + `--anti-rea-level` | **silent** | (removed: anti-REA shields are unconditional) wins; the level is ignored | parser test |
 | `--access hwid-lock` without `hwid=` | **silent** | the lock is disabled when no HWID value exists | `hwid_lock=(flag and bool(hwid))` |
 | `--licence token=` + `salt=` | **precedence** | token wins; its key material becomes the salt | pipeline: `_customer_salt = _lic_key_material` |
 | `--access trial=` + `expire=` | **compat, unchecked** | both parsed; no conflict check — prefer one | parser; §4 measurement |
@@ -849,7 +856,7 @@ Recorded because they are evidence:
 
 1. **Maximum flags + 100 layers did not finish in 600 s.** The build was in
    recursive packaging at layer 61. No artefact was produced.
-2. **`--opt-level 5` and `--section-split` are redundant on the loader.** They
+2. **`--opt-level 5` and (removed: sections unconditional) are redundant on the loader.** They
    were in the old maximum-security recipe as if they added protection; they do
    not.
 3. **`--watermark` with `--skip irgen` does not watermark the AST artefact.**
@@ -948,7 +955,7 @@ The full addendum-by-measurement lives in
 * **Anti-REA is at maximum by default now** (`--anti-rea-level` parser
   default), and sectioned sealing is on by default (4 sections; the
   commands above raise it to 8). The §4 rows calling `--opt-level 5` and
-  `--section-split` redundant still hold; the row "hwid-lock without hwid
+  (removed: sections unconditional) redundant still hold; the row "hwid-lock without hwid
   is silently disabled" still holds.
 * **Enforcement moved into the blob** (§5l boundary push): every
   locally-built blob compiles `native/enforcement.c`
@@ -1226,7 +1233,7 @@ Five apply to `build` and therefore to the ABSOLUTE profiles:
 |---|---|---|
 | `--bind` | Bind files inside the payload | Adds artefacts the payload requires; changes the load path |
 | `--private-key` | Deployment key | Key material for the deployment path |
-| `--no-split-bootstrap` | Ships the bootstrap key as one string instead of the default Shamir (n=3,k=2) split | **WEAKENS protection.** Documented here so it is not used by accident |
+| (removed: the Shamir split bootstrap is unconditional) | Ships the bootstrap key as one string instead of the default Shamir (n=3,k=2) split | **WEAKENS protection.** Documented here so it is not used by accident |
 | `--in-place` | Writes `dist/` beside the source instead of staging | Affects where the deliverable lands, not what it contains |
 | `--cf-account` | Cloudflare account id override | Cloud path only |
 
@@ -1644,10 +1651,10 @@ inventory remains complete without rewriting that file.
 
 | flag | security meaning |
 |---|---|
-| `--keep-farm-repo` | Retains the disposable cloud-build farm repository for debugging. This is **not recommended** and is excluded from maximum-security recipes because the repository contains the uploaded payload source. Default behavior deletes the repository after use. |
-| `--public` | Deprecated legacy alias. It no longer changes behavior because disposable farm repositories are deleted by default; use `--keep-farm-repo` only for deliberate debugging retention. |
+| (removed) | Retains the disposable cloud-build farm repository for debugging. This is **not recommended** and is excluded from maximum-security recipes because the repository contains the uploaded payload source. Default behavior deletes the repository after use. |
+| `--public` | Deprecated legacy alias. It no longer changes behavior because disposable farm repositories are deleted by default; use (removed) only for deliberate debugging retention. |
 
-Operational rule: do not use `--keep-farm-repo` in a release build. If it is
+Operational rule: do not use (removed) in a release build. If it is
 used for debugging, treat the retained repository as sensitive source-bearing
 evidence and delete it as soon as the investigation ends.
 

@@ -409,7 +409,7 @@ produced artefacts that would not run.
   through the join's own failure path, not a `sys.exit` an analyst can
   patch.
 
-  The single-blob path (`--no-section-split`) still uses the older
+  The single-blob path ((removed: section splitting is unconditional)) still uses the older
   `{FUNC_HARD}` call with its clean-refusal ladder; same fix, different
   call site, if it matters.
 

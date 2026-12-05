@@ -24,7 +24,7 @@ accept them, in two different ways:
   ```
 
 - the retired per-knob spellings (`--hwid`, `--trial`, `--rename-internal`,
-  `--no-split-bootstrap`, ...) are not in its parser at all, so argparse
+  (removed: the Shamir split bootstrap is unconditional), ...) are not in its parser at all, so argparse
   fails with `error: unrecognized arguments`.
 
 Sections 3, 4 and 8 below therefore use the loader CLI.
@@ -238,12 +238,12 @@ with everything else — `pytoc pyinstaller cross=win,linux,macos,linux-arm`
 plus every opt-in `--transforms` pass and `--validate fail` (see
 `docs/MAXIMUM_SECURITY.md`).
 
-## 8. Opt-in hardening: `--access name-gate`, `--access rename-internal`, `--access driver-check`, `--no-split-bootstrap`
+## 8. Opt-in hardening: `--access name-gate`, `--access rename-internal`, `--access driver-check`, (removed: the Shamir split bootstrap is unconditional)
 
 All four are LOADER-build features: they take effect only in
 `python3 -m obfuscator.core.pipeline build`. None of them works on
 `scripts/build.py` — `--access` is refused there (see section 3) and the
-bare `--rename-internal`/`--no-split-bootstrap` spellings are unrecognized
+bare `--rename-internal`/(removed: the Shamir split bootstrap is unconditional) spellings are unrecognized
 arguments. (A bare `--rename-internal` does exist, but only on the
 lightweight single-file subcommand `python3 -m obfuscator.core.pipeline
 obfuscate` — not on either build path.)
@@ -257,14 +257,14 @@ obfuscate` — not on either build path.)
 --access driver-check
 ```
 
-`--no-split-bootstrap` is the odd one out: it is an opt-OUT, not an
+(removed: the Shamir split bootstrap is unconditional) is the odd one out: it is an opt-OUT, not an
 opt-in. The Shamir (n=3,k=2) split bootstrap key + fragmented decoder ship
 by default in the packed loader (tests/test_split_bootstrap.py); pass
-`--no-split-bootstrap` only to ship the bootstrap key as one string
+(removed: the Shamir split bootstrap is unconditional) only to ship the bootstrap key as one string
 instead. `scripts/build.py` has no such flag at all.
 
 Fail-closed since 2026-12-01: if split-bootstrap material cannot be
-emitted, the build now exits with an error naming `--no-split-bootstrap`
+emitted, the build now exits with an error naming (removed: the Shamir split bootstrap is unconditional)
 as the explicit opt-out rather than shipping a silently single-key
 artefact; and if Shamir activation fails at runtime (corrupted or missing
 shares below the k=2 threshold) the artefact dies on the kill ladder with
@@ -274,7 +274,7 @@ the problem: corrupting the shares silently downgraded the protection.
 
 ```bash
 # Opt out of the default Shamir (n=3,k=2) split key + fragmented decoder
-python3 -m obfuscator.core.pipeline build /tmp/hello.py --no-split-bootstrap
+python3 -m obfuscator.core.pipeline build /tmp/hello.py (removed: split bootstrap unconditional)
 ```
 
 `--access driver-check` on the loader build logs:

@@ -70,19 +70,21 @@ def test_the_pack_field_uses_the_real_argparse_attribute():
     """Mistake 2: the flag is `section_split`, not `no_section_split`."""
     block = _manifest_block()
     assert 'getattr(args, "section_split"' in block, (
-        "the pack field must read args.section_split -- argparse stores "
-        "--no-section-split as section_split with action='store_false'")
+        "the pack field must read args.section_split -- the unified-specs "
+        "pass defaults it on for every build")
     assert 'args, "no_section_split"' not in block, (
         "the pack field reads args.no_section_split, which does not exist; "
         "the lookup would always fall back to its default")
 
 
-def test_the_parser_really_uses_that_dest():
-    """The assertion above is only right if the parser says so."""
+def test_the_parser_defaults_section_split_on():
+    """The dedicated flags are gone (operator no-new-flags rule); the
+    unified-specs pass defaults the attr on when nothing set it."""
     src = _source()
-    assert ('--no-section-split", dest="section_split"' in src
-            or "--no-section-split', dest='section_split'" in src), (
-        "the CLI flag's dest changed; update the manifest field to match")
+    assert 'if not hasattr(args, "section_split")' in src, (
+        "the section_split defaulting must survive in the parse flow")
+    assert "--no-section-split" not in src, (
+        "the opt-out flag must not come back")
 
 
 # ── the field's shape and honesty ─────────────────────────────────────

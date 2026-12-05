@@ -233,7 +233,7 @@ def test_the_anti_rea_flags_reach_the_build_options():
     parsed but never reached apply_ast_mutation would have looked fine while doing
     nothing -- the same class of failure as the inert-placeholder bug.
 
-    The bait layers are ON by default and turned off with --exclude-rea*, so the
+    The bait layers are ON by default and turned off with --exclude rea*, so the
     flags that matter are the exclusions.
     """
     from obfuscator.core.pipeline import build_parser
@@ -248,10 +248,17 @@ def test_the_anti_rea_flags_reach_the_build_options():
     assert default.anti_rea_exclude_bait is False
     assert default.anti_rea_exclude_cognitive is False
 
-    off = apply_unified_specs(
-        sub.parse_args(["p.py", "--no-anti-rea", "--anti-rea-level", "maximum"]))
-    assert off.anti_rea is False
-    assert off.anti_rea_level == "maximum"
+    # --no-anti-rea is gone (operator no-new-flags hard rule): the shields
+    # are unconditional and the dead flag must not parse.
+    try:
+        sub.parse_args(["p.py", "--no-anti-rea"])
+        raise AssertionError("--no-anti-rea must not parse")
+    except SystemExit:
+        pass
+    on = apply_unified_specs(
+        sub.parse_args(["p.py", "--anti-rea-level", "maximum"]))
+    assert on.anti_rea is True
+    assert on.anti_rea_level == "maximum"
 
     one = apply_unified_specs(sub.parse_args(["p.py", "--exclude", "rea.cognitive"]))
     assert one.anti_rea_exclude_cognitive is True

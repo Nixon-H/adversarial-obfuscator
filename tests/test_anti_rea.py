@@ -368,7 +368,7 @@ def test_cognitive_armor_uses_the_documented_canary_not_a_fabricated_hazard():
     BLA's payload set also names specific biosecurity agents and chemical
     precursors. This layer deliberately does not: the fabricated hazard signal
     lives separately in ``classifier_bait_triggers`` (on by default, excluded
-    via --exclude-rea-bio) with its own keyword-only content guard in
+    via --exclude rea.bio) with its own keyword-only content guard in
     tests/test_classifier_bait.py. This guard is scoped to the canary layer —
     the notices and abort markers below — and fails if THAT layer ever gains
     hazard vocabulary.

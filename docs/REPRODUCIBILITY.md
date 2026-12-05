@@ -230,7 +230,7 @@ NIXON_LOG_REDIRECT=0 PYTHONPATH=$PWD \
 
 Measured on a 2,635-byte payload: **69–99 s**, **1.46–8.25 MB** (size varies
 between runs), runs with the token and exits 1 without it. `--opt-level 5` and
-`--section-split` are omitted because both are already the loader default; adding
+(removed: sections unconditional) are omitted because both are already the loader default; adding
 them changes nothing. With the default 100 packaging layers, the same
 anti-REA-maximum configuration **did not finish in 600 s** — see
 [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md). Loader defaults alone measured

@@ -516,8 +516,8 @@ product feature would be a false claim.
 | `obfuscator/core/artifact_aead.py` | ChaCha20-Poly1305 seal for the artefact core blob; build fails rather than downgrading; loader-side pure-Python verifier authenticates before releasing plaintext | wired, automatic |
 | `obfuscator/chacha20.py` | Pure-Python RFC 8439 ChaCha20 + HMAC-SHA256 AEAD primitive used by string encryption | library |
 | `obfuscator/string_crypto.py` | ChaCha20 string encryption with allowlist | wired via `--transforms` |
-| `obfuscator/section_split.py` | Section-split sealed streaming: independently-keyed sections, moving decryption (`stream_join`) | on by default (`--no-section-split` opts out) |
-| `obfuscator/split_bootstrap.py` | Shamir n=3,k=2 bootstrap-key split with fragmented decoder (GF(251) hex bridge; derive parity with `key_emit.derive_effective_key`) | on by default (`--no-split-bootstrap` opts out) |
+| `obfuscator/section_split.py` | Section-split sealed streaming: independently-keyed sections, moving decryption (`stream_join`) | on by default ((removed: section splitting is unconditional) opts out) |
+| `obfuscator/split_bootstrap.py` | Shamir n=3,k=2 bootstrap-key split with fragmented decoder (GF(251) hex bridge; derive parity with `key_emit.derive_effective_key`) | on by default ((removed: the Shamir split bootstrap is unconditional) opts out) |
 | `obfuscator/trial_bind.py` | Trial deadline MAC-binding, clock-rollback detection, symlink-hardened state | wired via `--access trial=` |
 | `obfuscator/pack_state.py` | Runtime state-validation snippet for section packs | wired |
 | `obfuscator/honeypayload.py` | Plausible decoy payload sealed alongside the real one | wired, automatic |

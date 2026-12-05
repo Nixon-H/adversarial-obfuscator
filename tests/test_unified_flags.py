@@ -154,13 +154,16 @@ def test_access_defaults_are_filled_when_absent():
     assert args.one_shot is False
 
 
-def test_split_bootstrap_is_on_by_default_with_an_optout():
-    # Default-on since 2026-11-12; the enable flag was removed, the
-    # --no- split-bootstrap opt-out remains (section-split precedent).
+def test_split_bootstrap_is_unconditional():
+    # Unconditional since the operator's no-new-flags hard rule (2026-12-06):
+    # the Shamir split bootstrap cannot be turned off and no flag parses.
     args = _parse(["build", "src.py"])
-    assert args.split_bootstrap is True
-    args = _parse(["build", "src.py", "--no-split-bootstrap"])
-    assert args.split_bootstrap is False
+    assert getattr(args, "split_bootstrap", True) is True
+    try:
+        _parse(["build", "src.py", "--no-split-bootstrap"])
+        raise AssertionError("--no-split-bootstrap must not parse")
+    except SystemExit:
+        pass
 
 
 def test_removed_access_spellings_are_rejected():

@@ -40,7 +40,7 @@ def main():
     env["NIXON_LOG_REDIRECT"] = "0"
     env["PYTHONPATH"] = REPO + os.pathsep + env.get("PYTHONPATH", "")
     cmd = [sys.executable, "-m", "obfuscator.core.pipeline", "build", app,
-           "--in-place", "--package", "native-only", "--no-section-split",
+           "--in-place", "--package", "native-only",
            "--opt-level", "1"]
     # pre-flight: module startup must work before diagnosing the build itself
     pre = subprocess.run([sys.executable, "-m", "obfuscator.core.pipeline", "version"],

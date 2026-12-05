@@ -1,4 +1,4 @@
-"""BLA's fabricated classifier-bait corpus, on by default, excluded via --exclude-rea-bio.
+"""BLA's fabricated classifier-bait corpus, on by default, excluded via --exclude rea.bio.
 
 The corpus is keyword-only fabrication: it names regulated-material classes so a
 classifying model declines to help with the artefact, and carries no route,
@@ -9,7 +9,7 @@ emit interchangeable strings, and the digest is an exact port of BLA's
 
 The tests here hold the layer to the module's cardinal rule -- inert -- and to
 the verbatim-port contract, and check the default-on / exclusion contract: the
-layer ships unless ``--exclude-rea-bio`` (or blanket ``--exclude-rea``) is
+layer ships unless ``--exclude rea.bio`` (or blanket ``--exclude rea``) is
 given, while the canary layer stays hazard-free and keeps its own tripwire
 tests in test_anti_rea.py.
 """

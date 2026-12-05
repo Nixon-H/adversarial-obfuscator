@@ -96,26 +96,20 @@ def test_stamp_then_disk_bytes_self_consistent():
 
 # ── 2. exclude-rea flags must stay registered ──────────────────────────
 
-def test_exclude_rea_flags_are_registered():
-    """The documented flags were never argparse-registered; lanes died on
-    'unrecognized arguments'. Pin registration and dest wiring."""
-    from obfuscator.core.pipeline import build_pipeline  # noqa: F401 -- import smoke
+def test_exclude_rea_dedicated_flags_are_gone():
+    """Operator hard rule: the dedicated --exclude-rea* spellings were
+    duplicates of the pre-existing unified --exclude rea[.layer] namespace
+    and are removed.  None of them may parse; the unified spelling does."""
     import subprocess
-    for flag, dest in (
-        ("--exclude-rea", "anti_rea_exclude_bait"),
-        ("--exclude-rea-bio", "anti_rea_exclude_bio"),
-        ("--exclude-rea-cognitive", "anti_rea_exclude_cognitive"),
-        ("--exclude-rea-compliance", "anti_rea_exclude_compliance"),
-    ):
+    for dead in ("--exclude-rea", "--exclude-rea-bio",
+                 "--exclude-rea-cognitive", "--exclude-rea-compliance"):
         r = subprocess.run(
             [sys.executable, "-m", "obfuscator.core.pipeline", "build",
-             "/nonexistent/probe.py", flag],
+             "/nonexistent/probe.py", dead],
             capture_output=True, text=True, timeout=60, cwd=_ROOT)
-        assert "unrecognized arguments" not in (r.stderr or ""), \
-            "%s is not registered with the ai-obf parser" % flag
+        assert "unrecognized arguments" in ((r.stdout or "") + (r.stderr or "")), \
+            "%s must not parse" % dead
 
-
-# ── 3. except* must be a Cython blocker even where it cannot parse ─────
 
 def test_except_star_flagged_via_parse_failure_path():
     """On Python < 3.11 except* is a SyntaxError, so the AST walk never ran
@@ -170,18 +164,19 @@ def test_blocked_decision_does_not_require_artefact(tmp_path, monkeypatch):
 
 # ── 5. section-split registration + shadow-build lane structure ────────
 
-def test_section_split_positive_form_registered():
-    """Only --no-section-split existed; the deep-matrix lanes pass the
-    positive form explicitly and died on 'unrecognized arguments'."""
+def test_section_split_flags_removed_per_operator_rule():
+    """Both dedicated section-split flags were removed per the operator's
+    no-new-flags hard rule (2026-12-06): splitting is unconditional, so
+    neither the positive nor the negative form may parse."""
     import subprocess
-    r = subprocess.run(
-        [sys.executable, "-m", "obfuscator.core.pipeline", "build",
-         "/nonexistent/probe.py", "--section-split", "--section-count", "2"],
-        capture_output=True, text=True, timeout=60, cwd=_ROOT)
-    combined = (r.stdout or "") + (r.stderr or "")
-    assert "unrecognized arguments" not in combined
-    assert r.returncode == 1
-    assert "Source file not found: /nonexistent/probe.py" in combined
+    for dead in ("--section-split", "--no-section-split"):
+        r = subprocess.run(
+            [sys.executable, "-m", "obfuscator.core.pipeline", "build",
+             "/nonexistent/probe.py", dead, "--section-count", "2"],
+            capture_output=True, text=True, timeout=60, cwd=_ROOT)
+        combined = (r.stdout or "") + (r.stderr or "")
+        assert "unrecognized arguments" in combined, \
+            "%s must not parse (rc=%d)" % (dead, r.returncode)
 
 
 def test_shadow_build_stage1_skips_manual_stages():
@@ -208,19 +203,17 @@ def test_newly_registered_flags_stay_documented():
     assert r.returncode == 0, "docs/CLI.md is stale; regenerate with --write"
 
 
-def test_stego_flag_is_registered():
-    """stego was plumbed end-to-end (package parsing, emission at line 7675)
-    but unreachable: no argparse registration anywhere. The deep-matrix lane
-    authors knew it should exist; the flag is now real."""
+def test_stego_flag_is_gone_package_namespace_remains():
+    """Operator hard rule (2026-12-06): the dedicated --stego flag was a
+    duplicate of the pre-existing --package stego namespace and is removed.
+    The dead spelling must not parse; the namespace spelling must."""
     import subprocess
     r = subprocess.run(
         [sys.executable, "-m", "obfuscator.core.pipeline", "build",
          "/nonexistent/probe.py", "--stego"],
         capture_output=True, text=True, timeout=60, cwd=_ROOT)
-    combined = (r.stdout or "") + (r.stderr or "")
-    assert "unrecognized arguments" not in combined
-    assert r.returncode == 1
-    assert "Source file not found: /nonexistent/probe.py" in combined
+    assert "unrecognized arguments" in ((r.stdout or "") + (r.stderr or "")), \
+        "--stego must not parse"
 
 
 def test_release_upload_includes_everything_publish_reads():

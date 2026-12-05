@@ -88,18 +88,17 @@ def test_the_inventory_section_exists():
 def test_the_undocumented_build_flags_are_present():
     """The five build-subcommand flags the earlier text omitted."""
     doc = _doc_text()
-    for flag in ("--bind", "--private-key", "--no-split-bootstrap",
+    for flag in ("--bind", "--private-key",
                  "--in-place", "--cf-account"):
         assert flag in doc, "%s is missing from the inventory" % flag
 
 
-def test_the_weakening_flags_are_labelled_as_such():
-    """A flag that REDUCES protection must not be listed neutrally."""
+def test_the_weakening_flags_do_not_exist():
+    """Operator hard rule (2026-12-06): nothing that reduces security may
+    exist as an option.  The weakening switches are gone from the product
+    and must not be documented as available."""
     doc = _doc_text()
-    idx = doc.find("--no-split-bootstrap")
-    assert idx != -1
-    window = doc[max(0, idx - 400):idx + 400]
-    assert "weakens" in window.lower() or "weaken" in window.lower(), (
-        "--no-split-bootstrap is documented neutrally; it ships the bootstrap "
-        "key unsplit instead of as a Shamir split and must be marked as "
-        "reducing protection")
+    for dead in ("--no-split-bootstrap", "--no-anti-rea",
+                 "--trust-launchers", "--no-section-split"):
+        assert dead not in doc, \
+            "%s must not be documented as available: it no longer exists" % dead

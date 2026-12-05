@@ -31,6 +31,25 @@
 
 - Do NOT add "Generated with ..." tool attribution lines or "Co-Authored-By:" agent trailers to commit messages. History was rewritten on 2026-11-27 to remove them project-wide at the owner's request; keep all future commits free of them.
 
+## HARD RULE — no new CLI flags; protection is never optional (operator, 2026-12-06)
+
+- NEVER add new CLI flags or switches. Protection features ship enabled at
+  maximum, unconditionally. There is no opt-in and no opt-out for any
+  security-relevant behavior: no `--trust-*`, `--no-*` weakening switches,
+  no `--exclude-<shield>` dedicated flags, nothing that lets a build emit
+  less than the maximum protection.
+- Anything that reduces security must not exist as an option at all. If a
+  behavior is dangerous, the fix is to not do it or to do it safely —
+  never to gate it behind a flag. If a feature is worth having, it is on.
+- This was enforced 2026-12-06 by removing every campaign-era flag:
+  `--trust-launchers`, `--exclude-rea` + the three per-layer forms,
+  `--section-split`/`--no-section-split`, `--stego` (redundant with
+  `--package stego`), `--keep-farm-repo`, `--non-interactive`,
+  `--no-split-bootstrap`, `--no-anti-rea`, `--anti-rea`. Do not re-add
+  them or anything like them. tests/test_linefix_trust_launchers.py,
+  tests/test_loader_cli_flags.py and tests/test_regression_runner_lanes.py
+  pin their absence.
+
 ## shadow_compiler config — consolidated single namespace (2026-12)
 
 - The legacy three-namespace layout (`advanced_protection`/`phase2`/`phase2_extras`) was consolidated into one `advanced_protection` namespace with verbatim key spellings. The retired namespace keys must not come back; tests pin their absence.

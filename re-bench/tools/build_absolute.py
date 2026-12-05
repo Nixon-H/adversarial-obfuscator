@@ -24,7 +24,7 @@ BUILDS=ROOT/'re-bench/builds'
 # they are never silently converted into local artifacts.
 PROFILE_CONFIG={
  'absolute':{'pkg':['--section-count','8','--package','native','layers=25','zips=3','stego'],'extra':['--lowering','all'],'skip_cloud':True},
- 'absolute-native-only':{'pkg':['--package','native-only','layers=0','zips=0','--no-section-split'],'extra':['--lowering','all'],'skip_cloud':True},
+ 'absolute-native-only':{'pkg':['--package','native-only','layers=0','zips=0'],'extra':['--lowering','all'],'skip_cloud':True},
  'maximum-local':{'pkg':['--section-count','8','--package','native','layers=25','zips=3','stego'],'extra':[],'skip_cloud':True},
  'maximum-packed':{'pkg':['--section-count','6','--package','layers=25','stego'],'extra':[],'skip_cloud':True},
  'maximum-cloud':{'pkg':['--section-count','8','--package','native','platform=github','layers=25','zips=3'],'extra':[],'skip_cloud':False},
@@ -65,7 +65,7 @@ def sha256_file(p):
         for b in iter(lambda:f.read(1024*1024),b''): h.update(b)
     return h.hexdigest()
 
-def build_one(variant, target, chain, overwrite=False, source_file=None, remote_split=False, keep_farm_repo=False):
+def build_one(variant, target, chain, overwrite=False, source_file=None, remote_split=False):
     ws=BUILDS/variant/target
     if ws.exists() and overwrite:
         shutil.rmtree(ws)
@@ -145,8 +145,6 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
     common=common+profile['extra']
     skip=['--skip-cloud'] if profile['skip_cloud'] else []
     cmd=[sys.executable,'-m','obfuscator.core.pipeline','build',str(src)]+skip+pkg+common
-    if keep_farm_repo:
-        cmd.append('--keep-farm-repo')
     env=dict(os.environ)
     env.update({
         'NIXON_LOG_REDIRECT':'0',
@@ -235,7 +233,6 @@ def main():
     ap.add_argument('--chain-state',help='chain_state.json to use when raw-root is overridden')
     ap.add_argument('--source-file',help='override target payload source file')
     ap.add_argument('--remote-split',action='store_true',help='enable @remote server-side split execution')
-    ap.add_argument('--keep-farm-repo',action='store_true',help='retain disposable farm repository for this explicitly approved run')
     args=ap.parse_args()
     if args.raw_root or args.secrets_root or args.build_root:
         global RAW, SECRETS, BUILDS
@@ -247,7 +244,7 @@ def main():
     chain=json.load(open(chain_path))
     results=[]
     for variant in args.variants.split(','):
-        results.append(build_one(variant,args.target,chain,overwrite=args.overwrite,source_file=args.source_file,remote_split=args.remote_split,keep_farm_repo=args.keep_farm_repo))
+        results.append(build_one(variant,args.target,chain,overwrite=args.overwrite,source_file=args.source_file,remote_split=args.remote_split))
     print(json.dumps(results,indent=2))
 
 if __name__=='__main__': main()

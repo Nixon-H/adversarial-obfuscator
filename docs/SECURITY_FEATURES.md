@@ -99,9 +99,9 @@ exists for any of these.**
 
 ### 3.2 Anti-analysis, counter-REA, and deception
 
-`--anti-rea` (loader) · `--anti-rea-level` · `--no-anti-rea` ·
-`--exclude-rea` / `--exclude-rea-compliance` / `--exclude-rea-cognitive` /
-`--exclude-rea-bio` (loader) · `--exclude rea` / `--exclude rea.FAMILY`
+`--anti-rea` (loader) · `--anti-rea-level` · (removed: anti-REA shields are unconditional) ·
+(removed: use --exclude rea) / (removed: use --exclude rea-compliance) / (removed: use --exclude rea-cognitive) /
+(removed: use --exclude rea-bio) (loader) · `--exclude rea` / `--exclude rea.FAMILY`
 (`build.py`; families `poison`, `honey`, `decoy`, `attention`, `traps`,
 `storyline`, `llm-resilient`, `red-team`, `self-critique`, `manipulation`,
 `prompt`, `false-confidence`, `multi-agent`, `adversarial`) ·
@@ -116,7 +116,7 @@ through the level and the exclusion families above.
 **Wiring.** The shields are on by default at level `maximum` in **both**
 pipelines; `--anti-rea-level` only lowers the intensity. A bare `--anti-rea`
 exists only on the loader and is a no-op (the default is already on);
-The native pipeline disables them with `--anti-rea-level off`; the loader pipeline keeps the `--no-anti-rea` disable switch.
+The native pipeline disables them with `--anti-rea-level off`; the loader pipeline keeps the (removed: anti-REA shields are unconditional) disable switch.
 
 **Evidence.** Builds and runs. The effect on an analyst is **not measured**. The
 BLA paper's numbers do not transfer automatically; no study here reproduces
@@ -133,7 +133,7 @@ them.
 `--verify invariant-engine` · `--access one-shot` (loader) · `--access kod` ·
 `--access hostguard` · `--access driver-check` · `--research temporal-keys` ·
 `--research crypto-binding` ·
-`--section-split` / `--no-section-split` (loader) · `--section-count` (loader)
+(removed: sections unconditional) / (removed: section splitting is unconditional) (loader) · `--section-count` (loader)
 
 **Wiring.** Frozen-stdlib snapshot, stdlib audit, audit-hook detector and
 traceback suppression are on by default in the loader. `--fast` (removed 2026-12-02: strict enforcement is unconditional) flips
@@ -141,7 +141,7 @@ detections to warn-only and lowers noise; it is a reduced posture.
 `--access kod` arms kill-on-detect. `--access driver-check` is read-only
 enumeration. `--research temporal-keys` is inert; `--research crypto-binding`
 is build-time only.
-`--section-split` is on by default in the loader but needs a fallback payload;
+(removed: sections unconditional) is on by default in the loader but needs a fallback payload;
 it is skipped under `--package native-only`.
 
 **Evidence.** Unit and adversarial tests exist; hosted artifact probes cover
@@ -378,7 +378,7 @@ build/execution).
 
 `--sign-key-env` · `--licence salt=STRING` (loader) · `--licence token=FILE` ·
 `--licence env-only` · `--licence bootstrap-encrypted` · `--licence chain` ·
-`--section-split` (loader) ·
+(removed: sections unconditional) (loader) ·
 `--web3 shards=URL1,URL2` (loader) · encrypted payload/string paths (no user flag)
 
 **Wiring.** The artifact core is sealed with the ChaCha20-Poly1305 (RFC 8439)
@@ -413,7 +413,7 @@ transcript so concatenated shards cannot collide). With neither shard set at
 build time the derivation is the identity, preserving unbound builds.
 
 The bootstrap key itself is split at build time
-(`obfuscator/split_bootstrap.py`, on by default; `--no-split-bootstrap`
+(`obfuscator/split_bootstrap.py`, on by default; (removed: the Shamir split bootstrap is unconditional)
 opts out): Shamir `n=3, k=2` reusing the existing implementation in
 `scripts/dispersal/payload_dispersal.py`. Because that implementation works
 over GF(251) — where key bytes >= 251 do not roundtrip — the raw key is
@@ -590,7 +590,7 @@ shared behaviour — and most loader gates have no `build.py` spelling at all.
 | `--exclude ...` | `rea` / `rea.FAMILY` (14 families), `advanced-protection`, `transforms.X` | `rea` / `rea.compliance` / `rea.cognitive` / `rea.bio`, `integrity.snapshot` / `integrity.stdlib-audit` / `integrity.audit-hook` | Same flag name, different family vocabularies |
 | `--package ...` | `pytoc` `pyinstaller` `cross=` `rust-exe=` `python-dll=` `pytoc-out=` | `native` `native-only` `compile` `cloud` `layers=N` `zips=N` `stego` `portable` | Same flag name, disjoint sub-options |
 | `--transforms ...` | `data` `data-level=N` `function-intent` `speculation` `struct` `struct-level=N` `seed=N` | `data` `data-level=N` `function-intent` `speculation` `remote` `remote-bundle=` `remote-cloudflare=` `string-key-env=` — **no** `struct`/`seed` | Same flag name, overlapping but different sub-options |
-| `--no-split-bootstrap` | does not exist (unrecognized) | opt-OUT of the default-on Shamir split bootstrap | Loader only; there is no positive `--split-bootstrap` anywhere — split bootstrap ships by default |
+| (removed: the Shamir split bootstrap is unconditional) | does not exist (unrecognized) | opt-OUT of the default-on Shamir split bootstrap | Loader only; there is no positive `--split-bootstrap` anywhere — split bootstrap ships by default |
 | `--lowering` | source lowering; shim required | loader lowering | Both; deployment requirement |
 | `--output` / positional | `-o` is a staging path; final `build/<name>_obfuscated.py` | output next to source: `<dirname(source)>/dist/` | Different conventions |
 | `--payload` | payload flag | `build` subcommand takes a positional `source` | Parser-level name collision |

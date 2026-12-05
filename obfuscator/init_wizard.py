@@ -216,7 +216,10 @@ def run_wizard(non_interactive=False):
     _out("")
     cfg = load_config()
     state = detect_state()
-    if non_interactive:
+    if non_interactive or not sys.stdin.isatty():
+        # No tty means no operator can answer the prompts: report state
+        # rather than block on input that can never arrive.  (The dedicated
+        # --non-interactive flag was removed per the no-new-flags rule.)
         _out("non-interactive mode: reporting state only")
         _out(json.dumps({k: bool(v) if k != "platform" else v
                          for k, v in state.items()}, indent=1))

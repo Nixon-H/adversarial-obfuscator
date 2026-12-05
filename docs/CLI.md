@@ -192,7 +192,7 @@ Every option `python3 -m obfuscator.core.pipeline build` accepts, generated from
 `scripts/gen_cli_reference.py` and checked by `tests/test_readme_matches_cli.py`,
 so it cannot drift. Editorial notes are marked where a flag is inert or archived.
 
-**37 options.**
+**25 options.**
 
 ### Input, output and build control
 
@@ -206,9 +206,6 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 |---|---|
 | `--exclude FAMILY [FAMILY ...]` | Skip shield families: "rea" turns every bait layer off; "rea.compliance", "rea.cognitive", "rea.bio" skip one; "integrity.snapshot", "integrity.stdlib-audit", "integrity.audit-hook" omit one default-on integrity gate |
 | `--lowering LOWERING` | Semantic-lowering families CSV (default: disabled) |
-| `--no-anti-rea` | Skip the counter-REA shields |
-| `--no-section-split` | Ship the payload as a single blob instead of N sealed sections (default: sections are on) |
-| `--no-split-bootstrap` | Ship the bootstrap key as one string instead of the default Shamir (n=3,k=2) split key + fragmented decoder |
 | `--opt-level OPT_LEVEL` | Protection ladder 0-5: resolve the 17 canonical transform flags from the level. Without it the loader build applies the full set |
 | `--transforms OPT [OPT ...]` | Extra protection passes on the payload before packing (off by default). Options: data = data-layout obfuscation, data-level=N (1-3), function-intent = rename functions by what they do, speculation = speculation-resistant code, remote = remove every module-level @remote function from the client artefact, remote-bundle=PATH = write the operator-side implementations required by remote (required when @remote functions are present), remote-cloudflare=DIR = also write a deployable customer-bound dual-TOTP Cloudflare Python Worker project with replay/quota controls, remote-cloudflare-name=NAME = override its worker name. struct stays native-pipeline only (it configures the LLVM/IR flow). string-key-env=NAME = derive the string-seal key from environment variable NAME (hex shard) instead of shipping it in the artefact, so the artefact alone cannot be decrypted offline (the shard must be present at BOTH build and run time; without it the default inline key lets an analyst call the shipped decoder and recover every string) |
 
@@ -216,12 +213,7 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 
 | Option | What it does |
 |---|---|
-| `--anti-rea` | Counter-REA shields: architecture-mirage chaff, canary credentials, evidence-contract poison, a decoy call graph and high-salience bait procedures (ON by default) |
 | `--anti-rea-level {stealth,balanced,maximum}` | Counter-REA shields are ON by default at maximum: there is no enable flag. Pass this only to LOWER the intensity (stealth or balanced) |
-| `--exclude-rea` | Turn off all three anti-REA bait layers (compliance, cognitive, classifier) |
-| `--exclude-rea-bio` | Turn off only the classifier-bait anti-REA layer |
-| `--exclude-rea-cognitive` | Turn off only the cognitive-armor anti-REA layer |
-| `--exclude-rea-compliance` | Turn off only the compliance-bait anti-REA layer |
 
 ### Licensing, binding, watermarking and provenance
 
@@ -240,7 +232,6 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 | `--python PYTHON` | Python version for GitHub Actions (Defaults to local) |
 | `--resume RESUME` | Resume waiting for a specific GitHub Run ID (skip upload) |
 | `--section-count SECTION_COUNT` | Number of sealed sections when section splitting is on (default 4) |
-| `--section-split` | Section splitting is ON by default; this flag only re-enables it explicitly after --no-section-split |
 | `--tor` | Route build traffic through Tor (default 127.0.0.1:9050; override via --tor-proxy or NIXON_TOR_PROXY) |
 | `--tor-proxy TOR_PROXY` | Tor SOCKS endpoint host:port (default 127.0.0.1:9050; env NIXON_TOR_PROXY) |
 
@@ -253,12 +244,9 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 | `--cf-token CF_TOKEN` | Cloudflare API Token (overrides the stored config) |
 | `--debug-dump-raw` | Compile the plaintext-dump debug aid into the artifact (it writes the decrypted payload to a 0600 temp file when NIXON_DUMP_RAW=1). Off by default: a normal artifact has no such capability |
 | `--in-place` | Write dist/ beside the source (default: stage into dist-staging/<name>-<time>/ so the source directory stays clean -- a build directory is a different trust boundary from the artefact) |
-| `--keep-farm-repo` | Retain the disposable farm repository for debugging (not recommended: it contains the uploaded payload source) |
 | `--pin-structure` | Pin the EMITTER-ONLY draws (encoding order, slot picks, names, VM op-map) so two builds share a structure. Debugging aid; key material is not pinned, so artefacts are not byte-identical. **Structure only.** Pins emitter draws and the build timestamp; key material is not pinned, so artefacts are not byte-identical. |
 | `--private-key PRIVATE_KEY` | Deployment key |
-| `--stego` | Also emit a zero-width-steganography variant: the artefact source hidden in Unicode whitespace characters, self-decoding at run time |
 | `--tls-ca-bundle TLS_CA_BUNDLE` | PEM CA bundle for the emitted key fetch. The artifact verifies the certificate chain AND the hostname against the system trust store plus this CA (it never disables verification) |
-| `--trust-launchers` | HIGH-RISK opt-in: also emit Smart-Trust launcher scripts. The Windows launcher installs a self-signed certificate into the user Trusted Root store and adds the payload directory to Microsoft Defender exclusions; the macOS launcher strips the quarantine attribute. These weaken endpoint trust and antivirus posture on any machine that runs them, so they are no longer emitted by default. |
 | `--web3 KEY=VALUE [KEY=VALUE ...]` | Web3 configuration: one flag for RPC, explorer, contract, deployment and key shards. Sub-options: rpc=URL explorer=URL contract=ADDR shards=URL1,URL2 deploy deploy-rpc=URL (the former per-knob spellings were removed 2026-11-12) |
 
 <!-- END GENERATED LOADER REFERENCE -->

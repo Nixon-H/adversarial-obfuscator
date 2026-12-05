@@ -4,8 +4,8 @@ Three things this round changed on the loader CLI:
 
 * ``--opt-level`` now applies to the loader build, so both CLIs
   resolve a protection level the same way.
-* ``--section-split`` is ON by default and ``--no-section-split`` is
-  the escape hatch -- the switch the FIRST audit asked for.
+* section splitting is ON unconditionally -- the dedicated flags were
+  removed per the operator's no-new-flags hard rule (2026-12-06).
 * ``--watermark`` is the loader's watermark message; ``--lock-hwid`` is
   gone as a flag and lives under ``--access lock-hwid=`` now.
 """
@@ -34,8 +34,15 @@ def test_section_split_is_on_by_default():
     assert _parse(["build", "p.py"]).section_split is True
 
 
-def test_no_section_split_is_the_escape_hatch():
-    assert _parse(["build", "p.py", "--no-section-split"]).section_split is False
+def test_no_section_split_flags_exist():
+    # Operator hard rule: no new flags.  Section splitting is always on;
+    # neither the positive nor the negative form may parse.
+    for dead in ("--no-section-split", "--section-split"):
+        try:
+            _parse(["build", "p.py", dead])
+            raise AssertionError("%s must not parse" % dead)
+        except SystemExit:
+            pass
 
 
 def test_opt_level_is_accepted_by_the_loader_build():
