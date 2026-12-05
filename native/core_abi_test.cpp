@@ -38,6 +38,20 @@ WhiteboxEnhanced* WBE_new(
     int num_rounds, const uint8_t* tboxes, const uint8_t* inv_tboxes,
     const uint8_t* mix_keys);
 void WBE_del(WhiteboxEnhanced* wbe);
+
+// Line audit LA-062: this harness used to exercise only the white-box
+// cipher ABI — the FHE and ORAM exports had no native regression coverage
+// at all, which is exactly how the batch-bounds memory-safety defect
+// (LA-059) survived to audit.
+void* FHE_new(size_t batch_size);
+uint32_t* FHE_encrypt_batch(void* handle, const uint32_t* in, size_t n);
+uint32_t* FHE_add_batch(void* handle, const uint32_t* a, const uint32_t* b, size_t n);
+uint32_t* FHE_dec_batch(void* handle, const uint32_t* in, size_t n);
+void FHE_free_array(uint32_t* p);
+void FHE_del(void* handle);
+void* ORAM_new(int size);
+uint32_t ORAM_access(void* handle, bool is_write, int block_id, uint32_t data);
+void ORAM_del(void* handle);
 uint8_t* WBE_encrypt(WhiteboxEnhanced* wbe, const uint8_t* data, size_t len);
 uint8_t* WBE_decrypt(WhiteboxEnhanced* wbe, const uint8_t* data, size_t len);
 }
@@ -163,6 +177,50 @@ void test_wbe_size_max_is_contained() {
     WBE_del(wbe);
 }
 
+void test_fhe_batch_roundtrip_and_bounds() {
+    void* fhe = FHE_new(8);
+    assert(fhe != nullptr);
+
+    // encrypt → add → decrypt round-trips the plaintext sum
+    std::vector<uint32_t> plain(8, 0);
+    for (size_t i = 0; i < plain.size(); ++i) plain[i] = (uint32_t)(i + 1);
+    uint32_t* ct = FHE_encrypt_batch(fhe, plain.data(), plain.size());
+    assert(ct != nullptr);
+    uint32_t* sum = FHE_add_batch(fhe, ct, ct, 8);
+    assert(sum != nullptr);
+    uint32_t* dec = FHE_dec_batch(fhe, sum, 8);
+    assert(dec != nullptr);
+    // the batch combiner is XOR-homomorphic: a (+) b decrypts to a ^ b
+    for (size_t i = 0; i < plain.size(); ++i) {
+        assert(dec[i] == ((plain[i] ^ plain[i]) & 0x7fffffffu));
+    }
+    FHE_free_array(dec);
+    FHE_free_array(sum);
+    FHE_free_array(ct);
+
+    // LA-059 regression: short caller-declared lengths must fail honestly,
+    // never read out of bounds (ASan would catch a regression instantly)
+    std::vector<uint32_t> shortbuf(4, 0);
+    assert(FHE_add_batch(fhe, shortbuf.data(), shortbuf.data(), 4) == nullptr);
+    assert(FHE_dec_batch(fhe, shortbuf.data(), 4) == nullptr);
+    FHE_del(fhe);
+}
+
+void test_oram_read_write_roundtrip() {
+    void* oram = ORAM_new(16);
+    assert(oram != nullptr);
+    for (int i = 0; i < 16; ++i) {
+        ORAM_access(oram, true, i, (uint32_t)(i * 7 + 3));
+    }
+    for (int i = 0; i < 16; ++i) {
+        uint32_t got = ORAM_access(oram, false, i, 0);
+        assert(got == (uint32_t)(i * 7 + 3));
+    }
+    // out-of-range access is a clean no-op, not a crash
+    assert(ORAM_access(oram, false, 99, 0) == 0);
+    ORAM_del(oram);
+}
+
 }  // namespace
 
 int main() {
@@ -175,6 +233,8 @@ int main() {
     test_malformed_padding(wbc);
     WBC_del(wbc);
     test_wbe_size_max_is_contained();
+    test_fhe_batch_roundtrip_and_bounds();
+    test_oram_read_write_roundtrip();
     std::cout << "core ABI regressions passed\n";
     return 0;
 }

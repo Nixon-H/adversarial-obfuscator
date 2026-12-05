@@ -542,6 +542,30 @@ __attribute__((visibility("default"))) void FHE_free_array(uint32_t* p) {
     delete[] p;
 }
 
+__attribute__((visibility("default"))) void FHE_del(void* handle) {
+    // Handle destructor — without it every FHE instance leaked its key,
+    // nonce, and key material in memory permanently (surfaced by the
+    // LA-062 ABI harness under ASan).  The key bytes are wiped before
+    // release: they are the masking secret.
+    FheHandle* h = (FheHandle*)handle;
+    if (!h) return;
+    volatile uint8_t* vk = h->key;
+    for (size_t i = 0; i < sizeof(h->key); ++i) vk[i] = 0;
+    volatile uint8_t* vn = h->nonce;
+    for (size_t i = 0; i < sizeof(h->nonce); ++i) vn[i] = 0;
+    delete h;
+}
+
+__attribute__((visibility("default"))) void ORAM_del(void* handle) {
+    // Same leak class as FHE_del — pos/inv/data arrays plus the handle.
+    OramHandle* h = (OramHandle*)handle;
+    if (!h) return;
+    delete[] h->pos;
+    delete[] h->inv;
+    delete[] h->data;
+    delete h;
+}
+
 __attribute__((visibility("default"))) void* ORAM_new(int size) {
     if (size <= 0) size = 1;
     OramHandle* h = nullptr;
