@@ -218,8 +218,18 @@ class SpeculationObfuscator(ast.NodeTransformer):
         guard_var = f"_spec_guard_{node.name}"
         self.inserted_vars.add(guard_var)
 
+        # Line audit LA-167: insertion at body index 0 displaced the leading
+        # docstring — Python recognizes __doc__ only when the constant string
+        # is the FIRST statement, so transformed functions silently lost
+        # their docstrings. All injection positions now start after it.
+        _doc_off = 1 if (
+            node.body
+            and isinstance(node.body[0], ast.Expr)
+            and isinstance(node.body[0].value, ast.Constant)
+            and isinstance(node.body[0].value.value, str)
+        ) else 0
         node.body.insert(
-            0,
+            _doc_off,
             ast.Assign(
                 targets=[ast.Name(id=guard_var, ctx=ast.Store())],
                 value=ast.Constant(value=self.rng.randint(0x1000, 0x10000)),
@@ -227,7 +237,8 @@ class SpeculationObfuscator(ast.NodeTransformer):
         )
 
         insert_positions = sorted(
-            self.rng.sample(range(1, len(node.body)), min(4, len(node.body) - 1))
+            self.rng.sample(range(_doc_off + 1, len(node.body)),
+                            min(4, max(0, len(node.body) - _doc_off - 1)))
         )
 
         for pos in reversed(insert_positions):
@@ -297,7 +308,14 @@ class SpeculationObfuscator(ast.NodeTransformer):
         if isinstance(node, ast.If):
             node.body.insert(0, barrier)
         elif isinstance(node, ast.FunctionDef):
-            node.body.insert(0, barrier)
+            # LA-167: keep the docstring first — see visit_FunctionDef.
+            _off = 1 if (
+                node.body
+                and isinstance(node.body[0], ast.Expr)
+                and isinstance(node.body[0].value, ast.Constant)
+                and isinstance(node.body[0].value.value, str)
+            ) else 0
+            node.body.insert(_off, barrier)
 
         self.gadget_count += 1
         return node

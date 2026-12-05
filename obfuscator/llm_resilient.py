@@ -315,6 +315,16 @@ class HoneyFunctionInjector(ast.NodeTransformer):
 
         if isinstance(tree, ast.Module):
             import_idx = 0
+            # Line audit LA-169: when the module has no imports the insertion
+            # index was 0 — ahead of a leading docstring, stripping it from
+            # __doc__. The module docstring (and the `from __future__` block,
+            # which must precede all other statements) is part of the prefix
+            # honey insertion must follow.
+            if (tree.body
+                    and isinstance(tree.body[0], ast.Expr)
+                    and isinstance(tree.body[0].value, ast.Constant)
+                    and isinstance(tree.body[0].value.value, str)):
+                import_idx = 1
             for i, stmt in enumerate(tree.body):
                 if isinstance(stmt, (ast.Import, ast.ImportFrom)):
                     import_idx = i + 1

@@ -10,6 +10,21 @@ import json
 import os
 import random
 
+
+def _leading_docstring_index(body):
+    """Index just past a leading docstring in a function body (0 or 1).
+
+    Line audit LA-181: Python recognizes __doc__ only when the constant
+    string expression is the FIRST statement of the body. Every adaptive
+    injection that prepends at index 0 -- opaque wrapping, exec/eval junk --
+    silently stripped the docstring from the transformed function."""
+    if (body
+            and isinstance(body[0], ast.Expr)
+            and isinstance(body[0].value, ast.Constant)
+            and isinstance(body[0].value.value, str)):
+        return 1
+    return 0
+
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _DEFAULT_HISTORY = os.path.join(_ROOT, "build", "feedback_history.json")
 
@@ -519,8 +534,16 @@ class AdaptiveRewriter:
                     ops=[ast.Eq()],
                     comparators=[ast.Constant(value=0)],
                 )
-                wrapper = ast.If(test=pred, body=list(node.body), orelse=[ast.Pass()])
-                node.body = [wrapper]
+                _doff = _leading_docstring_index(node.body)
+                if _doff:
+                    # docstring stays the first statement; the opaque
+                    # predicate wraps only the real body (LA-181)
+                    wrapper = ast.If(test=pred, body=list(node.body[_doff:]),
+                                     orelse=[ast.Pass()])
+                    node.body = [node.body[0], wrapper]
+                else:
+                    wrapper = ast.If(test=pred, body=list(node.body), orelse=[ast.Pass()])
+                    node.body = [wrapper]
         return tree
 
     def _inject_exec_eval(self, tree: ast.AST) -> ast.AST:
@@ -572,7 +595,7 @@ class AdaptiveRewriter:
                     orelse=[],
                     finalbody=[],
                 )
-                node.body.insert(0, guarded)
+                node.body.insert(_leading_docstring_index(node.body), guarded)
         return tree
 
     def _inject_mimicking_junk(self, tree: ast.AST) -> ast.AST:
@@ -586,7 +609,7 @@ class AdaptiveRewriter:
                     # Windows failure could not be reproduced.
                     junk_var = "_nx_junk_%04x" % random.getrandbits(16)
                     node.body.insert(
-                        0,
+                        _leading_docstring_index(node.body),
                         ast.Assign(
                             targets=[ast.Name(id=junk_var, ctx=ast.Store())],
                             value=ast.Call(
