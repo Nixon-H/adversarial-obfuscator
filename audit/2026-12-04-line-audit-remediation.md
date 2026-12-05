@@ -403,3 +403,12 @@ Process note: the Mac workstation requirement keeps proving itself — the arm64
 |---|---|---|
 | LA-089 | 268fac27 | port-entangled key derivation now actually measures execution timing through timing_test_loop — the previous derivation was pure arithmetic on public constants. Coarse high-bit quantization carries the emulation-class signal while run-to-run noise stays in discarded low bits; determinism test validates reproducibility on genuine hardware |
 
+## Addendum 19 — LA-086/087 verification + LA-100/101/102 JIT cluster (2026-12-05)
+
+| Finding | Commit | Fix summary |
+|---|---|---|
+| LA-086/087 | bd32970d (verified) | code-level verification complete: random in-band nonces + authenticated plaintext confirmed live; 11/11 decrypt tests pass; pins exist |
+| LA-100 | 289a458c | JIT template payloads migrated from repeating-key XOR to the authenticated container; the weak XOR primitive deleted from the crate entirely |
+| LA-101 | c6d30185 | JIT pages write-then-execute, never RWX: RW allocation, seal after copy, writability restored before every scrub; manager gains explicit seal/unseal transitions |
+| LA-102 | 5ebe92d7 | state-ISA rotation is a real seed-derived permutation with encode() inverse — encoder/decoder consistency by construction at every rotation state |
+

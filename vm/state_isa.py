@@ -50,14 +50,31 @@ def generate_isa_permutation(seed: int) -> list[int]:
     is what the ephemeral-opcode-mapping design describes.
     """
     perm = list(range(256))
-    counter = 0
+    # Rejection sampling over a counter-mode SHA-256 stream (same LA-104
+    # class): bytes in the incomplete top band are discarded so every
+    # residue class modulo (i+1) is exactly equally likely.
     entropy = b""
+    pos = 0
+    block_counter = 0
+
+    def next_byte():
+        nonlocal entropy, pos, block_counter
+        if pos >= len(entropy):
+            entropy = hashlib.sha256(struct.pack("<QQ", seed, block_counter)).digest()
+            block_counter += 1
+            pos = 0
+        b = entropy[pos]
+        pos += 1
+        return b
+
     for i in range(255, 0, -1):
-        if counter % 8 == 0:
-            entropy = hashlib.sha256(
-                struct.pack("<QQ", seed, counter // 8)).digest()
-        j = entropy[counter % 32] % (i + 1)
-        counter += 1
+        n = i + 1
+        bound = 256 - (256 % n)
+        while True:
+            b = next_byte()
+            if b < bound:
+                j = b % n
+                break
         perm[i], perm[j] = perm[j], perm[i]
     return perm
 

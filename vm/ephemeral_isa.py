@@ -244,7 +244,24 @@ def runtime_derive_isa(entropy_seed: bytes) -> list[int]:
     state = entropy_seed
     for i in range(254, 0, -1):
         state = hashlib.sha256(state).digest()
-        j = state[0] % (i + 1)
+        # Line audit LA-104: one byte mod (i+1) is not uniform — the upper
+        # partial band of the byte range biases low indices, and eight bits
+        # of entropy per step narrowed the permutation space further.
+        # Rejection sampling is exact: bytes in the incomplete top band are
+        # discarded, so every residue class modulo (i+1) is equally likely.
+        n = i + 1
+        bound = 256 - (256 % n)
+        block = state
+        idx = 0
+        while True:
+            if idx >= len(block):
+                block = hashlib.sha256(block).digest()
+                idx = 0
+            b = block[idx]
+            idx += 1
+            if b < bound:
+                j = b % n
+                break
         mapping[i], mapping[j] = mapping[j], mapping[i]
     mapping[255] = 255
     return mapping
