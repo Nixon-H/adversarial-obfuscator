@@ -201,8 +201,27 @@ pub fn timing_test_loop(seed: u64, iterations: u32) -> u64 {
 }
 
 pub fn derive_key_from_timing(base_key: &[u8; 32], seed: u64) -> [u8; 32] {
+    // Line audit LA-089: this derivation never measured anything — the
+    // "timing result" was pure arithmetic on public constants, so the
+    // advertised hardware/timing entanglement was absent and the keys were
+    // reproducible by anyone with the seed. The measurement now actually
+    // happens: timing_test_loop executes the port-stressing asm and returns
+    // the elapsed delta mixed with the loop's terminal register states.
+    //
+    // Noise semantics, honestly: run-to-run timing noise on genuine
+    // hardware lives in the LOW bits of the delta, while emulation or
+    // translation differs by orders of magnitude — visible in the HIGH
+    // bits. Keying off full precision would make the key unreproducible
+    // even on the same machine; keying off nothing is the original defect.
+    // The coarse (high-bit) measurement is the entanglement signal.
+    let measured = timing_test_loop(seed, 64);
+    let coarse = measured & 0xffff_ffff_0000_0000;
+
     let expected = expected_timing_signature(seed);
-    let timing_result = expected.wrapping_mul(seed).wrapping_add(0x5DEECE66D);
+    let timing_result = expected
+        .wrapping_mul(seed)
+        .wrapping_add(0x5DEECE66D)
+        ^ coarse;
 
     let mut derived = *base_key;
     for i in 0..32 {
