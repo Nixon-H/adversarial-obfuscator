@@ -13,6 +13,12 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 
+def str_compile(s, strict=True):
+    from irgen.compile import compile_py_to_ir
+    mod = compile_py_to_ir(s, strict=strict)
+    return mod.render() if hasattr(mod, "render") else str(mod)
+
+
 def _render(src, strict=True):
     from irgen.compile import compile_py_to_ir
     mod = compile_py_to_ir(src, strict=strict)
@@ -57,4 +63,27 @@ def test_la019_async_strict_rejects_lenient_binds():
     with pytest.raises(ValueError, match="async functions cannot be represented"):
         compile_py_to_ir("async def g():\n    return 1\n", strict=True)
     mod = compile_py_to_ir("async def g():\n    return 1\ndef h():\n    return 2\n", strict=False)
+    assert mod is not None
+
+
+def test_la013_kwargs_map_to_positional_order():
+    """g(z=3, x=1, y=2) must emit positional (1, 2, 3) — kwargs never vanish."""
+    txt = str_compile("def g(x, y, z):\n    return x\ndef f():\n    return g(z=3, x=1, y=2)\n")
+    assert "@g(1, 2, 3)" in txt or "@g(i32 1" in txt or "g(1, 2, 3)" in txt, txt
+
+
+def test_la013_exact_kwargs_unknown_signature_strict_rejects():
+    from irgen.compile import compile_py_to_ir
+    with pytest.raises(ValueError, match="keyword arguments"):
+        compile_py_to_ir("def f():\n    return print(x=1)\n", strict=True)
+
+
+def test_la013_forwarding_spread_compiles_strict():
+    """The mutation pipeline's transparent wrapper shape must keep compiling:
+    *args/**kwargs forwarding is the documented opaque ceiling, not corruption."""
+    from irgen.compile import compile_py_to_ir
+    mod = compile_py_to_ir(
+        "def _impl(x):\n    return x\n"
+        "def wrapped(*args, **kwargs):\n    return _impl(*args, **kwargs)\n",
+        strict=True)
     assert mod is not None

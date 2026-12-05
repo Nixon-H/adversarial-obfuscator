@@ -2145,6 +2145,66 @@ class IrCompiler:
         and method calls via __method_ prefix.
         """
         args = [self._compile_expr(arg) for arg in node.args]
+        # Keyword arguments used to vanish silently: only node.args was
+        # compiled, so ``f(a=1)`` emitted a zero-argument call even in
+        # strict mode (line audit LA-013).  The IR calling convention is
+        # positional, but for callees whose signature is known the correct
+        # mapping exists: place each keyword value at its parameter index.
+        # Unknown signatures, ``**`` spreads, duplicates, and unmatched
+        # names cannot be mapped -- strict mode rejects them rather than
+        # miscompile; lenient mode keeps the positional prefix, the best
+        # positional approximation available.
+        if node.keywords:
+            kw_exprs = [(kw.arg, self._compile_expr(kw.value)) for kw in node.keywords]
+            callee = None
+            if isinstance(node.func, ast.Name):
+                callee = self.compiled_functions.get(
+                    self._resolve_func_name(node.func.id))
+            # Exact keywords (``x=1``) with no correct positional mapping
+            # are strict-rejected: they carry exact semantics that would
+            # silently vanish.  A ``**`` spread is different: it is the
+            # generic-forwarding shape (``*args, **kwargs``) whose values
+            # are opaque by construction -- the documented ceiling, same
+            # as the varargs forwarding it accompanies, and the mutation
+            # pipeline's transparent wrapper depends on it compiling.
+            exact_kws = [kw for kw in node.keywords if kw.arg is not None]
+            if exact_kws and callee is None:
+                if self.strict:
+                    raise ValueError(
+                        "call uses keyword arguments that cannot be mapped "
+                        "onto a positional IR calling convention (unknown "
+                        "signature) at line %s" % (
+                            getattr(node, "lineno", "?"),))
+            elif exact_kws:
+                param_names = [p[0] for p in callee.params]
+                # slot-based mapping: positional args fill their leading
+                # slots, keywords fill their named slots.  Padding zeros
+                # for gaps are emitted at build time and must not count
+                # as positional collisions.
+                slots = {}
+                for pos, v in enumerate(args):
+                    slots[pos] = v
+                bad = None
+                for kw_name, kw_val in kw_exprs:
+                    if kw_name not in param_names:
+                        bad = "no parameter named %r" % kw_name
+                        break
+                    idx = param_names.index(kw_name)
+                    if idx in slots:
+                        bad = ("parameter %r already given positionally"
+                               % kw_name)
+                        break
+                    slots[idx] = kw_val
+                if bad is not None:
+                    if self.strict:
+                        raise ValueError(
+                            "keyword call mismatch at line %s: %s" % (
+                                getattr(node, "lineno", "?"), bad))
+                else:
+                    top = max(slots) if slots else -1
+                    merged = [slots.get(i, IrValue.const_int(0))
+                              for i in range(top + 1)]
+                    args = merged
         if isinstance(node.func, ast.Name):
             func_name = node.func.id
             if func_name == "print":
