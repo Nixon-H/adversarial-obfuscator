@@ -304,11 +304,41 @@ def _basic_block_merging(module: IrModule) -> IrModule:
                     if len(successors) == 1 and successors[0] == next_block.label:
                         predecessors = _get_predecessors(func, next_block)
                         if len(predecessors) == 1 and predecessors[0] == current.label:
+                            # Line audit LA-029: merging must rewrite phi
+                            # incoming labels in successor blocks — after the
+                            # merge the edge (next_block -> succ) is really
+                            # (current -> succ), and a phi still naming
+                            # next_block is malformed SSA.  Merging is an
+                            # optimization, so the sound fallback is to
+                            # decline it whenever correctness cannot be
+                            # guaranteed locally.
+                            has_phi_in_next = any(
+                                inst.opcode == 'phi'
+                                for inst in next_block.instructions)
+                            if has_phi_in_next:
+                                # a single-predecessor phi degenerates into a
+                                # self-referential incoming label inside the
+                                # merged block; without full SSA rewriting,
+                                # decline the merge rather than emit it
+                                i += 1
+                                continue
                             current.instructions.extend(next_block.instructions)
                             current.terminator = next_block.terminator
                             if current.terminator:
                                 current.terminator.parent_block = current
                             func.blocks.pop(i + 1)
+                            for block in func.blocks:
+                                for inst in block.instructions:
+                                    if inst.opcode != 'phi':
+                                        continue
+                                    rewritten = []
+                                    for pair in inst.operands:
+                                        if (isinstance(pair, tuple) and len(pair) == 2
+                                                and pair[1] == next_block.label):
+                                            rewritten.append((pair[0], current.label))
+                                        else:
+                                            rewritten.append(pair)
+                                    inst.operands = rewritten
                             merged = True
                             continue
                 i += 1
