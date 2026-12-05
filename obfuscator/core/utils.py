@@ -2240,12 +2240,47 @@ jobs:
           fh.close()
           os.remove(src)
           PY
+      - name: Sign Compiled Artifact
+        # Line audit LA-205: the compiled payload itself must carry a
+        # signature sidecar into the artifact zip — previously only the
+        # farm's source inputs were signed, so download-side verification
+        # silently downgraded to unsigned for the binaries that matter.
+        # Keys come from operator-configured repository secrets; when no
+        # secret is configured the step is a no-op (backward compatible)
+        # and download verification continues to warn-audit the downgrade.
+        shell: bash
+        env:
+          NIXON_ED25519_PRIVATE_KEY_HEX: ${{{{ secrets.NIXON_ED25519_PRIVATE_KEY_HEX }}}}
+          NIXON_ARTIFACT_KEY_HEX: ${{{{ secrets.NIXON_ARTIFACT_KEY_HEX }}}}
+          NIXON_SIGN_KEY: ${{{{ secrets.NIXON_SIGN_KEY }}}}
+        run: |
+          python - <<'PY'
+          import json, os, sys
+          std = "payload${{{{ matrix.suffix }}}}"
+          sys.path.insert(0, os.getcwd())
+          try:
+              from scripts.artifact_sign import sign_artifact_auto, default_metadata
+          except Exception as exc:
+              print("signing unavailable (artifact_sign import failed):", exc)
+              sys.exit(0)
+          if not os.path.exists(std):
+              print("no standard artifact to sign:", std)
+              sys.exit(0)
+          sig = sign_artifact_auto(std, None, default_metadata(extra={{"file": std}}))
+          if sig is None:
+              print("no signing key configured - artifact staged unsigned (auditable)")
+              sys.exit(0)
+          with open(std + ".sig.json", "w", encoding="utf-8") as fh:
+              json.dump(sig, fh, sort_keys=True)
+          print("signed", std)
+          PY
       - name: Upload Artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # pinned immutable; original actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # pinned immutable; original actions/upload-artifact@v4        with:
         with:
           name: blob-payload${{{{ matrix.suffix }}}}
           path: |
             payload${{{{ matrix.suffix }}}}
+            payload${{{{ matrix.suffix }}}}.sig.json
             runner-attestation-payload${{{{ matrix.suffix }}}}.json
           retention-days: 1
 """
