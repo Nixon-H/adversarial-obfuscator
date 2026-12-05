@@ -123,58 +123,71 @@ class PolyEngine:
         expected_arch = profile["arch"]
 
         encrypted_b64 = base64.b64encode(encrypted_data).decode()
-        key_repr = repr(key_material)
+        # key_material is key(32) + iv(16) concatenated by the caller.
+        iv_hex = bytes(key_material[32:]).hex()
 
-        guard_checks = []
-        guard_checks.append(
-            f'__env_ok = __env_ok and platform.system().lower() == \"{expected_os}\"'
-        )
-        guard_checks.append(
-            f'__env_ok = __env_ok and platform.machine().lower() == \"{expected_arch}\"'
-        )
-        guard_checks.append(
-            f'__env_ok = __env_ok and '
-            f'sys.version_info[:2] == ({sys.version_info.major}, {sys.version_info.minor})'
-        )
+        # LA-288: the pre-fix decryptor embedded key+iv as literals next
+        # to the ciphertext -- anyone holding the artefact could decrypt
+        # regardless of environment, and the build evidence directory was
+        # itself a self-decrypting leak of the payload.  The correct
+        # environment binding embeds NO key material: the decryptor
+        # re-measures its own environment, recomputes the fingerprint,
+        # and re-derives the key.  Honest strength note: the measurements
+        # are host-public values, so this forces an analyst to replicate
+        # the target environment shape rather than being a hard boundary
+        # -- still strictly stronger than shipping the key, which cost
+        # nothing at all.
+        seed_repr = repr(self.seed)
+        seed_pyrepr = repr(str(self.seed))
 
-        guards_str = chr(10).join(guard_checks)
-
-        code = f'''# poly-engine fingerprint={fp}
-import hashlib, hmac, platform, struct, sys, os
+        code = f"""# poly-engine environment-bound decryptor (no embedded key material)
+import hashlib, platform, struct, sys, os
 import base64
 
-__env_ok = True
-{guards_str}
+def __probe_cpu_features():
+    features = []
+    if os.path.exists('/proc/cpuinfo'):
+        try:
+            with open('/proc/cpuinfo', 'r') as f:
+                for line in f:
+                    if line.startswith('flags') or line.startswith('Features'):
+                        features.extend(line.split(':')[1].strip().split())
+                        break
+        except (OSError, IndexError):
+            pass
+    if not features:
+        arch = platform.machine().lower()
+        if arch in ('amd64', 'x86_64'):
+            features = ['sse2', 'aes_ni', 'pclmulqdq']
+        elif 'arm' in arch or 'aarch' in arch:
+            features = ['neon']
+    return sorted(set(features))
 
-__key = {key_repr}
-__ct = \"{encrypted_b64}\"
+__seed = {seed_pyrepr}
+__parts = [
+    str(sys.version_info.major) + '.' + str(sys.version_info.minor) + '.' + str(sys.version_info.micro),
+    platform.system().lower(),
+    platform.machine().lower(),
+    str(__probe_cpu_features()),
+    str(__seed),
+]
+__fp = hashlib.sha256('|'.join(__parts).encode()).hexdigest()[:32]
+__key = hashlib.sha256(str(__seed).encode() + __fp.encode()).digest()
+__iv = bytes.fromhex('{iv_hex}')
+__ct = '{encrypted_b64}'
 
-if __env_ok:
-    __d = base64.b64decode(__ct)
-    # Counter-mode keystream, identical to encrypt_for_environment:
-    # key_material is key(32) + iv(16); the stream is sha256(key+iv+counter)
-    # blocks truncated to the ciphertext length. The previous version XORed
-    # with sha256(key_material + fingerprint) repeated every 32 bytes, which
-    # is a DIFFERENT stream than encryption produced -- decryption never
-    # recovered the plaintext, in ANY environment.
-    __k = __key[:32]
-    __iv = __key[32:]
-    __ks = b\"\"
-    __ctr = 0
-    while len(__ks) < len(__d):
-        __ks += hashlib.sha256(__k + __iv + struct.pack(\">Q\", __ctr)).digest()
-        __ctr += 1
-    __ks = __ks[:len(__d)]
-    __pt = bytes(__d[i] ^ __ks[i] for i in range(len(__d)))
-else:
-    __d = base64.b64decode(__ct)
-    __pt = os.urandom(len(__d))
+__d = base64.b64decode(__ct)
+__ks = b''
+__ctr = 0
+while len(__ks) < len(__d):
+    __ks += hashlib.sha256(__key + __iv + struct.pack('>Q', __ctr)).digest()
+    __ctr += 1
+__ks = __ks[:len(__d)]
+__pt = bytes(__d[i] ^ __ks[i] for i in range(len(__d)))
 
 def __poly_decrypt() -> bytes:
     return __pt
-
-__result = __poly_decrypt()
-'''
+"""
         return code
 
     def encrypt_for_environment(self, plaintext: bytes) -> Dict[str, Any]:

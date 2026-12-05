@@ -46,11 +46,25 @@ def stage_poly_engine(payload_path: str, opts) -> dict:
         with open(payload_path, encoding="utf-8") as f:
             code = f.read()
         encrypted = pe.encrypt_for_environment(code.encode("utf-8"))
+        # LA-288 chain: validate the round trip in-build -- exec the
+        # generated decryptor in this (matching) environment and require
+        # byte-exact recovery, or the machinery is noise.
+        _ns = {}
+        exec(compile(encrypted["decrypt_code"], "<poly_decryptor>", "exec"), _ns)
+        if _ns["__poly_decrypt"]() != code.encode("utf-8"):
+            raise RuntimeError(
+                "poly-engine round-trip failed: the generated decryptor "
+                "does not recover the payload in the matching environment")
+        log("POLY_ENGINE", "Round-trip validation: PASS (payload recovered)")
         poly_config = {
             "environment_profile": profile,
             "fingerprint": profile["fingerprint"],
             "encrypted_len": len(encrypted["ciphertext"]),
             "decrypt_code": encrypted["decrypt_code"],
+            # the embedded decryptor carries no key material (LA-288):
+            # it re-derives the key from environment measurements.
+            "evidence_kind": "build-time validation only",
+            "roundtrip_validated": True,
             "enabled": True,
         }
         poly_config_path = os.path.join(BUILD_DIR, "poly_engine_config.json")
