@@ -342,6 +342,19 @@ def encode_sensitive_strings(
                 if isinstance(sub, ast.Constant):
                     structurally_protected.add(id(sub))
 
+    # Line audit LA-188: docstring positions are structural too — replacing
+    # the constant with a Name strips the object of its __doc__ (the string
+    # is no longer the first statement) and downstream docstring-aware
+    # transforms stop recognizing it. Module/function/class docstrings all
+    # keep their literal spelling.
+    for scope in ast.walk(ast_tree):
+        body = getattr(scope, "body", None)
+        if isinstance(body, list) and body:
+            first = body[0]
+            if (isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant)
+                    and isinstance(first.value.value, str)):
+                structurally_protected.add(id(first.value))
+
     for entry in protocol_strings:
         node = entry["node"]
         s = entry["string"]
@@ -627,23 +640,28 @@ def verify_provenance(binary_path: str) -> dict[str, Any]:
 
     data_lower = data.lower()
 
+    # Line audit LA-189: packing only as 64-bit misses the normal compiler
+    # emissions — a 32-bit immediate is stored as 4 bytes, not zero-extended
+    # to 8, so real leaks scanned clean. Scan every width the constant fits
+    # in, both endiannesses; report each constant once regardless of how
+    # many representations match.
     for const_val, const_name in _ALGORITHMIC_CONSTANTS.items():
-        try:
-            packed = struct.pack("<Q", const_val)
-            if packed in data:
-                warnings.append(
-                    f"Found constant {const_name} (0x{const_val:X}) in binary"
-                )
-        except Exception:
-            pass
-        try:
-            packed_be = struct.pack(">Q", const_val)
-            if packed_be in data:
-                warnings.append(
-                    f"Found constant {const_name} (0x{const_val:X}) in binary (BE)"
-                )
-        except Exception:
-            pass
+        hit = False
+        for width, fmt in ((8, "Q"), (4, "I"), (2, "H")):
+            if hit:
+                break
+            if const_val >= (1 << (width * 8)):
+                continue
+            for endian in ("<", ">"):
+                try:
+                    if struct.pack(endian + fmt, const_val) in data:
+                        warnings.append(
+                            f"Found constant {const_name} (0x{const_val:X}) in binary"
+                        )
+                        hit = True
+                        break
+                except Exception:
+                    pass
 
     protocol_checks = [
         b"application/", b"text/", b"charset=",
@@ -732,12 +750,17 @@ def main():
         tree = encode_sensitive_strings(tree, seed)
         tree = obfuscate_algorithmic_constants(tree)
 
+        # Line audit LA-190: the astor fallback wrote ast.dump() output — a
+        # debug s-expression, not Python — so the default stripped artifact
+        # was unusable anywhere the optional dependency was missing.
+        # ast.unparse is stdlib since 3.9 and round-trips executable source;
+        # astor is kept only as a legacy preference when explicitly present.
         try:
             import astor
 
             output = astor.to_source(tree)
         except ImportError:
-            output = ast.dump(tree, indent=2)
+            output = ast.unparse(tree)
 
         with open(args.output, "w") as f:
             f.write(output)
