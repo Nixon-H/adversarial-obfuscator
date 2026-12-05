@@ -115,8 +115,12 @@ def _erasure_encode(data: bytes, threshold: int, num_shares: int) -> List[bytes]
 def _erasure_decode(shares_with_indices: List[Tuple[int, bytes]], threshold: int, original_len: int) -> bytes:
     if len(shares_with_indices) < threshold:
         raise ValueError(f"need at least {threshold} shares, got {len(shares_with_indices)}")
-    if threshold == len(shares_with_indices) == 1:
-        return shares_with_indices[0][1][:original_len]
+    # LA-394: there was a fast path here returning the sole share directly
+    # for threshold == 1 -- but share i is coeff(i,0) x word0, and only
+    # index 0 has coefficient 1 (the Cauchy column is [1, 142, 244, ...]).
+    # Any single nonzero-index share therefore reconstructed to scalar-
+    # multiplied garbage.  The general inversion path handles the 1x1
+    # case correctly; there is no correct shortcut.
     selected = shares_with_indices[:threshold]
     indices, share_data = zip(*selected)
     chunk_size = len(share_data[0])
