@@ -216,19 +216,6 @@ where
     Err("perf counters not supported on this platform".to_string())
 }
 
-pub fn expected_counter_value(seed: u64) -> u64 {
-    let stride = (seed as usize & (N_PAGES - 1)) | 1;
-    let mut idx = (seed as usize) % N_PAGES;
-    let mut expected = seed;
-    let mut lfsr = seed;
-    for _ in 0..N_PAGES {
-        let _offset = idx * PAGE_SIZE + ((lfsr as usize) & (PAGE_SIZE - 1));
-        expected = expected.wrapping_mul(0x9E3779B97F4A7C15).wrapping_add(lfsr);
-        lfsr = lfsr_step(lfsr);
-        idx = (idx + stride) % N_PAGES;
-    }
-    expected
-}
 
 pub fn execute_access_pattern(seed: u64) {
     let mut buf = vec![0u8; PAGE_SIZE * N_PAGES];
@@ -284,19 +271,7 @@ mod tests {
         execute_access_pattern(67890);
     }
 
-    #[test]
-    fn test_expected_counter_value_deterministic() {
-        let v1 = expected_counter_value(42);
-        let v2 = expected_counter_value(42);
-        assert_eq!(v1, v2);
-    }
 
-    #[test]
-    fn test_expected_counter_value_different_seeds() {
-        let v1 = expected_counter_value(0);
-        let v2 = expected_counter_value(1);
-        assert_ne!(v1, v2);
-    }
 
     #[test]
     fn test_read_l2_cache_misses_attempt() {

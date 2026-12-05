@@ -25,25 +25,33 @@ fn mix_key(base_key: &[u8; 32], delta: u64, seed: u64, real_hardware: bool) -> [
 pub fn derive_key_from_hpc(base_key: &[u8; 32], seed: u64) -> Result<[u8; 32], String> {
     hpc::prime_cache_pattern(seed);
 
-    let before = hpc::read_pmc(0).map_err(|e| format!("HPC read before failed: {}", e))?;
-
-    hpc::execute_access_pattern(seed);
-
-    let after = hpc::read_pmc(0).map_err(|e| format!("HPC read after failed: {}", e))?;
-
-    let delta = after.wrapping_sub(before);
-    let expected = hpc::expected_counter_value(seed);
-    let real_hardware = delta == expected;
+    // Line audit LA-080 (and a live LA-079 recurrence): this used to call
+    // read_pmc before and after the work — and read_pmc opens a FRESH perf
+    // counter per call, so both readings were independent near-zero values
+    // and the "delta" measured nothing. Worse, the measurement was then
+    // compared against expected_counter_value(), a pure-arithmetic LFSR
+    // function of the seed with no relationship to anything a hardware
+    // counter can count — the real/emulated distinction was arbitrary.
+    //
+    // Correct measurement: ONE persistent counter across the work (the
+    // measure_delta contract). Correct plausibility: the access pattern
+    // writes across 64 pages of a 256KiB buffer — on genuine hardware the
+    // cache-miss counter MUST advance; exactly zero means the counter is
+    // emulated, disabled, or virtualized away. This is a heuristic about
+    // counter presence, not a precise hardware proof, and it is honestly
+    // documented as one.
+    let delta = hpc::measure_delta(|| hpc::execute_access_pattern(seed))
+        .map_err(|e| format!("HPC measurement failed: {}", e))?;
+    let real_hardware = delta != 0;
 
     Ok(mix_key(base_key, delta, seed, real_hardware))
 }
 
 pub fn compute_key_delta(_base_key: &[u8; 32], hpc_seed: u64) -> Result<u64, String> {
     hpc::prime_cache_pattern(hpc_seed);
-    let before = hpc::read_pmc(0).map_err(|e| format!("HPC read before failed: {}", e))?;
-    hpc::execute_access_pattern(hpc_seed);
-    let after = hpc::read_pmc(0).map_err(|e| format!("HPC read after failed: {}", e))?;
-    Ok(after.wrapping_sub(before))
+    // Same fresh-counter defect as above — one persistent counter.
+    hpc::measure_delta(|| hpc::execute_access_pattern(hpc_seed))
+        .map_err(|e| format!("HPC measurement failed: {}", e))
 }
 
 #[cfg(test)]
