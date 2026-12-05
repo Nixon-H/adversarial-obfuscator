@@ -329,3 +329,15 @@ Deferred with assessment: LA-050 (llvmgen/lower.py substitutes zero/null for str
 
 Notable process items: LA-054's fix surfaced a latent structural defect (dead blocks reordering made one the entry block) that only appeared once the pass actually fired — fixed as part of the same root repair with llvm-as verification as the gate. LA-056 required two cooperating fixes (phi relocation + predecessor relabeling) — either alone was still invalid LLVM.
 
+## Addendum 11 — LA-060/062/063 + verification sweep (2026-12-05)
+
+| Finding | Commit | Fix summary |
+|---|---|---|
+| LA-060 | ee79804a | ORAM honestly disclosed as a position-shuffled array, NOT oblivious RAM — accesses still reveal which logical block is served; documentation corrected rather than the research-only feature removed or fake-hardened |
+| LA-063 | be469042 | whitebox table salt derived deterministically from the key — same-key instances now interoperate as a keyed cipher must; cross-instance round-trip verified at the FFI level (the salt is no secret in the white-box threat model) |
+| LA-062 | bbfc1a41 | native ABI harness covers FHE/ORAM exports (round-trips + LA-059 short-buffer contract); coverage immediately surfaced the missing destructor exports — FHE_del/ORAM_del added with key wiping; passes under ASan/UBSan zero-leak |
+| LA-061 | — | verified already-fixed on current HEAD: entry guard precedes every out_size dereference |
+| LA-070 | — | verified already-fixed on current HEAD: baseline writer and runtime reader both hash the whole binary file — the segment-vs-mapping mismatch the audit describes was corrected earlier; `executable_segment` survives only as test-covered utility |
+
+Process note: LA-062 demonstrates why coverage work is in the critical path — the harness immediately caught a real memory leak class (no destructor exports) that pure analysis had not surfaced.
+
