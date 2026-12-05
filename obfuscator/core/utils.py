@@ -2190,7 +2190,16 @@ jobs:
             prep_cmd: pip install --require-hashes -r requirements-farm.lock
             build_cmd: python setup_remote.py
           - os: macos-latest
-            suffix: .dylib
+            # Line audit LA-206: `.dylib` is the Mach-O system-library
+            # convention but NOT a Python extension suffix — importlib's
+            # EXTENSION_SUFFIXES only knows .cpython-XXX-darwin.so/.abi3.so/
+            # .so, so spec_from_file_location returns None for a .dylib and
+            # the artifact could never be imported as the extension it is.
+            # `.macos.so` ends in a real extension suffix AND carries the
+            # platform in its name (the linux artifact is the bare `.so`),
+            # so zip names stay unique and platform classification by
+            # substring keeps working.
+            suffix: .macos.so
             prep_cmd: pip install --require-hashes -r requirements-farm.lock
             build_cmd: python setup_remote.py
     steps:
