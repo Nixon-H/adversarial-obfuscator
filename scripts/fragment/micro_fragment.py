@@ -143,25 +143,44 @@ class MicroFragmentExecutor:
         """
         Split a code string into encrypted micro-fragments.
 
-        Preserves line boundaries to maintain syntactic validity for
-        exec(). Each fragment is encrypted with a unique sequence key.
+        LA-554: the pre-fix flushed chunks purely by byte size at line
+        boundaries.  Line integrity is not syntactic validity: a
+        fragment boundary between ``def foo():`` and its body, or inside
+        any indentation-dependent block, makes every affected fragment a
+        SyntaxError under exec() -- fragmented real code could never run.
+        Splitting now happens at top-level STATEMENT boundaries via
+        ast.parse, so every fragment is independently syntactically
+        valid.  A single statement larger than fragment_size stays whole
+        (honest degradation -- it cannot be split without breaking
+        syntax).
         """
+        import ast as _ast
+        tree = _ast.parse(code)
         lines = code.splitlines(keepends=True)
+
+        # reconstruct each top-level statement's exact source text
+        statements = []
+        for node in tree.body:
+            start = node.lineno - 1
+            end = node.end_lineno
+            text = "".join(lines[start:end])
+            statements.append(text)
+
         self.fragments = []
         index = 0
         current_chunk = ""
         current_size = 0
-        for line in lines:
-            line_size = len(line.encode("utf-8"))
-            if current_size + line_size > self.fragment_size and current_chunk:
+        for stmt in statements:
+            stmt_size = len(stmt.encode("utf-8"))
+            if current_size + stmt_size > self.fragment_size and current_chunk:
                 enc = _xor_encrypt(current_chunk.encode("utf-8"),
                                    _derive_sequence_key(self.master_key, index))
                 self.fragments.append(MicroFragment(index, enc, len(current_chunk.encode("utf-8"))))
                 index += 1
                 current_chunk = ""
                 current_size = 0
-            current_chunk += line
-            current_size += line_size
+            current_chunk += stmt
+            current_size += stmt_size
         if current_chunk:
             enc = _xor_encrypt(current_chunk.encode("utf-8"),
                                _derive_sequence_key(self.master_key, index))
@@ -214,15 +233,28 @@ class MicroFragmentExecutor:
         """
         if code is not None:
             self.fragment_code(code)
-        result_ns: dict = {}
+        # LA-553: the pre-fix passed _SAFE_BUILTINS AS the globals dict.
+        # Python exec injects the real full builtins module into any
+        # globals lacking a __builtins__ entry -- so fragments actually
+        # ran with open/__import__/eval fully available and the sandbox
+        # was decorative.  The correct construction nests the safe set
+        # under __builtins__ in a single shared namespace.
+        #
+        # The shared namespace is also the semantics fix: executing with
+        # separate globals/locals made `def` capture the restricted
+        # globals while assignments landed in locals, so later fragments
+        # could never resolve names defined by earlier ones -- fragmented
+        # multi-statement code could never run correctly.  One namespace
+        # for both roles gives standard module semantics.
+        sandbox_ns = {"__builtins__": dict(_SAFE_BUILTINS)}
         for frag in self.fragments:
-            ok, err = self.execute_fragment(frag, _SAFE_BUILTINS, result_ns)
+            ok, err = self.execute_fragment(frag, sandbox_ns, sandbox_ns)
             if not ok:
                 raise RuntimeError(
                     f"Fragment {frag.index} failed: {err}"
                 )
             frag.encrypted = b"\x00" * len(frag.encrypted)
-        return result_ns
+        return {k: v for k, v in sandbox_ns.items() if k != "__builtins__"}
 
     def fragment_ir_instructions(self, instructions: List[str]) -> List[MicroFragment]:
         """
@@ -267,10 +299,13 @@ class MicroFragmentExecutor:
         rng = random.Random(seed)
         rng.shuffle(indices)
 
-        result_ns: dict = {}
+        # LA-553: same sandbox construction as execute_all -- the safe
+        # set belongs under __builtins__ in one shared namespace.
+        sandbox_ns = {"__builtins__": dict(_SAFE_BUILTINS)}
+        result_ns: dict = sandbox_ns
         for idx in indices:
             frag = self.fragments[idx]
-            ok, err = self.execute_fragment(frag, _SAFE_BUILTINS, result_ns)
+            ok, err = self.execute_fragment(frag, sandbox_ns, sandbox_ns)
             if not ok:
                 raise RuntimeError(
                     f"Fragment {frag.index} failed: {err}"
@@ -279,6 +314,8 @@ class MicroFragmentExecutor:
 
         merged: dict = {}
         for key in sorted(result_ns.keys()):
+            if key == '__builtins__':
+                continue  # sandbox scaffolding, not a fragment result
             val = result_ns[key]
             if isinstance(val, (int, float)):
                 merged[key] = val
