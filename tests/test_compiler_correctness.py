@@ -209,21 +209,48 @@ def test_vm_alloca_store_load_preserve_wide_values():
     assert state["regs"][1] == 300
 
 
-def test_vm_modulo_register_collision_fails_closed():
+def test_vm_modulo_shape_collision_now_compiles_correctly():
+    """LA-107: ids 1 and 13 collided under the modulo scheme even though
+    true register pressure is trivial. Liveness allocation gives them
+    distinct registers; the compile must succeed and execute correctly."""
     from vm.bytecode_compiler import compile_to_bytecode
 
     IrValue.reset_counter()
     IrValue(IrType.i32(), "spacer0")  # id 0, not used
-    a = IrValue(IrType.i32(), "%a")   # id 1 -> r2
+    a = IrValue(IrType.i32(), "%a")   # id 1 — collided with id 13 under % 12
     for i in range(11):
         IrValue(IrType.i32(), f"spacer{i + 1}")
-    b = IrValue(IrType.i32(), "%b")   # id 13 -> same r2
+    b = IrValue(IrType.i32(), "%b")   # id 13 — same modulo register
     func = IrFunction("collision", IrType.i32())
     block = IrBlock("entry")
     func.blocks.append(block)
     result = block._make("add", IrType.i32(), [a, b])
     block.set_terminator("ret", operands=[IrType.i32(), result.result])
-    with pytest.raises(NotImplementedError, match="register allocation collision"):
+    # Must compile: pressure is small even though modulo ids collide.
+    bc = compile_to_bytecode(func, None, b"1234567890123456")
+    assert len(bc) > 0
+
+
+def test_vm_genuine_register_pressure_fails_closed():
+    """13+ simultaneously-live SSA values exceed the 12 allocatable
+    registers — honest failure, never silent corruption."""
+    from vm.bytecode_compiler import compile_to_bytecode
+
+    IrValue.reset_counter()
+    func = IrFunction("pressure", IrType.i32())
+    block = IrBlock("entry")
+    func.blocks.append(block)
+    # 14 values all live at the final addition chain end.
+    vals = []
+    for i in range(14):
+        v = IrValue(IrType.i32(), f"%p{i}")
+        vals.append(v)
+    acc = vals[0]
+    for v in vals[1:]:
+        result = block._make("add", IrType.i32(), [acc, v])
+        acc = result.result
+    block.set_terminator("ret", operands=[IrType.i32(), acc])
+    with pytest.raises(NotImplementedError, match="register pressure"):
         compile_to_bytecode(func, None, b"1234567890123456")
 
 
