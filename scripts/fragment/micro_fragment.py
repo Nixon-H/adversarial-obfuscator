@@ -324,7 +324,6 @@ class MicroFragmentExecutor:
         preserved, while genuinely independent fragments still permute
         freely (the timing-randomization property survives honestly).
         """
-        import random as _random
         deps = self._fragment_dependencies()
         n = len(self.fragments)
         # edge: a before b if b reads something a writes and a < b originally
@@ -338,7 +337,7 @@ class MicroFragmentExecutor:
                     if b not in edges[a]:
                         edges[a].add(b)
                         indegree[b] += 1
-        rng = _random.Random(seed)
+        rng = random.Random(seed)
         available = [i for i in range(n) if indegree[i] == 0]
         order = []
         while available:
