@@ -2327,7 +2327,10 @@ DOH_SOURCE = r'''def {FUNC_DOH}(domain):
         pass
         url = f"https://dns.google/resolve?name={{domain}}&type=TXT"
         req = _nixon_ウラルユーアールエル유알엘.request.Request(url, headers={{"User-Agent": "Mozilla/5.0"}})
-        with _nixon_ウラルユーアールエル유알엘.request.urlopen(req, timeout=5, encoding='utf-8') as r:
+        # Line audit LA-221: urlopen has no ``encoding`` keyword — passing it
+        # raised TypeError before any network I/O, the bare except swallowed
+        # it, and the DoH path returned None on every single call.
+        with _nixon_ウラルユーアールエル유알엘.request.urlopen(req, timeout=5) as r:
             data = _nixon_ジェイソン제이슨.loads(r.read())
             if "Answer" in data:
                 return data["Answer"][0]["data"].strip('"')
