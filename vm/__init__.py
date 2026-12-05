@@ -63,6 +63,43 @@ from .ephemeral_isa import (
 )
 
 
+def frame_encrypted_container(encrypted: bytes) -> bytes:
+    """Frame one NVM1 container for concatenation: u32 LE length + bytes.
+
+    The NVM1 container is not self-framing -- its ciphertext length is
+    implicit in the total length, so concatenated containers have no
+    recoverable boundaries (line audit LA-109).  The archive framing makes
+    the pipeline output splittable, authenticatable and decryptable per
+    function, exactly what downstream consumers need.
+    """
+    import struct as _struct
+    return _struct.pack('<I', len(encrypted)) + bytes(encrypted)
+
+
+def split_bytecode_archive(data: bytes) -> list[bytes]:
+    """Split a length-framed archive back into its NVM1 containers.
+
+    Fail-closed: a truncated or trailing-garbage stream raises ValueError
+    rather than returning partially valid containers.
+    """
+    import struct as _struct
+    out = []
+    pos = 0
+    data = bytes(data)
+    while pos < len(data):
+        if pos + 4 > len(data):
+            raise ValueError(
+                "bytecode archive truncated in length header at offset %d" % pos)
+        (n,) = _struct.unpack('<I', data[pos:pos + 4])
+        pos += 4
+        if pos + n > len(data):
+            raise ValueError(
+                "bytecode archive truncated in container at offset %d" % pos)
+        out.append(data[pos:pos + n])
+        pos += n
+    return out
+
+
 def _import_ir():
     from irgen.compile import IrModule, IrFunction, IrInstruction, IrValue, IrType
     return IrModule, IrFunction, IrInstruction, IrValue, IrType
@@ -120,7 +157,7 @@ def mutating_vm_pipeline(
         key = hashlib.sha256(build_seed + func_name.encode()).digest()[:32]
         encrypted = encrypt_bytecode(bc, key)
         encrypted_bytecodes[func_name] = encrypted
-        all_bytecode.extend(encrypted)
+        all_bytecode.extend(frame_encrypted_container(encrypted))
 
         mutated_bc, meta = mutate_instruction_universe(
             bc, build_seed, level=mutation_level,
@@ -190,7 +227,7 @@ def ephemeral_vm_pipeline(
         key = hashlib.sha256(build_seed + func_name.encode()).digest()[:32]
         encrypted = encrypt_bytecode(bc, key)
         encrypted_bytecodes[func_name] = encrypted
-        all_bytecode.extend(encrypted)
+        all_bytecode.extend(frame_encrypted_container(encrypted))
 
         vm_func = IrFuncCls(f"_vm_eph_{func_name}", IrType.i32())
         modified_ir.functions.append(vm_func)

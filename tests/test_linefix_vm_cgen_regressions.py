@@ -118,3 +118,41 @@ def test_la112_output_copy_bounded_by_capacity(tmp_path):
     run = _compile_and_run(src + driver, tmp_path)
     assert run.returncode == 0 and "PASS" in run.stdout, (
         f"copy exceeded capacity: {run.stdout!r}")
+
+
+def test_la109_archive_framing_roundtrips_and_decrypts():
+    """Concatenated NVM1 containers were unsplittable — no length framing.
+    The archive must now split exactly, and each container must still
+    authenticate+decrypt through the real NVM1 machinery."""
+    import os
+    from vm import frame_encrypted_container, split_bytecode_archive
+    from vm.bytecode_compiler import encrypt_bytecode, decrypt_bytecode
+    key = os.urandom(32)
+    plain1 = bytearray(os.urandom(50))
+    plain2 = bytearray(os.urandom(300))
+    c1 = encrypt_bytecode(plain1, key)
+    c2 = encrypt_bytecode(plain2, key)
+    archive = frame_encrypted_container(c1) + frame_encrypted_container(c2)
+    parts = split_bytecode_archive(archive)
+    assert parts == [c1, c2]
+    assert bytes(decrypt_bytecode(parts[0], key)) == bytes(plain1)
+    assert bytes(decrypt_bytecode(parts[1], key)) == bytes(plain2)
+
+
+def test_la109_archive_truncation_fails_closed():
+    import os
+    from vm import frame_encrypted_container, split_bytecode_archive
+    archive = frame_encrypted_container(os.urandom(50)) + frame_encrypted_container(os.urandom(20))
+    with pytest.raises(ValueError):
+        split_bytecode_archive(archive[:-5])
+    with pytest.raises(ValueError):
+        split_bytecode_archive(archive[:2])
+
+
+def test_la109_pipelines_emit_framed_archive():
+    """Structural pin: both pipelines frame containers, no raw extend."""
+    import inspect
+    import vm
+    src = inspect.getsource(vm)
+    assert "all_bytecode.extend(frame_encrypted_container(encrypted))" in src
+    assert "all_bytecode.extend(encrypted)" not in src
