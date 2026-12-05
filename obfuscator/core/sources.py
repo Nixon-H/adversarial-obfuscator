@@ -7228,10 +7228,33 @@ def {FUNC_SELF}():
         # which changed the digest -- the two-pass flow could never
         # converge.  The build applies the identical filter.
         _nx_tok = "__TOKEN_HASH__"
-        filtered_lines = [l for l in lines
-                          if _nx_er.encode() not in l
-                          and _nx_eh.encode() not in l
-                          and (not _nx_tok or _nx_tok.encode() not in l)]
+        # Exact-shape exclusion (LA-242): a line is excluded only when it
+        # consists ENTIRELY of simple name = "string" assignments and one
+        # of those values is an anchor value or marker.  Value-CONTAINMENT
+        # exclusion was a zero-cost injection lane: appending the anchor
+        # hex in a comment on injected attacker code excluded that code
+        # from every verification layer while leaving the rest of the
+        # content -- and therefore every anchor -- byte-identical.
+        # Executable code can never match the pure-assignment shape, and
+        # the anchor/marker strings are stable across the whole build
+        # lifecycle, so build and runtime select identical line sets.
+        _nx_anchor_vals = tuple(v.encode() for v in
+                                (_nx_er, _nx_eh, _nx_tok) if v)
+        def _nx_excludable(l, _vals=_nx_anchor_vals):
+            s = l.rstrip()
+            hit = False
+            for p in s.split(b';'):
+                p = p.strip()
+                if b' = ' not in p:
+                    return False
+                _nm, _val = p.split(b' = ', 1)
+                if not (len(_val) >= 2 and _val.startswith(b'"')
+                        and _val.endswith(b'"') and b'"' not in _val[1:-1]):
+                    return False
+                if _val[1:-1] and _val[1:-1] in _vals:
+                    hit = True
+            return hit
+        filtered_lines = [l for l in lines if not _nx_excludable(l)]
         content = b"".join(filtered_lines)
         chunk_size = 1024
         chunks = [content[i:i+chunk_size] for i in range(0, len(content), chunk_size)]

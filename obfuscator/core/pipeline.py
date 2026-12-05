@@ -7985,9 +7985,34 @@ def _VERIFY_INTEGRITY():
             _tok_pin = (str(locals().get("_licence_token_hash") or "")
                         .encode("utf-8"))
             script_bytes = normalized_script.encode('utf-8')
+            # Exact-shape exclusion (LA-242), mirroring the runtime filter
+            # in sources.py: a line is excludable only when it consists
+            # ENTIRELY of simple name = "string" assignments.  At pass 1
+            # the checksum/hmac values are still placeholders, so the
+            # anchor lines are identified by the marker VALUES, which are
+            # stable across the whole build lifecycle; the runtime uses
+            # the stamped hex values, which appear as an RHS on exactly
+            # the same lines.  Containment matching was a zero-cost
+            # injection lane: attacker code carrying the anchor hex in a
+            # comment excluded itself from every verification layer.
+            def _nx_pure_assignment_line(line):
+                s = line.rstrip()
+                hit = False
+                for p in s.split(b';'):
+                    p = p.strip()
+                    if b' = ' not in p:
+                        return False
+                    _nm, _val = p.split(b' = ', 1)
+                    if not (len(_val) >= 2 and _val.startswith(b'"')
+                            and _val.endswith(b'"')
+                            and b'"' not in _val[1:-1]):
+                        return False
+                    if _val[1:-1] in (anchor_sig, anchor_hmac):
+                        hit = True
+                return hit
             lines_for_hash = []
             for line in script_bytes.splitlines(keepends=True):
-                if anchor_sig in line or anchor_hmac in line:
+                if _nx_pure_assignment_line(line):
                     continue
                 lines_for_hash.append(line)
             verification_content = b"".join(lines_for_hash)
@@ -8050,9 +8075,26 @@ def _VERIFY_INTEGRITY():
             # occurs somewhere else in the file -- the runtime would
             # hash a different content than the build did, and EVERY
             # run of the artifact would die.  Fail the build instead.
+            def _nx_rt_shape_line(l, _vals):
+                s = l.rstrip()
+                hit = False
+                for p in s.split(b';'):
+                    p = p.strip()
+                    if b' = ' not in p:
+                        return False
+                    _nm, _val = p.split(b' = ', 1)
+                    if not (len(_val) >= 2 and _val.startswith(b'"')
+                            and _val.endswith(b'"')
+                            and b'"' not in _val[1:-1]):
+                        return False
+                    if _val[1:-1] and _val[1:-1] in _vals:
+                        hit = True
+                return hit
+            _rt_vals = tuple(v for v in (
+                final_hash.encode('utf-8'), hmac_val.encode('utf-8'),
+                _tok_pin) if v)
             _rt_keep = [l for l in final_bytes.splitlines(keepends=True)
-                        if final_hash.encode('utf-8') not in l
-                        and hmac_val.encode('utf-8') not in l]
+                        if not _nx_rt_shape_line(l, _rt_vals)]
             if b"".join(_rt_keep) != verification_content:
                 raise RuntimeError(
                     "self-check filter mismatch: the runtime would hash "
