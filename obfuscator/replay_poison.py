@@ -140,6 +140,18 @@ def inject_entropy_branches(source: str, config: dict) -> str:
 
 
 def inject_cfg_poisoning(ir_module, config: dict):
+    """Line audit LA-136, honest contract: this function is NOT a working
+    protection. It appends label strings to a ``dead_cases`` attribute
+    that no lowering or consumer anywhere in the repository reads, and
+    the attribute-style IR it expects (objects with ``.functions`` /
+    ``.blocks``) is not the dict-shaped IR llvmgen actually produces.
+    Control flow is never mutated. The working replay-poison
+    implementation operates on textual switch statements in
+    llvmgen/passes.py. This scaffolding is retained for interface
+    stability only and must not be cited as implementing IR-level CFG
+    poisoning; calling it is a no-op by design until a real IR consumer
+    exists.
+    """
     num_dead_cases = config.get("cfgp_num_dead_cases", 4)
 
     if hasattr(ir_module, "functions"):

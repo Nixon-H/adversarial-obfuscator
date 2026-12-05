@@ -467,3 +467,16 @@ Mac validation at this point: 329 passed, 3 skipped on Darwin/arm64.
 | LA-129 | 36d4f608 | secure-temp cleanup overwrites content before unlinking; media limits honestly disclosed |
 
 Note: LA-128 and LA-129 landed in a single commit (36d4f608) — the LA-128 preflight overlapped the LA-129 implementation, and the later commit swept both change sets. All regression pins are present; the commit message under-describes the content.
+
+## Addendum 26 — LA-130/131/132/133/134: correctness cluster (2026-12-05)
+
+| Finding | Commit | Fix summary |
+|---|---|---|
+| LA-130 | pending | class-id batch assignment resolves collisions by deterministic rehashing; u32 wire format preserved |
+| LA-131 | 4979ce5b | name-gate resolver re-resolves per call; monkeypatching observed, matching Python semantics |
+| LA-132 | 615bac0a | attention-poison injection names hygienic; payload collisions cannot flip decoy branches live |
+| LA-133 | e0968c14 | flow entanglement honestly contracted as irreversible obfuscation transform, not AES rounds |
+| LA-134 | e0968c14 | seeds length-validated at construction instead of IndexError rounds later |
+
+Mac validation before this cluster: 341 passed, 3 skipped on Darwin/arm64.
+
