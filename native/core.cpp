@@ -459,7 +459,15 @@ __attribute__((visibility("default"))) uint32_t* FHE_add_batch(
         void* handle, const uint32_t* a, const uint32_t* b, size_t n) {
     FheHandle* h = (FheHandle*)handle;
     if (!h || !a || !b) return nullptr;
-    (void)n;
+    if (n < h->batch_size) {
+        // Line audit LA-059: n is the only ground truth about the
+        // caller's buffer sizes, and it used to be discarded — the loop
+        // below then read batch_size elements whatever the caller
+        // actually passed, walking off the end of short inputs.  A short
+        // ciphertext batch cannot yield a valid full batch; fail honestly
+        // instead of reading out of bounds.
+        return nullptr;
+    }
     uint32_t* out = new (std::nothrow) uint32_t[h->batch_size];
     if (!out) return nullptr;
     for (uint32_t i = 0; i < h->batch_size; ++i) {
@@ -486,7 +494,12 @@ __attribute__((visibility("default"))) uint32_t* FHE_dec_batch(
         void* handle, const uint32_t* in, size_t n) {
     FheHandle* h = (FheHandle*)handle;
     if (!h || !in) return nullptr;
-    (void)n;
+    if (n < h->batch_size) {
+        // See LA-059 note in FHE_add_batch: never read past the
+        // caller-declared buffer; a short ciphertext batch is a contract
+        // violation, not a zero-pad case.
+        return nullptr;
+    }
     uint32_t* out = new (std::nothrow) uint32_t[h->batch_size];
     if (!out) return nullptr;
     for (uint32_t i = 0; i < h->batch_size; ++i) {

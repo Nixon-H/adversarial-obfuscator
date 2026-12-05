@@ -6172,9 +6172,20 @@ FHE_SOURCE = r'''class {FHE_CLS}:
     def add_batch(self, c1, c2):
         import ctypes
         if self._use_c:
+            # LA-059 end-to-end: the wrapper used to declare batch_size
+            # regardless of the actual input lengths — short inputs then
+            # fabricated exactly the out-of-bounds read the C side is now
+            # hardened against.  Validate the batch contract honestly
+            # before the FFI call.
+            if len(c1) < self.batch_size or len(c2) < self.batch_size:
+                raise ValueError(
+                    "add_batch inputs must be full batch-size ciphertext "
+                    f"arrays (got {len(c1)}/{len(c2)}, need {self.batch_size})")
             a = (ctypes.c_uint32 * len(c1))(*c1)
             b = (ctypes.c_uint32 * len(c2))(*c2)
             ptr = self.lib.FHE_add_batch(self._ptr, a, b, self.batch_size)
+            if not ptr:
+                raise RuntimeError("FHE_add_batch failed (contract violation)")
             res = [ptr[i] for i in range(self.batch_size)]
             self.lib.FHE_free_array(ptr)
         else:
@@ -6201,8 +6212,14 @@ FHE_SOURCE = r'''class {FHE_CLS}:
     def dec_batch(self, c_enc):
         import ctypes
         if self._use_c:
+            if len(c_enc) < self.batch_size:
+                raise ValueError(
+                    "dec_batch input must be a full batch-size ciphertext "
+                    f"array (got {len(c_enc)}, need {self.batch_size})")
             arr = (ctypes.c_uint32 * len(c_enc))(*c_enc)
             ptr = self.lib.FHE_dec_batch(self._ptr, arr, self.batch_size)
+            if not ptr:
+                raise RuntimeError("FHE_dec_batch failed (contract violation)")
             res = [ptr[i] for i in range(self.batch_size)]
             self.lib.FHE_free_array(ptr)
         else:
