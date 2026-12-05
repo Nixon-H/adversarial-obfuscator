@@ -38,8 +38,11 @@ from typing import Optional
 
 #: Capture the definition prefix and the function name so every function can
 #: be patched with identifiers unique to it.
+# Line audit LA-035: valid LLVM identifiers may be quoted (@"na.me") or
+# contain '.', '$', '-' — the old \w+-only pattern silently skipped those
+# functions entirely, leaving unprotected gaps with no warning.
 _FUNC_PATTERN = re.compile(
-    r'(define\s+\S+\s+@(\w+)\s*\([^)]*\)\s*{)', re.MULTILINE)
+    r'(define\s+\S+\s+@("[^"]+"|[-\w.$]+)\s*\([^)]*\)\s*{)', re.MULTILINE)
 
 
 def _func_suffix(name: str) -> str:
@@ -69,12 +72,42 @@ CPU_PORT_MAP = {
 
 
 def _function_body_span(text: str, body_start: int) -> tuple[int, int]:
-    """Return (start, end) of a function body, where end is its closing brace."""
+    """Return (start, end) of a function body, where end is its closing brace.
+
+    Line audit LA-036: the scan is string- and comment-aware.  LLVM IR
+    embeds string constants (c"...", with \\XX hex escapes) and
+    semicolon-to-end-of-line comments; braces inside either are not
+    structure.  The pre-fix raw scan truncated or extended the body span
+    whenever a constant or comment contained an unbalanced brace,
+    corrupting every downstream patch of that function.
+    """
     depth = 1
     i = body_start
+    in_string = False
+    in_comment = False
     while i < len(text):
         ch = text[i]
-        if ch == '{':
+        if in_comment:
+            if ch == '\n':
+                in_comment = False
+            i += 1
+            continue
+        if in_string:
+            if ch == '\\':
+                # \\XX hex escape: backslash plus the next char are
+                # consumed together, the second hex digit passes as an
+                # ordinary in-string byte — same span either way
+                i += 2
+                continue
+            if ch == '"':
+                in_string = False
+            i += 1
+            continue
+        if ch == ';':
+            in_comment = True
+        elif ch == '"':
+            in_string = True
+        elif ch == '{':
             depth += 1
         elif ch == '}':
             depth -= 1
