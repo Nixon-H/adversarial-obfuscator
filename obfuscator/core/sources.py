@@ -6298,12 +6298,18 @@ FHE_SOURCE = r'''class {FHE_CLS}:
         else:
             # The same one-time pad as the C core: the value part is
             # masked, the top bit says "masked".
+            # Line audit LA-232: additive masking, not XOR. The scheme
+            # advertised homomorphic ADDITION while combining ciphertexts
+            # with XOR — dec(add(enc(a), enc(b))) gave a^b, never a+b.
+            # Masked modular addition is homomorphic in the same structure:
+            # c = (m + mask) mod 2^31 decrypts by subtraction, and the sum
+            # of two ciphertexts unmasks to the sum of the plaintexts.
             res = []
             for i in range(self.batch_size):
                 _m = 0
                 if i < len(value_array):
                     _m = int(value_array[i]) & 0x7fffffff
-                res.append((_m ^ self._fhe_mask(i)) & 0xffffffff)
+                res.append(((_m + self._fhe_mask(i)) & 0x7fffffff) & 0xffffffff)
         return res
 
     def add_batch(self, c1, c2):
@@ -6336,13 +6342,13 @@ FHE_SOURCE = r'''class {FHE_CLS}:
                 _au = bool((c1[i] if i < len(c1) else 0) & 0x80000000)
                 _bu = bool((c2[i] if i < len(c2) else 0) & 0x80000000)
                 if not _au:
-                    _av ^= _mask
+                    _av = (_av - _mask) & 0x7fffffff
                 if not _bu:
-                    _bv ^= _mask
-                _v = (_av ^ _bv) & 0x7fffffff
+                    _bv = (_bv - _mask) & 0x7fffffff
+                _v = (_av + _bv) & 0x7fffffff
                 _unmasked = _au and _bu
                 if not _unmasked:
-                    _v ^= _mask
+                    _v = (_v + _mask) & 0x7fffffff
                 res.append((_v | (0x80000000 if _unmasked else 0)) & 0xffffffff)
         return res
 
@@ -6365,7 +6371,7 @@ FHE_SOURCE = r'''class {FHE_CLS}:
                 _c = (c_enc[i] if i < len(c_enc) else 0)
                 _v = _c & 0x7fffffff
                 if not (_c & 0x80000000):
-                    _v ^= self._fhe_mask(i)
+                    _v = (_v - self._fhe_mask(i)) & 0x7fffffff
                 res.append(_v & 0x7fffffff)
         return res'''
 
@@ -6933,12 +6939,19 @@ try:
     # plaintext came back.  The previous bootstrap decrypted a
     # PLAINTEXT array and stored the result without checking anything,
     # so it verified nothing at all.
+    #
+    # LA-232 honesty note: this is a masked-addition obfuscation scheme
+    # with a genuine additive homomorphic property — ciphertexts combine
+    # to the modular sum of their plaintexts. It is NOT encryption in any
+    # confidentiality sense: the per-slot mask derives deterministically
+    # from sha256(key||nonce||index), so it obscures values at rest but
+    # must never be treated as a protection boundary.
     _KEY2_ = [__import__('secrets').randbelow(100) + 1 for _ in range(_BATCH_SIZE_)]
     _CT1_ = _fhe_.encrypt_batch(_HMAC_KEY_ENC_)
     _CT2_ = _fhe_.encrypt_batch(_KEY2_)
     _CTS_ = _fhe_.add_batch(_CT1_, _CT2_)
     _DEC_ = _fhe_.dec_batch(_CTS_)
-    _EXPECT_ = [_HMAC_KEY_ENC_[i] ^ _KEY2_[i] for i in range(_BATCH_SIZE_)]
+    _EXPECT_ = [(_HMAC_KEY_ENC_[i] + _KEY2_[i]) & 0x7fffffff for i in range(_BATCH_SIZE_)]
     if [_DEC_[i] & 0x7fffffff for i in range(_BATCH_SIZE_)] != _EXPECT_:
         raise ValueError("FHE round-trip mismatch")
     if [_DEC_[i] & 0x7fffffff for i in range(_BATCH_SIZE_)] == _HMAC_KEY_ENC_:
