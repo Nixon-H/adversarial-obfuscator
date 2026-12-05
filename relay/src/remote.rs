@@ -37,8 +37,17 @@ pub const MAX_SKEW_SECS: f64 = 300.0;
 pub const REMOTE_PROTOCOL_VERSION: u16 = 1;
 
 /// A registered implementation.
-pub type Handler =
-    Arc<dyn Fn(&[serde_json::Value]) -> Result<serde_json::Value, String> + Send + Sync>;
+// Line audit LA-121: the signing protocol canonicalizes kwargs into the
+// HMAC, but the handler contract used to receive only positional args —
+// a valid signed call with keyword arguments executed with silently
+// DIFFERENT semantics from the Python worker path. Handlers now receive
+// exactly what was signed.
+pub type Handler = Arc<
+    dyn Fn(&[serde_json::Value], &serde_json::Map<String, serde_json::Value>)
+            -> Result<serde_json::Value, String>
+        + Send
+        + Sync,
+>;
 
 /// One request as it arrives on the wire.
 #[derive(Debug, Deserialize, Serialize)]
@@ -318,7 +327,11 @@ impl RemoteService {
 
     pub fn register<F>(&mut self, name: &str, handler: F)
     where
-        F: Fn(&[serde_json::Value]) -> Result<serde_json::Value, String> + Send + Sync + 'static,
+        F: Fn(&[serde_json::Value], &serde_json::Map<String, serde_json::Value>)
+            -> Result<serde_json::Value, String>
+            + Send
+            + Sync
+            + 'static,
     {
         self.handlers.insert(name.to_string(), Arc::new(handler));
     }
@@ -360,7 +373,7 @@ impl RemoteService {
             seen.insert(request.nonce.clone(), now);
         }
         match self.handlers.get(&request.function) {
-            Some(handler) => match handler(&request.args) {
+            Some(handler) => match handler(&request.args, &request.kwargs) {
                 Ok(value) => RemoteResponse::ok(value),
                 Err(message) => RemoteResponse::err(message),
             },
@@ -1181,7 +1194,7 @@ mod tests {
 
     fn service() -> RemoteService {
         let mut svc = RemoteService::new(test_key_material());
-        svc.register("add", |args| {
+        svc.register("add", |args, _kwargs| {
             let a = args.first().and_then(|v| v.as_i64()).unwrap_or(0);
             let b = args.get(1).and_then(|v| v.as_i64()).unwrap_or(0);
             Ok(json!(a + b))
@@ -1212,6 +1225,37 @@ mod tests {
                 ts,
             ),
         }
+    }
+
+    #[test]
+    fn handler_receives_signed_kwargs() {
+        // LA-121: kwargs are canonicalized into the HMAC signature, so a
+        // handler must receive exactly what was signed — dropping them
+        // executes different semantics from the Python worker path.
+        let mut svc = service();
+        svc.register("kw", |args, kwargs| {
+            Ok(json!({
+                "argc": args.len(),
+                "kwargc": kwargs.len(),
+                "x": kwargs.get("x").cloned().unwrap_or(json!(null)),
+            }))
+        });
+        let mut kwargs = serde_json::Map::new();
+        kwargs.insert("x".to_string(), json!(42));
+        let ts = 1_700_000_000.0;
+        let req = RemoteRequest {
+            version: REMOTE_PROTOCOL_VERSION,
+            function: "kw".to_string(),
+            args: vec![json!(1)],
+            kwargs: kwargs.clone(),
+            nonce: "kw-nonce".to_string(),
+            timestamp: ts,
+            signature: sign_request(&svc.secret, "kw", &[json!(1)], &kwargs, "kw-nonce", ts),
+        };
+        let resp = svc.handle(&req, ts + 1.0);
+        let v = resp.result.expect("handler must succeed");
+        assert_eq!(v["kwargc"], json!(1));
+        assert_eq!(v["x"], json!(42));
     }
 
     #[test]
@@ -1279,7 +1323,7 @@ mod tests {
     #[test]
     fn handler_error_is_reported() {
         let mut svc = RemoteService::new(b"k".to_vec());
-        svc.register("boom", |_args| Err("handler failed".to_string()));
+        svc.register("boom", |_args, _kwargs| Err("handler failed".to_string()));
         let req = signed(&svc, "boom", vec![], "n6", 1000.0);
         let response = svc.handle(&req, 1000.0);
         assert!(response.error.unwrap().contains("handler failed"));
@@ -1333,7 +1377,7 @@ mod tests {
             ),
         ];
         let mut svc = RemoteService::new(vec![0x11; 32]);
-        svc.register("f", |args| Ok(json!(args)));
+        svc.register("f", |args, _kwargs| Ok(json!(args)));
         for (args, kwargs, nonce, timestamp, signature) in vectors {
             let body = json!({
                 "version": 1,
