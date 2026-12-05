@@ -584,3 +584,9 @@ Window state: ~126 findings fixed-or-verified, 103 pin files, pushed through d3d
 
 - LA-198 med: anti-REA generated names (arch/evidence/canary constants, BPE identifiers, decoy functions) inserted with no hygiene check — payload bindings overwritten or captured. Root fix: collisions rename deterministically inside the self-contained generated forest; decoy names re-derive from the AST so weaving follows automatically. Pins: tests/test_linefix_antirea_hygiene.py; 50/50 blast radius.
 - LA-199 med: woven decoy calls contradicted the module's inertness claim twice over — the recursion fanned out through the labyrinth on every real payload invocation, and an unguarded failure (RecursionError in a narrow 3-frame band at the payload's recursion edge, proven by differential witness) crashed payload functions that were perfectly healthy unwoven. Root fix: woven call is guarded so decoy failure is absorbed, never propagated; module docstring now states the real per-call CPU cost and shared-state semantics instead of claiming "everything is inert". Differential pin: woven/unwoven identical at every recursion limit. Pins: tests/test_linefix_woven_guard.py; 56/56 blast radius with two shape-pinning tests reconciled to the guarded form.
+
+## Addendum 38 — static probe + reconciliation (2026-12-05 window)
+
+- LA-157 low: static_probe consumed one-shot iterables twice (found-pass then len-pass), under-reporting recall for generator input; empty iterators (truthy even exhausted) crashed the division outright. Materialize once up front. Pins: tests/test_linefix_static_probe_iterables.py; 16/16 blast radius.
+- LA-191 reconciliation: verified fixed at HEAD in the prior window — VM-B comparison dispatch is a lazy if/elif chain, not an eager result dict; pinned by test_la191_cmp_dispatch_is_lazy. Counted as verified-fixed.
+- LA-200 reconciliation: already marked fix=yes/pin=yes in the batch scan; counted as verified-fixed.

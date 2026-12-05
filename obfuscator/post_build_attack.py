@@ -88,9 +88,15 @@ def static_probe(artifact: str, names: Iterable[str],
     started = time.perf_counter()
     text = _read_text(artifact)
     surface = len(text)
+    # Line audit LA-157: `names` may be any iterable, and the original flow
+    # consumed it twice — once building `found`, again measuring its length —
+    # so a one-shot iterator under-reported recall, and an empty iterator
+    # (truthy even when exhausted) crashed the division outright. Materialize
+    # once up front.
+    names = list(names)
     found = [n for n in names if re.search(r"\b%s\b" % re.escape(n), text)]
     leaked_markers = [m for m in markers if m and m in text]
-    recall = (len(found) / len(list(names))) if names else 0.0
+    recall = (len(found) / len(names)) if names else 0.0
     cell = AttackCell(
         arm="static_probe",
         model="local-static",
