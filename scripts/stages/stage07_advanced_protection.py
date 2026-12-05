@@ -226,6 +226,34 @@ def stage_watermark_embedding(ir_module, config):
             build_id=_seed[:16],
         )
         log("WATERMARK", f"Watermark generated: {len(wm)} bytes, meta={meta}")
+
+        # LA-272: the pre-fix stage stopped here -- metadata for a watermark
+        # that was never embedded in anything.  The full round-trip
+        # infrastructure exists in irgen.watermark: load_ir parses the IR
+        # text losslessly, embed_watermark splices topology-linked opaque
+        # blocks into the control flow, ir_module_to_text serializes back.
+        if ir_module and os.path.exists(ir_module):
+            from irgen.compile import ir_module_to_text
+            from irgen.watermark import embed_watermark, load_ir
+            module = load_ir(ir_module)
+            module = embed_watermark(module, wm, meta)
+            embedded_text = ir_module_to_text(module)
+            wm_markers = embedded_text.count("_wm_")
+            if wm_markers == 0:
+                raise RuntimeError(
+                    "watermark embedding produced no _wm_ blocks in the IR: "
+                    "refusing to write metadata for an absent watermark")
+            with open(ir_module, "w", encoding="utf-8") as f:
+                f.write(embedded_text)
+            log("WATERMARK",
+                f"Embedded {meta.get('bit_count', '?')} watermark bits into "
+                f"{ir_module} ({wm_markers} marker blocks)")
+        else:
+            raise RuntimeError(
+                "watermark embedding stage received no IR module path or the "
+                "file does not exist: %r -- refusing to write metadata for "
+                "an absent watermark" % (ir_module,))
+
         wm_path = os.path.join(BUILD_DIR, "watermark_meta.json")
         wm_data = {
             "watermark_hex": wm.hex(),

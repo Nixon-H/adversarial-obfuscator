@@ -9388,9 +9388,16 @@ def main():
                             "refusing to ship the unwrapped artefact"
                             % (_pk_name, _pk_exc))
                     if not args.one_shot:
+                        # Compare against the payload the user named, not
+                        # args.source: the hybrid path rebinds args.source
+                        # to the intermediate loader tempfile, which is
+                        # deleted before the artefact move step -- the
+                        # verification otherwise ran against a dead path
+                        # and killed every packaged hybrid build.
+                        _pk_orig = getattr(args, '_original_source', None) or args.source
                         _pk_res = test_command(argparse.Namespace(
                             obfuscated=_pk_tmp,
-                            original=args.source, silent=True,
+                            original=_pk_orig, silent=True,
                             variant="%s Version (packed)" % _pk_sfx,
                             licence_token=getattr(args, 'licence_token', '')),
                             skip_header=True)

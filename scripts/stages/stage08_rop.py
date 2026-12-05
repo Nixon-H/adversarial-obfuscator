@@ -4,7 +4,7 @@ stage08_rop.py
 Purpose:
 Compiles selected IR functions into ROP (Return-Oriented Programming)
 chains.  Loads a gadget database from a reference binary, compiles
-each target function to gadgets, and produces encrypted ROP blobs
+each target function to gadgets, and produces plaintext ROP evidence manifests
 with stack-pivot stubs.
 
 Architectural Role:
@@ -102,12 +102,20 @@ def stage_rop_compile(input_ir, output_rop, config):
                 compiled[fname]["stub"] = list(stub)
                 compiled[fname]["stub_size"] = len(stub)
 
-                enc_key = [os.urandom(1)[0] for _ in range(32)]
-                encrypted = compiler.generate_encrypted_rop_blob(chain, enc_key)
-                compiled[fname]["encrypted"] = list(encrypted)
-                # enc_key withheld: co-locating it with "encrypted" makes
-                # the whole sidecar self-decrypting (audit round 2).
-                compiled[fname]["enc_key"] = "<withheld>"
+                # LA-276: this used to encrypt the chain with a fresh
+                # os.urandom key that was then destroyed ("<withheld>"),
+                # producing a blob no party could ever decrypt -- and the
+                # plaintext chain sits in this same manifest, so even a
+                # delivered key would protect nothing.  No consumer of the
+                # encrypted field exists anywhere in the pipeline: the
+                # runtime uses the PayloadDisperser path with its own key
+                # management, not this sidecar.  The encrypted blob was
+                # pure theatre in every direction, so the manifest is now
+                # honestly plaintext build evidence.
+                compiled[fname]["encryption"] = ("none: plaintext evidence "
+                    "manifest; runtime ROP delivery uses the disperser "
+                    "channel, and the withdrawn-key blob was undecryptable "
+                    "by design")
             except (RuntimeError, ValueError) as e:
                 log("ERROR", f"  Failed to compile {fname}: {e}")
 

@@ -488,7 +488,13 @@ def test_vm_compile_key_out_writes_key_only_0600(tmp_path):
 
 def test_research_sidecars_withhold_key_material():
     rop = open("scripts/stages/stage08_rop.py").read()
-    assert '"enc_key"] = "<withheld>"' in rop
+    # LA-276: the rop sidecar no longer encrypts at all -- the key was
+    # generated then destroyed, so the blob was undecryptable by design,
+    # and the plaintext chain was co-located regardless.  The honest
+    # manifest is plaintext evidence; neither the pretend-ciphertext nor
+    # the key dance may come back.
+    assert "generate_encrypted_rop_blob" not in rop
+    assert '"enc_key"' not in rop
     rolling = open("scripts/stages/stage_rolling_keys.py").read()
     assert '"chain_secret": "<withheld>"' in rolling
     micro = open("scripts/stages/stage30_micro_fragment.py").read()
