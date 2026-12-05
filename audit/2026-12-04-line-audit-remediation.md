@@ -312,3 +312,20 @@ Fixed-set reconciliation: git-history scan shows the omitted history segment add
 
 Deferred with assessment: LA-050 (llvmgen/lower.py substitutes zero/null for string phi inputs) — correct lowering requires materializing string constants as globals with ptr-typed phis, an architectural lowering decision; single substitution site at `_phi_placeholder` consumer, string phis originate in irgen decoys. Candidate treatments next window: correct global-materialization lowering or fail-closed honest refusal.
 
+## Addendum 10 — LA-050 through LA-061, llvmgen window (2026-12-05)
+
+| Finding | Commit | Fix summary |
+|---|---|---|
+| LA-050 | 4d7cd1a5 | string phi inputs fail closed loudly instead of silently substituting zero/null — consistent with the module's documented string-operand policy; dead `_phi_placeholder` removed |
+| LA-052 | d21fe974 | slots receiving pointer-typed stores are type-promoted consistently (alloca widened, loads read pointers) — the pre-fix lowering wrote 8-byte pointers into 4-byte i32 slots |
+| LA-053 | d41e9d3 | branch parser accepts the ordinary `br label %target` spelling — the 3-token form fell through and the branch was silently dropped |
+| LA-054 | (passes) | replay-poison pass now matches real multi-line switches (was a silent no-op); dead blocks branch to the switch default target (semantically transparent) and emit after their origin block — live output is llvm-as-valid |
+| LA-055 | 385584ef | speculative-trap noise moved to the unexpected edge — llvm.expect returns its argument so the pre-fix branch sent the legitimate true path through the poison |
+| LA-056 | 45e85e6d | crypto-CFG wrapping relocates phis into the wrapper (the real merge point, phi-first preserved) and rewrites incoming labels to the creal bodies — pre-fix output was invalid LLVM |
+| LA-057 | c2d54122 | pass block splitting preserves implicit-entry instructions instead of dropping them |
+| LA-058 | c2d54122 | verified fixed by the LA-054 rework — dead cases branch to default, never back into the switch |
+| LA-059 | b4800d40 | FHE batch add/decrypt validate caller-declared length instead of discarding n and reading out of bounds; python wrapper validates contract before FFI |
+| LA-061 | — | verified already-fixed on current HEAD: entry guard `if (!source_code || !out_size)` precedes every dereference |
+
+Notable process items: LA-054's fix surfaced a latent structural defect (dead blocks reordering made one the entry block) that only appeared once the pass actually fired — fixed as part of the same root repair with llvm-as verification as the gate. LA-056 required two cooperating fixes (phi relocation + predecessor relabeling) — either alone was still invalid LLVM.
+
