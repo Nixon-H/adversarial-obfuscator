@@ -142,9 +142,11 @@ def collect_metric_samples(args: Any) -> dict:
         except (json.JSONDecodeError, OSError):
             pass
 
-    if not samples:
-        samples["default_security"] = [85.0, 82.0, 88.0, 86.0, 84.0, 87.0, 83.0, 89.0, 81.0, 86.0]
-
+    # LA-302: there used to be a fallback here injecting a hard-coded
+    # default_security sample list of ten 81-89% values whenever no
+    # measurement reports existed -- every confidence interval computed
+    # from it was fabricated high-security evidence.  No measurements
+    # honestly means no intervals.
     return samples
 
 
