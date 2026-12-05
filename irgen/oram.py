@@ -58,53 +58,70 @@ def annotate_oram_variables(source: str, variables: list[str]) -> str:
     visible to anyone with access to the source. For obfuscated
     distributions, these should be stripped or the ORAM mapping
     should be embedded in the binary.
+
+    Line audit LA-030: the pre-fix implementation appended the comment
+    at the physical end of the target's line with no semantic check.
+    When that line ends inside an open string literal (multiline string
+    values) or a backslash continuation, the inserted text is NOT a
+    comment — it becomes string content or breaks the continuation,
+    silently corrupting runtime values.  Every candidate annotation is
+    now verified by reparsing: comments never appear in the AST, so a
+    semantics-preserving annotation is guaranteed to produce an
+    identical tree; anything else is reverted.  The transform is
+    therefore correct by construction rather than by positional luck.
     """
     try:
         tree = ast.parse(source)
     except SyntaxError:
         return source
+    original_dump = ast.dump(tree)
 
     var_set = set(variables)
     lines = source.splitlines(keepends=True)
     modified_lines = set()
+    # (line_index, lineno, varname) candidates in source order
+    candidates: list[tuple[int, int, str]] = []
+
+    def consider(lineno, varname):
+        if lineno is None or lineno in modified_lines:
+            return
+        idx = lineno - 1
+        if idx >= len(lines):
+            return
+        stripped = lines[idx].rstrip("\r\n")
+        if _ORAM_ANNOTATION_PREFIX in stripped or stripped.rstrip().endswith("\\"):
+            return
+        modified_lines.add(lineno)
+        candidates.append((idx, lineno, varname))
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Assign):
             for target in node.targets:
                 if isinstance(target, ast.Name) and target.id in var_set:
-                    lineno = target.lineno
-                    if lineno is not None and lineno not in modified_lines:
-                        idx = lineno - 1
-                        if idx < len(lines):
-                            stripped = lines[idx].rstrip("\r\n")
-                            if _ORAM_ANNOTATION_PREFIX not in stripped and not stripped.rstrip().endswith("\\"):
-                                lines[idx] = stripped + f"  {_ORAM_ANNOTATION_PREFIX} {target.id}\n"
-                                modified_lines.add(lineno)
-
+                    consider(target.lineno, target.id)
         elif isinstance(node, ast.AnnAssign):
             if isinstance(node.target, ast.Name) and node.target.id in var_set:
-                lineno = node.target.lineno
-                if lineno is not None and lineno not in modified_lines:
-                    idx = lineno - 1
-                    if idx < len(lines):
-                        stripped = lines[idx].rstrip("\r\n")
-                        if _ORAM_ANNOTATION_PREFIX not in stripped and not stripped.rstrip().endswith("\\"):
-                            lines[idx] = stripped + f"  {_ORAM_ANNOTATION_PREFIX} {node.target.id}\n"
-                            modified_lines.add(lineno)
-
+                consider(node.target.lineno, node.target.id)
         elif isinstance(node, ast.FunctionDef):
             for arg in node.args.args:
                 if arg.arg in var_set:
-                    lineno = arg.lineno
-                    if lineno is not None and lineno not in modified_lines:
-                        idx = lineno - 1
-                        if idx < len(lines):
-                            stripped = lines[idx].rstrip("\r\n")
-                            if _ORAM_ANNOTATION_PREFIX not in stripped and not stripped.rstrip().endswith("\\"):
-                                lines[idx] = stripped + f"  {_ORAM_ANNOTATION_PREFIX} {arg.arg}\n"
-                                modified_lines.add(lineno)
+                    consider(arg.lineno, arg.arg)
+
+    for idx, lineno, varname in candidates:
+        original_line = lines[idx]
+        stripped = original_line.rstrip("\r\n")
+        lines[idx] = stripped + f"  {_ORAM_ANNOTATION_PREFIX} {varname}\n"
+        annotated = "".join(lines)
+        try:
+            if ast.dump(ast.parse(annotated)) != original_dump:
+                # the "comment" landed inside a string literal, broke a
+                # continuation, or otherwise mutated the program — revert
+                lines[idx] = original_line
+        except SyntaxError:
+            lines[idx] = original_line
 
     return "".join(lines)
+
 
 
 def generate_oram_config(variables: list[str], num_blocks: int,
@@ -142,16 +159,33 @@ def detect_oram_annotations(source: str) -> list[str]:
     """
     Extract variable names annotated with ``# oram:`` from source.
 
-    Scans each line for the prefix and extracts the variable name
-    that follows.
+    Line audit LA-030: the pre-fix implementation scanned each line
+    textually for the prefix, matching inside string literals, prose
+    comments, and arbitrary text — and extracted whatever followed as a
+    "variable name" without validation.  Detection now tokenizes the
+    source and examines only real COMMENT tokens, and accepts only valid
+    Python identifiers.
     """
+    import io
+    import tokenize
+
     variables: list[str] = []
     prefix = _ORAM_ANNOTATION_PREFIX
-    for line in source.splitlines():
-        stripped = line.strip()
-        if prefix in stripped:
-            idx = stripped.index(prefix) + len(prefix)
-            varname = stripped[idx:].strip()
-            if varname:
+    try:
+        tokens = tokenize.generate_tokens(io.StringIO(source).readline)
+        for tok in tokens:
+            if tok.type != tokenize.COMMENT:
+                continue
+            text = tok.string
+            if prefix not in text:
+                continue
+            idx = text.index(prefix) + len(prefix)
+            varname = text[idx:].strip()
+            if varname and varname.isidentifier():
                 variables.append(varname)
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        # unparseable or truncated source: no annotations can be trusted
+        return []
     return variables
+
+
