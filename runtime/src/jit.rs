@@ -64,10 +64,12 @@ fn allocate_executable(size: usize) -> Result<(*mut u8, usize), String> {
     if ptr.is_null() {
         return Err("mmap failed for JIT page".to_string());
     }
-    if unsafe { crate::platform::protect_pages(ptr, alloc_size, PagePerm::ReadWriteExec) }.is_err() {
-        unsafe { crate::platform::free_pages(ptr, alloc_size) };
-        return Err("mprotect failed to set RWX".to_string());
-    }
+    // Line audit LA-101: these pages are write-then-execute, never RWX.
+    // mmap already delivers RW; the copy happens while writable, and the
+    // transition to read-execute happens exactly once in JitCode::new or
+    // JitMemoryManager::seal_executable after the code is fully written.
+    // A memory-write primitive anywhere else in the process can no longer
+    // overwrite live executable JIT pages.
     if let Err(error) = register_alloc(ptr, alloc_size) {
         unsafe { crate::platform::free_pages(ptr, alloc_size) };
         return Err(error);
@@ -99,6 +101,33 @@ impl JitMemoryManager {
         Ok(ptr)
     }
 
+    /// Seal a manager-owned allocation read-execute after the caller has
+    /// finished writing code into it. LA-101: allocations start RW so the
+    /// code copy can happen; execution requires this explicit transition.
+    /// The pages are never writable and executable at the same time.
+    pub fn seal_executable(&mut self, ptr: *mut u8) -> Result<(), String> {
+        let Some(entry) = self.allocated_pages.iter().find(|entry| entry.0 == ptr) else {
+            return Err("seal_executable: unknown manager pointer".to_string());
+        };
+        if unsafe { crate::platform::protect_pages(ptr, entry.1, PagePerm::ReadExec) }.is_err() {
+            return Err("mprotect failed to seal pages as read-execute".to_string());
+        }
+        Ok(())
+    }
+
+    /// Restore a sealed allocation to writable so new code can be written.
+    /// Write and execute permissions never coexist: this revokes execution
+    /// entirely rather than adding write alongside it.
+    pub fn unseal_executable(&mut self, ptr: *mut u8) -> Result<(), String> {
+        let Some(entry) = self.allocated_pages.iter().find(|entry| entry.0 == ptr) else {
+            return Err("unseal_executable: unknown manager pointer".to_string());
+        };
+        if unsafe { crate::platform::protect_pages(ptr, entry.1, PagePerm::ReadWrite) }.is_err() {
+            return Err("mprotect failed to restore pages to writable".to_string());
+        }
+        Ok(())
+    }
+
     /// Free a manager-owned allocation using its registered size.
     ///
     /// # Safety
@@ -116,12 +145,16 @@ impl JitMemoryManager {
         }
         self.allocated_pages.remove(index);
         let _ = unregister_alloc(ptr);
+        // Sealed pages are read-execute; scrubbing requires write access.
+        // The unmap destroys contents even if the transition fails.
+        let _ = crate::platform::protect_pages(ptr, registered_size, PagePerm::ReadWrite);
         wipe_and_unmap(ptr, registered_size);
     }
 
     pub fn wipe_all(&mut self) {
         for (ptr, size) in self.allocated_pages.drain(..) {
             let _ = unregister_alloc(ptr);
+            let _ = unsafe { crate::platform::protect_pages(ptr, size, PagePerm::ReadWrite) };
             wipe_and_unmap(ptr, size);
         }
     }
@@ -152,6 +185,13 @@ impl JitCode {
         #[cfg(target_arch = "aarch64")]
         unsafe {
             core::arch::asm!("dmb sy", options(nostack, nomem));
+        }
+        // LA-101: write-then-execute — the code is complete, so the pages
+        // become read-execute and never writable again while live.
+        if unsafe { crate::platform::protect_pages(ptr, alloc_size, PagePerm::ReadExec) }.is_err() {
+            let _ = unregister_alloc(ptr);
+            unsafe { crate::platform::free_pages(ptr, alloc_size) };
+            return Err("mprotect failed to seal JIT pages as read-execute".to_string());
         }
         Ok(Self { ptr, alloc_size })
     }
@@ -189,6 +229,12 @@ impl JitCode {
 impl Drop for JitCode {
     fn drop(&mut self) {
         let _ = unregister_alloc(self.ptr);
+        // The pages are read-execute while live; scrubbing requires write
+        // access. If the transition fails the unmap still destroys the
+        // contents — leakage is impossible through unmapped memory.
+        let _ = unsafe {
+            crate::platform::protect_pages(self.ptr, self.alloc_size, PagePerm::ReadWrite)
+        };
         wipe_and_unmap(self.ptr, self.alloc_size);
     }
 }
@@ -335,6 +381,10 @@ pub unsafe fn execute_template(
         if registered_size != size {
             return Err("JIT allocation size mismatch".to_string());
         }
+        // LA-101: live JIT pages are read-execute; scrubbing requires
+        // restoring write access first. Execution is already complete, so
+        // revoking it is safe; the unmap destroys contents regardless.
+        let _ = crate::platform::protect_pages(func_ptr, registered_size, PagePerm::ReadWrite);
         wipe_and_unmap(func_ptr, registered_size);
     }
     Ok(result)
@@ -2326,10 +2376,17 @@ mod tests {
             }
             assert!(code.len() <= 4096, "test blob too large for scratch page");
             let ptr = addr as *mut u8;
+            // LA-101 discipline: the scratch page obeys write-then-execute.
+            // Each rewrite unseals to writable, copies, reseals read-execute,
+            // then runs — write and execute permissions never coexist.
             unsafe {
+                crate::platform::protect_pages(ptr, 4096, crate::platform::PagePerm::ReadWrite)
+                    .expect("unseal scratch page");
                 ptr::copy_nonoverlapping(code.as_ptr(), ptr, code.len());
                 #[cfg(target_arch = "x86_64")]
                 core::arch::asm!("mfence", options(nostack, nomem));
+                crate::platform::protect_pages(ptr, 4096, crate::platform::PagePerm::ReadExec)
+                    .expect("seal scratch page");
                 execute_template(ptr, args, false).expect("exec")
             }
         }
