@@ -127,13 +127,37 @@ class SSAToFHECircuit:
         block = function.blocks[0]
         for inst in block.instructions:
             self._convert_instruction(inst)
-        for inst in function.blocks[0].instructions:
+        # LA-540: the compiler represents returns as block.terminator, not
+        # in block.instructions -- the pre-fix scan never fired, so
+        # constant-return (and indeed most) functions compiled to
+        # zero-output circuits that evaluate to nothing.  Resolve the
+        # terminator's return value through the same operand machinery
+        # (handles params, intermediates, and constants).
+        terminator = getattr(block, 'terminator', None)
+        ret_sources = []
+        if terminator is not None and getattr(terminator, 'opcode', None) == 'ret':
+            ret_sources.append(terminator)
+        # older IR shapes may still carry ret in instructions -- keep both
+        for inst in block.instructions:
             if inst.opcode == 'ret':
-                if inst.operands and len(inst.operands) >= 2:
-                    val = inst.operands[1]
-                    if isinstance(val, IrValue) and val.id in self._value_map:
-                        self.circuit.set_output(self._value_map[val.id])
-                break
+                ret_sources.append(inst)
+        for ret in ret_sources:
+            if ret.operands and len(ret.operands) >= 2:
+                val = ret.operands[1]
+                try:
+                    gid = self._resolve_operand(val)
+                    self.circuit.set_output(gid)
+                except (ValueError, KeyError):
+                    pass
+            elif ret.operands and len(ret.operands) == 1:
+                val = ret.operands[0]
+                if isinstance(val, IrValue):
+                    try:
+                        gid = self._resolve_operand(val)
+                        self.circuit.set_output(gid)
+                    except (ValueError, KeyError):
+                        pass
+            break
         output_gates = list(self.circuit.gates.keys())
         for gid in output_gates:
             gate = self.circuit.gates[gid]
