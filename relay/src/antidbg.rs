@@ -11,8 +11,12 @@ pub fn run_checks() -> Vec<&'static str> {
     // The triggered check names now return to the caller, which enforces.
     info!("[antidbg] running startup anti-debug checks");
 
-    let checks: [AntiDebugCheck; 12] = [
-        ("ptrace",           check_ptrace),
+    // LA-118: the "ptrace" entry was vacuous — it always passed without
+    // performing detection, because the only direct primitive (TRACEME)
+    // permanently marks the process and hangs it. The tracerpid check
+    // covers the same surface genuinely on Linux, so the vacuous entry is
+    // gone rather than advertised; every remaining check really detects.
+    let checks: [AntiDebugCheck; 11] = [
         ("tracerpid",        check_tracerpid),
         ("timing",           check_timing),
         ("vm_flags",         check_vm_flags),
@@ -38,15 +42,6 @@ pub fn run_checks() -> Vec<&'static str> {
 
     info!("[antidbg] all checks complete");
     triggered
-}
-
-fn check_ptrace() -> bool {
-    // NOTE: We do NOT call ptrace::traceme() here because PTRACE_TRACEME
-    // permanently flags this process as "traced". Any subsequent signal
-    // (e.g. SIGCHLD from check_seccomp's fork) will cause the process to
-    // STOP waiting for a tracer that doesn't exist, hanging indefinitely.
-    // TracerPid check covers this detection surface more safely.
-    true
 }
 
 fn check_tracerpid() -> bool {
@@ -186,8 +181,14 @@ fn check_seccomp() -> bool {
             unsafe { libc::_exit(0); }
         }
         Err(e) => {
-            if e == nix::errno::Errno::ENOSYS {
-                warn!("[antidbg] seccomp: fork blocked (seccomp active)");
+            // LA-118: a blocked fork is precisely the detection this check
+            // exists for — logging it and then returning true (pass) made
+            // the check incapable of triggering even in its narrow domain.
+            // seccomp filters surface blocked syscalls as ENOSYS or EPERM
+            // depending on the filter's configured action.
+            if e == nix::errno::Errno::ENOSYS || e == nix::errno::Errno::EPERM {
+                warn!("[antidbg] seccomp: fork blocked by syscall filter");
+                return false;
             }
             true
         }

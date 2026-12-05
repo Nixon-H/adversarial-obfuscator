@@ -421,3 +421,14 @@ Process note: the Mac workstation requirement keeps proving itself — the arm64
 | LA-105 | 6d72ba0c | mutated bytecode containers no longer carry the cleartext mutation seed — SHA-256 fingerprint for audit correlation, opcode_map metadata preserved |
 | LA-106 | 48c6dd90 | IR unreachable compiles to a real HALT opcode (36) instead of fall-through NOP — ISA gains halting primitive, interpreter handler stops execution |
 
+## Addendum 21 — LA-107/114/115/116/117: VM correctness and enforcement cluster (2026-12-05)
+
+| Finding | Commit | Fix summary |
+|---|---|---|
+| LA-107 | pending | register allocation is genuine live-interval allocation: modulo-shape collisions compile correctly, genuine pressure fails closed; one self-introduced NameError regression caught by the test suite and fixed before commit |
+| LA-108/109/110 | verified | already fixed in earlier history — mutation applies before encryption, archives are length-framed, generated C reads little-endian; pin coverage confirmed behaviorally including C compilation |
+| LA-114 | 8c9001fe | LEAVE restores the FLAGS/PC control state ENTER saved instead of discarding it |
+| LA-115 | pending | rekey/state-ISA posture corrected to honest disclosure: rotation is dispatch-metadata diversity; true decode mutation requires architectural suffix re-encoding (design documented); pins verify rotation functions and decoding correctly stays stable |
+| LA-116 | pending | encrypted memory accesses halt on out-of-range consistent with plain LOAD/STORE — witness-verified (the first vacuous confirmation was caught and the verification strengthened) |
+| LA-117 | pending | relay anti-debug detections enforce: --antidebug exits nonzero on detection |
+
