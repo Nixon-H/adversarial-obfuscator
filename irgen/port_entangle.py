@@ -351,6 +351,7 @@ port_entangle_clean_{suffix}:
 
         rdtsc_decl = """declare i64 @__rdtsc()
 declare void @__corrupt_key()
+declare void @llvm.trap()
 """
         if 'declare i64 @__rdtsc()' not in result:
             result = rdtsc_decl + '\n' + result
@@ -371,8 +372,13 @@ store i64 {threshold}, ptr %pe_seed_{suffix}
 %pe_too_fast_{suffix} = icmp ult i64 %pe_delta_{suffix}, %pe_threshold_val_{suffix}
 """ + (f"""br i1 %pe_too_fast_{suffix}, label %pe_exit_{suffix}, label %pe_checked_{suffix}
 pe_exit_{suffix}:
+  ; Line audit LA-034: hard exit must TERMINATE, not corrupt-then-continue.
+  ; llvm.trap lowers to an immediate trap instruction (ud2/SIGILL) that the
+  ; optimizer cannot delete as dead — unlike bare unreachable, whose UB can
+  ; backward-propagate and erase the corrupting call itself.
   call void @__corrupt_key()
-  br label %pe_checked_{suffix}
+  call void @llvm.trap()
+  unreachable
 pe_checked_{suffix}:
 """ if hard_exit else f"""br i1 %pe_too_fast_{suffix}, label %pe_slow_{suffix}, label %pe_checked_{suffix}
 pe_slow_{suffix}:

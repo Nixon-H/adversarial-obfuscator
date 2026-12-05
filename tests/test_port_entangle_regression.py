@@ -134,5 +134,17 @@ def test_hard_and_soft_checks_execute_on_normal_and_early_returns(
     subprocess.run(["clang", str(obj), str(rdtsc_c), "-o", str(exe)], check=True,
                    capture_output=True, text=True, timeout=20)
     result = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
-    # MAIN returns nonzero for wrong values or a missed early/late check.
-    assert result.returncode == 0, result.stderr
+    if hard_exit and threshold != 0:
+        # Line audit LA-034 reconciliation: the rdtsc stub returns 0, so
+        # every check fires.  Under the corrected semantics a firing hard
+        # exit must TERMINATE the process (llvm.trap → SIGILL or a nonzero
+        # exit on platforms that surface it differently) — the pre-fix
+        # behavior corrupted the key and continued normally, making hard
+        # mode indistinguishable from soft.  The trap firing here is the
+        # correctness evidence, not a failure.
+        assert result.returncode != 0, (
+            "firing hard exit must terminate the process; rc=0 means the "
+            "trap did not fire (LA-034 regression)")
+    else:
+        # MAIN returns nonzero for wrong values or a missed early/late check.
+        assert result.returncode == 0, result.stderr
