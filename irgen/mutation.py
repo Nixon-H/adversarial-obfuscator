@@ -202,6 +202,14 @@ def permute_handler(
     shuffled_advance = shuffle(advance)
     shuffled_movable = shuffle(movable)
 
+    # Line audit LA-026: the pre-fix emission order was
+    # movable/loads/advance/computes/stores — the PC advance ran BEFORE the
+    # handler's compute and writeback while the docstring claimed semantic
+    # preservation.  Any compute consuming current-PC state (relative
+    # jumps, position-dependent operands) then observed the advanced PC,
+    # changing handler semantics across permutations that advertise
+    # equivalence.  Advance is emitted dead last: every operation that can
+    # depend on pre-advance state completes first.
     result = []
     for item in shuffled_movable:
         result.append(item)
@@ -209,13 +217,13 @@ def permute_handler(
     for item in shuffled_loads:
         result.append(item)
 
-    for item in shuffled_advance:
-        result.append(item)
-
     for item in shuffled_computes:
         result.append(item)
 
     for item in shuffled_stores:
+        result.append(item)
+
+    for item in shuffled_advance:
         result.append(item)
 
     return result

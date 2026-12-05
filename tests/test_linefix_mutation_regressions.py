@@ -44,3 +44,28 @@ def test_forward_direction_unchanged_contract():
     # width-2 logical opcode keeps its operand bytes verbatim in forward
     stream2 = bytearray([1, 0xAA, 0xBB])
     assert list(remap_bytecode(stream2, {1: 2})) == [2, 0xAA, 0xBB]
+
+
+def test_advance_emitted_after_compute_and_store():
+    """LA-026: PC advance must follow all loads/computes/stores — anything
+    consuming pre-advance PC state completes first."""
+    from irgen.mutation import permute_handler
+    ops = ["load r0", "compute add", "store r2", "advance pc"]
+    for seed in (b"\x01" * 32, b"\x02" * 32, bytes(32)):
+        out = permute_handler(ops, seed)
+        pos = {op.split()[0]: i for i, op in enumerate(out)}
+        assert pos["advance"] > pos["compute"]
+        assert pos["advance"] > pos["store"]
+        assert pos["advance"] > pos["load"]
+        assert pos["load"] < pos["compute"]
+
+
+def test_permutation_diversity_preserved():
+    """Feature preservation: within-group order still varies by seed."""
+    from irgen.mutation import permute_handler
+    ops = ["load r0", "load r1", "load r2", "compute add", "store r2", "advance pc"]
+    orders = set()
+    for s in range(8):
+        out = permute_handler(ops, bytes([s]) * 32)
+        orders.add(tuple(out))
+    assert len(orders) > 1
