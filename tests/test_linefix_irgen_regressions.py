@@ -150,3 +150,31 @@ def test_la079_measure_delta_opens_counter_once():
     assert "read_pmc(0)?" not in body, \
         "read_pmc opens a fresh counter per call — the original defect"
     assert "FdGuard" in body, "fd must close on all paths including panic"
+
+
+def test_la082_erase_block_requires_registration():
+    """LA-082: erasure must be gated on explicit transient registration —
+    the LLVM pass feeds static text addresses here, and scrubbing them
+    destroys executing code."""
+    src = open("runtime/src/transient.rs").read()
+    start = src.index("pub unsafe fn erase_block")
+    body = src[start:start + 2600]
+    assert "GLOBAL_REGISTRY" in body, "erase_block must consult the registry"
+    assert "if !registered" in body, "unregistered memory must be refused"
+    # the refusal must precede any permission flip or scrub
+    assert body.index("if !registered") < body.index("protect_pages"), \
+        "registration check must gate the destructive operations"
+
+
+def test_la083_async_eraser_handle_stored_and_slack_scrubbed():
+    """LA-083: the eraser thread handle must be stored (joinable) and the
+    scrub must cover the full aligned page range, not just exact bytes."""
+    src = open("runtime/src/transient.rs").read()
+    start = src.index("pub unsafe fn spawn_async_eraser")
+    body = src[start:start + 1200]
+    assert "self.zero_thread = Some(" in body, \
+        "handle must be stored, not dropped"
+    es = src.index("pub unsafe fn erase_block")
+    ebody = src[es:es + 2600]
+    assert "scrub_memory(aligned_start as *mut u8, aligned_len)" in ebody, \
+        "scrub must cover the aligned range including slack"

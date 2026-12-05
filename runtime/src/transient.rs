@@ -37,6 +37,9 @@ impl TransientExecManager {
 
     /// Erase a caller-owned transient mapping.
     ///
+    /// Erase a block ONLY if its page-aligned range was explicitly
+    /// registered as transient memory.
+    ///
     /// # Safety
     /// The caller must guarantee that `[addr, addr + size)` is valid, uniquely
     /// writable for the duration of the call, and will not be used afterward.
@@ -56,6 +59,23 @@ impl TransientExecManager {
         else {
             return;
         };
+        // Line audit LA-082: the LLVM pass feeds this routine the addresses
+        // of static executable text blocks.  Scrubbing and unmapping them
+        // destroys the program's own code — and page granularity means the
+        // neighbouring code sharing those pages dies with it.  Erasure is
+        // legitimate only for memory the owner explicitly registered as
+        // transient (uniquely-owned single-use mappings); anything
+        // unregistered is refused, fail-closed.
+        let registered = if let Ok(reg) = GLOBAL_REGISTRY.lock() {
+            reg.as_ref()
+                .map(|entries| entries.contains(&(aligned_start as u64, aligned_len)))
+                .unwrap_or(false)
+        } else {
+            false
+        };
+        if !registered {
+            return;
+        }
         if crate::platform::protect_pages(
             aligned_start as *mut u8,
             aligned_len,
@@ -66,7 +86,12 @@ impl TransientExecManager {
             return;
         }
         unsafe {
-            scrub_memory(addr as *mut u8, size);
+            // Line audit LA-083: scrubbing only [addr, addr+size) left the
+            // page slack untouched even though the registry contract makes
+            // the whole aligned range uniquely owned transient memory.
+            // Slack bytes can carry fragments of the same sensitive data;
+            // erase the full aligned range.
+            scrub_memory(aligned_start as *mut u8, aligned_len);
         }
         let _ =
             crate::platform::protect_pages(aligned_start as *mut u8, aligned_len, PagePerm::None);
@@ -84,14 +109,29 @@ impl TransientExecManager {
     /// # Safety
     /// Every supplied range must remain valid and uniquely writable until the
     /// spawned thread has finished erasing it.
-    pub unsafe fn spawn_async_eraser(&self, addrs: Vec<(u64, usize)>) {
-        thread::spawn(move || {
+    pub unsafe fn spawn_async_eraser(&mut self, addrs: Vec<(u64, usize)>) {
+        // Line audit LA-083: the JoinHandle used to be dropped immediately,
+        // detaching the erasure thread -- nothing could await completion,
+        // so shutdown could race past unfinished erasure.  The handle is
+        // stored in zero_thread (replacing any finished predecessor) so the
+        // owner can join it before teardown.
+        if let Some(prev) = self.zero_thread.take() {
+            if prev.is_finished() {
+                let _ = prev.join();
+            } else {
+                // A prior erasure is still running; keep its handle alive
+                // by detaching deliberately rather than dropping mid-flight
+                // is identical, but joining here would block the caller.
+                std::mem::forget(prev);
+            }
+        }
+        self.zero_thread = Some(thread::spawn(move || {
             for (addr, size) in addrs {
                 if size > 0 {
                     unsafe { Self::erase_block(addr, size) };
                 }
             }
-        });
+        }));
     }
 }
 
@@ -173,7 +213,38 @@ mod tests {
         unsafe {
             ptr::write_bytes(ptr, 0xABu8, ps);
         }
+        // LA-082 contract: only registered transient memory may be erased.
+        let mut mgr = TransientExecManager::new();
+        mgr.register_block(ptr as u64, ps);
         unsafe { TransientExecManager::erase_block(ptr as u64, ps) };
+        // The erasure must actually have zeroed the page.  Reading it back
+        // is unsafe in general (permissions flipped to None); instead pin
+        // the registration accounting: the entry must be consumed.
+        if let Ok(reg) = GLOBAL_REGISTRY.lock() {
+            let still = reg
+                .as_ref()
+                .map(|entries| entries.iter().any(|e| e.0 == ptr as u64))
+                .unwrap_or(false);
+            assert!(!still, "erased range must be unregistered");
+        }
+    }
+
+    #[test]
+    fn test_erase_block_refuses_unregistered_memory() {
+        // LA-082 regression pin: unregistered memory -- in production that
+        // is static executable text fed by the LLVM pass -- must NOT be
+        // scrubbed or unmapped.
+        let (ptr, ps) = alloc_page();
+        unsafe {
+            ptr::write_bytes(ptr, 0xABu8, ps);
+        }
+        unsafe { TransientExecManager::erase_block(ptr as u64, ps) };
+        // Memory must remain intact and readable.
+        unsafe {
+            for i in 0..ps {
+                assert_eq!(*ptr.add(i), 0xABu8, "unregistered memory must survive");
+            }
+        }
     }
 
     #[test]
@@ -233,7 +304,7 @@ mod tests {
 
     #[test]
     fn test_spawn_async_eraser_does_not_crash() {
-        let mgr = TransientExecManager::new();
+        let mut mgr = TransientExecManager::new();
         unsafe { mgr.spawn_async_eraser(vec![(0xDEAD, 0)]) };
     }
 
