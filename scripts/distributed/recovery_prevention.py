@@ -49,7 +49,11 @@ class ExecutionRecoveryPreventer:
         self._node_slices: Dict[int, NodeSlice] = {}
         self._traffic_log: List[TrafficMessage] = []
         self._lock = threading.Lock()
-        self._full_algorithm: Optional[str] = None
+        # LA-438: the complete plaintext algorithm used to be retained
+        # here centrally -- defeating the entire recovery-prevention
+        # purpose, since compromising the coordinator yielded everything.
+        # The single consumer needed only its LENGTH for a ratio test.
+        self._full_algorithm_len: int = 0
         self._node_fragments: Dict[int, List[str]] = {}
         self._traffic_key = os.urandom(32)
 
@@ -88,7 +92,8 @@ class ExecutionRecoveryPreventer:
             )
 
         self._node_slices = partitions
-        self._full_algorithm = "\n".join(algorithm_ops)
+        # length only -- the plaintext must not outlive partitioning
+        self._full_algorithm_len = sum(len(op) + 1 for op in algorithm_ops)
         return partitions
 
     def generate_noise_traffic(self, density: int = 10) -> List[TrafficMessage]:
@@ -177,7 +182,7 @@ class ExecutionRecoveryPreventer:
             if noise_ratio < 0.3:
                 return None
 
-            if self._full_algorithm:
+            if self._full_algorithm_len:
                 recovered_ops = set()
                 for msg in self._traffic_log:
                     if not msg.is_noise:
@@ -191,7 +196,7 @@ class ExecutionRecoveryPreventer:
                 recovered_ops = sorted(recovered_ops)
                 if recovered_ops and len(recovered_ops) >= 3:
                     reconstructed = "\n".join(recovered_ops)
-                    full_len = len(self._full_algorithm)
+                    full_len = self._full_algorithm_len
                     recon_len = len(reconstructed)
                     if recon_len > 0 and (recon_len / max(full_len, 1)) > 0.1:
                         return reconstructed
@@ -313,11 +318,19 @@ class ExecutionRecoveryPreventer:
             processes.append(p)
             p.start()
 
+        # LA-437: the pre-fix parent discarded every worker outcome and
+        # returned True unconditionally -- the boolean was no evidence of
+        # execution at all.  Each worker reports (node_id, op_count,
+        # result_checksum); the run passes ONLY if every node reported
+        # with exactly the op count its partition assigned.
+        worker_outcomes = {}
         for nid in range(self.num_nodes):
             try:
-                _ = queues[nid].get(timeout=5)
+                outcome = queues[nid].get(timeout=5)
+                if isinstance(outcome, tuple) and len(outcome) == 3:
+                    worker_outcomes[outcome[0]] = outcome
             except Exception:
-                pass
+                pass  # missing outcomes are caught by the count check below
 
         for nid in range(self.num_nodes):
             try:
@@ -342,6 +355,18 @@ class ExecutionRecoveryPreventer:
 
         noise = self.generate_noise_traffic(density=10)
         self.mix_traffic([], noise)
+
+        # every node must have reported, with the exact op count its
+        # partition assigned -- anything less is not recovery prevention,
+        # it is a partial execution and must report failure.
+        expected = {nid: len(self._node_fragments.get(nid, []))
+                    for nid in range(self.num_nodes)}
+        for nid in range(self.num_nodes):
+            outcome = worker_outcomes.get(nid)
+            if outcome is None:
+                return False
+            if outcome[1] != expected[nid]:
+                return False
         return True
 
 
