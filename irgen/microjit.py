@@ -1871,7 +1871,12 @@ def rewrite_text_section(code: bytes, seed: int, *,
             # alignment padding: it must end exactly at an aligned address
             # or at a verified anchor.  Otherwise the "padding" could be
             # reachable code (or data) and the bytes stay untouched.
-            if q % 16 != 0 and q not in anchor_set:
+            # Line audit LA-024: compiler padding ends at an aligned VIRTUAL
+            # address, not an aligned section-relative offset — with a
+            # section base that is not itself 16-aligned the relative check
+            # misclassifies both ways.  Key the alignment test on the
+            # virtual address.
+            if (text_addr + q) % 16 != 0 and q not in anchor_set:
                 continue
             if _in_carved(p, carved):
                 continue
