@@ -418,6 +418,18 @@ static void fhe_mask(const FheHandle* h, uint64_t index, uint32_t* out) {
            & FHE_VALUE_MASK;
 }
 
+// SECURITY POSTURE (line audit LA-060): despite the historical name, this
+// component is NOT oblivious RAM.  It is a position-shuffled array: reads
+// touch exactly the target physical cell, and writes touch the target plus
+// one random decoy — so an observer of the memory bus still learns which
+// logical block each access serves, and Path-ORAM-style access-pattern
+// hiding is NOT provided.  What it DOES provide is physical-layout
+// randomization (the attacker cannot statically predict where logical
+// block N lives).  Correct deployment guidance: do not rely on this for
+// access-pattern confidentiality; treat it as layout obfuscation only.
+// Renaming the exported symbols would break the existing FFI surface, so
+// the honest correction lives here and in docs/ARCHITECTURE.md, which
+// scopes ORAM as research-only, off the default path.
 struct OramHandle {
     int size;
     int* pos;    // logical slot -> physical slot

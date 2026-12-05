@@ -601,7 +601,7 @@ lowering kernel for `--package pytoc`. `string_crypto.py`, `chacha20.py`,
 | Counter-REA / deception | Implemented, on by default | `tests/test_anti_rea.py` and related |
 | Runtime gates | Implemented; client-side by construction | `THREAT_MODEL.md` status per row |
 | Native backends (`--package pytoc`, `--package pyinstaller`) | Best-effort; never fail the build | `tests/test_pytoc.py`, `test_pyinstaller_spec.py` |
-| FHE/ORAM/ZK/GPU/TEE/SGX | Research-only; not on default path | Flags exist; not evaluated |
+| FHE/ORAM/ZK/GPU/TEE/SGX | Research-only; not on default path | Flags exist; not evaluated. ORAM specifically is a position-shuffled array, NOT oblivious RAM: accesses still reveal which logical block is served (LA-060). It provides physical-layout randomization only — never rely on it for access-pattern confidentiality |
 | Synthesis planner | Research scaffold; gains are hand-assigned | `scripts/synthesis/costs.py` |
 
 ---
