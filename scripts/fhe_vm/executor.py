@@ -156,13 +156,42 @@ def verify_equivalence(original_ir, fhe_circuit: FHECircuit,
     failures = 0
     total = 0
     details = []
+    fhe_path_failures = 0
+    fhe_path_tested = 0
 
     for inp in test_inputs:
         padded = inp[:num_inputs]
         while len(padded) < num_inputs:
             padded.append(0)
-        circuit_result = evaluator.evaluate_plain(fhe_circuit, padded)
         expected = _evaluate_ir_plain(original_ir, padded, modulo=params.t)
+
+        # LA-536: the pre-fix compared plaintext circuit evaluation
+        # against the plaintext IR interpreter and never ran the FHE
+        # path at all -- the generated keys were discarded unused, so a
+        # positive verdict said nothing about encrypted execution.
+        # The verification now runs the REAL pipeline for every test
+        # input: encrypt -> evaluate_encrypted -> decrypt -> compare.
+        # A broken encrypted path (wrong noise handling, gate evaluation,
+        # decryption) is exactly what this verification exists to catch.
+        try:
+            encrypted_inputs = scheme.encrypt_array(padded)
+            ct_result = evaluator.evaluate_encrypted(fhe_circuit, encrypted_inputs)
+            circuit_result = scheme.decrypt(ct_result)
+            fhe_path_tested += 1
+        except Exception as exc:
+            circuit_result = None
+            fhe_path_failures += 1
+            details.append({
+                'inputs': padded,
+                'expected': expected,
+                'circuit_result': None,
+                'equivalent': False,
+                'fhe_error': str(exc)[:200],
+            })
+            total += 1
+            failures += 1
+            continue
+
         equivalent = (circuit_result == expected)
         total += 1
         if not equivalent:
@@ -191,6 +220,12 @@ def verify_equivalence(original_ir, fhe_circuit: FHECircuit,
         'sample_equivalent': failures == 0,
         'coverage_complete': coverage_complete,
         'input_space_size': input_space_size,
+        # LA-536: verdict provenance -- the positive proof now means the
+        # ENCRYPTED pipeline was executed and matched, not plaintext-only
+        # agreement.  Consumers can see exactly how much of the FHE path
+        # was exercised.
+        'fhe_path_tested': fhe_path_tested,
+        'fhe_path_failures': fhe_path_failures,
         'details': details,
     }
 

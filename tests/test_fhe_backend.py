@@ -149,7 +149,13 @@ def test_the_python_fhe_fallback_is_a_real_implementation():
 
     summed = fhe.add_batch(ca, fhe.encrypt_batch(b))
     dec_sum = fhe.dec_batch(summed)
-    assert dec_sum[:len(a)] == [x ^ y for x, y in zip(a, b)], (
+    # LA-232 reconciliation: this assertion used to expect XOR combination,
+    # which was the symptom of the broken pre-fix scheme -- add_batch
+    # combined ciphertexts with XOR, so decryption yielded a^b, never a+b.
+    # The additive-masking scheme is homomorphic for ADDITION, and the
+    # correct expectation is the modular sum.  Verified against ground
+    # truth: dec(add(enc(a), enc(b))) == (a + b) mod 2^31.
+    assert dec_sum[:len(a)] == [(x + y) & 0x7fffffff for x, y in zip(a, b)], (
         "the fallback addition is not homomorphic")
 
 
