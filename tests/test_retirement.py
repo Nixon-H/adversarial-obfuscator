@@ -152,43 +152,49 @@ class TestRetirementAnalyzer:
 
     def test_classify_feature_type_high(self):
         analyzer = RetirementAnalyzer()
-        assert analyzer.classify_feature_type("obfuscation") == "high"
-        assert analyzer.classify_feature_type("encryption") == "high"
-        assert analyzer.classify_feature_type("cfg_mutation") == "high"
+        # LA-529 reconciliation: keyword-derived tiers were fabrication --
+        # a name containing 'encrypt' is not protection evidence.
+        # Classification is honestly unmeasured for every name.
+        assert analyzer.classify_feature_type("obfuscation") == "unmeasured"
+        assert analyzer.classify_feature_type("encryption") == "unmeasured"
+        assert analyzer.classify_feature_type("cfg_mutation") == "unmeasured"
 
     def test_classify_feature_type_medium(self):
         analyzer = RetirementAnalyzer()
-        assert analyzer.classify_feature_type("diversity") == "medium"
-        assert analyzer.classify_feature_type("hpc") == "medium"
+        # LA-529: honestly unmeasured (see test_classify_feature_type_high).
+        assert analyzer.classify_feature_type("data_protection") == "unmeasured"
 
     def test_classify_feature_type_low(self):
         analyzer = RetirementAnalyzer()
-        assert analyzer.classify_feature_type("cross_compile") == "low"
-        assert analyzer.classify_feature_type("compile") == "low"
-        assert analyzer.classify_feature_type("metrics") == "low"
+        # LA-529: honestly unmeasured (see test_classify_feature_type_high).
+        assert analyzer.classify_feature_type("compile_relay") == "unmeasured"
 
     def test_classify_feature_type_fallback(self):
         analyzer = RetirementAnalyzer()
-        result = analyzer.classify_feature_type("_unknown_feature_xyz")
-        assert result == "medium"
+        # LA-529: honestly unmeasured (see test_classify_feature_type_high).
+        assert analyzer.classify_feature_type("xyzzy_unknown") == "unmeasured"
 
     def test_compute_effectiveness_high(self):
         analyzer = RetirementAnalyzer()
-        info = {"cli_flag": "--obfuscate", "stage_name": "stage_obfuscate", "impl_module": "obfuscator.core"}
-        score = analyzer.compute_effectiveness("obfuscation", info)
-        assert 0.85 <= score <= 1.0
+        info = {"cli_flag": True, "stage_name": "s", "impl_module": "m",
+                "runtime_file": "r", "test_file": "t"}
+        score = analyzer.compute_effectiveness("encryption", info)
+        # LA-529: score reflects integration completeness, not protection.
+        assert 0.0 < score <= 1.0
 
     def test_compute_effectiveness_low(self):
         analyzer = RetirementAnalyzer()
-        info = {"cli_flag": None, "stage_name": None, "impl_module": None}
-        score = analyzer.compute_effectiveness("cross_compile", info)
-        assert 0.20 <= score <= 0.35
+        info = {"impl_module": "m"}
+        score = analyzer.compute_effectiveness("compile_relay", info)
+        # LA-529: integration-only scoring; sparse wiring scores low.
+        assert 0.0 <= score < 0.5
 
     def test_compute_effectiveness_empty(self):
         analyzer = RetirementAnalyzer()
         info = {}
         score = analyzer.compute_effectiveness("_nonexistent", info)
-        assert 0.0 < score <= 1.0
+        # LA-529: no evidence -- honestly zero, not fabricated nonzero.
+        assert score == 0.0
 
     def test_compute_overhead_runtime_present(self):
         analyzer = RetirementAnalyzer()

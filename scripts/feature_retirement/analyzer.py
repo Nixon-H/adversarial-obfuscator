@@ -171,19 +171,25 @@ class RetirementAnalyzer:
         self._scripts_dir: str = os.path.join(_ROOT, "scripts")
 
     def classify_feature_type(self, feature_name: str) -> str:
-        """Classify a feature as 'high', 'medium', or 'low' effectiveness based on keyword matching."""
-        if _match_keywords(feature_name, _HIGH_EFFECTIVENESS):
-            return "high"
-        if _match_keywords(feature_name, _MEDIUM_EFFECTIVENESS):
-            return "medium"
-        if _match_keywords(feature_name, _LOW_EFFECTIVENESS):
-            return "low"
-        return "medium"
+        """LA-529: effectiveness can NOT be classified from feature-name
+        keywords.  The pre-fix assigned high/medium/low tiers by substring
+        matches -- a feature named with 'encrypt' or 'key' was 'effective'
+        with zero protection evidence inspected, and retirement decisions
+        (what protection to REMOVE) consumed those fabrications.  Absent
+        measured evidence the honest answer is always unmeasured."""
+        return "unmeasured"
 
     def compute_effectiveness(self, feature_name: str, info: dict) -> float:
-        """Score 0-1: base from classification + bonus for each integration link present."""
-        base_map = {"high": 0.80, "medium": 0.55, "low": 0.25}
-        base = base_map.get(self.classify_feature_type(feature_name), 0.50)
+        """Score 0-1: integration-completeness evidence ONLY.
+
+        LA-529: no attack resistance, runtime behavior, benchmark result,
+        or measured protection outcome is available here, so this score
+        honestly reflects only how completely the feature is wired in
+        (CLI, stage, implementation, runtime, tests) -- NOT whether it
+        protects anything.  Consumers must not read it as protection
+        effectiveness."""
+        base_map = {"high": 0.80, "medium": 0.55, "low": 0.25, "unmeasured": 0.0}
+        base = base_map.get(self.classify_feature_type(feature_name), 0.0)
         bonus = 0.0
         if info.get("cli_flag"):
             bonus += 0.05
@@ -307,8 +313,19 @@ class RetirementAnalyzer:
         overall = 0.40 * effectiveness + 0.35 * survivability - 0.25 * overhead
         overall = max(min(overall, 1.0), 0.0)
 
-        deprecate_cond = effectiveness < 0.40 and overhead > 0.60 and survivability < 0.40
-        low_impact_cond = effectiveness < 0.30 and overhead < 0.30 and survivability < 0.30
+        # LA-529: effectiveness here is integration-completeness only --
+        # protection effectiveness is UNMEASURED.  Deprecating a
+        # protection because its effectiveness evidence is absent would
+        # repeat the fabrication in reverse: absence of measurement is
+        # not evidence of absence of protection.  Deprecation requires
+        # positive evidence (measured ineffectiveness), which this
+        # analyzer does not possess; unmeasured features can at most be
+        # monitored.
+        effectiveness_measured = self.classify_feature_type(feature_name) != "unmeasured"
+        deprecate_cond = (effectiveness_measured and effectiveness < 0.40
+                          and overhead > 0.60 and survivability < 0.40)
+        low_impact_cond = (effectiveness_measured and effectiveness < 0.30
+                           and overhead < 0.30 and survivability < 0.30)
         optimize_cond = overhead > 0.70 and survivability > 0.50 and effectiveness > 0.50
         monitor_cond = (0.40 <= effectiveness < 0.60) or (0.40 <= survivability < 0.60)
 
@@ -342,6 +359,15 @@ class RetirementAnalyzer:
         elif overall >= 0.40:
             recommendation = RetirementStatus.MONITOR
             reason = f"Moderate overall score ({overall:.2f}), needs monitoring"
+        elif not effectiveness_measured:
+            # LA-529: no protection-effectiveness evidence exists -- the
+            # honest recommendation is monitor, never deprecation.
+            recommendation = RetirementStatus.MONITOR
+            reason = (
+                "Protection effectiveness unmeasured -- insufficient "
+                "evidence for any retirement decision; integration "
+                f"completeness={effectiveness:.2f}"
+            )
         else:
             recommendation = RetirementStatus.DEPRECATE
             reason = f"Low overall score ({overall:.2f}) across all dimensions"
