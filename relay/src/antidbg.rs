@@ -5,7 +5,10 @@ use std::time::Instant;
 
 type AntiDebugCheck = (&'static str, fn() -> bool);
 
-pub fn run_checks() {
+pub fn run_checks() -> Vec<&'static str> {
+    // Line audit LA-117: detections used to end at warn! — telemetry-only
+    // anti-debugging is cosmetic, and the --antidebug flag was meaningless.
+    // The triggered check names now return to the caller, which enforces.
     info!("[antidbg] running startup anti-debug checks");
 
     let checks: [AntiDebugCheck; 12] = [
@@ -23,15 +26,18 @@ pub fn run_checks() {
         ("ld_preload",       check_ld_preload),
     ];
 
+    let mut triggered = Vec::new();
     for (name, func) in &checks {
         if !func() {
             warn!("[antidbg] {name}: detection triggered");
+            triggered.push(*name);
         } else {
             info!("[antidbg] {name}: passed");
         }
     }
 
     info!("[antidbg] all checks complete");
+    triggered
 }
 
 fn check_ptrace() -> bool {

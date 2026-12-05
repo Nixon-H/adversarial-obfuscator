@@ -70,7 +70,16 @@ fn main() {
 
     #[cfg(target_os = "linux")]
     if cli.antidebug {
-        orbital_relay::antidbg::run_checks();
+        // LA-117: the operator explicitly requested anti-debugging with
+        // --antidebug; a detection that only logs enforces nothing.
+        let triggered = orbital_relay::antidbg::run_checks();
+        if !triggered.is_empty() {
+            eprintln!(
+                "antidebug: enforcement — detection(s) triggered: {}",
+                triggered.join(", ")
+            );
+            std::process::exit(1);
+        }
     }
 
     // Tier 4 #8: the remote-function service.  This path does not launch a
