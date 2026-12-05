@@ -98,14 +98,28 @@ def stage_exposure(
             if name:
                 function_names.append(name)
 
-    if not function_names:
-        function_names = ["main", "transform", "decrypt"]
+    # LA-515: the pre-fix fabricated ["main", "transform", "decrypt"]
+    # when no IR functions were available -- inventing coverage evidence
+    # for functions that may not exist in the payload at all.  Absent
+    # real functions, the honest answer is: nothing to instrument.
+    if not function_names and ir_module is None:
+        log("EXPOSURE", "No IR functions available -- no structural exposure facts to record")
 
+    fn_objects = {getattr(f, "name", None): f for f in (functions or [])}
     for fn_name in function_names:
         if protection_config.get("microjit", False):
-            microjit_inst.instrument_microjit(getattr(ir_module, "functions", [None])[0] if ir_module else None)
+            # LA-515: the pre-fix instrumented functions[0] for EVERY
+            # function name -- the same object repeatedly, so per-function
+            # coverage evidence was wrong for all but the first.
+            microjit_inst.instrument_microjit(fn_objects.get(fn_name))
         if protection_config.get("fragmentation", False):
-            frag_inst.instrument_fragment(None)
+            # LA-515: instrument_fragment(None) was a no-op garbage call;
+            # fragments belong to the fragmentation machinery -- absent
+            # real fragment objects, nothing is recorded.
+            frag_objects = getattr(ir_module, "fragments", None) if ir_module else None
+            if frag_objects:
+                for frag in frag_objects:
+                    frag_inst.instrument_fragment(frag)
         if protection_config.get("history_bound", False):
             history_inst.instrument_decryption(fn_name)
             history_inst.instrument_encryption(fn_name)
@@ -115,10 +129,16 @@ def stage_exposure(
     simulator = ExposureSimulator()
     sim_events, sim_score = simulator.simulate_plaintext_flow(ir_module, protection_config)
     for ev in sim_events:
+        # LA-515: simulated events must not enter lifetime arithmetic as
+        # measured evidence -- tag their provenance before merging.
+        ev.provenance = "simulated"
         tracker._events.append(ev)
 
-    end_time = time.monotonic_ns()
-    total_execution_ns = end_time - (end_time - len(tracker.get_events()) * 1000)
+    # LA-515: the pre-fix computed total_execution_ns as
+    # len(events) * 1000 nanoseconds -- a synthetic duration derived
+    # from event count, not measured execution.  None lets the metric
+    # compute from real event timestamps or honestly degrade.
+    total_execution_ns = None
 
     metric = PlaintextExposureMetric(tracker)
     report = metric.generate_report(total_execution_ns)

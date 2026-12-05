@@ -64,8 +64,12 @@ class ExposureSimulator:
                 name = func.name if hasattr(func, "name") else "anonymous"
                 function_names.append(name) if name else None
 
+        # LA-515: the pre-fix fabricated ["main", "transform", "decrypt"]
+        # -- inventing functions that may not exist in the payload.
+        # Absent real functions the simulation honestly has nothing to
+        # model.
         if not function_names:
-            function_names = ["main", "transform", "decrypt"]
+            function_names = []
 
         for fn_name in function_names:
             has_any = any([

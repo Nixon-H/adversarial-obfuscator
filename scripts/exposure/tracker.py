@@ -67,6 +67,13 @@ class ExposureEvent:
     event_type: ExposureEventType
     timestamp_ns: int
     data_hash: str
+    # LA-515: provenance distinguishes real runtime observation from
+    # build-time structural facts and simulation.  Only runtime-measured
+    # events may feed plaintext-lifetime arithmetic; the pre-fix design
+    # let synthetic build-time transitions (recorded back-to-back when
+    # an object was instrumented, with constant fabricated data hashes)
+    # masquerade as measured exposure timelines.
+    provenance: str = "runtime_measured"
 
     def to_dict(self) -> dict:
         """Serialize to a JSON-compatible dict."""
@@ -76,6 +83,7 @@ class ExposureEvent:
             "event_type": self.event_type.value,
             "timestamp_ns": self.timestamp_ns,
             "data_hash": self.data_hash,
+            "provenance": self.provenance,
         }
 
 
@@ -106,7 +114,8 @@ class ExposureTracker:
             return data.encode("utf-8")
         return data
 
-    def record_appearance(self, component: str, function: str, data: bytes | str) -> None:
+    def record_appearance(self, component: str, function: str, data: bytes | str,
+               provenance: str = "runtime_measured") -> None:
         """
         Record that plaintext data appeared (was decrypted) in memory.
 
@@ -120,9 +129,11 @@ class ExposureTracker:
             event_type=ExposureEventType.PLAINTEXT_APPEARS,
             timestamp_ns=time.monotonic_ns(),
             data_hash=self._hash_data(raw),
+            provenance=provenance,
         ))
 
-    def record_disappearance(self, component: str, function: str, data: bytes | str) -> None:
+    def record_disappearance(self, component: str, function: str, data: bytes | str,
+               provenance: str = "runtime_measured") -> None:
         """
         Record that plaintext data disappeared (was encrypted/zeroed).
 
@@ -136,9 +147,11 @@ class ExposureTracker:
             event_type=ExposureEventType.PLAINTEXT_DISAPPEARS,
             timestamp_ns=time.monotonic_ns(),
             data_hash=self._hash_data(raw),
+            provenance=provenance,
         ))
 
-    def record_encryption(self, component: str, function: str) -> None:
+    def record_encryption(self, component: str, function: str,
+               provenance: str = "runtime_measured") -> None:
         """Record an encryption operation event (no data hash needed)."""
         self._events.append(ExposureEvent(
             component=component,
@@ -146,9 +159,11 @@ class ExposureTracker:
             event_type=ExposureEventType.ENCRYPTED,
             timestamp_ns=time.monotonic_ns(),
             data_hash="",
+            provenance=provenance,
         ))
 
-    def record_decryption(self, component: str, function: str) -> None:
+    def record_decryption(self, component: str, function: str,
+               provenance: str = "runtime_measured") -> None:
         """Record a decryption operation event (no data hash needed)."""
         self._events.append(ExposureEvent(
             component=component,
@@ -156,6 +171,7 @@ class ExposureTracker:
             event_type=ExposureEventType.DECRYPTED,
             timestamp_ns=time.monotonic_ns(),
             data_hash="",
+            provenance=provenance,
         ))
 
     def get_exposure_duration(self, component: str, function: str) -> int:
@@ -167,6 +183,10 @@ class ExposureTracker:
         appears: Optional[ExposureEvent] = None
         total_ns = 0
         for ev in self._events:
+            if ev.provenance != "runtime_measured":
+                # LA-515: structural/simulated events are not lifetime
+                # measurements and must not fabricate exposure duration.
+                continue
             if (ev.component, ev.function) != (component, function):
                 continue
             if ev.event_type == ExposureEventType.PLAINTEXT_APPEARS:

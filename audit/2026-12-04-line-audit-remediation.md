@@ -904,3 +904,9 @@ Process: self-reference pin trap hit again (LA-490 comment). Semantic-direction 
 
 - **LA-507 critical FIXED** (`551e61be` joint): probe_cfg passed the artifact PATH into normalization — structurally empty measurement. Path resolved once, real contents measured.
 - **LA-508 critical FIXED** (joint): all layer flags defaulted True — phantom protections probed/reported. Explicit config or artifact evidence now drives activation.
+
+## Addendum — exposure-measurement critical, 2026-12-06 late++++
+
+- **LA-515 critical FIXED**: exposure instrumentors recorded appearance/encryption/disappearance back-to-back at instrument time with constant fabricated data hashes — a synthetic timeline masquerading as measured plaintext lifetime (and in the flattering direction: zero exposure). Stage additionally fabricated ["main","transform","decrypt"] fallback functions, instrumented functions[0] for every name, passed None fragments, computed execution time as len(events)*1000ns, and mixed simulator output into the measurement tracker. Root fix: events carry provenance (runtime_measured/build_structural/simulated); only runtime-measured events feed lifetime arithmetic; structural facts honestly tagged; fabricated names/objects/time arithmetic dead. Positive control pinned: real runtime events still measure. Two pre-existing tests that pinned the fabrication reconciled with documentation. Pin: test_linefix_exposure_instrumentors (6). 52/52 exposure batch green.
+
+Next criticals in queue: LA-497 (difficulty curves circular synthetic functions), then remaining scan. Mac-workstation requirement still entirely unfulfilled.

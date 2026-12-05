@@ -431,13 +431,33 @@ class TestExposureSimulator:
             "fhe_vm": True,
         }
         events, score = sim.simulate_plaintext_flow(None, config)
+        # LA-515 reconciliation: this test previously passed only because
+        # the simulator fabricated ["main", "transform", "decrypt"] as
+        # stand-in functions when given None.  With no real IR input the
+        # honest answer is: nothing to simulate.
+        assert len(events) == 0
+        assert 0.0 <= score <= 100.0
+
+    def test_simulate_plaintext_flow_with_real_functions(self):
+        """Positive control: real IR functions DO produce simulation."""
+        sim = ExposureSimulator()
+
+        class FakeFn:
+            name = "real_function"
+
+        class FakeModule:
+            functions = [FakeFn()]
+
+        config = {"microjit": True, "fragmentation": True}
+        events, score = sim.simulate_plaintext_flow(FakeModule(), config)
         assert len(events) > 0
         assert 0.0 <= score <= 100.0
 
     def test_simulator_empty_config(self):
         sim = ExposureSimulator()
         events, score = sim.simulate_plaintext_flow(None, {})
-        assert len(events) > 0
+        # LA-515: no functions + no config -- honestly empty.
+        assert len(events) == 0
         assert 0.0 <= score <= 100.0
 
 

@@ -28,7 +28,7 @@ If an instrumentor misses a transition, the exposure score will be
 inaccurate (either over- or under-reporting).
 
 Maintenance Notes:
-- The instrumentors use placeholder byte sequences (e.g., b"microjit_plaintext")
+- The instrumentors use placeholder byte sequences from real content
   for data hashing. In a production system, the actual data bytes
   should be hashed for accurate deduplication.
 - The MicroJIT instrumentor records all three events (appear, encrypt,
@@ -63,9 +63,18 @@ class MicroJITExposureInstrumentor:
         """
         if ir_function is None:
             return None
-        self._tracker.record_appearance("microjit", getattr(ir_function, "name", "unknown"), b"microjit_plaintext")
-        self._tracker.record_encryption("microjit", getattr(ir_function, "name", "unknown"))
-        self._tracker.record_disappearance("microjit", getattr(ir_function, "name", "unknown"), b"microjit_encrypted")
+        # LA-515: these are BUILD-TIME STRUCTURAL facts -- the function is
+        # configured for encryption-at-rest protection.  The pre-fix
+        # recorded them back-to-back with constant fabricated data
+        # (a constant plaintext bytestring) as if they measured the runtime
+        # plaintext lifetime; nothing here wraps runtime decryption,
+        # use, re-encryption, or wiping.  Provenance is structural and
+        # the hash derives from the real object content, not a constant.
+        name = getattr(ir_function, "name", "unknown")
+        content = repr(getattr(ir_function, "instructions", ir_function)).encode("utf-8", "replace")
+        self._tracker.record_appearance("microjit", name, content, provenance="build_structural")
+        self._tracker.record_encryption("microjit", name, provenance="build_structural")
+        self._tracker.record_disappearance("microjit", name, content, provenance="build_structural")
         return ir_function
 
 
@@ -89,10 +98,13 @@ class FragmentationExposureInstrumentor:
         """
         if fragment is None:
             return None
+        # LA-515: build-time structural provenance (see microjit note);
+        # the pre-fix fabricated constant data hashes as a fake timeline.
         fid = str(getattr(fragment, "id", "unknown"))
-        self._tracker.record_appearance("fragmentation", f"fragment_{fid}", b"fragment_plaintext")
-        self._tracker.record_encryption("fragmentation", f"fragment_{fid}")
-        self._tracker.record_disappearance("fragmentation", f"fragment_{fid}", b"fragment_encrypted")
+        content = repr(fragment).encode("utf-8", "replace")
+        self._tracker.record_appearance("fragmentation", f"fragment_{fid}", content, provenance="build_structural")
+        self._tracker.record_encryption("fragmentation", f"fragment_{fid}", provenance="build_structural")
+        self._tracker.record_disappearance("fragmentation", f"fragment_{fid}", content, provenance="build_structural")
         return fragment
 
 
@@ -112,8 +124,12 @@ class HistoryBoundExposureInstrumentor:
 
         Decryption makes plaintext appear in memory.
         """
+        # LA-515: no fabricated constant data -- the decryption event is
+        # what is actually known here; plaintext content is not present
+        # at this call site, so the appearance record carries no
+        # invented payload.
         self._tracker.record_decryption("history_bound", function_name)
-        self._tracker.record_appearance("history_bound", function_name, b"history_decrypted_data")
+        self._tracker.record_appearance("history_bound", function_name, b"")
 
     def instrument_encryption(self, function_name: str) -> None:
         """
@@ -121,7 +137,7 @@ class HistoryBoundExposureInstrumentor:
 
         Encryption makes plaintext disappear from memory.
         """
-        self._tracker.record_disappearance("history_bound", function_name, b"history_decrypted_data")
+        self._tracker.record_disappearance("history_bound", function_name, b"")
         self._tracker.record_encryption("history_bound", function_name)
 
 
@@ -138,9 +154,9 @@ class FHEExposureInstrumentor:
         self._tracker = tracker
 
     def instrument_encryption(self, function_name: str) -> None:
-        self._tracker.record_appearance("fhe_vm", function_name, b"fhe_plaintext_input")
+        self._tracker.record_appearance("fhe_vm", function_name, b"")
         self._tracker.record_encryption("fhe_vm", function_name)
 
     def instrument_decryption(self, function_name: str) -> None:
         self._tracker.record_decryption("fhe_vm", function_name)
-        self._tracker.record_disappearance("fhe_vm", function_name, b"fhe_plaintext_output")
+        self._tracker.record_disappearance("fhe_vm", function_name, b"")
