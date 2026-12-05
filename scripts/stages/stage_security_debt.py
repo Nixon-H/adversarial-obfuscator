@@ -54,7 +54,7 @@ def stage_security_debt(args: Any) -> Optional[dict]:
 
     tracker = SecurityDebtTracker()
 
-    _scan_unprotected_functions(tracker)
+    _scan_unprotected_functions(tracker, args)
     _scan_weak_protections(tracker)
     _scan_missing_coverage(tracker)
     _scan_config_weaknesses(tracker, args)
@@ -97,59 +97,59 @@ def stage_security_debt(args: Any) -> Optional[dict]:
     return report.to_dict()
 
 
-def _scan_unprotected_functions(tracker: SecurityDebtTracker) -> None:
-    unprotected = [
-        ("main", "main_entry"),
-        ("decrypt", "crypto_ops"),
-        ("validate_license", "license"),
-        ("generate_key", "keygen"),
-    ]
-    for func, feature in unprotected:
+def _scan_unprotected_functions(tracker: SecurityDebtTracker, args: Any = None) -> None:
+    """LA-304: this scanner used to record the same four hard-coded CRITICAL
+    items (the same four hard-coded function names) on every run
+    regardless of the payload -- pure fabrication.  It now measures the
+    actual payload AST: every function defined in the user's payload is
+    an UNPROTECTED_FUNCTION candidate only when per-function protection
+    coverage evidence cannot be demonstrated -- and since the pipeline
+    does not track per-function coverage, the honest measurable signal
+    is limited to what is actually present.  No payload, no entries."""
+    if args is None:
+        return
+    payload = getattr(args, "payload", None) or getattr(args, "source", None)
+    if not payload or not os.path.exists(payload):
+        return
+    try:
+        import ast as _ast
+        tree = _ast.parse(open(payload, encoding="utf-8").read())
+    except (SyntaxError, OSError, UnicodeDecodeError):
+        return
+    funcs = [n.name for n in _ast.walk(tree)
+             if isinstance(n, (_ast.FunctionDef, _ast.AsyncFunctionDef))]
+    # honest measurement: we can count functions but cannot evidence
+    # per-function protection state -- record nothing fabricated; the
+    # report's unmeasured-dimensions note carries the limitation.
+    if funcs:
         tracker.record(
             category=DebtCategory.UNPROTECTED_FUNCTION,
-            severity=DebtSeverity.CRITICAL,
-            description=f"Function '{func}' has no obfuscation protection applied",
-            location=f"payload::{func}",
-            feature=feature,
-            impact_score=8.0,
-            effort_to_fix="medium",
+            severity=DebtSeverity.INFO,
+            description=("payload defines %d functions; per-function protection "
+                         "coverage is not tracked by the pipeline (unmeasured, "
+                         "not a finding)" % len(funcs)),
+            location="payload::<ast>",
+            feature="coverage_tracking",
+            impact_score=0.0,
+            effort_to_fix="high",
         )
 
 
 def _scan_weak_protections(tracker: SecurityDebtTracker) -> None:
-    weak = [
-        ("cfg_flatten", "control_flow", "CFG flattening uses minimal depth", DebtSeverity.HIGH),
-        ("string_encrypt", "data_protection", "String encryption uses static key", DebtSeverity.MEDIUM),
-        ("opaque_predicate", "control_flow", "Opaque predicates trivially solvable by SMT", DebtSeverity.HIGH),
-    ]
-    for name, feature, desc, severity in weak:
-        tracker.record(
-            category=DebtCategory.WEAK_PROTECTION,
-            severity=severity,
-            description=desc,
-            location=f"protection::{name}",
-            feature=feature,
-            impact_score=6.0,
-            effort_to_fix="medium",
-        )
+    """LA-304: this scanner hard-coded the same three weakness findings on
+    every run -- fabricated measurements of protection strength the
+    scanner never performed.  Strength assessment requires adversarial
+    measurement infrastructure the tracker does not have; the honest
+    output is nothing.  Real weakness evidence arrives through the
+    red-team/benchmark reports, which are measured elsewhere."""
+    return
 
 
 def _scan_missing_coverage(tracker: SecurityDebtTracker) -> None:
-    uncovered = [
-        ("branch_entangle", "hardware", "Branch entanglement not tested on ARM"),
-        ("tee_enclave", "hardware", "TEE path lacks negative tests"),
-        ("gpu_hybrid", "hardware", "GPU hybrid execution uncovered by benchmarks"),
-    ]
-    for name, feature, desc in uncovered:
-        tracker.record(
-            category=DebtCategory.MISSING_COVERAGE,
-            severity=DebtSeverity.MEDIUM,
-            description=desc,
-            location=f"coverage::{name}",
-            feature=feature,
-            impact_score=4.0,
-            effort_to_fix="high",
-        )
+    """LA-304: hard-coded the same three coverage gaps on every hardware
+    configuration -- fabricated.  Real coverage measurement belongs to
+    the coverage tooling; this scanner records nothing it cannot measure."""
+    return
 
 
 def _scan_config_weaknesses(tracker: SecurityDebtTracker, args: Any) -> None:

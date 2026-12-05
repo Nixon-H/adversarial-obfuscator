@@ -854,3 +854,18 @@ supplies before implementing.
 - **LA-288** (this commit): poly-engine decryptor embedded key+iv literals beside ciphertext — self-decrypting artefact AND self-decrypting build evidence. Correct construction: decryptor re-measures environment and re-derives the key; nothing key-shaped embedded. Witnessed byte-exact in matching environment, garbage otherwise.
 - **LA-237 followup** (`a4e31e25`): packed verification compared against args.source, which hybrid builds rebind to a deleted tempfile — every packaged hybrid build died at verification. Fixed to args._original_source; layers=2 build witnessed rc=0 with verification executing.
 - Process lesson banked TWICE this window: index-based heredoc edits that never wrote the file. Use exact-string replace + explicit write + on-disk compile, every time.
+
+## Addendum — critical-severity chain (LA-287 through LA-307), 2026-12-06 late
+
+Operator directive: critical/high/medium only, stability+security focus.
+
+- **LA-287 critical FIXED**: payload dispersal created Shamir shares only in memory, wrote process-local mmap_addresses and the reconstruction-adjacent seed. Fixed to validated evidence: threshold reconstruction round-trips byte-exactly in-build, noise dropped, seed destroyed. Pin: test_linefix_payload_dispersal (3).
+- **LA-290 critical FIXED**: adversarial bench called run_all(pipeline=None) — measured a bare interpreter, not the pipeline. Probe now routes inputs through irgen compile+optimize with a 20s alarm. Import-path defect caught by witness. Pin: test_linefix_adversarial_bench (3).
+- **LA-294 critical FIXED**: attack replay never ran — engine reads redteam_config.source_path/.binary_path but args carries .payload. Wiring fixed. Pin: test_linefix_attack_replay (2).
+- **LA-302 critical FIXED**: confidence intervals fabricated ten 81-89% samples when nothing was measured. Fabrication deleted; test_confidence.py's own fabrication pin reconciled (80/80 green).
+- **LA-303 critical FIXED — deeper than reported**: verify_chain never replicated the rolling-key evolution, so rolling chains could NEVER verify — the feature was dead on arrival behind a swallowed stage error. Verify now replays the bind-time key schedule; decrypt walks the prefix. Witnessed in-order/reorder/round-trip. Pin: test_linefix_rolling_keys (4).
+- **LA-306 critical FIXED-BY-LA-303**: same verify_chain evolution defect — duplicate finding, root-fixed in the same commit.
+- **LA-304 critical FIXED**: security-debt scanners hard-coded all findings (4 criticals + 3 + 3 per run). Fabrications dead; genuine args-driven config/exposure measurement untouched. Pin: test_linefix_security_debt (3).
+- **LA-307 critical FIXED**: bench classified every exception as vulnerability — inverted measurement (clean rejection scored worse than silent acceptance). Only hang/exhaustion/recursion count now. Pin: test_linefix_adversarial_classification (3).
+
+Process notes: self-reference pin trap hit twice more (LA-302, LA-304) — pins must target the exact fabrication, not the historical comment. A background-shell commit chain silently died once (LA-304 nearly lost) — verify git log after every commit.

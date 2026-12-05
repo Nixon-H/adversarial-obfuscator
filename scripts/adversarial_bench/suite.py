@@ -53,10 +53,23 @@ class AdversarialTestSuite:
             try:
                 result = pipeline(test.source_code)
                 test.actual_result = result
-            except Exception as e:
+            except (TimeoutError, MemoryError, RecursionError) as e:
+                # LA-307: a hang, exhaustion or recursion blowout IS the
+                # vulnerability these attacks probe for.
                 error = str(e)
                 test.actual_result = error
                 vulnerability_detected = True
+            except Exception as e:
+                # LA-307: any other exception is the subsystem cleanly
+                # rejecting or failing to process the input -- robustness
+                # information, but NOT a vulnerability: the pre-fix logic
+                # classified every exception as a vulnerability, so a
+                # pipeline that correctly rejected hostile input scored
+                # worse than one that silently accepted it.  Report the
+                # classification honestly instead.
+                error = str(e)
+                test.actual_result = "rejected:%s" % type(e).__name__
+                vulnerability_detected = False
         else:
             try:
                 compiled = compile(test.source_code, f"<{test.test_id}>", "exec")
