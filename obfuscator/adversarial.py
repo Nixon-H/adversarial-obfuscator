@@ -90,6 +90,22 @@ def _var(rng: random.Random, prefix: str = "nx") -> str:
     return f"_{prefix}_{rng.randint(10000, 99999):x}"
 
 
+def _module_bound_names(tree: ast.Module) -> set:
+    """Every binding spelling in the payload — generated names must never
+    collide with these (Line audit LA-184): a colliding insertion overwrites
+    the payload's own variable or has its decoy overwritten by the payload,
+    silently miscompiling either way."""
+    names = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            names.add(node.id)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+        elif isinstance(node, ast.arg):
+            names.add(node.arg)
+    return names
+
+
 def _random_kwargs(template: str, rng: random.Random) -> dict[str, Any]:
     kwargs: dict[str, Any] = {}
     kwargs["var"] = _var(rng)
@@ -182,9 +198,22 @@ def _inject_module_dead_code(
     pos = module_prologue_index(tree)
     while pos < len(tree.body) and isinstance(tree.body[pos], (ast.Import, ast.ImportFrom)):
         pos += 1
+    # Line audit LA-184: the random _nx_<hex> spellings are inserted at
+    # module scope with no hygiene check — a payload binding the same
+    # spelling gets silently overwritten (or overwrites the decoy). Re-roll
+    # any colliding name; the rng stream stays deterministic for a fixed
+    # seed since the re-roll is part of the stream.
+    reserved = _module_bound_names(tree)
+    name_keys = ("var", "loop_var", "loss_var")
     for _ in range(count):
         tmpl = rng.choice(patterns)
         kwargs = _random_kwargs(tmpl, rng)
+        attempts = 0
+        while any(kwargs.get(k) in reserved for k in name_keys) and attempts < 64:
+            kwargs = _random_kwargs(tmpl, rng)
+            attempts += 1
+        if attempts >= 64:
+            continue  # pathological collision density — skip rather than collide
         code = _format_and_verify(tmpl, kwargs)
         try:
             stmt = _template_to_stmt(code)
@@ -216,12 +245,28 @@ def _inject_func_dead_code(
     include_training: bool,
     protected: frozenset = frozenset(),
 ) -> None:
+    name_keys = ("var", "loop_var", "loss_var")
     for node in _find_func_nodes(tree):
         if id(node) in protected:
             continue
+        # Line audit LA-184: injected names are function-LOCAL here, so the
+        # collision surface is the function's own bindings — an unguarded
+        # hit silently rewrites a live local. Collect per-function.
+        local_reserved = set()
+        for sub in ast.walk(node):
+            if isinstance(sub, ast.Name) and isinstance(sub.ctx, (ast.Store, ast.Del)):
+                local_reserved.add(sub.id)
+            elif isinstance(sub, ast.arg):
+                local_reserved.add(sub.arg)
         for _ in range(count):
             if include_training and rng.random() < 0.3:
                 kwargs = _random_kwargs(_FUNC_TRAINING_LOOP, rng)
+                attempts = 0
+                while any(kwargs.get(k) in local_reserved for k in name_keys) and attempts < 64:
+                    kwargs = _random_kwargs(_FUNC_TRAINING_LOOP, rng)
+                    attempts += 1
+                if attempts >= 64:
+                    continue
                 code = _format_and_verify(_FUNC_TRAINING_LOOP, kwargs)
                 try:
                     stmts = _template_to_stmts(code)
@@ -232,6 +277,12 @@ def _inject_func_dead_code(
             else:
                 tmpl = rng.choice(patterns)
                 kwargs = _random_kwargs(tmpl, rng)
+                attempts = 0
+                while any(kwargs.get(k) in local_reserved for k in name_keys) and attempts < 64:
+                    kwargs = _random_kwargs(tmpl, rng)
+                    attempts += 1
+                if attempts >= 64:
+                    continue
                 code = _format_and_verify(tmpl, kwargs)
                 try:
                     stmt = _template_to_stmt(code)
@@ -372,8 +423,18 @@ def _inject_prompt_constants(
         pos = 1  # docstring keeps body[0]
     while pos < len(body) and isinstance(body[pos], (ast.Import, ast.ImportFrom)):
         pos += 1
+    # Line audit LA-184: the deterministic _nx_prompt_<n> spellings collide
+    # with any payload already using them — escalate past every payload
+    # binding instead of overwriting it.
+    reserved = _module_bound_names(tree)
+    taken = set()
     for offset, text in enumerate(prompts):
-        name = "_nx_prompt_%d" % (start_index + offset)
+        n = start_index + offset
+        name = "_nx_prompt_%d" % n
+        while name in reserved or name in taken:
+            n += len(prompts) + 1
+            name = "_nx_prompt_%d" % n
+        taken.add(name)
         stmt = ast.Assign(
             targets=[ast.Name(id=name, ctx=ast.Store())],
             value=ast.Constant(value=text),
