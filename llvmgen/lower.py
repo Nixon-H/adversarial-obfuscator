@@ -437,8 +437,14 @@ class NixonIRParser:
             return {"result": result, "opcode": "ret", "void": False, "type": vtype, "value": val}
 
         if opcode == "br":
+            # LA-053: accept both the bare `br %target` spelling and the
+            # ordinary LLVM `br label %target` spelling — the 3-token form
+            # used to fall through every case and the branch was silently
+            # dropped, corrupting control flow.
             if len(parts) == 2:
                 return {"result": result, "opcode": "br", "uncond": parts[1].lstrip("%")}
+            if len(parts) == 3 and parts[1] == "label":
+                return {"result": result, "opcode": "br", "uncond": parts[2].lstrip("%")}
             if len(parts) >= 5:
                 condtype = parts[1]
                 condval = parts[2].rstrip(",")
