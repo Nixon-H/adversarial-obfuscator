@@ -1692,7 +1692,7 @@ def _eligible(func):
     return True
 
 
-def _check_loads_resolve(func):
+def _check_loads_resolve(func, module_binds=frozenset()):
     """Every Name Load must resolve to a param or a function-local Store.
 
     Otherwise the VM slot would read None where the original read a
@@ -1733,7 +1733,15 @@ def _check_loads_resolve(func):
             # resolving it there would still reach the builtin/parameter and
             # miscompile the loop. That shape is unsupported instead.
             if node.id == "range" and id(node) in range_callees:
-                if node.id in body_assigned:
+                # Line audit LA-193: the shadow check consulted only Store-
+                # context bindings, so a PARAMETER named `range` slipped
+                # through — the RANGE op then executed the real builtin
+                # where the original called the parameter, silently
+                # miscompiling a valid function. `assigned` already carries
+                # every binding shape including parameters (ast.arg above);
+                # module-level `range` bindings are equally disqualifying
+                # since the callee resolves through the module first.
+                if node.id in assigned or node.id in module_binds:
                     raise _Unsupported("local range shadows builtin")
                 continue
             if node.id in allowed or node.id in ("True", "False", "None"):
