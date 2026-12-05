@@ -103,8 +103,13 @@ class FeatureEffectivenessScorer:
     Created on demand; compute_feature_effectiveness() drives the analysis.
     """
     def __init__(self, scripts_dir: str | None = None, tests_dir: str | None = None):
-        self.scripts_dir = scripts_dir or os.path.join(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"
+        # LA-525: the pre-fix joined another "scripts" onto a path that
+        # already ENDED in scripts, producing <repo>/scripts/scripts --
+        # compute_feature_effectiveness() raised FileNotFoundError before
+        # scoring anything.  Two dirnames from this file already lands
+        # at <repo>/scripts.
+        self.scripts_dir = scripts_dir or os.path.dirname(
+            os.path.dirname(os.path.abspath(__file__))
         )
         self.tests_dir = tests_dir or os.path.join(
             os.path.dirname(self.scripts_dir), "tests"
@@ -139,6 +144,12 @@ class FeatureEffectivenessScorer:
         ]
 
         return {
+            # LA-526: this is keyword-shape presence detection, not
+            # demonstrated effectiveness -- no metric is executed, no
+            # baseline compared, no benchmark validated.  Consumers must
+            # not present these scores as evidence features work.
+            "evidence_type": "measurement_machinery_presence",
+            "demonstrated_impact": False,
             "per_feature_scores": [
                 {
                     "feature_name": s.feature_name,
@@ -395,16 +406,23 @@ class FeatureEffectivenessScorer:
         """
         if not text:
             return False
+        # LA-526: the pre-fix matched bare words like "score"/"metric" --
+        # any file mentioning measurement earned full impact credit with
+        # nothing executed, no baseline compared, nothing demonstrated.
+        # These patterns require measurement SHAPES: computation
+        # functions, numeric comparisons, or benchmark invocations.
+        # Even so, presence of measurement machinery is not demonstrated
+        # impact -- the report carries that provenance explicitly.
         patterns = [
-            r"score",
-            r"metric",
-            r"measure",
-            r"compute_.*score",
-            r"overall.*score",
-            r"resilience.*\d",
-            r"effectiveness",
-            r"impact.*score",
-            r"security.*score",
+            r"def compute_\w*score",
+            r"def measure_\w+",
+            r"def calculate_\w+",
+            r"compute_.*score\(",
+            r"resilience.*=.*\d",
+            r"\.compare\(",
+            r"baseline.*vs",
+            r"before_after",
+            r"benchmark.*run\(",
             r"protection.*score",
             r"efficacy",
         ]

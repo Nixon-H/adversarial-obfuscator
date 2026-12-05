@@ -914,3 +914,7 @@ Next criticals in queue: LA-497 (difficulty curves circular synthetic functions)
 - **LA-497 critical FIXED**: difficulty curves generated points from hard-coded power laws then fit power laws back to those same points, reporting r_squared as validation — circular by construction. Now honestly labeled analytic projections (measured=False, model_definition provenance, parameters reported directly), circular fitting theater removed entirely. Pin: test_linefix_difficulty_curves (4).
 
 - **LA-516 critical FIXED**: unmatched plaintext appearances (never wiped — worst case) counted as ZERO exposure since no closing event existed. Now count to end of observation window + surfaced as CRITICAL in report recommendations. Pin: test_linefix_unmatched_exposure (4).
+
+- **LA-525 critical FIXED** + **LA-526 critical FIXED** (joint): scorer default scripts_dir was <repo>/scripts/scripts — FileNotFoundError before any scoring (witnessed now resolving + running end-to-end). Scoring was bare keyword-presence ("score"/"metric" earned full credit); now measurement shapes required and output honestly labeled evidence_type=measurement_machinery_presence / demonstrated_impact=False. Pin: test_linefix_feature_effectiveness (4). 15/15 existing suite green.
+
+Campaign state at this point: criticals fixed through LA-526 in this window (LA-489/490/497/502/503/507/508/515/516/525/526 + earlier 437/438/475/480/481). Next open criticals: LA-529, LA-536, LA-540, LA-544, LA-548+. Mac requirement still unfulfilled.
