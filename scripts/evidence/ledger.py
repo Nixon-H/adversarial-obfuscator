@@ -107,16 +107,48 @@ class EvidenceLedger:
         self, claim: str, feature: str, claim_type: str, confidence: str
     ) -> ClaimEntry:
         """Register a new claim in the ledger. Returns the created ClaimEntry."""
+        # LA-564: claims keyed by text alone overwrite each other -- the
+        # "Encrypted execution" text serves both the encrypted-execution
+        # stage and the FHE-VM feature with different meanings, and the
+        # later registration silently replaced the earlier, merging
+        # evidence across distinct features.  A collision with a
+        # DIFFERENT feature now yields a disambiguated key; both claims
+        # survive with separate evidence streams.
+        key = claim
+        if claim in self.claims and self.claims[claim].feature != feature:
+            key = f"{claim} [{feature}]"
+            suffix = 2
+            while key in self.claims and self.claims[key].feature != feature:
+                key = f"{claim} [{feature}#{suffix}]"
+                suffix += 1
+        if key in self.claims:
+            return self.claims[key]
         entry = ClaimEntry(
             claim=claim,
             feature=feature,
             claim_type=claim_type,
             confidence=confidence,
         )
-        self.claims[claim] = entry
-        if claim not in self.evidence:
-            self.evidence[claim] = []
+        self.claims[key] = entry
+        if key not in self.evidence:
+            self.evidence[key] = []
         return entry
+
+    def resolve_key(self, claim: str, feature: str) -> str:
+        """LA-564: the canonical key under which (claim, feature) lives,
+        accounting for collision disambiguation."""
+        if claim in self.claims and self.claims[claim].feature == feature:
+            return claim
+        candidate = f"{claim} [{feature}]"
+        if candidate in self.claims:
+            return candidate
+        suffix = 2
+        while f"{claim} [{feature}#{suffix}]" in self.claims:
+            candidate = f"{claim} [{feature}#{suffix}]"
+            if self.claims[candidate].feature == feature:
+                return candidate
+            suffix += 1
+        return claim
 
     def add_evidence(self, claim: str, evidence_type: str, path: str) -> EvidenceEntry | None:
         """Add an evidence file for an already-registered claim.
@@ -216,157 +248,68 @@ class EvidenceLedger:
             json.dump(self.to_dict(), f, indent=2)
 
     def from_build_artifacts(self, build_dir: str) -> EvidenceLedger:
-        """Build a fully populated ledger from the repository's known claims and file mappings.
+        """Build a ledger scoped to what the build directory evidences.
 
-        Uses hard-coded tables of claims, source files, tests, benchmarks,
-        runtime traces, and metric files — all keyed by claim text.
+        LA-563/LA-560: the pre-fix never read build_dir at all -- it
+        registered a fixed list of claims against hard-coded repository
+        paths regardless of what was built, enabled, or executed, so a
+        minimal build inherited claims and evidence for features that
+        never ran.  The ledger is now honestly build-scoped: claims
+        register only where the build directory contains supporting
+        artifacts.  A sparse build yields a sparse ledger.
         """
         ledger = EvidenceLedger()
 
-        # Register all known claims with their feature, type, and confidence level.
-        known_claims: list[tuple[str, str, str, str]] = [
-            ("AST obfuscation preserves semantics", "obfuscator", "correctness", "measured"),
-            ("CFG flattening hides control flow", "obfuscator", "security", "measured"),
-            ("MBA substitutions resist SMT solvers", "obfuscator", "security", "estimated"),
-            ("Encrypted execution", "FHE-VM", "security", "theoretical"),
-            ("VM opcode obfuscation", "vm", "security", "measured"),
-            ("ROP chain integrity", "rop", "security", "theoretical"),
-            ("Fragment isolation", "fragment", "security", "measured"),
-            ("Watermark survivability", "watermark", "correctness", "measured"),
-            ("Semantic preservation pipeline", "preservation", "correctness", "measured"),
-            ("Proof-carrying equivalence", "proofs", "correctness", "measured"),
-            ("Distributed fragment binding", "distributed", "security", "theoretical"),
-            ("Micro-JIT reassembly correctness", "microjit", "correctness", "measured"),
-            ("Temporal key derivation", "binding", "security", "theoretical"),
-            ("ZK state proof validity", "zk_state", "correctness", "measured"),
-            ("Poly-engine environmental adaptation", "environment", "performance", "measured"),
-            ("Coverage analysis completeness", "coverage", "coverage", "measured"),
-            ("Knowledge graph integrity", "knowledge_graph", "coverage", "measured"),
-            ("Security regression gate thresholds", "security_gates", "security", "measured"),
-            ("Red team attack surface coverage", "redteam", "coverage", "measured"),
-            ("Attack replay fidelity", "attack_replay", "correctness", "measured"),
-            ("Research artifact reproducibility", "artifacts", "coverage", "measured"),
-            ("GPU execution isolation", "gpu", "security", "estimated"),
-            ("Plaintext exposure minimization", "exposure", "security", "measured"),
-            ("Protection synthesis correctness", "synthesis", "correctness", "measured"),
-        ]
-        for claim, feature, claim_type, confidence in known_claims:
-            ledger.register_claim(claim, feature, claim_type, confidence)
+        if not build_dir or not os.path.isdir(build_dir):
+            return ledger
 
-        # Register source-code evidence for each claim.
-        evidence_files: list[tuple[str, str, str]] = [
-            ("AST obfuscation preserves semantics", "source_code", "scripts/stages/stage01_obfuscate.py"),
-            ("CFG flattening hides control flow", "source_code", "obfuscator/core/transforms.py"),
-            ("MBA substitutions resist SMT solvers", "source_code", "obfuscator/core/transforms.py"),
-            ("Encrypted execution", "source_code", "scripts/stages/stage04_encrypt.py"),
-            ("VM opcode obfuscation", "source_code", "scripts/stages/stage07_advanced_protection.py"),
-            ("ROP chain integrity", "source_code", "scripts/stages/stage08_rop.py"),
-            ("Fragment isolation", "source_code", "scripts/fragment/__init__.py"),
-            ("Watermark survivability", "source_code", "scripts/watermark/semantic_watermark.py"),
-            ("Semantic preservation pipeline", "source_code", "scripts/preservation/engine.py"),
-            ("Proof-carrying equivalence", "source_code", "scripts/proofs/proof_carrying.py"),
-            ("Distributed fragment binding", "source_code", "scripts/distributed/cross_process.py"),
-            ("Micro-JIT reassembly correctness", "source_code", "scripts/fragment/__init__.py"),
-            ("Temporal key derivation", "source_code", "scripts/binding/temporal_key.py"),
-            ("ZK state proof validity", "source_code", "scripts/zk_state/prover.py"),
-            ("Poly-engine environmental adaptation", "source_code", "scripts/environment/poly_engine.py"),
-            ("Coverage analysis completeness", "source_code", "scripts/coverage/coverage_map.py"),
-            ("Knowledge graph integrity", "source_code", "scripts/knowledge_graph/graph.py"),
-            ("Security regression gate thresholds", "source_code", "scripts/security_regression/gate.py"),
-            ("Red team attack surface coverage", "source_code", "scripts/redteam/unified_attack.py"),
-            ("Attack replay fidelity", "source_code", "scripts/attack_replay/replay.py"),
-            ("Research artifact reproducibility", "source_code", "scripts/artifacts/bundler.py"),
-            ("GPU execution isolation", "source_code", "scripts/gpu/hybrid_protection.py"),
-            ("Plaintext exposure minimization", "source_code", "scripts/exposure/__init__.py"),
-            ("Protection synthesis correctness", "source_code", "scripts/synthesis/__init__.py"),
-        ]
+        # Canonical claim metadata keyed by stage-artifact stem.  These
+        # tables canonicalize WHAT claim a stage artifact supports; they
+        # cannot create claims without the artifact's presence.
+        stage_claim_map: dict[str, tuple[str, str, str]] = {
+            "fhe_vm": ("Encrypted execution", "FHE-VM", "security"),
+            "rop": ("ROP chain integrity", "rop", "security"),
+            "cpu_port": ("CPU port entanglement", "cpu_port", "security"),
+            "exposure": ("Plaintext exposure minimization", "exposure", "security"),
+            "coverage": ("Coverage analysis completeness", "coverage", "coverage"),
+            "proof_coverage": ("Proof coverage completeness", "proof_coverage", "coverage"),
+            "security_gates": ("Security regression gate thresholds", "security_gates", "security"),
+            "redteam": ("Red team attack surface coverage", "redteam", "coverage"),
+            "attack_replay": ("Attack replay fidelity", "attack_replay", "correctness"),
+            "synthesis": ("Protection synthesis correctness", "synthesis", "correctness"),
+        }
 
-        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        try:
+            artifacts = sorted(os.listdir(build_dir))
+        except OSError:
+            return ledger
 
-        for claim, etype, rel_path in evidence_files:
-            full_path = os.path.join(root, rel_path)
-            if os.path.isfile(full_path):
-                ledger.add_evidence(claim, etype, full_path)
-
-        # Register test-file evidence for each claim.
-        test_mappings: list[tuple[str, str]] = [
-            ("AST obfuscation preserves semantics", "tests/test_obfuscator.py"),
-            ("CFG flattening hides control flow", "tests/test_cfg_mutation.py"),
-            ("MBA substitutions resist SMT solvers", "tests/test_mba_validator.py"),
-            ("Encrypted execution", "tests/test_encrypt.py"),
-            ("VM opcode obfuscation", "tests/test_vm_correctness.py"),
-            ("ROP chain integrity", "tests/test_fragment_safety.py"),
-            ("Fragment isolation", "tests/test_fragment_safety.py"),
-            ("Watermark survivability", "tests/test_watermark_survivability.py"),
-            ("Semantic preservation pipeline", "tests/test_semantic_preservation.py"),
-            ("Proof-carrying equivalence", "tests/test_proof_carrying.py"),
-            ("Distributed fragment binding", "tests/test_distributed.py"),
-            ("Micro-JIT reassembly correctness", "tests/test_microjit.py"),
-            ("Temporal key derivation", "tests/test_crypto_binding.py"),
-            ("ZK state proof validity", "tests/test_zk_state.py"),
-            ("Poly-engine environmental adaptation", "tests/test_poly_engine.py"),
-            ("Coverage analysis completeness", "tests/test_coverage.py"),
-            ("Knowledge graph integrity", "tests/test_proof_coverage.py"),
-            ("Security regression gate thresholds", "tests/test_security_gates.py"),
-            ("Red team attack surface coverage", "tests/test_redteam.py"),
-            ("Attack replay fidelity", "tests/test_attack_replay.py"),
-            ("Research artifact reproducibility", "tests/test_artifacts.py"),
-            ("GPU execution isolation", "tests/test_gpu_execution.py"),
-            ("Plaintext exposure minimization", "tests/test_exposure.py"),
-            ("Protection synthesis correctness", "tests/test_synthesis.py"),
-        ]
-        for claim, rel_path in test_mappings:
-            full_path = os.path.join(root, rel_path)
-            if os.path.isfile(full_path):
-                ledger.add_evidence(claim, "test", full_path)
-
-        # Register benchmark-file evidence for each claim.
-        benchmark_mappings: list[tuple[str, str]] = [
-            ("AST obfuscation preserves semantics", "tests/bench_conflicts.py"),
-            ("Coverage analysis completeness", "tests/bench_coverage.py"),
-            ("Proof-carrying equivalence", "tests/bench_proof_coverage.py"),
-            ("Attack replay fidelity", "tests/bench_attack_replay.py"),
-            ("Research artifact reproducibility", "tests/bench_artifacts.py"),
-            ("Red team attack surface coverage", "tests/bench_redteam.py"),
-            ("Encrypted execution", "tests/bench_fhe_vm.py"),
-            ("Protection synthesis correctness", "tests/bench_synthesis.py"),
-            ("Knowledge graph integrity", "tests/bench_knowledge_graph.py"),
-            ("Semantic preservation pipeline", "tests/bench_leakage.py"),
-        ]
-        for claim, rel_path in benchmark_mappings:
-            full_path = os.path.join(root, rel_path)
-            if os.path.isfile(full_path):
-                ledger.add_evidence(claim, "benchmark", full_path)
-
-        # Register runtime-trace evidence for each claim.
-        runtime_traces: list[tuple[str, str]] = [
-            ("Encrypted execution", "runtime/native_runtime.c"),
-            ("VM opcode obfuscation", "vm/bytecode_compiler.py"),
-            ("Fragment isolation", "runtime/fragment_runtime.c"),
-            ("Micro-JIT reassembly correctness", "native/microjit.c"),
-            ("Distributed fragment binding", "runtime/fragment_runtime.c"),
-        ]
-        for claim, rel_path in runtime_traces:
-            full_path = os.path.join(root, rel_path)
-            if os.path.isfile(full_path):
-                ledger.add_evidence(claim, "runtime_trace", full_path)
-
-        # Register metric-file evidence for each claim.
-        metric_files: list[tuple[str, str]] = [
-            ("AST obfuscation preserves semantics", "scripts/metrics/resilience.py"),
-            ("Security regression gate thresholds", "scripts/security_regression/metrics_collector.py"),
-            ("Coverage analysis completeness", "scripts/coverage/pipeline_tracker.py"),
-            ("Plaintext exposure minimization", "scripts/exposure/__init__.py"),
-            ("Knowledge graph integrity", "scripts/knowledge_graph/builder.py"),
-        ]
-        for claim, rel_path in metric_files:
-            full_path = os.path.join(root, rel_path)
-            if os.path.isfile(full_path):
-                ledger.add_evidence(claim, "metric", full_path)
-
-        if not ledger.evidence:
-            import logging as _lg
-            _lg.warning("No evidence files found for any claims; evidence ledger will be empty")
+        for fname in artifacts:
+            if not fname.endswith(".json"):
+                continue
+            fpath = os.path.join(build_dir, fname)
+            if not os.path.isfile(fpath):
+                continue
+            stem = fname[:-5]  # strip .json
+            for suffix in ("_result", "_manifest", "_report"):
+                if stem.endswith(suffix):
+                    stem = stem[: -len(suffix)]
+                    break
+            # exact then prefix matching against canonical stages
+            matched = stage_claim_map.get(stem)
+            if matched is None:
+                for key in stage_claim_map:
+                    if stem.startswith(key):
+                        matched = stage_claim_map[key]
+                        break
+            if matched is None:
+                continue
+            claim, feature, claim_type = matched
+            # LA-559: artifact presence is not execution measurement --
+            # honestly estimated until record_execution upgrades it.
+            ledger.register_claim(claim, feature, claim_type, "estimated")
+            key = ledger.resolve_key(claim, feature)
+            ledger.add_evidence(key, "build_artifact", fpath)
 
         return ledger
 

@@ -84,8 +84,11 @@ class EvidenceCollector:
 
         if stage_name in stage_claim_map:
             claim, feature, claim_type = stage_claim_map[stage_name]
-            confidence = "measured"
+            # LA-559: file-existence registration cannot be 'measured' --
+            # the stage source existing says nothing about execution.
+            confidence = "estimated"
             self.ledger.register_claim(claim, feature, claim_type, confidence)
+            key = self.ledger.resolve_key(claim, feature)
 
             stage_dir = os.path.join(
                 os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
@@ -93,7 +96,7 @@ class EvidenceCollector:
             )
             stage_file = os.path.join(stage_dir, f"{stage_name}.py")
             if os.path.isfile(stage_file):
-                self.ledger.add_evidence(claim, "source_code", stage_file)
+                self.ledger.add_evidence(key, "source_code", stage_file)
 
     def collect_from_test(self, test_file: str) -> None:
         """Register a claim for the given test file and link it as evidence."""
@@ -140,9 +143,8 @@ class EvidenceCollector:
             # honestly; record_execution() is the only upgrade path.
             if confidence == "measured":
                 confidence = "estimated"
-            if claim not in self.ledger.claims:
-                self.ledger.register_claim(claim, feature, claim_type, confidence)
-            self.ledger.add_evidence(claim, "test", test_file)
+            self.ledger.register_claim(claim, feature, claim_type, confidence)
+            self.ledger.add_evidence(self.ledger.resolve_key(claim, feature), "test", test_file)
 
     def collect_from_benchmark(self, benchmark_file: str) -> None:
         """Register a claim for the given benchmark file and link it as evidence."""
@@ -166,9 +168,8 @@ class EvidenceCollector:
         basename = os.path.splitext(os.path.basename(benchmark_file))[0]
         if basename in bench_claim_map:
             claim, feature, claim_type, confidence = bench_claim_map[basename]
-            if claim not in self.ledger.claims:
-                self.ledger.register_claim(claim, feature, claim_type, confidence)
-            self.ledger.add_evidence(claim, "benchmark", benchmark_file)
+            self.ledger.register_claim(claim, feature, claim_type, confidence)
+            self.ledger.add_evidence(self.ledger.resolve_key(claim, feature), "benchmark", benchmark_file)
 
     def collect_from_runtime(self, runtime_path: str) -> None:
         """Register a claim for the given runtime/C++ trace file and link it as evidence."""
@@ -212,9 +213,8 @@ class EvidenceCollector:
         basename = os.path.splitext(os.path.basename(runtime_path))[0]
         if basename in runtime_claim_map:
             claim, feature, claim_type, confidence = runtime_claim_map[basename]
-            if claim not in self.ledger.claims:
-                self.ledger.register_claim(claim, feature, claim_type, confidence)
-            self.ledger.add_evidence(claim, "runtime_trace", runtime_path)
+            self.ledger.register_claim(claim, feature, claim_type, confidence)
+            self.ledger.add_evidence(self.ledger.resolve_key(claim, feature), "runtime_trace", runtime_path)
 
     # Research-phase result artifacts written under build/ -- the
     # consumption point that makes those files evidentiary instead of
@@ -251,9 +251,8 @@ class EvidenceCollector:
                                     continue
                         except Exception:
                             continue
-                    if claim not in self.ledger.claims:
-                        self.ledger.register_claim(claim, feature, claim_type, confidence)
-                    self.ledger.add_evidence(claim, "build_artifact", fpath)
+                    self.ledger.register_claim(claim, feature, claim_type, confidence)
+                    self.ledger.add_evidence(self.ledger.resolve_key(claim, feature), "build_artifact", fpath)
 
         # Map metric file basenames to canonical claims.
         metrics_claim_map: dict[str, tuple[str, str, str, str]] = {
@@ -274,20 +273,51 @@ class EvidenceCollector:
                     if basename in metrics_claim_map:
                         fpath = os.path.join(metrics_dir, fname)
                         claim, feature, claim_type, confidence = metrics_claim_map[basename]
-                        if claim not in self.ledger.claims:
-                            self.ledger.register_claim(claim, feature, claim_type, confidence)
-                        self.ledger.add_evidence(claim, "metric", fpath)
+                        self.ledger.register_claim(claim, feature, claim_type, confidence)
+                        self.ledger.add_evidence(self.ledger.resolve_key(claim, feature), "metric", fpath)
 
     def collect_all(self, build_dir: str) -> EvidenceLedger:
-        """Run all collectors (phases, tests, benchmarks, runtime, metrics) and return the populated ledger."""
+        """Run all collectors, scoped to what the build evidences.
+
+        LA-560: the pre-fix enumerated the entire stage and test trees
+        for every build -- a minimal build inherited claims and evidence
+        for features that never ran.  Claims now register only where the
+        build directory contains supporting artifacts; repo-file
+        enumeration enriches already-evidenced claims instead of
+        fabricating build coverage wholesale.
+        """
         root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+        # build-evidenced stage stems gate everything downstream
+        build_stems = set()
+        if build_dir and os.path.isdir(build_dir):
+            try:
+                for fname in os.listdir(build_dir):
+                    if fname.endswith(".json"):
+                        stem = fname[:-5]
+                        for suffix in ("_result", "_manifest", "_report"):
+                            if stem.endswith(suffix):
+                                stem = stem[: -len(suffix)]
+                                break
+                        build_stems.add(stem)
+            except OSError:
+                pass
+
         stages_dir = os.path.join(root, "scripts", "stages")
-        if os.path.isdir(stages_dir):
+        if os.path.isdir(stages_dir) and build_stems:
             for fname in sorted(os.listdir(stages_dir)):
                 if fname.endswith(".py") and fname != "__init__.py":
                     stage_name = os.path.splitext(fname)[0]
-                    self.collect_from_stage(stage_name, None)
+                    # LA-560: only collect claims for stages the build
+                    # actually evidences -- normalized stem matching.
+                    normalized = stage_name
+                    for prefix in ("stage_",):
+                        if normalized.startswith(prefix):
+                            normalized = normalized[len(prefix):]
+                    normalized = normalized.split("_")[0] if "_" in normalized else normalized
+                    if any(stem.startswith(normalized) or normalized.startswith(stem.split("_")[0])
+                           for stem in build_stems):
+                        self.collect_from_stage(stage_name, None)
 
         tests_dir = os.path.join(root, "tests")
         if os.path.isdir(tests_dir):
