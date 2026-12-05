@@ -134,6 +134,12 @@ class EvidenceCollector:
         basename = os.path.splitext(os.path.basename(test_file))[0]
         if basename in test_claim_map:
             claim, feature, claim_type, confidence = test_claim_map[basename]
+            # LA-559: the map's confidence label is the claim's POTENTIAL
+            # class.  Registering from file existence alone cannot realize
+            # 'measured' -- nothing ran.  Cap file-existence registrations
+            # honestly; record_execution() is the only upgrade path.
+            if confidence == "measured":
+                confidence = "estimated"
             if claim not in self.ledger.claims:
                 self.ledger.register_claim(claim, feature, claim_type, confidence)
             self.ledger.add_evidence(claim, "test", test_file)

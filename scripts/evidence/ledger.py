@@ -40,6 +40,12 @@ class ClaimEntry:
     feature: str
     claim_type: str  # security, performance, correctness, coverage
     confidence: str  # measured, theoretical, estimated
+    # LA-559: what the confidence actually rests on.  File-existence
+    # registration is NOT measurement -- a test file existing says
+    # nothing about whether it ran or passed.  Only real execution
+    # results upgrade the basis.
+    evidence_basis: str = "file_existence"  # file_existence | execution
+    execution_passed: bool | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -134,6 +140,26 @@ class EvidenceLedger:
         )
         self.evidence[claim].append(entry)
         return entry
+
+    def record_execution(self, claim: str, passed: bool, details: str = "") -> bool:
+        """Record a real execution outcome for a claim.
+
+        LA-559: the only honest upgrade path from file-existence evidence
+        to measured confidence -- the test/benchmark actually ran and
+        produced a pass/fail result.
+        """
+        if claim not in self.claims:
+            return False
+        entry = self.claims[claim]
+        entry.evidence_basis = "execution"
+        entry.execution_passed = bool(passed)
+        if passed:
+            entry.confidence = "measured"
+        else:
+            # a real FAILURE is stronger evidence than any pass: the
+            # claim is refuted, and confidence must not flatter it.
+            entry.confidence = "refuted"
+        return True
 
     def verify_evidence(self, claim: str) -> list[EvidenceEntry]:
         """Re-hash all evidence files for a claim and set the verified flag."""
