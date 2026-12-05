@@ -266,6 +266,11 @@ pub fn init_runtime(config: &RuntimeConfig) {
             );
         }
         engine.start();
+        // Line audit LA-095: install into the global registry so tee.rs
+        // attestation answers through THIS engine — the one with regions
+        // registered and a running monitor — rather than a vacuous
+        // ephemeral substitute.
+        sw_attestation::install_global_engine(engine.clone());
         // Line audit LA-093: the Arc used to drop at the end of this block,
         // so the monitor thread's Weak could never upgrade and the thread
         // exited immediately -- the attestation monitor never ran.  Same

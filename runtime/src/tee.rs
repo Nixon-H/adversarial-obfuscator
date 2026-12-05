@@ -1,6 +1,5 @@
 use crate::memguard::{checked_page_size, round_up_to_page, scrub_memory, scrub_slice, ScrubOnDrop};
 use crate::platform::PagePerm;
-use crate::sw_attestation::AttestationEngine;
 #[cfg(feature = "sgx")]
 use crate::tee_sgx::SgxEnclave;
 use std::ptr;
@@ -312,16 +311,35 @@ impl TeePartition {
         key_input.extend_from_slice(seal);
         key_input.extend_from_slice(b"sw_attestation");
         let attestation_key = sha256_digest(&key_input);
-        let engine = AttestationEngine::new(attestation_key);
+        let _ = &attestation_key; // derivation retained for key-schedule continuity
+        // Line audit LA-095: the pre-fix design minted a FRESH engine per
+        // challenge — zero registered regions — so verify_integrity was
+        // vacuously true and the response bound no memory state at all.
+        // Attestation must go through the GLOBAL engine installed at
+        // runtime init: the one with critical regions registered and a
+        // running monitor.  No engine or zero coverage means there is
+        // nothing honest to attest.
+        let engine = crate::sw_attestation::global_engine().ok_or_else(|| {
+            "sw attestation engine not initialized — refusing vacuous response".to_string()
+        })?;
+        if engine.registered_region_count() == 0 {
+            return Err(
+                "sw attestation has no registered critical regions — refusing vacuous response"
+                    .to_string(),
+            );
+        }
+        if !engine.verify_integrity() {
+            return Err("SW attestation integrity check failed — possible tampering".to_string());
+        }
+        // Verify BEFORE minting: the response attests a measurement taken
+        // while the regions verified clean.
         let sw_response = engine.handle_challenge(challenge);
         response.extend_from_slice(&sw_response);
 
         let hash = sha256_digest(&response);
         response.extend_from_slice(&hash);
 
-        if !engine.verify_integrity() {
-            return Err("SW attestation integrity check failed — possible tampering".to_string());
-        }
+        
 
         Ok(response)
     }
@@ -611,6 +629,20 @@ mod tests {
         assert_ne!(m, [0u8; 32]);
     }
 
+    /// Install the global attestation engine the way runtime init does:
+    /// one critical region registered over leaked static memory.  Idempotent
+    /// across tests — OnceLock keeps the first installation.
+    fn ensure_test_engine() {
+        use crate::sw_attestation::{install_global_engine, AttestationEngine};
+        static REGION: [u8; 16] = [0xA5; 16];
+        let engine = std::sync::Arc::new(AttestationEngine::new([0x42u8; 32]));
+        unsafe {
+            engine.register_critical_region(REGION.as_ptr(), REGION.len());
+        }
+        engine.start();
+        let _ = install_global_engine(engine); // first wins; later installs are fine
+    }
+
     #[test]
     fn test_attest() {
         let mut tee = TeePartition::new(TeeType::None);
@@ -618,6 +650,9 @@ mod tests {
         // Keyed attestation (LA-092) requires key material; the seal key is
         // the artifact's attestation key source.
         tee.set_software_seal_key([0x42u8; 32]);
+        // LA-095: attestation answers through the global engine — real
+        // regions, real measurement binding.
+        ensure_test_engine();
         let challenge = [0xabu8; 32];
         let response = tee.attest(&challenge).unwrap();
         assert!(response.len() > 96);

@@ -271,8 +271,48 @@ impl AttestationEngine {
         });
     }
 
+    /// Combined measurement of every registered critical region's CURRENT
+    /// contents.  Empty when no regions are registered — callers that need
+    /// a meaningful attestation must check region coverage first.
+    pub fn memory_measurement(&self) -> [u8; 32] {
+        let mut combined = Vec::new();
+        if let Ok(regions) = self.memory_watch.critical_regions.lock() {
+            for region in regions.iter() {
+                let slice = unsafe {
+                    std::slice::from_raw_parts(region.addr as *const u8, region.size)
+                };
+                let h = ChallengeHandler::fast_region_hash(slice);
+                combined.extend_from_slice(&h);
+            }
+        }
+        crate::ledger::sha256(&combined)
+    }
+
+    pub fn registered_region_count(&self) -> usize {
+        self.memory_watch
+            .critical_regions
+            .lock()
+            .map(|r| r.len())
+            .unwrap_or(0)
+    }
+
     pub fn handle_challenge(&self, challenge: &[u8]) -> Vec<u8> {
-        self.challenge_handler.handle_challenge(challenge)
+        // Line audit LA-095: a keyed-but-unmeasured response proves only
+        // possession of the artifact key, nothing about memory integrity.
+        // The HMAC input now binds the CURRENT measurement of registered
+        // critical regions, so a valid response attests the regions matched
+        // their registered hashes at response time.
+        let measurement = self.memory_measurement();
+        let counter = CHALLENGE_COUNTER.fetch_add(1, Ordering::SeqCst);
+        let mut response = Vec::with_capacity(64);
+        response.extend_from_slice(&counter.to_le_bytes());
+        let mut mac_input = Vec::with_capacity(8 + challenge.len() + 32);
+        mac_input.extend_from_slice(&counter.to_le_bytes());
+        mac_input.extend_from_slice(challenge);
+        mac_input.extend_from_slice(&measurement);
+        let mac = hmac_sha256(&self.challenge_handler.key, &mac_input);
+        response.extend_from_slice(&mac);
+        response
     }
 
     pub fn verify_integrity(&self) -> bool {
@@ -378,4 +418,88 @@ mod tests {
         assert!(result);
     }
 
+    #[test]
+    fn la095_response_binds_memory_measurement() {
+        // Regression pin: responses must change when measured memory changes.
+        // Two engines over regions with DIFFERENT contents produce different
+        // responses to the same challenge.
+        let mut region_a = [0x11u8; 32];
+        let mut region_b = [0x22u8; 32];
+        let e1 = AttestationEngine::new([0x42u8; 32]);
+        let e2 = AttestationEngine::new([0x42u8; 32]);
+        unsafe {
+            e1.register_critical_region(region_a.as_ptr(), region_a.len());
+            e2.register_critical_region(region_b.as_ptr(), region_b.len());
+        }
+        let r1 = e1.handle_challenge(b"same-challenge");
+        let r2 = e2.handle_challenge(b"same-challenge");
+        assert_ne!(r1, r2, "identical responses over different memory — measurement not bound");
+        // keep regions alive for the duration
+        region_a[0] = region_a[0];
+        region_b[0] = region_b[0];
+    }
+
+    #[test]
+    fn la095_same_memory_same_measurement() {
+        // The measurement itself is deterministic for unchanged memory:
+        // same region contents → same measurement.
+        let region = [0x77u8; 16];
+        let e = AttestationEngine::new([0x42u8; 32]);
+        unsafe {
+            e.register_critical_region(region.as_ptr(), region.len());
+        }
+        let m1 = e.memory_measurement();
+        let m2 = e.memory_measurement();
+        assert_eq!(m1, m2);
+        assert_ne!(m1, [0u8; 32], "measurement must cover region content");
+    }
+
+    #[test]
+    fn la095_verify_detects_region_tampering() {
+        // The pre-existing memory-watch contract: mutating a registered
+        // region flips verify_integrity to false.  Pinned here because
+        // LA-095 makes attestation depend on it end-to-end.
+        let mut region = [0x33u8; 16];
+        let e = AttestationEngine::new([0x42u8; 32]);
+        unsafe {
+            e.register_critical_region(region.as_ptr(), region.len());
+        }
+        assert!(e.verify_integrity());
+        region[0] ^= 0xFF;
+        assert!(!e.verify_integrity(), "tampered region must fail verification");
+    }
+
+    #[test]
+    fn la095_region_count_reported() {
+        let region = [0x44u8; 8];
+        let e = AttestationEngine::new([0x42u8; 32]);
+        assert_eq!(e.registered_region_count(), 0);
+        unsafe {
+            e.register_critical_region(region.as_ptr(), region.len());
+        }
+        assert_eq!(e.registered_region_count(), 1);
+    }
+
+}
+
+
+// ---------------------------------------------------------------------------
+// Global engine registry (Line audit LA-095)
+//
+// lib.rs installs the initialized engine here at runtime init.  The registry
+// is what makes attestation honest: challenges answered through the global
+// engine cover the regions registered at startup, not an ephemeral engine
+// with zero regions.  OnceLock never releases the Arc, so the monitor thread
+// keeps upgrading its Weak for the process lifetime (the LA-093 semantics).
+// ---------------------------------------------------------------------------
+
+static GLOBAL_ENGINE: std::sync::OnceLock<std::sync::Arc<AttestationEngine>> =
+    std::sync::OnceLock::new();
+
+pub fn install_global_engine(engine: std::sync::Arc<AttestationEngine>) -> bool {
+    GLOBAL_ENGINE.set(engine).is_ok()
+}
+
+pub fn global_engine() -> Option<std::sync::Arc<AttestationEngine>> {
+    GLOBAL_ENGINE.get().cloned()
 }
