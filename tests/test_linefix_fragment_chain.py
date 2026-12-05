@@ -54,7 +54,6 @@ def test_cross_process_decryptable(tmp_path):
     assert len(blobs) > 1
     # decrypt in THIS process (different hash randomization)
     from scripts.fragment.fragment_compiler import derive_fragment_key, aes_ctr_encrypt_fragment
-    import hashlib
     key0 = derive_fragment_key(None, b"x" * 32, 0)
     plain0 = aes_ctr_encrypt_fragment(_b64.b64decode(blobs[0]), key0)
     assert plain0.startswith(b"CHAIN"), \
