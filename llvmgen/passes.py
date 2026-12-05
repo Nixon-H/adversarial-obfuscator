@@ -590,10 +590,42 @@ def apply_replay_poison(llvm_ir: str, num_dead_cases: int = 4) -> str:
                 new_blocks.append(block)
                 continue
 
-            sw_match = re.match(r'switch\s+i32\s+%\S+,\s*label\s+%\S+\s*\[(.*?)\]', term, re.DOTALL)
+            # Line audit LA-054: the emitter in llvmgen/lower.py writes
+            # switch cases on separate lines with the closing bracket on
+            # its own line, but the match below ran against the first line
+            # alone — the closing bracket never appeared, the regex never
+            # matched, and replay poisoning was silently a no-op in normal
+            # use.  Reconstruct the full switch text across lines first.
+            sw_text = term
+            j = term_idx + 1
+            while "]" not in sw_text and j < len(lines):
+                sw_text += "\n" + lines[j].strip()
+                j += 1
+
+            sw_match = re.match(r'switch\s+i32\s+%\S+,\s*label\s+%\S+\s*\[(.*?)\]', sw_text, re.DOTALL)
             if not sw_match:
                 new_blocks.append(block)
                 continue
+
+            # The dead blocks need a valid exit edge.  Branching back to
+            # the switch's own block was structurally invalid whenever
+            # that block was the function entry (LLVM forbids entry-block
+            # predecessors) — a latent defect that surfaced only once the
+            # LA-054 match fix made this pass live.  Branching to the
+            # switch's DEFAULT target is both always valid and exactly
+            # what an unmatched input would have done before poisoning,
+            # so the transformation stays semantically transparent for
+            # edge inputs while the dead cases keep their anti-analysis
+            # noise.  (A switch whose default is the entry block is
+            # degenerate; unreachable is the only valid exit there.)
+            default_m = re.match(
+                r'switch\s+i32\s+\S+,\s*label\s+%(\S+?)\s*\[', sw_text)
+            default_target = default_m.group(1) if default_m else None
+            entry_name = blocks[0]["name"] if blocks else None
+            if default_target and default_target != entry_name:
+                dead_exit = f"  br label %{default_target}"
+            else:
+                dead_exit = "  unreachable"
 
             # hash() is salted per process, so duplicate/dead switch cases
             # changed between builds. Derive the base from a stable digest and
@@ -607,6 +639,11 @@ def apply_replay_poison(llvm_ir: str, num_dead_cases: int = 4) -> str:
             while next_case in used_cases:
                 next_case += 1
 
+            # The original block must precede its dead blocks textually:
+            # when it is the function entry, emitting a dead block first
+            # would make THAT the entry — and the switch's case edges into
+            # it violate LLVM's entry-must-not-have-predecessors rule.
+            new_blocks.append(block)
             for _ in range(num_dead_cases):
                 dead_label = _get_new_label("rddead")
                 _get_new_var('re')
@@ -623,10 +660,8 @@ def apply_replay_poison(llvm_ir: str, num_dead_cases: int = 4) -> str:
                     f"  {eb} = call i64 @__rdrand_stub()",
                     f"  {po} = alloca i64, align 8",
                     f"  store i64 {eb}, ptr {po}, align 8",
-                    f"  br label %{block['name']}",
+                    dead_exit,
                 ]})
-
-            new_blocks.append(block)
 
         _repair_phis(new_blocks)
 
