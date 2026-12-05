@@ -41,6 +41,43 @@ class AttentionPoisonInjector(ast.NodeTransformer):
         cloned = copy.deepcopy(stmt)
         return ast.fix_missing_locations(cloned)
 
+    @staticmethod
+    def _scope_identifiers(node: ast.AST) -> set:
+        """All identifiers bound or read anywhere in the scope tree."""
+        names = set()
+        for sub in ast.walk(node):
+            if isinstance(sub, ast.Name):
+                names.add(sub.id)
+            elif isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                names.add(sub.name)
+            elif isinstance(sub, ast.arg):
+                names.add(sub.arg)
+            elif isinstance(sub, ast.ImportFrom):
+                for alias in sub.names:
+                    names.add(alias.asname or alias.name)
+            elif isinstance(sub, ast.Import):
+                for alias in sub.names:
+                    names.add(alias.asname or alias.name.split(".")[0])
+        return names
+
+    def _fresh_name(self, base: str, taken: set) -> str:
+        """Collision-free variant of base — line audit LA-132 hygiene.
+
+        Fixed injection names could collide with payload identifiers; a
+        payload reassignment of the opaque predicate would even flip the
+        decoy branches LIVE and execute cloned side effects. Injection
+        names are now fresh per scope.
+        """
+        if base not in taken:
+            taken.add(base)
+            return base
+        for attempt in range(1000):
+            candidate = "%s_%x" % (base, random.randint(0x1000, 0xFFFFF))
+            if candidate not in taken:
+                taken.add(candidate)
+                return candidate
+        raise RuntimeError("unable to allocate collision-free injection name")
+
     def visit_FunctionDef(self, node: ast.FunctionDef) -> ast.FunctionDef:
         self.input_ast_nodes += self._count_nodes(node)
         self.generic_visit(node)
@@ -80,26 +117,27 @@ class AttentionPoisonInjector(ast.NodeTransformer):
 
         pred = self._make_opaque_predicate()
 
+        taken = self._scope_identifiers(node)
         body: list[ast.stmt] = []
         for i in range(self.fan_out):
             for j, stmt in enumerate(real_stmts):
                 noise = random.randint(1, 0xFF)
                 body.append(
                     ast.Assign(
-                        targets=[ast.Name(id=f"_nx_d{i}_{j}", ctx=ast.Store())],
+                        targets=[ast.Name(id=self._fresh_name(f"_nx_d{i}_{j}", taken), ctx=ast.Store())],
                         value=ast.Constant(value=noise),
                     )
                 )
                 body.append(self._clone_stmt(stmt))
                 body.append(
                     ast.Assign(
-                        targets=[ast.Name(id=f"_nx_c{i}_{j}", ctx=ast.Store())],
+                        targets=[ast.Name(id=self._fresh_name(f"_nx_c{i}_{j}", taken), ctx=ast.Store())],
                         value=ast.Constant(value=noise ** 0),
                     )
                 )
 
         dispatched: list[ast.stmt] = []
-        opaque_var = "_nx_opaque"
+        opaque_var = self._fresh_name("_nx_opaque", taken)
         dispatched.append(
             ast.Assign(
                 targets=[ast.Name(id=opaque_var, ctx=ast.Store())],
