@@ -69,8 +69,20 @@ def _b64u_dec(text: str) -> bytes:
 
 def es256_sign(private_key_b64u: str, message: bytes) -> bytes:
     """Sign ``message`` with ES256 (ECDSA over P-256 with SHA-256) and return
-    the JWS raw concatenated r||s signature. Uses RFC 6979 deterministic
-    nonces so signatures are reproducible and side-channel-resistant."""
+    the JWS raw concatenated r||s signature.
+
+    Uses RFC 6979 deterministic nonces: reproducible for a fixed key and
+    message, and immune to the catastrophic randomness-failure mode of
+    random-nonce ECDSA. Line audit LA-140, honest contract: this is NOT
+    side-channel-resistant. Scalar multiplication branches on nonce bits
+    and pure-Python bigint arithmetic is variable-time by nature — no
+    pure-Python ECC can be constant-time, and the ``cryptography`` backend
+    cannot sign with caller-supplied (deterministic) nonces, so the
+    reproducibility feature and constant-time execution are mutually
+    unavailable. Do not use this where a local observer with fine-grained
+    timing or cache measurement is part of the threat model; the nonce
+    bits — and through them the private key — can leak in that setting.
+    """
     d = int.from_bytes(_b64u_dec(private_key_b64u), "big")
     z = int.from_bytes(hashlib.sha256(message).digest(), "big")
     # RFC 6979 deterministic k generation

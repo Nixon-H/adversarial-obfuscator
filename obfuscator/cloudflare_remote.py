@@ -724,6 +724,11 @@ def _wp_es256_sign(private_key_b64u, message):
 
     RFC 6979 deterministic nonces avoid a runtime randomness dependency in the
     Worker and make the signature reproducible for a fixed key and message.
+
+    Line audit LA-140, honest contract: NOT side-channel-resistant — scalar
+    multiplication is variable-time pure-Python bigint arithmetic, which no
+    pure-Python implementation can avoid. See obfuscator/webpush.py for the
+    full constraint analysis.
     """
     d = int.from_bytes(_wp_b64u_dec(private_key_b64u), "big")
     z = int.from_bytes(hashlib.sha256(bytes(message)).digest(), "big")
