@@ -194,10 +194,54 @@ class ModuleConstSinking:
             if args is not None:
                 for default in list(args.defaults) + [d for d in args.kw_defaults if d]:
                     self.visit(default)
+                # Line audit LA-212: parameters bind WITHOUT a Store node, so
+                # a function or lambda whose parameter reuses a module-level
+                # constant's name never triggered the bail — and the sinker
+                # rewrote the parameter's reads to the constant's value,
+                # silently discarding whatever the caller passed. There is no
+                # scope-precise rescue for this inside the scan's design, so
+                # a shadowing parameter bails the name outright. The same
+                # invisible-binding class covers exception-handler names
+                # (``except E as x`` — a plain string in the AST) and import
+                # aliases, neither of which ever appears as a Store Name.
+                params = list(args.posonlyargs) + list(args.args) + list(args.kwonlyargs)
+                if args.vararg:
+                    params.append(args.vararg)
+                if args.kwarg:
+                    params.append(args.kwarg)
+                for a in params:
+                    if a.arg in self.names:
+                        self.bail.add(a.arg)
             self.depth += 1
-            for stmt in node.body:
-                self.visit(stmt)
+            if isinstance(node, ast.Lambda):
+                # A lambda body is one expression, not a statement list —
+                # iterating it walked the expression's fields as though they
+                # were statements and crashed the scan outright for any
+                # module combining a lambda with a sinkable constant.
+                self.visit(node.body)
+            else:
+                for stmt in node.body:
+                    self.visit(stmt)
             self.depth -= 1
+
+        def visit_ExceptHandler(self, node):
+            if node.name and node.name in self.names:
+                self.bail.add(node.name)
+            self.generic_visit(node)
+
+        def visit_Import(self, node):
+            for alias in node.names:
+                bound = (alias.asname or alias.name).split(".")[0]
+                if bound in self.names:
+                    self.bail.add(bound)
+            self.generic_visit(node)
+
+        def visit_ImportFrom(self, node):
+            for alias in node.names:
+                bound = alias.asname or alias.name
+                if bound in self.names:
+                    self.bail.add(bound)
+            self.generic_visit(node)
 
         def visit_FunctionDef(self, node):
             self._visit_deflike(node)
