@@ -29,6 +29,10 @@ def set_structure_rng(rng):
     _STRUCT_RNG = rng
 
 
+def get_structure_rng():
+    return _STRUCT_RNG
+
+
 def _struct_choice(seq):
     if _STRUCT_RNG is not None:
         return seq[_STRUCT_RNG.randrange(len(seq))]
@@ -7287,9 +7291,18 @@ def {FUNC_SELF}():
                 # and the licence mask, so signing the digest into the token
                 # changed the artefact and the digest.  The payload region is
                 # what an attacker would patch.
+                _nx_pp = "{PART_PREFIX}".encode()
+                # LA-238: in the generic packed representation the payload is
+                # split across {PART_PREFIX}<i> = "<chunk>" lines, which match
+                # neither blob pattern -- both sides digested the empty byte
+                # string and the issuer signature bound nothing.  Chunk lines
+                # always start at column 0 with the exact per-build random
+                # prefix, which no licence-material line can share, so this
+                # adds the payload region without re-introducing circularity.
                 _nx_digest_lines = [
                     l for l in content.splitlines(keepends=True)
-                    if b"FALLBACK_BLOB = " in l or b"_NX_SECTION_PACK = " in l]
+                    if b"FALLBACK_BLOB = " in l or b"_NX_SECTION_PACK = " in l
+                    or (_nx_pp and l.startswith(_nx_pp))]
                 _nx_self_digest = _nx_self_sha.sha256(
                     b"".join(_nx_digest_lines)).hexdigest()
                 if not constant_time_compare(_nx_self_digest.encode(),

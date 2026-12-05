@@ -35,7 +35,8 @@ from .sources import (
     BLOCKCHAIN_GATE_CODE, GEOFENCE_GATE_CODE, KEY_SHARD_GATE_CODE,
     apply_ast_mutation, apply_vars, compile_vm_stage1_decryptor, compile_vm_stage2_Nixon_Enc,
     generate_dead_code_paths, generate_decoy_code, generate_poly_vm, generate_polymorphic_map,
-    generate_recipe, inject_entropy_tlv, recursive_package, remove_entropy_source
+    generate_recipe, inject_entropy_tlv, recursive_package, remove_entropy_source,
+    _struct_choice, _struct_randbelow, get_structure_rng
 )
 
 def build_pipeline(source, seed=None, mba_validator=None, extra_options=None):
@@ -289,13 +290,13 @@ def register_string(s):
     if len(s) > FRAGMENT_THRESHOLD:
         split_pt = len(s) // 2
         part_a, part_b = s[:split_pt], s[split_pt:]
-        tbl_a, tbl_b = secrets.choice(['A', 'B']), secrets.choice(['C', 'D'])
+        tbl_a, tbl_b = _struct_choice(['A', 'B']), _struct_choice(['C', 'D'])
         idx_a, idx_b = len(STRING_TABLES[tbl_a]), len(STRING_TABLES[tbl_b])
         STRING_TABLES[tbl_a].append(part_a)
         STRING_TABLES[tbl_b].append(part_b)
         STRING_ROUTER[global_id] = ('FRAG', tbl_a, idx_a, tbl_b, idx_b)
     else:
-        tbl = secrets.choice(['A', 'B', 'C', 'D'])
+        tbl = _struct_choice(['A', 'B', 'C', 'D'])
         idx = len(STRING_TABLES[tbl])
         STRING_TABLES[tbl].append(s)
         STRING_ROUTER[global_id] = ('SINGLE', tbl, idx)
@@ -332,29 +333,76 @@ def _merge_adjacent_string_literals(code):
 
     edits = []
     i = 0
+    _FSTART = getattr(tokenize, 'FSTRING_START', None)
+    _FEND = getattr(tokenize, 'FSTRING_END', None)
+
+    def _member(i):
+        # Return (next_index, start_pos, end_pos, is_plain) for the
+        # string-ish token sequence starting at toks[i], or None.  Since
+        # PEP 701 (3.12+) an f-string is FSTRING_START..FSTRING_END with
+        # interior tokens, not one STRING token; the original text between
+        # the outer positions is exactly the literal source.
+        t = toks[i]
+        if t.type == tokenize.STRING:
+            return i + 1, t.start, t.end, t.string[:1] not in "fF"
+        if _FSTART is not None and t.type == _FSTART:
+            depth = 0
+            j = i
+            while j < len(toks):
+                if toks[j].type == _FSTART:
+                    depth += 1
+                elif toks[j].type == _FEND:
+                    depth -= 1
+                    if depth == 0:
+                        return j + 1, t.start, toks[j].end, False
+                j += 1
+        return None
+
     while i < len(toks):
-        if toks[i].type == tokenize.STRING and toks[i].string[:1] not in "fF":
-            group = [toks[i]]
-            j = i + 1
+        m0 = _member(i) if toks[i].type == tokenize.STRING or (_FSTART is not None and toks[i].type == _FSTART) else None
+        if m0:
+            group = [m0]
+            j = m0[0]
             while j < len(toks):
                 # NL/COMMENT sit between the literals of an implicit
                 # concatenation that spans lines inside parentheses.
                 if toks[j].type in (tokenize.NL, tokenize.COMMENT):
                     j += 1
                     continue
-                if toks[j].type == tokenize.STRING and toks[j].string[:1] not in "fF":
-                    group.append(toks[j])
-                    j += 1
+                mj = _member(j) if toks[j].type == tokenize.STRING or (_FSTART is not None and toks[j].type == _FSTART) else None
+                if mj:
+                    group.append(mj)
+                    j = mj[0]
                     continue
                 break
             if len(group) > 1:
-                try:
-                    joined = "".join(ast.literal_eval(t.string) for t in group)
-                    edits.append((_off(group[0].start), _off(group[-1].end), repr(joined)))
+                if all(g[3] for g in group):
+                    try:
+                        joined = "".join(ast.literal_eval(code[_off(g[1]):_off(g[2])]) for g in group)
+                        edits.append((_off(group[0][1]), _off(group[-1][2]), repr(joined)))
+                        i = j
+                        continue
+                    except Exception:
+                        pass
+                elif any(g[3] for g in group):
+                    # Mixed plain/f-string groups cannot merge into one
+                    # literal (the f-string interpolates at runtime), but
+                    # leaving them implicit is a syntax time bomb: the
+                    # string-table rewrite below turns a plain member into
+                    # a decrypt CALL, and a call adjacent to a literal is
+                    # not concatenation -- it is "perhaps you forgot a
+                    # comma" at artifact compile time.  Pin mode hit this
+                    # deterministically (raise ValueError in the FHE
+                    # template); random builds hit it whenever the draw
+                    # selected a mixed-group member.  Make the
+                    # concatenation explicit and parenthesised so any
+                    # per-literal rewrite stays valid, and so method
+                    # binding on the group end is unchanged.
+                    parts = [code[_off(g[1]):_off(g[2])] for g in group]
+                    edits.append((_off(group[0][1]), _off(group[-1][2]),
+                                  "(" + " + ".join(parts) + ")"))
                     i = j
                     continue
-                except Exception:
-                    pass
         i += 1
 
     if not edits:
@@ -5630,35 +5678,14 @@ def build_project(args):
                 _V[_k] = _grvn(_v)
         except Exception as _pin_exc:
             print("  [!] structure pin partial: %s" % (_pin_exc,))
-        # The payload keys are EMITTED into the artefact (the loader reads
-        # them, it does not re-derive them), so pinning them changes the
-        # ciphertext without breaking pack/run agreement.  That is what
-        # round 3 got wrong: it pinned the derivation inputs instead.
-        try:
-            import secrets as _sec
-            _kr = _r.Random(0x5EED + 1)
-            _sec.token_bytes = lambda n=32: bytes(_kr.randrange(256) for _ in range(n))
-            _sec.token_hex = lambda n=32: "".join("%02x" % _kr.randrange(256) for _ in range(n))
-            _sec.randbelow = lambda k: _kr.randrange(k)
-            _sec.choice = lambda seq: list(seq)[_kr.randrange(len(list(seq)))]
-            os.urandom = lambda n: bytes(_kr.randrange(256) for _ in range(n))
-            # Module-level keys minted at import, before any seed exists.
-            # They are emitted into the artefact, so re-drawing them here is
-            # safe and keeps the string table deterministic.
-            try:
-                import obfuscator.core.utils as _u
-                globals()["STRING_SESSION_KEY"] = _u.STRING_SESSION_KEY = _kr.randbytes(32) \
-                    if hasattr(_kr, "randbytes") else bytes(_kr.randrange(256) for _ in range(32))
-                # The string-table keys are emitted too (the loader reads
-                # them from the artefact), so re-drawing them is safe and is
-                # what makes the table's ciphertext deterministic.
-                from obfuscator.core.pipeline import STRING_TABLE_KEYS as _STK
-                for _tk in list(_STK):
-                    _STK[_tk] = bytes(_kr.randrange(256) for _ in range(32))
-            except Exception:
-                pass
-        except Exception as _key_pin_exc:
-            print("  [!] key pin partial: %s" % (_key_pin_exc,))
+        # LA-233: key material is deliberately NOT pinned here.  The
+        # documented contract is emitter-structure only ("key material is
+        # not pinned, so artefacts are not byte-identical"), and the round-3
+        # monkeypatching of secrets.*/os.urandom was process-global and
+        # permanent: every later key draw in the process -- including
+        # unrelated future builds -- came out of one predictable stream.
+        # Structural draws reach the pinned stream through set_structure_rng
+        # and the _struct_* helpers instead.
     # Built by main() before this call, so the loader (assembled below) and
     # the pack (in main) own the same bytes.
     _core_so = getattr(args, "_core_so", None)
@@ -7219,10 +7246,11 @@ def _VERIFY_INTEGRITY():
             map1 = generate_polymorphic_map(rng_seed)
             map2 = generate_polymorphic_map(rng_seed + 1 if rng_seed else None)
             map3 = generate_polymorphic_map(rng_seed + 2 if rng_seed else None)
-            rng_ctx = random.Random(rng_seed + 3) if rng_seed else secrets
+            rng_ctx = (random.Random(rng_seed + 3) if rng_seed
+                       else (get_structure_rng() or secrets))
             vm_source = generate_poly_vm(VARS, rng_ctx)
-            vm_seed1 = secrets.randbelow(256)
-            vm_seed2 = secrets.randbelow(256)
+            vm_seed1 = _struct_randbelow(256)
+            vm_seed2 = _struct_randbelow(256)
             bc1 = compile_vm_stage1_decryptor(map1, vm_seed1, rng_seed)
             vm1_key = hashlib.sha256(str(vm_seed1).encode()).digest()
             bc2 = compile_vm_stage1_decryptor(map2, vm_seed2, rng_seed)
@@ -8041,9 +8069,15 @@ def _VERIFY_INTEGRITY():
             # (measured across four attempts).  The payload region is what an
             # attacker would patch, and it does not move when the token does.
             try:
+                _nx_pp_b = (VARS.get("PART_PREFIX") or "").encode()
+                # LA-238: the chunk representation ships the payload as
+                # {PART_PREFIX}<i> = "<chunk>" lines at column 0; without
+                # them both sides digested sha256(b"") and the signature
+                # bound nothing.  Must match the runtime scan exactly.
                 _digest_lines = [
                     l for l in final_bytes.splitlines(keepends=True)
-                    if b"FALLBACK_BLOB = " in l or b"_NX_SECTION_PACK = " in l]
+                    if b"FALLBACK_BLOB = " in l or b"_NX_SECTION_PACK = " in l
+                    or (_nx_pp_b and l.startswith(_nx_pp_b))]
                 _artifact_digest = hashlib.sha256(
                     b"".join(_digest_lines)).hexdigest()
                 print("    [+] Artefact digest (sign this into the licence):")

@@ -7,7 +7,6 @@ the macOS launcher strips the quarantine attribute. Those are destructive
 endpoint trust/antivirus posture changes and have no place in default
 output. The feature is preserved behind --trust-launchers.
 """
-import re
 
 PIPELINE = None
 

@@ -60,8 +60,26 @@ class TestLeavesAlone:
         assert merge(src) == src
 
     def test_fstring_is_not_merged(self):
-        src = 'x = f"a{1}" "c"\n'
+        # An all-fstring group carries no encryptable member, so implicit
+        # concatenation is safe and must pass through untouched.
+        src = 'x = f"a{1}" f"c{2}"\n'
         assert merge(src) == src
+
+    def test_mixed_group_becomes_explicit_concatenation(self):
+        # A plain literal adjacent to an f-string cannot merge into one
+        # literal, but leaving the concatenation implicit is a syntax
+        # hazard: the string-table rewrite turns the plain member into a
+        # decrypt CALL, and a call adjacent to a literal is not valid
+        # concatenation.  The merge must make the concatenation explicit
+        # and parenthesised while keeping the f-string intact.
+        src = 'x = f"a{1}" "c"\n'
+        out = merge(src)
+        assert out != src, 'mixed group must be made explicit'
+        assert ' + ' in out
+        compile(out, '<t>', 'exec')
+        ns = {}
+        exec(compile(out, '<t>', 'exec'), ns)
+        assert ns['x'] == 'a1c', ns
 
     def test_dict_and_triple_quotes(self):
         for src in ('d = {"k": "v"}\n', 'x = """a\nb"""\n'):
