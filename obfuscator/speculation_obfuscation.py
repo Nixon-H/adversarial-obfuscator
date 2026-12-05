@@ -11,9 +11,35 @@ class SpeculationObfuscator(ast.NodeTransformer):
         self.gadget_count = 0
         self.inserted_vars: Set[str] = set()
         self._array_sizes: dict = {}
+        # Line audit LA-168: generated names are deterministic stems like
+        # ``_spec_train_0`` — a payload already binding those spellings had
+        # its variables overwritten and its control/data flow altered.
+        # Every minted name now escalates past the payload's own bindings
+        # (collected once at module entry) plus everything already inserted.
+        self._reserved: Set[str] = set()
+
+    def _mint(self, stem: str) -> str:
+        """Collision-free spelling for a generated name."""
+        name = stem
+        n = 0
+        while name in self._reserved or name in self.inserted_vars:
+            n += 1
+            name = f"{stem}__{n}"
+        return name
+
+    def visit_Module(self, node: ast.Module) -> ast.Module:
+        for sub in ast.walk(node):
+            if isinstance(sub, ast.Name) and isinstance(sub.ctx, (ast.Store, ast.Del)):
+                self._reserved.add(sub.id)
+            elif isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                  ast.ClassDef)):
+                self._reserved.add(sub.name)
+            elif isinstance(sub, ast.arg):
+                self._reserved.add(sub.arg)
+        return self.generic_visit(node)
 
     def _make_spectre_training(self, guard_var: str) -> ast.stmt:
-        var_name = f"_spec_train_{self.gadget_count}"
+        var_name = self._mint(f"_spec_train_{self.gadget_count}")
         self.inserted_vars.add(var_name)
 
         body: List[ast.stmt] = [
@@ -66,7 +92,7 @@ class SpeculationObfuscator(ast.NodeTransformer):
         )
 
     def _make_speculation_gadget(self, guard_var: str) -> ast.stmt:
-        gadget_name = f"_spec_gadget_{self.gadget_count}"
+        gadget_name = self._mint(f"_spec_gadget_{self.gadget_count}")
         self.inserted_vars.add(gadget_name)
 
         init = ast.Assign(
@@ -104,7 +130,7 @@ class SpeculationObfuscator(ast.NodeTransformer):
         )
 
     def _make_misprediction_training(self, guard_var: str) -> ast.stmt:
-        pred_var = f"_spec_pred_{self.gadget_count}"
+        pred_var = self._mint(f"_spec_pred_{self.gadget_count}")
         self.inserted_vars.add(pred_var)
 
         init = ast.Assign(
@@ -146,8 +172,8 @@ class SpeculationObfuscator(ast.NodeTransformer):
         )
 
     def _make_array_bounds_gadget(self, guard_var: str) -> ast.stmt:
-        arr_name = f"_spec_arr_{self.gadget_count}"
-        idx_name = f"_spec_idx_{self.gadget_count}"
+        arr_name = self._mint(f"_spec_arr_{self.gadget_count}")
+        idx_name = self._mint(f"_spec_idx_{self.gadget_count}")
         self.inserted_vars.add(arr_name)
         self.inserted_vars.add(idx_name)
 
@@ -215,7 +241,7 @@ class SpeculationObfuscator(ast.NodeTransformer):
         self.inserted_vars.clear()
         self._array_sizes.clear()
 
-        guard_var = f"_spec_guard_{node.name}"
+        guard_var = self._mint(f"_spec_guard_{node.name}")
         self.inserted_vars.add(guard_var)
 
         # Line audit LA-167: insertion at body index 0 displaced the leading
@@ -259,7 +285,7 @@ class SpeculationObfuscator(ast.NodeTransformer):
     def visit_If(self, node: ast.If) -> ast.If:
         node = self.generic_visit(node)
         if self.rng.random() < 0.15 and isinstance(node.test, ast.Compare):
-            miss_var = f"_spec_miss_{self.gadget_count}"
+            miss_var = self._mint(f"_spec_miss_{self.gadget_count}")
             self.inserted_vars.add(miss_var)
             self.gadget_count += 1
 
