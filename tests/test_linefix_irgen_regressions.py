@@ -141,7 +141,11 @@ def test_la079_measure_delta_opens_counter_once():
     zeroed counters — a delta of pure noise."""
     src = open("runtime/src/hpc.rs").read()
     start = src.index("pub fn measure_delta")
-    end = src.index("pub fn expected_counter_value")
+    # The original end anchor (expected_counter_value) was removed by the
+    # LA-080 fix — it was the meaningless arithmetic expectation itself.
+    # Bound the body at the next function definition instead.
+    rest = src[start + 20:]
+    end = start + 20 + (rest.index("\npub fn ") if "\npub fn " in rest else len(rest))
     body = src[start:end]
     assert body.count("perf_event_open") == 1, \
         "measure_delta must contain exactly one perf_event_open"
