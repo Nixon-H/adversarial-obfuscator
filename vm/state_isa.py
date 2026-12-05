@@ -37,6 +37,31 @@ import struct
 from typing import Optional
 
 
+def generate_isa_permutation(seed: int) -> list[int]:
+    """
+    Generate a seed-derived permutation of the 256 opcode values.
+
+    Fisher-Yates shuffle driven by SHA-256(seed || counter) as a
+    deterministic randomness source. Line audit LA-102: the previous
+    base_map was the identity permutation, so the "state-dependent
+    mapping" degenerated to an additive Caesar shift — one known pair
+    at any rotation state revealed the entire map. A real permutation
+    makes each rotation state a distinct secret-keyed bijection, which
+    is what the ephemeral-opcode-mapping design describes.
+    """
+    perm = list(range(256))
+    counter = 0
+    entropy = b""
+    for i in range(255, 0, -1):
+        if counter % 8 == 0:
+            entropy = hashlib.sha256(
+                struct.pack("<QQ", seed, counter // 8)).digest()
+        j = entropy[counter % 32] % (i + 1)
+        counter += 1
+        perm[i], perm[j] = perm[j], perm[i]
+    return perm
+
+
 class StateISA:
     """
     State-dependent opcode mapping that rotates based on execution history.
@@ -59,7 +84,12 @@ class StateISA:
         self.exec_history: list[int] = []
         self.rotation_schedule = generate_state_rotation_schedule(seed)
         self.current_rotation = 0
-        self.base_map = list(range(256))
+        self.base_map = generate_isa_permutation(seed)
+        # Inverse permutation for the encoder direction: encode() and
+        # state_isa_lookup() are exact inverses at any fixed rotation.
+        self._inverse_map = [0] * 256
+        for _i, _v in enumerate(self.base_map):
+            self._inverse_map[_v] = _i
 
     def state_isa_lookup(self, physical_opcode: int) -> int:
         """
@@ -82,6 +112,21 @@ class StateISA:
         rotated = (physical_opcode + self.current_rotation) & 0xFF
         logical = self.base_map[rotated]
         return logical
+
+    def encode(self, logical_opcode: int) -> int:
+        """
+        Encode a logical opcode into its physical form at the current
+        rotation state — the exact inverse of state_isa_lookup().
+
+        Line audit LA-102: no encoder direction existed, so even a
+        correct mapping could never be used consistently — instructions
+        encoded without compensation decode to unrelated operations once
+        rotation advances. State-dependent encoding inherently requires
+        the encoder to track the same rotation state as the decoder;
+        this method makes that pairing part of the primitive itself.
+        """
+        inverse_rotated = self._inverse_map[logical_opcode & 0xFF]
+        return (inverse_rotated - self.current_rotation) & 0xFF
 
     def update_isa_state(self, instruction_id: int) -> bytes:
         """
@@ -177,6 +222,12 @@ class StateIsaTable:
         self.state: list[int] = []
         self.rotation = 0
         self.schedule = generate_state_rotation_schedule(seed)
+        # LA-102: real seed-derived permutation instead of the additive
+        # identity — each rotation state is a distinct keyed bijection.
+        self.perm = generate_isa_permutation(seed)
+        self._inverse_perm = [0] * 256
+        for _i, _v in enumerate(self.perm):
+            self._inverse_perm[_v] = _i
 
     def lookup(self, opcode: int, state_bytes: Optional[bytes] = None) -> int:
         """
@@ -196,7 +247,15 @@ class StateIsaTable:
         threshold = self.schedule[self.rotation % len(self.schedule)]
         if state_val > threshold:
             self.rotation += 1
-        return (opcode + self.rotation) & 0xFF
+        return self.perm[(opcode + self.rotation) & 0xFF]
+
+    def encode(self, logical_opcode: int) -> int:
+        """
+        Inverse of lookup() at the current rotation — the encoder
+        direction that makes the mapping usable consistently (LA-102).
+        """
+        inverse_rotated = self._inverse_perm[logical_opcode & 0xFF]
+        return (inverse_rotated - self.rotation) & 0xFF
 
     def update_state(self, instruction_id: int) -> bytes:
         """
