@@ -182,14 +182,38 @@ pub fn prime_cache_pattern(seed: u64) {
     drop(buf);
 }
 
+#[cfg(all(target_arch = "x86_64", target_os = "linux"))]
 pub fn measure_delta<F>(f: F) -> Result<u64, String>
 where
     F: FnOnce(),
 {
-    let before = read_pmc(0)?;
+    // Line audit LA-079: the old implementation called read_pmc twice, and
+    // each call opens a FRESH perf counter -- counters start at zero on
+    // open, so "before" and "after" were two unrelated near-zero readings
+    // and the delta measured nothing.  The counter must be opened ONCE
+    // and read on both sides of the measured work.
+    let fd = perf_event_open(0, 0x3)?;
+    // Close the fd on every exit path, including a panicking closure.
+    struct FdGuard(i32);
+    impl Drop for FdGuard {
+        fn drop(&mut self) {
+            unsafe { libc::close(self.0); }
+        }
+    }
+    let _guard = FdGuard(fd);
+    let before = perf_read_counter(fd)?;
     f();
-    let after = read_pmc(0)?;
+    let after = perf_read_counter(fd)?;
     Ok(after.wrapping_sub(before))
+}
+
+#[cfg(not(all(target_arch = "x86_64", target_os = "linux")))]
+pub fn measure_delta<F>(f: F) -> Result<u64, String>
+where
+    F: FnOnce(),
+{
+    let _ = f;
+    Err("perf counters not supported on this platform".to_string())
 }
 
 pub fn expected_counter_value(seed: u64) -> u64 {

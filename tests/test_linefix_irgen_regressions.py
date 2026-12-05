@@ -133,3 +133,20 @@ def test_la007_ir_parser_roundtrips_call_phi_load():
     loads = [i for f in mod.functions for b in f.blocks
              for i in b.instructions if i.opcode == "load"]
     assert all("," not in l.result_type.kind for l in loads), "comma-corrupted load type"
+
+
+def test_la079_measure_delta_opens_counter_once():
+    """LA-079: measure_delta must open the perf counter once and read it on
+    both sides of the measured work.  Two separate opens yield two fresh
+    zeroed counters — a delta of pure noise."""
+    src = open("runtime/src/hpc.rs").read()
+    start = src.index("pub fn measure_delta")
+    end = src.index("pub fn expected_counter_value")
+    body = src[start:end]
+    assert body.count("perf_event_open") == 1, \
+        "measure_delta must contain exactly one perf_event_open"
+    assert body.count("perf_read_counter") == 2, \
+        "the single fd must be read before AND after the work"
+    assert "read_pmc(0)?" not in body, \
+        "read_pmc opens a fresh counter per call — the original defect"
+    assert "FdGuard" in body, "fd must close on all paths including panic"
