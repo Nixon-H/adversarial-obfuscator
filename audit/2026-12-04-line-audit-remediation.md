@@ -455,7 +455,7 @@ Process note: the Mac workstation requirement keeps proving itself — the arm64
 
 | Finding | Commit | Fix summary |
 |---|---|---|
-| LA-127 | pending | IS_OBFUSCATED expansion uses AST-position splicing restricted to bare Load-context Name reads; attributes, definitions, and user assignments survive |
+| LA-127 | d842487e | IS_OBFUSCATED expansion uses AST-position splicing restricted to bare Load-context Name reads; attributes, definitions, and user assignments survive |
 
 Mac validation at this point: 329 passed, 3 skipped on Darwin/arm64.
 
