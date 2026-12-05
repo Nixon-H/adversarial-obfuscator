@@ -38,7 +38,7 @@ Source: `obfuscator/core/pipeline.py` `add_argument` calls.
 | `--anti-rea` / `--anti-rea-level` | on, **maximum** | counter-REA shielding on at maximum in every default loader build |
 | `--strict-detections` | **True** | strict detection verdicts unless relaxed |
 | `--section-split` | **True** | Shamir section splitting on; `--section-count` default **4** |
-| `--no-split-bootstrap` | split bootstrap **on** | the Shamir split bootstrap runs unless explicitly disabled |
+| `--no-split-bootstrap` | split bootstrap **on** | the Shamir-fragmented key bootstrap runs unless explicitly disabled (obfuscation-grade; all shares co-located in the artifact — not cryptographic threshold secrecy) |
 | `--opt-level` | None | loader does not force a ladder level; payload transforms come via `--transforms` |
 | `--python` | current interpreter | target runtime version defaults to the building interpreter |
 | `--stego` / `--in-place` / `--public` / `--skip-cloud` / `--pin-structure` | False | off unless requested |

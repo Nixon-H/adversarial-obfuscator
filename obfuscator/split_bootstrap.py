@@ -1,8 +1,30 @@
-"""V10 kernel split-bootstrap: Shamir threshold key + fragmented decoder.
+"""V10 kernel split-bootstrap: Shamir split key + fragmented decoder.
 
 Closes the caveat honestly: the loader/emitted kernel bootstrap derives
 key material from a **split-secret scheme** with a **fragmented decoder**
 rather than a single embedded key.
+
+.. important:: Security posture — read before relying on this mechanism
+
+   Line audit LA-172: all three shares are emitted into the SAME artifact
+   and ``_nx_sb_collect`` reads all of them from that artifact.  The
+   ``n=3, k=2`` Shamir math is real, but its threshold property protects
+   ONLY against share loss in transit/storage of SEPARATED shares — a
+   threat model this mechanism does not have.  Against the primary threat
+   model (static analysis of the shipped artifact) the split provides
+   **no cryptographic key secrecy whatsoever**: an analyst who extracts
+   any two fragments reconstructs the complete key, and all fragments are
+   present in the one artifact.  What the mechanism DOES provide is
+   obfuscation-grade extraction cost: the key never appears contiguously,
+   the fragments are non-adjacent and filler-separated, reconstruction is
+   lazy and spread across three cooperating functions, and the fragment
+   holders are wiped after activation.  This raises the bar against
+   automated scraping and casual inspection; it does not raise it against
+   a determined reverse engineer.  True threshold secrecy requires
+   externalizing at least one share (license server, operator-supplied
+   key file, hardware token) — a deployment-architecture decision outside
+   this module's scope.  Consumers must not represent this mechanism as
+   secret sharing in the cryptographic sense.
 
 Split-secret scheme (build time)
 --------------------------------
