@@ -440,3 +440,14 @@ Process note: the Mac workstation requirement keeps proving itself — the arm64
 | LA-119 | verified | already fixed — it is the LA-069 machinery: build.rs now actively refuses cleartext seeds |
 | LA-121 | 665ed75b | Rust remote handlers receive signed kwargs end-to-end; Rust/Python semantics identical |
 
+## Addendum 23 — LA-121/122/123/124/125/126: protocol, injection, and correctness cluster (2026-12-05)
+
+| Finding | Commit | Fix summary |
+|---|---|---|
+| LA-121 | 665ed75b | Rust remote handlers receive signed kwargs end-to-end; Rust/Python handler semantics identical |
+| LA-122 | f4974b3b | launcher attestation honestly represented as forward infrastructure (no supervision channel exists in the one-shot launch flow) |
+| LA-123 | c277028c | customer_salt validated exactly like build_id before interpolation into generated Python — quote/backslash/newline injection fails closed at build time |
+| LA-124 | fe5cdab4 | trial rollback high-water mark is a monotonic ratchet in both implementations: sub-tolerance backward stepping can no longer erode the stamp |
+| LA-125 | 5346e92b | affine auto-selection enforces the unsigned 64-bit range contract; out-of-range constants no longer compile-then-crash |
+| LA-126 | verified | already fixed — try/finally carries the check; regression pin added so the return-bypass cannot regress |
+
