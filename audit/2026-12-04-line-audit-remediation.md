@@ -384,9 +384,16 @@ Process note: LA-074/075 are the same fail-open class as LA-076 — the runtime 
 
 | Finding | Commit | Fix summary |
 |---|---|---|
-| LA-084 | pending | hydra enforce respawn no longer marks nodes alive before they exist — failed/never-attempted respawns stay truthfully dead; nodes become alive only through demonstrated heartbeat liveness |
+| LA-084 | 537f0c4c | hydra enforce respawn no longer marks nodes alive before they exist — failed/never-attempted respawns stay truthfully dead; nodes become alive only through demonstrated heartbeat liveness |
 | LA-091 | 71d8bf5d | folded timing check compares within a calibrated tolerance band instead of exact bitwise equality of inherently noisy timer deltas; calibration now samples repeatedly and derives the band from observed variance; behavioral pins: own-calibration passes ≥3/5, far references reject 0/5 |
 | — | pending | LA-079 pin reconciled after LA-080 legitimately removed its end anchor — cross-platform validation on arm64 caught the coupling local runs missed |
 
 Process note: the Mac workstation requirement keeps proving itself — the arm64 lane caught a pin/implementation coupling (LA-079's pin indexed a function LA-080 removed) that the local pin-authoring runs never re-exercised.
+
+## Addendum 17 — LA-088/090: memory-image verification and CPU correctness (2026-12-05)
+
+| Finding | Commit | Fix summary |
+|---|---|---|
+| LA-088 | 9a55a900 | integrity verification now checks memory-versus-disk consistency of the executing text — in-memory patching diverges from the loader-mapped bytes and fails closed, instead of verifying only the pristine disk image the attacker never needed to touch; behavioral proof end-to-end on a live process |
+| LA-090 | 0277f972 | CPUID models 140/141/142 classify as Tiger Lake instead of Raptor Lake; Raptor Lake corrected to 183/186/191; the pre-existing test only passed BECAUSE of the misclassification — reconciled |
 
