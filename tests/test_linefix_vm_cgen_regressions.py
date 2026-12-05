@@ -52,3 +52,44 @@ def test_la110_python_side_agrees_with_compiler():
     # interpreter reconstruction contract: bytes b0..b3 -> LE value
     b0, b1, b2, b3 = encoded
     assert ((b3 << 24) | (b2 << 16) | (b1 << 8) | b0) == val
+
+
+def test_la111_generated_c_divmod_matches_python_semantics(tmp_path):
+    """DIV/MOD in the generated C must floor toward -inf and take the
+    divisor's sign, exactly as the Python VM does — unsigned truncation
+    diverges on every mixed-sign operand."""
+    from vm import generate_ephemeral_interpreter_source
+    src = generate_ephemeral_interpreter_source(
+        bytes(range(32)), {i: i for i in range(32)}, 0)
+
+    cases = [(-7, 2), (7, -2), (-7, -2), (7, 2), (-(2**63), -1), (-1, 3), (0xFFFFFFFF, 2)]
+    driver = '\n#include <stdio.h>\nint main(void) {\n    int fails = 0;\n'
+    for a, b in cases:
+        ua, ub = a & 0xFFFFFFFFFFFFFFFF, b & 0xFFFFFFFFFFFFFFFF
+        bits = 32 if max(ua, ub) <= 0xFFFFFFFF else 64
+        mask = (1 << bits) - 1
+        sa = (a & mask) - (1 << bits) if (a & mask) & (1 << (bits - 1)) else (a & mask)
+        sb = (b & mask) - (1 << bits) if (b & mask) & (1 << (bits - 1)) else (b & mask)
+        eq = (sa // sb) & mask
+        em = (sa % sb) & mask
+        driver += '    { uint64_t o=0; vm_floor_divmod(%dULL, %dULL, 0, &o); if (o != %dULL) fails++; }\n' % (ua, ub, eq)
+        driver += '    { uint64_t o=0; vm_floor_divmod(%dULL, %dULL, 1, &o); if (o != %dULL) fails++; }\n' % (ua, ub, em)
+    driver += '    printf(fails ? "FAIL" : "PASS");\n    return fails;\n}\n'
+
+    run = _compile_and_run(src + driver, tmp_path)
+    assert run.returncode == 0 and "PASS" in run.stdout, (
+        f"generated C div/mod diverges from Python semantics: {run.stdout!r} {run.stderr[:200]!r}")
+
+
+def test_la111_division_by_zero_still_halts(tmp_path):
+    """The zero-divisor guard must survive the floor-divmod rework."""
+    from vm import generate_ephemeral_interpreter_source
+    src = generate_ephemeral_interpreter_source(
+        bytes(range(32)), {i: i for i in range(32)}, 0)
+    driver = ('\n#include <stdio.h>\nint main(void) {\n'
+              '    uint64_t o = 12345;\n'
+              '    int rc = vm_floor_divmod(7ULL, 0ULL, 0, &o);\n'
+              '    printf(rc != 0 && o == 12345 ? "PASS" : "FAIL");\n'
+              '    return rc != 0 && o == 12345 ? 0 : 1;\n}\n')
+    run = _compile_and_run(src + driver, tmp_path)
+    assert run.returncode == 0 and "PASS" in run.stdout

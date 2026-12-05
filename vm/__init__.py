@@ -274,6 +274,46 @@ static uint8_t vm_read_reg(struct vm_state* vm, const uint8_t* bc, size_t bc_len
     return vm_read_byte(vm, bc, bc_len) & 0x0F;
 }}
 
+/* Python-exact signed floor division and modulo for DIV/MOD.  The Python
+ * VM interprets operands as signed at a width chosen by magnitude
+ * (32 bits when both fit, else 64), floors division toward -inf, and takes
+ * the remainder with the divisor's sign -- because the artefact must
+ * compute what the original Python did, and C truncation diverges on
+ * every mixed-sign operand (line audit LA-111).  The generated C used raw
+ * unsigned truncating / and %, so the same bytecode produced different
+ * results in Python and native execution. */
+static int vm_floor_divmod(uint64_t a, uint64_t b, int want_mod, uint64_t* out) {{
+    int bits = (a <= 0xFFFFFFFFULL && b <= 0xFFFFFFFFULL) ? 32 : 64;
+    uint64_t mask = (bits == 32) ? 0xFFFFFFFFULL : ~0ULL;
+    int64_t sa, sb;
+    if (bits == 32) {{
+        sa = (int64_t)(int32_t)(uint32_t)(a & mask);
+        sb = (int64_t)(int32_t)(uint32_t)(b & mask);
+    }} else {{
+        sa = (int64_t)a;
+        sb = (int64_t)b;
+    }}
+    if (sb == 0) return -1;
+    int64_t q, r;
+    if (bits == 64 && sa == INT64_MIN && sb == -1) {{
+        /* sa/sb would overflow (UB in C).  Python defines -(2^63) // -1
+         * as 2^63 with remainder 0; masked to 64 bits the quotient is the
+         * INT64_MIN bit pattern. */
+        q = INT64_MIN;
+        r = 0;
+    }} else {{
+        q = sa / sb;   /* truncating -- adjust toward -inf */
+        r = sa % sb;
+        if (r != 0 && ((r < 0) != (sb < 0))) q -= 1;
+    }}
+    if (want_mod) {{
+        *out = (uint64_t)(sa - q * sb) & mask;
+    }} else {{
+        *out = (uint64_t)q & mask;
+    }}
+    return 0;
+}}
+
 static inline uint64_t vm_get_reg(struct vm_state* vm, uint8_t idx) {{
     if (idx < VM_NUM_REGS) return vm->regs[idx];
     return 0;
@@ -352,16 +392,18 @@ int vm_execute(
             case 4: {{
                 uint8_t d = vm_read_reg(&vm, bc, bc_len);
                 uint8_t s = vm_read_reg(&vm, bc, bc_len);
-                if (vm_get_reg(&vm, s) == 0) {{ vm.halted = 1; break; }}
-                vm_set_reg(&vm, d, vm_get_reg(&vm, d) / vm_get_reg(&vm, s));
+                uint64_t quot = 0;
+                if (vm_floor_divmod(vm_get_reg(&vm, d), vm_get_reg(&vm, s), 0, &quot) != 0) {{ vm.halted = 1; break; }}
+                vm_set_reg(&vm, d, quot);
                 vm_set_flags(&vm, vm_get_reg(&vm, d));
                 break;
             }}
             case 5: {{
                 uint8_t d = vm_read_reg(&vm, bc, bc_len);
                 uint8_t s = vm_read_reg(&vm, bc, bc_len);
-                if (vm_get_reg(&vm, s) == 0) {{ vm.halted = 1; break; }}
-                vm_set_reg(&vm, d, vm_get_reg(&vm, d) % vm_get_reg(&vm, s));
+                uint64_t rem = 0;
+                if (vm_floor_divmod(vm_get_reg(&vm, d), vm_get_reg(&vm, s), 1, &rem) != 0) {{ vm.halted = 1; break; }}
+                vm_set_reg(&vm, d, rem);
                 vm_set_flags(&vm, vm_get_reg(&vm, d));
                 break;
             }}
