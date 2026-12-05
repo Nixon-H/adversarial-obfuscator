@@ -17,8 +17,9 @@ def test_single_counter_measurement():
     """read_pmc opens a fresh counter per call; before/after pairs measure
     nothing. Both consumers must use measure_delta instead."""
     src = open(os.path.join(REPO, "runtime", "src", "hpc_key.rs")).read()
-    assert "read_pmc" not in src
-    assert src.count("measure_delta") >= 2
+    # live calls are gone (comments may mention the history)
+    assert "hpc::read_pmc(" not in src
+    assert src.count("hpc::measure_delta(") >= 2
 
 
 def test_plausibility_is_hardware_meaningful():
