@@ -344,6 +344,7 @@ int vm_execute(
     const unsigned char* input,
     size_t input_len,
     unsigned char* output,
+    size_t output_cap,
     size_t* output_len
 ) {{
     (void)key;
@@ -567,7 +568,14 @@ int vm_execute(
     }}
 
     if (output_len && input_len > 0 && output) {{
+        /* The copy used to be bounded only by VM_MEM_SIZE: a caller with
+         * a smaller output buffer than input_len suffered a heap/stack
+         * overwrite, because the API never learned the buffer's capacity
+         * (line audit LA-112).  output_cap closes that hole; the copy
+         * truncates at the capacity exactly as it already truncated at
+         * VM_MEM_SIZE, and the caller sees the copied length. */
         size_t copy_len = input_len < VM_MEM_SIZE ? input_len : VM_MEM_SIZE;
+        if (copy_len > output_cap) copy_len = output_cap;
         memcpy(output, vm.memory, copy_len);
         *output_len = copy_len;
     }}

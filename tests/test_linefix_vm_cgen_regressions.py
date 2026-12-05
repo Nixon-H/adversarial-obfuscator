@@ -93,3 +93,28 @@ def test_la111_division_by_zero_still_halts(tmp_path):
               '    return rc != 0 && o == 12345 ? 0 : 1;\n}\n')
     run = _compile_and_run(src + driver, tmp_path)
     assert run.returncode == 0 and "PASS" in run.stdout
+
+
+def test_la112_output_copy_bounded_by_capacity(tmp_path):
+    """The output memcpy must never exceed the caller's output_cap —
+    before the fix there was no capacity parameter at all, so a small
+    output buffer meant a heap/stack overwrite."""
+    from vm import generate_ephemeral_interpreter_source
+    src = generate_ephemeral_interpreter_source(
+        bytes(range(32)), {i: i for i in range(32)}, 0)
+    # compile-time contract: the signature carries output_cap and the copy
+    # is bounded by it — verified textually against the generated source
+    assert "size_t output_cap" in src, "capacity parameter missing"
+    assert "copy_len > output_cap" in src, "copy not bounded by capacity"
+    # behavioral probe: capacity smaller than input_len truncates cleanly
+    driver = ('\n#include <stdio.h>\nint main(void) {\n'
+              '    unsigned char out[4];\n'
+              '    memset(out, 0xAA, sizeof(out));\n'
+              '    unsigned char bc[] = { 0 };\n'
+              '    size_t olen = 0;\n'
+              '    vm_execute(bc, sizeof(bc), NULL, NULL, 100, out, sizeof(out), &olen);\n'
+              '    printf(olen <= sizeof(out) ? "PASS" : "FAIL");\n'
+              '    return olen <= sizeof(out) ? 0 : 1;\n}\n')
+    run = _compile_and_run(src + driver, tmp_path)
+    assert run.returncode == 0 and "PASS" in run.stdout, (
+        f"copy exceeded capacity: {run.stdout!r}")
