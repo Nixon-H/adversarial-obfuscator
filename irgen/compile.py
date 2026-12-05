@@ -1180,27 +1180,43 @@ class IrCompiler:
     def _bind_destructured_names(self, target, val):
         """Bind every name in a tuple/list destructuring target.
 
-        Destructuring used to be silently ignored, so the element names
-        resolved to nothing: reads became the fallback 0 in lenient mode
-        and strict mode failed the build on names that ARE bound in
-        Python.  The IR cannot model element extraction, so each name is
-        bound to the whole value -- opaque, but bound, which is what the
-        strict check exists to distinguish.  Starred targets bind the
-        same way; nested destructuring recurses.
+        Each positional element is extracted from the aggregate by its
+        constant index, using the same gep+load indexing model as integer
+        subscripts.  The previous approximation stored the WHOLE aggregate
+        into every element name -- so ``a, b = pair`` made both names read
+        as ``pair`` and ``a * 100 + b`` compiled to ``pair * 100 + pair``
+        (measured against the emitted IR, line audit LA-016).  That is
+        silent semantic corruption of valid Python, which strict mode
+        exists to prevent and lenient mode has no reason to want either.
+
+        Starred targets (``a, *rest = x``) cannot be represented: the IR
+        has no slice/remainder operation.  Strict mode rejects them rather
+        than miscompile; lenient mode extracts positionally like the other
+        elements, which is still wrong for the starred name specifically
+        but no longer corrupts the positional names around it.
         """
-        for elt in target.elts:
-            if isinstance(elt, ast.Starred):
+        for i, elt in enumerate(target.elts):
+            starred = isinstance(elt, ast.Starred)
+            if starred:
+                if self.strict:
+                    raise ValueError(
+                        "starred destructuring cannot be represented in the "
+                        "IR (no slice/remainder operation): %s" % (
+                            getattr(elt.value, "id", "?"),))
                 elt = elt.value
+            gep_inst = self.current_block.gep(val, IrValue.const_int(i))
+            load_inst = self.current_block.load(IrType.i32(), gep_inst.result)
+            elem_val = load_inst.result
             if isinstance(elt, ast.Name):
                 if elt.id in self.symbols:
                     alloca_inst, _ = self.symbols[elt.id]
-                    self._store_value(val, alloca_inst.result)
+                    self._store_value(elem_val, alloca_inst.result)
                 else:
                     alloca_inst = self._alloca_in_entry(IrType.i32())
-                    self._store_value(val, alloca_inst.result)
+                    self._store_value(elem_val, alloca_inst.result)
                     self.symbols[elt.id] = (alloca_inst, IrType.i32())
             elif isinstance(elt, (ast.Tuple, ast.List)):
-                self._bind_destructured_names(elt, val)
+                self._bind_destructured_names(elt, elem_val)
 
     def _compile_aug_assign(self, node: ast.AugAssign):
         """
