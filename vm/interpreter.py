@@ -22,8 +22,17 @@ implements:
    - The basic block hash (bb_hash) is a rolling hash of all executed
      bytes: bb_hash = ((bb_hash << 5) + bb_hash) ^ byte. This couples
      the rekeying to the actual execution path, preventing precomputation.
-   - On rekey, the entire ISA table is regenerated, dispatch mode may
-     change, encoding mode may change, and the handler order is shuffled.
+   - On rekey, the entropy seed, epoch, dispatch mode, handler order and
+     computed-dispatch slots rotate. Line audit LA-115, honest posture:
+     the physical-to-logical OPCODE DECODING does not mutate. It cannot:
+     the bytecode suffix is static data, so changing decode semantics
+     without re-encoding every remaining byte in lockstep would silently
+     corrupt execution. True decode mutation requires compiler-emitted
+     rekey boundaries with length-preserving re-encoding of the suffix —
+     an architectural feature that does not exist yet. What rotation does
+     achieve: dispatch metadata diversity across epochs, so a lifted
+     dispatch table or handler-layout analysis expires at each rekey.
+     Do not rely on rekeying for opcode-semantics confidentiality.
 
 2. Self-mutating ISA (dynamic_isa=True):
    - Dispatch modes: switch (direct table lookup), indirect (table lookup
@@ -37,8 +46,12 @@ implements:
 3. State-dependent ISA (state_isa=True):
    - Tracks the last 8 instruction IDs in a sliding window.
    - Computes SHA-256(window) and compares to a threshold.
-   - When the threshold is crossed, a rotation offset is incremented,
-     changing the physical-to-logical opcode mapping.
+   - When the threshold is crossed, a rotation offset is incremented.
+   - LA-115, honest posture: the rotation varies dispatch metadata only;
+     the decode map is deliberately unchanged for the same static-suffix
+     reason as rekeying. The StateISA/StateIsaTable primitives in
+     state_isa.py do implement real permuted decode mappings for
+     producers that track state encoder-side.
 
 4. Encrypted memory ops (ENC_LOAD, ENC_STORE, ENC_ADD, ENC_MUL):
    - XOR-based encryption with a per-operation key byte.
