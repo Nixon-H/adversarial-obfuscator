@@ -232,7 +232,7 @@ pub fn aes_256_ctr_decrypt_slice(data: &mut [u8], key: &[u8; 32], iv: &[u8; 16])
 
 const AUTH_CONTAINER_MAGIC: u32 = 0xCFC0DE02;
 
-fn decrypt_authenticated_blob(encrypted: &[u8], key: &[u8; 32]) -> Result<Vec<u8>, String> {
+pub(crate) fn decrypt_authenticated_blob(encrypted: &[u8], key: &[u8; 32]) -> Result<Vec<u8>, String> {
     if encrypted.len() < 16 + 4 + 32 {
         return Err("authenticated ciphertext too short".to_string());
     }

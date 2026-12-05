@@ -193,12 +193,6 @@ impl Drop for JitCode {
     }
 }
 
-fn xor_decrypt(data: &mut [u8], key: &[u8]) {
-    for (i, byte) in data.iter_mut().enumerate() {
-        *byte ^= key[i % key.len()];
-    }
-}
-
 // Reference implementation of direct machine-code emission, retained for
 // the future template-IR compiler; no production path uses it after LA-099.
 #[allow(dead_code)]
@@ -285,9 +279,18 @@ pub fn specialize_template_with_class(
     // The byte slice need not satisfy the header's 4-byte alignment.
     let header = unsafe { ptr::read_unaligned(encrypted_template.as_ptr() as *const JitHeader) };
     let payload = &encrypted_template[header_len..];
-    let mut decrypted = payload.to_vec();
+    // Line audit LA-100: the payload was "decrypted" with a repeating-key
+    // XOR loop — known plaintext recovered key bytes directly and every
+    // template reused the same keystream. The payload now uses the crate's
+    // authenticated container: AES-256-CTR with a random per-message IV,
+    // verified magic and digest before any plaintext is accepted. There is
+    // no pre-existing producer for the XOR wire format (this path is the
+    // only consumer), so correcting the format breaks no legitimate flow.
+    let mut decrypted = crate::decrypt::decrypt_authenticated_blob(payload, template_key)
+        .map_err(|e| format!("template payload authentication failed: {e}"))?;
+    // Scrub the verified plaintext on every exit path. The Vec is never
+    // resized below, so the buffer pointer stays valid for the guard.
     let decrypted_guard = unsafe { ScrubOnDrop::new(decrypted.as_mut_ptr(), decrypted.len()) };
-    xor_decrypt(&mut decrypted, template_key);
     if header.template_ir_len as usize > decrypted.len() {
         return Err("template_ir_len exceeds decrypted payload".to_string());
     }
@@ -2057,8 +2060,10 @@ mod tests {
         tpl.extend_from_slice(&0u32.to_le_bytes()); // slot_map_len
         tpl.extend_from_slice(&0u32.to_le_bytes()); // specializer_ir_len
         tpl.extend_from_slice(&[0u8; 32]); // metadata_hash
-        let mut enc = payload.to_vec();
-        xor_decrypt(&mut enc, key);
+        // LA-100: templates are produced in the authenticated container
+        // format — repeating XOR is no longer part of any wire format.
+        let enc = crate::decrypt::encrypt_authenticated_blob(key, payload)
+            .expect("test encryption must succeed");
         tpl.extend_from_slice(&enc);
         tpl
     }
