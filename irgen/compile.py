@@ -1405,6 +1405,14 @@ class IrCompiler:
         header_block = self.current_func.new_block()
         body_block = self.current_func.new_block()
         exit_block = self.current_func.new_block()
+        # ``for ... else`` semantics: the else body runs when the iterator
+        # is exhausted, and only then -- break must skip it.  The correct
+        # wiring is an else block on the exhaustion edge whose fallthrough
+        # is the exit block, while break targets the exit directly.
+        # Previously node.orelse was never compiled at all (line audit
+        # LA-014): the bodies silently vanished.
+        else_block = (self.current_func.new_block() if node.orelse
+                      else exit_block)
 
         self.break_targets.append(exit_block.label)
         self.continue_targets.append(header_block.label)
@@ -1414,7 +1422,7 @@ class IrCompiler:
         self.current_block = header_block
         it_ptr = self.current_block.load(IrType.ptr(), self.symbols[it_var][0].result)
         has_next = self.current_block.call("__builtin_has_next", [it_ptr.result], IrType.i1())
-        self.current_block.set_terminator("br", operands=[has_next.result, body_block.label, exit_block.label])
+        self.current_block.set_terminator("br", operands=[has_next.result, body_block.label, else_block.label])
 
         self.current_block = body_block
         it_ptr2 = self.current_block.load(IrType.ptr(), self.symbols[it_var][0].result)
@@ -1443,6 +1451,14 @@ class IrCompiler:
 
         self.break_targets.pop()
         self.continue_targets.pop()
+
+        if node.orelse:
+            self.current_block = else_block
+            for stmt in node.orelse:
+                self._compile_stmt(stmt)
+            if self.current_block.terminator is None:
+                self.current_block.set_terminator(
+                    "jmp", operands=[exit_block.label])
 
         self.current_block = exit_block
 

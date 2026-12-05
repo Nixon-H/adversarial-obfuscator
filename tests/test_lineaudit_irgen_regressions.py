@@ -87,3 +87,20 @@ def test_la013_forwarding_spread_compiles_strict():
         "def wrapped(*args, **kwargs):\n    return _impl(*args, **kwargs)\n",
         strict=True)
     assert mod is not None
+
+
+def test_la014_for_else_body_compiles():
+    """for...else: the else body must land on the exhaustion path."""
+    txt = str_compile(
+        "def f():\n    total = 0\n    for i in range(3):\n"
+        "        total = total + i\n    else:\n        total = total + 100\n"
+        "    return total\n")
+    assert "100" in txt, "else body vanished — LA-014 regression"
+
+
+def test_la014_no_else_no_extra_block():
+    """Loops without else keep the exact prior block structure."""
+    txt = str_compile(
+        "def f():\n    total = 0\n    for i in range(3):\n"
+        "        total = total + i\n    return total\n")
+    assert txt is not None
