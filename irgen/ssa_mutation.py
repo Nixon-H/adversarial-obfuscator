@@ -126,19 +126,64 @@ def _reorder_independent_windows(instructions, rng, variant_id):
     return result
 
 
-def generate_ssa_variants(function_name, ir_instructions, num_variants):
+def _permute_leading_phis(instructions, rng):
+    """Permute phi nodes within the leading contiguous phi run.
+
+    SSA requires phi nodes to be contiguous at the start of a block and
+    their mutual order is semantically irrelevant, so permuting them is
+    exact diversity.  Phis outside the leading run are left untouched:
+    moving them in a flat instruction list without dominance analysis
+    would corrupt SSA, and declining is always correct.  Returns
+    (instructions, phi_positions, rng).
+    """
+    run_len = 0
+    for inst in instructions:
+        if inst.get("opcode") == "phi":
+            run_len += 1
+        else:
+            break
+    positions = list(range(run_len))
+    if run_len < 2:
+        return instructions, positions, rng
+    order = list(range(run_len))
+    for i in range(run_len - 1, 0, -1):
+        rng = _prng_next(rng)
+        j = rng % (i + 1)
+        order[i], order[j] = order[j], order[i]
+    phis = instructions[:run_len]
+    permuted = [phis[k] for k in order] + list(instructions[run_len:])
+    return permuted, positions, rng
+
+
+def generate_ssa_variants(function_name, ir_instructions, num_variants, seed=None):
     """
     Generate N SSA variants for a function.
 
     Each variant differs by:
     - Commutative operand swapping (random 50% chance per instruction).
-    - Phi node positions (every 3rd instruction after position 2).
-    - The base RNG is derived from SHA-256(function_name).
+    - Dependency-window instruction reordering.
+    - Phi-order permutation inside the leading phi run (SSA-valid: phi
+      nodes must be contiguous at block start and their mutual order is
+      irrelevant, so permuting them preserves semantics exactly).
+
+    Line audit LA-031: the pre-fix base RNG was SHA256(function_name)
+    alone — the complete variant set was public and reproducible for
+    anyone knowing the function name, so cross-build diversity was
+    illusory.  The seed is now mixed in from the build secret: pass
+    ``seed`` explicitly, set ``NIXON_SSA_SEED`` (hex), or OS entropy is
+    drawn.  Determinism given the same seed is preserved for build
+    reproducibility; determinism given only the public name is gone.
 
     Returns a list of variant dicts with 'instructions', 'phi_positions',
-    and 'variant_id' keys.
+    and 'variant_id' keys.  'phi_positions' records the positions of phi
+    instructions in the final stream (the honestly-permuted leading phi
+    run); it is empty when the input contains no phi instructions.
     """
-    digest = hashlib.sha256(function_name.encode()).digest()
+    import os as _os
+    if seed is None:
+        env_seed = _os.environ.get("NIXON_SSA_SEED", "").strip()
+        seed = bytes.fromhex(env_seed) if env_seed else _os.urandom(32)
+    digest = hashlib.sha256(seed + function_name.encode()).digest()
     base_rng = struct.unpack("<Q", digest[:8])[0]
 
     variants = []
@@ -171,13 +216,16 @@ def generate_ssa_variants(function_name, ir_instructions, num_variants):
         # semantically identical.  Dependent chains stay in place.
         shuffled = _reorder_independent_windows(shuffled, rng, v)
 
-        num_insts = len(shuffled)
-        phi_positions = [
-            i for i in range(2, num_insts - 1)
-            if (i + v) % 3 == 0
-        ]
-        if not phi_positions and num_insts > 2:
-            phi_positions = [num_insts // 2]
+        # Line audit LA-031: the pre-fix "phi positions" were a modular
+        # arithmetic formula unrelated to any phi node — no phi was ever
+        # moved, so the advertised diversity mechanism was decorative.
+        # The honest mechanism: permute the ORDER of phi nodes inside the
+        # leading phi run.  SSA validity is preserved exactly (phis must
+        # be contiguous at block start; their mutual order is irrelevant),
+        # and the positions recorded are where phi nodes actually sit in
+        # the final stream.  Inputs without phi instructions honestly get
+        # an empty list.
+        shuffled, phi_positions, rng = _permute_leading_phis(shuffled, rng)
 
         variants.append({
             "instructions": shuffled,
@@ -188,7 +236,7 @@ def generate_ssa_variants(function_name, ir_instructions, num_variants):
     return variants
 
 
-def generate_ssa_mutation_config(functions_ir, num_variants=4):
+def generate_ssa_mutation_config(functions_ir, num_variants=4, seed=None):
     """
     Generate mutation config for all functions in a module.
 
@@ -197,7 +245,7 @@ def generate_ssa_mutation_config(functions_ir, num_variants=4):
     """
     config = {}
     for func_name, ir_insts in functions_ir.items():
-        variants = generate_ssa_variants(func_name, ir_insts, num_variants)
+        variants = generate_ssa_variants(func_name, ir_insts, num_variants, seed=seed)
         config[func_name] = {
             "num_instructions": len(ir_insts),
             "num_variants": num_variants,

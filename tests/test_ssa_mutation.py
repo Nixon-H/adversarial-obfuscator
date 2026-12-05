@@ -76,9 +76,10 @@ class TestSsaMutation:
             {"opcode": "add", "operands": ["%a", "%b"]},
             {"opcode": "mul", "operands": ["%c", "%d"]},
         ]
-        v1 = generate_ssa_variants("det_test", ir, 3)
-        v2 = generate_ssa_variants("det_test", ir, 3)
-        assert v1 == v2, "Same function name should produce identical variants"
+        seed = b"\x01" * 32
+        v1 = generate_ssa_variants("det_test", ir, 3, seed=seed)
+        v2 = generate_ssa_variants("det_test", ir, 3, seed=seed)
+        assert v1 == v2, "Same seed and function name should produce identical variants"
 
     def test_different_names_different_variants(self):
         from irgen.ssa_mutation import generate_ssa_variants
@@ -116,7 +117,9 @@ class TestSsaMutation:
             {"opcode": "mul", "operands": ["%e", "%f"]},
             {"opcode": "store", "operands": ["%r", "%s"]},
         ]
-        variants = generate_ssa_variants("phi_test", ir, 4)
+        # LA-031: positions are honest now — inputs without phi
+        # instructions produce an empty list rather than decorative noise
+        variants = generate_ssa_variants("phi_test", ir, 4, seed=b"\x02" * 32)
         for v in variants:
             assert "phi_positions" in v
-            assert len(v["phi_positions"]) > 0, "Each variant should have at least one phi position"
+            assert len(v["phi_positions"]) == 0, "No phi instructions means no phi positions position"
