@@ -144,13 +144,19 @@ def verify_attestation(binary_path, repo, provider_name="github"):
     return False, "attestation verification failed: %s" % out.strip()[:160]
 
 def retrieve_artifacts(provider, repo, run_id, dest_dir, expected_commit=None,
-                       require_attestation=False):
+                       require_attestation=True):
     """Download every artifact of the run, verify manifests+checksums,
     and cache the verified binaries. Returns per-target results.
 
     An artifact whose manifest is missing/invalid or whose binary fails
     integrity is REJECTED — it never reaches the cache, and the failure is
     reported per-target rather than poisoning the batch.
+
+    Line audit LA-151: cryptographic provenance verification (sigstore
+    attestation) is REQUIRED by default.  Passing require_attestation=False
+    is an explicit, visible operator decision to accept unsigned binaries —
+    it exists for lanes that cannot mint attestations, never as the silent
+    default.
     """
     os.makedirs(dest_dir, exist_ok=True)
     try:
@@ -178,10 +184,23 @@ def retrieve_artifacts(provider, repo, run_id, dest_dir, expected_commit=None,
                 continue
             manifest = load_manifest(zf.read("manifest.json").decode())
             binname = manifest["filename"]
+            # Line audit LA-152: manifest filenames are attacker-controlled
+            # zip content.  Normalize to a basename and verify the resolved
+            # output path stays inside the destination directory — values
+            # containing ../ or absolute components would otherwise write
+            # anywhere the operator can write.
+            if binname != os.path.basename(binname) or binname in ("", ".", ".."):
+                results[art.name] = {"ok": False,
+                                     "error": "manifest filename %r is not a plain basename" % binname}
+                continue
             if binname not in names:
                 results[art.name] = {"ok": False, "error": "binary %s missing in zip" % binname}
                 continue
             outbin = os.path.join(dest_dir, "%s-%s" % (art.name, binname))
+            if os.path.realpath(outbin) != os.path.realpath(os.path.abspath(outbin)) or \
+                    not os.path.realpath(outbin).startswith(os.path.realpath(dest_dir) + os.sep):
+                results[art.name] = {"ok": False, "error": "output path escapes destination"}
+                continue
             with open(outbin, "wb") as f:
                 f.write(zf.read(binname))
             iproblems = check_integrity(manifest, outbin)
@@ -193,6 +212,16 @@ def retrieve_artifacts(provider, repo, run_id, dest_dir, expected_commit=None,
                 if not aok:
                     results[art.name] = {"ok": False,
                                          "error": "provenance: %s" % adetail}
+                    continue
+            # Line audit LA-153: a caller-pinned expected_commit must bind
+            # HERE, not only in the --wait path — otherwise direct downloads
+            # silently consume artifacts from an unrelated commit.
+            if expected_commit:
+                mcommit = str(manifest.get("source_commit") or "")
+                if not mcommit or not mcommit.startswith(expected_commit[:12]):
+                    results[art.name] = {"ok": False,
+                                         "error": "manifest commit %r does not match expected %r"
+                                                  % (mcommit or "<absent>", expected_commit)}
                     continue
             prov = {"provider": provider.name, "repo": repo, "run_id": str(run_id),
                     "artifact_name": art.name, "artifact_id": str(art.artifact_id)}

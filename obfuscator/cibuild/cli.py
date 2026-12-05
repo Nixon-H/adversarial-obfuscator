@@ -100,8 +100,12 @@ def cmd_download(args):
     if args.wait:
         wait_and_verify(provider, args.repo, args.run,
                         expected_commit=args.commit, progress=True)
+    if getattr(args, 'allow_unsigned', False):
+        print("WARNING: provenance verification disabled by --allow-unsigned — "
+              "binaries are integrity-checked but NOT cryptographically provenanced")
     results = retrieve_artifacts(provider, args.repo, args.run, args.dest,
-                                 expected_commit=args.commit)
+                                 expected_commit=args.commit,
+                                 require_attestation=not getattr(args, 'allow_unsigned', False))
     ok = sum(1 for r in results.values() if r.get("ok"))
     for name, r in sorted(results.items()):
         if r.get("ok"):
@@ -169,6 +173,9 @@ def add_ci_parser(subparsers, custom_fmt):
     ci.add_argument('--payload', default='scripts/ci/reference_payload.py')
     ci.add_argument('--dest', default=os.path.join(os.getcwd(), '.ci-artifacts'))
     ci.add_argument('--commit', default=None, help='expected source commit prefix')
+    ci.add_argument('--allow-unsigned', action='store_true',
+                    help='accept artifacts without sigstore attestation (visible degradation; '
+                         'only for lanes that cannot mint attestations)')
     ci.add_argument('--apply', action='store_true', help='actually write configuration (default dry-run)')
     ci.add_argument('--wait', action='store_true')
     ci.add_argument('--binary', default=None)
