@@ -821,3 +821,18 @@ Correct fix shape (design constraints, not yet implemented):
 - Tests pin `hello_protected.py` existing post-build beside the source
   (the move step) — check tests/test fixture expectations before
   reordering; the in-code comment documents a prior regression here.
+
+### LA-237 severity refinement (same window, minutes later)
+
+`args.layers` is only ever meaningfully set by `--package layers=N`
+(pipeline.py:8586) or `--package all` (25 layers, :8594). A defaults
+table is applied before package parsing (`if not hasattr(args, dest):
+setattr(args, dest, default)`) — confirm whether it sets `layers=0`;
+the la242e2e default build ran zero packaging, so default builds are
+NOT affected. LA-237 is therefore an OPT-IN defect: builds explicitly
+requesting `--package layers=N`/`all` (a) silently receive the
+unwrapped artifact — the feature is dead — and (b) leak the
+fully-functional `_Packed.py` onion beside the source. The recursive
+packaging prompt fallback (`num_layers = 100`) fires only when
+args.layers is entirely absent — verify which default the table
+supplies before implementing.
