@@ -221,17 +221,29 @@ class CryptoFragmentBinder:
     def verify_chain(self, bound: List[BoundFragment]) -> bool:
         """Verify that a list of bound fragments forms a valid cryptographic chain."""
         prev_hash = hashlib.sha256(b"GENESIS").digest()
+        # LA-303 chain: verification must replicate the bind-time key
+        # schedule.  The pre-fix code derived every fragment key from
+        # self._master_key directly and never evolved anything, so a
+        # rolling-mode chain could NEVER verify -- every rolling build
+        # hit the stage's RuntimeError and the swallowed failure meant
+        # rolling keys were dead on arrival.  Rolling state at fragment
+        # i depends on the whole prefix; walk it exactly as binding did.
+        rolling_key = self._master_key if self._rolling_key_mode else None
         for i, bf in enumerate(bound):
             expected_next = i + 1 if i + 1 < len(bound) else -1
             if bf.next_fragment_id != expected_next:
                 return False
-            key = derive_fragment_key(prev_hash, self._master_key, i, bf.key_derivation_nonce,
-                                      accumulated_hash=self._accumulated_hash if self._history_bound_mode else None)
+            prk = rolling_key if self._rolling_key_mode else self._master_key
+            frag_acc = getattr(bf, "accumulated_hash", None) if self._history_bound_mode else None
+            key = derive_fragment_key(prev_hash, prk, i, bf.key_derivation_nonce,
+                                      accumulated_hash=frag_acc)
             result = decrypt_fragment(bf.payload_ciphertext, key, bf.iv, bf.tag, i, expected_next)
             if result is None:
                 return False
             out_hash = compute_output_hash(bf.payload_ciphertext)
             prev_hash = out_hash
+            if self._rolling_key_mode:
+                rolling_key = evolve_key(rolling_key, out_hash, i, i)
         return True
 
     def decrypt_fragment_by_index(self, bound: List[BoundFragment], index: int,
@@ -241,6 +253,14 @@ class CryptoFragmentBinder:
             return None
         bf = bound[index]
         prev = prev_output_hash if prev_output_hash is not None else bf.expected_input_hash
+        # LA-303 chain: in rolling mode the key at position i derives from
+        # the rolling state after i evolutions -- reproduce it by walking
+        # the chain prefix exactly as binding did.
+        _prk = self._master_key
+        if self._rolling_key_mode:
+            for j in range(index):
+                out_hash_j = compute_output_hash(bound[j].payload_ciphertext)
+                _prk = evolve_key(_prk, out_hash_j, j, j)
         # LA-279 chain: binding derives each fragment key with the
         # accumulator state AS OF THAT FRAGMENT, then evolves it.  The
         # pre-fix decrypt used self._accumulated_hash -- the FINAL state
@@ -252,7 +272,7 @@ class CryptoFragmentBinder:
         _acc = getattr(bf, "accumulated_hash", None)
         if _acc is None and self._history_bound_mode:
             _acc = self._accumulated_hash
-        key = derive_fragment_key(prev, self._master_key, index, bf.key_derivation_nonce,
+        key = derive_fragment_key(prev, _prk, index, bf.key_derivation_nonce,
                                   accumulated_hash=_acc if self._history_bound_mode else None)
         expected_next = index + 1 if index + 1 < len(bound) else -1
         return decrypt_fragment(bf.payload_ciphertext, key, bf.iv, bf.tag, index, expected_next)

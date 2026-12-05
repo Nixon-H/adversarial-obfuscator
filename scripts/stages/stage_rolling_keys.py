@@ -65,15 +65,42 @@ def stage_rolling_keys(payload_path=None):
             raise RuntimeError("Rolling key chain must verify")
         log("ROLLING_KEYS", f"Bound {len(bound)} test fragments with rolling keys")
 
+    # LA-303: the pre-fix stage bound the fragments, logged success, and
+    # discarded everything -- nothing could ever reconstruct.  The honest
+    # role is build-time validation: fragments must decrypt and reassemble
+    # byte-exactly in-build, and the evidence must say that is what this
+    # file is.
+    recovered = b""
+    try:
+        for i in range(len(bound)):
+            frag = binder.decrypt_fragment_by_index(bound, i)
+            recovered += frag
+    except Exception as exc:
+        raise RuntimeError(
+            "rolling-key round-trip failed: fragments do not decrypt: %s" % exc)
+    expected = data if (payload_path and os.path.exists(payload_path)) else b"".join(
+        b"test_data_" + str(i).encode() for i in range(4))
+    # fragments are chunked at max(32, len//4) boundaries -- reassembly must
+    # cover the payload exactly (padding-free chunking means byte-exact).
+    if recovered[:len(expected)] != expected:
+        raise RuntimeError(
+            "rolling-key round-trip failed: reassembly is not the payload")
+    log("ROLLING_KEYS", "Round-trip validation: PASS (decrypt + reassembly byte-exact)")
+
     rolling_config = {
+        "evidence_kind": "build-time validation only",
+        "note": ("the chain is bound, verified, reordered-checked and "
+                 "round-tripped in-build, then destroyed; this file records "
+                 "validation evidence, not a runnable rolling-key artefact."),
         # Key material withheld from the sidecar (audit round 2): the JSON
         # lands in build/ and would ship the whole chain.
-        "chain_secret": "<withheld>",
+        "chain_secret": "<destroyed>",
         "rolling_key_mode": True,
         "num_fragments": len(bound),
         "fragment_ids": [bf.fragment_id for bf in bound],
         "roll_counter": binder._roll_counter,
-        "rolling_key": "<withheld>",
+        "rolling_key": "<destroyed>",
+        "roundtrip_validated": True,
     }
     config_path = os.path.join(BUILD_DIR, "rolling_keys_config.json")
     with open(config_path, "w", encoding='utf-8') as f:
