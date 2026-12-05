@@ -389,6 +389,18 @@ def build_binding_rename_map(tree, repl, builtin_names):
     mapping = {}
     for scope_node, _is_class in _collect_scopes(tree):
         bound, _dg, _dn = _scope_bindings(scope_node)
+        if _is_class:
+            # Line audit LA-180: class-body bindings are the object's
+            # ATTRIBUTE interface. Attribute access is dynamic in Python --
+            # getattr/hasattr, external receivers, duck typing -- so no
+            # static analysis can prove every access spelling. Renaming a
+            # method definition while attribute access sites keep the
+            # original spelling breaks the object's own interface
+            # (AttributeError on `w.close()`), and renaming every attribute
+            # spelling rewrites external objects' interfaces instead. Both
+            # directions are unsound without receiver-type proof Python
+            # cannot provide, so class-scope bindings never enter the map.
+            continue
         existing = set(bound)
         used_targets = set()
         for name in sorted(bound):
