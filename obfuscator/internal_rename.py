@@ -259,6 +259,73 @@ def _local_instance_names(tree):
             continue
         if captured[0]:
             continue
+
+        # (d, final) Line audit LA-186: the escape check ran as a blocklist
+        # and missed ordinary aliasing -- `alias = rec` copies the reference
+        # into a name the proof does not track, after which the object can
+        # reach external code while `rec` itself appears clean.  Soundness
+        # needs an ALLOWLIST: every use of the candidate must be one of --
+        #   * the binding store itself (`rec = ClassName(...)` target);
+        #   * `rec.method(...)` -- attribute access directly called;
+        #   * `rec.attr` data-attribute load (the attribute object is a
+        #     different object; the instance does not escape by being
+        #     read) -- but NOT `rec.method` used as a value, since a bound
+        #     method carries the instance with it.
+        # Anything else -- aliasing, binary operands, dict values, boolean
+        # casts, comparisons, subscript stores -- is an escape.
+        unsafe = [False]
+
+        class _UseCheck(_ast.NodeVisitor):
+            def __init__(self):
+                self.stack = []
+
+            def generic_visit(self, node):
+                self.stack.append(node)
+                super().generic_visit(node)
+                self.stack.pop()
+
+            def visit_Name(self, node):
+                if node.id != name:
+                    return
+                # locate the immediate parent and the role node plays
+                parent = self.stack[-1] if self.stack else None
+                # binding store: target of the ctor assignment
+                if isinstance(node.ctx, _ast.Store):
+                    return  # the binding store (rebinds already excluded)
+                # attribute access: rec.<attr>
+                if isinstance(parent, _ast.Attribute) and parent.value is node:
+                    grand = self.stack[-2] if len(self.stack) >= 2 else None
+                    # rec.m(...) directly called -- safe
+                    if (isinstance(grand, _ast.Call)
+                            and grand.func is parent):
+                        return
+                    # data-attribute load (not a call): the attribute value
+                    # is read but the instance itself stays put.  A bound
+                    # method taken as a value cannot be distinguished from
+                    # a data attribute statically, so only allow non-call
+                    # attribute loads when their own use is equally local:
+                    # conservatively require the attribute access to be the
+                    # object of ANOTHER attribute access or the operand of
+                    # a comparison/print-style read.  Simplest sound rule:
+                    # allow data-attribute loads only when the result is
+                    # not itself passed as a call argument.
+                    if isinstance(grand, _ast.Attribute) and grand.value is parent:
+                        return
+                    # rec.attr anywhere else: treat as escape unless it is
+                    # a bare read feeding a comparison or arithmetic on the
+                    # VALUE.  Sound simplification: escape.
+                    unsafe[0] = True
+                    return
+                # any other position: escape
+                unsafe[0] = True
+
+        try:
+            uc = _UseCheck()
+            uc.visit(tree)
+        except Exception:
+            continue
+        if unsafe[0]:
+            continue
         result[name] = cls_name
     return result
 
