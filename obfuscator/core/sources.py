@@ -1166,6 +1166,26 @@ class OpcodeMorpher:
             self.dec_map = {self.enc_map[i]: i for i in range(256)}
     def morph(self, code_obj, depth=0):
         if sys.version_info >= (3, 11):
+            # Line audit LA-231: this inertness is correct engineering but was
+            # silent. Python 3.11+ bytecode embeds inline cache entries in the
+            # code stream and the interpreter quickens instructions in place;
+            # permuting opcodes at that layer cannot be made consistent with
+            # the format. The protection is therefore unavailable on every
+            # currently supported Python — operators must HEAR that, not
+            # discover it by measuring a weaker artifact. Warn once per
+            # process; the runtime demap path is version-gated identically,
+            # so behavior stays consistent — just honestly degraded.
+            if not getattr(OpcodeMorpher, '_inert_warned', False):
+                OpcodeMorpher._inert_warned = True
+                try:
+                    import warnings as _nx_mw
+                    _nx_mw.warn(
+                        "opcode morphing is unavailable on Python 3.11+ "
+                        "(inline caches/quickened bytecode); the artifact "
+                        "ships without opcode-permutation protection",
+                        RuntimeWarning, stacklevel=2)
+                except Exception:
+                    pass
             return code_obj
         if depth > 20: return code_obj
         try:
