@@ -2,6 +2,16 @@
 //! issuance for the launcher process liveness — NOT payload attestation.
 //! Canonical payload-integrity attestation lives in
 //! runtime/src/sw_attestation.rs; new attestation logic goes there.
+//!
+//! Line audit LA-122, honest posture: this module currently has NO
+//! production call path. The relay's launch flow is one-shot
+//! spawn-and-wait — there is no supervision channel through which a
+//! launcher-liveness challenge/response exchange could meaningfully run,
+//! and wiring one side of a liveness protocol without the other is
+//! theater, not attestation. This is forward infrastructure for a
+//! supervision architecture that does not exist yet. Until that
+//! architecture lands, do not represent launcher attestation as part of
+//! the shipped enforcement surface.
 use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
