@@ -29,7 +29,7 @@ finding text alone.
 | LA-017 chained comparisons eager | `8da683c6` | short-circuit wiring mirroring `_compile_boolop`: each comparator compiles lazily in its own branch-guarded block, outcomes merge by phi |
 | LA-007 IR parser corrupts round-trip | `7bc5364e` | call operands parsed and attached; phi `[val, label X]` pairs correctly regexed and attached; load type comma stripped |
 
-Regression pins: `tests/test_lineaudit_irgen_regressions.py` (11 tests).
+Regression pins: `tests/test_linefix_irgen_regressions.py` (11 tests).
 Blast radius: 24,646-test sweep green; full irgen suite 59/59 green.
 
 ## Architectural contract established this session — read before continuing
@@ -103,7 +103,7 @@ LA-032/033/034 (TEE/timing), LA-038+ (ROP fallbacks), and many more.
 ## Methodology reminders
 
 - Never batch-fix without per-finding reproduction evidence.
-- Keep pins in `tests/test_lineaudit_irgen_regressions.py` or component-
+- Keep pins in `tests/test_linefix_irgen_regressions.py` or component-
   appropriate files; obey the structural naming convention (no `audit` in
   structural names — prose/documents are fine).
 - Run preflight pipefail-aware before pushing (`set -o pipefail`).
