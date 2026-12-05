@@ -137,3 +137,21 @@ Root-fix design (security-tightening, never loosening — operator constraint):
   (search tests/ for simd_vm) before writing the harness.
 - LA-065 (unknown opcodes clamped to NOP instead of halting) is the sibling
   fix in the same file — same pass candidate, same fail-closed principle.
+
+## Additional fixes (continuation 2)
+
+| LA-064 | `13286b3d` | SIMD VM jumps transfer control fail-closed in all three dispatch loops; OOB targets halt |
+| LA-065 | `6b404daa` | unknown opcodes halt instead of nop-clamping; decode capacity-bounded |
+| LA-066 | `6b404daa` | arithmetic harness assertions now pin register values, not just return codes |
+| LA-073 | `3d9b5c7e` | exec guard + transient manager live for process lifetime via mem::forget |
+
+## HARD LESSON — FFI blast radius (pinned by painful experience)
+
+The LA-065 C signature change (`simd_opcode_decode` gained a capacity
+parameter) silently broke the Rust FFI declaration in `runtime/src/simd_vm.rs`
+— the mismatched extern crashed the ENTIRE cargo test binary mid-run with no
+failure summary (rc=101, death after the simd_vm tests).  Before changing ANY
+C signature in `native/`, sweep ALL consumers: Rust extern blocks (runtime/src),
+Python ctypes/cffi, and the generated-C toolchains.  The Rust crate links
+`native/simd_vm.c` directly via build.rs.  Verification must include
+`cargo test --lib` in runtime/ — 245/245 green after the alignment fix.
