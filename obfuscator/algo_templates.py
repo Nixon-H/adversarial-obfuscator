@@ -87,14 +87,25 @@ _REAL_ALGO_SOURCES = {
     return w
 """,
     "hex_decode": """def {name}(hex_str):
+    # Line audit LA-161: ord(ch) - 87 is correct only for lowercase a-f;
+    # uppercase A-F decoded to negative nibbles, and odd-length input
+    # raised a raw IndexError. Decode both cases explicitly and fail
+    # with a controlled ValueError on malformed input.
+    def _nib(ch):
+        o = ord(ch)
+        if 48 <= o <= 57:
+            return o - 48
+        if 97 <= o <= 102:
+            return o - 87
+        if 65 <= o <= 70:
+            return o - 55
+        raise ValueError("invalid hex digit %r" % ch)
     result = []
     hex_str = hex_str.strip()
+    if len(hex_str) % 2:
+        raise ValueError("odd-length hex string")
     for i in range(0, len(hex_str), 2):
-        hi = ord(hex_str[i])
-        lo = ord(hex_str[i+1])
-        hi_val = hi - 48 if hi >= 48 and hi <= 57 else hi - 87
-        lo_val = lo - 48 if lo >= 48 and lo <= 57 else lo - 87
-        result.append((hi_val << 4) | lo_val)
+        result.append((_nib(hex_str[i]) << 4) | _nib(hex_str[i+1]))
     return bytes(result)
 """,
     "xor_block": """def {name}(data, key):
