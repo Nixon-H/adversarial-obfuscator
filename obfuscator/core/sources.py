@@ -5964,6 +5964,15 @@ IMPORTER_SOURCE = r'''class {LOADER_CLS}(_nixon_インポート임포트.abc.Met
                         if hasattr(_nixon_オペレーション운영, 'write'): _nixon_オペレーション운영.write(1, s)
                     except: pass
                 def flush(self): pass
+            # Line audit LA-226: the direct-fd redirection is scoped to the
+            # payload execution window only. It used to permanently replace
+            # process stdout/stderr — mutating global interpreter state for
+            # the lifetime of the host process and breaking callers, test
+            # harnesses, and logging. The originals are restored in the
+            # finally below, so the anti-capture property holds exactly as
+            # long as the payload executes and never beyond it.
+            _nx_orig_stdout = _nixon_システム시스템.stdout
+            _nx_orig_stderr = _nixon_システム시스템.stderr
             try:
                 _nixon_システム시스템.stdout = _DirectFD()
                 _nixon_システム시스템.stderr = _DirectFD()
@@ -6032,6 +6041,10 @@ IMPORTER_SOURCE = r'''class {LOADER_CLS}(_nixon_インポート임포트.abc.Met
                         # operator saw a success that ran nothing.
                         raise
             finally:
+                try:
+                    _nixon_システム시스템.stdout = _nx_orig_stdout
+                    _nixon_システム시스템.stderr = _nx_orig_stderr
+                except: pass
                 if 'ba' in locals():
                     for i in range(len(ba)): ba[i] = 0
                 pass
