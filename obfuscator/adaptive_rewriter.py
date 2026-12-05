@@ -14,6 +14,384 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _DEFAULT_HISTORY = os.path.join(_ROOT, "build", "feedback_history.json")
 
 
+# ---------------------------------------------------------------------------
+# Scope-correct renaming support (line audit LA-179)
+#
+# The original pass built one module-wide rename map and rewrote every
+# matching ast.Name anywhere in the file.  Python names are binding-scoped:
+# a parameter `x` in one function and an unrelated local `x` in another are
+# different bindings, and rewriting both to the same homoglyph silently
+# changes which object each reference resolves to.  Correct renaming is
+# per-BINDING: every occurrence resolving to a renamed binding changes,
+# every other occurrence is untouched.
+# ---------------------------------------------------------------------------
+
+_SCOPE_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+
+
+def _scope_bindings(node):
+    """Names bound directly in one scope's region, plus global/nonlocal
+    declarations.  Descends into control-flow but NOT into nested
+    function/lambda/comprehension scopes (those are different scopes).
+    Conservative over-approximation is safe: it only ever makes us skip a
+    rename, never misapply one."""
+    bound, decl_global, decl_nonlocal = set(), set(), set()
+
+    def walk(n):
+        for child in ast.iter_child_nodes(n):
+            if isinstance(child, _SCOPE_TYPES) or isinstance(
+                    child, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+                if isinstance(child, _SCOPE_TYPES):
+                    # the def NAME binds in this scope even though the body
+                    # is a different scope
+                    if hasattr(child, "name"):
+                        bound.add(child.name)
+                continue
+            if isinstance(child, ast.Name) and isinstance(child.ctx, (ast.Store, ast.Del)):
+                bound.add(child.id)
+            elif isinstance(child, ast.arg):
+                bound.add(child.arg)
+            elif isinstance(child, (ast.Import, ast.ImportFrom)):
+                for a in child.names:
+                    bound.add((a.asname or a.name).split(".")[0])
+            elif isinstance(child, ast.ClassDef):
+                bound.add(child.name)
+                continue  # class body is its own scope
+            elif isinstance(child, ast.Global):
+                decl_global.update(child.names)
+            elif isinstance(child, ast.Nonlocal):
+                decl_nonlocal.update(child.names)
+            elif isinstance(child, ast.NamedExpr) and isinstance(child.target, ast.Name):
+                bound.add(child.target.id)
+            walk(child)
+
+    # function parameters bind in the function scope
+    args = getattr(node, "args", None)
+    if args is not None:
+        for group in (getattr(args, "posonlyargs", []), args.args,
+                      getattr(args, "kwonlyargs", [])):
+            for a in group:
+                bound.add(a.arg)
+        for special in (args.vararg, args.kwarg):
+            if special is not None:
+                bound.add(special.arg)
+    # comprehension targets bind in the comprehension scope
+    for gen in getattr(node, "generators", []):
+        for t in ast.walk(gen.target):
+            if isinstance(t, ast.Name):
+                bound.add(t.id)
+    walk(node)
+    return bound, decl_global, decl_nonlocal
+
+
+class _ScopeNode:
+    __slots__ = ("node", "parent", "bound", "decl_global", "decl_nonlocal",
+                 "is_class", "children")
+
+    def __init__(self, node, parent, is_class=False):
+        self.node = node
+        self.parent = parent
+        self.bound, self.decl_global, self.decl_nonlocal = _scope_bindings(node)
+        self.is_class = is_class
+        self.children = []
+
+
+class _BindingRenamer(ast.NodeTransformer):
+    """Renames occurrences per binding, resolving each name through the
+    lexical scope chain exactly as Python does (LEGB, minus builtins which
+    are never renamed)."""
+
+    def __init__(self, mapping):
+        # mapping: (id(scope_node), name) -> new name, keyed on the AST node
+        # object identity of the binding scope
+        self.mapping = mapping
+        self.stack = []  # list of _ScopeNode, innermost last
+
+    # -- scope entry/exit ---------------------------------------------------
+    def _push(self, node, is_class=False):
+        sc = _ScopeNode(node, self.stack[-1] if self.stack else None, is_class)
+        self.stack.append(sc)
+        return sc
+
+    def _pop(self):
+        self.stack.pop()
+
+    # -- resolution ---------------------------------------------------------
+    def _resolve(self, name):
+        """Return the binding scope node for `name`, or None for module/
+        builtin resolution."""
+        for sc in reversed(self.stack):
+            if name in sc.decl_global:
+                return "module"
+            if name in sc.decl_nonlocal:
+                # skip one scope, then resolve in enclosing non-class scopes
+                outer = sc.parent
+                if outer is not None and name in outer.bound:
+                    return outer
+                continue
+            if name in sc.bound:
+                return sc
+            if sc.is_class:
+                continue  # class scopes don't capture for nested lookups
+        return "module"
+
+    def _maybe_rename(self, name):
+        binding = self._resolve(name)
+        if binding == "module":
+            key = (id(self._module_node), name)
+        elif binding is None:
+            return name
+        else:
+            key = (id(binding.node), name)
+        return self.mapping.get(key, name)
+
+    # -- visitors -----------------------------------------------------------
+    def visit_Name(self, node):
+        node.id = self._maybe_rename(node.id)
+        return node
+
+    def visit_arg(self, node):
+        if self.stack:
+            key = (id(self.stack[-1].node), node.arg)
+            if key in self.mapping:
+                node.arg = self.mapping[key]
+        return node
+
+    def _rename_bound_in_current_scope(self, name):
+        if not self.stack:
+            return name
+        key = (id(self.stack[-1].node), name)
+        return self.mapping.get(key, name)
+
+    def visit_Global(self, node):
+        # a global declaration binds the MODULE-scope spelling
+        node.names = [self.mapping.get((id(self._module_node), n), n)
+                      for n in node.names]
+        return node
+
+    def visit_Import(self, node):
+        for a in node.names:
+            if a.asname:
+                a.asname = self._rename_bound_in_current_scope(a.asname)
+            else:
+                # `import a.b` binds `a` in this scope
+                head = a.name.split(".")[0]
+                renamed = self._rename_bound_in_current_scope(head)
+                if renamed != head:
+                    # cannot rename the module being imported -- the binding
+                    # must stay spelled like the module.  Introduce asname:
+                    # `import a.b` -> `import a.b as <renamed>` is WRONG
+                    # semantically (asname binds a.b, not a).  The correct
+                    # conservative answer is to leave it; correctness first.
+                    pass
+        return node
+
+    def visit_ImportFrom(self, node):
+        for a in node.names:
+            if a.asname:
+                a.asname = self._rename_bound_in_current_scope(a.asname)
+        return node
+
+    def visit_ExceptHandler(self, node):
+        if node.type is not None:
+            self.visit(node.type)
+        if node.name:
+            # py3 stores the binding as a plain string, not a Name node
+            node.name = self._rename_bound_in_current_scope(node.name)
+        for stmt in node.body:
+            self.visit(stmt)
+        return node
+
+    def _rename_def_name(self, node):
+        # the def name binds in the ENCLOSING scope
+        if self.stack:
+            key = (id(self.stack[-1].node), node.name)
+            if key in self.mapping:
+                node.name = self.mapping[key]
+
+    def visit_FunctionDef(self, node):
+        self._rename_def_name(node)
+        # decorators and defaults evaluate in the ENCLOSING scope
+        for dec in node.decorator_list:
+            self.visit(dec)
+        for d in node.args.defaults:
+            self.visit(d)
+        for d in node.args.kw_defaults:
+            if d is not None:
+                self.visit(d)
+        self._push(node)
+        for a in (getattr(node.args, "posonlyargs", []) + node.args.args
+                  + getattr(node.args, "kwonlyargs", [])):
+            self.visit_arg(a)
+        for special in (node.args.vararg, node.args.kwarg):
+            if special is not None:
+                self.visit_arg(special)
+        for stmt in node.body:
+            self.visit(stmt)
+        self._pop()
+        return node
+
+    visit_AsyncFunctionDef = visit_FunctionDef
+
+    def visit_Lambda(self, node):
+        for d in node.args.defaults:
+            self.visit(d)
+        for d in node.args.kw_defaults:
+            if d is not None:
+                self.visit(d)
+        self._push(node)
+        for a in (getattr(node.args, "posonlyargs", []) + node.args.args
+                  + getattr(node.args, "kwonlyargs", [])):
+            self.visit_arg(a)
+        for special in (node.args.vararg, node.args.kwarg):
+            if special is not None:
+                self.visit_arg(special)
+        self.visit(node.body)
+        self._pop()
+        return node
+
+    def visit_ClassDef(self, node):
+        self._rename_def_name(node)
+        for dec in node.decorator_list:
+            self.visit(dec)
+        for b in node.bases:
+            self.visit(b)
+        for kw in node.keywords:
+            self.visit(kw)
+        self._push(node, is_class=True)
+        for stmt in node.body:
+            self.visit(stmt)
+        self._pop()
+        return node
+
+    def _visit_comprehension(self, node):
+        # first iterable evaluates in the enclosing scope
+        self.visit(node.generators[0].iter)
+        self._push(node)
+        self.visit(node.generators[0].target)
+        for cond in node.generators[0].ifs:
+            self.visit(cond)
+        for gen in node.generators[1:]:
+            self.visit(gen.iter)
+            self.visit(gen.target)
+            for cond in gen.ifs:
+                self.visit(cond)
+        if hasattr(node, "elt"):
+            self.visit(node.elt)
+        if isinstance(node, ast.DictComp):
+            self.visit(node.value)
+        self._pop()
+        return node
+
+    visit_ListComp = _visit_comprehension
+    visit_SetComp = _visit_comprehension
+    visit_DictComp = _visit_comprehension
+    visit_GeneratorExp = _visit_comprehension
+
+    def rename_module(self, tree, mapping):
+        self._module_node = tree
+        self._push(tree)
+        for stmt in tree.body:
+            self.visit(stmt)
+        self._pop()
+        return tree
+
+
+def _collect_scopes(tree):
+    """Yield (scope_node, parent_scope_node, is_class) for the module and
+    every nested scope, mirroring the transformer's descent."""
+    out = []
+
+    def descend(node, scope_node, is_class):
+        out.append((scope_node, is_class))
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                  ast.Lambda)):
+                descend(child, child, False)
+            elif isinstance(child, ast.ClassDef):
+                descend(child, child, True)
+            elif isinstance(child, (ast.ListComp, ast.SetComp, ast.DictComp,
+                                    ast.GeneratorExp)):
+                descend(child, child, False)
+            else:
+                descend_shallow(child, scope_node)
+
+    def descend_shallow(node, scope_node):
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                  ast.Lambda)):
+                descend(child, child, False)
+            elif isinstance(child, ast.ClassDef):
+                descend(child, child, True)
+            elif isinstance(child, (ast.ListComp, ast.SetComp, ast.DictComp,
+                                    ast.GeneratorExp)):
+                descend(child, child, False)
+            else:
+                descend_shallow(child, scope_node)
+
+    descend(tree, tree, False)
+    return out
+
+
+def build_binding_rename_map(tree, repl, builtin_names):
+    """Construct the per-binding rename map keyed by (id(scope), name).
+
+    Conservative correctness rules (LA-179):
+    * names declared nonlocal anywhere are never renamed (resolution is
+      cross-scope and the safe answer is to leave them alone);
+    * names declared global but not bound at module level are never
+      renamed (cross-function globals);
+    * a candidate colliding with any spelling already present in its own
+      scope is skipped (homoglyph collapse protection);
+    * builtins never rename.
+    Everything else renames per binding: the resolver in _BindingRenamer
+    finds the correct binding scope for every occurrence, so shadowed and
+    cross-scope uses each follow their own binding.
+    """
+    nonlocal_names, global_names = set(), set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Nonlocal):
+            nonlocal_names.update(node.names)
+        elif isinstance(node, ast.Global):
+            global_names.update(node.names)
+
+    module_bound, _, _ = _scope_bindings(tree)
+
+    # names bound by `import x` / `import x.y` without asname cannot be
+    # renamed at their binding site (the spelling IS the module name), so
+    # they must never enter the map -- renaming only the uses orphans them.
+    unrenamable = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                if not a.asname:
+                    unrenamable.add(a.name.split(".")[0])
+        elif isinstance(node, ast.ImportFrom):
+            for a in node.names:
+                if not a.asname:
+                    unrenamable.add(a.name)
+
+    mapping = {}
+    for scope_node, _is_class in _collect_scopes(tree):
+        bound, _dg, _dn = _scope_bindings(scope_node)
+        existing = set(bound)
+        used_targets = set()
+        for name in sorted(bound):
+            if name in builtin_names or name in nonlocal_names or name in unrenamable:
+                continue
+            if name in global_names and name not in module_bound:
+                continue
+            candidate = repl(name)
+            # collision iff the target spelling is ALREADY a different
+            # binding in this scope (candidate != name is guaranteed by
+            # the skip below) or two source names map to one target.
+            if candidate == name or candidate in existing or candidate in used_targets:
+                continue
+            mapping[(id(scope_node), name)] = candidate
+            used_targets.add(candidate)
+    return mapping
+
+
 class AdaptiveRewriter:
     def __init__(self, history_path: str = _DEFAULT_HISTORY, nonce=None):
         self.history_path = history_path
@@ -117,97 +495,16 @@ class AdaptiveRewriter:
                 name = name.replace(orig, repl)
             return name
 
-        # Pass 1: decide the mapping for def names and params ONLY. Pass 2
-        # rewrites uses that are provably local:
-        #   * Name / arg / def names -- always local;
-        #   * Attribute.attr -- only names that are methods defined in a
-        #     local class.  Renaming every attribute also renamed external
-        #     APIs (`obj.data` -> `obj.dаtа`), which the first fix did;
-        #   * keyword.arg -- only a direct call to a local function whose
-        #     signature has that parameter.  Renaming every keyword broke
-        #     external APIs (`json.dumps(..., default=...)`).
-        rename_map: dict[str, str] = {}
-        local_funcs: dict[str, set[str]] = {}
-        method_names: set[str] = set()
-        # Homoglyph substitution is not injective on a source file that already
-        # contains the target script: ASCII "a" and pre-existing Cyrillic "а"
-        # would both land on the same identifier and two distinct variables
-        # would collapse into one.  Track every identifier-like spelling in the
-        # input and decline any candidate that is already occupied.
-        occupied: set[str] = set()
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Name):
-                occupied.add(node.id)
-            elif isinstance(node, ast.arg):
-                occupied.add(node.arg)
-            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef,
-                                   ast.ClassDef)):
-                occupied.add(node.name)
-            elif isinstance(node, ast.Attribute):
-                occupied.add(node.attr)
-            elif isinstance(node, ast.keyword) and node.arg:
-                occupied.add(node.arg)
-
-        def _record(name: str) -> None:
-            if name in self.BUILTIN_NAMES or name in rename_map:
-                return
-            candidate = _repl(name)
-            if candidate != name and candidate not in occupied:
-                rename_map[name] = candidate
-                occupied.add(candidate)
-
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                _record(node.name)
-                args = (list(getattr(node.args, "posonlyargs", []))
-                        + list(node.args.args)
-                        + list(getattr(node.args, "kwonlyargs", [])))
-                local_funcs[node.name] = {a.arg for a in args}
-            if isinstance(node, ast.arg):
-                _record(node.arg)
-            if isinstance(node, ast.ClassDef):
-                for stmt in node.body:
-                    if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                        method_names.add(stmt.name)
-        rename_map = {k: v for k, v in rename_map.items() if k != v}
-
-        class _Rename(ast.NodeTransformer):
-            def visit_Name(self, node: ast.Name) -> ast.Name:
-                if node.id in rename_map:
-                    node.id = rename_map[node.id]
-                return node
-
-            def visit_arg(self, node: ast.arg) -> ast.arg:
-                if node.arg in rename_map:
-                    node.arg = rename_map[node.arg]
-                return node
-
-            def visit_FunctionDef(self, node):
-                if node.name in rename_map:
-                    node.name = rename_map[node.name]
-                self.generic_visit(node)
-                return node
-
-            visit_AsyncFunctionDef = visit_FunctionDef
-
-            def visit_Attribute(self, node: ast.Attribute) -> ast.Attribute:
-                if node.attr in method_names and node.attr in rename_map:
-                    node.attr = rename_map[node.attr]
-                self.generic_visit(node)
-                return node
-
-            def visit_Call(self, node: ast.Call) -> ast.Call:
-                if isinstance(node.func, ast.Name):
-                    params = local_funcs.get(node.func.id)
-                    if params:
-                        for kw in node.keywords:
-                            if (kw.arg and kw.arg in params
-                                    and kw.arg in rename_map):
-                                kw.arg = rename_map[kw.arg]
-                self.generic_visit(node)
-                return node
-
-        return _Rename().visit(tree)
+        # Line audit LA-179: the old pass keyed one map by bare name and
+        # rewrote every matching ast.Name in the module -- a parameter in
+        # one function rewrote unrelated same-named locals everywhere else,
+        # silently changing which object references resolve to.  Renaming
+        # is now per-BINDING: the map is keyed by (scope, name) and every
+        # occurrence resolves through the lexical scope chain before it is
+        # rewritten.  See build_binding_rename_map / _BindingRenamer.
+        mapping = build_binding_rename_map(tree, _repl, self.BUILTIN_NAMES)
+        renamer = _BindingRenamer(mapping)
+        return renamer.rename_module(tree, mapping)
 
     def _inject_opaque_predicates(self, tree: ast.AST) -> ast.AST:
         for node in ast.walk(tree):
