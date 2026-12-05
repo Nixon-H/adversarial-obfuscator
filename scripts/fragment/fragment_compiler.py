@@ -253,8 +253,18 @@ class FragmentCompiler:
                 input_regs=frag.input_regs,
             )
             compiled.append(cf)
-            fake_output = struct.pack('<Q', hash(frag.instructions) & 0xFFFFFFFFFFFFFFFF)
-            prev_output = fake_output
+            # LA-548: the pre-fix derived the chain input from
+            # the builtin bytes hash -- process-randomized
+            # (PYTHONHASHSEED), so persisted encrypted
+            # fragments were undecryptable in any other process: the key
+            # chain differed every run.  The chain input is now a
+            # deterministic SHA-256 truncation.  Honest semantics note:
+            # this binds keys to fragment CONTENT in sequence (real
+            # cryptographic chaining -- reorder or tamper breaks the
+            # chain), not to runtime execution outputs, which cannot
+            # exist at compile time by construction.
+            chain_input = hashlib.sha256(frag.instructions).digest()[:8]
+            prev_output = chain_input
         return compiled
 
     def encrypt_single(
