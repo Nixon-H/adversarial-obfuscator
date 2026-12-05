@@ -3379,7 +3379,7 @@ def _nyser_loads(blob):
     import hashlib as _h
     if blob[:4] != b"NYS1":
         raise ValueError("bad NYSER1 magic")
-    if blob[4] != 1:
+    if blob[4] != 2:
         raise ValueError("unsupported NYSER1 format")
     _pos = 5
     def _uvar():
@@ -3429,7 +3429,7 @@ def _nyser_loads(blob):
         if _tag == 0x02:
             return _bl()
         if _tag == 0x03:
-            return _bl().decode()
+            return _bl().decode("utf-8", "surrogatepass")
         if _tag == 0x08:
             _kind = _u8(); _n = _uvar()
             _items = [_const() for _ in range(_n)]
@@ -3439,7 +3439,7 @@ def _nyser_loads(blob):
         raise ValueError("bad NYSER1 tag")
     def _strtup():
         _n = _uvar()
-        return tuple(_bl().decode() for _ in range(_n))
+        return tuple(_bl().decode("utf-8", "surrogatepass") for _ in range(_n))
     def _code():
         _kw = dict(co_argcount=_uvar(), co_posonlyargcount=_uvar(),
                    co_kwonlyargcount=_uvar(), co_nlocals=_uvar(),
@@ -3448,7 +3448,11 @@ def _nyser_loads(blob):
         _n = _uvar(); _kw["co_consts"] = tuple(_const() for _ in range(_n))
         _kw["co_names"] = _strtup(); _kw["co_varnames"] = _strtup()
         _kw["co_freevars"] = _strtup(); _kw["co_cellvars"] = _strtup()
-        _kw["co_filename"] = _bl().decode(); _kw["co_name"] = _bl().decode()
+        _kw["co_filename"] = _bl().decode("utf-8", "surrogatepass")
+        _kw["co_name"] = _bl().decode("utf-8", "surrogatepass")
+        _qualname = _bl().decode("utf-8", "surrogatepass")
+        if hasattr(_tpl, "co_qualname"):
+            _kw["co_qualname"] = _qualname
         _kw["co_firstlineno"] = _uvar(); _kw["co_linetable"] = _bl()
         _kw["co_exceptiontable"] = _bl()
         if not _kw["co_exceptiontable"] and _sys_nyser.version_info < (3, 11):

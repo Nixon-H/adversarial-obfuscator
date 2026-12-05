@@ -7530,20 +7530,38 @@ def {FUNC_RES}():
     except: pass
     return s > 0
 def {FUNC_MEM}():
+    # Memory-timing probe (LA-229): compares the byte-wise wipe workload --
+    # millions of interpreter-level operations -- against the machine's own
+    # bulk-allocation baseline, a single libc-speed operation of equal size.
+    # Under emulation, single-stepping, or per-instruction instrumentation the
+    # interpreter-level workload inflates far beyond the hardware ratio while
+    # the baseline barely moves. The baseline is the minimum of three trials
+    # because interference only ever inflates a measurement, so the minimum is
+    # the machine-intrinsic cost. Returns True only when the ratio grossly
+    # exceeds the hardware envelope (~2k-15k on commodity hardware; the\n    # 512KB workload keeps the probe cost near half a second); the
+    # deliberately conservative threshold keeps heavily loaded machines below
+    # it since load inflates both measurements. A weak auxiliary signal.
     _nixon_ガベージ가비지.disable()
-    t0 = _nixon_時間시간.perf_counter()
-    _ = bytearray(100000) 
-    base = max(_nixon_時間시간.perf_counter() - t0, 0.000001)
-    t0 = _nixon_時間시간.perf_counter()
     try:
-        x = bytearray(5 * 1024 * 1024)
-        {FUNC_WIPE}(x)
-    except: pass
-    diff = _nixon_時間시간.perf_counter() - t0
-    _nixon_ガベージ가비지.enable()
-    if diff > 15.0: 
-        pass
-        return False 
+        base = None
+        for _ in range(3):
+            t0 = _nixon_時間시간.perf_counter()
+            b = bytearray(512 * 1024)
+            e = _nixon_時間시간.perf_counter() - t0
+            del b
+            base = e if base is None else min(base, e)
+        base = max(base, 0.000001)
+        t0 = _nixon_時間시간.perf_counter()
+        try:
+            x = bytearray(512 * 1024)
+            {FUNC_WIPE}(x)
+        except Exception:
+            pass
+        diff = _nixon_時間시간.perf_counter() - t0
+    finally:
+        _nixon_ガベージ가비지.enable()
+    if diff / base > 100000.0:
+        return True
     return False
 def {FUNC_CHECK}():
     if {FUNC_RDTSC}(): _accumulate_poison(17)
