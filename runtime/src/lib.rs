@@ -335,7 +335,16 @@ pub fn init_runtime(config: &RuntimeConfig) {
         let mut tee_system = tee::TeePartition::new(config.tee_type);
         let payload: &[u8] = config.enclave_payload.as_deref().unwrap_or(&[]);
         if let Err(e) = tee_system.init_enclave(payload) {
-            eprintln!("TEE init failed (fallback): {}", e);
+            // Line audit LA-075: this used to print "(fallback)" and keep
+            // running — a build that explicitly requested TEE isolation
+            // executed the payload with no isolation at all, while the
+            // operator believed the protection was armed. There is no
+            // legitimate fallback: if the enclave cannot initialize, the
+            // requested security posture is unavailable, which is exactly
+            // the fail-closed contract every other subsystem in this
+            // function follows.
+            eprintln!("TEE init failed — refusing to run unprotected: {}", e);
+            selfdestruct::scrub_and_exit(1);
         }
         if config.enable_sw_attestation {
             let _measurement = tee_system.get_measurement();
