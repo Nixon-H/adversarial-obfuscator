@@ -18,6 +18,7 @@ under different names.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import platform
 import sys
@@ -288,10 +289,41 @@ def verify_benchmark_integrity(benchmark_dir: str | None = None) -> dict:
     verifier = BenchmarkIntegrityVerifier(root_dir=benchmark_dir)
     file_hashes = verifier.hash_benchmark_files()
     env_fp = verifier.finger_print_environment()
-    tamper = verifier.detect_tampering()
+
+    # LA-337: the pre-fix pipeline always created a fresh verifier and
+    # called the detectors with no baseline -- every run returned
+    # "baseline_set" and no content or environment was EVER compared.
+    # The baseline now persists across runs: the first run establishes
+    # it (honestly labelled), every later run performs the real
+    # comparison the detectors already implement.
+    baseline_path = os.path.join(
+        benchmark_dir or verifier.root, ".integrity_baseline.json")
+    previous = None
+    if os.path.exists(baseline_path):
+        try:
+            with open(baseline_path, encoding="utf-8") as fh:
+                previous = json.load(fh)
+        except (json.JSONDecodeError, OSError):
+            previous = None
+    first_run = previous is None
+
+    tamper = verifier.detect_tampering(
+        None if first_run else previous.get("file_hashes", {}))
     replay = verifier.detect_replay()
-    modify = verifier.detect_modification()
+    modify = verifier.detect_modification(
+        None if first_run else previous.get("env_fingerprint"))
     score = verifier.compute_integrity_score()
+
+    try:
+        os.makedirs(os.path.dirname(baseline_path), exist_ok=True)
+        tmp_path = baseline_path + ".tmp"
+        with open(tmp_path, "w", encoding="utf-8") as fh:
+            json.dump({"file_hashes": file_hashes,
+                       "env_fingerprint": env_fp}, fh)
+        os.replace(tmp_path, baseline_path)
+    except OSError:
+        pass  # baseline persistence is best-effort; comparison already ran
+
     return {
         "file_hashes": file_hashes,
         "env_fingerprint": env_fp,
@@ -299,4 +331,5 @@ def verify_benchmark_integrity(benchmark_dir: str | None = None) -> dict:
         "replay_detection": replay,
         "modification_detection": modify,
         "integrity_score": round(score, 2),
+        "baseline_state": "established" if first_run else "compared",
     }

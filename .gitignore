@@ -135,3 +135,4 @@ timeout-*
 # (stripped from history 2026-12-04 after blocking the GitHub 100MB limit).
 re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/postfix-v2-measured-artifacts/
 re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/prefix-measured-artifacts/
+.integrity_baseline.json
