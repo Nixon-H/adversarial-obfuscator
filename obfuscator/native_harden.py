@@ -799,8 +799,8 @@ def _codesign_flags(superblob):
     """Return (hardened_runtime, library_validation) from a cs superblob.
 
     The superblob is big-endian: magic|length|count, then
-    (type|offset) pairs. Type 0 is the CodeDirectory, whose `flags` field sits
-    0x28 bytes in for version >= 0x20100.
+    (type|offset) pairs. Type 0 is the CodeDirectory, whose `flags` field is
+    the fourth uint32 (offset 0x0C) in every structure version.
     """
     try:
         if len(superblob) < 12:
@@ -820,7 +820,12 @@ def _codesign_flags(superblob):
             cd_magic = struct.unpack_from(">I", superblob, coff)[0]
             if cd_magic != 0xFADE0C02:   # CSMAGIC_CODEDIRECTORY
                 break
-            flags = struct.unpack_from(">I", superblob, coff + 0x28)[0]
+            # Line audit LA-196: flags is the CodeDirectory's FOURTH field —
+            # magic(0x00) length(0x04) version(0x08) flags(0x0C) in every
+            # version since the structure exists (cs_blobs.h). The 0x28 read
+            # landed in hash fields and reported hardened-runtime=False for
+            # genuinely signed objects — verification inverted.
+            flags = struct.unpack_from(">I", superblob, coff + 0x0C)[0]
             return bool(flags & CS_RUNTIME), bool(flags & CS_RESTRICT)
     except (struct.error, IndexError):
         pass
@@ -1022,7 +1027,13 @@ def check(object_report, platform_name, toolchain=None):
     partial = []
     if object_report.get("cfg") and object_report.get("cfg_data"):
         if not object_report.get("cfg_instrumented"):
-            partial.append("cfg_not_instrumented")
+            # Line audit LA-197: CF_INSTRUMENTED absent means the guard
+            # checks were never COMPILED IN — indirect calls verify against
+            # nothing at all and the GUARD_CF bit is decorative. That is not
+            # a weaker-but-real protection (the function-table case below);
+            # it is no protection, so it belongs with the inert verdicts
+            # that fail the check, not the partial notes that don't.
+            inert.append("cfg_not_instrumented")
         if not object_report.get("cfg_function_table"):
             partial.append("cfg_no_function_table")
     # CET COMPAT IS A DllCharacteristics BIT (measured 2026-11-21 with

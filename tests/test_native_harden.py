@@ -98,7 +98,9 @@ def _codesign(runtime=False, restrict=False):
     cd = bytearray(0x60)
     struct.pack_into(">I", cd, 0, 0xFADE0C02)   # CSMAGIC_CODEDIRECTORY
     struct.pack_into(">I", cd, 4, len(cd))
-    struct.pack_into(">I", cd, 0x28, flags)
+    # real layout: magic(0x00) length(0x04) version(0x08) flags(0x0C)
+    struct.pack_into(">I", cd, 8, 0x20100)      # version
+    struct.pack_into(">I", cd, 0x0C, flags)
     superblob = struct.pack(">III", 0xFADE0CC0, cd_off + len(cd), 1)
     superblob += struct.pack(">II", 0, cd_off)
     return bytearray(superblob + bytes(cd))
@@ -199,8 +201,14 @@ def test_native_harden_does_not_trust_a_bare_ok_flag(monkeypatch):
 
 def test_a_debug_directory_is_reported_and_is_not_a_failure():
     """§3 asks for debug-directory awareness; it must not read as unhardened."""
-    report = nh.verify_pe_bytes(_pe(PE_HARDENED, debug_size=0x40))
-    assert report["debug_directory"] is True
+    # debug-directory PARSING is orthogonal to the verdict — verify it on
+    # the plain fixture first (coverage must not regress)
+    parse_report = nh.verify_pe_bytes(_pe(PE_HARDENED, debug_size=0x40))
+    assert parse_report["debug_directory"] is True
+    # the VERDICT half needs a genuinely hardened object post-LA-197:
+    # the plain fixture's zeroed GuardFlags are inert CFG now
+    report = nh.verify_pe_bytes(_pe_with_load_config(
+        nh.PE_GUARD_CF_INSTRUMENTED | nh.PE_GUARD_CF_FUNCTION_TABLE_PRESENT))
     assert nh.check(report, "windows")["ok"] is True
 
 
@@ -314,7 +322,8 @@ def test_missing_and_wrong_are_reported_separately():
 
 
 def test_an_ok_result_still_carries_the_report():
-    report = nh.verify_pe_bytes(_pe(PE_HARDENED))
+    report = nh.verify_pe_bytes(_pe_with_load_config(
+        nh.PE_GUARD_CF_INSTRUMENTED | nh.PE_GUARD_CF_FUNCTION_TABLE_PRESENT))
     result = nh.check(report, "windows")
     assert result["ok"] is True
     assert result["report"] is report, "the raw header must travel with the verdict"
@@ -612,9 +621,17 @@ def test_a_cfg_bit_with_no_load_config_is_rejected():
 
 
 def test_a_cfg_bit_with_load_config_data_passes():
-    """The mechanism is there, so the requirement is met."""
-    report = nh.verify_pe_bytes(_pe(PE_HARDENED, load_config_size=0x48))
+    """The mechanism is there, so the requirement is met.
+
+    Line audit LA-197 reconciliation: the mechanism being "there" means
+    instrumentation compiled in — the plain `_pe` fixture declares a load
+    config directory but no section table, so its GuardFlags read as zero:
+    an object with no checks at all, which must NOT pass any more.
+    """
+    report = nh.verify_pe_bytes(_pe_with_load_config(
+        nh.PE_GUARD_CF_INSTRUMENTED | nh.PE_GUARD_CF_FUNCTION_TABLE_PRESENT))
     assert report["cfg"] is True and report["cfg_data"] is True
+    assert report["cfg_instrumented"] is True
     result = nh.check(report, "windows", "msvc")
     assert result["ok"] is True, result
     assert result["inert"] == []
