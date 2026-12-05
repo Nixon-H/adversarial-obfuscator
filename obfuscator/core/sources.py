@@ -4634,6 +4634,32 @@ class {CUSTOM_VM_CLS}:
     OP_MOV = 0; OP_ADD = 1; OP_XOR = 2; OP_JMP = 3; OP_CMP = 4
     OP_PUSH = 5; OP_POP = 6; OP_CALL = 7; OP_RET = 8; OP_LOAD = 9
     OP_STORE = 10; OP_SHL = 11; OP_SHR = 12; OP_AND = 13; OP_OR = 14; OP_HALT = 15
+    # Line audit LA-223: operand widths are the compile/execute CONTRACT.
+    # The compiler once serialised every integer operand as two bytes while
+    # the executor decoded per-opcode mixed widths — register indices one
+    # byte, immediates and jump targets two — so bytecode produced by the
+    # VM's own compiler never executed with the intended semantics. This
+    # table is the single source of truth: compile encodes exactly these
+    # widths, and the executor's decode below must always match it.
+    #   width 1 = register index / small value, width 2 = immediate / address
+    _OPERAND_WIDTHS = {
+        0: (1, 2),   # OP_MOV dst, imm16
+        1: (1, 1),   # OP_ADD dst, src
+        2: (1, 1),   # OP_XOR dst, src
+        3: (2,),     # OP_JMP target
+        4: (1, 1),   # OP_CMP a, b
+        5: (1,),     # OP_PUSH src
+        6: (1,),     # OP_POP dst
+        7: (2,),     # OP_CALL target
+        8: (),       # OP_RET
+        9: (1, 2),   # OP_LOAD dst, addr16
+        10: (2, 1),  # OP_STORE addr16, src
+        11: (1, 1),  # OP_SHL dst, amt
+        12: (1, 1),  # OP_SHR dst, amt
+        13: (1, 1),  # OP_AND dst, src
+        14: (1, 1),  # OP_OR dst, src
+        15: (),      # OP_HALT
+    }
     _opcode_map = None
     _inverse_map = None
     def __init__(self, seed=None):
@@ -4663,15 +4689,22 @@ class {CUSTOM_VM_CLS}:
     def {METHOD_VM_COMPILE}(self, instructions):
         bytecode = bytearray()
         omap = {CUSTOM_VM_CLS}._opcode_map
+        widths_table = {CUSTOM_VM_CLS}._OPERAND_WIDTHS
         for inst in instructions:
             op = inst[0]
             encoded_op = omap.get(op, op)
             bytecode.append(encoded_op & 0xFF)
-            for operand in inst[1:]:
-                if isinstance(operand, int):
-                    bytecode.extend(operand.to_bytes(2, 'big', signed=True) if operand < 0 else operand.to_bytes(2, 'big'))
-                else:
-                    bytecode.extend(int(operand).to_bytes(2, 'big'))
+            widths = widths_table.get(op)
+            if widths is None:
+                raise ValueError("vm-compile: unknown opcode %r — refusing to emit bytecode the executor cannot decode" % (op,))
+            operands = list(inst[1:])
+            if len(operands) != len(widths):
+                raise ValueError("vm-compile: opcode %r takes %d operands, got %d — emitting it would desynchronise the executor's decode stream" % (op, len(widths), len(operands)))
+            for operand, width in zip(operands, widths):
+                value = int(operand)
+                if not (0 <= value < (1 << (8 * width))):
+                    raise ValueError("vm-compile: operand %r does not fit its contracted %d-byte width — truncating it would silently corrupt semantics" % (value, width))
+                bytecode.extend(value.to_bytes(width, 'big'))
         return bytes(bytecode)
     def {METHOD_VM_EXECUTE}(self, bytecode, max_steps=10000):
         imap = {CUSTOM_VM_CLS}._inverse_map
@@ -4770,12 +4803,21 @@ class {WHITEBOX_CRYPTO_CLS}:
             tbox = bytearray(256)
             inv_tbox = bytearray(256)
             round_key = key_bytes[round_num * 4:(round_num + 1) * 4]
+            # Line audit LA-224: the old mixing expression was not a bijection
+            # — only ~90/256 distinct outputs — so colliding entries overwrote
+            # each other in inv_tbox and inversion could never decrypt. A
+            # substitution table MUST be a permutation. This builds one by
+            # key-seeded Fisher-Yates shuffle: every input maps to a distinct
+            # output, so the inverse table is total and correct. The seed is
+            # sha256(key material) — deterministic across processes, so
+            # encrypt and decrypt always agree.
+            seed_bytes = _nixon_ハッシュ해시.sha256(bytes(round_key) + bytes([round_num])).digest()
+            rng = _nixon_ランダム랜덤.Random(int.from_bytes(seed_bytes[:8], 'big'))
+            perm = list(range(256))
+            rng.shuffle(perm)
             for i in range(256):
-                mixed = i
-                for kb in round_key:
-                    mixed = ((mixed * 167 + kb + round_num * 31) ^ (mixed >> 3)) & 0xFF
-                tbox[i] = mixed
-                inv_tbox[mixed] = i
+                tbox[i] = perm[i]
+                inv_tbox[perm[i]] = i
             {WHITEBOX_CRYPTO_CLS}._tboxes.append(bytes(tbox))
             {WHITEBOX_CRYPTO_CLS}._inv_tboxes.append(bytes(inv_tbox))
     @staticmethod
