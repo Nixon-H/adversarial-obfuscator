@@ -260,19 +260,17 @@ impl TeePartition {
             return Err("Enclave region is null".to_string());
         }
 
-        let result = format!(
-            "TEE: executed fn_id={} with {} bytes of input (software fallback)",
-            fn_id,
-            input.len(),
-        );
-        eprintln!("{}", result);
-
-        let mut output = Vec::new();
-        output.extend_from_slice(&fn_id.to_le_bytes());
-        output.extend_from_slice(&input.len().to_le_bytes());
-        output.extend_from_slice(input);
-
-        Ok(output)
+        // Line audit LA-094: this function used to format a message, echo
+        // the untrusted input back, and return Ok -- callers believing
+        // sensitive logic executed inside a TEE received an echo produced
+        // by ordinary untrusted code.  There is no honest software
+        // substitute for enclave execution: a "simulated" enclave provides
+        // zero isolation, and pretending otherwise is the vulnerability
+        // itself.  Until a real ECALL dispatch exists, the correct answer
+        // is a loud failure.
+        let _ = (fn_id, input);
+        Err("execute_in_enclave: no hardware TEE is available and no ECALL              dispatch table is implemented; refusing to fabricate an              execution result (LA-094)"
+            .to_string())
     }
 
     pub fn get_measurement(&self) -> [u8; 32] {
@@ -575,10 +573,16 @@ mod tests {
 
     #[test]
     fn test_execute_in_enclave() {
+        // LA-094 contract: with no hardware TEE, execution must fail
+        // loudly rather than echo untrusted input as if real enclave
+        // computation had occurred.
         let mut tee = TeePartition::new(TeeType::None);
         tee.init_enclave(b"payload").unwrap();
-        let result = tee.execute_in_enclave(42, b"input data").unwrap();
-        assert!(!result.is_empty());
+        let result = tee.execute_in_enclave(42, b"input data");
+        assert!(result.is_err(), "echo-as-execution must never succeed");
+        let msg = result.err().unwrap();
+        assert!(msg.contains("refusing to fabricate"),
+                "error must state that no result was fabricated");
     }
 
     #[test]
