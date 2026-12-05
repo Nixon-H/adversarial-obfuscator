@@ -557,3 +557,9 @@ Window state: ~126 findings fixed-or-verified, 103 pin files, pushed through d3d
 
 - LA-176 med (680993b1): `lower_source_self_contained` inlined the 140-function shim wholesale — any payload binding spelled `_nxk_*` was clobbered by the shim or captured generated call sites. Fix: collision-free prefix selection before lowering, deterministic escalation (`_nxk2_`, `_nxk3_`...) threaded through lowering, shim-def renaming, and import emission; reproducible builds, no-collision path byte-unchanged. Pins: tests/test_linefix_lowering_collision.py; 147/147 lowering blast radius.
 - LA-177 med (3176d0bb): classification keyed everything by bare `node.name` — same-named methods across classes and nested homonyms silently overwrote each other in scores and results, each inheriting the wrong category. Fix: `_qualified_function_names` (`Class.method`, `outer.inner`) keys both `_compute_scores` and `classify_functions`; module-level functions keep bare keys for consumer compatibility; explicit decorations accept qualified or leaf spelling; patterns match leaf names. Both key consumers verified iteration-based (no bare-name lookups). Pins: tests/test_linefix_classification_qualnames.py.
+
+## Addendum 34 — window tail (2026-12-04 late window)
+
+- LA-185 critical / LA-186 critical: verified already fixed at HEAD from hidden windows (docstring+future-aware prompt insertion; allowlist-based escape analysis in internal_rename), both with existing pin coverage.
+- LA-187 high (02a199d7 + df71150a): lowering shim `bytes.hex` rejected the documented sep/bytes_per_sep form — variadic forwarding; end-to-end pin repaired for escape-nesting artifact. 143/144 blast radius green.
+- Queue scan: LA-157, LA-168, LA-184, LA-188–LA-199 open (LA-191 has pin but no fix marker — verify next window); LA-200 fixed. Mac validation channel note: `mac-mini` ssh alias unresolved this window — rediscover channel next window.
