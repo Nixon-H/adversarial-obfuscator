@@ -209,35 +209,64 @@ class SecurityInvariantEngine:
             return result
 
         lines = self._read_lines(build_py)
-        stage_calls = set()
-        for i, line in enumerate(lines, 1):
-            stripped = line.strip()
-            if stripped.startswith("stage_") and "(" in stripped:
-                fn_name = stripped.split("(")[0].strip()
-                stage_calls.add(fn_name)
+        # LA-620: call sites are assignments, conditionals, and nested
+        # expressions ('result = stage_x(...)', 'if not stage_y(...):')
+        # -- none of them START with the stage name, so the pre-fix
+        # startswith detection matched nothing.  A stage function is
+        # called when its name appears followed by an open paren; import
+        # lines carry no parens after the name and cannot false-positive.
+        build_text = "\n".join(lines)
+        stage_calls = set(re.findall(r"\b(stage_\w+)\s*\(", build_text))
 
         phases_init = os.path.join(self.root_dir, "scripts", "stages", "__init__.py")
+        exported_stages = set()
         if os.path.exists(phases_init):
             init_lines = self._read_lines(phases_init)
+            # LA-620: the pre-fix regex searched for retired 'phase_*'
+            # names AND skipped every line containing 'import'/'from' --
+            # but stage exports live exactly in 'from .stageNN_x import
+            # stage_y' lines, so the invariant found zero functions and
+            # vacuously passed while checking nothing.  Extraction now
+            # parses the actual re-export lines for stage_* names, and
+            # finding zero exports is itself a CRITICAL failure (an
+            # invariant that checks nothing must not pass).
             for i, line in enumerate(init_lines, 1):
                 stripped = line.strip()
-                if "import" in stripped or "from" in stripped:
+                if not stripped.startswith("from ."):
                     continue
-                match = re.search(r"phase_(\w+)", stripped)
-                if match:
-                    fn_name = f"phase_{match.group(1)}"
-                    if fn_name not in stage_calls:
-                        result.passed = False
-                        result.violations.append(InvariantViolation(
-                            invariant_name="no_feature_unreachable",
-                            severity="HIGH",
-                            file_path="scripts/stages/__init__.py",
-                            line_number=i,
-                            description=f"Phase function '{fn_name}' is NOT called from build.py",
-                            code_snippet=stripped[:120],
-                        ))
+                if " import " not in stripped:
+                    continue
+                names_part = stripped.split(" import ", 1)[1]
+                names_part = names_part.strip().strip("()")
+                for name in names_part.split(","):
+                    name = name.strip()
+                    if name.startswith("stage_"):
+                        exported_stages.add(name)
 
-        result.checks_performed = len(stage_calls)
+            for fn_name in sorted(exported_stages):
+                if fn_name not in stage_calls:
+                    result.passed = False
+                    result.violations.append(InvariantViolation(
+                        invariant_name="no_feature_unreachable",
+                        severity="HIGH",
+                        file_path="scripts/stages/__init__.py",
+                        line_number=0,
+                        description=f"Stage function '{fn_name}' is NOT called from build.py",
+                        code_snippet="",
+                    ))
+
+        if not exported_stages:
+            result.passed = False
+            result.violations.append(InvariantViolation(
+                invariant_name="no_feature_unreachable",
+                severity="CRITICAL",
+                file_path="scripts/stages/__init__.py",
+                line_number=0,
+                description="no stage_* exports found -- invariant checked nothing (vacuous pass is forbidden)",
+                code_snippet="",
+            ))
+
+        result.checks_performed = len(exported_stages)
         return result
 
     def _check_no_tautological_proof(self) -> InvariantResult:
