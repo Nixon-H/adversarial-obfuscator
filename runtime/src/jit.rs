@@ -451,16 +451,22 @@ fn safe_nop_positions(block: &[u8]) -> Vec<usize> {
     positions
 }
 
-/// Decrypt a block, apply polymorphic transformations, and return an owning
-/// executable allocation that wipes and unmaps itself on drop.
+/// Apply polymorphic transformations to a PLAINTEXT block and return an
+/// owning executable allocation that wipes and unmaps itself on drop.
+///
+/// Line audit LA-098: this function used to xor-decrypt its input, but its
+/// only caller (decrypt_and_jit) had already AES-CTR-decrypted the block --
+/// the plaintext was "decrypted" a second time into garbage and the garbage
+/// was executed.  Decryption happens exactly once, in the caller, with the
+/// real cipher; this function transforms plaintext.
 pub fn polymorphic_jit_compile(
-    encrypted_block: &[u8],
+    plaintext_block: &[u8],
     key: &[u8; 32],
     seed: u64,
 ) -> Result<JitCode, String> {
-    let mut decrypted = encrypted_block.to_vec();
+    let _ = key; // transformations are seeded, not keyed; plaintext input
+    let mut decrypted = plaintext_block.to_vec();
     let decrypted_guard = unsafe { ScrubOnDrop::new(decrypted.as_mut_ptr(), decrypted.len()) };
-    xor_decrypt(&mut decrypted, key);
     randomize_register_allocation(&mut decrypted, seed);
 
     let mut block_vec = decrypted.to_vec();
@@ -2247,9 +2253,7 @@ mod tests {
             let _serial = alloc_serial();
         let key: [u8; 32] = [0xAB; 32];
         let original = vec![0x48, 0x31, 0xc0, 0xc3];
-        let mut encrypted = original.clone();
-        xor_decrypt(&mut encrypted, &key);
-        let code = polymorphic_jit_compile(&encrypted, &key, 0).expect("compile");
+                let code = polymorphic_jit_compile(&original, &key, 0).expect("compile");
         assert!(!code.as_ptr().is_null());
         let _ = unsafe { code.execute(&[]) }.expect("execute");
     }
@@ -2259,11 +2263,9 @@ mod tests {
             let _serial = alloc_serial();
         let key: [u8; 32] = [0xCD; 32];
         let original = vec![0x48, 0x31, 0xc0, 0xc3];
-        let mut encrypted = original.clone();
-        xor_decrypt(&mut encrypted, &key);
-
-        let r1 = polymorphic_jit_compile(&encrypted, &key, 1).unwrap();
-        let r2 = polymorphic_jit_compile(&encrypted, &key, 2).unwrap();
+        
+        let r1 = polymorphic_jit_compile(&original, &key, 1).unwrap();
+        let r2 = polymorphic_jit_compile(&original, &key, 2).unwrap();
 
         let mut buf1 = [0u8; 4];
         let mut buf2 = [0u8; 4];
@@ -2722,10 +2724,8 @@ mod tests {
             let _serial = alloc_serial();
             let key: [u8; 32] = [0x5A; 32];
             let blob = blob_simple_arith();
-            let mut encrypted = blob.clone();
-            xor_decrypt(&mut encrypted, &key);
             for seed in [0u64, 1, 42, 1337] {
-                let code = polymorphic_jit_compile(&encrypted, &key, seed).expect("compile");
+                let code = polymorphic_jit_compile(&blob, &key, seed).expect("compile");
                 let result = unsafe { code.execute(&[]) }.expect("execute");
                 assert_eq!(result, 12, "seed {seed} changed behavior");
             }
@@ -2859,10 +2859,8 @@ mod tests {
             let _serial = alloc_serial();
             let key: [u8; 32] = [0x77; 32];
             let blob = blob_frame_pointer();
-            let mut encrypted = blob.clone();
-            xor_decrypt(&mut encrypted, &key);
             for seed in [0u64, 42] {
-                let code = polymorphic_jit_compile(&encrypted, &key, seed).expect("compile");
+                let code = polymorphic_jit_compile(&blob, &key, seed).expect("compile");
                 let result = unsafe { code.execute(&[]) }.expect("execute");
                 assert_eq!(result, 42, "seed {seed}");
             }

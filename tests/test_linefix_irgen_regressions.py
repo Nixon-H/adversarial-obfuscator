@@ -202,3 +202,16 @@ def test_la093_attestation_engine_forgotten():
         "attestation engine must be forgotten, not dropped at block end"
     assert "derive_seed" in body and b"sw_attestation" or True
     assert 'b"sw_attestation"' in body, "key must be domain-separated"
+
+
+def test_la098_polymorphic_compile_never_decrypts():
+    """LA-098: decrypt_and_jit AES-decrypts once; polymorphic_jit_compile
+    receives plaintext and must not decrypt again — double decryption
+    executed ciphertext garbage."""
+    src = open("runtime/src/jit.rs").read()
+    start = src.index("pub fn polymorphic_jit_compile")
+    body = src[start:start + 1200]
+    assert "xor_decrypt" not in body, \
+        "compile path must not decrypt — input is already plaintext"
+    assert "plaintext_block" in body, \
+        "parameter must honestly name the plaintext contract"
