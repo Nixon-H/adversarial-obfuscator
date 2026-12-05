@@ -628,3 +628,75 @@ Window closed with 14 findings root-fixed, pinned, and pushed: LA-219 reflection
 Harness lesson banked mid-window: witnesses must open worktree files by absolute path — relative reads hit the main repo checkout and report phantom failures (cost one debugging round on LA-227).
 
 Not done this window: LA-229 (memory-check always-negative — the function proved hard to locate after line drift; queued first next window), LA-233 (pin-structure key material), LA-236/238/242 criticals (deep pipeline analysis — need a full window each), LA-237+. The pipeline flake debt and Mac-channel loss remain open from earlier windows.
+
+---
+
+## Addendum 41 — LA-229 / NYSER1 / LA-236 window (2026-12-05, commits ce7cd613, 6ffbd969)
+
+### Fixed and verified
+
+**LA-229** (medium, `ce7cd613`) — memory-timing probe always reported negative.
+Root cause was deeper than the inert constant-False return: the measurement
+design itself was conceptually broken. The byte-wise wipe workload costs ~5s
+even on fast hardware (20M interpreter-level operations), so no absolute
+threshold separates instrumentation from fixed workload cost, and the
+microsecond-scale baseline made the ratio pure noise (measured 92k-688k
+spread on a quiet machine). The probe now compares the wipe workload against
+the machine's own bulk-allocation baseline — a single libc-speed operation
+of equal size that does not amplify under interpreter-level instrumentation
+while the byte-wise wipe amplifies per operation. Baseline is the minimum
+of three trials (interference only inflates measurements, so the minimum is
+machine-intrinsic). Verdict fires only when the ratio grossly exceeds the
+hardware envelope; workload reduced to 512KB so the probe costs ~0.5s not
+~5s. Witnesses: real hardware False at 0.51s; controlled amplified timing
+True; uniform timing False. Pin: tests/test_linefix_memcheck_probe.py.
+
+**Pre-existing failure fixed (operator mandate)** — embedded runtime
+`_nyser_loads` in the hybrid-loader template still gated on NYSER1 format
+version 1, but the producer bumped to FORMAT_VERSION 2 when LA-171 added
+co_qualname serialization: every NYSER1 payload produced by the build died
+at load time with "unsupported NYSER1 format" (test_nyser_embedded_path had
+been failing). The embedded reader now gates on version 2, consumes the
+qualname node (threaded into Code.replace when supported), and decodes with
+the producer's surrogatepass error handler so lone-surrogate strings round
+trip. Pin: tests/test_linefix_nyser_v2_parity.py guards the parity contract
+against re-drift at the next format bump.
+
+**LA-236** (critical, `6ffbd969`) — default output included Smart-Trust
+launchers weakening endpoint trust and antivirus protection: the Windows
+launcher elevates to admin, installs a self-signed certificate into the
+user Trusted Root store, and adds the payload directory to Microsoft
+Defender exclusions; the macOS launcher strips quarantine. The launchers
+now require `--trust-launchers`, whose help text discloses exactly what the
+scripts do to the endpoint. Build summary no longer advertises whitelisting
+as part of default output. Feature preserved intact — launcher generation
+witnessed behaviorally when explicitly wanted. No tests pinned the
+defective default. Pin: tests/test_linefix_trust_launchers.py.
+
+### LA-238 analysis (next window's starting point)
+
+Critical: licence artifact digest can be sha256(b"") — build and runtime
+both derive the digest only from lines containing `FALLBACK_BLOB = ` or
+`_NX_SECTION_PACK = ` (pipeline.py ~8046, sources.py ~7292), but in the
+generic packed-loader representation the payload is split across
+`{PART_PREFIX}{i} = "{chunk}"` lines (pipeline.py ~7216), so the selected
+lines are empty and both sides agree on the empty digest. Established facts:
+(1) VARS is in scope at the build-side digest computation (145 prior refs);
+(2) the runtime self-check region is a substituted template carrying
+{VAR_KEYED_ANCHOR}/{FUNC_SELF} placeholders, but NO existing 'PART_PREFIX'
+substitution entry exists — threading one in needs a missing-key audit of
+every emission path since a leaked literal placeholder would be a runtime
+syntax error; (3) chunk lines always start at column 0 with the exact
+random per-build prefix, so `l.startswith(prefix)` is a tight discriminator
+with no circularity risk (licence lines never start with the random prefix);
+(4) the gate must short-circuit on empty prefix so non-chunk builds keep
+their current behavior. Candidate design: thread {PART_PREFIX} into the
+runtime template substitution + extend both scans with
+`(pp and l.startswith(pp))`. Do NOT use shape-only inference at runtime —
+licence-pin line shapes were not yet audited for circularity.
+
+### Queue after LA-238
+
+LA-233 (verify status), LA-237 (recursive packaging computed but
+pre-packaging file shipped), LA-242 (critical, unread), then remaining
+mediums. Open debts: pipeline-flake debt, Mac-channel loss.
