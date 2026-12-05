@@ -94,9 +94,11 @@ class IndistinguishabilityObfuscator:
             return {'error': 'failed to convert IR to branching program'}
         t1 = time.time()
 
-        flat = [m0 for m0, _m1 in original_bp.matrices]
-        randomized = randomize_bp(flat)
-        obf_pairs = [(r, r) for r in randomized]
+        # LA-629: randomize the PAIRS with shared positional randomization
+        # -- the pre-fix flattened m0 only and duplicated it into both
+        # branches, destroying all bit-dependent behavior.
+        from scripts.io_research.np_obfuscation import randomize_bp_pairs
+        obf_pairs = randomize_bp_pairs(original_bp.matrices)
         obf_bp = MatrixBranchingProgram(
             obf_pairs,
             start_vector=original_bp.start_vector,

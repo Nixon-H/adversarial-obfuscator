@@ -22,9 +22,19 @@ class MatrixBranchingProgram:
         output_index: int = 0,
     ):
         self.matrices = matrices
-        self.start_vector = start_vector if start_vector is not None else np.eye(1)
         self.output_index = output_index
         self.dim = matrices[0][0].shape[0] if matrices else 1
+        if start_vector is not None:
+            self.start_vector = start_vector
+        else:
+            # LA-626: np.eye(1) is a 1x1 MATRIX, not a vector -- every
+            # matmul either dimensionally failed or produced matrix-shaped
+            # results whose float(result[idx]) measured the wrong object.
+            # A branching program starts from the first basis row vector
+            # of the program dimension.
+            v = np.zeros(self.dim)
+            v[0] = 1.0
+            self.start_vector = v
 
     def evaluate(self, input_bits: list[int], param_values: np.ndarray | None = None) -> float:
         result = self.start_vector.copy()
@@ -85,6 +95,42 @@ def randomize_bp(matrices: list[np.ndarray]) -> list[np.ndarray]:
             r_prev = rand_mats[-1]
             result.append(r_prev @ matrices[i])
 
+    return result
+
+
+def randomize_bp_pairs(pairs: list) -> list:
+    """Kilian-style randomization of a bit-dependent branching program.
+
+    LA-629: the pipeline flattened only m0 from every (m0, m1) pair,
+    randomized that one-dimensional sequence, then duplicated each
+    randomized matrix into BOTH branches -- so evaluation never depended
+    on any input bit and the obfuscated program computed a different
+    function than the original.  The correct construction shares the
+    same randomization matrices R_i between both branches at each
+    position: positional telescoping cancellation then holds for EVERY
+    input bit string, preserving the program's bit-dependent semantics
+    exactly while still randomizing every matrix.
+    """
+    n = len(pairs)
+    if n <= 1:
+        return list(pairs)
+
+    d = pairs[0][0].shape[0]
+    rng = np.random.default_rng()
+    rand_mats = [_random_invertible(d, rng) for _ in range(n - 1)]
+
+    result = []
+    for i, (m0, m1) in enumerate(pairs):
+        if i == 0:
+            r_inv = np.linalg.inv(rand_mats[0])
+            result.append((m0 @ r_inv, m1 @ r_inv))
+        elif i < n - 1:
+            r_prev = rand_mats[i - 1]
+            r_inv = np.linalg.inv(rand_mats[i])
+            result.append((r_prev @ m0 @ r_inv, r_prev @ m1 @ r_inv))
+        else:
+            r_prev = rand_mats[-1]
+            result.append((r_prev @ m0, r_prev @ m1))
     return result
 
 
