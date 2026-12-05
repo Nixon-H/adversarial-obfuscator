@@ -689,11 +689,79 @@ class DataProtector:
                 # pack and failed closed on every host).
                 self._dict_names: set[str] = set()
 
+            def _scan_eligible_names(self, node: ast.AST) -> set:
+                """LA-373: key encryption is only semantics-preserving when
+                EVERY use of the dict (and any alias) is a direct subscript.
+                Membership tests, .get(), iteration, copy, calls, returns
+                and any other escape keep plaintext-key semantics, so a
+                dict with any such use must keep plaintext keys entirely.
+                Scan the scope (nested scopes excluded) and return the set
+                of names used ONLY as subscript values or simple aliases.
+                """
+                subscripted = set()
+                aliased_as = {}   # alias name -> source name
+                escaped = set()
+                nested = (ast.FunctionDef, ast.AsyncFunctionDef,
+                          ast.ClassDef, ast.Lambda)
+
+                def visit(n, parent):
+                    for child in ast.iter_child_nodes(n):
+                        if child is not n and isinstance(child, nested) and n is not node:
+                            continue  # nested scope: different namespace
+                        if isinstance(child, ast.Name):
+                            # n is the actual parent of child here (the
+                            # `parent` parameter is n's own parent).
+                            if isinstance(n, ast.Subscript) and n.value is child:
+                                subscripted.add(child.id)
+                            elif isinstance(n, ast.Assign) and child in n.targets:
+                                pass  # binding target: neutral, not a use
+                            elif isinstance(n, ast.Assign) and n.value is child:
+                                aliased_as_names = [t.id for t in n.targets
+                                                    if isinstance(t, ast.Name)]
+                                for an in aliased_as_names:
+                                    aliased_as[an] = child.id
+                                subscripted.add(child.id)  # aliasing is a safe use, resolved below
+                            elif isinstance(n, ast.arg):
+                                pass
+                            elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) or isinstance(child, ast.Constant):
+                                pass
+                            else:
+                                escaped.add(child.id)
+                        visit(child, child)
+
+                for stmt in getattr(node, "body", []):
+                    visit(stmt, node)
+                # attribute access (d.get/d.keys/d.copy) escapes even though
+                # the Name sits under an Attribute node
+                def attr_scan(n):
+                    for child in ast.iter_child_nodes(n):
+                        if isinstance(child, ast.Attribute) and isinstance(child.value, ast.Name):
+                            escaped.add(child.value.id)
+                        attr_scan(child)
+                for stmt in getattr(node, "body", []):
+                    attr_scan(stmt)
+                # membership / iteration / calls: any Name in those positions
+                # was already caught by the generic escape branch above.
+                # resolve aliases transitively: an alias escapes if its source escaped
+                eligible = set()
+                for name in subscripted | set(aliased_as):
+                    root = name
+                    seen = set()
+                    while root in aliased_as and root not in seen:
+                        seen.add(root)
+                        root = aliased_as[root]
+                    if name not in escaped and root not in escaped:
+                        eligible.add(name)
+                return eligible
+
             def _enter_scope(self, node: ast.AST) -> ast.AST:
                 saved = self._dict_names
                 self._dict_names = set()
+                saved_eligible = getattr(self, "_eligible_names", set())
+                self._eligible_names = self._scan_eligible_names(node)
                 self.generic_visit(node)
                 self._dict_names = saved
+                self._eligible_names = saved_eligible
                 return node
 
             def visit_FunctionDef(self, node: ast.FunctionDef) -> ast.AST:
@@ -730,7 +798,17 @@ class DataProtector:
                             self._dict_names.discard(t.id)
                     return self.generic_visit(node)
 
-                if isinstance(node.value, ast.Dict):
+                # LA-373: encrypt keys ONLY when every use of the binding
+                # name (and aliases) in this scope is a direct subscript.
+                # Otherwise the dict keeps plaintext keys and its
+                # subscripts stay plaintext too -- semantics preserved.
+                target_names = [t.id for t in node.targets if isinstance(t, ast.Name)]
+                eligible = getattr(self, "_eligible_names", None)
+                encryptable = (
+                    eligible is None  # pre-scan unavailable: legacy path
+                    or any(tn in eligible for tn in target_names)
+                )
+                if isinstance(node.value, ast.Dict) and encryptable:
                     mutated = self._mutate_dict_literal(node.value)
                 else:
                     mutated = node.value
@@ -743,7 +821,7 @@ class DataProtector:
                         target_id = t.id
                         break
 
-                if target_id:
+                if target_id and encryptable:
                     # This name now owns a dict whose keys are encrypted
                     # below, so its string subscripts must be encrypted too.
                     self._dict_names.add(target_id)
@@ -832,7 +910,11 @@ class DataProtector:
 
                 return ast.Dict(keys=list(new_keys), values=list(new_values))
 
-        return StructureMutator(self).visit(tree)
+        mutator = StructureMutator(self)
+        # LA-373: the module level is a scope too -- compute eligibility
+        # before visiting so module-level dicts follow the same rule.
+        mutator._eligible_names = mutator._scan_eligible_names(tree)
+        return mutator.visit(tree)
 
     def _generate_decoy_keys(self) -> list[str]:
         candidates = [
