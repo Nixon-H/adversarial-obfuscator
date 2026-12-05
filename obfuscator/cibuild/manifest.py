@@ -93,6 +93,18 @@ def glibc_version():
     return None
 
 
+def macos_version():
+    """Build-host macOS version tuple, or None for non-macOS systems."""
+    try:
+        ver = platform.mac_ver()[0]
+        if ver:
+            parts = ver.split(".")
+            return tuple(int(p) for p in parts[:2] if p.isdigit()) or None
+    except Exception:
+        pass
+    return None
+
+
 def environment_fingerprint():
     """The load-time environment description a manifest is matched against."""
     return {
@@ -101,6 +113,7 @@ def environment_fingerprint():
         "python_impl": platform.python_implementation().lower(),
         "abi_tag": abi_tag(),
         "libc": ("glibc", glibc_version()) if current_os() == "linux" else None,
+        "macos_version": macos_version() if current_os() == "macos" else None,
     }
 
 
@@ -206,6 +219,26 @@ def compatibility_problems(manifest, env=None):
         elif tuple(ml[1] or (0, 0)) > tuple(el[1] or (0, 0)):
             problems.append("glibc floor: binary needs %s, host has %s"
                             % (ml[1], el[1]))
+    if env["os"] == "macos":
+        # Line audit LA-147: the module documents macOS deployment target
+        # as a floor under the same rule as glibc, and manifests carry
+        # macos_target — but nothing enforced it, so a binary built for a
+        # newer target could be selected on an older host and fail to
+        # load. Same conservative shape as libc: unknown on either side
+        # is a mismatch, because guessing wrong bricks the artifact.
+        mt = manifest.get("macos_target")
+        hv = env.get("macos_version")
+        if not mt or not hv:
+            problems.append("macos target: unknown on one side (binary %r, host %r)"
+                            % (mt, hv))
+        else:
+            def _vtuple(v):
+                if isinstance(v, str):
+                    return tuple(int(p) for p in v.split(".")[:2] if p.isdigit())
+                return tuple(v)
+            if _vtuple(mt) > _vtuple(hv):
+                problems.append("macos floor: binary needs %s, host has %s"
+                                % (_vtuple(mt), _vtuple(hv)))
     return problems
 
 
