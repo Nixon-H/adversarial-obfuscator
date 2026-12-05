@@ -57,7 +57,16 @@ class LayerScore:
     @property
     def resistance(self) -> float:
         """Fraction of the payload the analyst failed to recover."""
-        return max(0.0, min(1.0, 1.0 - self.mean_recall))
+        # Line audit LA-159: the module doctrine declares ``cracked`` the
+        # PRIMARY signal with recall only refining it, but resistance was
+        # computed from recall alone — a layer the analyst fully cracked
+        # could still top the ranking. Cracked now gates: a compromised
+        # layer shows no resistance regardless of proxy measurements, and
+        # recall refines the uncompromised fraction. Cells predating the
+        # cracked field contribute rate 0.0, preserving the prior
+        # recall-only behaviour for legacy evidence.
+        recall_resistance = max(0.0, min(1.0, 1.0 - self.mean_recall))
+        return max(0.0, (1.0 - self.cracked_rate) * recall_resistance)
 
     @property
     def value(self) -> float:
@@ -140,6 +149,12 @@ def _load_cells(paths: Iterable[str]) -> list:
         for cell in doc.get("cells", []) or []:
             if isinstance(cell, dict) and cell.get("arm"):
                 cells.append(cell)
+    # Line audit LA-160: cells recorded with status="error" are harness
+    # or provider failures — recall 0.0 and surface_chars 0 — and scoring
+    # them as resistance evidence inverted the benchmark's meaning: a
+    # timed-out attack read as perfect zero-cost protection. The campaign
+    # doctrine is explicit: invalid evidence is not resistance evidence.
+    cells = [c for c in cells if str(c.get("status", "ok")).lower() != "error"]
     return cells
 
 
@@ -156,6 +171,9 @@ def score_layers(cells: Iterable[dict]) -> list:
     for cell in cells:
         arm = str(cell.get("arm")).strip()
         if not arm:
+            continue
+        if str(cell.get("status", "ok")).lower() == "error":
+            # see LA-160 — error cells are harness failures, not evidence
             continue
         entry = by_layer.setdefault(arm, {
             "cracked": [], "recall": [], "surface": [], "models": set(),
@@ -209,7 +227,10 @@ def recommend(paths: Iterable[str], *,
     return Recommendation(
         keep=keep, drop=drop, unmeasured=unmeasured,
         scores=scores, cells_used=len(cells),
-        models=tuple(sorted({s.models[0] for s in measured if s.models})),
+        # Line audit LA-158: union every observed model — picking index 0
+        # per layer collapsed multi-model evidence to an arbitrary entry
+        # and understated the confidence signal the report claims.
+        models=tuple(sorted({m for s in measured for m in s.models})),
     )
 
 
