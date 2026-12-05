@@ -12,6 +12,13 @@ fn main() {
     }
 
     println!("cargo:rerun-if-changed={}", simd_src.display());
+    // Line audit LA-068: simd_vm.c includes simd_vm.h, but the header was
+    // never declared a dependency — editing it left the stale object file
+    // linked in with inconsistent ABI/layout assumptions.
+    let simd_hdr = simd_src.with_extension("h");
+    if simd_hdr.exists() {
+        println!("cargo:rerun-if-changed={}", simd_hdr.display());
+    }
 
     let out_dir = std::env::var("OUT_DIR").unwrap();
     let obj_path = Path::new(&out_dir).join("simd_vm.o");
