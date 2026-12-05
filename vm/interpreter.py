@@ -790,6 +790,11 @@ class VMInterpreter:
         if 0 <= addr < len(self.state["memory"]):
             val = self.state["memory"][addr] ^ key
             self._set_reg(dst, val)
+        else:
+            # LA-116: same violation class as plain LOAD — a memory
+            # violation must halt, not vanish into a silent no-op that
+            # leaves the destination register stale.
+            self.state["halted"] = True
 
     def _handle_enc_store(self):
         """
@@ -805,6 +810,9 @@ class VMInterpreter:
         key = self._reg(key_reg) & 0xFF
         if 0 <= addr < len(self.state["memory"]):
             self.state["memory"][addr] = (self._reg(src) ^ key) & 0xFF
+        else:
+            # LA-116: memory violations halt, consistent with plain STORE.
+            self.state["halted"] = True
 
     def _handle_enc_add(self):
         """
