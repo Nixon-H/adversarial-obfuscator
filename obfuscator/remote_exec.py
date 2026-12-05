@@ -732,13 +732,13 @@ def extract_remote_functions(tree: ast.AST, source: str = "") -> list:
     return found
 
 
-def stub_source(func: ExtractedFunction) -> str:
+def stub_source(func: ExtractedFunction, helper: str = "_nx_call_remote") -> str:
     """The client-side stub: no implementation, fails closed."""
     return (
         "def %s(*args, **kwargs):\n"
         '    """Executed on the operator\'s service; not present in this build."""\n'
-        "    return _nx_call_remote(%r, list(args), kwargs=kwargs)\n"
-        % (func.name, func.name))
+        "    return %s(%%r, list(args), kwargs=kwargs)\n"
+        % (func.name, helper) % (func.name,))
 
 
 def _assert_self_contained_remote_functions(source: str, marked: list) -> None:
@@ -888,6 +888,27 @@ def split_module(source: str) -> tuple:
 
     _assert_self_contained_remote_functions(source, marked)
 
+    # Line audit LA-194: the embedded client helper is inserted at module
+    # level under the fixed spelling `_nx_call_remote` — a payload already
+    # binding that name had its binding overwritten (or captured the
+    # helper's call sites). Escalate deterministically past every payload
+    # binding; the embedded source and every stub follow the same spelling.
+    import re as _re
+    payload_names = set()
+    for _n in ast.walk(tree):
+        if isinstance(_n, ast.Name) and isinstance(_n.ctx, (ast.Store, ast.Del)):
+            payload_names.add(_n.id)
+        elif isinstance(_n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            payload_names.add(_n.name)
+    helper = "_nx_call_remote"
+    _hx = 0
+    while helper in payload_names:
+        _hx += 1
+        helper = "_nx_call_remote__%d" % _hx
+    embedded = EMBEDDED_CLIENT_SOURCE
+    if helper != "_nx_call_remote":
+        embedded = _re.sub(r"\b_nx_call_remote\b", helper, EMBEDDED_CLIENT_SOURCE)
+
     remote = []
     edits = []
     insert_at = len(source.splitlines())
@@ -901,7 +922,7 @@ def split_module(source: str) -> tuple:
         insert_at = min(insert_at, marker.lineno - 1)
         edits.append((marker.lineno - 1, marker.end_lineno, []))
         edits.append((node.lineno - 1, node.end_lineno,
-                      [stub_source(func) + "\n"]))
+                      [stub_source(func, helper) + "\n"]))
     edits.extend(_marker_import_edits(tree))
 
     replacement_starts = {}
@@ -919,7 +940,7 @@ def split_module(source: str) -> tuple:
     index = 0
     while index < len(lines):
         if index == insert_at:
-            out.append(EMBEDDED_CLIENT_SOURCE)
+            out.append(embedded)
         if index in replacement_starts:
             end, replacement = replacement_starts[index]
             out.extend(replacement)
@@ -935,7 +956,7 @@ def split_module(source: str) -> tuple:
         out.append(lines[index])
         index += 1
     if insert_at >= len(lines):
-        out.append(EMBEDDED_CLIENT_SOURCE)
+        out.append(embedded)
     client = "".join(out)
     try:
         compile(client, "<remote-client>", "exec")
