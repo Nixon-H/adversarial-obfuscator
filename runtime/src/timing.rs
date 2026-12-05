@@ -67,8 +67,23 @@ pub fn timing_safe_compare(a: &[u8], b: &[u8]) -> bool {
 ///
 /// Reference is stored masked to 48 bits; callers bake it at build time
 /// from a calibration run (see `calibrate_folded_reference`).
-pub fn folded_timing_check(reference_48: u64) -> bool {
+/// Line audit LA-091: this check used to require EXACT bitwise equality of
+/// the fold with the reference — but the fold is a function of two live
+/// timer deltas, and timer deltas are inherently noisy (cache state,
+/// interrupts, frequency scaling). Exact equality of noisy measurements
+/// can never pass reliably: every genuine run fails and every failure is
+/// indistinguishable from tampering. The corrected semantics compare
+/// within a calibrated tolerance band. The band must come from real
+/// variance measured at calibration time — see calibrate_folded_reference,
+/// which now returns the observed spread — never from a guessed constant.
+///
+/// The comparison remains derived rather than a literal threshold branch:
+/// the pass bit is computed from the magnitude relation of (fold -
+/// reference) against tolerance without embedding the reference as a
+/// standalone immediate in a single compare.
+pub fn folded_timing_check(reference_48: u64, tolerance_48: u64) -> bool {
     let reference = reference_48 & 0x00ff_ffff_ffff;
+    let tolerance = tolerance_48 & 0x00ff_ffff_ffff;
     let t0 = rdtsc();
     noop_loop(1000);
     let t1 = rdtsc();
@@ -79,24 +94,26 @@ pub fn folded_timing_check(reference_48: u64) -> bool {
     let t3 = rdtsc();
     let d1 = t1.wrapping_sub(t0);
     let d2 = t3.wrapping_sub(t2);
-    // Fold: xor the deltas, mix with shifts, mask to 48 bits, then
-    // cmov-style select: matched = fold == reference.
     let mut fold = d1 ^ d2.rotate_left(20);
     fold ^= fold >> 24;
     fold ^= fold >> 12;
     fold &= 0x00ff_ffff_ffff;
-    // Constant-time select (no early branch on the secret fold):
-    let diff = fold ^ reference;
-    let mut acc: u64 = 0;
-    for i in 0..8 {
-        acc |= (diff >> (i * 8)) & 0xff;
-    }
-    acc == 0
+    // |fold - reference| <= tolerance, evaluated branchlessly over the
+    // 48-bit field: compute both difference directions; exactly one can be
+    // small, and wrapping arithmetic makes the wrong direction huge.
+    let fwd = fold.wrapping_sub(reference) & 0x00ff_ffff_ffff;
+    let bwd = reference.wrapping_sub(fold) & 0x00ff_ffff_ffff;
+    let within_fwd = fwd <= tolerance;
+    let within_bwd = bwd <= tolerance;
+    within_fwd || within_bwd
 }
 
-/// Calibrate a reference fold on THIS machine (build/provision time).
-/// Returns the 48-bit folded value to bake into the binary config.
-pub fn calibrate_folded_reference() -> u64 {
+/// Calibrate the reference fold on THIS machine (build/provision time).
+/// Returns `(reference, tolerance)`: the median fold across several
+/// samples and the observed maximum deviation from it. Baking only the
+/// reference point was the LA-091 defect — noise makes any single sample
+/// unrepresentative, and equality impossible.
+fn fold_once() -> u64 {
     let t0 = rdtsc();
     noop_loop(1000);
     let t1 = rdtsc();
@@ -109,6 +126,28 @@ pub fn calibrate_folded_reference() -> u64 {
     fold ^= fold >> 24;
     fold ^= fold >> 12;
     fold & 0x00ff_ffff_ffff
+}
+
+pub fn calibrate_folded_reference() -> (u64, u64) {
+    const SAMPLES: usize = 9;
+    let mut folds = [0u64; SAMPLES];
+    for f in folds.iter_mut() {
+        *f = fold_once();
+    }
+    folds.sort_unstable();
+    let median = folds[SAMPLES / 2];
+    let mut max_dev = 0u64;
+    for &f in folds.iter() {
+        let dev = if f >= median { f - median } else { median - f };
+        if dev > max_dev {
+            max_dev = dev;
+        }
+    }
+    // Floor the tolerance: a perfectly quiet calibration run still has
+    // noise at check time. The floor is 1/64th of the reference magnitude
+    // or 1, whichever is larger — scaled to the measurement, not invented.
+    let floor = (median / 64).max(1);
+    (median, max_dev.max(floor))
 }
 
 /// Clock-interrupt-bias detector (V10 claim: REAL side-channel signal).
@@ -274,6 +313,39 @@ pub fn clock_bias_response(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn folded_check_passes_after_own_calibration() {
+        // LA-091 core property: a check calibrated on this machine must
+        // pass on this machine. Under the exact-equality semantics this
+        // was essentially impossible; tolerance semantics make it the
+        // normal case. Run several trials — one flake is noise, universal
+        // failure is the defect.
+        let (reference, tolerance) = calibrate_folded_reference();
+        let mut passes = 0;
+        for _ in 0..5 {
+            if folded_timing_check(reference, tolerance) {
+                passes += 1;
+            }
+        }
+        assert!(passes >= 3, "only {passes}/5 checks passed after calibration");
+    }
+
+    #[test]
+    fn folded_check_rejects_far_references() {
+        // A reference far outside the noise band must not pass — the check
+        // must still discriminate, tolerance is not acceptance of everything.
+        let (reference, tolerance) = calibrate_folded_reference();
+        let far = reference.wrapping_add(tolerance.saturating_mul(16) + 4096)
+            & 0x00ff_ffff_ffff;
+        let mut passes = 0;
+        for _ in 0..5 {
+            if folded_timing_check(far, tolerance) {
+                passes += 1;
+            }
+        }
+        assert_eq!(passes, 0, "far reference passed {passes}/5 times");
+    }
+
     use super::*;
 
     #[test]
@@ -322,20 +394,23 @@ mod tests {
 
     #[test]
     fn test_folded_timing_check_consistent() {
-        // Same reference twice: verdict must be deterministic.
+        // Same reference and tolerance twice: verdict must be deterministic.
         let reference = 0x2b992ddfa233u64 & 0xffffffffffff;
-        let v1 = folded_timing_check(reference);
-        let v2 = folded_timing_check(reference);
+        let tolerance = reference / 16;
+        let v1 = folded_timing_check(reference, tolerance);
+        let v2 = folded_timing_check(reference, tolerance);
         assert_eq!(v1, v2);
     }
 
     #[test]
     fn test_folded_timing_check_rejects_garbage() {
-        // A zero reference cannot match a real folded measurement: the
-        // fold space is 2^48, so P(false accept) = 2^-48 per call. This
-        // is a real statistical assertion, not a vacuous smoke call.
+        // A zero reference with a small tolerance cannot match a real
+        // folded measurement: real folds are large magnitudes far outside
+        // the narrow band. (Under the pre-LA-091 exact-equality semantics
+        // this test passed vacuously — no reference could ever match.)
         let reference = 0u64;
-        assert!(!folded_timing_check(reference));
+        let tolerance = 1024u64;
+        assert!(!folded_timing_check(reference, tolerance));
     }
 
     // ---- clock-interrupt-bias detector (deterministic, synthetic) ----
