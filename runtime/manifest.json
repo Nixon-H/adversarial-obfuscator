@@ -9,7 +9,6 @@
     "selfdestruct",
     "exec_guard"
   ],
-  "build_seed": "",
   "encryption": {
     "algorithm": "aes-256-ctr",
     "key_derivation": "aes-256(seed) over the block counter, two 16-byte outputs concatenated (matches runtime/src/decrypt.rs derive_block_key)"
@@ -22,5 +21,6 @@
     "on_exit": true,
     "on_detach": true,
     "memory_scrub": true
-  }
+  },
+  "build_seed_sha256": ""
 }

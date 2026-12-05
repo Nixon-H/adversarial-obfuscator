@@ -34,17 +34,32 @@ def _checked_in():
 def test_generated_manifest_matches_the_build_input():
     generated = generate_manifest(build_seed=FIXED_SEED)
     checked_in = _checked_in()
-    # build_seed is injected by build.rs, so the placeholder differs by design.
-    generated.pop("build_seed")
-    checked_in.pop("build_seed")
+    # the manifest carries only the seed FINGERPRINT (LA-069): the cleartext
+    # seed must never be written into a shipped artifact, since it is the root
+    # of the runtime key derivation. The placeholder differs by design.
+    generated.pop("build_seed_sha256")
+    checked_in.pop("build_seed_sha256")
     assert generated == checked_in
 
 
-def test_checked_in_build_seed_is_an_injected_placeholder():
-    seed = _checked_in()["build_seed"]
-    assert seed == "" or (
-        len(seed) == 64 and all(c in "0123456789abcdef" for c in seed)
-    ), seed
+def test_checked_in_manifest_carries_no_cleartext_seed():
+    """LA-069: the seed must never appear in cleartext — only a one-way
+    fingerprint placeholder that build tooling may fill."""
+    checked = _checked_in()
+    assert "build_seed" not in checked
+    fp = checked["build_seed_sha256"]
+    assert fp == "" or (
+        len(fp) == 64 and all(c in "0123456789abcdef" for c in fp)
+    ), fp
+
+
+def test_generated_manifest_never_contains_cleartext_seed():
+    generated = generate_manifest(build_seed=FIXED_SEED)
+    assert "build_seed" not in generated
+    assert FIXED_SEED not in str(generated)
+    import hashlib
+    assert generated["build_seed_sha256"] == hashlib.sha256(
+        FIXED_SEED.encode()).hexdigest()
 
 
 def test_encryption_description_names_the_real_derivation():

@@ -17,11 +17,22 @@ def generate_manifest(
     if build_seed is None:
         build_seed = secrets.token_hex(32)
 
+    # SECURITY (line audit LA-069): the build seed must never be written
+    # into the shipped manifest in cleartext — it is the root input of the
+    # runtime key derivation (runtime/src/decrypt.rs derive_block_key), so
+    # publishing it hands the attacker every block key.  Nothing consumes
+    # the seed from this manifest; the seed is compiled into the binary or
+    # carried through the build-time channel.  What the manifest may carry
+    # is a one-way fingerprint, which lets operators verify which seed a
+    # build used without exposing the seed itself.
+    import hashlib
+    seed_fingerprint = hashlib.sha256(build_seed.encode()).hexdigest()
+
     manifest: dict = {
         "version": "1.0.0",
         "payload_type": payload_type,
         "features": features,
-        "build_seed": build_seed,
+        "build_seed_sha256": seed_fingerprint,
         "encryption": {
             "algorithm": "aes-256-ctr",
             "key_derivation": (

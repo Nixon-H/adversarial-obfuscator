@@ -45,11 +45,19 @@ pub fn find_text_bounds() -> Option<(usize, usize)> {
         if line.contains("[vdso]") || line.contains("[vvar]") || line.contains("[stack]") || line.contains("/dev/") {
             continue;
         }
-        let cols: Vec<&str> = line.splitn(5, ' ').collect();
-        if cols.len() < 5 || cols[1] != "r-xp" {
+        // Line audit LA-071: maps rows are whitespace-separated with
+        // variable-width padding before the pathname:
+        //   00400000-00452000 r-xp 00000000 08:02 173521     /usr/bin/cat
+        // splitn(5, ' ') leaves the inode number glued to the front of the
+        // "path", so the own-image comparison below could never match and
+        // text-bound discovery silently failed on every normal binary.
+        // split_whitespace() collapses the padding correctly; the pathname
+        // is the sixth field when present.
+        let cols: Vec<&str> = line.split_whitespace().collect();
+        if cols.len() < 6 || cols[1] != "r-xp" {
             continue;
         }
-        let path = cols[4].trim();
+        let path = cols[5..].join(" ");
         if path.is_empty() || path.starts_with('[') {
             continue;
         }
