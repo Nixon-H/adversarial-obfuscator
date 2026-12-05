@@ -258,6 +258,13 @@ class IrInstruction:
 
     def __str__(self):
         """Serialize instruction to IR text format."""
+        # Raw passthrough: instructions parsed faithfully from IR text keep
+        # their original serialization byte-exactly (see irgen/watermark.py
+        # load_ir); structured re-serialization is only for instructions
+        # built or mutated programmatically.
+        raw = getattr(self, '_raw_text', None)
+        if raw is not None:
+            return raw
         if self.opcode == 'alloca':
             r = f"{self.result.name} = alloca {self.result_type}" if self.result else f"alloca {self.result_type}"
             return r

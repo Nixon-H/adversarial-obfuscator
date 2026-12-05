@@ -32,6 +32,7 @@ Dependencies:
 """
 
 import hashlib
+import json
 import os
 import random
 import re
@@ -963,6 +964,11 @@ def main():
         "--seed", default="00" * 16,
         help="Build seed used to authenticate marker placement (hex)",
     )
+    embed_p.add_argument(
+        "--metadata", default=None,
+        help="Metadata JSON from the gen command (string or @path) — carries "
+             "the ECC-encoded bits so error-corrected watermarks round-trip",
+    )
 
     detect_p = sub.add_parser("detect", help="Detect watermark in IR")
     detect_p.add_argument("input", help="Input IR file")
@@ -989,6 +995,18 @@ def main():
         print(f"Watermark: {wm.hex()}")
         print(f"Bit count: {meta.get('bit_count', 0)}")
         print(f"BCH used: {meta.get('bch_used', False)}")
+        # Line audit LA-045: gen printed only the hex — the metadata needed
+        # to embed with error correction (encoded bits, bch_used, patterns)
+        # never left the process, so the advertised gen/embed/detect
+        # workflow could not round-trip ECC watermarks at all.  Emit the
+        # consumable metadata as JSON.
+        meta_out = dict(meta)
+        meta_out["build_seed"] = (
+            meta_out["build_seed"].hex()
+            if isinstance(meta_out.get("build_seed"), (bytes, bytearray))
+            else meta_out.get("build_seed"))
+        meta_out["watermark_hex"] = wm.hex()
+        print(f"Metadata JSON: {json.dumps(meta_out)}")
 
     elif args.command == "embed":
         from .compile import ir_module_to_text
@@ -1000,9 +1018,26 @@ def main():
             "bch_used": False,
             "build_seed": bytes.fromhex(args.seed),
         }
-        for byte in watermark_bytes:
-            for i in range(7, -1, -1):
-                meta["encoded"].append((byte >> i) & 1)
+        if args.metadata:
+            # Line audit LA-045: embed used to recompute raw bits with
+            # bch_used hardcoded False, so error-corrected watermarks from
+            # gen could never round-trip through the CLI.  Consume the gen
+            # metadata when supplied.
+            mtext = args.metadata
+            if mtext.startswith("@"):
+                with open(mtext[1:], encoding="utf-8") as mf:
+                    mtext = mf.read()
+            supplied = json.loads(mtext)
+            for key in ("encoded", "patterns", "bch_used", "bit_count"):
+                if key in supplied:
+                    meta[key] = supplied[key]
+            if supplied.get("build_seed"):
+                meta["build_seed"] = bytes.fromhex(supplied["build_seed"]) \
+                    if isinstance(supplied["build_seed"], str) else supplied["build_seed"]
+        if not meta["encoded"]:
+            for byte in watermark_bytes:
+                for i in range(7, -1, -1):
+                    meta["encoded"].append((byte >> i) & 1)
 
         module: IrModule = load_ir(args.input)
         module = embed_watermark(module, watermark_bytes, meta)
@@ -1033,69 +1068,112 @@ def main():
 
 def load_ir(path: str) -> IrModule:
     """
-    Load an IR module from a text file.
+    Load an IR module from a text file faithfully.
 
-    Simple parser that handles module, function, and basic block
-    definitions. Populates blocks with NOP instructions for
-    structure detection.
+    Line audit LA-045: the pre-fix parser populated blocks with NOPs or
+    partial skeletons and DISCARDED the original instructions — embedding
+    a watermark through the CLI corrupted the input IR it was meant to
+    protect while reporting success.  This parser preserves every
+    non-terminator instruction byte-exactly as raw-text passthrough (with
+    the opcode head parsed for structural analysis), and parses br/jmp/ret
+    terminators into structured mutable form matching IrInstruction's
+    serialization exactly.  Round-tripping a module through load_ir +
+    ir_module_to_text preserves its content.
     """
-    from .compile import IrModule, IrFunction, IrBlock, IrInstruction
+    from .compile import IrModule, IrFunction, IrInstruction
 
     module = IrModule(os.path.basename(path))
     current_func: Optional[IrFunction] = None
-    current_block: Optional[IrBlock] = None
+    current_block = None
+
+    def parse_instruction_line(line: str):
+        """Parse one instruction line; returns (opcode, structured-or-None)."""
+        parts = line.split()
+        if not parts:
+            return "", None
+        if parts[0].startswith("%") and len(parts) > 2 and parts[1] == "=":
+            return parts[2], None
+        return parts[0], None
 
     with open(path) as f:
         for line in f:
             stripped = line.strip()
             if not stripped:
                 continue
-            if stripped.startswith("module @"):
+            if stripped == "}":
+                # function close — end the current parse context; without
+                # this the brace was ingested as an instruction line
+                current_func = None
+                current_block = None
+            elif stripped.startswith("module @"):
                 module.name = stripped.split("@", 1)[1].strip()
             elif stripped.startswith("func @"):
-                name_part = stripped.split("@", 1)[1]
-                func_name = name_part.split("(")[0].strip()
-                current_func = IrFunction(func_name)
+                # func @name(%x: i32, %y: i64) -> i32 { — parameters and
+                # return type are semantic content; dropping them was part
+                # of the LA-045 lossy-parse corruption
+                m_func = re.match(
+                    r"func\s+@(\S+?)\s*\(([^)]*)\)\s*(?:->\s*(\S+))?\s*\{?",
+                    stripped)
+                if m_func:
+                    func_name, params_text, ret_text = m_func.groups()
+                else:
+                    func_name = stripped.split("@", 1)[1].split("(")[0].strip()
+                    params_text, ret_text = "", None
+                from .compile import IrType as _IrType
+                ret_type = _IrType(ret_text) if ret_text else _IrType.void()
+                current_func = IrFunction(func_name, ret_type)
+                if params_text.strip():
+                    for param in params_text.split(","):
+                        param = param.strip()
+                        if not param:
+                            continue
+                        pm = re.match(r"(%\S+?)\s*:\s*(\S+)$", param)
+                        if pm:
+                            # IrFunction stores bare names — the emitter
+                            # supplies the % sigil on serialization
+                            current_func.params.append(
+                                (pm.group(1).lstrip("%"), _IrType(pm.group(2))))
+                        else:
+                            current_func.params.append((param.lstrip("%"), _IrType("i32")))
                 module.functions.append(current_func)
                 current_block = None
-            elif stripped.endswith(":") and not stripped.startswith(" ") and current_func:
+            elif stripped.endswith(":") and current_func is not None \
+                    and not stripped.startswith(("%", "store", "ret", "br", "jmp", "call")):
                 label = stripped.rstrip(":")
                 current_block = current_func.new_block(label)
-            elif current_block and current_func:
-                parts = stripped.split()
-                if (len(parts) > 2 and parts[0].startswith("%")
-                        and parts[1] == "="):
-                    op = parts[2]
-                else:
-                    op = parts[0] if parts else ""
-                if op == "ret":
-                    current_block.set_terminator("ret")
-                elif op == "jmp":
-                    labels = [parts[i + 1].rstrip(",")
-                              for i, p in enumerate(parts)
-                              if p == "label" and i + 1 < len(parts)]
-                    if labels:
-                        current_block.set_terminator("jmp", operands=[labels[0]])
-                elif op == "br":
-                    labels = [parts[i + 1].rstrip(",")
-                              for i, p in enumerate(parts)
-                              if p == "label" and i + 1 < len(parts)]
-                    cond = (parts[2].rstrip(",")
-                            if len(parts) > 2 else "cond")
-                    if len(labels) >= 2:
+            elif current_block is not None and current_func is not None:
+                op, _ = parse_instruction_line(stripped)
+                if op == "br":
+                    # br i1 <cond>, label <t>, label <f>
+                    m_br = re.match(
+                        r"br\s+\S+\s+(\S+?),\s+label\s+(\S+?),\s+label\s+(\S+)\s*$",
+                        stripped)
+                    if m_br:
+                        cond, t_lbl, f_lbl = m_br.groups()
                         current_block.set_terminator(
-                            "br", operands=[cond, labels[0], labels[1]])
-                elif op == "nop":
-                    current_block.nop()
-                elif op in ("alloca", "store", "load", "add", "sub", "mul",
-                            "div", "and", "or", "xor", "eq", "ne", "lt",
-                            "le", "gt", "ge", "icmp", "select", "gep",
-                            "call", "zext", "sext", "trunc", "bitcast"):
-                    # The detector classifies watermark blocks by opcode
-                    # presence; keep the instruction (the old parser
-                    # replaced every line with a NOP, so every block
-                    # looked empty and detection always failed).
-                    current_block.instructions.append(IrInstruction(op))
+                            "br", operands=[cond, t_lbl, f_lbl])
+                        continue
+                elif op == "jmp":
+                    m_jmp = re.match(r"jmp\s+label\s+(\S+)\s*$", stripped)
+                    if m_jmp:
+                        current_block.set_terminator("jmp", operands=[m_jmp.group(1)])
+                        continue
+                elif op == "ret":
+                    # ret <type> <value> | ret void
+                    rparts = stripped.split(None, 2)
+                    if len(rparts) >= 3:
+                        current_block.set_terminator(
+                            "ret", operands=[rparts[1], rparts[2]])
+                    else:
+                        current_block.set_terminator("ret")
+                    continue
+                # non-terminator: opaque faithful preservation — the opcode
+                # head supports structural analysis (watermark detection
+                # classifies blocks by opcode presence) while the raw text
+                # re-serializes byte-exactly
+                inst = IrInstruction(op)
+                inst._raw_text = stripped
+                current_block.instructions.append(inst)
 
     return module
 
