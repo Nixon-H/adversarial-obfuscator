@@ -55,6 +55,56 @@ from scripts.watermark.cfg_chain import (
 # Bit encoding helpers
 # ---------------------------------------------------------------------------
 
+def _crc16(data: bytes) -> int:
+    """CRC-16-CCITT for watermark framing integrity."""
+    crc = 0xFFFF
+    for byte in data:
+        crc ^= byte << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021) & 0xFFFF if crc & 0x8000 else (crc << 1) & 0xFFFF
+    return crc
+
+
+def frame_message_bits(message: str) -> list[int]:
+    """LA-1034: length+checksum framed watermark payload.
+
+    Raw recovery accepted ANY bit noise as a valid message.  Framing:
+    16-bit length, message bytes, 16-bit CRC-16 over the length+message.
+    Extraction validates before accepting -- corruption fails honestly.
+    """
+    data = message.encode("utf-8")
+    if len(data) > 0xFFFF:
+        raise ValueError("watermark message too long for framing")
+    frame = len(data).to_bytes(2, "big") + data + _crc16(
+        len(data).to_bytes(2, "big") + data).to_bytes(2, "big")
+    return message_to_bits(frame.decode("latin1")) if False else [
+        (byte >> i) & 1 for byte in frame for i in range(7, -1, -1)]
+
+
+def unframe_message_bits(bits: list[int]) -> Optional[str]:
+    """Validate and decode a framed payload; None when integrity fails."""
+    if len(bits) < 32:
+        return None
+    def _byte(pos):
+        v = 0
+        for j in range(8):
+            v = (v << 1) | (1 if bits[pos + j] else 0)
+        return v
+    length = (_byte(0) << 8) | _byte(8)
+    total = 16 + length * 8 + 16
+    if len(bits) < total:
+        return None
+    data = bytes(_byte(16 + i * 8) for i in range(length))
+    crc_pos = 16 + length * 8
+    crc_read = (_byte(crc_pos) << 8) | _byte(crc_pos + 8)
+    if crc_read != _crc16(len(data).to_bytes(2, "big") + data):
+        return None  # corruption -- honest failure, never garbage output
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
 def message_to_bits(message: str) -> list[int]:
     """Convert a string message to a list of bits (MSB first)."""
     data = message.encode("utf-8")
@@ -149,7 +199,9 @@ def _extract_from_metadata(module: IrModule) -> Optional[str]:
         except (ValueError, IndexError):
             continue
 
-    return bits_to_message(all_bits)
+    # LA-1034: validate the framed payload -- corruption or noise fails
+    # honestly (None) instead of decoding to garbage 'messages'.
+    return unframe_message_bits(all_bits)
 
 
 def _extract_from_metadata_labels(module: IrModule) -> Optional[str]:
@@ -481,7 +533,9 @@ def embed_watermark(module: IrModule, message: str, key=None) -> IrModule:
     functions).  ``key`` keys the chain channel's HMAC checksum; the
     default key is used when none is supplied.
     """
-    bits = message_to_bits(message)
+    # LA-1034: frame the payload (length+CRC-16) so extraction validates
+    # integrity instead of accepting any noise as a message.
+    bits = frame_message_bits(message)
     seed = _seed64(message)
 
     for func in module.functions:
@@ -576,7 +630,8 @@ def _extract_from_structure(module: IrModule) -> Optional[str]:
             ones = sum(1 for v in votes if v == 1)
             recovered_bits.append(1 if ones > len(votes) // 2 else 0)
 
-    result = bits_to_message(recovered_bits)
+    # LA-1034: framing validation -- unvalidated bit noise never decodes.
+    result = unframe_message_bits([b if b is not None else 0 for b in recovered_bits])
     return result if result else None
 
 
