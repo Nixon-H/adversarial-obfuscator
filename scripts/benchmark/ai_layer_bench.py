@@ -405,6 +405,44 @@ def _call_model(model: str, provider: str, prompt: str,
     return _openrouter(model, prompt, artefact_text, timeout)
 
 
+def _secret_config_fd(secret_headers: list) -> tuple:
+    """Line audit LA-328: provider API keys were passed in curl argv as
+    -H 'Authorization: Bearer <key>' -- visible to every local process
+    through the process list for the life of the request.  Secret
+    headers now travel in a curl config read through an inherited pipe
+    fd (-K /dev/fd/N): the secret never appears in argv and never
+    touches disk.  Returns (fd, extra_argv)."""
+    r, w = os.pipe()
+    config = "".join('header = "%s"\n' % h for h in secret_headers)
+    os.write(w, config.encode("utf-8"))
+    os.close(w)
+    return r, ["-K", "/dev/fd/%d" % r]
+
+
+def _run_curl(cmd: list, body: str, timeout: int):
+    """subprocess.run wrapper that inherits the config pipe fd when the
+    argv carries one and closes it afterwards."""
+    import re as _re
+    fd = None
+    for a in cmd:
+        m = _re.match(r"/dev/fd/(\d+)$", a)
+        if m:
+            fd = int(m.group(1))
+    try:
+        if fd is not None:
+            return subprocess.run(cmd, input=body, capture_output=True,
+                                  text=True, timeout=timeout + 10,
+                                  pass_fds=(fd,))
+        return subprocess.run(cmd, input=body, capture_output=True,
+                              text=True, timeout=timeout + 10)
+    finally:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+
 def _kern(model: str, prompt: str, artefact_text: str, timeout: int) -> dict:
     key = os.environ.get("KERN_API_KEY")
     if not key:
@@ -420,15 +458,15 @@ def _kern(model: str, prompt: str, artefact_text: str, timeout: int) -> dict:
     })
     cmd = [
         "curl", "-sS", "-w", "\n__HTTP_STATUS__%{http_code}",
-        "-H", f"Authorization: Bearer {key}",
         "-H", "Content-Type: application/json",
         "--data-binary", "@-", "--max-time", str(timeout),
         "https://api.kern-llm.org/v1/chat/completions",
     ]
     last_error = None
     for attempt in range(4):
-        proc = subprocess.run(cmd, input=body, capture_output=True, text=True,
-                              timeout=timeout + 10)
+        _sec_fd, _sec_argv = _secret_config_fd(
+            [f"Authorization: Bearer {key}"])
+        proc = _run_curl(cmd + _sec_argv, body, timeout)
         out = proc.stdout
         marker = "__HTTP_STATUS__"
         if marker not in out:
@@ -465,7 +503,6 @@ def _zen(model: str, prompt: str, artefact_text: str, timeout: int) -> dict:
     request = "msg_bench_" + uuid.uuid4().hex[:16]
     cmd = [
         "curl", "-sS", "-w", "\n__HTTP_STATUS__%{http_code}",
-        "-H", f"Authorization: Bearer {key}",
         "-H", "Content-Type: application/json",
         "-H", "cf-aig-authorization: Bearer public",
         "-H", "x-opencode-client: vscode",
@@ -477,8 +514,9 @@ def _zen(model: str, prompt: str, artefact_text: str, timeout: int) -> dict:
     ]
     last_error = None
     for attempt in range(5):
-        proc = subprocess.run(cmd, input=body, capture_output=True, text=True,
-                              timeout=timeout + 10)
+        _sec_fd, _sec_argv = _secret_config_fd(
+            [f"Authorization: Bearer {key}"])
+        proc = _run_curl(cmd + _sec_argv, body, timeout)
         out = proc.stdout
         marker = "__HTTP_STATUS__"
         if marker not in out:
@@ -515,7 +553,6 @@ def _openrouter(model: str, prompt: str, artefact_text: str, timeout: int) -> di
     # curl follows the working path and returns the HTTP status cleanly.
     cmd = [
         "curl", "-sS", "-w", "\n__HTTP_STATUS__%{http_code}",
-        "-H", f"Authorization: Bearer {key}",
         "-H", "Content-Type: application/json",
         "-H", "HTTP-Referer: https://github.com/Nixon-H/adversarial-obfuscator",
         "-H", "X-Title: ai-layer-protection-benchmark",
@@ -524,8 +561,9 @@ def _openrouter(model: str, prompt: str, artefact_text: str, timeout: int) -> di
     ]
     last_error = None
     for attempt in range(4):
-        proc = subprocess.run(cmd, input=body, capture_output=True, text=True,
-                              timeout=timeout + 10)
+        _sec_fd, _sec_argv = _secret_config_fd(
+            [f"Authorization: Bearer {key}"])
+        proc = _run_curl(cmd + _sec_argv, body, timeout)
         out = proc.stdout
         marker = "__HTTP_STATUS__"
         if marker not in out:
