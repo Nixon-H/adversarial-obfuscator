@@ -95,6 +95,65 @@ def _count_unreachable_blocks(content: str) -> int:
     return total
 
 
+_SSA_DEF = re.compile(
+    r'^\s*%([\w.$]+)\s*=\s*(add|sub|mul|and|or|xor|shl|lshr|ashr)\s')
+
+#: MBA composition signatures, mirroring the same-line pattern pairs but
+#: recognized across the def-use chain (LA-378): real LLVM IR emits xor,
+#: and, add, shl as separate instruction lines, so same-line patterns
+#: miss every real composition.
+_MBA_OPCODE_PAIRS = [
+    frozenset(("xor", "and")),
+    frozenset(("add", "xor")),
+    frozenset(("sub", "add", "shl")),
+    frozenset(("xor", "shl")),
+]
+
+
+def _count_mba_cross_instruction(content: str) -> int:
+    """Count MBA compositions through the SSA def-use chain.
+
+    For each arithmetic/logical instruction result, walk the producers of
+    its operand values (depth-bounded) and collect the opcodes feeding
+    it.  When the collected set covers a known MBA signature pair -- the
+    same pairs the single-line patterns encode -- the composition is an
+    MBA rewritten across ordinary instructions.
+    """
+    producers = {}  # var -> (opcode, [operand vars])
+    for line in content.splitlines():
+        m = _SSA_DEF.match(line)
+        if not m:
+            continue
+        var, opcode = m.group(1), m.group(2)
+        operands = re.findall(r'%([\w.$]+)', line.split("=", 1)[1])
+        producers[var] = (opcode, operands)
+
+    def _opcodes_feeding(var, depth, seen):
+        if var in seen or depth <= 0:
+            return set()
+        seen = seen | {var}
+        prod = producers.get(var)
+        if not prod:
+            return set()
+        opcode, operands = prod
+        out = {opcode}
+        for op in operands:
+            out |= _opcodes_feeding(op, depth - 1, seen)
+        return out
+
+    count = 0
+    for var, (opcode, operands) in producers.items():
+        feeding = set()
+        for op in operands:
+            feeding |= _opcodes_feeding(op, 3, {var})
+        feeding.add(opcode)
+        for signature in _MBA_OPCODE_PAIRS:
+            if signature <= feeding and len(feeding) > 1:
+                count += 1
+                break
+    return count
+
+
 class DeobfuscationAgent:
     MBA_PATTERNS = [
         re.compile(r'xor\s+.*,\s*and|and\s+.*,\s*xor'),
@@ -159,10 +218,16 @@ class DeobfuscationAgent:
         # pattern count survives only as diagnostic detail below.
         report.dead_code_blocks = _count_unreachable_blocks(content)
 
-        # 5. MBA pattern detection
+        # 5. MBA pattern detection.  LA-378: same-line regexes cannot
+        # recognize MBA use split across ordinary LLVM instructions --
+        # xor/and/add/shl are separate lines and `.` does not match
+        # newlines, so exactly the compositions the patterns describe
+        # were missed.  Count both the same-line matches and the
+        # cross-instruction def-use compositions.
         mba_count = 0
         for pattern in self.MBA_PATTERNS:
             mba_count += len(pattern.findall(content))
+        mba_count += _count_mba_cross_instruction(content)
         report.mba_patterns_detectable = mba_count
 
         # Build detected patterns list
@@ -305,33 +370,58 @@ class DeobfuscationAgent:
             simplified
         )
 
-        # Remove dead blocks (basic heuristic)
+        # Remove dead blocks.  Line audit LA-379: the old state machine
+        # was broken in both directions -- the label line itself fell
+        # through and reset the skip state in the same iteration (the
+        # dead label AND its arithmetic survived), and when the skip did
+        # engage the block-terminating br/ret was explicitly dropped,
+        # corrupting the terminator structure.  Blocks are REGIONS: parse
+        # label-to-label, then drop dead/junk-labelled regions whole
+        # (label, instructions, and their own terminator -- the block is
+        # dead, its terminator is part of it) -- but only when no
+        # surviving block branches into them; a live edge means the name
+        # lied and the block is not dead.
         lines = simplified.split("\n")
-        cleaned = []
-        skip_dead = False
+        blocks = []  # (label-or-None, [lines])
+        cur_label = None
+        cur_lines = []
         for line in lines:
-            stripped = line.strip()
-            if re.match(r'(dead|junk)_\w+\s*:', stripped):
-                skip_dead = True
-            if skip_dead:
-                if stripped == '' or stripped.startswith(';'):
-                    pass
-                elif stripped.startswith('br label') or stripped.startswith('ret '):
-                    skip_dead = False
-                    continue
-                elif re.match(r'%\w+\s*=', stripped):
-                    continue
-                elif skip_dead and not stripped.startswith(' '):
-                    skip_dead = False
-                else:
-                    continue
-            cleaned.append(line)
+            m = _LABEL_DEF.match(line)
+            if m and not line.startswith((" ", "\t")):
+                blocks.append((cur_label, cur_lines))
+                cur_label = m.group(1)
+                cur_lines = [line]
+            else:
+                cur_lines.append(line)
+        blocks.append((cur_label, cur_lines))
+
+        def _dead_named(label):
+            return bool(label) and re.match(r'^(dead|junk)_', label)
+
+        # labels referenced by NON-dead blocks -- these keep their target
+        # alive no matter what the target is named
+        live_refs = set()
+        for label, blines in blocks:
+            if _dead_named(label):
+                continue
+            for line in blines:
+                live_refs.update(_LABEL_REF.findall(line))
+
+        cleaned = []
+        for label, blines in blocks:
+            if _dead_named(label) and label not in live_refs:
+                continue  # drop the whole region: label, body, terminator
+            cleaned.extend(blines)
 
         original_ops = len(re.findall(r'=\s*(add|sub|mul|xor|and|or|shl)\s', content))
         cleaned_ops = len(re.findall(r'=\s*(add|sub|mul|xor|and|or|shl)\s', "\n".join(cleaned)))
 
         reduction = (original_ops - cleaned_ops) / max(original_ops, 1)
-        success = reduction > 0.1 or reduction < 0
+        # Line audit LA-380: `or reduction < 0` treated a NEGATIVE
+        # reduction -- the cleaned output having MORE operations than the
+        # input -- as successful deobfuscation, inverting the meaning of
+        # regression.  Success is exactly: materially fewer operations.
+        success = reduction > 0.1
         return success, "\n".join(cleaned)
 
     def generate_feedback(self, report: AnalysisReport) -> dict:
