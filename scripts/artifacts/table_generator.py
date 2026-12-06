@@ -47,12 +47,21 @@ def _markdown_table(headers: list[str], rows: list[list[str]]) -> str:
     return "\n".join(lines)
 
 
+def _esc(x) -> str:
+    """Line audit LA-310: all data-carrying values interpolated into the
+    generated self-contained HTML must be escaped -- unescaped metric
+    names, threat text, or table cells execute embedded markup when the
+    report is opened."""
+    import html as _html_mod
+    return _html_mod.escape(str(x))
+
+
 def _html_table(headers: list[str], rows: list[list[str]], cls: str = "data-table") -> str:
     parts = [f'<table class="{cls}">']
-    parts.append("  <thead><tr>" + "".join(f"<th>{h}</th>" for h in headers) + "</tr></thead>")
+    parts.append("  <thead><tr>" + "".join(f"<th>{_esc(h)}</th>" for h in headers) + "</tr></thead>")
     parts.append("  <tbody>")
     for row in rows:
-        parts.append("    <tr>" + "".join(f"<td>{c}</td>" for c in row) + "</tr>")
+        parts.append("    <tr>" + "".join(f"<td>{_esc(c)}</td>" for c in row) + "</tr>")
     parts.append("  </tbody>")
     parts.append("</table>")
     return "\n".join(parts)

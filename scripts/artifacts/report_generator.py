@@ -39,6 +39,15 @@ import os
 import time
 
 
+def _esc(x) -> str:
+    """Line audit LA-310: data-carrying values interpolated into the
+    generated self-contained HTML must be escaped -- unescaped names,
+    errors, or metric values execute embedded markup when the report is
+    opened."""
+    import html as _html_mod
+    return _html_mod.escape(str(x))
+
+
 def _style_html(body: str, title: str = "Report") -> str:
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -136,7 +145,7 @@ def generate_verification_report(
     html_rows = []
     if metrics:
         for k, v in sorted(metrics.items()):
-            html_rows.append(f"<tr><td>{k}</td><td>{v}</td></tr>")
+            html_rows.append(f"<tr><td>{_esc(k)}</td><td>{_esc(v)}</td></tr>")
 
     html_body_parts = [
         "<h1>Verification Report</h1>",
@@ -148,7 +157,7 @@ def generate_verification_report(
     if failed > 0:
         html_body_parts.append("<h3>Failed Tests</h3><ul>")
         for t in ts.get("failed_tests", []):
-            html_body_parts.append(f"<li><code>{t.get('name', 'unknown')}</code>: {t.get('error', 'unknown error')}</li>")
+            html_body_parts.append(f"<li><code>{_esc(t.get('name', 'unknown'))}</code>: {_esc(t.get('error', 'unknown error'))}</li>")
         html_body_parts.append("</ul>")
     if html_rows:
         html_body_parts.append("<h2>Metrics Summary</h2><table><thead><tr><th>Metric</th><th>Value</th></tr></thead><tbody>")
@@ -240,7 +249,7 @@ def generate_regression_report(
         for r in regressions:
             bv = baseline.get(r, "N/A")
             cv = current.get(r, "N/A")
-            html_body_parts.append(f"<li class='fail'><strong>{r}</strong>: {bv} → {cv}</li>")
+            html_body_parts.append(f"<li class='fail'><strong>{_esc(r)}</strong>: {_esc(bv)} → {_esc(cv)}</li>")
         html_body_parts.append("</ul>")
 
     html_content = _style_html("\n".join(html_body_parts), "Regression Report")
@@ -293,7 +302,7 @@ def generate_security_summary(
             html_cls = ""
 
         md_parts.append(f"| {key} | {value} | {status_display} |")
-        html_rows.append(f"<tr class=\"{html_cls}\"><td>{key}</td><td>{value}</td><td>{status_display}</td></tr>")
+        html_rows.append(f"<tr class=\"{html_cls}\"><td>{_esc(key)}</td><td>{_esc(value)}</td><td>{_esc(status_display)}</td></tr>")
 
     md_parts.append("")
 
@@ -396,13 +405,13 @@ def generate_executive_summary(
     if key_metrics:
         html_body_parts.append("<h2>Key Metrics</h2><table><thead><tr><th>Metric</th><th>Value</th></tr></thead><tbody>")
         for k, v in sorted(key_metrics.items()):
-            html_body_parts.append(f"<tr><td>{k}</td><td>{v}</td></tr>")
+            html_body_parts.append(f"<tr><td>{_esc(k)}</td><td>{_esc(v)}</td></tr>")
         html_body_parts.append("</tbody></table>")
 
     if recommendations:
         html_body_parts.append("<h2>Recommendations</h2><ul>")
         for rec in recommendations:
-            html_body_parts.append(f"<li>{rec}</li>")
+            html_body_parts.append(f"<li>{_esc(rec)}</li>")
         html_body_parts.append("</ul>")
 
     html_content = _style_html("\n".join(html_body_parts), "Executive Summary")
