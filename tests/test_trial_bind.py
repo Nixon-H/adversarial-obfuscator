@@ -500,6 +500,20 @@ def test_e2e_expired_trial_nonzero_exit(tmp_path):
                           bytes(ctx["build_key"]).hex(),), 1)
     src = src.replace(m_tok.group(0),
                       "_NX_TRIAL_TOKEN = '%s'" % (str(ctx["token"]),), 1)
+    # LA-1508: the gate verifies Ed25519 now -- testing the EXPIRY path
+    # requires the expired context's own valid sig/pub, not just the HMAC
+    # literals (which no longer prove anything).
+    m_sig = re.search(r"_NX_TRIAL_SIG = '([0-9a-f]+)'", src)
+    m_pub = re.search(r"_NX_TRIAL_PUB = '([0-9a-f]+)'", src)
+    if m_sig and m_pub and ctx.get("trial_sig"):
+        src = src.replace(m_sig.group(0),
+                          "_NX_TRIAL_SIG = '%s'" % (str(ctx["trial_sig"]),), 1)
+        src = src.replace(m_pub.group(0),
+                          "_NX_TRIAL_PUB = '%s'" % (str(ctx["trial_pub"]),), 1)
+        src = src.replace("_tb_sig = '%s'" % (m_sig.group(1),),
+                          "_tb_sig = '%s'" % (str(ctx["trial_sig"]),), 1)
+        src = src.replace("_tb_pub = '%s'" % (m_pub.group(1),),
+                          "_tb_pub = '%s'" % (str(ctx["trial_pub"]),), 1)
     src = src.replace("_tb_deadline = %s" % (m_dead.group(1),),
                       "_tb_deadline = %d" % (int(ctx["deadline"]),), 1)
     src = src.replace("_tb_token = '%s'" % (m_tok.group(1),),
@@ -624,3 +638,49 @@ def test_tolerance_zero_edge(tmp_path):
                             now=t0, tolerance_s=0) == "ok"
     assert check_and_update(key, fp, deadline, token, state_path=state,
                             now=t0 - 1, tolerance_s=0) == "rollback"
+
+def test_extracted_key_cannot_mint_deadline_token(tmp_path, monkeypatch):
+    """LA-1508 regression pin: the pre-fix attack extracted _NX_TRIAL_KEY
+    and minted valid replacement tokens.  Under Ed25519 verification the
+    embedded material cannot mint -- a forged artifact is tampered, and
+    the payload never runs."""
+    enc = fast_xor_bytes(
+        zlib.compress(marshal.dumps(
+            compile("SHOULD_NOT_RUN = 1\n", "<forged>", "exec"))),
+        _RAW_KEY)
+    src, _, _ = generate_hybrid_loader_script(
+        dict(_BLANKS), bytes(enc), _RAW_KEY.hex(),
+        trial_seconds=86400, build_id="la1508-forge")
+    m_dead = re.search(r"_NX_TRIAL_DEADLINE = (\d+)", src)
+    m_key = re.search(r"_NX_TRIAL_KEY = '([0-9a-f]+)'", src)
+    assert m_dead and m_key
+    key = bytes.fromhex(m_key.group(1))
+    fp = fallback_fingerprint()
+    # attack: extend the deadline a year and mint the HMAC token for it
+    later = int(time.time()) + 86400 * 365
+    forged_token = mint_token(key, fp, later)
+    src = src.replace(m_dead.group(0), "_NX_TRIAL_DEADLINE = %d" % (later,), 1)
+    src = src.replace("_tb_deadline = %s" % (m_dead.group(1),),
+                      "_tb_deadline = %d" % (later,), 1)
+    m_tok = re.search(r"_NX_TRIAL_TOKEN = '([0-9a-f]{64})'", src)
+    src = src.replace(m_tok.group(0), "_NX_TRIAL_TOKEN = '%s'" % (forged_token,), 1)
+    src = src.replace("_tb_token = '%s'" % (m_tok.group(1),),
+                      "_tb_token = '%s'" % (forged_token,), 1)
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    import os as _os
+    exited = {}
+
+    def _fake_exit(code):
+        exited["code"] = code
+        raise SystemExit(code)
+
+    monkeypatch.setattr(_os, "_exit", _fake_exit)
+    ns = {"__name__": "forged_loader"}
+    try:
+        exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<forged_loader>", "exec"), ns)
+    except SystemExit:
+        assert exited.get("code") == 137, exited
+        assert ns.get("SHOULD_NOT_RUN") is None, \
+            "the forged artifact ran the payload"
+        return
+    raise AssertionError("a forged deadline must refuse at import, not run")

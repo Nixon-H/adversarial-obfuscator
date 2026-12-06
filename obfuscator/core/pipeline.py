@@ -2915,12 +2915,18 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
             _tb_key_hex = bytes(_tb_build_ctx["build_key"]).hex()
             _tb_snippet = _tb_emit(int(_tb_build_ctx["deadline"]),
                                    str(_tb_build_ctx["token"]),
-                                   _tb_key_hex)
+                                   _tb_key_hex,
+                                   sig_hex=str(_tb_build_ctx.get("trial_sig") or ""),
+                                   pub_hex=str(_tb_build_ctx.get("trial_pub") or ""))
             _phase4_suffix += ("_NX_TRIAL_KEY = %r\n" % (_tb_key_hex,))
             _phase4_suffix += ("_NX_TRIAL_DEADLINE = %r\n" % (
                 int(_tb_build_ctx["deadline"]),))
             _phase4_suffix += ("_NX_TRIAL_TOKEN = %r\n" % (
                 str(_tb_build_ctx["token"]),))
+            _phase4_suffix += ("_NX_TRIAL_SIG = %r\n" % (
+                str(_tb_build_ctx.get("trial_sig") or ""),))
+            _phase4_suffix += ("_NX_TRIAL_PUB = %r\n" % (
+                str(_tb_build_ctx.get("trial_pub") or ""),))
             _phase4_suffix += ("_NX_TRIAL_HWID_HINT = %r\n" % (
                 str(hwid or ""),))
             _phase4_suffix += _tb_snippet + "\n"

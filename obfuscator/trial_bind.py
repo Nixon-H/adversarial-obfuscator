@@ -500,14 +500,49 @@ def build_trial_context(trial_seconds, hwid="", build_key=None, now=None,
     fp = resolve_fingerprint(hwid)
     deadline = compute_deadline(secs, now=now)
     token = mint_token(key, fp, deadline)
+    ctx_extra = {}
+    # LA-1508: the deadline proof is an Ed25519 signature.  The private
+    # key signs at build time and NEVER ships; the artifact carries only
+    # the public key, so a recipient cannot re-mint a later deadline.
+    # The HMAC key above is retained solely for the runtime-rewritable
+    # last-seen seal -- a barrier against casual state-file editing, not
+    # a security boundary (the recipient controls the machine).
+    try:
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+            Ed25519PrivateKey,
+        )
+        priv = Ed25519PrivateKey.generate()
+        pub = priv.public_key().public_bytes_raw()
+        msg = (_TRIAL_DOMAIN + b"|" + str(fp).encode("utf-8")
+               + b"|" + str(int(deadline)).encode("ascii"))
+        sig = priv.sign(msg)
+        ctx_extra = {"trial_sig": sig.hex(), "trial_pub": pub.hex()}
+    except Exception:
+        # cryptography unavailable on the build host: the HMAC fallback
+        # keeps the feature working with the old trust model, honestly
+        # documented in the emitted snippet.
+        ctx_extra = {"trial_sig": "", "trial_pub": ""}
     return {"fingerprint": fp, "deadline": deadline, "token": token,
+            **ctx_extra,
             "build_key": bytes(key), "app_tag": str(app_tag or "nixon-trial")}
+
+
+def _ed25519_verifier_source():
+    """The pure-stdlib verifier source, embedded into trial artifacts.
+
+    Read from ``obfuscator/ed25519_verify.py`` at build time so the
+    artifact and the module never diverge."""
+    import os as _os
+    here = _os.path.dirname(_os.path.abspath(__file__))
+    with open(_os.path.join(here, "ed25519_verify.py"), encoding="utf-8") as fh:
+        return fh.read()
 
 
 def emit_trial_snippet(deadline_epoch, token_hex, build_key_hex,
                        app_tag="nixon-trial",
                        tolerance_s=ROLLBACK_TOLERANCE_S,
-                       func_name="_nx_trial_gate"):
+                       func_name="_nx_trial_gate",
+                       sig_hex="", pub_hex=""):
     # type: (int, str, str, str, float, str) -> str
     """Return the emittable runtime gate snippet.  Must compile().
 
@@ -553,10 +588,28 @@ def emit_trial_snippet(deadline_epoch, token_hex, build_key_hex,
     bytes.fromhex(token)
     if not token or len(token) != 64:
         raise ValueError("token_hex must be a 64-char sha256 hex digest")
+    sig = str(sig_hex or "")
+    pub = str(pub_hex or "")
+    use_ed = bool(sig and pub)
+    if use_ed:
+        bytes.fromhex(sig)
+        bytes.fromhex(pub)
+        if len(pub) != 64:
+            raise ValueError("pub_hex must be a 32-byte ed25519 public key hex")
+        if len(sig) != 128:
+            raise ValueError("sig_hex must be a 64-byte ed25519 signature hex")
     if not str(func_name).isidentifier():
         raise ValueError("func_name must be a valid identifier")
+    ed_src = ""
+    if use_ed:
+        # LA-1508: verify-only artifact.  The verifier runs in an isolated
+        # exec namespace so its top-level names cannot collide with the
+        # artifact's own content, and the artifact carries only the
+        # public key -- a recipient cannot re-mint a later deadline.
+        ed_src = ("_TB_ED25519_SRC = %r\n" % (_ed25519_verifier_source(),))
     src = (
-        "def %s(hwid_hint=\"\"):\n" % (func_name,)
+        ed_src
+        + "def %s(hwid_hint=\"\"):\n" % (func_name,)
         + "    import hashlib as _tb_hashlib\n"
         + "    import hmac as _tb_hmac\n"
         + "    import os as _tb_os\n"
@@ -566,6 +619,9 @@ def emit_trial_snippet(deadline_epoch, token_hex, build_key_hex,
           + "    import errno as _tb_errno\n"
         + "    _tb_deadline = %r\n" % (deadline,)
         + "    _tb_token = %r\n" % (token,)
+        + "    _tb_sig = %r\n" % (sig,)
+        + "    _tb_pub = %r\n" % (pub,)
+        + "    _tb_use_ed = %r\n" % (use_ed,)
         + "    _tb_key = bytes.fromhex(%r)\n" % (key_hex,)
         + "    _tb_tag = %r\n" % (tag,)
         + "    _tb_tol = %r\n" % (tol,)
@@ -608,13 +664,26 @@ def emit_trial_snippet(deadline_epoch, token_hex, build_key_hex,
         + "        _tb_fp = \"%s|%s|%s|%s\" % (_tb_node, _tb_mac, _tb_mid, _tb_plat)\n"
         + "    try:\n"
         + "        _tb_msg = b\"nx-trial-v1|\" + str(_tb_fp).encode(\"utf-8\") + b\"|\" + str(int(_tb_deadline)).encode(\"ascii\")\n"
-        + "        _tb_exp = _tb_hmac.new(_tb_key, _tb_msg, _tb_hashlib.sha256).hexdigest()\n"
         + "    except Exception:\n"
         + "        return \"tampered\"\n"
-        + "    try:\n"
-        + "        _tb_match = _tb_hmac.compare_digest(str(_tb_exp), str(_tb_token))\n"
-        + "    except Exception:\n"
-        + "        _tb_match = (_tb_exp == _tb_token)\n"
+        + "    if _tb_use_ed:\n"
+        + "        # LA-1508: asymmetric verification -- no key material in\n"
+        + "        # this artifact can mint a replacement token.\n"
+        + "        try:\n"
+        + "            _tb_edns = {}\n"
+        + "            exec(_TB_ED25519_SRC, _tb_edns)\n"
+        + "            _tb_match = bool(_tb_edns[\"verify\"](bytes.fromhex(_tb_pub), bytes.fromhex(_tb_sig), _tb_msg))\n"
+        + "        except Exception:\n"
+        + "            return \"tampered\"\n"
+        + "    else:\n"
+        + "        try:\n"
+        + "            _tb_exp = _tb_hmac.new(_tb_key, _tb_msg, _tb_hashlib.sha256).hexdigest()\n"
+        + "        except Exception:\n"
+        + "            return \"tampered\"\n"
+        + "        try:\n"
+        + "            _tb_match = _tb_hmac.compare_digest(str(_tb_exp), str(_tb_token))\n"
+        + "        except Exception:\n"
+        + "            _tb_match = (_tb_exp == _tb_token)\n"
         + "    if not _tb_match:\n"
         + "        return \"tampered\"\n"
         + "    try:\n"
