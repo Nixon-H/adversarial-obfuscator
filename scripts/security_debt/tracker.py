@@ -18,10 +18,33 @@ Security Relevance:
 from __future__ import annotations
 
 import hashlib
+import math
 import time
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any
+
+
+IMPACT_SCORE_MIN = 0.0
+IMPACT_SCORE_MAX = 10.0
+
+
+def validate_impact_score(value: float) -> float:
+    """Validate and normalize a security-debt impact score.
+
+    The documented domain is the finite numeric interval [0.0, 10.0].
+    Accepting malformed producer input and clamping it only at scoring
+    time hides corruption in stored items and reports, so the invariant is
+    enforced at construction and re-checked by consumers.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError("impact_score must be a finite number in [0.0, 10.0]")
+    impact = float(value)
+    if (not math.isfinite(impact)
+            or impact < IMPACT_SCORE_MIN
+            or impact > IMPACT_SCORE_MAX):
+        raise ValueError("impact_score must be a finite number in [0.0, 10.0]")
+    return impact
 
 
 class DebtSeverity(Enum):
@@ -72,6 +95,7 @@ class SecurityDebtItem:
     item_hash: str = ""
 
     def __post_init__(self) -> None:
+        self.impact_score = validate_impact_score(self.impact_score)
         if not self.timestamp_ns:
             self.timestamp_ns = time.monotonic_ns()
         if not self.item_hash:

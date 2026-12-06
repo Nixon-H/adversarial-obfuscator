@@ -435,26 +435,41 @@ class TestMalformedData:
         assert len(item.item_hash) == 16
 
     def test_item_negative_impact(self):
-        item = SecurityDebtItem(
-            category=DebtCategory.UNPROTECTED_FUNCTION,
-            severity=DebtSeverity.LOW,
-            description="negative",
-            location="test",
-            feature="test",
-            impact_score=-1.0,
-        )
-        assert item.impact_score == -1.0
+        # LA-1609 reconciled this negative test to the documented contract:
+        # impact is finite 0.0-10.0, so malformed producer input is rejected
+        # instead of being preserved and silently clamped during scoring.
+        with pytest.raises(ValueError, match="impact_score"):
+            SecurityDebtItem(
+                category=DebtCategory.UNPROTECTED_FUNCTION,
+                severity=DebtSeverity.LOW,
+                description="negative",
+                location="test",
+                feature="test",
+                impact_score=-1.0,
+            )
 
-    def test_item_max_impact(self):
+    def test_item_out_of_range_impact(self):
+        # LA-1609: million-scale input is malformed, not a valid "maximum".
+        with pytest.raises(ValueError, match="impact_score"):
+            SecurityDebtItem(
+                category=DebtCategory.UNPROTECTED_FUNCTION,
+                severity=DebtSeverity.CRITICAL,
+                description="out of range",
+                location="test",
+                feature="test",
+                impact_score=1e6,
+            )
+
+    def test_item_impact_upper_bound_valid(self):
         item = SecurityDebtItem(
             category=DebtCategory.UNPROTECTED_FUNCTION,
             severity=DebtSeverity.CRITICAL,
-            description="max",
+            description="maximum valid impact",
             location="test",
             feature="test",
-            impact_score=1e6,
+            impact_score=10.0,
         )
-        assert item.impact_score == 1e6
+        assert item.impact_score == 10.0
 
     def test_severity_enum_values(self):
         assert DebtSeverity.CRITICAL.value == "critical"

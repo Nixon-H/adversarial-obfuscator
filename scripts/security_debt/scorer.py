@@ -22,7 +22,7 @@ import time  # noqa: F401 (this line binds a name used by an embedded template)
 from dataclasses import dataclass, field
 from typing import Any
 
-from .tracker import SecurityDebtItem, SecurityDebtTracker
+from .tracker import SecurityDebtItem, SecurityDebtTracker, validate_impact_score
 
 # Weighting factors for severity levels and debt categories.
 _SEVERITY_WEIGHTS: dict[str, float] = {
@@ -119,7 +119,7 @@ class SecurityDebtScorer:
         for item in items:
             severity_weight = _SEVERITY_WEIGHTS.get(item.severity.value, 1.0)
             category_weight = _CATEGORY_WEIGHTS.get(item.category.value, 1.0)
-            impact = max(0.0, min(10.0, item.impact_score))
+            impact = validate_impact_score(item.impact_score)
             total += severity_weight * category_weight * (1.0 + impact)
         return total
 
@@ -146,7 +146,7 @@ class SecurityDebtScorer:
             key = item.category.value
             severity_weight = _SEVERITY_WEIGHTS.get(item.severity.value, 1.0)
             category_weight = _CATEGORY_WEIGHTS.get(item.category.value, 1.0)
-            impact = max(0.0, min(10.0, item.impact_score))
+            impact = validate_impact_score(item.impact_score)
             contribution = severity_weight * category_weight * (1.0 + impact)
             breakdown[key] = breakdown.get(key, 0.0) + contribution
         if not breakdown:
@@ -166,7 +166,7 @@ class SecurityDebtScorer:
         for item in items:
             severity_weight = _SEVERITY_WEIGHTS.get(item.severity.value, 1.0)
             category_weight = _CATEGORY_WEIGHTS.get(item.category.value, 1.0)
-            impact = max(0.0, min(10.0, item.impact_score))
+            impact = validate_impact_score(item.impact_score)
             composite = severity_weight * category_weight * (1.0 + impact)
             scored.append((composite, item))
         scored.sort(key=lambda x: -x[0])
