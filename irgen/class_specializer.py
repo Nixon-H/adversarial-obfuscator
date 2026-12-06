@@ -71,13 +71,15 @@ def _clone_function(fn: Any) -> Any:
     try:
         import copy
         return copy.deepcopy(fn)
-    except Exception:
-        class SimpleFunc:
-            def __init__(self, name, blocks):
-                self.name = name
-                self.blocks = list(blocks)
-        blocks = list(getattr(fn, 'blocks', []))
-        return SimpleFunc(getattr(fn, 'name', 'cloned'), blocks)
+    except Exception as exc:
+        # LA-012: the pre-fix fallback built a shallow wrapper sharing the
+        # original block objects -- every class-specific mutation then
+        # aliased into the source function and into every sibling variant,
+        # corrupting all of them while appearing to diversify.  A clone
+        # that cannot be independent must not exist: fail closed.
+        raise ValueError(
+            "cannot deep-clone IR function %r for variant generation: %s"
+            % (getattr(fn, 'name', '?'), exc)) from exc
 
 
 def _mutate_register_allocation(variant: Any, class_id: int, seed: bytes) -> None:

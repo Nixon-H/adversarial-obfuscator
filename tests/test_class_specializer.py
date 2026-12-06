@@ -56,3 +56,33 @@ def test_permutation_is_uniform_across_instructions():
             if old in mapping:
                 assert mapping[old] == new, "inconsistent rename of %s" % old
             mapping[old] = new
+
+
+def test_clone_failure_fails_closed_instead_of_aliasing():
+    # LA-012 regression pin: when deepcopy cannot clone the function the
+    # fallback must not produce a shallow wrapper aliasing the original
+    # blocks -- mutations would corrupt the source and every sibling
+    # variant.  The failure surfaces loudly instead.
+    import pytest
+
+    class Uncopyable:
+        def __init__(self):
+            self.name = "uc"
+            self.blocks = [object()]
+        def __deepcopy__(self, memo):
+            raise TypeError("no copy")
+
+    with pytest.raises(ValueError, match="deep-clone"):
+        cs._clone_function(Uncopyable())
+
+    # positive control: ordinary functions clone independently
+    class Fn:
+        def __init__(self):
+            self.name = "ok"
+            self.blocks = [[1, 2, 3]]
+    clone = cs._clone_function(Fn())
+    assert clone.blocks is not None
+    fn2 = Fn()
+    clone2 = cs._clone_function(fn2)
+    clone2.blocks[0].append(4)
+    assert fn2.blocks[0] == [1, 2, 3]
