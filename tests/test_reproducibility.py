@@ -111,7 +111,9 @@ def test_compare_environments_different():
 def test_compute_reproducibility_empty_dir():
     with tempfile.TemporaryDirectory() as td:
         report = compute_reproducibility(td)
-        assert report.overall_score == 100.0
+        # LA-820: empty evidence scored perfect 100 was fabrication --
+        # nothing verified means nothing established.
+        assert report.overall_score == 0.0
         assert len(report.results) == 0
         assert "ReproducibilityReport" in type(report).__name__
 
@@ -250,8 +252,8 @@ def test_check_result_reproducibility_static():
     try:
         result = check_result_reproducibility(fpath)
         # LA-813: single-artifact scanning is indirect evidence, honestly
-    # capped at 50 -- only rebuild comparison can certify reproducibility.
-    assert 0.0 < result.reproducibility_score <= 50.0
+        # capped at 50 -- only rebuild comparison can certify reproducibility.
+        assert 0.0 < result.reproducibility_score <= 50.0
         assert len(result.content_hash) == 64
         assert len(result.metadata_hash) == 64
     finally:

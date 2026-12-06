@@ -136,8 +136,7 @@ class StandaloneVerifier:
         if isinstance(sig, dict):
             try:
                 from scripts.artifact_sign import (
-                    verify_proof_payload, resolve_ed25519_public_keys,
-                    canonical_json_bytes)
+                    verify_proof_payload, resolve_ed25519_public_keys)
                 pubkeys = resolve_ed25519_public_keys()
                 key_id = sig.get("key_id", "")
                 pub_hex = pubkeys.get(key_id) if isinstance(pubkeys, dict) else None

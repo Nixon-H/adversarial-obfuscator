@@ -6,7 +6,6 @@ influences subsequent control flow decisions.
 """
 
 import hashlib
-import os
 import struct
 from typing import Any, Callable, Dict, List, Optional, Tuple
 

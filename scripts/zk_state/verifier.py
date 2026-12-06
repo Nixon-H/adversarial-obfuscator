@@ -92,6 +92,7 @@ class VerificationResult:
     state_match: bool
     replay_safe: bool
     latency_ms: float
+    authentication: str = "unknown"
 
 
 class StateBoundVerifier:
@@ -106,13 +107,18 @@ class StateBoundVerifier:
         persisted to durable storage
     """
 
-    def __init__(self, group: Optional[GroupParameters] = None):
+    def __init__(self, group: Optional[GroupParameters] = None,
+                 trusted_public_key: Optional[int] = None):
         if group is None:
             group = generate_parameters(1024)
         self.group = group
         self._verifier = SigmaVerifier(group)
         self._used_nonces: Set[int] = set()
         self._verified_state: Optional[int] = None
+        # LA-1048: the trusted prover key this verifier pins.  When set,
+        # proofs under any other key fail; when unset, verification
+        # honestly reports that key authentication was not performed.
+        self._trusted_public_key = trusted_public_key
 
     def verify_execution(self, execution_proof: ExecutionProof, state: int) -> VerificationResult:
         """Verify an execution proof against a claimed state.
@@ -151,19 +157,35 @@ class StateBoundVerifier:
 
         replay_safe = execution_proof.nonce not in self._used_nonces
 
-        if proof_valid and state_match and replay_safe:
+        # LA-1048: key authentication.  A proof whose embedded public key
+        # does not match the verifier's trusted prover key is forgery --
+        # the sigma proof being algebraically valid is irrelevant when
+        # the attacker generated the keys.
+        key_authentic = True
+        if self._trusted_public_key is not None:
+            key_authentic = (
+                execution_proof.public_key == self._trusted_public_key)
+            authentication = ("pinned-key-verified" if key_authentic
+                              else "REJECTED: proof under non-trusted key")
+        else:
+            key_authentic = True
+            authentication = ("unpinned: no trusted key configured -- "
+                              "key authentication NOT performed")
+
+        if proof_valid and state_match and replay_safe and key_authentic:
             self._used_nonces.add(execution_proof.nonce)
             self._verified_state = state
 
         elapsed = (time.perf_counter() - start) * 1000.0
 
-        overall_valid = proof_valid and state_match and replay_safe
+        overall_valid = proof_valid and state_match and replay_safe and key_authentic
 
         return VerificationResult(
             valid=overall_valid,
             state_match=state_match,
             replay_safe=replay_safe,
             latency_ms=elapsed,
+            authentication=authentication,
         )
 
     def check_replay(self, execution_proof: ExecutionProof) -> bool:
