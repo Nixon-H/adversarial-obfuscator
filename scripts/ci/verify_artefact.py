@@ -130,17 +130,39 @@ def c_deep_dir():
         return (rc == 0 and out == expect()), "rc=%d" % rc
 
 
+def _gate_evidence_run(path):
+    """Run an edited copy with ladder diagnostics on; return (has_evidence,
+    detail).  Line audit LA-354: a nonzero exit alone is NOT enforcement
+    evidence -- a syntax error or crash satisfies it without the
+    integrity chain firing.  Evidence is the kill-ladder exit code or the
+    ladder debug reason on stderr."""
+    import subprocess as _sp
+    env = dict(os.environ, NIXON_LADDER_DEBUG="1")
+    try:
+        p = _sp.run([sys.executable, path], cwd=os.path.dirname(path),
+                    capture_output=True, timeout=CHECK_TIMEOUT, env=env)
+    except _sp.TimeoutExpired:
+        return False, "timed out -- a hang is not gate evidence"
+    err = (p.stderr or b"").decode("utf-8", "replace")
+    if p.returncode == 137 or "nx-kill:" in err:
+        reason = ""
+        for line in err.splitlines():
+            if line.startswith("nx-kill:"):
+                reason = " (%s)" % line.strip()
+                break
+        return True, "integrity gate fired: rc=%d%s" % (p.returncode, reason)
+    return False, ("rc=%d without gate evidence -- the edited copy died "
+                   "without the integrity chain firing" % p.returncode)
+
+
 def c_no_trailing_newline():
     with tempfile.TemporaryDirectory() as td:
         data = open(ARTEFACT, "rb").read()
         dst = os.path.join(td, "a.py")
         with open(dst, "wb") as f:
             f.write(data.rstrip(b"\n") + b"# trailing comment, no newline")
-        rc, out = run(dst)
-        # Any non-zero exit is the correct answer: edited bytes must be refused,
-        # not run. The first version of this check asserted rc != 137, which is
-        # backwards -- 137 is exactly what the self-integrity check raises.
-        return rc != 0, "edited copy rejected with rc=%d" % rc
+        ok, detail = _gate_evidence_run(dst)
+        return ok, detail
 
 
 def c_tamper_detected():
@@ -151,8 +173,22 @@ def c_tamper_detected():
         dst = os.path.join(td, "a.py")
         with open(dst, "wb") as f:
             f.write(data)
-        rc, out = run(dst)
-        return rc != 0, "tampered file rc=%d (0 would mean it ran)" % rc
+        ok, detail = _gate_evidence_run(dst)
+        if ok:
+            return True, detail
+        # LA-354: the single mid-file flip may have broken parsing before
+        # the integrity layer could run.  Retry with syntax-preserving
+        # variants that compile; the check only passes when one of them
+        # dies BY THE GATE.
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from tamper_probe import probe_tampered_copy
+        status, pdetail = probe_tampered_copy(
+            open(ARTEFACT, "rb").read(), "", dict(os.environ), td,
+            timeout=CHECK_TIMEOUT)
+        if status == "enforced":
+            return True, pdetail
+        return False, "%s; syntax-preserving probe: [%s] %s" % (
+            detail, status, pdetail)
 
 
 def c_utf8_env():

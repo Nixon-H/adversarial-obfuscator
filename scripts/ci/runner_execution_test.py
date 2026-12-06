@@ -76,21 +76,19 @@ def main():
         fail("artifact execution rc=%d stderr=%s" % (r1.returncode, (r1.stderr or "")[-160:]))
     print("execution: OK (%s)" % (r1.stdout or "").strip()[:60])
 
-    # tamper: corrupt the artifact body — correct output must become impossible
-    tampered = bytearray(art_bytes)
-    mid = len(tampered) // 2
-    for i in range(mid, mid + 64):
-        tampered[i] ^= 0xFF
-    tpath = os.path.join(work, "tampered.py")
-    open(tpath, "wb").write(bytes(tampered))
-    try:
-        r2 = subprocess.run([sys.executable, tpath], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                            timeout=120, env=runenv, cwd=work)
-        if r2.returncode == 0 and EXPECT in (r2.stdout or ""):
-            fail("TAMPERED artifact produced correct output — integrity chain broken")
-    except subprocess.TimeoutExpired:
-        pass
-    print("tamper-rejection: OK")
+    # tamper probe (LA-354): pass ONLY on positive evidence the integrity
+    # gate fired (kill-ladder exit 137 / nx-kill debug reason).  The probe
+    # corrupts syntax-preserving regions — a copy that dies with a mere
+    # SyntaxError or crash is not enforcement evidence and fails the probe
+    # honestly instead of passing as "rejection".
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from tamper_probe import probe_tampered_copy
+    status, detail = probe_tampered_copy(art_bytes, EXPECT, runenv, work)
+    if status == "ran_correct":
+        fail("TAMPERED artifact produced correct output — integrity chain broken")
+    if status != "enforced":
+        fail("tamper probe unproven [%s]: %s" % (status, detail))
+    print("tamper-rejection: OK (%s)" % detail)
 
     # enforcement proof: the embedded carrier must contain the enforcement
     # export — the loader refuses blobs without it, so its presence in the

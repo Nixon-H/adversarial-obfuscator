@@ -102,24 +102,17 @@ def main():
     record("7-execute-clean-env", ok2, rc=r2.returncode,
            detail=(r2.stdout or "")[:80] if ok2 else ((r2.stderr or "")[-140:]))
 
-    # 8. tamper: flip bytes inside the artifact — must NOT produce correct output
-    tampered = bytearray(art_bytes)
-    mid = len(tampered) // 2
-    for i in range(mid, mid + 64):
-        tampered[i] ^= 0xFF
-    tpath = os.path.join(clean, "app_tampered.py")
-    open(tpath, "wb").write(bytes(tampered))
-    try:
-        r3 = subprocess.run(["env", "-i", "PATH=/usr/bin:/bin",
-                             "NIXON_VERIFY_SKIP_VERSION_CHECK=1", "NIXON_CI=1",
-                             sys.executable, tpath],
-                            capture_output=True, text=True, timeout=120, cwd=clean)
-        correct_output = r3.returncode == 0 and expect in (r3.stdout or "")
-    except subprocess.TimeoutExpired:
-        correct_output = False
-    record("8-tamper-rejected", not correct_output,
-           detail="tampered copy did not produce correct output" if not correct_output
-           else "TAMPERED ARTIFACT RAN CORRECTLY — integrity failure")
+    # 8. tamper probe (LA-354): pass ONLY on positive evidence the
+    #    integrity gate fired.  The old shape counted ANY death — syntax
+    #    error, decode failure, crash, timeout — as rejection, proving
+    #    nothing about the integrity chain.
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from tamper_probe import probe_tampered_copy
+    probe_env = {"PATH": "/usr/bin:/bin",
+                 "NIXON_VERIFY_SKIP_VERSION_CHECK": "1", "NIXON_CI": "1"}
+    status, detail = probe_tampered_copy(art_bytes, expect, probe_env, clean)
+    record("8-tamper-rejected", status == "enforced",
+           detail="[%s] %s" % (status, detail))
 
     # 9. native-only with a payload the cache cannot satisfy fails closed:
     #    write a different app; its digest matches nothing in the cache and
