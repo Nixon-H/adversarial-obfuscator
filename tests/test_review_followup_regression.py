@@ -129,13 +129,31 @@ def test_variant_pool_variants_preserve_semantics(monkeypatch):
             node.name = "F"
             return node
 
+    def _strip_public_contract_alias(tree):
+        """Drop module-level `name = name` alias assignments before comparing.
+
+        generate_variants appends `<original> = <renamed_impl>` after the
+        scrambler as the documented public-contract restoration: external
+        callers must still resolve the original name. The alias is part of
+        correct semantic preservation, not a structural regression, so the
+        comparison erases exactly that shape -- nothing inside function
+        bodies is touched."""
+        tree.body = [n for n in tree.body
+                     if not (isinstance(n, ast.Assign)
+                             and len(n.targets) == 1
+                             and isinstance(n.targets[0], ast.Name)
+                             and isinstance(n.value, ast.Name))]
+        return tree
+
     monkeypatch.setattr(vp, "_advanced_protection_enabled", lambda: True)
     source = "def f(a, b):\n    x = a + b\n    return x * 2\n"
-    expected = ast.dump(_NormalizeNames().visit(ast.parse(source)))
+    expected = ast.dump(_NormalizeNames().visit(
+        _strip_public_contract_alias(ast.parse(source))))
     variants = vp.generate_variants(source, "f", 4, b"seed")
     assert len(variants) == 4
     for variant in variants:
-        assert ast.dump(_NormalizeNames().visit(ast.parse(variant))) == expected
+        assert ast.dump(_NormalizeNames().visit(
+            _strip_public_contract_alias(ast.parse(variant)))) == expected
 
 
 def test_variant_renamer_keeps_calls_and_import_names(monkeypatch):

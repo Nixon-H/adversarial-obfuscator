@@ -26,7 +26,23 @@ class TestMultiToolEvaluator:
         assert 'composite_score' in result
         assert 'tools_found' in result
         assert 'tools_simulated' in result
-        assert len(result['tools_tested']) >= 2
+        # LA-1276 contract: tools_tested lists ONLY tools that genuinely
+        # ran against the artifact -- simulated entries are heuristic
+        # estimates, never measurement, and the count is honestly
+        # environment-dependent. The discrimination invariant is
+        # environment-independent: no simulated tool may appear in
+        # tools_tested, and composite honesty must agree with it.
+        for tool in result['tools_tested']:
+            tool_scores = result['scores'].get(tool) or {}
+            assert not tool_scores.get('simulated'), \
+                "%s is simulated but appears in tools_tested: simulated " \
+                "estimates are not measurement evidence" % tool
+        if result['tools_tested']:
+            assert result['composite_measured'] is True
+            assert result['composite_score'] is not None
+        else:
+            assert result['composite_measured'] is False
+            assert result['composite_score'] is None
 
     def test_scores_in_range(self):
         evaluator = MultiToolEvaluator()
