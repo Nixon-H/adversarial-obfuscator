@@ -74,17 +74,24 @@ class VerificationDiversityAnalyzer:
             content = f.read()
         tree = ast.parse(content)
         functions: list[str] = []
+        self._fn_files = getattr(self, "_fn_files", {})
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom):
+                # LA-1015: capture the source file so verification keys can
+                # unify across strategies -- function names and file names
+                # are incompatible identifier spaces.
+                mod_file = (node.module or "").replace(".", "/") + ".py"
                 for alias in node.names:
                     name = alias.name if alias.asname is None else alias.asname
                     if name.startswith("stage_"):
                         functions.append(name)
+                        self._fn_files[name] = mod_file
             elif isinstance(node, ast.Import):
                 for alias in node.names:
                     name = alias.name if alias.asname is None else alias.asname
                     if name.startswith("stage_"):
                         functions.append(name)
+                        self._fn_files.setdefault(name, name + ".py")
         return sorted(set(functions))
 
     def static_verify(self) -> list[dict]:
@@ -106,12 +113,40 @@ class VerificationDiversityAnalyzer:
             findings.append({"module": "phases", "status": "missing_init"})
             return findings
         funcs = self._parse_stage_functions()
+        fn_files = getattr(self, "_fn_files", {})
+        # LA-1014: genuinely verify -- parse the SOURCE file and confirm
+        # the function exists there with a real signature, rather than
+        # asserting exported-name presence.  LA-1015: keys are file
+        # modules so cross-strategy comparison shares one namespace.
         for fn in funcs:
+            mod_file = fn_files.get(fn, "")
+            fpath = os.path.join(os.path.dirname(self.stages_dir.rstrip("/")),
+                                 "stages", mod_file.split("/")[-1]) if mod_file else ""
+            if not mod_file or not os.path.isfile(fpath):
+                # try inside stages_dir directly
+                alt = os.path.join(self.stages_dir, mod_file.split("/")[-1]) if mod_file else ""
+                fpath = alt if os.path.isfile(alt) else fpath
+            verified = False
+            params = 0
+            if os.path.isfile(fpath):
+                try:
+                    with open(fpath, encoding="utf-8") as fh:
+                        tree = ast.parse(fh.read())
+                    for node in ast.walk(tree):
+                        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) \
+                                and node.name == fn:
+                            verified = True
+                            params = len(node.args.args)
+                            break
+                except (SyntaxError, OSError):
+                    verified = False
             findings.append({
-                "module": fn,
-                "has_signature": True,
-                "params": 1,
-                "status": "exported",
+                "module": mod_file.split("/")[-1] if mod_file else fn,
+                "function": fn,
+                "has_signature": verified,
+                "params": params,
+                "status": "exported" if verified else "verification_failed",
+                "measurement_basis": "ast_signature_verification",
             })
         return findings
 
@@ -133,11 +168,38 @@ class VerificationDiversityAnalyzer:
         if not os.path.exists(phases_init):
             return findings
         funcs = self._parse_stage_functions()
+        fn_files = getattr(self, "_fn_files", {})
+        import importlib.util
         for fn in funcs:
+            mod_file = fn_files.get(fn, "")
+            fpath = os.path.join(self.stages_dir, mod_file.split("/")[-1]) if mod_file else ""
+            executed = False
+            detail = "module not found"
+            if os.path.isfile(fpath):
+                try:
+                    # LA-1014: genuine runtime verification -- actually
+                    # import the module and confirm the function object
+                    # exists and is callable, rather than asserting
+                    # 'called' without execution.
+                    spec = importlib.util.spec_from_file_location(
+                        "vd_%s" % fn, fpath)
+                    mod = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(mod)
+                    obj = getattr(mod, fn, None)
+                    if callable(obj):
+                        executed = True
+                        detail = "imported and callable"
+                    else:
+                        detail = "function absent after import"
+                except Exception as exc:
+                    detail = "import failed: %s" % type(exc).__name__
             findings.append({
-                "module": fn,
+                "module": mod_file.split("/")[-1] if mod_file else fn,
+                "function": fn,
                 "return_type": "unknown",
-                "status": "called",
+                "status": "called" if executed else "verification_failed",
+                "execution_evidence": detail,
+                "measurement_basis": "genuine_import_execution",
             })
         return findings
 
