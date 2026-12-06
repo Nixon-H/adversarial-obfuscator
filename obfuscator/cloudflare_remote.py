@@ -1023,7 +1023,19 @@ function rowElement(item, record, onDone) {
   div.querySelector(".fn").textContent = item.function + "  (" + when + ")";
   div.querySelector(".meta").textContent =
     "customer " + item.customer + " · request " + item.request_hash.slice(0, 16) + "…";
-  div.querySelector(".args").textContent = item.args_preview || "(no arguments)";
+  const argsBox = div.querySelector(".args");
+  if (item.args_full) {
+    // the signature binds the full request: the decision is only informed
+    // when everything is visible.  The box scrolls rather than truncating.
+    argsBox.textContent = item.args_full;
+    argsBox.style.maxHeight = "12em";
+    argsBox.style.overflowY = "auto";
+  } else {
+    argsBox.textContent =
+      "warning: full arguments unavailable for this row — showing truncated preview only; deny unless you can verify it out-of-band\n" +
+      (item.args_preview || "(no arguments)");
+    div.className = "card warn-card";
+  }
   const yes = document.createElement("button");
   yes.textContent = "Approve"; yes.className = "ok";
   const no = document.createElement("button");
@@ -1477,7 +1489,7 @@ class SecurityRegistry(DurableObject):
         self._expire_pending(now)
         rows = self.sql.exec(
             "SELECT approval_id, function, args_preview, submitted_at, "
-            "request_hash FROM pending_requests WHERE customer = ? AND "
+            "request_hash, request_json FROM pending_requests WHERE customer = ? AND "
             "status = 'pending' ORDER BY submitted_at", str(customer)).toArray()
         annotate = int(max_approvals) > 0 and float(window) > 0
         if annotate:
@@ -1492,6 +1504,26 @@ class SecurityRegistry(DurableObject):
                 "submitted_at": float(_col(row, "submitted_at", 3)),
                 "request_hash": str(_col(row, "request_hash", 4)),
             }
+            # Line audit LA-209: the approval page only ever received the
+            # 200-character args_preview while the passkey signature binds
+            # the FULL request -- a malicious client could hide
+            # security-relevant target/payload data after the truncation
+            # point and still collect a valid approval.  The human decision
+            # is only informed when the page can show the complete
+            # arguments, so the full untruncated serialization is recovered
+            # here from the stored request document (which is what the
+            # signature actually binds).
+            try:
+                request_doc = json.loads(str(_col(row, "request_json", 5)))
+                item["args_full"] = json.dumps(
+                    {"args": request_doc.get("args", []),
+                     "kwargs": request_doc.get("kwargs", {})},
+                    separators=(",", ":"))
+            except Exception:
+                # a row whose stored request no longer parses cannot be
+                # inspected in full; say so honestly instead of falling back
+                # to the lossy preview as if it were complete.
+                item["args_full"] = ""
             if annotate:
                 item["anomalies"] = self._anomalies_for(
                     customer, item["function"], now, max_approvals, window)
