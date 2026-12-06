@@ -6,6 +6,14 @@ Generates class dispatch variants — multiple functionally equivalent
 implementations of a dispatch function that the runtime can swap
 between, creating polymorphism at the class dispatch level.
 
+Line audit LA-301: this stage is machinery demonstration, not payload
+protection.  The variant IR is a hard-coded synthetic arithmetic
+function and the class labels hash fixed integers; nothing is derived
+from the payload, nothing is integrated into the artifact, and user
+code receives no dispatch polymorphism from this stage.  What it
+honestly evidences is that the class-specializer machinery produces
+semantics-preserving variants.
+
 Architectural Role:
 IR-level variant generation phase.  Produces class_dispatch_config.json.
 
@@ -83,6 +91,11 @@ def stage_class_dispatch(num_classes=4):
         log("CLASS_DISPATCH", f"Generated {len(variants)} IR-level class variants")
 
         config = {
+            # LA-301: machinery demonstration evidence only -- the
+            # variant IR is a fixed synthetic function, not derived from
+            # the payload, and nothing is integrated into the artifact.
+            "integrated": False,
+            "evidence_scope": "machinery_demo_not_payload_protection",
             "num_classes": num_classes,
             "base_seed": 42,
             "variant_count": len(variants),
