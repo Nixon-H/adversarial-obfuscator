@@ -102,7 +102,8 @@ def test_the_c_fhe_round_trips_and_is_homomorphic():
 
     summed = lib.FHE_add_batch(handle, ca, cb, 16)
     dec_sum = lib.FHE_dec_batch(handle, summed, 16)
-    assert [dec_sum[i] for i in range(16)] == [x ^ y for x, y in zip(a, b)], (
+    # LA-1379: integer plaintext addition, not bitwise mask composition.
+    assert [dec_sum[i] for i in range(16)] == [x + y for x, y in zip(a, b)], (
         "the addition is not homomorphic")
 
 

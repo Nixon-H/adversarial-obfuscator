@@ -474,7 +474,12 @@ __attribute__((visibility("default"))) uint32_t* FHE_encrypt_batch(
         if (i < n) m = in[i] & FHE_VALUE_MASK;
         uint32_t mask = 0;
         fhe_mask(h, (uint64_t)i, &mask);
-        out[i] = m ^ mask;   // level 0: masked
+        // LA-1379: additive masking, not XOR (LA-232 fixed the Python
+        // fallback; the C core was never converted).  c = (m + mask)
+        // mod 2^31 decrypts by subtraction, and the sum of two
+        // ciphertexts unmasks to the sum of the plaintexts -- genuine
+        // homomorphic addition.
+        out[i] = (m + mask) & FHE_VALUE_MASK;   // level 0: masked
     }
     return out;
 }
@@ -504,11 +509,13 @@ __attribute__((visibility("default"))) uint32_t* FHE_add_batch(
         uint32_t bv = b[i] & FHE_VALUE_MASK;
         bool a_unmasked = (a[i] & FHE_LEVEL_BIT) != 0;
         bool b_unmasked = (b[i] & FHE_LEVEL_BIT) != 0;
-        if (!a_unmasked) av ^= mask;
-        if (!b_unmasked) bv ^= mask;
-        uint32_t value = (av ^ bv) & FHE_VALUE_MASK;
+        // LA-1379: plaintext ADDITION, not XOR -- subtractive unmasking,
+        // modular integer sum, additive re-masking.
+        if (!a_unmasked) av = (av + FHE_VALUE_MASK + 1 - mask) & FHE_VALUE_MASK;
+        if (!b_unmasked) bv = (bv + FHE_VALUE_MASK + 1 - mask) & FHE_VALUE_MASK;
+        uint32_t value = (av + bv) & FHE_VALUE_MASK;
         bool result_unmasked = a_unmasked && b_unmasked;
-        if (!result_unmasked) value ^= mask;
+        if (!result_unmasked) value = (value + mask) & FHE_VALUE_MASK;
         out[i] = value | (result_unmasked ? FHE_LEVEL_BIT : 0u);
     }
     return out;
@@ -531,7 +538,8 @@ __attribute__((visibility("default"))) uint32_t* FHE_dec_batch(
         if ((in[i] & FHE_LEVEL_BIT) == 0) {
             uint32_t mask = 0;
             fhe_mask(h, (uint64_t)i, &mask);
-            value ^= mask;
+            // LA-1379: subtractive unmasking matches additive masking.
+            value = (value + FHE_VALUE_MASK + 1 - mask) & FHE_VALUE_MASK;
         }
         out[i] = value & FHE_VALUE_MASK;
     }
