@@ -313,7 +313,6 @@ def main():
     if sig and pk:
         try:
             from obfuscator.attestation import signed_content
-            from obfuscator.licensing import public_key_hex
             from cryptography.hazmat.primitives.asymmetric.ed25519 import (
                 Ed25519PrivateKey)
             import base64 as _b64
@@ -329,8 +328,25 @@ def main():
             # merely failed to parse -- which would have made this row look
             # "blocked" when nothing had actually been checked.
             signature = attacker.sign(signed_content(stage.encode("utf-8")))
+            # Line audit LA-314: the forged slot used to carry
+            # public_key_hex -- hex in a slot the loader base64-decodes.
+            # The forgery then failed at KEY DECODING, before any of the
+            # provenance checks this row exists to measure, so a "blocked"
+            # verdict evidenced nothing.  An informed attacker writes the
+            # slot in the loader's own format: base64 key, prefixed with
+            # the sha256[:16] fingerprint of the ATTACKER'S raw key --
+            # the self-referential fingerprint then verifies, and the row
+            # measures what actually catches a coordinated re-sign.
+            from cryptography.hazmat.primitives import serialization as _ser
+            import hashlib as _hl
+            _atk_raw = attacker.public_key().public_bytes(
+                encoding=_ser.Encoding.Raw,
+                format=_ser.PublicFormat.Raw)
+            _atk_fp = _hl.sha256(_atk_raw).hexdigest()[:16]
+            _atk_slot = (_atk_fp + ": "
+                         + _b64.b64encode(_atk_raw).decode())
             forged = PK.sub(
-                lambda m: m.group(1) + public_key_hex(attacker) + m.group(3),
+                lambda m: m.group(1) + _atk_slot + m.group(3),
                 stage, count=1)
             forged = SIG.sub(
                 lambda m: m.group(1) + _b64.b64encode(signature).decode()
