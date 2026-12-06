@@ -95,8 +95,16 @@ class HybridBenchmark:
             total_time += time_h
             stage_successes.append(success_p)
 
-        max_success = max(stage_successes)
-        overall_success = 1.0 - (1.0 - max_success) ** 2
+        # Line audit LA-321: overall success used to be
+        # 1 - (1 - max(stage_successes)) ** 2 -- mathematically two
+        # independent retries of ONLY the easiest phase.  That is not the
+        # documented sequential process and inflated attacker success to
+        # 0.99 even at zero measured complexity.  A sequential chain
+        # succeeds only if every phase succeeds: the overall probability
+        # is the product.
+        overall_success = 1.0
+        for s in stage_successes:
+            overall_success *= s
 
         cost_estimate = self._compute_cost(total_time, phases)
         ai_only_time, ai_only_success = self._estimate_ai_only(complexity)

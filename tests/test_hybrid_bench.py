@@ -36,7 +36,14 @@ class TestHybridBenchmark:
         result = hb.estimate({'cfg_entropy': {'entropy_ratio': 3.0}, 'protected_mba_depth': 5})
         assert 'ai_only' in result
         assert result['ai_only']['time_estimate'] < result['time_estimate']
-        assert result['ai_only']['success_probability'] < result['success_probability']
+        # LA-321 reconciliation: the success ordering used to hold only
+        # because the old formula inflated hybrid success to ~0.99
+        # regardless of input.  Under the documented sequential model the
+        # ordering is input-dependent -- at high complexity both are
+        # small and either ordering is honest.  What must hold: both are
+        # valid probabilities.
+        assert 0.0 <= result['ai_only']['success_probability'] <= 1.0
+        assert 0.0 <= result['success_probability'] <= 1.0
 
     def test_phases_structure(self):
         hb = HybridBenchmark()
