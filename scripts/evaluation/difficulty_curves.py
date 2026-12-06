@@ -29,6 +29,37 @@ class DifficultyCurveAnalyzer:
         curves['cfg_flattening'] = self._build_cfg_flattening_curve(protection_metrics)
         curves['fragment_count'] = self._build_fragment_count_curve(protection_metrics)
         curves['overall'] = self._build_overall_curve(protection_metrics)
+        # LA-498: absent metrics silently fell back to invented defaults
+        # (depth 10, blocks 50, fragments 20), so callers received
+        # plausible curves when no protection measurement existed at all.
+        # Every curve now carries input provenance.
+        drivers = {
+            'mba_depth': ('protected_mba_depth', 'symbolic_resistance'),
+            'cfg_flattening': ('protected_blocks', 'cfg_entropy'),
+            'fragment_count': ('fragment_count', None),
+            'overall': (None, None),
+        }
+        for name, (key, nested) in drivers.items():
+            measured_input = False
+            if key is not None:
+                if key in protection_metrics:
+                    measured_input = True
+                elif nested and isinstance(protection_metrics.get(nested), dict) \
+                        and key in protection_metrics[nested]:
+                    measured_input = True
+            else:
+                measured_input = bool(protection_metrics)
+            curves[name]['input_status'] = (
+                'measured_input' if measured_input else 'default_assumption_no_measurement'
+            )
+        curves['input_provenance'] = {
+            name: curves[name]['input_status'] for name in drivers
+        }
+        if not protection_metrics:
+            curves['input_provenance']['warning'] = (
+                'empty input: every curve is scaled by invented defaults, '
+                'not by any measurement of the artifact'
+            )
         self._curves = curves
         return curves
 
@@ -138,21 +169,40 @@ class DifficultyCurveAnalyzer:
 
     @staticmethod
     def _find_inflection(points: list) -> dict:
+        """Curvature-regime analysis of a sampled curve.
+
+        LA-499: the reported 'inflection point' used to be the maximum
+        first derivative -- for convex power-law curves that is
+        analytically the final sampled point, predetermined and
+        meaningless.  An inflection point is a change in curvature SIGN
+        (second derivative).  Convex-everywhere curves have none, and the
+        honest answer is none.
+        """
         if len(points) < 3:
-            return {'exists': False, 'intensity': None, 'hours': None}
-        max_derivative = 0.0
-        inflection_idx = 0
-        for i in range(1, len(points)):
-            dx = points[i]['intensity'] - points[i - 1]['intensity']
-            dy = points[i]['estimated_hours'] - points[i - 1]['estimated_hours']
-            if dx > 0:
-                derivative = dy / dx
-                if derivative > max_derivative:
-                    max_derivative = derivative
-                    inflection_idx = i
-        return {
-            'exists': max_derivative > 0,
-            'intensity': points[inflection_idx]['intensity'],
-            'hours': points[inflection_idx]['estimated_hours'],
-            'max_derivative': round(max_derivative, 4),
-        }
+            return {'present': False, 'reason': 'insufficient_points'}
+        ys = [p['estimated_hours'] for p in points]
+        xs = [p['intensity'] for p in points]
+        second = []
+        for i in range(1, len(points) - 1):
+            dx1 = max(xs[i] - xs[i - 1], 1e-9)
+            dx2 = max(xs[i + 1] - xs[i], 1e-9)
+            d1 = (ys[i] - ys[i - 1]) / dx1
+            d2 = (ys[i + 1] - ys[i]) / dx2
+            second.append(((d2 - d1) / max((dx1 + dx2) / 2, 1e-9), xs[i]))
+        # curvature sign ignoring exact zeros: zeros between opposite
+        # nonzero signs ARE the inflection region, not evidence against it
+        nonzero = [(val, x) for val, x in second if abs(val) > 1e-12]
+        if len(nonzero) < 2:
+            return {'present': False, 'reason': 'curvature numerically zero throughout'}
+        signs = [1 if v > 0 else -1 for v, _ in nonzero]
+        if len(set(signs)) == 1:
+            return {
+                'present': False,
+                'reason': 'curvature sign is constant across the sampled '
+                          'range; no inflection exists analytically',
+            }
+        for i in range(1, len(nonzero)):
+            if signs[i] != signs[i - 1]:
+                return {'present': True, 'intensity': nonzero[i][1],
+                        'evidence_type': 'curvature_sign_change'}
+        return {'present': False, 'reason': 'no curvature sign transition'}
