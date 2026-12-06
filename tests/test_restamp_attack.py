@@ -41,13 +41,30 @@ def _artefact(body_extra="", ck="0" * 64, hm="1" * 64, tok=""):
 
 
 def _reference_root(text, ck, hm, tok):
-    """The loader's construction, reimplemented independently of the helper."""
+    """The loader's construction, reimplemented independently of the helper.
+
+    LA-1367: this oracle previously used the obsolete substring-exclusion
+    model while claiming loader equivalence -- it agreed with the equally
+    obsolete attack helper, so the pair validated each other against a
+    filter production no longer uses.  Production excludes ONLY exact-
+    assignment `NAME = "value"` slot lines (the 4901e8e6 narrowing); the
+    ck/hm/tok values are irrelevant to filtering under the correct model.
+    """
+    def _slot_line(ln, name):
+        s = ln.rstrip()
+        if not s.startswith(name + b" = "):
+            return False
+        value = s.split(b" = ", 1)[1]
+        return (len(value) >= 2 and value.startswith(b'"')
+                and value.endswith(b'"') and b'"' not in value[1:-1])
     lines = text.encode().splitlines(keepends=True)
     filtered = [ln for ln in lines
-                if ck.encode() not in ln
-                and hm.encode() not in ln
-                and b"_NX_CFI_SEQ = " not in ln
-                and (not tok or tok.encode() not in ln)]
+                if not _slot_line(ln, b"_NX_SELF_CK")
+                and not _slot_line(ln, b"_NX_SELF_HM")
+                and not _slot_line(ln, b"_NX_CFI_SEQ")
+                and not _slot_line(ln, b"_NX_SELF_TOK")
+                and not _slot_line(ln, b"_NX_PROV_SIG")
+                and not _slot_line(ln, b"_NX_PROV_PK")]
     content = b"".join(filtered)
     chunks = [content[i:i + 1024] for i in range(0, len(content), 1024)]
     hashes = [hashlib.sha256(b).hexdigest() for b in chunks]
@@ -56,7 +73,7 @@ def _reference_root(text, ck, hm, tok):
             hashes.append(hashes[-1])
         hashes = [hashlib.sha256((hashes[i] + hashes[i + 1]).encode()).hexdigest()
                   for i in range(0, len(hashes), 2)]
-    return hashes[0] if hashes else ""
+    return hashes[0]
 
 
 def test_the_anchors_are_found_with_double_quotes():

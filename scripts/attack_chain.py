@@ -67,12 +67,25 @@ def recompute_self_ck(src):
     ck_v = ck.group("val")
     hm_v = hm.group("val") if hm else ""
     tok_v = tok.group("val") if tok else ""
+    # LA-1367: production excludes ONLY exact-assignment slot lines
+    # (`NAME = "value"` with no inner quotes) -- substring exclusion was the
+    # obsolete injection lane narrowed in 4901e8e6.  The attack must
+    # replicate the loader's real filter or it measures nothing.
+    def _slot_line(ln, name):
+        s = ln.rstrip()
+        if not s.startswith(name + b" = "):
+            return False
+        value = s.split(b" = ", 1)[1]
+        return (len(value) >= 2 and value.startswith(b'"')
+                and value.endswith(b'"') and b'"' not in value[1:-1])
     lines = src.encode("utf-8", "surrogateescape").splitlines(keepends=True)
     filtered = [ln for ln in lines
-                if ck_v.encode() not in ln
-                and (not hm_v or hm_v.encode() not in ln)
-                and b"_NX_CFI_SEQ = " not in ln
-                and (not tok_v or tok_v.encode() not in ln)]
+                if not _slot_line(ln, b"_NX_SELF_CK")
+                and not _slot_line(ln, b"_NX_SELF_HM")
+                and not _slot_line(ln, b"_NX_CFI_SEQ")
+                and not _slot_line(ln, b"_NX_SELF_TOK")
+                and not _slot_line(ln, b"_NX_PROV_SIG")
+                and not _slot_line(ln, b"_NX_PROV_PK")]
     content = b"".join(filtered)
     chunks = [content[i:i + 1024] for i in range(0, len(content), 1024)]
     hashes = [hashlib.sha256(b).hexdigest() for b in chunks]
