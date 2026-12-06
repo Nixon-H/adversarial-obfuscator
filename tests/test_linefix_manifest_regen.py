@@ -23,7 +23,7 @@ def test_write_manifest_reflects_current_bytes():
     # after a mutation must change the recorded hash.
     import hashlib
     import tempfile
-    from scripts.artifacts.manifest import write_manifest, manifest_path
+    from scripts.artifacts.manifest import write_manifest
     import json
     with tempfile.TemporaryDirectory() as td:
         art = os.path.join(td, "payload_obfuscated.py")
