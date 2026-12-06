@@ -739,9 +739,20 @@ class ObfuscatedNameRenamer(ast.NodeTransformer):
                 len(node.args) >= 2 and \
                 isinstance(node.args[1], ast.Constant) and \
                 isinstance(node.args[1].value, str):
-            class_node = self._class_for(node.args[0])
-            if class_node is not None and \
-                    self.analysis.has_member(class_node, node.args[1].value):
+            # LA-250 completion: the consistency commitment covers the
+            # attribute-string interface too.  Renaming every access to a
+            # member name while leaving setattr(obj, "<member>", value)
+            # verbatim recreates the exact breakage the consistency rule
+            # exists to prevent, one level down: the writer stores the
+            # ORIGINAL attribute name while every reader looks up the
+            # RENAMED one -- AttributeError at runtime even when both
+            # sides are inside the rewritten program.  The string is an
+            # attribute reference by convention of these four builtins,
+            # so it renames under the same rule as dotted accesses: when
+            # it matches any renamed member in the program.  Names that
+            # are not member names stay untouched, so pure data strings
+            # and non-colliding external attributes are unaffected.
+            if node.args[1].value in self.analysis.all_member_names:
                 node.args[1].value = self._map(node.args[1].value)
         node.func = self.visit(node.func)
         for argument in node.args:
