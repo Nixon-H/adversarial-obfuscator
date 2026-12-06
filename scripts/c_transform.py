@@ -775,7 +775,12 @@ static int __nx_ss_check(const unsigned long long *set, int n,
     unsigned int nlow = 1u << h;
     unsigned long long *sums =
         (unsigned long long *)malloc((size_t)nlow * sizeof(unsigned long long));
-    if (!sums) return 0;
+    /* LA-342: the predicate is ANDed into real branch conditions, so
+       returning 0 here made memory pressure skip real code -- an opaque
+       predicate must be true under ALL runtime conditions.  When the
+       table cannot be allocated the check cannot run; the only result
+       consistent with the invariant is true. */
+    if (!sums) return 1;
     for (unsigned int m = 0; m < nlow; m++) {{
         unsigned long long s = 0;
         for (int i = 0; i < h; i++) {{
