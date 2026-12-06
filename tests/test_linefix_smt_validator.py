@@ -56,3 +56,37 @@ def test_out_of_range_constant_refuses():
 def test_positive_control_in_range_constant():
     from scripts.validation.ast_to_smt import ASTToSMT
     assert ASTToSMT()._translate_expr(ast.parse("x + 42", mode="eval").body) is not None
+
+"""LA-1004 additions."""
+
+
+def _v2():
+    from scripts.validation.mba_validator import MBAValidator
+    return MBAValidator()
+
+
+def _fn2(src):
+    return ast.parse(src).body[0]
+
+
+def test_discarded_call_deletion_not_equivalent():
+    a = _fn2("def f():\n    g()\n    return 1\n")
+    b = _fn2("def f():\n    return 1\n")
+    assert _v2().validate(a, b) is False, \
+        "certifying side-effect deletion was LA-1004"
+
+
+def test_positive_control_congruent_calls():
+    d1 = _fn2("def f(x):\n    return h(x) + h(x)\n")
+    d2 = _fn2("def f(x):\n    return 2 * h(x)\n")
+    assert _v2().validate(d1, d2) is True, \
+        "identical calls must share one uninterpreted result"
+
+
+def test_discarded_call_declines_in_encoding():
+    from scripts.validation.ast_to_smt import ASTToSMT, _SmtUnsupported
+    try:
+        ASTToSMT().translate(_fn2("def f():\n    g()\n    return 1\n"))
+        raise SystemExit("discarded calls must decline")
+    except _SmtUnsupported:
+        pass

@@ -186,6 +186,16 @@ class ASTToSMT:
             # hence vacuous "equivalent" proofs).  The expression is still
             # translated so unmodelable constructs decline, but its value
             # is not a fact about the program.
+            #
+            # LA-1004: a CALL in discarded position exists only for its
+            # side effects, which this pure-integer model cannot
+            # represent -- abstracting it to nothing certified deletion
+            # of side effects as equivalence (`g(); return 1` vs
+            # `return 1`).  Decline.
+            for sub in ast.walk(stmt):
+                if isinstance(sub, ast.Call):
+                    raise _SmtUnsupported(
+                        "discarded-call side effects unmodelable")
             if isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str):
                 # Docstrings are semantically inert here, not unmodelable
                 # data: skipping them must not force a decline.
@@ -470,10 +480,21 @@ class ASTToSMT:
         return result
 
     def _translate_call(self, node: ast.Call) -> z3.BitVecRef:
-        call_id = len(self.z3_vars)
-        fresh = z3.BitVec(f"_call_{call_id}", BITWIDTH)
-        self.z3_vars[f"_call_{call_id}"] = fresh
-        return fresh
+        """Uninterpreted-function treatment with congruence keying.
+
+        LA-1004: fresh-per-site variables were unconstrained in BOTH
+        directions -- identical calls could be distinguished by the
+        solver, and discarded calls vanished entirely.  Calls now key
+        on (callee, argument-structure): identical calls within a
+        program share one variable, which is the standard uninterpreted
+        -function soundness condition.  Side effects remain unmodelable
+        (discarded-position calls decline above).
+        """
+        key = ast.dump(node)
+        vname = "_call_%x" % (hash(key) & 0xFFFFFFFF)
+        if vname not in self.z3_vars:
+            self.z3_vars[vname] = z3.BitVec(vname, BITWIDTH)
+        return self.z3_vars[vname]
 
     def get_output_var(self) -> z3.BitVecRef | None:
         return self._output_var
