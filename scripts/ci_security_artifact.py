@@ -65,17 +65,26 @@ _PROBE_TIMEOUT = 60
 
 
 def _clean_env(state_dir, extra=None):
-    """Hermetic probe env: isolated trial state, no CI-bypass vars."""
-    env = dict(os.environ)
+    """Hermetic probe env: isolated trial state, no inherited opt-outs.
+
+    Line audit LA-356: this used to copy the whole parent environment and
+    remove only four variables, so every other live runtime control
+    (NIXON_AUDITHOOK_PLANT_OFF, NIXON_STDLIB_AUDIT_OFF, NIXON_SNAPSHOT_OFF,
+    NIXON_DRIVER_CHECK, ...) stayed inherited -- a hosted-CI or operator
+    shell could silently alter the protection behavior being measured
+    while the probes reported gate results as hermetic evidence.
+    Hermetic means deny-by-default: every NIXON_* control is scrubbed,
+    and the only NIXON settings present are the deliberate probe-local
+    ones below plus whatever a probe passes through ``extra``."""
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith("NIXON_")}
     env["XDG_STATE_HOME"] = state_dir
+    # Deliberate probe-local settings (post-scrub, by construction):
     env["NIXON_LOG_REDIRECT"] = "0"
-    # The loader's native-blob fallback honors these ONLY together
-    # (pipeline._nx_ci_bypass_ok); scrub so a gate failure can never be
-    # masked into a fallback pass. Mirrors tests/test_watermark_gate.py.
-    env.pop("NIXON_VERIFY_SKIP_VERSION_CHECK", None)
-    env.pop("NIXON_CI", None)
-    env.pop("NIXON_ALLOW_SKIP", None)
-    env.pop("NIXON_LADDER_DEBUG", None)  # kills must stay silent
+    # (The loader's native-blob fallback bypass trio --
+    # NIXON_VERIFY_SKIP_VERSION_CHECK / NIXON_CI / NIXON_ALLOW_SKIP -- and
+    # NIXON_LADDER_DEBUG are covered by the blanket scrub: kills stay
+    # silent and a gate failure can never be masked into a fallback pass.)
     if extra:
         env.update(extra)
     return env
