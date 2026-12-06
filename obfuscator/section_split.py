@@ -742,33 +742,35 @@ def stream_join_sealed(pack: dict, key: bytes,
     """``stream_join`` + ``seal_joined``: join, copy, and re-protect RO.
 
     Verification failures still raise ``ValueError`` exactly like
-    ``stream_join``; protection itself stays best-effort and is reported on
-    the returned ``SealedSection.readonly`` flag. When sealing cannot
-    allocate (e.g. zero-length payloads have no mmap-able region) the plain
-    ``bytearray`` path is used and ``protect_after_load`` is attempted on
-    it instead — loads never break because of hardening.
+    ``stream_join``.  LA-1442: allocation/hardening failure on material
+    plaintext now fails closed (``RuntimeError``) rather than silently
+    degrading to unprotected heap memory -- this API exists for memory
+    hardening, so silent degradation defeats its purpose.  The
+    ``SealedSection.readonly`` flag still reports mprotect availability
+    honestly; zero-length payloads take the trivial path (nothing exists
+    to protect).
     """
     joined = stream_join(pack, key)
     if len(joined):
         try:
             sealed = seal_joined(joined, protect=protect)
-        except Exception:
-            sealed = None
+        except Exception as seal_exc:
+            # LA-1442: this API is the memory-hardened path.  Silently
+            # degrading to ordinary heap memory when hardening fails means
+            # the caller holds unprotected plaintext while believing it
+            # sealed -- fail closed instead.  The joined intermediate is
+            # zeroed before raising so the failure path does not linger.
+            joined[:] = b"\x00" * len(joined)
+            raise RuntimeError(
+                "sealed loading failed: memory hardening unavailable "
+                "(%s) -- refusing to hold material plaintext unprotected"
+                % type(seal_exc).__name__) from seal_exc
         if sealed is not None:
             # ``joined`` is only the intermediate copy: the sealed mapping
             # now owns the plaintext, so the temporary does not linger in
             # the heap after this function returns.
             joined[:] = b"\x00" * len(joined)
             return sealed
-        # Hardening/allocating the dedicated mapping must not break the
-        # load. Fall back to a read-only view over the joined bytearray
-        # itself; the data still reaches the caller when mprotect (or the
-        # mapping allocation) is unavailable.
-        readonly = protect_after_load(joined, protect=protect)
-        view = memoryview(joined).toreadonly()
-        sealed = SealedSection(joined, view, len(joined))
-        sealed.readonly = bool(readonly)
-        return sealed
     # Empty payload: no mmap-able region exists, so return a zero-length
     # sealed view over a placeholder mapping. Loads never break because of
     # hardening.

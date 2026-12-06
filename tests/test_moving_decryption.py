@@ -34,6 +34,29 @@ def _walk():
     return ns[WALK]
 
 
+def _walk_tracked():
+    """The walker with a tracking bytearray in its namespace: every mutable
+    buffer it allocates is weakly recorded so the test can inspect their
+    final contents -- the only honest way to observe zeroing, since the
+    sink receives immutable copies by design."""
+    real_bytearray = bytearray
+    tracked = []
+
+    class TrackingBytearray(real_bytearray):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            # strong reference: the walker zeroes then frees its buffers,
+            # so a weakref dies before the test can inspect the contents.
+            tracked.append(self)
+
+    ns = {"bytearray": TrackingBytearray}
+    exec(compile((emit_moving_snippet()).replace(
+        "_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"),
+        "<moving-tracked>", "exec"), ns)
+    return ns[WALK], tracked
+
+
+
 def test_sections_arrive_in_order_and_reassemble():
     payload = bytes(range(256)) * 40
     js, key = pack_json(payload, sections=4)
@@ -63,6 +86,33 @@ def test_each_buffer_is_zeroed_after_the_sink():
     assert len({id(b) for b in kept}) == len(kept), (
         "the walker reused one buffer across sections")
     assert b"".join(kept) == payload
+
+
+def test_internal_buffers_are_zeroed_after_the_walk():
+    """LA-1429: the protection claim is that plaintext never accumulates in
+    the walker's own buffers.  Sink copies are immutable by design and say
+    nothing about zeroing -- inspect the internal buffers directly."""
+    payload = b"ZEROME-" * 300
+    js, key = pack_json(payload, sections=3)
+    b85 = base64.b85encode(js).decode()
+    walk, tracked = _walk_tracked()
+    assert walk(b85, key, lambda b: None) is True
+    survivors = list(tracked)
+    nonzero = [bytes(b) for b in survivors if any(b)]
+    assert survivors, "the tracker saw no buffers -- the test is vacuous"
+    assert not nonzero, (
+        "walker internal buffers retain plaintext after the walk: "
+        "%d of %d tracked buffers non-zero" % (len(nonzero), len(survivors)))
+
+
+def test_walker_source_contains_both_wipes():
+    """Structural companion: the tagged-buffer wipe and the per-section
+    finally-wipe must both exist in the emitted walker."""
+    src_text = emit_moving_snippet()
+    assert "for _i in range(len(tagged)):" in src_text, \
+        "the tagged plaintext buffer wipe is gone"
+    assert src_text.count("buf[i] = 0") >= 1, \
+        "the per-section buffer wipe is gone"
 
 
 def test_wrong_key_fails_closed():

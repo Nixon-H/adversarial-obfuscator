@@ -24,8 +24,10 @@ from obfuscator.vm_dispatch import virtualize_source
 # ── section_split ────────────────────────────────────────────────────────
 
 
-def test_stream_join_sealed_allocation_failure_still_returns_payload(monkeypatch):
-    """A hardening allocation failure must not turn a valid payload into b""."""
+def test_stream_join_sealed_allocation_failure_fails_closed(monkeypatch):
+    """LA-1442: hardening failure on material plaintext must not silently
+    degrade to unprotected heap memory -- the sealed API exists for memory
+    hardening, so it fails closed."""
     payload = b"section-plaintext-that-must-survive" * 8
     key = b"K" * 32
     pack = ss.split_sealed(payload, sections=3, key=key)
@@ -34,12 +36,9 @@ def test_stream_join_sealed_allocation_failure_still_returns_payload(monkeypatch
         raise MemoryError("simulated mapping allocation failure")
 
     monkeypatch.setattr(ss, "seal_joined", fail_seal)
-    sealed = ss.stream_join_sealed(pack, key)
-    try:
-        assert len(sealed) == len(payload)
-        assert bytes(sealed.view) == payload
-    finally:
-        sealed.close()
+    import pytest
+    with pytest.raises(RuntimeError, match="memory hardening unavailable"):
+        ss.stream_join_sealed(pack, key)
 
 
 def test_stream_join_sealed_wipes_its_intermediate_join(monkeypatch):
