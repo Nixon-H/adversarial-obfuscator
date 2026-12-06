@@ -200,6 +200,17 @@ class TestContainer:
         with pytest.raises(ValueError, match="HMAC"):
             unpack_bytes(bytes(container), key)
 
+    def test_unpack_bytes_rejects_wrong_length_key(self):
+        # LA-001 regression pin: the public unpack API must produce the
+        # documented key-length error, symmetric with pack_bytes, rather
+        # than falling through to a misleading HMAC mismatch.
+        key = generate_encryption_seed()
+        container = pack_bytes(b"test", key)
+        with pytest.raises(ValueError, match="32 bytes"):
+            unpack_bytes(container, key[:16])
+        with pytest.raises(ValueError, match="32 bytes"):
+            unpack_bytes(container, key + b"x")
+
     def test_bad_magic(self):
         key = generate_encryption_seed()
         container = bytearray(pack_bytes(b"test", key))

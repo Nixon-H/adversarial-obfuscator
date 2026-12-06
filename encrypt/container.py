@@ -94,6 +94,11 @@ def unpack_encrypted_payload(container: bytes, key: bytes) -> bytes:
 
 
 def unpack_bytes(container: bytes, key: bytes) -> bytes:
+    # LA-001: match pack_bytes / unpack_encrypted_payload -- a wrong-length
+    # key must produce the documented key-length error here too, not fall
+    # through to a misleading HMAC-mismatch failure.
+    if len(key) != 32:
+        raise ValueError("Container key must be 32 bytes (AES-256)")
     return _unpack(container, key)
 
 

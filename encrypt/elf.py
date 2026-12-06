@@ -268,11 +268,43 @@ class ELFParser:
                     if (other['addr'] < end_addr
                             and start_addr < other['addr'] + other['size']):
                         raise ValueError("rodata span overlaps a non-.rodata section")
-                file_off = sec['offset'] + (start_addr - sec['addr'])
-                if file_off + len(new_data) > len(self.data):
-                    raise ValueError("rodata span extends beyond the file")
-                self.data = (self.data[:file_off] + new_data
-                             + self.data[file_off + len(new_data):])
+                # LA-003: every byte of the span must actually be covered by
+                # .rodata* sections, and the write must land piecewise at each
+                # covering section's own file offset.  A single contiguous
+                # write from the first section would silently overwrite
+                # padding or unrelated bytes wherever vaddr/file-offset
+                # contiguity breaks across section boundaries.
+                covering = sorted(
+                    (s for _i, s in sections
+                     if s['size'] > 0 and s['addr'] < end_addr
+                     and start_addr < s['addr'] + s['size']),
+                    key=lambda s: s['addr'])
+                pieces = []
+                cursor = start_addr
+                for cov in covering:
+                    cov_start = cov['addr']
+                    cov_end = cov['addr'] + cov['size']
+                    if cov_start > cursor:
+                        raise ValueError(
+                            "rodata span crosses a gap between .rodata* "
+                            "sections (%#x..%#x is not covered)"
+                            % (cursor, cov_start))
+                    piece_end = min(cov_end, end_addr)
+                    if piece_end > cursor:
+                        file_off = cov['offset'] + (cursor - cov_start)
+                        pieces.append((file_off, cursor, piece_end))
+                        cursor = piece_end
+                if cursor < end_addr:
+                    raise ValueError(
+                        "rodata span ends in uncovered memory at %#x" % (cursor,))
+                data = bytearray(self.data)
+                for file_off, piece_start, piece_end in pieces:
+                    plen = piece_end - piece_start
+                    if file_off + plen > len(data):
+                        raise ValueError("rodata span extends beyond the file")
+                    src_lo = piece_start - start_addr
+                    data[file_off:file_off + plen] = new_data[src_lo:src_lo + plen]
+                self.data = bytes(data) if isinstance(self.data, bytes) else data
                 return
         raise ValueError(f"no .rodata* section contains {start_addr:#x}")
 

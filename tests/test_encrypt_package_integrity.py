@@ -215,6 +215,37 @@ def test_replace_rodata_span_never_writes_past_the_rodata_range():
     assert parser.section_data(data_sec) == original_data
 
 
+def test_replace_rodata_span_writes_piecewise_across_contiguous_sections():
+    # LA-003 regression pin: a span crossing the .rodata/.rodata.str1.1
+    # boundary must land piecewise at each section's own file offset.
+    parser = ELFParser(_synthetic_elf64_with_rodata())
+    # fixture: .rodata 0x2000-0x2010, .rodata.str1.1 0x2010-0x2020, offset==addr
+    parser.replace_rodata_span(0x2008, bytes(range(16)))
+    assert parser.data[0x2008:0x2010] == bytes(range(8))
+    assert parser.data[0x2010:0x2018] == bytes(range(8, 16))
+
+
+def test_replace_rodata_span_rejects_gap_between_rodata_sections():
+    # LA-003 regression pin: a span covering memory no .rodata* section backs
+    # must fail closed rather than overwrite whatever the contiguous-write
+    # arithmetic lands on.
+    parser = ELFParser(_synthetic_elf64_with_rodata())
+    sections = parser.get_rodata_sections()
+    strsec = next(s for _i, s in sections if s['addr'] == 0x2010)
+    strsec['addr'] = 0x2018  # 8-byte coverage gap at 0x2010-0x2018
+    before = parser.data
+    with pytest.raises(ValueError, match="gap between"):
+        parser.replace_rodata_span(0x2000, b"\xAA" * 28)
+    assert parser.data == before
+    # a span ending inside the gap itself is equally rejected
+    strsec['addr'] = 0x2010  # restore contiguity, then truncate coverage
+    strsec['size'] = 0       # nothing beyond .rodata is covered any more
+    rodata_end_probe = parser.data
+    with pytest.raises(ValueError, match="uncovered|beyond the"):
+        parser.replace_rodata_span(0x2000, b"\xAA" * 24)
+    assert parser.data == rodata_end_probe
+
+
 def test_replace_rodata_span_rejects_overlap_with_non_rodata_section():
     parser = ELFParser(_synthetic_elf64_with_rodata())
     _, data_sec = parser.find_section(b".data")
