@@ -12,8 +12,25 @@ if os.environ.get('ABSMAX_BENCHMARK_SUFFIX') != '_prefix_xor_comparison':
     raise SystemExit('set ABSMAX_BENCHMARK_SUFFIX=_prefix_xor_comparison')
 if os.environ.get('ABSMAX_ARTIFACT_SUBDIR') != 'pre_fix':
     raise SystemExit('set ABSMAX_ARTIFACT_SUBDIR=pre_fix')
-os.environ.setdefault('ABSMAX_LIVE_WORKSPACE_ROOT','/home/nixon/absmax-ai-workspaces-prefix-xor-comparison')
-os.environ.setdefault('ABSMAX_OPENCODE_STATE_ROOT','/home/nixon/absmax-opencode-state-prefix-xor-comparison')
+# LA-1141: setdefault let stale inherited roots silently override the
+# isolated comparison paths -- runs could contaminate or reuse unrelated
+# benchmark state while reporting the intended pre-fix comparison.  The
+# isolation is the point of this shard: a mismatched pre-set root is a
+# contamination hazard, so it fails closed with the remedy, and only an
+# unset or already-correct value proceeds.
+_ISOLATED_ROOTS = {
+    'ABSMAX_LIVE_WORKSPACE_ROOT': '/home/nixon/absmax-ai-workspaces-prefix-xor-comparison',
+    'ABSMAX_OPENCODE_STATE_ROOT': '/home/nixon/absmax-opencode-state-prefix-xor-comparison',
+}
+for _key, _want in _ISOLATED_ROOTS.items():
+    _cur = os.environ.get(_key)
+    if _cur and os.path.realpath(_cur) != os.path.realpath(_want):
+        raise SystemExit(
+            '%s is already set to %r; this comparison shard requires the '
+            'isolated root %r. Unset it (or use the authoritative matrix '
+            'runner) -- reusing unrelated benchmark state would invalidate '
+            'the comparison.' % (_key, _cur, _want))
+    os.environ[_key] = _want
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ai_bench
 
