@@ -1657,3 +1657,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-427 (high): watermark-share encryption was deterministic repeating-key XOR -- root-fixed: counter-expanded keystream bound to the per-share nonce in both encrypt and decrypt paths; re-sharding is non-deterministic, >32-byte shares correct.
 - LA-428 (high): total_shares was unauthenticated metadata and consistency never enforced -- root-fixed: total_shares inside the per-share checksum (verify uses compare_digest now), extraction rejects mixed-total sets before any reconstruction.
 - LA-429 (high): shard_and_distribute joined children before draining queues (classic pipe-buffer deadlock) -- root-fixed: drain first, bounded join, terminate stragglers. Witnessed multiprocess distribution+roundtrip correct. Pins: tests/test_linefix_watermark_crypto.py (7).
+
+- LA-438 boundary completion: module docstring now carries the honest integration boundary -- a single-process coordinator inherently centralizes fragments; module scope is partitioning/noise/verification machinery, genuine recovery prevention is a research integration.

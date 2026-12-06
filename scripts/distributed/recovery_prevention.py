@@ -1,3 +1,17 @@
+"""Recovery-prevention partitioning machinery.
+
+LA-438 integration boundary: a single-process coordinator inherently
+centralizes -- ``_node_fragments`` holds every node's plaintext slice in
+this object's memory because the coordinator is what distributes them.
+The plaintext-complete-algorithm retention arm is fixed (only the length
+is kept), but the honest scope of this module is the partitioning /
+noise-mixing / execution-verification MACHINERY.  Genuine recovery
+prevention requires fragments to live only in their nodes' processes
+under a threshold scheme with distributed deletion -- a research
+integration this simulation does not provide.  Do not cite this module
+as evidence that compromise of the coordinator yields nothing.
+"""
+
 import hashlib
 import math
 import os
