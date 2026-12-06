@@ -256,13 +256,19 @@ __attribute__((used, noinline)) static int decrypt_and_jump(u64 base, u64 saved_
      * though munmap immediately releases the pages. */
     secure_wipe(mac, mac_length);
     sys_call3(11, (long)mac, mac_length, 0); /* munmap */
+    /* LA-005: permission restoration is a security control and must not be
+     * fail-open -- if either mprotect fails the payload would run with
+     * broader memory permissions than the design intends, so the stub exits
+     * (code 7) instead of entering the payload. */
     if (rodata_size) {
         u64 ro_page = rodata_base & ~0xfffULL;
         u64 ro_end = (rodata_base + rodata_size + 0xfff) & ~0xfffULL;
-        sys_call6(10, ro_page, ro_end - ro_page, 1, 0, 0, 0); /* read-only */
+        long ro_ret = sys_call6(10, ro_page, ro_end - ro_page, 1, 0, 0, 0); /* read-only */
+        if (ro_ret != 0) sys_call3(60, 7, 0, 0);
     }
     u64 text_only_end = (text_base + text_size + 0xfff) & ~0xfffULL;
-    sys_call6(10, text_page, text_only_end - text_page, 5, 0, 0, 0);
+    long text_ret = sys_call6(10, text_page, text_only_end - text_page, 5, 0, 0, 0);
+    if (text_ret != 0) sys_call3(60, 7, 0, 0);
     /* Wipe every caller-owned object that carries key material before jumping
      * into the payload.  Helpers wipe their own local key/keystream objects
      * before returning; these wipes cover the sidecar key itself, the complete

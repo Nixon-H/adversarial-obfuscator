@@ -299,6 +299,26 @@ def test_template_wipes_key_material():
     assert src.index("chacha_xor(key") < src.index("secure_wipe(key, sizeof(key))")
 
 
+def test_template_permission_restoration_is_fail_closed():
+    # LA-005 regression pin: both restoration mprotect calls must check the
+    # syscall result and refuse payload entry on failure -- the pre-fix shape
+    # ignored the return values, running the payload with broader memory
+    # permissions than the design intends (fail-open security control).
+    with open(os.path.join(ENCRYPT, "stub_aead_template.c"), encoding="utf-8") as f:
+        src = f.read()
+    ro_call = src.index("sys_call6(10, ro_page")
+    text_call = src.index("sys_call6(10, text_page")
+    # both calls must bind their result and gate on it before the payload jump
+    assert "ro_ret = sys_call6(10, ro_page" in src
+    assert "text_ret = sys_call6(10, text_page" in src
+    assert src.index("if (ro_ret != 0)") > ro_call
+    assert src.index("if (text_ret != 0)") > text_call
+    # the checks must precede the payload entry typedef/jump
+    entry = src.index("typedef int (*entry_fn)(void)")
+    assert src.index("if (ro_ret != 0)") < entry or "rodata_size" not in src
+    assert src.index("if (text_ret != 0)") < entry
+
+
 @needs_gcc
 def test_aead_template_substituted_compiles_clean(tmp_path):
     """Substitute the tokens the way stub.py does and syntax-check the result
