@@ -44,10 +44,18 @@ def test_packaging_after_hybrid_write_before_manifest(pipeline_src):
 
 def test_packed_bytes_verified_before_shipping(pipeline_src):
     i = pipeline_src.find('recursive_package(_pk_final')
-    region = pipeline_src[i:i + 1800]
+    # The pinned property is ORDERING inside the packaging block, not byte
+    # distance: verification gates the atomic swap, the swap precedes the
+    # manifest. The block grew (verification error handling), so scanning
+    # a fixed 1800-char window false-failed while production was correct.
+    end = pipeline_src.find('Artifacts moved to', i)
+    assert end != -1
+    region = pipeline_src[i:end]
     assert 'test_command' in region, "packed bytes must be behaviour-verified"
     assert 'os.replace(_pk_tmp, _pk_final)' in region, \
         "the swap must be atomic so no unpacked intermediate survives"
+    assert region.find('test_command') < region.find('os.replace(_pk_tmp, _pk_final)'), \
+        "verification must gate the swap: unverified bytes never ship"
 
 
 def test_packaging_failure_fails_build(pipeline_src):

@@ -190,9 +190,11 @@ void test_fhe_batch_roundtrip_and_bounds() {
     assert(sum != nullptr);
     uint32_t* dec = FHE_dec_batch(fhe, sum, 8);
     assert(dec != nullptr);
-    // the batch combiner is XOR-homomorphic: a (+) b decrypts to a ^ b
+    // LA-1379: the batch combiner is additively homomorphic (subtractive
+    // unmasking, modular integer sum) -- a (+) b decrypts to (a + b) mod 2^31,
+    // so a slot added to itself round-trips to twice the plaintext.
     for (size_t i = 0; i < plain.size(); ++i) {
-        assert(dec[i] == ((plain[i] ^ plain[i]) & 0x7fffffffu));
+        assert(dec[i] == ((plain[i] + plain[i]) & 0x7fffffffu));
     }
     FHE_free_array(dec);
     FHE_free_array(sum);
