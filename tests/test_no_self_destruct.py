@@ -30,6 +30,35 @@ def _strict_branch():
     return REDUNDANCY[start:]
 
 
+def _run_transformed_in_subprocess(src, tmp_path, force_wrap=False):
+    """Transform src with TemporalRedundancyWrapper and execute it in a
+    sacrificial subprocess whose argv[0] is a disposable temp script.
+    LA-1347: never exec() this wrapper in-process -- its fault response
+    deletes sys.argv[0], which in pytest is the pytest executable.
+
+    force_wrap monkeypatches purity approval so functions returning
+    exotic objects are still wrapped -- without it the comparison logic
+    under test never executes and the test is vacuous."""
+    import ast
+    import subprocess
+    import sys
+    import obfuscator.core.transforms as transforms
+    from obfuscator.core.transforms import TemporalRedundancyWrapper
+    if force_wrap:
+        orig = transforms.is_pure_function
+        transforms.is_pure_function = lambda *a, **k: True
+    try:
+        tree = TemporalRedundancyWrapper().visit(ast.parse(src))
+    finally:
+        if force_wrap:
+            transforms.is_pure_function = orig
+    script = tmp_path / "sacrificial.py"
+    script.write_text(ast.unparse(tree))
+    return subprocess.run([sys.executable, str(script)],
+                          capture_output=True, text=True, timeout=30)
+
+
+
 def test_default_path_calls_the_callable_once():
     branch = _default_branch()
     assert branch.count("func(*args)") == 1, (
@@ -126,7 +155,7 @@ def test_the_wrapper_reaches_the_full_pipeline_output():
     assert "argv[0]" in out, "the wrapper has no fault response"
 
 
-def test_a_pure_function_returning_nan_does_not_self_destruct():
+def test_a_pure_function_returning_nan_does_not_self_destruct(tmp_path):
     """NaN != NaN, so a naive equality check would look like tampering.
 
     A pure function may legitimately return nan. Comparing the three results with
@@ -134,18 +163,15 @@ def test_a_pure_function_returning_nan_does_not_self_destruct():
     destroy the artefact on completely correct code -- exactly the class of false
     positive that made this protection unusable before.
     """
-    import ast
-    from obfuscator.core.transforms import TemporalRedundancyWrapper
-
-    src = 'def f():\n    return float("nan")\nRESULT = f()\n'
-    tree = TemporalRedundancyWrapper().visit(ast.parse(src))
-    ns = {"float": float}
-    exec(compile(ast.unparse(tree), "<nan-test>", "exec"), ns)  # SystemExit 666 if wrong
-    value = ns["RESULT"]
-    assert value != value, "the payload should have returned nan"
+    src = 'def f():\n    return float("nan")\nRESULT = f()\nprint(repr(RESULT))\n'
+    proc = _run_transformed_in_subprocess(src, tmp_path)
+    assert proc.returncode != 666, \
+        "protection regressed: correct NaN-returning code triggered self-destruct"
+    assert proc.returncode == 0, proc.stderr[-300:]
+    assert proc.stdout.strip() == 'nan', "the payload should have returned nan"
 
 
-def test_an_inconclusive_comparison_never_destroys_the_artefact():
+def test_an_inconclusive_comparison_never_destroys_the_artefact(tmp_path):
     """Inconclusive is not tampering.
 
     If comparing the three results raises -- an exotic __eq__, an array-like
@@ -153,9 +179,6 @@ def test_an_inconclusive_comparison_never_destroys_the_artefact():
     return the value it would have returned without the check, not destroy
     itself. A protection that kills correct code is a hazard, not a protection.
     """
-    import ast
-    from obfuscator.core.transforms import TemporalRedundancyWrapper
-
     src = (
         "class Bad:\n"
         "    def __eq__(self, other):\n"
@@ -163,8 +186,10 @@ def test_an_inconclusive_comparison_never_destroys_the_artefact():
         "def f():\n"
         "    return Bad()\n"
         "RESULT = f()\n"
+        "print(type(RESULT).__name__)\n"
     )
-    tree = TemporalRedundancyWrapper().visit(ast.parse(src))
-    ns = {}
-    exec(compile(ast.unparse(tree), "<inconclusive-test>", "exec"), ns)
-    assert type(ns["RESULT"]).__name__ == "Bad"
+    proc = _run_transformed_in_subprocess(src, tmp_path, force_wrap=True)
+    assert proc.returncode != 666, \
+        "protection regressed: inconclusive comparison triggered self-destruct"
+    assert proc.returncode == 0, proc.stderr[-300:]
+    assert proc.stdout.strip() == "Bad"
