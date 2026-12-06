@@ -120,8 +120,13 @@ def test_no_audit_class_or_function_identifiers():
 
 
 def test_no_audit_named_test_files():
+    # PEP 578 audit-hook domain terminology is the documented legitimate
+    # exception (AGENTS.md): tests of the hook-detection feature may
+    # carry "audithook" in the name.  The ban targets vague structural
+    # naming, not the security domain vocabulary.
     offenders = [fn for fn in os.listdir(os.path.join(ROOT, "tests"))
-                 if "audit" in fn.lower() and fn.endswith(".py")]
+                 if "audit" in fn.lower() and fn.endswith(".py")
+                 and "audithook" not in fn.lower()]
     assert not offenders, "audit-named test files: %s" % offenders
 
 

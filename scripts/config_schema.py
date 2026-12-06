@@ -476,8 +476,14 @@ def _validate_leaf(path, value, spec, strict, warnings, depth):
     _fail(path, "internal error: unknown dtype %r" % (dtype,))
 
 
-def _validate_node(node, prefix, strict, warnings, depth, counter):
-    """Recursively validate one dict node. Returns the clean dict."""
+def _validate_node(node, prefix, strict, warnings, depth, counter,
+                   filled=None):
+    """Recursively validate one dict node. Returns the clean dict.
+
+    ``filled`` (optional list) collects the dotted paths of leaves
+    materialized by the schema default fill -- provenance resolution
+    needs to distinguish operator-written values from defaults nobody
+    chose."""
     counter[0] += 1
     if counter[0] > MAX_NODES:
         _fail(prefix or "<root>",
@@ -496,6 +502,13 @@ def _validate_node(node, prefix, strict, warnings, depth, counter):
     clean = {}
     for name, value in node.items():
         path = name if not prefix else prefix + "." + name
+        # ``_schema_filled`` is the validator's own provenance metadata
+        # (attached at the root after validation); pass it through so
+        # re-validating a previously validated config does not silently
+        # promote schema-filled defaults to operator-written values.
+        if not prefix and name == "_schema_filled" and isinstance(value, list):
+            clean[name] = list(value)
+            continue
         if name not in known:
             # Unknown subtrees are dropped WITHOUT recursing into them:
             # a nested bomb under an unknown key is neutralized here, in
@@ -519,12 +532,17 @@ def _validate_node(node, prefix, strict, warnings, depth, counter):
         else:
             # Intermediate section node: must be a dict (checked inside).
             clean[name] = _validate_node(value, path, strict, warnings,
-                                         depth + 1, counter)
+                                         depth + 1, counter, filled)
     # Fill missing optional leaves with repo defaults (silent: the caller
-    # may log these at debug; they are NOT warnings).
+    # may log these at debug; they are NOT warnings).  LA-1514: record
+    # every filled path -- these values are defaults nobody chose, and
+    # they must not participate in feature resolution as if they were
+    # operator intent.
     for name in known:
         path = name if not prefix else prefix + "." + name
         if path in SCHEMA and name not in clean:
+            if filled is not None:
+                filled.append(path)
             if path in REQUIRED_PATHS:
                 _fail(path, "missing required security field -- refusing "
                             "to build with an unknown protection posture")
@@ -708,7 +726,8 @@ def validate_config(data, *, strict=False):
                                  "refusing to build with an unknown "
                                  "protection posture")
     warnings = []
-    clean = _validate_node(data, "", strict, warnings, 0, [0])
+    filled: list = []
+    clean = _validate_node(data, "", strict, warnings, 0, [0], filled)
     # Required-leaf enforcement fires inside _validate_node only for
     # sections that exist in the input: an intermediate section like
     # ``encrypt`` has no SCHEMA entry of its own, so the fill loop never
@@ -731,6 +750,23 @@ def validate_config(data, *, strict=False):
                        "build with an unknown protection posture")
     for c in check_conflicts(clean):
         warnings.append(c)
+    # LA-1514 provenance: record which leaves the schema fill
+    # materialized.  These values are defaults nobody chose; resolution
+    # must not treat them as operator intent.  Reserved root key --
+    # documented, never user-visible config.
+    # Attached only when non-empty: a config that writes every leaf
+    # validates byte-identical to its input (the pass-through purity the
+    # schema tests pin), and absent provenance correctly means every
+    # value present is operator-written.  Provenance passed through from
+    # an earlier validation round merges with this round's fills --
+    # re-validation must not promote prior defaults to operator intent.
+    if isinstance(clean, dict):
+        prior = clean.get("_schema_filled")
+        merged_fill = set(filled)
+        if isinstance(prior, list):
+            merged_fill.update(str(p) for p in prior)
+        if merged_fill:
+            clean["_schema_filled"] = sorted(merged_fill)
     return clean, warnings
 
 

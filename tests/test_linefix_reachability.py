@@ -38,8 +38,8 @@ def test_completeness_audit_present():
 def test_audit_detects_uncovered_inventory():
     """The audit must genuinely detect gaps, not vacuously pass."""
     import os
-    from scripts.reachability.feature_map import audit_registry_completeness
-    audit = audit_registry_completeness(ROOT)
+    from scripts.reachability.feature_map import check_registry_completeness
+    audit = check_registry_completeness(ROOT)
     # the registry currently misses dozens of stage modules -- if this
     # ever reads complete with zero entries, the audit is broken or the
     # registry genuinely caught up (then this test can be tightened)

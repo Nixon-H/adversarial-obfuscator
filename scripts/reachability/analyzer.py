@@ -90,18 +90,18 @@ class ReachabilityReport:
     unreachable_count: int
     total_features: int
     timestamp: str
-    _registry_audit: dict = None  # type: ignore[assignment]
+    _registry_check: dict = None  # type: ignore[assignment]
 
     def __post_init__(self):
-        if self._registry_audit is None:
+        if self._registry_check is None:
             try:
                 import os as _os
-                from scripts.reachability.feature_map import audit_registry_completeness
+                from scripts.reachability.feature_map import check_registry_completeness
                 root = _os.path.dirname(_os.path.dirname(_os.path.dirname(
                     _os.path.abspath(__file__))))
-                self._registry_audit = audit_registry_completeness(root)
+                self._registry_check = check_registry_completeness(root)
             except Exception as exc:  # audit failure must not kill reports
-                self._registry_audit = {"error": str(exc), "complete": None}
+                self._registry_check = {"error": str(exc), "complete": None}
 
     def to_dict(self) -> dict:
         """Serialize the report to a plain dict suitable for JSON export."""
@@ -115,7 +115,7 @@ class ReachabilityReport:
             # which this analyzer does not perform.
             "measurement_basis": "textual_presence_not_executable_reachability",
             "validated_against_execution": False,
-            "registry_completeness": self._registry_audit,
+            "registry_completeness": self._registry_check,
             "timestamp": self.timestamp,
             "total_features": self.total_features,
             "reachable_count": self.reachable_count,

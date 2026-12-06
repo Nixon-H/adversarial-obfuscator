@@ -200,30 +200,70 @@ def namespace_features(cfg: dict, name: str) -> dict:
 
 
 def resolve_features(cfg: dict) -> dict:
-    """Union-merge the feature tables of all three namespaces (rule R3/R4).
+    """Union-merge the feature tables over OPERATOR-WRITTEN values.
 
     Exact keys only: True in any namespace wins; False only when every
     namespace carrying the key says false.  Keys no namespace carries
     are simply absent from the result.  Unknown keys are preserved --
     forward compatibility for feature flags this version does not know.
+
+    LA-1514: schema-filled defaults are not operator intent.  When the
+    config carries ``_schema_filled`` provenance (written by
+    scripts/config_schema.py), feature values materialized by the
+    default fill do not participate in the union -- otherwise the fill's
+    silent True in a duplicate table overrides an explicit disable the
+    operator actually wrote, making protection features impossible to
+    turn off.  A key whose only values are schema-filled keeps the
+    default posture (True), so default builds are unchanged.  Configs
+    without provenance (hand-built, test-constructed) treat every value
+    as operator-written, preserving prior semantics exactly.
     """
+    filled = set()
+    if isinstance(cfg, dict):
+        raw_filled = cfg.get("_schema_filled")
+        if isinstance(raw_filled, list):
+            filled = set(str(p) for p in raw_filled)
+
+    def _operator_items(table, path_prefix):
+        for key, value in table.items():
+            if path_prefix + "." + key in filled:
+                continue  # schema default, not operator intent
+            yield key, value
+
     merged: dict = {}
+    defaulted: dict = {}
     for ns in NAMESPACES:
-        for key, value in namespace_features(cfg, ns).items():
+        table = namespace_features(cfg, ns)
+        prefix = "shadow_compiler.%s.features" % ns
+        for key, value in _operator_items(table, prefix):
             if key in merged:
                 merged[key] = bool(merged[key]) or bool(value)
             else:
                 merged[key] = bool(value)
-    # The extras table (advanced_protection.extras.features)
-    # participates in the canonical union exactly as it did before the
-    # namespace consolidation -- resolution semantics are unchanged.
+        # schema-filled values are remembered so a key with NO operator
+        # value anywhere still resolves to the default posture.
+        for key, value in table.items():
+            if prefix + "." + key in filled and key not in defaulted:
+                defaulted[key] = bool(value)
+    # The extras table participates in the canonical union exactly as it
+    # did before the namespace consolidation -- over operator values.
     extras = _namespace(cfg, "advanced_protection").get("extras", {})
     if isinstance(extras, dict):
-        for key, value in (extras.get("features", {}) or {}).items():
+        etable = extras.get("features", {}) or {}
+        eprefix = "shadow_compiler.advanced_protection.extras.features"
+        for key, value in _operator_items(etable, eprefix):
             if key in merged:
                 merged[key] = bool(merged[key]) or bool(value)
             else:
                 merged[key] = bool(value)
+        for key, value in etable.items():
+            if eprefix + "." + key in filled and key not in defaulted:
+                defaulted[key] = bool(value)
+    # keys with no operator-written value anywhere resolve to the schema
+    # default posture rather than vanishing.
+    for key, value in defaulted.items():
+        if key not in merged:
+            merged[key] = value
     return merged
 
 

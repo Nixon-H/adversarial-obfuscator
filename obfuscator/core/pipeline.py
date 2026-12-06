@@ -39,6 +39,32 @@ from .sources import (
     _struct_choice, _struct_randbelow, get_structure_rng
 )
 
+def enforce_provenance_release_policy(prov_key_hex):
+    """Release policy gate for unsigned builds.
+
+    With ``NIXON_REQUIRE_PROVENANCE=1`` an unsigned build is a FAILED
+    build: the release either carries a verifiable signature or it does
+    not ship.  Without the flag the absence is a loud warning, never
+    silent.  Module-level so the policy branch is invocable in
+    isolation -- tests exercise THIS function, not a reimplementation
+    of its condition (LA-1512).
+    """
+    if prov_key_hex:
+        return "signed"
+    reason = (
+        "provenance: no signing key (NIXON_ARTEFACT_SIGN_KEY "
+        "/ NIXON_SIGN_KEY) -- the artefact would carry no "
+        "load-time signature and its integrity check would "
+        "be internal-only")
+    if os.environ.get("NIXON_REQUIRE_PROVENANCE") == "1":
+        raise SystemExit(
+            reason + "; NIXON_REQUIRE_PROVENANCE=1 "
+            "refuses to ship unsigned artefacts (measured: "
+            "tamper + both stamps ran on an unsigned build)")
+    UI.warn(reason)
+    return "unsigned-warned"
+
+
 def build_pipeline(source, seed=None, mba_validator=None, extra_options=None):
     t = ObfuscationTransformer(seed=seed, mba_validator=mba_validator)
     return t.transform(source, options=extra_options)
@@ -7025,17 +7051,10 @@ def _VERIFY_INTEGRITY():
                     # control in tests/test_failure_modes.py) remains
                     # buildable -- and that control is exactly why signing
                     # cannot be optional in production.
-                    _prov_reason = (
-                        "provenance: no signing key (NIXON_ARTEFACT_SIGN_KEY "
-                        "/ NIXON_SIGN_KEY) -- the artefact would carry no "
-                        "load-time signature and its integrity check would "
-                        "be internal-only")
-                    if os.environ.get("NIXON_REQUIRE_PROVENANCE") == "1":
-                        raise SystemExit(
-                            _prov_reason + "; NIXON_REQUIRE_PROVENANCE=1 "
-                            "refuses to ship unsigned artefacts (measured: "
-                            "tamper + both stamps ran on an unsigned build)")
-                    UI.warn(_prov_reason)
+                    # The decision lives in the module-level helper so
+                    # tests invoke the production branch rather than
+                    # reimplementing its condition (LA-1512).
+                    enforce_provenance_release_policy(_prov_key_hex)
                 args._hybrid_loader_src = _candidate
                 _hybrid_src = _candidate
                 if _is_native_only_hybrid:

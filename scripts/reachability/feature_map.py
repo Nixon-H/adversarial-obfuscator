@@ -869,7 +869,7 @@ ALL_FEATURES = {
 }
 
 
-def audit_registry_completeness(root: str) -> dict:
+def check_registry_completeness(root: str) -> dict:
     """Compare ALL_FEATURES against the discoverable feature inventory.
 
     LA-788: the analyzer can only assess entries hand-written into

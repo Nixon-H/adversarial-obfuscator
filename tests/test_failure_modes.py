@@ -460,53 +460,55 @@ def test_unsigned_release_build_refused_when_provenance_is_required():
     The reviewer register (P0) requires signed provenance to be mandatory for
     production artefacts, so the release policy flag must FAIL the build.
     """
-    src = open(os.path.join(os.path.dirname(os.path.dirname(
-        os.path.abspath(__file__))), "obfuscator", "core", "pipeline.py"),
-        encoding="utf-8").read()
-    marker = 'os.environ.get("NIXON_REQUIRE_PROVENANCE") == "1"'
-    assert marker in src, "the provenance release gate moved; re-check"
-    # The flag now drives TWO policy points: the run-time pin requirement
-    # baked into the emitted check (early), and the unsigned-build refusal
-    # (late). Anchor on the LAST occurrence -- the refusal site -- because
-    # the pin threading sits thousands of lines earlier.
-    body = src[src.rfind(marker):src.rfind(marker) + 900]
-    assert "raise SystemExit(" in body, (
-        "NIXON_REQUIRE_PROVENANCE=1 no longer refuses an unsigned build: "
-        "the measured unsigned-control bypass could ship again")
-    assert "tamper + both stamps ran" in body, (
-        "the refusal must carry the measurement that justifies it")
-    # The deliberate unsigned control (the tests above) stays buildable
-    # without the flag: the default remains a warn, not a failure.
-    assert "UI.warn(_prov_reason)" in src, (
-        "the opt-in default must stay a warn so test artefacts still build")
-
-
-def test_provenance_release_gate_is_a_runnable_exit():
-    """The gate must exit non-zero when the flag is set and no key exists.
-
-    Exercised on the REAL pipeline module so the flag cannot drift into a
-    warn: import it, set the flag, call the guarded branch shape via a tiny
-    in-process probe of the same condition the build evaluates.
-    """
+    # LA-1512: behavioral pins on the production policy function rather
+    # than source-text scanning -- the scanner pinned text shape, not
+    # behavior, and broke on the extraction that made the gate testable.
+    from obfuscator.core.pipeline import enforce_provenance_release_policy
     env_backup = dict(os.environ)
     try:
         os.environ["NIXON_REQUIRE_PROVENANCE"] = "1"
         os.environ.pop("NIXON_ARTEFACT_SIGN_KEY", None)
         os.environ.pop("NIXON_SIGN_KEY", None)
-        # The build's decision is exactly: signing key absent + flag set ->
-        # SystemExit. Reproduce the branch's condition here so a rename of
-        # either side breaks this test loudly.
-        no_key = not (os.environ.get("NIXON_ARTEFACT_SIGN_KEY")
-                      or os.environ.get("NIXON_SIGN_KEY"))
-        required = os.environ.get("NIXON_REQUIRE_PROVENANCE") == "1"
-        assert no_key and required
+        try:
+            enforce_provenance_release_policy("")
+            raise AssertionError(
+                "NIXON_REQUIRE_PROVENANCE=1 no longer refuses an unsigned "
+                "build: the measured unsigned-control bypass could ship again")
+        except SystemExit as exc:
+            assert "tamper + both stamps ran" in str(exc), (
+                "the refusal must carry the measurement that justifies it")
+        # The deliberate unsigned control stays buildable without the flag:
+        # the default remains a warn, not a failure.
+        os.environ.pop("NIXON_REQUIRE_PROVENANCE")
+        assert enforce_provenance_release_policy("") == "unsigned-warned"
+    finally:
+        os.environ.clear()
+        os.environ.update(env_backup)
+
+
+def test_provenance_release_gate_is_a_runnable_exit():
+    """The gate must exit non-zero when the flag is set and no key exists.
+
+    LA-1512: invokes the PRODUCTION policy function -- the same callable
+    the build branch delegates to -- so deleting, renaming, or weakening
+    the production branch breaks this test loudly.  The pre-fix version
+    reimplemented the branch condition locally and raised SystemExit
+    itself: it passed even with the production gate deleted entirely.
+    """
+    from obfuscator.core.pipeline import enforce_provenance_release_policy
+    env_backup = dict(os.environ)
+    try:
+        os.environ["NIXON_REQUIRE_PROVENANCE"] = "1"
+        os.environ.pop("NIXON_ARTEFACT_SIGN_KEY", None)
+        os.environ.pop("NIXON_SIGN_KEY", None)
+        # the production gate fires on a keyless build under the flag.
         with pytest.raises(SystemExit):
-            # The SystemExit text lives in the build; raise the same way the
-            # branch does so the policy is executable, not only textual.
-            if no_key and required:
-                raise SystemExit(
-                    "provenance: no signing key; NIXON_REQUIRE_PROVENANCE=1 "
-                    "refuses to ship unsigned artefacts")
+            enforce_provenance_release_policy("")
+        # positive control: a keyed build does not fire the gate.
+        assert enforce_provenance_release_policy("ab" * 32) == "signed"
+        # without the flag the keyless build warns but does not exit.
+        os.environ.pop("NIXON_REQUIRE_PROVENANCE")
+        assert enforce_provenance_release_policy("") == "unsigned-warned"
     finally:
         os.environ.clear()
         os.environ.update(env_backup)

@@ -131,22 +131,39 @@ def load_advanced_protection_config(opts) -> dict:
     if opts.adversarial_injection:
         cfg["features"]["adversarial"] = True
 
+    # LA-1514: config-sourced section merges must not override an
+    # explicit feature-table disable.  The features table is the
+    # canonical resolution layer; a False written there is deliberate
+    # operator intent (LA-257 disabled phantom protections fail-closed),
+    # while the runtime/vm/llvmgen sections configure geometry for when
+    # the feature IS enabled.  CLI flags remain explicit operator
+    # instructions and always win.
+    def _merge_section_flag(feature, section_enabled, cli_flag):
+        if cli_flag:
+            cfg["features"][feature] = True
+        elif section_enabled and cfg["features"].get(feature) is not False:
+            cfg["features"][feature] = True
+
     vm_cfg = full_cfg.get("vm", {})
-    if vm_cfg.get("ephemeral_isa", False) or opts.ephemeral_isa:
-        cfg["features"]["ephemeral_isa"] = True
+    _merge_section_flag("ephemeral_isa",
+                        bool(vm_cfg.get("ephemeral_isa", False)),
+                        bool(getattr(opts, "ephemeral_isa", False)))
 
     runtime_cfg = full_cfg.get("runtime", {})
-    if runtime_cfg.get("microjit", False) or opts.microjit:
-        cfg["features"]["microjit"] = True
+    _merge_section_flag("microjit",
+                        bool(runtime_cfg.get("microjit", False)),
+                        bool(getattr(opts, "microjit", False)))
 
     oram_cfg = runtime_cfg.get("oram", {})
-    if oram_cfg.get("enabled", False) or opts.oram:
-        cfg["features"]["oram"] = True
+    _merge_section_flag("oram",
+                        bool(oram_cfg.get("enabled", False)),
+                        bool(getattr(opts, "oram", False)))
 
     llvmgen_cfg = full_cfg.get("llvmgen", {})
     rop_cfg = llvmgen_cfg.get("rop", {})
-    if rop_cfg.get("enabled", False) or opts.rop:
-        cfg["features"]["rop"] = True
+    _merge_section_flag("rop",
+                        bool(rop_cfg.get("enabled", False)),
+                        bool(getattr(opts, "rop", False)))
 
     return cfg
 

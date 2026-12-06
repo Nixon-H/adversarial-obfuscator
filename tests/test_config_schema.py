@@ -417,8 +417,19 @@ def test_loader_valid_config_unchanged():
     feats = cfg.get("features", {})
     with open(DEFAULT_JSON, encoding="utf-8") as fh:
         shipped = json.load(fh)[SC]["advanced_protection"]["features"]
+    # LA-1514: explicit operator-written false values are deliberate
+    # disables and MUST resolve false -- semantic_fragmentation and oram
+    # were deliberately disabled in the shipped config (LA-257: phantom
+    # protection fails closed).  The pre-fix union silently overrode
+    # them with schema-filled defaults, making the disable ineffective.
+    deliberate_disables = {name for name, value in shipped.items()
+                           if value is False}
+    assert deliberate_disables == {"semantic_fragmentation", "oram"}
     for name in shipped:
-        assert feats.get(name) is True, name
+        if name in deliberate_disables:
+            assert feats.get(name) is False, name
+        else:
+            assert feats.get(name) is True, name
     assert feats.get("ephemeral_isa") is True
     assert feats.get("microjit") is True
 

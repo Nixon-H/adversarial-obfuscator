@@ -444,10 +444,13 @@ class TestConflictDetection:
     def test_oram_documented_quirk(self):
         """oram is the inverse mirror of the microjit case: it is false
         in the feature table that carries it, so the canonical
-        union view resolves it OFF -- while the build pipeline's
-        CLI-override layer separately force-enables it from
-        runtime.oram.enabled. Both halves of that behavior are pinned
-        here because they must not change silently."""
+        union view resolves it OFF.  LA-1514: the pipeline merge layer
+        must NOT override that explicit disable from the runtime
+        section's geometry config -- an operator-written False in the
+        canonical features table is deliberate (LA-257 disabled phantom
+        protections fail-closed), while runtime.oram.enabled governs the
+        geometry for when the feature IS enabled.  Only the explicit
+        CLI flag overrides, because it is the later operator instruction."""
         assert shadow_config.resolve_features(_base())["oram"] is False
         from scripts.stages.stage02_config import load_advanced_protection_config
         opts = argparse.Namespace(
@@ -456,7 +459,73 @@ class TestConflictDetection:
             ephemeral_isa=False, microjit=False, oram=False, rop=False,
         )
         cfg = load_advanced_protection_config(opts)
-        assert cfg["features"]["oram"] is True  # runtime.oram.enabled override
+        # runtime.oram.enabled in the config must not resurrect the
+        # feature the canonical table deliberately disables.
+        assert cfg["features"]["oram"] is False
+        # the explicit CLI flag remains the operator's final word.
+        opts_cli = argparse.Namespace(
+            advanced_protection_only=None,
+            adversarial_injection=False,
+            ephemeral_isa=False, microjit=False, oram=True, rop=False,
+        )
+        cfg_cli = load_advanced_protection_config(opts_cli)
+        assert cfg_cli["features"]["oram"] is True
+
+    def test_schema_filled_defaults_do_not_override_explicit_disable(self):
+        """LA-1514 regression pin: a feature value materialized by the
+        schema default fill is not operator intent.  An explicit disable
+        in one table must not be silently overridden by a silent True the
+        schema filled into a duplicate table the operator never wrote."""
+        import copy as _copy
+        import json as _json
+        from scripts.config_schema import validate_config
+        base = _json.load(open("config/default.json", encoding="utf-8"))
+        mod = _copy.deepcopy(base)
+        # the operator writes tee:False in the main table plus a partial
+        # extras table that never mentions tee.  The schema fill
+        # materializes extras.tee True -- a value nobody wrote.
+        mod["shadow_compiler"]["advanced_protection"]["features"] = {"tee": False}
+        mod["shadow_compiler"]["advanced_protection"]["extras"] = \
+            {"features": {"chaff_circuits": True}}
+        clean, _warnings = validate_config(mod)
+        assert "shadow_compiler.advanced_protection.extras.features.tee" in \
+            clean.get("_schema_filled", [])
+        merged = shadow_config.resolve_features(clean)
+        assert merged.get("tee") is False
+
+    def test_schema_filled_defaults_preserve_default_posture(self):
+        """LA-1514 positive control: a feature NO operator value exists
+        for still resolves to the default-on posture -- the provenance
+        machinery must not turn default builds off."""
+        import copy as _copy
+        import json as _json
+        from scripts.config_schema import validate_config
+        base = _json.load(open("config/default.json", encoding="utf-8"))
+        mod = _copy.deepcopy(base)
+        mod["shadow_compiler"]["advanced_protection"]["features"] = {}
+        mod["shadow_compiler"]["advanced_protection"].pop("extras", None)
+        clean, _warnings = validate_config(mod)
+        merged = shadow_config.resolve_features(clean)
+        assert merged.get("mutation") is True
+        assert merged.get("tee") is True
+
+    def test_genuine_duplicate_true_still_wins(self):
+        """LA-1514 / R3 positive control: when the operator genuinely
+        writes contradictory values in two tables, True wins -- the
+        fail-safe direction against single-point tampering flips.  This
+        is distinct from schema-filled defaults, which are not operator
+        intent at all."""
+        import copy as _copy
+        import json as _json
+        from scripts.config_schema import validate_config
+        base = _json.load(open("config/default.json", encoding="utf-8"))
+        mod = _copy.deepcopy(base)
+        mod["shadow_compiler"]["advanced_protection"]["features"] = {"tee": False}
+        mod["shadow_compiler"]["advanced_protection"]["extras"] = \
+            {"features": {"tee": True}}
+        clean, _warnings = validate_config(mod)
+        merged = shadow_config.resolve_features(clean)
+        assert merged.get("tee") is True
 
     def test_alias_groups_documented_not_applied(self):
         """Overlapping spellings (watermark/watermarking, vm_isa/vm,
