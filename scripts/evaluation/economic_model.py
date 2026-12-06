@@ -87,12 +87,17 @@ class EconomicAttackModel:
         ip_value = metrics.get('ip_value', 100000.0)
         total_value = software_value + ip_value
         if total_cost <= 0:
+            # LA-500: the boundary was inverted.  A zero-cost attack is not
+            # infinitely expensive -- it is FREE, so against positive-value
+            # software it trivially breaks even.  (Zero value with zero
+            # cost is genuinely indeterminate.)
+            profitable = total_value > 0
             return {
                 'software_value': software_value,
                 'ip_value': ip_value,
                 'total_value': total_value,
-                'cost_vs_value_ratio': float('inf'),
-                'break_even': False,
+                'cost_vs_value_ratio': 0.0 if profitable else float('inf'),
+                'break_even': profitable,
             }
         ratio = total_cost / total_value if total_value > 0 else float('inf')
         return {
@@ -121,8 +126,15 @@ class EconomicAttackModel:
             {'label': 'high_cost', 'analyst_rate': 300.0, 'tool_licenses': 20000.0, 'infra_per_day': 500.0},
         ]
         results = []
-        for s in scenarios:
-            result = self.analyze(protection_metrics, s)
-            result['scenario'] = s['label']
-            results.append(result)
+        # LA-501: analyze() replaces self.assumptions; without restoration
+        # the caller-visible baseline silently became the LAST scenario.
+        baseline = getattr(self, 'assumptions', None)
+        try:
+            for s in scenarios:
+                result = self.analyze(protection_metrics, s)
+                result['scenario'] = s['label']
+                results.append(result)
+        finally:
+            if baseline is not None:
+                self.assumptions = baseline
         return results

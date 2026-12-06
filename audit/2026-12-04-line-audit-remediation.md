@@ -1813,3 +1813,7 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-498 (high): missing metrics silently fell back to invented defaults producing plausible curves -- root-fixed: every curve carries input_status (measured_input vs default_assumption_no_measurement), top-level input_provenance map, empty input yields loud warning.
 - LA-499 (high): inflection point was max first derivative (predetermined for convex curves) -- root-fixed: real curvature sign-change analysis with honest null for constant-curvature curves; zeros in the sign sequence correctly treated as the inflection region. Positive control: cubic S-curve detected; negative: convex power law yields present=False. Pins: tests/test_linefix_difficulty_inflection.py (6).
 
+
+- LA-500 (high): zero-cost attack classified infinite-ratio not-break-even marginal -- inverted boundary root-fixed: free attack against positive value trivially breaks even (ratio 0.0, profitable); positive/expensive controls unaffected.
+- LA-501 (medium, batched): scenario_analysis mutated caller-visible assumptions to the last scenario -- root-fixed: baseline captured and restored in try/finally. Pins: tests/test_linefix_economic_model.py (5).
+
