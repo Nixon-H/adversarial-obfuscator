@@ -78,12 +78,31 @@ def compute_sli(original_ir: Any, obfuscated_ir: Any) -> LeakageReport:
         _lg.warning(f"SLI weights sum to {weight_sum}, not 1.0. Normalizing.")
         weights = {k: v / weight_sum for k, v in weights.items()}
 
-    overall_sli = (
-        var_score.score * weights["variable"]
-        + func_score.score * weights["function"]
-        + intent_score.score * weights["intent"]
-        + arch_score.score * weights["architecture"]
-    )
+    # LA-655: inconclusive analyzer results (missing/malformed IR yields
+    # score=0.0 + inconclusive evidence) must NOT aggregate as zero-leakage
+    # -- that counted unmeasurability as perfect protection.  Inconclusive
+    # components are excluded and weights renormalized over what was
+    # actually measured; if nothing was measurable the SLI is honestly
+    # inconclusive, never flattering.
+    scored = {
+        "variable": var_score,
+        "function": func_score,
+        "intent": intent_score,
+        "architecture": arch_score,
+    }
+    conclusive_weight = 0.0
+    weighted_sum = 0.0
+    inconclusive_levels = []
+    for key, sc in scored.items():
+        if sc.evidence.get("inconclusive"):
+            inconclusive_levels.append(key)
+            continue
+        conclusive_weight += weights[key]
+        weighted_sum += sc.score * weights[key]
+    if conclusive_weight > 0:
+        overall_sli = weighted_sum / conclusive_weight
+    else:
+        overall_sli = 0.0  # placeholder -- inconclusive flag dominates
 
     per_function_scores = _compute_per_function_scores(original_ir, obfuscated_ir)
 
@@ -94,8 +113,22 @@ def compute_sli(original_ir: Any, obfuscated_ir: Any) -> LeakageReport:
         arch_score.score,
     )
 
+    report_inconclusive = len(inconclusive_levels) == len(scored)
+    if report_inconclusive:
+        recommendations.insert(0,
+            "INCONCLUSIVE: malformed/missing IR -- no leakage component measurable; "
+            "the SLI value is not evidence of protection quality")
+    elif inconclusive_levels:
+        recommendations.insert(0,
+            "inconclusive components excluded from SLI: " + ",".join(inconclusive_levels))
+    if inconclusive_levels:
+        import logging as _lg2
+        _lg2.warning(
+            "SLI components inconclusive (excluded from aggregate): %s",
+            ",".join(inconclusive_levels))
     return LeakageReport(
         overall_sli=round(overall_sli, 2),
+        inconclusive=report_inconclusive,
         variable_leakage=var_score,
         function_leakage=func_score,
         intent_leakage=intent_score,

@@ -137,13 +137,72 @@ def generate_proof_payload(proof: dict, build_seed: bytes) -> bytes:
 
 
 def generate_ledger_proof(binary_path: str, output_dir: str, build_seed: bytes | None = None) -> bytes:
-    """Generate a ledger integrity proof from an ELF binary and write it to output_dir."""
+    """Generate a ledger integrity proof from an ELF binary and write it to output_dir.
+
+    LA-659: when build_seed was omitted, the pre-fix generated random seed
+    material, folded it into the binding, wrote ONLY the payload, and
+    discarded the seed -- so no verifier anywhere could ever recompute or
+    authenticate the binding.  The seed is now persisted beside the proof
+    as verifier-side secret material (it must not ship inside a distributed
+    artifact; it exists so verification is POSSIBLE, which it never was).
+    """
     proof = compute_text_proof(binary_path)
-    if build_seed is None:
+    seed_generated = build_seed is None
+    if seed_generated:
         build_seed = secrets.token_bytes(32)
     payload = generate_proof_payload(proof, build_seed)
     os.makedirs(output_dir, exist_ok=True)
     proof_path = os.path.join(output_dir, "ledger_proof.bin")
     with open(proof_path, "wb") as f:
         f.write(payload)
+    # persist the binding seed for the verifier side -- without this the
+    # proof is permanently unverifiable (that was LA-659)
+    seed_path = os.path.join(output_dir, "ledger_proof.seed")
+    with open(seed_path, "wb") as f:
+        f.write(build_seed)
+    os.chmod(seed_path, 0o600)
     return payload
+
+
+def verify_ledger_proof(binary_path: str, output_dir: str) -> dict:
+    """Verify a ledger proof against the binary and the persisted seed.
+
+    Recomputes text hashes and the seed binding; reports exactly which
+    components authenticate.  LA-659: this verifier could not exist before
+    because the seed was irretrievably discarded at generation time.
+    """
+    proof_path = os.path.join(output_dir, "ledger_proof.bin")
+    seed_path = os.path.join(output_dir, "ledger_proof.seed")
+    if not os.path.isfile(proof_path):
+        return {"verified": False, "reason": "no proof payload"}
+    if not os.path.isfile(seed_path):
+        return {"verified": False, "reason": "no binding seed -- proof unverifiable"}
+    with open(proof_path, "rb") as f:
+        payload = f.read()
+    with open(seed_path, "rb") as f:
+        seed = f.read()
+    proof = compute_text_proof(binary_path)
+    expected = generate_proof_payload(proof, seed)
+    # component-wise verification: the payload embeds generation-time
+    # noise (timestamp, nonce) that legitimately differs per generation,
+    # so byte-exact comparison can never authenticate even a genuine
+    # binary.  Verification compares the security-relevant components:
+    # the recomputed hashes and the seed binding.
+    result = {"verified": False, "components": {}}
+    hdr = 8
+    need = hdr + 32 + 32 + 32 + 8 + 16 + 16
+    if len(payload) >= need and len(expected) == len(payload):
+        off = hdr
+        ok = True
+        for name, size in (("text_hash", 32), ("merkle_root", 32), ("memory_layout_hash", 32)):
+            match = payload[off:off+size] == expected[off:off+size]
+            result["components"][name] = match
+            ok = ok and match
+            off += size
+        binding_match = payload[-16:] == expected[-16:]
+        result["components"]["binding"] = binding_match
+        ok = ok and binding_match
+        result["verified"] = ok
+    else:
+        result["reason"] = "payload malformed"
+    return result

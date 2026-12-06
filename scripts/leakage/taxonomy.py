@@ -94,6 +94,10 @@ class LeakageReport:
     per_function_scores: dict[str, dict[str, float]] = field(default_factory=dict)
     recommendations: list[str] = field(default_factory=list)
     generated_at: str = field(default_factory=lambda: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+    # LA-655: when no analyzer could measure anything (malformed/missing
+    # IR), the SLI value is not evidence -- automated consumers must
+    # check this flag before reading overall_sli.
+    inconclusive: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         def _safe_score(value: Any, field_name: str) -> float:
