@@ -7177,14 +7177,40 @@ def _VERIFY_INTEGRITY():
                         full_path = os.path.join(root, file)
                         rel_path = os.path.relpath(full_path, build_dir)
                         if file == "__main__.py" or file == os.path.basename(source):
+                            # Line audit LA-241: this used to read the file
+                            # as UTF-8 and compile it -- but the file on disk
+                            # is header + XOR-swizzled BINARY, which can
+                            # never decode or parse, so the except branch
+                            # always fired and __main__.nixon was effectively
+                            # never produced (leaving the loader branches
+                            # that expect it dead).  The swizzle is symmetric
+                            # XOR keyed in-scope here, so the original
+                            # mutated source is recovered exactly before
+                            # compilation.  A compile failure now fails
+                            # closed: shipping an artifact whose sealed
+                            # payload is missing or wrong is strictly worse
+                            # than no artifact.
+                            with open(full_path, "rb") as f:
+                                raw_file = f.read()
+                            _hdr = b"# NIXON_HEADER \n"
+                            if raw_file.startswith(_hdr):
+                                payload_unit = swizzle_bytecode(
+                                    raw_file[len(_hdr):], bytes(swizzle_key))
+                            else:
+                                payload_unit = raw_file
                             try:
-                                with open(full_path, 'r', encoding='utf-8') as f: src_content = f.read()
+                                src_content = payload_unit.decode("utf-8")
                                 code_obj = compile(src_content, rel_path, 'exec')
-                                marshalled = marshal.dumps(code_obj)
-                                enc_marshalled = bytearray(marshalled)
-                                for i in range(len(enc_marshalled)): enc_marshalled[i] ^= inner_key[i % 32]
-                                z.writestr("__main__.nixon", enc_marshalled)
-                            except Exception: z.write(full_path, rel_path)
+                            except Exception as _pc_exc:
+                                raise SystemExit(
+                                    "payload compilation failed for %s: %s -- "
+                                    "refusing to ship an artifact without a "
+                                    "valid sealed __main__.nixon"
+                                    % (rel_path, _pc_exc))
+                            marshalled = marshal.dumps(code_obj)
+                            enc_marshalled = bytearray(marshalled)
+                            for i in range(len(enc_marshalled)): enc_marshalled[i] ^= inner_key[i % 32]
+                            z.writestr("__main__.nixon", enc_marshalled)
                         else: z.write(full_path, rel_path)
             zip_bytes = buf.getvalue()
             # Authenticate the payload.  The zip is XOR-encrypted and has
