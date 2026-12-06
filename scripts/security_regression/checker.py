@@ -92,9 +92,23 @@ def load_baseline(path: Optional[str] = None) -> Dict[str, float]:
     return metrics
 
 
-def update_baseline(path: str, metrics: Dict[str, float]) -> None:
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+def update_baseline(path: str, metrics: Dict[str, float],
+                    fabricated: Optional[set] = None) -> None:
+    """Write the regression baseline.
+
+    LA-869: zero-filled UNMEASURED metrics must never be institutionalized
+    into the baseline -- subsequent weak builds would then compare
+    equal-or-better against invalid zeros and pass.  The writer itself
+    refuses fabricated keys so no caller can poison the reference even
+    by mistake.
+    """
     data = dict(metrics)
+    fab = set(fabricated or set()) & set(data)
+    if fab:
+        raise ValueError(
+            "refusing to institutionalize unmeasured zero-filled metrics "
+            "into the baseline: %s" % sorted(fab))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     data["timestamp"] = __import__("time").time()
     with open(path, "w") as f:
         json.dump(data, f, indent=2)

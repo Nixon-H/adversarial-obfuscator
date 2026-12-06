@@ -63,6 +63,45 @@ class MetricsCollector:
         self.build_dir = build_dir or BUILD_DIR
         self._metrics: Dict[str, float] = {}
         self._fabricated: set = set()
+        # LA-866: per-metric provenance -- which file, which mtime -- so
+        # consumers can audit what evidence each number came from.
+        self._provenance: Dict[str, Dict[str, Any]] = {}
+        self._rejected_reports: list = []
+
+    def _validated_read(self, path: str) -> Optional[Dict[str, Any]]:
+        """Read a report JSON with freshness validation.
+
+        LA-866: a report whose mtime predates every other artifact in the
+        build tree cannot be measuring THIS build -- it is stale evidence
+        from a prior run (or planted).  Rejected honestly, never trusted.
+        """
+        data = _safe_read_json(path)
+        if data is None:
+            return None
+        try:
+            report_mtime = os.path.getmtime(path)
+            newest_other = 0.0
+            for root, _dirs, files in os.walk(self.build_dir):
+                for fname in files:
+                    fp = os.path.join(root, fname)
+                    if os.path.abspath(fp) == os.path.abspath(path):
+                        continue
+                    try:
+                        newest_other = max(newest_other, os.path.getmtime(fp))
+                    except OSError:
+                        continue
+            # A report older than the rest of the build tree by a wide
+            # margin is not evidence about this build.
+            if newest_other > 0 and report_mtime < newest_other - 3600:
+                self._rejected_reports.append({
+                    "path": path,
+                    "reason": "stale: predates build artifacts",
+                    "report_mtime": report_mtime,
+                })
+                return None
+        except OSError:
+            pass
+        return data
 
     def collect_all_metrics(self, args: Any = None, build_dir: Optional[str] = None) -> Dict[str, float]:
         if build_dir is not None:
@@ -70,45 +109,45 @@ class MetricsCollector:
         self._metrics = {}
         self._fabricated = set()
 
-        coverage = _safe_read_json(os.path.join(self.build_dir, "coverage", "protection_coverage.json"))
+        coverage = self._validated_read(os.path.join(self.build_dir, "coverage", "protection_coverage.json"))
         if coverage:
             self._extract_coverage(coverage)
 
-        redteam = _safe_read_json(os.path.join(self.build_dir, "redteam", "attack_report.json"))
+        redteam = self._validated_read(os.path.join(self.build_dir, "redteam", "attack_report.json"))
         if redteam is None:
-            redteam = _safe_read_json(os.path.join(self.build_dir, "redteam", "redteam_summary.json"))
+            redteam = self._validated_read(os.path.join(self.build_dir, "redteam", "redteam_summary.json"))
         if redteam:
             self._extract_redteam(redteam)
 
-        exposure = _safe_read_json(os.path.join(self.build_dir, "exposure", "exposure_report.json"))
+        exposure = self._validated_read(os.path.join(self.build_dir, "exposure", "exposure_report.json"))
         if exposure is None:
-            exposure = _safe_read_json(os.path.join(self.build_dir, "exposure_report.json"))
+            exposure = self._validated_read(os.path.join(self.build_dir, "exposure_report.json"))
         if exposure:
             self._extract_exposure(exposure)
 
-        leakage = _safe_read_json(os.path.join(self.build_dir, "leakage", "leakage_report.json"))
+        leakage = self._validated_read(os.path.join(self.build_dir, "leakage", "leakage_report.json"))
         if leakage:
             self._extract_leakage(leakage)
 
-        proof = _safe_read_json(os.path.join(self.build_dir, "proof_coverage", "proof_coverage_report.json"))
+        proof = self._validated_read(os.path.join(self.build_dir, "proof_coverage", "proof_coverage_report.json"))
         if proof is None:
             # stage_proof_coverage writes the report at the build root
             # (the path release_confidence and the knowledge base also
             # read); the subdirectory layout is the legacy one. Same
             # fallback pattern as the exposure report above.
-            proof = _safe_read_json(os.path.join(self.build_dir, "proof_coverage_report.json"))
+            proof = self._validated_read(os.path.join(self.build_dir, "proof_coverage_report.json"))
         if proof:
             self._extract_proof_coverage(proof)
 
-        benchmark = _safe_read_json(os.path.join(self.build_dir, "benchmark_report.json"))
+        benchmark = self._validated_read(os.path.join(self.build_dir, "benchmark_report.json"))
         if benchmark:
             self._extract_benchmark(benchmark)
 
-        resilience = _safe_read_json(os.path.join(self.build_dir, "metrics_report.json"))
+        resilience = self._validated_read(os.path.join(self.build_dir, "metrics_report.json"))
         if resilience:
             self._extract_resilience_metrics(resilience)
 
-        survivability = _safe_read_json(os.path.join(self.build_dir, "survivability_report.json"))
+        survivability = self._validated_read(os.path.join(self.build_dir, "survivability_report.json"))
         if survivability:
             self._extract_survivability(survivability)
 
@@ -138,6 +177,9 @@ class MetricsCollector:
                 ", ".join(missing),
             )
         return dict(self._metrics)
+
+    def _record_provenance(self, metric: str, source: str) -> None:
+        self._provenance[metric] = {"source_file": source}
 
     def _extract_coverage(self, data: Dict[str, Any]) -> None:
         if isinstance(data, dict):
