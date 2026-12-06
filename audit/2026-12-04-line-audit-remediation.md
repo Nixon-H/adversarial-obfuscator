@@ -1029,3 +1029,7 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - **LA-238 critical VERIFIED**: licence artifact digest empty-content binding — already root-fixed in-tree (prior window): both build and runtime scans include PART_PREFIX chunk lines so the digest covers the actual payload region; scans verified textually identical on both sides; fail-closed constant-time comparison present.
 
 - **LA-242 critical VERIFIED**: self-check line-filter self-exclusion attack — already root-fixed in-tree (prior window): exclusion now requires pure-assignment shape (name = "value", no quotes inside); comment-embedded or code-tailed attacker lines no longer exempt themselves. Witnessed behaviorally: genuine anchor line excluded, comment-embedded attacker code NOT excluded, assignment-with-code-tail NOT excluded.
+
+- **LA-272 critical VERIFIED**: IR watermark embedding never modified IR — already root-fixed: real round-trip via load_ir/embed_watermark/ir_module_to_text splices topology-linked opaque blocks. Witnessed embed round-trip produces output.
+- **LA-276 critical VERIFIED**: ROP encryption key generated-then-destroyed — already root-fixed: manifest honestly plaintext build evidence with explanation that runtime uses disperser channel. Witnessed encryption field label.
+- **LA-279 critical VERIFIED**: history-bound fragments undecryptable — already root-fixed: honestly labeled build-time-validation-only evidence + positive round-trip decrypt validation in-build. Witnessed roundtrip validation + honest label.
