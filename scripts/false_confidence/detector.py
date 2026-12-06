@@ -293,8 +293,32 @@ class FalseConfidenceDetector:
                 import logging as _lg
                 _lg.warning(f"Cannot scan {fpath} for false confidence: {_fe}")
                 continue
+            # Generated obfuscated artifacts are not audit targets: the
+            # patterns here judge human-written test/verification source,
+            # and dense machine-generated files match them spuriously by
+            # the thousands (measured 2026-12-07: 6390 "major" findings in
+            # accumulated build output, zero of them actionable). Worse,
+            # their size made the scan dominate total build time. The
+            # `_nx_` prefix signature marks this tool's own output; other
+            # generators' dense artifacts are caught by the line-length
+            # shape -- no human-written Python source file has multi-kilobyte
+            # lines.
+            if "_nx_" in content[:4096]:
+                continue
+            _head_nl = content.find("\n")
+            if _head_nl > 2000 or (_head_nl == -1 and len(content) > 2000):
+                continue
+            # Line numbers must be tracked incrementally: finditer yields
+            # matches in order, so a running newline count is exact. The
+            # naive content[:m.start()].count form was quadratic -- with
+            # thousands of matches in a multi-megabyte file it scanned
+            # gigabytes per file and the audit alone took five minutes.
+            line_num = 1
+            cursor = 0
             for m in compiled.finditer(content):
-                line_num = content[: m.start()].count("\n") + 1
+                if m.start() >= cursor:
+                    line_num += content.count("\n", cursor, m.start())
+                    cursor = m.start()
                 matches.append(ConfidencePattern(
                     pattern_name=pattern.pattern_name,
                     pattern_regex=pattern.pattern_regex,

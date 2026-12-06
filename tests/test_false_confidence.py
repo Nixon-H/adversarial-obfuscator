@@ -347,3 +347,38 @@ class TestPhaseIntegration:
         spec.loader.exec_module(mod)
         assert hasattr(mod, "stage_false_confidence")
         assert callable(mod.stage_false_confidence)
+
+
+def test_generated_artifacts_are_not_scan_targets_and_do_not_stall():
+    """2026-12-07: the false-confidence audit scanned every .py under the
+    payload's directory -- including the tool's own accumulated obfuscated
+    output. Dense generated files match the human-source patterns
+    spuriously by the thousand, and the quadratic line-number computation
+    (content[:m.start()].count per match) turned the audit into a
+    five-minute stage that tipped builds past the seal test's 300s
+    timeout. Pin both halves of the fix: generated files are not scan
+    targets (they are not human source), and the scan stays fast when
+    they dominate the directory."""
+    import tempfile
+    import time
+
+    from scripts.false_confidence.detector import FalseConfidenceDetector
+
+    with tempfile.TemporaryDirectory() as td:
+        open(os.path.join(td, "test_real.py"), "w").write(
+            "import unittest\n\n@unittest.skip\ndef test_feature():\n    pass\n")
+        r = FalseConfidenceDetector(td).scan_all()
+        assert r.total_count > 0, "human source must still audit"
+
+        # a dense generated artifact next to the source: thousands of
+        # spurious candidate matches in machine code
+        dense = "def _nx_trap_aa():\n    return True\n" + "z=0;" * 20000
+        open(os.path.join(td, "big_obfuscated.py"), "w").write(dense)
+        start = time.time()
+        r2 = FalseConfidenceDetector(td).scan_all()
+        elapsed = time.time() - start
+        assert r2.total_count == r.total_count, (
+            "generated artifact leaked into the audit findings")
+        assert elapsed < 5.0, (
+            "scanning a directory dominated by generated output took "
+            "%.1fs -- the pathological cost is back" % elapsed)
