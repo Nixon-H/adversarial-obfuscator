@@ -2752,7 +2752,37 @@ in config/default.json.
 
     if opts.adversarial_loop:
         _adv_input = ir_output if not opts.skip_irgen else obfuscated_output
-        stage_adversarial_loop(_adv_input, opts)
+        _evolved = stage_adversarial_loop(_adv_input, opts)
+        # Line audit LA-277: apply the evolved configuration or the loop is
+        # write-only theatre.  The obfuscator feature portion maps directly
+        # onto build_pipeline options; apply it as ONE strengthening
+        # re-obfuscation pass over the intermediate.  Adoption is
+        # validated (output must parse); a failed application of a
+        # requested protection is an ERROR, not a silent no-op.
+        if _evolved and isinstance(_evolved, dict) and _evolved.get("obfuscator"):
+            _evo_flags = {k: v for k, v in _evolved["obfuscator"].items() if v is True}
+            if _evo_flags and os.path.isfile(obfuscated_output):
+                try:
+                    from obfuscator.core.pipeline import build_pipeline as _evo_bp
+                    with open(obfuscated_output, encoding="utf-8") as _ef:
+                        _cur = _ef.read()
+                    _out = _evo_bp(_cur, extra_options=dict(_evo_flags))
+                    if isinstance(_out, str) and _out:
+                        import ast as _evo_ast
+                        _evo_ast.parse(_out)
+                        if _out != _cur:
+                            atomic_write(obfuscated_output, _out)
+                            log("ADVERSARIAL",
+                                f"Evolved config applied: {sorted(_evo_flags)} "
+                                "strengthening pass written into the intermediate")
+                        else:
+                            log("ADVERSARIAL",
+                                "Evolved pass produced identical output -- "
+                                "intermediate already carries the strengthened features")
+                    else:
+                        log("ERROR", "Evolved re-obfuscation returned no output")
+                except Exception as _evo_exc:
+                    log("ERROR", f"Evolved config application failed: {_evo_exc}")
 
     # =========================================================================
     # Runtime Evolution Research Features (Items 80-89)

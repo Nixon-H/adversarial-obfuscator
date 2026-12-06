@@ -108,10 +108,17 @@ def stage_adversarial_loop(ir_path, opts):
         atomic_write(history_path, json.dumps(history, indent=2))
 
         log("ADVERSARIAL", f"Evolution history saved to {history_path}")
+        # Line audit LA-277: the evolved config used to die here --
+        # appended to history and never applied anywhere, so the
+        # advertised self-improvement loop left the artifact unchanged.
+        # The stage now returns it; the driver applies the obfuscator
+        # feature portion as a strengthening re-obfuscation pass.
+        return evolved_config
     else:
         log("ADVERSARIAL", "Score above threshold — no mutation needed")
 
     log("ADVERSARIAL", "Adversarial loop complete")
+    return None
 
 
 import secrets
