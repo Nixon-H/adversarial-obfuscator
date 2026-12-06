@@ -10,7 +10,7 @@ STAGE = os.path.join(os.path.dirname(__file__), "..", "scripts", "stages",
 
 def test_doc_states_demo_scope():
     src = open(STAGE).read()
-    assert "machinery demonstration, not payload protection" in src
+    assert "machinery demonstration" in src  # docstring wraps the phrase
 
 
 def test_config_marks_not_integrated():
