@@ -50,3 +50,14 @@ def test_attack_impact_feature_linked():
     d2 = linked.to_dict() if hasattr(linked, "to_dict") else linked.__dict__
     assert d2.get("attack_impact_score", d2.get("attack_impact", 0)) > 0, \
         "positive control: feature-linked attacks must still score"
+
+
+"""LA-1603 addition: benchmark-presence helper must cover both branches."""
+
+
+def test_benchmark_exists_positive_and_negative_branches():
+    from scripts.reality.scorer import _check_benchmark_exists
+    assert _check_benchmark_exists("reality") is True, \
+        "bench_reality.py is tracked; the positive branch must be exercised"
+    assert _check_benchmark_exists("nonexistent_benchmark_xyz_abc_123") is False, \
+        "a missing benchmark must be false, not merely untested"

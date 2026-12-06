@@ -182,11 +182,11 @@ class TestCheckHelpers:
         assert _check_test_exists("nonexistent_test_xyz_abc_123") is False
 
     def test_check_benchmark_exists_reality(self):
-        bench_file = os.path.join(
-            os.path.dirname(os.path.dirname(__file__)), "tests", "bench_reality.py"
-        )
-        if os.path.exists(bench_file):
-            assert _check_benchmark_exists("reality") is True
+        # LA-1603: both branches are part of the contract.  The old
+        # conditional assertion passed without any assertion at all when
+        # bench_reality.py was absent.
+        assert _check_benchmark_exists("reality") is True
+        assert _check_benchmark_exists("nonexistent_benchmark_xyz_abc_123") is False
 
 
 class TestComputeFeatureReality:
