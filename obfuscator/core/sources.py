@@ -13,7 +13,7 @@ from .transforms import (
     ModuleConstSinking, TemporalRedundancyWrapper,
     ExtendedArgBreaker, FStringLowering, InstructionSubstitutor, MetadataStripper,
     OpaquePredicateInjector, ScopeAnalyzer, StringLiteralObfuscator, SymbolRenamer,
-    TypeHintStripper, UnicodeIdentifierEncoder, VariableSplitter, get_random_var_name, stego_encode
+    TypeHintStripper, UnicodeIdentifierEncoder, VariableSplitter, get_random_var_name
 )
 
 # Emitter-only randomness (docs/EMITTER_PIPELINE.md): values decided at
@@ -1121,7 +1121,6 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
             _head = "\n".join(_lines[:_cut])
             _tail = "\n".join(_lines[_cut:])
             code_output = (_head + "\n" if _head else "") + _extra + "\n" + _tail
-        if options.get('stego'): code_output = stego_encode(code_output)
         return code_output, secure_map
     except Exception as e:
         # Returning the caller's own source with a success-shaped tuple is how

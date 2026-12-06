@@ -227,7 +227,7 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 
 | Option | What it does |
 |---|---|
-| `--package OPT [OPT ...]` | Packaging and mode. All options: native = Cython compile (the payload becomes a per-OS native blob: .pyd/.so/.dylib) keeping the bytecode fallback; native-only = same with no fallback; cloud = auto-build (cf); platform=github = build farm (the only implemented one; matrix builds win/linux/mac Cython blobs); layers=N = recursive packaging layers; zips=N = ZIP wrapper count; stego = hide the payload inside an image; portable = no native core, run anywhere; all (or everything) = every LOCAL packaging option: layers=25 zips=3 stego. The cloud compile (native/compile/cloud) is NOT part of all: it needs build-farm credentials and conflicts with stego — add it explicitly for cloud builds |
+| `--package OPT [OPT ...]` | Packaging and mode. All options: native = Cython compile (the payload becomes a per-OS native blob: .pyd/.so/.dylib) keeping the bytecode fallback; native-only = same with no fallback; cloud = auto-build (cf); platform=github = build farm (the only implemented one; matrix builds win/linux/mac Cython blobs); layers=N = recursive packaging layers; zips=N = ZIP wrapper count; portable = no native core, run anywhere; all (or everything) = every LOCAL packaging option: layers=25 zips=3. The cloud compile (native/compile/cloud) is NOT part of all: it needs build-farm credentials — add it explicitly for cloud builds |
 | `--public` | Legacy flash-mode alias; farm repos are deleted by default after use |
 | `--python PYTHON` | Python version for GitHub Actions (Defaults to local) |
 | `--resume RESUME` | Resume waiting for a specific GitHub Run ID (skip upload) |

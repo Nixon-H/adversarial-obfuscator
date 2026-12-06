@@ -2804,35 +2804,6 @@ class DependencyScanner:
         return "pip install " + " ".join(final_set)
 
 
-def stego_encode(source_code):
-    ZWS = '\u200b'
-    ZWNJ = '\u200c'
-    binary_data = ''.join(format(b, '08b') for b in source_code.encode('utf-8'))
-    hidden = ''.join(ZWS if bit == '0' else ZWNJ for bit in binary_data)
-    # Decode to BYTES, then UTF-8. The old bootstrap did chr(int(bits,2)) per
-    # 8-bit group, which builds a str of code points 0..255 rather than text:
-    # every non-ASCII byte became two Latin-1 characters, and since the
-    # artefact is full of Unicode identifiers the decoded source was invalid
-    # ('invalid non-printable character U+0090'). Steganography round-trips
-    # bytes; the text layer has to be decoded afterwards.
-    bootstrap = r'''# -*- coding: utf-8 -*-
-# Identity gate (sources.IDENTITY_GATE_STAGE equivalent): this module runs
-# exec'd inside the artefact's own globals at run time -- a foreign exec
-# with a non-main __name__ must not reach the decode.  Inlined here because
-# transforms cannot import sources (sources imports transforms).
-if __name__ not in ("__main__", "__mp_main__"):
-    import sys as _nx_id_sys
-    _nx_id_sys.stderr.write("[BLOCKED] identity: foreign exec refused (exit 2)\n")
-    _nx_id_sys.exit(2)
-_="{hidden}"
-exec(bytes(int("".join("0" if c=="\u200b" else "1" for c in _[i:i+8]), 2) for i in range(0, len(_), 8)).decode("utf-8"))
-'''
-    return bootstrap.format(hidden=hidden)
-def stego_wrap_output(final_script, output_path):
-    stego_code = stego_encode(final_script)
-    with open(output_path, 'w', encoding='utf-8') as f:
-        f.write(stego_code)
-    return output_path
 def _is_main_guard(stmt):
     """True for `if __name__ == "__main__":` (either operand order)."""
     if not isinstance(stmt, ast.If):

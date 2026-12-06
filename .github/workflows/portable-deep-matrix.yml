@@ -132,14 +132,6 @@ jobs:
             args: "--opt-level 2"
           - label: opt-level-4
             args: "--opt-level 4"
-          # --stego is deliberately absent: it emits an image carrier the
-          # harness does not load, so the artefact prints nothing and the check
-          # would report a failure of this script, not of the product.
-          # --stego is back. It was dropped when the artefact printed nothing,
-          # which turned out to be two real encoder bugs (a double-escaped ZWS
-          # character and a Latin-1/UTF-8 mix-up), both now fixed.
-          - label: stego
-            args: "--stego"
           - label: pin-structure
             args: "--pin-structure"
           # Counter-REA exclusion matrix: each bait layer excluded on its own,
@@ -147,13 +139,13 @@ jobs:
           # tests pin the option mapping (test_loader_controls_wired.py); these
           # jobs pin that each combination BUILDS and the artefact RUNS.
           - label: exclude-rea-bio
-            args: "--exclude-rea-bio"
+            args: "--exclude rea.bio"
           - label: exclude-rea-cognitive
-            args: "--exclude-rea-cognitive"
+            args: "--exclude rea.cognitive"
           - label: exclude-rea-compliance
-            args: "--exclude-rea-compliance"
+            args: "--exclude rea.compliance"
           - label: exclude-rea-all
-            args: "--exclude-rea"
+            args: "--exclude rea rea.bio rea.cognitive rea.compliance"
           - label: anti-rea-level-maximum
             args: "--anti-rea-level maximum"
     steps:

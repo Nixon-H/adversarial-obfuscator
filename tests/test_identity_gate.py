@@ -11,7 +11,7 @@ pointed at.
 * TOP gate (shipped artifact loaders): ``__name__`` must be main-ish AND
   ``__file__`` must match ``sys.argv[0]`` -- a foreign exec has neither.
 * STAGE gate (interior packaging layers: EXEC_TEMPLATE, ZIP_LOADER_TEMPLATE,
-  stego bootstrap): those run exec'd/runpy'd inside the artifact's own
+  packaging bootstrap layers): those run exec'd/runpy'd inside the artifact's own
   globals, so a name check is the strongest available; it still kills the
   foreign exec at every layer.
 """
@@ -23,7 +23,6 @@ from obfuscator.core.sources import (
     IDENTITY_GATE_TOP,
     ZIP_LOADER_TEMPLATE,
 )
-from obfuscator.core.transforms import stego_encode
 from obfuscator.core.pipeline import generate_hybrid_loader_script
 
 _BLANK_BLOBS = {"native_blobs": "", "fallback_blob": ""}
@@ -95,10 +94,6 @@ def test_zip_template_stage_gate_kills_foreign_exec():
                                   "VAR_TEMP": "t", "VAR_CLEAN": "cl",
                                   "VAR_MAIN": "m"}
     assert _stage_exec(code) == 2
-
-
-def test_stego_bootstrap_gate_kills_foreign_exec():
-    assert _stage_exec(stego_encode("print(1)")) == 2
 
 
 def test_stage_gate_compiles_for_all_templates():

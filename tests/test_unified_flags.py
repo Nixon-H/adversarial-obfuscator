@@ -190,10 +190,12 @@ def test_package_all_means_package_with_everything_else():
         args = _parse(["build", "src.py", "--package", word])
         assert args.layers == 25
         assert args.zips == 3
-        assert args.stego is True
     # Explicit options still combine with it, and typos are refused.
     args = _parse(["build", "src.py", "--package", "all", "layers=10"])
     assert args.layers == 10
-    assert args.stego is True
     with pytest.raises(SystemExit, match="unknown option"):
         _parse(["build", "src.py", "--package", "everything-else"])
+    # stego is removed entirely (operator directive): the namespace
+    # spelling must be refused like any other unknown option.
+    with pytest.raises(SystemExit, match="unknown option"):
+        _parse(["build", "src.py", "--package", "stego"])

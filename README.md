@@ -122,7 +122,7 @@ opt-in and partially validated.
 | **Split execution** (`--transforms remote`) | `@remote` implementations leave the client artefact entirely; optional dual-TOTP Cloudflare worker serves them with per-customer HMAC credentials, replay limitation and throttling | Implemented; the architecturally sound answer to client-side trust |
 | **Anti-tamper** | Shamir section splitting, rolling keys, attestation, challenge-response, history-bound decryption | Implemented; several opt-in; six mutation flags are metadata-only, `--research temporal-keys` is inert and `--research crypto-binding` is build-time only |
 | **Licensing and binding** | HWID, trial expiry, semantic watermark, signed licence tokens; `--licence token=` makes the token key material the seal mask — a missing token means the payload **cannot decrypt**; `chain` verifies the ERC-721 owner on-chain; key-policy rotation with monotonically increasing versions, operator revocation lists, signed replay protection (`licensing.py`) | Implemented; token-as-key is the strongest client-side binding |
-| **Packaging** | Cython native blobs, recursive layers, ZIP wrappers, stego (payload in an image), portable mode, cloud build farm (win/linux/mac matrix), split bootstrap | Implemented or research-only, marked per flag |
+| **Packaging** | Cython native blobs, recursive layers, ZIP wrappers, portable mode, cloud build farm (win/linux/mac matrix), split bootstrap | Implemented or research-only, marked per flag |
 | **Verification** | Preservation checks, SMT validation, proof coverage, evidence ledger, artefact gate | Implemented; a variant mismatch fails the build |
 
 The complete flag surface — 30 options for the source emitter and 38 for the

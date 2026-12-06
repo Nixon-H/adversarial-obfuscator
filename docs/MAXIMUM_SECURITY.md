@@ -218,7 +218,7 @@ can be less availability.**
 |---|---|---|
 | **Source-only IP protection** | `scripts/build.py --opt-level 5` (or the default O4) | Runs standalone; no loader; low build cost. Add `--lowering` only if the shim can be deployed |
 | **Strongest default delivery** | Packed loader defaults (`--skip-cloud`) | Full ladder, sections, balanced anti-REA, strict detections, integrity gates |
-| **Maximum practical under ~2 min** | Loader defaults + `--anti-rea-level maximum --section-count 6 --watermark … --access trial=7d --licence token=… --package layers=25 stego` | Verified to build and run; licence gate verified; 69–99 s |
+| **Maximum practical under ~2 min** | Loader defaults + `--anti-rea-level maximum --section-count 6 --watermark … --access trial=7d --licence token=… --package layers=25` | Verified to build and run; licence gate verified; 69–99 s |
 | **Customer binding** | Add `--licence token=` (and optionally `--access hwid=`/`hwid-lock`) | Access control, not obfuscation; token required at run time |
 | **Leak tracing** | Add `--watermark` | HMAC-tagged loader gate; not a reverse-engineering barrier |
 | **Reproducibility / debugging** | `--seed` / `--randomization-seed` in a debug channel | **Partial** determinism; not for customer builds |
@@ -447,7 +447,7 @@ python3 -m obfuscator.core.pipeline build payload.py \
            kod driver-check name-gate \
            block-countries=RU,KP vm-threshold=65 \
   --licence token=acme.licence env-only bootstrap-encrypted chain \
-  --package native layers=25 zips=3 stego
+  --package native layers=25 zips=3
 ```
 
 2026-11-20 changes from the 2026-11-10 form: the native blob is built
@@ -494,10 +494,6 @@ disposable farm repo after the build instead of deleting it. It is off by
 default — and must stay off in any non-debugging build — because the repo
 contains the uploaded payload source; keeping it defeats the farm's
 confidentiality posture.
-`--stego` is the standalone form of the package option: `--package stego` and `--stego` both enable the zero-width-steganography variant (the artefact source hidden in Unicode whitespace, self-decoding at run time). The standalone flag exists because the deep-matrix lanes address flags one at a time.
-
-**`stego` conflicts with the cloud build** (enforced, exit 1) — that is why
-it is absent from `--package` here.
 
 #### ABSOLUTE maximum — every namespace, every gate
 
@@ -527,13 +523,10 @@ python3 -m obfuscator.core.pipeline build payload.py \
            block-countries=RU,KP vm-threshold=65 \
   --licence token=acme.licence env-only bootstrap-encrypted chain \
   --tls-ca-bundle /etc/ssl/certs/ca.pem \
-  --package native platform=github layers=25 zips=3 stego
+  --package native platform=github layers=25 zips=3
 ```
 
-2026-11-20 changes: `stego` is back in `--package` (the stego/cloud
-conflict applied to the old separate farm step; the farm is triggered by
-the build now and `stego` travels with the local deliverable), and the
-environment from the one-time setup (`NIXON_VM_DISPATCH`,
+2026-12-07: the stego feature is removed entirely (operator directive); neither `--stego` nor `--package stego` exists. The environment from the one-time setup (`NIXON_VM_DISPATCH`,
 `NIXON_ARTEFACT_SIGN_KEY`) applies to every command — with it, the artefact
 carries function-level virtualisation where eligible and a load-time
 Ed25519 provenance signature. Defaults not shown are already on: all six
@@ -672,7 +665,7 @@ dropped; these run in every normal build without a flag:
 **Native path (`scripts/build.py`) maximum additions:** the opt-in passes
 `--transforms data function-intent speculation struct`, `--validate fail`,
 and the packaging options `--package pytoc pyinstaller cross=TARGETS`.
-**Loader path maximum additions:** `--package layers=25 stego`, the access
+**Loader path maximum additions:** `--package layers=25`, the access
 gates (`--access trial=7d expire=… hwid=…`), the licence gate
 (`--licence token=… env-only bootstrap-encrypted chain`), and assurance
 reports (`--verify all` — reports do not change the artefact).
@@ -680,7 +673,7 @@ reports (`--verify all` — reports do not change the artefact).
 **One-flag maximum:** `--package all` (alias `everything`) means "package
 with everything else". On the native path it expands to `pytoc pyinstaller
 cross=win,linux,macos,linux-arm` plus every opt-in `--transforms` pass and
-`--validate fail`. On the loader path it expands to `layers=25 zips=3 stego`
+`--validate fail`. On the loader path it expands to `layers=25 zips=3`
 on top of the protections that are already on by default. Everything else
 above still applies as documented.
 
@@ -831,7 +824,6 @@ operator infrastructure), **payload** (requires payload cooperation),
 | Feature | Class | Interaction | Evidence |
 |---|---|---|---|
 | Memory hardening | **auto** | no flag exists; enforcement leads every loader | `obfuscator/memguard.py`; ARCHITECTURE invariant 8 |
-| `--package stego` + cloud farm | **incompat** | `all` never includes cloud; adding cloud to stego conflicts by design | `--package` help text |
 | `--package native-only` + (removed: sections unconditional) | **silent** | sections need the Python fallback payload; split is skipped when `native_only` | `pipeline.py` `if section_split and _plain and not native_only` |
 | `--fast` (removed 2026-12-02: strict enforcement is unconditional) + `--strict-detections` | **order-dependent** | both write the same dest; the later flag wins | parser; `action='store_false'` shared dest |
 | (removed: anti-REA shields are unconditional) + `--anti-rea-level` | **silent** | (removed: anti-REA shields are unconditional) wins; the level is ignored | parser test |

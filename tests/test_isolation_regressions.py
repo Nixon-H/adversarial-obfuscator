@@ -8,10 +8,8 @@ import ast
 import contextlib
 import io
 
-import pytest
-
 from obfuscator.core.sources import apply_ast_mutation
-from obfuscator.core.transforms import stego_encode, _scope_safe_insert_index
+from obfuscator.core.transforms import _scope_safe_insert_index
 
 
 def _run(code):
@@ -20,25 +18,6 @@ def _run(code):
     with contextlib.redirect_stdout(buf):
         exec(compile(code, "<t>", "exec"), ns)
     return buf.getvalue()
-
-
-# --- steganography round-trips BYTES, then decodes UTF-8 -------------------
-@pytest.mark.parametrize("src", [
-    'print("ascii only")',
-    '名前 = "日本語"\nprint(名前)',
-])
-def test_stego_round_trips_including_non_ascii(src):
-    code = stego_encode(src)
-    compile(code, "<stego>", "exec")
-    assert _run(code) == _run(src)
-
-
-def test_stego_bootstrap_decodes_utf8_not_latin1():
-    # The old bootstrap built a str of code points 0..255, so any multi-byte
-    # UTF-8 character became two Latin-1 characters and the decoded source was
-    # invalid for an artefact full of Unicode identifiers.
-    bootstrap = stego_encode('print("x")')
-    assert ".decode(\"utf-8\")" in bootstrap or ".decode('utf-8')" in bootstrap
 
 
 # --- the call-graph table must not be clobbered by a second pass -----------

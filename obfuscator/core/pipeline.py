@@ -5,7 +5,7 @@ from .utils import (
     ConfigManager, GitHubBuildFarm, NEXT_H_SOURCE, STRING_SESSION_KEY, UI,
     check_dependencies, enable_log_redirect, fast_xor_bytes, next_h
 )
-from .transforms import get_random_var_name, stego_wrap_output
+from .transforms import get_random_var_name
 from .artifact_aead import CORE_NONCE_SIZE, seal_core_payload
 from .sources import (
     ANTI_DECOMPILER_SOURCE, ANTI_EMULATOR_SOURCE, ANTI_FRIDA_SOURCE, ANTI_SANDBOX_SOURCE,
@@ -6349,7 +6349,7 @@ def build_project(args):
             # branch (the .copy() alternative was dead).
             fallback_opts = {
                 'cfg_flatten': True, 'opaque_predicates': True, 'fragment_strings': True, 'exception_flow': True,
-                'mba_subs': True, 'obf_calls': True, 'stego': getattr(args, 'stego', False),
+                'mba_subs': True, 'obf_calls': True,
                 'vm_nest': 1, 'bogus_exceptions': True, 'split_vars': True,
                 'unfold_constants': True, 'strip_meta': True, 'unicode_ids': True,
                 'dynamic_code': True, 'enhanced_junk': True,
@@ -6820,8 +6820,7 @@ def _VERIFY_INTEGRITY():
         'string_key_env': (str(getattr(args, 'tx_string_key_env', '') or '') or None),
         'mba_subs': True,
         'obf_calls': True,
-        'stego': getattr(args, 'stego', False),
-        'vm_nest': 1,
+                'vm_nest': 1,
         'bogus_exceptions': True,
         'split_vars': True,
         'unfold_constants': True,
@@ -8251,11 +8250,6 @@ def _VERIFY_INTEGRITY():
                 print("            --out <name>.licence")
             except Exception:
                 pass
-            if ast_options.get('stego'):
-                stego_out = out_name.replace('.py', '_stego.py')
-                stego_wrap_output(final_bytes.decode('utf-8', errors='ignore'), stego_out)
-                print(f"    [+] Steganography output: {stego_out}")
-                generated_outputs.append({'filename': stego_out, 'mode': f'{suffix}_stego', 'sha256': hashlib.sha256(open(stego_out, 'rb').read()).hexdigest()})
             generated_outputs.append({'filename': out_name, 'mode': suffix, 'sha256': hashlib.sha256(final_bytes).hexdigest()})
             if os.path.getsize(out_name) > 100 * 1024 * 1024:
                 print(f"    [!] Large output detected: {os.path.getsize(out_name) / (1024*1024):.1f}MB")
@@ -8683,7 +8677,7 @@ def apply_unified_specs(args):
     # --package destinations must exist for main()'s direct reads.
     package_defaults = {
         "native": False, "native_only": False, "compile": False, "auto": "",
-        "platform": "auto", "layers": None, "zips": None, "stego": False,
+        "platform": "auto", "layers": None, "zips": None,
         "portable": False,
     }
     for dest, default in package_defaults.items():
@@ -8692,7 +8686,7 @@ def apply_unified_specs(args):
     for item in (getattr(args, "package", None) or []):
         item = str(item).strip()
         low = item.lower()
-        if low in ("native", "native-only", "compile", "stego", "portable"):
+        if low in ("native", "native-only", "compile", "portable"):
             setattr(args, low.replace("-", "_"), True)
         elif low.startswith("cloud="):
             args.auto = item.split("=", 1)[1]
@@ -8714,7 +8708,6 @@ def apply_unified_specs(args):
             # strict detections, the integrity gates).
             args.layers = 25
             args.zips = 3
-            args.stego = True
         else:
             raise SystemExit("--package: unknown option %r" % (item,))
 
@@ -8935,13 +8928,13 @@ def build_parser():
                             'auto-build (cf); platform=github = build farm (the '
                             'only implemented one; matrix builds win/linux/mac '
                             'Cython blobs); layers=N = recursive packaging '
-                            'layers; zips=N = ZIP wrapper count; stego = hide the '
-                            'payload inside an image; portable = no native core, '
+                            'layers; zips=N = ZIP wrapper count; '
+                            'portable = no native core, '
                             'run anywhere; all (or everything) = every LOCAL '
-                            'packaging option: layers=25 zips=3 stego. The cloud '
+                            'packaging option: layers=25 zips=3. The cloud '
                             'compile (native/compile/cloud) is NOT part of all: '
-                            'it needs build-farm credentials and conflicts with '
-                            'stego — add it explicitly for cloud builds')
+                            'it needs build-farm credentials — add it explicitly '
+                            'for cloud builds')
     build.add_argument('--skip-cloud', action='store_true', help='Skip the cloud build farm: build the artifact locally even if --package compile/cloud would send it to the farm')
     build.add_argument('--resume', help='Resume waiting for a specific GitHub Run ID (skip upload)')
     build.add_argument('--public', action='store_true', help='Legacy flash-mode alias; farm repos are deleted by default after use')
@@ -9536,20 +9529,6 @@ def main():
                                    (_pk_res or {}).get('match', 'no result')))
                     os.replace(_pk_tmp, _pk_final)
                     print("  [+] Packed artefact verified and shipped: %s" % _pk_name)
-            if getattr(args, 'stego', False):
-                for _st_name in ("%s_protected_dbg.py" % base_name,
-                                 "%s_protected.py" % base_name):
-                    _st_final = os.path.join(dist_dir, _st_name)
-                    if not os.path.exists(_st_final):
-                        continue
-                    try:
-                        with open(_st_final, 'r', encoding='utf-8') as f:
-                            content = f.read()
-                        stego_path = _st_final.replace(".py", "_Stego.py")
-                        stego_wrap_output(content, stego_path)
-                        print(f" [+] Stego Output: {stego_path}")
-                    except Exception as e:
-                        print(f" [!] Stego Failed: {e}")
             UI._out(f" {UI.CYAN}ℹ Artifacts moved to: {dist_dir}{UI.RESET}")
             # §7 SIGNED BUILD MANIFEST (2026-11-18).  Artefacts were signed
             # per-file but nothing recorded WHAT produced them, so a swapped

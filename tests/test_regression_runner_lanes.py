@@ -203,10 +203,12 @@ def test_newly_registered_flags_stay_documented():
     assert r.returncode == 0, "docs/CLI.md is stale; regenerate with --write"
 
 
-def test_stego_flag_is_gone_package_namespace_remains():
-    """Operator hard rule (2026-12-06): the dedicated --stego flag was a
-    duplicate of the pre-existing --package stego namespace and is removed.
-    The dead spelling must not parse; the namespace spelling must."""
+def test_stego_is_removed_entirely():
+    """Operator directive (2026-12-07): the stego feature is removed
+    completely -- the dedicated --stego flag (a duplicate of the package
+    namespace, removed under the 2026-12-06 hard rule) must not parse, and
+    the --package stego namespace spelling must be refused as an unknown
+    option. The feature must not come back in either spelling."""
     import subprocess
     r = subprocess.run(
         [sys.executable, "-m", "obfuscator.core.pipeline", "build",
@@ -214,6 +216,12 @@ def test_stego_flag_is_gone_package_namespace_remains():
         capture_output=True, text=True, timeout=60, cwd=_ROOT)
     assert "unrecognized arguments" in ((r.stdout or "") + (r.stderr or "")), \
         "--stego must not parse"
+    from obfuscator.core.pipeline import apply_unified_specs, build_parser
+    import pytest
+    _p, _subs = build_parser()
+    with pytest.raises(SystemExit, match="unknown option"):
+        apply_unified_specs(_p.parse_args(
+            ["build", "/nonexistent/probe.py", "--package", "stego"]))
 
 
 def test_release_upload_includes_everything_publish_reads():
