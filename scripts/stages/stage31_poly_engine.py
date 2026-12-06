@@ -56,8 +56,20 @@ def stage_poly_engine(payload_path: str, opts) -> dict:
                 "poly-engine round-trip failed: the generated decryptor "
                 "does not recover the payload in the matching environment")
         log("POLY_ENGINE", "Round-trip validation: PASS (payload recovered)")
+        # Line audit LA-289: the environment profile carries up to 64
+        # characters of PATH/HOME/USER/SHELL/etc VERBATIM, and persisting
+        # it here wrote user names, directory layouts, and system-specific
+        # details into build output -- a disclosure with no consumer,
+        # since the embedded decryptor re-measures the runtime environment
+        # (LA-288) rather than reading this file.  The derivation input is
+        # unaffected (it already happened in memory above); what persists
+        # is presence-only structure.
+        _safe_profile = dict(profile)
+        if isinstance(profile.get("env_vars"), dict):
+            _safe_profile["env_vars"] = {
+                k: "<present>" for k in profile["env_vars"]}
         poly_config = {
-            "environment_profile": profile,
+            "environment_profile": _safe_profile,
             "fingerprint": profile["fingerprint"],
             "encrypted_len": len(encrypted["ciphertext"]),
             "decrypt_code": encrypted["decrypt_code"],
