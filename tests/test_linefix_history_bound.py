@@ -19,11 +19,9 @@ bind time; the stage validates the round trip honestly, the self-test
 escapes, failures fail the build, and the evidence file admits it is
 validation evidence, not a runnable decryption chain.
 """
-import hashlib
 import os
 import sys
 
-import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)

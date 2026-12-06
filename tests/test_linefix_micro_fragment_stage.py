@@ -9,7 +9,6 @@ the caller fails the build when the opted-in stage fails.
 import os
 import sys
 
-import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)

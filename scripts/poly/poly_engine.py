@@ -117,10 +117,6 @@ class PolyEngine:
     def generate_decrypt_code(self, encrypted_data: bytes,
                               key_material: bytes) -> str:
         """Generate polymorphic decryption code that checks environment."""
-        profile = self.get_environment_profile()
-        fp = profile["fingerprint"]
-        expected_os = profile["os"]
-        expected_arch = profile["arch"]
 
         encrypted_b64 = base64.b64encode(encrypted_data).decode()
         # key_material is key(32) + iv(16) concatenated by the caller.
@@ -137,7 +133,6 @@ class PolyEngine:
         # the target environment shape rather than being a hard boundary
         # -- still strictly stronger than shipping the key, which cost
         # nothing at all.
-        seed_repr = repr(self.seed)
         seed_pyrepr = repr(str(self.seed))
 
         code = f"""# poly-engine environment-bound decryptor (no embedded key material)

@@ -101,9 +101,9 @@ class AngrBenchmark:
         # the resolved graph the explorer reached, and how much of the
         # binary remains entirely unvisited.
         try:
-            funcs_recovered = len(cfg.model.functions())
+            len(cfg.model.functions())  # probe CFG completeness
         except Exception:
-            funcs_recovered = 0
+            pass
         # exploration coverage: paths per block -- dense exploration of a
         # small CFG is weak resistance evidence; sparse coverage of a large
         # one is strong.  This is a real ratio of measured quantities.

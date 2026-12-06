@@ -35,7 +35,7 @@ def test_evaluation_scalar_and_correct():
 
 
 def test_randomized_pairs_preserve_bit_dependence():
-    from scripts.io_research.np_obfuscation import MatrixBranchingProgram, randomize_bp_pairs
+    from scripts.io_research.np_obfuscation import randomize_bp_pairs
     pairs = _mk()
     obf = randomize_bp_pairs(pairs)
     for m0, m1 in obf:

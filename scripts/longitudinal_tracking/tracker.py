@@ -44,6 +44,10 @@ class BaselineMetrics:
     build_success: bool
     cli_flags: int
     timestamp: float | None = None
+    # LA-673: a missing/corrupt baseline is not a perfect baseline.
+    # present=False means every numeric field is a placeholder, not
+    # evidence -- consumers must not compare against it.
+    present: bool = True
 
 
 @dataclass
@@ -118,6 +122,12 @@ class LongitudinalTracker:
         self._default_config = config_dir is None
         self.config_dir = config_dir or os.path.join(_ROOT, "config")
 
+    # LA-674 measurement semantics: this tracker counts FILES and STRING
+    # OCCURRENCES, never executed outcomes.  test_count is the number of
+    # test_*.py files, not tests run or passed; cli_flags counts textual
+    # parser.add_argument occurrences, not wired flags; build success is
+    # a log-string heuristic.  Consumers must read these as structural
+    # proxies, honestly labeled in the report.
     def track_longitudinal_security(self) -> dict[str, Any]:
         """
         track_longitudinal_security
@@ -143,6 +153,9 @@ class LongitudinalTracker:
         trend_score = self._compute_trend_score(current, deltas, drift)
 
         return {
+            # LA-673/674: consumers must know what these numbers ARE.
+            "measurement_semantics": "structural_file_and_string_counts_not_execution",
+            "baseline_present": baseline.present,
             "baseline": {
                 "test_pass_rate": baseline.test_pass_rate,
                 "test_count": baseline.test_count,
@@ -211,9 +224,13 @@ class LongitudinalTracker:
                 timestamp=data.get("timestamp"),
             )
         except (FileNotFoundError, json.JSONDecodeError, OSError):
+            # LA-673: absent baseline evidence fails CLOSED -- the
+            # pre-fix returned pass-rate 1.0 / build-success True for a
+            # baseline that never existed.
             return BaselineMetrics(
-                test_pass_rate=1.0, test_count=0, test_passed=0,
-                test_failed=0, build_success=True, cli_flags=0,
+                test_pass_rate=0.0, test_count=0, test_passed=0,
+                test_failed=0, build_success=False, cli_flags=0,
+                present=False,
             )
 
     def _load_historical_snapshots(self) -> list[SnapshotEntry]:
@@ -347,8 +364,13 @@ class LongitudinalTracker:
         True if the build appears successful.
         """
         build_log = os.path.join(os.path.dirname(scripts_dir), "build.log")
+        # LA-673: absent or unreadable build evidence is not success --
+        # the pre-fix returned True when the log was missing, when no
+        # outcome marker existed, and when the read failed, so a build
+        # that never ran tracked as successful.  Success now requires
+        # positive completion evidence; failure markers dominate.
         if not os.path.exists(build_log):
-            return True
+            return False
         try:
             with open(build_log, encoding="utf-8", errors="replace") as f:
                 content = f.read()
@@ -356,9 +378,11 @@ class LongitudinalTracker:
                 return False
             if "Build complete" in content or "BUILD SUCCESS" in content:
                 return True
-            return True
+            # log exists but records no outcome -- in-progress or dead
+            # build, honestly not-successful
+            return False
         except OSError:
-            return True
+            return False
 
     def _count_phases(self, scripts_dir: str) -> int:
         """
