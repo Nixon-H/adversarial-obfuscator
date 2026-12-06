@@ -42,30 +42,56 @@ def check_evidence(match: ClaimMatch, scan_root: str) -> Dict[str, bool]:
         "has_documentation": False,
     }
     claim_key = match.claim_text.replace(" ", "_").replace("-", "_")
+    # LA-357: a generic key like "secure" matches unrelated filenames, so
+    # require a minimum key specificity before filename matching at all;
+    # below that, only content references count.
+    key_specific = len(claim_key) >= 6
+    # LA-357: the file containing the claim is not its own evidence --
+    # self-certification.  Exclude it by absolute path.
+    claim_file = os.path.abspath(match.file_match) if match.file_match else None
     for dirpath, _, filenames in os.walk(scan_root):
         for fname in filenames:
             fpath = os.path.join(dirpath, fname)
-            if fname.endswith(".py") and ("test_" + claim_key in fname
-                                          or claim_key in fname):
-                try:
-                    with open(fpath, "r", encoding="utf-8", errors="replace") as f:
-                        content = f.read()
-                except Exception:
+            if claim_file and os.path.abspath(fpath) == claim_file:
+                continue
+            # LA-357: evidence is not Python-only.  Documentation lives in
+            # .md/.rst/docs; proofs in certificates, proof artifacts, and
+            # solver output -- none of which are .py files.
+            is_code = fname.endswith(".py")
+            is_doc = (fname.endswith((".md", ".rst", ".txt"))
+                      or "README" in fname or "docs" in dirpath.replace(os.sep, "/"))
+            if not (is_code or is_doc):
+                # proof/certificate artifacts by extension or name
+                if not (fname.endswith((".smt2", ".proof", ".cert"))
+                        or "proof" in fname.lower() or "certificate" in fname.lower()):
                     continue
-                if any(kw in content.lower() for kw in
-                       ["assert", "def test", "claim", match.claim_text.lower()]):
-                    evidence["has_test"] = evidence["has_test"] or ("test_" in fname)
-                    evidence["has_benchmark"] = evidence["has_benchmark"] or ("bench_" in fname)
-                    evidence["has_implementation"] = evidence["has_implementation"] or (
-                        "def " in content and "class " in content
-                    )
-                    evidence["has_proof"] = evidence["has_proof"] or (
-                        "proof" in fname or "prove" in fname
-                        or "z3." in content or "z3." in content
-                    )
-                    evidence["has_documentation"] = evidence["has_documentation"] or (
-                        "README" in fname or "docs/" in fpath
-                    )
+            name_matches = key_specific and ("test_" + claim_key in fname
+                                             or claim_key in fname)
+            try:
+                with open(fpath, "r", encoding="utf-8", errors="replace") as f:
+                    content = f.read()
+            except Exception:
+                continue
+            low = content.lower()
+            # evidence must actually reference the claim -- a matching
+            # filename alone is coincidence, not support
+            references_claim = (claim_key.lower() in low
+                                or match.claim_text.lower() in low)
+            if not (name_matches or references_claim):
+                continue
+            if "assert" in low or "def test" in low or references_claim:
+                evidence["has_test"] = evidence["has_test"] or (
+                    is_code and "test_" in fname)
+                evidence["has_benchmark"] = evidence["has_benchmark"] or (
+                    is_code and "bench_" in fname)
+                evidence["has_implementation"] = evidence["has_implementation"] or (
+                    is_code and references_claim
+                    and "def " in content and "class " in content)
+                evidence["has_proof"] = evidence["has_proof"] or (
+                    "proof" in fname.lower() or "certificate" in fname.lower()
+                    or fname.endswith((".smt2", ".proof", ".cert"))
+                    or "z3." in content)
+                evidence["has_documentation"] = evidence["has_documentation"] or is_doc
 
     return evidence
 
