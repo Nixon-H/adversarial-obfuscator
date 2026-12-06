@@ -383,6 +383,110 @@ def _stage_seed(opts, stage):
         ("stage:%s:%s" % (base, stage)).encode()).hexdigest()[:8], 16)
 
 
+def _payload_demo_inputs(payload_path):
+    """Machinery-demonstration inputs derived from the REAL payload.
+
+    Line audit LA-266: the distributed-protection research phases used to
+    run hard-coded toy inputs (fragment_0..2, three fixed arithmetic
+    instructions, func_a/func_b/func_c, twenty synthetic instruction
+    strings) while logging as enabled protection phases -- canned
+    simulations unrelated to the artifact.  These phases are simulations:
+    they integrate nothing into the artifact, and their outputs now say
+    so.  But the demonstration should at least exercise the machinery on
+    inputs derived from the artifact being built, which is what this
+    helper extracts:
+
+      fragments           -- byte chunks of the payload file itself
+      functions           -- (name, source summary) of real payload functions
+      call_edges          -- caller->callee index pairs from name references
+      arith_instructions  -- VM-representable ops from the payload's own
+                             integer constants
+      op_strings          -- operation descriptors from the payload's
+                             statement structure
+
+    Every key degrades to an empty list when the payload is unreadable or
+    unrepresentable; the callers log that honestly rather than falling
+    back to canned inputs.
+    """
+    import ast as _ast_pdi
+    out = {"fragments": [], "functions": [], "call_edges": [],
+           "arith_instructions": [], "op_strings": []}
+    try:
+        with open(payload_path, "rb") as fh:
+            data = fh.read()
+    except (OSError, IOError):
+        return out
+    if data:
+        # ceil-division so three chunks tile the whole payload without
+        # dropping tail bytes.
+        chunk = max(1, -(-len(data) // 3))
+        out["fragments"] = [data[i:i + chunk]
+                            for i in range(0, len(data), chunk)][:3]
+    try:
+        source = data.decode("utf-8", "replace")
+        tree = _ast_pdi.parse(source)
+    except (SyntaxError, ValueError, RecursionError):
+        return out
+
+    # Real payload functions (capped) with a compact source summary.
+    fns = [n for n in _ast_pdi.walk(tree)
+           if isinstance(n, (_ast_pdi.FunctionDef, _ast_pdi.AsyncFunctionDef))]
+    fns = fns[:12]
+    names = [fn.name for fn in fns]
+    for fn in fns:
+        try:
+            segment = _ast_pdi.get_source_segment(source, fn) or ""
+        except Exception:
+            segment = ""
+        summary = (segment[:200] if segment
+                   else "def %s(...): <%d statements>" % (fn.name, len(fn.body)))
+        out["functions"].append((fn.name, summary))
+
+    # Call edges: caller index -> callee index where the caller's body
+    # references the callee's name.
+    for i, caller in enumerate(fns):
+        referenced = set()
+        for node in _ast_pdi.walk(caller):
+            if isinstance(node, _ast_pdi.Name):
+                referenced.add(node.id)
+            elif isinstance(node, _ast_pdi.Attribute):
+                referenced.add(node.attr)
+        for j, callee_name in enumerate(names):
+            if i != j and callee_name in referenced:
+                out["call_edges"].append((i, j))
+
+    # VM-representable arithmetic: the payload's own integer constants
+    # loaded into registers, folding the first two as the original demo
+    # shape did -- but with real payload values.
+    ints = []
+    for node in _ast_pdi.walk(tree):
+        if isinstance(node, _ast_pdi.Constant) and isinstance(node.value, int) \
+                and not isinstance(node.value, bool):
+            if -2 ** 31 <= node.value < 2 ** 31 and node.value not in ints:
+                ints.append(node.value)
+        if len(ints) >= 4:
+            break
+    regs = ["r0", "r1", "r2", "r3"]
+    for reg, val in zip(regs, ints):
+        out["arith_instructions"].append({"op": "loadi", "rd": reg, "val": val})
+    if len(ints) >= 2:
+        out["arith_instructions"].append(
+            {"op": "add", "rd": "acc", "rs1": "r0", "rs2": "r1"})
+
+    # Operation descriptors from the payload's statement structure.
+    for node in _ast_pdi.walk(tree):
+        if isinstance(node, _ast_pdi.stmt):
+            label = type(node).__name__
+            if isinstance(node, (_ast_pdi.FunctionDef, _ast_pdi.AsyncFunctionDef)):
+                label = "def:" + node.name
+            elif isinstance(node, _ast_pdi.ClassDef):
+                label = "class:" + node.name
+            out["op_strings"].append(label)
+        if len(out["op_strings"]) >= 20:
+            break
+    return out
+
+
 _REA_SHIELD_FAMILIES = (
     "poison", "honey", "decoy", "attention", "traps", "storyline",
     "llm-resilient", "red-team", "self-critique", "manipulation",
@@ -3642,11 +3746,24 @@ in config/default.json.
         log("DISTRIBUTED", "Cross-process fragment binding enabled")
         from scripts.distributed.cross_process import CrossProcessBinder
         cpb = CrossProcessBinder()
-        fragments = [(b"fragment_" + str(i).encode(), 1000 + i) for i in range(3)]
+        # LA-266: bind chunks of the REAL payload, not hard-coded
+        # fragment_0..2 bytes.  This is still a machinery simulation --
+        # nothing is integrated into the artifact -- but the chain now
+        # binds material derived from the artifact being built.
+        _cp_inputs = _payload_demo_inputs(opts.payload)
+        if _cp_inputs["fragments"]:
+            fragments = [(chunk, 1000 + i)
+                         for i, chunk in enumerate(_cp_inputs["fragments"])]
+        else:
+            fragments = []
+            log("DISTRIBUTED", "Cross-process: payload unreadable/empty; "
+                "no payload fragments to bind (demonstration skipped)")
         chain = cpb.bind_across_processes(fragments)
         chain_path = os.path.join(BUILD_DIR, "cross_process_chain.bin")
         atomic_write(chain_path, chain.serialize(), mode="wb")
-        log("DISTRIBUTED", f"Cross-process chain written to {chain_path}")
+        log("DISTRIBUTED", f"Cross-process chain written to {chain_path} "
+            "(machinery simulation over payload-derived fragments; "
+            "not integrated into the artifact)")
 
     # Item 112: Remote Fragment Unlocking
     if opts.remote_unlock:
@@ -3669,16 +3786,29 @@ in config/default.json.
         log("DISTRIBUTED", "Distributed VM execution enabled")
         from scripts.distributed.vm_cluster import DistributedVMExecutor
         dvm = DistributedVMExecutor(mode=opts.distributed_mode)
-        instructions = [
-            {"op": "loadi", "rd": "r0", "val": 42},
-            {"op": "loadi", "rd": "r1", "val": 10},
-            {"op": "add", "rd": "r2", "rs1": "r0", "rs2": "r1"},
-        ]
+        # LA-266: execute the payload's own integer constants rather than
+        # three hard-coded arithmetic instructions.  Compilation of real
+        # payload code to this VM is a research project; what this stage
+        # honestly demonstrates is the partitioned-execution machinery
+        # running a payload-derived input.
+        _vm_inputs = _payload_demo_inputs(opts.payload)
+        instructions = _vm_inputs["arith_instructions"]
+        if not instructions:
+            log("DISTRIBUTED", "Distributed VM: payload carries no "
+                "representable integer constants; empty program "
+                "(no canned fallback)")
         dvm.load_program(instructions)
         state = dvm.run()
-        log("DISTRIBUTED", f"Distributed VM executed: r2={state.registers['r2']} (mode={opts.distributed_mode})")
+        log("DISTRIBUTED", f"Distributed VM executed: acc={state.registers.get('acc')} (mode={opts.distributed_mode})")
         vm_config_path = os.path.join(BUILD_DIR, "distributed_vm_config.json")
         atomic_write(vm_config_path, json.dumps({
+            # LA-266: honest scope -- a machinery simulation over
+            # payload-derived inputs, not integrated protection.
+            "integrated": False,
+            "evidence_scope": "machinery_demo_simulation",
+            "program_source": ("payload_derived" if instructions
+                               else "no_representable_payload_ops"),
+            "instruction_count": len(instructions),
             "hosts": 3,
             "partitions": ["registers", "memory", "stack"],
             "final_pc": state.program_counter,
@@ -3692,9 +3822,18 @@ in config/default.json.
         from scripts.distributed.multi_host import MultiHostExecutor
         mhe = MultiHostExecutor(num_hosts=opts.multi_host_count, deployment_seed=secrets.randbits(32),
                                 mode=opts.distributed_mode)
-        fns = [("func_a", "x = 1"), ("func_b", "y = 2"), ("func_c", "z = x + y")]
+        # LA-266: assign the payload's REAL functions and the call edges
+        # between them, not hard-coded func_a/func_b/func_c.  Simulation
+        # scope is unchanged -- nothing integrates into the artifact --
+        # but the deployment graph now reflects the artifact's own
+        # structure.
+        _mh_inputs = _payload_demo_inputs(opts.payload)
+        fns = _mh_inputs["functions"]
+        if not fns:
+            log("DISTRIBUTED", "Multi-host: payload defines no functions; "
+                "nothing to assign (no canned fallback)")
         mhe.assign_functions(fns)
-        mhe.build_call_graph([(0, 2), (1, 2)])
+        mhe.build_call_graph(_mh_inputs["call_edges"])
         trace = mhe.simulate_execution()
         deploy_path = os.path.join(BUILD_DIR, "multi_host_deployment.json")
         atomic_write(deploy_path, json.dumps(trace, indent=2))
@@ -3832,7 +3971,13 @@ in config/default.json.
         log("DISTRIBUTED", "Distributed execution recovery prevention enabled")
         from scripts.distributed.recovery_prevention import ExecutionRecoveryPreventer
         erp = ExecutionRecoveryPreventer(num_nodes=opts.recovery_prevention_nodes, mode=opts.distributed_mode)
-        ops = [f"instruction_{i}" for i in range(20)]
+        # LA-266: partition the payload's own operation structure rather
+        # than twenty synthetic instruction strings (machinery simulation
+        # scope unchanged; the input is now artifact-derived).
+        ops = _payload_demo_inputs(opts.payload)["op_strings"]
+        if not ops:
+            log("DISTRIBUTED", "Recovery prevention: payload has no "
+                "statements to partition (no canned fallback)")
         if opts.distributed_mode == "multiprocess":
             result = erp.run_multiprocess(ops)
             log("DISTRIBUTED", f"Recovery prevention: multiprocess execution returned {result}")
