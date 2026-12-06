@@ -91,7 +91,13 @@ class StandaloneVerifier:
                 chain = CertificateChain.from_json(json.dumps(chain_data))
             else:
                 chain = CertificateChain.from_json(proof_data.decode("utf-8"))
-        except (json.JSONDecodeError, KeyError, TypeError) as e:
+        # LA-1022: ValueError is the honest deserialization-failure surface:
+        # it covers UnicodeDecodeError (non-UTF8 proof bytes), JSONDecodeError
+        # (malformed JSON), and any ValueError raised inside the certificate
+        # parser -- all of which are malformed-proof inputs the verifier must
+        # reject cleanly rather than crashing on.  KeyError/TypeError cover
+        # missing and wrongly-typed certificate fields.
+        except (ValueError, KeyError, TypeError) as e:
             return VerificationResult(
                 passed=False, certificates=[],
                 chain_valid=False, errors=[f"Proof deserialization failed: {e}"],
