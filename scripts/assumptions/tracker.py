@@ -193,7 +193,17 @@ class AssumptionTracker:
                     elif key == "bpf":
                         a.satisfied = os.path.exists("/proc/sys/kernel/unprivileged_bpf_disabled")
                     elif key in ("mprotect",):
-                        a.satisfied = True  # Always available on Linux
+                        # Line audit LA-312: the probe used to report True
+                        # unconditionally with "Always available on Linux"
+                        # while never checking the platform.  Probe the
+                        # symbol in the C library instead -- present on
+                        # POSIX, absent elsewhere.
+                        try:
+                            import ctypes
+                            _libc = ctypes.CDLL(None)
+                            a.satisfied = hasattr(_libc, "mprotect")
+                        except Exception:
+                            a.satisfied = None
                     else:
                         a.satisfied = None  # Unknown capability
                         a.evidence = "not_checked"
