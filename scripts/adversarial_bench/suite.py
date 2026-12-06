@@ -76,10 +76,22 @@ class AdversarialTestSuite:
                 namespace = {}
                 exec(compiled, namespace)
                 test.actual_result = "executed"
-            except Exception as e:
+            except (TimeoutError, MemoryError, RecursionError) as e:
+                # LA-1499: resource exhaustion is the vulnerability class
+                # these attacks probe for, exactly as in the LA-307
+                # pipeline-path classification.
                 error = str(e)
                 test.actual_result = error
                 vulnerability_detected = True
+            except Exception as e:
+                # LA-1499: malformed test input (SyntaxError in the
+                # attack's own source) or any other failure is input
+                # invalidity / clean rejection -- harness noise, NOT a
+                # target-system vulnerability.  The pre-fix logic fed
+                # invalid test code into the vulnerability report.
+                error = str(e)
+                test.actual_result = "invalid-input:%s" % type(e).__name__
+                vulnerability_detected = False
 
         elapsed = time.perf_counter() - start
 

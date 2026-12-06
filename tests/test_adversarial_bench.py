@@ -238,6 +238,8 @@ class TestAdversarialTestSuite:
         assert result["actual_result"] is not None
 
     def test_run_test_with_invalid_code(self):
+        # LA-1499: malformed test input is harness invalidity, NOT a
+        # target-system vulnerability.
         t = AdversarialTest(
             test_id="ADV-BAD", target_system="proof",
             attack_type="bypass", source_code="this is not valid python {{{",
@@ -245,8 +247,23 @@ class TestAdversarialTestSuite:
         )
         suite = AdversarialTestSuite()
         result = suite.run_test(t)
-        assert result["vulnerability_detected"] is True
+        assert result["vulnerability_detected"] is False, \
+            "invalid test code must not feed the vulnerability report"
         assert result["error"] is not None
+        assert "invalid-input" in result["actual_result"]
+
+    def test_resource_exhaustion_is_vulnerability(self):
+        # positive control: the probed vulnerability class still counts.
+        t = AdversarialTest(
+            test_id="ADV-RECURSE", target_system="proof",
+            attack_type="exhaustion",
+            source_code="def f():\n return f()\nf()",
+            expected_failure="recursion blowout",
+        )
+        suite = AdversarialTestSuite()
+        result = suite.run_test(t)
+        assert result["vulnerability_detected"] is True, \
+            "recursion exhaustion is the probed vulnerability class"
 
     def test_run_test_with_custom_pipeline(self):
         def fake_pipeline(code):
@@ -274,7 +291,12 @@ class TestAdversarialTestSuite:
         )
         suite = AdversarialTestSuite()
         result = suite.run_test(t, pipeline=failing_pipeline)
-        assert result["vulnerability_detected"] is True
+        # LA-307 classification: a pipeline raising an ordinary exception
+        # is rejection/harness failure, not a vulnerability.  Only
+        # resource exhaustion (Timeout/Memory/Recursion) is the probed
+        # vulnerability class.
+        assert result["vulnerability_detected"] is False
+        assert "rejected" in result["actual_result"]
 
     def test_run_all(self):
         gen = AdversarialBenchGenerator(seed=42)
@@ -290,16 +312,27 @@ class TestAdversarialTestSuite:
         assert suite.get_vulnerabilities() == []
 
     def test_get_vulnerabilities_after_run(self):
-        t = AdversarialTest(
-            test_id="ADV-VULN", target_system="proof",
+        # LA-1499: invalid input must not appear in the vulnerability
+        # report; a genuine exhaustion vulnerability must.
+        invalid = AdversarialTest(
+            test_id="ADV-INVALID", target_system="proof",
             attack_type="bypass", source_code="invalid {{{ code",
             expected_failure="syntax error",
         )
+        genuine = AdversarialTest(
+            test_id="ADV-EXHAUST", target_system="proof",
+            attack_type="exhaustion",
+            source_code="def f():\n return f()\nf()",
+            expected_failure="recursion blowout",
+        )
         suite = AdversarialTestSuite()
-        suite.tests = [t]
+        suite.tests = [invalid, genuine]
         suite.run_all()
         vulns = suite.get_vulnerabilities()
-        assert len(vulns) >= 1
+        vuln_ids = [v.get("test_id") for v in vulns]
+        assert "ADV-EXHAUST" in vuln_ids
+        assert "ADV-INVALID" not in vuln_ids, \
+            "invalid test code must not feed the vulnerability report"
 
     def test_generate_report_structure(self):
         gen = AdversarialBenchGenerator(seed=42)
