@@ -1,13 +1,17 @@
 name: Portable build matrix (deep)
 
 # The configurations, isolated packing flags and isolated ladder transforms.
-# These are the expensive half of the matrix: 32 jobs. They ran on every push
-# until the runner queue could no longer keep up, at which point pushing made
-# verification slower rather than faster.
+# These are the expensive half of the matrix: 32 jobs.
 #
-# They still run in full -- on demand, and once a week -- and every job is
-# capped at 45 minutes so nothing can hold a runner for the platform's six-hour
-# job limit.
+# LA-1074: the previous comment claimed these ran only on demand and once a
+# week because per-push cost was too high -- but all-checks.yml invokes this
+# workflow through workflow_call on EVERY push, and there is no schedule
+# trigger here.  The stale comment predates commit 5b49849b ("Every tier
+# runs on every push: I measured the cost wrong"), which re-measured the
+# runner economics and deliberately reinstated per-push execution.  Reality,
+# now documented honestly: this matrix runs on every push via the all-checks
+# umbrella and on manual dispatch; every job is capped at 45 minutes so
+# nothing can hold a runner for the platform's six-hour job limit.
 
 on:
   workflow_call:

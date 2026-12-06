@@ -14,7 +14,9 @@ jobs:
     permissions:
       security-events: write
       contents: read
-      id-token: write
+      # LA-1067: no id-token: write -- it exists only for publishing
+      # results to the OpenSSF API, and publish_results is false.
+      # Least privilege means the elevation is simply absent.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v4 immutable pin

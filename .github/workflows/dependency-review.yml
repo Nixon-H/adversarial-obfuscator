@@ -1,7 +1,14 @@
 name: Dependency Review
 on:
   pull_request:
-    branches: [master]
+    branches: [master, main]
+  # LA-1070: dependency changes also reach master through direct pushes
+  # and merge queues; a pull-request-only gate leaves those paths
+  # unreviewed even though the umbrella presents dependency review as
+  # covering the repository.
+  push:
+    branches: [master, main]
+  merge_group:
 permissions:
   contents: read
 jobs:
