@@ -307,23 +307,44 @@ def stage_vm_compile(ir_module, config):
         raise RuntimeError(f"vm compile stage failed (explicitly enabled): {e}") from e
 
 
-def stage_jit_generate(ir_module, config):
+def stage_jit_generate(python_source_path, config):
     """
     Generate JIT compilation templates for target functions.
 
     Args:
-        ir_module: path to the .ir module file
+        python_source_path: path to the Python source the IR was compiled
+            from. The .ir text format is one-way (no in-tree parser), so
+            the stage recompiles through compile_py_to_ir -- the same path
+            irgen.jit_template's own CLI uses.
         config: pipeline config dict
     """
     log("JIT_GEN", "Generating JIT templates for target functions (via import)")
     try:
+        import hashlib
+
+        from irgen.compile import compile_py_to_ir
         from irgen.jit_template import generate_template
-        template = generate_template("target", seed=config.get("seed", 42))
-        log("JIT_GEN", f"Generated JIT template: {len(template)} bytes")
+        with open(python_source_path, encoding="utf-8") as f:
+            source = f.read()
+        module = compile_py_to_ir(source)
+        # generate_template wants a bytes seed; the pipeline seed is an int.
+        # Derivation must stay deterministic -- NX_BUILD_SEED reproducibility
+        # depends on it.
+        seed = hashlib.sha256(str(config.get("seed", 42)).encode()).digest()
+        templates = {}
+        for func in module.functions:
+            if func.name.startswith("__"):
+                continue
+            template = generate_template(
+                func, [p[0] for p in func.params], seed)
+            templates[func.name] = template
+        if not templates:
+            raise RuntimeError("no templatable functions in module")
+        log("JIT_GEN", f"Generated {len(templates)} JIT template(s)")
         jit_path = os.path.join(BUILD_DIR, "template.jit")
         os.makedirs(os.path.dirname(jit_path), exist_ok=True)
         with open(jit_path, "w", encoding='utf-8') as f:
-            json.dump(template, f, indent=2)
+            json.dump(templates, f, indent=2)
         log("JIT_GEN", f"JIT template written to {jit_path}")
     except Exception as e:
         raise RuntimeError(f"jit template generation stage failed (explicitly enabled): {e}") from e

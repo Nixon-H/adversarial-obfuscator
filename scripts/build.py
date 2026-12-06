@@ -2472,7 +2472,7 @@ in config/default.json.
 
     if protection_cfg.get("enabled", False) and protection_cfg.get("features", {}).get("jit_templates", False):
         if not opts.skip_irgen:
-            stage_jit_generate(ir_output, protection_cfg)
+            stage_jit_generate(obfuscated_output, protection_cfg)
         else:
             log("SKIP", "JIT generation needs IR")
     else:
