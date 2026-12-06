@@ -8852,6 +8852,7 @@ def build_parser():
     build.add_argument('--skip-cloud', action='store_true', help='Skip the cloud build farm: build the artifact locally even if --package compile/cloud would send it to the farm')
     build.add_argument('--resume', help='Resume waiting for a specific GitHub Run ID (skip upload)')
     build.add_argument('--public', action='store_true', help='Legacy flash-mode alias; farm repos are deleted by default after use')
+    build.add_argument('--keep-farm-repo', action='store_true', help='Explicit debugging escape hatch: retain the disposable farm repo after the build instead of deleting it. Off by default because the repo contains the uploaded payload source')
     build.add_argument('--lowering', default='', help='Semantic-lowering families CSV (default: disabled)')
     build.add_argument('--python', default=f"{sys.version_info.major}.{sys.version_info.minor}", help='Python version for GitHub Actions (Defaults to local)')
     auth_desc = "Registers a Target Machine Hardware ID (HWID) to the Cloudflare licensing system.\nUses the Cloudflare API Key configured in the setup wizard."

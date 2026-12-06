@@ -222,10 +222,21 @@ def test_download_artifacts_retries_once_on_429(monkeypatch, tmp_path):
 def test_download_artifacts_preserves_each_matrix_runner_attestation(monkeypatch, tmp_path):
     """Matrix zips must not overwrite one another's runner-attestation.json."""
 
+    # LA-1260 reconciliation: the zip gate refuses unsigned artifacts.
+    # The test's subject is attestation preservation, so sign the fixture
+    # blobs with a test key and configure verification.
+    import scripts.artifact_sign as artifact_sign
+    test_key = b"fixture-signing-key-for-attestation-test"
+    monkeypatch.setenv("NIXON_ARTIFACT_KEY_HEX", test_key.hex())
+
     def _zip_bytes(blob_name, blob_bytes, attestation):
+        blob_file = tmp_path / ("src-" + blob_name)
+        blob_file.write_bytes(blob_bytes)
+        sig = artifact_sign.sign_artifact(str(blob_file), test_key)
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as zf:
             zf.writestr(blob_name, blob_bytes)
+            zf.writestr(blob_name + ".sig.json", json.dumps(sig))
             zf.writestr("runner-attestation-" + blob_name + ".json", json.dumps(attestation))
         return buf.getvalue()
 

@@ -2568,7 +2568,14 @@ jobs:
                         if f in ("runner-attestation.json",
                                  "runner-attestation-%s.json" % clean_name):
                             shutil.move(src, attestation_path)
-                        elif clean_name in f and src != final_path:
+                        elif src != final_path and (
+                                f == clean_name or
+                                (f.endswith(clean_name)
+                                 and not f.endswith(".json"))):
+                            # endswith rather than substring: ``payload.so``
+                            # is a substring of ``payload.so.sig.json``, so
+                            # the old containment test moved the SIGNATURE
+                            # over the artifact itself.
                             shutil.move(src, final_path)
             os.remove(zip_path)
             print(f"    [+] Acquired: {clean_name}")
