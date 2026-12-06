@@ -117,6 +117,17 @@ class ProtectionROIEngine:
             overall_roi = 0.0
 
         return {
+            # LA-773/774 honesty: every score in this report is a static
+            # filename/keyword/code-shape heuristic.  security_gain is
+            # test-file PRESENCE (filename matching), adversarial/proof
+            # value is keyword presence -- no test result, attack outcome,
+            # or proof verdict is read anywhere.  runtime_cost is static
+            # code shape, never profiled execution.  These numbers are
+            # prioritization heuristics, not measured protection value.
+            "measurement_basis": "static_filename_keyword_and_shape_heuristics",
+            "security_gain_basis": "test_file_presence_not_results",
+            "runtime_cost_basis": "static_code_shape_not_profiling",
+            "validated_against_measurement": False,
             "per_feature_roi": [
                 {
                     "feature_name": r.feature_name,
@@ -266,11 +277,15 @@ class ProtectionROIEngine:
         proof_score = 30 if has_proof else 0
         security_gain = min(test_score + adversarial_score + proof_score, 100)
 
-        # Runtime Cost (0-100): based on imports, complexity, benchmarks
+        # Runtime Cost (0-100): static code shape only.
+        # LA-774: adversarial benchmarks were penalized here, but they
+        # execute in CI against the artifact -- never INSIDE it -- so
+        # their existence costs zero runtime.  What remains is a static
+        # shape heuristic, not measured runtime overhead; consumers must
+        # treat it as such (see measurement_basis in the output).
         import_penalty = min(num_imports * 5, 30)
         complexity_penalty = min(num_classes * 10 + (num_functions // 5) * 5, 40)
-        bench_penalty = 10 if has_adversarial else 0
-        runtime_cost = min(import_penalty + complexity_penalty + bench_penalty, 100)
+        runtime_cost = min(import_penalty + complexity_penalty, 100)
 
         # Complexity Cost (0-100): based on loc, classes, functions
         loc_penalty = min(loc / 20, 40)
