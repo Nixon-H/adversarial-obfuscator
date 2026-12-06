@@ -71,6 +71,72 @@ class ZKStateConfig:
     proof_cache_size: int = 100
 
 
+class ZKStateConfigError(ValueError):
+    """Raised when ZK state configuration is malformed or unreadable.
+
+    LA-1055/LA-1056: configuration for a security control must FAIL CLOSED.
+    Silently swallowing parse/read errors -- or accepting wrongly-typed
+    values -- leaves the protection posture undefined while the operator
+    believes ZK binding is active, which is exactly the bypass the module
+    threat model warns about.
+    """
+
+
+# Bounds for validated values (LA-1056): cache sizes are positive and
+# memory-sane; anything else indicates corruption or tampering.
+_PROOF_CACHE_MIN = 1
+_PROOF_CACHE_MAX = 1_000_000
+
+
+def _validate_config_data(data: Any, config_path: str) -> dict:
+    """Validate the parsed config document against its schema.
+
+    Schema (all keys optional):
+        state_file:       non-empty string
+        require_online:   boolean
+        proof_cache_size: integer in [1, 1_000_000]
+
+    Raises ZKStateConfigError on any violation -- wrong types, negative or
+    zero cache sizes, non-object documents.  There is no silent coercion:
+    a security configuration that does not say what the operator meant is
+    not a configuration at all.
+    """
+    if not isinstance(data, dict):
+        raise ZKStateConfigError(
+            f"ZK config {config_path}: document is not a JSON object")
+    unknown = set(data) - {"state_file", "require_online", "proof_cache_size"}
+    if unknown:
+        raise ZKStateConfigError(
+            f"ZK config {config_path}: unknown keys {sorted(unknown)} -- "
+            "refusing to guess operator intent")
+    out = {}
+    if "state_file" in data:
+        value = data["state_file"]
+        if not isinstance(value, str) or not value:
+            raise ZKStateConfigError(
+                f"ZK config {config_path}: state_file must be a non-empty string")
+        out["state_file"] = value
+    if "require_online" in data:
+        value = data["require_online"]
+        if not isinstance(value, bool):
+            raise ZKStateConfigError(
+                f"ZK config {config_path}: require_online must be a boolean, "
+                f"got {type(value).__name__}")
+        out["require_online"] = value
+    if "proof_cache_size" in data:
+        value = data["proof_cache_size"]
+        if not isinstance(value, int) or isinstance(value, bool):
+            raise ZKStateConfigError(
+                f"ZK config {config_path}: proof_cache_size must be an integer, "
+                f"got {type(value).__name__}")
+        if not (_PROOF_CACHE_MIN <= value <= _PROOF_CACHE_MAX):
+            raise ZKStateConfigError(
+                f"ZK config {config_path}: proof_cache_size {value} outside "
+                f"[{_PROOF_CACHE_MIN}, {_PROOF_CACHE_MAX}]")
+        out["proof_cache_size"] = value
+    return out
+
+
 def load_config(args: Any) -> ZKStateConfig:
     """Load ZK state configuration from CLI arguments.
 
@@ -80,6 +146,14 @@ def load_config(args: Any) -> ZKStateConfig:
 
     Returns:
         ZKStateConfig with values populated from args (or defaults)
+
+    Raises:
+        ZKStateConfigError: the config file is unreadable, malformed, or
+        fails schema validation.  LA-1055: the old implementation swallowed
+        every exception and fell back to treating the CONFIG path as the
+        STATE file -- syntax errors, permission failures, and wrong types
+        were indistinguishable and the security posture silently undefined.
+        Configuration for a security control fails closed instead.
     """
     if isinstance(args, dict):
         enabled = args.get("zk_state", False)
@@ -93,18 +167,23 @@ def load_config(args: Any) -> ZKStateConfig:
 
     config = ZKStateConfig(enabled=True)
 
-    if config_path and os.path.exists(config_path):
+    if config_path:
         import json
+        if not os.path.exists(config_path):
+            raise ZKStateConfigError(
+                f"ZK config {config_path}: file does not exist -- "
+                "the operator pointed at a configuration that is not there; "
+                "refusing to continue with undefined protection posture")
         try:
-            with open(config_path) as f:
+            with open(config_path, encoding="utf-8") as f:
                 data = json.load(f)
-            config.state_file = data.get("state_file", config_path)
-            config.require_online = data.get("require_online", False)
-            config.proof_cache_size = data.get("proof_cache_size", 100)
-        except Exception:
-            config.state_file = config_path
-    elif config_path:
-        config.state_file = config_path
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ZKStateConfigError(
+                f"ZK config {config_path}: unreadable or malformed JSON: {exc}"
+            ) from exc
+        validated = _validate_config_data(data, config_path)
+        for key, value in validated.items():
+            setattr(config, key, value)
 
     return config
 
