@@ -1489,14 +1489,33 @@ in config/default.json.
         print(f"  {'='*58}")
         print("  Function-Level Adaptive Classification Report")
         print(f"  {'='*58}")
+        # LA-360: the selected pass lists (vm_compile/jit_compile/
+        # rop_compile/oram_compile) never execute -- there is no
+        # per-function compile application machinery, and the adaptive
+        # path below only unions ast_obfuscate booleans into global
+        # pipeline options.  Report what SHIPS versus what is advisory
+        # honestly instead of implying the full stack protects the
+        # function.
+        _APPLIED = {'ast_obfuscate'}
         for fn, category in sorted(classifications.items()):
             passes = selector.select(category)
             desc = selector.get_description(category)
             line = f"  [{category:18s}] {fn}"
             print(f"  {line:55s} → {desc}")
+            applied = [p for p in passes if p in _APPLIED]
+            advisory = [p for p in passes if p not in _APPLIED]
+            if advisory:
+                print(f"  {'':55s}   (advisory only, not applied: "
+                      f"{', '.join(advisory)})")
             adaptive_decisions[fn] = {
                 'category': category,
                 'passes': passes,
+                'applied_passes': applied,
+                'advisory_only_passes': advisory,
+                'integration_boundary': (
+                    'advisory passes have no per-function application '
+                    'machinery; only ast_obfuscate-derived global '
+                    'protections ship') if advisory else '',
                 'config': selector.get_config(category),
             }
         print(f"  {'='*58}")
