@@ -572,7 +572,18 @@ def _run_report_namespace(opts, values, catalog, params, flag):
     # security gate baseline) as a side effect.  They run when explicitly
     # named only.
     _MUTATING = {"update-baseline"}
-    names = [n for n in catalog if n not in _MUTATING] if "all" in values else values
+    # Line audit LA-255: expanding 'all' BEFORE iterating made a later
+    # 'no-x' entry look up a non-existent catalog key and exit as unknown,
+    # so the natural `--verify all no-expensive-check` combination was
+    # impossible.  Expansion now happens inline in order: each 'all' entry
+    # contributes the full catalog (minus mutating entries) at its position,
+    # and 'no-x' negations apply to entries the expansion actually produced.
+    names = []
+    for value in values:
+        if value == "all":
+            names.extend(n for n in catalog if n not in _MUTATING)
+        else:
+            names.append(value)
     for item in names:
         if item.startswith("no-") and "=" not in item:
             negated = item[3:]
@@ -639,9 +650,23 @@ def _degrade_unsupported_defaults(opts):
         print("[ DEGRADED ] %s: off (requires stage disabled by --%s)" % (feature, skip_flag.replace("_", "-")))
 
 
+def _split_ns_tokens(values):
+    """Line audit LA-254: the documented CLI examples use comma-separated
+    forms (`--skip obfuscate,relay`) but tokens were treated as indivisible
+    stage names, so the documented invocation exited unknown-stage.  Both
+    whitespace and comma separation now work, matching the documentation."""
+    out = []
+    for value in values or []:
+        for token in str(value).split(","):
+            token = token.strip()
+            if token:
+                out.append(token)
+    return out
+
+
 def _apply_build_namespaces(opts):
     _set_defaults(opts)
-    for stage in (getattr(opts, "skip", None) or []):
+    for stage in _split_ns_tokens(getattr(opts, "skip", None)):
         stage = str(stage).strip().lower()
         if stage == "generate-payload-h":
             opts.generate_payload_h = False
@@ -649,7 +674,7 @@ def _apply_build_namespaces(opts):
             setattr(opts, _SKIP_CATALOG[stage], True)
         else:
             raise SystemExit("--skip: unknown stage %r" % (stage,))
-    for family in (getattr(opts, "exclude", None) or []):
+    for family in _split_ns_tokens(getattr(opts, "exclude", None)):
         family = str(family).strip().lower()
         if family == "advanced-protection":
             opts.advanced_protection = False
