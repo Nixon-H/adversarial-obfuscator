@@ -90,10 +90,32 @@ class ReachabilityReport:
     unreachable_count: int
     total_features: int
     timestamp: str
+    _registry_audit: dict = None  # type: ignore[assignment]
+
+    def __post_init__(self):
+        if self._registry_audit is None:
+            try:
+                import os as _os
+                from scripts.reachability.feature_map import audit_registry_completeness
+                root = _os.path.dirname(_os.path.dirname(_os.path.dirname(
+                    _os.path.abspath(__file__))))
+                self._registry_audit = audit_registry_completeness(root)
+            except Exception as exc:  # audit failure must not kill reports
+                self._registry_audit = {"error": str(exc), "complete": None}
 
     def to_dict(self) -> dict:
         """Serialize the report to a plain dict suitable for JSON export."""
         return {
+            # LA-784: reachability verdicts here are TEXTUAL-PRESENCE
+            # evidence -- a matching option string, a same-named call
+            # anywhere in build.py, an importable module, a similar
+            # filename.  None of it establishes that control flow can
+            # actually reach the feature on any execution path.  True
+            # reachability is interprocedural control-flow analysis,
+            # which this analyzer does not perform.
+            "measurement_basis": "textual_presence_not_executable_reachability",
+            "validated_against_execution": False,
+            "registry_completeness": self._registry_audit,
             "timestamp": self.timestamp,
             "total_features": self.total_features,
             "reachable_count": self.reachable_count,

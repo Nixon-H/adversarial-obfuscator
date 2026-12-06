@@ -867,3 +867,49 @@ ALL_FEATURES = {
         "test_file": "test_artifacts.py",
     },
 }
+
+
+def audit_registry_completeness(root: str) -> dict:
+    """Compare ALL_FEATURES against the discoverable feature inventory.
+
+    LA-788: the analyzer can only assess entries hand-written into
+    ALL_FEATURES -- features missing from the registry are invisible,
+    and there was no check noticing the gap.  This audit scans the
+    pipeline surface that actually carries features -- protection config
+    keys and stage modules -- and reports which ones the registry never
+    mentions.  It cannot prove completeness (nothing can, for a
+    hand-maintained map), but silence is no longer the default.
+    """
+    import json
+    import os
+
+    registry_text = open(os.path.abspath(__file__), encoding="utf-8").read()
+    uncovered = {"config_features": [], "stage_modules": []}
+
+    # protection config feature keys
+    cfg_path = os.path.join(root, "config", "default.json")
+    if os.path.isfile(cfg_path):
+        try:
+            with open(cfg_path, encoding="utf-8") as f:
+                cfg = json.load(f)
+            keys = set()
+            adv = cfg.get("advanced_protection", {})
+            keys.update((adv.get("features") or {}).keys())
+            keys.update(((adv.get("extras") or {}).get("features") or {}).keys())
+            for key in sorted(keys):
+                if key not in registry_text:
+                    uncovered["config_features"].append(key)
+        except (OSError, json.JSONDecodeError):
+            pass
+
+    # stage modules
+    stages_dir = os.path.join(root, "scripts", "stages")
+    if os.path.isdir(stages_dir):
+        for fname in sorted(os.listdir(stages_dir)):
+            if fname.startswith("stage") and fname.endswith(".py"):
+                stem = fname[:-3]
+                if stem not in registry_text:
+                    uncovered["stage_modules"].append(stem)
+
+    uncovered["complete"] = not (uncovered["config_features"] or uncovered["stage_modules"])
+    return uncovered
