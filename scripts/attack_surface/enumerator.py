@@ -99,11 +99,30 @@ class AttackSurfaceEnumerator:
         Outputs:
         List of absolute file paths.
         """
+        # Line audit LA-319: the walk covered every .py under the repo
+        # including generated obfuscated/stego artifacts (~1 GiB in
+        # fixtures and build/evidence trees) that four category scans
+        # then re-read.  Those files are not attack surface of the tool's
+        # own implementation.  Prune generated/evidence trees and cap
+        # file size -- no human-written source file is anywhere near
+        # 200KB; larger .py files are machine-generated artifacts.
+        _PRUNE = {".git", "__pycache__", "node_modules", ".venv", "venv",
+                  "build", "builds", "fixtures", "dist", ".pytest_cache",
+                  "ABSOLUTE_MAXIMUM_RAW_RESULTS"}
+        _MAX_BYTES = 200_000
         result = []
-        for root, _dirs, files in os.walk(self.root_dir):
+        for root, dirs, files in os.walk(self.root_dir):
+            dirs[:] = [d for d in dirs if d not in _PRUNE]
             for f in files:
-                if f.endswith(".py"):
-                    result.append(os.path.join(root, f))
+                if not f.endswith(".py"):
+                    continue
+                fp = os.path.join(root, f)
+                try:
+                    if os.path.getsize(fp) > _MAX_BYTES:
+                        continue
+                except OSError:
+                    continue
+                result.append(fp)
         return result
 
     def _find_rs_files(self) -> list[str]:
@@ -391,7 +410,9 @@ class AttackSurfaceEnumerator:
         List of AttackSurfaceEntry for filesystem attack vectors.
         """
         entries = []
-        fs_patterns = ["open(", "open(", "os.remove", "os.unlink", "shutil.", "os.rename"]
+        # LA-319: "open(" appeared twice -- every open() produced duplicate
+        # entries inflating total_entry_points and the risk counts.
+        fs_patterns = ["open(", "os.remove", "os.unlink", "shutil.", "os.rename"]
         for file_path in self._find_py_files():
             lines = self._read_lines(file_path)
             for i, line in enumerate(lines, 1):
