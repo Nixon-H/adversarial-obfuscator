@@ -2459,7 +2459,18 @@ in config/default.json.
                 log("EPHEMERAL_ISA", "Applying ephemeral per-build opcode mapping...")
                 try:
                     from vm.ephemeral_isa import generate_ephemeral_opcode_map
-                    build_seed = secrets.token_bytes(32)
+                    # Line audit LA-259: the --seed help promises to seed
+                    # every randomized domain, but this path always used
+                    # fresh entropy -- two builds with identical --seed
+                    # emitted different opcode maps, defeating
+                    # reproducibility.  Derive from the build seed when one
+                    # is given; keep fresh entropy for ordinary unseeded
+                    # builds so per-build variation is preserved there.
+                    if getattr(opts, "seed", None) is not None:
+                        build_seed = hashlib.sha256(
+                            ("ephemeral-isa:%s" % opts.seed).encode()).digest()
+                    else:
+                        build_seed = secrets.token_bytes(32)
                     protection_cfg["opcode_map"] = generate_ephemeral_opcode_map(build_seed)
                     isa_path = os.path.join(BUILD_DIR, "ephemeral_isa.json")
                     atomic_write(isa_path, json.dumps({"opcode_map": {str(k): v for k, v in protection_cfg["opcode_map"].items()}}, indent=2))
