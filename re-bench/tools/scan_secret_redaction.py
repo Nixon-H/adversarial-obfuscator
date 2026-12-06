@@ -65,6 +65,23 @@ def main():
    if honey:raw_secrets.append(('nx_honey_secret',honey))
   except Exception:pass
  raw_secrets.extend(license_secret_scan_values())
+ # The scanner must audit the same host/provider credential values that the
+ # redactor handles. Earlier exact-only scans did not independently verify these
+ # environment values or their JSON/base64/hex representations.
+ for name,value in rbc.collect_env_secrets():
+  raw_secrets.append(('env-'+name,value))
+ for label,value in rbc.collect_opencode_config_secrets():
+  raw_secrets.append((label,value))
+
+ expanded=[]
+ for label,value in raw_secrets:
+  for representation,_rep_label in rbc.expand_secret_representations(value,label):
+   expanded.append((label,representation))
+ rx,mapping=rbc.compile_secret_matcher(expanded)
+ representation_count=len(mapping)
+
+ hits=[];files=0;bytes_scanned=0;content_cache={};cache_hits=0
+ scan_roots=[root for root in (RAW,LIVE,STATE,*EXTRA_EVIDENCE_ROOTS) if root.exists()]
  # LA-1178: historical/rotated secret material.  Values that once were live
  # persist in archived evidence; they are exactly the leaks a post-rotation
  # scan must still detect.  Inventory them wherever they already sit inside
@@ -89,23 +106,7 @@ def main():
         except Exception:pass
      except Exception:pass
    except Exception:pass
- # The scanner must audit the same host/provider credential values that the
- # redactor handles. Earlier exact-only scans did not independently verify these
- # environment values or their JSON/base64/hex representations.
- for name,value in rbc.collect_env_secrets():
-  raw_secrets.append(('env-'+name,value))
- for label,value in rbc.collect_opencode_config_secrets():
-  raw_secrets.append((label,value))
 
- expanded=[]
- for label,value in raw_secrets:
-  for representation,_rep_label in rbc.expand_secret_representations(value,label):
-   expanded.append((label,representation))
- rx,mapping=rbc.compile_secret_matcher(expanded)
- representation_count=len(mapping)
-
- hits=[];files=0;bytes_scanned=0;content_cache={};cache_hits=0
- scan_roots=[root for root in (RAW,LIVE,STATE,*EXTRA_EVIDENCE_ROOTS) if root.exists()]
  candidates=set()
  prefilter='ripgrep-fixed-strings'
  for scan_root in scan_roots:
