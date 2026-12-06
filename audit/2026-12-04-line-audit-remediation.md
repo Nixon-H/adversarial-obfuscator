@@ -1851,3 +1851,4 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-486 (high): analyst-hour totals and confidence intervals were invented arithmetic -- root-fixed: honest UNCALIBRATED analytic-projection labeling, no precise-looking predictive claims without calibration binding.
 - LA-487 (medium): skill-level multipliers canceled exactly -- root-fixed: non-degenerate coefficients. Pins: tests/test_linefix_analyst_time.py; commit raced and was recovered from the working tree.
 
+- LA-1597 (medium): compiled fast-kernel parity and hostile-input coverage vanished behind toolchain skips -- root-fixed: missing Cython/C compilation is now an explicit test-environment failure for native parity evidence rather than a green skip, while the compiled parity battery itself still executes the real native module when the required toolchain is present. Pins: tests/test_linefix_kernel_fast_toolchain.py.

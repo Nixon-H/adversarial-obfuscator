@@ -1,7 +1,6 @@
 """Tests for the fast-tier native kernel (kernel_fast + fast= render path).
 
-Covers: render byte-identical when fast=None; fast-tier kernel builds
-(skip if no toolchain, following test_kernel_gen.py's graceful pattern);
+Covers: render byte-identical when fast=None; fast-tier kernel builds;
 behavioral parity fast==plain on all FAST_OPS incl. exotic types
 (subclasses, overridden dunders, bytes-likes, numpy ints if present);
 fallback correctness (wrong shapes raise the SAME TypeError as the
@@ -115,7 +114,7 @@ def test_fast_pyx_valid_syntax():
 
 
 # ---------------------------------------------------------------------------
-# compiled-kernel tests (skip gracefully without a toolchain)
+# compiled-kernel tests (toolchain absence is a hard evidence failure)
 # ---------------------------------------------------------------------------
 
 def _build_fast(seed, workdir, ops=None):
@@ -143,11 +142,21 @@ def _load(mod, path):
     return m
 
 
+def _require_native_kernel(so, msg):
+    """Fail closed when native parity evidence cannot be produced.
+
+    A missing compiler makes the native fast path unmeasurable in this
+    environment.  That is an explicit test-environment failure, not a green
+    skip that lets behavioral and hostile-input coverage disappear silently.
+    """
+    if so is None:
+        pytest.fail("native fast-kernel toolchain unavailable: %s" % msg)
+
+
 @pytest.fixture(scope="module")
 def fastmod(tmp_path_factory):
     so, msg, mod, omap = _build_fast(b"fast-parity-seed", tmp_path_factory.mktemp("nxk-fast-parity"))
-    if so is None:
-        pytest.skip("toolchain missing: %s" % msg)
+    _require_native_kernel(so, msg)
     return _load(mod, so)
 
 
@@ -378,7 +387,7 @@ def test_fast_uniqueness_preserved(tmp_path):
     assert set(map1) == set(map2)
     assert set(map1.values()).isdisjoint(set(map2.values()))
     if so1 is None or so2 is None:
-        pytest.skip("toolchain missing: %s / %s" % (msg1, msg2))
+        pytest.fail("native fast-kernel toolchain unavailable: %s / %s" % (msg1, msg2))
 
 
 def test_fast_passthrough_op_unaffected(fastmod):
