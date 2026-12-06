@@ -268,15 +268,34 @@ class TestComputeRealityScores:
         assert len(report.feature_scores) > 0
 
     def test_with_redteam_results(self):
+        # LA-797 reconciliation: an attack record with no feature linkage
+        # must inflate NOTHING -- the pre-fix behavior this test pinned
+        # was the defect.  The fixture now carries an explicit feature
+        # link, which is what real impact evidence looks like.
+        from scripts.reality.scorer import FEATURE_REGISTRY
+        any_feature = FEATURE_REGISTRY[0]["name"]
         pipeline_state = {
             "build_py_source": "",
             "redteam_report": {
-                "angr_result": {"status": "completed", "score": 0.9},
+                "angr_result": {"status": "completed", "score": 0.9,
+                                "features": [any_feature]},
             },
         }
         report = compute_reality_scores(pipeline_state)
         scores = [fr.attack_impact_score for fr in report.feature_scores.values()]
         assert any(s > 0 for s in scores)
+
+        # negative control: the same attack with no linkage scores zero everywhere
+        pipeline_state_unlinked = {
+            "build_py_source": "",
+            "redteam_report": {
+                "angr_result": {"status": "completed", "score": 0.9},
+            },
+        }
+        report2 = compute_reality_scores(pipeline_state_unlinked)
+        scores2 = [fr.attack_impact_score for fr in report2.feature_scores.values()]
+        assert not any(s > 0 for s in scores2), \
+            "unlinked attacks inflating every feature was exactly LA-797"
 
     def test_critical_gaps_reported(self):
         pipeline_state = {"build_py_source": ""}

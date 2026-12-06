@@ -180,7 +180,12 @@ def _literal_catalogs(build_py_source: str) -> Dict[str, Dict[str, Any]]:
         if not isinstance(node, ast.Assign):
             continue
         for target in node.targets:
-            if not isinstance(target, ast.Name) or not target.id.startswith(("_AUDIT", "_RESEARCH", "_REA")):
+            # LA-795: the whitelist omitted _VERIFY_CATALOG/_VERIFY_PARAMS,
+            # so every `--verify` namespaced control resolved against an
+            # empty catalog and no verify feature could ever score as
+            # wired -- the extraction must cover the catalogs resolution
+            # reads.
+            if not isinstance(target, ast.Name) or not target.id.startswith(("_AUDIT", "_RESEARCH", "_REA", "_VERIFY")):
                 continue
             try:
                 value = ast.literal_eval(node.value)
@@ -453,16 +458,15 @@ def compute_feature_reality(feature: Dict[str, Any], pipeline_state: Dict[str, A
     feature_name_lower = name.lower()
     in_manifest = any(feature_name_lower in mf.lower() for mf in manifest_features) if manifest_features else False
     if in_manifest:
-        runtime_execution_score += 40.0
+        runtime_execution_score += 100.0
         evidence_count += 1
     else:
         missing.append("manifest_entry")
-    if stage_ok:
-        runtime_execution_score += 20.0
-    if test_ok:
-        runtime_execution_score += 20.0
-    if bench_ok:
-        runtime_execution_score += 20.0
+    # LA-796: the pre-fix added 20 points each for stage/test/bench FILE
+    # PRESENCE -- up to 60/100 "runtime execution" with zero execution
+    # evidence anywhere.  Files existing is not the feature running;
+    # presence already feeds the reachability dimension.  Runtime score
+    # is now positive execution evidence or nothing.
     runtime_execution_score = min(runtime_execution_score, 100.0)
 
     # ---- Attack-impact dimension (red-team, metrics, security gates) ---- #
@@ -474,13 +478,29 @@ def compute_feature_reality(feature: Dict[str, Any], pipeline_state: Dict[str, A
     rt_score = 0.0
     for attack_type in ["angr_result", "ghidra_result", "bninja_result", "llm_result", "symbolic_result"]:
         attack_data = redteam.get(attack_type, {})
-        if attack_data and isinstance(attack_data, dict) and attack_data.get("status") in ("completed", "passed"):
+        if not (attack_data and isinstance(attack_data, dict) and attack_data.get("status") in ("completed", "passed")):
+            continue
+        # LA-797: the pre-fix added these points to EVERY feature -- a
+        # single unrelated completed attack inflated the entire catalog.
+        # Impact is feature-linked or it is not evidence: the attack
+        # record must name this feature in its targets/features/scope.
+        linked = False
+        for key in ("features", "targets", "target_features", "scope"):
+            refs = attack_data.get(key)
+            if isinstance(refs, str):
+                refs = [refs]
+            if isinstance(refs, list) and any(
+                isinstance(r, str) and feature_name_lower in r.lower() for r in refs
+            ):
+                linked = True
+                break
+        if linked:
             rt_score = max(rt_score, 60.0)
     if rt_score > 0:
         attack_impact_score += rt_score
         evidence_count += 1
     else:
-        missing.append("redteam_results")
+        missing.append("redteam_results_feature_linked")
 
     metrics_overall = metrics.get("overall", 0.0) if metrics else 0.0
     if isinstance(metrics_overall, (int, float)) and metrics_overall > 0:
