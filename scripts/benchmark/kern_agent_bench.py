@@ -401,7 +401,6 @@ def _kern_chat(model: str, messages: list[dict], tools: list[dict] | None,
     body = json.dumps(payload)
     cmd = [
         "curl", "-sS", "-w", "\n__HTTP_STATUS__%{http_code}",
-        "-H", f"Authorization: Bearer {key}",
         "-H", "Content-Type: application/json",
         "--data-binary", "@-", "--max-time", str(timeout),
         KERN_URL,
@@ -409,10 +408,13 @@ def _kern_chat(model: str, messages: list[dict], tools: list[dict] | None,
     last_error = None
     for attempt in range(5):
         try:
-            proc = subprocess.run(
-                cmd, input=body, capture_output=True, text=True,
-                timeout=timeout + 10,
-            )
+            # LA-331: the key travels via inherited pipe fd, never argv
+            # (same mechanism as LA-328; shared helper).
+            from scripts.benchmark.ai_layer_bench import (
+                _secret_config_fd, _run_curl)
+            _sec_fd, _sec_argv = _secret_config_fd(
+                [f"Authorization: Bearer {key}"])
+            proc = _run_curl(cmd + _sec_argv, body, timeout)
         except subprocess.TimeoutExpired:
             last_error = f"curl timed out after {timeout}s"
             time.sleep(min(30, 5 * (attempt + 1)))
