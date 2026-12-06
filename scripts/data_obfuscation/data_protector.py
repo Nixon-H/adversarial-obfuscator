@@ -572,13 +572,72 @@ class DataProtector:
                 # silently kept working on a stale local). Use the generic
                 # recursive rewriter, exactly like storage virtualization.
                 rewriter = _StorageRewriter(var_to_idx, _indirect_read, _indirect_write)
-                body.extend(rewriter.visit(stmt) for stmt in node.body)
+                rewritten = [rewriter.visit(stmt) for stmt in node.body]
 
-                layout_switch = ast.Assign(
+                # Line audit LA-374: the layout switch used to be appended
+                # after every rewritten statement -- unreachable in any
+                # function with a return, and even without one it happened
+                # after every read/write had already used layout zero, so
+                # the advertised runtime layout mutation never occurred.
+                # Worse, a bare `layout = 1` would be semantically WRONG:
+                # the physical slots rearrange, so values written under
+                # layout 0 must be MIGRATED or later reads see garbage
+                # (permutations overlap; the copy must go through a
+                # snapshot or migration clobbers unmigrated slots).
+                # The switch now happens at a genuine mid-body point with
+                # correct migration: snapshot every logical slot through
+                # the old layout, store into the new layout's slots, then
+                # flip the index.  Statements before the switch physically
+                # use layout 0, statements after it use layout 1 -- the
+                # runtime mutation is real and behavior-preserving.
+                def _slot(layout_const: int, logical_idx: int) -> ast.AST:
+                    return ast.Subscript(
+                        value=ast.Name(id=vars_name, ctx=ast.Load()),
+                        slice=ast.Subscript(
+                            value=ast.Subscript(
+                                value=ast.Name(id=layout_table_name, ctx=ast.Load()),
+                                slice=ast.Constant(value=layout_const),
+                                ctx=ast.Load(),
+                            ),
+                            slice=ast.Constant(value=logical_idx),
+                            ctx=ast.Load(),
+                        ),
+                        ctx=ast.Load(),
+                    )
+
+                nvars_count = len(vars_in_function)
+                mig_name = self.parent._make_rand_name("_mig")
+                snapshot = ast.Assign(
+                    targets=[ast.Name(id=mig_name, ctx=ast.Store())],
+                    value=ast.List(
+                        elts=[_slot(0, i) for i in range(nvars_count)],
+                        ctx=ast.Load(),
+                    ),
+                )
+                migration = [snapshot]
+                for i in range(nvars_count):
+                    target = _slot(1, i)
+                    target.ctx = ast.Store()
+                    migration.append(ast.Assign(
+                        targets=[target],
+                        value=ast.Subscript(
+                            value=ast.Name(id=mig_name, ctx=ast.Load()),
+                            slice=ast.Constant(value=i),
+                            ctx=ast.Load(),
+                        ),
+                    ))
+                migration.append(ast.Assign(
                     targets=[ast.Name(id=layout_name, ctx=ast.Store())],
                     value=ast.Constant(value=1),
-                )
-                body.append(layout_switch)
+                ))
+
+                if len(rewritten) >= 2:
+                    switch_at = len(rewritten) // 2
+                else:
+                    switch_at = 0
+                body.extend(rewritten[:switch_at])
+                body.extend(migration)
+                body.extend(rewritten[switch_at:])
 
                 node.body = body
                 return node
