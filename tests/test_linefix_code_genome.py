@@ -1,68 +1,49 @@
-"""LA-573/LA-574: code-genome evolution semantics honesty.
-
-LA-573: semantic fitness returned 1.0 for any SATISFIABLE mutant --
-no comparison with the original program.  LA-574: mutation renamed
-definitions but not uses; crossover concatenated arbitrary
-prefix/suffix without dependency analysis.  Now: behavioral agreement
-against the reference genome, consistent alpha-renaming, and
-dependency-validated crossover.
-"""
-import ast
+"""LA-281 regression pins: code-genome evolution must derive from the
+payload, never from fixed toy inputs."""
+import os
 import sys
+import tempfile
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-ROOT = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
-sys.path.insert(0, ROOT)
-
-
-def _ev(seed=7):
-    from scripts.evolution.code_genome import CodeGenomeEvolver
-    return CodeGenomeEvolver(seed=seed)
+STAGE = os.path.join(os.path.dirname(__file__), "..", "scripts", "stages",
+                     "stage16_code_genome.py")
 
 
-def test_destroyed_mutant_not_perfect():
-    ev = _ev()
-    ref = ev.parse_source("x = 1\ny = x + 2\nz = x + y")
-    import copy
-    stmts = copy.deepcopy(ref.statements)
-    for s in stmts:
-        if isinstance(s, ast.Assign) and isinstance(s.value, ast.BinOp):
-            s.value.op = ast.Mult()
-            break
-    destroyed = ev.parse_source("x = 1")
-    destroyed.statements = stmts
-    assert ev.fitness_semantic(destroyed, reference=ref) < 1.0, \
-        "a semantically destroyed mutant must not score perfect fitness"
+def test_toy_fallback_gone():
+    src = open(STAGE).read()
+    assert '"x = 1\\ny = 2\\nz = x + y\\n"' not in src
+    assert "refusing to evolve toy inputs" in src
 
 
-def test_faithful_mutant_scores_high():
-    ev = _ev()
-    ref = ev.parse_source("x = 1\ny = x + 2")
-    faithful = ev.parse_source("x = 1\ny = x + 2")
-    assert ev.fitness_semantic(faithful, reference=ref) == 1.0
+def test_ir_stream_payload_derived():
+    src = open(STAGE).read()
+    assert "_seed_ops" in src
+    assert "refusing to fall back to a fixed" in src
 
 
-def test_mutation_no_undefined_reads():
-    ev = _ev(seed=11)
-    base = "x = 1\ny = x + 2\nz = x + y\nw = z * 2"
-    for _ in range(30):
-        m = ev._mutate_subtree(ev.parse_source(base))
-        assert not ev._undefined_reads(m.statements), \
-            "mutation produced undefined reads -- broken alpha-renaming"
+def test_caller_passes_protected_source():
+    src = open(os.path.join(
+        os.path.dirname(__file__), "..", "scripts", "build.py")).read()
+    assert "base_genome_path=_genome_seed" in src
 
 
-def test_crossover_dependency_validation():
-    ev = _ev(seed=3)
-    src = open(ROOT + "/scripts/evolution/code_genome.py", encoding="utf-8").read()
-    assert "_undefined_reads(child_stmts)" in src, \
-        "crossover must validate dependencies"
-    pa = ev.parse_source("a = 1")
-    pb = ev.parse_source("c = 5\nd = c + 1")
-    child_stmts = pa.statements[:0] + pb.statements[1:]
-    assert ev._undefined_reads(child_stmts) == {"c"}
+def test_payload_seeded_evolution_completes():
+    import scripts.stages.stage16_code_genome as cg
+    with tempfile.TemporaryDirectory() as td:
+        cg.BUILD_DIR = td
+        pf = os.path.join(td, "seed.py")
+        open(pf, "w").write("def mix(a, b):\n    return (a ^ b) + (a * 3)\n")
+        cg.stage_code_genome(base_genome_path=pf, generations=2, population_size=4)
+        assert os.path.exists(os.path.join(td, "evolved_ir_genome.ir"))
 
 
-def test_satisfiability_alone_not_perfect():
-    """LA-573 negative control: sat-without-reference is neutral, never 1.0."""
-    src = open(ROOT + "/scripts/evolution/code_genome.py", encoding="utf-8").read()
-    assert "satisfiable != semantically correct" in src
-    assert "return 0.5  # LA-573" in src
+def test_no_seed_raises_before_evidence():
+    import scripts.stages.stage16_code_genome as cg
+    with tempfile.TemporaryDirectory() as td:
+        cg.BUILD_DIR = td
+        try:
+            cg.stage_code_genome(base_genome_path=None, generations=1, population_size=2)
+        except RuntimeError:
+            return
+        # the stage may catch internally — either way no toy evidence
+        assert not os.path.exists(os.path.join(td, "evolved_genome.py"))

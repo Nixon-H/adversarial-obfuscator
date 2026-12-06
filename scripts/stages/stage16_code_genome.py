@@ -46,7 +46,13 @@ def stage_code_genome(base_genome_path=None, generations=50, population_size=30)
             source_text = f.read()
 
     if not source_text:
-        source_text = "x = 1\ny = 2\nz = x + y\n"
+        # Line audit LA-281: the fallback used to be the fixed toy source
+        # "x = 1; y = 2; z = x + y" -- evidence unrelated to the program
+        # being protected.  A genome stage with no real input cannot
+        # produce build evidence; fail closed.
+        raise RuntimeError(
+            "code genome stage received no readable seed source -- "
+            "refusing to evolve toy inputs as if they were build evidence")
 
     try:
         from scripts.evolution.code_genome import evolve, evolve_ir_genome
@@ -74,10 +80,29 @@ def stage_code_genome(base_genome_path=None, generations=50, population_size=30)
         log("CODE_GENOME", f"Genome source → {out_source_path}")
         log("CODE_GENOME", f"Genome binary → {out_bin_path}")
 
+        # LA-281: derive the seed instruction stream from arithmetic the
+        # payload ACTUALLY performs instead of a fixed three-instruction
+        # toy stream.  BinOp shapes in the seed source map onto the
+        # evolution harness opcodes; a payload with no mappable arithmetic
+        # cannot seed a meaningful IR genome and fails closed.
+        import ast as _cg_ast
+        _op_map = {
+            _cg_ast.Add: "add", _cg_ast.Sub: "sub", _cg_ast.Mult: "mul",
+            _cg_ast.BitXor: "xor", _cg_ast.BitAnd: "and", _cg_ast.BitOr: "or",
+        }
+        _seed_ops = []
+        for _node in _cg_ast.walk(_cg_ast.parse(source_text)):
+            if isinstance(_node, _cg_ast.BinOp) and type(_node.op) in _op_map:
+                _seed_ops.append(_op_map[type(_node.op)])
+        if not _seed_ops:
+            raise RuntimeError(
+                "code genome stage: payload source contains no mappable "
+                "arithmetic operations -- refusing to fall back to a fixed "
+                "toy instruction stream")
         base_instrs = [
-            IrInstruction(opcode=IR_INSTRUCTIONS.get("add", 0x01), rd=0, rs1=1, rs2=2, imm=0),
-            IrInstruction(opcode=IR_INSTRUCTIONS.get("xor", 0x06), rd=0, rs1=0, rs2=1, imm=0),
-            IrInstruction(opcode=IR_INSTRUCTIONS.get("mul", 0x03), rd=2, rs1=0, rs2=3, imm=0),
+            IrInstruction(opcode=IR_INSTRUCTIONS.get(op, 0x01),
+                          rd=i % 4, rs1=(i + 1) % 4, rs2=(i + 2) % 4, imm=0)
+            for i, op in enumerate(_seed_ops[:16])
         ]
         ir_best, ir_fitness, ir_history = evolve_ir_genome(
             base_instrs,

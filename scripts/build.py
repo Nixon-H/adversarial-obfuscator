@@ -2835,7 +2835,12 @@ in config/default.json.
         stage_self_healing()
 
     if opts.code_genome:
-        stage_code_genome(generations=opts.genome_generations, population_size=opts.genome_population)
+        # LA-281: seed the genome from the protected intermediate, not
+        # from nothing (which used to fall back to toy inputs).
+        _genome_seed = obfuscated_output if os.path.isfile(obfuscated_output) else None
+        stage_code_genome(base_genome_path=_genome_seed,
+                          generations=opts.genome_generations,
+                          population_size=opts.genome_population)
 
     # =========================================================================
     # Item 122: Microarchitectural Watermark
