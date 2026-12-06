@@ -117,6 +117,8 @@ def encrypt_binary(input_path: str, output_path: str,
             It is not cryptographic key material.
         block_size: Block size in bytes (default 64).
         bulk_mode: If True, use single-stub bulk decrypt (safe for linked binaries).
+            If False, dispatch to encrypt_binary_per_block (per-block stubs;
+            relocatable objects only, since .text layout changes).
         text_size: If set, only encrypt the first text_size bytes of .text.
         degradation_config: Optional dict specifying degradation trigger parameters.
         enable_microjit: If True (default), polymorphically rewrite the .text
@@ -131,6 +133,23 @@ def encrypt_binary(input_path: str, output_path: str,
     Returns:
         dict: {num_blocks, block_size, seed (hex), entry_point_info}
     """
+    if not bulk_mode:
+        # LA-004: the documented per-block path must run when it is requested;
+        # silently substituting bulk mode misleads callers about a
+        # layout-affecting transformation.  Features the per-block path does
+        # not implement fail closed rather than being silently dropped.
+        if encrypt_rodata:
+            raise ValueError(
+                "encrypt_rodata requires bulk_mode=True; the per-block path "
+                "cannot authenticate .rodata inside one bulk message")
+        if enable_exec_guard:
+            raise ValueError(
+                "enable_exec_guard requires bulk_mode=True; the per-block "
+                "path does not implement the exec guard")
+        return encrypt_binary_per_block(
+            input_path, output_path, seed=seed, block_size=block_size,
+            text_size=text_size, degradation_config=degradation_config,
+            enable_microjit=enable_microjit)
     if seed is None:
         seed = aes.generate_encryption_seed()
     if len(seed) != 32:

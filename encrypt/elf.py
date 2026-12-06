@@ -149,7 +149,11 @@ class ELFParser:
             for i in range(self.e_shnum):
                 offset = self.e_shoff + i * ssize
                 if offset + ssize > len(data):
-                    break
+                    # LA-002: fail closed on truncation -- a short sections
+                    # list must never masquerade as legitimate absence.
+                    raise ValueError(
+                        "truncated ELF: section header %d of %d extends past "
+                        "end of file (%d bytes)" % (i, self.e_shnum, len(data)))
                 self.sections.append(self._parse_shdr(data, offset))
 
         self.program_headers = []
@@ -158,7 +162,11 @@ class ELFParser:
             for i in range(self.e_phnum):
                 offset = self.e_phoff + i * psize
                 if offset + psize > len(data):
-                    break
+                    # LA-002: fail closed on truncation -- missing load
+                    # segments must never masquerade as legitimate absence.
+                    raise ValueError(
+                        "truncated ELF: program header %d of %d extends past "
+                        "end of file (%d bytes)" % (i, self.e_phnum, len(data)))
                 self.program_headers.append(self._parse_phdr(data, offset))
 
         self._shstrtab = None

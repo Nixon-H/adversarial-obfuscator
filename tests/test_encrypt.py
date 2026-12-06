@@ -273,6 +273,94 @@ class TestEncryptBinary:
         finally:
             self._clean(output)
 
+    def test_bulk_mode_false_dispatches_per_block(self, tmp_path, monkeypatch):
+        # LA-004 regression pin: encrypt_binary(bulk_mode=False) must invoke
+        # the documented per-block path with the caller's parameters forwarded,
+        # not silently substitute bulk mode.  (Per-block output embeds random
+        # nonces, so the pin asserts the dispatch itself rather than bytes.)
+        import encrypt.encrypt as enc_mod
+        calls = []
+        real = enc_mod.encrypt_binary_per_block
+
+        def spy(*args, **kwargs):
+            calls.append((args, kwargs))
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(enc_mod, "encrypt_binary_per_block", spy)
+        relay = os.path.join(BASE_DIR, "build", "orbital-relay")
+        output = str(tmp_path / "pb_dispatched")
+        self._clean(output)
+        try:
+            seed = bytes.fromhex("cd" * 32)
+            result = encrypt_binary(
+                relay, output, seed=seed, block_size=128,
+                text_size=4096, bulk_mode=False)
+            assert len(calls) == 1, "per-block path was not dispatched"
+            _args, kwargs = calls[0]
+            assert kwargs["seed"] == seed
+            assert kwargs["block_size"] == 128
+            assert kwargs["text_size"] == 4096
+            assert result["num_blocks"] > 0
+        finally:
+            self._clean(output)
+
+    def test_bulk_mode_false_rejects_bulk_only_features(self, tmp_path):
+        # LA-004: features the per-block path cannot implement must fail
+        # closed, never be silently dropped.
+        relay = os.path.join(BASE_DIR, "build", "orbital-relay")
+        output = str(tmp_path / "pb_reject")
+        self._clean(output)
+        try:
+            with pytest.raises(ValueError, match="encrypt_rodata"):
+                encrypt_binary(relay, output, text_size=4096,
+                               bulk_mode=False, encrypt_rodata=True)
+            with pytest.raises(ValueError, match="enable_exec_guard"):
+                encrypt_binary(relay, output, text_size=4096,
+                               bulk_mode=False, enable_exec_guard=True)
+        finally:
+            self._clean(output)
+
+
+def test_elf_parser_fails_closed_on_truncated_section_table():
+    # LA-002 regression pin: a truncated header table must raise, never
+    # silently yield a partial sections/segments list that downstream binary
+    # rewriting would misread as legitimate absence.
+    import struct
+    from encrypt.elf import ELFParser
+
+    data = bytearray(256)
+    data[:4] = b"\x7fELF"
+    data[4] = 2  # ELFCLASS64
+    data[5] = 1  # little-endian
+    struct.pack_into("<H", data, 16, 2)
+    struct.pack_into("<H", data, 18, 0x3E)
+    struct.pack_into("<I", data, 20, 1)
+    struct.pack_into("<Q", data, 40, 200)   # e_shoff near end of file
+    struct.pack_into("<H", data, 52, 64)
+    struct.pack_into("<H", data, 58, 64)    # e_shentsize
+    struct.pack_into("<H", data, 60, 5)     # e_shnum=5 -> 200+320 > 256
+    with pytest.raises(ValueError, match="truncated ELF"):
+        ELFParser(bytes(data))
+
+
+def test_elf_parser_fails_closed_on_truncated_program_table():
+    import struct
+    from encrypt.elf import ELFParser
+
+    data = bytearray(256)
+    data[:4] = b"\x7fELF"
+    data[4] = 2
+    data[5] = 1
+    struct.pack_into("<H", data, 16, 2)
+    struct.pack_into("<H", data, 18, 0x3E)
+    struct.pack_into("<I", data, 20, 1)
+    struct.pack_into("<Q", data, 32, 200)   # e_phoff near end of file
+    struct.pack_into("<H", data, 52, 64)
+    struct.pack_into("<H", data, 54, 56)    # e_phentsize
+    struct.pack_into("<H", data, 56, 4)     # e_phnum=4 -> 200+224 > 256
+    with pytest.raises(ValueError, match="truncated ELF"):
+        ELFParser(bytes(data))
+
 
 def test_binary_encrypt_decrypt_roundtrip():
     """Encrypt a binary blob and decrypt it back via container, verifying integrity."""
