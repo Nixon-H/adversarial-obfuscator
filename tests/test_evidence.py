@@ -234,6 +234,8 @@ def test_get_unverified_claims():
 
 
 def test_get_unverified_claims_with_evidence(tmp_path):
+    # LA-1506: merely registering a file must NOT remove the claim from
+    # the unverified set -- registered evidence is not verified evidence.
     ledger = EvidenceLedger()
     ledger.register_claim("Has evidence", "f1", "security", "measured")
     ledger.register_claim("No evidence", "f2", "performance", "estimated")
@@ -242,7 +244,39 @@ def test_get_unverified_claims_with_evidence(tmp_path):
     ledger.add_evidence("Has evidence", "test", str(ev_file))
     unverified = ledger.get_unverified_claims()
     assert "No evidence" in unverified
-    assert "Has evidence" not in unverified
+    assert "Has evidence" in unverified, \
+        "unverified file registration must not count as verified coverage"
+
+
+def test_hash_verified_evidence_leaves_unverified_set(tmp_path):
+    # positive control: genuine hash verification is verified coverage.
+    ledger = EvidenceLedger()
+    ledger.register_claim("Has evidence", "f1", "security", "measured")
+    ev_file = tmp_path / "ev.txt"
+    ev_file.write_text("data")
+    ledger.add_evidence("Has evidence", "test", str(ev_file))
+    ledger.verify_evidence("Has evidence")
+    assert "Has evidence" not in ledger.get_unverified_claims()
+
+
+def test_execution_passed_leaves_unverified_set(tmp_path):
+    # positive control: an execution-passed basis is verified coverage.
+    ledger = EvidenceLedger()
+    ledger.register_claim("Ran", "f1", "security", "measured")
+    ledger.record_execution("Ran", passed=True)
+    assert "Ran" not in ledger.get_unverified_claims()
+
+
+def test_failed_verification_stays_unverified(tmp_path):
+    # negative control: tampered evidence must not count.
+    ledger = EvidenceLedger()
+    ledger.register_claim("Tampered", "f1", "security", "measured")
+    ev_file = tmp_path / "ev.txt"
+    ev_file.write_text("data")
+    ledger.add_evidence("Tampered", "test", str(ev_file))
+    ev_file.write_text("tampered")
+    ledger.verify_evidence("Tampered")
+    assert "Tampered" in ledger.get_unverified_claims()
 
 
 def test_get_claims_without_runtime(tmp_path):

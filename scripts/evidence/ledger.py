@@ -216,11 +216,23 @@ class EvidenceLedger:
         return results
 
     def get_unverified_claims(self) -> list[str]:
-        """Return claim texts that have no evidence entries at all."""
+        """Return claim texts whose evidence is not verified.
+
+        LA-1506: registered evidence is not verified evidence.  A claim
+        leaves this list only when it carries genuinely verified support:
+        at least one hash-verified evidence entry, or an execution-passed
+        basis recorded by ``record_execution``.  Claims with no evidence,
+        never-verified evidence, or failed verification all remain here.
+        """
         unverified: list[str] = []
-        for claim in self.claims:
-            if claim not in self.evidence or not self.evidence[claim]:
-                unverified.append(claim)
+        for claim, centry in self.claims.items():
+            if (getattr(centry, "evidence_basis", None) == "execution"
+                    and getattr(centry, "execution_passed", None) is True):
+                continue
+            entries = self.evidence.get(claim, [])
+            if any(getattr(ev, "verified", False) for ev in entries):
+                continue
+            unverified.append(claim)
         return unverified
 
     def get_claims_without_runtime(self) -> list[str]:
