@@ -50,10 +50,21 @@ def _aes_sbox_byte(b: int) -> int:
 
 
 class EntangledState:
-    """Cryptographic state that evolves with execution path decisions."""
+    """Cryptographic state that evolves with execution path decisions.
+
+    LA-1044 semantic contract: state must be DETERMINISTIC.  The old
+    os.urandom default made guarded control flow nondeterministic across
+    runs of the same program on the same inputs -- not obfuscation but
+    semantic breakage.  Additionally, guarded_path callers must pass
+    branch pairs that are semantically equivalent in observable outcome
+    (the entanglement chooses HOW to compute, never WHAT); see the
+    guarded_path contract.
+    """
+
+    _DEFAULT_SEED = bytes(range(16))  # deterministic; overridable per build
 
     def __init__(self, seed: Optional[bytes] = None):
-        self.state = list(seed or os.urandom(16))
+        self.state = list(seed if seed is not None else self._DEFAULT_SEED)
         self.path_history: List[int] = []
         self.round = 0
 
@@ -150,7 +161,15 @@ class FlowEntangler:
 
     def guarded_path(self, path_name: str, path_id: int,
                      true_fn: Callable, false_fn: Callable) -> Any:
-        """Execute true_fn or false_fn based on entangled state."""
+        """Execute true_fn or false_fn based on entangled state.
+
+        CONTRACT (LA-1044): the two branches must be semantically
+        equivalent in observable outcome -- this primitive diversifies
+        HOW a result is computed, never WHAT is computed.  Passing
+        outcome-distinct branches makes program behavior depend on
+        entangled state, which is semantic-changing transformation,
+        not obfuscation.
+        """
         if self.make_decision(path_name, path_id):
             return true_fn()
         return false_fn()

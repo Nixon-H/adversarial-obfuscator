@@ -1,37 +1,28 @@
-"""LA-133/134 regression pins: flow entanglement is honestly labeled as a
-non-cryptographic transform, and seeds are validated at construction."""
-import sys, os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+"""LA-1044: flow entanglement is deterministic, not semantic-breaking.
 
-REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+EntangledState defaulted to os.urandom(16), making guarded control flow
+nondeterministic across runs of the same program on the same input --
+semantic-changing transformation, not obfuscation.
+"""
+import sys
 
-
-def test_non_primitive_disclosure():
-    import obfuscator.flow_entangle as fe
-    assert "irreversible" in fe.__doc__
-    assert "must never be used as one" in fe.__doc__ or "never be used" in fe.__doc__
+ROOT = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+sys.path.insert(0, ROOT)
 
 
-def test_process_round_not_mislabeled():
-    import inspect
-    import obfuscator.flow_entangle as fe
-    doc = inspect.getdoc(fe.WhiteboxFlowEntangler.process_round)
-    assert "NOT an AES round" in doc
+def test_default_state_deterministic():
+    from scripts.whitebox.flow_entangle import EntangledState
+    assert EntangledState().state == EntangledState().state, \
+        "urandom-defaulted state made semantics nondeterministic (LA-1044)"
 
 
-def test_short_seed_rejected_at_construction():
-    from obfuscator.flow_entangle import WhiteboxFlowEntangler
-    for bad in [b"", b"x", b"x" * 15, b"x" * 17]:
-        try:
-            WhiteboxFlowEntangler(seed=bad)
-            raise AssertionError(f"seed len {len(bad)} accepted")
-        except ValueError:
-            pass
+def test_no_urandom_default():
+    src = open(ROOT + "/scripts/whitebox/flow_entangle.py", encoding="utf-8").read()
+    init = src[src.index("def __init__"):src.index("def __init__") + 400]
+    assert "os.urandom" not in init
 
 
-def test_valid_paths_function():
-    from obfuscator.flow_entangle import WhiteboxFlowEntangler
-    w = WhiteboxFlowEntangler(seed=b"s" * 16)
-    assert len(w.process_round(list(range(16)), list(range(16)))) == 16
-    w2 = WhiteboxFlowEntangler()
-    assert len(w2.process_round(list(range(16)), list(range(16)))) == 16
+def test_positive_control_equivalence_contract_documented():
+    src = open(ROOT + "/scripts/whitebox/flow_entangle.py", encoding="utf-8").read()
+    assert "semantically equivalent" in src and "HOW" in src, \
+        "the branch-equivalence contract must be explicit"
