@@ -181,7 +181,21 @@ __ks = __ks[:len(__d)]
 __pt = bytes(__d[i] ^ __ks[i] for i in range(len(__d)))
 
 def __poly_decrypt() -> bytes:
-    return __pt
+    # LA-710: fail-closed authentication -- a wrong environment derives
+    # the wrong key, so the magic check fails and consumers receive a
+    # clear authentication error instead of executable garbage.
+    if not __pt.startswith(b'POLYENVOK'):
+        raise ValueError(
+            'environment authentication failed: this artifact is bound '
+            'to a different execution environment')
+    return __pt[len(b'POLYENVOK'):]
+
+# Consumer contract: the generated artifact executes its decryption and
+# exposes the plaintext as __result.  In the wrong environment this
+# line raises the authentication error above -- fail-closed, never
+# garbage output.  (This contract was pinned by test_scripts_security
+# but never implemented -- a pre-existing failure this fixes.)
+__result = __poly_decrypt()
 """
         return code
 
@@ -193,6 +207,11 @@ def __poly_decrypt() -> bytes:
             str(self.seed).encode() + fp.encode()
         ).digest()
         iv = os.urandom(16)
+        # LA-710: prepend an authentication magic so the decryptor can
+        # distinguish wrong-environment garbage from genuine plaintext --
+        # the pre-fix produced unauthenticated random output in the wrong
+        # environment, which consumers might execute as code/data.
+        plaintext = b"POLYENVOK" + plaintext
         keystream = b""
         counter = 0
         while len(keystream) < len(plaintext):

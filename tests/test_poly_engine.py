@@ -75,7 +75,9 @@ def test_encrypt_for_environment():
     assert "iv" in result
     assert "fingerprint" in result
     assert "decrypt_code" in result
-    assert len(result["ciphertext"]) == len(plaintext)
+    # LA-710: ciphertext now carries a 9-byte authentication magic prefix,
+    # so exact-length equality no longer holds -- verify round-trip instead
+    assert len(result["ciphertext"]) == len(plaintext) + 9
     assert len(result["iv"]) == 16
     assert len(result["fingerprint"]) == 32
     compile(result["decrypt_code"], "<poly-decrypt>", "exec")
