@@ -26,7 +26,42 @@ try:
         if line.startswith("flags"):
             _CPU_FLAGS = line.split(":", 1)[1].strip().split()
 except (FileNotFoundError, PermissionError):
-    _CPU_VENDOR = platform.processor() or "unknown"
+    # LA-458: off-Linux there is no /proc/cpuinfo, and the fallback used
+    # platform.processor() RAW -- values like "Intel(R) Core(TM) i7" or
+    # "arm" never equal the "intel"/"amd" tokens feature selection
+    # compares against, so feature-based selection silently disabled
+    # itself.  Normalize the processor string into the vendor tokens.
+    _proc = (platform.processor() or platform.machine() or "").lower()
+    if "intel" in _proc or "x86" in _proc or _proc in ("i386", "i686", "x86_64", "amd64"):
+        # amd64 is the architecture name on several non-Linux systems;
+        # vendor cannot be told apart from the arch string alone, so
+        # only GenuineIntel-marked strings resolve to intel and the rest
+        # stay honestly unknown rather than misattributed.
+        _CPU_VENDOR = "intel" if "intel" in _proc else "unknown"
+    elif "amd" in _proc and "amd64" != _proc:
+        _CPU_VENDOR = "amd"
+    else:
+        _CPU_VENDOR = "unknown"
+
+
+def _detect_cache_line() -> int:
+    """Measured cache-line size where the OS reports it, or None.
+
+    LA-458: cache_line was always reported as 64 -- fabricated precision
+    on architectures and models where it is wrong (many ARM cores use
+    128; some x86 implementations differ).  Consumers get the measured
+    value or an honest unknown, never a hard-coded guess.
+    """
+    try:
+        import os as _os
+        for name in ("SC_LEVEL1_DCACHE_LINESIZE", "SC_CACHE_LINESIZE"):
+            if name in _os.sysconf_names:
+                val = _os.sysconf(name)
+                if val and val > 0:
+                    return int(val)
+    except (ValueError, OSError, AttributeError):
+        pass
+    return 0  # unknown -- no fabricated default
 
 
 def _has_cpu_flag(flag: str) -> bool:
@@ -39,7 +74,7 @@ def detect_microarchitecture() -> Dict[str, Any]:
         "vendor": _CPU_VENDOR,
         "model": _CPU_MODEL,
         "emulator": _EMULATOR_DETECTED,
-        "cache_line": 64,
+        "cache_line": _detect_cache_line(),
         "has_rdtsc": _ARCH in ("x86_64", "amd64", "i386", "i686"),
         "flags": list(_CPU_FLAGS),
         "has_avx2": _has_cpu_flag("avx2"),

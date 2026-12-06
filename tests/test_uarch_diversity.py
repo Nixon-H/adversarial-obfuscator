@@ -43,7 +43,13 @@ class TestMicroarchitecturalDiversity:
             "flags", "has_avx2", "has_avx512", "has_sse4_1", "has_aes",
             "has_sha", "has_bmi2",
         }
-        assert info["cache_line"] == 64
+        # LA-458: cache_line is measured via sysconf where the OS reports
+        # it and honestly 0 (unknown) elsewhere -- never a hard-coded 64.
+        import os as _os
+        if "SC_LEVEL1_DCACHE_LINESIZE" in _os.sysconf_names:
+            assert info["cache_line"] == _os.sysconf("SC_LEVEL1_DCACHE_LINESIZE")
+        else:
+            assert info["cache_line"] >= 0
         assert isinstance(info["flags"], list)
         assert info["arch"]
         assert info["vendor"]

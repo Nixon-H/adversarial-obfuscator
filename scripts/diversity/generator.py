@@ -231,12 +231,45 @@ def _hoist_future_imports(code: str) -> str:
     Reordering once, after every transform, is more robust than making each
     pass aware of the rule.
     """
-    lines = code.splitlines()
-    future = [l for l in lines if l.startswith("from __future__ import")]
-    if not future:
+    # LA-446: the textual repair matched any line starting exactly
+    # `from __future__ import` -- including lines inside triple-quoted
+    # strings at column zero, which it ripped out of the string and
+    # corrupted the program.  Only real module-level future-import
+    # statements may move: parse the AST and relocate exactly those
+    # nodes' source ranges.  Unparseable input is left untouched --
+    # downstream validation owns that error.
+    try:
+        tree = ast.parse(code)
+    except (SyntaxError, ValueError):
         return code
-    rest = [l for l in lines if not l.startswith("from __future__ import")]
-    # drop leading blank lines left behind
+    future_nodes = [
+        n for n in tree.body
+        if isinstance(n, ast.ImportFrom) and n.module == "__future__"
+    ]
+    if not future_nodes:
+        return code
+    # nothing to do when they already lead the module (modulo docstring)
+    first_non_future = next(
+        (n for n in tree.body
+         if not (isinstance(n, ast.ImportFrom) and n.module == "__future__")
+         and not (isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant)
+                  and isinstance(n.value.value, str))),
+        None)
+    if first_non_future is not None and all(
+            n.end_lineno <= first_non_future.lineno for n in future_nodes):
+        # every future import already precedes every other statement
+        return code
+
+    lines = code.splitlines()
+    drop = set()
+    stmts = []
+    for n in future_nodes:
+        for ln in range(n.lineno, (n.end_lineno or n.lineno) + 1):
+            drop.add(ln)
+        segment = ast.get_source_segment(code, n)
+        if segment is not None:
+            stmts.append(segment.strip())
+    rest = [l for i, l in enumerate(lines, 1) if i not in drop]
     while rest and not rest[0].strip():
         rest.pop(0)
-    return "\n".join(future + rest)
+    return "\n".join(stmts + rest) + "\n"
