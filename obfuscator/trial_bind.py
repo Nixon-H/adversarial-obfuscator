@@ -328,6 +328,35 @@ def state_file_for(argv0=None, app_tag="nixon-trial"):
     return os.path.join(str(base), tag, fname)
 
 
+def _anchor_paths(state_path):
+    """LA-1509: redundant state anchors derived from the primary path.
+
+    A single state file is resettable local state: delete it and the
+    rollback window is gone.  Redundant anchors in independent locations
+    raise the cost of a reset -- the attacker must find and erase every
+    one.  Not a durable boundary (the recipient controls the machine)
+    but no longer a single-file reset."""
+    if not state_path:
+        return []
+    digest = hashlib.sha256(str(state_path).encode("utf-8")).hexdigest()[:16]
+    parent = os.path.dirname(os.path.abspath(str(state_path))) or "."
+    leaf = os.path.basename(str(state_path))
+    import tempfile as _tf
+    anchors = [str(state_path),
+               os.path.join(parent, ".%s.a1" % leaf),
+               os.path.join(_tf.gettempdir(), "nx-ts-" + digest, leaf)]
+    # deduplicate while preserving order
+    seen = set()
+    out = []
+    for a in anchors:
+        if a not in seen:
+            seen.add(a)
+            out.append(a)
+    return out
+
+
+
+
 def check_and_update(build_key, fingerprint, deadline_epoch, token,
                      state_path=None, now=None,
                      tolerance_s=ROLLBACK_TOLERANCE_S):
@@ -374,37 +403,70 @@ def check_and_update(build_key, fingerprint, deadline_epoch, token,
     _lock_fd = _lock_state_file(path) if path else None
     try:
         if path:
-            try:
-                with open(path, "r", encoding="utf-8") as fh:
-                    sealed = fh.read().strip()
-                if sealed:
-                    last_seen = unseal_last_seen(build_key, sealed)
-            except FileNotFoundError:
-                last_seen = None
-            except (IOError, OSError):
-                last_seen = None
-            except ValueError as _unseal_exc:
-                # TWO FAILURE MODES, TWO ANSWERS (2026-11-20):
-                #
-                #   "foreign" -- a well-formed seal this build key cannot
-                #   verify. That is exactly what a legitimate IN-PLACE
-                #   ARTEFACT UPDATE produces (new build, same artefact path,
-                #   same state leaf; measured: the updated artefact read its
-                #   predecessor's state and refused to run, "trial-tampered").
-                #   Failing closed here protects nothing -- deleting the
-                #   state file is the documented reset, so "foreign seal ->
-                #   fresh" grants an attacker nothing deletion does not
-                #   already grant. Treat as no last-seen.
-                #
-                #   "malformed" -- not a seal at all (no separator, garbage
-                #   body, empty MAC). A torn write or a hand edit: fail
-                #   closed, as before.
-                if "foreign" in str(_unseal_exc):
-                    last_seen = None
-                else:
+            # LA-1509: redundant anchors, max-valid-wins.  Deleting one
+            # anchor no longer resets the window -- any surviving valid
+            # seal governs.  A MALFORMED anchor beside VALID ones is
+            # compromise evidence (hand edit), not a torn write.
+            valid_stamps = []
+            malformed_present = False
+            for _ap in _anchor_paths(path):
+                try:
+                    with open(_ap, "r", encoding="utf-8") as fh:
+                        _sealed_a = fh.read().strip()
+                    if not _sealed_a:
+                        continue
+                    try:
+                        _ts = unseal_last_seen(build_key, _sealed_a)
+                        if _ts is not None:
+                            valid_stamps.append(float(_ts))
+                    except ValueError as _ue:
+                        if "foreign" in str(_ue):
+                            continue  # upgrade path, per-anchor
+                        malformed_present = True
+                    except Exception:
+                        continue
+                except (FileNotFoundError, IOError, OSError):
+                    continue
+            if valid_stamps:
+                last_seen = max(valid_stamps)
+                if malformed_present:
                     return "tampered"
-            except Exception:
-                last_seen = None
+            else:
+                # No valid seal anywhere: fall through to the original
+                # single-file foreign/malformed distinction on the primary
+                # anchor so the legitimate-upgrade and torn-write semantics
+                # survive unchanged.
+                try:
+                    with open(path, "r", encoding="utf-8") as fh:
+                        sealed = fh.read().strip()
+                    if sealed:
+                        last_seen = unseal_last_seen(build_key, sealed)
+                except FileNotFoundError:
+                    last_seen = None
+                except (IOError, OSError):
+                    last_seen = None
+                except ValueError as _unseal_exc:
+                    # TWO FAILURE MODES, TWO ANSWERS (2026-11-20):
+                    #
+                    #   "foreign" -- a well-formed seal this build key cannot
+                    #   verify. That is exactly what a legitimate IN-PLACE
+                    #   ARTEFACT UPDATE produces (new build, same artefact path,
+                    #   same state leaf; measured: the updated artefact read its
+                    #   predecessor's state and refused to run, "trial-tampered").
+                    #   Failing closed here protects nothing -- deleting the
+                    #   state file is the documented reset, so "foreign seal ->
+                    #   fresh" grants an attacker nothing deletion does not
+                    #   already grant. Treat as no last-seen.
+                    #
+                    #   "malformed" -- not a seal at all (no separator, garbage
+                    #   body, empty MAC). A torn write or a hand edit: fail
+                    #   closed, as before.
+                    if "foreign" in str(_unseal_exc):
+                        last_seen = None
+                    else:
+                        return "tampered"
+                except Exception:
+                    last_seen = None
         if last_seen is not None:
             try:
                 if moment < float(last_seen) - tol:
@@ -471,6 +533,26 @@ def check_and_update(build_key, fingerprint, deadline_epoch, token,
                             os.close(_fd)
                         except Exception:
                             pass
+            except Exception:
+                pass
+            # LA-1509: replicate the stamp to the redundant anchors so a
+            # single deletion cannot reset the window.  Missing anchors
+            # are healed here on every successful run.
+            try:
+                _sealed_txt = seal_last_seen(build_key, stamp)
+                for _ap in _anchor_paths(path)[1:]:
+                    try:
+                        _aparent = os.path.dirname(_ap)
+                        if _aparent:
+                            os.makedirs(_aparent, exist_ok=True)
+                        with open(_ap, "w", encoding="utf-8") as _afh:
+                            _afh.write(_sealed_txt)
+                        try:
+                            os.chmod(_ap, 0o600)
+                        except Exception:
+                            pass
+                    except Exception:
+                        pass
             except Exception:
                 pass
     finally:

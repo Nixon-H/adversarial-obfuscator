@@ -684,3 +684,51 @@ def test_extracted_key_cannot_mint_deadline_token(tmp_path, monkeypatch):
             "the forged artifact ran the payload"
         return
     raise AssertionError("a forged deadline must refuse at import, not run")
+
+def test_primary_state_deletion_no_longer_resets_rollback(tmp_path):
+    """LA-1509 regression pin: deleting the primary state file reset the
+    rollback window.  Redundant anchors now govern -- any surviving valid
+    seal preserves the window."""
+    from obfuscator.trial_bind import _anchor_paths
+    key, fp, t0 = b"r" * 32, "PIN-1509", 1_700_000_000.0
+    deadline, token = _trial_ctx(key, fp, t0)
+    state = str(tmp_path / "pin1509.state")
+    assert check_and_update(key, fp, deadline, token, state_path=state,
+                            now=t0) == "ok"
+    anchors = _anchor_paths(state)
+    assert len(anchors) >= 2, "redundant anchors must exist"
+    assert all(os.path.exists(a) for a in anchors)
+    os.remove(state)
+    assert check_and_update(key, fp, deadline, token, state_path=state,
+                            now=t0 - ROLLBACK_TOLERANCE_S - 1) == "rollback", \
+        "primary deletion must not reset the rollback window"
+
+
+def test_two_anchor_deletion_still_detects_rollback(tmp_path):
+    from obfuscator.trial_bind import _anchor_paths
+    key, fp, t0 = b"r" * 32, "PIN-1509B", 1_700_000_000.0
+    deadline, token = _trial_ctx(key, fp, t0)
+    state = str(tmp_path / "pin1509b.state")
+    assert check_and_update(key, fp, deadline, token, state_path=state,
+                            now=t0) == "ok"
+    anchors = _anchor_paths(state)
+    for a in anchors[:2]:
+        os.remove(a)
+    assert check_and_update(key, fp, deadline, token, state_path=state,
+                            now=t0 - ROLLBACK_TOLERANCE_S - 1) == "rollback", \
+        "surviving anchor must preserve the rollback window"
+
+
+def test_malformed_anchor_beside_valid_is_tampered(tmp_path):
+    from obfuscator.trial_bind import _anchor_paths
+    key, fp, t0 = b"r" * 32, "PIN-1509C", 1_700_000_000.0
+    deadline, token = _trial_ctx(key, fp, t0)
+    state = str(tmp_path / "pin1509c.state")
+    assert check_and_update(key, fp, deadline, token, state_path=state,
+                            now=t0) == "ok"
+    anchors = _anchor_paths(state)
+    with open(anchors[1], "w") as fh:
+        fh.write("garbage-no-separator")
+    assert check_and_update(key, fp, deadline, token, state_path=state,
+                            now=t0) == "tampered", \
+        "a hand-edited anchor beside valid ones is compromise evidence"
