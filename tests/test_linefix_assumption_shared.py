@@ -23,21 +23,15 @@ def test_reports_independent_behavioral():
     register_all(t1)
     t2 = AssumptionTracker()
     register_all(t2)
-    # collect the registered objects from both trackers
-    objs1 = []
-    objs2 = []
-    for store in (t1, t2):
-        found = []
-        for v in vars(store).values():
-            if isinstance(v, dict):
-                found.extend(x for x in v.values()
-                             if hasattr(x, "feature"))
-            elif isinstance(v, list):
-                found.extend(x for x in v if hasattr(x, "feature"))
-        if store is t1:
-            objs1 = found
-        else:
-            objs2 = found
+    # collect the registered objects from both trackers -- the tracker
+    # stores a dict of feature -> list-of-assumptions in _assumptions
+    def collect(store):
+        out = []
+        for v in store._assumptions.values():
+            out.extend(v if isinstance(v, list) else [v])
+        return out
+    objs1 = collect(t1)
+    objs2 = collect(t2)
     assert objs1, "tracker 1 should hold registered assumptions"
     assert objs2, "tracker 2 should hold registered assumptions"
     ids1 = {id(o) for o in objs1}
