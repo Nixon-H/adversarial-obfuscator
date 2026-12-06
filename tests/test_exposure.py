@@ -546,3 +546,52 @@ class TestMalformedData:
         events = tracker.get_events()
         expected = hashlib.sha256("\u00e9\u00e0\u00fc\u00f1".encode("utf-8")).hexdigest()
         assert events[0].data_hash == expected
+
+
+def test_structural_events_never_fabricate_measurement_numerics():
+    """LA-1561 regression pin: build-time structural events (recorded
+    back-to-back by instrumentors) must produce ZERO measured exposure
+    numerics and an honestly-labelled report -- never precise-looking
+    plaintext lifetimes."""
+    from scripts.exposure.tracker import ExposureTracker
+    from scripts.exposure.instrumentors import MicroJITExposureInstrumentor
+    from scripts.exposure.metric import PlaintextExposureMetric
+
+    tracker = ExposureTracker()
+    inst = MicroJITExposureInstrumentor(tracker)
+
+    class _F:
+        name = "f"
+        instructions = [1, 2, 3]
+
+    inst.instrument_microjit(_F())
+    metric = PlaintextExposureMetric(tracker)
+    rep = metric.generate_report()
+    assert rep.measured_event_count == 0
+    assert rep.structural_event_count == 3
+    assert rep.overall_score == 0.0
+    assert rep.total_exposure_ns == 0
+    assert any("NO RUNTIME EVIDENCE" in r for r in rep.recommendations)
+    # component/function scores must not count structural appearances
+    assert all(v == 0.0 for v in rep.component_scores.values())
+    assert all(v == 0.0 for v in rep.function_scores.values())
+
+
+def test_runtime_measured_events_drive_genuine_measurement():
+    """LA-1561 positive control: runtime-measured events still produce
+    genuine nonzero exposure arithmetic and count as evidence."""
+    import time
+    from scripts.exposure.tracker import ExposureTracker
+    from scripts.exposure.metric import PlaintextExposureMetric
+
+    tracker = ExposureTracker()
+    tracker.record_appearance("c", "f", b"real plaintext",
+                              provenance="runtime_measured")
+    time.sleep(0.005)
+    tracker.record_disappearance("c", "f", b"real plaintext",
+                                 provenance="runtime_measured")
+    metric = PlaintextExposureMetric(tracker)
+    rep = metric.generate_report()
+    assert rep.measured_event_count == 2
+    assert rep.total_exposure_ns > 0
+    assert not any("NO RUNTIME EVIDENCE" in r for r in rep.recommendations)

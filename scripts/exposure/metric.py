@@ -60,6 +60,12 @@ class ExposureReport:
     total_execution_ns: int
     event_count: int
     recommendations: List[str] = field(default_factory=list)
+    # LA-1561: evidence composition -- how many events are genuine
+    # runtime measurements vs build-time structural facts.  A report
+    # whose numerics rest on zero measured events is honest only if the
+    # consumer can SEE that; the count alone used to hide it.
+    measured_event_count: int = 0
+    structural_event_count: int = 0
 
     def to_dict(self) -> dict:
         """Serialize the report to a JSON-compatible dict."""
@@ -70,6 +76,8 @@ class ExposureReport:
             "total_exposure_ns": self.total_exposure_ns,
             "total_execution_ns": self.total_execution_ns,
             "event_count": self.event_count,
+            "measured_event_count": self.measured_event_count,
+            "structural_event_count": self.structural_event_count,
             "recommendations": self.recommendations,
         }
 
@@ -103,10 +111,18 @@ class PlaintextExposureMetric:
         if not events:
             return 0.0  # No plaintext ever exposed -> zero exposure
 
+        # LA-1561: measurement arithmetic uses ONLY runtime-measured
+        # events.  Build-time structural facts (recorded back-to-back at
+        # instrumentation time) carry no runtime timing; letting them
+        # count appearances, span the execution window, or open
+        # contiguity windows fabricates precise-looking but meaningless
+        # plaintext lifetimes.
+        measured = [ev for ev in events if ev.provenance == "runtime_measured"]
+
         total_exposure = self._tracker.get_total_exposure_time()
         if total_execution_ns is None:
-            if events:
-                total_execution_ns = events[-1].timestamp_ns - events[0].timestamp_ns
+            if measured:
+                total_execution_ns = measured[-1].timestamp_ns - measured[0].timestamp_ns
             else:
                 total_execution_ns = 1
         if total_execution_ns <= 0:
@@ -114,7 +130,7 @@ class PlaintextExposureMetric:
 
         time_ratio = total_exposure / total_execution_ns
         appearances = sum(
-            1 for ev in events if ev.event_type == ExposureEventType.PLAINTEXT_APPEARS
+            1 for ev in measured if ev.event_type == ExposureEventType.PLAINTEXT_APPEARS
         )
         max_contiguous = self._compute_max_contiguous_exposure()
         max_possible = total_execution_ns
@@ -136,6 +152,9 @@ class PlaintextExposureMetric:
         active_starts: Dict[tuple, int] = {}
         max_duration = 0
         for ev in events:
+            if ev.provenance != "runtime_measured":
+                # LA-1561: structural events never open lifetime windows.
+                continue
             key = (ev.component, ev.function)
             if ev.event_type == ExposureEventType.PLAINTEXT_APPEARS:
                 if key not in active_starts:
@@ -154,10 +173,13 @@ class PlaintextExposureMetric:
         if not events:
             return {}
 
-        components = {ev.component for ev in events}
+        # LA-1561: appearance frequency is a measurement -- structural
+        # build-time facts are not plaintext appearances.
+        measured = [ev for ev in events if ev.provenance == "runtime_measured"]
+        components = {ev.component for ev in measured}
         scores: Dict[str, float] = {}
         for comp in components:
-            comp_events = [ev for ev in events if ev.component == comp]
+            comp_events = [ev for ev in measured if ev.component == comp]
             if not comp_events:
                 scores[comp] = 0.0
                 continue
@@ -178,10 +200,11 @@ class PlaintextExposureMetric:
         if not events:
             return {}
 
-        functions = {(ev.component, ev.function) for ev in events}
+        measured = [ev for ev in events if ev.provenance == "runtime_measured"]
+        functions = {(ev.component, ev.function) for ev in measured}
         scores: Dict[str, float] = {}
         for comp, func in functions:
-            fn_events = [ev for ev in events if ev.component == comp and ev.function == func]
+            fn_events = [ev for ev in measured if ev.component == comp and ev.function == func]
             if not fn_events:
                 scores[f"{comp}:{func}"] = 0.0
                 continue
@@ -238,6 +261,17 @@ class PlaintextExposureMetric:
             if score > 70:
                 recommendations.append(f"Function '{fn_key}' has critical exposure ({score:.1f}). Consider re-encrypting immediately after use.")
 
+        # LA-1561: a report with zero measured evidence must SAY so in
+        # the recommendations -- the numerics describe no runtime
+        # observation, and treating them as measurement is fabrication.
+        n_measured = sum(1 for ev in events if ev.provenance == "runtime_measured")
+        n_structural = len(events) - n_measured
+        if events and n_measured == 0:
+            recommendations.insert(0,
+                "NO RUNTIME EVIDENCE: every event is build-time structural "
+                "provenance -- scores reflect zero measured runtime "
+                "exposure observation, not a measured lifetime.")
+
         return ExposureReport(
             overall_score=round(overall, 2),
             component_scores=component_scores,
@@ -246,6 +280,8 @@ class PlaintextExposureMetric:
             total_execution_ns=total_execution_ns,
             event_count=len(events),
             recommendations=recommendations,
+            measured_event_count=n_measured,
+            structural_event_count=n_structural,
         )
 
     def to_dict(self) -> dict:
