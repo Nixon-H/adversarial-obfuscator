@@ -17,17 +17,31 @@ logger = logging.getLogger("deobf_test")
 _ZEN_URL = "https://opencode.ai/zen/v1/chat/completions"
 _current_proxy_url: Optional[str] = None
 
+# LA-496: four worker threads used to read and rotate this global with no
+# synchronization -- one thread's retry changed the proxy identity under
+# unrelated in-flight requests, and interleaved read/rotate pairs could
+# tear.  All access is serialized through this lock; rotation returns the
+# NEW identity only to the caller that rotated, readers get a consistent
+# snapshot.
+import threading as _threading
+_proxy_lock = _threading.Lock()
+
+
 def _rotate_identity() -> str:
     global _current_proxy_url
-    u, p = uuid.uuid4().hex[:8], uuid.uuid4().hex[:8]
-    _current_proxy_url = f"socks5://{u}:{p}@127.0.0.1:9050"
-    return _current_proxy_url
+    with _proxy_lock:
+        u, p = uuid.uuid4().hex[:8], uuid.uuid4().hex[:8]
+        _current_proxy_url = f"socks5://{u}:{p}@127.0.0.1:9050"
+        return _current_proxy_url
+
 
 def _get_proxy():
     global _current_proxy_url
-    if not _current_proxy_url:
-        return _rotate_identity()
-    return _current_proxy_url
+    with _proxy_lock:
+        if not _current_proxy_url:
+            u, p = uuid.uuid4().hex[:8], uuid.uuid4().hex[:8]
+            _current_proxy_url = f"socks5://{u}:{p}@127.0.0.1:9050"
+        return _current_proxy_url
 
 def _headers():
     return {
@@ -65,7 +79,13 @@ def call_model(model: str, code: str, timeout_s: int = 180, max_tokens: int = 40
         proxy = _get_proxy()
         try:
             with httpx.Client(proxy=proxy, timeout=timeout_s) as client:
+                # LA-495: the token log used to print timeout_s as the
+                # measured seconds for every successful call -- false
+                # per-request latency evidence.  Measure the real elapsed
+                # time of the one request.
+                _t0 = time.time()
                 resp = client.post(_ZEN_URL, headers=_headers(), json=payload)
+                _elapsed = time.time() - _t0
                 if resp.status_code in (403, 429, 502, 503):
                     _rotate_identity()
                     continue
@@ -74,7 +94,7 @@ def call_model(model: str, code: str, timeout_s: int = 180, max_tokens: int = 40
                 msg = data["choices"][0]["message"]
                 text = msg.get("content") or msg.get("reasoning") or ""
                 total = data.get("usage", {}).get("total_tokens", 0)
-                logger.info("  %s: %d tokens in %.1fs", model, total, timeout_s)
+                logger.info("  %s: %d tokens in %.1fs", model, total, _elapsed)
                 return text
         except Exception as exc:
             logger.warning("  %s attempt %d: %s", model, attempt + 1, exc)
@@ -103,7 +123,11 @@ def score_deobfuscation(original: str, deobf: str) -> dict:
         s += 1; d.append("valid_python")
     except SyntaxError:
         s -= 1; d.append("syntax_error")
-    return {"score": s, "details": d}
+    # LA-494: the additive rubric could reach 11 on the bundled sample
+    # and go negative, yet reports formatted it as score=N/10.  A score
+    # advertised on a 10-point scale is clamped to that scale; the
+    # unclamped raw value stays available as evidence.
+    return {"score": max(0, min(10, s)), "raw_score": s, "details": d}
 
 SAMPLE_1 = r"""
 import base64, marshal, zlib
