@@ -248,6 +248,16 @@ class SynthesisEngine:
 
 
 def plan_to_cli_args(plan: ProtectionPlan) -> List[str]:
+    """Serialize the plan to CLI-shaped tokens.
+
+    LA-891: these tokens are the plan's audit representation -- many base
+    features are default-ON and controlled only by --no-* disable flags,
+    so '--cfg-flatten' style positive flags DO NOT exist in the real
+    argparse surface.  Realization happens through the namespace
+    application in stage_synthesis, which validates each protection
+    against the actual args shape.  Consumers must not treat this list
+    as an executable command line.
+    """
     args = []
     for p in plan.protections:
         flag = f"--{p.replace('_', '-')}"

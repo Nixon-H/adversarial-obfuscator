@@ -101,14 +101,41 @@ def stage_synthesis(args) -> ProtectionPlan:
         # written for auditability.
         try:
             _applied = []
+            _unrealizable = []
+            _already_active = []
             for _p in list(getattr(plan, "protections", []) or []):
                 _dest = str(_p).replace("-", "_")
-                try:
+                # LA-891: three realization shapes exist in the real CLI:
+                #   1. default-ON base features gated by no_<name> --
+                #      already active, synthesis is a genuine no-op
+                #   2. positive flags that exist in the namespace --
+                #      set them honestly
+                #   3. NOTHING realizes the protection -- the pre-fix
+                #      phantom-set attributes nothing reads and reported
+                #      success.  Reported honestly now.
+                if hasattr(args, "no_" + _dest):
+                    if getattr(args, "no_" + _dest, False):
+                        # user explicitly disabled it: synthesis re-enables
+                        setattr(args, "no_" + _dest, False)
+                        _applied.append("--enable-" + str(_p).replace("_", "-") + " (cleared no- flag)")
+                    else:
+                        _already_active.append(str(_p))
+                    continue
+                if hasattr(args, _dest):
                     if not getattr(args, _dest, False):
                         setattr(args, _dest, True)
                         _applied.append("--" + str(_p).replace("_", "-"))
-                except Exception:
+                    else:
+                        _already_active.append(str(_p))
                     continue
+                _unrealizable.append(str(_p))
+            if _unrealizable:
+                log("SYNTHESIS", "WARNING: no CLI realization for protections: "
+                    + ", ".join(_unrealizable)
+                    + " -- they are NOT implemented (LA-891)")
+            if _already_active:
+                log("SYNTHESIS", "already active (default-on): "
+                    + ", ".join(_already_active))
             for _flag, _val in dict(getattr(plan, "flags", {}) or {}).items():
                 # synthesis-enable-* keys are the plan's CLI representation
                 # for the sidecar audit trail (engine.py emits them as
