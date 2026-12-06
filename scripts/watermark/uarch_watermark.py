@@ -24,20 +24,57 @@ Dependencies:
 - time (fallback timing)
 """
 import ctypes
-import ctypes.util
 import sys
 import time
 from typing import List, Optional, Tuple
 
 
 def _get_rdtsc() -> Optional[ctypes.CFUNCTYPE]:
-    """Attempt to get a raw RDTSC function via ctypes. Returns None on failure."""
-    try:
-        ctypes.CDLL(ctypes.util.find_library('c'), use_errno=False)
+    """Build a genuine RDTSC trampoline on x86-64, or None.
+
+    LA-1042: the previous implementation merely loaded libc and returned
+    None unconditionally -- RDTSC is a machine instruction, not a libc
+    export, so the "attempt" was theater and ALL timing silently fell back
+    to perf_counter_ns while the code read as if hardware timestamping
+    were in use.  The genuine implementation writes the instruction
+    sequence ``rdtsc; shl rdx,32; or rax,rdx; ret`` into executable memory
+    and calls it through ctypes.  Platforms that are not x86-64, or hosts
+    that prohibit executable anonymous mappings (W^X policy), honestly
+    fall back to perf_counter_ns -- and the fallback is DISCLOSED through
+    rdtsc_backend() rather than hidden.
+    """
+    import platform
+    if platform.machine() not in ("x86_64", "AMD64"):
         return None
+    if sys.platform.startswith(("win",)):
+        # ctypes mmap PROT_EXEC semantics differ; keep the honest fallback.
+        return None
+    # rdtsc; shl rdx, 32; or rax, rdx; ret  -- full 64-bit TSC in rax.
+    code = (b"\x0f\x31"          # rdtsc
+            b"\x48\xc1\xe2\x20"  # shl rdx, 32
+            b"\x48\x09\xd0"      # or rax, rdx
+            b"\xc3")             # ret
+    import mmap
+    try:
+        mm = mmap.mmap(-1, len(code),
+                       prot=mmap.PROT_READ | mmap.PROT_WRITE | mmap.PROT_EXEC)
+        mm.write(code)
+    except (OSError, ValueError):
+        return None
+    try:
+        addr = ctypes.addressof(ctypes.c_char.from_buffer(mm))
+        fn = ctypes.CFUNCTYPE(ctypes.c_uint64)(addr)
+    except (TypeError, ValueError):
+        mm.close()
+        return None
+    # keep the mapping alive for the trampoline's lifetime
+    fn._nx_mmap = mm  # type: ignore[attr-defined]
+    try:
+        if fn() <= 0:
+            return None
     except Exception:
-        pass
-    return None
+        return None
+    return fn
 
 
 def _rdtsc_fallback() -> int:
@@ -45,6 +82,11 @@ def _rdtsc_fallback() -> int:
 
 
 _RDTSC_FN = _get_rdtsc()
+
+
+def rdtsc_backend() -> str:
+    """Honest disclosure of the active timestamp source."""
+    return "x86_64-rdtsc-trampoline" if _RDTSC_FN is not None else "perf_counter_ns-fallback"
 
 
 def rdtsc() -> int:
@@ -108,7 +150,16 @@ class MicroarchitecturalWatermark:
         lines.append("    _wm_bit_times = []")
         for idx, bit in enumerate(bits):
             count = self.L1_CACHE_SIZE // self.CACHE_LINE_SIZE if bit == 0 else self.L2_CACHE_SIZE // self.CACHE_LINE_SIZE
-            stride = 8 if bit == 0 else 16
+            # LA-1042: the stride MUST be one full cache line.  The old
+            # 8/16-byte strides revisited the SAME 64-byte line on
+            # consecutive iterations, so a bit-0 loop touched only
+            # count*8/count*16 bytes -- a few KB, L1-resident in both
+            # cases -- and the L1-versus-L2 timing differential the
+            # watermark depends on never existed.  With line-size strides
+            # each iteration touches a distinct line and the loop's
+            # footprint is exactly count lines: L1-scale for 0-bits,
+            # L2-scale for 1-bits.
+            stride = self.CACHE_LINE_SIZE
             offset = idx * self.CACHE_LINE_SIZE * 2
             lines.append(f"    _wm_o{idx} = {offset}")
             lines.append("    _wm_t0 = __import__('time').perf_counter_ns()")
