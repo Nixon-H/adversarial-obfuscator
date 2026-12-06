@@ -218,7 +218,13 @@ def test_no_bare_141_claim_in_code():
                     if ("vendor" in low or "unverif" in low
                             or "verified" in low or "verif" in low
                             or "test_lowering_parity_141" in line
-                            or "test_opcount_truth" in line):
+                            or "test_opcount_truth" in line
+                            # CPU-silicon model numbers are a different
+                            # domain entirely: 140/141/142 are Tiger Lake
+                            # CPUID models, not an op-count claim. Same
+                            # exemption class as the DOI/hex guards above.
+                            or "cpuid" in low or "silicon" in low
+                            or "tiger lake" in low or "raptor lake" in low):
                         continue
                     bad.append("%s:%d: %s" % (p, i, line.strip()[:120]))
     assert not bad, bad

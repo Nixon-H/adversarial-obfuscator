@@ -71,7 +71,12 @@ def test_kill_ladder_failure_fails_closed(monkeypatch):
         raise RuntimeError("ladder broken")
 
     monkeypatch.setattr(kl, "emit_kill_snippet", boom)
-    with pytest.raises(SystemExit, match="kill-ladder emission failed"):
+    # The vm-score snippet embeds its own copy of the kill ladder (it is a
+    # self-contained runtime unit), so a broken ladder surfaces in that
+    # emission layer first -- the fail-closed invariant is what matters:
+    # the build must refuse either way, never ship a ladderless loader.
+    with pytest.raises(SystemExit,
+                       match="(kill-ladder|vm-score) emission failed"):
         generate_hybrid_loader_script(
             _BLANKS, b"", "ab" * 32, build_id="bid-audit")
 
