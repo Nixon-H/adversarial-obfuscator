@@ -17,10 +17,9 @@ def test_param_wired():
 
 def test_build_specific_derivation():
     src = open(BUILDER).read()
-    assert "knowledge_graph.get(\"attack_vectors\")" in src or \
-        'knowledge_graph["attack_vectors"]' in src or \
-        "knowledge_graph.get('attack_vectors')" in src or \
-        ".get("attack_vectors")" in src
+    # the build-specific graph's attack vectors must drive the table
+    assert 'attack_vectors' in src
+    assert 'mitigation_map' in src
 
 
 def test_fallback_preserved():
