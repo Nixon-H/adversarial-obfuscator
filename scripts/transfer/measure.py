@@ -89,7 +89,11 @@ def score_recovery(recovery, ground_truth, vectors):
         if total > 0 and passed == total:
             rec += 1
         cand = (pf.get("candidate") or "")
-        if cand:
+        # LA-912: mapping PRESENCE is not boundary recovery -- _greedy_map
+        # assigns a nearest candidate unconditionally, so an ungated credit
+        # counted wrong mappings as successful recovery.  Boundary credit
+        # requires vector confirmation that the mapping is correct.
+        if cand and total > 0 and passed == total:
             bnd += 1
         if cand == name and total > 0 and passed == total:
             deob += 1
@@ -99,7 +103,10 @@ def score_recovery(recovery, ground_truth, vectors):
     return {
         "S_cfg": rec / n,
         "S_cfg_boundary": bnd / n,
-        "S_const": (len(found) / len(consts)) if consts else 1.0,
+        # LA-913: empty constant ground truth is NOT complete recovery --
+        # higher scores mean more attacker success, so 'not applicable'
+        # scored as 1.0 inflated transfer ratios toward worst case.
+        "S_const": (len(found) / len(consts)) if consts else None,
         "S_deobf": deob / n,
         "attack_time_s": recovery.get("attack_time_s", 0.0),
         "n_functions": len(funcs),
@@ -128,6 +135,12 @@ def transfer_matrix(recoveries, ground_truth, vectors, endpoint="S_cfg"):
         scores[key] = score_recovery(rec, ground_truth, vectors)[endpoint]
     entries = []
     targets = sorted({t for _, t in scores})
+    # LA-913: None means the endpoint is not applicable to this build
+    # (e.g. no constants in ground truth) -- those keys are excluded
+    # from ratio arithmetic entirely rather than poisoned into it.
+    na_keys = {k for k, v in scores.items() if v is None}
+    if na_keys:
+        scores = {k: v for k, v in scores.items() if v is not None}
     for t in targets:
         s_self = scores.get((t, t))
         if s_self is None:

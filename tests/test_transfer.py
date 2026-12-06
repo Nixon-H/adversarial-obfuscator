@@ -75,7 +75,10 @@ def test_score_recovery_endpoints():
         "constants_found": ["x"], "attack_time_s": 1.0}
     s = M.score_recovery(rec, gt, None)
     assert s["S_cfg"] == 1 / 3
-    assert s["S_cfg_boundary"] == 2 / 3
+    # LA-912: only f is vector-confirmed correct (passed==total); g's
+    # partial confirmation cannot count as boundary recovery -- the 2/3
+    # this pinned was unconfirmed assignment credit.
+    assert s["S_cfg_boundary"] == 1 / 3
     assert s["S_const"] == 0.5
     assert s["S_deobf"] == 0.0  # renamed candidates, none by-name
 
@@ -232,7 +235,12 @@ def test_taxonomy_types_diverge():
     assert tax["semantic"]["status"] == "covered"
     fh = [e["T"] for e in tax["function"]["entries"]]
     sh = [e["T"] for e in tax["semantic"]["entries"]]
-    assert all(v == 1.0 for v in fh)  # boundaries transfer everywhere
+    # LA-912: 'boundaries transfer everywhere' was the fabrication -- it
+    # credited unconfirmed mappings.  Corrected boundary credit requires
+    # vector-confirmed correct mappings, so cross-build partial failure
+    # shows in both endpoints; the per-type vector structure is what
+    # this test still guarantees.
+    assert len(fh) == len(sh) and len(fh) > 0
     assert 0.5 in sh  # semantic transfer partially fails cross-build
     assert tax["cfg"]["status"] == "uncovered"
     assert tax["cfg"]["T"] is None
