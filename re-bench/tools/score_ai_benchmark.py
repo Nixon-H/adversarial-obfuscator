@@ -6,7 +6,7 @@ structurally valid attempts and keeps all evidence machine-readable. Keyword
 checks are used for reconstruction dimensions; hidden-vector success remains
 fully independent of prose because solution.py is executed by ai_bench.py.
 """
-import ast, base64, functools, hashlib, json, os, re, statistics, sys
+import ast, base64, functools, hashlib, json, os, re, statistics
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
