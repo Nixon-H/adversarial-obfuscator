@@ -14,11 +14,121 @@ from scripts.preservation.report import StageResult
 BITWIDTH = 64
 
 
-def generate_test_vectors(count: int = 20, seed: int = 42) -> List[Tuple[List[int], int]]:
+def evaluate_llvm_ssa(llvm_ir: str, inputs: List[int]) -> int:
+    """Execute the supported LLVM SSA subset with concrete integer inputs.
+
+    LA-716: test-vector expectations must come from the LLVM semantics
+    being verified, not a hard-coded addition.  This evaluator mirrors
+    the z3 parser's instruction subset exactly, so the expected output
+    is what the LLVM function actually computes for these inputs.
+    """
+    func_match = re.search(r'define\s+\S+\s+@\w+\s*\(([^)]*)\)', llvm_ir)
+    if not func_match:
+        raise ValueError("could not parse LLVM IR: no function definition")
+    params = []
+    params_str = func_match.group(1)
+    if params_str.strip():
+        for p in params_str.split(","):
+            m = re.match(r'\s*\S+\s+%([\w.-]+)', p)
+            if m:
+                params.append("%" + m.group(1))
+
+    body_match = re.search(r'define[^{]+\{(.*?)\}', llvm_ir, re.DOTALL)
+    body = body_match.group(1)
+    lines = [l.strip() for l in body.split("\n")
+             if l.strip() and not l.strip().endswith(":")]
+
+    values = {}
+    for i, pname in enumerate(params):
+        values[pname] = inputs[i] if i < len(inputs) else 0
+
+    def resolve(name):
+        name = name.rstrip(",")
+        if name in values:
+            return values[name]
+        try:
+            return int(name.lstrip("%")) & ((1 << 64) - 1)
+        except (ValueError, TypeError):
+            return None
+
+    MASK = (1 << 64) - 1
+    output = None
+    for line in lines:
+        result_name = None
+        eq_idx = line.find(" = ")
+        if eq_idx >= 0:
+            maybe = line[:eq_idx].strip()
+            if maybe.startswith("%"):
+                result_name = maybe
+                line = line[eq_idx + 3:].strip()
+        parts = line.split()
+        if not parts:
+            continue
+        opcode = parts[0]
+        if opcode == "ret" and len(parts) >= 3:
+            v = resolve(parts[2])
+            if v is not None:
+                output = v
+        elif opcode in ("add", "sub", "mul", "and", "or", "xor",
+                        "shl", "lshr", "ashr") and len(parts) >= 4 and result_name:
+            lhs, rhs = resolve(parts[2]), resolve(parts[3])
+            if lhs is not None and rhs is not None:
+                if opcode == "add":
+                    val = (lhs + rhs) & MASK
+                elif opcode == "sub":
+                    val = (lhs - rhs) & MASK
+                elif opcode == "mul":
+                    val = (lhs * rhs) & MASK
+                elif opcode == "and":
+                    val = lhs & rhs
+                elif opcode == "or":
+                    val = lhs | rhs
+                elif opcode == "xor":
+                    val = lhs ^ rhs
+                elif opcode == "shl":
+                    val = (lhs << (rhs % 64)) & MASK
+                elif opcode == "lshr":
+                    val = (lhs % (1 << 64)) >> (rhs % 64)
+                else:
+                    val = (lhs >> (rhs % 64)) & MASK if lhs >= 0 else ((lhs + (1 << 64)) >> (rhs % 64)) & MASK
+                values[result_name] = val
+    if output is None:
+        raise ValueError("no return value modeled in LLVM IR")
+    return output
+
+
+def count_llvm_params(llvm_ir: str) -> int:
+    """Number of function parameters in the LLVM IR signature."""
+    func_match = re.search(r'define\s+\S+\s+@\w+\s*\(([^)]*)\)', llvm_ir)
+    if not func_match or not func_match.group(1).strip():
+        return 0
+    return len([p for p in func_match.group(1).split(",") if p.strip()])
+
+
+def generate_test_vectors(count: int = 20, seed: int = 42,
+                          llvm_ir: str = None) -> List[Tuple[List[int], int]]:
     """Generate systematic test vectors for LLVM-to-VM semantic preservation.
-    Covers edge cases: zero, positive, negative, large values, sign extension."""
+
+    LA-716: the pre-fix hard-coded a + b expectations for every vector,
+    so correct non-addition implementations falsely failed and broken
+    addition implementations passed.  When llvm_ir is given, expected
+    outputs are DERIVED from the LLVM semantics via evaluate_llvm_ssa.
+    """
     rng = random.Random(seed)
     vectors = []
+
+    if llvm_ir is not None:
+        nparams = max(count_llvm_params(llvm_ir), 2)
+        edge_inputs = [[0] * nparams,
+                       [1] + [0] * (nparams - 1),
+                       [0xFFFFFFFF] * nparams,
+                       [0x7FFFFFFF] + [1] * (nparams - 1)]
+        for inp in edge_inputs:
+            vectors.append((inp, evaluate_llvm_ssa(llvm_ir, inp)))
+        for _ in range(max(count - len(edge_inputs), 0)):
+            inp = [rng.randint(0, 2**32 - 1) for _ in range(nparams)]
+            vectors.append((inp, evaluate_llvm_ssa(llvm_ir, inp)))
+        return vectors
 
     vectors.append(([0, 0], 0))
     vectors.append(([1, 2], 3))
@@ -79,6 +189,17 @@ def _parse_llvm_to_z3(llvm_ir: str) -> tuple[z3.BoolRef, list[z3.BitVecRef], z3.
             pass
         return None
 
+    # LA-715: branches, phi nodes, memory operations, and calls are NOT
+    # modeled by this SSA subset parser.  The pre-fix silently ignored
+    # them, so a function whose semantics live in control flow compared
+    # as a straight-line arithmetic chain -- or emitted the vacuous-True
+    # formula below.  Verification of unsupported constructs must REFUSE,
+    # never improvise.
+    _UNSUPPORTED = ("br", "phi", "switch", "load", "store", "alloca",
+                    "getelementptr", "call", "invoke", "icmp", "fcmp",
+                    "select", "indirectbr", "ret2")
+    unsupported_seen = []
+
     for line in lines:
         result_name = None
         eq_idx = line.find(" = ")
@@ -92,6 +213,10 @@ def _parse_llvm_to_z3(llvm_ir: str) -> tuple[z3.BoolRef, list[z3.BitVecRef], z3.
         if not parts:
             continue
         opcode = parts[0]
+
+        if opcode in _UNSUPPORTED:
+            unsupported_seen.append(opcode)
+            continue
 
         if opcode == "ret" and len(parts) >= 3:
             val = resolve_val(parts[2])
@@ -125,6 +250,14 @@ def _parse_llvm_to_z3(llvm_ir: str) -> tuple[z3.BoolRef, list[z3.BitVecRef], z3.
                         val = lhs
                     z3_vars[result_name] = val
 
+    if unsupported_seen:
+        raise ValueError(
+            "unsupported LLVM constructs for equivalence checking: "
+            + ", ".join(sorted(set(unsupported_seen)))
+            + " -- refusing to verify what cannot be modeled (LA-715)")
+    if output_var is None:
+        raise ValueError(
+            "no modeled return value: refusing vacuous verification (LA-715)")
     formula = z3.And(*constraints) if constraints else z3.BoolVal(True)
     input_vars = [v for k, v in z3_vars.items() if k.startswith("%")]
     return formula, input_vars, output_var
@@ -245,7 +378,9 @@ def check_llvm_vm(
         logging.warning("Z3 equivalence check failed, falling back to test vectors: %s", e)
 
     if test_vectors is None:
-        test_vectors = generate_test_vectors(count=20)
+        # LA-716: derive expectations from the LLVM semantics, never
+        # hard-coded addition.
+        test_vectors = generate_test_vectors(count=20, llvm_ir=llvm_ir)
 
     all_passed = True
     counterexample = None
