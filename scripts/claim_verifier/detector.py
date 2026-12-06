@@ -324,12 +324,22 @@ class ClaimDetector:
         if os.path.isfile(self.scan_root):
             candidates = [self.scan_root] if self.scan_root.endswith(extensions) else []
         else:
-            candidates = [
-                os.path.join(dirpath, fname)
-                for dirpath, _, filenames in os.walk(self.scan_root)
-                for fname in filenames
-                if fname.endswith(extensions)
-            ]
+            # LA-359: prune generated/evidence/build trees and cap file
+            # size -- machine-generated artifacts are not claim sources,
+            # and the tree contains multi-GB obfuscated outputs (LA-297).
+            _prune = {".git", "build", "__pycache__", "node_modules",
+                      "re-bench", ".venv", "dist"}
+            candidates = []
+            for dirpath, dirnames, filenames in os.walk(self.scan_root):
+                dirnames[:] = [d for d in dirnames if d not in _prune]
+                for fname in filenames:
+                    fp = os.path.join(dirpath, fname)
+                    if fname.endswith(extensions):
+                        try:
+                            if os.path.getsize(fp) <= 200 * 1024:
+                                candidates.append(fp)
+                        except OSError:
+                            pass
         for fpath in candidates:
             try:
                 with open(fpath, "r", encoding="utf-8", errors="replace") as f:

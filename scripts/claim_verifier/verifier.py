@@ -49,9 +49,19 @@ def check_evidence(match: ClaimMatch, scan_root: str) -> Dict[str, bool]:
     # LA-357: the file containing the claim is not its own evidence --
     # self-certification.  Exclude it by absolute path.
     claim_file = os.path.abspath(match.file_match) if match.file_match else None
-    for dirpath, _, filenames in os.walk(scan_root):
+    _prune = {".git", "build", "__pycache__", "node_modules",
+              "re-bench", ".venv", "dist"}
+    for dirpath, dirnames, filenames in os.walk(scan_root):
+        # LA-359: same pruning as the detector -- generated multi-GB
+        # artifacts are not evidence and made full-tree scans infeasible.
+        dirnames[:] = [d for d in dirnames if d not in _prune]
         for fname in filenames:
             fpath = os.path.join(dirpath, fname)
+            try:
+                if os.path.getsize(fpath) > 200 * 1024:
+                    continue
+            except OSError:
+                continue
             if claim_file and os.path.abspath(fpath) == claim_file:
                 continue
             # LA-357: evidence is not Python-only.  Documentation lives in

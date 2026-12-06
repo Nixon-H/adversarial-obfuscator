@@ -47,9 +47,11 @@ def stage_claim_verification(args: Any) -> Optional[ClaimVerificationResult]:
     """
     log("CLAIM_AUDIT", "Scanning for unsupported security claims...")
 
-    scan_root = getattr(args, "payload", _ROOT)
-    if os.path.isfile(scan_root):
-        scan_root = os.path.dirname(scan_root)
+    # LA-359: the audit concerns claims made by the obfuscator codebase,
+    # its docs, and its generated evidence -- scanning the payload's
+    # directory audited the wrong tree and produced vacuous results for
+    # payloads in empty temp dirs.  Same root-fix class as LA-297/305.
+    scan_root = _ROOT
 
     result = scan_source(scan_root)
 
