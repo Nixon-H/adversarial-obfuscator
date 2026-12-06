@@ -85,13 +85,24 @@ class MicroarchitecturalDiversityGenerator:
 
         stride = (vseed % 7) + 1
         line_count = 64 + (vseed % 64)
-        access_pattern = self._generate_cache_access(stride, line_count, vseed)
 
+        # LA-456: the workload is a dormant function -- nothing calls it at
+        # module import.  LA-455: sized in genuine L2/L3-scale territory
+        # (MiB, not KB) so activation creates real cache pressure, and
+        # loop-driven rather than unrolled so artifact size stays bounded.
+        size = max(line_count, 2048) * 64  # >= 128 KiB per pass region
+        passes = 2 + (vseed % 3)
         wrapper_source = (
             f"def _uarch_cache_pattern_{vid}():\n"
-            f"    _buf = bytearray({line_count * 64})\n"
-            f"{access_pattern}\n"
-            f"_uarch_cache_pattern_{vid}()\n"
+            f"    _buf = bytearray({size})\n"
+            f"    _st = {vseed & 0xFFFFFFFFFFFFFFFF}\n"
+            f"    for _p in range({passes}):\n"
+            f"        _i = 0\n"
+            f"        while _i < {line_count}:\n"
+            f"            _off = ((_i * {stride} + _p * 64) % {line_count}) * 64 + (_st % 60)\n"
+            f"            _buf[_off % {size}] ^= _st & 0xFF\n"
+            f"            _st = (_st * 0x6C078965 + 1) & 0xFFFFFFFFFFFFFFFF\n"
+            f"            _i += 1\n"
         )
 
         tree = ast.parse(source)
@@ -99,17 +110,6 @@ class MicroarchitecturalDiversityGenerator:
         if isinstance(tree, ast.Module):
             tree.body.extend(wrapper.body)
         return ast.unparse(tree)
-
-    def _generate_cache_access(self, stride: int, line_count: int, seed: int) -> str:
-        lines: List[str] = []
-        MASK = 0xFFFFFFFFFFFFFFFF
-        rng_state = seed
-        for i in range(line_count):
-            idx = (i * stride) % line_count
-            offset = idx * 64 + (rng_state % 60)
-            lines.append(f"    _buf[{offset}] ^= {rng_state & 0xFF}")
-            rng_state = (rng_state * 0x6C078965 + 1) & MASK
-        return "\n".join(lines)
 
     def generate_branch_pattern_variant(self, source: str) -> str:
         vid = self.variant_counter
@@ -132,7 +132,15 @@ class MicroarchitecturalDiversityGenerator:
             )
             rng = (rng * 0x6C078965 + 1) & 0xFFFFFFFFFFFFFFFF
 
-        wrapper_source = f"_bp_acc_{vid} = {vseed}\n" + "\n".join(branch_body)
+        # LA-456: dormant function -- the branches used to execute at
+        # module top level on every import of the protected artifact.
+        indented = "\n".join("    " + b.replace("\n", "\n    ") for b in branch_body)
+        wrapper_source = (
+            f"def _uarch_branch_pattern_{vid}():\n"
+            f"    _bp_acc_{vid} = {vseed}\n"
+            + indented + "\n"
+            + f"    return _bp_acc_{vid}\n"
+        )
         tree = ast.parse(source)
         wrapper = ast.parse(wrapper_source, mode="exec")
         if isinstance(tree, ast.Module):
@@ -146,14 +154,20 @@ class MicroarchitecturalDiversityGenerator:
         num_pages = 4 + (vseed % 12)
         page_size = 4096
 
-        lines: List[str] = [f"_tlb_buf_{vid} = bytearray({num_pages * page_size})"]
-        for i in range(num_pages):
-            access_count = 1 + (vseed >> (i % 8)) % 4
-            for j in range(access_count):
-                offset = i * page_size + (vseed + j * 64) % page_size
-                lines.append(f"_tlb_buf_{vid}[{offset}] ^= {(vseed + i + j) & 0xFF}")
-
-        wrapper_source = "\n".join(lines)
+        # LA-455: tens of KB never pressured a TLB.  Use hundreds of
+        # distinct pages (MiB-scale), one strided touch per page in a
+        # seed-determined order -- genuine TLB working-set diversity.
+        # LA-456: dormant function, no import-time execution.
+        num_pages = 512 + (vseed % 256)
+        wrapper_source = (
+            f"def _uarch_tlb_pressure_{vid}():\n"
+            f"    _buf = bytearray({num_pages * page_size})\n"
+            f"    _st = {vseed & 0xFFFFFFFF}\n"
+            f"    for _pg in range({num_pages}):\n"
+            f"        _st = (_st * 1103515245 + 12345) & 0x7FFFFFFF\n"
+            f"        _order = (_pg * {1 + (vseed % 13)}) % {num_pages}\n"
+            f"        _buf[_order * {page_size} + (_st % {page_size})] ^= _st & 0xFF\n"
+        )
         tree = ast.parse(source)
         wrapper = ast.parse(wrapper_source, mode="exec")
         if isinstance(tree, ast.Module):
@@ -169,14 +183,24 @@ class MicroarchitecturalDiversityGenerator:
 
         # Address lanes by vector+lane coordinates.  The lane-bit OR keeps the
         # XOR-mixed traffic from cancelling the observable lane state to zero.
+        # LA-455 honesty boundary: pure Python cannot emit or schedule
+        # SIMD instructions -- scalar list arithmetic never could.  What
+        # CAN genuinely vary is bulk-memory access shape processed in
+        # C-speed array machine-word loops; variants differ in lane width
+        # and mixing constants.  True SIMD instruction diversity is a
+        # native-layer concern and is not claimed here.
+        # LA-456: dormant function.
         wrapper_source = (
-            f"_simd_buf_{vid} = [0] * {vec_len}\n"
-            f"for _si_{vid} in range({simd_width * 2}):\n"
-            f"    for _sj_{vid} in range({simd_width}):\n"
-            f"        idx = (_si_{vid} * {simd_width} + _sj_{vid}) % {vec_len}\n"
-            f"        _lane_mix_{vid} = (((_si_{vid} + 1) * (_sj_{vid} + 1)) ^ ({vseed} & 0xFF)) & 0xFF\n"
-            f"        _simd_buf_{vid}[idx] ^= _lane_mix_{vid}\n"
-            f"        _simd_buf_{vid}[idx] |= 1 << (_sj_{vid} & 7)\n"
+            f"def _uarch_bulkmem_pattern_{vid}():\n"
+            f"    from array import array as _arr\n"
+            f"    _v = _arr('Q', bytes(8 * {vec_len}))\n"
+            f"    _mix = {vseed & 0xFFFFFFFFFFFFFFFF}\n"
+            f"    for _si in range({simd_width * 2}):\n"
+            f"        for _sj in range({simd_width}):\n"
+            f"            _i = (_si * {simd_width} + _sj) % {vec_len}\n"
+            f"            _v[_i] ^= (((_si + 1) * (_sj + 1)) ^ (_mix & 0xFF)) & 0xFF\n"
+            f"            _v[_i] |= 1 << (_sj & 7)\n"
+            f"    return sum(_v) & 0xFFFFFFFFFFFFFFFF\n"
         )
 
         tree = ast.parse(source)

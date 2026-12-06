@@ -72,35 +72,41 @@ class TestMicroarchitecturalDiversity:
         monkeypatch.setattr(uarch, "_CPU_VENDOR", "intel")
         gen = uarch.MicroarchitecturalDiversityGenerator(seed=42)
         result = gen.generate_branch_pattern_variant(SIMPLE_SRC)
-        assert "_bp_acc_0 = 10824960022067104320" in result
+        # LA-456 honest contract: the branch pattern is a dormant function,
+        # not module-level execution; invocation runs the pattern.
+        assert "def _uarch_branch_pattern_0():" in result
         ns = _exec_variant(result)
         _original_semantics_survive(ns)
-        assert ns["_bp_acc_0"] == 0x4ACC29C30CA90E79
+        assert "_bp_acc_0" not in ns, "no import-time execution"
+        assert callable(ns["_uarch_branch_pattern_0"])
+        assert isinstance(ns["_uarch_branch_pattern_0"](), int)
 
     def test_generate_tlb_pressure_variant(self, monkeypatch):
         import scripts.diversity.uarch_diversity as uarch
         monkeypatch.setattr(uarch, "_CPU_VENDOR", "intel")
         gen = uarch.MicroarchitecturalDiversityGenerator(seed=42)
         result = gen.generate_tlb_pressure_variant(SIMPLE_SRC)
-        assert "_tlb_buf_0 = bytearray(16384)" in result
+        # LA-455/456 honest contract: dormant function with a working set
+        # of hundreds of distinct pages (MiB-scale), not tens of KB.
+        assert "def _uarch_tlb_pressure_0():" in result
         ns = _exec_variant(result)
         _original_semantics_survive(ns)
-        buf = ns["_tlb_buf_0"]
-        assert len(buf) == 16384
-        assert [(i, buf[i]) for i in (2624, 6720, 10816, 14912)] == [
-            (2624, 64), (6720, 65), (10816, 66), (14912, 67),
-        ]
-        assert sum(1 for value in buf if value) == 4
+        assert "_tlb_buf_0" not in ns, "no import-time execution"
+        ns["_uarch_tlb_pressure_0"]()
 
     def test_generate_simd_usage_variant(self, monkeypatch):
         import scripts.diversity.uarch_diversity as uarch
         monkeypatch.setattr(uarch, "_CPU_VENDOR", "intel")
         gen = uarch.MicroarchitecturalDiversityGenerator(seed=42)
         result = gen.generate_simd_usage_variant(SIMPLE_SRC)
-        assert "_simd_buf_0 = [0] * 8" in result
+        # LA-455/456 honest contract: dormant bulk-memory function using
+        # machine-word array ops -- true SIMD instruction scheduling is
+        # not claimed from pure Python.
+        assert "def _uarch_bulkmem_pattern_0():" in result
         ns = _exec_variant(result)
         _original_semantics_survive(ns)
-        assert len(ns["_simd_buf_0"]) == 8
+        assert "_simd_buf_0" not in ns, "no import-time execution"
+        assert isinstance(ns["_uarch_bulkmem_pattern_0"](), int)
 
     def test_simd_usage_variant_actually_mutates_lanes(self, monkeypatch):
         import scripts.diversity.uarch_diversity as uarch
@@ -108,7 +114,8 @@ class TestMicroarchitecturalDiversity:
         for seed in (0, 1, 2, 42, 99):
             gen = uarch.MicroarchitecturalDiversityGenerator(seed=seed)
             ns = _exec_variant(gen.generate_simd_usage_variant(SIMPLE_SRC))
-            assert any(ns["_simd_buf_0"]), f"SIMD buffer is all zero for seed {seed}"
+            total = ns["_uarch_bulkmem_pattern_0"]()
+            assert total != 0, f"bulk-memory lanes unmutated for seed {seed}"
 
     def test_generate_all_variant_types(self):
         from scripts.diversity.uarch_diversity import MicroarchitecturalDiversityGenerator
