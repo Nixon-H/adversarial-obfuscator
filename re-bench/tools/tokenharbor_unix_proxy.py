@@ -143,7 +143,31 @@ def load_redactions():
 
 REDACTIONS=load_redactions()
 
+_redactions_last_refresh=[time.time()]
+_REDACTIONS_REFRESH_INTERVAL_S=60
+
+def _maybe_refresh_redactions():
+    """LA-1237: rotated or regenerated secrets must enter the inventory;
+    a startup-only snapshot silently stops protecting them.  Union-merge:
+    a transiently unreadable secrets tree must never strip coverage."""
+    if time.time()-_redactions_last_refresh[0]<_REDACTIONS_REFRESH_INTERVAL_S:
+        return
+    try:
+        fresh=load_redactions()
+    except Exception:
+        fresh=None  # keep the last good inventory; never widen exposure
+    if fresh:
+        seen={bytes(s) for s,_ in REDACTIONS}
+        merged=list(REDACTIONS)
+        for secret,label in fresh:
+            if bytes(secret) not in seen:
+                merged.append((secret,label)); seen.add(bytes(secret))
+        REDACTIONS[:]=merged
+    _redactions_last_refresh[0]=time.time()
+
+
 def redact_bytes(data):
+    _maybe_refresh_redactions()
     count=0
     for secret,label in REDACTIONS:
         if secret:

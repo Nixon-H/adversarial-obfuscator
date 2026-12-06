@@ -30,3 +30,27 @@ def test_positive_control_scripts_compile():
     for f in ("sandbox_tokenharbor_bridge.py", "tokenharbor_unix_proxy.py",
               "kern_unix_proxy.py", "opencode_go_unix_proxy.py"):
         compile(open(ROOT + "/re-bench/tools/" + f).read(), f, 'exec')
+
+def test_1237_inventory_refreshes():
+    for f in ("tokenharbor_unix_proxy.py", "kern_unix_proxy.py", "opencode_go_unix_proxy.py"):
+        src = open(ROOT + "/re-bench/tools/" + f, encoding="utf-8").read()
+        assert "_maybe_refresh_redactions" in src, \
+            f + ": startup-only inventory stopped protecting rotated secrets (LA-1237)"
+        assert "never strip coverage" in src, \
+            f + ": refresh must union-merge -- transient unreadability widens exposure"
+
+
+def test_1237_refresh_wired_into_redact_path():
+    for f, d in (("tokenharbor_unix_proxy.py", "def redact_bytes(data):"),
+                 ("kern_unix_proxy.py", "def redact_bytes_detailed(data):"),
+                 ("opencode_go_unix_proxy.py", "def redact_bytes(data):")):
+        src = open(ROOT + "/re-bench/tools/" + f, encoding="utf-8").read()
+        i_def = src.index(d)
+        body = src[i_def:i_def + 200]
+        assert "_maybe_refresh_redactions()" in body, \
+            f + ": refresh must run inside the redaction path"
+
+
+def test_positive_control_proxy_compile():
+    for f in ("tokenharbor_unix_proxy.py", "kern_unix_proxy.py", "opencode_go_unix_proxy.py"):
+        compile(open(ROOT + "/re-bench/tools/" + f).read(), f, 'exec')

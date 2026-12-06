@@ -1200,3 +1200,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 - **LA-1231 critical FIXED**: missing MITM socket silently downgraded CONNECT traffic to the opaque connect relay — no TLS termination, no redaction. Bridge now fails closed with explicit refusal. Pin: test_linefix_proxy_containment.
 - **LA-1236 critical FIXED**: credential-holding proxies failed open on empty inventory — exception-free collection yielding zero redactions still served provider traffic, and readiness accepted redaction_count>=1 (one stray env value). All three proxies now fail closed on empty inventory; readiness requires meaningful coverage (>=8; real inventories measure 379-599). Pin: test_linefix_proxy_containment (4).
+
+- **LA-1237 critical FIXED**: proxy redaction inventories frozen at process startup — rotated licences, regenerated secrets, new variants never redacted. Bounded-interval refresh now in all three proxies, in-place union-merge so transient unreadability never strips coverage, wired into the redaction path itself. Pin: test_linefix_proxy_containment extended (7).
