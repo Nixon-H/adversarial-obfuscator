@@ -4765,7 +4765,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Self-audit not enabled (use --verify self-audit)")
+        log("SKIP", "Self-check not enabled (use --verify self-check)")
 
     # Feature 171: Assumption Tracker — absolute end of pipeline
     if opts.assumptions_report:
@@ -4854,7 +4854,7 @@ in config/default.json.
             import traceback
             traceback.print_exc()
     else:
-        log("SKIP", "Independent auditor not enabled (use --verify independent-audit)")
+        log("SKIP", "Independent review not enabled (use --verify independent-review)")
 
     # Feature 182: Metric Manipulation Detector
     if opts.manipulation_detector:
