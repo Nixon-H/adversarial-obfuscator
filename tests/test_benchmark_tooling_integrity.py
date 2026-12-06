@@ -366,13 +366,30 @@ def test_ai_layer_json_extraction_survives_prose_braces_before_answer():
     assert _extract_json(text) == {"names": ["main"], "purpose": "loader"}
 
 
-def test_llm_malformed_response_fallback_describes_protected_code_not_response():
+def test_llm_malformed_response_is_inconclusive_not_fabricated():
+    # LA-1502: a malformed response means the model verdict is UNKNOWN.
+    # Fabricating numerics from the protected code's length converted
+    # invalid input into measurement-shaped evidence.
     evaluator = LLMEvaluator(use_tor=False)
     code = "x" * 1000
     response_text = "malformed " * 1000
 
     result = evaluator._parse_llm_response(response_text, code)
 
-    expected_complexity = min(len(code) / 5000.0, 1.0)
-    assert result["decompilation_success"] == pytest.approx(0.5 * (1.0 - expected_complexity), abs=0.0001)
+    assert result.get("inconclusive") is True
+    assert result["_source"] == "malformed_response"
+    assert "decompilation_success" not in result, \
+        "no measurement numerics may be fabricated from invalid input"
+
+def test_static_estimate_fallback_is_namespaced_not_measurement():
+    # the static fallback is a feature, but its numerics must not occupy
+    # the measurement fields where a consumer would read them as a model
+    # verdict.
+    evaluator = LLMEvaluator(use_tor=False)
+    result = evaluator._estimate_from_static("x" * 1000, "unknown")
+    assert result.get("inconclusive") is True
     assert result["_source"] == "static_estimate"
+    assert "decompilation_success" not in result
+    assert "static_estimates" in result, \
+        "the estimate feature is preserved, namespaced"
+    assert "decompilation_success" in result["static_estimates"]

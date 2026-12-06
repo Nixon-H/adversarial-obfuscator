@@ -145,6 +145,16 @@ class BenchmarkReport:
         for model, scores in llm_results.items():
             numeric = {k: v for k, v in scores.items()
                        if isinstance(v, (int, float)) and not isinstance(v, bool)}
+            if scores.get("inconclusive") or not numeric:
+                # LA-1502: no measurement exists -- rendering a zero bar
+                # would fabricate a verdict.  Show the provenance.
+                src_note = escape(str(scores.get("_source", "no data")))
+                llm_rows += f"""<tr>
+<td style="padding:8px;border-bottom:1px solid #e5e7eb;font-weight:500;">{escape(model)}</td>
+<td style="padding:8px;border-bottom:1px solid #e5e7eb;font-size:13px;color:#92400e;">inconclusive ({src_note})</td>
+<td style="padding:8px;border-bottom:1px solid #e5e7eb;font-size:13px;color:#666;">no measurement</td>
+</tr>"""
+                continue
             avg = sum(numeric.values()) / max(len(numeric), 1)
             llm_rows += f"""<tr>
 <td style="padding:8px;border-bottom:1px solid #e5e7eb;font-weight:500;">{escape(model)}</td>

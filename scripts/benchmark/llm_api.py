@@ -175,9 +175,10 @@ Code to evaluate:
                 return json.loads(json_match.group(0))
             except (json.JSONDecodeError, KeyError):
                 pass
-        # Fallback estimates describe the protected artifact, not the length
-        # of whatever prose the model happened to emit.
-        return self._estimate_from_static(code, "unknown")
+        # LA-1502: a malformed response means the model verdict is
+        # UNKNOWN.  Fabricating numerics from the protected code's length
+        # converts invalid input into measurement-shaped evidence.
+        return {"_source": "malformed_response", "inconclusive": True}
 
     def _estimate_from_static(self, code: str, model: str) -> dict:
         """Fallback when API calls fail: estimate from code complexity.
@@ -196,11 +197,12 @@ Code to evaluate:
         }
         for k in base:
             base[k] = round(max(0.0, min(1.0, base[k])), 4)
-        # A caller must be able to tell a network failure from a model
-        # verdict.  The marker is a string key, so consumers that average
-        # the scores must skip non-numeric values (report.py does).
-        base["_source"] = "static_estimate"
-        return base
+        # LA-1502: the estimate is a feature worth keeping, but it is NOT
+        # a measurement.  It lives under its own key so no consumer can
+        # average it into model-verdict numerics; the measurement fields
+        # stay absent because nothing was measured.
+        return {"_source": "static_estimate", "inconclusive": True,
+                "static_estimates": base}
 
     @staticmethod
     def has_api_key(model: str) -> bool:
