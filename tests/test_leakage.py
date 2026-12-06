@@ -179,10 +179,15 @@ def test_intent_leakage_high_when_same(simple_ir, same_ir):
     assert score.score > 60.0
 
 
-def test_intent_leakage_low_when_different(diff_orig_ir, diff_obf_ir):
+def test_intent_leakage_low_when_different(simple_ir, same_ir, diff_orig_ir, diff_obf_ir):
     analyzer = IntentLeakageAnalyzer()
-    score = analyzer.analyze(diff_orig_ir, diff_obf_ir)
-    assert score.score > 10.0
+    same_score = analyzer.analyze(simple_ir, same_ir).score
+    diff_score = analyzer.analyze(diff_orig_ir, diff_obf_ir).score
+    # LA-1493: comparative discrimination -- the wrong-direction `> 10.0`
+    # pin passed at unlimited leakage.
+    assert diff_score < same_score - 20.0, (
+        "intent analyzer does not discriminate: same=%.2f different=%.2f"
+        % (same_score, diff_score))
 
 
 def test_architecture_leakage(simple_ir, same_ir):
@@ -200,10 +205,14 @@ def test_architecture_leakage_high_when_same(simple_ir, same_ir):
     assert score.score > 50.0
 
 
-def test_architecture_leakage_low_when_different(diff_orig_ir, diff_obf_ir):
+def test_architecture_leakage_low_when_different(simple_ir, same_ir, diff_orig_ir, diff_obf_ir):
     analyzer = ArchitectureLeakageAnalyzer()
-    score = analyzer.analyze(diff_orig_ir, diff_obf_ir)
-    assert score.score > 10.0
+    same_score = analyzer.analyze(simple_ir, same_ir).score
+    diff_score = analyzer.analyze(diff_orig_ir, diff_obf_ir).score
+    # LA-1493: comparative discrimination, same reasoning.
+    assert diff_score < same_score - 20.0, (
+        "architecture analyzer does not discriminate: same=%.2f different=%.2f"
+        % (same_score, diff_score))
 
 
 def test_cfg_similarity():
@@ -282,9 +291,14 @@ def test_compute_sli_identical_inputs(simple_ir, same_ir):
     assert report.overall_sli > 80.0
 
 
-def test_compute_sli_different(diff_orig_ir, diff_obf_ir):
-    report = compute_sli(diff_orig_ir, diff_obf_ir)
-    assert report.overall_sli > 10.0
+def test_compute_sli_different(simple_ir, same_ir, diff_orig_ir, diff_obf_ir):
+    same_report = compute_sli(simple_ir, same_ir)
+    diff_report = compute_sli(diff_orig_ir, diff_obf_ir)
+    # LA-1493: comparative discrimination -- the inverted lower bound
+    # passed at unlimited leakage.
+    assert diff_report.overall_sli < same_report.overall_sli - 20.0, (
+        "SLI does not discriminate: same=%.2f different=%.2f"
+        % (same_report.overall_sli, diff_report.overall_sli))
 
 
 def test_leakage_report_serialization(simple_ir, same_ir):
