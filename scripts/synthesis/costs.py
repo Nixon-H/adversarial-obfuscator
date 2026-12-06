@@ -39,6 +39,21 @@ Maintenance Notes:
 from scripts.synthesis.engine import ProtectionCost
 
 
+# LA-892: PROVENANCE HONESTY -- every number in this table is an
+# UNVALIDATED ESTIMATE invented without benchmark measurement.  There is
+# no payload dependence, no measurement date, no confidence interval, no
+# interaction model.  These values are planner heuristics, never measured
+# cost data; consumers must not treat optimizer outputs as validated
+# security accounting.
+COST_TABLE_PROVENANCE = {
+    "measurement_basis": "unvalidated_estimates_not_benchmarked",
+    "payload_dependent": False,
+    "measurement_date": None,
+    "confidence_intervals": None,
+    "interaction_model": "linear_additive_approximation",
+    "validated_against_benchmarks": False,
+}
+
 PROTECTION_COSTS = {
     "cfg_flatten": ProtectionCost(
         name="cfg_flatten",
@@ -365,3 +380,8 @@ PROTECTION_COSTS = {
         category="crypto",
     ),
 }
+
+
+def get_cost_table_provenance() -> dict:
+    """LA-892: consumers must know these numbers are unvalidated estimates."""
+    return dict(COST_TABLE_PROVENANCE)

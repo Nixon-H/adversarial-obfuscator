@@ -165,8 +165,10 @@ class ProtectionOptimizer:
 
         for i in range(1, n + 1):
             name, gain, ov_cost, sz_cost, _ = items[i - 1]
-            ov_cost_int = max(1, int(ov_cost * 10))
-            sz_cost_int = max(1, int(sz_cost))
+            # LA-893: ceiling, never floor -- flooring undercounted cost
+            # and let the DP exceed the very budgets it was solving under.
+            ov_cost_int = max(1, math.ceil(ov_cost * 10))
+            sz_cost_int = max(1, math.ceil(sz_cost))
             for o in range(overhead_budget + 1):
                 for s in range(size_budget + 1):
                     dp[i][o][s] = dp[i - 1][o][s]
@@ -183,11 +185,84 @@ class ProtectionOptimizer:
             if choice[i][o][s]:
                 name, _, ov_cost, sz_cost, _ = items[i - 1]
                 selected.append(name)
-                o -= max(1, int(ov_cost * 10))
-                s -= max(1, int(sz_cost))
+                o -= max(1, math.ceil(ov_cost * 10))
+                s -= max(1, math.ceil(sz_cost))
+
+        # LA-893: post-reconstruction validation -- the DP optimizes a
+        # discretized relaxation, so the reconstructed selection is checked
+        # against REAL costs, conflicts, and prerequisites.  Violations are
+        # repaired by dropping the lowest-gain-density offenders until the
+        # plan satisfies every constraint it claims to satisfy.
+        def _real_overhead(sel):
+            return sum(self._costs[nm].overhead_percent for nm in sel if nm in self._costs)
+
+        def _real_size(sel):
+            mult = 1.0
+            for nm in sel:
+                if nm in self._costs:
+                    mult *= self._costs[nm].size_multiplier
+            return mult
+
+        changed = True
+        while changed and selected:
+            changed = False
+            # conflict pairs: drop the lower-gain member
+            for a in list(selected):
+                for b in list(selected):
+                    if a >= b or a not in self._costs or b not in self._costs:
+                        continue
+                    ca, cb = self._costs[a], self._costs[b]
+                    if b in getattr(ca, "conflicts", []) or a in getattr(cb, "conflicts", []):
+                        drop = a if ca.security_gain <= cb.security_gain else b
+                        selected.remove(drop)
+                        changed = True
+                        break
+                if changed:
+                    break
+            # prerequisites: drop selections whose prerequisites are absent
+            if not changed:
+                for nm in list(selected):
+                    if nm not in self._costs:
+                        continue
+                    for req in getattr(self._costs[nm], "prerequisites", []):
+                        if req not in selected and req not in self._base_protections:
+                            selected.remove(nm)
+                            changed = True
+                            break
+                    if changed:
+                        break
+            # real-cost budget validation: the FULL composition including
+            # mandatory base protections -- LA-893's excluded-cost defect.
+            if not changed:
+                full = [nm for nm in self._base_protections if nm in self._costs] + selected
+                if _real_overhead(full) > max_overhead or _real_size(full) > max_size:
+                    if selected:
+                        drop = min(selected,
+                                   key=lambda nm: self._costs[nm].security_gain
+                                   / max(self._costs[nm].overhead_percent, 0.1)
+                                   if nm in self._costs else 0.0)
+                        selected.remove(drop)
+                        changed = True
+
+        # LA-893: honest infeasibility -- if the mandatory base composition
+        # alone exceeds the budget, no valid plan exists and claiming one
+        # would fabricate constraint satisfaction.
+        base_only = [nm for nm in self._base_protections if nm in self._costs]
+        infeasible = (_real_overhead(base_only) > max_overhead
+                      or _real_size(base_only) > max_size)
 
         plan = ProtectionPlan()
         plan.protections = list(self._base_protections) + selected
+        if infeasible:
+            plan.rationale["_constraint_status"] = (
+                "INFEASIBLE: mandatory base protections alone exceed "
+                "the requested overhead/size budget -- no valid plan exists"
+            )
+        elif _real_overhead([nm for nm in plan.protections if nm in self._costs]) > max_overhead or \
+                _real_size([nm for nm in plan.protections if nm in self._costs]) > max_size:
+            plan.rationale["_constraint_status"] = (
+                "VIOLATED: final composition exceeds budget (optimizer defect)"
+            )
         plan.expected_security_score = self._compute_total_security(plan.protections)
         plan.expected_overhead = self._compute_total_overhead(plan.protections)
         plan.expected_size_multiplier = self._compute_total_size(plan.protections)
