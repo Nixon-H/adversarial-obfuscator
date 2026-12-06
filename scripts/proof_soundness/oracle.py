@@ -47,11 +47,19 @@ class TransformationOracle:
             return False
 
         for ov, mv in zip(orig_vals, mod_vals):
+            o_tag, o_val = ov if isinstance(ov, tuple) and len(ov) == 2 else ("value", ov)
+            m_tag, m_val = mv if isinstance(mv, tuple) and len(mv) == 2 else ("value", mv)
+            if o_tag == "error" or m_tag == "error":
+                # LA-733: identical crashes are NOT agreement; different
+                # crash shapes are evidence of difference
+                if o_tag == m_tag and o_val == m_val:
+                    continue  # inconclusive -- no evidence either way
+                return False
             try:
-                if abs(ov - mv) > 1e-9:
+                if abs(o_val - m_val) > 1e-9:
                     return False
             except (TypeError, ValueError):
-                if ov != mv:
+                if o_val != m_val:
                     return False
         return True
 
@@ -91,18 +99,34 @@ class TransformationOracle:
             return result
 
         divergences = 0
+        inconclusive = 0
         for ov, mv in zip(orig_vals, mod_vals):
+            o_tag, o_val = ov if isinstance(ov, tuple) and len(ov) == 2 else ("value", ov)
+            m_tag, m_val = mv if isinstance(mv, tuple) and len(mv) == 2 else ("value", mv)
+            if o_tag == "error" or m_tag == "error":
+                if o_tag != m_tag or o_val != m_val:
+                    # one side crashed where the other produced a value,
+                    # or they crash DIFFERENTLY: a real behavioral difference
+                    divergences += 1
+                else:
+                    # identical crash: no evidence of agreement in behavior
+                    inconclusive += 1
+                continue
             try:
-                if abs(ov - mv) > 1e-9:
+                if abs(o_val - m_val) > 1e-9:
                     divergences += 1
             except (TypeError, ValueError):
-                if ov != mv:
+                if o_val != m_val:
                     divergences += 1
 
         total = len(orig_vals)
         result["sample_size"] = total
         result["divergence_count"] = divergences
-        result["match_rate"] = (total - divergences) / total if total > 0 else 1.0
+        result["inconclusive_count"] = inconclusive
+        # LA-733: inconclusive crash-pairs are neither agreement nor
+        # divergence -- they must not inflate the match rate.
+        decisive = total - inconclusive
+        result["match_rate"] = (decisive - divergences) / decisive if decisive > 0 else 0.0
         result["is_different"] = divergences > 0
 
         if divergences == total:
@@ -111,8 +135,17 @@ class TransformationOracle:
             result["difference_type"] = "mostly_different"
         elif divergences > 0:
             result["difference_type"] = "partially_different"
+        elif decisive == 0:
+            # every pair crashed identically: zero behavioral evidence
+            result["difference_type"] = "inconclusive_all_errors"
+            result["is_different"] = False
         else:
-            result["difference_type"] = "equivalent"
+            # LA-732: finite random agreement is NOT semantic equivalence
+            # -- it is the absence of detected counterexamples over a
+            # narrow input slice.  Divergence remains sound falsification.
+            result["difference_type"] = "consistent_not_proven_equivalent"
+        result["verdict_basis"] = (
+            "finite_random_sampling_falsification_only_not_equivalence_proof")
 
         return result
 
@@ -161,10 +194,17 @@ class TransformationOracle:
         return results
 
     def _eval_call(self, source: str, call_expr: str) -> Any:
-        """Compile source in a fresh namespace, then eval call_expr; returns None on error."""
+        """Compile source in a fresh namespace, then eval call_expr.
+
+        LA-733: the pre-fix returned None for EVERY exception, so two
+        crashing snippets compared equal (None == None) and a crash was
+        indistinguishable from a legitimate None return.  Outcomes are
+        now tagged: ("value", v) for genuine results, ("error", type)
+        for failures -- crashes can never masquerade as values.
+        """
         ns: Dict[str, Any] = {"__builtins__": __builtins__}
         try:
             exec(compile(source, "<oracle>", "exec"), ns)
-            return eval(call_expr, ns)
-        except Exception:
-            return None
+            return ("value", eval(call_expr, ns))
+        except Exception as exc:
+            return ("error", type(exc).__name__)

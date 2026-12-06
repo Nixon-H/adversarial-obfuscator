@@ -308,7 +308,9 @@ class TestTransformationOracle:
         src2 = "def f(x):\n    return x + 1\n"
         result = oracle.classify_difference(src1, src2)
         assert result["is_different"] is False
-        assert result["difference_type"] == "equivalent"
+        # LA-732: finite random agreement is not equivalence -- the
+        # honest label is consistent_not_proven_equivalent
+        assert result["difference_type"] == "consistent_not_proven_equivalent"
 
     def test_classify_difference_different(self):
         oracle = TransformationOracle(random_inputs=10)
