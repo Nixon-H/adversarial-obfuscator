@@ -47,6 +47,36 @@ def _open_message(blob: bytes, key: bytes) -> dict:
     return json.loads(body.decode("utf-8"))
 
 
+_FRAG_AAD = b"nixon-remote-unlock-fragment/1"
+
+
+def encrypt_fragment_payload(key: bytes, plaintext: bytes) -> bytes:
+    """AES-GCM seal a fragment payload under a derived unlock key.
+
+    This is the producer counterpart of RemoteUnlockClient.unlock_fragment:
+    nonce || ciphertext+tag.  Authentication is the point (LA-402) -- a
+    decryption that cannot distinguish wrong-key garbage from real
+    plaintext is not decryption.
+    """
+    if AESGCM is None:
+        raise RuntimeError(
+            "fragment encryption requires cryptography (AES-GCM)")
+    nonce = os.urandom(12)
+    return nonce + AESGCM(key).encrypt(nonce, plaintext, _FRAG_AAD)
+
+
+def open_fragment_payload(key: bytes, blob: bytes) -> bytes:
+    """Inverse of encrypt_fragment_payload. Raises InvalidTag/ValueError
+    on any authentication or format failure -- never returns garbage."""
+    if AESGCM is None:
+        raise RuntimeError(
+            "fragment decryption requires cryptography (AES-GCM)")
+    if len(blob) < 12 + 16:
+        raise ValueError("short sealed fragment payload")
+    nonce, ciphertext = blob[:12], blob[12:]
+    return AESGCM(key).decrypt(nonce, ciphertext, _FRAG_AAD)
+
+
 @dataclass
 class UnlockToken:
     fragment_id: int
@@ -217,7 +247,9 @@ class RemoteUnlockServer:
 
 
 class RemoteUnlockClient:
-    def __init__(self, local_secret: Optional[bytes] = None):
+    def __init__(self, local_secret: Optional[bytes] = None,
+                 enrollment_token: Optional[bytes] = None,
+                 transport_key: Optional[bytes] = None):
         self.local_secret = local_secret or os.urandom(32)
         self._cached_tokens: Dict[int, UnlockToken] = {}
         self._cached_keys: Dict[int, bytes] = {}
@@ -225,15 +257,57 @@ class RemoteUnlockClient:
         self._client_id: bytes = os.urandom(16)
         self._host: Optional[str] = None
         self._port: Optional[int] = None
+        # Line audit LA-401: connect() and every network request used to
+        # require the server OBJECT solely to read its enrollment_token
+        # and transport_key, so two processes on different hosts could
+        # not use the protocol unless they also shared the server object
+        # -- impossible across a network.  These are configuration
+        # inputs: the client accepts them directly (or through the same
+        # environment variables the server reads), exactly mirroring the
+        # server's resolution.
+        self._enrollment_token = (
+            _as_bytes(enrollment_token)
+            or _as_bytes(os.environ.get("NIXON_REMOTE_UNLOCK_ENROLL"))
+        )
+        self._transport_key = (
+            _as_bytes(transport_key)
+            or _as_bytes(os.environ.get("NIXON_REMOTE_UNLOCK_TRANSPORT"))
+        )
+
+    def _require_transport_config(self) -> tuple:
+        """Resolve (enrollment_token, transport_key) or fail clearly.
+
+        Explicit client configuration wins; a bound/connected server
+        object is the in-process convenience fallback.
+        """
+        enroll = self._enrollment_token
+        transport = self._transport_key
+        if self._server is not None:
+            enroll = enroll or self._server.enrollment_token
+            transport = transport or self._server.transport_key
+        if not enroll or not transport:
+            raise ValueError(
+                "remote unlock client has no transport configuration: "
+                "pass enrollment_token/transport_key to the constructor, "
+                "set NIXON_REMOTE_UNLOCK_ENROLL and "
+                "NIXON_REMOTE_UNLOCK_TRANSPORT, or bind a server object "
+                "for in-process use")
+        return enroll, transport
 
     def bind_server(self, server: RemoteUnlockServer):
         self._server = server
         server.register_client(self._client_id, self.local_secret)
 
-    def connect(self, host: str, port: int, server: RemoteUnlockServer):
+    def connect(self, host: str, port: int,
+                server: Optional[RemoteUnlockServer] = None):
         self._host = host
         self._port = port
-        self._server = server
+        if server is not None:
+            self._server = server
+        # The configuration must resolve BEFORE any network traffic:
+        # connect() meaning "registered" is only honest when the client
+        # can actually authenticate (LA-401).
+        self._require_transport_config()
         # Registration must be ACKNOWLEDGED before connect() returns.
         #
         # The previous version sent the register message and closed the socket
@@ -259,19 +333,20 @@ class RemoteUnlockClient:
             raise last_exc
 
     def _register_once(self, host, port, server):
+        enroll, transport = self._require_transport_config()
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
             sock.settimeout(5.0)
             sock.connect((host, port))
             auth = hmac.new(
-                server.enrollment_token, self._client_id,
+                enroll, self._client_id,
                 hashlib.sha256).hexdigest()
             reg_msg = _seal_message({
                 "action": "register",
                 "client_id": self._client_id.hex(),
                 "client_secret": self.local_secret.hex(),
                 "auth": auth,
-            }, server.transport_key)
+            }, transport)
             sock.sendall(reg_msg)
             sock.shutdown(socket.SHUT_WR)
             ack = b""
@@ -282,7 +357,7 @@ class RemoteUnlockClient:
                 ack += chunk
             if not ack:
                 raise ValueError("registration was not acknowledged")
-            response = _open_message(ack, server.transport_key)
+            response = _open_message(ack, transport)
             if response.get("status") != "ok":
                 raise ValueError(
                     "registration refused: %s"
@@ -295,10 +370,16 @@ class RemoteUnlockClient:
         return hmac.new(self.local_secret, data, hashlib.sha256).digest()
 
     def request_unlock(self, fragment_id: int) -> Optional[UnlockToken]:
-        if self._server is None:
+        # LA-401: this used to bail to the fallback whenever no server
+        # OBJECT was bound -- before even considering the network path --
+        # so a client configured for a remote host could never request
+        # anything.  The network path depends on host/port plus the
+        # transport configuration, never on the server object.
+        network = self._host is not None and self._port is not None
+        if not network and self._server is None:
             return self._fallback(fragment_id)
 
-        if self._host is not None and self._port is not None:
+        if network:
             # A bounded retry around the single transport attempt. The
             # previous version made ONE attempt with a 5 s timeout and fell
             # back to None on any failure, which made the integration test
@@ -340,12 +421,13 @@ class RemoteUnlockClient:
         sock.settimeout(5.0)
         sock.connect((self._host, self._port))
         sig = self._make_request_sig(fragment_id)
+        _enroll, transport = self._require_transport_config()
         req_msg = _seal_message({
             "action": "request_token",
             "fragment_id": fragment_id,
             "client_id": self._client_id.hex(),
             "signature": sig.hex(),
-        }, self._server.transport_key)
+        }, transport)
         sock.sendall(req_msg)
         sock.shutdown(socket.SHUT_WR)
         response_data = b""
@@ -357,7 +439,7 @@ class RemoteUnlockClient:
         sock.close()
         if not response_data:
             return self._fallback(fragment_id)
-        response = _open_message(response_data, self._server.transport_key)
+        response = _open_message(response_data, transport)
         if response.get("status") == "ok" and "token" in response:
             token = UnlockToken.from_dict(response["token"])
             self._cached_tokens[fragment_id] = token
@@ -398,16 +480,20 @@ class RemoteUnlockClient:
         key = self.derive_key(fragment_id, token)
         if key is None:
             return None
-        # Counter-mode keystream: a single 32-byte digest cannot cover
-        # payloads longer than 32 bytes -- zip() silently truncated the
-        # output and the re-hash fallback replaced rather than extended
-        # the keystream.  sha256(key || counter64) blocks extend to any
-        # length, matching the construction in dispersal/payload_dispersal.
-        keystream = b""
-        counter = 0
-        while len(keystream) < len(encrypted_data):
-            keystream += hashlib.sha256(
-                key + struct.pack(">Q", counter)
-            ).digest()
-            counter += 1
-        return bytes(a ^ b for a, b in zip(encrypted_data, keystream[:len(encrypted_data)]))
+        # Line audit LA-402: the previous construction was raw
+        # counter-mode XOR with no MAC, tag, or structure validation --
+        # any wrong token/key or flipped ciphertext bit yielded
+        # plausible-looking corrupted plaintext instead of an
+        # authentication failure.  Fragment payloads are now AES-GCM
+        # sealed under the derived key (the same primitive the transport
+        # already depends on); a wrong key or any tampering is an
+        # authentication failure and unlock returns None rather than
+        # garbage.  Producers use encrypt_fragment_payload().
+        if AESGCM is None:
+            raise RuntimeError(
+                "fragment decryption requires cryptography (AES-GCM); "
+                "refusing unauthenticated decryption")
+        try:
+            return open_fragment_payload(key, encrypted_data)
+        except (InvalidTag, ValueError):
+            return None

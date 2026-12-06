@@ -200,13 +200,17 @@ class TestRemoteUnlock:
         assert result is None
 
     def test_unlock_fragment_decrypts(self):
+        # LA-402: the old version fed four random bytes and asserted only
+        # that the output "differed" -- pinning unauthenticated decryption
+        # that returns garbage for non-ciphertext.  Random bytes are not a
+        # valid sealed payload, so unlock must now refuse them; a real
+        # roundtrip is pinned in test_linefix_remote_unlock.py.
         server = RemoteUnlockServer()
         client = RemoteUnlockClient()
         client.bind_server(server)
         encrypted = bytes([0xAB, 0xCD, 0xEF, 0x01])
         decrypted = client.unlock_fragment(0, encrypted)
-        assert decrypted is not None
-        assert decrypted != encrypted
+        assert decrypted is None
 
     def test_expired_token_derivation_fails(self):
         server = RemoteUnlockServer(token_ttl=0.001)
@@ -854,13 +858,19 @@ class TestRecoveryPrevention:
 
 def test_unlock_fragment_output_length_matches_input():
     """Regression: the 32-byte digest fallback silently truncated any
-    ciphertext longer than 32 bytes; output length must match input."""
+    ciphertext longer than 32 bytes.  LA-402 replaced the construction
+    with authenticated AES-GCM payloads; the no-truncation property is
+    now pinned as full-length roundtrips of real sealed payloads."""
     import hashlib
-    from scripts.distributed.remote_unlock import RemoteUnlockClient
+    from scripts.distributed.remote_unlock import (
+        RemoteUnlockClient, encrypt_fragment_payload)
 
+    key = hashlib.sha256(b"k").digest()
     client = RemoteUnlockClient.__new__(RemoteUnlockClient)
     client.request_unlock = lambda fid: object()  # token present
-    client.derive_key = lambda fid, token: hashlib.sha256(b"k").digest()
+    client.derive_key = lambda fid, token: key
     for n in (1, 32, 33, 64, 200):
-        out = client.unlock_fragment(1, bytes(n))
-        assert out is not None and len(out) == n, f"length mismatch at {n}"
+        plaintext = bytes((i * 7 + n) % 256 for i in range(n))
+        blob = encrypt_fragment_payload(key, plaintext)
+        out = client.unlock_fragment(1, blob)
+        assert out == plaintext, f"roundtrip mismatch at {n}"
