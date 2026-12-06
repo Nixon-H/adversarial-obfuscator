@@ -58,12 +58,23 @@ def _prepare(tmp_path, name):
 
 
 def _packed_artifact(src_dir):
-    """The runnable artifact the build leaves next to the source."""
-    candidates = [n for n in sorted(os.listdir(str(src_dir)))
-                  if n.endswith(".py") and "Packed" in n]
-    assert candidates, ("no packed artifact next to the source: %r"
-                        % sorted(os.listdir(str(src_dir))))
-    return os.path.join(str(src_dir), candidates[0])
+    """The runnable artifact the build ships in the source tree's dist/.
+
+    The pre-2026-11 layout this helper originally encoded -- a
+    ``*_Packed.py`` onion beside the source -- was deliberately eliminated:
+    that file was a copy of the payload with every key in it, leaking
+    beside the source, and the build now stages artifacts into dist/ even
+    under --in-place (the source directory is a different trust boundary).
+    The shipped production artifact is ``<stem>_protected.py``; the debug
+    variant is excluded.
+    """
+    dist = os.path.join(str(src_dir), "dist")
+    listing = sorted(os.listdir(dist)) if os.path.isdir(dist) else []
+    candidates = [n for n in listing
+                  if n.endswith("_protected.py") and "_dbg" not in n]
+    assert candidates, ("no shipped protected artifact in dist/: %r"
+                        % (listing or sorted(os.listdir(str(src_dir)))))
+    return os.path.join(dist, candidates[0])
 
 
 def _run(path):

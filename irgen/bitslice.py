@@ -40,20 +40,22 @@ _BS_OPS = frozenset({'add', 'sub', 'mul', 'and', 'or', 'xor', 'shl', 'shr',
                      'eq', 'ne', 'lt', 'le', 'gt', 'ge'})
 
 
-def _type_size(ty: IrType) -> int:
+def _type_size(ty: IrType, default: int = 32) -> int:
     """
     Extract bit width from an IrType.
 
-    Handles 'i8', 'i16', 'i32', 'i64' etc. Falls back to 32 if
-    the type string cannot be parsed.
+    Handles 'i8', 'i16', 'i32', 'i64' etc. Falls back to ``default`` when
+    the type string cannot be parsed -- callers pass the configured
+    compiler word size so the fallback is a deliberate choice rather than
+    a silent magic width (LA-008).
     """
     s = ty.kind
     if s.startswith('i'):
         try:
             return int(s[1:])
         except ValueError:
-            return 32
-    return 32
+            return default
+    return default
 
 
 class BitSliceCompiler:
@@ -452,7 +454,12 @@ def _transform_inst(block: IrBlock, inst: IrInstruction, compiler: BitSliceCompi
     a = inst.operands[0]
     b = inst.operands[1]
     ty = inst.ty or inst.result_type
-    word_size = _type_size(ty)
+    # Width is type-driven for typed IR -- slicing an i32 add at any
+    # other width would be wrong.  The compiler's configured word
+    # size is the fallback for instructions whose type cannot be
+    # parsed, which is the only width freedom the transform has
+    # (LA-008): the parameter is no longer dead API surface.
+    word_size = _type_size(ty, default=compiler.word_size)
 
     if opcode in ('shl', 'shr') and _const_int(b) is None:
         # Variable shift: no fixed bit permutation exists, so leave the

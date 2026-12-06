@@ -126,3 +126,22 @@ def test_compiler_class_agrees_with_ir(a, b):
     assert compiler.recombine(compiler.mul_bitslice(a_bits, b_bits)[0]) == (a * b) & MASK
     assert compiler.cmp_eq_bitslice(a_bits, b_bits)[0] == int(a == b)
     assert compiler.cmp_lt_bitslice(a_bits, b_bits)[0] == int(_signed(a) < _signed(b))
+
+
+def test_type_size_fallback_uses_compiler_word_size():
+    # LA-008 regression pin: the transform's width is type-driven for typed
+    # IR, but the unparseable-type fallback must be the compiler's configured
+    # word size -- not a silent magic 32 -- or the public parameter is dead
+    # API surface.
+    from irgen.bitslice import _type_size, BitSliceCompiler
+
+    class _Ty:
+        def __init__(self, kind):
+            self.kind = kind
+
+    assert _type_size(_Ty("i32")) == 32
+    assert _type_size(_Ty("i64"), default=8) == 64  # typed width always wins
+    # unparseable type: the configured width is the fallback
+    assert _type_size(_Ty("ptr"), default=8) == 8
+    assert _type_size(_Ty("inotanumber"), default=16) == 16
+    assert _type_size(_Ty("ptr"), default=BitSliceCompiler(word_size=8).word_size) == 8
