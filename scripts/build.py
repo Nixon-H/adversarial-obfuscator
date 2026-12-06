@@ -357,19 +357,30 @@ def validate_dependencies(opts=None) -> bool:
 # Main Pipeline
 # ===========================================================================
 
-def _stage_seed(opts):
-    """The build seed for stages that can be reproducible.
+def _stage_seed(opts, stage):
+    """The build seed for one stage, derived per-stage.
 
     These stages used `secrets.randbits(32)` unconditionally, so a `--seed` build was
     NOT reproducible through them even though the surrounding stages honoured the
     flag. Falls back to fresh entropy when no seed was given, which keeps per-build
     variation for ordinary builds.
+
+    Line audit LA-265: the derivation used to hash ONLY the base seed, so
+    despite the comment below every caller received the SAME integer --
+    exactly the shared-stream correlation the derivation exists to
+    prevent.  The stage identity is now mandatory and mixed into the
+    hash, so two stages never share a deterministic stream while each
+    stays reproducible under `--seed`.
     """
     base = getattr(opts, 'seed', None)
     if base is None:
         return secrets.randbits(32)
+    if not stage:
+        raise ValueError("_stage_seed requires a stage identity; an empty "
+                         "one would recreate the shared-stream defect")
     # Derive a per-stage value so two stages do not share a stream.
-    return int(hashlib.sha256(("stage:%s" % base).encode()).hexdigest()[:8], 16)
+    return int(hashlib.sha256(
+        ("stage:%s:%s" % (base, stage)).encode()).hexdigest()[:8], 16)
 
 
 _REA_SHIELD_FAMILIES = (
@@ -1853,7 +1864,7 @@ in config/default.json.
                 with open(obfuscated_output, encoding='utf-8') as f:
                     _src_rt = f.read()
                 _tree_rt = _ast_rt.parse(_src_rt)
-                _ri = ReasoningLoopInjector(seed=_stage_seed(opts))
+                _ri = ReasoningLoopInjector(seed=_stage_seed(opts, "reasoning-traps"))
                 _tree_rt = _ri.inject_loop(_tree_rt, depth=opts.trap_depth)
                 with open(obfuscated_output, "w", encoding='utf-8') as f:
                     f.write(_ast_rt.unparse(_tree_rt))
@@ -1876,7 +1887,7 @@ in config/default.json.
                 with open(obfuscated_output, encoding='utf-8') as f:
                     _src_fi = f.read()
                 _tree_fi = _ast_fi.parse(_src_fi)
-                _fio = FunctionIntentObfuscator(seed=_stage_seed(opts))
+                _fio = FunctionIntentObfuscator(seed=_stage_seed(opts, "function-intent"))
                 _tree_fi = _fio.obfuscate_intent(_tree_fi)
                 with open(obfuscated_output, "w", encoding='utf-8') as f:
                     f.write(_ast_fi.unparse(_tree_fi))
@@ -2448,7 +2459,7 @@ in config/default.json.
             vars_list = oram_cfg.get("protected_variables", [])
             # Use the build seed so --seed builds stay reproducible; the old
             # committed constant made the position map public.
-            oram_seed = _stage_seed(opts)
+            oram_seed = _stage_seed(opts, "oram")
             oram_config = generate_oram_config(
                 vars_list, oram_cfg.get("num_blocks", 256),
                 seed=oram_seed.to_bytes(8, "big"))
