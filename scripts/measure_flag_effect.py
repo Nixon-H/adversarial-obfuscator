@@ -129,8 +129,11 @@ def main(argv: list[str]) -> int:
     for i, flag in enumerate(flags, 1):
         label = " ".join(flag)
         digest, secs, size = build(list(flag), work)
-        verdict = ("NO-EFFECT" if digest == base_digest
-                   else ("FAILED" if digest.startswith("BUILD-FAILED") else "CHANGES"))
+        # LA-685: failure equality is not equality of effect -- when the
+        # baseline itself failed, an identically-failing candidate used
+        # to compare equal and read NO-EFFECT.  Failure dominates.
+        verdict = ("FAILED" if digest.startswith("BUILD-FAILED")
+                   else ("NO-EFFECT" if digest == base_digest else "CHANGES"))
         rows.append({"flag": label, "sha256": digest, "bytes": size,
                      "seconds": round(secs, 1), "verdict": verdict})
         print(f"[{i:2d}/{len(flags)}] {label:<40} {verdict:<10} "
@@ -162,6 +165,17 @@ def main(argv: list[str]) -> int:
             print("   ", f)
     print(f"report: {report}")
     shutil.rmtree(work, ignore_errors=True)
+    # LA-684: automation gates on the exit status -- a run whose
+    # baseline or candidate builds FAILED measured nothing, yet the
+    # pre-fix returned 0 (success) regardless.  Failure to measure is
+    # failure of the measurement run.
+    if base_digest.startswith("BUILD-FAILED"):
+        print("FATAL: baseline build failed -- nothing was measured")
+        return 2
+    if failed:
+        print(f"ERROR: {len(failed)} candidate build(s) failed -- "
+              "measurement incomplete")
+        return 1
     return 0
 
 

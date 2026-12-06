@@ -25,7 +25,6 @@ def test_absent_tree_inconclusive():
 
 
 def test_unparseable_file_unverified(tmp_path):
-    import os
     (tmp_path / "bad.py").write_text("def broken(:\n")
     (tmp_path / "good.py").write_text("x = 1\n")
     from scripts.manipulation_detector.detector import MetricManipulationDetector
