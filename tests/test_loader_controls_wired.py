@@ -124,9 +124,23 @@ def test_without_hostguard_the_payload_uses_a_plain_exec():
 
 def test_split_bootstrap_key_is_the_effective_decryption_key():
     src = _emit(split_bootstrap=True)
-    assert "_NX_EFF_KEY = BLOB_KEY_SB" in src, (
-        "the Shamir key is reconstructed and then ignored; the payload is "
-        "still decrypted with the direct key")
+    # LA-1577 architecture: the Shamir reconstruction happens INSIDE
+    # _nx_key_reconstruct -- the combine hook xors the fragment-carried
+    # random mask into the XOR-share half before the salt/mask chain, so
+    # BLOB_KEY itself is unreachable without the threshold reconstruction.
+    # The retired "_NX_EFF_KEY = BLOB_KEY_SB" override was the parallel
+    # second-opinion wiring; what matters is that the derivation depends
+    # on the fragments, which the hook placement proves.
+    assert "_nx_sb_raw_combine()" in src, (
+        "the Shamir reconstruction is not on the key-derivation path")
+    hook_at = src.index("_nx_sb_raw_combine()")
+    derive_at = src.index("BLOB_KEY = _nx_key_reconstruct()")
+    eff_at = src.index("_NX_EFF_KEY = BLOB_KEY")
+    assert hook_at < eff_at, "combine runs after the effective key is set"
+    assert derive_at < eff_at
+    # the kill-check funnels a failed combine through the ladder
+    assert "if _NX_SB_FAILED:" in src
+    assert '_nx_kill("split-bootstrap-failed")' in src
     assert "_xor_decrypt(bytes(encrypted), _NX_EFF_KEY)" in src
     assert "_xor_decrypt(encrypted_blob, _NX_EFF_KEY)" in src
 

@@ -153,8 +153,13 @@ def test_snippet_markers_contract():
     src = emit_bootstrap_snippet(out["fragments"], out["k"], "bid-mark")
     for marker in (m["head"], m["trail"], m["salt"]):
         assert marker in src
-    for name in (m["collect"], m["combine"], m["activate"], m["cache_var"]):
+    for name in (m["collect"], m["combine"], m["raw_combine"]):
         assert name in src
+    # LA-1577: the retired lazy-activation machinery must NOT be emitted --
+    # the fragments carry a random mask, not key material, so there is no
+    # salted end-state to activate or cache.
+    for retired in ("_nx_sb_activate", "_NX_SB_KEY", "_NX_SB_SALT"):
+        assert retired not in src, retired
 
 
 # --- 4. fragments non-adjacent ----------------------------------------------
@@ -168,7 +173,7 @@ def test_fragments_spread_positions():
     lines = src.split("\n")
     head = next(i for i, l in enumerate(lines) if l.startswith("_NX_SB_HEAD ="))
     trail = next(i for i, l in enumerate(lines) if l.startswith("_NX_SB_TRAIL ="))
-    salt = next(i for i, l in enumerate(lines) if l.startswith("_NX_SB_SALT ="))
+    salt = next(i for i, l in enumerate(lines) if "[NX_SB_FRAG:SALT]" in l)
     third = next(i for i, l in enumerate(lines) if l.startswith("_NX_SB_THIRD ="))
     assert trail - head >= 8
     assert salt - trail >= 8
@@ -182,13 +187,20 @@ def test_fragments_spread_positions():
 def test_post_activation_wipe_deletes_holders():
     out = split_bootstrap_key(_RAW_KEY)
     _, ns = _exec_snippet(out["fragments"], out["k"], "bid-wipe")
-    key = ns["_nx_sb_activate"]()
-    from obfuscator.key_emit import derive_effective_key as _drv
-    assert key == _drv(_RAW_KEY, "bid-wipe")
+    raw = ns["_nx_sb_raw_combine"]()
+    # raw_combine yields the PRE-SALT raw split input (no build-id salt is
+    # applied in the snippet -- the loader's reconstruct applies it once,
+    # after the mask R is combined in).
+    assert raw == _RAW_KEY
     for holder in ("_NX_SB_HEAD", "_NX_SB_TRAIL", "_NX_SB_THIRD"):
         assert holder not in ns, holder
-    # cached key answers second call without holders
-    assert ns["_nx_sb_activate"]() == key
+    # no cache: a second call fails closed because the holders are gone
+    try:
+        ns["_nx_sb_raw_combine"]()
+    except Exception:
+        pass
+    else:
+        raise AssertionError("raw_combine succeeded after holders were wiped")
 
 
 # --- 6. tampered share fails closed ------------------------------------------
@@ -246,19 +258,18 @@ def test_decoder_fragmented_across_functions():
     tree = ast.parse(src)
     fns = {n.name: ast.get_source_segment(src, n)
            for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
-    assert {"_nx_sb_collect", "_nx_sb_combine", "_nx_sb_activate"} <= set(fns)
-    collect, combine, activate = (fns["_nx_sb_collect"], fns["_nx_sb_combine"],
-                                  fns["_nx_sb_activate"])
+    assert {"_nx_sb_collect", "_nx_sb_combine", "_nx_sb_raw_combine"} <= set(fns)
+    collect, combine, raw_combine = (fns["_nx_sb_collect"], fns["_nx_sb_combine"],
+                                     fns["_nx_sb_raw_combine"])
     # _collect: locations only — no Lagrange math, no salt/hashlib.
     assert "pow(" not in collect and "hashlib" not in collect
     assert "_NX_SB_HEAD" in collect
     # _combine: math only — no globals locations beyond its arg, no salt.
     assert "pow(" in combine and "fromhex" in combine
     assert "_NX_SB_HEAD" not in combine and "sha256" not in combine
-    assert "_NX_SB_SALT" not in combine
-    # _activate: timing/salt only — no Lagrange math of its own.
-    assert "pow(" not in activate and "sha256" in activate
-    assert "_NX_SB_SALT" in activate
+    # _raw_combine: timing/wipe only — no Lagrange math of its own, no salt.
+    assert "pow(" not in raw_combine and "sha256" not in raw_combine
+    assert "_nx_sb_collect" in raw_combine and "_nx_sb_combine" in raw_combine
 
 
 # --- 8. flag-off loader unchanged ----------------------------------------------
@@ -314,45 +325,138 @@ def test_loader_flag_on_same_effective_key_and_e2e():
     compile(src, "<sb_on>", "exec")
     assert "_NX_SPLIT_BOOTSTRAP = True" in src
     assert "_NX_SPLIT_BOOTSTRAP_ARMED = True" in src
-    assert "def _nx_sb_activate" in src
-    # salt baked into the SB snippet must equal the emitted _NX_BUILD_ID
-    sb_salt = re.search(r'_NX_SB_SALT = "([^"]+)"', src).group(1)
-    build_id = re.search(r'_NX_BUILD_ID = "([^"]+)"', src).group(1)
-    assert sb_salt == build_id == bid
+    assert "def _nx_sb_raw_combine" in src
+    # LA-1577: the retired parallel-activation machinery is gone -- the
+    # Shamir reconstruction is inside the one derivation path now.
+    assert "_nx_sb_activate" not in src
+    assert "BLOB_KEY_SB = " not in src
     ns = {"__name__": "sb_on_loader"}
     exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<sb_on_loader>", "exec"), ns)
     eff = derive_effective_key(_RAW_KEY, bid)
     assert ns.get("BLOB_KEY") == eff
-    assert ns.get("BLOB_KEY_SB") == eff
+    assert ns.get("_NX_EFF_KEY") == eff
     ns["_nx_cfi_mark"]("enter")
     ns["_exec_fallback"]()
     assert ns.get("SB_E2E") == 123
 
 
-def test_loader_flag_on_tampered_salt_fails():
-    # Tampering the SB salt leg derives a WRONG split key (fail-closed at
-    # the key-derivation layer): BLOB_KEY_SB != the effective key the
-    # loader decrypts with. Documented scope: the loader's decrypt path
-    # still uses BLOB_KEY (unchanged); BLOB_KEY_SB is the opt-in second
-    # opinion, so this asserts wrong-key derivation, not a decrypt break.
+def test_loader_shares_alone_yield_no_key_material():
+    """LA-1577 decisive independence pin: extracting the XOR shares from the
+    artifact reconstructs bytes that are NEITHER the raw key NOR the
+    effective key -- the Shamir-carried random mask R is cryptographically
+    required, so the decryption path genuinely depends on the threshold
+    reconstruction. And symmetrically: the fragments alone reconstruct R,
+    which is equally useless without the shares."""
     enc = _enc_blob()
+    bid = "sb-indep"
+    src, _, _ = generate_hybrid_loader_script(dict(_BLANKS), bytes(enc),
+                                              _RAW_KEY.hex(), build_id=bid,
+                                              split_bootstrap=True)
+    s0 = re.search(r'_BLOB_S0 = "([^"]+)"', src).group(1)
+    s1 = re.search(r'_BLOB_S1 = "([^"]+)"', src).group(1)
+    b0, b1 = base64.b64decode(s0), base64.b64decode(s1)
+    shares_alone = bytes(a ^ b for a, b in zip(b0, b1))
+    eff = derive_effective_key(_RAW_KEY, bid)
+    assert shares_alone != _RAW_KEY, "shares alone reconstruct the raw key"
+    assert shares_alone != eff, "shares alone reconstruct the effective key"
+    # even after the public build-id salt is applied the shares are useless:
+    import hashlib
+    mask = hashlib.sha256(bid.encode()).digest()
+    salted = bytes(b ^ mask[i % len(mask)] for i, b in enumerate(shares_alone))
+    assert salted != eff, "salted shares alone reconstruct the effective key"
+    # the fragments reconstruct R -- not the key either
+    frags = re.findall(r'_NX_SB_(?:HEAD|TRAIL|THIRD) = "([^"]+)"', src)
+    assert len(frags) == 3
+    from obfuscator.split_bootstrap import recover_bootstrap_key
+    r_rec = recover_bootstrap_key(frags, 2)
+    assert r_rec != _RAW_KEY and r_rec != eff
+    # but XORing the two independent representations DOES yield the raw key:
+    assert bytes(a ^ b for a, b in zip(shares_alone, r_rec)) == _RAW_KEY
+
+
+def _execution_probe_text(loader_src):
+    """Driver harness: neutralize the native-first entry dispatch and call
+    the fallback directly, so the subprocess measures whether the derived
+    key can decrypt+execute the payload -- the LA-1578 decisive evidence."""
+    probe = loader_src.replace(
+        'if __name__ in ("__main__", "__mp_main__"):', 'if False:')
+    assert probe != loader_src, "entry dispatch anchor missing; harness stale"
+    return probe + '\n_nx_cfi_mark("enter")\n_exec_fallback()\n'
+
+
+def _marker_payload_blob():
+    payload = (b"import os as _os\n"
+               b"_os.write(1, b\"SB_PAYLOAD_RAN\\n\")\n")
+    marshalled = marshal.dumps(compile(payload, "<sb_mark>", "exec"))
+    from obfuscator.core.utils import fast_xor_bytes
+    return fast_xor_bytes(zlib.compress(marshalled), _RAW_KEY)
+
+
+def test_loader_tampered_share_cannot_decrypt(tmp_path):
+    """LA-1577/LA-1578 decisive pin: the decryption path DEPENDS on both
+    independent representations. A tampered XOR share still combines with
+    well-formed Shamir output -- so no gate fires at derivation time -- but
+    the resulting key is wrong, and the subprocess execution proof shows
+    the payload marker never reaches stdout. Replaces the retired
+    tampered-salt test, which codified the parallel-second-opinion defect
+    (BLOB_KEY correct independent of the Shamir reconstruction)."""
+    enc = _marker_payload_blob()
     src, _, _ = generate_hybrid_loader_script(dict(_BLANKS), bytes(enc),
                                               _RAW_KEY.hex(),
-                                              build_id="sb-ontamper",
+                                              build_id="sb-share-tamper",
                                               split_bootstrap=True)
-    tampered = src.replace('_NX_SB_SALT = "sb-ontamper"',
-                           '_NX_SB_SALT = "sb-ontamper-X"', 1)
-    ns = {"__name__": "sb_ontamper"}
-    exec(compile((tampered).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<sb_ontamper>", "exec"), ns)
-    assert ns.get("BLOB_KEY_SB") != derive_effective_key(_RAW_KEY,
-                                                         "sb-ontamper")
-    # main decrypt path untouched by the SB salt leg (existing key paths
-    # unchanged per the additive constraint).
-    assert ns.get("BLOB_KEY") == derive_effective_key(_RAW_KEY, "sb-ontamper")
-    # ... while the UNTAMPERED loader's SB key matches BLOB_KEY exactly.
-    ns2 = {"__name__": "sb_ontamper_clean"}
-    exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<sb_ontamper_clean>", "exec"), ns2)
-    assert ns2.get("BLOB_KEY_SB") == ns2.get("BLOB_KEY")
+    s0m = re.search(r'_BLOB_S0 = "([^"]+)"', src)
+    b0 = bytearray(base64.b64decode(s0m.group(1)))
+    b0[5] ^= 0xFF
+    tampered = src.replace(s0m.group(1),
+                           base64.b64encode(bytes(b0)).decode(), 1)
+    assert tampered != src
+    probe = tmp_path / "tampered_loader.py"
+    probe.write_text(_execution_probe_text(tampered))
+    out = subprocess.run([sys.executable, str(probe)],
+                         capture_output=True, timeout=120)
+    assert b"SB_PAYLOAD_RAN" not in out.stdout, \
+        "payload executed under a tampered-share wrong key"
+    assert out.returncode != 0, \
+        "tampered-share artifact exited cleanly (rc=0)"
+    # Positive control in the SAME harness: the untampered artifact's
+    # combined key decrypts and executes the payload.
+    clean = tmp_path / "clean_loader.py"
+    clean.write_text(_execution_probe_text(src))
+    out2 = subprocess.run([sys.executable, str(clean)],
+                          capture_output=True, timeout=120)
+    assert b"SB_PAYLOAD_RAN" in out2.stdout, \
+        "untampered artifact failed to reach the payload in the driver " \
+        "harness: " + out2.stderr[-200:].decode("utf-8", "ignore")
+
+
+def test_loader_tampered_fragment_cannot_decrypt(tmp_path):
+    """Symmetric independence pin: a tampered Shamir fragment -- the XOR
+    shares untouched -- is equally fatal. Either the malformed combine
+    kills the artifact on the ladder, or the wrong R derives a wrong key;
+    both are proven fatal by subprocess execution."""
+    enc = _marker_payload_blob()
+    src, _, _ = generate_hybrid_loader_script(dict(_BLANKS), bytes(enc),
+                                              _RAW_KEY.hex(),
+                                              build_id="sb-fragtamper",
+                                              split_bootstrap=True)
+    # HEAD+TRAIL are the two legs the runtime combine consumes, so
+    # corrupting TRAIL always reaches the math.
+    m = re.search(r'_NX_SB_TRAIL = "([^"]+)"', src)
+    x, b64 = m.group(1).split(":", 1)
+    raw = bytearray(base64.b64decode(b64))
+    raw[len(raw) // 2] ^= 0xFF
+    tampered_frag = "%s:%s" % (x, base64.b64encode(bytes(raw)).decode("ascii"))
+    tampered = src.replace(m.group(1), tampered_frag, 1)
+    assert tampered != src
+    probe = tmp_path / "tampered_frag_loader.py"
+    probe.write_text(_execution_probe_text(tampered))
+    out = subprocess.run([sys.executable, str(probe)],
+                         capture_output=True, timeout=120)
+    assert b"SB_PAYLOAD_RAN" not in out.stdout, \
+        "payload executed under a tampered-fragment key"
+    assert out.returncode != 0, \
+        "tampered-fragment artifact exited cleanly (rc=0)"
 
 
 def test_build_flag_present():
@@ -462,7 +566,8 @@ def test_runtime_activation_failure_kills_with_137(tmp_path):
 
 def test_runtime_clean_activation_still_reaches_the_payload():
     """The positive control for the kill path: an untampered armed loader
-    activates fine in-process (no kill), matching keys as before."""
+    combines fine in-process (no kill, no failure flag) and the payload
+    executes -- proving the correct-key path end to end (LA-1578)."""
     enc = _enc_blob()
     src, _, _ = generate_hybrid_loader_script(dict(_BLANKS), bytes(enc),
                                               _RAW_KEY.hex(),
@@ -471,9 +576,12 @@ def test_runtime_clean_activation_still_reaches_the_payload():
     ns = {"__name__": "sb_clean_ns"}
     exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<sb_clean_ns>", "exec"), ns)
     eff = derive_effective_key(_RAW_KEY, "sb-clean")
-    assert ns.get("BLOB_KEY_SB") == eff
-    # the armed path, not the fallback: _NX_EFF_KEY came from the SB leg
-    assert ns.get("_NX_EFF_KEY") == ns.get("BLOB_KEY_SB")
+    assert ns.get("BLOB_KEY") == eff
+    assert ns.get("_NX_EFF_KEY") == eff
+    assert ns.get("_NX_SB_FAILED") is False
+    ns["_nx_cfi_mark"]("enter")
+    ns["_exec_fallback"]()
+    assert ns.get("SB_E2E") == 123
 
 
 def test_kill_reason_code_is_registered():

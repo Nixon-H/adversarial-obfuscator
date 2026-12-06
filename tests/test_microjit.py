@@ -2,6 +2,7 @@
 
 import os
 import struct
+import hashlib
 import sys
 
 import pytest
@@ -119,8 +120,8 @@ class TestFragmentCompiler:
             )
             assert len(decrypted) == cf.plaintext_size
             reconstructed.extend(decrypted)
-            fake_output = struct.pack('<Q', hash(decrypted) & 0xFFFFFFFFFFFFFFFF)
-            prev_output = fake_output
+            chain_input = hashlib.sha256(decrypted).digest()[:8]
+            prev_output = chain_input
         assert bytes(reconstructed) == sample_bytecode
 
     def test_wrong_order_fails_decryption(self, sample_bytecode, chain_key):
@@ -249,8 +250,8 @@ class TestChainBinding:
         for cf in compiled:
             dec = c.decrypt_fragment(cf.encrypted_data, cf.id, prev_out)
             reconstructed.extend(dec)
-            fake_out = struct.pack('<Q', hash(dec) & 0xFFFFFFFFFFFFFFFF)
-            prev_out = fake_out
+            chain_input = hashlib.sha256(dec).digest()[:8]
+            prev_out = chain_input
         assert bytes(reconstructed) == sample_bytecode
 
     def test_wrong_chain_order_fails(self, sample_bytecode, chain_key):
@@ -261,7 +262,7 @@ class TestChainBinding:
         # Swap fragments
         cf0, cf1 = compiled[0], compiled[1]
         d0 = c.decrypt_fragment(cf0.encrypted_data, cf0.id, None)
-        d1 = c.decrypt_fragment(cf1.encrypted_data, cf1.id, struct.pack('<Q', hash(d0) & 0xFFFFFFFFFFFFFFFF))
+        d1 = c.decrypt_fragment(cf1.encrypted_data, cf1.id, hashlib.sha256(d0).digest()[:8])
         # Decrypt with wrong key
         d1_wrong = c.decrypt_fragment(cf1.encrypted_data, cf1.id, None)
         assert d1_wrong != d1
@@ -328,8 +329,8 @@ class TestFragmentPipeline:
         for cf in compiled:
             dec = c.decrypt_fragment(cf.encrypted_data, cf.id, prev_out)
             result.extend(dec)
-            fake_out = struct.pack('<Q', hash(dec) & 0xFFFFFFFFFFFFFFFF)
-            prev_out = fake_out
+            chain_input = hashlib.sha256(dec).digest()[:8]
+            prev_out = chain_input
         assert bytes(result) == bc
 
     def test_empty_bytecode(self, chain_key):

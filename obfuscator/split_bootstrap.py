@@ -6,25 +6,29 @@ rather than a single embedded key.
 
 .. important:: Security posture — read before relying on this mechanism
 
-   Line audit LA-172: all three shares are emitted into the SAME artifact
-   and ``_nx_sb_collect`` reads all of them from that artifact.  The
-   ``n=3, k=2`` Shamir math is real, but its threshold property protects
-   ONLY against share loss in transit/storage of SEPARATED shares — a
-   threat model this mechanism does not have.  Against the primary threat
-   model (static analysis of the shipped artifact) the split provides
-   **no cryptographic key secrecy whatsoever**: an analyst who extracts
-   any two fragments reconstructs the complete key, and all fragments are
-   present in the one artifact.  What the mechanism DOES provide is
-   obfuscation-grade extraction cost: the key never appears contiguously,
-   the fragments are non-adjacent and filler-separated, reconstruction is
-   lazy and spread across three cooperating functions, and the fragment
-   holders are wiped after activation.  This raises the bar against
-   automated scraping and casual inspection; it does not raise it against
-   a determined reverse engineer.  True threshold secrecy requires
-   externalizing at least one share (license server, operator-supplied
-   key file, hardware token) — a deployment-architecture decision outside
-   this module's scope.  Consumers must not represent this mechanism as
-   secret sharing in the cryptographic sense.
+   Line audit LA-172 + LA-1577: all three shares are emitted into the
+   SAME artifact and ``_nx_sb_collect`` reads all of them from that
+   artifact, so against a determined reverse engineer the split still
+   provides **no cryptographic key secrecy whatsoever** -- every byte
+   needed for reconstruction ships in the one artifact. BUT the LA-1577
+   redesign closed the independence defect: the Shamir fragments now
+   carry a random mask R — never key material — and the XOR-share
+   literals embed ``xor(raw_key, R)``. The artifact's decryption path
+   cryptographically DEPENDS on both representations: extracting the
+   shares without the fragments yields ``xor(raw_key, R)`` (useless),
+   extracting the fragments without the shares yields R (equally
+   useless), and tampering either representation is fatal at derivation
+   or decrypt time (proven by execution in
+   ``tests/test_split_bootstrap.py``). What the mechanism provides:
+   the key never appears contiguously, reconstruction requires TWO
+   independent extraction passes across non-adjacent filler-separated
+   representations plus understanding the pre-mask combination, and
+   the fragment holders are wiped after the single combine. True
+   threshold secrecy still requires externalizing at least one share
+   (license server, operator-supplied key file, hardware token) — a
+   deployment-architecture decision outside this module's scope.
+   Consumers must not represent this mechanism as secret sharing in
+   the cryptographic sense.
 
 Split-secret scheme (build time)
 --------------------------------
@@ -46,8 +50,9 @@ Split-secret scheme (build time)
 
 Fragmented decoder (runtime)
 ----------------------------
-The emitted runtime snippet reconstructs via the same Shamir combine math
-only at first use (lazy, cached in ``_NX_SB_KEY``), and the decode path is
+The emitted runtime snippet reconstructs the random mask R via the
+same Shamir combine math, consumed once by the loader's key-combine hook
+at derivation time, and the decode path is
 split across 3 cooperating functions so NO single function contains the
 full decode path:
 
@@ -57,20 +62,37 @@ full decode path:
   hex-decodes to the raw key; knows HOW shares combine, never the
   locations or the salt. Fails closed (``ValueError``) on wrong share
   count.
-- ``_nx_sb_activate()`` — lazy first-use entry: collect -> combine ->
-  apply the build-id salt (``xor(raw, sha256(build_id))``, the same
-  derivation as ``obfuscator/key_emit.py::derive_effective_key`` so the
-  split path yields the SAME effective key the loader decrypts with) ->
-  cache in ``_NX_SB_KEY`` -> wipe fragment holders and intermediates.
-  Knows WHEN the key materializes, never the combine math.
+- ``_nx_sb_raw_combine()`` — pre-salt raw reconstruction entry: collect
+  -> combine -> wipe fragment holders -> return the raw mask bytes.
+  Knows WHEN the mask materializes, never the combine math. Applies NO
+  salt and caches NOTHING: the fragments carry a random mask R (never
+  key material), so there is no salted end-state to cache.
+
+.. versionchanged:: LA-1577 cryptographic independence
+
+   The retired ``_nx_sb_activate()`` path applied the build-id salt
+   itself and reconstructed the SAME effective key as the loader's
+   XOR-share path -- a parallel second opinion, not a threshold. The
+   decryption path did not depend on the Shamir reconstruction at all
+   (LA-1577). The architecture is now independent-by-construction:
+   the build Shamir-splits a random mask R and the XOR shares embed
+   ``xor(raw_key, R)``. The loader's ``_nx_key_reconstruct`` xors the
+   reconstructed R back in BEFORE the salt/mask chain -- the only
+   ordering in which neither representation alone yields key material
+   (post-mask combination provably cannot reproduce runtime-resolved
+   customer/operator masks). Extracting the XOR shares without the
+   fragments -- or the fragments without the shares -- produces bytes
+   that cannot decrypt the payload.
 
 Fragment placement (genuine fragmentation, not one string cut in 3 lines):
 
 1. ``_NX_SB_HEAD`` — emitted with the loader head (key-material section).
 2. ``_NX_SB_TRAIL`` — emitted with the section trailer (far from #1).
-3. ``_NX_SB_THIRD`` — emitted with the SALT group next to the
-   ``_NX_SB_SALT`` build-id literal (far from #2); the salt itself is
-   applied at activate-time, so a tampered build id derives a wrong key.
+3. ``_NX_SB_THIRD`` — emitted in the SALT marker group (far from #2).
+   The group keeps its historical marker name; the ``_NX_SB_SALT``
+   literal itself is retired (LA-1577) -- the build-id salt is applied
+   exactly once, inside the loader's key reconstruction, after R is
+   combined back in.
 
 Tamper-detection honesty note: a corrupted share does not ALWAYS raise.
 The split covers ASCII-hex bytes through ``GF(251)`` interpolation, so a
@@ -88,18 +110,17 @@ Between the three literal groups the emitter injects ≥ 8 filler comment
 lines each, so the fragments are non-adjacent in the emitted stub.
 :func:`fragments_spread` asserts/measures that spread.
 
-Post-reconstruction wipe (del-only + best-effort): after
-``_nx_sb_activate()`` derives the key it ``del``-etes the fragment holder
-names (``_NX_SB_HEAD``/``_NX_SB_TRAIL``/``_NX_SB_THIRD``) from its namespace
-and best-effort zeroes the mutable raw-key copy (``_sb_wipe``) via
-``ctypes.memset`` where available.
+Post-reconstruction wipe (del-only): after ``_nx_sb_raw_combine()``
+reconstructs the mask it ``del``-etes the fragment holder
+names (``_NX_SB_HEAD``/``_NX_SB_TRAIL``/``_NX_SB_THIRD``) from its namespace;
+the returned mask bytes are consumed and wiped by the loader's
+combine hook (``_nx_wipe`` in ``_nx_key_reconstruct``).
 Honesty note: the emitted fragment literals are Python ``str`` (immutable,
 interned) — they cannot be zeroed in place the way ``bytearray`` buffers
 can, and scratch ``bytearray(...)`` copies of holder values would only wipe
 the copy, not the holder (so holders are del-only, never copy-memset).
-The wipe therefore (a) memsets the real ``_sb_wipe`` buffer (best-effort;
-no-op when ``ctypes`` is unavailable), and (b) deletes the holder NAMES
-from ``globals()`` so a post-activation ``"_NX_SB_HEAD" in ns`` reads
+The wipe deletes the holder NAMES
+from ``globals()`` so a post-combine ``"_NX_SB_HEAD" in ns`` reads
 ``False`` and the values are unreachable without a gc/referent walk.
 Module-level ``str`` copies (co_consts, interning) and the immutable
 ``bytes`` intermediates (``_raw``, ``_key``) remain — that residual is
@@ -128,11 +149,9 @@ DEFAULT_K = 2
 HEAD_VAR = "_NX_SB_HEAD"
 TRAIL_VAR = "_NX_SB_TRAIL"
 THIRD_VAR = "_NX_SB_THIRD"
-SALT_VAR = "_NX_SB_SALT"
-CACHE_VAR = "_NX_SB_KEY"
 COLLECT_FN = "_nx_sb_collect"
 COMBINE_FN = "_nx_sb_combine"
-ACTIVATE_FN = "_nx_sb_activate"
+RAW_COMBINE_FN = "_nx_sb_raw_combine"
 
 # Marker comments delimiting the 3 fragment groups in the emitted stub.
 HEAD_MARKER = "# [NX_SB_FRAG:HEAD]"
@@ -239,7 +258,7 @@ _FILLER = (
 
 
 def emit_bootstrap_snippet(fragments, k: int,
-                           build_id: str = "nx-sb") -> str:
+                           build_id: str = "nx-sb") -> str:  # noqa: ARG001 -- build_id retained for API compatibility; the salt-binding role is retired (LA-1577)
     """Return the runtime fragmented-decoder snippet for the stub.
 
     ``fragments`` is the 3-element list from :func:`split_bootstrap_key`
@@ -248,20 +267,17 @@ def emit_bootstrap_snippet(fragments, k: int,
     - HEAD group (loader head): the first fragment literal.
     - TRAIL group (section trailer): the second fragment literal, ≥8 pad
       lines after HEAD so the two literals are non-adjacent.
-    - SALT group (build-id leg): the third fragment literal next to the
-      ``_NX_SB_SALT`` build-id literal, again ≥8 pad lines after TRAIL.
-      The salt itself is NOT key material — it is applied inside
-      ``_nx_sb_activate()`` as ``xor(raw, sha256(build_id))`` (same
-      derivation as ``key_emit.derive_effective_key``), so a tampered
-      build id fails closed at decrypt time.
+    - SALT group: the third fragment literal under the SALT marker,
+      again ≥8 pad lines after TRAIL. The group keeps its historical
+      marker name; the ``_NX_SB_SALT`` literal is retired (LA-1577).
 
     Decoder fragmentation (no single function holds the full decode path):
 
     - ``_nx_sb_collect()`` — locations only (reads the 3 groups).
     - ``_nx_sb_combine(parts)`` — math only (Lagrange at x=0 + hex
       decode). Fails closed on wrong share count / bad hex.
-    - ``_nx_sb_activate()`` — lazy first-use entry; caches into
-      ``_NX_SB_KEY``; wipes fragment holders afterwards.
+    - ``_nx_sb_raw_combine()`` — pre-salt raw reconstruction entry;
+      wipes fragment holders afterwards; no cache, no salt (LA-1577).
     """
     frags = list(fragments or [])
     if len(frags) != 3:
@@ -286,7 +302,6 @@ def emit_bootstrap_snippet(fragments, k: int,
     for _ in range(8):
         lines.append(_FILLER.rstrip("\n"))
     lines.append(SALT_MARKER)
-    lines.append("%s = %s" % (SALT_VAR, _lit(build_id)))
     lines.append("%s = %s" % (THIRD_VAR, _lit(frags[2]),))
     lines.append("")
     lines.append("# _collect: locations only.")
@@ -331,32 +346,30 @@ def emit_bootstrap_snippet(fragments, k: int,
     # build-id salt — xor(raw, sha256(build_id)) — the same derivation as
     # obfuscator/key_emit.py::derive_effective_key, so _activate() yields
     # the SAME effective key the hybrid loader decrypts with (BLOB_KEY).
-    lines.append("%s = None" % CACHE_VAR)
-    lines.append("def %s():" % ACTIVATE_FN)
-    lines.append('    """Lazy first-use: collect -> combine -> salt -> cache -> wipe."""')
-    lines.append("    global %s" % CACHE_VAR)
-    lines.append("    if %s is not None:" % CACHE_VAR)
-    lines.append("        return %s" % CACHE_VAR)
+    # _raw_combine: pre-salt raw reconstruction for the loader's key-combine
+    # hook (LA-1577). collect -> combine -> wipe fragment holders -> return
+    # the raw mask bytes. Unlike the retired activate path this applies NO
+    # salt and caches NOTHING: the Shamir fragments carry a random mask R,
+    # not key material, so there is no salted end-state to cache. The
+    # loader xors R into the XOR-share reconstruction BEFORE the build-id
+    # salt and customer masks apply -- the only ordering in which the two
+    # representations stay cryptographically independent.
+    lines.append("def %s():" % RAW_COMBINE_FN)
+    lines.append('    """Pre-salt raw reconstruction: collect -> combine -> wipe.')
+    lines.append("")
+    lines.append("    The fragments carry the random mask R (never key material);")
+    lines.append("    the loader's reconstruct hook xors R into the XOR-share half")
+    lines.append("    before the salt/mask chain. Fails closed on malformed shares.")
+    lines.append('    """')
     lines.append("    _parts = %s()" % COLLECT_FN)
     lines.append("    _raw = %s(_parts)" % COMBINE_FN)
-    lines.append("    import hashlib as _sb_hk")
-    lines.append("    _mask = _sb_hk.sha256(str(%s).encode()).digest()" % SALT_VAR)
-    lines.append("    _key = bytes(_b ^ _mask[_i % len(_mask)] for _i, _b in enumerate(_raw))")
-    lines.append("    _sb_wipe = bytearray(_raw)")
-    lines.append("    %s = _key" % CACHE_VAR)
-    lines.append("    try:")
-    lines.append("        import ctypes as _sb_ct")
-    lines.append("        if len(_sb_wipe):")
-    lines.append("            _sb_ct.memset(_sb_ct.addressof(_sb_ct.c_char.from_buffer(_sb_wipe)), 0, len(_sb_wipe))")
-    lines.append("    except Exception:")
-    lines.append("        pass")
     lines.append("    for _name in (%s, %s, %s):"
                  % (repr(HEAD_VAR), repr(TRAIL_VAR), repr(THIRD_VAR)))
     lines.append("        try:")
     lines.append("            del globals()[_name]")
     lines.append("        except Exception:")
     lines.append("            pass")
-    lines.append("    return _key")
+    lines.append("    return _raw")
     lines.append("")
     src = "\n".join(lines)
     # Build-time self-check: the emitted stub must compile (fail here,
@@ -397,16 +410,16 @@ def snip_markers() -> dict:
     """Return the stub contract markers (for pipeline wiring + tests).
 
     Includes ``third_var`` (``_NX_SB_THIRD``) and the pipeline-level
-    ``armed_var`` (``_NX_SPLIT_BOOTSTRAP_ARMED``) / ``blob_var``
-    (``BLOB_KEY_SB``) names so the renamer-reserve audit and the loader
-    wiring reference the same contract.
+    ``armed_var`` (``_NX_SPLIT_BOOTSTRAP_ARMED``) names so the
+    renamer-reserve audit and the loader wiring reference the same
+    contract. The retired ``BLOB_KEY_SB`` second-opinion wiring is gone
+    (LA-1577): the Shamir reconstruction happens inside the loader's
+    ``_nx_key_reconstruct`` combine hook.
     """
     return {"head": HEAD_MARKER, "trail": TRAIL_MARKER, "salt": SALT_MARKER,
             "head_var": HEAD_VAR, "trail_var": TRAIL_VAR,
             "third_var": THIRD_VAR,
-            "salt_var": SALT_VAR, "cache_var": CACHE_VAR,
             "collect": COLLECT_FN, "combine": COMBINE_FN,
-            "activate": ACTIVATE_FN,
+            "raw_combine": RAW_COMBINE_FN,
             "armed_var": "_NX_SPLIT_BOOTSTRAP_ARMED",
-            "flag_var": "_NX_SPLIT_BOOTSTRAP",
-            "blob_var": "BLOB_KEY_SB"}
+            "flag_var": "_NX_SPLIT_BOOTSTRAP"}

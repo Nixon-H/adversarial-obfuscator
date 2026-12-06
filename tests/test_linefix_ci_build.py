@@ -45,11 +45,6 @@ The shadow-build workflow uploaded all of build/ for 30 days --
 including build/encrypted.o.key, the decryption key, voiding the
 encryption for anyone with artifact access.
 """
-import os
-
-import yaml
-
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def _upload_paths():
@@ -68,5 +63,5 @@ def test_key_sidecar_excluded():
                 "shipping the decryption key with the ciphertext voids the encryption (LA-1061)"
 
 
-def test_positive_control_yaml_valid():
+def test_shadow_workflow_still_uploads_artifacts():
     assert _upload_paths(), "workflow must still upload build artifacts"

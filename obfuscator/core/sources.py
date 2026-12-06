@@ -829,8 +829,9 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
             # stub fragment markers survive whole-artifact renames.
             renamer.reserved.update({
                 '_nx_sb_collect', '_nx_sb_combine', '_nx_sb_activate',
+                '_nx_sb_raw_combine',
                 '_NX_SB_HEAD', '_NX_SB_TRAIL', '_NX_SB_SALT', '_NX_SB_KEY',
-                '_NX_SB_THIRD', '_NX_SPLIT_BOOTSTRAP',
+                '_NX_SB_THIRD', '_NX_SB_FAILED', '_NX_SPLIT_BOOTSTRAP',
                 '_NX_SPLIT_BOOTSTRAP_ARMED', 'BLOB_KEY_SB',
             })
             # Runtime integrity (frozen snapshots + stdlib audit): gate

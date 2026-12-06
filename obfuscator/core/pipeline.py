@@ -2574,14 +2574,17 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
     # runtime: the live driver gate reads env NIXON_DRIVER_CHECK (see the
     # emitted driver snippet).
     # V10 split-bootstrap (opt-in, default OFF): Shamir threshold key +
-    # fragmented decoder (obfuscator/split_bootstrap.py). Best-effort:
-    # never break builds — any failure falls back to the single-key path.
-    # Modeled on the --driver-check plumbing (marker + snippet suffix).
-    # NOTE: the split path salts with the per-build build_id, so build_id
-    # must be minted BEFORE splitting (the canonical mint lives below;
-    # duplicate it here — same os.urandom/uuid fallback chain — so the
-    # salt baked into the SB snippet always equals the emitted
-    # _NX_BUILD_ID. Un-minted here, the snippet would salt with "None").
+    # fragmented decoder (obfuscator/split_bootstrap.py). Fail-closed:
+    # the split path is unconditional, so a broken split fails the build
+    # rather than shipping a silently degraded artefact.
+    # Modeled on the --driver-check plumbing (marker + snippet).
+    # NOTE: build_id must be minted BEFORE the key material is prepared
+    # (the canonical mint lives below; duplicate it here — same
+    # os.urandom/uuid fallback chain — so the share seed and the emitted
+    # _NX_BUILD_ID always agree. Un-minted here, the derivation inputs
+    # would bind to "None"). LA-1577: the Shamir fragments carry a random
+    # mask R, not key material, and the XOR shares embed xor(raw_key, R)
+    # — extraction of either representation alone yields no key material.
     if build_id is None:
         try:
             build_id = os.urandom(8).hex()
@@ -2589,6 +2592,7 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
             build_id = uuid.uuid4().hex[:16]
     build_id = str(build_id)
     _split_bootstrap_on = False
+    _nx_sb_mask_r = None  # random Shamir-carried mask when armed (LA-1577)
     try:
         _split_bootstrap_on = bool(split_bootstrap)
     except Exception:
@@ -2612,27 +2616,29 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
                 split_bootstrap_key as _sb_split,
             )
             _sb_key = bytes.fromhex(key_hex)
-            _sb_out = _sb_split(_sb_key)
-            _phase4_suffix += _sb_emit(_sb_out["fragments"],
-                                       _sb_out["k"], str(build_id)) + "\n"
-            # Runtime fail-closed: both key-derivation paths yield the same
-            # effective key, so a fallback on activation failure "works" --
-            # which is exactly the problem. Corrupting the Shamir shares
-            # would silently downgrade the artefact to the simpler single
-            # reconstruction path. Armed means armed: if activation cannot
-            # produce the key, the artefact dies like every other tampered
-            # gate instead of continuing degraded.
-            _phase4_suffix += (
-                "_NX_SPLIT_BOOTSTRAP_ARMED = True\n"
-                "try:\n"
-                "    BLOB_KEY_SB = _nx_customer_mask(_nx_sb_activate())\n"
-                "except Exception:\n"
-                "    BLOB_KEY_SB = None\n"
-                "if BLOB_KEY_SB:\n"
-                "    _NX_EFF_KEY = BLOB_KEY_SB\n"
-                "else:\n"
-                "    _nx_kill(\"split-bootstrap-failed\")\n"
-            )
+            # LA-1577 cryptographic independence: the Shamir fragments carry
+            # a random mask R, never key material; the XOR shares embed
+            # xor(raw_key, R) (applied at the share-split below). Neither
+            # representation alone reconstructs to key material -- extraction
+            # of one half yields bytes that cannot decrypt the payload.
+            _nx_sb_mask_r = os.urandom(len(_sb_key))
+            _sb_out = _sb_split(_nx_sb_mask_r)
+            # Emitted into the PREFIX: the combine hook inside
+            # _nx_key_reconstruct runs when the template body derives
+            # BLOB_KEY, so the collect/combine functions and fragment
+            # literals must exist before the body executes.
+            _phase4_prefix += ("_NX_SB_FAILED = False\n"
+                               + _sb_emit(_sb_out["fragments"],
+                                          _sb_out["k"], str(build_id)) + "\n")
+            # Runtime fail-closed: a corrupted/missing fragment fails the
+            # combine inside _nx_key_reconstruct, which records
+            # _NX_SB_FAILED and leaves a wrong (useless) key in place. The
+            # kill check is emitted after the kill-ladder definition below
+            # so the failure funnels through the single ladder path. There
+            # is no fallback that can succeed: without R the payload key
+            # does not exist anywhere in the artefact.
+            _phase4_suffix += "_NX_SPLIT_BOOTSTRAP_ARMED = True\n"
+            
         except SystemExit:
             raise
         except Exception as _sb_exc:
@@ -2666,6 +2672,17 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
         # above funnels into; shipping without it turns armed gates into
         # runtime NameErrors.
         raise SystemExit("kill-ladder emission failed: %s" % (_kl_exc,))
+    if _split_bootstrap_on:
+        # The combine hook inside _nx_key_reconstruct runs before _nx_kill
+        # exists, so a failed Shamir reconstruction records _NX_SB_FAILED
+        # instead of raising; the failure funnels through the ladder here,
+        # the earliest point the single failure path is defined. No consumer
+        # touches BLOB_KEY between derivation and this check (the decrypt
+        # paths run in the entry dispatch, after the suffix).
+        _phase4_suffix += (
+            "if _NX_SB_FAILED:\n"
+            "    _nx_kill(\"split-bootstrap-failed\")\n"
+        )
     # Expiry and geo gates (benchmark 2026-11-17, access-gate matrix): both
     # were wired ONLY into the packed loader's build context, so on the
     # SECTIONED path (the default) --access expire=... and
@@ -3389,6 +3406,7 @@ def _nx_key_reconstruct():
     _s0 = bytearray(base64.b64decode(_BLOB_S0))
     _s1 = bytearray(base64.b64decode(_BLOB_S1))
     _raw = bytearray(_a ^ _b for _a, _b in zip(_s0, _s1))
+__NX_SB_COMBINE_HOOK__
     import hashlib as _nx_hk
     _mask = _nx_hk.sha256(_NX_BUILD_ID.encode()).digest()
     _key = bytes(_b ^ _mask[_i % len(_mask)] for _i, _b in enumerate(_raw))
@@ -3399,8 +3417,12 @@ def _nx_key_reconstruct():
     return _key
 BLOB_KEY = _nx_key_reconstruct()
 # The key the payload is actually decrypted with.  When split-bootstrap
-# is armed this becomes the 2-of-3 Shamir reconstruction, so the
-# control is on the path that matters and not merely emitted.
+# is armed the XOR shares alone reconstruct only HALF the key material
+# (xor(raw_key, R)): the combine hook inside _nx_key_reconstruct xors in
+# the Shamir-reconstructed random mask R before the salt/mask chain, so
+# NEITHER representation alone yields key material (LA-1577). Extracting
+# the shares without the fragments -- or the fragments without the
+# shares -- produces bytes that cannot decrypt the payload.
 _NX_EFF_KEY = BLOB_KEY
 del _BLOB_S0
 del _BLOB_S1
@@ -4236,11 +4258,26 @@ if __name__ in ("__main__", "__mp_main__"):
     _eff_key = _ke_operator_mask(
         _ke_derive(_raw_key, build_id, _seal_salt_local),
         _seal_shard_env, _table_shard_env)
-    _s0, _s1 = _ke_split(_raw_key, _ke_seed(build_id))
-    # Sanity: emitted shares must reconstruct the raw key; salt/operator masks -> eff key.
-    assert _ke_combine(_s0, _s1) == _raw_key, "key share roundtrip failed"
+    # LA-1577: when split-bootstrap is armed the shares embed
+    # xor(raw_key, R) -- extraction of the shares alone yields key material
+    # masked by a random R that exists ONLY inside the Shamir fragments.
+    # The runtime combine hook xors R back in before the salt/mask chain.
+    if _nx_sb_mask_r is not None:
+        _split_input = bytes(_a ^ _b for _a, _b in zip(_raw_key, _nx_sb_mask_r))
+    else:
+        _split_input = _raw_key
+    _s0, _s1 = _ke_split(_split_input, _ke_seed(build_id))
+    # Sanity: emitted shares must reconstruct the split input; unmasking
+    # with R (when armed) must yield the raw key; salt/operator masks -> eff key.
+    assert _ke_combine(_s0, _s1) == _split_input, "key share roundtrip failed"
+    if _nx_sb_mask_r is not None:
+        _reconstructed_raw = bytes(
+            _a ^ _b for _a, _b in zip(_ke_combine(_s0, _s1), _nx_sb_mask_r))
+    else:
+        _reconstructed_raw = _ke_combine(_s0, _s1)
+    assert _reconstructed_raw == _raw_key, "masked share reconstruction failed"
     assert _ke_operator_mask(
-        _ke_derive(_ke_combine(_s0, _s1), build_id, _seal_salt_local),
+        _ke_derive(_reconstructed_raw, build_id, _seal_salt_local),
         _seal_shard_env, _table_shard_env) == _eff_key
     # Re-encrypt the caller-supplied fallback blob under the effective key
     # so the loader's derived key actually decrypts it. byte-for-byte, the
@@ -4916,6 +4953,34 @@ def _nx_self_check():
         return (json.dumps(str(value), ensure_ascii=True)[1:-1]
                 .replace("{", "\\u007b").replace("}", "\\u007d"))
 
+    # LA-1577 combine hook: when armed, the Shamir fragments carry the
+    # random mask R; the hook xors R into the XOR-share reconstruction
+    # BEFORE the build-id salt and customer masks apply -- the only
+    # ordering in which extraction of either representation alone yields
+    # no key material. A failed combine records _NX_SB_FAILED (the kill
+    # ladder is not yet defined at derivation time) and leaves a wrong,
+    # useless key; the suffix kill-check funnels the failure through the
+    # ladder before any decrypt path can consume it.
+    if _split_bootstrap_on:
+        _nx_sb_hook_text = (
+            "    global _NX_SB_FAILED\n"
+            "    _nx_sb_raw = None\n"
+            "    try:\n"
+            "        _nx_sb_raw = bytearray(_nx_sb_raw_combine())\n"
+            "        if len(_nx_sb_raw) != len(_raw):\n"
+            "            raise ValueError(\"split-bootstrap: key material length mismatch\")\n"
+            "        for _nx_sb_i in range(len(_raw)):\n"
+            "            _raw[_nx_sb_i] ^= _nx_sb_raw[_nx_sb_i]\n"
+            "    except Exception:\n"
+            "        _NX_SB_FAILED = True\n"
+            "    finally:\n"
+            "        if _nx_sb_raw is not None:\n"
+            "            _nx_wipe(_nx_sb_raw)"
+        )
+    else:
+        _nx_sb_hook_text = (
+            "    pass  # split-bootstrap not armed: XOR shares alone carry the key"
+        )
     _loader_replacements = {
         "__LOCAL_TOKEN_SEARCH__": _local_token_search,
         "__NX_CHAIN_OWNER_DEF__": _chain_owner_def,
@@ -4928,6 +4993,7 @@ def _nx_self_check():
         "{operator_bound}": "1" if _operator_bound else "0",
         "{share0}": _nx_dq_escape(_s0),
         "{share1}": _nx_dq_escape(_s1),
+        "__NX_SB_COMBINE_HOOK__": _nx_sb_hook_text,
         "{fallback_blob_val}": _nx_dq_escape(fallback_blob_val),
     }
     _loader_sub_re = re.compile(
@@ -4941,6 +5007,8 @@ def _nx_self_check():
     assert "{operator_bound}" not in loader_src, "stale operator_bound placeholder"
     assert "__NX_CHAIN_OWNER_DEF__" not in loader_src, "stale chain owner placeholder"
     assert "{share0}" not in loader_src and "{share1}" not in loader_src
+    assert "__NX_SB_COMBINE_HOOK__" not in loader_src, \
+        "stale split-bootstrap combine-hook placeholder"
     assert "{build_id}" not in loader_src and "{fallback_blob_val}" not in loader_src
     assert "{key_hex}" not in loader_src, "stale {key_hex} placeholder"
     assert "{licence_token_hash}" not in loader_src, (

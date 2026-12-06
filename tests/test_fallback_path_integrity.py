@@ -75,9 +75,8 @@ def test_split_bootstrap_key_carries_the_customer_mask():
     src, _, _ = _loader(split_bootstrap=True, customer_salt=_SALT,
                         licence_bound=True)
     ns = _exec(src)
-    assert ns["BLOB_KEY"] == eff
-    assert ns["BLOB_KEY_SB"] == eff, (
-        "split-bootstrap key dropped the customer mask; the payload is "
+    assert ns["BLOB_KEY"] == eff, (
+        "the combined derivation dropped the customer mask; the payload is "
         "sealed with derive_effective_key() and cannot be decrypted")
     assert ns["_NX_EFF_KEY"] == eff
 
@@ -88,7 +87,7 @@ def test_split_bootstrap_key_still_matches_without_a_salt():
     eff = derive_effective_key(_RAW_KEY, _BUILD_ID)
     src, _, _ = _loader(split_bootstrap=True)
     ns = _exec(src)
-    assert ns["BLOB_KEY"] == ns["BLOB_KEY_SB"] == ns["_NX_EFF_KEY"] == eff
+    assert ns["BLOB_KEY"] == ns["_NX_EFF_KEY"] == eff
 
 
 def test_section_pack_is_sealed_with_the_loader_key():
