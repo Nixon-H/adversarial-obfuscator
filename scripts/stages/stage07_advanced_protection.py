@@ -384,9 +384,18 @@ def stage_jit_generate(python_source_path, config):
             source = f.read()
         module = compile_py_to_ir(source)
         # generate_template wants a bytes seed; the pipeline seed is an int.
-        # Derivation must stay deterministic -- NX_BUILD_SEED reproducibility
-        # depends on it.
-        seed = hashlib.sha256(str(config.get("seed", 42)).encode()).digest()
+        # Derivation must stay deterministic when a seed is configured --
+        # NX_BUILD_SEED reproducibility depends on it.  Line audit LA-273:
+        # when NO seed is configured the fallback used to be the fixed
+        # constant 42, making every unseeded build's template identical and
+        # predictable.  Unseeded builds now draw fresh entropy -- per-build
+        # variation is the protection default; reproducibility remains
+        # available through the explicit seed path.
+        if config.get("seed") is not None:
+            seed = hashlib.sha256(str(config.get("seed")).encode()).digest()
+        else:
+            import secrets as _jit_secrets
+            seed = _jit_secrets.token_bytes(32)
         templates = {}
         for func in module.functions:
             if func.name.startswith("__"):
