@@ -529,10 +529,14 @@ class TestChainExecutor:
 
     def test_execute_compiled_chain(self):
         chain, finder = _compiled_chain(
-            "def f(a, b):\n    x = a + b\n    y = x ^ 0xFF\n    return y")
+            # LA-826: was f(a, b) with runtime parameters silently zeroed --
+            # (0+0)^0xFF is not a compilation of a+b.  Concrete constants
+            # exercise the same executor machinery honestly.
+            "def f():\n    x = 0x10 + 0x20\n    y = x ^ 0xFF\n    return y")
         state = ChainExecutor(finder).execute(chain)
-        # The compiler binds unknown args to 0: (0+0)^0xFF = 0xFF.
-        assert state["registers"]["rax"] == 0xFF
+        # (0x10+0x20)^0xFF = 0x30^0xFF = 0xCF in rax; rdi retains the
+        # xor's second operand 0xFF.
+        assert state["registers"]["rax"] == 0xCF
         assert state["registers"]["rdi"] == 0xFF
 
     def test_execute_load_store(self):
@@ -591,7 +595,7 @@ class TestIndirection:
 
     def test_semantics_preserved_compiled_chain(self):
         chain, finder = _compiled_chain(
-            "def f(a, b):\n    x = a + b\n    y = x ^ 0xFF\n    return y")
+            "def f():\n    x = 0x10 + 0x20\n    y = x ^ 0xFF\n    return y")
         ind = PayloadDisperser(finder).remap_through_indirection_table(
             chain, seed=7)
         ex = ChainExecutor(finder)
@@ -643,7 +647,7 @@ class TestIndirection:
         # The dispersion claim: byte-signature matching on the chain
         # fails because NO original control-flow value survives.
         chain, finder = _compiled_chain(
-            "def f(a, b):\n    x = a + b\n    y = x ^ 0xFF\n    return y")
+            "def f():\n    x = 0x10 + 0x20\n    y = x ^ 0xFF\n    return y")
         ind = PayloadDisperser(finder).remap_through_indirection_table(
             chain, seed=5)
         blob = ind.chain.to_bytes()
@@ -669,7 +673,7 @@ class TestIndirection:
 
     def test_immediates_never_remapped(self):
         chain, finder = _compiled_chain(
-            "def f(a, b):\n    x = a + b\n    return x")
+            "def f():\n    x = 0x10 + 0x20\n    return x")
         ind = PayloadDisperser(finder).remap_through_indirection_table(
             chain, seed=2)
         for pos, kind in enumerate(ind.kinds):
@@ -701,7 +705,7 @@ class TestIndirection:
         # monotonically increasing run of table pointers — a signature of
         # its own.  Shuffled assignment must break that.
         chain, finder = _compiled_chain(
-            "def f(a, b):\n    x = a + b\n    y = x ^ 0xFF\n    return y")
+            "def f():\n    x = 0x10 + 0x20\n    y = x ^ 0xFF\n    return y")
         ind = PayloadDisperser(finder).remap_through_indirection_table(
             chain, seed=7)
         assert len(ind.slot_map) >= 4, "test needs several cf entries"
@@ -713,7 +717,7 @@ class TestIndirection:
 
     def test_seed_determinism_and_diversity(self):
         chain, finder = _compiled_chain(
-            "def f(a, b):\n    x = a + b\n    y = x ^ 0xFF\n    return y")
+            "def f():\n    x = 0x10 + 0x20\n    y = x ^ 0xFF\n    return y")
         d = PayloadDisperser(finder)
         a = d.remap_through_indirection_table(chain, seed=17)
         b = d.remap_through_indirection_table(chain, seed=17)
@@ -750,7 +754,7 @@ class TestIndirection:
         # Compile-time kind tracking and structural inference must agree
         # on chains where both apply — the two mechanisms cross-check.
         chain, finder = _compiled_chain(
-            "def f(a, b):\n    x = a + b\n    return x")
+            "def f():\n    x = 0x10 + 0x20\n    return x")
         assert chain.kinds_valid()
         inferred = PayloadDisperser(finder).infer_entry_kinds(chain)
         assert inferred == chain.kinds
@@ -824,7 +828,7 @@ class TestIndirection:
         # Two remaps of the same chain with different seeds share no
         # slot sequence: diversity across builds.
         chain, finder = _compiled_chain(
-            "def f(a, b):\n    x = a + b\n    y = x ^ 0xFF\n    return y")
+            "def f():\n    x = 0x10 + 0x20\n    y = x ^ 0xFF\n    return y")
         d = PayloadDisperser(finder)
         a = d.remap_through_indirection_table(chain, seed=21)
         b = d.remap_through_indirection_table(chain, seed=22)
@@ -846,7 +850,9 @@ class TestIntegration:
         finder = GadgetFinder()
         finder.find_gadgets()
         compiler = RopCompiler(finder=finder)
-        tree = ast.parse("def keygen(seed):\n    x = seed + 42\n    y = x ^ 0xFF\n    return y")
+        # LA-826: runtime parameter seed was silently zeroed -- concrete
+        # constants compile the same machinery honestly.
+        tree = ast.parse("def keygen():\n    x = 0x11 + 42\n    y = x ^ 0xFF\n    return y")
         chain = compiler.compile(tree.body[0])
         assert chain.gadget_count > 0, "Compiler should produce a chain"
 
@@ -877,7 +883,8 @@ class TestIntegration:
         finder = GadgetFinder()
         finder.find_gadgets()
         compiler = RopCompiler(finder=finder)
-        tree = ast.parse("def license_check(user_key):\n    return user_key ^ 0xABCD")
+        # LA-826: runtime parameter user_key was silently zeroed.
+        tree = ast.parse("def license_check():\n    return 0x1234 ^ 0xABCD")
         chain = compiler.compile(tree.body[0])
 
         disperser = PayloadDisperser(finder)

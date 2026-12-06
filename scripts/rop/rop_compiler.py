@@ -687,13 +687,25 @@ class RopCompiler:
         if isinstance(operand, str):
             op = operand.strip()
             if op.startswith("%") or op.startswith("@"):
-                return self._var_map.get(op, 0)
+                if op in self._var_map:
+                    return self._var_map[op]
+                # LA-826: an unknown SSA value is not zero -- compiling it
+                # as zero fabricated chain semantics.
+                self._fail_uncompilable("unknown-ssa-value:%s" % op)
+                return 0
             try:
                 return int(op, 0)
             except ValueError:
-                return hash(op) & 0xFFFFFFFF
+                # LA-826: hash(op) minted a salted nondeterministic fake
+                # constant; unparseable operands fail closed instead.
+                self._fail_uncompilable("unparseable-operand:%s" % op)
+                return 0
         if hasattr(operand, "name"):
-            return self._var_map.get(operand.name, 0)
+            if operand.name in self._var_map:
+                return self._var_map[operand.name]
+            self._fail_uncompilable("unknown-operand-name:%s" % operand.name)
+            return 0
+        self._fail_uncompilable("unsupported-operand:%r" % type(operand).__name__)
         return 0
 
     def _emit_pop_rax(self, value: int):
@@ -830,9 +842,19 @@ class RopCompiler:
 
     def _resolve_expr(self, node: ast.AST) -> int:
         if isinstance(node, ast.Constant):
-            return node.value if isinstance(node.value, int) else hash(str(node.value)) & 0xFFFFFFFF
+            if isinstance(node.value, int):
+                return node.value
+            # LA-826: non-integer constants (strings, floats, bytes) have no
+            # honest compilation to an immediate; hashing them minted a
+            # salted fake value.
+            self._fail_uncompilable("non-int-constant:%r" % type(node.value).__name__)
+            return 0
         if isinstance(node, ast.Name):
-            return self._var_map.get(node.id, 0)
+            if node.id in self._var_map:
+                return self._var_map[node.id]
+            # LA-826: an unknown variable is not zero.
+            self._fail_uncompilable("unknown-variable:%s" % node.id)
+            return 0
         if isinstance(node, ast.BinOp):
             lhs = self._resolve_expr(node.left)
             rhs = self._resolve_expr(node.right)
