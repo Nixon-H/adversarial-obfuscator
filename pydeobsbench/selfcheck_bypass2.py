@@ -93,10 +93,18 @@ if mpack:
     hm = re.search(r'_NX_SELF_HM = "([0-9a-f]{64})"', tampered)
     tok = re.search(r'_NX_SELF_TOK = "([^"]*)"', tampered)
     if ck and hm:
-        body = tampered.replace(ck.group(0), "", 1)
-        body = body.replace(hm.group(0), "", 1)
+        # LA-1086: the runtime filter skips LINES containing the stamp
+        # values; deleting only the assignment substrings leaves the
+        # newline and line remainder in the hashed stream -- a different
+        # byte stream than the runtime hashes, so the restamp validated
+        # nothing.  Replicate the line-granular exclusion exactly.
+        values = [ck.group(1), hm.group(1)]
         if tok:
-            body = body.replace(tok.group(0), "", 1)
+            values.append(tok.group(1))
+        lines = tampered.splitlines(keepends=True)
+        body = "".join(
+            l for l in lines
+            if not any(v and v in l for v in values))
         root = merkle(body.encode("utf-8"))
         # re-stamp the Merkle anchor with the recomputed root
         b2 = tampered.replace(ck.group(1), root, 1)

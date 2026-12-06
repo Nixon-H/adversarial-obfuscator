@@ -84,7 +84,20 @@ def main():
             plain = bytes(c ^ k for c, k in zip(ciphertext, stream[:len(ciphertext)]))
         else:
             plain = bytes(b ^ key[i % len(key)] for i, b in enumerate(packed))
+        # LA-1079: plat comes from the artifact's NATIVE_BLOBS dict --
+        # artifact-controlled input.  Absolute paths or ../ components
+        # escape outdir into arbitrary writes.  Fail closed.
+        if (os.path.basename(plat) != plat or plat in ("", ".", "..")
+                or "\x00" in plat):
+            print("%s: unsafe platform key %r -- refused" % (plat, plat))
+            rc = 1
+            continue
         p = os.path.join(outdir, plat + os.path.splitext(art)[1].replace(".py", ".so"))
+        # belt-and-suspenders: the resolved path must stay inside outdir
+        if not os.path.realpath(p).startswith(os.path.realpath(outdir) + os.sep):
+            print("%s: resolved path escapes outdir -- refused" % plat)
+            rc = 1
+            continue
         with open(p, "wb") as fh:
             fh.write(plain)
         print("%s: %d bytes, magic=%r -> %s" % (plat, len(plain), plain[:4], p))
