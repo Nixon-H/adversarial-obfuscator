@@ -505,6 +505,11 @@ class RopCompiler:
         self._gadgets_by_cat = gadgets_db or finder.by_category("pop")
         self._chain = RopChain()
         self._var_map: dict[str, int] = {}
+        # Compile-time memory model for the narrow case that IS honest:
+        # a constant store earlier in the same straight-line chain.  Loads
+        # of any other address are runtime-dependent dataflow and cannot be
+        # folded into immediate-bearing chain words.
+        self._mem_map: dict[int, int] = {}
         self._label_counter = 0
         # Unhandled AST node types seen by _fallback_compile. Each entry
         # records the node class name; fallback_count counts emissions.
@@ -517,6 +522,7 @@ class RopCompiler:
     def compile(self, func_def: ast.FunctionDef) -> RopChain:
         self._chain = RopChain(source_func=func_def.name)
         self._var_map = {}
+        self._mem_map = {}
         self._label_counter = 0
         self.warnings = []
         self.fallback_count = 0
@@ -529,7 +535,10 @@ class RopCompiler:
     def compile_ir_function(self, ir_func: dict) -> list[int]:
         self._chain = RopChain(source_func=ir_func.get("name", ""))
         self._var_map = {}
+        self._mem_map = {}
         self._label_counter = 0
+        self.warnings = []
+        self.fallback_count = 0
 
         blocks = ir_func.get("blocks", [])
         if not blocks:
@@ -846,23 +855,50 @@ class RopCompiler:
         self._chain.append_addr(0x4010F0)
 
     def _compile_ir_load(self, instr: dict):
-        ptr = self._var_val(instr.get("ptr", "0"))
+        warnings_before = len(self.warnings)
+        ptr = self._var_val(instr.get("ptr", "0")) & 0xFFFFFFFFFFFFFFFF
+        ptr_known = len(self.warnings) == warnings_before
         load_g = self.finder.find("mov rax, [rdi]; ret") or self.finder.find("mov rax, [rdi]")
         if load_g:
             self._emit_pop_imm("rdi", ptr)
             self._chain.append_addr(load_g.address)
+        else:
+            self._fail_uncompilable("missing-load-gadget")
         result = instr.get("result")
         if result:
-            self._var_map[result] = 0
+            # A load result is runtime memory, not an immediate.  The only
+            # value this straight-line compiler can honestly propagate is
+            # one written by an earlier constant store in the same chain;
+            # anything else used downstream would be fabricated dataflow.
+            if ptr_known and ptr in self._mem_map:
+                self._var_map[result] = self._mem_map[ptr]
+            else:
+                self._fail_uncompilable(
+                    "runtime-memory-load:%s" % (result or "?"))
+                self._var_map[result] = 0
 
     def _compile_ir_store(self, instr: dict):
-        val = self._var_val(instr.get("value", "0"))
-        ptr = self._var_val(instr.get("ptr", "0"))
+        value_warnings = len(self.warnings)
+        val = self._var_val(instr.get("value", "0")) & 0xFFFFFFFFFFFFFFFF
+        value_known = len(self.warnings) == value_warnings
+        ptr_warnings = len(self.warnings)
+        ptr = self._var_val(instr.get("ptr", "0")) & 0xFFFFFFFFFFFFFFFF
+        ptr_known = len(self.warnings) == ptr_warnings
         store_g = self.finder.find("mov [rdi], rax; ret") or self.finder.find("mov [rdi], rax")
         if store_g:
             self._emit_pop_imm("rdi", ptr)
             self._emit_pop_imm("rax", val)
             self._chain.append_addr(store_g.address)
+        else:
+            self._fail_uncompilable("missing-store-gadget")
+        if ptr_known and store_g:
+            if value_known:
+                self._mem_map[ptr] = val
+            else:
+                # The chain is already trap-poisoned by the bad value; do
+                # not let a stale earlier store make downstream folding look
+                # cleaner than the construct actually is.
+                self._mem_map.pop(ptr, None)
 
     def _compile_ir_icmp(self, instr: dict):
         operands = instr.get("operands", [])
@@ -932,7 +968,18 @@ class RopCompiler:
             self._fail_uncompilable("unsupported-unaryop:%s" % op_name)
             return 0
         if isinstance(node, ast.Call):
+            # Even when the callee target is known, this design-time chain
+            # compiler does not model the callee's result register.  Folding
+            # the call expression to zero fabricates the value consumed by
+            # the surrounding arithmetic or return.
+            self._fail_uncompilable(
+                "unsupported-expression-call:%s" % self._get_call_name(node))
             return 0
+        # Every remaining expression form (containers, comparisons,
+        # comprehensions, attribute/subscript access, ...) lacks a chain
+        # compilation here.  Silent zero was the LA-826 fabrication path.
+        self._fail_uncompilable(
+            "unsupported-expression:%s" % type(node).__name__)
         return 0
 
     @property

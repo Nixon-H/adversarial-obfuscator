@@ -196,6 +196,52 @@ class TestRopCompiler:
         finder.find_gadgets()
         return RopCompiler(finder=finder)
 
+    def _compile_ast_cleanly(self, source: str):
+        """Compile a zero-argument constant-data function and reject every
+        poisoned or warned compilation before the chain is trusted."""
+        compiler = self._make_compiler()
+        func = ast.parse(source).body[0]
+        assert isinstance(func, ast.FunctionDef)
+        chain = compiler.compile(func)
+        assert compiler.warnings == []
+        assert compiler.fallback_count == 0
+        assert TRAP_PLACEHOLDER not in chain.entries
+        return compiler, chain
+
+    def _assert_ast_chain_result(self, source: str, expected_rax: int):
+        compiler, chain = self._compile_ast_cleanly(source)
+        state = ChainExecutor(compiler.finder).execute(chain)
+        assert state["registers"]["rax"] == expected_rax
+        return state
+
+    def _compile_ir_cleanly(self, ir_func: dict):
+        finder = GadgetFinder()
+        finder.find_gadgets()
+        compiler = RopCompiler(finder=finder)
+        entries = compiler.compile_ir_function(ir_func)
+        assert isinstance(entries, list)
+        assert entries == compiler.chain.entries
+        assert compiler.warnings == []
+        assert compiler.fallback_count == 0
+        assert TRAP_PLACEHOLDER not in entries
+        return compiler, compiler.chain
+
+    def _assert_ir_chain_result(self, ir_func: dict, expected_rax: int):
+        compiler, chain = self._compile_ir_cleanly(ir_func)
+        state = ChainExecutor(compiler.finder).execute(chain)
+        assert state["registers"]["rax"] == expected_rax
+        return state
+
+    def _assert_control_flow_trap(self, source: str, node_name: str):
+        compiler = self._make_compiler()
+        chain = compiler.compile(ast.parse(source).body[0])
+        assert any("uncompilable-control-flow:%s" % node_name in w
+                   for w in compiler.warnings)
+        assert compiler.fallback_count >= 1
+        assert TRAP_PLACEHOLDER in chain.entries
+        with pytest.raises(ChainExecutionError):
+            ChainExecutor(compiler.finder).execute(chain)
+
     def test_compile_empty_function(self):
         compiler = self._make_compiler()
         tree = ast.parse("def empty(): pass")
@@ -206,69 +252,42 @@ class TestRopCompiler:
         assert chain.source_func == "empty"
 
     def test_compile_simple_add(self):
-        compiler = self._make_compiler()
-        tree = ast.parse("def add(a, b): return a + b")
-        func = tree.body[0]
-        chain = compiler.compile(func)
-        assert chain.gadget_count > 0
-        assert all(isinstance(e, int) for e in chain.entries)
+        # Runtime parameters have no input model in this compiler; using
+        # them here would validate the trap-poisoned path, not addition.
+        # Concrete constants exercise the same gadgets with honest source
+        # semantics: 7 + 5 = 12.
+        self._assert_ast_chain_result("def add(): return 7 + 5", 12)
 
     def test_compile_simple_sub(self):
-        compiler = self._make_compiler()
-        tree = ast.parse("def sub(a, b): return a - b")
-        func = tree.body[0]
-        chain = compiler.compile(func)
-        assert chain.gadget_count > 0
+        self._assert_ast_chain_result("def sub(): return 10 - 3", 7)
 
     def test_compile_return_constant(self):
-        compiler = self._make_compiler()
-        tree = ast.parse("def answer(): return 42")
-        func = tree.body[0]
-        chain = compiler.compile(func)
-        assert chain.gadget_count > 0
-        # Expect: pop rax; ret with 42, then ret
-        bytes_data = chain.to_bytes()
-        assert 42 in chain.entries or b"\x2a" in bytes_data
+        compiler, chain = self._compile_ast_cleanly("def answer(): return 42")
+        assert 42 in chain.entries
+        state = ChainExecutor(compiler.finder).execute(chain)
+        assert state["registers"]["rax"] == 42
 
     def test_compile_if_statement(self):
-        compiler = self._make_compiler()
-        tree = ast.parse("def cond(x):\n    if x:\n        return 1\n    return 0")
-        func = tree.body[0]
-        chain = compiler.compile(func)
-        assert chain.gadget_count > 0
+        self._assert_control_flow_trap(
+            "def cond(x):\n    if x:\n        return 1\n    return 0", "If")
 
     def test_compile_for_loop(self):
-        compiler = self._make_compiler()
-        tree = ast.parse("def loop():\n    for i in range(3):\n        pass")
-        func = tree.body[0]
-        chain = compiler.compile(func)
-        assert chain.gadget_count > 0
+        self._assert_control_flow_trap(
+            "def loop():\n    for i in range(3):\n        pass", "For")
 
     def test_compile_with_assignment(self):
-        compiler = self._make_compiler()
-        tree = ast.parse("def assign():\n    x = 42\n    y = x + 1\n    return y")
-        func = tree.body[0]
-        chain = compiler.compile(func)
-        assert chain.gadget_count > 0
+        self._assert_ast_chain_result(
+            "def assign():\n    x = 42\n    y = x + 1\n    return y", 43)
 
     def test_compile_augmented_assign(self):
-        compiler = self._make_compiler()
-        tree = ast.parse("def accum():\n    x = 10\n    x += 5\n    return x")
-        func = tree.body[0]
-        chain = compiler.compile(func)
-        assert chain.gadget_count > 0
+        self._assert_ast_chain_result(
+            "def accum():\n    x = 10\n    x += 5\n    return x", 15)
 
     def test_compile_while_loop(self):
-        compiler = self._make_compiler()
-        tree = ast.parse("def wh():\n    while False:\n        pass")
-        func = tree.body[0]
-        chain = compiler.compile(func)
-        assert chain.gadget_count > 0
+        self._assert_control_flow_trap(
+            "def wh():\n    while False:\n        pass", "While")
 
     def test_compile_ir_add(self):
-        finder = GadgetFinder()
-        finder.find_gadgets()
-        compiler = RopCompiler(finder=finder)
         ir_func = {
             "name": "@test_ir_add",
             "return_type": "i32",
@@ -283,14 +302,9 @@ class TestRopCompiler:
                                "type": "i32", "value": "%0"},
             }],
         }
-        chain = compiler.compile_ir_function(ir_func)
-        assert isinstance(chain, list)
-        assert len(chain) > 0
+        self._assert_ir_chain_result(ir_func, 7)
 
     def test_compile_ir_sub(self):
-        finder = GadgetFinder()
-        finder.find_gadgets()
-        compiler = RopCompiler(finder=finder)
         ir_func = {
             "name": "@test_ir_sub",
             "return_type": "i32",
@@ -304,13 +318,9 @@ class TestRopCompiler:
                                "type": "i32", "value": "%0"},
             }],
         }
-        chain = compiler.compile_ir_function(ir_func)
-        assert len(chain) > 0
+        self._assert_ir_chain_result(ir_func, 7)
 
     def test_compile_ir_xor(self):
-        finder = GadgetFinder()
-        finder.find_gadgets()
-        compiler = RopCompiler(finder=finder)
         ir_func = {
             "name": "@test_ir_xor",
             "blocks": [{
@@ -323,33 +333,28 @@ class TestRopCompiler:
                                "type": "i32", "value": "%0"},
             }],
         }
-        chain = compiler.compile_ir_function(ir_func)
-        assert len(chain) > 0
+        self._assert_ir_chain_result(ir_func, 0)
 
     def test_compile_ir_store_and_load(self):
-        finder = GadgetFinder()
-        finder.find_gadgets()
-        compiler = RopCompiler(finder=finder)
+        # alloca has no honest chain compilation (there is no stack-frame
+        # allocator in the linear chain model).  A constant memory address
+        # exercises the real store/load gadgets and has exact semantics.
         ir_func = {
             "name": "@test_store",
             "blocks": [{
                 "label": "entry",
                 "instructions": [
-                    {"opcode": "alloca", "result": "%ptr", "size": 16},
-                    {"opcode": "store", "value": "42", "ptr": "%ptr"},
-                    {"opcode": "load", "result": "%val", "ptr": "%ptr"},
+                    {"opcode": "store", "value": "42", "ptr": "0x9000"},
+                    {"opcode": "load", "result": "%val", "ptr": "0x9000"},
                 ],
                 "terminator": {"opcode": "ret", "void": False,
                                "type": "i32", "value": "%val"},
             }],
         }
-        chain = compiler.compile_ir_function(ir_func)
-        assert len(chain) > 0
+        state = self._assert_ir_chain_result(ir_func, 42)
+        assert state["memory"][0x9000] == 42
 
     def test_compile_ir_icmp(self):
-        finder = GadgetFinder()
-        finder.find_gadgets()
-        compiler = RopCompiler(finder=finder)
         ir_func = {
             "name": "@test_icmp",
             "blocks": [{
@@ -362,20 +367,20 @@ class TestRopCompiler:
                                "type": "i1", "value": "%cmp"},
             }],
         }
-        chain = compiler.compile_ir_function(ir_func)
-        assert len(chain) > 0
+        state = self._assert_ir_chain_result(ir_func, 1)
+        assert state["flags"]["zf"] == 1
 
     def test_produces_valid_chain_structure(self):
-        """A valid chain must be a flat list of 8-byte-aligned integers."""
-        finder = GadgetFinder()
-        finder.find_gadgets()
-        compiler = RopCompiler(finder=finder)
-        tree = ast.parse("def foo(): return 1 + 2")
-        chain = compiler.compile(tree.body[0])
+        """A valid chain must be a flat list of 8-byte-aligned integers —
+        and shape is necessary, not sufficient: it must also execute the
+        source computation without trap poisoning."""
+        compiler, chain = self._compile_ast_cleanly("def foo(): return 1 + 2")
         assert len(chain.entries) > 0
         for entry in chain.entries:
             assert isinstance(entry, int)
             assert 0 <= entry < (1 << 64)
+        state = ChainExecutor(compiler.finder).execute(chain)
+        assert state["registers"]["rax"] == 3
 
 
 # =========================================================================
@@ -898,18 +903,20 @@ class TestIntegration:
                 == ex.execute(chain)["registers"])
 
     def test_sample_rop_chain_produced(self):
-        """Produce a sample ROP chain for a simple function and verify
-        it has the right shape."""
+        """Produce a sample ROP chain for a simple constant-data function
+        and verify both structure and executed result."""
         finder = GadgetFinder()
         finder.find_gadgets()
         compiler = RopCompiler(finder=finder)
-        tree = ast.parse("def license_check(user_key):\n    return user_key ^ 0xABCD")
+        tree = ast.parse("def license_check():\n    key = 0x1234\n    return key ^ 0xABCD")
         chain = compiler.compile(tree.body[0])
         assert chain.gadget_count > 0
-        # chain should have: pop rax (addr + imm), xor gadget addr, pop rax (ret val), ret
+        assert compiler.warnings == []
+        assert TRAP_PLACEHOLDER not in chain.entries
         assert chain.gadget_count >= 3, (
             f"Expected at least 3 entries, got {chain.gadget_count}"
         )
-        # verify all entries are unique-ish addresses
         for e in chain.entries:
             assert isinstance(e, int)
+        state = ChainExecutor(finder).execute(chain)
+        assert state["registers"]["rax"] == (0x1234 ^ 0xABCD)
