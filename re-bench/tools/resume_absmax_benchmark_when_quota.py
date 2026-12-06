@@ -20,10 +20,15 @@ KERN_MODEL='kern/inkling-2-mini'
 TOKEN_FREE_MODEL='tokenharbor/deepseek-v4.1-flash:free'
 TOKEN_PAID_MODEL='tokenharbor/deepseek-v4.1-flash-1017'
 MODEL=os.environ.get('ABSMAX_BENCH_MODEL',KERN_MODEL)
-# Authorised lanes only. Do not substitute unauthorized models here: the
-# operator-authorised lanes are the built-in OpenCode Hy4 free lane, the
-# TokenHarbor free lane, and the TokenHarbor 1017 fallback.
-LANES=[KERN_MODEL,TOKEN_FREE_MODEL,TOKEN_PAID_MODEL]
+# Authorised lanes only, per AGENTS.md: the operator-directed primary lane
+# is opencode-go/deepseek-v4.1-flash (cache-hit telemetry); the prior Kern
+# lane is kern/inkling-2-mini; TokenHarbor fallbacks are the three flash
+# variants.  The Hy4 lane is retired and must not return.  LA-1243: the
+# primary lane was missing here entirely, so the watchdog resumed
+# everything EXCEPT the lane the operator actually directed.
+OPENCODE_GO_MODEL='opencode-go/deepseek-v4.1-flash'
+TOKEN_FLASH_MODEL='tokenharbor/deepseek-v4.1-flash'
+LANES=[OPENCODE_GO_MODEL,KERN_MODEL,TOKEN_FLASH_MODEL,TOKEN_FREE_MODEL,TOKEN_PAID_MODEL]
 PROXY_SOCKET=Path('/home/nixon/absmax-tokenharbor-proxy/tokenharbor.sock')
 KERN_PROXY_SOCKET=Path('/home/nixon/absmax-tokenharbor-proxy/kern.sock')
 STOP=ORCH/'STOP_RESUME'
