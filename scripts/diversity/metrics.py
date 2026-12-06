@@ -176,8 +176,13 @@ def compute_bytecode_similarity(path_a: str, path_b: str) -> float:
             src_a = f.read()
         with open(path_b, encoding="utf-8") as f:
             src_b = f.read()
-    except (OSError, UnicodeDecodeError):
-        return 0.0
+    except (OSError, UnicodeDecodeError) as exc:
+        # LA-454: returning 0.0 here conflated every operational failure
+        # (missing file, permissions, encoding) with the legitimate score
+        # for completely dissimilar inputs -- a measurement failure
+        # silently became "maximum diversity".  It is not a score; raise.
+        raise ValueError(
+            f"bytecode similarity cannot be measured: {exc}") from exc
 
     def opcode_stream(source):
         try:
@@ -200,7 +205,9 @@ def compute_bytecode_similarity(path_a: str, path_b: str) -> float:
     data_a = opcode_stream(src_a)
     data_b = opcode_stream(src_b)
     if not data_a or not data_b:
-        return 0.0
+        raise ValueError(
+            "bytecode similarity cannot be measured: at least one input "
+            "does not compile, so there is no bytecode to compare")
 
     def ngrams(data, n=4):
         c = Counter()
@@ -261,19 +268,34 @@ def compute_diversity_matrix(variants: list) -> Dict[Tuple[int, int], dict]:
         for j, b in enumerate(variants):
             if i >= j:
                 continue
-            if trees[a] is None or trees[b] is None:
-                continue
             pair = (i, j)
-            cfg_sim = compute_cfg_similarity(trees[a], trees[b])
-            ast_sim = compute_ast_similarity(trees[a], trees[b])
-            ir_sim = compute_ir_similarity(trees[a], trees[b])
-            bytecode_sim = compute_bytecode_similarity(a, b)
+            # LA-453: pairs involving unparsable or unmeasurable variants
+            # used to VANISH from the matrix entirely while num_variants
+            # still counted every supplied path -- consumers computed
+            # diversity statistics over a silently censored sample.  An
+            # invalid pair is now present and explicitly marked, so the
+            # consumer must reckon with it.
+            if trees[a] is None or trees[b] is None:
+                matrix[pair] = {
+                    "valid": False,
+                    "error": "unparseable variant in pair",
+                }
+                continue
+            try:
+                cfg_sim = compute_cfg_similarity(trees[a], trees[b])
+                ast_sim = compute_ast_similarity(trees[a], trees[b])
+                ir_sim = compute_ir_similarity(trees[a], trees[b])
+                bytecode_sim = compute_bytecode_similarity(a, b)
+            except ValueError as exc:
+                matrix[pair] = {"valid": False, "error": str(exc)}
+                continue
 
             overall_diversity = 1.0 - (
                 cfg_sim * 0.30 + ast_sim * 0.25 + ir_sim * 0.25 + bytecode_sim * 0.20
             )
 
             matrix[pair] = {
+                "valid": True,
                 "cfg_similarity": cfg_sim,
                 "ast_similarity": ast_sim,
                 "ir_similarity": ir_sim,
@@ -340,13 +362,20 @@ class DiversityMetrics:
 
     def compare_all(self, variants: list) -> dict:
         matrix = compute_diversity_matrix(variants)
-        diversities = [v["overall_diversity"] for v in matrix.values()]
+        valid = [v for v in matrix.values() if v.get("valid")]
+        invalid = [v for v in matrix.values() if not v.get("valid")]
+        diversities = [v["overall_diversity"] for v in valid]
         return {
             "num_variants": len(variants),
             "num_pairs": len(matrix),
-            "min_diversity": round(min(diversities), 4) if diversities else 0.0,
-            "max_diversity": round(max(diversities), 4) if diversities else 0.0,
-            "mean_diversity": round(sum(diversities) / max(len(diversities), 1), 4),
+            # LA-453: the diversity statistics are explicitly scoped to
+            # the pairs that could be measured, and the censorship is
+            # visible in the summary rather than silent.
+            "num_valid_pairs": len(valid),
+            "num_invalid_pairs": len(invalid),
+            "min_diversity": round(min(diversities), 4) if diversities else None,
+            "max_diversity": round(max(diversities), 4) if diversities else None,
+            "mean_diversity": round(sum(diversities) / len(diversities), 4) if diversities else None,
             "matrix": {f"({i},{j})": v for (i, j), v in matrix.items()},
         }
 

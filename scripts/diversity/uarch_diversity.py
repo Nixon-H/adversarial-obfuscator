@@ -274,12 +274,25 @@ class MicroarchitecturalDiversityGenerator:
             "max_nesting": 0,
             "branch_density": 0.0,
         }
+        # LA-457: max_nesting was initialized and never updated, so the
+        # fingerprint reported loop_nesting 0 for every input.  Track it
+        # with a depth-aware walk over loop bodies.
+        def _nesting_depth(node, depth):
+            best = depth
+            for child in ast.iter_child_nodes(node):
+                if isinstance(child, (ast.For, ast.While)):
+                    best = max(best, _nesting_depth(child, depth + 1))
+                else:
+                    best = max(best, _nesting_depth(child, depth))
+            return best
+
         for node in ast.walk(tree):
             counters["total_nodes"] += 1
             if isinstance(node, (ast.If, ast.IfExp)):
                 counters["branch_count"] += 1
             if isinstance(node, (ast.For, ast.While)):
                 counters["loop_count"] += 1
+        counters["max_nesting"] = _nesting_depth(tree, 0)
         if counters["total_nodes"] > 0:
             counters["branch_density"] = counters["branch_count"] / counters["total_nodes"]
         return counters

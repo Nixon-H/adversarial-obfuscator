@@ -5,6 +5,7 @@ fitness evaluation via AIBenchmark, selection, crossover/mutation, iteration.
 """
 
 import ast
+import hashlib
 import json
 import os
 import random
@@ -16,6 +17,40 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 sys.path.insert(0, _ROOT)
 
 from scripts.diversity import DiversityGenerator, generate_variant
+
+
+def _base_tree_cache(obj, source_path: str):
+    cached = getattr(obj, "_base_tree", None)
+    if cached is None:
+        try:
+            with open(source_path) as f:
+                cached = ast.parse(f.read())
+        except Exception:
+            cached = None
+        obj._base_tree = cached
+    return cached
+
+
+def _structural_divergence(base_tree, variant_tree) -> float:
+    """Syntax-only fitness proxy in (0, 1): how far the variant's AST
+    node-type multiset has moved from the source's.  Valid but identical
+    variants score near zero -- they are no diversity at all."""
+    if base_tree is None or variant_tree is None:
+        return 0.05
+    from collections import Counter
+
+    def types(t):
+        return Counter(type(n).__name__ for n in ast.walk(t))
+
+    ta, tb = types(base_tree), types(variant_tree)
+    keys = set(ta) | set(tb)
+    if not keys:
+        return 0.05
+    diff = sum(abs(ta[k] - tb[k]) for k in keys)
+    total = sum(ta[k] + tb[k] for k in keys)
+    ratio = diff / max(total, 1)
+    # floor above zero: a VALID variant always beats an invalid one (0.0)
+    return round(min(0.95, max(0.05, ratio)), 4)
 
 
 class GuidedDiversityGenerator:
@@ -107,12 +142,21 @@ class GuidedDiversityGenerator:
                 scores.append(0.0)
                 continue
             if benchmark is None:
+                # LA-449: the old fallback scored every syntactically
+                # valid variant exactly 0.5 -- selection was arbitrary
+                # ordering noise while the history reported "fitness".
+                # The honest syntax-only proxy measures what diversity
+                # evolution is actually for: structural divergence from
+                # the source, with zero for invalid variants.  It is a
+                # proxy -- recorded as such -- not a benchmark.
                 with open(p) as f:
                     try:
-                        ast.parse(f.read())
-                        scores.append(0.5)
-                    except SyntaxError:
+                        variant_tree = ast.parse(f.read())
+                    except (SyntaxError, ValueError):
                         scores.append(0.0)
+                        continue
+                scores.append(_structural_divergence(
+                    _base_tree_cache(self, source_path), variant_tree))
             else:
                 try:
                     results = benchmark.evaluate(source_path, p)
@@ -127,8 +171,16 @@ class GuidedDiversityGenerator:
         try:
             with open(parent_a_path) as f:
                 code_a = f.read()
-            seed_a = hash(code_a) & 0xFFFFFFFF
-            seed_b = hash(open(parent_b_path).read()) & 0xFFFFFFFF
+            # LA-448: built-in hash() is process-randomized for strings,
+            # so the same input population produced different evolutionary
+            # trajectories on every run -- defeating reproduction.  Seeds
+            # derive from SHA-256, stable across processes.
+            seed_a = int.from_bytes(
+                hashlib.sha256(code_a.encode()).digest()[:4], "big")
+            with open(parent_b_path) as fb:
+                code_b = fb.read()
+            seed_b = int.from_bytes(
+                hashlib.sha256(code_b.encode()).digest()[:4], "big")
             child_seed = seed_a ^ seed_b ^ index
             options = self._evolve_pass_set(code_a, child_seed)
             child_code = generate_variant(code_a, index, {
