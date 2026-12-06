@@ -59,14 +59,52 @@ def stage_temporal_keys(opts) -> dict:
         # What remains is scheduling metadata: which bucket, how long a bucket
         # is, whether the feature was on. That is safe to write and it is what
         # any future consumer would actually need to locate the window.
+        # Line audit LA-286: the stage used to write scheduling metadata
+        # and report the feature enabled while no ciphertext, key-schedule
+        # state, runtime hook, or consumer existed anywhere in the
+        # pipeline -- the advertised expiring-key protection could not
+        # affect execution.  The cryptographic truth: in a self-contained
+        # artifact, temporal expiration requires an external key service;
+        # anything the artifact carries to re-derive keys decrypts itself.
+        # What this stage can honestly evidence is that the derivation
+        # machinery itself is correct -- validated here in-build: window
+        # keys re-derive deterministically and differ across windows.
+        # Key material is then destroyed, as before.
+        # Validation that respects the forward-secrecy semantics, at probe
+        # indices small enough to be cheap: derivation cost is linear in
+        # the window index and the real current index is ~10^7-10^8, so
+        # cross-checking at the live window would multiply an already
+        # expensive operation.  An independent chain built from the SAME
+        # genesis must derive the SAME key for the SAME window
+        # (deterministic correctness), and consecutive windows must
+        # differ.  Machinery correctness does not depend on which wall-
+        # clock window it is exercised at.
+        _probe_a = TemporalKeyChain(genesis_secret=master_key,
+                                    window_seconds=window_seconds)
+        _probe_b = TemporalKeyChain(genesis_secret=master_key,
+                                    window_seconds=window_seconds)
+        _pa = _probe_a.derive_key_for_window(1)
+        _pb = _probe_b.derive_key_for_window(1)
+        _pn = _probe_a.derive_key_for_window(2)
+        _valid = (_pa.key == _pb.key) and (_pn.key != _pa.key)
+        if not _valid:
+            raise RuntimeError(
+                "temporal key derivation failed in-build validation: "
+                "same-genesis chains disagree or window keys do not evolve")
         tk_config = {
             "bucket_seconds": window_seconds,
             "current_bucket": current_key.index,
             "enabled": True,
+            "evidence": ("build-time validation only: derivation machinery "
+                         "verified deterministic; NO artifact binding exists "
+                         "-- temporal expiration in a self-contained artifact "
+                         "requires an external key service, so this feature "
+                         "does not affect the shipped artifact"),
         }
         tk_config_path = os.path.join(BUILD_DIR, "temporal_key_config.json")
         atomic_write(tk_config_path, json.dumps(tk_config, indent=2))
-        log("TEMPORAL_KEYS", f"Key derived for bucket {tk_config['current_bucket']}")
+        log("TEMPORAL_KEYS", f"Key derived for bucket {tk_config['current_bucket']} "
+                             "(validation evidence only -- no artifact binding)")
         return tk_config
     except Exception as e:
         log("ERROR", f"Temporal key phase failed: {e}")
