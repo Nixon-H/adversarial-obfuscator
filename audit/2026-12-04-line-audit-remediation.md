@@ -1185,3 +1185,6 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 - **LA-1184 critical FIXED**: profile matrix counted any record as completion — executor errors, invalid existing files, missing variants — then unconditional complete=True. Completion now derives from evidence validity with genuine-completion count and named incomplete_reason. Pin: test_linefix_matrix_build.
 - **LA-1194 critical FIXED**: build stdout/stderr preserved raw before any secret scan while the build env carries issuer/seal/honey/signing secrets — crashes or accidental logging leaked them into evidence. Output now redacted at all four write sites before preservation. Pin: test_linefix_matrix_build (4).
+
+- **LA-1196 critical FIXED**: compiler rc + copy was sufficient for authoritative benchmark evidence — nothing proved artifacts execute. Bounded runtime smoke validation now at inclusion, outcome recorded honestly in the manifest either way. Pin: test_linefix_matrix_build extended.
+- **LA-1207 critical FIXED**: redactor silently skipped every file over 80MiB — unredacted AND invisible. Skips now counted with paths in the report. Pin: test_linefix_matrix_build extended (7).

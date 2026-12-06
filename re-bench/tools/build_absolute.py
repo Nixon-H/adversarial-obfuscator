@@ -223,12 +223,27 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
     packed_sidecar=ws/(target+'_protected_Packed.py')
     if variant=='maximum-packed' and packed_sidecar.exists():
         candidates.insert(0,str(packed_sidecar))
+    smoke=None
     if p.returncode==0 and candidates:
         artifact=sorted(candidates,key=lambda x:os.path.getmtime(x))[-1]
         shutil.copy2(artifact,outdir/'artifact.py')
+        # LA-1196: a successful compile says nothing about whether the
+        # artifact executes.  Smoke-run it bounded; the outcome is evidence
+        # either way, recorded honestly rather than assumed.
+        try:
+            sp=subprocess.run([sys.executable,str(outdir/'artifact.py')],
+                              cwd=str(outdir),env=env,text=True,capture_output=True,timeout=60)
+            smoke={'ran':True,'returncode':sp.returncode,
+                   'stdout_tail':_redact_build_output((sp.stdout or '')[-300:],env),
+                   'stderr_tail':_redact_build_output((sp.stderr or '')[-300:],env)}
+        except subprocess.TimeoutExpired:
+            smoke={'ran':False,'reason':'smoke timeout 60s'}
+        except Exception as exc:
+            smoke={'ran':False,'reason':'smoke executor error: '+type(exc).__name__}
     manifest={
         'variant':variant,'target':target,'returncode':p.returncode,'elapsed_seconds':elapsed,
         'artifact_source_path':artifact,'artifact_copy':str(outdir/'artifact.py') if artifact else None,'artifact_selected_form':('recursive-packed-sidecar' if artifact==str(packed_sidecar) else 'dist-universal'),
+        'runtime_smoke':smoke,
         'artifact_sha256':sha256_file(outdir/'artifact.py') if artifact else None,
         'artifact_size':os.path.getsize(outdir/'artifact.py') if artifact else None,
         'host_fingerprint_sha256':hashlib.sha256(host_fp.encode()).hexdigest(),

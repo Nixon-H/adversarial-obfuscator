@@ -3,7 +3,7 @@
 
 Never prints secret values. Writes machine-readable counts and file paths only.
 """
-import ast, base64, hashlib, json, os, re, shutil, subprocess, sys
+import ast, base64, hashlib, json, os, re, shutil, subprocess
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -299,7 +299,12 @@ def redact_tree(root, secrets, skip_labels=frozenset()):
         if not p.is_file() or p.name=='artifact.py':
             continue
         try:
-            if p.stat().st_size>80*1024*1024: continue
+            if p.stat().st_size>80*1024*1024:
+                # LA-1207: silent skipping left large files unredacted AND
+                # invisible.  Count and list them in the report.
+                stats['oversize_files_skipped']=stats.get('oversize_files_skipped',0)+1
+                stats.setdefault('oversize_skipped_paths',[]).append(str(p))
+                continue
         except Exception:
             continue
         stats['files_scanned']+=1

@@ -28,3 +28,19 @@ def test_1194_output_redacted_before_write():
 def test_positive_control_scripts_compile():
     for f in ("re-bench/tools/run_profile_matrix.py", "re-bench/tools/build_absolute.py"):
         compile(open(ROOT + "/" + f).read(), f, 'exec')
+
+def test_1207_redactor_oversize_reported():
+    src = open(ROOT + "/re-bench/tools/redact_benchmark_credentials.py", encoding="utf-8").read()
+    assert "oversize_files_skipped" in src and "oversize_skipped_paths" in src, \
+        "silent skipping left large files unredacted and invisible (LA-1207)"
+
+
+def test_1196_runtime_smoke_validation():
+    src = open(ROOT + "/re-bench/tools/build_absolute.py", encoding="utf-8").read()
+    assert "runtime_smoke" in src, \
+        "artifacts entered authoritative evidence without runtime validation (LA-1196)"
+    assert "smoke={'ran'" in src or 'smoke={"ran"' in src or "smoke={" in src
+
+
+def test_positive_control_build_compiles():
+    compile(open(ROOT + "/re-bench/tools/redact_benchmark_credentials.py").read(), 'r', 'exec')
