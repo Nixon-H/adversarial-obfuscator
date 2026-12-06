@@ -62,6 +62,12 @@ class ReplayResult:
         return asdict(self)
 
 
+#: Attack types whose runner consumes only the binary (LA-318).
+_BINARY_INPUT_ATTACKS = frozenset({"angr", "ghidra", "bninja", "symbolic"})
+#: Attack types whose runner consumes only the source (LA-318).
+_SOURCE_INPUT_ATTACKS = frozenset({"llm"})
+
+
 class AttackReplay:
     def __init__(self, store_dir: str, redteam_config: Any = None):
         self.store = AttackCaptureStore(store_dir)
@@ -112,7 +118,18 @@ class AttackReplay:
             else None
         )
 
-        if binary_path is None or not os.path.exists(binary_path):
+        # Line audit LA-318: the input gate used to require BOTH inputs
+        # for every attack type, so a missing source fabricated a failed
+        # replay for binary-only attacks (angr/ghidra/bninja/symbolic
+        # never read the source) and a missing binary fabricated one for
+        # the source-only LLM attack -- artificial failures instead of
+        # evidence.  Require exactly what the runner consumes; unknown
+        # types pass through to the runner, which reports the honest
+        # unknown-type failure.
+        needs_binary = capture.attack_type in _BINARY_INPUT_ATTACKS
+        needs_source = capture.attack_type in _SOURCE_INPUT_ATTACKS
+
+        if needs_binary and (binary_path is None or not os.path.exists(binary_path)):
             return ReplayResult(
                 attack_id=attack_id,
                 attack_type=capture.attack_type,
@@ -124,7 +141,7 @@ class AttackReplay:
                 replayed_at=datetime.now(timezone.utc).isoformat(),
             )
 
-        if source_path is None or not os.path.exists(source_path):
+        if needs_source and (source_path is None or not os.path.exists(source_path)):
             return ReplayResult(
                 attack_id=attack_id,
                 attack_type=capture.attack_type,
@@ -147,10 +164,17 @@ class AttackReplay:
         #   * binary divergence is annotated on the result; new-build
         #     regression testing legitimately changes the binary, but
         #     the consumer must be able to see that it did.
-        _cur_bin = _sha256_file(binary_path)
-        _cur_src = _sha256_file(source_path)
-        _src_divergent = bool(capture.source_hash) and capture.source_hash != _cur_src
-        _bin_divergent = bool(capture.binary_hash) and capture.binary_hash != _cur_bin
+        # LA-318: an input the attack type does not consume may be absent
+        # -- hash what exists; an uncomputable hash is no evidence of
+        # divergence either way.
+        _cur_bin = (_sha256_file(binary_path)
+                    if binary_path and os.path.exists(binary_path) else None)
+        _cur_src = (_sha256_file(source_path)
+                    if source_path and os.path.exists(source_path) else None)
+        _src_divergent = (bool(capture.source_hash) and _cur_src is not None
+                          and capture.source_hash != _cur_src)
+        _bin_divergent = (bool(capture.binary_hash) and _cur_bin is not None
+                          and capture.binary_hash != _cur_bin)
         if _src_divergent:
             return ReplayResult(
                 attack_id=attack_id,
