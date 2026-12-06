@@ -136,8 +136,44 @@ class AttackReplay:
                 replayed_at=datetime.now(timezone.utc).isoformat(),
             )
 
+        # Line audit LA-317: captures store binary_hash/source_hash
+        # specifically so comparisons use the same inputs, but replay
+        # never recomputed either -- any current paths were compared
+        # against the old capture and changed inputs were misreported as
+        # protection regressions or non-regressions.  Enforcement:
+        #   * source divergence means a DIFFERENT protected program --
+        #     the comparison is not regression evidence at all, and the
+        #     result says so instead of comparing.
+        #   * binary divergence is annotated on the result; new-build
+        #     regression testing legitimately changes the binary, but
+        #     the consumer must be able to see that it did.
+        _cur_bin = _sha256_file(binary_path)
+        _cur_src = _sha256_file(source_path)
+        _src_divergent = bool(capture.source_hash) and capture.source_hash != _cur_src
+        _bin_divergent = bool(capture.binary_hash) and capture.binary_hash != _cur_bin
+        if _src_divergent:
+            return ReplayResult(
+                attack_id=attack_id,
+                attack_type=capture.attack_type,
+                original_results=capture.results,
+                replayed_results={"status": "incomparable",
+                                  "error": "source input diverged from capture",
+                                  "captured_source_hash": capture.source_hash,
+                                  "current_source_hash": _cur_src},
+                match=False,
+                similarity_score=0.0,
+                delta={"error": "comparison across different source inputs is "
+                                "not regression evidence",
+                       "input_divergence": {"source": True, "binary": _bin_divergent}},
+                replayed_at=datetime.now(timezone.utc).isoformat(),
+            )
+
         replayed_results = self._run_attack(capture.attack_type, binary_path, source_path)
         match, similarity, deltas = compare_results(capture.results, replayed_results)
+        if _bin_divergent and isinstance(deltas, dict):
+            deltas["input_divergence"] = {"binary": True, "source": False}
+        elif _bin_divergent and isinstance(deltas, list):
+            deltas.append({"input_divergence": {"binary": True, "source": False}})
 
         return ReplayResult(
             attack_id=attack_id,
