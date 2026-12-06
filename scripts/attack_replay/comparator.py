@@ -126,20 +126,29 @@ def _compare_values(
         all_keys = set(original.keys()) | set(replayed.keys())
         diffs = {}
         matches = []
+        missing = False
         for k in all_keys:
             if k not in original:
                 diffs[k] = {"added": replayed[k]}
                 matches.append(0.0)
+                missing = True
             elif k not in replayed:
                 diffs[k] = {"removed": original[k]}
                 matches.append(0.0)
+                missing = True
             else:
                 dm, ds, dd = _compare_values(k, original[k], replayed[k], tolerance)
                 matches.append(ds)
                 if not dm:
                     diffs.update(dd)
         avg_sim = sum(matches) / max(len(matches), 1)
-        all_match = avg_sim >= (1.0 - tolerance)
+        # Line audit LA-316: key membership used to contribute only a
+        # zero to the average, so 19 matching keys plus one missing
+        # critical key passed at 0.95 under default tolerance -- a
+        # regression confined to one important field passed as a match.
+        # The documented contract is that missing keys are total
+        # mismatches regardless of how well the rest compare.
+        all_match = (not missing) and avg_sim >= (1.0 - tolerance)
         return all_match, avg_sim, diffs
 
     return original == replayed, 1.0 if original == replayed else 0.0, {}
@@ -157,13 +166,16 @@ def compare_results(
     similarities = []
     deltas = []
 
+    missing_key = False
     for key in all_keys:
         if key not in original:
             deltas.append({key: {"status": "missing_in_original"}})
             similarities.append(0.0)
+            missing_key = True
         elif key not in replayed:
             deltas.append({key: {"status": "missing_in_replayed"}})
             similarities.append(0.0)
+            missing_key = True
         else:
             match, sim, diff = _compare_values(key, original[key], replayed[key], tolerance)
             similarities.append(sim)
@@ -171,7 +183,9 @@ def compare_results(
                 deltas.append(diff)
 
     overall_similarity = sum(similarities) / max(len(similarities), 1)
-    overall_match = overall_similarity >= (1.0 - tolerance)
+    # LA-316: missing keys are total mismatches per the documented
+    # contract -- they must not be diluted by matching keys.
+    overall_match = (not missing_key) and overall_similarity >= (1.0 - tolerance)
 
     return overall_match, overall_similarity, deltas
 
