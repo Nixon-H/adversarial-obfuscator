@@ -64,6 +64,10 @@ class DetectionResult:
     minor_count: int
     scan_path: str
     timestamp: str
+    # LA-524: when the scan target itself could not be scanned (missing
+    # path), the result must carry that fact -- an empty patterns list
+    # alone is indistinguishable from a clean scan.
+    scan_error: "str | None" = None
 
 
 # Known false-confidence patterns with severity and remediation guidance.

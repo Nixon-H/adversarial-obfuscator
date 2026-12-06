@@ -182,6 +182,16 @@ class CircuitEvaluator:
                     in_degree[dep_gid] -= dep_gate.operands.count(gid)
                     if in_degree[dep_gid] == 0:
                         queue.append(dep_gid)
+        # LA-535: gates that never reach in-degree zero -- cyclic or
+        # malformed operand references -- used to be silently absent
+        # from the order, and evaluation then zero-filled their values.
+        # A circuit that cannot be ordered is not a circuit: refuse.
+        if len(order) != len(circuit.gates):
+            missing = sorted(set(circuit.gates) - set(order))
+            raise ValueError(
+                "circuit is cyclic or malformed: gates %s never reach "
+                "in-degree zero; evaluation would zero-fill them"
+                % (missing,))
         return order
 
 

@@ -31,9 +31,23 @@ from .detector import ConfidencePattern, DetectionResult, FalseConfidenceDetecto
 
 
 def scan_source(path: str) -> DetectionResult:
-    """Run the full false-confidence scan on a source path (file or directory)."""
+    """Run the full false-confidence scan on a source path (file or directory).
+
+    LA-524: same-line duplicate matches inflated every count unless the
+    caller remembered to invoke deduplicate_patterns separately -- the
+    scan itself now deduplicates, since a duplicated finding is never
+    evidence of anything twice.
+    """
     detector = FalseConfidenceDetector(path)
-    return detector.scan_all()
+    result = detector.scan_all()
+    deduped = deduplicate_patterns(result.patterns_found)
+    if len(deduped) != len(result.patterns_found):
+        result.patterns_found = deduped
+        result.total_count = len(deduped)
+        result.critical_count = sum(1 for p in deduped if p.severity == "critical")
+        result.major_count = sum(1 for p in deduped if p.severity == "major")
+        result.minor_count = sum(1 for p in deduped if p.severity == "minor")
+    return result
 
 
 def scan_tests(path: str) -> DetectionResult:
@@ -97,6 +111,20 @@ def scan_all(paths: List[str]) -> Dict[str, DetectionResult]:
     for path in paths:
         if os.path.isfile(path) or os.path.isdir(path):
             results[path] = scan_source(path)
+        else:
+            # LA-524: nonexistent paths used to vanish from the results
+            # entirely -- the caller could not distinguish "scanned,
+            # clean" from "never scanned at all".  Record the absence.
+            results[path] = DetectionResult(
+                patterns_found=[],
+                total_count=0,
+                critical_count=0,
+                major_count=0,
+                minor_count=0,
+                scan_path=path,
+                timestamp=time.strftime("%Y-%m-%dT%H:%M:%S"),
+                scan_error="path does not exist",
+            )
     return results
 
 

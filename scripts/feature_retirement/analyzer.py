@@ -299,6 +299,17 @@ class RetirementAnalyzer:
         Computes effectiveness, overhead, survivability; checks file existence;
         applies heuristic rules to determine RetirementStatus.
         """
+        # LA-532: unknown feature names used to sail through with an
+        # empty metadata dict and still receive numerical effectiveness/
+        # overhead/survivability scores plus a KEEP/MONITOR/DEPRECATE
+        # verdict -- a full retirement assessment of a feature that does
+        # not exist.  Refuse: the analyzer cannot assess what it does
+        # not know.
+        if feature_name not in self.feature_map:
+            raise KeyError(
+                "assess_feature: unknown feature %r -- no metadata, no "
+                "verdict. Known features: %d entries in feature_map"
+                % (feature_name, len(self.feature_map)))
         info = self.feature_map.get(feature_name, {})
         effectiveness = self.compute_effectiveness(feature_name, info)
         overhead = self.compute_overhead(feature_name, info)
