@@ -60,13 +60,8 @@ def recompute_self_ck(src):
     import hashlib
 
     ck = CK.search(src)
-    hm = HM.search(src)
-    tok = TOK.search(src)
     if not ck:
         return src, False
-    ck_v = ck.group("val")
-    hm_v = hm.group("val") if hm else ""
-    tok_v = tok.group("val") if tok else ""
     # LA-1367: production excludes ONLY exact-assignment slot lines
     # (`NAME = "value"` with no inner quotes) -- substring exclusion was the
     # obsolete injection lane narrowed in 4901e8e6.  The attack must
