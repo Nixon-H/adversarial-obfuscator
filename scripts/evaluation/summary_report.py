@@ -55,14 +55,39 @@ class EvaluationSummary:
 
         protection_effectiveness_score = self._compute_weighted_score(scores)
 
+        # LA-512: the final 0-100 score averaged components regardless of
+        # whether they carried measurement or fabrication -- a composite
+        # built on simulated tool output and analytic projections was
+        # presented as one authoritative effectiveness rating.  The score
+        # now carries its evidence composition: how much of the weight
+        # came from measured evidence vs simulation vs uncalibrated
+        # projection.  A score whose mass is mostly non-measured is not
+        # measurement-grade evidence and says so.
+        evidence_composition = self._classify_component_evidence(
+            cost_result, multi_tool_result, survivability_result,
+            difficulty_result, economic_result, scores)
+
         executive_summary = self._generate_executive_summary(
             protection_effectiveness_score, scores,
             cost_result, multi_tool_result, survivability_result,
             difficulty_result, economic_result,
         )
 
+        measured_weight = evidence_composition.get('measured_weight', 0.0)
+        total_weight = evidence_composition.get('total_weight', 1.0)
+        measured_fraction = measured_weight / max(total_weight, 1e-9)
         return {
             'protection_effectiveness_score': round(protection_effectiveness_score, 2),
+            'evidence_composition': evidence_composition,
+            'measured_evidence_fraction': round(measured_fraction, 3),
+            'evidence_grade': (
+                'measurement_grade' if measured_fraction >= 0.8
+                else 'mixed_evidence' if measured_fraction >= 0.4
+                else 'projection_grade'),
+            'evidence_grade_boundary': (
+                None if measured_fraction >= 0.8 else
+                'most of this score derives from simulated or uncalibrated '
+                'projections, not measurements of the artifact'),
             'component_scores': scores,
             'executive_summary': executive_summary,
             'details': {
@@ -133,6 +158,42 @@ class EvaluationSummary:
         if total_cost > 100000:
             return 50.0
         return 20.0
+
+    def _classify_component_evidence(self, cost_result, multi_tool_result,
+                                     survivability_result, difficulty_result,
+                                     economic_result, scores) -> dict:
+        """Classify each component's evidence class and accumulate the
+        weight carried by genuinely measured evidence."""
+        classes = {}
+        # cost model + difficulty curves are analytic projections by
+        # construction (their own provenance labeling says so)
+        classes['cost_model'] = 'uncalibrated_projection'
+        classes['difficulty'] = 'analytic_projection'
+        classes['economic'] = 'uncalibrated_projection'
+        # multi-tool: honestly simulated vs measured per LA-1276/LA-506
+        if multi_tool_result.get('composite_measured'):
+            classes['multi_tool'] = 'measured'
+        elif multi_tool_result.get('composite_score') is None:
+            classes['multi_tool'] = 'unmeasured'
+        else:
+            classes['multi_tool'] = 'simulated_projection'
+        # survivability: measured through structural probes (real artifact
+        # analysis), though individual probe semantics vary
+        classes['survivability'] = 'measured' if scores.get('survivability_score') is not None else 'unmeasured'
+
+        measured_weight = 0.0
+        total_weight = 0.0
+        for key, weight in self.WEIGHTS.items():
+            score_key = f'{key}_score'
+            if score_key in scores and scores[score_key] is not None:
+                total_weight += weight
+                if classes.get(key) == 'measured':
+                    measured_weight += weight
+        return {
+            'component_classes': classes,
+            'measured_weight': measured_weight,
+            'total_weight': total_weight,
+        }
 
     def _compute_weighted_score(self, scores: dict) -> float:
         total = 0.0

@@ -1829,3 +1829,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-510 (high): VM opcode recovery measured name novelty -- root-fixed: dispatch recoverability structure (static literal tables recoverable-low vs computed dispatch resistant-high).
 - LA-511 (high): fragment isolation used textual patterns and invented counts -- root-fixed: real pipeline-named fragments from AST, isolation = no cross-references to sibling fragments. Vacuous perfectly-hidden 1.0 fail-closed to 0.0. Pins: tests/test_linefix_survivability_probes.py (9).
 
+
+- LA-512 (high): executive effectiveness score averaged components regardless of evidence validity -- root-fixed: evidence-composition classification per component, measured-evidence fraction, honest evidence_grade (measurement/mixed/projection) with explicit boundary note when projection-dominated. Pins: tests/test_linefix_summary_report.py (4).
