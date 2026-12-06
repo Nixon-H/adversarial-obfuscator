@@ -1188,3 +1188,6 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 - **LA-1196 critical FIXED**: compiler rc + copy was sufficient for authoritative benchmark evidence — nothing proved artifacts execute. Bounded runtime smoke validation now at inclusion, outcome recorded honestly in the manifest either way. Pin: test_linefix_matrix_build extended.
 - **LA-1207 critical FIXED**: redactor silently skipped every file over 80MiB — unredacted AND invisible. Skips now counted with paths in the report. Pin: test_linefix_matrix_build extended (7).
+
+- **LA-1208 critical FIXED**: malformed/missing licences swallowed silently shrank the redaction inventory; failed parse left km=None and the customer mask derived from str(None) — fake coverage. Failures now surface in the report; None-material derivation raises honestly. Pin: test_linefix_redactor_inventory.
+- **LA-1209 critical FIXED**: operator mask derived from the redactor's current NX_TABLE_SHARD with no basis visibility — rotated/absent shards made coverage uncertain invisibly. Derivation basis now recorded per variant in the report. Pin: test_linefix_redactor_inventory (4).

@@ -6,6 +6,11 @@ Never prints secret values. Writes machine-readable counts and file paths only.
 import ast, base64, hashlib, json, os, re, shutil, subprocess
 from pathlib import Path
 
+# LA-1208/1209: collection outcomes must be visible.  The inventory function's
+# return shape is consumed in several places, so failures and derivation
+# bases accumulate here and surface in the redaction report.
+COLLECTION_STATE={'failures':[],'derivation_notes':[]}
+
 ROOT=Path(__file__).resolve().parents[2]
 AI=ROOT/'re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/ai_benchmark'
 LIVE=Path('/home/nixon/absmax-ai-workspaces')
@@ -149,6 +154,8 @@ def collect_license_derived_secrets():
         (Path('/home/nixon/absmax-scratch/cloud-final4-secrets'),'cloud-final4'),
     ]
     for root,artifact_subdir in secret_root_configs:
+      collection_failures=COLLECTION_STATE['failures']
+      derivation_notes=COLLECTION_STATE['derivation_notes']
       for sec in sorted(root.glob('*/cipher')):
         variant=sec.parent.name
         try:
@@ -163,8 +170,11 @@ def collect_license_derived_secrets():
             sig=lic.get('sig')
             if isinstance(sig,str) and sig:
                 out.append((sig,'licence-sig'))
-        except Exception:
+        except Exception as lic_exc:
             km=None
+            # LA-1208: a malformed or missing licence silently shrank the
+            # redaction inventory -- coverage nobody knew was absent.
+            collection_failures.append('%s:%s' % (variant, type(lic_exc).__name__))
         try:
             shard=(sec/'nx_seal_shard.hex').read_text().strip()
             if shard: out.append((shard,'nx-seal-shard'))
@@ -189,6 +199,10 @@ def collect_license_derived_secrets():
             raw=bytes(a^b for a,b in zip(s0,s1))
             bm=hashlib.sha256(str(lit['_NX_BUILD_ID']).encode()).digest()
             basekey=bytes(b^bm[i%len(bm)] for i,b in enumerate(raw))
+            if km is None:
+                # LA-1208: deriving the customer mask from str(None) yields
+                # a key matching nothing -- fake coverage.  Fail honestly.
+                raise ValueError('licence key_material absent; customer mask underivable')
             cm=hashlib.sha256(b'nx-customer:'+str(km).encode()).digest()
             eff=bytes(b^cm[i%len(cm)] for i,b in enumerate(basekey))
             derived_pairs=[('licence-customer-mask',cm),('licence-effective-native-key',eff)]
@@ -207,6 +221,11 @@ def collect_license_derived_secrets():
                 om=hashlib.sha256(material).digest()
                 effop=bytes(b^om[i%len(om)] for i,b in enumerate(eff))
                 derived_pairs.extend([('licence-operator-mask',om),('licence-effective-native-key-operator',effop)])
+            # LA-1209: the operator mask derives from THIS process's current
+            # NX_TABLE_SHARD; a rotated or absent shard makes the derivation
+            # uncertain.  Record the basis so coverage is honestly judgeable.
+            derivation_notes.append('operator-derivation:seal-bytes=%d,table-shard-present=%s'
+                                    % (len(seal), bool(table)))
             for label,val in derived_pairs:
                 out.extend([(val.hex(),label),(val.hex().upper(),label),(base64.b64encode(val).decode(),label)])
         except Exception:
@@ -361,7 +380,7 @@ def main():
     roots=[AI,LIVE,STATE,*EXTRA_EVIDENCE_ROOTS]
     roots.extend(x for x in matrix_roots if x not in roots)
     reports=[redact_tree(r,secrets,skip_labels={'licence-hwid'} if r in EXTRA_EVIDENCE_ROOTS else frozenset()) for r in roots]
-    report={'secret_variable_names':[k for k,_ in env_pairs],'opencode_config_secret_labels':[k for k,_ in config_pairs],'licence_derived_redaction_labels':sorted(set(label for _,label in derived)),'expanded_secret_representation_count':len(secrets),'redaction':'exact-match environment credential and licence-derived key redaction; artifact.py files skipped to preserve byte-identical evidence','reports':reports}
+    report={'secret_variable_names':[k for k,_ in env_pairs],'opencode_config_secret_labels':[k for k,_ in config_pairs],'licence_derived_redaction_labels':sorted(set(label for _,label in derived)),'licence_collection_failures':COLLECTION_STATE['failures'],'operator_derivation_notes':COLLECTION_STATE['derivation_notes'],'expanded_secret_representation_count':len(secrets),'redaction':'exact-match environment credential and licence-derived key redaction; artifact.py files skipped to preserve byte-identical evidence','reports':reports}
     dest=AI/'credential_redaction_report.json'
     dest.parent.mkdir(parents=True,exist_ok=True)
     dest.write_text(json.dumps(report,indent=2))
