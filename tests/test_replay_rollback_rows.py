@@ -26,7 +26,7 @@ from obfuscator.build_manifest import (  # noqa: E402
     MANIFEST_PIN_ENV, verify_manifest, write_manifest,
 )
 from obfuscator.rollback import (  # noqa: E402
-    MARK_NAME, SCHEMA, check_rollback, read_mark, write_mark,
+    MARK_NAME, check_rollback, read_mark, write_mark,
 )
 
 try:
