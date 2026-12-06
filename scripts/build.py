@@ -3181,7 +3181,13 @@ in config/default.json.
                 print("=" * 60 + "\n")
 
                 _sat_path = os.path.join(BUILD_DIR, "context_saturation_report.json")
+                # LA-688: these numbers are static AST heuristics --
+                # no LLM is involved in their production and their
+                # relationship to transformer attention degradation is
+                # unvalidated.  The report must say so.
                 atomic_write(_sat_path, json.dumps({
+                    "measurement_basis": "static_ast_heuristic_not_llm_behavior",
+                    "validated_against_llm": False,
                     "token_utilization": _token_util,
                     "attention_degradation": _attn_degr,
                     "context_collapse": _ctx_coll,
@@ -3225,7 +3231,9 @@ in config/default.json.
 
                 _pr_path = os.path.join(BUILD_DIR, "prompt_resistance_report.json")
                 atomic_write(_pr_path, json.dumps({
-                    "intent_obscurity": _intent_obs,
+
+                    "measurement_basis": "static_ast_comparison_not_llm_behavior",
+                    "validated_against_llm": False,                    "intent_obscurity": _intent_obs,
                     "semantic_recoverability": _sem_recov,
                     "prompt_resistance_score": _res_score,
                 }, indent=2))

@@ -2,10 +2,15 @@
 context_saturation.py
 
 Purpose:
-Context Window Saturation Metrics — quantify how obfuscation degrades LLM
-understanding by consuming context-window capacity with noise, confusing
-attention mechanisms, and collapsing meaningful patterns into repetitive
-or dead constructs.
+Context Window Saturation Metrics — static AST heuristics over the
+obfuscated artifact.
+
+LA-688 honesty note: despite the historical framing, NOTHING here
+measures LLM behavior.  "Attention degradation" is a weighted mix of
+nesting-depth variance, branch density, and identifier repetition;
+no transformer is involved and the proxies are unvalidated against
+any model.  Read every output as a structural heuristic, not a
+measurement of attention, understanding, or context-window mechanics.
 
 Architectural Role:
 One of three metric families (resilience, context_saturation, prompt_resistance).
@@ -122,9 +127,10 @@ class ContextSaturationMetrics:
         measure_attention_degradation
 
         Purpose:
-        Estimate how much transformer attention mechanisms are confused by
-        obfuscated code. Uses nesting depth variance, branch density, and
-        identifier repetition as proxy signals.
+        STRUCTURAL PROXY -- not an attention measurement.  Computes a
+        weighted mix of nesting-depth variance, branch density, and
+        identifier repetition.  No transformer is involved; the mapping
+        to attention degradation is unvalidated (LA-688).
 
         Inputs:
         - code (str): source code to analyse

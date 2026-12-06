@@ -3,6 +3,12 @@ prompt_resistance.py
 
 Purpose:
 Prompt Reconstruction Resistance — measure the difficulty of recovering
+
+LA-688 honesty note: these are static AST comparisons of the
+original and obfuscated sources.  No LLM prompt is constructed,
+no model is queried, and no reconstruction attempt is measured --
+the "resistance" numbers are structural similarity heuristics whose
+relationship to actual LLM reconstruction is unvalidated.
 original developer intent from obfuscated code using LLM-based prompt
 analysis. Quantifies how well obfuscation hides semantics across name
 overlap, AST type similarity, function name overlap, naming clarity,
