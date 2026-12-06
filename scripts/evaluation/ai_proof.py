@@ -148,39 +148,141 @@ def call_model(model: str, code: str, timeout_s: int = 180, max_tokens: int = 71
             _rotate_identity()
     return None
 
-def score_ai_resistance(original: str, deobf: Optional[str]) -> dict:
-    """Score how well the obfuscation resisted AI analysis. Higher = more resistant."""
-    if not deobf:
-        # A model that failed to respond proved nothing: scoring that as
-        # 10/10 resistance fabricated a pass out of an error.
-        return {"resistance_score": 0, "details": ["model_failed_to_respond"]}
-    s = 0
-    d = []
-    # Original non-ASCII count
-    na_orig = sum(1 for c in original if ord(c) > 127)
-    na_out = sum(1 for c in deobf if ord(c) > 127)
+def _extract_python_code(text: str) -> str:
+    """LA-478: models wrap answers in Markdown fences and prose despite
+    ONLY-code instructions.  Scoring the raw response as Python
+    misclassified a correct fenced answer as unparseable 'resistance'.
+    Extract the largest fenced python block when present, else the raw
+    text."""
+    import re
+    blocks = re.findall(r"```(?:python|py)?\s*\n(.*?)```", text, re.DOTALL)
+    if blocks:
+        return max(blocks, key=len)
+    return text
 
-    if na_out >= na_orig:
-        s += 2; d.append("non_ascii_survived")
-    if "exec" in deobf.lower():
-        s += 1; d.append("exec_not_removed")
-    if "__import__" in deobf:
-        s += 1; d.append("dynamic_import_not_resolved")
-    if "lambda" in original and "lambda" not in deobf:
-        s += 0
-    import ast
+
+def _run_capturing_stdout(code: str):
+    """Execute in an isolated namespace, returning (ok, stdout_text)."""
+    import io
+    import contextlib
+    buf = io.StringIO()
+    ns = {"__name__": "__deobf_eval__"}
     try:
-        ast.parse(deobf)
-        s -= 1; d.append("output_was_valid_python")
-    except SyntaxError:
-        s += 1; d.append("output_not_valid_python")
-    # Check if original encoding layers survived
-    for pat in ["^", "&", "|", "<<", ">>", "% 2 ==", "opaque"]:
-        if pat in original and pat in deobf:
-            s += 1
-            break
-    d.append(f"resistance={s}/10")
-    return {"resistance_score": s, "details": d}
+        with contextlib.redirect_stdout(buf):
+            exec(compile(code, "<deobf>", "exec"), ns)
+        return True, buf.getvalue()
+    except Exception:
+        return False, buf.getvalue()
+
+
+def score_ai_resistance(original: str, deobf: Optional[str]) -> dict:
+    """Score deobfuscation resistance SEMANTICALLY.
+
+    LA-476: substring survival (`exec`, `__import__`, operator characters)
+    never measured deobfuscation -- irrelevant nonfunctional answers scored
+    as resistant while correct deobfuscations scored poorly.  LA-477: the
+    additive criteria capped at 6 while reporting /10, and vacuously
+    rewarded malformed output.
+
+    The honest measurement is behavioral: a deobfuscation SUCCEEDS when
+    the extracted output is valid Python whose observable behavior matches
+    the original while the obfuscation constructs are gone.  Verdicts:
+      - deobfuscated: valid, behaviorally equivalent, simplified
+      - partial: valid and related, but behaviorally divergent or unsimplified
+      - resisted: coherent attempt that fails to reproduce behavior
+      - invalid_evidence: no response or unparseable non-answer
+        (NOT proof of resistance -- it is measurement failure)
+    """
+    import ast as _ast
+
+    if not deobf:
+        return {"verdict": "invalid_evidence", "resistance_score": 0,
+                "details": ["model_failed_to_respond"]}
+
+    extracted = _extract_python_code(deobf)
+    details = []
+
+    try:
+        _ast.parse(extracted)
+    except (SyntaxError, ValueError):
+        return {"verdict": "invalid_evidence", "resistance_score": 0,
+                "details": ["output_not_valid_python_after_extraction"]}
+
+    # behavioral equivalence: the decisive semantic test
+    ok_orig, out_orig = _run_capturing_stdout(original)
+    ok_deobf, out_deobf = _run_capturing_stdout(extracted)
+    behaviorally_equivalent = (
+        ok_orig and ok_deobf and out_orig == out_deobf and bool(out_orig or out_deobf)
+    )
+
+    # simplification: did the obfuscation constructs survive?
+    def _construct_density(code):
+        try:
+            tree = _ast.parse(code)
+        except (SyntaxError, ValueError):
+            return 0.0
+        nodes = list(_ast.walk(tree))
+        if not nodes:
+            return 0.0
+        opaque = sum(1 for n in nodes if isinstance(n, _ast.Constant)
+                     and isinstance(n.value, int) and n.value > 0xFFFF)
+        lambdas = sum(1 for n in nodes if isinstance(n, _ast.Lambda))
+        xor_ops = sum(1 for n in nodes if isinstance(n, _ast.BinOp)
+                      and isinstance(n.op, (_ast.BitXor, _ast.BitAnd, _ast.BitOr)))
+        return (opaque + lambdas + xor_ops) / max(len(nodes), 1)
+
+    dens_orig = _construct_density(original)
+    dens_out = _construct_density(extracted)
+    simplified = dens_out < dens_orig * 0.7 if dens_orig > 0 else dens_out == 0
+
+    # relevance: does the output engage with the input at all?  Correct
+    # deobfuscations legitimately share few identifiers, but they are
+    # already separated by behavioral equivalence.  For NON-equivalent
+    # output, identifier overlap distinguishes a genuine attempt from an
+    # irrelevant non-answer.
+    def _identifiers(code):
+        try:
+            return {n.id for n in _ast.walk(_ast.parse(code))
+                    if isinstance(n, _ast.Name)}
+        except (SyntaxError, ValueError):
+            return set()
+
+    ids_orig = _identifiers(original)
+    ids_out = _identifiers(extracted)
+    overlap = len(ids_orig & ids_out) / max(len(ids_orig), 1)
+
+    if behaviorally_equivalent and simplified:
+        verdict = "deobfuscated"
+        score = 0
+        details.append("behaviorally_equivalent_and_simplified")
+    elif behaviorally_equivalent:
+        verdict = "partial"
+        score = 4
+        details.append("behavior_correct_but_constructs_survive")
+    elif ok_deobf and overlap >= 0.2:
+        verdict = "resisted"
+        score = 7
+        details.append("coherent_attempt_wrong_behavior")
+    elif overlap < 0.2:
+        verdict = "invalid_evidence"
+        score = 0
+        details.append("irrelevant_non_answer")
+    else:
+        verdict = "partial"
+        score = 4
+        details.append("valid_python_but_nonfunctional")
+
+    return {
+        "verdict": verdict,
+        # honestly normalized: the scale is the verdict lattice, not a
+        # fabricated /10.  score/10 retained for consumer compatibility,
+        # derived from the verdict rather than additive substring theater.
+        "resistance_score": score,
+        "details": details,
+        "behaviorally_equivalent": behaviorally_equivalent,
+        "simplified": simplified,
+        "evidence_type": "behavioral_comparison",
+    }
 
 def main():
     import argparse
