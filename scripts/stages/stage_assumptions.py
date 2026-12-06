@@ -114,9 +114,14 @@ def stage_assumptions(args) -> AssumptionReport:
 
     critical = report.critical_unsatisfied
     if critical:
-        log("ASSUMPTIONS", f"CRITICAL unsatisfied assumptions: {len(critical)}")
+        # Line audit LA-293: critical unsatisfied assumptions used to be
+        # printed and nothing more -- the build proceeded successfully
+        # after being told that assumptions required by its enabled
+        # protections were absent.  ERROR trips the error-count gate so
+        # the build fails honestly.
+        log("ERROR", f"CRITICAL unsatisfied assumptions: {len(critical)}")
         for a in critical:
-            log("ASSUMPTIONS", f"  [{a.feature}] {a.assumption} ({a.assumption_type})")
+            log("ERROR", f"  [{a.feature}] {a.assumption} ({a.assumption_type})")
 
     print()
     print(f"  {'='*60}")
