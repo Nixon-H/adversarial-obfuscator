@@ -35,8 +35,16 @@ def test_both_producers_pass_strip_flag():
     src = open("obfuscator/core/pipeline.py", encoding="utf-8").read()
     # setuptools producer
     assert "extra_link_args=['-flto', '-s']" in src
-    # direct-gcc producer, primary AND retry invocations
-    assert src.count('"-flto", "-s",') >= 2,         "both the primary and the retry gcc argv must strip"
+    # direct-gcc producer, primary AND retry invocations. The strip pin
+    # keys on the argv constructions, not on adjacency with -flto: -flto
+    # was deliberately dropped from the payload-scale link on 2026-12-04
+    # (link timeout, see the in-tree comment), so the "-flto", "-s"
+    # adjacency this pin originally matched no longer exists. The
+    # invariant is that BOTH argv carry "-s".
+    for argv in ("_gcc_argv", "_gcc_retry"):
+        start = src.index(argv + " = [")
+        end = src.index("]", start)
+        assert '"-s",' in src[start:end],             argv + " must pass -s at link time"
 
 
 def test_visibility_comment_no_longer_misdescribes():

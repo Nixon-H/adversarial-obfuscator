@@ -77,14 +77,14 @@ def test_the_package_names_a_real_prose_false_positive_in_transforms():
     false positive becomes an example of a real finding, and the reviewer
     would be told the opposite of the truth.
     """
-    text = _line(TRANSFORMS, 2715).strip()
-    assert text, "transforms.py:2715 no longer exists"
+    text = _line(TRANSFORMS, 2972).strip()
+    assert text, "transforms.py:2972 no longer exists"
     assert text.startswith("#"), (
-        "§4.3 cites transforms.py:2715 as a comment false positive, but the "
+        "§4.3 cites transforms.py:2972 as a comment false positive, but the "
         "line is now code: %r" % (text,))
     assert "exec" in text, (
         "the cited line should be the comment containing 'exec': %r" % (text,))
-    assert "transforms.py" in _package() and "2715" in _package()
+    assert "transforms.py" in _package() and "2972" in _package()
 
 
 def test_the_package_names_a_real_prose_false_positive_in_section_split():
@@ -119,12 +119,16 @@ def test_sources_request_sites_are_inside_emitted_templates():
     """
     spans = _template_spans(SOURCES)
     assert spans, "sources.py no longer contains emitted template strings"
-    cited = [2214, 2847, 2908, 2926, 2994, 3215, 3231]
+    with open(SOURCES, encoding="utf-8") as fh:
+        lines = fh.read().splitlines()
+    # The pre-fix form of this test pinned seven hard-coded line numbers,
+    # which rotted on the first edit above them while the underlying claim
+    # stayed true. §4.4's actual invariant is stronger and does not rot:
+    # EVERY request call in sources.py is code inside the artefact.
+    cited = [i + 1 for i, ln in enumerate(lines)
+             if _SINK in ln or _ALIASED in ln]
+    assert cited, "sources.py no longer contains any request call sites"
     for line in cited:
-        text = _line(SOURCES, line)
-        assert _SINK in text or _ALIASED in text, (
-            "cited line sources.py:%d no longer holds a request call: %r"
-            % (line, text.strip()))
         inside = any(start <= line <= end for start, end in spans)
         assert inside, (
             "sources.py:%d is a request call OUTSIDE any emitted template; "
