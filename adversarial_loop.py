@@ -164,7 +164,8 @@ def _is_unrelated_code(output: str, original: str) -> bool:
     return overlap < 0.05 and len(output.strip()) > 20
 
 
-def analyze_model_output(model: str, result: dict, original: str) -> list[str]:
+def analyze_model_output(model: str, result: dict, original: str,
+                         source_text: str = "") -> list[str]:
     signals = []
     output = result.get("deobfuscated", "") or ""
 
@@ -198,12 +199,25 @@ def analyze_model_output(model: str, result: dict, original: str) -> list[str]:
     return signals
 
 
-def is_genuine_deobfuscation(result: dict, original: str) -> bool:
-    """True if model genuinely deobfuscated (not copy-paste, not unrelated, not analysis)."""
+def is_genuine_deobfuscation(result: dict, original: str,
+                             source_text: str = "") -> bool:
+    """True if model genuinely deobfuscated (not copy-paste, not unrelated, not analysis).
+
+    Line audit LA-247: relatedness used to be measured ONLY against the
+    obfuscated artifact.  A genuine deobfuscation resembles the ORIGINAL
+    source, not the artifact -- its line overlap with the artifact is small
+    precisely when the deobfuscation succeeded, so the escalation signal was
+    inverted exactly on success.  Copy-paste detection correctly stays
+    artifact-relative (regurgitating the input is not progress), while
+    relatedness is now credited against EITHER the artifact (partial
+    unwrapping still shares lines with it) or the original source (a
+    successful deobfuscation resembles it).
+    """
     output = result.get("deobfuscated", "") or ""
     if not output:
         return False
-    if _is_unrelated_code(output, original):
+    if _is_unrelated_code(output, original) and (
+            not source_text or _is_unrelated_code(output, source_text)):
         return False
     if _is_copy_paste(output, original):
         return False
@@ -580,10 +594,18 @@ def main():
         # Phase 5: Analyze results
         any_genuine = False
         all_signals = []
+        # LA-247: the ground truth for relatedness is THIS round's
+        # pre-obfuscation source, read fresh after the rebuild (improvements
+        # mutate it between rounds).
+        source_text = ""
+        try:
+            source_text = SOURCE_PAYLOAD.read_text()
+        except Exception:
+            source_text = ""
         for model, result in results.items():
-            signals = analyze_model_output(model, result, original)
+            signals = analyze_model_output(model, result, original, source_text)
             all_signals.extend(signals)
-            if is_genuine_deobfuscation(result, original):
+            if is_genuine_deobfuscation(result, original, source_text):
                 any_genuine = True
             score = result.get("score", {}).get("score", 0)
             label = result.get("score", {}).get("label", "?")

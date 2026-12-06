@@ -4438,6 +4438,14 @@ if __name__ in ("__main__", "__mp_main__"):
                 # so poisoning only the join would leave the real path
                 # unhardened (and the wrapper would look like it covered
                 # everything when it did not).
+                # Line audit LA-245: the wrapper used to end in
+                # `except Exception: pass` -- if the hardening function
+                # itself raised, detection AND enforcement silently did
+                # nothing and the payload ran with the real key on a
+                # potentially hostile host.  The detector-error posture is
+                # fail-closed: any exception in this path is indistinguishable
+                # from a tampered detector, so enforcement exits exactly the
+                # way a positive detection does.
                 _section_snippet += (
                     "\ntry:\n"
                     "    if not %s():\n"
@@ -4448,7 +4456,8 @@ if __name__ in ("__main__", "__mp_main__"):
                     "        def _nx_section_stream(_p, _k):\n"
                     "            return _nx_stream_real(_p, bytes([_b ^ 0x5A for _b in _k]))\n"
                     "except Exception:\n"
-                    "    pass\n"
+                    "    import os as _nx_harden_exit_os\n"
+                    "    _nx_harden_exit_os._exit(137)\n"
                 ) % (_hard_fn, "JOIN_FUNC_PLACEHOLDER", "JOIN_FUNC_PLACEHOLDER")
                 _section_snippet = _section_snippet.replace(
                     "JOIN_FUNC_PLACEHOLDER", _ss_name)
