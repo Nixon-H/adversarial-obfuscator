@@ -163,6 +163,23 @@ def test_state_machine_replay(sigma_params):
     valid_copy = sm.verify_transition(proof_copy)
     assert not valid_copy, "Direct replay of a copy should also be rejected"
 
+    # LA-1583 regression pin: the nonce is cryptographically bound into
+    # the Fiat-Shamir transcript.  Copying a valid proof with an
+    # incremented nonce -- the measured bypass -- must FAIL verification
+    # even on a fresh machine that has seen no nonce at all.
+    import copy as _copy
+    sm_fresh = StateMachine(initial_state=42, group=sigma_params,
+                            secret=sm._secret)
+    clone = _copy.deepcopy(state_proof)
+    clone.nonce += 1
+    assert not sm_fresh.verify_transition(clone), (
+        "incremented-nonce clone verified: the nonce is outside the "
+        "transcript and replay detection is bypassable")
+    # positive control on the fresh machine: the unmodified proof verifies.
+    sm_fresh2 = StateMachine(initial_state=42, group=sigma_params,
+                             secret=sm._secret)
+    assert sm_fresh2.verify_transition(_copy.deepcopy(state_proof))
+
 
 def test_state_machine_wrong_state_commitment(sigma_params):
     """Negative test: proof with a different state commitment (same secret key) is rejected."""
@@ -229,16 +246,76 @@ def test_phase_zk_state_runs(tmp_path, monkeypatch, sigma_params):
     monkeypatch.setattr(sigma_module, "generate_parameters",
                         lambda bits=1024: sigma_params)
 
+    # LA-1584: the stage binds the state machine to real artifact bytes.
+    # The pre-fix fixture provided no payload at all and accepted a
+    # random self-certified transition as evidence; the stage now
+    # refuses to run without something to bind.
+    payload_file = tmp_path / "payload.py"
+    payload_file.write_bytes(b"print('protected payload')\n")
+
     class FakeArgs:
         zk_state = True
         zk_state_config = ""
         build_dir = str(tmp_path)
+        payload = str(payload_file)
+        output = ""
 
     manifest = stage_zk_state(FakeArgs())
     assert manifest is not None, "Should return a manifest when enabled"
     assert manifest["zk_state"] is True
     assert manifest["state_machine"]["transition_valid"] is True
     assert manifest["latency_ms"]["total"] > 0
+    # the commitment chain is anchored to the artifact bytes, provenance
+    # recorded honestly.
+    import hashlib as _hl
+    want = _hl.sha256(b"print('protected payload')\n").hexdigest()
+    assert manifest["binding"]["payload_sha256"] == want
+    assert "payload" in manifest["binding"]["bound_inputs"]
+    assert manifest["binding"]["verification"] == "independent-machine"
+
+
+def test_phase_zk_state_refuses_bindingless_self_certification(tmp_path, monkeypatch, sigma_params):
+    """LA-1584 regression pin: with no payload or artifact bytes to bind,
+    the stage must REFUSE rather than self-certify a random state."""
+    from scripts.stages.stage_zk_state import stage_zk_state
+    import scripts.zk_state.sigma_protocol as sigma_module
+    monkeypatch.setattr(sigma_module, "generate_parameters",
+                        lambda bits=1024: sigma_params)
+
+    class BareArgs:
+        zk_state = True
+        zk_state_config = ""
+        build_dir = str(tmp_path)
+        payload = ""
+        output = ""
+
+    assert stage_zk_state(BareArgs()) is None
+
+
+def test_phase_zk_state_binding_is_deterministic(tmp_path, monkeypatch, sigma_params):
+    """LA-1584: identical artifact bytes yield identical initial state --
+    the state is evidence-bound, not random."""
+    from scripts.stages.stage_zk_state import stage_zk_state
+    import scripts.zk_state.sigma_protocol as sigma_module
+    monkeypatch.setattr(sigma_module, "generate_parameters",
+                        lambda bits=1024: sigma_params)
+    payload_file = tmp_path / "payload.py"
+    payload_file.write_bytes(b"x = 1\n")
+
+    class FakeArgs:
+        zk_state = True
+        zk_state_config = ""
+        build_dir = str(tmp_path)
+        payload = str(payload_file)
+        output = ""
+
+    m1 = stage_zk_state(FakeArgs())
+    m2 = stage_zk_state(FakeArgs())
+    assert m1["state_machine"]["initial_state"] == m2["state_machine"]["initial_state"]
+    # and DIFFERENT bytes bind a different state
+    payload_file.write_bytes(b"x = 2\n")
+    m3 = stage_zk_state(FakeArgs())
+    assert m3["state_machine"]["initial_state"] != m1["state_machine"]["initial_state"]
 
 
 def test_phase_zk_state_disabled():
@@ -306,6 +383,18 @@ def test_verifier_replay_detection(sigma_params):
 
     replay_check = verifier.check_replay(proof1)
     assert not replay_check, "Already-seen nonce should be rejected"
+
+    # LA-1583 regression pin (execution path): an incremented-nonce clone
+    # of a valid execution proof must fail sigma verification on a fresh
+    # verifier -- the nonce is inside the transcript now.
+    import copy as _copy
+    clone = _copy.deepcopy(proof1)
+    clone.nonce += 1
+    fresh = StateBoundVerifier(group=prover.group)
+    clone_result = fresh.verify_execution(clone, state)
+    assert not clone_result.valid, (
+        "incremented-nonce execution clone verified: replay detection "
+        "bypassable because the nonce was outside the transcript")
 
 
 # =========================================================================

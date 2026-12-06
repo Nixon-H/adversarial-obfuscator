@@ -138,9 +138,14 @@ class StateMachine:
         if secret is None:
             secret = self._secret
 
-        proof = self._prover.prove_state(self._state_commitment, secret)
-
+        # LA-1583: the nonce must be cryptographically bound into the
+        # proven value.  Proving over the bare commitment left the nonce
+        # outside the Fiat-Shamir transcript, so copying a valid proof
+        # with nonce+1 verified -- replay detection was bypassable.
         self._nonce += 1
+        from .sigma_protocol import bind_nonce_to_transcript
+        bound = bind_nonce_to_transcript(self._state_commitment, self._nonce)
+        proof = self._prover.prove_state(bound, secret)
 
         sp = StateProof(
             state_commitment=self._state_commitment,
@@ -183,7 +188,12 @@ class StateMachine:
             return False
 
         verifier = SigmaVerifier(self.group)
-        valid = verifier.verify_state(proof.transition_proof, proof.state_commitment)
+        # LA-1583: verify over the nonce-bound value exactly as proven --
+        # a copied proof with an incremented nonce recomputes to a
+        # different bound and fails the sigma verification.
+        from .sigma_protocol import bind_nonce_to_transcript
+        bound = bind_nonce_to_transcript(proof.state_commitment, proof.nonce)
+        valid = verifier.verify_state(proof.transition_proof, bound)
 
         if valid:
             self._used_nonces.add(proof.nonce)

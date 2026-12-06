@@ -465,3 +465,22 @@ class SigmaProtocol:
     def verify_proof(self, proof: Proof, state_commitment: int) -> bool:
         """Verify a Fiat-Shamir proof via SigmaVerifier."""
         return SigmaVerifier(self.group).verify_state(proof, state_commitment)
+
+
+def bind_nonce_to_transcript(value: int, nonce: int) -> int:
+    """Bind a replay-protection nonce into the sigma-proven value.
+
+    LA-1583: the nonce used for replay detection was metadata OUTSIDE
+    the Fiat-Shamir transcript -- copying a valid proof with nonce+1
+    verified, because nothing cryptographic covered the nonce.  Proving
+    over H(value || nonce) instead of the bare value means an
+    incremented nonce yields a different proven value and the copied
+    proof fails verification.  All inputs are public, so verifier and
+    prover compute the identical binding.
+    """
+    h = hashlib.sha256()
+    h.update(b"zk-nonce-bind-v1\x00")
+    h.update(value.to_bytes((value.bit_length() + 8) // 8 or 1, "big"))
+    h.update(b"\x00")
+    h.update(nonce.to_bytes(8, "big"))
+    return int.from_bytes(h.digest(), "big")

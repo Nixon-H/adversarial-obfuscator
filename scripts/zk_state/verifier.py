@@ -159,8 +159,12 @@ class StateBoundVerifier:
             execution_proof.inputs_hash,
         )
 
+        # LA-1583: verify over the nonce-bound value exactly as proven --
+        # an incremented-nonce clone recomputes to a different bound.
+        from .sigma_protocol import bind_nonce_to_transcript
+        bound = bind_nonce_to_transcript(combined, execution_proof.nonce)
         proof_valid = self._verifier.verify_state(
-            execution_proof.execution_proof, combined
+            execution_proof.execution_proof, bound
         )
 
         if proof_valid:

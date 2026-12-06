@@ -79,7 +79,42 @@ def stage_zk_state(args, ir_module=None):
     params = generate_parameters(1024)
     t_params = time.perf_counter()
 
-    initial_state = int.from_bytes(os.urandom(8), "big")
+    # LA-1584: the state machine must be bound to the protected artifact,
+    # not to randomness.  A random in-memory initial state self-certifies
+    # nothing -- the proof demonstrates the machine can verify itself,
+    # not that any artifact or execution is bound.  The initial state is
+    # derived from the payload bytes (and the protected artifact bytes
+    # when they already exist at this point), so the commitment chain
+    # anchors to exactly the artifact the build ships.  The manifest
+    # records precisely what was bound -- the evidence claim is only as
+    # strong as its binding provenance.
+    import hashlib as _hl
+    binding = _hl.sha256()
+    bound_inputs = []
+    payload_path = getattr(args, "payload", None)
+    payload_sha256 = ""
+    if payload_path and os.path.exists(payload_path):
+        with open(payload_path, "rb") as _pf:
+            payload_bytes = _pf.read()
+        payload_sha256 = _hl.sha256(payload_bytes).hexdigest()
+        binding.update(b"payload\x00")
+        binding.update(bytes.fromhex(payload_sha256))
+        bound_inputs.append("payload")
+    artifact_sha256 = ""
+    artifact_path = getattr(args, "output", None)
+    if artifact_path and os.path.exists(artifact_path):
+        with open(artifact_path, "rb") as _af:
+            artifact_bytes = _af.read()
+        artifact_sha256 = _hl.sha256(artifact_bytes).hexdigest()
+        binding.update(b"artifact\x00")
+        binding.update(bytes.fromhex(artifact_sha256))
+        bound_inputs.append("artifact")
+    if not bound_inputs:
+        log("ZK_STATE", "ERROR: no payload or artifact bytes available to "
+                        "bind -- refusing to self-certify a random state")
+        return None
+
+    initial_state = int.from_bytes(binding.digest(), "big") % params.q
     sm = StateMachine(initial_state, group=params)
     t_sm = time.perf_counter()
 
@@ -87,10 +122,21 @@ def stage_zk_state(args, ir_module=None):
     state_proof = sm.transition(transition_state)
     t_prove = time.perf_counter()
 
-    valid = sm.verify_transition(state_proof)
+    # Independent verification: a fresh machine holding the same key must
+    # verify the proof.  Same-machine self-verification is circular -- it
+    # only confirms the machine agrees with itself.
+    sm_independent = StateMachine(initial_state, group=params,
+                                  secret=sm._secret)
+    valid = sm_independent.verify_transition(state_proof)
     t_verify = time.perf_counter()
 
     state_commitment = sm.get_state_commitment()
+    binding_provenance = {
+        "bound_inputs": bound_inputs,
+        "payload_sha256": payload_sha256,
+        "artifact_sha256": artifact_sha256,
+        "verification": "independent-machine",
+    }
 
     manifest = {
         "zk_state": True,
@@ -117,6 +163,9 @@ def stage_zk_state(args, ir_module=None):
             "transition_valid": valid,
             "public_key": sm.get_public_key(),
         },
+        # LA-1584: what the commitment chain is actually anchored to --
+        # the evidence claim is only as strong as this provenance.
+        "binding": binding_provenance,
         "latency_ms": {
             "parameter_generation": (t_params - t_start) * 1000.0,
             "state_machine_init": (t_sm - t_params) * 1000.0,

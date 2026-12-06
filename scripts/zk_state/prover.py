@@ -157,8 +157,11 @@ class StateBoundProver:
 
         combined = _hash_combined(state_commitment, inputs_hash)
 
+        # LA-1583: nonce inside the transcript -- see state_machine.
         self._nonce += 1
-        proof = self._prover.prove_state(combined, self._secret)
+        from .sigma_protocol import bind_nonce_to_transcript
+        bound = bind_nonce_to_transcript(combined, self._nonce)
+        proof = self._prover.prove_state(bound, self._secret)
 
         exec_proof = ExecutionProof(
             state_commitment=state_commitment,
