@@ -56,7 +56,14 @@ class ExposureSimulator:
             protection_config = {}
         self._tracker.clear()
 
-        start_time = time.monotonic_ns()
+        # LA-520: the pre-fix measured the wall time of its own event-
+        # generation loop as "total execution" -- nanosecond-scale noise
+        # bearing no relation to modeled runtime.  Events now carry
+        # virtual-clock timestamps from a modeled execution window.
+        FN_WINDOW_NS = 1_000_000        # modeled 1ms per function execution
+        PROTECTED_SLICE_NS = 20_000     # modeled 20us plaintext flash when protected
+        FHE_SLICE_NS = 2_000            # modeled 2us flash inside the FHE VM
+        vclock = time.monotonic_ns()
         functions = getattr(ir_module, "functions", None) if ir_module else []
         function_names: List[str] = []
         if functions:
@@ -72,6 +79,7 @@ class ExposureSimulator:
             function_names = []
 
         for fn_name in function_names:
+            vclock_fn_start = vclock
             has_any = any([
                 protection_config.get("microjit", False),
                 protection_config.get("fragmentation", False),
@@ -79,13 +87,26 @@ class ExposureSimulator:
                 protection_config.get("fhe_vm", False),
             ])
             if not has_any:
-                self._tracker.record_appearance("bare", fn_name, b"sim_bare_pt")
-                self._tracker.record_disappearance("bare", fn_name, b"sim_bare_pt")
+                # LA-520: bare plaintext does not vanish nanoseconds after
+                # appearing -- in unprotected execution it stays exposed
+                # for the function's whole modeled lifetime.  The pre-fix
+                # back-to-back appear/disappear pair made unprotected
+                # code look BETTER protected than FHE (whose window was
+                # never closed and counted as worst-case under LA-516):
+                # the exact inversion the audit documents.
+                self._tracker.record_appearance(
+                    "bare", fn_name, b"sim_bare_pt", timestamp_ns=vclock)
+                self._tracker.record_disappearance(
+                    "bare", fn_name, b"sim_bare_pt",
+                    timestamp_ns=vclock + FN_WINDOW_NS)
 
             if protection_config.get("microjit", False):
-                self._tracker.record_appearance("microjit", fn_name, b"sim_microjit_pt")
+                self._tracker.record_appearance(
+                    "microjit", fn_name, b"sim_microjit_pt", timestamp_ns=vclock)
                 self._tracker.record_encryption("microjit", fn_name)
-                self._tracker.record_disappearance("microjit", fn_name, b"sim_microjit_ct")
+                self._tracker.record_disappearance(
+                    "microjit", fn_name, b"sim_microjit_ct",
+                    timestamp_ns=vclock + PROTECTED_SLICE_NS)
 
             if protection_config.get("fragmentation", False):
                 for fid in range(2):
@@ -100,11 +121,21 @@ class ExposureSimulator:
                 self._tracker.record_encryption("history_bound", fn_name)
 
             if protection_config.get("fhe_vm", False):
-                self._tracker.record_appearance("fhe_vm", fn_name, b"sim_fhe_pt")
+                self._tracker.record_appearance(
+                    "fhe_vm", fn_name, b"sim_fhe_pt", timestamp_ns=vclock)
                 self._tracker.record_encryption("fhe_vm", fn_name)
+                # LA-520: the pre-fix never closed the FHE window -- under
+                # LA-516 unclosed-is-worst-case semantics, the strongest
+                # protection modeled as the WORST exposure.  FHE plaintext
+                # flashes for the briefest modeled slice before re-encryption.
+                self._tracker.record_disappearance(
+                    "fhe_vm", fn_name, b"sim_fhe_ct",
+                    timestamp_ns=vclock + FHE_SLICE_NS)
 
-        end_time = time.monotonic_ns()
-        total_execution_ns = end_time - start_time
+            vclock = vclock_fn_start + FN_WINDOW_NS
+
+        total_execution_ns = (
+            FN_WINDOW_NS * len(function_names)) if function_names else 1
 
         metric = PlaintextExposureMetric(self._tracker)
         score = metric.compute_exposure_score(total_execution_ns)

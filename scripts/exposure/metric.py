@@ -119,7 +119,6 @@ class PlaintextExposureMetric:
         # plaintext lifetimes.
         measured = [ev for ev in events if ev.provenance == "runtime_measured"]
 
-        total_exposure = self._tracker.get_total_exposure_time()
         if total_execution_ns is None:
             if measured:
                 total_execution_ns = measured[-1].timestamp_ns - measured[0].timestamp_ns
@@ -128,16 +127,72 @@ class PlaintextExposureMetric:
         if total_execution_ns <= 0:
             total_execution_ns = 1
 
-        time_ratio = total_exposure / total_execution_ns
+        # LA-519: total exposure must be the UNION of exposure windows
+        # across all keys -- per-key sums double-count overlapping
+        # parallel exposures and could exceed total execution time.
+        merged_exposure = self._compute_merged_exposure_ns(measured)
+        # LA-517: the defaulted denominator is the instrumentation span
+        # itself, so the ratio is instrumentation-relative, never
+        # program-relative.  It is a valid upper bound on what the
+        # instrumentation observed but says nothing about uninstrumented
+        # runtime; consumers needing program-relative evidence must pass
+        # a real execution duration.  Ratios are clamped to [0,1]: with
+        # merged windows the union can never exceed the window it is
+        # measured against.
+        time_ratio = min(1.0, merged_exposure / total_execution_ns)
         appearances = sum(
             1 for ev in measured if ev.event_type == ExposureEventType.PLAINTEXT_APPEARS
         )
         max_contiguous = self._compute_max_contiguous_exposure()
         max_possible = total_execution_ns
-        contiguity_ratio = max_contiguous / max_possible if max_possible > 0 else 0.0
+        contiguity_ratio = min(1.0, max_contiguous / max_possible) if max_possible > 0 else 0.0
 
         raw_score = (time_ratio * 0.5 + contiguity_ratio * 0.3 + min(appearances / 100.0, 1.0) * 0.2) * 100.0
         return max(0.0, min(100.0, raw_score))
+
+    def _compute_merged_exposure_ns(self, measured) -> int:
+        """Union of all exposure windows across keys, depth-aware.
+
+        LA-519: pairing per key with a nesting depth counter, then
+        merging the resulting intervals globally, so overlapping windows
+        -- within one key or across parallel components -- count once.
+        """
+        per_key = {}
+        for ev in measured:
+            if ev.event_type in (ExposureEventType.PLAINTEXT_APPEARS,
+                                 ExposureEventType.PLAINTEXT_DISAPPEARS):
+                per_key.setdefault((ev.component, ev.function), []).append(ev)
+        intervals = []
+        for key_events in per_key.values():
+            depth = 0
+            start = None
+            for ev in sorted(key_events, key=lambda e: e.timestamp_ns):
+                if ev.event_type == ExposureEventType.PLAINTEXT_APPEARS:
+                    if depth == 0:
+                        start = ev.timestamp_ns
+                    depth += 1
+                else:
+                    if depth > 0:
+                        depth -= 1
+                        if depth == 0 and start is not None:
+                            intervals.append((start, ev.timestamp_ns))
+                            start = None
+            if depth > 0 and start is not None:
+                end = max((e.timestamp_ns for e in measured), default=start)
+                intervals.append((start, max(end, start)))
+        if not intervals:
+            return 0
+        intervals.sort()
+        total = 0
+        cur_start, cur_end = intervals[0]
+        for s, e in intervals[1:]:
+            if s <= cur_end:
+                cur_end = max(cur_end, e)
+            else:
+                total += cur_end - cur_start
+                cur_start, cur_end = s, e
+        total += cur_end - cur_start
+        return total
 
     def _compute_max_contiguous_exposure(self) -> int:
         """Find the longest continuous plaintext exposure window in nanoseconds.
@@ -186,11 +241,24 @@ class PlaintextExposureMetric:
             comp_time_range = comp_events[-1].timestamp_ns - comp_events[0].timestamp_ns
             if comp_time_range <= 0:
                 comp_time_range = 1
+            # LA-518: scores were appearance-count / arbitrary-constant,
+            # discarding the measured time ranges -- a nanosecond and a
+            # minute of exposure scored identically.  The honest axis is
+            # measured exposure DURATION as a share of the component's
+            # observed span: a component whose plaintext is exposed for
+            # the whole span scores maximal; brief exposure scores low.
+            # Appearance frequency remains as a minor axis because many
+            # short exposures are operationally worse than one short one.
+            comp_keys = {(ev.component, ev.function) for ev in comp_events}
+            exposure_ns = sum(
+                self._tracker.get_exposure_duration(comp, fn) for _, fn in comp_keys)
+            duration_share = min(1.0, exposure_ns / comp_time_range)
             appears = sum(
                 1 for ev in comp_events
                 if ev.event_type == ExposureEventType.PLAINTEXT_APPEARS
             )
-            raw = (min(appears / 20.0, 1.0)) * 100.0
+            freq_axis = min(appears / 100.0, 1.0)
+            raw = (duration_share * 0.8 + freq_axis * 0.2) * 100.0
             scores[comp] = max(0.0, min(100.0, raw))
         return scores
 

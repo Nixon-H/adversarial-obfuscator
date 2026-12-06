@@ -115,7 +115,8 @@ class ExposureTracker:
         return data
 
     def record_appearance(self, component: str, function: str, data: bytes | str,
-               provenance: str = "runtime_measured") -> None:
+               provenance: str = "runtime_measured",
+               timestamp_ns: Optional[int] = None) -> None:
         """
         Record that plaintext data appeared (was decrypted) in memory.
 
@@ -127,13 +128,14 @@ class ExposureTracker:
             component=component,
             function=function,
             event_type=ExposureEventType.PLAINTEXT_APPEARS,
-            timestamp_ns=time.monotonic_ns(),
+            timestamp_ns=timestamp_ns if timestamp_ns is not None else time.monotonic_ns(),
             data_hash=self._hash_data(raw),
             provenance=provenance,
         ))
 
     def record_disappearance(self, component: str, function: str, data: bytes | str,
-               provenance: str = "runtime_measured") -> None:
+               provenance: str = "runtime_measured",
+               timestamp_ns: Optional[int] = None) -> None:
         """
         Record that plaintext data disappeared (was encrypted/zeroed).
 
@@ -145,7 +147,7 @@ class ExposureTracker:
             component=component,
             function=function,
             event_type=ExposureEventType.PLAINTEXT_DISAPPEARS,
-            timestamp_ns=time.monotonic_ns(),
+            timestamp_ns=timestamp_ns if timestamp_ns is not None else time.monotonic_ns(),
             data_hash=self._hash_data(raw),
             provenance=provenance,
         ))
@@ -179,8 +181,16 @@ class ExposureTracker:
         Compute total exposure time (nanoseconds) for a specific
         component and function pair by summing the durations
         between PLAINTEXT_APPEARS and PLAINTEXT_DISAPPEARS events.
+
+        LA-519: a second appearance before disappearance used to overwrite
+        the active start, losing nested/reentrant windows, and repeated
+        overlapping windows were double-summed past total execution time.
+        Pairing is now depth-aware: appearances increment a nesting depth,
+        disappearances decrement it, and the union of intervals is
+        measured -- overlapping windows can never double-count.
         """
-        appears: Optional[ExposureEvent] = None
+        depth = 0
+        depth_zero_start: Optional[int] = None
         total_ns = 0
         for ev in self._events:
             if ev.provenance != "runtime_measured":
@@ -190,12 +200,16 @@ class ExposureTracker:
             if (ev.component, ev.function) != (component, function):
                 continue
             if ev.event_type == ExposureEventType.PLAINTEXT_APPEARS:
-                appears = ev
+                if depth == 0:
+                    depth_zero_start = ev.timestamp_ns
+                depth += 1
             elif ev.event_type == ExposureEventType.PLAINTEXT_DISAPPEARS:
-                if appears is not None:
-                    total_ns += ev.timestamp_ns - appears.timestamp_ns
-                    appears = None
-        if appears is not None:
+                if depth > 0:
+                    depth -= 1
+                    if depth == 0 and depth_zero_start is not None:
+                        total_ns += ev.timestamp_ns - depth_zero_start
+                        depth_zero_start = None
+        if depth > 0 and depth_zero_start is not None:
             # LA-516: plaintext that appears and never disappears is the
             # WORST-case exposure outcome -- yet the pre-fix simply
             # dropped the open window, so never wiping plaintext yielded
@@ -205,7 +219,7 @@ class ExposureTracker:
             measured = [e for e in self._events if e.provenance == "runtime_measured"]
             window_end = max((e.timestamp_ns for e in measured), default=0)
             end = max(window_end, time.monotonic_ns()) if window_end else time.monotonic_ns()
-            total_ns += max(end - appears.timestamp_ns, 0)
+            total_ns += max(end - depth_zero_start, 0)
         return total_ns
 
     def get_unmatched_appearances(self) -> List[tuple]:
