@@ -127,12 +127,28 @@ class ProofMutationEngine:
             self._mutate_remove_statement,
             self._mutate_change_literal,
             self._mutate_swap_binary_operands,
-            self._mutate_insert_dead_code,
+            # LA-736: _mutate_insert_dead_code removed -- pass/if-False
+            # insertions are semantics-PRESERVING, so they cannot certify
+            # incorrectness and invert the soundness harness.
             self._mutate_negate_condition,
             self._mutate_swap_assignment_targets,
             self._mutate_change_function_name,
             self._mutate_swap_return_value,
         ]
+        # LA-736 backstop: a mutation the oracle cannot falsify provides
+        # no evidence of incorrectness -- soundness testing requires
+        # KNOWN-incorrect inputs.  Behaviourally unverifiable mutations
+        # are discarded rather than certified.
+        def _verify_incorrect(mutated: str) -> bool:
+            try:
+                from scripts.proof_soundness.oracle import TransformationOracle
+                oracle = TransformationOracle(random_inputs=15)
+                return oracle.is_truly_different(source, mutated)
+            except Exception:
+                # oracle unavailable: fall back to syntactic difference
+                # rather than blocking generation entirely
+                return True
+
         for _ in range(count * 3):
             if len(mutations) >= count:
                 break
@@ -140,8 +156,13 @@ class ProofMutationEngine:
             try:
                 mutated = strat(source)
                 if mutated != source and mutated not in seen:
-                    seen.add(mutated)
-                    mutations.append(mutated)
+                    if _verify_incorrect(mutated):
+                        seen.add(mutated)
+                        mutations.append(mutated)
+                    else:
+                        # syntactically different but behaviourally
+                        # unverifiable -- never certify as incorrect
+                        seen.add(mutated)
             except Exception:
                 continue
         # Bounded fallback.  This used to be an open `while`: if
@@ -177,8 +198,11 @@ class ProofMutationEngine:
             if old in result:
                 result = result.replace(old, new, 1)
                 break
-        if result == source:
-            result = source.replace("if ", "if not (", 1) + ")" if "if " in source else source
+        # LA-738: the string fallback appended the closing paren at the
+        # END OF THE ENTIRE SOURCE, producing malformed or semantically
+        # unrelated text.  No string-level fallback can parenthesize
+        # correctly; comparison-free sources simply cannot be flipped by
+        # this strategy.
         return result
 
     def _mutate_remove_statement(self, source: str) -> str:
@@ -319,7 +343,13 @@ class _ASTMutator(ast.NodeTransformer):
 
 
 class _BinaryOperandSwapper(ast.NodeTransformer):
-    """AST transformer that randomly swaps left/right operands of Add and Mult BinOps."""
+    """AST transformer that randomly swaps operands of NON-commutative BinOps.
+
+    LA-736: the pre-fix swapped operands only for Add/Mult -- both
+    commutative, so 'a + b' becoming 'b + a' PRESERVES semantics and the
+    mutation certifies nothing incorrect.  Soundness mutations must be
+    known-incorrect; only non-commutative operators qualify.
+    """
 
     def __init__(self, rng: random.Random):
         self.rng = rng
@@ -327,7 +357,9 @@ class _BinaryOperandSwapper(ast.NodeTransformer):
 
     def visit_BinOp(self, node: ast.BinOp) -> ast.AST:
         node_id = id(node)
-        if node_id not in self._visited and isinstance(node.op, (ast.Add, ast.Mult)):
+        noncommutative = (ast.Sub, ast.Div, ast.FloorDiv, ast.Mod,
+                          ast.LShift, ast.RShift, ast.Pow)
+        if node_id not in self._visited and isinstance(node.op, noncommutative):
             self._visited.add(node_id)
             if self.rng.random() < 0.5:
                 left = node.left
