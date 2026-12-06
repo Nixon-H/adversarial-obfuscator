@@ -1,6 +1,8 @@
 """Tests for semantic watermarking in Nixon IR."""
 
 import os
+import shutil
+import subprocess
 import sys
 import pytest
 
@@ -8,6 +10,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from irgen.compile import (
     compile_py_to_ir,
+    ir_module_from_json,
+    ir_module_to_json,
     IrModule,
     IrFunction,
     IrValue,
@@ -20,6 +24,32 @@ from scripts.watermark.semantic_watermark import (
     message_to_bits,
     bits_to_message,
 )
+
+
+# ---------------------------------------------------------------------------
+# Native execution helper used by the semantic-preservation test
+# ---------------------------------------------------------------------------
+
+def _compile_ir_executable(module, workdir, stem):
+    """Lower an IR module and link it into a runnable test executable."""
+    pytest.importorskip("llvmgen.lower")
+    from llvmgen.lower import lower_ir_to_llvm
+
+    clang = shutil.which("clang")
+    if clang is None:
+        pytest.fail("clang is required to execute lowered IR in this test")
+
+    ll_path = workdir / f"{stem}.ll"
+    runtime_path = workdir / f"{stem}_print.c"
+    exe_path = workdir / stem
+    ll_path.write_text(lower_ir_to_llvm(str(module)))
+    runtime_path.write_text(
+        '#include <stdio.h>\n'
+        'void __builtin_print(int x) { printf("%d\\n", x); }\n')
+    subprocess.run(
+        [clang, "-O0", str(ll_path), str(runtime_path), "-o", str(exe_path)],
+        check=True, capture_output=True, text=True, timeout=120)
+    return exe_path
 
 
 # ---------------------------------------------------------------------------
@@ -154,11 +184,36 @@ class TestEmbedExtractRoundtrip:
         extracted = extract_watermark(simple_module)
         assert extracted is not None
 
-    def test_roundtrip_preserves_semantics(self, simple_module):
+    def test_roundtrip_preserves_semantics(self, simple_module, tmp_path):
+        """Embedding must preserve observable behavior, not merely stringify.
+
+        The regression this guards is a vacuous semantic claim: this test
+        previously rendered the IR to text and checked metadata without
+        lowering or running either side.  Compile the pre-watermark and
+        watermarked modules all the way to native executables and compare
+        the observable result of ``main`` (stdout and exit status).
+        """
         msg = "test_watermark"
+        original_module = ir_module_from_json(ir_module_to_json(simple_module))
         embed_watermark(simple_module, msg)
-        _ = str(simple_module)
         assert verify_watermark(simple_module, msg)
+
+        original_exe = _compile_ir_executable(
+            original_module, tmp_path, "original")
+        watermarked_exe = _compile_ir_executable(
+            simple_module, tmp_path, "watermarked")
+        original_run = subprocess.run(
+            [str(original_exe)], capture_output=True, text=True, timeout=10)
+        watermarked_run = subprocess.run(
+            [str(watermarked_exe)], capture_output=True, text=True, timeout=10)
+
+        assert watermarked_run.returncode == original_run.returncode
+        assert watermarked_run.stdout == original_run.stdout
+        assert watermarked_run.stderr == original_run.stderr
+        # Positive control: the unwatermarked program really executed the
+        # branch and arithmetic under test (main returns/prints z == 3).
+        assert original_run.returncode == 3
+        assert original_run.stdout == "3\n"
 
     def test_different_messages_different_ir(self):
         mod1 = compile_py_to_ir("def f():\n    return 1 + 2\n")
@@ -311,9 +366,14 @@ def f():
         assert extracted is not None
         assert "second" in extracted
 
-    def test_ir_text_roundtrip(self):
-        """Watermark should survive IR -> text -> parse -> extract."""
-        import tempfile
+    def test_ir_text_roundtrip(self, tmp_path):
+        """Watermark must survive serialize -> parse -> extract.
+
+        ``str(module)`` is a display rendering, not a parseable exchange
+        format.  The lossless JSON codec is the round-trip contract; write
+        it, parse it back into an IR module, and extract from that parsed
+        representation rather than re-reading the same string.
+        """
         source = """
 def add(a, b):
     return a + b
@@ -322,20 +382,15 @@ def add(a, b):
         msg = "RoundTrip"
         embed_watermark(mod, msg)
 
-        text = str(mod)
-        assert "_wm_metadata__" in text
-        assert "_wm_m" in text
+        serialized = ir_module_to_json(mod)
+        ir_path = tmp_path / "watermarked.ir.json"
+        ir_path.write_text(serialized)
 
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".ir", delete=False) as f:
-            f.write(text)
-            tmppath = f.name
-
-        try:
-            with open(tmppath) as f:
-                roundtrip_text = f.read()
-            assert "_wm_m" in roundtrip_text
-        finally:
-            os.unlink(tmppath)
+        parsed = ir_module_from_json(ir_path.read_text())
+        assert str(parsed) == str(mod), (
+            "the parsed module must reconstruct the serialized structure")
+        assert extract_watermark(parsed) == msg
+        assert verify_watermark(parsed, msg)
 
 
 # ---------------------------------------------------------------------------
