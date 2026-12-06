@@ -1283,6 +1283,7 @@ as real code paths (`raise` / fatal), not merely recorded.
 | `NIXON_ARTIFACT_ED25519_PUBKEY` | Corresponding public key |
 | `NIXON_ARTIFACT_TTL` | Sidecar TTL in seconds (default 30 days; `0` means no expiry) |
 | `NIXON_LICENCE_PRIVATE_KEY` | Licence issuer key |
+| `NIXON_WATERMARK_SECRET_HEX` | Distribution-watermark embedding secret (hex). Explicit override; without it the secret is HKDF-derived from `NIXON_ED25519_PRIVATE_KEY_HEX`, and with neither the watermark shares are honestly labelled build-validation-only rather than silently undecryptable |
 | `NIXON_CHAIN_SECRET` | On-chain licence read secret |
 | `NIXON_SIGN_KEY` | Signing input for the signed-artefact path |
 | `NIXON_REMOTE_SECRET` | Remote-unlock shared secret |

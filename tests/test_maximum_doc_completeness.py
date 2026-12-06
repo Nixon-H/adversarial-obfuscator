@@ -44,12 +44,22 @@ def _cli_flags():
 
 
 def _env_vars():
-    """Every NIXON_* name read anywhere in obfuscator/ or scripts/."""
+    """Every NIXON_* name actually read from the process environment in
+    obfuscator/ or scripts/. Bare constant matching over-collects format
+    sentinels that are not variables at all (the __NIXON_PROOF_TRAILER__ /
+    __NIXON_PROOF_TRAILER_END__ artefact markers), so the extraction is
+    anchored to the environ-access expressions themselves."""
     out = subprocess.run(
-        ["grep", "-rhoE", r"NIXON_[A-Z0-9_]+", "--include=*.py",
+        ["grep", "-rhoE",
+         r"(os\.environ(\[|\.get\(\s*)|os\.getenv\(\s*|environ(\[|\.get\(\s*))"
+         r"[\'\"]NIXON_[A-Z0-9_]+",
+         "--include=*.py",
          os.path.join(ROOT, "obfuscator"), os.path.join(ROOT, "scripts")],
         capture_output=True, text=True, timeout=120).stdout
-    return sorted(set(out.split()))
+    names = set()
+    for hit in out.split():
+        names.add(hit[hit.index("NIXON_"):])
+    return sorted(names)
 
 
 @pytest.mark.parametrize("flag", _cli_flags())
