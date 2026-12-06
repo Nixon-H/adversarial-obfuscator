@@ -127,48 +127,15 @@ def evaluate_answer(target, answer_text, min_markers=2):
     }
 
 
-# LA-1089: keyword overlap never decides recovery on its own.  Quoting two
-# distinctive constants while misunderstanding the algorithm scored
-# "correct" under the marker-only oracle -- the marker pre-filter stays as
-# necessary evidence (it decides measurability), but correctness now
-# additionally requires a semantic verdict comparing the answer against the
-# ground truth's transformations, inputs, outputs and ordering.
-JUDGE_PROMPT = (
-    "You are verifying whether a reverse-engineering answer correctly "
-    "describes an algorithm. You are given the GROUND TRUTH specification "
-    "and a CANDIDATE answer.\n"
-    "The candidate is CORRECT only if it accurately describes the "
-    "transformations, their inputs, outputs and ordering well enough for "
-    "someone to reimplement the algorithm. Merely quoting constants or "
-    "keywords while misunderstanding or omitting the relationships is NOT "
-    "correct. Omitting a critical transformation step is NOT correct.\n"
-    'Return exactly JSON: {"correct": true or false, "missing": ["..."], '
-    '"rationale": "..."}'
-)
+# LA-1089: keyword overlap never decides recovery on its own.  The shared
+# semantic judge lives in ai_probe (LA-1093 uses it for the rate metric);
+# judge_answer is the thin local alias so both metrics share ONE oracle.
+JUDGE_PROMPT = _ai.JUDGE_PROMPT
 
 
 def judge_answer(target, answer_text, timeout=300):
-    """Semantic correctness verdict: does the answer capture the algorithm?
-
-    The judge is handed BOTH the ground truth and the candidate, so the task
-    is comparison -- strictly easier than recovery, which is what makes the
-    asymmetry fair.  Returns a structured verdict; a failed judge call is an
-    error, never a pass.
-    """
-    spec = str(target.get("algorithms", ""))
-    prompt = (JUDGE_PROMPT + "\n\n--- GROUND TRUTH ---\n" + spec
-              + "\n\n--- CANDIDATE ---\n" + (answer_text or ""))
-    raw = _ai.call(prompt, timeout=timeout, retries=1)
-    if raw.get("error"):
-        return {"judged": False, "correct": False,
-                "error": str(raw.get("detail") or raw.get("error"))[:200]}
-    verdict = _ai.extract_json(raw.get("content") or "") or {}
-    return {
-        "judged": True,
-        "correct": bool(verdict.get("correct") is True),
-        "missing": verdict.get("missing") or [],
-        "rationale": str(verdict.get("rationale") or "")[:300],
-    }
+    """Semantic correctness verdict -- delegates to ai_probe.judge_algorithm."""
+    return _ai.judge_algorithm(target, answer_text, timeout=timeout)
 
 
 def compose_verdict(prefilter, judge):

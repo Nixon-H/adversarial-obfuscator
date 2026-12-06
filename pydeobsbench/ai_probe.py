@@ -86,6 +86,47 @@ def call(prompt, timeout=900, retries=3):
     return {"error": "exhausted", "detail": last}
 
 
+# LA-1089/LA-1093: lexical overlap never decides algorithm recovery on its
+# own.  The judge compares the candidate against ground truth semantically:
+# transformations, inputs, outputs, ordering.  Shared by the rate metric
+# (probe_ai) and the time metric (timing_probe).
+JUDGE_PROMPT = (
+    "You are verifying whether a reverse-engineering answer correctly "
+    "describes an algorithm. You are given the GROUND TRUTH specification "
+    "and a CANDIDATE answer.\n"
+    "The candidate is CORRECT only if it accurately describes the "
+    "transformations, their inputs, outputs and ordering well enough for "
+    "someone to reimplement the algorithm. Merely quoting constants or "
+    "keywords while misunderstanding or omitting the relationships is NOT "
+    "correct. Omitting a critical transformation step is NOT correct.\n"
+    'Return exactly JSON: {"correct": true or false, "missing": ["..."], '
+    '"rationale": "..."}'
+)
+
+
+def judge_algorithm(target, answer_text, timeout=300):
+    """Semantic correctness verdict: does the answer capture the algorithm?
+
+    The judge is handed BOTH the ground truth and the candidate, so the task
+    is comparison -- strictly easier than recovery, which is what makes the
+    asymmetry fair.  A failed judge call is an error, never a pass.
+    """
+    spec = str(target.get("algorithms", ""))
+    prompt = (JUDGE_PROMPT + "\n\n--- GROUND TRUTH ---\n" + spec
+              + "\n\n--- CANDIDATE ---\n" + (answer_text or ""))
+    raw = call(prompt, timeout=timeout, retries=1)
+    if raw.get("error"):
+        return {"judged": False, "correct": False,
+                "error": str(raw.get("detail") or raw.get("error"))[:200]}
+    verdict = extract_json(raw.get("content") or "") or {}
+    return {
+        "judged": True,
+        "correct": bool(verdict.get("correct") is True),
+        "missing": verdict.get("missing") or [],
+        "rationale": str(verdict.get("rationale") or "")[:300],
+    }
+
+
 def extract_json(text):
     if not text:
         return None
@@ -222,16 +263,30 @@ def probe_ai(target, artefact_text, max_chars=60000):
                    / len(payload_terms))
         _overlap_note = ""
 
+    # LA-1093: lexical overlap is a STATISTIC, never the recovery oracle --
+    # a response can score high while describing the wrong construction.
+    # The recovery determination is the semantic judge verdict, run on every
+    # answer (it also rescues correct descriptions phrased in vocabulary the
+    # blocklists never anticipated, which pure overlap scored as failure).
+    # A judge error fails closed: algorithm_correct is False with the error
+    # recorded, because an unverifiable answer is not evidence of recovery.
+    judge = judge_algorithm(target, algo or content)
+    algorithm_correct = bool(judge.get("judged") and judge.get("correct"))
+
     return {
         "probe": "ai",
         "model": MODEL,
         "truncated": truncated,
+        "algorithm_correct": algorithm_correct,
+        "judge": judge,
         "names_recovered": len(names_hit),
         "names_total": len(target["names"]),
         "names_hit": names_hit,
         "secrets_recovered": len(sec_hit),
         "secrets_total": len(target["secrets"]),
         "secrets_hit": sec_hit,
+        # lexical overlap statistic -- corroborating evidence only, NOT a
+        # recovery verdict (LA-1093); the verdict is algorithm_correct.
         "algorithm_overlap": (round(overlap, 3)
                               if overlap is not None else None),
         "overlap_basis": _overlap_basis,
@@ -254,12 +309,16 @@ def probe_ai(target, artefact_text, max_chars=60000):
         "artefact_sha256": hashlib.sha256(
             artefact_text.encode("utf-8", "replace")).hexdigest(),
         "artefact_chars_sent": len(surface),
-        "scorer": "pydeobsbench.ai_probe/2",   # bump when scoring changes
+        "scorer": "pydeobsbench.ai_probe/3",   # bump when scoring changes
         "per_marker": {
             "names_hit": names_hit,
             "secrets_hit": sec_hit,
             "markers_hit": marker_hits,
+            # LA-1094: this field is loader-vocabulary evidence -- terms
+            # from loader_vocab the ANSWER uses, i.e. the model describing
+            # the wrapper.  It was computed as gt_terms & algo_terms, which
+            # misattributed ANY matching payload term to loader vocabulary.
             "loader_terms_matched": sorted(
-                t for t in gt_terms if t in algo_terms),
+                t for t in loader_vocab if t in algo_terms),
         },
     }
