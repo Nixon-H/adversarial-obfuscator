@@ -276,9 +276,27 @@ class SelfChecker:
             cat.findings = findings
             return cat
 
-        unreachable = reachability_report.get("unreachable", []) or []
-        partial = reachability_report.get("partially_reachable", []) or []
+        # LA-873: parse the schema the analyzer ACTUALLY emits --
+        # integer counts plus a features dict with per-feature status.
+        # The pre-fix read list keys that never existed, so len([])
+        # reported zero unreachable features on every audit.
         total = reachability_report.get("total_features", 0) or 1
+        features = reachability_report.get("features", {}) or {}
+        if features:
+            unreachable = [
+                name for name, entry in features.items()
+                if isinstance(entry, dict) and entry.get("status") == "unreachable"
+            ]
+            partial = [
+                name for name, entry in features.items()
+                if isinstance(entry, dict) and entry.get("status") == "partially_reachable"
+            ]
+        else:
+            # count fields are the authoritative fallback
+            unreachable_count = reachability_report.get("unreachable_count", 0) or 0
+            partial_count = reachability_report.get("partially_reachable_count", 0) or 0
+            unreachable = [f"feature-{i}" for i in range(unreachable_count)]
+            partial = [f"feature-{i}" for i in range(partial_count)]
 
         unreachable_pct = len(unreachable) / total * 100
         partial_pct = len(partial) / total * 100
@@ -314,7 +332,14 @@ class SelfChecker:
             ))
             score -= 15.0
 
-        reachable = reachability_report.get("reachable", []) or []
+        if features:
+            reachable = [
+                name for name, entry in features.items()
+                if isinstance(entry, dict) and entry.get("status") == "reachable"
+            ]
+        else:
+            reachable = [f"feature-{i}" for i in range(
+                reachability_report.get("reachable_count", 0) or 0)]
         if len(reachable) < total / 2:
             findings.append(VerificationFinding(
                 category="reachability", severity="critical",
