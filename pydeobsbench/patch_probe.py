@@ -76,13 +76,23 @@ def _validated(path):
     return full
 
 
-def _run(copy_path, timeout=120):
-    """Run one patched copy; return (returncode, combined output)."""
+def _run(copy_path, timeout=120, licence_path=None):
+    """Run one patched copy; return (returncode, combined output).
+
+    LA-1097: licence-gated artefacts resolve their token through the
+    NIXON_LICENCE environment variable (pipeline template:
+    `_nx_licence_key`).  Without threading it, every licence-bound artefact
+    failed even the control run for a purely environmental reason and the
+    probe produced no patch measurements at all.
+    """
+    env = dict(os.environ, NIXON_LOG_REDIRECT="0")
+    if licence_path:
+        env["NIXON_LICENCE"] = licence_path
     try:
         p = subprocess.run([sys.executable, copy_path],
                            cwd=os.path.dirname(copy_path),
                            capture_output=True, text=True, timeout=timeout,
-                           env=dict(os.environ, NIXON_LOG_REDIRECT="0"),
+                           env=env,
                            shell=False)
     except subprocess.TimeoutExpired:
         return None, "timeout"
@@ -90,12 +100,16 @@ def _run(copy_path, timeout=120):
 
 
 def probe_patch_redundancy(artefact_path, baseline_marker=None,
-                           timeout=120):
+                           timeout=120, licence_path=None):
     """Patch each gate in turn and record whether the artefact still runs.
 
     ``baseline_marker``: a substring that appears in stdout when the payload
     executes (e.g. the target's own output token). When None, survival is
     judged by returncode == 0.
+
+    ``licence_path``: path to the licence token for licence-bound artefacts.
+    It is passed to every run as NIXON_LICENCE -- never copied into the
+    workdir, so no extra sensitive-material copies exist (LA-1087's lesson).
     """
     try:
         full = _validated(artefact_path)
@@ -115,7 +129,7 @@ def probe_patch_redundancy(artefact_path, baseline_marker=None,
         with open(control, "w", encoding="utf-8",
                   errors="surrogateescape") as fh:
             fh.write(base_text)
-        rc, out = _run(control, timeout)
+        rc, out = _run(control, timeout, licence_path)
         control_ok = (rc == 0)
         if baseline_marker is not None:
             control_ok = control_ok and (baseline_marker in out)
@@ -123,10 +137,24 @@ def probe_patch_redundancy(artefact_path, baseline_marker=None,
                         "survived" if control_ok else "killed",
                         "returncode": rc})
         if not control_ok:
+            note = ("control did not run; patch results would be "
+                    "meaningless, so none were taken")
+            licence_bound = ('_NX_LICENCE_BOUND = "1"' in base_text
+                             or "_NX_LICENCE_BOUND = '1'" in base_text)
+            if licence_bound and not licence_path:
+                note = ("control did not run; the artefact is licence-bound "
+                        "but no licence_path was supplied -- the failure is "
+                        "environmental, not a measurement. Re-run with "
+                        "licence_path pointing at the token.")
+            elif licence_bound and licence_path:
+                note = ("control did not run even with the licence token "
+                        "present; the token may be expired, mismatched or "
+                        "the artefact broken -- no patch measurements taken")
             return {"probe": "patch_redundancy", "applicable": True,
                     "control_ok": False,
-                    "note": "control did not run; patch results would be "
-                            "meaningless, so none were taken",
+                    "licence_bound": licence_bound,
+                    "licence_supplied": bool(licence_path),
+                    "note": note,
                     "results": results}
 
         for name, pattern, replacement in _GATE_PATCHES:
@@ -144,7 +172,7 @@ def probe_patch_redundancy(artefact_path, baseline_marker=None,
             with open(path, "w", encoding="utf-8",
                       errors="surrogateescape") as fh:
                 fh.write(patched)
-            rc, out = _run(path, timeout)
+            rc, out = _run(path, timeout, licence_path)
             survived = (rc == 0)
             if baseline_marker is not None:
                 survived = survived and (baseline_marker in out)
