@@ -1,4 +1,4 @@
-from .tool_profiles import TOOL_PROFILES
+from .tool_profiles import TOOL_PROFILES, profile_value
 
 
 class ToolSimulator:
@@ -37,9 +37,13 @@ class ToolSimulator:
         if isinstance(metrics.get('symbolic_resistance'), dict):
             mba_depth = metrics['symbolic_resistance'].get('protected_mba_depth', mba_depth)
 
-        bb_acc = self._score_bb_accuracy(cfg_blocks, profile['cfg_flatten_sensitivity'])
-        fn_rec = self._score_function_recovery(opaque_predicates, profile['opaque_predicate_limit'])
-        decomp = self._score_decompilation(mba_depth, profile['mba_depth_limit'])
+        # LA-474: thresholds are structured records now -- unwrap the
+        # numeric value; the record's evidence_class stays attached to
+        # the result so aggregation can never present heuristic
+        # estimation as a measured tool run.
+        bb_acc = self._score_bb_accuracy(cfg_blocks, profile_value(tool, 'cfg_flatten_sensitivity'))
+        fn_rec = self._score_function_recovery(opaque_predicates, profile_value(tool, 'opaque_predicate_limit'))
+        decomp = self._score_decompilation(mba_depth, profile_value(tool, 'mba_depth_limit'))
 
         return {
             'bb_accuracy': bb_acc,
@@ -49,6 +53,7 @@ class ToolSimulator:
             # benchmarks, NOT a measured tool run. Aggregators must
             # surface this (cf. multi_tool tools_simulated).
             'simulated': True,
+            'evidence_class': 'assumed',
         }
 
     @staticmethod

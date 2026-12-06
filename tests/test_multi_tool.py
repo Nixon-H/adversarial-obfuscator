@@ -49,6 +49,9 @@ class TestMultiToolEvaluator:
         result = evaluator.evaluate("/nonexistent/artifact.bin")
         for tool, tool_scores in result['scores'].items():
             for metric, score in tool_scores.items():
+                # simulated/evidence_class are provenance metadata, not scores
+                if metric in ('simulated', 'evidence_class'):
+                    continue
                 assert 0 <= score <= 100, f"{tool}.{metric} = {score} not in [0,100]"
 
     def test_composite_score_average(self):
@@ -109,7 +112,9 @@ class TestToolSimulator:
         }
         for tool in ('angr', 'rizin', 'readelf', 'objdump'):
             result = sim.simulate(metrics, tool)
-            for v in result.values():
+            for k, v in result.items():
+                if k in ('simulated', 'evidence_class'):
+                    continue
                 assert 0 <= v <= 100
 
     def test_simulator_degrades_with_complexity(self):
@@ -137,7 +142,9 @@ class TestToolSimulator:
     def test_simulator_with_empty_metrics(self):
         sim = ToolSimulator()
         result = sim.simulate({}, 'angr')
-        for v in result.values():
+        for k, v in result.items():
+            if k in ('simulated', 'evidence_class'):
+                continue
             assert 0 <= v <= 100
 
     def test_simulator_angr_more_sensitive_than_readelf(self):
@@ -165,11 +172,18 @@ class TestToolProfiles:
         for tool, profile in TOOL_PROFILES.items():
             missing = REQUIRED_PROFILE_KEYS - set(profile.keys())
             assert not missing, f"{tool} missing keys: {missing}"
-            assert isinstance(profile['cfg_flatten_sensitivity'], (int, float))
-            assert isinstance(profile['opaque_predicate_limit'], (int, float))
-            assert isinstance(profile['mba_depth_limit'], (int, float))
+            # LA-474: thresholds are structured records with unit and
+            # evidence_class; unwrap for the numeric checks.
+            for key in ('cfg_flatten_sensitivity', 'opaque_predicate_limit',
+                        'mba_depth_limit'):
+                entry = profile[key]
+                assert isinstance(entry, dict)
+                assert isinstance(entry['value'], (int, float))
+                assert 'unit' in entry and 'evidence_class' in entry
             assert profile['vm_resistance'] in ('high', 'medium', 'low')
 
     def test_profile_sensitivity_ordering(self):
-        assert TOOL_PROFILES['angr']['cfg_flatten_sensitivity'] < TOOL_PROFILES['rizin']['cfg_flatten_sensitivity']
-        assert TOOL_PROFILES['angr']['opaque_predicate_limit'] < TOOL_PROFILES['rizin']['opaque_predicate_limit']
+        assert (TOOL_PROFILES['angr']['cfg_flatten_sensitivity']['value']
+                < TOOL_PROFILES['rizin']['cfg_flatten_sensitivity']['value'])
+        assert (TOOL_PROFILES['angr']['opaque_predicate_limit']['value']
+                < TOOL_PROFILES['rizin']['opaque_predicate_limit']['value'])
