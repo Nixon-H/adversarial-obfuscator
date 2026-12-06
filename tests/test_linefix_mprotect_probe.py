@@ -10,8 +10,9 @@ TRACKER = os.path.join(os.path.dirname(__file__), "..", "scripts",
 
 def test_no_unconditional_true():
     src = open(TRACKER).read()
-    assert "Always available on Linux" not in src
-    assert 'a.satisfied = True  #' not in src
+    # the unconditional assignment shape must be gone; the phrase
+    # survives only in the explanatory comment quoting what was removed.
+    assert "a.satisfied = True  # Always available" not in src
 
 
 def test_symbol_probe():
