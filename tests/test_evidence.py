@@ -497,12 +497,18 @@ def test_runtime_scan_covers_rust_sources():
     from scripts.evidence.collector import EvidenceCollector
     c = EvidenceCollector('/tmp/nonexistent-build-dir')
     c.collect_all('/tmp/nonexistent-build-dir')
+    # LA-1507: .rs source files are source_code evidence -- NOT
+    # runtime_trace, which is reserved for evidence of actual execution.
     rs_evidence = [
         e for entries in c.ledger.evidence.values() for e in entries
-        if e.evidence_type == 'runtime_trace' and e.evidence_path.endswith('.rs')
+        if e.evidence_path.endswith('.rs')
     ]
     assert len(rs_evidence) >= 10, \
         f"expected >=10 rust runtime evidence entries, got {len(rs_evidence)}"
+    mistyped = [e for e in rs_evidence if e.evidence_type == 'runtime_trace']
+    assert not mistyped, \
+        "source files labeled runtime_trace fabricate execution evidence"
+    assert all(e.evidence_type == 'source_code' for e in rs_evidence)
     paths = {e.evidence_path for e in rs_evidence}
     assert any('decrypt.rs' in p for p in paths)
     assert any('timing.rs' in p for p in paths)

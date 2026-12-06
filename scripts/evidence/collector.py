@@ -214,7 +214,11 @@ class EvidenceCollector:
         if basename in runtime_claim_map:
             claim, feature, claim_type, confidence = runtime_claim_map[basename]
             self.ledger.register_claim(claim, feature, claim_type, confidence)
-            self.ledger.add_evidence(self.ledger.resolve_key(claim, feature), "runtime_trace", runtime_path)
+            # LA-1507: a runtime SOURCE file is not a runtime trace --
+            # nothing here executed.  Honest typing: source_code support,
+            # which is real but nominal.  runtime_trace is reserved for
+            # evidence of actual execution.
+            self.ledger.add_evidence(self.ledger.resolve_key(claim, feature), "source_code", runtime_path)
 
     # Research-phase result artifacts written under build/ -- the
     # consumption point that makes those files evidentiary instead of
