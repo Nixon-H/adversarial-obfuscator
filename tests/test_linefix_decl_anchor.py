@@ -22,9 +22,18 @@ def test_all_three_sites_delegate():
 
 
 def test_no_silent_noop():
+    import ast as _ast
     src = open(CT).read()
-    # the junk injection silent-noop shape is gone
-    assert "if first_static < 0:" not in src
+    # strip docstrings/comments: the helper documentation quotes the
+    # anti-pattern it replaced -- scan live code only
+    tree = _ast.parse(src)
+    for node in _ast.walk(tree):
+        if isinstance(node, (_ast.FunctionDef, _ast.Module)) and node.body:
+            first = node.body[0]
+            if isinstance(first, _ast.Expr) and isinstance(first.value, _ast.Constant):
+                first.value.value = ""
+    live = _ast.unparse(tree)
+    assert "first_static" not in live
 
 
 def test_anchor_semantics_behavioral():
