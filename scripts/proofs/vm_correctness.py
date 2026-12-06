@@ -29,15 +29,25 @@ BITWIDTH = 64
 NUM_REGS = 16
 MEM_SIZE = 256
 
-VM_OPCODES = {
-    "NOP": 0x00, "ADD": 0x01, "SUB": 0x02, "MUL": 0x03,
-    "DIV": 0x04, "MOD": 0x05, "AND": 0x06, "OR": 0x07,
-    "XOR": 0x08, "NOT": 0x09, "SHL": 0x0A, "SHR": 0x0B,
-    "LOAD": 0x0C, "STORE": 0x0D, "MOV": 0x0E,
-    "JMP": 0x0F, "JZ": 0x10, "JNZ": 0x11,
-    "CALL": 0x12, "RET": 0x13, "PUSH": 0x14, "POP": 0x15,
-    "CMP": 0x16, "HALT": 0xFF,
-}
+def _real_vm_opcodes() -> dict:
+    """Opcode numbering derived from the real VM ISA.
+
+    LA-764: this table used to be a handwritten copy that diverged from
+    vm.vm_isa.VMOpcode for everything past STORE (HALT was 0xFF here vs
+    36 in the real ISA; JMP 15 vs 16; CMP 22 vs 35...).  Traces written
+    for the real VM decoded as unknown opcodes or wrong instructions --
+    proofs covered a fantasy instruction set.  The table is now derived
+    from the implementation itself.
+    """
+    from vm.vm_isa import VMOpcode
+    names = ("NOP", "ADD", "SUB", "MUL", "DIV", "MOD", "AND", "OR",
+             "XOR", "NOT", "SHL", "SHR", "LOAD", "STORE", "MOV",
+             "JMP", "JZ", "JNZ", "CALL", "RET", "PUSH", "POP",
+             "CMP", "HALT")
+    return {n: getattr(VMOpcode, n) for n in names}
+
+
+VM_OPCODES = _real_vm_opcodes()
 
 OPCODE_NAMES = {v: k for k, v in VM_OPCODES.items()}
 
@@ -642,12 +652,33 @@ class VMCorrectnessProver:
                 self.proofs.append(proof)
                 return proof
 
+            width_needed = {
+                "NOP": 1, "HALT": 1, "ADD": 4, "SUB": 4, "MUL": 4,
+                "XOR": 4, "AND": 4, "OR": 4, "MOV": 3, "CMP": 3, "JMP": 2,
+            }.get(op_name, 1)
+            if pos + width_needed > len(bytecode):
+                proof = VmProof(
+                    pass_name="vm_execution_trace",
+                    opcode="trace",
+                    equivalent=False,
+                    solver_time_ms=(time.time() - start) * 1000,
+                    counterexample={"error": f"truncated {op_name} at offset {pos}: need {width_needed} bytes"},
+                )
+                self.proofs.append(proof)
+                return proof
+
             def read_i(off: int) -> int:
-                return bytecode[pos + off]
+                # LA-764: operand bytes were used directly as list
+                # indices, crashing on any byte >= NUM_REGS.  The real
+                # interpreter masks with 0x0F -- the model must match.
+                return bytecode[pos + off] & 0x0F
 
             if op_name == "NOP":
-                ir_next = s_ir
-                vm_next = s_vm
+                # PC advances past the consumed opcode byte (LA-763/764)
+                ir_next = dict(s_ir)
+                ir_next["pc"] = s_ir["pc"] + 1
+                vm_next = dict(s_vm)
+                vm_next["pc"] = s_vm["pc"] + 1
                 pos += 1
             elif op_name == "HALT":
                 pos = len(bytecode)
@@ -671,7 +702,7 @@ class VMCorrectnessProver:
                 vm_next = self._vm_step_cmp(s_vm, rs1, rs2)
                 pos += 3
             elif op_name == "JMP":
-                target = read_i(1)
+                target = bytecode[pos + 1]  # byte address, not a register index
                 ir_next = self._ir_semantics_jmp(s_ir, target)
                 vm_next = self._vm_step_jmp(s_vm, target)
                 pos += 2
@@ -686,10 +717,21 @@ class VMCorrectnessProver:
                 self.proofs.append(proof)
                 return proof
 
-            solver.add(self._state_eq(s_ir, ir_next))
-            solver.add(self._state_eq(s_vm, vm_next))
-            s_ir = ir_next
-            s_vm = vm_next
+            # LA-764: the pre-fix constrained s_ir == ir_next where
+            # ir_next shares unmodified register variables with s_ir and
+            # replaces written ones with expressions -- i.e. it forced
+            # pre-state variables to equal functions of themselves (a
+            # fixed-point system, contradictory whenever one register is
+            # written twice with different expressions, yielding trivial
+            # UNSAT and fabricated equivalence).  A correct transition
+            # relation binds FRESH next-state variables to the semantics
+            # output instead.
+            s_ir_next = self._mk_state(f"trace_ir_{step}")
+            s_vm_next = self._mk_state(f"trace_vm_{step}")
+            solver.add(self._state_eq(s_ir_next, ir_next))
+            solver.add(self._state_eq(s_vm_next, vm_next))
+            s_ir = s_ir_next
+            s_vm = s_vm_next
             step += 1
 
         solver.add(z3.Not(self._state_eq(s_ir, s_vm)))
