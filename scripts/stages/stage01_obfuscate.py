@@ -62,7 +62,14 @@ def stage_obfuscate(payload, output, opts):
     try:
         from obfuscator.core.pipeline import build_pipeline
     except ImportError:
-        log("ERROR", "Cannot import obfuscator pipeline — falling back to subprocess")
+        # Line audit LA-267: this used to log ERROR before recovering, but
+        # every ERROR increments the global error count and build.py
+        # refuses a successful exit whenever that count is nonzero -- so
+        # the intended recovery path was inherently fatal even when the
+        # subprocess fallback produced valid output.  A failure that is
+        # being actively recovered is a WARN; ERROR is for the case the
+        # fallback itself fails (which run() surfaces on its own).
+        log("WARN", "Cannot import obfuscator pipeline — falling back to subprocess")
         cmd = [sys.executable] + list(OBFUSCATOR) + ["obfuscate", payload, "-o", output]
         # Only the flags the `obfuscate` subcommand actually accepts.
         # Passing anything else makes the fallback fail with
