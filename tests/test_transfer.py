@@ -127,11 +127,13 @@ def test_static_arm_end_to_end_small():
         m = B.build_matrix(p, td, n_hetero=1, n_seed=1)
         assert m["config_freeze_hash"]
         assert len(m["variants"]) + len(m["excluded"]) == 2
-        if not m["variants"]:
-            # All excluded (obfuscator broke every build): gate did its job;
-            # report exclusions rather than failing the harness test.
-            assert len(m["excluded"]) == 2
-            return
+        # LA-1465: zero surviving variants means nothing was measured --
+        # the attack was never developed or applied, so a green result
+        # would be evidence of nothing.  Total exclusion is a failure.
+        assert m["variants"], (
+            "every protected build was excluded -- no attack developed or "
+            "applied, so there is no transfer evidence: %s"
+            % (m["excluded"],))
         arm = A.StaticRecoveryAttack()
         b = {"path": m["variants"][0]["path"], "arm": "hetero",
              "ground_truth": m["ground_truth"], "vectors": m["vectors"]}
