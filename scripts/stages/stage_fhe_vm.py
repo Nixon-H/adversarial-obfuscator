@@ -8,8 +8,13 @@ no control flow/memory) are compiled to BGV scheme circuits, verified
 for equivalence, and benchmarked for overhead.
 
 Architectural Role:
-Experimental compilation phase — replaces selected function bodies with
-FHE circuits that operate on encrypted data.
+Experimental compilation phase — evaluates whether selected function
+bodies CAN be represented as FHE circuits operating on encrypted data.
+Line audit LA-299: nothing is replaced or integrated -- no executable
+replacement code is emitted, no circuit is linked into the runtime, and
+the payload/IR is unmodified.  Even a fully "compiled" function remains
+exactly as protected as it was before this stage; the manifest is
+compile-feasibility evidence only.
 
 Execution Context:
 Called from build.py during pipeline execution.
@@ -169,6 +174,10 @@ def stage_fhe_vm(args, ir_module=None):
                 status = 'miscompiled'
 
             manifest['functions'][func_name] = {
+                # LA-299: statuses here are compile-feasibility evidence
+                # only -- no function body is replaced and nothing is
+                # integrated into the artifact or runtime.
+                'integrated': False,
                 'status': status,
                 'gates': circuit.gate_count(),
                 'arithmetic_ops': circuit.num_ops(),
