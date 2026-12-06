@@ -94,6 +94,18 @@ def _build_cauchy_matrix(rows: int, cols: int) -> List[List[int]]:
 def _erasure_encode(data: bytes, threshold: int, num_shares: int) -> List[bytes]:
     if threshold > num_shares:
         raise ValueError("threshold must be <= num_shares")
+    # Line audit LA-396: the Cauchy matrix rows use x = i + cols over
+    # GF(256), so the largest field element touched is
+    # num_shares - 1 + threshold.  Beyond 255 the construction walks off
+    # the field tables and the failure surfaced as a bare IndexError deep
+    # inside _gf_inv, with no documented limit anywhere.  The capacity of
+    # this construction is num_shares + threshold <= 256; refuse larger
+    # configurations with the real bound instead of crashing.
+    if num_shares + threshold > 256:
+        raise ValueError(
+            "erasure configuration exceeds GF(256) capacity: "
+            "num_shares + threshold must be <= 256, got "
+            f"{num_shares} + {threshold} = {num_shares + threshold}")
     if threshold == num_shares:
         return [data] * num_shares
     chunk_size = (len(data) + threshold - 1) // threshold
@@ -227,6 +239,12 @@ class MultiBinaryDistributor:
             threshold = num_binaries
         if threshold < 1 or threshold > num_binaries:
             raise ValueError(f"threshold must be between 1 and {num_binaries}")
+        if threshold < num_binaries and num_binaries + threshold > 256:
+            raise ValueError(
+                "erasure configuration exceeds GF(256) capacity: "
+                "num_binaries + threshold must be <= 256 when erasure "
+                f"coding is active, got {num_binaries} + {threshold} = "
+                f"{num_binaries + threshold}")
 
         cross_keys = []
         for i in range(num_binaries):
