@@ -347,12 +347,12 @@ def main():
     sub = parser.add_subparsers(dest="command")
 
     analyze_p = sub.add_parser("analyze", help="Analyze a function for fragmentation")
-    analyze_p.add_argument("input", help="Input IR file")
+    analyze_p.add_argument("input", help="Input file: serialized IR (JSON) or Python source")
     analyze_p.add_argument("--function", required=True, help="Function name to analyze")
     analyze_p.add_argument("--num-fragments", type=int, default=5, help="Number of fragments")
 
     frag_p = sub.add_parser("fragment", help="Fragment target functions")
-    frag_p.add_argument("input", help="Input IR file")
+    frag_p.add_argument("input", help="Input file: serialized IR (JSON) or Python source")
     frag_p.add_argument("-o", "--output", required=True, help="Output IR file")
     frag_p.add_argument("--functions", required=True, help="Comma-separated function names")
     frag_p.add_argument("--num-fragments", type=int, default=5, help="Fragments per function")
@@ -366,8 +366,21 @@ def main():
     with open(args.input) as f:
         source = f.read()
 
-    from .compile import compile_py_to_ir
-    mod = compile_py_to_ir(source)
+    # LA-020: the CLI documents an IR file but used to feed the contents
+    # straight to the Python-source compiler, so valid serialized Nixon IR
+    # failed or was misread.  Serialized IR (the lossless JSON form) is now
+    # parsed as IR; anything else is compiled as Python source, which is
+    # the other legitimate input.
+    from .compile import compile_py_to_ir, ir_module_from_json
+    mod = None
+    stripped = source.lstrip()
+    if stripped.startswith("{"):
+        try:
+            mod = ir_module_from_json(source)
+        except Exception:
+            mod = None
+    if mod is None:
+        mod = compile_py_to_ir(source)
 
     if args.command == "analyze":
         analyzer = AlgorithmAnalyzer()
