@@ -97,6 +97,8 @@ class ProofCarryingObfuscator:
                           inputs: List[z3.BitVecRef],
                           original_formula: Optional[z3.BoolRef] = None,
                           transformed_formula: Optional[z3.BoolRef] = None,
+                          original_artifact: Optional[bytes] = None,
+                          transformed_artifact: Optional[bytes] = None,
                           ) -> ProofCertificate:
         solver = z3.Solver()
         solver.set("timeout", self.timeout_ms)
@@ -141,6 +143,22 @@ class ProofCarryingObfuscator:
         if result == z3.unknown:
             reason = solver.reason_unknown()
             proof_data["reason_unknown"] = reason
+        # LA-758: certificates were self-authored and unauthenticated --
+        # nothing bound them to the artifacts they certify, so a swapped
+        # artifact pair could carry a perfectly valid proof of something
+        # else.  When artifact bytes are provided, their digests bind
+        # the certificate cryptographically; verification then checks
+        # the binding.  (Solver re-verification already covers the
+        # expr-tamper vector; this closes the artifact-substitution
+        # vector.)
+        if original_artifact is not None:
+            import hashlib
+            proof_data["original_artifact_sha256"] = hashlib.sha256(
+                original_artifact).hexdigest()
+        if transformed_artifact is not None:
+            import hashlib
+            proof_data["transformed_artifact_sha256"] = hashlib.sha256(
+                transformed_artifact).hexdigest()
         cert = ProofCertificate(
             transformation_name=transformation_name,
             equivalent=equivalent,
@@ -165,7 +183,9 @@ class ProofCarryingObfuscator:
             inputs=[x],
         )
 
-    def verify_certificate(self, cert: ProofCertificate) -> bool:
+    def verify_certificate(self, cert: ProofCertificate,
+                           original_artifact: Optional[bytes] = None,
+                           transformed_artifact: Optional[bytes] = None) -> bool:
         """Independently re-verify a certificate by re-running the solver.
 
         Audit round 2: the verifier is EXPR-BOUND. The stored
@@ -182,6 +202,19 @@ class ProofCarryingObfuscator:
         """
         if not cert.proof_json:
             return False
+        # LA-758: artifact substitution check -- if the caller supplies
+        # the artifacts being certified, their digests must match the
+        # bound ones.  A certificate carrying a DIFFERENT artifact pair
+        # fails closed.
+        import hashlib
+        if original_artifact is not None:
+            bound = cert.proof_json.get("original_artifact_sha256")
+            if bound is None or hashlib.sha256(original_artifact).hexdigest() != bound:
+                return False
+        if transformed_artifact is not None:
+            bound = cert.proof_json.get("transformed_artifact_sha256")
+            if bound is None or hashlib.sha256(transformed_artifact).hexdigest() != bound:
+                return False
         try:
             orig_s = cert.proof_json.get("original_expr")
             trans_s = cert.proof_json.get("transformed_expr")
