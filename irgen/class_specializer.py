@@ -109,6 +109,34 @@ def _remap_regs(instr: Any, perm: list) -> None:
             val = getattr(instr, field_name)
             if isinstance(val, int) and val < len(perm):
                 setattr(instr, field_name, perm[val])
+    # LA-011: real Nixon IR instructions carry SSA value names in
+    # result/operands, not integer register fields -- the attribute scan
+    # above never fires on them, so the permutation was a no-op.  Alpha-
+    # rename the numeric name suffixes through the same permutation; since
+    # it is a bijection applied uniformly to defs and uses, SSA consistency
+    # is preserved by construction.  Indices outside the permutation range
+    # are fixed points, which is equally consistent.
+    def _remap_name(name):
+        if not isinstance(name, str):
+            return name
+        i = len(name)
+        while i > 0 and name[i - 1].isdigit():
+            i -= 1
+        if i == len(name):
+            return name
+        idx = int(name[i:])
+        if idx >= len(perm):
+            return name
+        return name[:i] + str(perm[idx])
+
+    res = getattr(instr, 'result', None)
+    if res is not None and hasattr(res, 'name') and res.name is not None:
+        res.name = _remap_name(res.name)
+    ops = getattr(instr, 'operands', None)
+    if isinstance(ops, list):
+        for op in ops:
+            if hasattr(op, 'name') and getattr(op, 'name') is not None:
+                op.name = _remap_name(op.name)
 
 
 def _reassociate_expressions(variant: Any, class_id: int, seed: bytes, cls_seed: int = 0) -> None:
@@ -141,6 +169,15 @@ def _swap_operands(instr: Any) -> None:
     """Swap src1/src2 for commutative operations."""
     if hasattr(instr, 'src1') and hasattr(instr, 'src2'):
         instr.src1, instr.src2 = instr.src2, instr.src1
+        return
+    # LA-011: real Nixon IR instructions carry their inputs in the operands
+    # list -- swap there too, or the reassociation never fires on real IR.
+    # Only reached for commutative opcodes (the caller gates), and phi
+    # incoming pairs are tuples rather than the first two positional inputs
+    # of a commutative instruction.
+    ops = getattr(instr, 'operands', None)
+    if isinstance(ops, list) and len(ops) >= 2 and not isinstance(ops[0], tuple):
+        ops[0], ops[1] = ops[1], ops[0]
 
 
 def _insert_nops(variant: Any, class_id: int) -> None:
