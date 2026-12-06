@@ -60,7 +60,7 @@ def test_multi_host_deployment_deserializes_multiple_edges():
     exe = MultiHostExecutor(num_hosts=2, deployment_seed=7)
     exe.assign_functions([("a", "pass"), ("b", "pass"), ("c", "pass")])
     exe.build_call_graph([(0, 1), (1, 2)])
-    restored = MultiHostExecutor.deserialize_deployment(exe.serialize_deployment())
+    restored = MultiHostExecutor.deserialize_deployment(exe.serialize_deployment(), deployment_seed=7)
     assert [(e.caller_id, e.callee_id) for e in restored._edges] == [(0, 1), (1, 2)]
 
 

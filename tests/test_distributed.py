@@ -364,7 +364,9 @@ class TestMultiHost:
         me.assign_functions(fns)
         me.build_call_graph([(0, 1)])
         data = me.serialize_deployment()
-        restored = MultiHostExecutor.deserialize_deployment(data)
+        # LA-410: the blob carries no seed -- it must be provisioned
+        # out-of-band at load time.
+        restored = MultiHostExecutor.deserialize_deployment(data, deployment_seed=42)
         assert restored.num_hosts == 2
 
     def test_cross_host_calls_detected(self):

@@ -83,7 +83,9 @@ class MultiHostExecutor:
         if num_hosts < 2:
             raise ValueError("num_hosts must be >= 2")
         self.num_hosts = num_hosts
-        self.seed = deployment_seed or random.randint(0, 2**31)
+        # deployment_seed=0 is a legitimate seed: `or` conflated it with
+        # absence and silently substituted a random one (LA-413).
+        self.seed = deployment_seed if deployment_seed is not None else random.randint(0, 2**31)
         self.mode = mode
         self._rng = random.Random(self.seed)
         self._functions: Dict[int, HostFunction] = {}
@@ -152,7 +154,21 @@ class MultiHostExecutor:
             stream = hashlib.sha256(rpc_key + serialized).digest()
             serialized = bytes(a ^ b for a, b in zip(serialized, stream * (len(serialized) // len(stream) + 1)))
 
-        result = {"callee": callee.name, "args": args, "executed_on": callee.host_id}
+        # LA-411: this used to return {"executed_on": host} -- a success-
+        # shaped execution claim -- while the serialized invocation payload
+        # was dropped unused and no callee code ran anywhere in this
+        # architecture (function bodies are opaque deployment data in both
+        # modes).  The honest result describes what actually happened: an
+        # invocation payload was marshalled for transport.  Body execution
+        # semantics would be a research integration.
+        result = {
+            "callee": callee.name,
+            "args": args,
+            "target_host": callee.host_id,
+            "invocation_marshalled": True,
+            "payload_bytes": len(serialized),
+            "executed": False,
+        }
         return result
 
     def simulate_execution(self) -> Dict[str, Any]:
@@ -254,21 +270,37 @@ class MultiHostExecutor:
         return trace
 
     def serialize_deployment(self) -> bytes:
-        buf = struct.pack(">II", self.num_hosts, self.seed)
+        # LA-410: the seed and every edge rpc_key used to be written into
+        # this blob -- and since keys are only SHA-256 of host pair plus
+        # seed, the serialized deployment carried both the keys and
+        # everything needed to rederive them.  Keys are re-derived by
+        # build_call_graph at deserialize time, so the blob never needed
+        # either.  The seed field is zeroed; the seed must be provisioned
+        # out-of-band to deserialize_deployment.
+        buf = struct.pack(">II", self.num_hosts, 0)
         buf += struct.pack(">I", len(self._functions))
         for hf in self._functions.values():
             buf += hf.serialize()
         buf += struct.pack(">I", len(self._edges))
         for edge in self._edges:
-            buf += edge.serialize()
+            # keys are re-derived at load time; serialized key material
+            # here was pure leakage (LA-410).
+            buf += CallGraphEdge(edge.caller_id, edge.callee_id, edge.is_cross_host, None).serialize()
         return buf
 
     @classmethod
-    def deserialize_deployment(cls, data: bytes) -> "MultiHostExecutor":
+    def deserialize_deployment(cls, data: bytes, deployment_seed: int = None) -> "MultiHostExecutor":
+        # LA-410: the blob no longer carries the seed.  The caller must
+        # provision it out-of-band; without it rpc keys cannot be derived
+        # and the deployment is topology-only.
+        if deployment_seed is None:
+            raise ValueError(
+                "deployment_seed must be provisioned out-of-band: the "
+                "serialized deployment deliberately carries no key material")
         offset = 0
         nh, seed = struct.unpack(">II", data[offset:offset+8])
         offset += 8
-        executor = cls(num_hosts=nh, deployment_seed=seed)
+        executor = cls(num_hosts=nh, deployment_seed=deployment_seed)
         nfns = struct.unpack(">I", data[offset:offset+4])[0]
         offset += 4
         fns = []
