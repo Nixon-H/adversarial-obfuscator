@@ -146,13 +146,15 @@ class ProofCoverageScanner:
             "prove_equivalence",
             functions_total=total,
         )
-        if pres_ok and not pc.has_proof:
-            pc.has_proof = True
-            pc.proof_type = "equivalence"
-            pc.functions_covered = total
-        if pres_ok and not pc.proof_validated:
-            pc.proof_validated = True
-            pc.functions_covered = total
+        # LA-728: presence of a substantive-looking checker is not proof
+        # coverage.  The pre-fix forced has_proof/proof_validated True
+        # and fabricated functions_covered=total -- claiming every
+        # function proven on the strength of a source-length heuristic.
+        # Coverage claims require the prober's own evidence; checker
+        # presence merely confirms capability exists, which the report
+        # records as such.
+        if pres_ok:
+            pc.checker_present = True
         return pc
 
     def check_ir_llvm_proof(self) -> ProofCoverage:
@@ -165,13 +167,8 @@ class ProofCoverageScanner:
             functions_total=total,
         )
         pres_ok = self.preservation_info.get("ir_llvm", False)
-        if pres_ok and not pc.has_proof:
-            pc.has_proof = True
-            pc.proof_type = "equivalence"
-            pc.functions_covered = total
-        if pres_ok and not pc.proof_validated:
-            pc.proof_validated = True
-            pc.functions_covered = total
+        if pres_ok:
+            pc.checker_present = True
         return pc
 
     def check_llvm_vm_proof(self) -> ProofCoverage:
@@ -187,13 +184,8 @@ class ProofCoverageScanner:
             functions_total=total,
         )
         pres_ok = self.preservation_info.get("llvm_vm", False)
-        if pres_ok and not pc.has_proof:
-            pc.has_proof = True
-            pc.proof_type = "equivalence"
-            pc.functions_covered = total
-        if pres_ok and not pc.proof_validated:
-            pc.proof_validated = True
-            pc.functions_covered = total
+        if pres_ok:
+            pc.checker_present = True
         return pc
 
     def check_watermark_proof(self) -> ProofCoverage:
@@ -300,4 +292,14 @@ class ProofCoverageScanner:
         return self.results
 
     def scan_pipeline(self, args: Any = None, ir_module: Any = None) -> Dict[str, ProofCoverage]:
-        return self.scan_all()
+        # LA-729: this scan reflects the static module inventory in the
+        # repository -- which provers and checkers EXIST -- not which
+        # transformations ran in the current pipeline or whether the
+        # artifact being built was proven.  The pre-fix discarded args
+        # and ir_module while presenting the inventory as pipeline
+        # coverage.  Until execution-scoped proof recording exists, every
+        # result is labeled with its true evidence basis.
+        results = self.scan_all()
+        for pc in results.values():
+            pc.evidence_basis = "static_inventory_not_pipeline_execution"
+        return results

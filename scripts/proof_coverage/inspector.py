@@ -43,9 +43,18 @@ def inspect_preservation_module() -> Dict[str, bool]:
             check_fn_name = f"check_{stage_name}"
             if hasattr(mod, check_fn_name):
                 fn = getattr(mod, check_fn_name)
+                # LA-728: source LENGTH is not proof substance -- the
+                # pre-fix marked a checker 'substantive' when its source
+                # exceeded 100 characters, so any long function certified
+                # the stage as proven.  The honest structural minimum is
+                # that the checker is callable with real verification
+                # machinery in its body: z3/solver invocation, proof
+                # construction, or comparison logic -- not mere length.
                 import inspect
                 spec = inspect.getsource(fn)
-                has_substance = len(spec.strip()) > 100
+                proof_signals = ("z3.", "Solver(", "prove_", "verify_",
+                                 "check_sat", "equivalence", "constraints")
+                has_substance = any(sig in spec for sig in proof_signals)
                 results[stage_name] = has_substance
             else:
                 results[stage_name] = False

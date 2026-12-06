@@ -48,6 +48,11 @@ class ProofCoverage:
     coverage_percent: float = 0.0
     proof_validated: bool = False
     last_validated: str = ""
+    # LA-728/729 honesty fields: checker_present means a verification
+    # module exists (capability, not coverage); evidence_basis declares
+    # whether the numbers come from execution or static inventory.
+    checker_present: bool = False
+    evidence_basis: str = ""
 
     def __post_init__(self):
         if not self.last_validated:
@@ -60,6 +65,8 @@ class ProofCoverage:
     def to_dict(self) -> dict:
         return {
             "stage": self.stage,
+            "checker_present": self.checker_present,
+            "evidence_basis": self.evidence_basis,
             "has_proof": self.has_proof,
             "proof_type": self.proof_type,
             "functions_covered": self.functions_covered,
