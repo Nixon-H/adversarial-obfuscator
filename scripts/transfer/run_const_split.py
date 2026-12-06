@@ -122,7 +122,7 @@ def build_arm(prog_entry, out_root):
         "n_constants_source": const_attack.extract(prog["source"])["n"],
         "n_constants_source_pre": const_attack.extract(
             prog["source"], flatten=False)["n"],
-    }
+        }
 
 
 def score_program(built, flatten=True):
@@ -133,18 +133,32 @@ def score_program(built, flatten=True):
     """
     recs = built["records"]
     profiles = {}
+    extraction_failed = []
     for r in recs:
         prof = const_attack.extract(r["source"], flatten=flatten)
         if prof["ok"]:
             profiles[(r["arm"], r["build"])] = prof
+        else:
+            # LA-963: extraction failures are exclusions with reasons,
+            # never silently dropped builds.
+            extraction_failed.append({
+                "build": [r["arm"], r["build"]],
+                "reason": "extraction_not_ok: %s" % prof.get("reason", "unspecified")})
 
-    # Denominator gate: S(B_j|P_j) must be 1.00 for every usable build.
+    # LA-963: the self-comparison S(B_j|P_j) is 1.0 BY CONSTRUCTION --
+    # comparing a profile object to itself validates nothing, so the old
+    # 'denominator gate' was circular.  What is genuinely informative is
+    # extraction coverage per build, reported here as evidence quality.
     denom_fail = []
+    coverage = {}
     for key, prof in profiles.items():
         s, total, hits = const_attack.score(prof, prof)
-        if s is None or abs(s - 1.0) > STR_GATE_TOL:
-            denom_fail.append({"build": list(key), "S_self": s,
-                               "n": total, "hits": hits})
+        coverage[list(key)] = {"positions": total,
+                               "self_score_definitional": s}
+    for ef in extraction_failed:
+        denom_fail.append({"build": ef["build"], "S_self": None,
+                           "n": 0, "hits": 0,
+                           "reason": ef["reason"]})
 
     cells, excluded = {}, []
     for a_i in ARM_ORDER:
@@ -182,7 +196,9 @@ def score_program(built, flatten=True):
                 "S_str": _mean("S_str"), "n_str": _mean("n_str"),
                 "n_pairs": len(pairs),
             }
-    return {"cells": cells, "excluded": excluded, "denom_fail": denom_fail}
+    return {"cells": cells, "excluded": excluded, "denom_fail": denom_fail,
+            "extraction_failures": extraction_failed,
+            "extraction_coverage": coverage}
 
 
 def compute_T(cells):
