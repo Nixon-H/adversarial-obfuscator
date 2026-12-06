@@ -117,14 +117,25 @@ class EnvironmentalPolyEngine:
             "processor": platform.processor(),
         }
 
-    def _os_specific_mba(self, value: int, os_name: str) -> int:
+    @staticmethod
+    def _os_mba_parameters(os_name: str) -> Tuple[int, int, int]:
+        """Return (multiplier, addend, xor mask) for the OS transform.
+
+        Every multiplier is deliberately odd, making it invertible modulo
+        2**32; that is what permits a real paired decoder instead of the
+        former one-way adaptation theater.
+        """
         if os_name == "linux":
-            return (value * 7 + 11) ^ 0xA5A5A5A5
-        elif os_name == "windows":
-            return (value * 3 + 5) ^ 0x5A5A5A5A
-        elif os_name == "darwin":
-            return (value * 13 + 17) ^ 0x3C3C3C3C
-        return (value * 5 + 3) ^ 0xF0F0F0F0
+            return 7, 11, 0xA5A5A5A5
+        if os_name == "windows":
+            return 3, 5, 0x5A5A5A5A
+        if os_name == "darwin":
+            return 13, 17, 0x3C3C3C3C
+        return 5, 3, 0xF0F0F0F0
+
+    def _os_specific_mba(self, value: int, os_name: str) -> int:
+        multiplier, addend, xor_mask = self._os_mba_parameters(os_name)
+        return ((value * multiplier + addend) & 0xFFFFFFFF) ^ xor_mask
 
     def generate_poly_variant(self, name: str, code: str) -> str:
         """Generate an environment-adapted variant of the given code."""
@@ -161,10 +172,23 @@ class EnvironmentalPolyEngine:
         self._variants[name] = variant
         return variant
 
-    def adapt_value_to_environment(self, value: int) -> Tuple[int, str]:
-        """Apply environment-specific MBA to a value, returning (adapted, explanation)."""
+    def adapt_value_to_environment(self, value: int) -> Tuple[int, Dict[str, Any]]:
+        """Encode a uint32 with the environment transform.
+
+        Returns ``(adapted, keying_metadata)``.  The metadata is sufficient
+        for ``decode_environment_adapted_value`` in this or an independent
+        decoder instance.  It is keying metadata for a reversible encoding,
+        not secret key material: this transformation provides environment
+        adaptation/obfuscation only, never encryption or authentication.
+        """
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise TypeError("environment-adapted values must be integers")
+        if not 0 <= value <= 0xFFFFFFFF:
+            raise ValueError("environment adaptation is invertible only for uint32 inputs")
+
         profile = self.get_environment_profile()
         os_name = profile["os"]
+        multiplier, addend, xor_mask = self._os_mba_parameters(os_name)
         adapted = self._os_specific_mba(value, os_name)
         # hash() of a str is randomized per process (PYTHONHASHSEED), so the
         # adaptation differed across runs even with the same seed and the
@@ -172,8 +196,62 @@ class EnvironmentalPolyEngine:
         # Derive the mixing value deterministically from the hex fingerprint.
         fp_mix = int(profile["fingerprint"], 16) & 0xFFFFFFFF
         adapted = (adapted ^ fp_mix) & 0xFFFFFFFF
-        explanation = f"os={os_name} fingerprint={profile['fingerprint']}"
-        return adapted, explanation
+        metadata = {
+            "version": 1,
+            "encoding": "environment-mba-xor-v1",
+            "os": os_name,
+            "fingerprint": profile["fingerprint"],
+            "width_bits": 32,
+            "input_domain": "uint32",
+            "mba_multiplier": multiplier,
+            "mba_addend": addend,
+            "mba_xor_mask": xor_mask,
+            "explanation": f"os={os_name} fingerprint={profile['fingerprint']}",
+            "security_boundary": "reversible environment adaptation; not encryption or authentication",
+        }
+        return adapted, metadata
+
+    @staticmethod
+    def decode_environment_adapted_value(adapted: int, metadata: Dict[str, Any]) -> int:
+        """Invert ``adapt_value_to_environment`` using its structured metadata.
+
+        The transform is a bijection over uint32, so every uint32 input has a
+        decoding; wrong metadata therefore yields wrong bytes rather than an
+        authentication error.  That limitation is intentional and explicit:
+        this is a reversible environment encoding, not a cryptographic
+        integrity mechanism.
+        """
+        if isinstance(adapted, bool) or not isinstance(adapted, int):
+            raise TypeError("adapted value must be an integer")
+        if not 0 <= adapted <= 0xFFFFFFFF:
+            raise ValueError("adapted value must be a uint32")
+        if not isinstance(metadata, dict):
+            raise TypeError("adaptation metadata must be a dictionary")
+        if metadata.get("version") != 1 or metadata.get("encoding") != "environment-mba-xor-v1":
+            raise ValueError("unsupported environment adaptation encoding")
+        if metadata.get("width_bits") != 32 or metadata.get("input_domain") != "uint32":
+            raise ValueError("unsupported environment adaptation width/domain")
+
+        fingerprint = metadata.get("fingerprint")
+        if (not isinstance(fingerprint, str) or len(fingerprint) != 16
+                or not all(c in "0123456789abcdefABCDEF" for c in fingerprint)):
+            raise ValueError("adaptation metadata has a malformed environment fingerprint")
+
+        fields = {}
+        for name in ("mba_multiplier", "mba_addend", "mba_xor_mask"):
+            field = metadata.get(name)
+            if isinstance(field, bool) or not isinstance(field, int) or not 0 <= field <= 0xFFFFFFFF:
+                raise ValueError(f"adaptation metadata has malformed {name}")
+            fields[name] = field
+        multiplier = fields["mba_multiplier"]
+        if multiplier % 2 == 0:
+            raise ValueError("MBA multiplier must be odd to be invertible modulo 2**32")
+
+        fp_mix = int(fingerprint, 16) & 0xFFFFFFFF
+        os_mixed = adapted ^ fp_mix
+        before_xor = os_mixed ^ fields["mba_xor_mask"]
+        inverse_multiplier = pow(multiplier, -1, 1 << 32)
+        return ((before_xor - fields["mba_addend"]) * inverse_multiplier) & 0xFFFFFFFF
 
     def get_variant(self, name: str) -> Optional[str]:
         return self._variants.get(name)

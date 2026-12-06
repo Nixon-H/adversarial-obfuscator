@@ -1843,3 +1843,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-519 (high): overlapping/repeated appearances corrupted accounting -- root-fixed: depth-aware nesting pairing in tracker and metric, global interval union merging, overlapping parallel exposures capped (witnessed 80.3 <= 100).
 - LA-520 (high): simulator inverted bare/FHE outcomes measuring its own loop -- root-fixed: virtual-clock modeled windows (bare exposed whole function lifetime, protected brief flash, FHE briefest), inversion corrected (bare 65.4 vs fhe 0.53). Pins: tests/test_linefix_exposure_metric.py (5).
 
+
+- LA-470 (medium): environment adaptation had no keying metadata or inverse -- root-fixed: the uint32 MBA/XOR transform is now explicitly invertible with structured self-contained metadata, a paired decode_environment_adapted_value validates encoding/domain/parameters and round-trips in independent decoder instances, out-of-domain inputs are rejected, and the reversible non-cryptographic boundary is explicit. Pins: tests/test_linefix_env_adapt_inverse.py.
