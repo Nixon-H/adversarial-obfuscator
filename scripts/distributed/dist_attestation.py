@@ -15,6 +15,54 @@ import time
 from dataclasses import dataclass
 from typing import Dict, Optional, Tuple
 
+try:
+    from cryptography.hazmat.primitives.asymmetric.x25519 import (
+        X25519PrivateKey, X25519PublicKey)
+    from cryptography.hazmat.primitives.serialization import (
+        Encoding, PrivateFormat, PublicFormat, NoEncryption)
+    _HAVE_X25519 = True
+except ImportError:  # pragma: no cover - environment without cryptography
+    _HAVE_X25519 = False
+
+
+def _x25519_generate_secret() -> bytes:
+    """A node secret IS an X25519 private key (raw 32 bytes)."""
+    priv = X25519PrivateKey.generate()
+    return priv.private_bytes(
+        Encoding.Raw, PrivateFormat.Raw, NoEncryption())
+
+
+def _x25519_public(secret: bytes) -> bytes:
+    priv = X25519PrivateKey.from_private_bytes(secret)
+    return priv.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+
+
+def _x25519_exchange(secret: bytes, peer_public: bytes) -> bytes:
+    priv = X25519PrivateKey.from_private_bytes(secret)
+    pub = X25519PublicKey.from_public_bytes(peer_public)
+    return priv.exchange(pub)
+
+
+def _pair_secret_from_exchange(shared: bytes, pub_a: bytes, pub_b: bytes) -> bytes:
+    """Bind the raw X25519 shared secret to the pair's public transcript.
+
+    The binding input is order-independent (sorted), so both sides of the
+    pair derive the identical pair secret from their own private key --
+    that is the whole point of the key exchange (LA-423).
+    """
+    lo, hi = sorted((pub_a, pub_b))
+    return hashlib.sha256(b"nx-pair/1" + shared + lo + hi).digest()
+
+
+def _derive_pair_secret_distributed(own_secret: bytes, own_id: int,
+                                    peer_public: bytes, peer_id: int) -> bytes:
+    """Derive the pair secret locally, the way a real node does: from the
+    node's OWN private key and the peer's PUBLIC key.  No party ever needs
+    both private keys, so nothing has to be centralized or transmitted."""
+    shared = _x25519_exchange(own_secret, peer_public)
+    return _pair_secret_from_exchange(
+        shared, _x25519_public(own_secret), peer_public)
+
 
 def _ctx():
     """The multiprocessing context this module spawns workers with.
@@ -31,8 +79,31 @@ def _sign_response(pair_secret: bytes, response_data: bytes, ts: float) -> bytes
     """Single source of truth for response signatures -- the timestamp is
     inside the authenticated bytes (LA-420).  Shared by the in-process
     path and the subprocess workers; duplicated signing logic across the
-    process boundary is how the worker drifted to the pre-fix shape."""
-    return hashlib.sha256(pair_secret + response_data + struct.pack(">d", ts) + b"OK").digest()
+    process boundary is how the worker drifted to the pre-fix shape.
+
+    LA-424: HMAC, not raw prefix SHA-256 -- sha256(secret || data) is
+    length-extension-prone, so a captured valid MAC could be extended
+    into valid-looking forgeries by anyone who quits knowing the secret.
+    """
+    return hmac.new(
+        pair_secret, response_data + struct.pack(">d", ts) + b"OK",
+        hashlib.sha256).digest()
+
+
+#: challenge_data layout: ids (8) + nonce (16) + sig (32)
+CHALLENGE_BODY_LEN = 8 + 16
+CHALLENGE_TOTAL_LEN = CHALLENGE_BODY_LEN + 32
+
+
+def _split_signed(blob: bytes, sig_len: int = 32) -> Tuple[bytes, bytes]:
+    """Split trailing-signature blobs with STRICT length validation
+    (LA-424): the old parsers sliced blob[:-32] / blob[-32:] without
+    checking length, so a short blob parsed as empty-body-plus-garbage
+    instead of failing."""
+    if len(blob) < sig_len + 1:
+        raise ValueError(
+            f"signed blob too short: {len(blob)} bytes")
+    return blob[:-sig_len], blob[-sig_len:]
 
 
 
@@ -75,24 +146,45 @@ class DistributedAttestation:
         self._self_destructed = False
         self._self_destruct_reason: Optional[str] = None
 
+        if not _HAVE_X25519:
+            raise RuntimeError(
+                "distributed attestation requires cryptography (X25519); "
+                "there is no secure fallback for the key exchange")
         for nid in range(num_nodes):
             self._nodes[nid] = NodeState(
                 node_id=nid,
-                secret=os.urandom(32),
+                secret=_x25519_generate_secret(),
                 alive=True,
                 attestation_count=0,
                 failed_attestations=0,
             )
 
+    def node_public_keys(self) -> Dict[int, bytes]:
+        """Public keys are public: freely distributable to every peer."""
+        return {nid: _x25519_public(n.secret)
+                for nid, n in self._nodes.items()}
+
     def _derive_pair_secret(self, node_a: int, node_b: int) -> bytes:
+        """Derive the pair secret from node_a's own key material.
+
+        LA-423: the old construction concatenated BOTH node secrets, so
+        every derivation required centralized knowledge of all secrets --
+        and the coordinator then HANDED the derived pair secret to the
+        worker, which therefore never had to possess anything.  The pair
+        secret is now the output of an X25519 exchange bound to the
+        pair's public transcript: node_a derives it from its own private
+        key and node_b's public key, node_b vice versa, and neither side
+        -- nor any central party -- needs both private keys.  (In
+        simulation mode this orchestrator holds every key because one
+        process plays all nodes; that is a property of simulating, not
+        of the protocol.)
+        """
         secret_a = self._nodes.get(node_a)
-        secret_b = self._nodes.get(node_b)
-        if secret_a is None or secret_b is None:
+        node_b = self._nodes.get(node_b)
+        if secret_a is None or node_b is None:
             return b""
-        combined = bytearray(64)
-        combined[:32] = secret_a.secret
-        combined[32:] = secret_b.secret
-        return hashlib.sha256(bytes(combined) + struct.pack(">II", node_a, node_b)).digest()
+        return _derive_pair_secret_distributed(
+            secret_a.secret, node_a, _x25519_public(node_b.secret), node_b)
 
     def create_challenge(self, challenger_id: int, responder_id: int) -> Optional[AttestationChallenge]:
         if self._self_destructed:
@@ -111,7 +203,8 @@ class DistributedAttestation:
 
             nonce = os.urandom(16)
             challenge_data = struct.pack(">II", challenger_id, responder_id) + nonce
-            challenge_sig = hashlib.sha256(pair_secret + challenge_data).digest()
+            challenge_sig = hmac.new(pair_secret, challenge_data,
+                                     hashlib.sha256).digest()
             full_challenge = challenge_data + challenge_sig
 
             jitter = random.uniform(0, max(0.001, self.challenge_timeout * 0.1))
@@ -149,10 +242,16 @@ class DistributedAttestation:
                 self._check_self_destruct(responder_id)
                 return AttestationResponse(responder_id, b"", time.time(), False)
 
-            challenge_data = challenge.challenge_data[:-32]
-            challenge_sig = challenge.challenge_data[-32:]
-            expected_sig = hashlib.sha256(pair_secret + challenge_data).digest()
-            if challenge_sig != expected_sig:
+            try:
+                challenge_data, challenge_sig = _split_signed(
+                    challenge.challenge_data)
+            except ValueError:
+                responder.failed_attestations += 1
+                self._check_self_destruct(responder_id)
+                return AttestationResponse(responder_id, b"", time.time(), False)
+            expected_sig = hmac.new(pair_secret, challenge_data,
+                                    hashlib.sha256).digest()
+            if not hmac.compare_digest(challenge_sig, expected_sig):
                 responder.failed_attestations += 1
                 self._check_self_destruct(responder_id)
                 return AttestationResponse(responder_id, b"", time.time(), False)
@@ -198,8 +297,11 @@ class DistributedAttestation:
             if not pair_secret:
                 return False
 
-            response_data = response.response_data[:-32]
-            response_sig = response.response_data[-32:]
+            try:
+                response_data, response_sig = _split_signed(
+                    response.response_data)
+            except ValueError:
+                return False
 
             # Bind the response to a challenge this node actually issued.
             # A MAC alone proves possession of the pair secret; it does not
@@ -208,7 +310,11 @@ class DistributedAttestation:
             challenge = None
             pending = self._pending.get((challenger_id, response.responder_id), [])
             for candidate in reversed(pending):
-                expected_challenge = candidate.challenge_data[:-32]
+                try:
+                    expected_challenge, _sig = _split_signed(
+                        candidate.challenge_data)
+                except ValueError:
+                    continue
                 if (time.time() <= candidate.deadline
                         and hmac.compare_digest(
                             response_data[:len(expected_challenge)],
@@ -257,11 +363,17 @@ class DistributedAttestation:
             in_queues[nid] = _ctx().Queue()
             out_queues[nid] = _ctx().Queue()
 
+        # LA-423: each worker receives ONLY its own private key plus the
+        # PUBLIC keys of its peers.  The pair secret is never derived
+        # centrally nor transmitted: the worker derives it locally from
+        # its own key -- producing valid MACs is now proof of possessing
+        # the node secret, which is the entire point of attestation.
+        pubkeys = self.node_public_keys()
         for nid in range(self.num_nodes):
             secret = self._nodes[nid].secret
             p = _ctx().Process(
                 target=_attest_node,
-                args=(nid, secret, in_queues[nid], out_queues[nid],
+                args=(nid, secret, pubkeys, in_queues[nid], out_queues[nid],
                       self.challenge_timeout, self.max_failures),
             )
             processes.append(p)
@@ -280,8 +392,7 @@ class DistributedAttestation:
                         results[(i, j)] = False
                         continue
 
-                    pair_secret = self._derive_pair_secret(i, j)
-                    in_queues[j].put((challenge, j, pair_secret))
+                    in_queues[j].put((challenge, j, i))
 
                     try:
                         response = out_queues[j].get(timeout=self.challenge_timeout + 2)
@@ -360,9 +471,10 @@ class DistributedAttestation:
                 node.failed_attestations = 0
 
 
-def _attest_node(node_id: int, secret: bytes, in_queue, out_queue,
-                 challenge_timeout: float, max_failures: int):
+def _attest_node(node_id: int, secret: bytes, pubkeys: dict, in_queue,
+                 out_queue, challenge_timeout: float, max_failures: int):
     import hashlib
+    import hmac as _hmac
     import os
     import random
     import time
@@ -383,12 +495,23 @@ def _attest_node(node_id: int, secret: bytes, in_queue, out_queue,
         if msg is None:
             return
 
-        challenge, expected_id, pair_secret = msg
+        challenge, expected_id, challenger_id = msg
 
         if expected_id != node_id:
             resp = AttestationResponse(node_id, b"", time.time(), False)
             out_queue.put(resp)
             continue
+
+        # Local derivation from this node's own private key and the
+        # challenger's public key -- the worker is never handed the pair
+        # secret (LA-423).
+        peer_pub = pubkeys.get(challenger_id)
+        if peer_pub is None:
+            resp = AttestationResponse(node_id, b"", time.time(), False)
+            out_queue.put(resp)
+            continue
+        pair_secret = _derive_pair_secret_distributed(
+            secret, node_id, peer_pub, challenger_id)
 
         jitter = random.uniform(0, 0.01)
         time.sleep(jitter)
@@ -402,11 +525,20 @@ def _attest_node(node_id: int, secret: bytes, in_queue, out_queue,
                 return
             continue
 
-        challenge_data = challenge.challenge_data[:-32]
-        challenge_sig = challenge.challenge_data[-32:]
-        expected_sig = hashlib.sha256(pair_secret + challenge_data).digest()
+        try:
+            challenge_data, challenge_sig = _split_signed(
+                challenge.challenge_data)
+        except ValueError:
+            failed += 1
+            resp = AttestationResponse(node_id, b"", time.time(), False)
+            out_queue.put(resp)
+            if failed >= max_failures:
+                return
+            continue
+        expected_sig = _hmac.new(pair_secret, challenge_data,
+                                 hashlib.sha256).digest()
 
-        if challenge_sig != expected_sig:
+        if not _hmac.compare_digest(challenge_sig, expected_sig):
             failed += 1
             resp = AttestationResponse(node_id, b"", time.time(), False)
             out_queue.put(resp)
