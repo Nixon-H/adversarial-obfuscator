@@ -97,9 +97,19 @@ class RepDiversifier(ast.NodeTransformer):
         if choice < 0.35 or v in (0, 1):
             return v
         if choice < 0.55:
-            # Alternate radix literal, same value.
-            fmt = self.rng.choice([hex, oct, bin])
-            return ast.parse(fmt(v), mode="eval").body
+            # Line audit LA-145: the old alternate-radix branch was
+            # representationally inert -- ast.parse(hex(v)) produces the
+            # same Constant VALUE and the AST retains no radix, so unparse
+            # emitted the identical decimal literal and the family consumed
+            # randomness while producing zero structural diversity.  The
+            # replacement is a real structural rewrite: v = a ^ b with
+            # b = v ^ a, exact for arbitrary-precision ints including
+            # negatives under Python's two's-complement semantics.
+            a = self.rng.randint(0, 2 ** 31)
+            return ast.BinOp(
+                left=ast.Constant(value=a),
+                op=ast.BitXor(),
+                right=ast.Constant(value=v ^ a))
         # Additive split: v = a + b (exact for ints).
         a = self.rng.randint(0, abs(v) if v else 1)
         if self.rng.random() < 0.5:
