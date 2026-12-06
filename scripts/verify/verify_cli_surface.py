@@ -25,6 +25,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = Path(__file__).resolve().parent
@@ -33,6 +34,10 @@ RESULT = OUT / "cli-help-results.json"
 SUB_RE = re.compile(r"""add_parser\(\s*["']([^"']+)["']""")
 CHOICE_RE = re.compile(r"\{([A-Za-z0-9_,\- ]{3,})\}")
 PER_CALL_TIMEOUT = 60
+# LA-1026: subcommand help invocations are independent subprocesses, so a
+# small worker pool keeps full-coverage wall time bounded without any
+# truncation cap.
+SUBCOMMAND_WORKERS = 8
 
 
 def source_text(module: str) -> str:
@@ -143,13 +148,24 @@ def main() -> int:
             })
             continue
         merged = help_text
-        for sub in discover_subcommands(text, help_text)[:25]:
+        # LA-1026: every discovered subcommand is exercised -- the old
+        # ``[:25]`` silently truncated coverage so flags unique to later
+        # subcommands were never observed while results read as complete.
+        # Wall time stays bounded because invocations run concurrently in
+        # a small worker pool; each call still carries PER_CALL_TIMEOUT.
+        subs = discover_subcommands(text, help_text)
+        planned = []
+        for sub in subs:
             sub_command = invocation(module, [sub, "--help"])
-            if not sub_command:
-                continue
-            sub_rc, sub_help = run(sub_command, env)
-            invocations.append({"args": sub_command[1:], "returncode": sub_rc})
-            merged += "\n" + sub_help
+            if sub_command:
+                planned.append(sub_command)
+        if planned:
+            with ThreadPoolExecutor(max_workers=SUBCOMMAND_WORKERS) as pool:
+                futures = [pool.submit(run, cmd, env) for cmd in planned]
+                for cmd, fut in zip(planned, futures):
+                    sub_rc, sub_help = fut.result()
+                    invocations.append({"args": cmd[1:], "returncode": sub_rc})
+                    merged += "\n" + sub_help
         failed_calls = [c for c in invocations if c["returncode"] != 0]
         missing = [flag for flag in declared if flag not in merged]
         advertised = len(declared) - len(missing)
@@ -162,6 +178,8 @@ def main() -> int:
         results.append({
             "module": module, "status": status,
             "declared_flags": len(declared), "advertised_flags": advertised,
+            "subcommands_exercised": len(invocations) - 1,
+            "coverage": "all discovered subcommands exercised",
             "commands": invocations, "missing_flags": missing,
             "detail": "" if status == "OK" else json.dumps(failed_calls)[:500],
         })
