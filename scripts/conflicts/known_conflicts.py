@@ -38,14 +38,11 @@ from scripts.conflicts.detector import Conflict, ConflictType, Severity
 
 KNOWN_CONFLICTS = [
     # --skip-obfuscate vs obfuscation features
-    Conflict(
-        flag_a="obfuscate",
-        flag_b="skip_obfuscate",
-        conflict_type=ConflictType.INCOMPATIBLE,
-        severity=Severity.ERROR,
-        description="Cannot both enable and skip obfuscation",
-        resolution="Remove --skip-obfuscate to enable obfuscation, or do not request obfuscation-enabling features",
-    ),
+    # Line audit LA-366: the rule `obfuscate` vs `skip_obfuscate` was
+    # removed -- no `--obfuscate` flag exists (obfuscation is the
+    # default), so the key never appears in the namespace and the rule
+    # could never fire while claiming validation coverage.  The live
+    # skip-obfuscation conflicts are the feature-specific rules below.
     Conflict(
         flag_a="skip_obfuscate",
         flag_b="speculation_obfuscation",
@@ -186,41 +183,17 @@ KNOWN_CONFLICTS = [
         resolution="Remove --skip-llvmgen to use --gpu-execution",
     ),
 
-    # Positive/negative toggle pairs (conceptual conflicts)
-    Conflict(
-        flag_a="no_cfg_flatten",
-        flag_b="cfg_flatten",
-        conflict_type=ConflictType.INCOMPATIBLE,
-        severity=Severity.ERROR,
-        description="--no-cfg-flatten and --cfg-flatten are mutually exclusive",
-        resolution="Use only one of --cfg-flatten or --no-cfg-flatten",
-    ),
-    Conflict(
-        flag_a="no_opaque_predicates",
-        flag_b="opaque_predicates",
-        conflict_type=ConflictType.INCOMPATIBLE,
-        severity=Severity.ERROR,
-        description="--no-opaque-predicates and --opaque-predicates are mutually exclusive",
-        resolution="Use only one of --opaque-predicates or --no-opaque-predicates",
-    ),
-    Conflict(
-        flag_a="no_mba_subs",
-        flag_b="mba_subs",
-        conflict_type=ConflictType.INCOMPATIBLE,
-        severity=Severity.ERROR,
-        description="--no-mba-subs and --mba-subs are mutually exclusive",
-        resolution="Use only one of --mba-subs or --no-mba-subs",
-    ),
+    # Positive/negative toggle pairs: REMOVED in the LA-366 repair.
+    # --no-cfg-flatten/--no-opaque-predicates/--no-mba-subs are argparse
+    # store_false flags sharing the positive destination
+    # (dest="cfg_flatten" etc.), so keys named `no_*` never exist in the
+    # namespace -- the rules could never fire -- and the mutual
+    # exclusion is already enforced structurally by argparse itself
+    # (both flags write one destination, last one wins).
 
-    # Encrypt toggles
-    Conflict(
-        flag_a="encrypt",
-        flag_b="skip_encrypt",
-        conflict_type=ConflictType.INCOMPATIBLE,
-        severity=Severity.ERROR,
-        description="Cannot both enable and skip encryption",
-        resolution="Remove --skip-encrypt to enable encryption, or do not request encryption-enabling features",
-    ),
+    # Encrypt toggles: REMOVED in the LA-366 repair -- encryption is the
+    # pipeline default and no `--encrypt` flag exists, so the key never
+    # appears and the rule could never fire.
 
     # Subsumption relationships
     Conflict(
@@ -240,12 +213,7 @@ KNOWN_CONFLICTS = [
         resolution="Use --gpu-hybrid for combined CPU/GPU paths, or --gpu-execution for GPU only",
     ),
     # Distributed mode incompatibilities
-    Conflict(
-        flag_a="multi_binary",
-        flag_b="single_binary",
-        conflict_type=ConflictType.INCOMPATIBLE,
-        severity=Severity.ERROR,
-        description="Multi-binary and single-binary execution modes are incompatible",
-        resolution="Choose either --multi-binary or single-binary deployment mode",
-    ),
+    # multi_binary vs single_binary: REMOVED in the LA-366 repair --
+    # single-binary is the default mode, not an opt-in flag, so the key
+    # never appears in the namespace and the rule could never fire.
 ]

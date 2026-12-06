@@ -570,21 +570,37 @@ def check_conflicts(clean):
     if not sc:
         return out
 
+    def _feature_tables():
+        # Line audit LA-367: canonical resolution (shadow_config R3)
+        # unions the main feature table AND the extras feature table per
+        # exact key -- but these helpers only inspected the main table,
+        # so a config with every main feature false and
+        # extras.features.<key> true produced no warnings even though
+        # the feature is enabled through the union.  Both tables must
+        # participate here exactly as they do in resolution.
+        tables = []
+        ap = sc.get("advanced_protection", {})
+        if isinstance(ap, dict):
+            main = ap.get("features", {})
+            if isinstance(main, dict):
+                tables.append(main)
+            extras = ap.get("extras", {})
+            if isinstance(extras, dict):
+                ex = extras.get("features", {})
+                if isinstance(ex, dict):
+                    tables.append(ex)
+        return tables
+
     def _feat(*names):
-        for section in ("advanced_protection",):
-            feats = sc.get(section, {}).get("features", {})
-            if not isinstance(feats, dict):
-                continue
+        for feats in _feature_tables():
             for n in names:
                 if feats.get(n) is True:
                     return True
         return False
 
     def _any_feat():
-        for section in ("advanced_protection",):
-            feats = sc.get(section, {}).get("features", {})
-            if isinstance(feats, dict) and any(v is True for v in
-                                               feats.values()):
+        for feats in _feature_tables():
+            if any(v is True for v in feats.values()):
                 return True
         return False
 
