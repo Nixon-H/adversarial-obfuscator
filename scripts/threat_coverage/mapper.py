@@ -54,10 +54,21 @@ class CoverageEntry:
     verifications: list[str] = field(default_factory=list)
 
     def is_covered(self) -> bool:
+        # LA-898: this is TEXTUAL-PRESENCE coverage only -- keyword-shaped
+        # strings exist in some file.  It is not threat-mitigation
+        # evidence: an obfuscator codebase trivially contains the word
+        # 'obfuscat' everywhere, so reverse_engineering reads 'covered'
+        # by construction.  Genuine coverage requires executed attack
+        # resistance evidence, which this mapper does not measure.
         return bool(self.features) and bool(self.metrics) and bool(self.verifications)
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        d = asdict(self)
+        # LA-898: consumers (release confidence F197) must know what
+        # 'covered' means here.
+        d["measurement_basis"] = "textual_keyword_presence_not_threat_mitigation"
+        d["validated_against_attacks"] = False
+        return d
 
 
 # The formal threat taxonomy: 10 threat categories with descriptions.
@@ -232,6 +243,11 @@ def _scan_tree_for_keywords(root: str, dirname: str,
     return results
 
 
+# LA-898: threat-coverage verdicts are textual keyword presence,
+# never executed attack-resistance evidence.
+COVERAGE_MEASUREMENT_BASIS = "textual_keyword_presence_not_threat_mitigation"
+
+
 class ThreatCoverageMapper:
     """
     ThreatCoverageMapper
@@ -380,6 +396,8 @@ class ThreatCoverageMapper:
         """
         if not self.coverage:
             return 0.0
+        # LA-898: keyword presence is circular in this codebase -- the
+        # scan measures vocabulary, not resistance.
         covered = sum(1 for e in self.coverage if e.is_covered())
         return round(covered / len(self.coverage) * 100, 1)
 

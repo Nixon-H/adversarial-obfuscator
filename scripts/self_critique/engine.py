@@ -33,6 +33,11 @@ from typing import Any
 _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
+# LA-882: critique verdicts derive from textual/structural heuristics
+# (filenames, headings, counts), not semantic evidence evaluation.
+CRITIQUE_MEASUREMENT_BASIS = "textual_heuristics_not_semantic_evaluation"
+
+
 @dataclass
 class CritiqueFinding:
     """
@@ -134,11 +139,20 @@ class SelfCritiqueEngine:
                     if not assumptions:
                         refs.append(f"{rel}: no assumptions documented")
 
-        msg = f"Found {count} documented assumptions; "
+        # LA-882: the pre-fix verdict was circular -- 'NONE have evidence'
+        # when count==0, 'all lack verification' when count>0 -- pessimistic
+        # either way without ever checking for evidence.  What this scan can
+        # honestly say: assumptions are documented or not; whether evidence
+        # backs them requires checking verification artifacts, which this
+        # textual scan cannot establish.  Report what is measured and what
+        # is not.
+        msg = f"Found {count} documented assumptions. "
         if count == 0:
-            msg += "NONE have evidence backing. Any unvalidated assumption could be wrong."
+            msg += ("No assumption declarations found in scripts/assumptions/ -- "
+                    "either nothing is assumed (unlikely) or assumptions are undocumented.")
         else:
-            msg += f"all {count} lack explicit evidence verification in the scanned files."
+            msg += ("Documentation presence is measured; evidence backing is NOT "
+                    "verifiable by this textual scan and is honestly unverified.")
         return CritiqueFinding(
             question="What assumptions could be wrong?",
             answer=f"Scanned {len(refs)} assumption references. {msg}",
