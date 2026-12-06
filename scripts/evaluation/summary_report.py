@@ -139,7 +139,11 @@ class EvaluationSummary:
         weight_sum = 0.0
         for key, weight in self.WEIGHTS.items():
             score_key = f'{key}_score'
-            if score_key in scores:
+            # None is the honest unmeasured state (LA-1276 provenance):
+            # an unmeasured axis contributes nothing -- it may neither
+            # drag the aggregate down as if the tools had won nor be
+            # replaced by a fabricated number.
+            if score_key in scores and scores[score_key] is not None:
                 total += scores[score_key] * weight
                 weight_sum += weight
         if weight_sum == 0:
@@ -157,13 +161,19 @@ class EvaluationSummary:
             "Component Scores:",
         ]
         for key, score in scores.items():
-            lines.append(f"  {key}: {score:.1f}/100")
+            if score is None:
+                lines.append(f"  {key}: unmeasured (no genuine tool measurement)")
+            else:
+                lines.append(f"  {key}: {score:.1f}/100")
         lines.extend([
             "",
             f"Cost Model: {cost_result.total_hours}h ({cost_result.cost_class})",
-            f"Multi-Tool: {multi_tool_result['composite_score']:.1f}/100 "
-            f"(tools: {len(multi_tool_result.get('tools_available', []))} real, "
-            f"{len(multi_tool_result.get('tools_simulated', []))} simulated)",
+            (f"Multi-Tool: {multi_tool_result['composite_score']:.1f}/100 "
+             if multi_tool_result['composite_score'] is not None
+             else "Multi-Tool: unmeasured (no tool produced a genuine measurement) ")
+            + f"(tools genuinely measured: "
+            f"{len(multi_tool_result.get('tools_tested', []))}, "
+            f"simulated: {len(multi_tool_result.get('tools_simulated', []))})",
         ])
         if survivability_result.combined_index is not None:
             lines.append(
