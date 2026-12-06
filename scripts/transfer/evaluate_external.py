@@ -35,16 +35,23 @@ def _candidates(code, seed):
     # not raise -- so every exception class in an obfuscated module counted as a
     # candidate that "matched" the target's evaluator inputs, and the uniqueness
     # gate reported false duplicates. A function is what the task asks for.
-    return {n: getattr(mod, n) for n in dir(mod)
-            if callable(getattr(mod, n)) and not n.startswith("__")
-            and not isinstance(getattr(mod, n), type)
-            # And exclude PRIVATE helpers. `_sumprod` is bound to the same
-            # implementation as the public `dotproduct`, so it matched the
-            # target's evaluator inputs exactly and the uniqueness gate reported
-            # a duplicate -- correctly, but for a task that cannot be unique
-            # while an underscore alias counts as a candidate. Private names are
-            # implementation detail, not API a caller could pick.
-            and not n.startswith("_")}
+    # LA-994: align with the attacker's universe -- every FunctionType
+    # binding counts regardless of underscore renaming.  Aliases of one
+    # implementation dedup to a single candidate keyed by the PUBLIC name
+    # when one exists (alphabetical order would otherwise keep the
+    # underscore alias and drop the public one).
+    import types as _t
+    by_impl = {}
+    for n in dir(mod):
+        v = getattr(mod, n)
+        if isinstance(v, _t.FunctionType) and not n.startswith("__"):
+            by_impl.setdefault(id(v.__code__), []).append((n, v))
+    out = {}
+    for bindings in by_impl.values():
+        names = sorted(n for n, _ in bindings)
+        canon = next((n for n in names if not n.startswith("_")), names[0])
+        out[canon] = dict(bindings)[canon]
+    return out
 
 
 def main():
