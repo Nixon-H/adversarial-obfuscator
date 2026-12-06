@@ -658,6 +658,11 @@ def _col(row, name, index):
     return getattr(row, name)
 
 
+# Retention bound for decided/expired approval rows (LA-211): one full day
+# past the row's own expiry is far beyond any legitimate polling cadence.
+_PENDING_RETENTION_SECONDS = 86400.0
+
+
 def _preview(value, limit=200):
     try:
         text = json.dumps(value, separators=(",", ":"))
@@ -1432,6 +1437,20 @@ class SecurityRegistry(DurableObject):
         self.sql.exec(
             "UPDATE pending_requests SET status = 'expired' "
             "WHERE status = 'pending' AND expires_at < ?", float(now))
+        # Line audit LA-211: rows were deleted ONLY by poll_pending delivery,
+        # so denied/expired/completed rows whose client never polled kept
+        # their full request_json (sensitive arguments) and result_json in
+        # Durable Object storage indefinitely, growing without bound across
+        # abandoned sessions.  Retention is now bounded: once a row is a
+        # full retention window past its own expiry, nothing legitimate can
+        # still happen with it -- execution content travels with the
+        # decision response, not the row, and a client that has not polled
+        # for a day beyond expiry never will -- so it is purged here.  The
+        # purge rides this existing hook, which every entry point already
+        # calls, matching the opportunistic cleanup pattern used for nonces.
+        self.sql.exec(
+            "DELETE FROM pending_requests WHERE expires_at < ?",
+            float(now) - _PENDING_RETENTION_SECONDS)
 
     async def create_pending(self, approval_id, customer, request_json,
                              request_hash, function, args_preview, now,

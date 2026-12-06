@@ -189,6 +189,18 @@ pub fn init_runtime(config: &RuntimeConfig) {
             }
         }
     }
+    // LA-081: the structure randomizer is created ahead of the exec-guard
+    // secure allocation so its heap layout metadata genuinely drives the
+    // placement of that sensitive region -- its first real consumer.
+    let struct_randomizer = if config.enable_struct_randomization {
+        let seed_bytes = derive_seed(&config.mutation_seed, b"struct_random");
+        let seed = u64::from_le_bytes(seed_bytes[0..8].try_into().unwrap());
+        let mut randomizer = struct_random::StructureRandomizer::new_with_seed_u64(seed, 8, 16);
+        randomizer.randomize_all(32);
+        Some(randomizer)
+    } else {
+        None
+    };
     if config.enable_exec_guard {
         // Intentional abort-on-failure: without the guard pages the
         // process cannot meet its W^X invariant, so starting anyway
@@ -201,8 +213,17 @@ pub fn init_runtime(config: &RuntimeConfig) {
         // LA-073).  Forget it intentionally, the same pattern the JIT
         // scratch page already uses: the OS reclaims the pages at process
         // exit, which is exactly when the guard may cease to exist.
-        let guard = exec_guard::ExecGuard::new(config.scratch_buffer_size)
-            .expect("ExecGuard::new failed in init_runtime");
+        let guard = match struct_randomizer.as_ref() {
+            Some(randomizer) => {
+                // LA-081: real consumption of the heap layout metadata --
+                // the sensitive region lands at a seed-dependent offset.
+                let pad_pages = randomizer.heap_padding_pages(64);
+                exec_guard::ExecGuard::new_randomized(config.scratch_buffer_size, pad_pages)
+                    .expect("ExecGuard::new_randomized failed in init_runtime")
+            }
+            None => exec_guard::ExecGuard::new(config.scratch_buffer_size)
+                .expect("ExecGuard::new failed in init_runtime"),
+        };
         std::mem::forget(guard);
     }
     if config.enable_replay_poison {
@@ -324,11 +345,20 @@ pub fn init_runtime(config: &RuntimeConfig) {
 
 
     if config.enable_struct_randomization {
-        let seed_bytes = derive_seed(&config.mutation_seed, b"struct_random");
-        let seed = u64::from_le_bytes(seed_bytes[0..8].try_into().unwrap());
-        let mut randomizer = struct_random::StructureRandomizer::new_with_seed_u64(seed, 8, 16);
-        randomizer.randomize_all(32);
-        eprintln!("struct_random: layout randomized (stack: 16 slots, regs: 8, heap: 32)");
+        // LA-081 telemetry honesty: the stack/register permutations are
+        // generated metadata -- native stack frames and register allocation
+        // are fixed by the compiler and cannot be permuted from runtime
+        // code.  The heap layout metadata IS genuinely consumed: it placed
+        // the ExecGuard sensitive region at a seed-dependent offset (see
+        // the exec-guard construction above).  Report exactly that.
+        let pad = struct_randomizer
+            .as_ref()
+            .map(|r| r.heap_padding_pages(64))
+            .unwrap_or(0);
+        eprintln!(
+            "struct_random: heap placement randomized (exec-guard pad {} pages); stack/register permutations are metadata only (native layouts compiler-fixed)",
+            pad
+        );
     }
 
 

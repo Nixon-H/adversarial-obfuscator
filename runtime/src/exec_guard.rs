@@ -54,6 +54,62 @@ impl ExecGuard {
         })
     }
 
+    /// Placement-randomized constructor (line audit LA-081): without this,
+    /// the sensitive region always starts exactly one guard page into the
+    /// mapping -- a completely predictable layout.  With `pad_pages` drawn
+    /// from the build-seeded structure randomizer, the sensitive region
+    /// sits at a seed-dependent offset inside a larger arena, so an
+    /// information leak that pins the mapping base still does not reveal
+    /// where the sensitive bytes land.  Guard pages continue to bracket the
+    /// sensitive region exactly as before; the padding is plain unused
+    /// slack inside the same mapping.
+    pub fn new_randomized(size: usize, pad_pages: usize) -> Result<Self, String> {
+        if size == 0 {
+            return Err("size must be non-zero".to_string());
+        }
+        let ps = checked_page_size()?;
+        let guard = ps;
+        let aligned_size =
+            round_up_to_page(size, ps).ok_or_else(|| "ExecGuard size overflow".to_string())?;
+        let pad_len = pad_pages
+            .checked_mul(ps)
+            .ok_or_else(|| "ExecGuard padding overflow".to_string())?;
+        let total = guard
+            .checked_add(pad_len)
+            .and_then(|n| n.checked_add(aligned_size))
+            .and_then(|n| n.checked_add(guard))
+            .ok_or_else(|| "ExecGuard allocation size overflow".to_string())?;
+
+        let alloc_ptr = crate::platform::alloc_pages(total);
+        if alloc_ptr.is_null() {
+            return Err("mmap failed for ExecGuard buffer".to_string());
+        }
+
+        let result1 = unsafe { crate::platform::protect_pages(alloc_ptr, guard, PagePerm::None) };
+        if result1.is_err() {
+            unsafe { crate::platform::free_pages(alloc_ptr, total) };
+            return Err("mprotect to PROT_NONE failed on leading guard page".to_string());
+        }
+
+        let last_guard = unsafe { alloc_ptr.add(guard + pad_len + aligned_size) };
+        let result2 = unsafe { crate::platform::protect_pages(last_guard, guard, PagePerm::None) };
+        if result2.is_err() {
+            unsafe { crate::platform::free_pages(alloc_ptr, total) };
+            return Err("mprotect to PROT_NONE failed on trailing guard page".to_string());
+        }
+
+        let ptr = unsafe { alloc_ptr.add(guard + pad_len) };
+
+        Ok(ExecGuard {
+            ptr,
+            len: size,
+            aligned_len: aligned_size,
+            original_prot: PagePerm::ReadWrite,
+            alloc_ptr,
+            alloc_len: total,
+        })
+    }
+
     pub fn prepare_execution(&mut self) -> Result<(), String> {
         let result = unsafe { crate::platform::protect_pages(self.ptr, self.aligned_len, PagePerm::ReadExec) };
         if result.is_err() {
@@ -136,6 +192,23 @@ impl Drop for ExecGuard {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn test_randomized_placement_varies_offset() {
+        // LA-081 witness: the sensitive region must land at different
+        // offsets for different padding choices, and the guard pages must
+        // still bracket it exactly.
+        let plain = ExecGuard::new_randomized(4096, 0).unwrap();
+        let padded = ExecGuard::new_randomized(4096, 7).unwrap();
+        let ps = crate::memguard::checked_page_size().unwrap();
+        let plain_off = (plain.ptr as usize) - (plain.alloc_ptr as usize);
+        let padded_off = (padded.ptr as usize) - (padded.alloc_ptr as usize);
+        assert_eq!(plain_off, ps);
+        assert_eq!(padded_off, ps + 7 * ps);
+        assert_ne!(plain_off, padded_off);
+        // allocation lengths account for the padding
+        assert_eq!(padded.alloc_len - plain.alloc_len, 7 * ps);
+    }
+
     use super::*;
     use std::ptr;
     use std::fs;

@@ -139,6 +139,21 @@ impl StructureRandomizer {
             .and_then(|layout| layout.allocation_order.get(logical_alloc).copied())
     }
 
+    /// Pages of leading padding for placement-randomized secure
+    /// allocations, derived from the heap layout's base offset.  This is
+    /// the real consumer-side hook of the heap layout metadata (LA-081):
+    /// ExecGuard uses it to place its sensitive region at a seed-dependent
+    /// offset inside a larger arena.
+    pub fn heap_padding_pages(&self, max_pages: usize) -> usize {
+        if max_pages == 0 {
+            return 0;
+        }
+        self.current_heap
+            .as_ref()
+            .map(|layout| layout.base_offset % max_pages)
+            .unwrap_or(0)
+    }
+
     pub fn reset_prng(&mut self, seed: u64) {
         self.prng_state = seed;
     }
@@ -146,6 +161,25 @@ impl StructureRandomizer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn test_heap_padding_pages_seed_dependent() {
+        // LA-081 chain witness: the padding derivation must vary by seed
+        // across enough samples to demonstrate real diversity.
+        let mut pads = std::collections::HashSet::new();
+        for seed in 0..20u64 {
+            let mut r = StructureRandomizer::new_with_seed_u64(seed, 8, 16);
+            r.randomize_all(32);
+            pads.insert(r.heap_padding_pages(64));
+        }
+        assert!(pads.len() > 8, "expected diverse placements, got {:?}", pads);
+        // zero-padding must be possible but rare; the bound is respected
+        for seed in 0..20u64 {
+            let mut r = StructureRandomizer::new_with_seed_u64(seed, 8, 16);
+            r.randomize_all(32);
+            assert!(r.heap_padding_pages(64) < 64);
+        }
+    }
+
     use super::*;
 
     fn make_rand(seed: u64) -> StructureRandomizer {
