@@ -1,0 +1,63 @@
+"""LA-351 regression pins: flag-isolation lanes must be hermetic — each
+lane builds in its own NX_BUILD_DIR tree so no sidecar residue can leak
+from one flag's lane into the next."""
+import os
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+ISOLATE = os.path.join(os.path.dirname(__file__), "..", "scripts", "ci",
+                       "isolate_flags.py")
+
+
+def test_lane_dirs_are_per_flag():
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..",
+                                    "scripts", "ci"))
+    import isolate_flags
+    d1 = isolate_flags.lane_dir({"flag": "--alpha"})
+    d2 = isolate_flags.lane_dir({"flag": "--beta"})
+    assert d1 != d2
+    assert "lanes" in d1 and "lanes" in d2
+    assert os.path.isdir(d1) and os.path.isdir(d2)
+
+
+def test_build_subprocess_gets_lane_env():
+    src = open(ISOLATE).read()
+    assert "NX_BUILD_DIR" in src
+    assert "extra_env=lane_env" in src
+    # artefact is expected inside the lane, not the shared build root
+    assert 'os.path.join(lane, "%s_obfuscated.py"' in src
+
+
+def test_common_build_dir_honors_env_override():
+    """Behavioral witness: a subprocess with NX_BUILD_DIR set resolves
+    BUILD_DIR there, so every sidecar of the lane build lands in the
+    lane tree."""
+    env = dict(os.environ, NX_BUILD_DIR="/tmp/nx-lane-witness")
+    out = subprocess.run(
+        [sys.executable, "-c",
+         "import sys; sys.path.insert(0, '.');"
+         "from scripts.common import BUILD_DIR; print(BUILD_DIR)"],
+        capture_output=True, text=True, env=env,
+        cwd=os.path.join(os.path.dirname(__file__), ".."))
+    assert out.stdout.strip() == "/tmp/nx-lane-witness", out.stdout
+
+
+def test_common_build_dir_default_unchanged():
+    env = {k: v for k, v in os.environ.items() if k != "NX_BUILD_DIR"}
+    out = subprocess.run(
+        [sys.executable, "-c",
+         "import sys, os; sys.path.insert(0, '.');"
+         "from scripts.common import BUILD_DIR, ROOT;"
+         "print(BUILD_DIR == os.path.join(ROOT, 'build'))"],
+        capture_output=True, text=True, env=env,
+        cwd=os.path.join(os.path.dirname(__file__), ".."))
+    assert out.stdout.strip() == "True", out.stdout
+
+
+def test_no_shared_staging_path_in_source():
+    src = open(ISOLATE).read()
+    # the shared-tree staging/artifact shapes must be gone
+    assert 'os.path.join(ROOT, "build", "%s_iso.py"' not in src
+    assert 'os.path.join(ROOT, "build", "%s_obfuscated.py"' not in src

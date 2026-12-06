@@ -36,8 +36,13 @@ import time
 # Root of the project repository — derived from this file's location
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# Primary output directory for all build artifacts
-BUILD_DIR = os.path.join(ROOT, "build")
+# Primary output directory for all build artifacts.  NX_BUILD_DIR
+# overrides it: the flag-isolation harness (and any consumer that needs
+# hermetic per-lane sidecars) points each lane at its own tree so cached
+# manifests/blobs/kernels/fragments from one build can never leak into
+# the next (LA-351).
+BUILD_DIR = os.path.abspath(
+    os.environ.get("NX_BUILD_DIR") or os.path.join(ROOT, "build"))
 
 # Directory containing Rust relay source code
 RELAY_DIR = os.path.join(ROOT, "relay")

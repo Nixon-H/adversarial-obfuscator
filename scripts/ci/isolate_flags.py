@@ -28,8 +28,10 @@ SEED = os.environ.get("NX_BUILD_SEED", "")
 RUN_TIMEOUT = int(os.environ.get("NX_RUN_TIMEOUT", "300"))
 
 
-def run(cmd, cwd, timeout):
+def run(cmd, cwd, timeout, extra_env=None):
     env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    if extra_env:
+        env.update(extra_env)
     try:
         return subprocess.run(cmd, cwd=cwd, capture_output=True, timeout=timeout, env=env)
     except subprocess.TimeoutExpired:
@@ -40,14 +42,32 @@ def norm(text):
     return text.replace("\r\n", "\n")
 
 
+def lane_dir(entry):
+    """Per-lane hermetic build tree (LA-351).
+
+    Every lane used to write the same `build/<stem>_iso.py` staging file
+    into the shared `build/` tree, expecting the same canonical artefact
+    name, with all sidecars (manifests, blobs, configs, kernels,
+    fragments) persisting between lanes -- residue from one flag could
+    affect the next, so a failure could not be attributed to the flag
+    being exercised.  Each lane now builds with NX_BUILD_DIR pointing at
+    its own directory; nothing is shared but the read-only source tree."""
+    safe = entry["flag"].lstrip("-").replace(" ", "_").replace("/", "_")
+    d = os.path.join(ROOT, "build", "lanes", safe)
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
 def try_flag(entry, src_out):
     stem = os.path.splitext(os.path.basename(SOURCE))[0]
-    out = os.path.join(ROOT, "build", "%s_iso.py" % stem)
+    lane = lane_dir(entry)
+    out = os.path.join(lane, "%s_iso.py" % stem)
+    lane_env = {"NX_BUILD_DIR": lane}
     cmd = [sys.executable, "scripts/build.py", "--payload", SOURCE,
            "-o", out, "--force-output", "--opt-level", LEVEL,
            "--skip", "irgen", "llvmgen", "encrypt", "relay", "extras"] \
            + (["--seed", SEED] if SEED else []) + entry["argv"]
-    built = run(cmd, ROOT, BUILD_TIMEOUT)
+    built = run(cmd, ROOT, BUILD_TIMEOUT, extra_env=lane_env)
     if built is None:
         # --code-genome alone exceeds 13 minutes. A slow build is not a broken
         # build; report it distinctly so it never reads as a defect.
@@ -84,7 +104,7 @@ def try_flag(entry, src_out):
             return "CATALOGUE", "argument shape misread: %s" % last
         return "FAIL", "builder exited %d: %s" % (built.returncode, last)
 
-    artefact = os.path.join(ROOT, "build", "%s_obfuscated.py" % stem)
+    artefact = os.path.join(lane, "%s_obfuscated.py" % stem)
     if not os.path.exists(artefact):
         return "FAIL", "no artefact produced"
 
@@ -144,7 +164,7 @@ def main():
             # and the failure cannot be inspected.
             try:
                 import shutil as _sh
-                src = os.path.join(ROOT, "build", "%s_obfuscated.py"
+                src = os.path.join(lane_dir(entry), "%s_obfuscated.py"
                                    % os.path.splitext(os.path.basename(SOURCE))[0])
                 if os.path.exists(src):
                     keep = os.path.join(ROOT, "ci-artifacts")
