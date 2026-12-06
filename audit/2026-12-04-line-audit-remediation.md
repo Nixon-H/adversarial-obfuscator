@@ -1164,3 +1164,6 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 - **LA-1129 critical FIXED**: semantic block measured the harness's own spec-written equivalent, not attacker reconstruction — now carries explicit measurement_basis labeling so consumers cannot cite it as attacker-reconstruction evidence. Pin: test_linefix_run_harness.
 - **LA-1130 critical FIXED**: warmup timeout/OSError returned two values while callers unpacked three — one transient warmup failure crashed the entire performance measurement. Consistent three-value return with diagnostic. Pin: test_linefix_run_harness (3).
+
+- **LA-1143 critical FIXED**: secret-backed native extraction concatenated artifact-controlled platform keys into output paths — same traversal class as LA-1079 in the re-bench lane. Fail-closed validation and realpath confinement now. Pin: test_linefix_rebench_tools.
+- **LA-1145 critical FIXED**: matrix chain unconditionally marked phase=done/complete=True regardless of runner return codes or evidence counts. Completion now derives from actual matrix outcomes — at least one clean zero-failure evidence pass per matrix — with honest incomplete_reason surfacing failures. Pin: test_linefix_rebench_tools (4).

@@ -50,7 +50,26 @@ def main():
     local=run_one_matrix('deepseek-local-v12','maximum-packed,maximum-local,absolute,absolute-native-only',cloud=False)
     state['matrices'].append(local);state['phase']='cloud';STATUS.write_text(json.dumps(state,indent=2))
     cloud=run_one_matrix('deepseek-cloud-v13','maximum-cloud,absolute-cloud',cloud=True)
-    state['matrices'].append(cloud);state['phase']='done';state['complete']=True;state['finished']=time.time();STATUS.write_text(json.dumps(state,indent=2))
+    state['matrices'].append(cloud)
+    # LA-1145: completion must derive from what the matrices actually did.
+    # Unconditional done/complete=True masked runner failures and
+    # zero-evidence passes as finished orchestration.
+    def _matrix_ok(m):
+        passes = m.get('passes') if isinstance(m, dict) else None
+        if not passes:
+            return False
+        return any(p.get('runner_returncode') == 0
+                   and (p.get('provider_invalid_archived') or 0) == 0
+                   for p in passes)
+    failed = [m.get('matrix_id', '?') if isinstance(m, dict) else '?'
+              for m in state['matrices'] if not _matrix_ok(m)]
+    state['phase'] = 'done'
+    state['complete'] = not failed
+    if failed:
+        state['incomplete_reason'] = (
+            'matrices without a clean zero-failure evidence pass: '
+            + ','.join(failed))
+    state['finished']=time.time();STATUS.write_text(json.dumps(state,indent=2))
     print(json.dumps(state,indent=2))
     return 0
 if __name__=='__main__':raise SystemExit(main())

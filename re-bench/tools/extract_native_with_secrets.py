@@ -47,7 +47,15 @@ def main():
             plain=stream_xor_open(packed,key)
         else:
             plain=bytes(b^key[i%len(key)] for i,b in enumerate(packed))
+        # LA-1143: plat comes from artifact-controlled NATIVE_BLOBS --
+        # absolute segments or ../ escape outdir into arbitrary writes.
+        import os as _os
+        if (_os.path.basename(plat) != plat or plat in ("", ".", "..")
+                or "\x00" in plat):
+            raise SystemExit("unsafe platform key %r -- refused" % (plat,))
         path=outdir/(plat+'.so')
+        if not _os.path.realpath(str(path)).startswith(_os.path.realpath(str(outdir)) + _os.sep):
+            raise SystemExit("resolved path escapes outdir -- refused")
         path.write_bytes(plain)
         results.append({'platform':plat,'path':str(path),'size':len(plain),'sha256':hashlib.sha256(plain).hexdigest(),'magic_hex':plain[:8].hex(),'valid_elf':plain.startswith(b'\x7fELF')})
     print(json.dumps({'results':results,'licence_key_material_used':True,'secret_values_logged':False,'operator_shards_used':bool(args.seal_shard or args.table_shard)},indent=2))
