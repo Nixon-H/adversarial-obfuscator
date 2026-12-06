@@ -111,8 +111,8 @@ findings are meant to be filed as new register rows; see
   and embedded only in the artifact that needs them — never logged, never
   written to shared sidecars. The section-split module
   (`obfuscator/section_split.py`) mints per-section nonces the same way
-  and is wired into the hybrid loader as the opt-in `--no-section-split`
-  flag; it is not the default.
+  and is wired unconditionally into the hybrid loader -- there is no
+  opt-out flag; every artifact carries the section split.
 
 ## Trust boundaries (who is the attacker)
 

@@ -23,8 +23,13 @@ from obfuscator.core.pipeline import build_parser as pipeline_parser  # noqa: E4
 #: The documents that tell a USER what to type.  The audit reports are
 #: dated snapshots and legitimately mention flags that have since been
 #: removed, so they are checked separately (they carry RESOLVED notes).
+# docs/CHANGELOG.md is deliberately absent: it is a dated historical record
+# (per AGENTS.md, dated snapshots must not be rewritten), so its entries
+# describe flags as they existed WHEN WRITTEN -- including flags since
+# removed. Scanning it for live flag existence is incoherent. Current
+# documentation must resolve live; history stays frozen.
 USER_DOCS = ("README.md", "docs/CLI.md", "docs/USER_GUIDE.md",
-             "docs/DEVELOPER.md", "docs/CHANGELOG.md", "SECURITY.md",
+             "docs/DEVELOPER.md", "SECURITY.md",
              "THREAT_MODEL.md", "docs/PLATFORMS.md")
 
 #: Flags that belong to OTHER tools and are quoted in the docs.  They
