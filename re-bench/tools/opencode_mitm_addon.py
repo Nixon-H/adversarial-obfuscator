@@ -98,6 +98,14 @@ def redact_bytes(data,secrets):
 class OpenCodeHy4Redactor:
     def __init__(self):
         self.secrets=collect_exact_secrets()
+        if not self.secrets:
+            # LA-1173: import/collection failures already fail closed, but
+            # a successful collection that finds ZERO secrets is the same
+            # hazard in a quieter form -- the proxy would relay traffic
+            # with no redaction coverage at all.
+            raise SystemExit(
+                'secret inventory is empty; refusing to serve traffic '
+                'with zero redaction coverage')
         self.started=time.time()
 
     def _stats(self,obj):
@@ -111,6 +119,16 @@ class OpenCodeHy4Redactor:
         except Exception:
             pass
 
+    # LA-1175: headers that are NEVER legitimate for the upstream inference
+    # API.  Cookies and session tokens serve no purpose upstream and are a
+    # pure leak vector, so their values are generically redacted regardless
+    # of inventory coverage.  authorization/x-api-key are NOT in this set:
+    # the proxy relays client auth upstream, so generically redacting them
+    # would break every legitimate request -- they keep exact-inventory
+    # redaction, which covers licence-derived secrets appearing where they
+    # never should.
+    NON_UPSTREAM_CREDENTIAL_HEADERS={'cookie','cookie2','x-session-token','x-session','set-cookie'}
+
     def _redact_headers(self,headers):
         counts={}
         try:
@@ -119,6 +137,13 @@ class OpenCodeHy4Redactor:
                 if c:
                     headers[key]=new.decode('utf-8','surrogateescape')
                     for label,n in c.items():counts[label]=counts.get(label,0)+n
+                if key.lower() in self.NON_UPSTREAM_CREDENTIAL_HEADERS and value:
+                    # Generic protection for credentials that serve no
+                    # upstream purpose: session material passes through
+                    # exact-only redaction whenever the inventory lacks it.
+                    if REDACTION.decode() not in headers.get(key,''):
+                        headers[key]=REDACTION.decode('utf-8')
+                        counts['non-upstream-credential-generic']=counts.get('non-upstream-credential-generic',0)+1
         except Exception:
             pass
         return counts
