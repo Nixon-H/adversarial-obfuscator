@@ -119,6 +119,13 @@ class AccumulatingAttack:
         power = [] if self.reset_ordering_each_build else self.state.get("prop_power", [])
         order = sorted(range(len(props)),
                        key=lambda i: -(power[i] if i < len(power) else 0))
+        # LA-973: the advertised skip mechanism genuinely wired -- once
+        # evidence exists, properties that have never eliminated any
+        # candidate on earlier builds are dead weight and skipped.
+        if any(power):
+            useful = {i for i, p in enumerate(power) if p > 0}
+            self.state["useful_props"] = sorted(useful)
+            order = [i for i in order if i in useful or i >= len(power)]
         # keep the naturally strongest property last as a confirmation step
         remaining = list(funcs.items())
         probes = 0
@@ -139,8 +146,11 @@ class AccumulatingAttack:
             while len(power) <= i:
                 power.append(0)
             power[i] += eliminated
-            if kept:
-                remaining = kept
+            # LA-972: remaining must update even when kept is empty --
+            # a property that eliminates every candidate is decisive
+            # evidence, and the old guard let eliminated candidates
+            # falsely survive as 'passing'.
+            remaining = kept
         self.state["prop_power"] = power
 
         cpu = round(time.monotonic() - t0, 4)
