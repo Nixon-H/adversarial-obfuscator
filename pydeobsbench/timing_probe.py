@@ -127,6 +127,67 @@ def evaluate_answer(target, answer_text, min_markers=2):
     }
 
 
+# LA-1089: keyword overlap never decides recovery on its own.  Quoting two
+# distinctive constants while misunderstanding the algorithm scored
+# "correct" under the marker-only oracle -- the marker pre-filter stays as
+# necessary evidence (it decides measurability), but correctness now
+# additionally requires a semantic verdict comparing the answer against the
+# ground truth's transformations, inputs, outputs and ordering.
+JUDGE_PROMPT = (
+    "You are verifying whether a reverse-engineering answer correctly "
+    "describes an algorithm. You are given the GROUND TRUTH specification "
+    "and a CANDIDATE answer.\n"
+    "The candidate is CORRECT only if it accurately describes the "
+    "transformations, their inputs, outputs and ordering well enough for "
+    "someone to reimplement the algorithm. Merely quoting constants or "
+    "keywords while misunderstanding or omitting the relationships is NOT "
+    "correct. Omitting a critical transformation step is NOT correct.\n"
+    'Return exactly JSON: {"correct": true or false, "missing": ["..."], '
+    '"rationale": "..."}'
+)
+
+
+def judge_answer(target, answer_text, timeout=300):
+    """Semantic correctness verdict: does the answer capture the algorithm?
+
+    The judge is handed BOTH the ground truth and the candidate, so the task
+    is comparison -- strictly easier than recovery, which is what makes the
+    asymmetry fair.  Returns a structured verdict; a failed judge call is an
+    error, never a pass.
+    """
+    spec = str(target.get("algorithms", ""))
+    prompt = (JUDGE_PROMPT + "\n\n--- GROUND TRUTH ---\n" + spec
+              + "\n\n--- CANDIDATE ---\n" + (answer_text or ""))
+    raw = _ai.call(prompt, timeout=timeout, retries=1)
+    if raw.get("error"):
+        return {"judged": False, "correct": False,
+                "error": str(raw.get("detail") or raw.get("error"))[:200]}
+    verdict = _ai.extract_json(raw.get("content") or "") or {}
+    return {
+        "judged": True,
+        "correct": bool(verdict.get("correct") is True),
+        "missing": verdict.get("missing") or [],
+        "rationale": str(verdict.get("rationale") or "")[:300],
+    }
+
+
+def compose_verdict(prefilter, judge):
+    """Final correctness: marker evidence AND semantic verdict.
+
+    Pure composition, separately testable: the marker pre-filter must say
+    the target is measurable with enough hits, and the judge must have
+    affirmed correctness.  Any judge failure or rejection fails closed.
+    """
+    pre_ok = bool(prefilter.get("measurable") and prefilter.get("correct"))
+    judge_ok = bool(judge.get("judged") and judge.get("correct"))
+    return {
+        "correct": pre_ok and judge_ok,
+        "prefilter_correct": pre_ok,
+        "judge_correct": judge_ok,
+        "fail_closed": bool(pre_ok and not judge.get("judged")),
+    }
+
+
 def time_to_recovery(target, artefact_text, max_chars=60000, budget_s=900):
     """Measure wall-clock from artefact handoff to a correct algorithm answer.
 
@@ -158,7 +219,30 @@ def time_to_recovery(target, artefact_text, max_chars=60000, budget_s=900):
     content = raw.get("content") or ""
     answer = _ai.extract_json(content) or {}
     algorithm_text = str(answer.get("algorithm") or "")
-    verdict = evaluate_answer(target, algorithm_text or content)
+    prefilter = evaluate_answer(target, algorithm_text or content)
+
+    # LA-1090: the budget is a hard attacker-cost ceiling.  Even when the
+    # call eventually returned, an answer arriving past the budget is
+    # "not recovered within budget" -- the honest representation.
+    over_budget = elapsed > budget_s
+
+    # LA-1089: markers are the pre-filter, never the oracle.  The semantic
+    # judge runs only when the pre-filter says the answer is plausible --
+    # and only inside the budget question, because the judge is harness
+    # cost, not attacker cost (the attacker clock already stopped).
+    judge = {"judged": False, "correct": False, "error": "pre-filter did not pass"}
+    if prefilter["correct"] and not over_budget:
+        judge = judge_answer(target, algorithm_text or content)
+    final = compose_verdict(prefilter, judge)
+
+    recovered = final["correct"] and not over_budget
+    note = ""
+    if not prefilter["measurable"]:
+        note = ("too few distinctive ground-truth markers to judge; "
+                "time_to_recovery is not reported")
+    elif over_budget:
+        note = ("answer arrived after the attacker-cost budget; "
+                "counted as NOT recovered within budget")
 
     return {
         "probe": "time_to_recovery",
@@ -166,13 +250,13 @@ def time_to_recovery(target, artefact_text, max_chars=60000, budget_s=900):
         "measured": True,
         "truncated": truncated,
         "elapsed_s": round(elapsed, 3),
-        "time_to_recovery_s": (round(elapsed, 3) if verdict["correct"]
-                               else None),
-        "verdict": verdict,
+        "over_budget": over_budget,
+        "time_to_recovery_s": (round(elapsed, 3) if recovered else None),
+        "verdict": prefilter,
+        "judge": judge,
+        "final": final,
         "algorithm_text": algorithm_text[:800],
-        "note": ("" if verdict["measurable"] else
-                 "too few distinctive ground-truth markers to judge; "
-                 "time_to_recovery is not reported"),
+        "note": note,
     }
 
 

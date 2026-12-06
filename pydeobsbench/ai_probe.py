@@ -35,10 +35,24 @@ PROMPT = (
 
 
 def call(prompt, timeout=900, retries=3):
+    """Call the model with ``timeout`` as a hard WALL-CLOCK deadline.
+
+    LA-1090: this used to be a per-attempt ceiling -- three attempts plus
+    backoff sleeps could stretch a 900 s budget past 2700 s, so the probe
+    reported elapsed times beyond the stated attacker-cost budget while
+    claiming the budget was enforced.  Now the deadline spans the whole
+    call: every retry and backoff sleep is charged against it, and no new
+    attempt starts once the remaining time cannot cover it.
+    """
     if not OPENCODE or not os.path.exists(OPENCODE):
         return {"error": "opencode CLI not found"}
+    deadline = time.monotonic() + timeout
     last = None
     for attempt in range(retries):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            last = "budget exhausted before attempt %d" % (attempt + 1)
+            break
         d = tempfile.mkdtemp(prefix="pydeobs-ai-")
         try:
             if len(prompt) > 6000:
@@ -50,19 +64,25 @@ def call(prompt, timeout=900, retries=3):
             else:
                 arg = prompt
             p = subprocess.run([OPENCODE, "run", arg, "--model", MODEL],
-                               capture_output=True, text=True, timeout=timeout,
+                               capture_output=True, text=True,
+                               timeout=remaining,
                                cwd=d, env=dict(os.environ, NO_COLOR="1",
                                                TERM="dumb"))
             out = (p.stdout or "").strip()
             if out:
                 return {"content": out}
             last = (p.stderr or "")[-300:]
-            time.sleep(5 + attempt * 10)
         except subprocess.TimeoutExpired:
             last = "timeout"
-            time.sleep(5 + attempt * 10)
         finally:
             shutil.rmtree(d, ignore_errors=True)
+        # backoff sleep is charged against the same deadline: skip it
+        # entirely once the budget cannot cover both sleep and a retry.
+        backoff = 5 + attempt * 10
+        if time.monotonic() + backoff >= deadline:
+            last = (last or "") + "; budget exhausted during backoff"
+            break
+        time.sleep(backoff)
     return {"error": "exhausted", "detail": last}
 
 
