@@ -41,12 +41,51 @@ class CertificateCollector:
         self.certificates: List[Certificate] = []
         self.output_dir = output_dir
 
+    @staticmethod
+    def _canonicalize(data: Any) -> Any:
+        """Recursively canonicalize containers so equal VALUES hash equal,
+        regardless of construction order or process identity."""
+        if isinstance(data, dict):
+            return {str(k): CertificateCollector._canonicalize(v)
+                    for k, v in sorted(data.items(), key=lambda kv: str(kv[0]))}
+        if isinstance(data, (list, tuple)):
+            return [CertificateCollector._canonicalize(v) for v in data]
+        if isinstance(data, (set, frozenset)):
+            return sorted((CertificateCollector._canonicalize(v) for v in data),
+                          key=repr)
+        return data
+
     def _compute_hash(self, data: Any) -> str:
+        """Canonical structural hash of the certificate input/output.
+
+        Line audit LA-346: the old fallback hashed ``str(data)`` for
+        arbitrary objects -- for AST/IR objects that is typically a
+        memory-address rendering (``<ast.Module object at 0x7f...>``), so
+        semantically identical inputs produced different certificate
+        hashes across processes while the chain pretended to pin content.
+        Now: strings/bytes hash directly, AST nodes hash structurally via
+        the package's own ``hash_ast()``, plain containers hash through a
+        canonical JSON serialization, and anything else is REFUSED --
+        identity-dependent hashing is worse than no hash, because it
+        fabricates integrity evidence."""
         if isinstance(data, str):
             return hashlib.sha256(data.encode("utf-8")).hexdigest()
         if isinstance(data, bytes):
             return hashlib.sha256(data).hexdigest()
-        return hashlib.sha256(str(data).encode("utf-8")).hexdigest()
+        import ast as _ast
+        if isinstance(data, _ast.AST):
+            from .integrity import hash_ast
+            return hash_ast(data)
+        if isinstance(data, (dict, list, tuple, set, frozenset,
+                             int, float, bool, type(None))):
+            canonical = json.dumps(self._canonicalize(data),
+                                   sort_keys=True, separators=(",", ":"))
+            return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        raise TypeError(
+            "cannot canonically hash %s for a certificate -- pass the "
+            "structural form (str/bytes/ast.AST/plain containers); "
+            "str() of this object is identity-dependent and would "
+            "fabricate integrity evidence" % type(data).__name__)
 
     def record(
         self,
