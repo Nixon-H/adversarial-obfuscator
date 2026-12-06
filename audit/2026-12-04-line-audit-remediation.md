@@ -1823,3 +1823,9 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-506 (high): incompatible per-tool metrics averaged as shared dimensions -- root-fixed as honest boundary: composite labeled heterogeneous_heuristic in both evaluator classes with explicit never-a-measurement documentation. Pins: tests/test_linefix_multi_tool.py (3).
 
 - LA-1606 (medium): self-check test-audit tests were effectively vacuous -- root-fixed: the tests now use isolated synthetic test trees to assert exact missing-directory behavior, file/function/benchmark measurement metrics and score arithmetic, real failing and passing pytest probe outcomes, and malformed-file collection failure evidence. Pins: tests/test_linefix_self_check_tests.py.
+- LA-1603 (medium): reality benchmark evidence test silently passed when the benchmark file was absent -- root-fixed: the test now unconditionally exercises the positive branch against tracked bench_reality.py and the negative branch for a nonexistent benchmark name. Pins: tests/test_linefix_reality_scorer.py.
+
+- LA-509 (high): watermark survival was comment/substring counting -- root-fixed: structural extraction of real embedded payload slots via AST, coherence-verified; comments create no evidence. 2 stale fixture pins reconciled (comment-only fixture was the exact fabrication).
+- LA-510 (high): VM opcode recovery measured name novelty -- root-fixed: dispatch recoverability structure (static literal tables recoverable-low vs computed dispatch resistant-high).
+- LA-511 (high): fragment isolation used textual patterns and invented counts -- root-fixed: real pipeline-named fragments from AST, isolation = no cross-references to sibling fragments. Vacuous perfectly-hidden 1.0 fail-closed to 0.0. Pins: tests/test_linefix_survivability_probes.py (9).
+

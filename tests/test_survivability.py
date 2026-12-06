@@ -12,12 +12,13 @@ from scripts.evaluation.survivability_probes import (
 )
 
 
-WATERMARKED_SRC = """# watermark: nx_secret_42
-import hashlib
+WATERMARKED_SRC = """import hashlib
+
+_nx_wm_a1b2 = "aGVsbG8gd29ybGQgc2lnbmF0dXJl"
+__watermark__ = "real-embedded-payload-content"
 
 def main():
     x = __watermark__
-    y = "_nx_wm_marker"
     return x
 """
 
@@ -77,7 +78,10 @@ class TestSurvivabilityIndex:
     def test_fragment_isolation_symmetric(self):
         index = SurvivabilityIndex()
         result = index.measure_fragment_isolation(FRAGMENT_SRC)
-        assert result == 1.0  # frag_start_* names are not detected boundaries
+        # frag_start_* matches no pipeline fragment naming, so there is no
+        # measurable fragment structure; fail-closed is 0.0, not the old
+        # vacuous "perfectly hidden" 1.0 (LA-511 reconciliation)
+        assert result == 0.0
 
     def test_combined_index_in_range(self):
         index = SurvivabilityIndex()
@@ -149,7 +153,9 @@ class TestSurvivabilityProbes:
 
     def test_probe_fragments_returns_float(self):
         score = probe_fragments(FRAGMENT_SRC)
-        assert score == 1.0
+        # frag_start_* matches no pipeline fragment naming: no measurable
+        # fragment structure, fail-closed 0.0 (LA-511 reconciliation)
+        assert score == 0.0
 
     def test_probe_fragments_no_fragments(self):
         score = probe_fragments(NO_WATERMARK_SRC)
