@@ -62,9 +62,24 @@ class EntangledState:
 
     _DEFAULT_SEED = bytes(range(16))  # deterministic; overridable per build
 
+    # LA-1047: path_history is a DIAGNOSTIC window, not the record of truth.
+    # The old implementation appended every decision to unbounded lists, so
+    # a long-running protected program accumulated memory linearly in
+    # uptime even though nothing consumes more than counts, uniques, and
+    # recent entries.  Retention is now bounded at a documented window
+    # while exact summary semantics are preserved by dedicated counters:
+    #   path_history  -- the most recent HISTORY_RETENTION entries (bounded)
+    #   _path_count   -- exact total decisions processed (integer)
+    #   _unique_paths -- exact set of distinct path ids; memory proportional
+    #                    to the number of DISTINCT paths in the program
+    #                    (inherent to the feature), never to uptime
+    HISTORY_RETENTION = 4096
+
     def __init__(self, seed: Optional[bytes] = None):
         self.state = list(seed if seed is not None else self._DEFAULT_SEED)
         self.path_history: List[int] = []
+        self._path_count = 0
+        self._unique_paths: set = set()
         self.round = 0
 
     def _sub_bytes(self) -> None:
@@ -110,7 +125,14 @@ class EntangledState:
 
     def process_path_decision(self, path_id: int) -> int:
         """Update cryptographic state based on a path decision, return decision value."""
+        self._path_count += 1
+        self._unique_paths.add(path_id)
         self.path_history.append(path_id)
+        # LA-1047: amortized bounded retention -- memory stays under
+        # 2x HISTORY_RETENTION entries regardless of uptime, while the
+        # most-recent diagnostic window and exact counters are preserved.
+        if len(self.path_history) >= 2 * self.HISTORY_RETENTION:
+            del self.path_history[:self.HISTORY_RETENTION]
         self.round += 1
         if self.round % 4 == 0:
             self._sub_bytes()
@@ -134,8 +156,11 @@ class EntangledState:
         return {
             "round": self.round,
             "state_hex": self.get_state_bytes().hex()[:16],
-            "path_count": len(self.path_history),
-            "unique_paths": len(set(self.path_history)),
+            # LA-1047: exact totals from the counters -- len(path_history)
+            # would silently undercount once the retention window filled.
+            "path_count": self._path_count,
+            "unique_paths": len(self._unique_paths),
+            "path_history_window": len(self.path_history),
         }
 
 
@@ -149,12 +174,20 @@ class FlowEntangler:
     def __init__(self, seed: Optional[bytes] = None):
         self.state = EntangledState(seed)
         self._entangled_paths: Dict[int, str] = {}
+        # LA-1047: bounded diagnostic window plus exact counter -- the
+        # unbounded per-decision tuple list was the second half of the
+        # linear-memory defect.
         self._decisions: List[Tuple[int, int, str]] = []
+        self._decision_count = 0
 
     def make_decision(self, path_name: str, path_id: int) -> bool:
         """Make a control-flow decision that updates crypto state."""
         val = self.state.process_path_decision(path_id)
+        self._decision_count += 1
         self._decisions.append((path_id, val, path_name))
+        retention = EntangledState.HISTORY_RETENTION
+        if len(self._decisions) >= 2 * retention:
+            del self._decisions[:retention]
         self._entangled_paths[path_id] = path_name
         return val % 2 == 0
 
@@ -176,7 +209,9 @@ class FlowEntangler:
     def get_entanglement_summary(self) -> dict:
         return {
             "state": self.state.get_path_summary(),
-            "decisions": len(self._decisions),
+            # LA-1047: exact total from the counter, not the bounded window.
+            "decisions": self._decision_count,
+            "decisions_window": len(self._decisions),
             "entangled_paths": len(self._entangled_paths),
             "paths": self._entangled_paths,
         }
