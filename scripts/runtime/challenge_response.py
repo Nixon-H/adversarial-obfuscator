@@ -154,7 +154,7 @@ class ChallengeResponse:
         nonce = os.urandom(16)
         challenge_data = responder_id.encode() + nonce
 
-        challenge_sig = hashlib.sha256(secret + challenge_data).digest()
+        challenge_sig = hmac.new(secret, challenge_data, hashlib.sha256).digest()  # LA-839
         full_challenge = challenge_data + challenge_sig
 
         jitter = random.uniform(0, max(0.001, self.timeout * 0.1))
@@ -196,14 +196,14 @@ class ChallengeResponse:
         challenge_data = challenge.challenge_data[:-32]
         challenge_sig = challenge.challenge_data[-32:]
 
-        expected_sig = hashlib.sha256(secret + challenge_data).digest()
+        expected_sig = hmac.new(secret, challenge_data, hashlib.sha256).digest()  # LA-839
         if not hmac.compare_digest(challenge_sig, expected_sig):
             self._record_failure(responder_id)
             return Response(responder_id, b"", time.time(), False)
 
         response_nonce = os.urandom(16)
         response_data = challenge_data + response_nonce
-        response_sig = hashlib.sha256(secret + response_data + b"OK").digest()
+        response_sig = hmac.new(secret, response_data + b"OK", hashlib.sha256).digest()  # LA-839
 
         return Response(
             responder_id=responder_id,
@@ -247,7 +247,7 @@ class ChallengeResponse:
             return False
 
         secret = self._get_secret(response.responder_id)
-        expected_sig = hashlib.sha256(secret + response_data + b"OK").digest()
+        expected_sig = hmac.new(secret, response_data + b"OK", hashlib.sha256).digest()  # LA-839
         return hmac.compare_digest(response_sig, expected_sig)
 
     def run_pairwise(self, peer_ids: list[str]) -> dict[tuple[str, str], bool]:
