@@ -503,7 +503,9 @@ def test_static_scenario_prompt_explicitly_forbids_execution():
 
 def test_resume_watchdog_multilane_uses_authorized_models_and_avoids_success_batch_probes():
     source = _read_tool_text('resume_absmax_benchmark_when_quota.py')
-    assert 'LANES=[KERN_MODEL,TOKEN_FREE_MODEL,TOKEN_PAID_MODEL]' in source
+    # LA-1251 class: the lane authority is AGENTS.md; the opencode-go primary
+    # lane must be first, with kern/tokenharbor fallbacks -- never Hy4.
+    assert 'LANES=[OPENCODE_GO_MODEL,KERN_MODEL,TOKEN_FLASH_MODEL,TOKEN_FREE_MODEL,TOKEN_PAID_MODEL]' in source
     assert 'probe_model(lane)' in source
     assert 'if current_lane:' in source
     assert "provider_error=any('free-limit'" in source
@@ -577,9 +579,16 @@ def test_kern_proxy_rewrites_local_model_and_never_logs_secret_content():
 
 def test_resume_watchdog_lanes_are_exactly_the_authorized_models():
     resume = _load('resume_watchdog_authorized_lanes', ROOT / 're-bench/tools/resume_absmax_benchmark_when_quota.py')
-    assert resume.LANES == [resume.KERN_MODEL, resume.TOKEN_FREE_MODEL, resume.TOKEN_PAID_MODEL]
+    # LA-1251: the authorised lane authority is AGENTS.md -- opencode-go
+    # primary with cache-hit telemetry, kern prior, three tokenharbor
+    # fallbacks.  The previous pin asserted exactly the omission LA-1243
+    # reported; it has been reconciled to the authority.
+    assert resume.LANES == [resume.OPENCODE_GO_MODEL, resume.KERN_MODEL,
+                            resume.TOKEN_FLASH_MODEL, resume.TOKEN_FREE_MODEL,
+                            resume.TOKEN_PAID_MODEL]
+    assert resume.OPENCODE_GO_MODEL == 'opencode-go/deepseek-v4.1-flash'
     assert resume.KERN_MODEL == 'kern/inkling-2-mini'
-    assert resume.HY4_MODEL == 'opencode/hy4-flash-free'
+    assert resume.TOKEN_FLASH_MODEL == 'tokenharbor/deepseek-v4.1-flash'
     assert resume.TOKEN_FREE_MODEL == 'tokenharbor/deepseek-v4.1-flash:free'
     assert resume.TOKEN_PAID_MODEL == 'tokenharbor/deepseek-v4.1-flash-1017'
     assert resume.HY4_MODEL not in resume.LANES

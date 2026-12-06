@@ -520,9 +520,19 @@ def final_processing(model=MODEL):
     steps.append(run_step([sys.executable,'re-bench/tools/compare_prefix_postfix_crypto.py']))
     steps.append(run_step([sys.executable,'re-bench/tools/final_verification_summary.py']))
     post_status,prefix_status=status_paths(model)
-    report={'finished':time.time(),'completed_model':model,'post_status':load_status(post_status),'prefix_status':load_status(prefix_status),'steps':steps}
+    post=load_status(post_status);prefix=load_status(prefix_status)
+    # LA-1247: completion derives from the step outcomes -- failed repair,
+    # scoring, redaction, or scanning means the pipeline did NOT complete,
+    # and the report must say so with the failing steps named.
+    failed_steps=[s['cmd'][-1] for s in steps if s.get('returncode')!=0]
+    lanes_complete=bool(post.get('complete')) and bool(prefix.get('complete'))
+    complete=not failed_steps and lanes_complete
+    report={'finished':time.time(),'completed_model':model,'complete':complete,
+            'incomplete_reason':('failed steps: '+', '.join(failed_steps)) if failed_steps else (None if lanes_complete else 'lane statuses incomplete'),
+            'failed_steps':failed_steps,
+            'post_status':post,'prefix_status':prefix,'steps':steps}
     COMPLETION.write_text(json.dumps(report,indent=2))
-    log({'resume_complete':True,'step_count':len(steps)})
+    log({'resume_complete':complete,'failed_steps':failed_steps,'step_count':len(steps)})
     return report
 
 

@@ -45,3 +45,15 @@ def test_1244_completion_requires_evidence():
 
 def test_positive_control_watchdog_compile():
     compile(WD, 'w', 'exec')
+
+def test_1247_completion_derives_from_steps():
+    src = open(ROOT + "/re-bench/tools/resume_absmax_benchmark_when_quota.py", encoding="utf-8").read()
+    i_fp = src.index("def final_processing")
+    body = src[i_fp:i_fp + 3200]
+    assert "failed_steps" in body and "complete=not failed_steps and lanes_complete" in body, \
+        "completion written regardless of failed verification steps (LA-1247)"
+    assert "incomplete_reason" in body
+
+
+def test_positive_control_watchdog_compiles_clean():
+    compile(WD, 'w', 'exec')
