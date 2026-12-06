@@ -85,15 +85,88 @@ def stage_variant_pool(source, config):
         from irgen.variant_pool import generate_variants
         with open(source, encoding='utf-8') as f:
             src = f.read()
-        variants = generate_variants(src, "target", num_variants=4, seed=b"build")
-        log("VARIANT_POOL", f"Generated {len(variants)} variants")
+
+        # Line audit LA-271: the target function used to be the literal
+        # string "target" -- a name essentially no real payload carries --
+        # so generation returned the source unchanged and the advertised
+        # runtime-switchable variant pool never materialised in any
+        # artifact.  Target the payload's REAL functions instead:
+        # classified crown jewels first, then any classified function,
+        # then any top-level definition.
+        import ast as _vp_ast
+        _targets = []
+        try:
+            from obfuscator.classification import classify_functions as _vp_classify
+            _vp_classes = _vp_classify(src, config) or {}
+            _targets = [n for n, lbl in _vp_classes.items() if lbl == "crown_jewel"]
+            if not _targets:
+                _targets = list(_vp_classes)
+        except Exception:
+            _targets = []
+        if not _targets:
+            try:
+                _targets = [
+                    n.name for n in _vp_ast.parse(src).body
+                    if isinstance(n, (_vp_ast.FunctionDef, _vp_ast.AsyncFunctionDef))
+                ]
+            except SyntaxError:
+                _targets = []
+        if not _targets:
+            raise RuntimeError(
+                "variant pool stage found no functions in the payload to "
+                "target -- refusing to emit a pool for a literal 'target' "
+                "that does not exist")
+        log("VARIANT_POOL", f"Targeting payload functions: {_targets}")
+
+        # Generation is interleaved with injection below: each function's
+        # variants must be produced from the EVOLVING source, because a
+        # variant is a full-source rewrite -- generating everything from
+        # the original src up front and injecting sequentially would
+        # silently discard every earlier function's variation.
+        variants = []
+        _per_fn_variants = {}
+        log("VARIANT_POOL", f"Generating per-function variants for {len(_targets)} targets")
+        # Injection: the module contract is one variant per build, selected
+        # deterministically from the build seed. Writing the selection back
+        # over the intermediate is what makes the diversity real — without
+        # this the pool files sat on disk and no artifact ever carried a
+        # variant (measured 2026-12-04: the stage crashed on LLVM input in
+        # irgen builds and ran on the raw payload otherwise). Where the
+        # target function is absent the generators return the source
+        # unchanged, so the write-back is a semantic no-op — correct for
+        # payloads without the configured crown jewel.
+        from irgen.variant_pool import select_variant
+        # LA-271: inject per target function — each selection is a full
+        # source with that one function varied, composed sequentially so
+        # every targeted function's variant lands in the intermediate.
+        current = src
+        injected = 0
+        for _fn in _targets:
+            _fv = generate_variants(current, _fn, num_variants=4, seed=b"build")
+            _per_fn_variants[_fn] = _fv
+            variants.extend(_fv)
+            if not _fv:
+                continue
+            chosen = select_variant(_fv, b"build", 0)
+            if isinstance(chosen, bytes):
+                chosen = chosen.decode("utf-8", errors="replace")
+            if chosen and chosen != current:
+                current = chosen
+                injected += 1
+        if current != src:
+            atomic_write(source, current)
+            log("VARIANT_POOL",
+                f"Seeded variants injected for {injected}/{len(_targets)} functions")
+        else:
+            log("VARIANT_POOL", "Selection identical to source — no injection needed")
+
         # Build-time config that the runtime should load — variant metadata for runtime switching
         variant_meta = {
             "variant_files": [],
             "variant_ids": [],
             "num_variants": len(variants),
             "pool_seed": "build",
-            "target": "crown_jewel",
+            "targets": list(_targets),
         }
         for i, v in enumerate(variants):
             fname = f"variant_{i}.bin"
@@ -112,30 +185,13 @@ def stage_variant_pool(source, config):
         pool_config = {
             "num_variants": len(variants),
             "pool_seed": "build",
-            "target": "crown_jewel",
+            "targets": list(_targets),
             "metadata_path": "variant_pool/variant_metadata.json",
         }
         atomic_write(pool_config_path, json.dumps(pool_config, indent=2))
         log("VARIANT_POOL", f"Pool config written to {pool_config_path}")
 
-        # Injection: the module contract is one variant per build, selected
-        # deterministically from the build seed. Writing the selection back
-        # over the intermediate is what makes the diversity real — without
-        # this the pool files sat on disk and no artifact ever carried a
-        # variant (measured 2026-12-04: the stage crashed on LLVM input in
-        # irgen builds and ran on the raw payload otherwise). Where the
-        # target function is absent the generators return the source
-        # unchanged, so the write-back is a semantic no-op — correct for
-        # payloads without the configured crown jewel.
-        from irgen.variant_pool import select_variant
-        chosen = select_variant(variants, b"build", 0)
-        if isinstance(chosen, bytes):
-            chosen = chosen.decode("utf-8", errors="replace")
-        if chosen and chosen != src:
-            atomic_write(source, chosen)
-            log("VARIANT_POOL", "Seeded variant injected into the intermediate")
-        else:
-            log("VARIANT_POOL", "Selection identical to source — no injection needed")
+
     except Exception as e:
         # Explicitly-enabled protection that cannot run is a build failure
         # (audit F9), not a skip: the user asked for this protection.
