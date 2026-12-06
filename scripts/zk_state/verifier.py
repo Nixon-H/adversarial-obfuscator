@@ -64,7 +64,7 @@ from __future__ import annotations
 import hashlib
 import time
 from dataclasses import dataclass
-from typing import Optional, Set
+from typing import Dict, Optional, Set
 
 from .sigma_protocol import GroupParameters, SigmaVerifier, generate_parameters
 from .prover import ExecutionProof
