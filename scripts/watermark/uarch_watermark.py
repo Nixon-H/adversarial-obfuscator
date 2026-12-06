@@ -190,15 +190,114 @@ class MicroarchitecturalWatermark:
         aligned = bits[:len(bits) - (len(bits) % 8)]
         return self._bits_to_message(aligned)
 
+    # LA-1043: extraction must NEVER execute artifact source.  The old
+    # implementation ran ``exec(source, local_ns)`` -- arbitrary payload
+    # code (side effects, network, anything) inside the analysis process --
+    # and swallowed every exception as zero deltas, making malformed or
+    # malicious input indistinguishable from absent watermark evidence.
+    # The harness the embedder generates is fully described by integer
+    # parameters (buffer size, per-bit count/stride/offset/xor), so the
+    # extractor instead parses and VALIDATES those parameters and runs its
+    # own measurement loop: identical measurement semantics, zero artifact
+    # execution.  Resource bounds cap verifier-side exhaustion from
+    # attacker-chosen parameters.
+    _MAX_HARNESS_BUF = 64 * 1024 * 1024       # 64 MiB memory ceiling
+    _MAX_HARNESS_ITERATIONS = 64 * 1024 * 1024  # total loop-iteration ceiling
+
+    @staticmethod
+    def _parse_harness(source: str):
+        """Extract validated harness parameters from artifact source.
+
+        Returns (buf_size, loops, status) where loops is a list of
+        (index, count, stride, offset, xor) tuples in bit order and status
+        is "absent" (no harness present), "ok", or "malformed" (partial or
+        inconsistent harness -- attacker-tampered or corrupt evidence,
+        which the caller must distinguish from genuine absence).
+        """
+        import re
+        buf_size = None
+        offsets: dict[int, int] = {}
+        loops: list[tuple[int, int, int, int, int]] = []
+        harnessish = False
+        malformed = False
+        for line in source.split("\n"):
+            if "_wm_" not in line and "_buf" not in line:
+                continue
+            harnessish = True
+            stripped = line.strip()
+            m = re.fullmatch(r"_buf = bytearray\((\d+)\)", stripped)
+            if m:
+                buf_size = int(m.group(1))
+                continue
+            m = re.fullmatch(r"_wm_o(\d+) = (\d+)", stripped)
+            if m:
+                offsets[int(m.group(1))] = int(m.group(2))
+                continue
+            m = re.fullmatch(
+                r"for _wm_k in range\((\d+)\): _buf\[\(_wm_o(\d+) \+ _wm_k \* (\d+)\) % len\(_buf\)\] \^= (\d+)",
+                stripped)
+            if m:
+                count, idx, stride, xorval = (int(m.group(1)), int(m.group(2)),
+                                              int(m.group(3)), int(m.group(4)))
+                loops.append((idx, count, stride, offsets.get(idx, -1), xorval))
+                continue
+            if stripped.startswith(("_wm_t0", "_wm_bit_times")):
+                # timing scaffolding lines -- structural noise, not data
+                continue
+            if stripped.startswith(("def _uarch_wm_check", "_uarch_wm_bit_deltas",
+                                    "_uarch_wm_delta", "return _wm_bit_times")):
+                continue
+            if "_wm_" in stripped:
+                # a harness-looking line that matches no valid production
+                malformed = True
+        if not loops:
+            return None, [], ("malformed" if (harnessish and malformed) else "absent")
+        if buf_size is None or buf_size <= 0 or buf_size > MicroarchitecturalWatermark._MAX_HARNESS_BUF:
+            malformed = True
+        loops.sort(key=lambda t: t[0])
+        if any(off < 0 for (_, _, _, off, _) in loops):
+            malformed = True
+        total_iterations = sum(c for (_, c, _, _, _) in loops)
+        if total_iterations > MicroarchitecturalWatermark._MAX_HARNESS_ITERATIONS:
+            malformed = True
+        if any(c <= 0 or s <= 0 for (_, c, s, _, _) in loops):
+            malformed = True
+        return buf_size, loops, ("malformed" if malformed else "ok")
+
+    def _run_harness(self, buf_size: int, loops) -> List[float]:
+        """Measure the artifact's memory-access pattern locally.
+
+        The measurement loop replicates the embedded harness byte-for-byte
+        in behavior (same buffer size, same per-bit count/stride/offset/xor
+        sequence) -- the artifact supplies only integers, never code.
+        """
+        buf = bytearray(buf_size)
+        n = len(buf)
+        deltas: List[float] = []
+        for (_idx, count, stride, offset, xorval) in loops:
+            t0 = time.perf_counter_ns()
+            for k in range(count):
+                buf[(offset + k * stride) % n] ^= xorval
+            deltas.append(float(time.perf_counter_ns() - t0))
+        return deltas
+
     def measure_timing_signature(self, source: str) -> Tuple[List[float], float]:
-        try:
-            local_ns = {"_uarch_wm_delta": 0}
-            exec(source, local_ns)
-            delta = local_ns.get("_uarch_wm_delta", 0.0)
-            timings = [float(delta)]
-            return timings, float(delta)
-        except Exception:
+        """Measure the watermark harness timing WITHOUT executing the source.
+
+        Returns (per_bit_deltas, total_delta).  Empty results mean no usable
+        harness; malformed harnesses are logged as errors so corruption is
+        distinguishable from genuine absence (LA-1043).
+        """
+        import logging
+        buf_size, loops, status = self._parse_harness(source)
+        if status != "ok":
+            if status == "malformed":
+                logging.error(
+                    "uarch watermark harness malformed or resource-excessive -- "
+                    "evidence corrupted or tampered, not merely absent")
             return [], 0.0
+        deltas = self._run_harness(buf_size, loops)
+        return deltas, float(sum(deltas))
 
     def _measure_cache_timing(self, buf_size: int, stride: int, iterations: int = 100) -> float:
         buf = bytearray(buf_size)
@@ -218,14 +317,22 @@ class MicroarchitecturalWatermark:
         as recovery.  Now: read the per-bit delta list the embedded
         program exposes and threshold each measurement against the
         L1/L2 calibration midpoint.
-        """
-        try:
-            local_ns = {"_uarch_wm_bit_deltas": [], "_uarch_wm_delta": 0}
-            exec(source, local_ns)
-            deltas = local_ns.get("_uarch_wm_bit_deltas") or []
-        except Exception:
-            deltas = []
 
+        LA-1043: the per-bit measurements come from the validated harness
+        reconstruction (_parse_harness/_run_harness) -- the artifact's own
+        integer parameters drive the extractor's measurement loop, so no
+        artifact code ever executes and malformed harnesses are logged as
+        errors rather than swallowed as absence.
+        """
+        import logging
+        buf_size, loops, status = self._parse_harness(source)
+        if status != "ok":
+            if status == "malformed":
+                logging.error(
+                    "uarch watermark harness malformed or resource-excessive -- "
+                    "evidence corrupted or tampered, not merely absent")
+            return ""
+        deltas = self._run_harness(buf_size, loops)
         if not deltas:
             return ""
 
