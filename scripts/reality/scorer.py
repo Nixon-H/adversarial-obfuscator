@@ -480,6 +480,12 @@ def compute_feature_reality(feature: Dict[str, Any], pipeline_state: Dict[str, A
         attack_data = redteam.get(attack_type, {})
         if not (attack_data and isinstance(attack_data, dict) and attack_data.get("status") in ("completed", "passed")):
             continue
+        # LA-807: the symbolic lane can carry synthetic_self_test=True --
+        # toy self-constraints, not binary-derived attack evidence.
+        # Counting it inflates reality with a lane the redteam itself
+        # declares synthetic.
+        if attack_data.get("synthetic_self_test") is True:
+            continue
         # LA-797: the pre-fix added these points to EVERY feature -- a
         # single unrelated completed attack inflated the entire catalog.
         # Impact is feature-linked or it is not evidence: the attack

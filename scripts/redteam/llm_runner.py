@@ -125,7 +125,13 @@ def _try_openai(source_excerpt, api_key):
         json_match = re.search(r"\{.*\}", content, re.DOTALL)
         if json_match:
             return json.loads(json_match.group(0)), None
-        return {"intent_recovered": False, "confidence_level": 0.0, "original_algorithm_guessed": "unknown", "deobfuscation_suggestions": []}, None
+        # LA-804: an unparseable response is INVALID evidence, not
+        # resistance evidence -- returning intent_recovered=False with
+        # confidence 0.0 let downstream scoring read a malformed answer
+        # as "the LLM failed to break the obfuscation", i.e. strong
+        # protection.  Same invalid-evidence rule as the benchmark
+        # methodology: malformed is measurement failure, not success.
+        return None, "malformed_response: no JSON object in provider output"
     except Exception as e:
         log.warning(f"OpenAI API call failed: {e}")
         return None, f"openai: {e}"
@@ -150,7 +156,13 @@ def _try_anthropic(source_excerpt, api_key):
         json_match = re.search(r"\{.*\}", content, re.DOTALL)
         if json_match:
             return json.loads(json_match.group(0)), None
-        return {"intent_recovered": False, "confidence_level": 0.0, "original_algorithm_guessed": "unknown", "deobfuscation_suggestions": []}, None
+        # LA-804: an unparseable response is INVALID evidence, not
+        # resistance evidence -- returning intent_recovered=False with
+        # confidence 0.0 let downstream scoring read a malformed answer
+        # as "the LLM failed to break the obfuscation", i.e. strong
+        # protection.  Same invalid-evidence rule as the benchmark
+        # methodology: malformed is measurement failure, not success.
+        return None, "malformed_response: no JSON object in provider output"
     except Exception as e:
         log.warning(f"Anthropic API call failed: {e}")
         return None, f"anthropic: {e}"
@@ -187,7 +199,13 @@ def _try_deepseek(source_excerpt, api_key):
         json_match = re.search(r"\{.*\}", content, re.DOTALL)
         if json_match:
             return json.loads(json_match.group(0)), None
-        return {"intent_recovered": False, "confidence_level": 0.0, "original_algorithm_guessed": "unknown", "deobfuscation_suggestions": []}, None
+        # LA-804: an unparseable response is INVALID evidence, not
+        # resistance evidence -- returning intent_recovered=False with
+        # confidence 0.0 let downstream scoring read a malformed answer
+        # as "the LLM failed to break the obfuscation", i.e. strong
+        # protection.  Same invalid-evidence rule as the benchmark
+        # methodology: malformed is measurement failure, not success.
+        return None, "malformed_response: no JSON object in provider output"
     except Exception as e:
         log.warning(f"DeepSeek API call failed: {e}")
         return None, f"deepseek: {e}"
