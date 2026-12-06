@@ -57,6 +57,17 @@ if str(ROOT) not in sys.path:
 from obfuscator.core.pipeline import ObfuscationTransformer  # noqa: E402
 from obfuscator.lowering import emit_shim_import, lower_source, resolve_families  # noqa: E402
 
+
+def _rel_or_abs(path):
+    """Line audit LA-329: report paths are repo-relative when possible,
+    but --payload/--out-dir accept arbitrary locations.  A path outside
+    the repository must render as its absolute form, not crash report
+    construction after the expensive build/model/runtime work."""
+    try:
+        return str(Path(path).relative_to(ROOT))
+    except ValueError:
+        return str(path)
+
 DEFAULT_PAYLOAD = ROOT / "tests" / "fixtures" / "portable" / "constructs_source.py"
 
 GROUND_TRUTH = [
@@ -693,10 +704,7 @@ def main() -> int:
         metrics["compiles"] = compiles
         artefact_path = out_dir / f"{arm}.py"
         artefact_path.write_text(artefact, encoding="utf-8")
-        try:
-            artefact_rel = str(artefact_path.relative_to(ROOT))
-        except ValueError:
-            artefact_rel = str(artefact_path)
+        artefact_rel = _rel_or_abs(artefact_path)
         built[arm] = {
             "meta": meta, "metrics": metrics,
             "artefact_path": artefact_rel,
@@ -756,7 +764,7 @@ def main() -> int:
     report: dict[str, Any] = {
         "schema": "nixon-ai-layer-bench/1",
         "date": _dt.datetime.now(_dt.timezone.utc).isoformat(),
-        "payload": str(payload_path.relative_to(ROOT)),
+        "payload": _rel_or_abs(payload_path),
         "seed": args.seed,
         "ground_truth": GROUND_TRUTH,
         "purpose_markers": PURPOSE_MARKERS,
