@@ -86,10 +86,13 @@ class PathORAM:
         Each level is a list of buckets; each bucket is a list of
         size bucket_size initialized to None.
         """
+        # LA-843: each tree node is a genuine bucket of bucket_size slots,
+        # not a single optional block -- the pre-fix built [None]*num_buckets
+        # and never used Z at all.
         tree = []
         for level in range(self.tree_height + 1):
             num_buckets = 2 ** level
-            level_buckets: List[Optional[Dict]] = [None] * num_buckets
+            level_buckets = [[None] * self.bucket_size for _ in range(num_buckets)]
             tree.append(level_buckets)
         return tree
 
@@ -129,13 +132,16 @@ class PathORAM:
         actually contains the target block. The adversary sees the
         same volume of data read every time.
         """
+        # LA-843: drain ALL occupied slots of each Z-sized bucket --
+        # the pre-fix treated each node as at most one block.
         blocks = []
         path = self._get_path(leaf)
         for level, bucket_idx in path:
             bucket = self.tree[level][bucket_idx]
-            if bucket is not None:
-                blocks.append(bucket)
-                self.tree[level][bucket_idx] = None
+            for slot in range(len(bucket)):
+                if bucket[slot] is not None:
+                    blocks.append(bucket[slot])
+                    bucket[slot] = None
         return blocks
 
     def _bucket_on_path(self, block_leaf: int, level: int, bucket_idx: int) -> bool:
@@ -165,14 +171,24 @@ class PathORAM:
         # drains the stash back into the tree.
         _ = path_blocks
         path = self._get_path(leaf)
+        # LA-843: greedy eviction into genuine buckets -- walk leaf-to-root
+        # (deepest placement first) and fill each bucket up to its Z-slot
+        # capacity with on-path stash blocks.  The pre-fix placed at most
+        # ONE block per node and skipped occupied nodes entirely.
         for level, bucket_idx in reversed(path):
-            if self.tree[level][bucket_idx] is not None:
-                continue
-            for i, block in enumerate(self.stash):
-                block_leaf = self.position_map.get(block["id"], leaf)
-                if self._bucket_on_path(block_leaf, level, bucket_idx):
-                    self.tree[level][bucket_idx] = block
-                    del self.stash[i]
+            bucket = self.tree[level][bucket_idx]
+            for slot in range(len(bucket)):
+                if bucket[slot] is not None:
+                    continue
+                placed = False
+                for i, block in enumerate(self.stash):
+                    block_leaf = self.position_map.get(block["id"], leaf)
+                    if self._bucket_on_path(block_leaf, level, bucket_idx):
+                        bucket[slot] = block
+                        self.stash.pop(i)
+                        placed = True
+                        break
+                if not placed:
                     break
 
     def access(self, address: int, new_data: Optional[Any] = None) -> Optional[Any]:
