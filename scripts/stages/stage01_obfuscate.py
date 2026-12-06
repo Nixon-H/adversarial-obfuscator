@@ -191,7 +191,12 @@ def stage_obfuscate(payload, output, opts):
                         result = (_low_imp + _low_body) if _low_imp else _low_body
                         log("LOWERING", f"Semantic lowering: {len(_low_active)} families, {_low_n} call sites")
             except Exception as _le:
-                log("LOWERING", f"lowering skipped (non-fatal): {_le}")
+                # Line audit LA-268: --lowering is an OPERATOR-REQUESTED
+                # transform; swallowing every error as "non-fatal" meant
+                # the requested protection could be completely absent
+                # while the build exited successfully.  ERROR trips the
+                # error-count gate so the build fails honestly.
+                log("ERROR", f"requested semantic lowering failed: {_le}")
 
         with open(output, "w", encoding="utf-8") as f:
             f.write(result)
