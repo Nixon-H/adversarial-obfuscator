@@ -43,19 +43,18 @@ def stage_fhe_vm(args, ir_module=None):
     log("FHE_VM", "FHE-VM compilation enabled")
 
     if ir_module is None:
-        try:
-            from irgen.compile import compile_py_to_ir
-            payload = getattr(args, 'payload', None)
-            if payload and os.path.exists(payload):
-                with open(payload, encoding='utf-8') as f:
-                    source = f.read()
-                ir_module = compile_py_to_ir(source)
-            else:
-                log("FHE_VM", "No IR module available, skipping")
-                return None
-        except Exception as e:
-            log("FHE_VM", f"Failed to load IR module: {e}")
-            return None
+        # Line audit LA-263: the fallback used to compile args.payload --
+        # the ORIGINAL unobfuscated source -- so FHE compatibility and
+        # benchmark evidence described different code than the artifact
+        # being built.  The conflict-degradation layer already disables
+        # fhe_vm when the IR stage is skipped (or aborts the build when
+        # the feature was explicitly requested), so reaching this point
+        # without an IR module is a pipeline inconsistency, not a case to
+        # paper over with wrong-input evidence.
+        log("FHE_VM",
+            "No IR module available -- refusing to compile the "
+            "unobfuscated payload as a substitute (LA-263)")
+        return None
 
     from scripts.fhe_vm import BGVScheme, FHEExecutor, SSAToFHECircuit, is_fhe_compatible, verify_equivalence  # noqa: F401 (this line binds a name used by an embedded template)
 
