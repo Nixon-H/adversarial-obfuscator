@@ -310,8 +310,16 @@ def probe_z3_mba(expression, slot_values=None):
                 return {"probe": "z3_mba", "available": True,
                         "simplified": None, "is_literal": False,
                         "reason": "references runtime slots; needs their values"}
+            missing = [n for n in slots if n not in slot_values]
+            if missing:
+                # LA-1105: substituting zero for an absent slot evaluates a
+                # DIFFERENT expression than the artefact's -- the result is
+                # not evidence about the artefact.  Fail honestly.
+                return {"probe": "z3_mba", "available": True,
+                        "simplified": None, "is_literal": False,
+                        "reason": "runtime slot values missing: " + ",".join(missing)}
             for n in slots:
-                py = py.replace(n, str(slot_values.get(n, 0)))
+                py = py.replace(n, str(slot_values[n]))
         # the emitted arithmetic is C-style; python accepts & | ^ and parens.
         # Evaluate WITHOUT eval(): the expression text is artefact-derived
         # (trust boundary). The AST-walk evaluator rejects any name/call.

@@ -311,6 +311,20 @@ def verify_equivalents(targets):
             continue
         if not observed.strip():
             problems.append("%s: equivalent produced empty output" % (name,))
+            continue
+        # LA-1106: the docstring always promised this check -- the
+        # equivalent must reproduce the target's measured output, not
+        # merely produce SOMETHING.  EXPECTED_OUTPUT is the
+        # independently-recomputed ground truth.
+        expected = EXPECTED_OUTPUT.get(name)
+        if expected is None:
+            problems.append(
+                "%s: no measured expected output recorded -- equivalence "
+                "unverifiable (not established)" % (name,))
+        elif observed.strip() != expected.strip():
+            problems.append(
+                "%s: equivalent output %r does not reproduce expected "
+                "target output %r" % (name, observed.strip(), expected.strip()))
     text = equivalent_source()
     for name in targets:
         if name in COVERAGE and COVERAGE[name].startswith("none"):
