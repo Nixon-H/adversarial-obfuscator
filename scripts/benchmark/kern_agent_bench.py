@@ -210,6 +210,50 @@ class ToolError(Exception):
     pass
 
 
+def _provider_redactor():
+    """Line audit LA-330: artifact bytes copied into the tool sandbox can
+    contain licence keys or embedded credentials, and the harness
+    returns file windows/string matches directly as provider-bound tool
+    output -- unredacted.  Build a matcher over the repo's benchmark
+    credential collectors once; provider-bound text passes through it.
+    Returns a substitution function (identity when no secrets are
+    known)."""
+    try:
+        import sys as _sys
+        import os as _os
+        _root = _os.path.dirname(_os.path.dirname(_os.path.dirname(
+            _os.path.abspath(__file__))))
+        _tools = _os.path.join(_root, "re-bench", "tools")
+        if _tools not in _sys.path:
+            _sys.path.insert(0, _tools)
+        import redact_benchmark_credentials as _rbc
+        secrets = []
+        for collector in (_rbc.collect_env_secrets,
+                          _rbc.collect_license_derived_secrets):
+            try:
+                secrets.extend(collector())
+            except Exception:
+                pass
+        rx, mapping = _rbc.compile_secret_matcher(secrets)
+        if rx is None:
+            return lambda s: s
+
+        def _redact(text):
+            if not isinstance(text, str) or not text:
+                return text
+            data = text.encode("utf-8", errors="replace")
+            hits = set(rx.findall(data)) if rx.search(data) else set()
+            for h in hits:
+                label = mapping.get(h, b"secret")
+                data = data.replace(h, b"[REDACTED:" +
+                                    (label if isinstance(label, bytes)
+                                     else str(label).encode()) + b"]")
+            return data.decode("utf-8", errors="replace")
+        return _redact
+    except Exception:
+        return lambda s: s
+
+
 class ReadOnlyWorkspace:
     """A bounded, read-only view over one temporary directory."""
 
@@ -571,6 +615,7 @@ def run(args: argparse.Namespace) -> dict:
         copied = work / artefact.name
         shutil.copyfile(artefact, copied)
         workspace = ReadOnlyWorkspace(work, args.max_tool_output)
+        redact = _provider_redactor()
         target = f"/work/{artefact.name}"
         messages: list[dict] = [
             {"role": "system", "content": SYSTEM_PROMPT},
@@ -691,6 +736,11 @@ def run(args: argparse.Namespace) -> dict:
                     except Exception as exc:  # noqa: BLE001 - returned to the model
                         result = f"error: {type(exc).__name__}: {exc}"
                         entry["status"] = "error"
+                # Line audit LA-330: artifact bytes can embed licence
+                # keys/credentials; tool output leaves the host as
+                # provider-bound traffic.  Redact before it enters the
+                # message chain or the stored evidence.
+                result = redact(result)
                 entry["result_chars"] = len(result)
                 entry["result_excerpt"] = result[:1200]
                 tool_calls_log.append(entry)
@@ -778,7 +828,7 @@ def run(args: argparse.Namespace) -> dict:
             "max_tool_output_chars": args.max_tool_output,
             "context_compactions": context_compactions,
             "usage": usage_totals,
-            "answer": answer,
+            "answer": redact(answer),
             "answer_chars": len(answer),
             "parsed_json": bool(parsed),
             "answer_excerpt": answer[:3000],
