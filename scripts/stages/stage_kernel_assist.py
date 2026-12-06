@@ -35,9 +35,12 @@ logging.basicConfig(level=logging.INFO)
 def stage_kernel_assist(args, ir_module=None):
     """Kernel-Assisted Execution Research phase.
 
-    Runtime detection of kernel capabilities, generates runtime config
-    with available features, wires MemoryGuard configuration for
-    protected regions, and generates kernel assist manifest.
+    Runtime detection of kernel capabilities and a manifest of what the
+    host could support.  Line audit LA-300: nothing is wired -- no
+    MemoryGuard configuration is invoked, no executor method transforms
+    the payload, and no runtime hook is installed in the artifact.
+    Detected capabilities therefore do not protect the artifact; the
+    manifest is host-capability evidence only, honestly labeled.
 
     Never fails - always has fallback when kernel features unavailable.
 
@@ -81,6 +84,9 @@ def stage_kernel_assist(args, ir_module=None):
 
     manifest = {
         'enabled': True,
+        # LA-300: capability detection evidence only -- no protection is
+        # wired into the artifact by this stage.
+        'integrated': False,
         'capabilities': caps_dict,
         'available_features': available,
         'unavailable_features': unavailable,
