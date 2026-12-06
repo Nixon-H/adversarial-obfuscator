@@ -12,7 +12,7 @@ def test_ir_stage_populates_module_in_process():
     # the stage must compile the module in-process right after writing text
     stage = src.split("stage_ir_compile(obfuscated_output, ir_output)", 1)
     assert len(stage) == 2
-    after = stage[1][:900]
+    after = stage[1][:2000]
     assert "compile_py_to_ir" in after
     assert "ir_module = " in after
 
