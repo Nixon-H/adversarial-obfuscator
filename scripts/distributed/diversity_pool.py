@@ -17,6 +17,21 @@ def _free_names(node):
     return {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
 
 
+def _is_pure(expr) -> bool:
+    """Conservative expression purity: no calls, attribute access,
+    subscripts, comprehensions, yields or awaits -- anything that could
+    observe or mutate state.  Constants, names, arithmetic/comparison/
+    boolean combinations and pure containers qualify."""
+    for node in ast.walk(expr):
+        if isinstance(node, (ast.Call, ast.Attribute, ast.Subscript,
+                             ast.ListComp, ast.SetComp, ast.DictComp,
+                             ast.GeneratorExp, ast.Yield, ast.YieldFrom,
+                             ast.Await, ast.NamedExpr, ast.Starred)):
+            return False
+    return True
+
+
+
 def _normalize_stmt_list(stmts):
     """Invert the pool's transformations inside one statement list.
 
@@ -32,7 +47,14 @@ def _normalize_stmt_list(stmts):
                 setattr(stmt, field, _normalize_stmt_list(sub))
         if (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1
                 and isinstance(stmt.targets[0], ast.Name)
-                and _NOP_NAME.match(stmt.targets[0].id)):
+                and _NOP_NAME.match(stmt.targets[0].id)
+                # LA-433: the generator's nops are constant-valued.
+                # Dropping every name-shaped collision regardless of value
+                # deleted user code that merely shared the prefix -- a
+                # user assignment `_nop_ab12 = write_audit()` vanished
+                # from both sides of the comparison.  Non-constant values
+                # are never the generator's emission and never dropped.
+                and isinstance(stmt.value, ast.Constant)):
             continue
         out.append(stmt)
 
@@ -76,7 +98,12 @@ def _normalize_stmt_list(stmts):
             rights = set()
             for s in run:
                 rights |= _free_names(s.value)
-            if lefts.isdisjoint(rights):
+            # LA-433: name-disjointness is not independence.  Values may
+            # contain calls or other side effects whose execution order
+            # matters -- sorting `x = f(); y = g()` reorders observable
+            # behavior, so two genuinely different programs normalized to
+            # the same dump.  Sort only when every value is provably pure.
+            if lefts.isdisjoint(rights) and all(_is_pure(s.value) for s in run):
                 run.sort(key=lambda s: ast.dump(s))
         result.extend(run)
         run.clear()
@@ -388,11 +415,20 @@ class DistributedDiversityPool:
         # of syntax.  Constants, names, call targets, and structure are
         # all compared now: normalization absorbs only the generator's
         # own semantics-preserving rewrites, nothing else.
-        base_norm = _normalize_for_equivalence(codes[0])
+        # LA-434: the comparison baseline used to be codes[0] -- the first
+        # GENERATED variant -- so a generator emitting the same wrong
+        # program for every variant passed verification even though every
+        # variant diverged from the original payload.  Equivalence is with
+        # the BASE SOURCE or it is meaningless: every variant must
+        # normalize-equal the program the pool is actually diversifying.
+        base_src = getattr(self, "_base_source", None)
+        if base_src is None:
+            return False
+        base_norm = _normalize_for_equivalence(base_src)
         if base_norm is None:
             return False
 
-        for code in codes[1:]:
+        for code in codes:
             norm = _normalize_for_equivalence(code)
             if norm is None:
                 return False
