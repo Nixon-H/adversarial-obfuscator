@@ -1,4 +1,5 @@
 import hashlib
+import hmac
 import os
 import struct
 from dataclasses import dataclass
@@ -160,20 +161,29 @@ class DistributedWatermark:
         self.mode = mode
         self.threshold = threshold
 
-    def _compute_share_checksum(self, share_id: int, data: bytes, index: int, nonce: bytes) -> bytes:
+    def _compute_share_checksum(self, share_id: int, data: bytes, index: int, nonce: bytes, total_shares: int = 0) -> bytes:
         h = hashlib.sha256()
         h.update(self.watermark_secret)
-        h.update(struct.pack(">II", share_id, index))
+        # LA-428: total_shares must be inside the checksum -- it was
+        # unauthenticated metadata, so a tampered/mixed share set could
+        # alter how many shards count as the complete watermark.
+        h.update(struct.pack(">III", share_id, index, total_shares))
         h.update(nonce)
         h.update(data)
         return h.digest()
 
-    def _encrypt_share_data(self, share_id: int, data: bytes) -> bytes:
+    def _encrypt_share_data(self, share_id: int, data: bytes, nonce: bytes = b"") -> bytes:
+        # LA-427: this repeated a single 32-byte digest -- shares longer
+        # than 32 bytes reused key bytes and re-sharding the same
+        # watermark produced identical ciphertext.  Counter-expanded
+        # keystream bound to the per-share nonce.
         key = hashlib.sha256(self.watermark_secret + struct.pack(">I", share_id)).digest()
-        result = bytearray(len(data))
-        for i in range(len(data)):
-            result[i] = data[i] ^ key[i % len(key)]
-        return bytes(result)
+        stream = bytearray()
+        counter = 0
+        while len(stream) < len(data):
+            stream.extend(hashlib.sha256(key + nonce + struct.pack(">I", counter)).digest())
+            counter += 1
+        return bytes(a ^ b for a, b in zip(data, stream))
 
     def shard_watermark(self, watermark: bytes, num_shares: int) -> List[WatermarkShare]:
         if num_shares < 2:
@@ -199,8 +209,8 @@ class DistributedWatermark:
         shares = []
         for i in range(num_shares):
             nonce = os.urandom(8)
-            encrypted_data = self._encrypt_share_data(i, share_plaintexts[i])
-            cksum = self._compute_share_checksum(i, encrypted_data, i, nonce)
+            encrypted_data = self._encrypt_share_data(i, share_plaintexts[i], nonce)
+            cksum = self._compute_share_checksum(i, encrypted_data, i, nonce, num_shares)
             ws = WatermarkShare(
                 share_id=i,
                 total_shares=num_shares,
@@ -215,15 +225,18 @@ class DistributedWatermark:
     def verify_share(self, share: WatermarkShare) -> bool:
         nonce = share.data[-8:]
         encrypted_data = share.data[:-8]
-        expected_cksum = self._compute_share_checksum(share.share_id, encrypted_data, share.index, nonce)
-        return share.checksum == expected_cksum
+        expected_cksum = self._compute_share_checksum(
+            share.share_id, encrypted_data, share.index, nonce, share.total_shares)
+        return hmac.compare_digest(share.checksum, expected_cksum)
 
-    def _decrypt_share_data(self, share_id: int, encrypted_data: bytes) -> bytes:
+    def _decrypt_share_data(self, share_id: int, encrypted_data: bytes, nonce: bytes = b"") -> bytes:
         key = hashlib.sha256(self.watermark_secret + struct.pack(">I", share_id)).digest()
-        result = bytearray(len(encrypted_data))
-        for i in range(len(encrypted_data)):
-            result[i] = encrypted_data[i] ^ key[i % len(key)]
-        return bytes(result)
+        stream = bytearray()
+        counter = 0
+        while len(stream) < len(encrypted_data):
+            stream.extend(hashlib.sha256(key + nonce + struct.pack(">I", counter)).digest())
+            counter += 1
+        return bytes(a ^ b for a, b in zip(encrypted_data, stream))
 
     def extract_from_shares(self, shares: List[WatermarkShare]) -> Optional[bytes]:
         if not shares:
@@ -239,11 +252,19 @@ class DistributedWatermark:
                 "extract_from_shares: duplicate share ids -- shares are not "
                 "independent equations and reconstruction would be meaningless")
 
+        # LA-428: total_shares is now authenticated per-share; extraction
+        # must enforce that every share AGREES on it.  A mixed or tampered
+        # metadata set used to silently reshape how many shards counted
+        # as the complete watermark.
+        totals = {s.total_shares for s in shares}
+        if len(totals) != 1:
+            return None
+
         valid = []
         for s in shares:
             if not self.verify_share(s):
                 return None
-            decrypted = self._decrypt_share_data(s.share_id, s.data[:-8])
+            decrypted = self._decrypt_share_data(s.share_id, s.data[:-8], s.data[-8:])
             valid.append((s.share_id, decrypted))
 
         if self.mode == "shamir":
@@ -264,7 +285,7 @@ class DistributedWatermark:
         for s in shares:
             if not self.verify_share(s):
                 return None
-            decrypted = self._decrypt_share_data(s.share_id, s.data[:-8])
+            decrypted = self._decrypt_share_data(s.share_id, s.data[:-8], s.data[-8:])
             results.append(decrypted)
         if not results:
             return None
@@ -296,13 +317,21 @@ class DistributedWatermark:
             p.start()
             processes.append(p)
             queues.append(q)
-        for p in processes:
-            p.join()
+        # LA-429: joining children before draining their queues is the
+        # classic multiprocessing deadlock -- a child blocked in put()
+        # (pipe buffer full or flush thread not yet drained) never exits,
+        # so join() hangs forever.  Drain first, then join with a bounded
+        # wait and terminate stragglers.
         for q in queues:
             try:
                 q.get(timeout=5)
             except Exception:
                 pass
+        for p in processes:
+            p.join(timeout=5)
+            if p.is_alive():
+                p.terminate()
+                p.join(timeout=1)
         return shares
 
     def extract_multiprocess(self, shares: List[WatermarkShare]) -> Optional[bytes]:
