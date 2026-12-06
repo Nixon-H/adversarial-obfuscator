@@ -454,7 +454,16 @@ def rebuild_payload(knobs: Optional[KnobState] = None) -> bool:
         "--payload", str(SOURCE_PAYLOAD),
         "--skip", "irgen", "llvmgen", "encrypt", "relay",
     ]
-    result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+    # Line audit LA-248: subprocess.run(timeout=...) raises TimeoutExpired,
+    # which used to escape this wrapper uncaught and terminate the WHOLE
+    # adversarial loop -- a single slow build bypassing the retry/rollback
+    # and max_bench_failures accounting.  A timeout is a build FAILURE: log
+    # it and return False so the rollback path accounts for it.
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+    except subprocess.TimeoutExpired:
+        logger.error("Build timed out after 300s; counted as a build failure")
+        return False
     if result.returncode != 0:
         logger.error("Build failed:\n%s", result.stderr[:2000])
         return False
@@ -466,13 +475,20 @@ def run_benchmark(output_dir: str) -> dict:
     """Run the full benchmark and return parsed results."""
     logger.info("Running benchmark...")
     os.makedirs(output_dir, exist_ok=True)
-    result = subprocess.run([
-        sys.executable, str(BENCHMARK_SCRIPT),
-        "--payload", str(PAYLOAD),
-        "--max-tokens", "4096",
-        "--timeout", "300",
-        "--output-dir", output_dir,
-    ], capture_output=True, text=True, timeout=1800)
+    # Line audit LA-248: an uncaught TimeoutExpired here crashed the entire
+    # loop; a timeout is a benchmark failure and must flow through the
+    # max_bench_failures accounting like any other failed run.
+    try:
+        result = subprocess.run([
+            sys.executable, str(BENCHMARK_SCRIPT),
+            "--payload", str(PAYLOAD),
+            "--max-tokens", "4096",
+            "--timeout", "300",
+            "--output-dir", output_dir,
+        ], capture_output=True, text=True, timeout=1800)
+    except subprocess.TimeoutExpired:
+        logger.error("Benchmark timed out after 1800s; counted as a failure")
+        return {"results": {}, "_failed": True}
     if result.returncode != 0:
         logger.error("Benchmark failed:\n%s", result.stderr[:2000])
     report_path = Path(output_dir) / "benchmark_report.json"
@@ -509,11 +525,19 @@ def check_regressions() -> bool:
             ran += 1
             # NOTE: `python -m pytest` is broken in some environments (installed
             # pytest package missing __main__.py), so invoke pytest.main().
-            result = subprocess.run(
-                [sys.executable, "-c",
-                 "import pytest, sys; sys.exit(pytest.main([sys.argv[1], '-q', '-p', 'no:cacheprovider']))",
-                 str(tp)],
-                capture_output=True, text=True, timeout=120)
+            # Line audit LA-248: an uncaught TimeoutExpired here crashed the
+            # whole loop; a hung test run IS a regression signal and must be
+            # handled as one (rollback path), not terminate the loop.
+            try:
+                result = subprocess.run(
+                    [sys.executable, "-c",
+                     "import pytest, sys; sys.exit(pytest.main([sys.argv[1], '-q', '-p', 'no:cacheprovider']))",
+                     str(tp)],
+                    capture_output=True, text=True, timeout=120)
+            except subprocess.TimeoutExpired:
+                logger.error("Regression test %s timed out after 120s; "
+                             "counted as a regression", test_file)
+                return False
             if result.returncode != 0:
                 logger.error("Regression in %s:\n%s", test_file, result.stderr[:1000])
                 return False
