@@ -134,6 +134,15 @@ def stage_attack_replay(args: Any) -> Optional[List[ReplayResult]]:
         else:
             total = len(results)
             passed = sum(1 for r in results if r.match)
+            # Line audit LA-295: replay mismatches used to be printed and
+            # written to the report while no ERROR was logged -- even when
+            # replay correctly detected that a previously resisted attack
+            # now succeeds, the pipeline exited successfully.  A detected
+            # regression is exactly what this stage exists to catch.
+            _mismatches = [r for r in results if not r.match]
+            for r in _mismatches:
+                log("ERROR", f"attack replay regression: {r.attack_type} "
+                             f"now succeeds (sim={r.similarity_score:.4f})")
             avg_sim = sum(r.similarity_score for r in results) / max(total, 1)
 
             print()
