@@ -223,6 +223,9 @@ class GadgetFinder:
         self.binary_path = binary_path
         self._gadgets: dict[int, Gadget] = {}
         self._by_category: dict[str, list[Gadget]] = {}
+        # LA-825: provenance -- True means invented addresses not bound
+        # to bytes in any real artifact.
+        self.synthetic: bool | None = None
 
     def find_gadgets(self) -> dict[str, list[Gadget]]:
         """Run gadget discovery and return a dict indexed by category."""
@@ -237,46 +240,76 @@ class GadgetFinder:
         return dict(self._by_category)
 
     def _load_synthetic(self):
+        # LA-825: synthetic gadgets are at INVENTED addresses -- nothing
+        # proves those bytes exist in any artifact.  Provenance is tagged
+        # so consumers cannot mistake them for binary-derived gadgets.
         self._gadgets = dict(_SYNTHETIC_BY_ADDR)
+        self.synthetic = True
 
     def _scan_binary(self, path: str):
         with open(path, "rb") as f:
             data = f.read()
 
-        text_start, text_size = self._find_text_segment(data)
-        if text_start is None:
+        seg = self._find_text_segment(data)
+        if seg is None or seg[0] is None:
+            self._load_synthetic()
+            return
+        p_offset, p_vaddr, p_filesz = seg
+        self.synthetic = False
+
+        # LA-824: scan ONLY the executable segment's bytes, never the
+        # whole file -- data sections are not executable and gadgets
+        # "found" in them can never execute.
+        text = data[p_offset:p_offset + p_filesz]
+        self._gadgets = {}
+
+        try:
+            import capstone
+            md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
+        except ImportError:
+            # Honest degradation: no decoder, no real-binary scan.  The
+            # pre-fix silently fell back to a hand-written decoder that
+            # mis-decoded registers/ModRM/displacements.
+            logger.warning(
+                "GadgetFinder: capstone unavailable -- refusing to scan "
+                "with the unsound hand-written decoder")
             self._load_synthetic()
             return
 
-        base_addr = text_start
-        self._gadgets = {}
-
-        for offset in range(len(data)):
-            if offset >= len(data) or data[offset] not in (0xC3, 0xC2):
+        for offset in range(len(text)):
+            if text[offset] not in (0xC3, 0xC2):
                 continue
-
+            # backward-scan a bounded window ending at the ret byte;
+            # capstone gives exact instruction boundaries and mnemonics
             start = max(0, offset - 20)
+            window = text[start:offset + 3]
             instrs = []
-            pos = start
+            total = 0
             valid = True
-            while pos <= offset:
-                consumed, desc = self._decode_one(data, pos)
-                if consumed == 0:
+            for insn in md.disasm(window, p_vaddr + start):
+                if insn.address + insn.size > p_vaddr + offset + 3:
                     valid = False
                     break
-                instrs.append(desc)
-                pos += consumed
-            if not valid:
+                total += insn.size
+                desc = insn.mnemonic
+                if insn.mnemonic not in ("ret",):
+                    desc = insn.mnemonic + " " + insn.op_str
+                instrs.append(desc.strip())
+            if not valid or not instrs or total == 0:
                 continue
-
-            addr = base_addr + start
-            gsize = offset - start + (3 if data[offset] == 0xC2 else 1)
+            # only accept windows that end exactly at the ret byte
+            if not instrs[-1].startswith("ret"):
+                continue
+            # gadget virtual address: segment base + file-offset delta,
+            # never file offsets passed off as addresses (LA-824)
+            addr = p_vaddr + start
+            gsize = offset - start + (3 if text[offset] == 0xC2 else 1)
             cat = self._classify(instrs)
             self._gadgets[addr] = Gadget(addr, gsize, list(instrs), cat)
 
-    def _find_text_segment(self, data: bytes) -> tuple[int | None, int | None]:
+    def _find_text_segment(self, data: bytes) -> tuple:
         if len(data) < 64:
-            return None, None
+            return (None, None, None)
         e_phoff = int.from_bytes(data[32:40], "little")
         e_phentsize = int.from_bytes(data[54:56], "little")
         e_phnum = int.from_bytes(data[56:58], "little")
@@ -292,9 +325,15 @@ class GadgetFinder:
                 if p_flags & 1 == 0:
                     continue
                 if e_phentsize >= 56:
+                    # LA-824: correct address-space separation -- the scan
+                    # needs the segment's FILE offset to slice bytes and its
+                    # VIRTUAL address to compute gadget addresses.  The
+                    # pre-fix returned vaddr+memsz only, and the scanner
+                    # treated them as file positions.
+                    p_offset = int.from_bytes(data[ph + 8:ph + 16], "little")
                     p_vaddr = int.from_bytes(data[ph + 16:ph + 24], "little")
-                    p_memsz = int.from_bytes(data[ph + 40:ph + 48], "little")
-                    return p_vaddr, p_memsz
+                    p_filesz = int.from_bytes(data[ph + 32:ph + 40], "little")
+                    return (p_offset, p_vaddr, p_filesz)
         return None, None
 
     @staticmethod
