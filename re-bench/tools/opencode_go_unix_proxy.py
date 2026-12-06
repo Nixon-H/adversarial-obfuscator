@@ -151,6 +151,12 @@ def load_redactions(root=None):
             'redaction initialisation incomplete; refusing to serve traffic: '
             + '; '.join(failures))
     # Longest first avoids partial replacement when one value is a prefix/substring.
+    if not out:
+        # LA-1236: exception-free collection can still yield an empty
+        # inventory -- zero coverage proxying provider traffic is fail-open.
+        raise SystemExit(
+            'redaction inventory is empty; refusing to serve traffic '
+            'with zero coverage')
     return sorted(set(out),key=lambda x:len(x[0]),reverse=True)
 
 REDACTIONS=load_redactions()

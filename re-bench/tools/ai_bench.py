@@ -563,7 +563,7 @@ def kern_redacting_proxy_ready(proxy_dir=Path('/home/nixon/absmax-tokenharbor-pr
         meta=json.loads(ready.read_text())
     except Exception:
         return False
-    if int(meta.get('redaction_count') or 0)<1:
+    if int(meta.get('redaction_count') or 0)<8:
         return False
     pid=meta.get('pid')
     try:
@@ -583,7 +583,7 @@ def opencode_go_redacting_proxy_ready(proxy_dir=Path('/home/nixon/absmax-tokenha
         meta=json.loads(ready.read_text())
     except Exception:
         return False
-    if int(meta.get('redaction_count') or 0)<1:
+    if int(meta.get('redaction_count') or 0)<8:
         return False
     pid=meta.get('pid')
     try:
@@ -607,7 +607,7 @@ def tokenharbor_redacting_proxy_ready(proxy_dir=Path('/home/nixon/absmax-tokenha
         meta=json.loads(ready.read_text())
     except Exception:
         return False
-    if int(meta.get('redaction_count') or 0)<1:
+    if int(meta.get('redaction_count') or 0)<8:
         return False
     pid=meta.get('pid')
     try:

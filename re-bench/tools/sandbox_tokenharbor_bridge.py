@@ -114,7 +114,19 @@ def client(conn,sock_path):
             if os.path.exists(mitm_sock):
                 pipe_unix_client(conn,mitm_sock)
             else:
-                connect_client(conn,'/run/absmax-tokenharbor/opencode-connect.sock')
+                # LA-1231: the connect relay does not terminate TLS or redact
+                # -- silently downgrading secret-bearing CONNECT traffic to it
+                # defeats the containment the MITM path exists for.  Fail
+                # closed: refuse the tunnel rather than relay it opaque.
+                try:
+                    conn.sendall(b'HTTP/1.1 502 Bad Gateway\r\ncontent-type: text/plain\r\n\r\nabsmax: mitm redaction socket unavailable; refusing opaque downgrade\n')
+                except Exception:
+                    pass
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+                return
             return
         upstream=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)
         upstream.connect(sock_path)
