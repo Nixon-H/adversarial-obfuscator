@@ -139,6 +139,10 @@ def _verdict(seconds):
 def _meet_in_the_middle(values, target, budget_seconds=20.0):
     """Solve subset-sum by MITM. Returns (solution_or_None, timed_out).
 
+    The solution is the FULL witness: a tuple of indices into ``values``
+    (both halves concatenated) whose values sum to ``target`` -- verifiable
+    by the caller, not just a non-None marker.
+
     This is the method an analyst chooses once the values are wide, and it is
     the method the emitted verifier uses too. It costs 2**(n/2), which is why
     the review's distinction matters: DP over the target is cheap when values
@@ -162,8 +166,14 @@ def _meet_in_the_middle(values, target, budget_seconds=20.0):
         for combo in itertools.combinations(range(half, len(values)), size):
             if time.perf_counter() - started > budget_seconds:
                 return None, True
-            if target - sum(values[i] for i in combo) in low:
-                return combo, False
+            low_part = low.get(target - sum(values[i] for i in combo))
+            if low_part is not None:
+                # LA-1118: the witness is BOTH halves.  Returning only the
+                # high-half combination discarded the low half, so the
+                # "solution" could not validate or reconstruct the subset
+                # -- callers tested non-None, so the truncation was invisible
+                # until anyone tried to USE the witness.
+                return tuple(low_part) + tuple(combo), False
     return None, False
 
 
