@@ -52,11 +52,13 @@ def stage_silent_fallback(args: Any) -> Optional[dict]:
 
     log("SILENT_FALLBACK", "Scanning for silent fallback patterns...")
 
-    scan_root = getattr(args, "payload", ROOT)
-    if os.path.isfile(scan_root):
-        scan_root = os.path.dirname(scan_root)
-    if not scan_root:
-        scan_root = os.path.join(ROOT, "scripts")
+    # Line audit LA-305: the scan root used to derive from args.payload,
+    # reducing to the payload's parent directory for normal builds --
+    # the scan examined the user's payload tree instead of the pipeline
+    # implementation whose silent fallbacks it exists to verify (same
+    # defect class as LA-297).  The audit target is the tool's own
+    # source tree.
+    scan_root = ROOT
 
     detector = SilentFallbackDetector(scan_root)
     result = detector.detect_silent_fallbacks()
