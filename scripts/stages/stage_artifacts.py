@@ -244,6 +244,9 @@ def _load_json_if_exists(path: str, default: dict) -> dict:
         try:
             with open(path, encoding='utf-8') as f:
                 return json.load(f)
-        except (json.JSONDecodeError, Exception):
-            pass
+        except Exception as _load_exc:
+            # LA-292: corruption must be visible, never indistinguishable
+            # from absence.
+            log("ERROR", f"Evidence file corrupt: {path}: {_load_exc}")
+            return {"corrupt": True, "path": path, "error": str(_load_exc)}
     return default
