@@ -172,7 +172,15 @@ Code to evaluate:
         json_match = re.search(r'\{[^{}]*"decompilation_success"[^{}]*\}', text, re.DOTALL)
         if json_match:
             try:
-                return json.loads(json_match.group(0))
+                verdict = json.loads(json_match.group(0))
+                # LA-1536: a genuine model verdict must carry provenance
+                # symmetric with the failure paths -- otherwise nothing
+                # downstream (validation tests, report aggregation) can
+                # distinguish a real LLM evaluation from unmarked data
+                # or a static fallback masquerading as coverage.
+                if isinstance(verdict, dict):
+                    verdict["_source"] = "llm_verdict"
+                return verdict
             except (json.JSONDecodeError, KeyError):
                 pass
         # LA-1502: a malformed response means the model verdict is

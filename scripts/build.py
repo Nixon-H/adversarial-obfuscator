@@ -4396,9 +4396,16 @@ in config/default.json.
     # Protection Coverage Map (Feature 147) — after ALL protection stages
     coverage_map_result = None
     if opts.coverage_map and ir_module is not None:
+        # LA-1549: construct a real shared PipelineTracker so the
+        # evidence channel EXISTS in production.  Coverage verdicts are
+        # fail-closed positive-evidence-only; a tracker that passes can
+        # record into is the channel genuine evidence flows through.
+        # Protections with no recorded application evidence are honestly
+        # reported unprotected rather than flag-inferred.
+        from scripts.coverage.pipeline_tracker import PipelineTracker
         pipeline_state = type('PipelineState', (), {
             'opts': opts,
-            'globals': {},
+            'globals': {'tracker': PipelineTracker()},
         })()
         coverage_map_result = stage_coverage(opts, ir_module, pipeline_state)
     else:

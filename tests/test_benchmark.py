@@ -378,11 +378,51 @@ class TestLLMEvaluator:
         assert isinstance(result, dict)
         assert all(0.0 <= v <= 1.0 for v in result.values()
                    if isinstance(v, (int, float)) and not isinstance(v, bool))
+        # LA-1536: the result MUST carry provenance.  A backend that
+        # always returns the static fallback can satisfy shape and range
+        # checks while zero LLM evaluation happens -- provenance is the
+        # only evidence discriminating genuine model verdicts.
+        assert result.get("_source") in {
+            "llm_verdict", "static_estimate", "malformed_response"}, (
+            "evaluate() returned unmarked provenance: static fallback "
+            "coverage would be indistinguishable from LLM evaluation")
 
     def test_evaluate_all_returns_all_models(self):
         evaluator = LLMEvaluator()
         results = evaluator.evaluate_all(OBFUSCATED_HEAVY)
         assert set(results.keys()) == {"nemotron-3-ultra-free", "north-mini-code-free", "deepseek-v4-flash-free", "mimo-v2.5-free"}
+        # LA-1536: every model entry carries honest provenance -- an
+        # all-static-fallback run is visible as such, never green
+        # shape-only validation over non-LLM evidence.
+        for model, entry in results.items():
+            assert entry.get("_source") in {
+                "llm_verdict", "static_estimate", "malformed_response"}, model
+
+    def test_llm_verdict_provenance_propagates(self):
+        """LA-1536 positive control: a genuine model response must reach
+        the caller marked llm_verdict -- the discrimination a pure
+        static-fallback backend cannot satisfy."""
+        evaluator = LLMEvaluator()
+        genuine = {"decompilation_success": 0.4, "logic_recovery": 0.3,
+                   "function_naming_recovery": 0.2, "vulnerability_discovery": 0.3,
+                   "data_flow_recovery": 0.25, "semantic_understanding": 0.3,
+                   "_source": "llm_verdict"}
+        evaluator._call_zen = lambda model, code: dict(genuine)
+        result = evaluator.evaluate(OBFUSCATED_HEAVY, "nemotron-3-ultra-free")
+        assert result.get("_source") == "llm_verdict"
+        assert result["decompilation_success"] == 0.4
+
+    def test_static_fallback_never_masquerades_as_verdict(self):
+        """LA-1536 negative control: when the LLM path fails, the result
+        is inconclusive static provenance -- measurement numerics must
+        not appear as model-verdict evidence."""
+        evaluator = LLMEvaluator()
+        def _failing(model, code):
+            raise RuntimeError("network down")
+        evaluator._call_zen = _failing
+        result = evaluator.evaluate(OBFUSCATED_HEAVY, "nemotron-3-ultra-free")
+        assert result.get("_source") == "static_estimate"
+        assert result.get("inconclusive") is True
 
     def test_invalid_model_raises(self):
         evaluator = LLMEvaluator()

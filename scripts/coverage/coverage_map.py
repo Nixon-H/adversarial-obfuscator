@@ -116,14 +116,21 @@ class CoverageMap:
     generated_at: str = ""
 
 
-def _check_protection_applied(opts, protection_name: str, func_name: str, pipeline_state=None) -> bool:
+def _check_protection_requested(opts, protection_name: str, func_name: str, pipeline_state=None) -> bool:
     """
-    Check whether a specific protection is applied to a function.
+    Check whether a specific protection was REQUESTED for a function.
 
     Queries pipeline options for the relevant flag (e.g., opts.rop,
     opts.fragment, opts.watermark). Supports per-function overrides
     via pipeline_state.function_overrides.
-    Returns True if the protection's flag is active.
+
+    LA-1549: a requested protection is INTENT, not evidence.  This
+    answer never decides coverage on its own -- a pass that fails,
+    crashes, or silently skips leaves exactly the same flag state as
+    one that genuinely transformed the function.  Coverage records
+    this value as request provenance only; the applied verdict
+    requires positive execution evidence (tracker-recorded
+    application).
     """
     overrides = {}
     if pipeline_state is not None:
@@ -185,8 +192,15 @@ def generate_coverage_map(ir_module, pipeline_state=None):
             ir_block_count=len(func.blocks),
         )
         for pname in PROTECTION_NAMES:
-            applied = _check_protection_applied(opts, pname, name, pipeline_state)
-            fn_cov.protections[pname] = applied
+            # LA-1549: requested flags are recorded as provenance, never
+            # as evidence.  The applied verdict below requires positive
+            # execution evidence; without it the protection is reported
+            # NOT applied -- fail-closed, because a coverage artifact
+            # that claims protection on request alone can show full
+            # protection for an unprotected binary.
+            requested = _check_protection_requested(opts, pname, name, pipeline_state)
+            fn_cov.protection_details.setdefault("requested", {})[pname] = requested
+            fn_cov.protections[pname] = False
         fn_cov.protection_details["ir_scan"] = scan_info
         if pipeline_state is not None:
             if isinstance(pipeline_state, dict):

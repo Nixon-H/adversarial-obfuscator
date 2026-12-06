@@ -235,8 +235,50 @@ def sub(a, b):
     assert cm.module_name == "test_mod"
     assert cm.total_functions >= 2
     assert cm.functions["add"].ir_block_count >= 1
-    assert cm.functions["add"].protections.get("VM") is True
+    # LA-1549: requested flags are INTENT, not evidence.  With no
+    # execution evidence of application, coverage reports the protection
+    # NOT applied -- fail-closed, because flag inference can show full
+    # protection for an unprotected binary.  The request itself remains
+    # visible as provenance.
+    assert cm.functions["add"].protections.get("VM") is False
+    assert cm.functions["add"].protection_details["requested"]["VM"] is True
     assert cm.functions["add"].protections.get("ROP") is False
+
+
+def test_coverage_requires_positive_evidence_not_flags():
+    """LA-1549 regression pin: a build requesting every protection but
+    recording no application evidence must report ZERO protected
+    functions -- never flag-inferred coverage."""
+    source = "def f(x):\n    return x + 1\n"
+    ir_module = compile_py_to_ir(source, "evidence_mod")
+    opts = type('Opts', (), {
+        "state_isa": True, "rop": True, "fragment": True,
+        "watermark": "text", "attestation": True, "proof_carrying": True,
+        "fhe_vm": True, "zk_state": True, "kernel_assist": True,
+        "io_research": True, "microjit": True, "data_obfuscation": True,
+        "hw_entropy": True, "entropy_flatten": True, "crypto_binding": True,
+        "flow_entangle": True, "challenge_response": True,
+        "diversity": 3, "multi_binary": True, "cross_process": True,
+        "distributed_vm": True, "dist_attestation": True,
+        "embed_proof": True, "verify_preservation_formal": True,
+        "ephemeral_isa": True, "simd_vm": True, "micro_fragment": True,
+    })()
+    pipeline_state = type('PipelineState', (), {'opts': opts, 'globals': {}})()
+    cm = generate_coverage_map(ir_module, pipeline_state)
+    assert cm.covered_functions == 0
+    assert cm.functions["f"].coverage_count() == 0
+    # positive control: tracker-recorded application IS evidence and
+    # yields coverage for exactly the recorded protection.
+    from scripts.coverage.pipeline_tracker import PipelineTracker
+    tracker = PipelineTracker()
+    tracker.record_protection("f", "VM", {"detail": "compiled"})
+    tracker.record_skip("f", "ROP", "no gadgets")
+    state2 = type('PipelineState', (), {
+        'opts': opts, 'globals': {"tracker": tracker}})()
+    cm2 = generate_coverage_map(ir_module, state2)
+    assert cm2.functions["f"].protections["VM"] is True
+    assert cm2.functions["f"].protections["ROP"] is False
+    assert cm2.functions["f"].coverage_count() == 1
 
 
 def test_coverage_to_json():
