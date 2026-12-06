@@ -245,14 +245,19 @@ def test_stream_join_raises_valuederror_for_every_malformed_class():
     bad = []
     for label, make in cases.items():
         try:
-            stream_join(make(), key)
+            result = stream_join(make(), key)
         except ValueError:
             continue
         except Exception as exc:                      # noqa: BLE001
             bad.append("%s -> %s" % (label, type(exc).__name__))
+            continue
+        # LA-1393: reaching here means stream_join ACCEPTED a malformed
+        # pack -- the primary failure mode this test exists to catch.
+        bad.append("%s -> silently accepted (returned %d bytes)"
+                   % (label, len(result) if result is not None else -1))
     assert not bad, (
         "stream_join's docstring says it raises ValueError, but these inputs "
-        "raised something else:\n  %s" % "\n  ".join(bad))
+        "escaped that contract:\n  %s" % "\n  ".join(bad))
 
 
 def _sections_none(base):

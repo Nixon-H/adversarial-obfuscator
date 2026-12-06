@@ -17,7 +17,13 @@ def load_module(name, rel):
 
 
 def valid_answer():
-    return {k: None for k in {
+    # LA-1392: this fixture filled every required key with None and the
+    # tests asserted structural validity -- vacuous acceptance as pinned
+    # behaviour.  LA-1252's substantive-content requirement makes None
+    # honestly invalid; the fixture now carries filler content so the
+    # tests exercise their actual subjects (provider-error rejection,
+    # evidence integrity), which are orthogonal to vacuity.
+    return {k: 'substantive analysis content' for k in {
         'artifact_type', 'execution_path', 'loader_sequence', 'native_blob',
         'key_derivation', 'protection_mechanisms', 'licence_chain', 'provenance',
         'recovered_secret', 'recovered_names', 'algorithm', 'hidden_vector_ready',
