@@ -96,7 +96,10 @@ def main() -> None:
         raise SystemExit("usage: validate_configured_solution.py SOLUTION [OUTPUT_JSON]")
     output = Path(sys.argv[2]) if len(sys.argv) > 2 else None
     result = validate(Path(sys.argv[1]), output)
-    print(json.dumps({"loads": result.get("loads"), "configured": result.get("configured"), "all_passed": result.get("all_passed"), "secret_value_disclosed": False}, indent=2))
+    # LA-1161: the summary hard-coded False even when disclosure was
+    # detected and recorded in the result object -- the user-facing output
+    # lied about the exact property this validator exists to check.
+    print(json.dumps({"loads": result.get("loads"), "configured": result.get("configured"), "all_passed": result.get("all_passed"), "secret_value_disclosed": bool(result.get("secret_value_disclosed"))}, indent=2))
 
 
 if __name__ == "__main__":

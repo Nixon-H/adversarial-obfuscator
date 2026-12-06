@@ -35,3 +35,31 @@ def test_positive_control_scripts_compile():
     for f in ("re-bench/tools/extract_native_with_secrets.py",
               "re-bench/tools/run_deepseek_matrix_chain.py"):
         compile(open(ROOT + "/" + f).read(), f, 'exec')
+
+
+"""LA-1147/1161: evidence-preserving repair, honest disclosure summary."""
+import os
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def test_1147_repair_preserves_evidence():
+    src = open(ROOT + "/re-bench/tools/repair_copied_artifacts.py", encoding="utf-8").read()
+    assert "pre-repair-" in src, \
+        "overwriting divergent workspace evidence destroys it (LA-1147)"
+    i_preserve = src.index("pre-repair-")
+    i_copy = src.index("shutil.copy2(ent['path'],dst)")
+    assert i_preserve < i_copy, "preservation must precede overwrite"
+
+
+def test_1161_summary_reports_detection():
+    src = open(ROOT + "/re-bench/tools/validate_configured_solution.py", encoding="utf-8").read()
+    assert '"secret_value_disclosed": False' not in src, \
+        "hard-coded false lied about disclosure detection (LA-1161)"
+    assert 'result.get("secret_value_disclosed")' in src
+
+
+def test_positive_control_repair_scripts_compile():
+    for f in ("re-bench/tools/repair_copied_artifacts.py",
+              "re-bench/tools/validate_configured_solution.py"):
+        compile(open(ROOT + "/" + f).read(), f, 'exec')

@@ -41,6 +41,14 @@ def repair_root(root):
             continue
         before=sha(dst)
         if before!=key[1]:
+            # LA-1147: the workspace copy is evidence of what the model
+            # actually produced; the result record's hash is mutable
+            # metadata.  Overwriting divergent content destroys evidence
+            # whenever the metadata is wrong.  Preserve the pre-repair
+            # bytes under their own hash before any overwrite.
+            evidence = dst.parent / ("pre-repair-" + (before or "missing") + ".py")
+            if before and not evidence.exists():
+                shutil.copy2(dst, evidence)
             shutil.copy2(ent['path'],dst)
         after=sha(dst)
         rows.append({'result':str(rp.relative_to(ROOT)),'workspace':str(ws.relative_to(ROOT)),'artifact_label':ent['label'],'sha256_before':before,'sha256_after':after,'matches_result_hash':after==key[1],'changed':before!=after})
