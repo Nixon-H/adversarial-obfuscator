@@ -17,18 +17,35 @@ import subprocess
 
 
 def used_names(tree):
-    """Every name the code actually reads."""
+    """Every name the code actually READS.
+
+    LA-670: the pre-fix collected every ast.Name regardless of context --
+    so a name only ever WRITTEN ('x = 5', 'del y', 'for z in ...')
+    counted as a use requiring an import, resurrecting imports for names
+    the module binds itself.  Only Load-context reads need a binding to
+    pre-exist.  Comprehension targets and function/class names bind too.
+    """
     out = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.Name):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
             out.add(node.id)
         elif isinstance(node, ast.Attribute):
             base = node
             while isinstance(base, ast.Attribute):
                 base = base.value
-            if isinstance(base, ast.Name):
+            if isinstance(base, ast.Name) and isinstance(base.ctx, ast.Load):
                 out.add(base.id)
-    return out
+    # names bound anywhere in the module are not uses requiring import:
+    # function/class definitions, comprehension targets, walrus bindings
+    bound = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            bound.add(node.name)
+        elif isinstance(node, ast.comprehension):
+            for t in ast.walk(node.target):
+                if isinstance(t, ast.Name):
+                    bound.add(t.id)
+    return out - bound
 
 
 def bound_names(tree):

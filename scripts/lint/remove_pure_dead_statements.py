@@ -12,12 +12,18 @@ import argparse
 import ast
 import os
 
-#: Builtins that never have side effects.
+#: Builtins that never have side effects WHEN APPLIED TO PROVABLY-LITERAL
+#: ARGUMENTS.  LA-669: in Python almost no builtin is unconditionally
+#: pure -- str/repr/hash invoke __str__/__repr__/__hash__; sorted/all/
+#: any/sum/list/tuple/set/dict consume iterables through user-defined
+#: __iter__/__next__; even len invokes __len__.  Deleting 'str(x)' when x
+#: is a user object deletes whatever its hooks do -- arbitrary code.
+#: Purity is a property of the CALL (builtin + literal arguments), never
+#: of the builtin alone; see _is_pure_call.
 PURE_BUILTINS = frozenset([
     "abs", "all", "any", "bool", "bytes", "bytearray", "dict", "float",
-    "frozenset", "hash", "id", "int", "len", "list", "max", "min", "ord",
-    "range", "repr", "reversed", "set", "sorted", "str", "sum", "tuple",
-    "zip",
+    "frozenset", "hash", "int", "len", "list", "max", "min", "ord",
+    "repr", "reversed", "set", "sorted", "str", "sum", "tuple",
 ])
 
 #: Methods that never have side effects -- but ONLY on a receiver whose
@@ -45,12 +51,32 @@ def _dotted_name(node):
     return None
 
 
+def _is_literalish(node):
+    """Provably side-effect-free values: constants and literal containers
+    of same.  A Name is NOT provably pure -- it may bind a user object
+    whose hooks execute arbitrary code (LA-669)."""
+    if isinstance(node, ast.Constant):
+        return True
+    if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+        return all(_is_literalish(e) for e in node.elts)
+    if isinstance(node, ast.Dict):
+        return all(
+            (k is None or _is_literalish(k)) and _is_literalish(v)
+            for k, v in zip(node.keys, node.values))
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+        return _is_literalish(node.operand)
+    return False
+
+
 def _is_pure_call(node):
     if not isinstance(node, ast.Call):
         return False
     func = node.func
     if isinstance(func, ast.Name):
-        return func.id in PURE_BUILTINS
+        # LA-669: the builtin alone is never evidence -- its arguments
+        # must be provably literal, or user hooks make the call effectful.
+        return func.id in PURE_BUILTINS and all(
+            _is_literalish(a) for a in node.args) and not node.keywords
     if isinstance(func, ast.Attribute):
         dotted = _dotted_name(func)
         if dotted and (dotted.startswith("os.path.")
