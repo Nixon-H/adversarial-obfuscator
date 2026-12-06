@@ -79,19 +79,41 @@ def collect():
     return flags
 
 
+# LA-1073: values curated per flag so the matrix exercises REAL feature
+# semantics rather than type-shaped placeholders.  A value only belongs
+# here when it genuinely activates the feature in a CI-safe way.
+CURATED_VALUES = {
+    "--anti-rea-level": "balanced",   # a real protection level, not off
+    "--seed": "2",                    # deterministic CI seed: genuinely
+                                      # exercises deterministic builds
+    "--build-id": "matrix",           # a label; any value exercises it
+    "--watermark": "matrix-ci",       # a real watermark payload
+    "--vm-dispatch": "alternate",     # exercises dispatch variety
+}
+
+# Choices that DISABLE the feature rather than exercise it -- picking one
+# as the matrix sample would fabricate coverage.
+DISABLING_CHOICES = {"off", "none", "disable", "disabled", "false", "0"}
+
+
 def sample_value(name, meta):
-    """A value that is safe to pass, or None if none can be guessed."""
+    """A value that genuinely exercises the feature, or None if no
+    honest exercising value can be determined.
+
+    LA-1073: never return type-shaped placeholders.  A matrix row that
+    parses but does not exercise the feature fabricates coverage.
+    """
+    if name in CURATED_VALUES:
+        return CURATED_VALUES[name]
     if meta["choices"]:
-        return str(meta["choices"][0])
-    t = meta["type"]
-    if t in ("int",):
-        return "2"
-    if t in ("float",):
-        return "1.5"
-    low = name.lower()
-    if "dir" in low or "path" in low or "output" in low:
-        return None          # needs a real path; caller supplies one
-    return "2"
+        exercising = [c for c in meta["choices"]
+                      if str(c).lower() not in DISABLING_CHOICES]
+        if exercising:
+            return str(exercising[0])
+        return None  # every choice disables the feature
+    # No semantic knowledge: honest exclusion is correct, a placeholder
+    # is fabrication.
+    return None
 
 
 def probe(flag):
