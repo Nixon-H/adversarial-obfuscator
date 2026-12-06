@@ -189,15 +189,21 @@ def _cases():
     C = []  # type: List[Dict[str, Any]]
 
     def add(family, op, plain, shimed, check=None, slow=False,
-            quiet=False, nativargs=None, nativkwargs=None):
+            quiet=False, nativargs=None, nativkwargs=None,
+            nativargs_factory=None):
         # type: (str, str, Callable, Callable, Any, bool, bool, Any, Any) -> None
         # nativargs/nativkwargs: explicit (args, kwargs) for the --native
+        # nativargs_factory: callable returning a fresh args tuple PER CALL;
+        # mandatory for consumable arguments (iterators) -- a pre-created
+        # iterator exhausts on the first call and every later invocation
+        # raises StopIteration (LA-335).
         # arm (same call shape as the shim for bare builtins). Only set on
         # bare-builtin cases; method-style ops leave them None (skipped).
         C.append({"family": family, "op": op, "plain": plain,
                   "shim": shimed,
                   "check": check if check is not None else _eq,
                   "slow": slow, "quiet": quiet, "nativargs": nativargs,
+                  "nativargs_factory": nativargs_factory,
                   "nativkwargs": nativkwargs})
 
     # io (print only; stdout suppressed in both arms)
@@ -319,7 +325,8 @@ def _cases():
     add("protocol", "iter", lambda: iter(_XS),
         lambda: nx._nxk_iter(_XS), check=_list_check, nativargs=(_XS,))
     add("protocol", "next", lambda: next(iter([1])),
-        lambda: nx._nxk_next(iter([1])), nativargs=(iter([1]),))
+        lambda: nx._nxk_next(iter([1])),
+        nativargs_factory=lambda: (iter([1]),))
     add("protocol", "repr", lambda: repr(_S),
         lambda: nx._nxk_repr(_S), nativargs=(_S,))
     add("protocol", "bytes", lambda: bytes("hi", "utf-8"),
@@ -603,19 +610,25 @@ def time_case(case, n, repeats, native_module=None):
     shim_s = _best(case["shim"], nn, repeats, case["quiet"])
     native_s = None
     native_ok = None
-    if native_module is not None and case.get("nativargs") is not None \
-            or (native_module is not None
-                and case.get("nativkwargs") is not None):
+    native_error = None
+    if native_module is not None and (case.get("nativargs") is not None
+                                      or case.get("nativkwargs") is not None
+                                      or case.get("nativargs_factory") is not None):
         try:
             from obfuscator.kernel_gen import _token as _kg_token
             _tok = _kg_token(case["op"])
             _native_fn = getattr(native_module, _tok, None)
             if _native_fn is not None:
+                _factory = case.get("nativargs_factory")
                 _na = tuple(case.get("nativargs") or ())
                 _nk = dict(case.get("nativkwargs") or {})
 
                 def _nthunk():
-                    return _native_fn(*_na, **_nk)
+                    # Line audit LA-335: consumable arguments (iterators)
+                    # must be re-created per invocation, exactly as the
+                    # plain/shim thunks re-create their own state.
+                    _args = _factory() if _factory is not None else _na
+                    return _native_fn(*_args, **_nk)
 
                 native_s = _best(_nthunk, nn, repeats, case["quiet"])
                 try:
@@ -627,10 +640,17 @@ def time_case(case, n, repeats, native_module=None):
                         _nres = _nthunk()
                         _pres2 = case["plain"]()
                     native_ok = bool(case["check"](_pres2, _nres))
-                except Exception:
+                except Exception as _parity_exc:
                     native_ok = False
-        except Exception:
+                    native_error = "parity: %s: %s" % (
+                        type(_parity_exc).__name__, _parity_exc)
+        except Exception as _native_exc:
+            # Line audit LA-335: a native symbol that EXISTS but fails to
+            # execute is a harness/implementation error, not a missing
+            # implementation.  Recording it keeps the row visible as an
+            # error instead of silently disappearing into n/a.
             native_s = None
+            native_error = "%s: %s" % (type(_native_exc).__name__, _native_exc)
     if case["quiet"]:
         with contextlib.redirect_stdout(_io.StringIO()):
             pres = case["plain"]()
@@ -651,6 +671,8 @@ def time_case(case, n, repeats, native_module=None):
         out["native_ratio"] = (native_s / plain_s) \
             if plain_s > 0 else float("inf")
         out["native_ok"] = native_ok
+    elif native_error is not None:
+        out["native_error"] = native_error
     return out
 
 
@@ -713,7 +735,7 @@ def format_markdown(bundle):
     L.append("Ratio = shim_time / plain_time (best-of-%d "
              "time.perf_counter; <1.0 means the shim timed faster, "
              "i.e. noise/faster dispatch on that op)." % meta["repeats"])
-    _has_native = any("native_us" in r for r in results)
+    _has_native = any("native_us" in r or "native_error" in r for r in results)
     if _has_native:
         L.append("native_ratio = native_time / plain_time (same machine, "
                  "fresh per-build-symbols Cython kernel via --native build).")
@@ -770,11 +792,13 @@ def format_markdown(bundle):
                              r["native_us"], r["native_ratio"],
                              "ok" if r.get("native_ok") else "MISMATCH"))
             else:
-                L.append("| %s | %s | %.4f | %.4f | %.3f | %s | n/a | "
-                         "n/a | n/a |" % (
+                _ncell = ("ERROR" if r.get("native_error") else "n/a")
+                L.append("| %s | %s | %.4f | %.4f | %.3f | %s | %s | "
+                         "%s | %s |" % (
                              r["family"], r["op"], r["plain_us"],
                              r["shim_us"], r["ratio"],
-                             "ok" if r["ok"] else "MISMATCH"))
+                             "ok" if r["ok"] else "MISMATCH",
+                             _ncell, _ncell, _ncell))
         else:
             L.append("| %s | %s | %.4f | %.4f | %.3f | %s |" % (
                 r["family"], r["op"], r["plain_us"], r["shim_us"],
