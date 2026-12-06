@@ -46,12 +46,26 @@ def run(path, work):
     return p.returncode, p.stdout + p.stderr
 
 
+def _rmtree_or_complain(d):
+    """LA-1087: these tempdirs carry copies of the protected artefact and
+    the licence.  Left behind they persist after the probe exits -- the
+    exact leak shape the probe measures.  Cleanup failure is loud."""
+    try:
+        shutil.rmtree(d)
+    except OSError as exc:
+        print("WARNING: could not remove sensitive probe dir %s: %s"
+              % (d, exc), file=sys.stderr)
+
+
 base = open(ART, encoding="utf-8", errors="surrogateescape").read()
 work = tempfile.mkdtemp(prefix="bypass-")
 shutil.copy2(ART, os.path.join(work, "a.py"))
 
 print("=== control: unpatched ===")
-rc, out = run(os.path.join(work, "a.py"), work)
+try:
+    rc, out = run(os.path.join(work, "a.py"), work)
+finally:
+    _rmtree_or_complain(work)
 print("  rc=%d ran=%s" % (rc, "=" in out and "ERR" not in out[:200]))
 
 # --- Attack 1: neuter the self-check comparison -----------------------------
@@ -87,7 +101,10 @@ for name, src in variants.items():
     licence = licence_path()
     if licence and os.path.exists(licence):
         shutil.copy2(licence, os.path.join(d, "acme.licence"))
-    rc, out = run(p, d)
+    try:
+        rc, out = run(p, d)
+    finally:
+        _rmtree_or_complain(d)
     survived = rc == 0
     # did the payload run? look for any payload-ish marker
     ran = any(t in out for t in ("AUDIT", "TINY", "BENCH", "OK"))

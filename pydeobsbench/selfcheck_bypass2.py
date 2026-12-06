@@ -30,18 +30,32 @@ LIC = (sys.argv[2] if len(sys.argv) > 2
 base = open(ART, encoding="utf-8", errors="surrogateescape").read()
 
 
+def _rmtree_or_complain(d):
+    """LA-1087: tempdirs carry copies of the protected artefact and the
+    licence -- their persistence after the probe exits is the leak this
+    probe exists to measure, so cleanup failure is loud, never silent."""
+    try:
+        shutil.rmtree(d)
+    except OSError as exc:
+        print("WARNING: could not remove sensitive probe dir %s: %s"
+              % (d, exc), file=sys.stderr)
+
+
 def run(src_text, label, licence=None):
     d = tempfile.mkdtemp(prefix="sc-%s-" % label)
-    p = os.path.join(d, "a.py")
-    with open(p, "w", encoding="utf-8", errors="surrogateescape") as fh:
-        fh.write(src_text)
-    env = dict(os.environ, NIXON_LOG_REDIRECT="0")
-    if licence and os.path.exists(licence):
-        shutil.copy2(licence, os.path.join(d, "acme.licence"))
-    proc = subprocess.run([sys.executable, "a.py"], cwd=d,
-                          capture_output=True, text=True, timeout=300, env=env)
-    out = proc.stdout + proc.stderr
-    return proc.returncode, out
+    try:
+        p = os.path.join(d, "a.py")
+        with open(p, "w", encoding="utf-8", errors="surrogateescape") as fh:
+            fh.write(src_text)
+        env = dict(os.environ, NIXON_LOG_REDIRECT="0")
+        if licence and os.path.exists(licence):
+            shutil.copy2(licence, os.path.join(d, "acme.licence"))
+        proc = subprocess.run([sys.executable, "a.py"], cwd=d,
+                              capture_output=True, text=True, timeout=300, env=env)
+        out = proc.stdout + proc.stderr
+        return proc.returncode, out
+    finally:
+        _rmtree_or_complain(d)
 
 
 print("=== C: control (unpatched) ===")
