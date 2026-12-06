@@ -2227,33 +2227,62 @@ in config/default.json.
             finder.find_gadgets()
             compiler = RopCompiler(finder=finder)
             import ast as _ast_rop
-            with open(opts.payload, encoding='utf-8') as f:
+            # Line audit LA-278: this path used to parse opts.payload --
+            # the UNOBFUSCATED input -- and compile only the first
+            # top-level FunctionDef before breaking.  The protected
+            # artifact's functions are the correct input, and coverage
+            # must honour the target_functions config (falling back to
+            # every top-level function), matching stage_rop_compile.
+            _rop_input = obfuscated_output if os.path.isfile(obfuscated_output) else None
+            if _rop_input is None:
+                raise SystemExit(
+                    "ROP runtime generation requires the obfuscated "
+                    "intermediate, but none exists -- refusing to compile "
+                    "pre-obfuscation plaintext functions")
+            with open(_rop_input, encoding='utf-8') as f:
                 _src_rop = f.read()
             _tree_rop = _ast_rop.parse(_src_rop)
-            for fn in _tree_rop.body:
-                if isinstance(fn, _ast_rop.FunctionDef):
-                    chain = compiler.compile(fn)
-                    disperser = PayloadDisperser()
-                    # X3: indirection-table dispersion is the default
-                    # strengthening.  disperse() cannot re-space a chain
-                    # (position-sensitive entries — the honest
-                    # NotImplementedError path); routing control-flow
-                    # entries through a jmp-thunk table disperses the
-                    # chain's byte signature without breaking semantics.
-                    # Config escape hatch: rop.indirection=false restores
-                    # the spacing-passthrough + plain runtime source.
-                    if rop_cfg.get("indirection", True):
-                        indirected = disperser.remap_through_indirection_table(chain)
-                        disperser.save_indirected_runtime_source(
-                            indirected, rop_key, rop_runtime_path)
-                        log("ROP", f"Indirected runtime source written to {rop_runtime_path} "
-                                   f"({len(chain.entries)} entries, "
-                                   f"{len(indirected.slot_map)} indirected)")
-                    else:
-                        dispersed = disperser.disperse(chain)
-                        disperser.save_runtime_source(dispersed, rop_key, rop_runtime_path)
-                        log("ROP", f"Runtime source written to {rop_runtime_path} ({len(chain.entries)} gadgets)")
-                    break
+            _target_fns = set(rop_cfg.get("target_functions") or [])
+            _rop_fns = [
+                fn for fn in _tree_rop.body
+                if isinstance(fn, _ast_rop.FunctionDef)
+                and (not _target_fns or fn.name in _target_fns or "*" in _target_fns)
+            ]
+            if not _rop_fns:
+                log("ERROR", "ROP runtime generation: no target functions found in the protected source")
+            _rop_written = 0
+            for fn in _rop_fns:
+                chain = compiler.compile(fn)
+                disperser = PayloadDisperser()
+                # obfuscated function names are frequently non-ASCII --
+                # they cannot go into a filename verbatim.
+                _safe = "".join(
+                    ch if (ch.isascii() and ch.isalnum()) else "_"
+                    for ch in fn.name) or "fn"
+                _fn_rt = (rop_runtime_path if len(_rop_fns) == 1
+                          else rop_runtime_path.replace(
+                              ".c", "_%s.c" % _safe))
+                # X3: indirection-table dispersion is the default
+                # strengthening.  disperse() cannot re-space a chain
+                # (position-sensitive entries — the honest
+                # NotImplementedError path); routing control-flow
+                # entries through a jmp-thunk table disperses the
+                # chain's byte signature without breaking semantics.
+                # Config escape hatch: rop.indirection=false restores
+                # the spacing-passthrough + plain runtime source.
+                if rop_cfg.get("indirection", True):
+                    indirected = disperser.remap_through_indirection_table(chain)
+                    disperser.save_indirected_runtime_source(
+                        indirected, rop_key, _fn_rt)
+                    log("ROP", f"Indirected runtime source written to {_fn_rt} "
+                               f"({len(chain.entries)} entries, "
+                               f"{len(indirected.slot_map)} indirected)")
+                else:
+                    dispersed = disperser.disperse(chain)
+                    disperser.save_runtime_source(dispersed, rop_key, _fn_rt)
+                    log("ROP", f"Runtime source written to {_fn_rt} ({len(chain.entries)} gadgets)")
+                _rop_written += 1
+            log("ROP", f"Runtime sources written for {_rop_written}/{len(_rop_fns)} functions")
         except Exception as e:
             log("ERROR", f"ROP runtime source generation failed: {e}")
     else:
