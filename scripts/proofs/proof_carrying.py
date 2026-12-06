@@ -398,8 +398,27 @@ class ProofCarryingObfuscator:
         if isinstance(chain_data, list):
             for c in chain_data:
                 c["binary_hash"] = binary_hash
+            sig_payload = {"certificates": chain_data}
         elif isinstance(chain_data, dict):
             chain_data["binary_hash"] = binary_hash
+            sig_payload = chain_data
+        else:
+            sig_payload = None
+        # LA-1018/1019: sign the proof payload when a private key is
+        # configured -- without a signature every hash and binding in the
+        # section is attacker-rewritable self-attestation.  The verifier's
+        # configured public key is the trust anchor.
+        if sig_payload is not None:
+            try:
+                from scripts.artifact_sign import sign_proof_payload
+                sig = sign_proof_payload(sig_payload)
+            except Exception:
+                sig = None
+            if sig and isinstance(chain_data, dict):
+                chain_data["proof_signature"] = sig
+            elif sig and isinstance(chain_data, list):
+                chain_data = {"certificates": chain_data,
+                              "proof_signature": sig}
         proof_bytes = json.dumps(chain_data).encode("utf-8")
 
         is_elf = binary_content[:4] == b"\x7fELF"

@@ -33,6 +33,7 @@ class VerificationResult:
     certificates: List[Certificate]
     chain_valid: bool
     errors: List[str]
+    authentication: str = "self-consistency-only"
 
     def to_dict(self) -> dict:
         return {
@@ -40,6 +41,7 @@ class VerificationResult:
             "num_certificates": len(self.certificates),
             "chain_valid": self.chain_valid,
             "errors": self.errors,
+            "authentication": self.authentication,
         }
 
 
@@ -122,6 +124,40 @@ class StandaloneVerifier:
             if not hmac.compare_digest(actual_binary_hash, expected_binary_hash):
                 errors.append("Binary hash does not match proof-section binding")
 
+        # LA-1018/1019: cryptographic trust anchor.  The embedded
+        # self-attested hashes prove nothing against adversarial
+        # modification; the Ed25519 signature verified against the
+        # VERIFIER's own configured public keys is what forgery cannot
+        # survive.  Unsigned chains degrade honestly to
+        # self-consistency-only evidence.
+        authentication = "self-consistency-only: unsigned proof chain -- " \
+            "tamper-evidence limited to accidental corruption"
+        sig = chain_data.get("proof_signature") if isinstance(chain_data, dict) else None
+        if isinstance(sig, dict):
+            try:
+                from scripts.artifact_sign import (
+                    verify_proof_payload, resolve_ed25519_public_keys,
+                    canonical_json_bytes)
+                pubkeys = resolve_ed25519_public_keys()
+                key_id = sig.get("key_id", "")
+                pub_hex = pubkeys.get(key_id) if isinstance(pubkeys, dict) else None
+                if pub_hex:
+                    payload = dict(chain_data)
+                    payload.pop("proof_signature", None)
+                    if verify_proof_payload(payload, bytes.fromhex(pub_hex), sig):
+                        authentication = "ed25519-authenticated (key %s)" % key_id
+                    else:
+                        errors.append("Proof-chain signature verification FAILED "
+                                      "-- forged or corrupted chain")
+                else:
+                    authentication = ("unverifiable: no configured public key "
+                                      "for key_id %s" % key_id)
+                    errors.append("Proof-chain signed with unknown key -- "
+                                  "cannot authenticate")
+            except Exception as exc:
+                errors.append("Proof-signature verification error: %s"
+                              % type(exc).__name__)
+
         chain_valid = chain.validate_chain()
         if not chain_valid:
             errors.append("Hash chain integrity check failed")
@@ -191,7 +227,7 @@ class StandaloneVerifier:
             certificates=chain.certificates,
             chain_valid=chain_valid,
             errors=errors,
-        )
+            authentication=authentication)
 
     def verify_chain(self, certificates: List[Certificate]) -> bool:
         chain = CertificateChain(certificates=certificates)

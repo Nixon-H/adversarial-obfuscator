@@ -146,10 +146,25 @@ class BinaryReader:
             chain_data = None
         if isinstance(chain_data, dict) and isinstance(chain_data.get("certificates"), list):
             chain_data["binary_hash"] = binary_hash
+            try:
+                from scripts.artifact_sign import sign_proof_payload
+                sig = sign_proof_payload(chain_data)
+            except Exception:
+                sig = None
+            if sig:
+                chain_data["proof_signature"] = sig
             proof_data = json.dumps(chain_data).encode("utf-8")
         elif isinstance(chain_data, list) and all(isinstance(c, dict) for c in chain_data):
             for cert in chain_data:
                 cert["binary_hash"] = binary_hash
+            try:
+                from scripts.artifact_sign import sign_proof_payload
+                sig = sign_proof_payload({"certificates": chain_data})
+            except Exception:
+                sig = None
+            if sig:
+                chain_data = {"certificates": chain_data,
+                              "proof_signature": sig}
             proof_data = json.dumps(chain_data).encode("utf-8")
 
         is_elf = binary_content[:4] == b"\x7fELF"

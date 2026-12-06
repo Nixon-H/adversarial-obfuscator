@@ -205,6 +205,62 @@ def resolve_ed25519_public_keys(env=None) -> dict:
     return keys
 
 
+def canonical_json_bytes(obj) -> bytes:
+    """Canonical JSON serialization for signing: sorted keys, compact."""
+    return json.dumps(obj, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
+def sign_proof_payload(payload_obj, metadata: dict | None = None) -> dict | None:
+    """Ed25519-sign a proof payload object (canonical form) when a private
+    key is configured; return the signature dict or None.
+
+    LA-1018/1019: proof sections were entirely self-attested -- every hash
+    and binding attacker-rewritable.  The verifier's configured PUBLIC key
+    is the trust anchor; forgery requires the private key.
+    """
+    private_key = resolve_ed25519_private_key()
+    if private_key is None:
+        return None
+    parts = _ed25519()
+    if parts is None:
+        return None
+    meta = dict(metadata) if isinstance(metadata, dict) else default_metadata()
+    data = canonical_json_bytes(payload_obj)
+    message = data + b"\x00" + _canonical_metadata_bytes(meta)
+    signature = private_key.sign(message)
+    return {
+        "algo": ED25519_ALGO,
+        "sig": signature.hex(),
+        "key_id": ed25519_key_id(bytes.fromhex(ed25519_public_hex(private_key))),
+        "metadata": meta,
+    }
+
+
+def verify_proof_payload(payload_obj, public_key: bytes, sig: dict) -> bool:
+    """Verify a proof-payload signature over the canonical form.
+
+    Fails closed on any mismatch -- the payload is reconstructed
+    canonically without its embedded signature fields.
+    """
+    parts = _ed25519()
+    if parts is None:
+        return False
+    Ed25519PublicKey = parts[1]
+    if not isinstance(sig, dict) or sig.get("algo") != ED25519_ALGO:
+        return False
+    meta = sig.get("metadata")
+    if not isinstance(meta, dict):
+        return False
+    try:
+        data = canonical_json_bytes(payload_obj)
+        message = data + b"\x00" + _canonical_metadata_bytes(meta)
+        pk = Ed25519PublicKey.from_public_bytes(bytes(public_key))
+        pk.verify(bytes.fromhex(sig["sig"]), message)
+        return True
+    except Exception:
+        return False
+
+
 def sign_file(path: str, key: bytes) -> dict:
     """HMAC-SHA256 sign ``path`` with ``key``; return sig dict."""
     if not isinstance(key, (bytes, bytearray)) or not key:
