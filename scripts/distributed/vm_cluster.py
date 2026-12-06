@@ -1,4 +1,3 @@
-import multiprocessing as mp
 import struct
 import threading
 from dataclasses import dataclass
@@ -123,11 +122,6 @@ class DistributedVMExecutor:
         self._instructions: List[Dict] = []
         self._host_failures: Dict[int, bool] = {0: False, 1: False, 2: False}
         self._lock = threading.Lock()
-        self._sync_events: Dict[int, threading.Event] = {
-            0: threading.Event(),
-            1: threading.Event(),
-            2: threading.Event(),
-        }
 
     def load_program(self, instructions: List[Dict]):
         self._instructions = instructions
@@ -181,7 +175,11 @@ class DistributedVMExecutor:
         if op == "load":
             addr = inst.get("addr", 0)
             reg = inst.get("rd", "r0")
-            if 0 <= addr < len(self.state.memory):
+            # LA-407: the old check validated only addr < len(memory) and
+            # then sliced four bytes, silently reading a short value near
+            # the end of memory -- inconsistent with store, which
+            # correctly requires the full word in range.
+            if 0 <= addr and addr + 4 <= len(self.state.memory):
                 val = int.from_bytes(self.state.memory[addr:addr+4], "little", signed=True)
                 self.state.registers[reg] = _machine_word(val)
         elif op == "store":
@@ -211,9 +209,11 @@ class DistributedVMExecutor:
         return None
 
     def _synchronize(self):
+        # The threading.Events this method used to set are gone: nothing
+        # ever waited on them in any mode, so they were synchronization
+        # theater (LA-408).  What remains is the meaningful part -- the
+        # count of synchronization points, identical across modes.
         self.state.sync_counter += 1
-        for e in self._sync_events.values():
-            e.set()
 
     def step(self) -> bool:
         if self.state.program_counter >= len(self._instructions):
@@ -265,7 +265,6 @@ class DistributedVMExecutor:
         instructions = list(self._instructions)
         state = self.state
         num_hosts = 3
-        sync_events = {hid: mp.Event() for hid in range(num_hosts)}
 
         in_queues = {hid: _ctx().Queue() for hid in range(num_hosts)}
         out_queues = {hid: _ctx().Queue() for hid in range(num_hosts)}
@@ -310,10 +309,13 @@ class DistributedVMExecutor:
                     op == "ret" and stack_len_before > 0)
                 if not control_flow:
                     state.program_counter += 1
-                if step_idx % 2 == 0:
-                    for e in sync_events.values():
-                        e.set()
-                        e.clear()
+                # Identical rule to step(): synchronize at even program
+                # counters, and ONLY there.  (The multiprocess events that
+                # used to be set and immediately cleared here are gone --
+                # no worker ever waited on them, so they were
+                # synchronization theater, LA-408.)
+                if state.program_counter % 2 == 0:
+                    state.sync_counter += 1
                 step_idx += 1
         finally:
             for hid in range(num_hosts):
@@ -391,7 +393,12 @@ def _vm_worker(host_id: int, in_queue, out_queue):
                 _vm_exec_memory(state, inst)
             elif op in ("push", "pop", "call", "ret"):
                 _vm_exec_stack(state, inst)
-            state.sync_counter += 1
+            # LA-408: the worker used to increment sync_counter on EVERY
+            # instruction while serial mode increments it only at even
+            # program counters, so the same program reported different
+            # synchronization state depending on execution mode.  The
+            # counter now advances in exactly one place -- the parent
+            # driving loop, under the serial mode's own rule.
             out_queue.put(("result", state.serialize()))
 
 
@@ -427,7 +434,8 @@ def _vm_exec_memory(state: VMPartitionedState, inst: Dict):
     if op == "load":
         addr = inst.get("addr", 0)
         reg = inst.get("rd", "r0")
-        if 0 <= addr < len(state.memory):
+        # LA-407: same strict full-word bound as the in-process executor.
+        if 0 <= addr and addr + 4 <= len(state.memory):
             val = int.from_bytes(state.memory[addr:addr+4], "little", signed=True)
             state.registers[reg] = _machine_word(val)
     elif op == "store":
