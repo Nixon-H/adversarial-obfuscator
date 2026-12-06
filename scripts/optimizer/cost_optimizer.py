@@ -2,6 +2,13 @@ from typing import Dict, List, Tuple
 
 from .profiler import FunctionInfo
 
+# LA-701: none of these figures is measured.  cpu/size/security are
+# expert-estimate placeholders -- no profiling, benchmarking, or
+# validation against real artifacts grounds any of them.  Optimizer
+# decisions derived from this table are heuristic prioritization, not
+# cost-budgeted measurement.  Consumers must read them that way.
+PROTECTION_COSTS_ESTIMATE_BASIS = "expert_estimate_unmeasured_unvalidated"
+
 PROTECTION_COSTS = {
     'ast_rename': {'cpu': 1.0, 'size': 1.0, 'security': 0.1},
     'ast_dead_code': {'cpu': 1.0, 'size': 1.5, 'security': 0.15},

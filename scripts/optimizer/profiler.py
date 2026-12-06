@@ -81,6 +81,10 @@ class FunctionProfiler:
         return complexity
 
     def _estimate_frequency(self, node: ast.FunctionDef) -> float:
+        # LA-701: this is not a measured execution frequency -- it is a
+        # name-prefix guess (0.1/5.0/0.5/1.0) with no profiling behind
+        # it.  The value feeds budget decisions as if measured; the
+        # honest reading is order-of-magnitude prioritization hint.
         name_lower = node.name.lower()
         startup_indicators = ('init', 'setup', 'config', 'bootstrap', 'load',
                               'register', 'parse_args', 'read_config', 'import_')

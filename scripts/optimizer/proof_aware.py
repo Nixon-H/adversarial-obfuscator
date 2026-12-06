@@ -8,6 +8,13 @@ from .profiler import FunctionInfo
 PROOF_CONFIDENCE_BONUS = 0.25
 UNPROVEN_PENALTY = 0.15
 
+# LA-704: these confidence gradients (0.9 vs 0.85 vs 0.75 ...) are
+# hand-written constants, not measured proof strength.  The only real
+# evidence is the boolean proof outcome passed to update_proof_status;
+# the gradient precision is invented.  Binary evidence semantics --
+# proven or not -- is all the data supports.
+CONFIDENCE_VALUES_BASIS = "binary_proof_outcome_with_invented_gradient_constants"
+
 PROVEN_PROTECTIONS: dict[str, float] = {
     "ast_rename": 0.9,
     "ast_dead_code": 0.85,
