@@ -1735,3 +1735,9 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - **LA-442 medium FIXED**: constant-time traffic validation passed vacuously — sources with fewer than two timestamps were skipped, so a nonempty log with zero observable intervals anywhere had no timing evidence at all yet reached `return True`. Root fix: consistent with the empty-log fail-closed rule, an under-evidenced source is not constant-time evidence — the verdict is False. Real even-interval traffic still passes; jittered traffic still fails. Pin at tests/test_linefix_diversity_batch.py.
 
 - **LA-445 medium FIXED**: an empty explicit `pass_sets` list crashed with ZeroDivisionError in the modulo instead of a configuration validation error. Root fix: empty means misconfigured — a ValueError saying so, with the remediation. Pin at tests/test_linefix_diversity_batch.py.
+
+- LA-463 (high): entropy flattening never changed detected high-entropy pages -- root-fixed as honest architectural boundary (per-page entropy is immutable post-hoc); mechanism reframed as measured profile dilution with iterative error-proportional allocation. Output preserves execute mode.
+- LA-464 (high): random bytes and fragmented instruction partials inserted into executable .text -- root-fixed: chaff is exclusively complete NOP-equivalent encodings, fully deterministic, zero os.urandom anywhere in the module. Witness: flattened binary still executes correctly.
+- LA-465 (medium, batched): whole-binary pages compared against text-only baseline -- root-fixed: anomaly detection scoped to .text section pages via section file offset.
+- LA-466 (medium, batched): one-shot fixed allocation -- root-fixed: iterative allocation proportional to measured anomalous fraction. Pins: tests/test_linefix_entropy_flatten.py (5).
+
