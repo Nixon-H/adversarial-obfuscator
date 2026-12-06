@@ -185,100 +185,49 @@ def _int_safe_names(func, candidates) -> set:
 
 
 def _oram_write_call(slot: int, value, oram_name: str) -> ast.Call:
-    """``<oram>.write(slot, struct.pack('<q', value).ljust(32, b'\\x00'))``."""
+    """``<oram>.write(slot, value)`` -- the value stored as a native object.
+
+    This used to serialize through ``struct.pack('<q', value)`` padded to a
+    fixed 32-byte slot.  '<q' is a signed 64-bit integer, so any sensitive
+    local wider than int64 -- a 128-bit AES key, ``1 << 100`` -- died at
+    runtime with ``struct.error`` the moment the ORAM pass actually injected
+    (LA-375).  The simulation ORAM stores ``data: Any`` with no fixed-width
+    requirement, so the value is written directly: correct for arbitrary
+    precision ints, which fixed-width serialization can never be.
+    """
     return ast.Call(
         func=ast.Attribute(
             value=ast.Name(id=oram_name, ctx=ast.Load()),
             attr="write",
             ctx=ast.Load(),
         ),
-        args=[
-            ast.Constant(value=slot),
-            ast.Call(
-                func=ast.Attribute(
-                    value=ast.Call(
-                        func=ast.Attribute(
-                            value=ast.Name(id="struct", ctx=ast.Load()),
-                            attr="pack",
-                            ctx=ast.Load(),
-                        ),
-                        args=[ast.Constant(value="<q"), value],
-                        keywords=[],
-                    ),
-                    attr="ljust",
-                    ctx=ast.Load(),
-                ),
-                args=[ast.Constant(value=32), ast.Constant(value=b"\x00")],
-                keywords=[],
-            ),
-        ],
+        args=[ast.Constant(value=slot), value],
         keywords=[],
     )
 
 
 def _oram_read_expr(slot: int, oram_name: str) -> ast.expr:
-    """``struct.unpack('<q', <oram>.read(slot)[:8])[0]`` -- the int read path.
+    """``<oram>.read(slot)`` -- the value read back as the stored object.
 
-    The write path pads the packed int to the 32-byte slot width, so the
-    read has to slice the first 8 bytes back out.  Without the slice
-    struct.unpack raised "unpack requires a buffer of 8 bytes" on every
-    read, which made the whole int path unusable.
+    Pairs with the direct-write path: no struct unpacking, no width
+    constraint, no miscompilation for ints beyond int64.
     """
-    return ast.Subscript(
-        value=ast.Call(
-            func=ast.Attribute(
-                value=ast.Name(id="struct", ctx=ast.Load()),
-                attr="unpack",
-                ctx=ast.Load(),
-            ),
-            args=[
-                ast.Constant(value="<q"),
-                ast.Subscript(
-                    # read() returns None for a slot that was never written;
-                    # `or bytes(8)` keeps the unpack from raising on it. This
-                    # is bytes(8) rather than the equivalent b"\x00" * 8
-                    # because the read substitution can land inside an
-                    # f-string expression, where a backslash spelling is
-                    # unparseable on Python < 3.12 (pre-PEP-701).
-                    value=ast.BoolOp(
-                        op=ast.Or(),
-                        values=[
-                            ast.Call(
-                                func=ast.Attribute(
-                                    value=ast.Name(id=oram_name, ctx=ast.Load()),
-                                    attr="read",
-                                    ctx=ast.Load(),
-                                ),
-                                args=[ast.Constant(value=slot)],
-                                keywords=[],
-                            ),
-                            ast.Call(
-                                func=ast.Name(id="bytes", ctx=ast.Load()),
-                                args=[ast.Constant(value=8)],
-                                keywords=[],
-                            ),
-                        ],
-                    ),
-                    slice=ast.Slice(
-                        lower=ast.Constant(value=0),
-                        upper=ast.Constant(value=8),
-                        step=None,
-                    ),
-                    ctx=ast.Load(),
-                ),
-            ],
-            keywords=[],
+    return ast.Call(
+        func=ast.Attribute(
+            value=ast.Name(id=oram_name, ctx=ast.Load()),
+            attr="read",
+            ctx=ast.Load(),
         ),
-        slice=ast.Constant(value=0),
-        ctx=ast.Load(),
+        args=[ast.Constant(value=slot)],
+        keywords=[],
     )
 
 
 def _oram_read_substitute(node, var_slots, oram_name):
     """Replace reads of virtualized names inside ``node`` with slot reads.
 
-    The write path stores ``struct.pack('<q', rhs)`` and then the binding is
-    gone, so a self-referential update -- ``counter = counter + 1`` -- must
+    The write path moves the binding into the slot, so a self-referential
+    update -- ``counter = counter + 1`` -- must
     read the slot instead of the (now undefined) name.  Without this the
     emitted function raised NameError on its first update.
     """
@@ -394,8 +343,15 @@ class DataProtector:
         if self.level >= 2:
             tree = self._mutate_structures(tree)
         if self.level >= 3:
-            tree = self._virtualize_storage(tree)
-            tree = self._oram_protect(tree)
+            # LA-375: storage virtualization rewrites plain Name
+            # assignments into virtual-store subscripts, so sensitive
+            # locals became invisible to the ORAM detector and no ORAM
+            # was injected for the common local-variable case.  Detect
+            # on the pre-virtualization tree -- the sensitive names are
+            # a property of the original program.
+            pre_sensitive = self._detect_sensitive(tree)
+            tree = self._virtualize_storage(tree, exclude=frozenset(pre_sensitive))
+            tree = self._oram_protect(tree, sensitive_override=pre_sensitive)
         if self.level >= 1 and self.level < 3:
             tree = self._randomize_layout(tree)
         ast.fix_missing_locations(tree)
@@ -926,11 +882,15 @@ class DataProtector:
 
     # ── Pass 3a: Storage Virtualization ─────────────────────────────────
 
-    def _virtualize_storage(self, tree: ast.AST) -> ast.Module:
+    def _virtualize_storage(self, tree: ast.AST, exclude: frozenset = frozenset()) -> ast.Module:
         class StorageVirtualizer(ast.NodeTransformer):
-            def __init__(self, parent: "DataProtector"):
+            def __init__(self, parent: "DataProtector", exclude_names=frozenset()):
                 self.parent = parent
                 self._func_counter = 0
+                # LA-375: names bound for ORAM protection must survive as
+                # plain locals -- virtualizing them first hid them from
+                # the ORAM transform entirely.
+                self._exclude = exclude_names
 
             def visit_FunctionDef(self, node: ast.FunctionDef) -> ast.FunctionDef:
                 self._func_counter += 1
@@ -939,6 +899,8 @@ class DataProtector:
                     if isinstance(stmt, ast.Assign):
                         for t in stmt.targets:
                             if isinstance(t, ast.Name) and not t.id.startswith("_"):
+                                if t.id in self._exclude:
+                                    continue
                                 if t.id not in vars_found:
                                     vars_found.append(t.id)
 
@@ -1082,12 +1044,16 @@ class DataProtector:
                 ]
                 return node
 
-        return StorageVirtualizer(self).visit(tree)
+        return StorageVirtualizer(self, exclude_names=exclude).visit(tree)
 
     # ── Pass 3b: ORAM-backed sensitive state ────────────────────────────
 
-    def _oram_protect(self, tree: ast.AST) -> ast.Module:
-        sensitive = self._detect_sensitive(tree)
+    def _oram_protect(self, tree: ast.AST, sensitive_override=None) -> ast.Module:
+        # LA-375: when the caller pre-computed sensitive names on the
+        # pre-virtualization tree, those govern; the post-virtualization
+        # tree no longer carries the plain-Name evidence.
+        sensitive = (sensitive_override if sensitive_override is not None
+                     else self._detect_sensitive(tree))
         if not sensitive:
             return tree
 
@@ -1185,37 +1151,11 @@ class DataProtector:
                                 slot = var_slots[t.id]
                                 rhs = _oram_read_substitute(
                                     stmt.value, var_slots, self._oram_name)
-                                write_call = ast.Call(
-                                    func=ast.Attribute(
-                                        value=ast.Name(id=self._oram_name, ctx=ast.Load()),
-                                        attr="write",
-                                        ctx=ast.Load(),
-                                    ),
-                                    args=[
-                                        ast.Constant(value=slot),
-                                        ast.Call(
-                                            func=ast.Attribute(
-                                                value=ast.Call(
-                                                    func=ast.Attribute(
-                                                        value=ast.Name(id="struct", ctx=ast.Load()),
-                                                        attr="pack",
-                                                        ctx=ast.Load(),
-                                                    ),
-                                                    args=[
-                                                        ast.Constant(value="<q"),
-                                                        rhs,
-                                                    ],
-                                                    keywords=[],
-                                                ),
-                                                attr="ljust",
-                                                ctx=ast.Load(),
-                                            ),
-                                            args=[ast.Constant(value=32), ast.Constant(value=b"\x00")],
-                                            keywords=[],
-                                        ),
-                                    ],
-                                    keywords=[],
-                                )
+                                # LA-375: direct object storage -- the old
+                                # inline struct.pack('<q', ...) died at
+                                # runtime for any int wider than 64 bits.
+                                write_call = _oram_write_call(
+                                    slot, rhs, self._oram_name)
                                 body.append(ast.Expr(value=write_call))
                                 handled = True
                                 break
@@ -1260,9 +1200,6 @@ class DataProtector:
             def visit_Module(self, node: ast.Module) -> ast.Module:
                 node = self.generic_visit(node)
                 if self._oram_injected:
-                    node.body.insert(0, ast.Import(
-                        names=[ast.alias(name="struct", asname=None)],
-                    ))
                     # Insert as ONE block, in order. Inserting each statement
                     # at index 0 in a loop reverses them, so `class PythonORAM`
                     # landed before the base class it inherits from:
