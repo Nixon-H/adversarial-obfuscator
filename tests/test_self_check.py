@@ -210,16 +210,97 @@ class TestSelfCheckerTests:
     
     Positive test cases for selfauditors.
     """
-    def test_check_tests_no_tests_dir(self):
-        auditor = SelfChecker()
-        cat = auditor.scan_tests()
-        assert cat.score >= 0
-        assert cat.name == "tests"
+    @staticmethod
+    def _isolate_tests_root(monkeypatch, tmp_path):
+        """Point the auditor at a small synthetic repository test tree."""
+        import importlib
+        checker_mod = importlib.import_module("scripts.self_check.checker")
+        monkeypatch.setattr(checker_mod, "_ROOT", str(tmp_path))
+        tests_dir = tmp_path / "tests"
+        tests_dir.mkdir(exist_ok=True)
+        return tests_dir
 
-    def test_check_tests_has_functions(self):
+    def test_check_tests_no_tests_dir(self, monkeypatch, tmp_path):
+        import importlib
+        checker_mod = importlib.import_module("scripts.self_check.checker")
+        monkeypatch.setattr(checker_mod, "_ROOT", str(tmp_path))
         auditor = SelfChecker()
         cat = auditor.scan_tests()
-        assert cat.max_score > 0
+        assert cat.name == "tests"
+        assert cat.score == 0.0
+        assert cat.max_score == 20
+        assert any(
+            f.severity == "critical" and f.title == "Tests directory missing"
+            for f in cat.findings
+        )
+
+    def test_check_tests_counts_files_functions_and_benchmarks(
+            self, monkeypatch, tmp_path):
+        tests_dir = self._isolate_tests_root(monkeypatch, tmp_path)
+        one_file = (
+            "def test_a():\n    pass\n"
+            "def test_b():\n    pass\n"
+            "def test_c():\n    pass\n"
+        )
+        for index in range(4):
+            (tests_dir / f"test_unit_{index}.py").write_text(one_file)
+
+        auditor = SelfChecker()
+        monkeypatch.setattr(
+            auditor, "_execute_test_probe",
+            lambda _tests_dir: {
+                "evidence_kind": "sampled execution",
+                "executed": True,
+                "passed": 12,
+                "failed": 0,
+            })
+        cat = auditor.scan_tests()
+        metrics = {f.metric_name: f.metric_value for f in cat.findings}
+        assert metrics["test_file_count"] == 4.0
+        assert metrics["bench_file_count"] == 0.0
+        assert metrics["test_function_count"] == 12.0
+        # 100 - 20 (fewer than 5 files) - 15 (no benchmarks)
+        # - 10 (fewer than 20 test functions)
+        assert cat.score == 55.0
+
+    def test_check_tests_detects_failing_execution_probe(self, monkeypatch, tmp_path):
+        tests_dir = self._isolate_tests_root(monkeypatch, tmp_path)
+        (tests_dir / "test_linefix_failure.py").write_text(
+            "def test_failure():\n    assert False\n")
+
+        cat = SelfChecker().scan_tests()
+        evidence = cat.execution_evidence
+        assert evidence["executed"] is True
+        assert evidence["failed"] >= 1
+        assert any(
+            f.metric_name == "test_failures" and f.metric_value >= 1
+            for f in cat.findings
+        )
+
+    def test_check_tests_passing_probe_is_positive_control(self, monkeypatch, tmp_path):
+        tests_dir = self._isolate_tests_root(monkeypatch, tmp_path)
+        (tests_dir / "test_linefix_passing.py").write_text(
+            "def test_passing():\n    assert True\n")
+
+        cat = SelfChecker().scan_tests()
+        evidence = cat.execution_evidence
+        assert evidence["executed"] is True
+        assert evidence["failed"] == 0
+        assert evidence["passed"] >= 1
+        assert not any(f.metric_name == "test_failures" for f in cat.findings)
+
+    def test_check_tests_malformed_file_is_collection_failure(self, monkeypatch, tmp_path):
+        tests_dir = self._isolate_tests_root(monkeypatch, tmp_path)
+        (tests_dir / "test_linefix_broken.py").write_text(
+            "def test_broken(:\n    pass\n")
+
+        cat = SelfChecker().scan_tests()
+        assert "collection_errors" in cat.execution_evidence
+        assert "SyntaxError" in cat.execution_evidence["collection_errors"]
+        assert any(
+            f.metric_name == "collection_integrity" and f.metric_value == 0.0
+            for f in cat.findings
+        )
 
 
 class TestSelfCheckerReachability:
