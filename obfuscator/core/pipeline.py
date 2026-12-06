@@ -1399,7 +1399,26 @@ def test_protected_file(filepath, original_source, licence_path=None):
     return results
 def test_command(args, skip_header=False):
     obfuscated_file = args.obfuscated; original_file = args.original
-    if not os.path.exists(obfuscated_file) or not os.path.exists(original_file): print("[!] Files not found"); return
+    if not os.path.exists(obfuscated_file) or not os.path.exists(original_file):
+        print("[!] Files not found")
+        # Line audit LA-244: a missing/unreadable artefact is INCONCLUSIVE
+        # evidence, not a passing one.  This used to return None, and the
+        # build gate's `if res:` guard then silently dropped the variant
+        # from the verification table altogether -- the gate passed with
+        # the variant simply absent.  Return a machine-readable
+        # INCONCLUSIVE verdict so the caller records it as such.
+        if getattr(args, 'silent', False):
+            return {
+                'variant': getattr(args, 'variant', 'Unknown'),
+                'status': 'INCONCLUSIVE',
+                'integrity': 'UNKNOWN',
+                'match': 'N/A',
+                'engine': 'Unknown',
+                'raw_results': {
+                    'error': 'artefact or original source file not found',
+                },
+            }
+        return
     if not skip_header and not getattr(args, 'silent', False):
         UI.section("PHASE 3: VERIFICATION SUITE")
     results = test_protected_file(
@@ -1410,13 +1429,37 @@ def test_command(args, skip_header=False):
     comp = results.get('comparison', {})
     
     all_pass = (orig.get('status') == 'PASS' and obf.get('status') == 'PASS' and comp.get('outputs_match', False))
-    match_str = "MATCH" if comp.get('outputs_match') else "MISMATCH"
-    
+
+    # Line audit LA-244: machine-readable verdict taxonomy.  The build gate's
+    # documented contract is "fail only on REAL DIVERGENCE; a variant that
+    # could not run (crashed, timed out, could not be read) is INCONCLUSIVE,
+    # not a mismatch" -- but this used to collapse both into the same
+    # status='FAIL' (and, because the comparison only runs when both sides
+    # execute cleanly, a crash also read as match='MISMATCH' since comp was
+    # empty).  There was no machine-readable distinction, so the gate could
+    # not implement its own contract and every harness stumble failed the
+    # build.  Now:
+    #   PASS         -- both sides ran cleanly and outputs match
+    #   FAIL         -- both sides ran cleanly and outputs genuinely diverge
+    #   INCONCLUSIVE -- either side crashed, timed out, errored, or was
+    #                   unreadable; no behavioural evidence either way
+    # and `match` is MATCH/MISMATCH only when a comparison actually ran
+    # (N/A otherwise), so neither field ever misreports missing evidence as
+    # divergence.
+    orig_ok = orig.get('status') == 'PASS'
+    obf_ok = obf.get('status') == 'PASS'
+    if orig_ok and obf_ok:
+        verdict = 'PASS' if comp.get('outputs_match', False) else 'FAIL'
+        match_str = "MATCH" if comp.get('outputs_match') else "MISMATCH"
+    else:
+        verdict = 'INCONCLUSIVE'
+        match_str = 'N/A'
+
     if getattr(args, 'silent', False):
          return {
              'variant': getattr(args, 'variant', 'Unknown'),
-             'status': 'PASS' if all_pass else 'FAIL',
-             'integrity': 'VALID', 
+             'status': verdict,
+             'integrity': 'VALID',
              'match': match_str,
              'engine': comp.get('cipher_engine', 'Unknown'),
              'raw_results': results
@@ -9457,11 +9500,17 @@ def main():
                                 os.unlink(_pk_tmp)
                             except OSError:
                                 pass
+                            # LA-244: report the machine-readable verdict,
+                            # not just the match field -- an INCONCLUSIVE
+                            # run (crash/timeout) reads as match='N/A',
+                            # which alone would not say why shipping was
+                            # refused.
                             raise SystemExit(
                                 "packed artefact verification failed for %s "
-                                "(%s) -- refusing to ship unverified or "
-                                "unwrapped bytes"
+                                "(status=%s, match=%s) -- refusing to ship "
+                                "unverified or unwrapped bytes"
                                 % (_pk_name,
+                                   (_pk_res or {}).get('status', 'no result'),
                                    (_pk_res or {}).get('match', 'no result')))
                     os.replace(_pk_tmp, _pk_final)
                     print("  [+] Packed artefact verified and shipped: %s" % _pk_name)

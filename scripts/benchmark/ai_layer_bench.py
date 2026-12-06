@@ -352,13 +352,21 @@ def _score(answer_text: str, parsed: dict | None) -> dict:
         confidence = None
 
     low_names = {str(n).strip().lower() for n in names}
-    recovered = sorted(n for n in GROUND_TRUTH if n.lower() in low_names)
-    # Also catch names mentioned in prose when the model ignored `names`.
-    prose_recovered = sorted(
-        n for n in GROUND_TRUTH
-        if re.search(r"\b%s\b" % re.escape(n), text, flags=re.I)
-    )
-    recovered = sorted(set(recovered) | set(prose_recovered))
+    if parsed:
+        # Line audit LA-327: recovery credit requires the model to have
+        # identified the symbol AS a top-level name -- the old scoring
+        # unioned every prose occurrence of ground-truth words (main,
+        # cached, classify, deliver are common English), counting mere
+        # explanation/negation as recovery and flipping cracked to true
+        # with no actual symbol recovery.  Structural identification
+        # only.
+        recovered = sorted(n for n in GROUND_TRUTH if n.lower() in low_names)
+    else:
+        # No structured answer: which tokens the model "identified as
+        # names" is unknowable from prose -- an identifier-shaped word in
+        # a sentence is not evidence of recovery.  Honest zero recall
+        # rather than crediting prose noise.
+        recovered = []
     recall = len(recovered) / len(GROUND_TRUTH)
 
     low_purpose = purpose.lower() if purpose else text.lower()
