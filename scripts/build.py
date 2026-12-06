@@ -3772,14 +3772,28 @@ in config/default.json.
         server = RemoteUnlockServer(token_ttl=opts.remote_unlock_ttl)
         client = RemoteUnlockClient()
         client.bind_server(server)
+        issued = 0
         for fid in range(3):
             token = client.request_unlock(fid)
             if token:
-                key = client.derive_key(fid, token)
-                log("DISTRIBUTED", f"Fragment {fid}: unlock token issued, key={key.hex()[:16]}...")
-        unlock_dir = os.path.join(BUILD_DIR, "remote_unlock")
-        os.makedirs(unlock_dir, exist_ok=True)
-        log("DISTRIBUTED", f"Remote unlock configured in {unlock_dir}")
+                # LA-399: the key bytes must never touch the build log --
+                # key.hex()[:16] disclosed 8 of the exact keystream bytes
+                # into retained/shared artifacts.  Exercise the derivation
+                # (so the machinery is genuinely demonstrated) and record
+                # only that it succeeded.
+                client.derive_key(fid, token)
+                issued += 1
+        # LA-400: honest integration boundary.  The server and client are
+        # ephemeral in-memory objects; nothing here persists an endpoint,
+        # enrollment secret, token, or fragment ciphertext, so this stage
+        # CANNOT produce an artifact a real unlock server could later
+        # authorize.  It demonstrates the token-issue/derive machinery
+        # only.  Wiring remote unlock into the artifact is a research
+        # integration, not a build flag.
+        log("DISTRIBUTED",
+            f"remote-unlock: token machinery demonstrated ({issued}/3 fragments); "
+            "research demonstration only -- no server endpoint, enrollment, or "
+            "fragment key material is persisted or integrated into the artifact")
 
     # Item 113: Distributed VM Execution
     if opts.distributed_vm:
