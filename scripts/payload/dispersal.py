@@ -46,14 +46,77 @@ class PayloadDisperser:
 
     def _extract_var_names(self, node: ast.AST) -> List[str]:
         vars_found: List[str] = []
-        for n in ast.walk(node):
-            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
-                if n.id not in vars_found:
-                    vars_found.append(n.id)
-            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load):
-                if n.id not in vars_found:
-                    vars_found.append(n.id)
+        nodes = node if isinstance(node, list) else [node]
+        for nd in nodes:
+            for n in ast.walk(nd):
+                if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
+                    if n.id not in vars_found:
+                        vars_found.append(n.id)
+                if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load):
+                    if n.id not in vars_found:
+                        vars_found.append(n.id)
         return vars_found
+
+    def _dataflow_vars(self, stmts) -> tuple:
+        """LA-705: correct input/output analysis for a statement group.
+
+        inputs  -- names READ before any write within the group (state the
+                   slice must RECEIVE from upstream slices)
+        outputs -- names WRITTEN anywhere in the group (state the slice
+                   must PRODUCE for downstream slices)
+        The pre-fix took only the first/last statement's variables, so
+        cross-slice dependencies were invisible and reconstruction was
+        unsound.
+        """
+        import builtins as _builtins
+        builtin_names = set(dir(_builtins))
+        written: set = set()
+        inputs: List[str] = []
+        outputs: List[str] = []
+        params = set()
+        for stmt in stmts:
+            # names read by this statement that were never written inside
+            # the group are true external inputs
+            reads = []
+            writes = []
+            for n in ast.walk(stmt):
+                if isinstance(n, ast.Name):
+                    if isinstance(n.ctx, ast.Load):
+                        reads.append(n.id)
+                    elif isinstance(n.ctx, (ast.Store, ast.Del)):
+                        writes.append(n.id)
+                # LA-705: for/with/comprehension targets bind names
+                # within the statement -- loop variables must not count
+                # as external inputs.
+                elif isinstance(n, (ast.For, ast.AsyncFor)):
+                    for t in ast.walk(n.target):
+                        if isinstance(t, ast.Name):
+                            writes.append(t.id)
+                elif isinstance(n, ast.comprehension):
+                    for t in ast.walk(n.target):
+                        if isinstance(t, ast.Name):
+                            writes.append(t.id)
+                elif isinstance(n, (ast.With, ast.AsyncWith)):
+                    for item in n.items:
+                        if item.optional_vars is not None:
+                            for t in ast.walk(item.optional_vars):
+                                if isinstance(t, ast.Name):
+                                    writes.append(t.id)
+                elif isinstance(n, ast.ExceptHandler) and n.name:
+                    writes.append(n.name)
+            # names bound INSIDE this statement (loop targets, with-as,
+            # comprehension vars, except names) satisfy their own reads
+            local_writes = set(writes)
+            for r in reads:
+                if (r not in written and r not in local_writes
+                        and r not in inputs and r not in params
+                        and r not in builtin_names):
+                    inputs.append(r)
+            for w in writes:
+                written.add(w)
+                if w not in outputs:
+                    outputs.append(w)
+        return inputs, outputs
 
     def disperse(self, source: str, num_slices: int = 3) -> List[Slice]:
         """Split a payload function's body into disjoint slices."""
@@ -72,9 +135,50 @@ class PayloadDisperser:
             start = i * chunk_size
             end = start + chunk_size if i < num_slices - 1 else len(body_stmts)
             stmts = body_stmts[start:end]
-            slice_src = ast.unparse(stmts)
-            vars_in = self._extract_var_names(stmts[0]) if stmts else []
-            vars_out = self._extract_var_names(stmts[-1]) if stmts else []
+            # LA-705: bare unwrapped statements are not executable
+            # contexts -- the pre-fix emitted raw statement sequences as
+            # 'slices' with first/last-statement-only dependency analysis,
+            # so execution order and cross-slice state flow were both
+            # broken.  Each slice is now a proper function receiving its
+            # upstream inputs and returning its outputs; inputs/outputs
+            # come from real dataflow analysis of the whole group.
+            # LA-705: original 'return expr' statements are incompatible
+            # with executable slice wrappers -- the slice itself is a
+            # function, so an inner return would exit the slice with the
+            # raw value instead of the outputs dict.  Rewrite them into
+            # ordinary bindings; the chain consumer treats
+            # '_slice_return' as the function result.
+            stmts = list(stmts)
+            for si, st in enumerate(stmts):
+                if isinstance(st, ast.Return):
+                    val = st.value or ast.Constant(value=None)
+                    stmts[si] = ast.Assign(
+                        targets=[ast.Name(id="_slice_return", ctx=ast.Store())],
+                        value=val)
+                    ast.fix_missing_locations(stmts[si])
+            vars_in, vars_out = self._dataflow_vars(stmts) if stmts else ([], [])
+            # function parameters are part of the threaded state: slices
+            # read them like any other upstream binding, so they must be
+            # unpacked from state at slice entry (LA-705).
+
+            body_src = ast.unparse(stmts) if stmts else "pass"
+            indented = "\n".join(
+                "    " + line if line.strip() else line
+                for line in body_src.split("\n"))
+            # inputs are read out of the state dict at slice entry
+            unpack = "\n".join(
+                f'    {v} = state["{v}"]' for v in vars_in)
+            slice_src = (
+                f"def slice_{i}(state):\n"
+                f"{unpack + chr(10) if unpack else ''}"
+                f"{indented}\n"
+                f"    return {{{', '.join(chr(34) + v + chr(34) + ': ' + v for v in vars_out)}}}"
+                if vars_out else
+                f"def slice_{i}(state):\n"
+                f"{unpack + chr(10) if unpack else ''}"
+                f"{indented}\n"
+                f"    return {{}}"
+            )
             sl = Slice(
                 index=i,
                 source=slice_src,
