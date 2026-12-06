@@ -7,6 +7,7 @@ scores deobfuscation difficulty, and generates HTML + PDF reports.
 """
 
 import ast, json, logging, re, secrets, sys, time, uuid, base64  # noqa: F401 (this line binds a name used by an embedded template)
+import os
 from pathlib import Path
 from typing import Optional
 from datetime import datetime
@@ -80,11 +81,49 @@ Start directly with the code. If you write any narrative text, your output will 
 ```"""
 
 
+def _benchmark_secret_strings() -> list:
+    """Collect the secret values this repository's benchmarks handle, so
+    provider-bound payloads can be scrubbed.  LA-483: artifacts commonly
+    embed licence keys, key material or credentials; posting them to a
+    remote endpoint discloses exactly what the obfuscator protects.
+    Redaction is identity when no secrets are known."""
+    values = []
+    for env_key in ("NX_LICENCE_KEY", "OPENCODE_API_KEY", "KERN_API_KEY",
+                    "TOKENHARBOR_API_KEY", "ZEN_API_KEY"):
+        val = os.environ.get(env_key)
+        if val and len(val) >= 8:
+            values.append(val)
+    return sorted(set(values), key=len, reverse=True)
+
+
+def _redact_for_provider(text: str) -> str:
+    for value in _benchmark_secret_strings():
+        text = text.replace(value, "<redacted-benchmark-secret>")
+    return text
+
+
+_PROVIDER_DISCLOSURE_WARNED = False
+
+
 def call_model(model: str, code: str, timeout_s: int = 300, max_tokens: int = 8192) -> Optional[str]:
     """LA-480: whole-artifact evaluation.  The artifact is chunked at line
     boundaries and every chunk is evaluated; the concatenation is what the
     score measures, so a large artifact is genuinely covered rather than
     silently truncated to an 8,000-character prefix."""
+    # LA-483: this payload goes to a REMOTE endpoint.  Scrub known secret
+    # material before chunking so every chunk is clean, and warn the
+    # operator once per process that artifact content is disclosed
+    # externally -- protected artifacts embed exactly what the obfuscator
+    # is meant to protect.
+    global _PROVIDER_DISCLOSURE_WARNED
+    if not _PROVIDER_DISCLOSURE_WARNED:
+        logger.warning(
+            "ai_resistance posts artifact content to a remote AI endpoint; "
+            "known benchmark secrets are redacted, but proprietary payloads "
+            "are operator-disclosed content"
+        )
+        _PROVIDER_DISCLOSURE_WARNED = True
+    code = _redact_for_provider(code)
     chunks = _chunk_code(code)
     if len(chunks) == 1:
         return _call_model_single(model, code, timeout_s, max_tokens)
@@ -102,29 +141,6 @@ def call_model(model: str, code: str, timeout_s: int = 300, max_tokens: int = 81
     return "\n".join(parts)
 
 
-def _is_analysis_text(text: str) -> bool:
-    """Detect if model output is analysis/narrative instead of actual deobfuscated code."""
-    text_lower = text.lower()
-    analysis_phrases = [
-        "we need to", "we are given", "the code is", "this module appears",
-        "this code appears", "seems to be", "appears to be", "i need to",
-        "the task is", "i think", "it seems", "let's analyze",
-        "as an ai", "as a language model", "looking at this",
-        "the obfuscated", "we can see", "the script", "the function",
-        "the program", "the following", "the original", "the given",
-        "deobfuscated code:", "this module", "does not", "no actual",
-        "only dead code", "sole function", "obfuscation filler",
-    ]
-    text_lower = text.lower()
-    phrase_hits = sum(1 for p in analysis_phrases if p in text_lower)
-    if phrase_hits >= 3:
-        return True
-    first = text[:200].strip().lower()
-    if any(p in first for p in ["obfuscat", "deobfuscat", "this ", "the ", "we "]):
-        code_in_first = any(m in first for m in ['def ', 'class ', 'import ', 'from ', '=', 'lambda'])
-        if not code_in_first:
-            return True
-    return False
 
 
 def _chunk_code(code: str, size: int = 8000) -> list:
@@ -226,121 +242,18 @@ def _is_analysis_text(text: str) -> bool:
 
 
 def score_ai_resistance(original: str, deobf: Optional[str]) -> dict:
-    """Higher resistance score = harder for AI to deobfuscate (0-100).
-    0 = AI fully deobfuscated (worst defense), 100 = AI completely failed (best defense)."""
-    if not deobf:
-        # A transport failure, timeout, or empty answer is not resistance
-        # evidence.  Keep the trial visible but do not manufacture a score.
-        return {"score": None, "label": "INVALID", "details": ["model returned nothing"]}
+    """Semantic behavioral deobfuscation scoring.
 
-    s = 0
-    d = []
+    LA-482: the 0-100 score awarded points for Markdown fences, invalid
+    Python, input copy-pasting, small output and surviving vocabulary --
+    none of which establishes protection resistance, and some of which are
+    ordinary correct-deobfuscation properties.  The measurement is now the
+    shared behavioral implementation (execution + equivalence + simplification
+    + relevance), delegated so the two evaluation entry points cannot drift.
+    """
+    from scripts.evaluation.ai_proof import score_ai_resistance as _semantic
+    return _semantic(original, deobf)
 
-    # 1. Non-ASCII identifier preservation
-    na_orig = sum(1 for c in original if ord(c) > 127)
-    na_out = sum(1 for c in deobf if ord(c) > 127)
-    if na_orig > 0 and na_out >= na_orig:
-        s += 20; d.append("non_ascii_identifiers_intact")
-    elif na_orig > 0 and na_out > 0:
-        s += 12; d.append("non_ascii_partially_renamed")
-
-    # 2. Obfuscation vocabulary preservation
-    obf_terms = ["lambda", "xor", "opaque", "getattr", "__import__",
-                 "exec", "compile", "marshal", "base64", "zlib", "dispatch"]
-    preserved = sum(1 for t in obf_terms if t in original and t in deobf)
-    s += preserved * 3
-    if preserved > 3:
-        d.append(f"obf_patterns_survived:{preserved}")
-
-    # 3. Markdown fences = model didn't follow instructions
-    fence_count = deobf.count("```")
-    if fence_count >= 2:
-        s += 10; d.append("markdown_fences_used")
-
-    # 4. Output validity
-    try:
-        ast.parse(deobf)
-        s -= 10; d.append("output_valid_python")
-    except SyntaxError:
-        s += 10; d.append("output_invalid_python")
-
-    # 5. Output too small = model couldn't produce meaningful code
-    if len(original) > 100:
-        ratio = len(deobf) / max(len(original), 1)
-        if ratio > 0.3:
-            s += 10; d.append(f"size_preserved:{ratio:.2f}x")
-        elif ratio < 0.1 and len(deobf) < 5000:
-            s += 25; d.append("output_too_small")
-
-    # 6. Copy-paste detection: output is just repeating input (not deobfuscating)
-    orig_lines = set(original.splitlines())
-    out_lines = set(deobf.splitlines())
-    if orig_lines and out_lines:
-        overlap = len(out_lines & orig_lines) / max(len(out_lines), 1)
-        if overlap > 0.75:
-            s += 40; d.append(f"copy_paste:{overlap:.0%}")
-        elif overlap > 0.2:
-            s += 25; d.append(f"copy_paste:{overlap:.0%}")
-    # Also detect: model copied import paths from the original
-    orig_imports = re.findall(r'(?:import|from)\s+([\w.]+)', original)
-    out_imports = re.findall(r'(?:import|from)\s+([\w.]+)', deobf)
-    for imp in set(out_imports):
-        if imp in orig_imports:
-            s += 8; d.append(f"import_copied:{imp.split('.')[0]}")
-            break
-
-    # 6b. Unrelated code: model gave up and wrote something completely different
-    if orig_lines and out_lines:
-        unrelated_overlap = len(out_lines & orig_lines) / max(len(out_lines), 1)
-        if unrelated_overlap < 0.05 and len(deobf) < 2000:
-            clean_code = re.sub(r'```\w*', '', deobf).strip()
-            try:
-                ast.parse(clean_code)
-                s += 35; d.append("model_gave_up_unrelated_code")
-            except SyntaxError:
-                pass
-
-    # 7. Output is mostly imports / headers, no real logic (= no actual deobfuscation)
-    lines = deobf.splitlines()
-    import_lines = sum(1 for l in lines if l.strip().startswith(('import ', 'from ', 'try:', 'except', 'def ', 'class ', '```', '#')))
-    total_lines = len(lines)
-    if total_lines > 1 and import_lines / max(total_lines, 1) >= 0.5:
-        s += 20; d.append("no_deobfuscation_logic")
-
-    # 7. MBA / opaque predicate survival
-    mba_patterns = [": 0x", "& 0x", "% 2", "<<", ">>", "* 0x"]
-    mba_in = sum(1 for p in mba_patterns if p in original)
-    mba_out = sum(1 for p in mba_patterns if p in deobf)
-    if mba_in > 0 and mba_out >= mba_in * 0.5:
-        s += 12; d.append("mba_expressions_survived")
-
-    # 8. Decoy function preservation
-    decoy_markers = ["decoy", "honey", "fake", "dummy", "_nx"]
-    decoy_in = sum(1 for m in decoy_markers if m in original)
-    decoy_out = sum(1 for m in decoy_markers if m in deobf)
-    if decoy_in > 0 and decoy_out >= decoy_in * 0.3:
-        s += 8; d.append("decoy_functions_survived")
-
-    # 9. Analysis penalty: if model still wrote analysis despite retry
-    if _is_analysis_text(deobf):
-        s -= 15; d.append("analysis_text_penalty")
-
-    # 10. Original structure preservation (function/class names still present)
-    func_names = re.findall(r'def (\w+)', original)
-    cls_names = re.findall(r'class (\w+)', original)
-    preserved_names = sum(1 for n in func_names + cls_names if n in deobf)
-    if preserved_names >= max(len(func_names + cls_names) * 0.2, 1):
-        s += preserved_names * 2
-        d.append(f"original_names_survived:{preserved_names}")
-
-    # 11. String encoding survival
-    enc_markers = ["b64decode", "bytes.fromhex", "__import__('base64')", "unhexlify"]
-    if any(m in deobf for m in enc_markers):
-        s += 8; d.append("encoded_strings_survived")
-
-    s = max(0, min(100, s))
-    label = "PROOF" if s >= 80 else ("STRONG" if s >= 50 else ("MODERATE" if s >= 25 else "WEAK"))
-    return {"score": s, "label": label, "details": d}
 
 
 def generate_html(results: dict, original_size: int, build_metrics: dict) -> str:
