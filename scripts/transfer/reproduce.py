@@ -209,10 +209,27 @@ def table_sibling_substitution():
                                     "max": max(deltas)}, None, "5.11 probes, range 3 to 8"
 
 
+
+def _inject_faults(target_src, siblings_src, edits):
+    """Apply calibration faults to the TARGET function only.
+
+    LA-938: global replacement could silently no-op (absent target text)
+    or corrupt siblings (prefix collisions like 'total += v' inside
+    'total += v * 2').  Each fault must match exactly once inside the
+    target region; anything else is a calibration bug, not a measurement.
+    """
+    for a, b in edits:
+        n = target_src.count(a)
+        if n != 1:
+            raise AssertionError(
+                "fault target %r occurs %dx in target region -- "
+                "absent or ambiguous faults cannot calibrate" % (a, n))
+        target_src = target_src.replace(a, b, 1)
+    return target_src + "\n" + siblings_src
+
 def table_calibration():
     """Documents claim 9, 11, 20, 20 probes for zero to three faults."""
     t = SYNTH["sumselected"]
-    src = t["target"] + "\n" + "\n".join(t["siblings"])
     ladders = [
         [],
         [("lo <= v < hi", "lo <= v <= hi")],
@@ -222,9 +239,7 @@ def table_calibration():
     ]
     out = []
     for edits in ladders:
-        s2 = src
-        for a, b in edits:
-            s2 = s2.replace(a, b)
+        s2 = _inject_faults(t["target"], "\n".join(t["siblings"]), edits)
         code = generate_variant(s2, 4, {"master_seed": 4242})
         td = tempfile.mkdtemp(prefix="nxk_rep_")
         pth = os.path.join(td, "b.py")
