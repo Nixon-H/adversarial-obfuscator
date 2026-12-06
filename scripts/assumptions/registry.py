@@ -206,6 +206,13 @@ FEATURE_ASSUMPTIONS: Dict[str, List[Assumption]] = {
 
 def register_all(assumption_tracker: AssumptionTracker) -> None:
     """Register every assumption from FEATURE_ASSUMPTIONS into the given tracker instance."""
+    import copy
     for feature, assumptions in FEATURE_ASSUMPTIONS.items():
         for a in assumptions:
-            assumption_tracker.register(a)
+            # Line audit LA-311: the registry entries are mutable objects
+            # at module scope, and runtime checks mutate satisfied/
+            # evidence.  Registering the SAME object into every tracker
+            # made one report's checks retroactively rewrite earlier
+            # reports and concurrent checks interfere.  Each tracker
+            # gets its own copy; the module-scope templates stay pristine.
+            assumption_tracker.register(copy.deepcopy(a))
