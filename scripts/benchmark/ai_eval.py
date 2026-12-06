@@ -252,8 +252,12 @@ def measure_decompilation_resistance(protected_source: str) -> dict:
     try:
         tree = ast.parse(protected_source)
     except SyntaxError:
-        return {"score": 1.0, "constructs": constructs_found,
+        # Line audit LA-325: unparseable source used to return score 1.0
+        # -- invalid Python treated as perfect decompilation resistance.
+        # A broken artifact is not resistant evidence; fail closed.
+        return {"score": 0.0, "constructs": constructs_found,
                 "decompiler_available": False, "decompiler_success": False,
+                "invalid": True,
                 "error": "Cannot parse protected source"}
 
     for node in ast.walk(tree):
@@ -314,13 +318,24 @@ def measure_decompilation_resistance(protected_source: str) -> dict:
         # old inversion gave a perfect score precisely when no anti-decompiler
         # constructs were present and decompilation succeeded.
         score = 0.0
+    elif not decompiler_available:
+        # LA-325: no decompiler test was possible, so the score must
+        # reflect ONLY the measured static constructs -- the 0.3 baseline
+        # credited artifacts for a test that never ran.  The untested
+        # status is marked so consumers can tell measured-partial from
+        # measured-complete evidence.
+        score = min(1.0, score_sum)
     else:
+        # decompiler present but the artifact defeated it: measured
+        # constructs plus the resistance the failed decompilation itself
+        # evidences.
         score = min(1.0, score_sum + 0.3)
 
     return {
         "constructs": constructs_found,
         "decompiler_available": decompiler_available,
         "decompiler_success": decompiler_success,
+        "decompiler_tested": decompiler_available,
         "score": round(score, 4),
     }
 
