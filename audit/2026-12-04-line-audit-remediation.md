@@ -1831,3 +1831,6 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 
 - LA-512 (high): executive effectiveness score averaged components regardless of evidence validity -- root-fixed: evidence-composition classification per component, measured-evidence fraction, honest evidence_grade (measurement/mixed/projection) with explicit boundary note when projection-dominated. Pins: tests/test_linefix_summary_report.py (4).
+- LA-1601 (medium): fragment memory-wipe tests were vacuous -- root-fixed: ciphertext exposure is actually asserted, micro-fragment encrypted payloads are stored in mutable buffers and zeroed in place after execution, decrypted plaintext staging buffers are observed zeroed through tracking bytearray injection, and the compiler/executor contracts now honestly bound Python immutable-copy residue instead of claiming impossible erasure. Pins: tests/test_linefix_fragment_memory_wipe.py.
+
+- LA-513 (high): runtime overhead executed all artifacts as python scripts -- root-fixed: _artifact_command selects execution by format (ELF/Mach-O/PE direct, shebang-honoring, interpreter for python). Witnessed: native ELF measured 2/2 successful iterations, python positive control intact. Pins: tests/test_linefix_runtime_overhead_format.py (4).

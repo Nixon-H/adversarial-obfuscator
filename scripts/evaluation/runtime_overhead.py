@@ -5,6 +5,35 @@ import sys
 from typing import Dict
 
 
+def _artifact_command(path: str) -> list:
+    """Execution command for an artifact of any format.
+
+    Native binaries (ELF/Mach-O/PE magic, or execute permission with no
+    Python shebang) run directly; everything else is treated as a Python
+    script.  Shebang-bearing artifacts execute through their own
+    interpreter line when the execute bit is set.
+    """
+    import os as _os
+    try:
+        with open(path, "rb") as f:
+            head = f.read(260)
+    except OSError:
+        return [sys.executable, path]
+    if head[:4] == b"\x7fELF" or head[:2] == b"MZ" or head[:4] in (
+            b"\xfe\xed\xfa\xce", b"\xfe\xed\xfa\xcf",
+            b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe"):
+        return [path]
+    if head[:2] == b"#!" and _os.access(path, _os.X_OK):
+        # executable script with its own interpreter line
+        return [path]
+    if not head[:2] == b"#!" and _os.access(path, _os.X_OK) and not path.endswith(".py"):
+        # execute-bit binary without python extension or shebang
+        if b"python" not in head[:200].lower():
+            return [path]
+    return [sys.executable, path]
+
+
+
 def measure_execution_time(script_path: str, iterations: int = 3,
                            argv: list | None = None,
                            cwd: str | None = None,
@@ -27,7 +56,13 @@ def measure_execution_time(script_path: str, iterations: int = 3,
     times = []
     failures = []
     output_mismatches = 0
-    cmd = [sys.executable, script_path] + list(argv or [])
+    # LA-513: every input used to execute as `[sys.executable, path]` --
+    # native binaries, packed executables, and non-Python artifacts failed
+    # or errored rather than producing a runtime comparison.  Execute the
+    # artifact the way its own format demands: ELF/Mach-O/PE or
+    # execute-bit binaries run directly; Python sources go through the
+    # interpreter.
+    cmd = _artifact_command(script_path) + list(argv or [])
     for i in range(iterations):
         start = time.perf_counter()
         try:
