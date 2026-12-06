@@ -27,6 +27,74 @@ class AnalysisReport:
     details: dict = field(default_factory=dict)
 
 
+_LABEL_DEF = re.compile(r'^([A-Za-z$._0-9][-A-Za-z$._0-9]*)\s*:')
+_LABEL_REF = re.compile(r'label\s+%([A-Za-z$._0-9][-A-Za-z$._0-9]*)')
+
+
+def _count_unreachable_blocks(content: str) -> int:
+    """Count basic blocks unreachable from their function entry.
+
+    LA-377: this used to be the number of ``br label`` lines not followed
+    by another ``br label`` -- a count of ordinary branch terminators with
+    no relation to reachability, so well-formed IR with two normal
+    branches reported multiple "dead" blocks.  Dead code is a graph
+    property: a block is dead when no path from the function entry reaches
+    it.  Build the per-function CFG from terminator ``label %target``
+    references and breadth-first search from each entry.
+    """
+    # Split into function bodies.  Content without any `define` is treated
+    # as a single function fragment so partial IR still gets analyzed.
+    functions = []
+    current = None
+    for line in content.splitlines():
+        if line.startswith("define"):
+            current = []
+            functions.append(current)
+        elif current is not None and line.startswith("}"):
+            current = None
+        elif current is not None:
+            current.append(line)
+    if not functions and content.strip():
+        functions = [content.splitlines()]
+
+    total = 0
+    for flines in functions:
+        ordered_labels = []
+        edges = {}
+        cur = None  # instructions before the first label belong to the entry block
+        for line in flines:
+            m = _LABEL_DEF.match(line)
+            if m and not line.startswith((" ", "\t")):
+                cur = m.group(1)
+                if cur not in edges:
+                    ordered_labels.append(cur)
+                    edges[cur] = set()
+                continue
+            refs = _LABEL_REF.findall(line)
+            if refs:
+                if cur is None:
+                    cur = "<entry>"
+                    ordered_labels.append(cur)
+                    edges[cur] = set()
+                edges[cur].update(refs)
+        if not ordered_labels:
+            continue
+        # BFS from the first block of the function (the entry, labeled or
+        # not) over defined labels only.
+        entry = ordered_labels[0]
+        seen = {entry}
+        worklist = [entry]
+        while worklist:
+            node = worklist.pop()
+            for tgt in edges.get(node, ()):
+                if tgt in edges and tgt not in seen:
+                    seen.add(tgt)
+                    worklist.append(tgt)
+        # The virtual <entry> pseudo-block is not a real dead block.
+        total += sum(1 for lab in ordered_labels if lab not in seen and lab != "<entry>")
+    return total
+
+
 class DeobfuscationAgent:
     MBA_PATTERNS = [
         re.compile(r'xor\s+.*,\s*and|and\s+.*,\s*xor'),
@@ -85,9 +153,11 @@ class DeobfuscationAgent:
         dead_count = 0
         for pattern in self.DEAD_CODE_PATTERNS:
             dead_count += len(pattern.findall(content))
-        # Also detect unreachable blocks after unconditional branches
-        unreachable = len(re.findall(r'br\s+label.*\n(?!\s+br\s+label)', content))
-        report.dead_code_blocks = dead_count + unreachable
+        # LA-377: dead blocks are a reachability property of the CFG, not a
+        # count of branch terminators and not a count of dead_*/junk_*-named
+        # labels (a reachable block with such a name is not dead).  The
+        # pattern count survives only as diagnostic detail below.
+        report.dead_code_blocks = _count_unreachable_blocks(content)
 
         # 5. MBA pattern detection
         mba_count = 0
