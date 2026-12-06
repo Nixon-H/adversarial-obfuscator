@@ -1817,3 +1817,8 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-500 (high): zero-cost attack classified infinite-ratio not-break-even marginal -- inverted boundary root-fixed: free attack against positive value trivially breaks even (ratio 0.0, profitable); positive/expensive controls unaffected.
 - LA-501 (medium, batched): scenario_analysis mutated caller-visible assumptions to the last scenario -- root-fixed: baseline captured and restored in try/finally. Pins: tests/test_linefix_economic_model.py (5).
 
+- LA-1608 (medium): round-2 error-path regressions were pinned by source substrings rather than behavior -- root-fixed: the tests now construct an untracked FHE memory load, run the FHE stage and inspect emitted compiled/miscompiled manifest statuses, apply a synthesis plan and verify phantom audit keys stay out of the live namespace, and execute the real sw_attestation test path; attestation evidence was extracted into a testable helper that only writes evidence when cargo exits zero and at least one test executed. Pins: tests/test_linefix_round2_behavior.py.
+
+- LA-505 (high): objdump branch invoked missing readelf binary -- root-fixed: real _run_objdump runner parsing actual disassembly (instruction/mnemonic/function counts, measured_disassembly evidence). Witnessed against gcc binary: real instructions/functions extracted.
+- LA-506 (high): incompatible per-tool metrics averaged as shared dimensions -- root-fixed as honest boundary: composite labeled heterogeneous_heuristic in both evaluator classes with explicit never-a-measurement documentation. Pins: tests/test_linefix_multi_tool.py (3).
+

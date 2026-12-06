@@ -77,7 +77,7 @@ class MultiToolEvaluator:
                 tools_simulated += 1
         elif self._objdump_available:
             try:
-                scores['objdump'] = self._run_readelf(artifact_path)
+                scores['objdump'] = self._run_objdump(artifact_path)
                 tools_tested.append('objdump')
                 tools_found += 1
             except Exception:
@@ -102,6 +102,7 @@ class MultiToolEvaluator:
             'scores': scores,
             'composite_score': round(composite, 2) if measured_any else None,
             'composite_measured': measured_any,
+            'composite_evidence_type': 'heterogeneous_heuristic',
             'composite_note': (None if measured_any else
                                'no tool genuinely analyzed this artifact; '
                                'simulated estimates are not resistance evidence'),
@@ -110,6 +111,12 @@ class MultiToolEvaluator:
         }
 
     def _compute_composite(self, scores: dict) -> float:
+        """LA-506 honesty boundary: the per-tool metrics being averaged
+        are NOT measurements of shared dimensions -- angr path exploration,
+        Ghidra type recovery, Binary Ninja IL quality and objdump mnemonic
+        diversity measure different quantities.  The composite is a
+        weighted heterogeneous heuristic for triage, never a measurement
+        of any single resistance dimension."""
         if not scores:
             return 0.0
         weights = {'angr': 0.40, 'rizin': 0.35, 'readelf': 0.15, 'objdump': 0.10}
@@ -159,6 +166,36 @@ class MultiToolEvaluator:
             return self._parse_readelf_output(result.stdout)
         except (subprocess.TimeoutExpired, FileNotFoundError, OSError):
             return self.simulator.simulate(self._extract_metrics(path), 'readelf')
+
+    def _run_objdump(self, path: str) -> dict:
+        """LA-505: the objdump branch used to invoke _run_readelf -- when
+        readelf was absent but objdump present, the path invoked the
+        MISSING binary and never performed objdump analysis.  This runs
+        objdump itself and parses its real disassembly output."""
+        try:
+            result = subprocess.run(
+                ['objdump', '-d', '-M', 'intel', path],
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
+            )
+            if result.returncode != 0 or not result.stdout.strip():
+                return {'error': 'objdump produced no disassembly',
+                        'evidence_type': 'invalid_evidence'}
+            out = result.stdout
+            import re as _re
+            insns = _re.findall(r'^\s*[0-9a-f]+:\s+(?:[0-9a-f]{2} )+\s*(\S+)', out, _re.M)
+            funcs = _re.findall(r'^[0-9a-f]+ <([^>]+)>:', out, _re.M)
+            n_insns = len(insns)
+            distinct = len(set(insns))
+            return {
+                'instructions_disassembled': n_insns,
+                'distinct_mnemonics': distinct,
+                'functions_identified': len(funcs),
+                'mnemonic_diversity': round(distinct / max(n_insns, 1) * 100, 1),
+                'evidence_type': 'measured_disassembly',
+                'tool': 'objdump',
+            }
+        except (subprocess.TimeoutExpired, FileNotFoundError, OSError) as exc:
+            return {'error': str(exc), 'evidence_type': 'invalid_evidence'}
 
     @staticmethod
     def _parse_angr_output(output: str) -> dict:
@@ -313,6 +350,7 @@ class MultiToolResistance:
             'scores': tool_scores,
             'composite_score': round(composite, 2) if measured_any else None,
             'composite_measured': measured_any,
+            'composite_evidence_type': 'heterogeneous_heuristic',
             'composite_note': (None if measured_any else
                                'no tool genuinely analyzed this artifact; '
                                'simulated estimates are not resistance evidence'),
@@ -326,6 +364,12 @@ class MultiToolResistance:
         }
 
     def _compute_composite(self, scores: dict) -> float:
+        """LA-506 honesty boundary: the per-tool metrics being averaged
+        are NOT measurements of shared dimensions -- angr path exploration,
+        Ghidra type recovery, Binary Ninja IL quality and objdump mnemonic
+        diversity measure different quantities.  The composite is a
+        weighted heterogeneous heuristic for triage, never a measurement
+        of any single resistance dimension."""
         if not scores:
             return 0.0
         total = 0.0
