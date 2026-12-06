@@ -6,6 +6,12 @@ Runs CPU/GPU hybrid protection.  Partitions operations between CPU and
 GPU paths, executing them in parallel to create divergent execution
 traces that are harder to follow and analyze.
 
+Line audit LA-284: this stage is machinery demonstration, not payload
+protection.  The operations are hard-coded toy functions over fixed
+bytes; nothing is derived from or applied to the payload, and no hybrid
+path is integrated into the artifact.  What it honestly evidences is
+that the CPU/GPU partitioning machinery produces divergent traces.
+
 Architectural Role:
 Experimental protection phase — leverages GPU availability for
 parallel obfuscation paths.
@@ -65,6 +71,10 @@ def stage_gpu_hybrid():
         with open(out_path, "w", encoding='utf-8') as f:
             json.dump({
                 "status": "ok",
+                # LA-284: machinery demonstration evidence only -- toy
+                # operations, nothing payload-derived or integrated.
+                "integrated": False,
+                "evidence_scope": "machinery_demo_not_payload_protection",
                 "gpu_available": gpu_avail,
                 "hybrid_available": True,
                 "cpu_ops": len(cpu_ops),
