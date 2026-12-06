@@ -846,9 +846,21 @@ def _code_block_from_text(text: str) -> str:
     return text.strip()
 
 def _build_llm_prompt(source: str, mode: str = "full") -> str:
-    header = (
-        "You are an expert in Python deobfuscation, and are working to help malware reverse engineers resolve all the obfuscation technqiues in this python file.. Your job is to transform the obfuscated Python code into ASCII-only, human readable code. Rename non-ASCII identifiers to ASCII-safe tokens (var01, funDecode01, classDecode01, etc.) if needed. If it makes sense to rename all instances of something, rename those. Attempt to replace dynamic __import__ calls built from obfuscated parts with static import statements when possible. Do not execute any code however. Return only the deobfuscated Python code and a summary of what the code does. If you need to decompress data, do so safely. Consider all marshalled or encoded data likely malicious\n\n"
-    )
+    # Line audit LA-249: `mode` was accepted and forwarded but never used,
+    # so --mode patch emitted exactly the full-mode prompt and behaviour --
+    # a documented no-op.  The modes now ask for what they mean: "full"
+    # returns the complete rewritten file; "patch" returns a unified diff
+    # of just the changes (the token-saving output format the flag always
+    # advertised), which main() writes out as a patch artifact rather than
+    # treating as whole-file code.
+    if mode == "patch":
+        header = (
+            "You are an expert in Python deobfuscation, and are working to help malware reverse engineers resolve all the obfuscation technqiues in this python file.. Your job is to transform the obfuscated Python code into ASCII-only, human readable code. Do not execute any code however. If you need to decompress data, do so safely. Consider all marshalled or encoded data likely malicious. Instead of returning the whole deobfuscated file, return ONLY a unified diff (the standard ---/++/@@ patch format, suitable for `patch` or `git apply`) that renames non-ASCII identifiers to ASCII-safe tokens (var01, funDecode01, classDecode01, etc.) and replaces dynamic __import__ calls built from obfuscated parts with static import statements where possible. Output the diff and nothing else.\n\n"
+        )
+    else:
+        header = (
+            "You are an expert in Python deobfuscation, and are working to help malware reverse engineers resolve all the obfuscation technqiues in this python file.. Your job is to transform the obfuscated Python code into ASCII-only, human readable code. Rename non-ASCII identifiers to ASCII-safe tokens (var01, funDecode01, classDecode01, etc.) if needed. If it makes sense to rename all instances of something, rename those. Attempt to replace dynamic __import__ calls built from obfuscated parts with static import statements when possible. Do not execute any code however. Return only the deobfuscated Python code and a summary of what the code does. If you need to decompress data, do so safely. Consider all marshalled or encoded data likely malicious\n\n"
+        )
     return header + "Source:\n" + source + "\n"
 
 # Known-good immutable revisions for models this tool downloads by name.
@@ -927,7 +939,7 @@ def main():
     parser = argparse.ArgumentParser(description="AI-obfuscator: offline deobfuscation helper (local LLM or ASCII fallback).")
     parser.add_argument("-f", "--file", required=True, help="Path to obfuscated Python file.")
     parser.add_argument("-o", "--out", required=False, help="Output path for deobfuscated code.")
-    parser.add_argument("--mode", choices=["full", "patch"], default="full", help="LLM mode (full code or patch).")
+    parser.add_argument("--mode", choices=["full", "patch"], default="full", help="LLM output mode: 'full' rewrites the whole deobfuscated file; 'patch' asks the model for a unified diff of just the deobfuscation edits and writes a .patch artifact.")
     parser.add_argument("--model-path", required=False, help="Local path to a HuggingFace model directory.")
     parser.add_argument("--model-name", default="gpt2", help="HuggingFace model name to download/use if local path not provided.")
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cpu", help="Computation device to use.")
@@ -976,6 +988,20 @@ def main():
     code = _code_block_from_text(resp)
     if not code:
         code = resp
+
+    if args.mode == "patch":
+        # LA-249: patch mode produces a unified diff of the deobfuscation
+        # edits, not a rewritten file -- write it as a patch artifact (the
+        # operator applies it with `patch`/`git apply`) instead of saving
+        # it under a name that implies deobfuscated code.
+        if args.dry_run:
+            print(code[:2000] + ("..." if len(code) > 2000 else ""))
+        else:
+            out_path = (Path(args.out) if args.out
+                        else input_path.with_name("deobfuscation_" + input_path.stem + ".patch"))
+            out_path.write_text(code, encoding="utf-8")
+            print(f"Deobfuscation patch saved to: {out_path}")
+        return
 
     if args.dry_run:
         print(code[:2000] + ("..." if len(code) > 2000 else ""))
