@@ -11,6 +11,12 @@ CXXFLAGS := -O3 -fPIC -shared -std=c++17 -flto -fvisibility=hidden -fvisibility-
 PYINCLUDES := $(shell python3-config --includes)
 PYLDFLAGS  := $(shell python3-config --ldflags --embed 2>/dev/null || python3-config --ldflags)
 CARGO     := cargo
+# LA-1076: strip is a REQUIRED build step, never error-suppressed.
+# Cross binaries need their matching cross-strip: host strip on a
+# foreign-format binary is itself a failure mode worth surfacing.
+STRIP          ?= strip
+MINGW_STRIP    ?= x86_64-w64-mingw32-strip
+AARCH64_STRIP  ?= aarch64-linux-gnu-strip
 NPROC      := $(shell nproc 2>/dev/null || echo 1)
 MAKEFLAGS  += -j$(NPROC)
 
@@ -37,19 +43,19 @@ core: $(BUILD_DIR) $(CORES_O)
 
 $(CORES_O): $(SRC) $(WB_SRC)
 	$(CXX) $(CXXFLAGS) -DCORE_HAVE_PYTHON_H -o $@ $(SRC) $(WB_SRC) $(PYINCLUDES) $(PYLDFLAGS)
-	-strip $@
+	$(STRIP) $@
 
 wb: $(BUILD_DIR) $(WB_O)
 
 $(WB_O): $(SRC) $(WB_SRC)
 	$(CXX) $(CXXFLAGS) -DWHITEBOX_ONLY -o $@ $(SRC) $(WB_SRC) $(PYINCLUDES) $(PYLDFLAGS)
-	-strip $@
+	$(STRIP) $@
 
 py_compile: $(BUILD_DIR) $(PY_COMPILE)
 
 $(PY_COMPILE): $(SRC) $(WB_SRC)
 	$(CXX) $(CXXFLAGS) -DCORE_HAVE_PYTHON_H -DCOMPILE_ONLY -o $@ $(SRC) $(WB_SRC) $(PYINCLUDES) $(PYLDFLAGS)
-	-strip $@
+	$(STRIP) $@
 
 # The IR stage consumes the obfuscated payload produced by scripts/build.py
 # (build/<stem>_obfuscated.py). There is no checked-in build/obfuscated.py, so
@@ -73,7 +79,7 @@ relay: $(BUILD_DIR) $(RELAY_BIN)
 $(RELAY_BIN): $(wildcard $(RELAY_DIR)/src/*.rs) $(wildcard $(RELAY_DIR)/../runtime/src/*.rs) $(RELAY_DIR)/Cargo.toml $(RELAY_DIR)/build.rs scripts/runtime_config.py
 	cd $(RELAY_DIR) && $(CARGO) build --release
 	cp $(RELAY_DIR)/target/release/orbital-relay $@
-	-strip $@
+	$(STRIP) $@
 	# The integrity check verifies this binary's own text, so the
 	# expected value has to be produced from the binary that ships --
 	# after strip, because strip changes it. Without this file
@@ -106,7 +112,7 @@ relay-win: $(BUILD_DIR)
 	cd $(RELAY_DIR) && rustup target add x86_64-pc-windows-gnu 2>/dev/null || true
 	cd $(RELAY_DIR) && CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc cargo build --release --target x86_64-pc-windows-gnu
 	cp $(RELAY_DIR)/target/x86_64-pc-windows-gnu/release/orbital-relay.exe $(BUILD_DIR)/orbital-relay-win.exe
-	-strip $(BUILD_DIR)/orbital-relay-win.exe
+	$(MINGW_STRIP) $(BUILD_DIR)/orbital-relay-win.exe
 	@echo "[+] relay-win done: $(BUILD_DIR)/orbital-relay-win.exe"
 
 relay-linux-arm: $(BUILD_DIR)
@@ -117,7 +123,7 @@ relay-linux-arm: $(BUILD_DIR)
 	fi
 	cd $(RELAY_DIR) && CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc cargo build --release --target aarch64-unknown-linux-gnu
 	cp $(RELAY_DIR)/target/aarch64-unknown-linux-gnu/release/orbital-relay $(BUILD_DIR)/orbital-relay-linux-arm
-	-strip $(BUILD_DIR)/orbital-relay-linux-arm
+	$(AARCH64_STRIP) $(BUILD_DIR)/orbital-relay-linux-arm
 	@echo "[+] relay-linux-arm done: $(BUILD_DIR)/orbital-relay-linux-arm"
 
 relay-all: relay relay-win relay-linux-arm
@@ -172,7 +178,7 @@ clean:
 	cd $(RELAY_DIR) && $(CARGO) clean 2>/dev/null || true
 
 strip:
-	-strip $(BUILD_DIR)/*.so 2>/dev/null
+	$(STRIP) $(BUILD_DIR)/*.so
 
 install-deps:
 	# PEP 668 (Ubuntu >= 23.04 / Debian >= 12): a plain `pip3 install` into the
