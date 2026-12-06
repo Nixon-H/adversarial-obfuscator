@@ -730,6 +730,15 @@ def compute_symbolic_resistance(original_ast, protected_ast):
         blended_score = resistance_score
 
     return {
+        # LA-695: nothing here is symbolic-execution measurement.  The
+        # 'feasible paths' figures are linear combinations of structural
+        # heuristic counts with arbitrary coefficients; the z3 figures
+        # are one-shot wall-clock times for a single AST-derived formula
+        # on the current machine load -- no path exploration, no attacker
+        # model, no symbolic execution.  Consumers must not read these
+        # as attacker-cost evidence.
+        "measurement_basis": "structural_heuristics_plus_single_shot_solver_walltime_not_symbolic_execution",
+        "validated_against_attackers": False,
         "original_indirect_jumps": orig_indirect,
         "protected_indirect_jumps": prot_indirect,
         "original_opaque_predicates": orig_opaque,

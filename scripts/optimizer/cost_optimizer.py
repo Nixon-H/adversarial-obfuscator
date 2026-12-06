@@ -190,16 +190,23 @@ class CostOptimizer:
                     total_size += (cost['size'] - 1.0) * fn_weight
                     total_sec += cost['security']
 
-        avg_cpu_pct = (total_cpu / total_weight) * 100 if total_weight else 0
-        avg_size_mult = (total_size / total_weight) if total_weight else 0
-
-        return avg_cpu_pct, avg_size_mult, total_sec
+        # LA-700: the pre-fix returned NORMALIZED averages here while the
+        # caller compared them against weight-scaled absolute budgets --
+        # incompatible units, so tightening fired or slept depending on
+        # total_weight rather than on the budget.  Return the raw
+        # weight-scaled totals (budget units); display normalization
+        # happens in generate_report.
+        return total_cpu, total_size, total_sec
 
     def generate_report(self, functions: List[FunctionInfo],
                         assignment: Dict[str, List[str]]) -> str:
         total_weight = sum(f.exec_frequency * max(f.lines_of_code, 1) for f in functions) or 1.0
         weights = {f.name: f.exec_frequency * max(f.lines_of_code, 1) for f in functions}
-        cpu_pct, size_mult, sec = self._compute_costs(functions, assignment, weights, total_weight)
+        raw_cpu, raw_size, sec = self._compute_costs(functions, assignment, weights, total_weight)
+        # LA-700: _compute_costs now returns budget-unit totals; convert
+        # to display units here.
+        cpu_pct = (raw_cpu / total_weight) * 100 if total_weight else 0
+        size_mult = (raw_size / total_weight) if total_weight else 0
 
         lines = []
         W = 60
