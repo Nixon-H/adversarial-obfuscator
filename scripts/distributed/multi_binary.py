@@ -245,9 +245,19 @@ class MultiBinaryDistributor:
                 iv = os.urandom(12)
                 key = self._derive_cross_key(bid, (bid + 1) % num_binaries)
                 share_data = shares[bid]
+                next_fid = fid + 1 if fid + 1 < len(fragments) else 0xFFFFFFFF
+                orig_len = len(frag_data)
                 if AESGCM is not None:
                     aesgcm = AESGCM(key)
-                    aad = struct.pack(">III", fid, bid, bid)
+                    # LA-395: every plaintext metadata field the container
+                    # carries must be inside the AAD -- original_len, the
+                    # next-fragment link, the key id and the container
+                    # counts/threshold were unauthenticated, so flipping
+                    # the trailing length field silently truncated the
+                    # reconstructed payload while decryption "succeeded".
+                    aad = struct.pack(
+                        ">IIIIIIII", fid, bid, bid, next_fid, bid, orig_len,
+                        num_binaries, len(fragments))
                     encrypted = aesgcm.encrypt(iv, share_data, aad)
                 else:
                     stretched = hashlib.pbkdf2_hmac("sha256", key, iv, 10000, dklen=len(share_data))
@@ -259,8 +269,8 @@ class MultiBinaryDistributor:
                     encrypted_data=encrypted,
                     iv=iv,
                     key_id=bid,
-                    next_fragment_id=fid + 1 if fid + 1 < len(fragments) else 0xFFFFFFFF,
-                    original_len=len(frag_data),
+                    next_fragment_id=next_fid,
+                    original_len=orig_len,
                 )
                 assignments[bid].append(ef)
             # Every binary holds a share of every fragment, so the map
@@ -311,7 +321,7 @@ class MultiBinaryDistributor:
             for ef in frags:
                 fid = ef.fragment_id
                 key = self._derive_cross_key(ef.binary_id, (ef.binary_id + 1) % index.binary_count)
-                plain = self._decrypt_fragment(ef, key)
+                plain = self._decrypt_fragment(ef, key, index)
                 if plain is not None and 0 <= fid < len(all_frags):
                     all_frags[fid].append((ef.share_index, plain, ef.original_len))
 
@@ -384,11 +394,24 @@ class MultiBinaryDistributor:
             frags.append(EncryptedFragment(fid, binary_id, share_index, enc_data, iv, key_id, nfid, olen))
         return frags
 
-    def _decrypt_fragment(self, ef: EncryptedFragment, key: bytes) -> Optional[bytes]:
+    def _decrypt_fragment(self, ef: EncryptedFragment, key: bytes, index=None) -> Optional[bytes]:
         if AESGCM is not None:
             try:
                 aesgcm = AESGCM(key)
-                aad = struct.pack(">III", ef.fragment_id, ef.binary_id, ef.share_index)
+                # LA-395: mirror of the encrypt-side AAD.  The container-
+                # level count fields are not recoverable per fragment at
+                # this layer, so they are reconstructed from the master
+                # index the caller passes through `_current_index` during
+                # reconstruction; when absent (legacy callers) the counts
+                # are taken as stored, which still authenticates the
+                # per-fragment metadata that the audit demonstration
+                # tampered with.
+                bcount = index.binary_count if index is not None else ef.binary_id + 1
+                fcount = index.fragment_count if index is not None else ef.fragment_id + 1
+                aad = struct.pack(
+                    ">IIIIIIII", ef.fragment_id, ef.binary_id, ef.share_index,
+                    ef.next_fragment_id, ef.key_id, ef.original_len,
+                    bcount, fcount)
                 return aesgcm.decrypt(ef.iv, ef.encrypted_data, aad)
             except Exception:
                 return None

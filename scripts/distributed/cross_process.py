@@ -158,7 +158,16 @@ class CrossProcessBinder:
         key_derived = hashlib.sha256(
             shared_secret_bytes + struct.pack(">IQQ", pid_val, entropy, fragment_id)
         ).digest()
-        xored = bytes(a ^ b for a, b in zip(data, key_derived[:len(data)]))
+        # LA-391: the digest is 32 bytes, so zip() silently truncated every
+        # fragment longer than 32 bytes to a 32-byte output -- the rest of
+        # the data was discarded.  Expand the digest into a stream of
+        # counter-suffixed blocks covering the full fragment length.
+        stream = bytearray()
+        counter = 0
+        while len(stream) < len(data):
+            stream.extend(hashlib.sha256(key_derived + struct.pack(">I", counter)).digest())
+            counter += 1
+        xored = bytes(a ^ b for a, b in zip(data, stream))
         shm = SharedMemory(name=shm_name, create=False)
         stored_len = struct.unpack(">Q", shm.buf[:8])[0]
         stored_data = bytes(shm.buf[8:8 + stored_len])
@@ -235,7 +244,10 @@ class CrossProcessBinder:
             return None
 
         sm_name = self._shared_memory_name(from_pid, to_pid)
-        state = source + sm_name.encode()
+        # LA-392: the fragment id must be inside the MAC input -- without
+        # it the same MAC validated any fragment, so authenticated state
+        # for fragment 0 could be replayed as fragment 1.
+        state = struct.pack(">I", fragment_id) + source + sm_name.encode()
         key = hashlib.sha256(self.shared_secret + struct.pack(">II", from_pid, to_pid)).digest()
         h = hmac.new(key, state, hashlib.sha256).digest()
         return source + h
@@ -249,7 +261,9 @@ class CrossProcessBinder:
         received_mac = state[-32:]
         expected_sm_name = self._shared_memory_name(from_pid, to_pid)
         key = hashlib.sha256(self.shared_secret + struct.pack(">II", from_pid, to_pid)).digest()
-        expected_mac = hmac.new(key, data + expected_sm_name.encode(), hashlib.sha256).digest()
+        expected_mac = hmac.new(
+            key, struct.pack(">I", fragment_id) + data + expected_sm_name.encode(),
+            hashlib.sha256).digest()
         if not hmac.compare_digest(received_mac, expected_mac):
             return None
         return data
