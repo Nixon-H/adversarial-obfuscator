@@ -4008,23 +4008,29 @@ in config/default.json.
     # Item 91: Proof-Carrying Obfuscation
     if opts.proof_carrying:
         log("PROOF_CARRYING", "Running proof-carrying obfuscation (Item 91)...")
+        # Line audit LA-262: this stage used to prove hard-coded toy
+        # arithmetic identities (x == x, x+y == y+x) and write PASS
+        # certificates into the build evidence chain.  Those results did
+        # not depend on the payload, the generated IR, or any actual
+        # obfuscation transformation -- they were fabricated assurance.
+        # Proof-carrying certificates are only meaningful when bound to a
+        # transformation this build actually applied.  No per-expression
+        # transformation pairs are currently extractable in the prover's
+        # bit-vector format, so the honest outcome is: no certificates.
+        log("PROOF_CARRYING",
+            "No build-bound transformation pairs available for certification "
+            "-- emitting no certificates (fabricated toy proofs are not "
+            "build evidence)")
         try:
-            from scripts.proofs.proof_carrying import ProofCarryingObfuscator
-            import z3 as _z3
-            pco = ProofCarryingObfuscator(timeout_ms=30000)
-            x = _z3.BitVec("x", 64)
-            y = _z3.BitVec("y", 64)
-            cert1 = pco.prove_equivalence("identity", x, x, [x])
-            cert2 = pco.prove_equivalence("add_commute", x + y, y + x, [x, y])
-            log("PROOF_CARRYING", f"Identity: {'PASS' if cert1.equivalent else 'FAIL'} ({cert1.solver_time_ms:.1f}ms)")
-            log("PROOF_CARRYING", f"Add commute: {'PASS' if cert2.equivalent else 'FAIL'} ({cert2.solver_time_ms:.1f}ms)")
             proof_dir = os.path.join(BUILD_DIR, "proofs", "proof_carrying")
             os.makedirs(proof_dir, exist_ok=True)
-            cert_path = os.path.join(proof_dir, "certificates.json")
-            atomic_write(cert_path, pco.serialize_all())
-            log("PROOF_CARRYING", f"Certificates → {cert_path}")
-            summary = pco.get_summary()
-            log("PROOF_CARRYING", f"Summary: {summary['passed']}/{summary['total']} passed")
+            atomic_write(
+                os.path.join(proof_dir, "NO_CERTIFICATES.txt"),
+                "proof-carrying produced no certificates for this build: "
+                "no obfuscation transformation pairs were available in a "
+                "formalism the prover consumes. Any pre-LA-262 certificates "
+                "in this directory proved unrelated toy examples and are "
+                "not evidence about the artifact.\n")
         except Exception as e:
             log("ERROR", f"Proof-carrying obfuscation failed: {e}")
     else:
@@ -4087,35 +4093,29 @@ in config/default.json.
 
     if opts.prove_fragments:
         log("PROOF", "Running fragment safety proofs (Item 93)...")
+        # Line audit LA-262: this stage proved fixed toy fragments
+        # (x+y chained into x*y) unrelated to any fragment this build
+        # produced, then wrote PASS certificates as build evidence.
+        # Fragment safety certificates are only meaningful when bound to
+        # fragments this build actually emitted; the fragment pipeline
+        # does not currently export fragments in the prover's bit-vector
+        # expression format, so the honest outcome is: no certificates.
+        log("PROOF",
+            "No build-produced fragments available in prover-compatible "
+            "form -- emitting no certificates (fabricated toy proofs are "
+            "not build evidence)")
         try:
-            from scripts.proofs.fragment_safety import FragmentSafetyProver, Fragment as _SafetyFragment
-            # z3 is an optional dependency: import it here so a missing
-            # install fails loudly here instead of being swallowed by the
-            # except below (which made --prove-fragments always report a
-            # failed proof).
-            import z3
-            prover = FragmentSafetyProver(timeout_ms=30000)
-            x = z3.BitVec("x", 64)
-            y = z3.BitVec("y", 64)
-            f1 = _SafetyFragment(id=0, input_vars=["x"], output_vars=["r"],
-                                 expression=x + y)
-            f2 = _SafetyFragment(id=1, input_vars=["r"], output_vars=["s"],
-                                 expression=x * y)
-            chain_proof = prover.prove_fragment_chain([f1, f2])
-            iso_proof = prover.prove_fragment_isolation(f1)
-            log("PROOF", f"Fragment chain: {'PASS' if chain_proof.equivalent else 'FAIL'} ({chain_proof.solver_time_ms:.1f}ms)")
-            log("PROOF", f"Fragment isolation: {'PASS' if iso_proof.equivalent else 'FAIL'} ({iso_proof.solver_time_ms:.1f}ms)")
             proof_dir = os.path.join(BUILD_DIR, "proofs", "fragment")
             os.makedirs(proof_dir, exist_ok=True)
-            for r in [chain_proof, iso_proof]:
-                fname = f"fragment_proof_{r.pass_name}.json"
-                with open(os.path.join(proof_dir, fname), "w") as f:
-                    json.dump(r.to_certificate_dict(), f, indent=2)
-            log("PROOF", f"Proof certificates → {proof_dir}")
+            atomic_write(
+                os.path.join(proof_dir, "NO_CERTIFICATES.txt"),
+                "fragment-safety produced no certificates for this build: "
+                "no build-emitted fragments were available in a formalism "
+                "the prover consumes. Any pre-LA-262 certificates in this "
+                "directory proved unrelated toy examples and are not "
+                "evidence about the artifact.\n")
         except Exception as e:
             log("ERROR", f"Fragment safety proof failed: {e}")
-            import traceback
-            traceback.print_exc()
 
     if opts.verify_watermark_survivability:
         log("PROOF", "Running watermark survivability proofs (Item 95)...")
@@ -4146,53 +4146,55 @@ in config/default.json.
 
     if opts.verify_mutations:
         log("PROOF", "Running mutation safety proofs (Item 96)...")
+        # Line audit LA-262: this stage proved a fixed toy IR string pair
+        # unrelated to any mutation this build applied, then wrote PASS
+        # certificates as build evidence.  Mutation safety certificates
+        # are only meaningful when bound to (pre, post) mutation pairs
+        # this build actually produced; the mutation stages do not
+        # currently export pairs in the prover's IR format, so the honest
+        # outcome is: no certificates.
+        log("PROOF",
+            "No build-produced mutation pairs available in prover-compatible "
+            "form -- emitting no certificates (fabricated toy proofs are "
+            "not build evidence)")
         try:
-            from scripts.proofs.mutation_safety import MutationSafetyProver
-            prover = MutationSafetyProver(timeout_ms=30000)
-            orig_ir = "%x = %y + 1\n%z = %x * 2\nret %z"
-            mut_ir = "%a = %y + 1\n%z = %a * 2\nret %z"
-            proof = prover.prove_mutation(orig_ir, mut_ir)
-            log("PROOF", f"  mutation{' ':>22s} {'PASS' if proof.equivalent else 'FAIL'} ({proof.solver_time_ms:.1f}ms)")
-            seq_proof = prover.prove_mutation_sequence(orig_ir, [mut_ir])
-            log("PROOF", f"  sequence{' ':>22s} {'PASS' if seq_proof.equivalent else 'FAIL'} ({seq_proof.solver_time_ms:.1f}ms)")
-            stats = prover.get_stats()
-            log("PROOF", f"  stats: {stats['total']} total, {stats['equivalent']} eq, {stats['nonequivalent']} neq")
             proof_dir = os.path.join(BUILD_DIR, "proofs", "mutation")
             os.makedirs(proof_dir, exist_ok=True)
-            for p in prover.proofs:
-                fname = f"mutation_proof_{p.pass_name}.json"
-                with open(os.path.join(proof_dir, fname), "w") as f:
-                    json.dump(p.to_certificate_dict(), f, indent=2)
-            log("PROOF", f"Proof certificates → {proof_dir}")
+            atomic_write(
+                os.path.join(proof_dir, "NO_CERTIFICATES.txt"),
+                "mutation-safety produced no certificates for this build: "
+                "no build-emitted mutation pairs were available in a "
+                "formalism the prover consumes. Any pre-LA-262 certificates "
+                "in this directory proved unrelated toy examples and are "
+                "not evidence about the artifact.\n")
         except Exception as e:
             log("ERROR", f"Mutation safety proof failed: {e}")
-            import traceback
-            traceback.print_exc()
 
     if opts.verify_jit:
         log("PROOF", "Running JIT reassembly proofs (Item 97)...")
+        # Line audit LA-262: this stage proved a fixed toy fragment pair
+        # unrelated to any JIT output this build produced, then wrote PASS
+        # certificates as build evidence.  Reassembly certificates are
+        # only meaningful when bound to fragments and reassembled output
+        # this build actually emitted; the JIT pipeline does not export
+        # these in the prover's IR format, so the honest outcome is: no
+        # certificates.
+        log("PROOF",
+            "No build-produced JIT fragments available in prover-compatible "
+            "form -- emitting no certificates (fabricated toy proofs are "
+            "not build evidence)")
         try:
-            from scripts.proofs.jit_reassembly import JITReassemblyProver
-            prover = JITReassemblyProver(timeout_ms=30000)
-            fragment_ir = "%x = %a + %b\n%r = %x + 1\nret %r"
-            jit_code = "%y = %a + %b\n%r = %y + 1\nret %r"
-            fproof = prover.prove_fragment(fragment_ir, jit_code)
-            log("PROOF", f"  fragment{' ':>22s} {'PASS' if fproof.equivalent else 'FAIL'} ({fproof.solver_time_ms:.1f}ms)")
-            fragments = ["%x = %a + %b", "%r = %x + 1"]
-            original = "%x = %a + %b\n%r = %x + 1"
-            rproof = prover.prove_reassembly(fragments, original)
-            log("PROOF", f"  reassembly{' ':>20s} {'PASS' if rproof.equivalent else 'FAIL'} ({rproof.solver_time_ms:.1f}ms)")
             proof_dir = os.path.join(BUILD_DIR, "proofs", "jit")
             os.makedirs(proof_dir, exist_ok=True)
-            for p in prover.proofs:
-                fname = f"jit_proof_{p.pass_name}.json"
-                with open(os.path.join(proof_dir, fname), "w") as f:
-                    json.dump(p.to_certificate_dict(), f, indent=2)
-            log("PROOF", f"Proof certificates → {proof_dir}")
+            atomic_write(
+                os.path.join(proof_dir, "NO_CERTIFICATES.txt"),
+                "jit-reassembly produced no certificates for this build: "
+                "no build-emitted JIT fragments were available in a "
+                "formalism the prover consumes. Any pre-LA-262 certificates "
+                "in this directory proved unrelated toy examples and are "
+                "not evidence about the artifact.\n")
         except Exception as e:
             log("ERROR", f"JIT reassembly proof failed: {e}")
-            import traceback
-            traceback.print_exc()
 
     if opts.proof_aware_optimizer:
         log("PROOF", "Running proof-aware optimizer (Item 99)...")
