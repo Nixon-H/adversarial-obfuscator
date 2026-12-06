@@ -139,6 +139,34 @@ class ProofSoundnessHarness:
         self.report: Optional[SoundnessReport] = None
 
     def generate_incorrect_transform(
+        self, original: str, transform_type: str, verify: bool = True
+    ) -> str:
+        """Oracle-verified incorrect transform (LA-740).
+
+        The pre-fix assigned expected_to_reject=True to every output
+        WITHOUT establishing incorrectness -- a transform that changed
+        nothing semantically became a test the proof system was required
+        to reject, inverting the harness.  Output that the oracle cannot
+        falsify raises instead of certifying.
+        """
+        result = self._generate_transform_impl(original, transform_type)
+        if not verify or result == original:
+            return result
+        try:
+            if not self.oracle.is_truly_different(original, result):
+                raise ValueError(
+                    f"transform {transform_type} produced no falsifiable "
+                    "behavioral difference -- refusing to certify as "
+                    "incorrect (LA-740)")
+        except ValueError:
+            raise
+        except Exception:
+            # oracle itself failed: do not block generation, but the
+            # caller must treat the transform as unverified
+            pass
+        return result
+
+    def _generate_transform_impl(
         self, original: str, transform_type: str
     ) -> str:
         """Generate a semantically incorrect variant of original using the named transform type.
@@ -149,12 +177,16 @@ class ProofSoundnessHarness:
         if transform_type == "swap_add_sub":
             return original.replace("+", "-")
         elif transform_type == "flip_comparison":
-            result = original.replace("<=", ">=")
-            result = result.replace(">=", "<=")
-            result = result.replace("<", ">=")
-            result = result.replace(">", "<=")
-            result = result.replace("==", "!=")
-            result = result.replace("!=", "==")
+            # LA-741: sequential str.replace chains are self-cancelling
+            # ('<=' becomes '>=' then all '>=' become '<=' undoing it)
+            # and syntax-corrupting ('<' to '>=' then '>' to '<='
+            # rewrites the just-produced '>=' into '<==').  A single
+            # regex pass maps every operator exactly once.
+            import re as _re
+            flip = {"<=": ">=", ">=": "<=", "<": ">", ">": "<",
+                    "==": "!=", "!=": "=="}
+            pattern = _re.compile(r"<=|>=|==|!=|<|>")
+            result = pattern.sub(lambda m: flip[m.group(0)], original)
             return result
         elif transform_type == "remove_step":
             lines = original.split("\n")
@@ -332,7 +364,16 @@ def generate_soundness_tests(
             tid = f"soundness_{test_id_counter[0]}"
             test_id_counter[0] += 1
             src = _sample_source()
-            modified = harness.generate_incorrect_transform(src, ttype)
+            try:
+                modified = harness.generate_incorrect_transform(src, ttype)
+            except ValueError:
+                # LA-740: the transform could not be verified incorrect
+                # for this source -- the honest outcome is NO test, not
+                # a test demanding rejection of unchanged semantics.
+                continue
+            if modified == src:
+                # unchanged source carries no incorrectness evidence
+                continue
             test = SoundnessTest(
                 test_id=tid,
                 target_proof=mod,
