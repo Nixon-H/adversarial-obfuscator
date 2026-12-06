@@ -51,7 +51,18 @@ def main():
             return 1
         print("attestation: VERIFIED")
     else:
-        print("attestation: skipped (gh/token absent)")
+        # LA-348: tooling absence used to print "skipped" and install the
+        # unauthenticated binary into the VERIFIED cache anyway -- a
+        # silent downgrade of the operator-side trust root.  Fail closed:
+        # refuse unless the operator explicitly accepts the risk.
+        if os.environ.get("CI_CACHE_ALLOW_UNATTESTED") != "1":
+            print("POPULATE-FAIL: attestation tooling absent (gh/token) "
+                  "-- refusing to install an unauthenticated binary into "
+                  "the verified cache. Set CI_CACHE_ALLOW_UNATTESTED=1 to "
+                  "explicitly accept the risk.")
+            return 1
+        print("attestation: UNATTESTED (operator-accepted risk, "
+              "CI_CACHE_ALLOW_UNATTESTED=1)")
     entry = cache_mod.store(cache_mod.DEFAULT_ROOT, binpath, manifest,
                             {"provider": "github", "run_id": os.environ.get("GITHUB_RUN_ID", "?"),
                              "artifact_name": os.environ.get("ARTIFACT_NAME", "?")})
