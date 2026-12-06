@@ -62,8 +62,16 @@ def stage_generate_payload_h(obfuscated_py_path, opts):
         size = os.path.getsize(payload_h_path)
         log("PAYLOAD_H", f"Done: {payload_h_path} ({size/1024:.1f}KB)")
 
+    # Line audit LA-270: the crypto-binding embed used to run HERE -- but
+    # at payload.h generation time the current build's fragments cannot
+    # exist yet, so a persistent build/ directory supplied STALE fragments
+    # from a previous build.  The embed now happens only after fresh
+    # fragment generation (the late pass in build.py), and is idempotent
+    # so re-runs replace rather than duplicate the symbol definitions.
     if getattr(opts, 'crypto_binding', False):
-        stage_embed_crypto_binding(payload_h_path)
+        log("PAYLOAD_H",
+            "crypto-binding embed deferred until after fragment generation "
+            "(embedding now would bind stale or absent fragments)")
 
 
 def stage_embed_crypto_binding(payload_h_path: str):
@@ -91,6 +99,24 @@ def stage_embed_crypto_binding(payload_h_path: str):
     if len(bound_data) < 4:
         log("ERROR", f"Bound fragments file too short ({len(bound_data)} bytes), skipping embed")
         return
+
+    # Idempotency (LA-270): the pipeline can legitimately re-run this embed
+    # after regenerating fragments.  Appending unconditionally wrote a second
+    # copy of the same constexpr/const symbol definitions -- duplicate C++
+    # symbols.  Strip any previously embedded block first so the header always
+    # carries exactly one copy, bound to the freshest fragments.
+    _begin = "// ============================================================\n// Crypto Fragment Binding"
+    try:
+        with open(payload_h_path, encoding='utf-8') as _rf:
+            _existing = _rf.read()
+        _idx = _existing.find(_begin)
+        if _idx != -1:
+            _existing = _existing[:_idx].rstrip() + "\n"
+            with open(payload_h_path, "w", encoding='utf-8') as _wf:
+                _wf.write(_existing)
+            log("CRYPTO_BINDING", "Replaced previously embedded binding block")
+    except OSError:
+        pass
 
     with open(payload_h_path, "a", encoding='utf-8') as f:
         f.write("\n// ============================================================\n")
