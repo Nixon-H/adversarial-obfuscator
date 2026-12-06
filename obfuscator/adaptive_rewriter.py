@@ -690,21 +690,33 @@ class AdaptiveRewriter:
             return tree
         from obfuscator.core.ast_prologue import insert_module_prologue
         misleading = ["cryptography", "requests", "ssl", "nacl"]
-        guards = []
-        for imp in misleading:
-            guards.append(ast.Try(
-                body=[ast.Import(names=[ast.alias(name=imp, asname=None)])],
-                handlers=[
-                    ast.ExceptHandler(
-                        type=ast.Name(id="Exception", ctx=ast.Load()),
-                        name=None,
-                        body=[ast.Pass()],
-                    )
-                ],
-                orelse=[],
-                finalbody=[],
-            ))
-        insert_module_prologue(tree, guards)
+        # Line audit LA-182: these used to be real module-level guarded
+        # imports.  When the packages were installed, their import-time
+        # initialization genuinely executed — the protected program gained
+        # real third-party dependencies, startup cost, and arbitrary
+        # import-time side effects, and the swallowed ImportError made
+        # behavior environment-dependent.  The deception value of this
+        # feature is STATIC: an analyst reading the bytecode sees import
+        # machinery referencing plausible security/networking libraries.
+        # That value is fully preserved by placing the imports inside a
+        # never-called function body — the import statements still exist in
+        # the compiled module's code objects, but because the function never
+        # runs, nothing is ever imported, no third-party code ever executes,
+        # and runtime behavior is identical on every host.
+        fn = ast.FunctionDef(
+            name="_nixon_misleading_imports",
+            args=ast.arguments(
+                posonlyargs=[], args=[], vararg=None, kwonlyargs=[],
+                kw_defaults=[], kwarg=None, defaults=[]),
+            body=[ast.Import(names=[ast.alias(name=imp, asname=None)])
+                  for imp in misleading],
+            decorator_list=[],
+            returns=None,
+        )
+        insert_module_prologue(tree, [fn])
+        # synthesized nodes carry no source positions; fill them so the
+        # tree compiles standalone as well as inside the pipeline.
+        ast.fix_missing_locations(tree)
         return tree
 
     @staticmethod
