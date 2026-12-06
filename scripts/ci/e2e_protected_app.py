@@ -135,11 +135,23 @@ def main():
         # no darwin-x86_64 vs host mismatch combination should yield a host build
         sel = selection.select_from_cache(env=fake_env)
         closed = sel is None  # None = nothing compatible; acquire() would raise
-    except selection.NativeUnavailable:
+        detail = "selection returned None (nothing compatible)"
+        if not closed:
+            detail = "selection returned a binary for an impossible target"
+    except selection.SelectionError as tax_err:
+        # The documented fail-closed taxonomy: NativeUnavailable and its
+        # sibling selection errors ARE the intended closed behavior.
         closed = True
-    except Exception:
-        closed = True  # taxonomy errors are fail-closed behavior
-    record("9-unavailable-target-fails-closed", closed)
+        detail = "taxonomy error: %s" % type(tax_err).__name__
+    except Exception as exc:  # noqa: BLE001 -- recorded as failure detail
+        # Line audit LA-350: a non-taxonomy exception (TypeError,
+        # AttributeError, corrupted cache implementation, ...) is an
+        # implementation bug, NOT fail-closed behavior.  Recording it as
+        # success let a broken implementation pass the check without
+        # proving anything about the selection contract.
+        closed = False
+        detail = "non-taxonomy exception: %s: %s" % (type(exc).__name__, exc)
+    record("9-unavailable-target-fails-closed", closed, detail=detail)
 
     finalize(work)
     return 0 if all(s["ok"] for s in report["stages"].values()) else 1
