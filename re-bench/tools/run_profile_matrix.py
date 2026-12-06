@@ -88,7 +88,26 @@ def main():
             state['updated']=time.time()
             state['parallel']=args.parallel
             STATUS.write_text(json.dumps(state,indent=2))
-    state['complete']=True
+    # LA-1184: completion derives from evidence, not from record production.
+    # Executor errors, missing variants, and invalid evidence are failures,
+    # not completions.
+    def _job_completed(rec):
+        if rec.get('executor_error'):
+            return False
+        if rec.get('returncode') not in (0, None):
+            return False
+        return True
+    incomplete = [str(rec.get('job')) for rec in state['results']
+                  if not _job_completed(rec)]
+    if missing:
+        incomplete.extend('missing-variant:' + str(m) for m in missing)
+    state['jobs_completed_genuine'] = len(state['results']) - len([
+        r for r in state['results'] if not _job_completed(r)])
+    state['complete'] = not incomplete
+    if incomplete:
+        state['incomplete_reason'] = (
+            '%d jobs without valid completion: %s'
+            % (len(incomplete), ','.join(incomplete[:10])))
     state['finished']=time.time()
     STATUS.write_text(json.dumps(state,indent=2))
     try:

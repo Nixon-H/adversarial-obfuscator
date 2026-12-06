@@ -65,6 +65,26 @@ def sha256_file(p):
         for b in iter(lambda:f.read(1024*1024),b''): h.update(b)
     return h.hexdigest()
 
+
+def _redact_build_output(text, env):
+    """LA-1194: strip secret values from build output before preservation.
+
+    Inventory: the security-sensitive env values this build itself sets,
+    plus licence-derived material reachable through the token.  Exact-value
+    replacement -- anything not in the inventory is reported honestly by
+    the downstream scan, which is the correct division of labour."""
+    if not text:
+        return text
+    secret_values = []
+    for name in ('NIXON_ARTEFACT_SIGN_KEY','NIXON_BUILD_MANIFEST_KEY',
+                 'NIXON_LICENCE_PUBLIC_KEY','NX_SEAL_SHARD','NX_HONEY_SECRET'):
+        v = env.get(name)
+        if v and len(v) >= 8:
+            secret_values.append(v)
+    for v in secret_values:
+        text = text.replace(v, '<redacted-build-secret>')
+    return text
+
 def build_one(variant, target, chain, overwrite=False, source_file=None, remote_split=False):
     ws=BUILDS/variant/target
     if ws.exists() and overwrite:
@@ -174,14 +194,14 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
         # downstream verdict logic reads these files.
         outdir=RAW/'builds'/variant/target
         outdir.mkdir(parents=True,exist_ok=True)
-        (outdir/'build.stdout.txt').write_text(_te.stdout or '')
-        (outdir/'build.stderr.txt').write_text((_te.stderr or '') + '\n[build_absolute] outer timeout 21600s exceeded\n')
+        (outdir/'build.stdout.txt').write_text(_redact_build_output(_te.stdout or '', env))
+        (outdir/'build.stderr.txt').write_text(_redact_build_output((_te.stderr or '') + '\n[build_absolute] outer timeout 21600s exceeded\n', env))
         raise SystemExit('outer build timeout — partial evidence preserved')
     elapsed=time.perf_counter()-t0
     outdir=RAW/'builds'/variant/target
     outdir.mkdir(parents=True,exist_ok=True)
-    (outdir/'build.stdout.txt').write_text(p.stdout)
-    (outdir/'build.stderr.txt').write_text(p.stderr)
+    (outdir/'build.stdout.txt').write_text(_redact_build_output(p.stdout, env))
+    (outdir/'build.stderr.txt').write_text(_redact_build_output(p.stderr, env))
     # Redacted command/environment sidecar.
     (outdir/'build_command.json').write_text(json.dumps({
         'argv':cmd,'cwd':str(ws),'env_names_sorted':sorted(env),
