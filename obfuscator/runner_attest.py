@@ -45,7 +45,7 @@ def payload_digest(payload_bytes):
 
 def verify(attestation, expected_payload_sha256, downloaded=(),
            require_artifacts=True, require_toolchain=(),
-           require_hardening=False):
+           require_hardening=False, independent_verdict=None):
     """Controller side: does this runner's claim match what we expected?
 
     ``downloaded`` is a sequence of ``(name, sha256_hex)`` pairs the controller
@@ -99,8 +99,42 @@ def verify(attestation, expected_payload_sha256, downloaded=(),
                 "artifact %s does not match the runner's attestation" % (name,))
 
     if require_hardening:
-        problems.extend(hardening_problems(attestation))
+        if independent_verdict is not None:
+            # LA-1484: the controller recomputed the verdict from the
+            # downloaded bytes -- the runner's claim is no longer the
+            # evidence.  Disagreement means the runner misreported what it
+            # built, which is itself a failure.
+            problems.extend(hardening_problems_from_verdict(
+                independent_verdict))
+            attested = attestation.get("hardening_verdict") if isinstance(
+                attestation, dict) else None
+            if isinstance(attested, dict) and bool(attested.get("ok")) \
+                    != bool(independent_verdict.get("ok")):
+                problems.append(
+                    "runner attested hardening ok=%r but independent "
+                    "verification of the downloaded object gives ok=%r -- "
+                    "the runner misreported what it built"
+                    % (attested.get("ok"), independent_verdict.get("ok")))
+        else:
+            problems.extend(hardening_problems(attestation))
     return {"ok": not problems, "problems": problems}
+
+
+def hardening_problems_from_verdict(verdict):
+    """LA-1484: problems from an INDEPENDENTLY computed verdict (the
+    controller parsed the downloaded object itself).  Same failure shape
+    as hardening_problems but no dependence on the runner's word."""
+    if not isinstance(verdict, dict):
+        return ["independent hardening verification produced no verdict"]
+    problems = []
+    for field in verdict.get("missing") or []:
+        problems.append("object is missing required %s" % (field,))
+    for field in verdict.get("wrong") or []:
+        problems.append("object sets %s, which must not be set" % (field,))
+    if verdict.get("ok") is not True and not problems:
+        problems.append("independent hardening verdict is not ok: %r"
+                        % (verdict.get("ok"),))
+    return problems
 
 
 def hardening_problems(attestation):

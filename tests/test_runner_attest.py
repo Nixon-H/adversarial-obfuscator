@@ -325,3 +325,46 @@ def test_controller_requires_matching_per_artifact_attestation():
     assert '_ra_docs.get(' in pipe
     assert '"runner-attestation-" + _ra_name + ".json"' in pipe
     assert 'require_hardening=True' in pipe
+
+# ── LA-1484: independent verification supersedes the runner's claim ─────
+
+def test_independent_verdict_used_over_attestation():
+    """LA-1484: when the controller recomputes the verdict from the
+    downloaded bytes, the runner's claim is corroboration, not evidence."""
+    from obfuscator.runner_attest import verify
+    att = _attestation()
+    att["hardening_verdict"] = {"ok": False, "missing": ["nx"]}
+    # runner says FAILING but the object is actually fine -> disagreement
+    # must surface, and the INDEPENDENT verdict governs the gate
+    ind = {"ok": True, "missing": [], "wrong": []}
+    res = verify(att, DIGEST, require_hardening=True,
+                 independent_verdict=ind)
+    assert any("misreported" in p for p in res["problems"]), \
+        "runner/controller disagreement must be named"
+    # a clean independent verdict must not fail on its own account
+    assert not any("missing required" in p for p in res["problems"])
+
+
+def test_independent_verdict_failure_fails_closed():
+    from obfuscator.runner_attest import verify
+    att = _attestation()
+    att["hardening_verdict"] = {"ok": True, "missing": [], "wrong": []}
+    # runner claims ok but independent recomputation finds nx missing
+    ind = {"ok": False, "missing": ["nx"], "wrong": []}
+    res = verify(att, DIGEST, require_hardening=True,
+                 independent_verdict=ind)
+    assert res["ok"] is False
+    assert any("nx" in p for p in res["problems"]), \
+        "the independent failure must govern, not the runner's claim"
+    assert any("misreported" in p for p in res["problems"])
+
+
+def test_attested_only_path_unchanged_without_independent():
+    """positive control: without independent evidence the attested verdict
+    is still consulted exactly as before (ELF gap honestly documented)."""
+    from obfuscator.runner_attest import verify
+    att = _attestation()
+    att["hardening_verdict"] = {"ok": False, "missing": ["pie"]}
+    res = verify(att, DIGEST, require_hardening=True)
+    assert res["ok"] is False
+    assert any("pie" in p for p in res["problems"])

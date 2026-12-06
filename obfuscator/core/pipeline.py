@@ -6134,13 +6134,41 @@ def build_project(args):
                                             _ra_dl.append((_ra_name, _ra_sha(
                                                 os.path.join(_ra_dir,
                                                              _ra_name))))
+                                    from obfuscator import (
+                                        native_harden as _ra_nh,
+                                    )
                                     _ra_problems = []
                                     for _ra_name, _ra_hash in _ra_dl:
                                         _ra_doc = _ra_docs.get(
                                             "runner-attestation-" + _ra_name + ".json")
+                                        # LA-1484: recompute the verdict
+                                        # from the downloaded bytes rather
+                                        # than trusting the runner's claim.
+                                        _ra_ind = None
+                                        try:
+                                            _ra_bytes = open(
+                                                os.path.join(_ra_dir, _ra_name),
+                                                "rb").read()
+                                            if _ra_bytes[:2] == b"MZ":
+                                                _ra_ind = _ra_nh.check(
+                                                    _ra_nh.verify_pe_bytes(
+                                                        _ra_bytes),
+                                                    sys.platform)
+                                            elif _ra_bytes[:4] in (
+                                                    b"\xfe\xed\xfa\xce",
+                                                    b"\xfe\xed\xfa\xcf",
+                                                    b"\xce\xfa\xed\xfe",
+                                                    b"\xcf\xfa\xed\xfe"):
+                                                _ra_ind = _ra_nh.check(
+                                                    _ra_nh.verify_macho_bytes(
+                                                        _ra_bytes),
+                                                    sys.platform)
+                                        except Exception:
+                                            _ra_ind = None
                                         _ra_one = _ra_verify(
                                             _ra_doc, _ra_expect, [(_ra_name, _ra_hash)],
                                             require_artifacts=True,
+                                            independent_verdict=_ra_ind,
                                             # §3: the platform header check must
                                             # PASS, not merely be present. A
                                             # runner on Windows brought back an
