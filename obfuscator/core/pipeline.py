@@ -9665,7 +9665,10 @@ def main():
             farm = _make_farm(args, gh_token)
             resume_id = getattr(args, 'resume', None)
             if resume_id:
-                farm.trigger_and_wait()
+                # LA-243: the supplied run id must actually drive the wait --
+                # it used to be read and dropped, so --resume triggerred a
+                # NEW build instead of resuming the named one.
+                farm.trigger_and_wait(resume_run_id=resume_id)
             else:
                 payload = getattr(args, 'payload', None)
                 if not payload:

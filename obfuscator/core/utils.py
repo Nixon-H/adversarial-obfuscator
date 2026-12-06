@@ -2352,7 +2352,21 @@ jobs:
                     time.sleep(2)
             t.fail("Workflow Update Failed")
             raise Exception("Failed to update workflow")
-    def trigger_and_wait(self):
+    def trigger_and_wait(self, resume_run_id=None):
+        # Line audit LA-243: the documented --resume path read the supplied
+        # run id and then called this method WITHOUT it, so resume triggerred
+        # a brand-new dispatch and waited on whatever run that produced --
+        # the exact opposite of resuming.  When resume_run_id is given we
+        # skip the dispatch and discovery entirely and wait on the supplied
+        # existing run.  Non-numeric ids are rejected up front: GitHub run
+        # ids are numeric, and waiting a full deadline cycle on an id that
+        # can only 404 is a dishonest failure mode.
+        if resume_run_id is not None:
+            resume_run_id = str(resume_run_id).strip()
+            if not resume_run_id.isdigit():
+                print(" [!] --resume run id %r is not a numeric GitHub run id"
+                      % (resume_run_id,))
+                return None
         print(" [*] [Cloud] Triggering Build Matrix (Win/Lin/Android)...")
         import requests
         # WORKFLOW-PINNED RUN DISCOVERY (measured 2026-11-29).  This used to
@@ -2365,6 +2379,13 @@ jobs:
         # listing and the poll below are now pinned to build.yml only.
         runs_url = (f"{self.base_url}/repos/{self.username}/{self.repo_name}"
                     "/actions/workflows/build.yml/runs")
+        if resume_run_id is not None:
+            # resume path: no dispatch, no newest-run discovery -- the run
+            # the operator named IS the build.
+            run_id = int(resume_run_id)
+            print(" [*] Resuming wait on existing run %s (no new dispatch)" % run_id)
+            jobs_url = f"{self.base_url}/repos/{self.username}/{self.repo_name}/actions/runs/{run_id}/jobs"
+            return self._wait_on_jobs(run_id, jobs_url)
         prev_run_id = None
         try:
             r=requests.get(runs_url,headers=self.headers,proxies=self.proxies,verify=True,timeout=20)
@@ -2403,6 +2424,10 @@ jobs:
             print(" [!] Timeout waiting for workflow to start.")
             return None
         jobs_url = f"{self.base_url}/repos/{self.username}/{self.repo_name}/actions/runs/{run_id}/jobs"
+        return self._wait_on_jobs(run_id, jobs_url)
+
+    def _wait_on_jobs(self, run_id, jobs_url):
+        import requests
         job_map = {
             "payload.windows.exe": "Wind",
             "payload.linux.bin": "Linux",
@@ -2515,6 +2540,7 @@ jobs:
                 raise
             except Exception:
                 time.sleep(5)
+
     def download_artifacts(self,run_id,output_dir,sign_key_hex=None):
         print(f" [*] [Cloud] Downloading binaries to {output_dir}...")
         import requests
