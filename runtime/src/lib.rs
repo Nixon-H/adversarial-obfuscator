@@ -80,6 +80,7 @@ pub struct RuntimeConfig {
     pub oram_num_blocks: usize,
     pub scratch_buffer_size: usize,
     pub integrity_expected_crc: Option<u32>,
+    pub integrity_expected_sha256: Option<String>,
     pub ledger_proof: Option<ledger::IntegrityProof>,
     pub hpc_seed: u64,
     pub port_entangle_seed: u64,
@@ -115,6 +116,7 @@ impl Default for RuntimeConfig {
             oram_num_blocks: 256,
             scratch_buffer_size: 4096,
             integrity_expected_crc: None,
+            integrity_expected_sha256: None,
             ledger_proof: None,
             hpc_seed: 0,
             port_entangle_seed: 0,
@@ -131,6 +133,13 @@ pub fn init_runtime(config: &RuntimeConfig) {
         selfdestruct::arm_self_destruct();
     }
     if config.enable_integrity {
+        // LA-847: SHA-256 is the security baseline when present; CRC32
+        // is legacy corruption-detection only (linear, compensatable).
+        if let Some(ref expected_hex) = config.integrity_expected_sha256 {
+            if !integrity::verify_text_section_sha256(expected_hex) {
+                selfdestruct::scrub_and_exit(1);
+            }
+        } else {
         match config.integrity_expected_crc {
             Some(expected) => {
                 if !integrity::verify_text_section(expected) {
@@ -149,6 +158,7 @@ pub fn init_runtime(config: &RuntimeConfig) {
                     selfdestruct::scrub_and_exit(1);
                 }
             }
+        }
         }
     }
     if config.enable_ledger_check {

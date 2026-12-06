@@ -119,9 +119,24 @@ def write_config(binary_path: str, out_dir: str | None = None) -> str:
     out_dir = out_dir or os.path.dirname(os.path.abspath(binary_path))
     os.makedirs(out_dir, exist_ok=True)
     path = os.path.join(out_dir, CONFIG_NAME)
+    with open(binary_path, "rb") as f:
+        import hashlib
+        sha = hashlib.sha256(f.read()).hexdigest()
     payload = {
+        # LA-847: SHA-256 is the cryptographic integrity baseline.
+        # CRC32 is a linear checksum -- an attacker patching the binary
+        # can compensate bytes to preserve it, so it is retained ONLY
+        # as a legacy corruption-detection field, never as the security
+        # baseline.
+        "integrity_expected_sha256": sha,
         "integrity_expected_crc": expected_crc(binary_path),
         "binary": os.path.basename(binary_path),
+        # LA-847 honest boundary: this sidecar is mutable and
+        # unauthenticated.  The check detects accidental corruption and
+        # non-adaptive tampering; an attacker who can rewrite BOTH the
+        # binary and this file defeats it regardless of hash strength.
+        # It is not a standalone security boundary.
+        "baseline_security_model": "mutable-unauthenticated-sidecar",
     }
     tmp = path + ".tmp"
     with open(tmp, "w") as f:

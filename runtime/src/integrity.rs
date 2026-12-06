@@ -105,3 +105,45 @@ pub fn verify_text_section(expected: u32) -> bool {
     };
     crc32(&bytes) == expected
 }
+
+/// LA-847: cryptographic integrity verification.  CRC32 is a linear
+/// checksum -- an attacker patching the binary can compensate bytes to
+/// preserve it -- so the security baseline is SHA-256.  The comparison
+/// target is the same whole-file byte range as the CRC path.
+///
+/// Boundary honesty: the expected value ships in a mutable,
+/// unauthenticated sidecar.  This detects accidental corruption and
+/// non-adaptive tampering; an attacker who can rewrite both the binary
+/// and the sidecar defeats it regardless of hash strength.
+pub fn verify_text_section_sha256(expected_hex: &str) -> bool {
+    use crate::crypto_cfg::sha256;
+    let path = match fs::read_link("/proc/self/exe") {
+        Ok(p) => p,
+        Err(_) => return false,
+    };
+    let bytes = match fs::read(&path) {
+        Ok(b) => b,
+        Err(_) => return false,
+    };
+    let digest = sha256(&bytes);
+    let mut expected = [0u8; 32];
+    let hex_bytes = expected_hex.as_bytes();
+    if hex_bytes.len() != 64 {
+        return false;
+    }
+    for i in 0..32 {
+        let hi = (hex_bytes[i * 2] as char).to_digit(16);
+        let lo = (hex_bytes[i * 2 + 1] as char).to_digit(16);
+        match (hi, lo) {
+            (Some(h), Some(l)) => expected[i] = ((h << 4) | l) as u8,
+            _ => return false,
+        }
+    }
+    // constant-time-ish comparison: accumulate differences rather than
+    // early-exiting on the first mismatch.
+    let mut diff = 0u8;
+    for i in 0..32 {
+        diff |= digest[i] ^ expected[i];
+    }
+    diff == 0
+}
