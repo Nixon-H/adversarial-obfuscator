@@ -2260,16 +2260,16 @@ in config/default.json.
         log("SKIP", "ROP compile skipped (not enabled)")
 
     # =========================================================================
-    # Stage 5: Encrypt Binary (post-link encryption)
+    # Stage 4.9: Entropy Flatten (operates on pre-encryption ELF object file)
     # =========================================================================
-    if not opts.skip_encrypt:
-        stage_encrypt_binary(obj_output if not opts.skip_llvmgen else ir_output, enc_output)
-    else:
-        log("SKIP", "Encryption skipped")
-
-    # =========================================================================
-    # Stage 5.5: Entropy Flatten (operates on pre-encryption ELF object file)
-    # =========================================================================
+    # Line audit LA-269: this stage used to run AFTER encryption and
+    # preferentially rewrite program.o -- so encrypted.o still contained
+    # the unflattened bytes and the advertised protection never reached
+    # the shipped artifact (or, when the object was absent, it selected
+    # the encrypted blob, which is not an ELF input and failed the stage's
+    # own magic check).  It now runs BEFORE encryption so the flattened
+    # bytes are what actually get encrypted, and never selects the
+    # encrypted output as input.
     _ef_config = {}
     if os.path.exists(DEFAULT_CONFIG):
         try:
@@ -2279,13 +2279,21 @@ in config/default.json.
             _ef_config = {}
     ef_enabled = _ef_config.get("entropy_flatten", {}).get("enabled", False)
     if ef_enabled:
-        _ef_bin = obj_output if os.path.exists(obj_output) else (enc_output if os.path.exists(enc_output) else None)
-        if _ef_bin is not None:
-            stage_entropy_flatten(_ef_bin, _ef_bin, _ef_config)
-        elif getattr(opts, "skip_llvmgen", False) and getattr(opts, "skip_encrypt", False):
-            log("SKIP", "Entropy flatten skipped: no ELF binary exists because llvmgen/encrypt were explicitly skipped")
+        if os.path.exists(obj_output):
+            stage_entropy_flatten(obj_output, obj_output, _ef_config)
+        elif getattr(opts, "skip_llvmgen", False):
+            log("SKIP", "Entropy flatten skipped: no ELF object exists because llvmgen was explicitly skipped")
         else:
-            log("ERROR", "Entropy flatten enabled in config but no ELF binary available (obj_output/enc_output missing); ensure --skip llvmgen and --skip encrypt are not both set")
+            log("ERROR", "Entropy flatten enabled in config but no ELF object available; the protection cannot reach the artifact")
+
+    # =========================================================================
+    # Stage 5: Encrypt Binary (post-link encryption)
+    # =========================================================================
+    if not opts.skip_encrypt:
+        stage_encrypt_binary(obj_output if not opts.skip_llvmgen else ir_output, enc_output)
+    else:
+        log("SKIP", "Encryption skipped")
+
     # =========================================================================
     # Stage 5.6: MicroJIT — Polymorphic Reassembly
     # =========================================================================
