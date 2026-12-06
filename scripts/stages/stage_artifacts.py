@@ -66,8 +66,15 @@ def stage_artifacts(args, all_metrics: dict | None = None) -> dict:
                     benchmark_data = json.load(f)
                 log("ARTIFACTS", f"Loaded benchmark data from {bp}")
                 break
-            except (json.JSONDecodeError, Exception):
-                pass
+            except Exception as _bench_exc:
+                # Line audit LA-292: corrupt evidence used to be swallowed
+                # silently, indistinguishable from never-collected
+                # evidence.  Corruption is worse than absence and must be
+                # visible in both the log and the artifact evidence.
+                log("ERROR", f"Benchmark evidence file corrupt: {bp}: {_bench_exc}")
+                benchmark_data = {"corrupt": True, "path": bp,
+                                  "error": str(_bench_exc)}
+                break
 
     metrics = all_metrics or {}
     if not metrics:
@@ -82,8 +89,12 @@ def stage_artifacts(args, all_metrics: dict | None = None) -> dict:
                         metrics = json.load(f)
                     log("ARTIFACTS", f"Loaded metrics from {mp}")
                     break
-                except (json.JSONDecodeError, Exception):
-                    pass
+                except Exception as _met_exc:
+                    # LA-292: corruption must be visible, not erased.
+                    log("ERROR", f"Metrics evidence file corrupt: {mp}: {_met_exc}")
+                    metrics = {"corrupt": True, "path": mp,
+                               "error": str(_met_exc)}
+                    break
 
     modules_list = [
         {"name": "ast_obfuscation", "label": "AST Obfuscation", "category": "obfuscation"},
