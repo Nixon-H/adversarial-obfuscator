@@ -1,4 +1,5 @@
 import hashlib
+import hmac
 import multiprocessing as mp
 import os
 import struct
@@ -261,7 +262,17 @@ class MultiBinaryDistributor:
                     encrypted = aesgcm.encrypt(iv, share_data, aad)
                 else:
                     stretched = hashlib.pbkdf2_hmac("sha256", key, iv, 10000, dklen=len(share_data))
-                    encrypted = bytes(a ^ b for a, b in zip(share_data, stretched))
+                    xored = bytes(a ^ b for a, b in zip(share_data, stretched))
+                    # LA-397: the no-cryptography fallback carried no MAC,
+                    # so tamper resistance silently depended on an optional
+                    # import.  HMAC is stdlib -- authenticate the same
+                    # metadata the GCM path binds, plus the ciphertext, and
+                    # append the tag to the stored blob.
+                    mac_key = hashlib.sha256(key + b"\x00mac").digest()
+                    mac_input = struct.pack(
+                        ">IIIIII", fid, bid, bid, next_fid, bid, orig_len) + xored
+                    tag = hmac.new(mac_key, mac_input, hashlib.sha256).digest()
+                    encrypted = xored + tag
                 ef = EncryptedFragment(
                     fragment_id=fid,
                     binary_id=bid,
@@ -416,8 +427,19 @@ class MultiBinaryDistributor:
             except Exception:
                 return None
         else:
-            stretched = hashlib.pbkdf2_hmac("sha256", key, ef.iv, 10000, dklen=len(ef.encrypted_data))
-            return bytes(a ^ b for a, b in zip(ef.encrypted_data, stretched))
+            # LA-397: verify the appended HMAC before any plaintext use.
+            if len(ef.encrypted_data) < 32:
+                return None
+            xored, tag = ef.encrypted_data[:-32], ef.encrypted_data[-32:]
+            mac_key = hashlib.sha256(key + b"\x00mac").digest()
+            mac_input = struct.pack(
+                ">IIIIII", ef.fragment_id, ef.binary_id, ef.share_index,
+                ef.next_fragment_id, ef.key_id, ef.original_len) + xored
+            expected = hmac.new(mac_key, mac_input, hashlib.sha256).digest()
+            if not hmac.compare_digest(tag, expected):
+                return None
+            stretched = hashlib.pbkdf2_hmac("sha256", key, ef.iv, 10000, dklen=len(xored))
+            return bytes(a ^ b for a, b in zip(xored, stretched))
 
     def distribute_to_processes(self, fragments: List[bytes], num_binaries: int,
                                  threshold: Optional[int] = None) -> Tuple[List[bytes], MasterIndex]:
