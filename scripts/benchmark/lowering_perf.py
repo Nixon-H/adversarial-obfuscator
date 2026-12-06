@@ -174,6 +174,15 @@ def _list_check(a, b):
 # Fields: family, op, plain, shim, check, slow, quiet.
 # ---------------------------------------------------------------------------
 
+def _mcell(receiver, op):
+    """Line audit LA-334: mutating list/dict/set methods return None, so
+    comparing thunk results compared _eq(None, None) and a shim that
+    dropped the mutation entirely still passed.  Mutation-observing
+    cell: returns (op_result, receiver) so parity covers both the
+    return value and the post-mutation receiver state."""
+    return op(receiver), receiver
+
+
 def _cases():
     # type: () -> List[Dict[str, Any]]
     nx = shim
@@ -389,26 +398,26 @@ def _cases():
     add("fusion", "fuse", _do_fuse_plain, _do_fuse_shim)
 
     # list methods
-    add("list", "list.append", lambda: [1].append(2),
-        lambda: nx._nxk_list_append([1], 2))
-    add("list", "list.extend", lambda: [1].extend([2, 3]),
-        lambda: nx._nxk_list_extend([1], [2, 3]))
-    add("list", "list.insert", lambda: [1, 3].insert(1, 2),
-        lambda: nx._nxk_list_insert([1, 3], 1, 2))
-    add("list", "list.remove", lambda: [1, 2].remove(1),
-        lambda: nx._nxk_list_remove([1, 2], 1))
-    add("list", "list.pop", lambda: [1, 2].pop(),
-        lambda: nx._nxk_list_pop([1, 2]))
-    add("list", "list.clear", lambda: [1, 2].clear(),
-        lambda: nx._nxk_list_clear([1, 2]))
+    add("list", "list.append", lambda: _mcell([1], lambda l: l.append(2)),
+        lambda: _mcell([1], lambda l: nx._nxk_list_append(l, 2)))
+    add("list", "list.extend", lambda: _mcell([1], lambda l: l.extend([2, 3])),
+        lambda: _mcell([1], lambda l: nx._nxk_list_extend(l, [2, 3])))
+    add("list", "list.insert", lambda: _mcell([1, 3], lambda l: l.insert(1, 2)),
+        lambda: _mcell([1, 3], lambda l: nx._nxk_list_insert(l, 1, 2)))
+    add("list", "list.remove", lambda: _mcell([1, 2], lambda l: l.remove(1)),
+        lambda: _mcell([1, 2], lambda l: nx._nxk_list_remove(l, 1)))
+    add("list", "list.pop", lambda: _mcell([1, 2], lambda l: l.pop()),
+        lambda: _mcell([1, 2], lambda l: nx._nxk_list_pop(l)))
+    add("list", "list.clear", lambda: _mcell([1, 2], lambda l: l.clear()),
+        lambda: _mcell([1, 2], lambda l: nx._nxk_list_clear(l)))
     add("list", "list.index", lambda: _XS.index(2),
         lambda: nx._nxk_list_index(_XS, 2))
     add("list", "list.count", lambda: _XD.count(2),
         lambda: nx._nxk_list_count(_XD, 2))
-    add("list", "list.sort", lambda: [3, 1, 2].sort(),
-        lambda: nx._nxk_list_sort([3, 1, 2]))
-    add("list", "list.reverse", lambda: [1, 2, 3].reverse(),
-        lambda: nx._nxk_list_reverse([1, 2, 3]))
+    add("list", "list.sort", lambda: _mcell([3, 1, 2], lambda l: l.sort()),
+        lambda: _mcell([3, 1, 2], lambda l: nx._nxk_list_sort(l)))
+    add("list", "list.reverse", lambda: _mcell([1, 2, 3], lambda l: l.reverse()),
+        lambda: _mcell([1, 2, 3], lambda l: nx._nxk_list_reverse(l)))
     add("list", "list.copy", lambda: _XS.copy(),
         lambda: nx._nxk_list_copy(_XS))
 
@@ -421,32 +430,32 @@ def _cases():
         lambda: sorted(nx._nxk_dict_values(_D)))
     add("dict", "dict.items", lambda: sorted(_D.items()),
         lambda: sorted(nx._nxk_dict_items(_D)))
-    add("dict", "dict.pop", lambda: {"k": 1}.pop("k"),
-        lambda: nx._nxk_dict_pop({"k": 1}, "k"))
-    add("dict", "dict.popitem", lambda: {"k": 1}.popitem(),
-        lambda: nx._nxk_dict_popitem({"k": 1}))
-    add("dict", "dict.setdefault", lambda: {}.setdefault("k", 5),
-        lambda: nx._nxk_dict_setdefault({}, "k", 5))
-    add("dict", "dict.update", lambda: {}.update({"k": 1}),
-        lambda: nx._nxk_dict_update({}, {"k": 1}))
-    add("dict", "dict.clear", lambda: {"k": 1}.clear(),
-        lambda: nx._nxk_dict_clear({"k": 1}))
+    add("dict", "dict.pop", lambda: _mcell({"k": 1}, lambda d: d.pop("k")),
+        lambda: _mcell({"k": 1}, lambda d: nx._nxk_dict_pop(d, "k")))
+    add("dict", "dict.popitem", lambda: _mcell({"k": 1}, lambda d: d.popitem()),
+        lambda: _mcell({"k": 1}, lambda d: nx._nxk_dict_popitem(d)))
+    add("dict", "dict.setdefault", lambda: _mcell({}, lambda d: d.setdefault("k", 5)),
+        lambda: _mcell({}, lambda d: nx._nxk_dict_setdefault(d, "k", 5)))
+    add("dict", "dict.update", lambda: _mcell({}, lambda d: d.update({"k": 1})),
+        lambda: _mcell({}, lambda d: nx._nxk_dict_update(d, {"k": 1})))
+    add("dict", "dict.clear", lambda: _mcell({"k": 1}, lambda d: d.clear()),
+        lambda: _mcell({"k": 1}, lambda d: nx._nxk_dict_clear(d)))
     add("dict", "dict.copy", lambda: _D.copy(),
         lambda: nx._nxk_dict_copy(_D))
     add("dict", "dict.fromkeys", lambda: dict.fromkeys("ab"),
         lambda: nx._nxk_dict_fromkeys("ab"))
 
     # set methods
-    add("set", "set.add", lambda: set().add(1),
-        lambda: nx._nxk_set_add(set(), 1))
-    add("set", "set.discard", lambda: {1}.discard(1),
-        lambda: nx._nxk_set_discard({1}, 1))
-    add("set", "set.remove", lambda: {1}.remove(1),
-        lambda: nx._nxk_set_remove({1}, 1))
-    add("set", "set.pop", lambda: {1}.pop(),
-        lambda: nx._nxk_set_pop({1}))
-    add("set", "set.clear", lambda: {1}.clear(),
-        lambda: nx._nxk_set_clear({1}))
+    add("set", "set.add", lambda: _mcell(set(), lambda s: s.add(1)),
+        lambda: _mcell(set(), lambda s: nx._nxk_set_add(s, 1)))
+    add("set", "set.discard", lambda: _mcell({1}, lambda s: s.discard(1)),
+        lambda: _mcell({1}, lambda s: nx._nxk_set_discard(s, 1)))
+    add("set", "set.remove", lambda: _mcell({1}, lambda s: s.remove(1)),
+        lambda: _mcell({1}, lambda s: nx._nxk_set_remove(s, 1)))
+    add("set", "set.pop", lambda: _mcell({1}, lambda s: s.pop()),
+        lambda: _mcell({1}, lambda s: nx._nxk_set_pop(s)))
+    add("set", "set.clear", lambda: _mcell({1}, lambda s: s.clear()),
+        lambda: _mcell({1}, lambda s: nx._nxk_set_clear(s)))
     add("set", "set.union", lambda: sorted(_ST.union({4})),
         lambda: sorted(nx._nxk_set_union(_ST, {4})))
     add("set", "set.intersection",
