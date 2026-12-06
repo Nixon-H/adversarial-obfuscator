@@ -1038,3 +1038,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - **LA-563 critical VERIFIED**: from_build_artifacts ignored build_dir — already root-fixed: honestly build-scoped, artifacts gate claims, sparse build yields sparse ledger. Witnessed behaviorally.
 
 - **LA-760 critical FIXED**: proof embedding appended text bytes to arbitrary binaries — never a section, corrupting structured/signed formats. Root fix: genuine ELF .proof section via objcopy-style section-table relocation (SHT_PROGBITS, relocated shstrtab, corrected ELF64 header field offsets); PE/Mach-O refuse honestly; text artifacts get honestly-named comment trailer. Both embedder and verifier reader rewired consistently. Witnessed: readelf shows real .proof section with clean parse, round-trip exact, binary still executes, PE refuses. Pin: test_linefix_proof_embed (4).
+
+- **LA-564 critical VERIFIED**: identical claim text overwriting distinct features — already root-fixed: collision with different feature yields disambiguated key, both claims survive with separate evidence streams. Witnessed: encrypt+fhe_vm both survive, same-feature dedupes.
