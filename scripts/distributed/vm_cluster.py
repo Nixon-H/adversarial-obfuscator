@@ -75,7 +75,37 @@ class VMPartitionedState:
         return cls(regs, mem, stack, pc, sc)
 
 
+def _machine_word(v: int) -> int:
+    """LA-406: registers and stack hold signed 64-bit machine words.
+
+    Registers used to accept unbounded Python integers while serialize()
+    required signed 64-bit and store required signed 32-bit, so ordinary
+    arithmetic (a multiplication overflowing int64, loadi of 2**31) crashed
+    the VM at a LATER operation instead of behaving like a machine.  Every
+    register/stack write wraps to the 64-bit two's-complement machine word;
+    32-bit memory stores truncate to the low word, as hardware does.
+    """
+    return ((int(v) + (1 << 63)) % (1 << 64)) - (1 << 63)
+
+
+
 class DistributedVMExecutor:
+    """Distributed-VM execution machinery.
+
+    LA-404 integration boundary: this is a CENTRALIZED orchestration
+    simulation, not partitioned distributed execution.  Host ids are
+    chosen as ``pc % 3`` but every worker executes every opcode category
+    regardless of the register/memory/stack partition map in ``_hosts``;
+    the state is a single object synchronized in full, and
+    ``get_host_state_snapshot`` returns all of it regardless of host id.
+    What is genuinely demonstrated here is the dispatch/synchronization
+    machinery (per-pc host selection, sync events, snapshot transfer).
+    Enforcing the partition -- registers owned by one host, memory by
+    another, cross-host access over RPC -- is a research integration and
+    is NOT what this class provides.  Consumers must not cite this
+    executor as evidence of partitioned execution.
+    """
+
     def __init__(self, mode: str = "simulation"):
         self.mode = mode
         self._hosts: Dict[int, VMStatePartition] = {
@@ -124,26 +154,26 @@ class DistributedVMExecutor:
         if op == "loadi":
             reg = inst.get("rd", "r0")
             val = inst.get("val", 0)
-            self.state.registers[reg] = val
+            self.state.registers[reg] = _machine_word(val)
         elif op == "add":
             rd = inst.get("rd", "r0")
             rs1 = inst.get("rs1", "r0")
             rs2 = inst.get("rs2", "r0")
-            self.state.registers[rd] = self.state.registers.get(rs1, 0) + self.state.registers.get(rs2, 0)
+            self.state.registers[rd] = _machine_word(self.state.registers.get(rs1, 0) + self.state.registers.get(rs2, 0))
         elif op == "sub":
             rd = inst.get("rd", "r0")
             rs1 = inst.get("rs1", "r0")
             rs2 = inst.get("rs2", "r0")
-            self.state.registers[rd] = self.state.registers.get(rs1, 0) - self.state.registers.get(rs2, 0)
+            self.state.registers[rd] = _machine_word(self.state.registers.get(rs1, 0) - self.state.registers.get(rs2, 0))
         elif op == "mul":
             rd = inst.get("rd", "r0")
             rs1 = inst.get("rs1", "r0")
             rs2 = inst.get("rs2", "r0")
-            self.state.registers[rd] = self.state.registers.get(rs1, 0) * self.state.registers.get(rs2, 0)
+            self.state.registers[rd] = _machine_word(self.state.registers.get(rs1, 0) * self.state.registers.get(rs2, 0))
         elif op == "mov":
             rd = inst.get("rd", "r0")
             rs = inst.get("rs", "r0")
-            self.state.registers[rd] = self.state.registers.get(rs, 0)
+            self.state.registers[rd] = _machine_word(self.state.registers.get(rs, 0))
         return None
 
     def _exec_memory(self, inst: Dict) -> Optional[bytes]:
@@ -153,13 +183,13 @@ class DistributedVMExecutor:
             reg = inst.get("rd", "r0")
             if 0 <= addr < len(self.state.memory):
                 val = int.from_bytes(self.state.memory[addr:addr+4], "little", signed=True)
-                self.state.registers[reg] = val
+                self.state.registers[reg] = _machine_word(val)
         elif op == "store":
             addr = inst.get("addr", 0)
             reg = inst.get("rs", "r0")
             if 0 <= addr + 4 <= len(self.state.memory):
                 val = self.state.registers.get(reg, 0)
-                self.state.memory[addr:addr+4] = val.to_bytes(4, "little", signed=True)
+                self.state.memory[addr:addr+4] = (((val + (1 << 31)) % (1 << 32)) - (1 << 31)).to_bytes(4, "little", signed=True)
         return None
 
     def _exec_stack(self, inst: Dict) -> Optional[bytes]:
@@ -170,7 +200,7 @@ class DistributedVMExecutor:
         elif op == "pop":
             reg = inst.get("rd", "r0")
             if self.state.stack:
-                self.state.registers[reg] = self.state.stack.pop()
+                self.state.registers[reg] = _machine_word(self.state.stack.pop())
         elif op == "call":
             addr = inst.get("addr", 0)
             self.state.stack.append(self.state.program_counter + 1)
@@ -193,8 +223,15 @@ class DistributedVMExecutor:
         host_id = self.state.program_counter % 3
 
         if self._host_failures.get(host_id, False):
-            self.state.program_counter += 1
-            return self.state.program_counter < len(self._instructions)
+            # LA-405: skipping the instruction and advancing the pc
+            # fabricates a wrong final state indistinguishable from a
+            # correct run (`loadi r0,42` ended with r0 == 0).  There is no
+            # failover replication in this executor, so the only honest
+            # outcomes are executing the instruction or failing closed.
+            raise RuntimeError(
+                f"host {host_id} failed: cannot execute instruction "
+                f"{self.state.program_counter} ({inst.get('op', 'nop')}); "
+                "execution aborted rather than silently skipped")
 
         op = inst.get("op", "nop")
         stack_len_before = len(self.state.stack)
@@ -324,6 +361,9 @@ class DistributedVMExecutor:
         self._host_failures[host_id] = False
 
     def get_host_state_snapshot(self, host_id: int) -> bytes:
+        # LA-404: the host_id argument is advisory only -- there is no
+        # partition to slice, so the honest snapshot is the full
+        # synchronized state, same as migration consumers already use.
         return self.state.serialize()
 
     def load_host_state_snapshot(self, host_id: int, data: bytes):
@@ -360,26 +400,26 @@ def _vm_exec_registers(state: VMPartitionedState, inst: Dict):
     if op == "loadi":
         reg = inst.get("rd", "r0")
         val = inst.get("val", 0)
-        state.registers[reg] = val
+        state.registers[reg] = _machine_word(val)
     elif op == "add":
         rd = inst.get("rd", "r0")
         rs1 = inst.get("rs1", "r0")
         rs2 = inst.get("rs2", "r0")
-        state.registers[rd] = state.registers.get(rs1, 0) + state.registers.get(rs2, 0)
+        state.registers[rd] = _machine_word(state.registers.get(rs1, 0) + state.registers.get(rs2, 0))
     elif op == "sub":
         rd = inst.get("rd", "r0")
         rs1 = inst.get("rs1", "r0")
         rs2 = inst.get("rs2", "r0")
-        state.registers[rd] = state.registers.get(rs1, 0) - state.registers.get(rs2, 0)
+        state.registers[rd] = _machine_word(state.registers.get(rs1, 0) - state.registers.get(rs2, 0))
     elif op == "mul":
         rd = inst.get("rd", "r0")
         rs1 = inst.get("rs1", "r0")
         rs2 = inst.get("rs2", "r0")
-        state.registers[rd] = state.registers.get(rs1, 0) * state.registers.get(rs2, 0)
+        state.registers[rd] = _machine_word(state.registers.get(rs1, 0) * state.registers.get(rs2, 0))
     elif op == "mov":
         rd = inst.get("rd", "r0")
         rs = inst.get("rs", "r0")
-        state.registers[rd] = state.registers.get(rs, 0)
+        state.registers[rd] = _machine_word(state.registers.get(rs, 0))
 
 
 def _vm_exec_memory(state: VMPartitionedState, inst: Dict):
@@ -389,13 +429,13 @@ def _vm_exec_memory(state: VMPartitionedState, inst: Dict):
         reg = inst.get("rd", "r0")
         if 0 <= addr < len(state.memory):
             val = int.from_bytes(state.memory[addr:addr+4], "little", signed=True)
-            state.registers[reg] = val
+            state.registers[reg] = _machine_word(val)
     elif op == "store":
         addr = inst.get("addr", 0)
         reg = inst.get("rs", "r0")
         if 0 <= addr + 4 <= len(state.memory):
             val = state.registers.get(reg, 0)
-            state.memory[addr:addr+4] = val.to_bytes(4, "little", signed=True)
+            state.memory[addr:addr+4] = (((val + (1 << 31)) % (1 << 32)) - (1 << 31)).to_bytes(4, "little", signed=True)
 
 
 def _vm_exec_stack(state: VMPartitionedState, inst: Dict):
@@ -406,7 +446,7 @@ def _vm_exec_stack(state: VMPartitionedState, inst: Dict):
     elif op == "pop":
         reg = inst.get("rd", "r0")
         if state.stack:
-            state.registers[reg] = state.stack.pop()
+            state.registers[reg] = _machine_word(state.stack.pop())
     elif op == "call":
         addr = inst.get("addr", 0)
         state.stack.append(state.program_counter + 1)

@@ -260,6 +260,10 @@ class TestDistributedVM:
         assert vm.state.registers["r3"] == 28
 
     def test_host_failure_detection(self):
+        # LA-395-era semantics pinned a silent skip: the run "completed"
+        # with instructions unexecuted.  LA-405 root-fixed this to fail
+        # closed -- a failed host means the instruction cannot execute,
+        # so run() must raise rather than fabricate a final state.
         vm = DistributedVMExecutor()
         vm.simulate_host_failure(0)
         instructions = [
@@ -267,8 +271,9 @@ class TestDistributedVM:
             {"op": "loadi", "rd": "r1", "val": 1},
         ]
         vm.load_program(instructions)
-        vm.run()
-        assert vm.state.sync_counter > 0
+        import pytest
+        with pytest.raises(RuntimeError, match="host 0 failed"):
+            vm.run()
 
     def test_stack_operations(self):
         vm = DistributedVMExecutor()
