@@ -1769,3 +1769,7 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-477 (high): additive criteria capped at 6 while advertising /10 with vacuous non-ASCII award -- root-fixed: score is verdict-derived with behavioral evidence_type, additive substring theater removed entirely.
 - LA-478 (medium, batched): markdown-fenced answers misclassified as unparseable resistance -- root-fixed: fence extraction before parsing; fenced correct answer now correctly verdicted deobfuscated. Pins: tests/test_linefix_ai_proof_scoring.py (8).
 
+
+- **LA-478 medium FIXED (verified)**: model responses were scored as Python even when wrapped in Markdown fences or prose. Investigation found the root fix already landed in commit 2a587460 alongside LA-476/477 — `_extract_python_code` extracts the largest fenced python block before parsing, and unparseable-after-extraction is invalid_evidence (measurement failure), not resistance. Verified in the working tree; no further action needed.
+
+- **LA-479 medium FIXED**: custom model names were interpolated into output paths unsanitized — `out_dir / f"{model}_{name}.py"` accepted path separators and traversal components, so a crafted `--model` could redirect writes outside the flat result namespace. Root fix: `_safe_model_filename` reduces names to `[A-Za-z0-9._-]`, strips leading dots, and rejects names with no safe form; separators can never survive into the composed path. Pin at tests/test_linefix_ai_proof_path.py.

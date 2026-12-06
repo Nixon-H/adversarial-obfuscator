@@ -284,6 +284,19 @@ def score_ai_resistance(original: str, deobf: Optional[str]) -> dict:
         "evidence_type": "behavioral_comparison",
     }
 
+def _safe_model_filename(model: str) -> str:
+    """Model names become filename components (LA-479): interpolate
+    unsanitized and a crafted name containing path separators or
+    traversal components writes outside the flat result namespace.
+    Only [A-Za-z0-9._-] survive; leading dots are stripped so the
+    result can never be a hidden-file or traversal component."""
+    import re as _re
+    safe = _re.sub(r"[^A-Za-z0-9._-]", "_", model).lstrip(".")
+    if not safe or safe in (".", "..") or ".." in safe.split("/"):
+        raise ValueError(f"model name {model!r} has no safe filename form")
+    return safe
+
+
 def main():
     import argparse
     parser = argparse.ArgumentParser()
@@ -314,7 +327,7 @@ def main():
             resp = call_model(model, code, args.timeout, args.max_tokens)
             elapsed = time.time() - t0
             if resp:
-                out_file = out_dir / f"{model}_{name}.py"
+                out_file = out_dir / f"{_safe_model_filename(model)}_{name}.py"
                 out_file.write_text(resp)
                 sc = score_ai_resistance(code, resp)
                 logger.info("  → %.1fs | resistance: %s", elapsed, sc["details"])
