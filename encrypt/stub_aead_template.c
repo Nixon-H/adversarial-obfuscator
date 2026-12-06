@@ -214,7 +214,15 @@ __attribute__((used, noinline)) static int decrypt_and_jump(u64 base, u64 saved_
     long fd = sys_call3(2, (long)aead_key_path, 0, 0); /* open */
     if (fd < 0) sys_call3(60, 1, 0, 0);
     u8 key[32];
-    long got = sys_call3(0, fd, (long)key, sizeof(key)); /* read */
+    /* LA-006: POSIX read may legally return a short count even when the
+     * file holds enough bytes -- loop until the key is complete, EOF, or
+     * error.  Genuine truncation/error remains fatal (exit 3). */
+    long got = 0;
+    while (got < (long)sizeof(key)) {
+        long r = sys_call3(0, fd, (long)key + got, sizeof(key) - (u32)got); /* read */
+        if (r <= 0) break;
+        got += r;
+    }
     sys_call3(3, fd, 0, 0); /* close */
     if (got != 32) sys_call3(60, 3, 0, 0);
 
