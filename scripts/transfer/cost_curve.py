@@ -166,7 +166,10 @@ def main():
             hits, probes = _apply(p, PROPERTIES, order=order, state=state)
             apply_s = time.monotonic() - t1
 
-            cpu = build_s + apply_s
+            # LA-926: attacker cost is attacker tooling only -- build_s is
+            # DEFENDER-side artifact generation.  It is reported separately
+            # for transparency but never enters attacker cost.
+            cpu = apply_s
             rows.append({
                 "k": k,
                 "identifiable": len(hits) == 1,
@@ -174,6 +177,7 @@ def main():
                 "probes": probes,
                 "apply_s": round(apply_s, 4),
                 "cpu_s": round(cpu, 4),
+                "defender_build_s_reported_not_charged": round(build_s, 4),
                 "charged_s": round(cpu + EXEC_CHARGE_S * probes, 3),
                 "prior_builds_analysed": k,
                 "probe_order_adapted": order is not None,

@@ -41,3 +41,16 @@ def test_positive_control_state_updates_during_apply():
         _apply(p, PROPERTIES, state=state)
         assert state.get("elim_positions"), \
             "state must accumulate elimination positions during apply"
+
+
+def test_attacker_cost_excludes_build_time():
+    src = open(ROOT + "/scripts/transfer/cost_curve.py", encoding="utf-8").read()
+    assert "cpu = apply_s" in src, \
+        "billing defender build time as attacker cost was LA-926"
+    assert "cpu = build_s + apply_s" not in src
+
+
+def test_defender_time_reported_transparently():
+    src = open(ROOT + "/scripts/transfer/cost_curve.py", encoding="utf-8").read()
+    assert "defender_build_s_reported_not_charged" in src, \
+        "defender time may be reported but never charged"
