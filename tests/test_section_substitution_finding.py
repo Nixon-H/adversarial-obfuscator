@@ -119,18 +119,22 @@ def test_a_v3_pack_without_its_nonce_is_refused_not_downgraded():
 
 # ── v2 stays loadable, and v2 still carries the weakness ──────────────
 
-def test_a_v2_pack_is_still_loadable():
-    """Backward compatibility: old artefacts must keep working."""
+def test_a_v2_pack_is_refused_by_default():
+    """LA-1388: the spliceable v2 format is refused unless the operator
+    explicitly accepts the exposure for a genuine legacy artifact."""
     pack = ss.split_sealed(b"legacy-compat" * 20, sections=4, key=KEY,
                            nonce_seed=b"lc")
     v2 = copy.deepcopy(pack)
     v2["v"] = 2
     v2.pop("pack_nonce", None)
-    # Its tags were built under v3, so this WILL fail -- but it must fail as
-    # an integrity failure, not as an unsupported-version error, because the
-    # v2 code path exists and ran.
-    with pytest.raises(ValueError, match="integrity failure"):
+    # default posture: refused outright -- silent acceptance was the finding
+    with pytest.raises(ValueError, match="v2 section pack refused"):
         ss.stream_join(v2, KEY)
+    # explicit opt-in reaches the v2 integrity layer (which then fails on
+    # these v3-built tags): the capability exists for genuine legacy
+    # artifacts, but it is never the default.
+    with pytest.raises(ValueError, match="integrity failure"):
+        ss.stream_join(v2, KEY, allow_legacy_v2=True)
 
 
 def test_the_v2_path_still_has_the_splice_weakness():
@@ -174,14 +178,18 @@ def test_the_v2_path_still_has_the_splice_weakness():
 
     a = v2_pack(b"A" * 32, b"one")
     b = v2_pack(b"B" * 32, b"two")
-    assert bytes(ss.stream_join(a, KEY)) == b"A" * 32, "v2 pack must load"
+    assert bytes(ss.stream_join(a, KEY, allow_legacy_v2=True)) == b"A" * 32, "v2 pack must load under explicit opt-in"
     spliced = _splice(a, b, [0])
-    # This is the weakness v2 has and v3 closes. Asserting it keeps the
-    # register honest about which formats the fix actually protects.
-    joined = bytes(ss.stream_join(spliced, KEY))
+    # LA-1388: the splice is refused by default -- the documented weakness
+    # is now reachable only through explicit operator opt-in.
+    with pytest.raises(ValueError, match="v2 section pack refused"):
+        ss.stream_join(spliced, KEY)
+    # The format weakness itself is intrinsic and stays visible: an
+    # operator who explicitly accepts legacy v2 remains splice-exposed.
+    joined = bytes(ss.stream_join(spliced, KEY, allow_legacy_v2=True))
     assert joined.startswith(b"B" * 8), (
-        "v2 is documented as still spliceable; if this now refuses, the "
-        "documentation claiming the trade must be updated")
+        "v2 remains spliceable BY FORMAT even under opt-in; if this "
+        "changes, the format documentation must be updated")
 
 
 # ── the register row reflects the resolution ─────────────────────────

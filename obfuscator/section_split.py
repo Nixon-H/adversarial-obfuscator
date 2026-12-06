@@ -285,12 +285,17 @@ def split_sealed(payload: bytes, *, sections: int = DEFAULT_SECTIONS,
     }
 
 
-def stream_join(pack: dict, key: bytes) -> bytearray:
+def stream_join(pack: dict, key: bytes, allow_legacy_v2: bool = False) -> bytearray:
     """Verify + join sections in order. Returns mutable bytearray.
 
     Raises ValueError on: wrong section count, index mismatch, tag failure,
     total-length mismatch, or key_hint mismatch. Caller MUST wipe the
     returned buffer after use.
+
+    LA-1388: v2 packs carry no pack-identity binding, so sections splice
+    across packs freely -- a working integrity bypass.  They are refused
+    by default; pass ``allow_legacy_v2=True`` only for genuine legacy
+    artifacts, accepting the documented splice exposure.
     """
     if not isinstance(pack, dict):
         raise ValueError("section pack must be an object")
@@ -349,6 +354,12 @@ def stream_join(pack: dict, key: bytes) -> bytearray:
     pack_version = pack.get("v")
     v3 = pack_version == SECTION_PACK_VERSION and per_section
     v2 = pack_version == SECTION_PACK_VERSION_V2 and per_section
+    if v2 and not allow_legacy_v2:
+        raise ValueError(
+            "v2 section pack refused: the format carries no pack-identity "
+            "binding and is spliceable across packs (LA-1388). Rebuild the "
+            "artifact as v3, or pass allow_legacy_v2=True to accept the "
+            "documented splice exposure for a genuine legacy artifact")
     total_declared = int(pack["total"])
     if v3:
         # v3 binds the per-pack identity. A pack that omits or mangles
