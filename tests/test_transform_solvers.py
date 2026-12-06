@@ -261,7 +261,10 @@ def test_the_mba_verdict_reports_that_it_does_not_fold():
     """
     result = ts.probe_mba(ts.sample_mba_expressions(12345, (3,)), 12345,
                           simplifier=_fixture_simplifier)
-    assert "not foldable to a constant" in result["verdict"], result["verdict"]
+    # LA-1115: the verdict is now MEASURED rather than hard-coded -- the
+    # substance (non-foldability through genuine slot dependence) is
+    # confirmed by sampling, which is strictly stronger evidence.
+    assert "measured:" in result["verdict"] and "cannot collapse to a constant" in result["verdict"], result["verdict"]
     assert result["sampled_form"] == "volatile-slots"
 
 

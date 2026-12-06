@@ -246,6 +246,45 @@ def probe_subset_sum(instances, limit=None, budget_seconds=20.0):
 
 # ── claim 3: multi-round MBA described as exponential ─────────────────────
 
+
+def _measured_slot_verdict(measured_rows):
+    """LA-1115: a verdict about slot-carrying expressions must be measured,
+    not hard-coded.  Sample distinct slot assignments and evaluate: variance
+    is a fact only when measurement shows it."""
+    try:
+        import re as _re
+        row = measured_rows[0]
+        expr_text = row.get("expression_text") or ""
+    except (IndexError, AttributeError):
+        expr_text = ""
+    if not expr_text:
+        # expression text was not retained in rows; honest fallback
+        return ("constant not recovered from the slot-carrying form -- "
+                "a fact about this probe run; variance across slot values "
+                "was not measured")
+    slots = sorted(set(_re.findall(r"__nx_mba_\d+", expr_text)))
+    if not slots:
+        return "constant not recovered; no slots detected in sampled form"
+    try:
+        vals = []
+        for seed in (0, 1):
+            py = expr_text
+            for i, n in enumerate(slots):
+                py = py.replace(n, str((seed + 1) * (i + 3) + 1))
+            vals.append(evaluate_integer_expression(py))
+        if len(set(vals)) > 1:
+            return ("measured: the expression evaluates differently across "
+                    "sampled slot assignments -- it is genuinely a function "
+                    "of the slots, so it cannot collapse to a constant "
+                    "without their runtime values")
+        return ("measured: the expression evaluates IDENTICALLY across "
+                "sampled slot assignments (%r) -- the slots do not actually "
+                "protect it" % (vals[0],))
+    except Exception as exc:
+        return ("variance measurement failed (%s); only the probe fact "
+                "stands: constant not recovered" % type(exc).__name__)
+
+
 def probe_mba(expressions, expected_value, simplifier=None):
     """Can an automated simplifier recover the constant, and how fast?
 
@@ -283,6 +322,7 @@ def probe_mba(expressions, expected_value, simplifier=None):
         recovered, seconds = simplifier(expression)
         rows.append({
             "expression_length": len(expression),
+            "expression_text": expression,
             "recovered": recovered,
             "expected": expected_value,
             "correct": recovered == expected_value,
@@ -312,16 +352,13 @@ def probe_mba(expressions, expected_value, simplifier=None):
         "simplify_seconds_max": round(worst, 6),
         "verdict": (("WHOLLY INEFFECTIVE: constant recovered automatically in "
                      "%.3fs" % worst) if recovered_all else
-                    ("not foldable to a constant: the expression carries "
-                     "volatile slots, so an analyst must obtain their runtime "
-                     "values first"
-                     if has_slots else _verdict(worst))),
+                    (_measured_slot_verdict(measured) if has_slots
+                     else _verdict(worst))),
         "note": ("volatile slots stop the C COMPILER folding the expression. "
-                 "With slots present the expression is a FUNCTION of them, so "
-                 "it cannot collapse to a constant; z3 confirms it varies. "
-                 "What remains is that a reader still sees the arithmetic and "
-                 "can recognise the identity -- surviving a solver is not "
-                 "surviving a reader."),
+                 "With slots present the expression is a FUNCTION of them. "
+                 "Variance claims here are measured by sampling, not asserted; "
+                 "a reader still sees the arithmetic and can recognise the "
+                 "identity -- surviving a solver is not surviving a reader."),
         "rows": rows,
     }
 
