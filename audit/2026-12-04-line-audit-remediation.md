@@ -1178,3 +1178,7 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 - **LA-1173 critical FIXED**: MITM redactor served traffic with zero redaction coverage when collection succeeded but found no secrets — quieter than import failure, same hazard. Empty inventory now fails closed at startup. Pin: test_linefix_mitm_redactor.
 - **LA-1175 high FIXED**: exact-substring-only redaction left session cookies and uncollected tokens passing through. Generic redaction now covers cookie/session-class headers — never legitimate upstream — while authorization/x-api-key keep exact-inventory redaction because the proxy relays client auth upstream (generic redaction there would break every legitimate request, verified against the relay architecture). Pin: test_linefix_mitm_redactor (4).
+
+- **LA-1174 critical FIXED**: MITM inventory captured once at startup — rotated/generated keys never redacted. Bounded-interval refresh now merges union-never-narrowing so transient unreadability cannot strip coverage. Pin: test_linefix_redaction_scan.
+- **LA-1177 critical FIXED**: scan silently skipped every file over 80MiB with no report. Skips now counted with paths surfaced in the summary. Pin: test_linefix_redaction_scan.
+- **LA-1178 critical FIXED**: scan inventory was current-secrets-only — rotated/historical secrets undetectable. Historical secret-shaped material now inventoried wherever it sits inside scan roots, coverage surfaced in the summary. Pin: test_linefix_redaction_scan (4).

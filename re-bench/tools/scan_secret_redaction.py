@@ -65,6 +65,30 @@ def main():
    if honey:raw_secrets.append(('nx_honey_secret',honey))
   except Exception:pass
  raw_secrets.extend(license_secret_scan_values())
+ # LA-1178: historical/rotated secret material.  Values that once were live
+ # persist in archived evidence; they are exactly the leaks a post-rotation
+ # scan must still detect.  Inventory them wherever they already sit inside
+ # the scan roots rather than only from the current secrets dir.
+ historical_inventoried=0
+ for scan_root in scan_roots:
+  for pattern,label in (('runtime.licence','historical-licence'),
+                        ('nx_seal_shard.hex','historical-shard'),
+                        ('honey.secret.hex','historical-honey')):
+   try:
+    for hp in scan_root.rglob(pattern):
+     try:
+      hv=hp.read_text().strip()
+      if hv and len(hv)>=8:
+       raw_secrets.append((label,hv));historical_inventoried+=1
+       if label=='historical-licence':
+        try:
+         hlic=json.loads(hv);hpay=hlic.get('payload') or {}
+         for hk in ('key_material','nonce'):
+          hv2=hpay.get(hk)
+          if isinstance(hv2,str) and hv2:raw_secrets.append((label+'-'+hk,hv2))
+        except Exception:pass
+     except Exception:pass
+   except Exception:pass
  # The scanner must audit the same host/provider credential values that the
  # redactor handles. Earlier exact-only scans did not independently verify these
  # environment values or their JSON/base64/hex representations.
@@ -92,12 +116,17 @@ def main():
  else:
   if not scan_roots:
    candidates=set()
+ skipped_oversize=[]
  for scan_root in scan_roots:
   for p in scan_root.rglob('*'):
    if not p.is_file():continue
    try:
     size=p.stat().st_size
-    if size>80*1024*1024:continue
+    if size>80*1024*1024:
+     # LA-1177: silently skipping large files let evidence escape scanning
+     # invisibly.  Skips are now counted and the paths reported.
+     skipped_oversize.append(str(p))
+     continue
    except Exception:continue
    files+=1;bytes_scanned+=size
    if candidates is not None:
@@ -155,7 +184,7 @@ def main():
   return False
  signature_fixture_files=sum(1 for h in hits if 'licence-sig' in h['labels'] and h.get('category')=='runtime-licence-fixture-metadata')
  credential_hits=sum(1 for h in hits if sensitive_hit(h))
- summary={'scan_roots':[str(x) for x in scan_roots],'files_scanned':files,'prefilter':prefilter,'bytes_scanned':bytes_scanned,'unique_content_scanned':len(content_cache),'duplicate_content_cache_hits':cache_hits,'exact_match_files':len(hits),'secret_representation_match_files':len(hits),'secret_representations_scanned':representation_count,'hit_category_counts':categories,'expected_signature_fixture_files':signature_fixture_files,'credential_hits':credential_hits,'hits':hits,'interpretation':'licence-hwid may appear inside artifact copies and derived agent evidence because host-binding metadata is embedded by design; it is not a licence key, shard, signing secret, or credential. The two runtime forged-licence fixtures intentionally contain the invalid test token signature while their key_material and nonce differ from the valid licence; signatures are public verification artifacts, not key material, and those fixtures cannot authorise execution alone. No exact or common JSON/base64/hex representation of key_material/nonce/full-licence/seal-shard/honey-secret/customer-mask/effective-native-key/provider-or-host credential values should appear outside transient pre-redaction processing. hit_category_counts explains where otherwise expected licence-hwid strings remain. The scan inventory includes current host environment credentials and literal credential-like values still detectable in copied OpenCode configs; values already redacted before a scan cannot be re-derived by that scan, so AM-031 post-redaction assurance also relies on the same-process broad redaction report and the structural config-field audit.'}
+ summary={'scan_roots':[str(x) for x in scan_roots],'files_scanned':files,'historical_secret_material_inventoried':historical_inventoried,'oversize_files_skipped':len(skipped_oversize),'oversize_skipped_paths':skipped_oversize[:200],'prefilter':prefilter,'bytes_scanned':bytes_scanned,'unique_content_scanned':len(content_cache),'duplicate_content_cache_hits':cache_hits,'exact_match_files':len(hits),'secret_representation_match_files':len(hits),'secret_representations_scanned':representation_count,'hit_category_counts':categories,'expected_signature_fixture_files':signature_fixture_files,'credential_hits':credential_hits,'hits':hits,'interpretation':'licence-hwid may appear inside artifact copies and derived agent evidence because host-binding metadata is embedded by design; it is not a licence key, shard, signing secret, or credential. The two runtime forged-licence fixtures intentionally contain the invalid test token signature while their key_material and nonce differ from the valid licence; signatures are public verification artifacts, not key material, and those fixtures cannot authorise execution alone. No exact or common JSON/base64/hex representation of key_material/nonce/full-licence/seal-shard/honey-secret/customer-mask/effective-native-key/provider-or-host credential values should appear outside transient pre-redaction processing. hit_category_counts explains where otherwise expected licence-hwid strings remain. The scan inventory includes current host environment credentials and literal credential-like values still detectable in copied OpenCode configs; values already redacted before a scan cannot be re-derived by that scan, so AM-031 post-redaction assurance also relies on the same-process broad redaction report and the structural config-field audit.'}
  (RAW/'secret_redaction_scan.json').write_text(json.dumps(summary,indent=2))
  print(json.dumps({'files_scanned':files,'unique_content_scanned':len(content_cache),'exact_match_files':len(hits),'secret_representation_match_files':len(hits),'secret_representations_scanned':representation_count,'expected_signature_fixture_files':signature_fixture_files,'credential_hits':credential_hits}))
 if __name__=='__main__':main()

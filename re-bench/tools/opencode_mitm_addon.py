@@ -96,6 +96,8 @@ def redact_bytes(data,secrets):
 
 
 class OpenCodeHy4Redactor:
+    REFRESH_INTERVAL_S=60
+
     def __init__(self):
         self.secrets=collect_exact_secrets()
         if not self.secrets:
@@ -106,7 +108,28 @@ class OpenCodeHy4Redactor:
             raise SystemExit(
                 'secret inventory is empty; refusing to serve traffic '
                 'with zero redaction coverage')
+        self._last_refresh=time.time()
         self.started=time.time()
+
+    def _maybe_refresh(self):
+        # LA-1174: keys generated or rotated after startup must enter the
+        # redaction inventory; a startup-only snapshot silently stops
+        # protecting them.
+        if time.time()-self._last_refresh>self.REFRESH_INTERVAL_S:
+            try:
+                fresh=collect_exact_secrets()
+                if fresh:
+                    # union, never narrowing: a transiently unreadable
+                    # secrets dir must not strip existing coverage
+                    seen={bytes(s) for _,s in self.secrets}
+                    merged=list(self.secrets)
+                    for label,sec in fresh:
+                        if bytes(sec) not in seen:
+                            merged.append((label,sec));seen.add(bytes(sec))
+                    self.secrets=merged
+            except Exception:
+                pass  # keep the last good inventory; never widen exposure
+            self._last_refresh=time.time()
 
     def _stats(self,obj):
         obj=dict(obj)
@@ -154,6 +177,7 @@ class OpenCodeHy4Redactor:
             flow.response=http.Response.make(403,b'absmax benchmark proxy: host not allowed\n',{'content-type':'text/plain'})
             self._stats({'event':'blocked-host','host':host,'scheme':flow.request.scheme})
             return
+        self._maybe_refresh()
         counts={}
         for label,n in self._redact_headers(flow.request.headers).items():
             counts[label]=counts.get(label,0)+n
