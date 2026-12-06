@@ -4513,7 +4513,28 @@ in config/default.json.
             from scripts.classify_features import (
                 build_report, print_summary, load_artefact_manifest,
             )
-            from scripts.artifacts.manifest import manifest_path
+            from scripts.artifacts.manifest import manifest_path, write_manifest
+            # Line audit LA-260: the package step writes the manifest
+            # immediately after copying the payload, but later stages can
+            # mutate the same artifact (diagnostic marking, proof-section
+            # injection, adaptive adversarial rewriting) — leaving the
+            # manifest's hashes/gates describing a stale artifact and
+            # corrupting the exercised/live evidence chain built on it.
+            # Regenerate against what is actually on disk NOW, after every
+            # mutation stage has run, before any consumer reads it.
+            try:
+                _mut_cands = sorted(
+                    f for f in os.listdir(BUILD_DIR)
+                    if f.endswith("_obfuscated.py"))
+                _mut_art = (os.path.join(BUILD_DIR, _mut_cands[0])
+                            if _mut_cands else None)
+                write_manifest(BUILD_DIR, _mut_art)
+                log("CLASSIFY_FEATURES",
+                    "artefact manifest regenerated against post-mutation bytes")
+            except Exception as _mregen_exc:
+                raise SystemExit(
+                    "artefact manifest regeneration failed: %s; refusing "
+                    "to classify against stale evidence" % (_mregen_exc,))
             # The manifest the package step wrote is what makes
             # "exercised" answerable. Without it every feature is
             # reported LIVE (unverified) rather than LIVE.
