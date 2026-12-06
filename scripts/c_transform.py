@@ -424,10 +424,10 @@ def inject_junk_functions(source: str, seed: bytes,
             "static void *const volatile __nx_junk_refs[] = {%s};\n" % _entries)
     block = ("\n/* Build-time injected helpers (polymorphic). */\n"
              + "\n\n".join(bodies) + ref_table + "\n")
-    first_static = source.find("\nstatic ")
-    if first_static < 0:
-        return source, 0
-    insert_at = first_static + 1
+    # LA-340: delegate to the shared depth-0 anchor -- the naive
+    # find newline-static misses byte-zero declarations, lands inside
+    # template/struct bodies, and silently no-oped when absent.
+    insert_at = _declaration_anchor(source)
     return source[:insert_at] + block + source[insert_at:], len(bodies)
 
 
@@ -886,15 +886,9 @@ def insert_subset_sum_predicates(source: str, seed: bytes,
     # doing nothing. Measured while wiring §6: a 341-byte fixture with no
     # `static` yielded 0 predicates. Fall back to just before the first
     # `#include`, then to the top of the file.
-    first_static = source.find("\nstatic ")
-    if first_static >= 0:
-        insert_at = first_static + 1
-    else:
-        include_at = source.find("#include")
-        if include_at > 0:
-            insert_at = source.rfind("\n", 0, include_at) + 1
-        else:
-            insert_at = 0
+    # LA-340: the hand-rolled fallback still anchored on the naive
+    # first-static match (struct-body hazard).  Shared helper.
+    insert_at = _declaration_anchor(source)
     block = ("\n/* NP-hard subset-sum opaque predicates (polymorphic, per build). */\n"
              + check_fn_body + "\n"
              + "\n".join(functions) + "\n")
@@ -1194,14 +1188,11 @@ def substitute_constants_mba(source: str, seed: bytes,
     decl = ("\n/* MBA runtime slots (volatile: not constant-foldable). */\n"
             + "\n".join("static volatile int __nx_mba_%d = %d;" % (i, v)
                         for i, v in slots) + "\n")
-    first_static = new_source.find("\nstatic ")
-    if first_static >= 0:
-        at = first_static + 1
-        new_source = new_source[:at] + decl + new_source[at:]
-    else:
-        head = new_source.find("\n")
-        new_source = (new_source[:head + 1] + decl + new_source[head + 1:]
-                      if head >= 0 else decl + new_source)
+    # LA-340: naive anchor could land inside a struct body, and the
+    # fallback spliced file-intended slots after the first newline --
+    # potentially inside a function, outside later substitution scope.
+    at = _declaration_anchor(new_source)
+    new_source = new_source[:at] + decl + new_source[at:]
     return new_source, count
 
 
