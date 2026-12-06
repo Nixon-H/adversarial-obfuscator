@@ -71,6 +71,26 @@ def _xor_encrypt(data: bytes, key: bytes) -> bytes:
     return bytes([b ^ key[i % len(key)] for i, b in enumerate(data)])
 
 
+def _nxs1_crypt(data: bytes, key: bytes, nonce: bytes) -> bytes:
+    """Encrypt/decrypt with the repo's NXS1 keystream construction.
+
+    Repeating-key XOR over structured plaintext is not semantically secure:
+    known or guessed plaintext exposes keystream segments, and the key is
+    reusable across them (LA-022).  The NXS1 idiom (the loader's stream
+    envelope) keys a SHA-256 counter stream, so keystream bytes depend on
+    the key, a per-payload nonce, and the block position rather than on a
+    short repeating key.  The function is symmetric: applying it twice
+    with the same nonce restores the input.
+    """
+    out = bytearray()
+    ctr = 0
+    while len(out) < len(data):
+        out.extend(hashlib.sha256(
+            bytes(key) + bytes(nonce) + ctr.to_bytes(8, "big")).digest())
+        ctr += 1
+    return bytes(b ^ k for b, k in zip(data, out))
+
+
 def generate_template(
     ir_function: IrFunction,
     template_params: list[str],
@@ -182,11 +202,17 @@ def encrypt_template(template: dict, key: bytes) -> bytes:
     # Cover the payload too: hashing only the metadata left the body
     # unauthenticated (a consumer could not detect a tampered template).
     metadata_hash = hashlib.sha256(meta_bytes + payload).digest()
-    encrypted = _xor_encrypt(payload, key)
-    header = struct.pack("<III", _ENCRYPT_MAGIC, 1, len(comp_ir))
+    # LA-022: version 2 replaces repeating-key XOR with the NXS1 keystream.
+    # The nonce is content-derived (sha256 of key+payload), which keeps the
+    # build output deterministic -- reproducibility depends on it -- while
+    # guaranteeing distinct nonces for distinct payloads under a key, so no
+    # two different plaintexts ever share keystream bytes.
+    nonce = hashlib.sha256(bytes(key) + payload).digest()[:16]
+    encrypted = _nxs1_crypt(payload, key, nonce)
+    header = struct.pack("<III", _ENCRYPT_MAGIC, 2, len(comp_ir))
     header += struct.pack("<II", len(comp_slot), len(comp_spec))
     header += metadata_hash[:32]
-    return header + encrypted
+    return header + nonce + encrypted
 
 
 def jit_pipeline(
