@@ -238,6 +238,21 @@ class DependencyGraphValidator:
                 elif full_neighbor in rec_stack:
                     cycle_start = path[path.index(full_neighbor):]
                     cycle_path = cycle_start + [full_neighbor]
+                    # Line audit LA-381: the same cycle is reachable from
+                    # every participating start node, and the exact-list
+                    # duplicate check did not canonicalize rotations --
+                    # `a -> b -> c -> a` and `b -> c -> a -> b` both
+                    # landed in the list, inflating total_cycles and the
+                    # circular score independent of any real additional
+                    # dependency defect.  Canonicalize by rotating the
+                    # lexicographically smallest node to the front
+                    # (direction is significant in a directed graph;
+                    # rotation is not).
+                    body = cycle_path[:-1]
+                    if body:
+                        pivot = body.index(min(body))
+                        canon = body[pivot:] + body[:pivot]
+                        cycle_path = canon + [canon[0]]
                     if cycle_path not in cycles:
                         cycles.append(cycle_path)
             rec_stack.discard(node)

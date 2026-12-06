@@ -108,12 +108,11 @@ class TestDependencyGraphValidator:
         v = DependencyGraphValidator()
         graph = {"scripts.a": ["scripts.b"], "scripts.b": ["scripts.c"], "scripts.c": ["scripts.a"]}
         cycles = v._find_cycles(graph)
-        # Current implementation emits the same cycle once per participating
-        # node; pin that behaviour explicitly rather than accepting any list.
+        # LA-381: rotations of one cycle are a single cycle -- the old
+        # once-per-participating-node emission pinned here inflated
+        # total_cycles and the circular score.
         assert cycles == [
             ["scripts.a", "scripts.b", "scripts.c", "scripts.a"],
-            ["scripts.b", "scripts.c", "scripts.a", "scripts.b"],
-            ["scripts.c", "scripts.a", "scripts.b", "scripts.c"],
         ]
 
     def test_compute_depth(self):
