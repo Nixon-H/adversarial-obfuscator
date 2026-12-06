@@ -27,6 +27,15 @@ def _ctx():
     return process_context()
 
 
+def _sign_response(pair_secret: bytes, response_data: bytes, ts: float) -> bytes:
+    """Single source of truth for response signatures -- the timestamp is
+    inside the authenticated bytes (LA-420).  Shared by the in-process
+    path and the subprocess workers; duplicated signing logic across the
+    process boundary is how the worker drifted to the pre-fix shape."""
+    return hashlib.sha256(pair_secret + response_data + struct.pack(">d", ts) + b"OK").digest()
+
+
+
 @dataclass
 class AttestationChallenge:
     challenger_id: int
@@ -150,13 +159,17 @@ class DistributedAttestation:
 
             response_nonce = os.urandom(16)
             response_data = challenge_data + response_nonce
-            response_sig = hashlib.sha256(pair_secret + response_data + b"OK").digest()
+            # LA-420: the timestamp must be inside the authenticated
+            # bytes -- outside the MAC it was attacker-controlled, so a
+            # replayed response could carry a fabricated fresh timestamp.
+            ts = time.time()
+            response_sig = _sign_response(pair_secret, response_data, ts)
 
             responder.attestation_count += 1
             return AttestationResponse(
                 responder_id=responder_id,
                 response_data=response_data + response_sig,
-                timestamp=time.time(),
+                timestamp=ts,
                 success=True,
             )
 
@@ -166,6 +179,13 @@ class DistributedAttestation:
         with self._lock:
             challenger = self._nodes.get(challenger_id)
             if challenger is None or not challenger.alive:
+                return False
+
+            # LA-422: a captured valid response must not verify after the
+            # responder has been marked failed -- failure isolation means
+            # exactly that the failed node's evidence stops counting.
+            responder = self._nodes.get(response.responder_id)
+            if responder is None or not responder.alive:
                 return False
 
             if time.time() > response.timestamp + self.challenge_timeout:
@@ -198,7 +218,7 @@ class DistributedAttestation:
             if challenge is None:
                 return False
 
-            expected_sig = hashlib.sha256(pair_secret + response_data + b"OK").digest()
+            expected_sig = _sign_response(pair_secret, response_data, response.timestamp)
             if not hmac.compare_digest(response_sig, expected_sig):
                 return False
 
@@ -310,6 +330,15 @@ class DistributedAttestation:
         self._self_destruct_reason = reason
         for node in self._nodes.values():
             node.alive = False
+            # LA-421: self-destruct that leaves the secrets intact is not
+            # self-destruct -- every NodeState.secret remained retrievable
+            # through self._nodes after the event meant to destroy it.
+            # Overwrite the key material; reassigning drops the reference
+            # so the original bytes become unreachable in this process.
+            # (Language-level erasure caveat: bytes copies made before
+            # this point are outside any implementation's reach.)
+            if node.secret:
+                node.secret = b"\x00" * len(node.secret)
 
     def is_self_destructed(self) -> bool:
         return self._self_destructed
@@ -387,12 +416,15 @@ def _attest_node(node_id: int, secret: bytes, in_queue, out_queue,
 
         response_nonce = os.urandom(16)
         response_data = challenge_data + response_nonce
-        response_sig = hashlib.sha256(pair_secret + response_data + b"OK").digest()
+        # LA-420: share the signing implementation with the in-process
+        # path -- this worker drifted to the pre-fix shape once already.
+        ts = time.time()
+        response_sig = _sign_response(pair_secret, response_data, ts)
 
         resp = AttestationResponse(
             responder_id=node_id,
             response_data=response_data + response_sig,
-            timestamp=time.time(),
+            timestamp=ts,
             success=True,
         )
         out_queue.put(resp)
