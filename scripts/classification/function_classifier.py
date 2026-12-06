@@ -95,9 +95,21 @@ class FunctionClassifier:
         Classify all functions in a Python source string.
 
         Parses the source into an AST, collects all imports, then
-        classifies each FunctionDef node. Returns a dict mapping
-        function name to category label.
+        classifies each function node. Returns a dict mapping the
+        function's qualified name (``Class.method``, ``outer.inner``)
+        to its category label.
         Handles SyntaxError gracefully by returning an empty dict.
+
+        Line audit LA-361: results used to be keyed by bare ``node.name``
+        over ``ast.walk`` -- a method or nested function silently
+        overwrote any same-named function elsewhere in the module (two
+        classes each with a ``validate`` method yielded ONE entry), and
+        ``ast.AsyncFunctionDef`` nodes were never matched at all, so
+        async functions were omitted from classification and adaptive
+        protection entirely.  Qualified names make collisions impossible
+        for distinct scopes (same-scope rebinding still last-wins, which
+        matches runtime semantics), and async functions classify exactly
+        like sync ones.
         """
         try:
             tree = ast.parse(source)
@@ -105,9 +117,19 @@ class FunctionClassifier:
             return {}
         self._collect_imports(tree)
         results: Dict[str, str] = {}
-        for node in ast.walk(tree):
-            if isinstance(node, ast.FunctionDef):
-                results[node.name] = self.classify(node)
+
+        def _visit(node: ast.AST, prefix: str) -> None:
+            for child in ast.iter_child_nodes(node):
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    qual = prefix + child.name
+                    results[qual] = self.classify(child)
+                    _visit(child, qual + ".")
+                elif isinstance(child, ast.ClassDef):
+                    _visit(child, prefix + child.name + ".")
+                else:
+                    _visit(child, prefix)
+
+        _visit(tree, "")
         return results
 
     def _collect_imports(self, tree: ast.AST) -> None:
