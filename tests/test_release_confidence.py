@@ -171,7 +171,10 @@ class TestReleaseConfidenceNegative:
         with tempfile.TemporaryDirectory() as td:
             scorer = ReleaseConfidenceScorer(td)
             result = scorer.compute()
-            assert result.confidence_score == 20.0
+            # LA-808 reconciliation: an empty build directory carries no
+            # evidence of anything, so confidence must be 0 -- the 20.0
+            # this pinned was absent evidence fabricated as neutral.
+            assert result.confidence_score == 0.0
             assert result.confidence_grade == "F"
 
     def test_corrupted_json_handling(self):
@@ -198,7 +201,9 @@ class TestReleaseConfidenceNegative:
         with tempfile.TemporaryDirectory() as td:
             scorer = ReleaseConfidenceScorer(td)
             score = scorer.score_regression()
-            assert score == 0.5
+            # LA-808: absent regression evidence is zero confidence,
+            # not a neutral 0.5 pass-flattering default.
+            assert score == 0.0
 
     def test_malformed_security_audit(self):
         from scripts.release_confidence.scorer import ReleaseConfidenceScorer

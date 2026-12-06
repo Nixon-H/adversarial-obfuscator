@@ -187,7 +187,9 @@ class ReleaseConfidenceScorer:
                 return 1.0
             weighted = criticals * 1.0 + highs * 0.7 + mediums * 0.4 + lows * 0.1
             return max(0.0, 1.0 - weighted / (total * 1.0))
-        return 0.5
+        # LA-808: absent attack evidence is zero confidence, not neutral --
+        # 0.5 converted missing reports into passing release evidence.
+        return 0.0
 
     def score_regression(self) -> float:
         """
@@ -211,7 +213,8 @@ class ReleaseConfidenceScorer:
             fails = len(re.findall(r"❌ FAIL|❌ MISSING", content))
             total = passes + fails
             if total == 0:
-                return 0.5
+                # LA-808: unparseable evidence is no evidence
+                return 0.0
             return passes / total
         path = os.path.join(self.build_dir, "security_gate_report.json")
         if os.path.isfile(path):
@@ -219,14 +222,14 @@ class ReleaseConfidenceScorer:
                 with open(path) as f:
                     data = json.load(f)
             except (json.JSONDecodeError, OSError):
-                return 0.5
+                return 0.0  # LA-808: absent evidence is zero confidence
             if data.get("all_passed"):
                 return 1.0
             gates = data.get("gates", [])
             if gates:
                 passed = sum(1 for g in gates if g.get("passed"))
                 return passed / len(gates)
-        return 0.5
+        return 0.0  # LA-808: absent evidence is zero confidence
 
     def score_audit_quality(self) -> float:
         """
@@ -253,7 +256,9 @@ class ReleaseConfidenceScorer:
                 pass
         path = os.path.join(self.build_dir, "security_audit.md")
         if os.path.isfile(path):
-            return 0.6
+            # LA-808: file PRESENCE without parsing is not audit evidence --
+            # 0.6 for an unread markdown file fabricated confidence.
+            return 0.0
         return 0.0
 
     def compute(self) -> ConfidenceResult:
