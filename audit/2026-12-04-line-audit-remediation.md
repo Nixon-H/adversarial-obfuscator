@@ -1170,3 +1170,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 - **LA-1147 critical FIXED**: artifact repair overwrote workspace evidence based solely on mutable result metadata — divergent content destroyed whenever metadata was wrong. Pre-repair bytes now preserved under hash-named copies before any overwrite. Pin: test_linefix_rebench_tools extended.
 - **LA-1161 critical FIXED**: configured-solution CLI hard-coded secret_value_disclosed=False in the user-facing summary even when disclosure was detected and recorded — the output lied about the exact property the validator exists to check. Summary now reports the computed detection. Pin: test_linefix_rebench_tools extended (7).
+
+- **LA-1166 critical FIXED**: inventory classifier defaulted every unrecognized flag to implemented — parser existence presented as consumption evidence. Unknown flags now classify honestly as unverified in both pipeline and build namespaces; implemented requires positive evidence. Witnessed: synthetic unknown flags classify unverified in both namespaces. Pin: test_linefix_classify_inventory (3).

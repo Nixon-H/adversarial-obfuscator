@@ -46,13 +46,16 @@ def cli_rows():
      elif lf in redundant_pipeline: status='redundant'
      elif lf in partial_pipeline: status='partially implemented'
      elif lf in {'--access','--licence','--web3','--transforms','--package','--lowering'}: status='implemented'
-     else: status='implemented'
+     else:
+      # LA-1166: parser existence is not evidence a flag changes the
+      # artefact.  Unknown flags are honestly unverified, not implemented.
+      status='unverified'
      cat_reason='live pipeline parser; namespace routing/execution evidence requires per-feature runtime tests'
     else:
      if lf=='--access': status='parsed but unreachable'; cat_reason='accepted then deliberately refused in scripts/build.py because it is loader-only'
      elif lf in unsafe_build: status='unsafe'; cat_reason='implemented weakening/diagnostic control in native build pipeline'
      elif lf in partial_build: status='partially implemented'; cat_reason='namespace implemented, but selected subfeatures include report/research sidecars rather than artefact protection'
-     else: status='implemented'; cat_reason='parsed and consumed by scripts/build.py namespace/stage logic'
+     else: status='unverified'; cat_reason='LA-1166: parsed by scripts/build.py but consumption evidence not established -- honest default is unverified, not implemented'
    rows.append({'module':mod,'line':r['line'],'flags':r['flags'],'dest':r.get('dest'),'default':r.get('default'),'action':r.get('action'),'status':status,'classification_basis':cat_reason,'documented_in_maximum_security':any(f in DOCFLAGS for f in longflags)})
  return rows
 
