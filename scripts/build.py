@@ -3405,7 +3405,11 @@ in config/default.json.
                     print(f"  {tool:12s}: bb={scores['bb_accuracy']:3d}  fn={scores['function_recovery']:3d}  "
                           f"dec={scores['decompilation']:3d}  avg={avg:.1f}")
                 print(f"  {'─' * 40}")
-                print(f"  COMPOSITE SCORE: {multi_tool_result['composite_score']:.2f}/100")
+                if multi_tool_result.get('composite_measured'):
+                    print(f"  COMPOSITE SCORE: {multi_tool_result['composite_score']:.2f}/100")
+                else:
+                    # LA-1276: never print an unmeasured composite as a score.
+                    print("  COMPOSITE SCORE: unmeasured (no RE tool genuinely analyzed the artifact; simulated estimates are not evidence)")
                 print("=" * 60 + "\n")
 
                 mt_path = os.path.join(BUILD_DIR, "multi_tool_report.json")

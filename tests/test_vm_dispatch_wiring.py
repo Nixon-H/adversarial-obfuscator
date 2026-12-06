@@ -11,25 +11,40 @@ now fail closed in the consumption layer.
 import ast
 
 
-def _run_sources_options(options):
-    """Exercise exactly the resolution block in sources.py by transforming
-    a small payload through the obfuscation options path."""
-    # replicate the resolution logic as wired: alternate -> seed parity
-    vmd = options.get('vm_dispatch')
-    if vmd == 'alternate':
-        seed = options.get('vm_seed', None)
-        if seed is None:
-            seed = options.get('seed') or options.get('_build_seed') or 0
-        vmd = 'a' if (int(seed) % 2 == 0) else 'b'
-    return vmd
+def _capture_resolved_family(options):
+    """Drive the REAL production consumption path and capture the family the
+    resolution actually hands to the transformer.  LA-1271: the previous
+    implementation copied the seed-parity algorithm into the test file and
+    asserted the copy -- it could pass while production resolved nothing.
+    The wrapper subclasses the genuine transformer, so the pipeline
+    downstream exercises real virtualization, not a test double."""
+    import obfuscator.vm_dispatch as vdm
+    from obfuscator.core.sources import apply_ast_mutation
+    captured = {}
+    genuine = vdm.VMDispatchTransformer
+
+    class Recording(vdm.VMDispatchTransformer):
+        def __init__(self, seed=None, family=None, **kw):
+            captured['family'] = family
+            super().__init__(seed=seed, family=family, **kw)
+
+    vdm.VMDispatchTransformer = Recording
+    try:
+        apply_ast_mutation("def add(x, y):\n    return x + y + 1\n",
+                           dict(options), strict=True)
+    finally:
+        vdm.VMDispatchTransformer = genuine
+    assert 'family' in captured, \
+        "production never constructed the transformer -- resolution absent"
+    return captured['family']
 
 
 def test_alternate_even_seed_resolves_a():
-    assert _run_sources_options({'vm_dispatch': 'alternate', 'seed': 42}) == 'a'
+    assert _capture_resolved_family({'vm_dispatch': 'alternate', 'seed': 42}) == 'a'
 
 
 def test_alternate_odd_seed_resolves_b():
-    assert _run_sources_options({'vm_dispatch': 'alternate', 'seed': 43}) == 'b'
+    assert _capture_resolved_family({'vm_dispatch': 'alternate', 'seed': 43}) == 'b'
 
 
 def test_off_fails_closed():
@@ -47,8 +62,8 @@ def test_off_fails_closed():
 
 def test_alternate_deterministic_per_seed():
     """Same seed, same family: rebuilds must not shuffle the dispatcher."""
-    a1 = _run_sources_options({'vm_dispatch': 'alternate', 'seed': 100})
-    a2 = _run_sources_options({'vm_dispatch': 'alternate', 'seed': 100})
+    a1 = _capture_resolved_family({'vm_dispatch': 'alternate', 'seed': 100})
+    a2 = _capture_resolved_family({'vm_dispatch': 'alternate', 'seed': 100})
     assert a1 == a2
 
 

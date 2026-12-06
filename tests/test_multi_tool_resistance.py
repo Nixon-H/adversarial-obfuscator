@@ -13,18 +13,30 @@ class TestMultiToolResistance:
     Positive test cases for multitoolresistance.
     """
     def test_composite_score(self):
+        # LA-1276: a nonexistent binary has NO measured composite -- the
+        # previous pin required fabricated numbers as if measured.
         mt = MultiToolResistance()
         result = mt.evaluate("/nonexistent/file.bin")
         assert isinstance(result, dict)
         assert 'composite_score' in result
-        assert 0 <= result['composite_score'] <= 100
+        if result['composite_measured']:
+            assert 0 <= result['composite_score'] <= 100
+        else:
+            assert result['composite_score'] is None
+            assert result['composite_note']
 
     def test_partial_tools(self):
+        # LA-1276: tools_tested reports only tools that genuinely ran --
+        # a nonexistent binary yields at most what the host can measure,
+        # never fabricated entries.
         mt = MultiToolResistance()
         result = mt.evaluate("/nonexistent/file.bin")
-        assert len(result['tools_tested']) >= 3
+        assert len(result['tools_tested']) == len([t for t in result['tools_available']])
+        assert not (set(result['tools_tested']) & set(result['tools_simulated']))
 
     def test_no_tools_fallback(self):
+        # honestly-labeled simulation remains available as heuristic
+        # pre-screening (the feature) -- it is simply never measurement.
         mt = MultiToolResistance()
         result = mt.evaluate("/nonexistent/file.bin")
         assert len(result['tools_simulated']) > 0

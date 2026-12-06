@@ -89,11 +89,22 @@ class MultiToolEvaluator:
             tools_tested.append('readelf')
             tools_simulated += 1
 
-        composite = self._compute_composite(scores)
+        # LA-1276: composite derives only from genuinely measured tools;
+        # simulated entries are heuristic estimates, never measurement.
+        # tools_tested lists only tools that actually ran.
+        measured = {t: s for t, s in scores.items()
+                    if not (isinstance(s, dict) and s.get('simulated'))}
+        composite = self._compute_composite(measured)
+        measured_any = bool(measured)
+        really_tested = [t for t in tools_tested if t in measured]
         return {
-            'tools_tested': tools_tested,
+            'tools_tested': really_tested,
             'scores': scores,
-            'composite_score': round(composite, 2),
+            'composite_score': round(composite, 2) if measured_any else None,
+            'composite_measured': measured_any,
+            'composite_note': (None if measured_any else
+                               'no tool genuinely analyzed this artifact; '
+                               'simulated estimates are not resistance evidence'),
             'tools_found': tools_found,
             'tools_simulated': tools_simulated,
         }
@@ -288,12 +299,23 @@ class MultiToolResistance:
         tool_scores['readelf'] = readelf_scores
         tools_simulated.append('readelf')
 
-        composite = self._compute_composite(tool_scores)
+        # LA-1276: the composite is resistance EVIDENCE -- it must derive
+        # only from tools that genuinely ran.  Simulated entries are
+        # heuristic pre-screening estimates, honestly labeled, and never
+        # averaged into measurement.  A binary no tool actually analyzed
+        # (including a nonexistent one) has no measured composite at all.
+        measured = {t: s for t, s in tool_scores.items() if t not in tools_simulated}
+        composite = self._compute_composite(measured)
+        measured_any = bool(measured)
 
         return {
-            'tools_tested': list(tool_scores.keys()),
+            'tools_tested': sorted(measured),
             'scores': tool_scores,
-            'composite_score': round(composite, 2),
+            'composite_score': round(composite, 2) if measured_any else None,
+            'composite_measured': measured_any,
+            'composite_note': (None if measured_any else
+                               'no tool genuinely analyzed this artifact; '
+                               'simulated estimates are not resistance evidence'),
             'tools_available': tools_available,
             'tools_simulated': tools_simulated,
             'tool_results': {
