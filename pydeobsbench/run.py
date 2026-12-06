@@ -227,8 +227,11 @@ def measure_overhead(source_path, artefact_path, runs=5, warmup=1, timeout=180):
                                stdout=subprocess.DEVNULL,
                                stderr=subprocess.DEVNULL, timeout=timeout,
                                env=env)
-            except (subprocess.TimeoutExpired, OSError):
-                return None, 0
+            except (subprocess.TimeoutExpired, OSError) as exc:
+                # LA-1130: callers unpack THREE values -- the two-value
+                # return crashed the whole measurement on a single
+                # transient warmup failure.
+                return None, 0, "warmup failed: %s" % type(exc).__name__
         times, failures = [], 0
         _first_error = [None]
         for _ in range(runs):
@@ -320,6 +323,13 @@ def _semantic_block(target_name, target):
         "source_overlap": eq.source_overlap(target.get("source") or "",
                                             eq.equivalent_source()),
         "coverage": eq.COVERAGE.get(target_name, "none"),
+        # LA-1129: this block measures whether the harness authors'
+        # spec-written equivalent reproduces target behaviour -- an
+        # independence proxy for reconstructability.  It does NOT measure
+        # an attacker's or model's reconstruction, and consumers must not
+        # cite it as attacker-reconstruction evidence.
+        "measurement_basis": ("harness-equivalent reconstruction proxy; "
+                              "not attacker or model reconstruction"),
     }
 
 
