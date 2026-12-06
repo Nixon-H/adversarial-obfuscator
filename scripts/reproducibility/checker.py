@@ -39,6 +39,37 @@ def _hash_file(path: str) -> str:
     return h.hexdigest()
 
 
+def verify_rebuild_equivalence(path_a: str, path_b: str) -> dict:
+    """Compare two independently-built artifacts bitwise.
+
+    LA-813: reproducibility MEANS independently rebuilt outputs match --
+    hashing a single artifact and scanning it for the words 'random' or
+    'time' never measured anything of the kind.  This is the genuine
+    check: identical hashes are reproducible, differing hashes are not,
+    with byte-level diff position as diagnostic evidence.
+    """
+    if not (os.path.isfile(path_a) and os.path.isfile(path_b)):
+        return {"reproducible": None, "error": "missing artifact(s)",
+                "basis": "two_build_comparison"}
+    ha = _hash_file(path_a)
+    hb = _hash_file(path_b)
+    if ha == hb:
+        return {"reproducible": True, "hash": ha,
+                "basis": "two_build_comparison"}
+    first_diff = None
+    with open(path_a, "rb") as fa, open(path_b, "rb") as fb:
+        ba = fa.read(1 << 20)
+        bb = fb.read(1 << 20)
+    for i, (x, y) in enumerate(zip(ba, bb)):
+        if x != y:
+            first_diff = i
+            break
+    return {"reproducible": False, "hash_a": ha, "hash_b": hb,
+            "first_diff_offset": first_diff,
+            "size_match": len(ba) == len(bb),
+            "basis": "two_build_comparison"}
+
+
 def check_result_reproducibility(
     artifact_path: str,
     original_env: Optional[Dict[str, str]] = None,
@@ -59,6 +90,10 @@ def check_result_reproducibility(
         )
 
     content_hash = _hash_file(artifact_path)
+    # LA-813: hashing ONE artifact proves nothing about reproducibility --
+    # that requires comparing independent rebuilds (see
+    # verify_rebuild_equivalence).  What follows is indirect determinism
+    # evidence only, and the score is honestly capped to reflect it.
     try:
         stat = os.stat(artifact_path)
         meta_str = f"{stat.st_size}:{stat.st_mode}"
@@ -68,6 +103,9 @@ def check_result_reproducibility(
 
     artifact_type = _classify_type(artifact_path)
     score, notes = _compute_check_score(artifact_path, original_env, current_env)
+    if score > 50.0:
+        notes.append("LA-813: capped at 50 -- no rebuild comparison performed")
+        score = 50.0
 
     return ReproducibilityResult(
         artifact_type=artifact_type,

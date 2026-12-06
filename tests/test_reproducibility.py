@@ -249,7 +249,9 @@ def test_check_result_reproducibility_static():
         fpath = f.name
     try:
         result = check_result_reproducibility(fpath)
-        assert result.reproducibility_score >= 60.0
+        # LA-813: single-artifact scanning is indirect evidence, honestly
+    # capped at 50 -- only rebuild comparison can certify reproducibility.
+    assert 0.0 < result.reproducibility_score <= 50.0
         assert len(result.content_hash) == 64
         assert len(result.metadata_hash) == 64
     finally:
