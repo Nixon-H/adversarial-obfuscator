@@ -45,7 +45,6 @@ def test_resume_skips_dispatch_and_discovery():
         return R()
     fake_requests.get = fake_get
     fake_requests.post = fake_post
-    import obfuscator.core.utils as utils
     # patch the requests import inside the methods
     real_import = __import__
     import builtins
