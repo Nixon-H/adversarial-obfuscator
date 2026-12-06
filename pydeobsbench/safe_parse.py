@@ -17,9 +17,12 @@ subprocess and no importlib. Everything here is `bytes.find` over a buffer.
 An attacker-supplied artefact can only influence the OUTPUT (which strings are
 reported), never control flow in the probe process.
 
-Encodings handled: UTF-8 (Python str constants are stored as UTF-8 bytes in
-marshal) and latin-1 fallback for non-UTF-8 runs. Both are decoded with
-errors="replace" so a deliberately malformed stream cannot raise.
+Encodings handled: UTF-8 is the primary decoding (Python str constants are
+stored as UTF-8 bytes in marshal), with errors="replace" so valid sequences
+survive byte-exact and a deliberately malformed stream cannot raise. Runs that
+are not valid UTF-8 additionally yield their latin-1 decoding as a separate
+candidate string -- the probe is deliberately over-inclusive, but no decoding
+may corrupt another's valid evidence (LA-1083).
 """
 from __future__ import annotations
 
@@ -52,11 +55,23 @@ def extract_strings(blob, min_len=8, limit=_MAX_STRINGS, max_bytes=_MAX_SCAN_BYT
         run = m.group(0)
         if len(run) < min_len:
             continue
-        try:
-            s = run.decode("utf-8")
-        except UnicodeDecodeError:
-            s = run.decode("latin-1")
+        # LA-1083: never latin-1-decode the whole run on one bad byte --
+        # that turned valid UTF-8 identifiers in the same run into
+        # mojibake and evaded exact needle matching.  The primary decode
+        # is UTF-8 with errors="replace": valid sequences survive
+        # byte-exact, invalid bytes become U+FFFD.  Because this probe is
+        # deliberately over-inclusive (a false positive costs a manual
+        # look, a false negative understates the leak), a run that is NOT
+        # valid UTF-8 additionally yields its latin-1 decoding as a
+        # separate candidate -- neither decoding corrupts the other.
+        s = run.decode("utf-8", errors="replace")
         out.append(s)
+        if len(out) >= limit:
+            break
+        try:
+            run.decode("utf-8")
+        except UnicodeDecodeError:
+            out.append(run.decode("latin-1"))
     return out
 
 

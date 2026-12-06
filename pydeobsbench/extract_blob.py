@@ -105,7 +105,10 @@ def main():
                             capture_output=True, text=True)
         syms = [ln.split()[-1] for ln in nm.stdout.strip().splitlines() if ln.strip()]
         print("  exported symbols: %s" % (syms or "(none)"))
-        rc = 0
+    # LA-1081: rc is sticky -- a truncation, malformed stream or refused
+    # platform on ANY entry fails the run.  Resetting rc = 0 at the loop
+    # tail let a later valid platform erase earlier extraction failures,
+    # so automation treated malformed artifacts as fully analyzed.
     return rc
 
 
