@@ -93,6 +93,24 @@ class VerificationBundler:
         self._manifest_data["bundle_path"] = bundle_path
         self._manifest_data["bundle_sha256"] = file_sha256(bundle_path)
         self._manifest_data["total_files"] = collection["total_entries"]
+        # LA-1009: genuine authentication, not just hashing.  SHA-256
+        # alone is tamper-evident only against accidental corruption --
+        # an adversary re-hashes after modification.  Sign with the
+        # project's established machinery; when no key is configured the
+        # bundle is HONESTLY labeled unsigned rather than inheriting the
+        # 'signed bundle' documentation claim.
+        try:
+            from scripts.artifact_sign import sign_artifact_auto
+            sig = sign_artifact_auto(bundle_path)
+        except Exception:
+            sig = None
+        if sig:
+            self._manifest_data["bundle_signature"] = sig
+            self._manifest_data["authentication"] = sig.get("algo", "unknown")
+        else:
+            self._manifest_data["authentication"] = (
+                "UNSIGNED: no signing key configured -- hash-only, "
+                "not tamper-evident against adversarial modification")
         summary_path = os.path.join(self.output_dir, "bundle_summary.json")
         with open(summary_path, "w") as f:
             json.dump(self._manifest_data, f, indent=2)
