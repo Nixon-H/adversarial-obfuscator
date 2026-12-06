@@ -133,7 +133,8 @@ class RuntimeTruthMonitor:
         computes gaps, and produces a truth score.
 
         Inputs:
-        build_dir — optional build directory override (unused, kept for API)
+        build_dir — build directory whose artifacts are executed for
+        genuine runtime observation (LA-850: no longer unused)
 
         Outputs:
         Dict with intended_execution, actual_evidence, gaps, truth_score.
@@ -142,8 +143,23 @@ class RuntimeTruthMonitor:
         actual = self._gather_actual_evidence(intended)
         gaps = self._compute_gaps(intended, actual)
         truth_score = self._compute_truth_score(intended, actual, gaps)
+        # LA-850: genuine runtime observation -- the static scan alone was
+        # presented as runtime truth with build_dir explicitly unused.
+        runtime_obs = self._observe_runtime_evidence(build_dir) if build_dir else {
+            "observation_kind": "subprocess execution",
+            "observed": False,
+            "reason": "no build_dir supplied",
+            "artifacts": [],
+        }
 
         return {
+            # LA-850: evidence-kind honesty -- static source scan and
+            # subprocess execution are different evidence classes.
+            "evidence_kinds": {
+                "static_scan": "source text assertions/keywords -- not execution",
+                "runtime_observation": runtime_obs.get("observation_kind"),
+            },
+            "runtime_observation": runtime_obs,
             "intended_execution": [
                 {
                     "stage_name": i.stage_name,
@@ -303,6 +319,61 @@ class RuntimeTruthMonitor:
 
         intended.sort(key=lambda i: i.line_number)
         return intended
+
+    def _observe_runtime_evidence(self, build_dir: str) -> dict[str, Any]:
+        """Execute observable build artifacts and record real runtime evidence.
+
+        LA-850: runtime truth requires runtime observation.  This executes
+        artifact entry points with a bounded timeout and records exit
+        status, output presence, and duration -- genuine execution
+        evidence, distinct from the static source scan which is labeled
+        as such.
+        """
+        observations: list[dict[str, Any]] = []
+        if not build_dir or not os.path.isdir(build_dir):
+            return {"observation_kind": "subprocess execution",
+                    "observed": False,
+                    "reason": "build directory absent",
+                    "artifacts": []}
+        import subprocess
+        import time as _time
+        candidates = []
+        for fname in sorted(os.listdir(build_dir))[:40]:
+            fpath = os.path.join(build_dir, fname)
+            if not os.path.isfile(fpath):
+                continue
+            if fname.endswith(".py"):
+                candidates.append((fpath, [sys.executable, fpath]))
+            elif os.access(fpath, os.X_OK) and not fname.endswith((".json", ".md", ".txt")):
+                candidates.append((fpath, [fpath]))
+        for fpath, argv in candidates[:6]:
+            start = _time.time()
+            try:
+                proc = subprocess.run(
+                    argv, capture_output=True, timeout=10,
+                    cwd=build_dir,
+                )
+                observations.append({
+                    "artifact": os.path.basename(fpath),
+                    "exit_code": proc.returncode,
+                    "stdout_bytes": len(proc.stdout),
+                    "stderr_bytes": len(proc.stderr),
+                    "duration_s": round(_time.time() - start, 3),
+                    "executed": True,
+                })
+            except subprocess.TimeoutExpired:
+                observations.append({
+                    "artifact": os.path.basename(fpath),
+                    "executed": False, "reason": "timeout",
+                })
+            except (OSError, PermissionError) as exc:
+                observations.append({
+                    "artifact": os.path.basename(fpath),
+                    "executed": False, "reason": f"{type(exc).__name__}",
+                })
+        return {"observation_kind": "subprocess execution",
+                "observed": bool(observations),
+                "artifacts": observations}
 
     def _gather_actual_evidence(
         self, intended: list[IntendedExecution]
@@ -480,5 +551,7 @@ class RuntimeTruthMonitor:
         validation_ratio = phases_with_validation / max(len(intended), 1)
         gap_penalty = phases_with_gaps / max(len(intended), 1)
 
-        score = (coverage_ratio * 0.4 + validation_ratio * 0.4) * (1 - gap_penalty * 0.5)
+        # LA-851: weights must sum to 1.0 for perfect evidence -- 0.4+0.4
+        # capped every conceivable scan at 80/100.
+        score = (coverage_ratio * 0.5 + validation_ratio * 0.5) * (1 - gap_penalty * 0.5)
         return round(max(0.0, min(1.0, score)) * 100, 2)
