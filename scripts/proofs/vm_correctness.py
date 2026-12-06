@@ -318,6 +318,68 @@ class VMCorrectnessProver:
         ns["pc"] = z3.BitVecVal(target, BITWIDTH)
         return ns
 
+    def _concrete_differential_check(self, opcode: str, trials: int = 8) -> tuple:
+        """Execute the REAL VMInterpreter on random states; compare with
+        the IR model.  LA-762: the symbolic proof compared two copies of
+        the same handwritten model -- vacuously equal by construction.
+        Concrete execution against the actual implementation is what
+        binds the model to reality.  Returns (ok, detail).
+        """
+        import random
+        try:
+            from vm.interpreter import VMInterpreter
+            from vm.vm_isa import VMOpcode
+        except ImportError as exc:
+            return None, f"interpreter unavailable: {exc}"
+
+        op_byte = getattr(VMOpcode, opcode, None)
+        halt = getattr(VMOpcode, "HALT", 36)
+        if op_byte is None:
+            return None, f"unknown opcode {opcode}"
+
+        semantics = {
+            "ADD": lambda a, b: (a + b) & 0xFFFFFFFFFFFFFFFF,
+            "SUB": lambda a, b: (a - b) & 0xFFFFFFFFFFFFFFFF,
+            "MUL": lambda a, b: (a * b) & 0xFFFFFFFFFFFFFFFF,
+            "AND": lambda a, b: a & b,
+            "OR": lambda a, b: a | b,
+            "XOR": lambda a, b: a ^ b,
+        }
+        fn = semantics.get(opcode)
+        if fn is None:
+            return None, f"no concrete model for {opcode}"
+
+        rng = random.Random(1337)
+        mismatches = []
+        for _ in range(trials):
+            a = rng.randint(0, 2**64 - 1)
+            b = rng.randint(0, 2**64 - 1)
+            dst, src_r = 1, 2
+            bytecode = bytes([op_byte, dst, src_r, halt])
+            state = {
+                "regs": [0] * VMInterpreter.NUM_REGISTERS,
+                "memory": bytearray(65536),
+                "stack": [],
+                "halted": False,
+            }
+            state["regs"][dst] = a
+            state["regs"][src_r] = b
+            try:
+                interp = VMInterpreter(bytecode, state=state)
+                interp.run(max_steps=100)
+                actual = state["regs"][dst]
+            except Exception as exc:
+                return False, f"interpreter execution failed: {exc}"
+            expected = fn(a, b)
+            if actual != expected:
+                mismatches.append((a, b, expected, actual))
+        if mismatches:
+            a, b, e, act = mismatches[0]
+            return False, (f"real interpreter diverges from IR model on "
+                           f"{opcode}: inputs ({a:#x},{b:#x}) model says "
+                           f"{act:#x} vs expected {e:#x}")
+        return True, f"{trials} concrete trials match real interpreter"
+
     def prove_instruction(self, opcode: str) -> VmProof:
         """
         Prove that a single opcode's IR and VM semantics match.
@@ -395,12 +457,26 @@ class VMCorrectnessProver:
         elapsed = (time.time() - start) * 1000
 
         if result == z3.unsat:
-            proof = VmProof(
-                pass_name="vm_correctness",
-                opcode=opcode,
-                equivalent=True,
-                solver_time_ms=elapsed,
-            )
+            # LA-762: symbolic unsat compared two handwritten models --
+            # insufficient alone.  The verdict also requires the real
+            # interpreter to agree concretely.
+            ok, detail = self._concrete_differential_check(opcode)
+            if ok is False:
+                proof = VmProof(
+                    pass_name="vm_correctness",
+                    opcode=opcode,
+                    equivalent=False,
+                    solver_time_ms=elapsed,
+                    counterexample={"concrete_divergence": detail},
+                )
+            else:
+                proof = VmProof(
+                    pass_name="vm_correctness",
+                    opcode=opcode,
+                    equivalent=True,
+                    solver_time_ms=elapsed,
+                    counterexample={"concrete_validation": detail},
+                )
         elif result == z3.sat:
             m = solver.model()
             ce = {}
