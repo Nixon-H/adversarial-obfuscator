@@ -168,14 +168,34 @@ def test_chained_comparison_models_python_semantics():
 # ---------------------------------------------------------------------------
 
 @pytest.mark.skipif(z3_missing, reason="z3 not available")
-def test_reassignment_declines_instead_of_false_certifying():
-    """`x = 1; x = x + 1` constrained the SAME z3 variable twice, making the
-    formula UNSAT — and unsat reads back as 'equivalent' in the checker.
-    Verified pre-fix: two programs returning different constants were
-    certified equivalent.  Non-SSA input must decline."""
-    from scripts.validation.ast_to_smt import ast_to_smt_formula, _SmtUnsupported
-    with pytest.raises(_SmtUnsupported):
-        ast_to_smt_formula("x = 1\nx = x + 1\nreturn x\n")
+def test_reassignment_does_not_false_certify():
+    """`x = 1; x = x + 1` originally constrained the SAME z3 variable twice,
+    making the formula UNSAT — and unsat reads back as 'equivalent' in the
+    checker. Verified pre-fix: two programs returning different constants
+    were certified equivalent. The encoder now SSA-versions every binding
+    (x!1, x!2), so the false certification is impossible AND correct
+    equivalences still prove. Both directions pinned."""
+    from scripts.validation.ast_to_smt import ast_to_smt_formula
+    from scripts.validation.equivalence import EquivalenceChecker
+    checker = EquivalenceChecker(timeout_ms=10000)
+
+    def equivalent(src1, src2):
+        f1, t1 = ast_to_smt_formula(src1)
+        f2, t2 = ast_to_smt_formula(src2)
+        inputs = list(set(t1.get_input_vars()) | set(t2.get_input_vars()))
+        return checker.check_with_formulas(
+            f1, f2, t1.get_output_var(), t2.get_output_var(), inputs).equivalent
+
+    # the original false certification: result-2 vs result-1 must NEVER
+    # read back as equivalent
+    assert not equivalent(
+        "def f():\n    x = 1\n    x = x + 1\n    return x\n",
+        "def f():\n    x = 1\n    return x\n")
+    # and the SSA encoding is genuinely correct, not just conservative:
+    # x=1; x=x+1 really is the same program as x=2
+    assert equivalent(
+        "def f():\n    x = 1\n    x = x + 1\n    return x\n",
+        "def f():\n    x = 2\n    return x\n")
 
 
 @pytest.mark.skipif(z3_missing, reason="z3 not available")
@@ -213,18 +233,29 @@ def test_bare_expression_statement_imposes_no_constraint():
 
 
 @pytest.mark.skipif(z3_missing, reason="z3 not available")
-def test_branch_exclusive_assignment_does_not_false_decline():
-    """Assigning x in mutually exclusive branches is not a reassignment;
-    only the shared continuation must treat it as assigned."""
-    from scripts.validation.ast_to_smt import ast_to_smt_formula, _SmtUnsupported
-    # exclusive branches: no decline
-    ast_to_smt_formula(
-        "def f(c):\n    if c:\n        x = 1\n    else:\n        x = 2\n    return x\n")
-    # but a further assignment in the shared continuation IS a reassignment
-    with pytest.raises(_SmtUnsupported):
-        ast_to_smt_formula(
-            "def f(c):\n    if c:\n        x = 1\n    else:\n        x = 2\n"
-            "    x = 3\n    return x\n")
+def test_branch_assignment_encodes_correct_merge_and_dominance():
+    """Assigning x in mutually exclusive branches needs a phi merge; a
+    further assignment in the shared continuation dominates it. With SSA
+    versioning both are real encodings, so the pin is semantic: the merge
+    must equal the ternary, and the continuation must equal the constant."""
+    from scripts.validation.ast_to_smt import ast_to_smt_formula
+    from scripts.validation.equivalence import EquivalenceChecker
+    checker = EquivalenceChecker(timeout_ms=10000)
+
+    def equivalent(src1, src2):
+        f1, t1 = ast_to_smt_formula(src1)
+        f2, t2 = ast_to_smt_formula(src2)
+        inputs = list(set(t1.get_input_vars()) | set(t2.get_input_vars()))
+        return checker.check_with_formulas(
+            f1, f2, t1.get_output_var(), t2.get_output_var(), inputs).equivalent
+
+    assert equivalent(
+        "def f(c):\n    if c:\n        x = 1\n    else:\n        x = 2\n    return x\n",
+        "def f(c):\n    x = 1 if c else 2\n    return x\n")
+    assert equivalent(
+        "def f(c):\n    if c:\n        x = 1\n    else:\n        x = 2\n"
+        "    x = 3\n    return x\n",
+        "def f(c):\n    x = 3\n    return x\n")
 
 
 @pytest.mark.skipif(z3_missing, reason="z3 not available")
