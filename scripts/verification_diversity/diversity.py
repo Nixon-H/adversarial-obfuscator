@@ -203,19 +203,197 @@ class VerificationDiversityAnalyzer:
             })
         return findings
 
+    # LA-1017: the symbolic pass is a genuine structural control-flow
+    # decision analysis.  The previous heuristic (``2 ** count(If/IfExp)``
+    # capped at ten branches) ignored loops, exception handlers, recursion,
+    # and short-circuit boolean state while presenting the result as a
+    # symbolic path count.  The analysis below accounts for every decision
+    # category and honestly flags input-dependent path spaces instead of
+    # fabricating a finite number.
+
+    # Saturation ceiling for the abstract path bound: beyond 2**20 the
+    # exact exponent carries no analytical value, and the bound is reported
+    # with ``path_bound_saturated: True`` rather than as a mixed-type
+    # string sentinel.
+    _PATH_BOUND_SATURATION = 1 << 20
+
+    _NESTED_SCOPE_NODES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+    _MATCH_CASE_NODE = getattr(ast, "match_case", None)
+
+    @classmethod
+    def _collect_scope_stats(cls, scope_node) -> tuple[dict, list]:
+        """
+        Collect decision-point statistics for one scope's direct body.
+
+        Nested function/lambda bodies are NOT descended into here; they are
+        returned in the second tuple element so each can be analyzed as its
+        own unit (their decisions only execute when the nested callable is
+        invoked, not when the enclosing scope runs).
+
+        Counted decision categories:
+          - If / IfExp branches
+          - short-circuit boolean operands (each BoolOp operand past the
+            first is a genuine short-circuit decision point)
+          - except handlers (each handler is an exceptional-control-flow
+            decision point)
+          - match-case clauses (each case is a match-or-fall-through
+            decision point)
+          - comprehension conditions (element-wise filtering decisions)
+          - statement loops (for/while): each is one decision point under
+            the zero-or-one-iteration abstraction AND marks the true path
+            space as input-dependent, since iteration counts are not
+            statically bounded
+          - comprehension loops: tracked separately in the breakdown; they
+            iterate input dependently as well
+        """
+        stats = {
+            "if_branches": 0,
+            "bool_shortcircuits": 0,
+            "exception_handlers": 0,
+            "match_cases": 0,
+            "comprehension_ifs": 0,
+            "for_while_loops": 0,
+            "comprehension_loops": 0,
+            "returns": 0,
+        }
+        nested: list = []
+
+        def visit(node) -> None:
+            if isinstance(node, cls._NESTED_SCOPE_NODES):
+                nested.append(node)
+                # Decorators/defaults of the nested definition evaluate
+                # in this scope but almost never carry decisions; not
+                # counting them is a documented approximation.
+                return
+            if isinstance(node, (ast.If, ast.IfExp)):
+                stats["if_branches"] += 1
+            elif isinstance(node, ast.BoolOp) and isinstance(node.op, (ast.And, ast.Or)):
+                stats["bool_shortcircuits"] += max(0, len(node.values) - 1)
+            elif isinstance(node, ast.ExceptHandler):
+                stats["exception_handlers"] += 1
+            elif isinstance(node, (ast.For, ast.AsyncFor, ast.While)):
+                stats["for_while_loops"] += 1
+            elif isinstance(node, ast.comprehension):
+                stats["comprehension_loops"] += 1
+                stats["comprehension_ifs"] += len(node.ifs)
+            elif isinstance(node, ast.Return):
+                stats["returns"] += 1
+            elif cls._MATCH_CASE_NODE is not None and isinstance(node, cls._MATCH_CASE_NODE):
+                stats["match_cases"] += 1
+            for child in ast.iter_child_nodes(node):
+                visit(child)
+
+        body = scope_node.body if isinstance(scope_node.body, list) else [scope_node.body]
+        for stmt in body:
+            visit(stmt)
+        return stats, nested
+
+    @classmethod
+    def _analyze_module_units(cls, tree) -> list[dict]:
+        """
+        Analyze every scope unit in a module: module-level code plus each
+        function/lambda (recursively, with qualified names where known).
+        """
+        units: list[dict] = []
+
+        def add_scope(qualname: str, node) -> None:
+            stats, nested = cls._collect_scope_stats(node)
+            # Collect the bare names this scope directly calls, excluding
+            # nested-scope bodies so each unit's call edges reflect its own
+            # behavior (nested units contribute their own edges when
+            # analyzed).
+            called: set[str] = set()
+
+            def collect_calls(scope) -> None:
+                body = scope.body if isinstance(scope.body, list) else [scope.body]
+                stack = list(body)
+                while stack:
+                    cur = stack.pop()
+                    if isinstance(cur, cls._NESTED_SCOPE_NODES):
+                        continue
+                    if isinstance(cur, ast.Call):
+                        func = cur.func
+                        if isinstance(func, ast.Name):
+                            called.add(func.id)
+                        elif isinstance(func, ast.Attribute):
+                            called.add(func.attr)
+                    stack.extend(ast.iter_child_nodes(cur))
+
+            collect_calls(node)
+            units.append({
+                "name": qualname,
+                "stats": stats,
+                "calls": called,
+            })
+            for child in nested:
+                if isinstance(child, ast.Lambda):
+                    child_name = "<lambda>"
+                else:
+                    child_name = child.name
+                add_scope("%s.%s" % (qualname, child_name), child)
+
+        add_scope("<module>", tree)
+        return units
+
+    @staticmethod
+    def _recursive_units(units: list[dict]) -> list[str]:
+        """
+        Detect recursion conservatively over the module's simple-name call
+        graph: a unit is recursive when its bare name can reach itself
+        through calls of length >= 1 (covers both direct self-calls and
+        indirect mutual recursion).  Simple-name matching can overmerge
+        same-named functions in different scopes, which overapproximates
+        recursion -- the honest conservative direction for an
+        input-dependence flag, and documented as such.
+        """
+        graph: dict[str, set[str]] = {}
+        for unit in units:
+            base = unit["name"].split(".")[-1]
+            graph.setdefault(base, set())
+            graph[base] |= {c for c in unit["calls"] if c != "<module>"}
+        recursive: set[str] = set()
+        for start in graph:
+            # reachability of `start` from itself through >= 1 edge
+            frontier = list(graph.get(start, ()))
+            seen: set[str] = set()
+            found = False
+            while frontier and not found:
+                cur = frontier.pop()
+                if cur == start:
+                    found = True
+                    break
+                if cur in seen:
+                    continue
+                seen.add(cur)
+                frontier.extend(graph.get(cur, ()))
+            if found:
+                recursive.add(start)
+        return sorted(recursive)
+
     def symbolic_verify(self) -> list[dict]:
         """
         symbolic_verify
 
         Purpose:
-        Estimates symbolic path complexity for each phase file by counting
-        branches and returns.
+        Performs a structural control-flow decision analysis for each stage
+        file: counts every decision-point category (branches, short-circuit
+        boolean operands, exception handlers, match cases, comprehension
+        conditions, loops), detects recursion over the module call graph,
+        and reports a saturated abstract path bound whose semantics are
+        explicitly the zero-or-one-iteration model.  When loops or
+        recursion are present the exact path space is input-dependent and
+        no finite static bound exists; this is flagged honestly via
+        ``paths_input_dependent`` rather than hidden behind a fabricated
+        number.
 
         Inputs:
         None
 
         Outputs:
-        List of dicts with module, branches, returns, estimated_paths, status.
+        List of dicts with module, branches, returns, decision_points,
+        decision_breakdown, recursive_functions, paths_input_dependent,
+        abstract_path_bound, path_bound_saturated, measurement_basis,
+        status.
         """
         findings: list[dict] = []
         if not os.path.isdir(self.stages_dir):
@@ -225,19 +403,69 @@ class VerificationDiversityAnalyzer:
                 fpath = os.path.join(self.stages_dir, fname)
                 with open(fpath, encoding="utf-8") as f:
                     content = f.read()
-                tree = ast.parse(content)
+                try:
+                    tree = ast.parse(content)
+                except SyntaxError as exc:
+                    findings.append({
+                        "module": fname,
+                        "status": "parse_failed",
+                        "parse_error": "%s: %s" % (type(exc).__name__, exc),
+                        "measurement_basis": "cfg_decision_point_analysis",
+                    })
+                    continue
+                units = self._analyze_module_units(tree)
+                recursive = self._recursive_units(units)
+                breakdown = {
+                    "if_branches": 0,
+                    "bool_shortcircuits": 0,
+                    "exception_handlers": 0,
+                    "match_cases": 0,
+                    "comprehension_ifs": 0,
+                    "for_while_loops": 0,
+                    "comprehension_loops": 0,
+                }
                 branches = 0
                 returns = 0
-                for node in ast.walk(tree):
-                    if isinstance(node, (ast.If, ast.IfExp)):
-                        branches += 1
-                    elif isinstance(node, ast.Return):
-                        returns += 1
+                for unit in units:
+                    for key in breakdown:
+                        breakdown[key] += unit["stats"][key]
+                    branches += unit["stats"]["if_branches"]
+                    returns += unit["stats"]["returns"]
+                # Under the zero-or-one-iteration abstraction each loop is
+                # exactly one binary decision (skip vs single iteration);
+                # comprehension iteration always executes and contributes
+                # no divergence under that model, while its conditions do.
+                decision_points = (
+                    breakdown["if_branches"]
+                    + breakdown["bool_shortcircuits"]
+                    + breakdown["exception_handlers"]
+                    + breakdown["match_cases"]
+                    + breakdown["comprehension_ifs"]
+                    + breakdown["for_while_loops"]
+                )
+                input_dependent = bool(
+                    breakdown["for_while_loops"]
+                    or breakdown["comprehension_loops"]
+                    or recursive
+                )
+                saturated = decision_points > 20
+                abstract_bound = self._PATH_BOUND_SATURATION if saturated else 2 ** decision_points
                 findings.append({
                     "module": fname,
                     "branches": branches,
                     "returns": returns,
-                    "estimated_paths": 2 ** branches if branches <= 10 else ">1024",
+                    "decision_points": decision_points,
+                    "decision_breakdown": breakdown,
+                    "recursive_functions": recursive,
+                    "paths_input_dependent": input_dependent,
+                    "abstract_path_bound": abstract_bound,
+                    "path_bound_saturated": saturated,
+                    "measurement_basis": (
+                        "cfg_decision_point_analysis_zero_one_iteration: "
+                        "each binary decision at most doubles abstract paths; "
+                        "loops/recursion make the concrete path space "
+                        "input-dependent and are flagged, not bounded"
+                    ),
                     "status": "analyzed",
                 })
         return findings
