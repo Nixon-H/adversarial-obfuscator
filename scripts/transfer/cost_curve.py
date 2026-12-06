@@ -96,26 +96,42 @@ PROPERTIES = [
 ]
 
 
-def _apply(path, props):
-    """Run the frozen property set at one build; return (hits, probes)."""
+def _apply(path, props, order=None, state=None):
+    """Run the property set at one build; return (hits, probes).
+
+    LA-925: ``order`` is the attacker-adapted probe ordering learned
+    from previously analysed builds (state["elim_rank"]); ``state``
+    accumulates per-property elimination positions so cost on build k
+    genuinely reflects knowledge from builds 0..k-1.
+    """
     spec = importlib.util.spec_from_file_location("cc_%d" % abs(hash(path)), path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     names = [n for n in dir(mod) if not n.startswith("__")]
     hits, probes = [], 0
+    idx_order = order if order is not None else list(range(len(props)))
     for name in names:
         fn = getattr(mod, name, None)
         if not callable(fn):
             continue
         ok = True
-        for p in props:
+        for step, pi in enumerate(idx_order):
+            p = props[pi]
             probes += 1
             try:
                 if not p(fn):
                     ok = False
+                    # record WHERE this property eliminated the
+                    # candidate -- the transferable knowledge.
+                    if state is not None:
+                        state.setdefault("elim_positions", {}).setdefault(
+                            pi, []).append(step)
                     break
             except Exception:
                 ok = False
+                if state is not None:
+                    state.setdefault("elim_positions", {}).setdefault(
+                        pi, []).append(step)
                 break
         if ok:
             hits.append(name)
@@ -125,6 +141,10 @@ def _apply(path, props):
 def main():
     src = _module_source()
     rows = []
+    # LA-925: attacker state accumulates across analysed builds.  The
+    # probe ordering for build k is derived from elimination positions
+    # observed on builds 0..k-1 -- cost genuinely measures accumulation.
+    state = {}
     for k in range(0, 6):
         with tempfile.TemporaryDirectory(prefix="nxk_cost_") as td:
             t0 = time.monotonic()
@@ -133,8 +153,17 @@ def main():
             p = os.path.join(td, "b%d.py" % k)
             open(p, "w", encoding="utf-8").write(code)
 
+            # adapt probe order from accumulated elimination evidence:
+            # properties observed eliminating candidates earlier go first.
+            order = None
+            elim = state.get("elim_positions")
+            if elim:
+                mean_pos = {pi: sum(v) / len(v) for pi, v in elim.items() if v}
+                order = sorted(range(len(PROPERTIES)),
+                               key=lambda pi: mean_pos.get(pi, len(PROPERTIES)))
+
             t1 = time.monotonic()
-            hits, probes = _apply(p, PROPERTIES)
+            hits, probes = _apply(p, PROPERTIES, order=order, state=state)
             apply_s = time.monotonic() - t1
 
             cpu = build_s + apply_s
@@ -146,6 +175,8 @@ def main():
                 "apply_s": round(apply_s, 4),
                 "cpu_s": round(cpu, 4),
                 "charged_s": round(cpu + EXEC_CHARGE_S * probes, 3),
+                "prior_builds_analysed": k,
+                "probe_order_adapted": order is not None,
             })
     print(json.dumps(rows, indent=2))
     keys = [r["identifiable"] for r in rows]
