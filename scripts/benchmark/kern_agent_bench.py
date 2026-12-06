@@ -484,18 +484,40 @@ def _kern_chat(model: str, messages: list[dict], tools: list[dict] | None,
     raise RuntimeError(last_error or "Kern request failed")
 
 
-def _assistant_message(message: dict) -> dict:
-    """Keep only fields the next chat turn accepts."""
-    out: dict[str, Any] = {"role": "assistant", "content": message.get("content") or ""}
-    if message.get("tool_calls"):
-        out["tool_calls"] = message["tool_calls"]
-    elif message.get("function_call"):
-        call = message["function_call"]
-        out["tool_calls"] = [{
-            "id": f"call_{abs(hash(json.dumps(call, sort_keys=True))) & 0xFFFFFFFF:08x}",
+def _normalize_tool_calls(message: dict, rounds: int) -> list[dict]:
+    """Canonical tool-call list for one assistant message.
+
+    Line audit LA-332: legacy ``function_call`` responses used to get an
+    execution ID synthesized in the main loop (``call_<round>``) while
+    ``_assistant_message`` independently fabricated a DIFFERENT
+    hash-based ID for the conversation history.  The tool response then
+    referenced an ID never present in the assistant turn the provider
+    received -- protocol errors or silently dropped tool context.
+    Normalise exactly once per message: the execution path and the
+    history entry share the same objects."""
+    tool_calls = message.get("tool_calls") or []
+    if tool_calls:
+        return list(tool_calls)
+    if message.get("function_call"):
+        return [{
+            "id": f"call_{rounds:04d}",
             "type": "function",
-            "function": call,
+            "function": message["function_call"],
         }]
+    return []
+
+
+def _assistant_message(message: dict, tool_calls: list[dict] | None = None) -> dict:
+    """Keep only fields the next chat turn accepts.
+
+    ``tool_calls`` must be the normalised list from
+    ``_normalize_tool_calls`` when the message carries legacy
+    ``function_call`` — re-deriving IDs here independently was the
+    LA-332 mismatch."""
+    out: dict[str, Any] = {"role": "assistant", "content": message.get("content") or ""}
+    calls = tool_calls if tool_calls is not None else (message.get("tool_calls") or [])
+    if calls:
+        out["tool_calls"] = calls
     return out
 
 
@@ -685,14 +707,8 @@ def run(args: argparse.Namespace) -> dict:
                 "finish_reason": choice.get("finish_reason"),
             })
             message = choice.get("message") or {}
-            tool_calls = message.get("tool_calls") or []
-            if not tool_calls and message.get("function_call"):
-                tool_calls = [{
-                    "id": f"call_{rounds:04d}",
-                    "type": "function",
-                    "function": message["function_call"],
-                }]
-            messages.append(_assistant_message(message))
+            tool_calls = _normalize_tool_calls(message, rounds)
+            messages.append(_assistant_message(message, tool_calls))
 
             if not tool_calls:
                 final_message = message
