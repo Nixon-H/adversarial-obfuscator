@@ -58,23 +58,45 @@ def _ast_depth(tree):
 
 
 def _cfg_blocks_and_edges(tree):
-    blocks = set()
+    """Control-flow shape extraction over the WHOLE tree.
+
+    LA-452: only direct control-statement children of FunctionDef used to
+    count -- module-level control flow, nested conditionals and loops,
+    exception handlers, async functions and match statements were all
+    invisible, so structurally different programs certified as similar.
+    Every control-flow node anywhere in the tree now contributes, typed
+    by construct.
+    """
+    blocks = 0
     edges = Counter()
 
     for node in ast.walk(tree):
-        if isinstance(node, ast.FunctionDef):
-            blocks.add(id(node))
-            for child in ast.iter_child_nodes(node):
-                if isinstance(child, (ast.If, ast.For, ast.While, ast.Try, ast.With)):
-                    blocks.add(id(child))
-                    edges["branch"] += 1
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            blocks += 1
             edges["sequential"] += 1
+        elif isinstance(node, ast.If):
+            blocks += 1
+            edges["branch_conditional"] += 1
+        elif isinstance(node, (ast.For, ast.AsyncFor)):
+            blocks += 1
+            edges["branch_loop"] += 1
+        elif isinstance(node, ast.While):
+            blocks += 1
+            edges["branch_loop"] += 1
+        elif isinstance(node, ast.Try):
+            blocks += 1
+            edges["branch_exception"] += len(node.handlers) or 1
+        elif isinstance(node, (ast.With, ast.AsyncWith)):
+            edges["context"] += 1
+        elif isinstance(node, ast.Match) if hasattr(ast, "Match") else False:
+            blocks += 1
+            edges["branch_match"] += len(getattr(node, "cases", [])) or 1
         if isinstance(node, (ast.Return, ast.Raise)):
             edges["exit"] += 1
         if isinstance(node, ast.Call):
             edges["call"] += 1
 
-    return len(blocks), edges
+    return blocks, edges
 
 
 def _kl_divergence(p, q, eps=1e-10):
@@ -139,33 +161,59 @@ def compute_ast_similarity(tree_a, tree_b) -> float:
 
 
 def compute_bytecode_similarity(path_a: str, path_b: str) -> float:
+    """Similarity of the COMPILED bytecode of two Python variants.
+
+    LA-451: this metric opened both paths as raw bytes and n-grammed
+    whatever file text it found -- Python SOURCE, not bytecode -- while
+    feeding every overall-diversity score under the bytecode meaning.
+    The inputs are source variants, so the honest bytecode comparison is:
+    compile each source, extract the opcode stream of every code object
+    (module plus nested functions), and n-gram THAT.  Sources that fail
+    to compile contribute nothing rather than fake bytecode.
+    """
     try:
-        with open(path_a, "rb") as f:
-            data_a = f.read()
-        with open(path_b, "rb") as f:
-            data_b = f.read()
-
-        def ngrams(data, n=4):
-            c = Counter()
-            for i in range(len(data) - n + 1):
-                c[data[i : i + n]] += 1
-            return c
-
-        ng_a = ngrams(data_a)
-        ng_b = ngrams(data_b)
-
-        intersection = sum((ng_a & ng_b).values())
-        union = sum((ng_a | ng_b).values())
-        jaccard = intersection / max(union, 1)
-
-        norm_a = _normalize_counter(ng_a)
-        norm_b = _normalize_counter(ng_b)
-        js = _jensen_shannon(norm_a, norm_b)
-        js_sim = 1.0 - min(1.0, js)
-
-        return round(jaccard * 0.5 + js_sim * 0.5, 4)
-    except Exception:
+        with open(path_a, encoding="utf-8") as f:
+            src_a = f.read()
+        with open(path_b, encoding="utf-8") as f:
+            src_b = f.read()
+    except (OSError, UnicodeDecodeError):
         return 0.0
+
+    def opcode_stream(source):
+        try:
+            code = compile(source, "<variant>", "exec")
+        except (SyntaxError, ValueError):
+            return b""
+        import dis
+        stream = bytearray()
+
+        def walk_code(co):
+            for ins in dis.get_instructions(co):
+                stream.append(ins.opcode)
+            for const in co.co_consts:
+                if hasattr(const, "co_code"):
+                    walk_code(const)
+
+        walk_code(code)
+        return bytes(stream)
+
+    data_a = opcode_stream(src_a)
+    data_b = opcode_stream(src_b)
+    if not data_a or not data_b:
+        return 0.0
+
+    def ngrams(data, n=4):
+        c = Counter()
+        for i in range(len(data) - n + 1):
+            c[data[i:i + n]] += 1
+        return c
+
+    ng_a = ngrams(data_a)
+    ng_b = ngrams(data_b)
+    norm_a = _normalize_counter(ng_a)
+    norm_b = _normalize_counter(ng_b)
+    js = _jensen_shannon(norm_a, norm_b)
+    return round(1.0 - min(1.0, js), 4)
 
 
 def compute_ir_similarity(tree_a, tree_b) -> float:
