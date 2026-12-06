@@ -91,14 +91,27 @@ impl TeePartition {
         {
             if self.tee_type == TeeType::IntelSgx {
                 let enclave_path = std::str::from_utf8(payload).unwrap_or("enclave.signed.so");
-                match SgxEnclave::new(enclave_path, true) {
+                // Line audit LA-097: debug mode was hard-coded on, which
+                // leaves enclave memory inspectable under SGX debug
+                // semantics — no production path existed at all.  Debug is
+                // now OFF by default (production-secure); it is opt-in via
+                // NX_SGX_DEBUG=1 for development against unsigned enclaves,
+                // which cannot launch in production mode.
+                let debug = std::env::var("NX_SGX_DEBUG")
+                    .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+                    .unwrap_or(false);
+                match SgxEnclave::new(enclave_path, debug) {
                     Ok(enclave) => {
+                        // Line audit LA-096: the urts level cannot obtain
+                        // MRENCLAVE (the measurement field is zeros, not the
+                        // real measurement) — report that honestly instead of
+                        // printing zeros formatted as a real measurement.
                         self.measurement = enclave.measurement;
                         self.sgx_enclave = Some(enclave);
                         self.enclave_initialized = true;
                         eprintln!(
-                            "TEE: SGX enclave initialized — MRENCLAVE={:02x?}",
-                            self.measurement
+                            "TEE: SGX enclave initialized — MRENCLAVE unavailable at urts level (debug={})",
+                            debug
                         );
                         return Ok(());
                     }

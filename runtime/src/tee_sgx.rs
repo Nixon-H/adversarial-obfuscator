@@ -126,7 +126,10 @@ pub fn validate_enclave_path(enclave_path: &str) -> Result<std::ffi::CString, St
 pub struct SgxEnclave {
     /// Opaque SGX enclave identifier.
     pub enclave_id: sgx_enclave_id_t,
-    /// MRENCLAVE measurement (SHA-256 of the enclave build).
+    /// MRENCLAVE measurement.  This is UNAVAILABLE at the untrusted urts
+    /// level (sgx_misc_attribute_t does not carry it), so the hardware path
+    /// always reports zeros here -- it is not the real measurement and must
+    /// not be consumed as one (LA-096).
     pub measurement: [u8; 32],
 }
 
@@ -178,75 +181,36 @@ impl SgxEnclave {
         })
     }
 
-    /// Seal (encrypt + MAC) plaintext using the enclave's hardware sealing key.
-    ///
-    /// The MRENCLAVE measurement is included as associated data.
+    /// Hardware sealing is architecturally unavailable from untrusted code:
+    /// `sgx_seal_data`/`sgx_unseal_data` are trusted in-enclave APIs in the
+    /// Intel SDK (sdk/tseal enforces sgx_is_within_enclave), so any call from
+    /// this wrapper would fail or — worse on some platform ports — produce a
+    /// blob sealed under keys this process cannot reason about.  Rather than
+    /// execute a broken path and hand back garbage that looks like sealed
+    /// data, this fails closed with an honest error (LA-096).  Real sealing
+    /// must be implemented inside enclave logic and exposed through ECALLs;
+    /// untrusted-side consumers must use the software path
+    /// (`TeePartition::set_software_seal_key`).
     ///
     /// # Errors
-    /// Returns `Err` if [`sgx_seal_data`] fails.
-    pub fn seal(&self, data: &[u8]) -> Result<Vec<u8>, String> {
-        // SGX sealed-data overhead covers the header, IV, and MAC tag.
-        // A generous margin ensures the call never fails due to buffer size.
-        const SGX_OVERHEAD: usize = 256;
-        let buf_len = data.len() + SGX_OVERHEAD;
-        let mut sealed_buf = vec![0u8; buf_len];
-
-        let aad: &[u8] = &self.measurement;
-
-        let status = unsafe {
-            sgx_seal_data(
-                aad.len() as u32,
-                aad.as_ptr(),
-                data.len() as u32,
-                data.as_ptr(),
-                buf_len as u32,
-                sealed_buf.as_mut_ptr(),
-            )
-        };
-
-        if status != SGX_SUCCESS {
-            return Err(format!(
-                "SGX: sgx_seal_data failed with status 0x{status:04x}"
-            ));
-        }
-
-        Ok(sealed_buf)
+    /// Always returns `Err`: untrusted hardware sealing is not implemented.
+    pub fn seal(&self, _data: &[u8]) -> Result<Vec<u8>, String> {
+        Err(
+            "SGX: hardware sealing is a trusted in-enclave API and cannot be              performed from untrusted runtime code; use the software sealing              path (set_software_seal_key) or implement sealing inside the              enclave behind an ECALL".to_string(),
+        )
     }
 
-    /// Unseal (verify MAC + decrypt) a blob previously produced by [`seal`].
+    /// Unseal counterpart of [`seal`]: equally unavailable untrusted-side,
+    /// and additionally it could never verify anyway — the measurement this
+    /// wrapper would use as AAD is zeros rather than the real MRENCLAVE
+    /// (LA-096).  Fails closed with an honest error.
     ///
     /// # Errors
-    /// Returns `Err` if [`sgx_unseal_data`] fails, e.g. the blob was
-    /// tampered with or was sealed by a different enclave.
-    pub fn unseal(&self, sealed_data: &[u8]) -> Result<Vec<u8>, String> {
-        // seal() authenticated the MRENCLAVE measurement as associated data;
-        // unsealing with zeroed AAD can never verify that MAC.
-        let mut aad_buf = self.measurement;
-        let mut aad_len: u32 = aad_buf.len() as u32;
-        let mut text_buf = vec![0u8; sealed_data.len() * 2];
-        let mut text_len: u32 = text_buf.len() as u32;
-
-        let status = unsafe {
-            sgx_unseal_data(
-                sealed_data.as_ptr(),
-                aad_buf.as_mut_ptr(),
-                &mut aad_len,
-                text_buf.as_mut_ptr(),
-                &mut text_len,
-            )
-        };
-
-        if status != SGX_SUCCESS {
-            return Err(format!(
-                "SGX: sgx_unseal_data failed with status 0x{status:04x}"
-            ));
-        }
-        if aad_len as usize != aad_buf.len() {
-            return Err("SGX: unseal returned unexpected AAD length".to_string());
-        }
-
-        text_buf.truncate(text_len as usize);
-        Ok(text_buf)
+    /// Always returns `Err`: untrusted hardware unsealing is not implemented.
+    pub fn unseal(&self, _sealed_data: &[u8]) -> Result<Vec<u8>, String> {
+        Err(
+            "SGX: hardware unsealing is a trusted in-enclave API and cannot              be performed from untrusted runtime code; use the software              sealing path or implement unsealing inside the enclave behind              an ECALL".to_string(),
+        )
     }
 }
 
