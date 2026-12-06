@@ -176,10 +176,12 @@ def _score_from_content(path: str, env: Dict[str, str], env_fp: str) -> Tuple[fl
             notes.append("Unknown type — scores 50")
             score = 50.0
 
-    env_fp_file = environment_fingerprint(env)
-    if env_fp != env_fp_file:
-        notes.append("Environment fingerprint mismatch — -5")
-        score = max(0.0, score - 5.0)
+    # LA-819: the pre-fix compared environment_fingerprint(env) against
+    # env_fp, which was computed from the SAME env -- identical by
+    # construction, the mismatch penalty could never fire.  A real
+    # mismatch check needs the ORIGINAL build-time snapshot, which this
+    # path does not have; the vacuous comparison is removed rather than
+    # left pretending to verify something.
 
     if size == 0:
         notes.append("Empty file — scores 0")
@@ -235,7 +237,13 @@ def compute_reproducibility(build_dir: str) -> ReproducibilityReport:
             if score < 50.0:
                 non_reproducible.append(result.artifact_path)
 
-    overall_score = round(sum(all_scores) / max(len(all_scores), 1), 1) if all_scores else 100.0
+    # LA-820: an empty artifact directory yielded 100.0 -- absence of
+    # evidence reported as full reproducibility.  Nothing scored means
+    # nothing verified: zero confidence, honestly noted.
+    if all_scores:
+        overall_score = round(sum(all_scores) / max(len(all_scores), 1), 1)
+    else:
+        overall_score = 0.0
 
     recommendations: List[str] = []
     if non_reproducible:
@@ -244,9 +252,16 @@ def compute_reproducibility(build_dir: str) -> ReproducibilityReport:
         recommendations.append("Remove time/random dependencies in artifact generation")
     if env.get("git_dirty") == "True":
         recommendations.append("Commit pending changes for deterministic builds")
-    if not recommendations:
+    if not all_scores:
+        recommendations = ["No artifacts found -- reproducibility unverified (not established)"]
+    elif not recommendations:
         recommendations.append("All artifacts are fully reproducible")
 
+    # LA-821: per-file scores are extension/keyword heuristics
+    # ("random" substring in source text, ".json" extension classes) --
+    # no rebuild is ever performed or compared here.  The aggregate is
+    # heuristic triage evidence, never measured reproducibility; use
+    # checker.verify_rebuild_equivalence for the genuine measurement.
     report = ReproducibilityReport(
         overall_score=overall_score,
         results=results,
