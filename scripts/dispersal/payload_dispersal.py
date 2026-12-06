@@ -127,14 +127,12 @@ class PayloadDispersal:
         self.shares: List[PayloadShare] = []
         self.threshold: int = 0
         self._rng = random.Random(self.seed)
-        self._master_key: bytes = b""
 
     def disperse(self, payload: bytes, num_shares: int = 5,
                  threshold: Optional[int] = None) -> List[PayloadShare]:
         if threshold is None:
             threshold = (num_shares // 2) + 1
         self.threshold = threshold
-        self._master_key = os.urandom(32)
 
         # GF(251) cannot represent byte values >= 251, which occur in
         # every real binary payload.  Hex-encode first (hex digits are
@@ -147,9 +145,16 @@ class PayloadDispersal:
 
         self.shares = []
         for idx, share_data in raw_shares:
-            partial_key = hashlib.sha256(
-                self._master_key + struct.pack(">I", idx)
-            ).digest()[:16]
+            # Line audit LA-389: partial keys were derived from one
+            # instance-wide master key and then IGNORED at reconstruction
+            # (which rederived them), so removing or corrupting the
+            # advertised partial key changed nothing and the documented
+            # partial-key execution model was not implemented.  Each
+            # share now carries an independent random partial key, and
+            # reconstruction decrypts with the key the share actually
+            # carries -- the key is a real input, not decorative
+            # metadata.
+            partial_key = os.urandom(16)
             encrypted = self._xor_encrypt(share_data, partial_key)
             mmap_addr = self._random_mmap_address(idx)
             self.shares.append(
@@ -186,9 +191,16 @@ class PayloadDispersal:
 
         decrypted = []
         for s in shares[:threshold]:
-            partial_key = hashlib.sha256(
-                self._master_key + struct.pack(">I", s.index)
-            ).digest()[:16]
+            # Reconstruction uses the key the share carries (LA-389).
+            # A share without its partial key cannot be decrypted, so a
+            # missing or corrupt key is a loud failure, not a silent
+            # bypass back to instance state.
+            partial_key = getattr(s, "partial_key", None)
+            if not partial_key or len(partial_key) != 16:
+                raise ValueError(
+                    "share %r has no usable partial key; reconstruction "
+                    "requires the key each share carries"
+                    % (getattr(s, "index", "?"),))
             dec = self._xor_encrypt(s.data, partial_key)
             decrypted.append((s.index, dec))
 
