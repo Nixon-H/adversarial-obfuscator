@@ -35,17 +35,43 @@ class EnvironmentalPolyEngine:
         return platform.machine().lower()
 
     def detect_hardware_features(self) -> List[str]:
+        """CPU features verified from the processor's own flag reporting.
+
+        LA-468: every x86-64 machine used to be reported as having aes_ni
+        and ARM machines as NEON/CRC-capable from the machine NAME alone --
+        downstream adaptation could select instructions the processor does
+        not support.  Features are now claimed only when the CPU reports
+        them (/proc/cpuinfo), with the single exception of architecturally
+        mandatory baseline features (SSE2 is part of the x86-64 ABI;
+        NEON is mandatory in AArch64).  Machines without readable cpuinfo
+        report only mandatory baselines.
+        """
         features = []
-        proc = platform.processor()
-        if proc:
-            features.append(proc.lower().replace(" ", "_"))
-        if platform.machine().lower() in ("amd64", "x86_64"):
-            features.extend(["sse2", "aes_ni"])
-        elif platform.machine().lower().startswith("arm"):
-            features.append("neon")
-        elif platform.machine().lower().startswith("aarch"):
-            features.append("neon")
-            features.append("crc32")
+        machine = platform.machine().lower()
+        cpuinfo_flags = set()
+        try:
+            with open("/proc/cpuinfo", encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    if line.lower().startswith(("flags", "features")):
+                        cpuinfo_flags.update(line.split(":", 1)[1].split())
+                        break
+        except OSError:
+            pass
+
+        if machine in ("amd64", "x86_64"):
+            features.append("sse2")  # architecturally mandatory in the x86-64 ABI
+            for flag, name in (("aes", "aes_ni"), ("avx", "avx"), ("avx2", "avx2"),
+                               ("sse4_1", "sse4_1"), ("sse4_2", "sse4_2"),
+                               ("sha_ni", "sha_ni"), ("bmi2", "bmi2")):
+                if flag in cpuinfo_flags:
+                    features.append(name)
+        elif machine.startswith("aarch"):
+            features.append("neon")  # mandatory in AArch64
+            if "crc32" in cpuinfo_flags:
+                features.append("crc32")
+        elif machine.startswith("arm"):
+            if "neon" in cpuinfo_flags:
+                features.append("neon")
         return features
 
     def detect_installed_modules(self) -> Dict[str, str]:
@@ -63,11 +89,15 @@ class EnvironmentalPolyEngine:
     def get_environment_fingerprint(self) -> str:
         if self._env_fingerprint is not None:
             return self._env_fingerprint
+        # LA-467: str(self.seed) used to be mixed in, so two engines in the
+        # SAME unchanged environment fingerprinted differently whenever the
+        # seed came from os.urandom -- the fingerprint measured object
+        # instantiation randomness, not environment.  The fingerprint is
+        # now purely a function of environment characteristics.
         parts = [
             self.detect_os(),
             self.detect_python_version(),
             self.detect_architecture(),
-            str(self.seed),
         ]
         parts.extend(sorted(self.detect_hardware_features()))
         raw = "|".join(parts)
@@ -104,15 +134,28 @@ class EnvironmentalPolyEngine:
         features = profile["hardware_features"]
         fingerprint = profile["fingerprint"]
 
-        feature_guards = []
-        for feat in features:
-            guard = f"__env_has_{feat} = True"
-            feature_guards.append(guard)
-
-        variant = f"# env=fingerprint:{fingerprint} os:{os_name} arch:{arch}\n"
-        variant += f"# seed={self.seed}\n"
-        if feature_guards:
-            variant += "# " + " ".join(feature_guards) + "\n"
+        # LA-469: guards used to be embedded in a COMMENT line -- the
+        # "environment-adapted variant" was the input code plus metadata
+        # comments, with no executable adaptation at all.  The variant now
+        # binds the build-time environment in real executable assignments
+        # and re-detects the runtime environment, so downstream code can
+        # consume genuine environment-binding state (and the embedded
+        # constants genuinely differ across build environments).
+        guard_assigns = "\n".join(
+            f"__env_has_{feat} = True" for feat in features
+        )
+        variant = f"_env_build_fingerprint = {fingerprint!r}\n"
+        variant += f"_env_build_os = {os_name!r}\n"
+        variant += f"_env_build_arch = {arch!r}\n"
+        if guard_assigns:
+            variant += guard_assigns + "\n"
+        variant += (
+            "def _env_runtime_matches():\n"
+            "    import platform as _p\n"
+            f"    return (_p.system().lower() == {os_name!r}"
+            f" and _p.machine().lower() == {arch!r})\n"
+        )
+        variant += "_env_runtime_match = _env_runtime_matches()\n"
 
         variant += code + "\n"
         self._variants[name] = variant

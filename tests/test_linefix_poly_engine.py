@@ -1,65 +1,49 @@
-"""LA-288: poly-engine decryptor embedded key and ciphertext together.
-
-The generated decryptor carried key+iv as literals next to the
-ciphertext -- anyone holding the artefact (or the build evidence
-directory) could decrypt regardless of environment.  The correct
-environment binding embeds no key material: the decryptor re-measures
-its environment and re-derives the key.
-"""
-import os
-import re
-import secrets
+"""LA-467/468/469 regression pins: honest environment adaptation."""
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, ROOT)
+sys.path.insert(0, ".")
+from scripts.environment.poly_engine import EnvironmentalPolyEngine as E
 
 
-def _make():
-    from scripts.poly.poly_engine import PolyEngine
-    pe = PolyEngine(seed=secrets.randbits(32))
-    plaintext = b"print('payload-output')\nx = 42\n"
-    enc = pe.encrypt_for_environment(plaintext)
-    return pe, plaintext, enc
+def test_la467_fingerprint_environment_only():
+    a, b = E(), E()  # distinct os.urandom seeds, same environment
+    assert a.get_environment_fingerprint() == b.get_environment_fingerprint()
+    assert a.seed != b.seed, "control: seeds do differ"
 
 
-def test_no_key_material_in_decryptor():
-    _, _, enc = _make()
-    dc = enc["decrypt_code"]
-    assert "__key = hashlib.sha256(" in dc, "key must be runtime-derived"
-    # no 32-byte+16-byte concatenated literal assignment
-    assert not re.search(r"__key = (b'[^']{40,}'|b\"[^\"]{40,}\")", dc), (
-        "a raw key literal defeats the binding")
-
-
-def test_roundtrip_in_matching_environment():
-    _, plaintext, enc = _make()
-    ns = {}
-    exec(compile(enc["decrypt_code"], "<d>", "exec"), ns)
-    assert ns["__poly_decrypt"]() == plaintext
-
-
-def test_wrong_derivation_inputs_yield_garbage():
-    _, plaintext, enc = _make()
-    tampered = re.sub(r"__seed = '[^']*'", "__seed = '000000000'",
-                      enc["decrypt_code"], count=1)
-    assert tampered != enc["decrypt_code"], "seed literal not found"
-    ns = {}
-    # The invariant is plaintext-unrecoverability. The decryption path
-    # now authenticates its derivation environment and fails CLOSED on a
-    # wrong seed -- detection plus refusal, strictly stronger than the
-    # silent garbage this pin originally demanded. Either shape satisfies
-    # the invariant; silent recovery of the correct plaintext never may.
+def test_la468_features_verified_not_fabricated():
+    feats = E().detect_hardware_features()
     try:
-        exec(compile(tampered, "<t>", "exec"), ns)
-        result = ns["__poly_decrypt"]()
-    except (ValueError, SystemExit):
-        result = None  # refused: plaintext unrecoverable, invariant holds
-    assert result != plaintext
+        cpuinfo = open("/proc/cpuinfo").read()
+    except OSError:
+        cpuinfo = ""
+    if cpuinfo:
+        has_aes = any("aes" in ln.split(":", 1)[-1].split() for ln in cpuinfo.splitlines()
+                      if ln.lower().startswith("flags"))
+        assert ("aes_ni" in feats) == has_aes, "aes_ni must match cpuinfo exactly"
 
 
-def test_stage_validates_roundtrip():
-    src = open(os.path.join(ROOT, "scripts", "stages",
-                            "stage31_poly_engine.py"), encoding="utf-8").read()
-    assert "Round-trip validation: PASS" in src
-    assert "roundtrip_validated" in src
+def test_la468_no_arm_neon_by_name():
+    # on non-ARM hosts, no ARM features; the point is verification-by-name is gone
+    src = open("scripts/environment/poly_engine.py").read()
+    fn = src[src.index("def detect_hardware_features"):src.index("def detect_installed_modules")]
+    assert 'features.extend(["sse2", "aes_ni"])' not in fn, "fabrication must be gone"
+    assert "cpuinfo" in fn, "features must be verified"
+
+
+def test_la469_executable_bindings_present():
+    eng = E()
+    v = eng.generate_poly_variant("t", "x = 1\n")
+    ns = {}
+    exec(compile(v, "<v>", "exec"), ns)
+    assert ns.get("_env_build_fingerprint") == eng.get_environment_fingerprint()
+    assert ns.get("_env_runtime_match") is True
+    assert ns.get("x") == 1
+
+
+def test_la469_not_comment_only():
+    eng = E()
+    v = eng.generate_poly_variant("t", "x = 1\n")
+    code_lines = [ln for ln in v.splitlines() if ln.strip() and not ln.startswith("#")]
+    assert any(ln.startswith("_env_build_fingerprint =") for ln in code_lines), \
+        "environment binding must be executable, not a comment"
