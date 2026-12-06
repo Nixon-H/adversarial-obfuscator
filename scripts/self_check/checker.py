@@ -148,6 +148,56 @@ class SelfChecker:
     # ------------------------------------------------------------------ #
     # Tests audit
     # ------------------------------------------------------------------ #
+    def _execute_test_probe(self, tests_dir: str) -> dict:
+        """Execute pytest probes for genuine test validation evidence.
+
+        LA-874: file counts never validated that tests pass.  Two honest
+        probes: collection integrity across the tree (the CI failure
+        pattern) and a bounded execution sample.  Both are labeled as
+        what they are -- sampled execution evidence, not full-suite proof.
+        """
+        import subprocess
+        result = {"evidence_kind": "sampled execution", "executed": False}
+        try:
+            coll = subprocess.run(
+                [sys.executable, "-m", "pytest", "--co", "-q", tests_dir,
+                 "-p", "no:cacheprovider", "--ignore=tests/legacy"],
+                capture_output=True, timeout=120, cwd=_ROOT,
+                env={**os.environ, "TMPDIR": os.environ.get("TMPDIR", "/tmp")},
+            )
+            if coll.returncode not in (0, 5):
+                errout = (coll.stderr + coll.stdout).decode(errors="replace")
+                result["collection_errors"] = errout[-400:]
+        except (subprocess.TimeoutExpired, OSError) as exc:
+            result["collection_errors"] = f"collection probe failed: {type(exc).__name__}"
+        # bounded execution probe: the regression pin tests are fast and
+        # deterministic -- a genuine pass/fail signal
+        pin_files = sorted(
+            f for f in os.listdir(tests_dir)
+            if f.startswith("test_linefix_") and f.endswith(".py")
+        )[:20]
+        if pin_files:
+            try:
+                run = subprocess.run(
+                    [sys.executable, "-m", "pytest", "-q", "-x",
+                     *[os.path.join(tests_dir, f) for f in pin_files],
+                     "-p", "no:cacheprovider", "--tb=no"],
+                    capture_output=True, timeout=180, cwd=_ROOT,
+                )
+                out = run.stdout.decode(errors="replace")
+                result["executed"] = True
+                import re as _re
+                mpass = _re.search(r"(\d+) passed", out)
+                mfail = _re.search(r"(\d+) failed", out)
+                result["passed"] = int(mpass.group(1)) if mpass else 0
+                result["failed"] = int(mfail.group(1)) if mfail else 0
+                result["probe_files"] = len(pin_files)
+            except subprocess.TimeoutExpired:
+                result["probe_timeout"] = True
+            except OSError:
+                pass
+        return result
+
     def scan_tests(self) -> VerificationCategory:
         """Audit test coverage: test file count, benchmark file count, test function count."""
         cat = VerificationCategory(name="tests", score=0, max_score=100)
@@ -209,6 +259,12 @@ class SelfChecker:
             except Exception:
                 pass
 
+        # LA-874: static counts are structural evidence only.  Genuine
+        # test validation requires EXECUTION -- collection integrity for
+        # the whole tree plus a bounded execution probe.
+        execution = self._execute_test_probe(tests_dir)
+        cat.execution_evidence = execution
+
         if total_tests == 0:
             findings.append(VerificationFinding(
                 category="tests", severity="critical",
@@ -228,6 +284,29 @@ class SelfChecker:
             ))
             score -= 10.0
 
+        # LA-874: execution outcomes dominate the score -- static file
+        # counts cannot validate that tests pass.
+        if execution.get("collection_errors"):
+            findings.append(VerificationFinding(
+                category="tests", severity="critical",
+                title="Test collection errors",
+                description=f"pytest collection failed: {execution['collection_errors'][:200]}",
+                recommendation="Fix collection integrity -- one bad import aborts the suite",
+                metric_name="collection_integrity", metric_value=0.0, threshold=1.0,
+            ))
+            score -= 60.0
+        if execution.get("executed"):
+            failed = execution.get("failed", 0)
+            passed = execution.get("passed", 0)
+            if failed > 0:
+                findings.append(VerificationFinding(
+                    category="tests", severity="critical",
+                    title=f"{failed} executed tests FAILING",
+                    description=f"execution probe: {passed} passed, {failed} failed",
+                    recommendation="Fix failing tests -- passing is the evidence, not file count",
+                    metric_name="test_failures", metric_value=float(failed), threshold=0.0,
+                ))
+                score -= min(50.0, failed * 10.0)
         cat.score = max(0.0, score)
         cat.findings = findings
         self.findings.extend(findings)
@@ -931,7 +1010,7 @@ class SelfChecker:
         major = sum(1 for f in self.findings if f.severity == "major")
         minor = sum(1 for f in self.findings if f.severity == "minor")
 
-        return VerificationReport(
+        report = VerificationReport(
             timestamp=time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime()),
             overall_score=round(overall_score, 1),
             overall_grade=score_to_grade(overall_score),
@@ -941,3 +1020,15 @@ class SelfChecker:
             major_findings=major,
             minor_findings=minor,
         )
+        # LA-874: measurement-basis honesty.  Most categories count files,
+        # functions, TODO strings, JSON keys, proof files, or report
+        # presence -- structural hygiene evidence.  They do not validate
+        # exploit resistance, artifact identity/freshness, or end-to-end
+        # security truth.  The tests category now carries sampled
+        # execution evidence, but even that is a bounded probe, not
+        # full-suite proof.  Consumers must not read the composite grade
+        # as release security validation.
+        report.measurement_basis = (
+            "structural_hygiene_plus_sampled_execution_not_security_validation"
+        )
+        return report

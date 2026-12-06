@@ -69,6 +69,8 @@ class VerificationCategory:
     score: float
     max_score: float
     findings: List[VerificationFinding] = field(default_factory=list)
+    # LA-874: genuine execution evidence when the category performs it
+    execution_evidence: Optional[dict] = None
 
     @property
     def percentage(self) -> float:
@@ -96,6 +98,9 @@ class VerificationReport:
     overall_score: float
     overall_grade: str
     categories: Dict[str, VerificationCategory] = field(default_factory=dict)
+    # LA-874: the composite is structural-hygiene evidence plus sampled
+    # execution, never exploit-resistance or release security validation
+    measurement_basis: str = ""
     total_findings: int = 0
     critical_findings: int = 0
     major_findings: int = 0
