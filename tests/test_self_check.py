@@ -247,11 +247,16 @@ class TestSelfCheckerReachability:
 
     def test_check_reachability_critical(self):
         auditor = SelfChecker()
+        # LA-873 schema: the analyzer emits integer counts plus a features
+        # dict keyed by name with per-feature status. The pre-LA-873 list
+        # keys this test used to feed are not read at all -- a report shaped
+        # like that audits as zero-unreachable regardless of content.
         report = {
             "total_features": 10,
-            "reachable": [],
-            "partially_reachable": [],
-            "unreachable": list(range(10)),
+            "features": {
+                f"feature-{i}": {"status": "unreachable"}
+                for i in range(10)
+            },
         }
         cat = auditor.check_reachability(report)
         assert any(f.severity == "critical" for f in cat.findings)
