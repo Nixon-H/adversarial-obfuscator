@@ -92,9 +92,15 @@ class TestTrustDomainConstants:
         assert "proof_systems" in TRUST_DOMAINS
 
     def test_each_domain_has_directories(self):
+        # LA-997: the meaningful invariant is that LISTED directories
+        # exist -- the old uniform non-emptiness assertion is what
+        # pressured the map into phantom paths.  An empty domain is
+        # honest documentation of missing implementation.
+        import os
         for name, info in TRUST_DOMAINS.items():
-            assert len(info["directories"]) > 0
             assert len(info["entry_patterns"]) > 0
+            for d in info["directories"]:
+                assert os.path.isdir(d), f"{name}: phantom directory {d}"
 
     def test_entry_patterns_are_strings(self):
         for info in TRUST_DOMAINS.values():

@@ -31,15 +31,15 @@ sys.path.insert(0, _ROOT)
 # function name patterns. Each domain represents a distinct security boundary.
 TRUST_DOMAINS = {
     "compiler": {
-        "directories": ["scripts/binding/", "scripts/compiler/"],
+        "directories": ["scripts/binding/"],
         "entry_patterns": ["compile", "build", "generate", "transform"],
     },
     "ir": {
-        "directories": ["scripts/ir/", "relay/"],
+        "directories": ["relay/"],
         "entry_patterns": ["compile_py_to_ir", "lower", "translate"],
     },
     "vm": {
-        "directories": ["scripts/vm/", "obfuscator/"],
+        "directories": ["obfuscator/", "scripts/fhe_vm/"],
         "entry_patterns": ["execute", "dispatch", "interpret", "run"],
     },
     "runtime": {
@@ -47,19 +47,19 @@ TRUST_DOMAINS = {
         "entry_patterns": ["initialize", "start", "run", "execute", "loop"],
     },
     "attestation": {
-        "directories": ["scripts/tee/", "scripts/sgx/"],
+        "directories": [],
         "entry_patterns": ["attest", "verify", "validate", "enclave"],
     },
     "fhe": {
-        "directories": ["scripts/fhe/"],
+        "directories": ["scripts/fhe_vm/"],
         "entry_patterns": ["encrypt", "decrypt", "evaluate", "homomorphic"],
     },
     "zk": {
-        "directories": ["scripts/zk/"],
+        "directories": ["scripts/zk_state/"],
         "entry_patterns": ["prove", "verify", "generate_proof", "sigma"],
     },
     "proof_systems": {
-        "directories": ["scripts/proof/"],
+        "directories": ["scripts/proofs/", "scripts/proof_coverage/", "scripts/proof_soundness/"],
         "entry_patterns": ["prove", "verify", "validate", "certify"],
     },
 }
@@ -337,13 +337,12 @@ class TrustBoundaryMapper:
         """
         graph: dict[str, list[str]] = {}
         domains = list(TRUST_DOMAINS.keys())
-        for i, domain in enumerate(domains):
-            deps = []
-            if i > 0:
-                deps.append(domains[i - 1])
-            if i < len(domains) - 1:
-                deps.append(domains[i + 1])
-            graph[domain] = deps
+        # LA-998: no invented topology -- domains start with EMPTY edge
+        # sets.  Only observed boundary-entry data flow below may add an
+        # edge.  A domain with no observed cross-domain flow honestly
+        # shows isolation rather than a fabricated chain position.
+        for domain in domains:
+            graph[domain] = []
 
         for domain, entries in self.report.boundary_entries.items():
             for entry in entries:
