@@ -184,15 +184,15 @@ class TestAggregation:
         assert "llvm_vm" in aggregated
 
     def test_compute_overall_score(self):
-        scores = {
-            "ast_ir": ProofCoverage(stage="ast_ir", has_proof=True, proof_validated=True),
-            "ir_llvm": ProofCoverage(stage="ir_llvm", has_proof=True, proof_validated=True),
-            "llvm_vm": ProofCoverage(stage="llvm_vm", has_proof=True, proof_validated=True),
-            "watermark": ProofCoverage(stage="watermark", has_proof=True, proof_validated=True),
-            "fragmentation": ProofCoverage(stage="fragmentation", has_proof=True, proof_validated=True),
-            "mutation": ProofCoverage(stage="mutation", has_proof=True, proof_validated=True),
-            "jit": ProofCoverage(stage="jit", has_proof=True, proof_validated=True),
-        }
+        # LA-722 reconciliation: denominator-free records no longer read
+        # as full coverage -- genuine full coverage requires evidence.
+        def full(stage):
+            return ProofCoverage(stage=stage, has_proof=True,
+                                 proof_validated=True, functions_total=10,
+                                 functions_covered=10)
+        scores = {s: full(s) for s in (
+            "ast_ir", "ir_llvm", "llvm_vm", "watermark",
+            "fragmentation", "mutation", "jit")}
         score = compute_overall_score(scores)
         assert score == 100.0
 
@@ -211,7 +211,9 @@ class TestAggregation:
 
     def test_compute_overall_half_proven(self):
         scores = {
-            "ast_ir": ProofCoverage(stage="ast_ir", has_proof=True, proof_validated=True),
+            "ast_ir": ProofCoverage(stage="ast_ir", has_proof=True,
+                                    proof_validated=True, functions_total=10,
+                                    functions_covered=10),
             "ir_llvm": ProofCoverage(stage="ir_llvm", has_proof=False),
             "llvm_vm": ProofCoverage(stage="llvm_vm", has_proof=False),
             "watermark": ProofCoverage(stage="watermark", has_proof=False),

@@ -128,10 +128,26 @@ def check_proof_validity(
             if method_name is not None and not callable(getattr(obj, method_name, None)):
                 continue
             try:
-                obj(timeout_ms=5000)
-                return True
+                instance = obj(timeout_ms=5000)
             except Exception:
                 continue
+            # LA-725: a successful CONSTRUCTOR is not proof validity --
+            # the pre-fix returned True for any instantiatable class
+            # named *Prover* without ever invoking a proof.  Validity
+            # requires a real proof-producing method surface: at least
+            # one callable prove*/verify*/validate* method beyond the
+            # constructor.  Honest scope note: this validates interface
+            # capability, not the soundness of any produced proof.
+            proof_methods = [
+                m for m in dir(instance)
+                if not m.startswith("_")
+                and callable(getattr(instance, m, None))
+                and (m.startswith("prove") or m.startswith("verify")
+                     or m.startswith("validate"))
+            ]
+            if proof_methods:
+                return True
+            continue
         return False
     except (ImportError, AttributeError):
         return False
