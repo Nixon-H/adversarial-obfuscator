@@ -141,7 +141,7 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 | `--optimize` | Enable cost-aware protection optimizer |
 | `--seed SEED` | seed every randomised domain: transform order, struct randomization, and the semantic-lowering kernel (reproducible builds) **Reproducibility seed.** Seeds the global `random` module, the AST transformer's RNG and its `secrets` patch, and several injectors. With the same payload, tool version and flags, the source emitter is byte-identical. It does **not** make the packed loader reproducible, and it is not key material. `--skip obfuscate` is the copy path. |
 | `--transforms OPT [OPT ...]` | Extra protection passes (off by default). Options: data = obfuscate data layout, data-level=3 = 1-3 intensity; function-intent = rename functions by what they do; speculation = speculation-resistant code; struct = randomise stack/heap/register layout, struct- level=3 = 1-3 intensitypin the pass RNG for reproducible builds |
-| `--validate [[fail]]` | Run SMT semantic validation; 'fail' also aborts the build when validation fails |
+| `--validate [[fail]]` | Run SMT semantic validation (non-fatal when bare); 'fail' also aborts the build when validation fails |
 
 ### Anti-analysis, counter-REA and deception
 

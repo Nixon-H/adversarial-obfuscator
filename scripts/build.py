@@ -773,6 +773,12 @@ def _apply_build_namespaces(opts):
         opts.randomization_seed = getattr(opts, "seed")
 
     # --validate: one flag; 'fail' also aborts on validation failure.
+    # Line audit LA-256: the argparse const for the bare form used to be
+    # "fail", so plain `--validate` -- which the help text implies is the
+    # non-fatal spelling ("'fail' ALSO aborts") -- was silently the fatal
+    # one, and the only non-fatal spelling was the undocumented
+    # `--validate true`.  The bare form is now non-fatal validation as
+    # documented; fatal validation is exactly and only `--validate fail`.
     value = getattr(opts, "validate", None)
     if value is None:
         opts.validate = False
@@ -782,8 +788,13 @@ def _apply_build_namespaces(opts):
         if low in ("fail", "true", "yes", "1"):
             opts.validate = True
             opts.validate_fail = low == "fail"
+        elif low in ("false", "no", "0"):
+            opts.validate = False
+            opts.validate_fail = False
         else:
-            raise SystemExit("--validate: expected no value or 'fail'")
+            raise SystemExit(
+                "--validate: expected no value, 'fail', or a boolean "
+                "(true/yes/1/false/no/0)")
 
     # --package all also pulls in everything else: the opt-in transform
     # passes and fail-strict validation. (Anti-REA is already at maximum
@@ -1147,10 +1158,10 @@ in config/default.json.
                              "code; struct = randomise stack/heap/register "
                              "layout, struct-level=3 = 1-3 intensity"
                              "pin the pass RNG for reproducible builds")
-    parser.add_argument("--validate", nargs="?", const="fail", default=None,
+    parser.add_argument("--validate", nargs="?", const="true", default=None,
                         metavar="[fail]",
-                        help="Run SMT semantic validation; 'fail' also aborts the "
-                             "build when validation fails")
+                        help="Run SMT semantic validation (non-fatal when bare); "
+                             "'fail' also aborts the build when validation fails")
     parser.add_argument("--access", nargs="+", action=_AccumulateOpts, default=None, metavar="OPT",
                         help="Loader-only access gates (hwid, trial, kod, ...). This "
                              "native pipeline emits no packed loader, so --access is "
