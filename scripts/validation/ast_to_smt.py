@@ -112,6 +112,7 @@ class ASTToSMT:
     """
     def __init__(self):
         self.z3_vars: dict[str, z3.BitVecRef] = {}
+        self._versions: dict[str, int] = {}
         self._output_var: z3.BitVecRef | None = None
         # Assignments per name along the current control-flow path.  The
         # encoding constrains ONE z3 variable per name, so a second
@@ -122,12 +123,33 @@ class ASTToSMT:
         # vacuously false-certified transformations (verified: two
         # programs returning different constants came back equivalent).
         # Non-SSA code cannot be modelled by this encoding: decline.
-        self._assign_counts: dict[str, int] = {}
 
     def _ensure_var(self, name: str) -> z3.BitVecRef:
-        if name not in self.z3_vars:
-            self.z3_vars[name] = _bv(name)
-        return self.z3_vars[name]
+        """LA-1002: SSA read resolution -- the CURRENT version of the name.
+
+        Version 0 is the unconstrained input; assignments mint fresh
+        versions, so a write can never retroactively constrain the input
+        the way the single-variable encoding did.
+        """
+        version = self._versions.get(name, 0)
+        vname = "%s!%d" % (name, version)
+        if vname not in self.z3_vars:
+            self.z3_vars[vname] = _bv(vname)
+        return self.z3_vars[vname]
+
+    def _versioned(self, name: str, version: int) -> z3.BitVecRef:
+        vname = "%s!%d" % (name, version)
+        if vname not in self.z3_vars:
+            self.z3_vars[vname] = _bv(vname)
+        return self.z3_vars[vname]
+
+    def _fresh_write_var(self, name: str) -> z3.BitVecRef:
+        """Mint the next SSA version of ``name`` for an assignment."""
+        version = self._versions.get(name, 0) + 1
+        self._versions[name] = version
+        vname = "%s!%d" % (name, version)
+        self.z3_vars[vname] = _bv(vname)
+        return self.z3_vars[vname]
 
     def translate(self, node: ast.AST) -> z3.BoolRef:
         if isinstance(node, ast.Module):
@@ -203,16 +225,12 @@ class ASTToSMT:
         targets = []
         for t in raw_targets:
             if isinstance(t, ast.Name):
-                count = self._assign_counts.get(t.id, 0) + 1
-                if count > 1:
-                    # A second assignment along the same path would add a
-                    # second equality on the SAME z3 variable, making the
-                    # formula unsatisfiable -- and unsat reads back as
-                    # "equivalent" in the checker.  Decline instead.
-                    raise _SmtUnsupported(
-                        "reassignment of %r requires SSA encoding" % (t.id,))
-                self._assign_counts[t.id] = count
-                var = self._ensure_var(t.id)
+                # LA-1002: genuine SSA -- the write mints a FRESH version,
+                # so `x = 1` constrains x!1 while reads of the input x!0
+                # stay unconstrained.  Reassignment is no longer special:
+                # `x = 1; x = x + 1` encodes x!1 == 1 /\ x!2 == x!1 + 1,
+                # exactly the program's semantics.
+                var = self._fresh_write_var(t.id)
                 targets.append(var == val)
             else:
                 # Tuple unpacking, subscript and attribute stores all bind or
@@ -234,11 +252,11 @@ class ASTToSMT:
 
         prev_output = self._output_var
 
-        # Assignment counts are path-scoped: a name assigned in ONE branch is
-        # not reassigned when the OTHER branch also assigns it (the branches
-        # are mutually exclusive), but it IS assigned-on-some-path afterwards,
-        # so a later assignment in the shared continuation is a reassignment.
-        base_counts = dict(self._assign_counts)
+        # LA-1002: SSA phi merge.  Versions are path-scoped: each branch
+        # starts from the pre-if versions; afterwards every name written in
+        # EITHER branch resolves to a fresh phi version constrained by the
+        # branch condition -- exactly the control-flow semantics.
+        base_versions = dict(self._versions)
 
         self._output_var = None
         then_asserts = []
@@ -247,9 +265,9 @@ class ASTToSMT:
             if r is not None:
                 then_asserts.append(r)
         then_output = self._output_var
-        then_counts = self._assign_counts
+        then_versions = dict(self._versions)
 
-        self._assign_counts = dict(base_counts)
+        self._versions = dict(base_versions)
         self._output_var = None
         else_asserts = []
         for stmt in node.orelse:
@@ -257,16 +275,20 @@ class ASTToSMT:
             if r is not None:
                 else_asserts.append(r)
         else_output = self._output_var
-        else_counts = self._assign_counts
+        else_versions = dict(self._versions)
 
-        merged_counts = dict(base_counts)
-        for name in set(then_counts) | set(else_counts):
-            merged_counts[name] = max(
-                then_counts.get(name, 0),
-                else_counts.get(name, 0),
-                base_counts.get(name, 0),
-            )
-        self._assign_counts = merged_counts
+        # phi: names written in either branch merge through the condition
+        phi_asserts = []
+        for name in set(then_versions) | set(else_versions):
+            tv = then_versions.get(name, 0)
+            ev = else_versions.get(name, 0)
+            bv = base_versions.get(name, 0)
+            if tv == bv and ev == bv:
+                continue  # untouched in both branches
+            then_var = self._versioned(name, tv)
+            else_var = self._versioned(name, ev)
+            phi = self._fresh_write_var(name)
+            phi_asserts.append(phi == z3.If(cond_bool, then_var, else_var))
 
         if then_output is not None and else_output is not None:
             self._output_var = z3.If(cond_bool, then_output, else_output)
@@ -285,14 +307,30 @@ class ASTToSMT:
 
         then_expr = z3.And(*[_as_bool(_x) for _x in then_asserts]) if then_asserts else z3.BoolVal(True)
         else_expr = z3.And(*[_as_bool(_x) for _x in else_asserts]) if else_asserts else z3.BoolVal(True)
-        return z3.If(cond_bool, then_expr, else_expr)
+        branch_expr = z3.If(cond_bool, then_expr, else_expr)
+        if phi_asserts:
+            # phi equalities hold on BOTH paths: phi == If(cond, then_v,
+            # else_v) is an unconditional fact about the merged state.
+            return z3.And(_as_bool(branch_expr),
+                          *[_as_bool(p) for p in phi_asserts])
+        return branch_expr
 
     def _translate_expr(self, node: ast.AST) -> z3.BitVecRef:
         if isinstance(node, ast.Constant):
             if isinstance(node.value, bool):
                 return z3.BitVecVal(1 if node.value else 0, BITWIDTH)
             if isinstance(node.value, int):
-                return z3.BitVecVal(node.value & ((1 << BITWIDTH) - 1), BITWIDTH)
+                # LA-1003: Python ints are arbitrary precision; silently
+                # masking to 64 bits equates values differing by 2**64
+                # (x + 2**64 encoded as x + 0 -- a fabricated proof).
+                # The 64-bit model is sound only for values it can
+                # represent; anything wider is honestly unsupported.
+                v = node.value
+                if not (-(1 << (BITWIDTH - 1)) <= v < (1 << BITWIDTH)):
+                    raise _SmtUnsupported(
+                        "constant %d outside 64-bit model range -- "
+                        "arbitrary-precision semantics unverifiable" % v)
+                return z3.BitVecVal(v % (1 << BITWIDTH), BITWIDTH)
             # None, str, bytes, float and complex have no faithful
             # bit-vector encoding.  Mapping them to 0 proved false
             # equivalences (e.g. "abc" == "xyz").
