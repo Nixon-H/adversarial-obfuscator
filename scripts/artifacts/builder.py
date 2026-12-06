@@ -189,7 +189,8 @@ class ArtifactBuilder:
             modules_list, coverage_map, knowledge_graph, diagrams_dir
         )
         output["tables"] = self._generate_tables(
-            benchmark_data, coverage_map, tables_dir
+            benchmark_data, coverage_map, tables_dir,
+            knowledge_graph=knowledge_graph,
         )
         output["reports"] = self._generate_reports(
             metrics, benchmark_data, coverage_map, reports_dir
@@ -239,6 +240,7 @@ class ArtifactBuilder:
         benchmark_data: dict,
         coverage_map: dict,
         tables_dir: str,
+        knowledge_graph: dict = None,
     ) -> dict:
         result = {}
         if benchmark_data:
@@ -255,7 +257,36 @@ class ArtifactBuilder:
             comp_path = os.path.join(tables_dir, "comparison.md")
             result["comparison"] = generate_comparison_table(baseline, current, comp_path)
 
-        threats = knowledge_graph_data().get("threats", [])
+        # Line audit LA-308: the threat table used to ignore the
+        # build-specific knowledge graph entirely, always falling back to
+        # the static default registry -- so the table diverged from the
+        # diagrams drawn from the same build's graph.  When the build
+        # graph carries attack vectors, derive threat entries from THEM,
+        # linking mitigations/targets through the graph's own maps.  The
+        # static default is the fallback for callers with no graph.
+        threats = []
+        if knowledge_graph and knowledge_graph.get("attack_vectors"):
+            _avs = knowledge_graph["attack_vectors"]
+            _mit = knowledge_graph.get("mitigations", [])
+            _tgt = knowledge_graph.get("targets", [])
+            _mmap = knowledge_graph.get("mitigation_map", {})
+            _tmap = knowledge_graph.get("attack_target_map", {})
+            for i, av in enumerate(_avs):
+                _midx = _mmap.get(str(i), [])
+                _tidx = _tmap.get(str(i), [])
+                threats.append({
+                    "name": av.get("name", "unknown"),
+                    "severity": av.get("severity", "unknown"),
+                    "mitigation": "; ".join(
+                        _mit[m]["name"] for m in _midx
+                        if isinstance(m, int) and m < len(_mit)),
+                    "status": "unassessed",  # taxonomy, not assessment
+                    "targets": [
+                        _tgt[t]["name"] for t in _tidx
+                        if isinstance(t, int) and t < len(_tgt)],
+                })
+        else:
+            threats = knowledge_graph_data().get("threats", [])
         if threats:
             threat_path = os.path.join(tables_dir, "threat_model.md")
             result["threat_model"] = generate_threat_model_table(threats, threat_path)
