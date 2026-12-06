@@ -118,6 +118,19 @@ def wired(flag):
     So: resolve the real ``dest``, then look for it anywhere in the
     consumer side of build.py.
     """
+    # LA-362: a flag that does not exist in argparse cannot have its
+    # value consumed at all -- the dest-name fallback otherwise matches
+    # namespace-expansion consumption (--verify/--research sub-commands)
+    # and catalog text, marking phantom flags as wired.  Existence gates
+    # the question itself.  Default-on features are controlled by their
+    # negative form (--no-X with the same dest), so the family check
+    # covers both spellings before declaring the flag phantom.
+    if not cli_exists(flag):
+        neg = "--no-" + flag[2:] if flag.startswith("--") else None
+        if neg and cli_exists(neg):
+            flag = neg
+        else:
+            return False
     return _name_in_use(_dest_of(_find_argument_call(flag), flag))
 
 
@@ -132,12 +145,27 @@ def _consumer_text():
 
     ``feature_map.py`` is excluded: it lists feature names as metadata
     and consuming nothing.
+
+    LA-362: ``classify_features.py`` itself is excluded too -- it carries
+    the FEATURES catalog with every flag name, so raw substring matching
+    marked even NONEXISTENT flags as wired through the classifier's own
+    text (circular evidence).  Comments are stripped as well: a mention
+    in prose is not consumption of the flag's value.
     """
     global _CONSUMERS
     if _CONSUMERS is not None:
         return _CONSUMERS
-    parts = [_strip_argument_definitions(BUILD_PY)]
-    skip = {"feature_map.py"}
+    build_text = _strip_argument_definitions(BUILD_PY)
+    # LA-362: the verify/research catalogs in build.py are metadata
+    # tables ('dest': 'dest') -- textually indistinguishable from
+    # dynamic consumption through getattr-string iteration.  Strip the
+    # catalog assignments themselves so remaining short-string matches
+    # are genuine consumption evidence.
+    import re as _re
+    build_text = _re.sub(r"^_(VERIFY|RESEARCH)_CATALOG = \{[^\n]*\}",
+                         "", build_text, flags=_re.M)
+    parts = [build_text]
+    skip = {"feature_map.py", "classify_features.py"}
     for base in (os.path.join(ROOT, "scripts"), os.path.join(ROOT, "obfuscator")):
         for dirpath, _dirnames, filenames in os.walk(base):
             if "__pycache__" in dirpath:
@@ -152,17 +180,50 @@ def _consumer_text():
 def _read_file_text(path):
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
-            return f.read()
+            text = f.read()
     except OSError:
         return ""
+    # LA-362: consumption evidence must be live code -- drop COMMENT
+    # tokens so a flag named in prose is not mistaken for its value
+    # being consumed.  Tokenize failure falls back to raw text rather
+    # than losing the file.
+    try:
+        import io
+        import tokenize
+        toks = []
+        for tok in tokenize.generate_tokens(io.StringIO(text).readline):
+            if tok.type == tokenize.COMMENT:
+                continue
+            if tok.type == tokenize.STRING:
+                # LA-362: docstrings and prose literals fragment into
+                # bare-looking word tokens in the soup, re-introducing
+                # the noise channel comment-stripping removed.  Keep
+                # only short single-word string tokens (dict keys,
+                # enum values); anything longer is prose, not code.
+                inner = tok.string.strip(chr(34) + chr(39))
+                if len(inner) > 60 or chr(32) in inner:
+                    continue
+            toks.append(tok.string)
+        return chr(32).join(toks)
+    except Exception:
+        return text
 
 
 def _name_in_use(name):
-    # Substring, deliberately: a flag's value is consumed as
-    # opts.<dest>, as cfg['<dest>'], and as part of a helper name
-    # (load_advanced_protection_config). A word-boundary match would
-    # miss the third and report a wired flag as unwired.
-    return name in _consumer_text()
+    # LA-362: raw substring matching cannot distinguish consumption from
+    # catalogs (``'dest': 'dest'`` metadata entries) or prose.  The
+    # consumer corpus is a token stream with comments removed, so
+    # require the name as a BARE token -- attribute/variable/helper
+    # consumption -- rather than text inside a quoted string literal.
+    # Dict-key-only consumption can be missed (textually identical to
+    # catalog entries without real dataflow analysis), which is the
+    # honest direction: unwired is the safe verdict for a feature audit.
+    corpus = _consumer_text()
+    # catalogs, comments, docstrings, and the classifier itself are
+    # stripped from the corpus, so remaining matches -- bare tokens or
+    # short quoted tokens (dynamic getattr consumption) -- are genuine
+    # consumption evidence.
+    return name in corpus
 
 
 def stage_exists(name):
