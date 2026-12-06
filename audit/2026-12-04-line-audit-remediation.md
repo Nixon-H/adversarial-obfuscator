@@ -1205,3 +1205,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 - **LA-1240 critical FIXED** (verified, implemented in the LA-1222 batch): tokenharbor proxy now attests readiness — pid, socket, redaction_count — the contract the harness gate judges. Pin: test_linefix_watchdog_lanes.
 - **LA-1243 critical FIXED**: resume watchdog LANES omitted the operator-directed primary opencode-go/deepseek-v4.1-flash lane (and the non-free tokenharbor flash lane) while its comment mis-described retired Hy4 as authorised. Lane set now matches AGENTS.md authority: opencode-go primary, kern prior, three tokenharbor fallbacks, no Hy4. Pin: test_linefix_watchdog_lanes (5).
+
+- **LA-1244 critical FIXED**: missing variants removed before group construction left groups empty and all(...) vacuously true — complete=True with zero evidence. Both derivations (pre- and post-batch) now require non-empty groups; missing variants already surfaced in the status. Pin: test_linefix_watchdog_lanes extended (7).

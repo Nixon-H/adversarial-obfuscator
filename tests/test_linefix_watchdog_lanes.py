@@ -32,3 +32,16 @@ def test_1243_retired_hy4_not_in_lanes():
 def test_positive_control_scripts_compile():
     compile(PROXY, 'p', 'exec')
     compile(WD, 'w', 'exec')
+
+def test_1244_completion_requires_evidence():
+    src = open(ROOT + "/re-bench/tools/resume_absmax_benchmark_when_quota.py", encoding="utf-8").read()
+    import re
+    bare = re.findall(r'complete=all\(', src)
+    assert not bare, \
+        "vacuous all() over empty groups reports completion with zero evidence (LA-1244)"
+    assert src.count("complete=bool(groups) and all(") == 2, \
+        "both the pre- and post-batch derivations must require non-empty groups"
+
+
+def test_positive_control_watchdog_compile():
+    compile(WD, 'w', 'exec')

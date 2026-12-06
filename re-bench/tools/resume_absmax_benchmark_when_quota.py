@@ -442,7 +442,14 @@ def worker(args):
             missing_variants.append(variant)
     scenarios=args.scenarios.split(',')
     groups=scan_groups(ai_bench.OUT,variants,scenarios,args.target_valid)
-    complete=all(g['needed']==0 for g in groups.values())
+    # LA-1244: all() over an empty group mapping is vacuously true -- when
+    # every requested artifact is missing there is no evidence at all, which
+    # is the opposite of complete.  Completion requires real groups AND every
+    # group satisfied; missing variants surface explicitly.
+    complete=bool(groups) and all(g['needed']==0 for g in groups.values())
+    if not groups and not args.scan_only:
+        print('no benchmark groups exist: requested variants missing artifacts: %s'
+              % ','.join(missing_variants or ['<none>']))
     jobs=[];batch=[]
     if not complete and not args.scan_only:
         jobs=choose_jobs(groups,variants,scenarios,args.batch_size,args.target_valid)
@@ -455,7 +462,8 @@ def worker(args):
                 except Exception as e:
                     batch.append({'job':j,'executor_error':repr(e)})
         groups=scan_groups(ai_bench.OUT,variants,scenarios,args.target_valid)
-        complete=all(g['needed']==0 for g in groups.values())
+        # LA-1244: same vacuous-all hazard on the post-batch re-derivation.
+        complete=bool(groups) and all(g['needed']==0 for g in groups.values())
     status={
       'complete':complete,'target_valid_per_group':args.target_valid,'model':MODEL,
       'groups_total':len(groups),'groups_complete':sum(1 for g in groups.values() if g['needed']==0),
