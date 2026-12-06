@@ -273,8 +273,25 @@ radarData.forEach(d => drawRadar('radar', radarMetrics, [d]));
             for model, scores in llm_results.items():
                 numeric = {k: v for k, v in scores.items()
                            if isinstance(v, (int, float)) and not isinstance(v, bool)}
-                avg = sum(numeric.values()) / max(len(numeric), 1)
-                lines.append(f"  {model:30s}: avg={avg:.4f}  {numeric}")
+                # Line audit LA-324: the text path used to average whatever
+                # numerics were present with no provenance marker -- an
+                # inconclusive fallback (static estimate, malformed
+                # response, all API calls failed) rendered as a bare
+                # avg=0.0000, indistinguishable from a real model verdict.
+                # Mirror the HTML path: provenance or nothing.
+                if scores.get("inconclusive") or not numeric:
+                    src_note = str(scores.get("_source", "no data"))
+                    lines.append(
+                        f"  {model:30s}: inconclusive ({src_note}) -- no measurement")
+                    continue
+                # LA-323 consistency with the HTML path: the metrics are
+                # ease-of-reversing; the protection-quality number is
+                # resistance = 1 - ease, labeled as such.
+                avg_ease = sum(numeric.values()) / max(len(numeric), 1)
+                resistance = 1.0 - avg_ease
+                lines.append(
+                    f"  {model:30s}: resistance={resistance:.4f} "
+                    f"(1 - ease-of-reversing)  ease-metrics: {numeric}")
 
         lines.append("=" * 60)
         return "\n".join(lines)
