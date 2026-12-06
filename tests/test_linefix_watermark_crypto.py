@@ -53,7 +53,10 @@ def test_la428_total_shares_inside_checksum():
 def test_la429_drain_before_join():
     src = open("scripts/distributed/dist_watermark.py").read()
     shard_fn = src[src.index("def shard_and_distribute"):src.index("def extract_multiprocess")]
-    assert shard_fn.index("q.get(timeout=5)") < shard_fn.index("p.join(timeout=5)"), \
+    # LA-430 renamed the queue/process locals and increased the collection
+    # budget while introducing custody validation.  The invariant being pinned
+    # is the ordering -- drain before join -- not those incidental spellings.
+    assert shard_fn.index("queue.get(timeout=") < shard_fn.index("process.join(timeout=5)"), \
         "queues must drain before children join"
 
 

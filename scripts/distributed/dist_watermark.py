@@ -1,9 +1,24 @@
+"""Distributed watermark splitting and process-backed share custody.
+
+``multiprocess`` mode is deliberately narrow and honest about its
+boundary: spawned worker processes write encrypted, serialized shares to
+private local custody files and extraction later re-reads, digests, and
+cryptographically verifies those independent copies.  This provides real
+process-separated storage and recovery behaviour on one host.  It is not
+network distribution, and it is not a confidentiality boundary against a
+same-user or root adversary who can inspect the coordinator or temporary
+filesystem.
+"""
+
 import hashlib
 import hmac
 import os
+import shutil
 import struct
+import tempfile
+import weakref
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 
 def _ctx():
@@ -24,6 +39,10 @@ class WatermarkShare:
     data: bytes
     checksum: bytes
     index: int
+    # Local, in-process custody locator.  It is intentionally NOT part of
+    # the serialized representation: custody is a live local distribution
+    # relationship, not portable share metadata.
+    distribution_id: Optional[str] = None
 
     def serialize(self) -> bytes:
         buf = struct.pack(">III", self.share_id, self.total_shares, self.index)
@@ -166,22 +185,61 @@ def _shamir_reconstruct(shares: List[Tuple[int, bytes]], threshold: int) -> byte
     return bytes(result)
 
 
+def _compute_share_checksum_with_secret(
+    secret: bytes,
+    share_id: int,
+    data: bytes,
+    index: int,
+    nonce: bytes,
+    total_shares: int,
+) -> bytes:
+    h = hashlib.sha256()
+    h.update(secret)
+    # LA-428: total_shares must be inside the checksum -- it was
+    # unauthenticated metadata, so a tampered/mixed share set could
+    # alter how many shards count as the complete watermark.
+    h.update(struct.pack(">III", share_id, index, total_shares))
+    h.update(nonce)
+    h.update(data)
+    return h.digest()
+
+
+def _verify_share_with_secret(secret: bytes, share: WatermarkShare) -> bool:
+    if len(share.data) < 8 or len(share.checksum) != hashlib.sha256().digest_size:
+        return False
+    nonce = share.data[-8:]
+    encrypted_data = share.data[:-8]
+    expected = _compute_share_checksum_with_secret(
+        secret, share.share_id, encrypted_data, share.index, nonce, share.total_shares)
+    return hmac.compare_digest(share.checksum, expected)
+
+
+def _cleanup_distribution_storage(distributions: Dict[str, Dict[str, object]]) -> None:
+    """Best-effort removal of live custody directories.
+
+    A weakref finalizer owns this function at interpreter exit.  It must
+    therefore avoid touching the DistributedWatermark instance itself.
+    """
+    for dist in list(distributions.values()):
+        path = dist.get("storage_dir")
+        if isinstance(path, str):
+            shutil.rmtree(path, ignore_errors=True)
+    distributions.clear()
+
+
 class DistributedWatermark:
     def __init__(self, watermark_secret: Optional[bytes] = None, mode: str = "simulation", threshold: int = 2):
         self.watermark_secret = watermark_secret or os.urandom(32)
         self.mode = mode
         self.threshold = threshold
+        self._distributions: Dict[str, Dict[str, object]] = {}
+        self._last_recovery_report: Optional[Dict[str, object]] = None
+        self._custody_finalizer = weakref.finalize(
+            self, _cleanup_distribution_storage, self._distributions)
 
     def _compute_share_checksum(self, share_id: int, data: bytes, index: int, nonce: bytes, total_shares: int = 0) -> bytes:
-        h = hashlib.sha256()
-        h.update(self.watermark_secret)
-        # LA-428: total_shares must be inside the checksum -- it was
-        # unauthenticated metadata, so a tampered/mixed share set could
-        # alter how many shards count as the complete watermark.
-        h.update(struct.pack(">III", share_id, index, total_shares))
-        h.update(nonce)
-        h.update(data)
-        return h.digest()
+        return _compute_share_checksum_with_secret(
+            self.watermark_secret, share_id, data, index, nonce, total_shares)
 
     def _encrypt_share_data(self, share_id: int, data: bytes, nonce: bytes = b"") -> bytes:
         # LA-427: this repeated a single 32-byte digest -- shares longer
@@ -234,11 +292,7 @@ class DistributedWatermark:
         return shares
 
     def verify_share(self, share: WatermarkShare) -> bool:
-        nonce = share.data[-8:]
-        encrypted_data = share.data[:-8]
-        expected_cksum = self._compute_share_checksum(
-            share.share_id, encrypted_data, share.index, nonce, share.total_shares)
-        return hmac.compare_digest(share.checksum, expected_cksum)
+        return _verify_share_with_secret(self.watermark_secret, share)
 
     def _decrypt_share_data(self, share_id: int, encrypted_data: bytes, nonce: bytes = b"") -> bytes:
         key = hashlib.sha256(self.watermark_secret + struct.pack(">I", share_id)).digest()
@@ -316,84 +370,296 @@ class DistributedWatermark:
             self.threshold = saved
             self.mode = saved_mode
 
+    @staticmethod
+    def _share_structure(share: WatermarkShare) -> Tuple[int, int, int]:
+        return (share.share_id, share.index, share.total_shares)
+
+    def _locate_distribution(self, shares: List[WatermarkShare]) -> Optional[str]:
+        """Locate live custody for ``shares`` without trusting their bytes.
+
+        The caller-supplied objects are only a locator.  Extraction below
+        never reads their encrypted payload or checksum; it re-reads the
+        process-written custody copies instead.  Untagged serialized copies
+        may locate a uniquely matching live distribution by structural
+        identity, but ambiguity or absence is an error rather than an echo.
+        """
+        if not shares:
+            return None
+        tagged = {s.distribution_id for s in shares if s.distribution_id is not None}
+        if len(tagged) == 1:
+            distribution_id = next(iter(tagged))
+            return distribution_id if distribution_id in self._distributions else None
+        if len(tagged) > 1:
+            return None
+
+        wanted = {self._share_structure(s) for s in shares}
+        matches = []
+        for distribution_id, dist in self._distributions.items():
+            records = dist.get("records", [])
+            structures = {
+                (int(record["share_id"]), int(record["index"]), int(dist["total_shares"]))
+                for record in records  # type: ignore[union-attr]
+            }
+            if wanted and wanted <= structures:
+                matches.append(distribution_id)
+        return matches[0] if len(matches) == 1 else None
+
     def shard_and_distribute(self, watermark: bytes, num_shares: int) -> List[WatermarkShare]:
         shares = self.shard_watermark(watermark, num_shares)
         if self.mode != "multiprocess":
             return shares
-        processes = []
-        queues = []
-        for s in shares:
-            q = _ctx().Queue()
-            p = _ctx().Process(target=_watermark_holder, args=(s, q))
-            p.start()
-            processes.append(p)
-            queues.append(q)
-        # LA-429: joining children before draining their queues is the
-        # classic multiprocessing deadlock -- a child blocked in put()
-        # (pipe buffer full or flush thread not yet drained) never exits,
-        # so join() hangs forever.  Drain first, then join with a bounded
-        # wait and terminate stragglers.
-        for q in queues:
-            try:
-                q.get(timeout=5)
-            except Exception:
-                pass
-        for p in processes:
-            p.join(timeout=5)
-            if p.is_alive():
-                p.terminate()
-                p.join(timeout=1)
-        return shares
+
+        distribution_id = os.urandom(8).hex()
+        storage_dir = tempfile.mkdtemp(prefix="nxwm-%s-" % distribution_id)
+        os.chmod(storage_dir, 0o700)
+        ctx = _ctx()
+        workers = []
+        try:
+            for share in shares:
+                queue = ctx.Queue()
+                process = ctx.Process(
+                    target=_watermark_holder,
+                    args=(share, queue, storage_dir, distribution_id, self.watermark_secret),
+                )
+                process.start()
+                workers.append((share, queue, process))
+
+            acknowledgements = []
+            collection_errors = []
+            # LA-429: drain the result queues before joining children.  The
+            # acknowledgements are small, but ordering the operations this way
+            # keeps a blocked writer from turning join() into an unbounded hang.
+            for share, queue, _process in workers:
+                try:
+                    acknowledgements.append((share, queue.get(timeout=10)))
+                except Exception as exc:
+                    collection_errors.append((share.share_id, type(exc).__name__))
+
+            for _share, _queue, process in workers:
+                process.join(timeout=5)
+                if process.is_alive():
+                    process.terminate()
+                    process.join(timeout=1)
+
+            if collection_errors or len(acknowledgements) != len(workers):
+                raise RuntimeError(
+                    "multiprocess watermark distribution failed: missing worker "
+                    "acknowledgements for %d of %d shares"
+                    % (len(workers) - len(acknowledgements), len(workers)))
+
+            records = []
+            distributed_shares = []
+            worker_failures = []
+            for original, ack in acknowledgements:
+                if not isinstance(ack, dict) or not ack.get("ok"):
+                    worker_failures.append((original.share_id, ack))
+                    continue
+                if ack.get("distribution_id") != distribution_id:
+                    raise RuntimeError("watermark worker acknowledged the wrong distribution")
+                if ack.get("share_id") != original.share_id or ack.get("index") != original.index:
+                    raise RuntimeError("watermark worker acknowledged the wrong share")
+
+                path = ack.get("path")
+                if not isinstance(path, str) or os.path.dirname(os.path.abspath(path)) != os.path.abspath(storage_dir):
+                    raise RuntimeError("watermark worker returned a custody path outside the distribution directory")
+                with open(path, "rb") as fh:
+                    stored = fh.read()
+                digest = hashlib.sha256(stored).hexdigest()
+                if digest != ack.get("sha256") or len(stored) != ack.get("size"):
+                    raise RuntimeError("watermark custody digest/size does not match the worker attestation")
+
+                recovered = WatermarkShare.deserialize(stored)
+                if self._share_structure(recovered) != self._share_structure(original):
+                    raise RuntimeError("watermark custody contains structurally wrong share metadata")
+                if recovered.serialize() != stored:
+                    raise RuntimeError("watermark custody serialization is not canonical")
+                if not self.verify_share(recovered):
+                    raise RuntimeError("watermark custody failed cryptographic verification")
+
+                recovered.distribution_id = distribution_id
+                distributed_shares.append(recovered)
+                records.append({
+                    "share_id": recovered.share_id,
+                    "index": recovered.index,
+                    "path": path,
+                    "size": len(stored),
+                    "sha256": digest,
+                    "worker_pid": int(ack.get("pid", 0)),
+                    "worker_validated": True,
+                })
+
+            if worker_failures or len(distributed_shares) != len(shares):
+                raise RuntimeError(
+                    "multiprocess watermark distribution failed worker validation "
+                    "for %d of %d shares"
+                    % (len(shares) - len(distributed_shares), len(shares)))
+
+            self._distributions[distribution_id] = {
+                "storage_dir": storage_dir,
+                "records": records,
+                "total_shares": num_shares,
+                "boundary": "local process-separated custody; not network distribution or same-user isolation",
+            }
+            return distributed_shares
+        except Exception:
+            shutil.rmtree(storage_dir, ignore_errors=True)
+            raise
+        finally:
+            for _share, queue, process in workers:
+                if process.is_alive():
+                    process.terminate()
+                    process.join(timeout=1)
+                queue.close()
+                queue.join_thread()
 
     def extract_multiprocess(self, shares: List[WatermarkShare]) -> Optional[bytes]:
-        queues = []
-        processes = []
-        for s in shares:
-            q = _ctx().Queue()
-            p = _ctx().Process(target=_watermark_holder, args=(s, q))
-            p.start()
-            processes.append(p)
-            queues.append(q)
-        collected = []
-        # Collect with a longer per-queue budget and a retry, rather than one
-        # 5 s wait followed by `except: pass`.
-        #
-        # That silent drop was a data-integrity bug, not just a slow test: a
-        # child process that had not been scheduled yet when the timeout fired
-        # meant its share was DISCARDED, extract_full then reconstructed from a
-        # short list and returned None, and the caller could not tell "the
-        # watermark is absent" from "a worker was slow". Under load -- forty
-        # concurrent test processes each forking four children -- that happened
-        # roughly one run in twenty.
-        #
-        # A dropped share is now only tolerated if it happens for EVERY share
-        # (in which case there is genuinely nothing to reconstruct); a partial
-        # collection raises, because half a watermark set must never be
-        # silently treated as a whole one.
-        for idx, q in enumerate(queues):
-            share_data = None
-            for _attempt in range(4):
-                try:
-                    share_data = q.get(timeout=15)
-                    break
-                except Exception:
-                    if _attempt == 3:
-                        break
-            if share_data is not None:
-                collected.append(share_data)
-        for p in processes:
-            if p.is_alive():
-                p.terminate()
-            p.join(timeout=1)
-        if not collected:
+        """Recover a watermark from live process-written custody.
+
+        ``shares`` selects which custody distribution to use.  Their in-memory
+        payload bytes are intentionally ignored, so tampering with the caller's
+        copy cannot substitute different share material.  Supplying shares that
+        were never distributed is an error; this method no longer spawns echo
+        workers to pretend that local arguments were distributed.
+        """
+        if not shares:
             return None
-        if len(collected) != len(queues):
+        distribution_id = self._locate_distribution(shares)
+        if distribution_id is None:
             raise RuntimeError(
-                "extract_multiprocess lost %d of %d shares; refusing to "
-                "reconstruct a watermark from an incomplete share set"
-                % (len(queues) - len(collected), len(queues)))
-        return self.extract_full(collected)
+                "extract_multiprocess requires live custody created by "
+                "shard_and_distribute(); refusing to echo caller-supplied shares")
+
+        dist = self._distributions[distribution_id]
+        recovered = []
+        storage_errors = []
+        records = dist["records"]
+        for record in records:  # type: ignore[union-attr]
+            share_id = int(record["share_id"])
+            try:
+                path = str(record["path"])
+                with open(path, "rb") as fh:
+                    stored = fh.read()
+                if len(stored) != int(record["size"]):
+                    raise ValueError("custody size mismatch")
+                if hashlib.sha256(stored).hexdigest() != record["sha256"]:
+                    raise ValueError("custody digest mismatch")
+                share = WatermarkShare.deserialize(stored)
+                if (share.share_id, share.index) != (share_id, int(record["index"])):
+                    raise ValueError("custody metadata mismatch")
+                if share.serialize() != stored:
+                    raise ValueError("custody serialization mismatch")
+                if not self.verify_share(share):
+                    raise ValueError("custody cryptographic verification failed")
+                share.distribution_id = distribution_id
+                recovered.append(share)
+            except Exception as exc:
+                storage_errors.append({"share_id": share_id, "error": type(exc).__name__})
+
+        required = self.threshold if self.mode == "shamir" else int(dist["total_shares"])
+        report = {
+            "distribution_id": distribution_id,
+            "custody_backend": "process-written local files",
+            "security_boundary": dist["boundary"],
+            "shares_requested": len(shares),
+            "shares_recovered": len(recovered),
+            "shares_required": required,
+            "storage_errors": storage_errors,
+        }
+        self._last_recovery_report = report
+
+        if len(recovered) < required:
+            report["reconstruction"] = "insufficient_valid_custody"
+            return None
+        result = self.extract_full(recovered)
+        report["reconstruction"] = "recovered" if result is not None else "cryptographic_rejection"
+        return result
+
+    def get_last_recovery_report(self) -> Optional[Dict[str, object]]:
+        if self._last_recovery_report is None:
+            return None
+        report = dict(self._last_recovery_report)
+        report["storage_errors"] = [dict(e) for e in self._last_recovery_report.get("storage_errors", [])]
+        return report
+
+    def close_distribution(self, distribution_id: str) -> bool:
+        dist = self._distributions.pop(distribution_id, None)
+        if dist is None:
+            return False
+        shutil.rmtree(str(dist["storage_dir"]), ignore_errors=True)
+        return True
+
+    def close(self) -> None:
+        _cleanup_distribution_storage(self._distributions)
+
+    def __enter__(self) -> "DistributedWatermark":
+        return self
+
+    def __exit__(self, _exc_type, _exc, _tb) -> None:
+        self.close()
 
 
-def _watermark_holder(share: WatermarkShare, queue):
-    queue.put(share)
+def _watermark_holder(
+    share: WatermarkShare,
+    queue,
+    storage_dir: str,
+    distribution_id: str,
+    watermark_secret: bytes,
+):
+    """Store one serialized share in private custody and attest metadata only.
+
+    The worker deliberately does not echo the share object.  Its queue result
+    is a validation attestation (path, digest, size, pid); the parent then
+    independently re-reads and verifies the custody bytes before accepting the
+    distribution.
+    """
+    path = None
+    try:
+        payload = share.serialize()
+        filename = "share_%d_%d.bin" % (share.share_id, share.index)
+        path = os.path.join(storage_dir, filename)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(payload)
+            fh.flush()
+            os.fsync(fh.fileno())
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+
+        with open(path, "rb") as fh:
+            stored = fh.read()
+        if stored != payload:
+            raise ValueError("custody readback mismatch")
+        recovered = WatermarkShare.deserialize(stored)
+        if (recovered.share_id, recovered.total_shares, recovered.index) != (
+            share.share_id, share.total_shares, share.index
+        ):
+            raise ValueError("custody structural metadata mismatch")
+        if not _verify_share_with_secret(watermark_secret, recovered):
+            raise ValueError("custody cryptographic verification failed")
+
+        queue.put({
+            "ok": True,
+            "distribution_id": distribution_id,
+            "share_id": share.share_id,
+            "index": share.index,
+            "path": path,
+            "size": len(stored),
+            "sha256": hashlib.sha256(stored).hexdigest(),
+            "pid": os.getpid(),
+        })
+    except Exception as exc:
+        if path:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+        queue.put({
+            "ok": False,
+            "distribution_id": distribution_id,
+            "share_id": getattr(share, "share_id", -1),
+            "index": getattr(share, "index", -1),
+            "error": type(exc).__name__,
+            "pid": os.getpid(),
+        })

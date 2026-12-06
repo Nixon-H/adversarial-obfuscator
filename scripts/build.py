@@ -4008,12 +4008,19 @@ in config/default.json.
         try:
             # simulation/multiprocess modes split contiguous chunks --
             # reconstruction needs ALL shares; shamir needs threshold.
-            # Passing all shares is correct for both.
-            _rec = dw.extract_from_shares(shares)
+            # Passing all shares is correct for both.  In multiprocess mode
+            # validate through the custody-recovery path itself (LA-430), not
+            # merely through the caller-owned copies returned to this process.
+            if opts.distributed_mode == "multiprocess":
+                _rec = dw.extract_multiprocess(shares)
+            else:
+                _rec = dw.extract_from_shares(shares)
             _wm_ok = (_rec == watermark_text)
         except Exception as _wm_exc:
             _wm_ok = False
             log("DISTRIBUTED", f"watermark validation error: {_wm_exc}")
+        finally:
+            dw.close()
         if not _wm_ok:
             raise RuntimeError("distributed watermark shares fail round-trip validation")
         atomic_write(os.path.join(wm_dir, "provenance.json"), json.dumps({

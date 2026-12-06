@@ -361,12 +361,14 @@ class TestDistributedWatermarkIntegration:
         assert extracted == watermark
 
     def test_multiprocess_extract(self):
-        dw = DistributedWatermark(mode="simulation")
         watermark = b"Multiprocess Extract Test"
-        shares = dw.shard_watermark(watermark, 4)
-        dw.mode = "multiprocess"
-        extracted = dw.extract_multiprocess(shares)
-        assert extracted == watermark
+        # LA-430: extraction requires live process-written custody.  The old
+        # test sharded locally, flipped the mode flag, and thereby pinned the
+        # dishonest echo-worker fallback that this regression campaign removed.
+        with DistributedWatermark(mode="multiprocess") as dw:
+            shares = dw.shard_and_distribute(watermark, 4)
+            extracted = dw.extract_multiprocess(shares)
+            assert extracted == watermark
 
 
 # ===========================================================================
