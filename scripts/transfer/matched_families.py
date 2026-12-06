@@ -218,12 +218,22 @@ def equalise(data, slack=0):
 
 
 def probe_table(data, pads):
-    """Probe counts for the padded artefacts, keyed by (name, fam, seed)."""
-    out = {}
+    """Probe counts for the padded artefacts, keyed by (name, fam, seed).
+
+    LA-958: raw probe counts on padded artefacts are MECHANICALLY
+    equalized -- each no-op pad costs exactly one probe, so the padding
+    construction itself forces the null.  The behavioral endpoint is
+    the real-candidate residual: total probes minus the known pad count
+    (pad additivity is verified in matched_external's deviation check,
+    so the subtraction is exact).  Returns (raw, real) tables.
+    """
+    raw, real = {}, {}
     for (name, fam, seed), rec in data.items():
         padded = add_pads(rec["code"], pads[(name, fam, seed)])
-        out[(name, fam, seed)] = probes(padded, rec["props"])
-    return out
+        total = probes(padded, rec["props"])
+        raw[(name, fam, seed)] = total
+        real[(name, fam, seed)] = total - pads[(name, fam, seed)]
+    return raw, real
 
 
 def matched_table(data, pads, probe_after):
@@ -234,6 +244,8 @@ def matched_table(data, pads, probe_after):
         for label, f1, f2 in PAIRINGS:
             b = {(f, s): data[(name, f, s)]["probes"] for f, _ in FAMILIES
                  for s in SEEDS}
+            # LA-958: probe_after is the real-candidate residual table --
+            # the raw padded counts are circular for this inference.
             a = {(f, s): probe_after[(name, f, s)] for f, _ in FAMILIES
                  for s in SEEDS}
             before[label] = diff_from(b, f1, f2)
@@ -338,7 +350,8 @@ def check_prepad(data, n=2):
 def common_target_table(data, slack):
     """Diff table when every family is padded to max+slack (all get pads)."""
     pads = equalise(data, slack=slack)
-    after = probe_table(data, pads)
+    # LA-958: real-candidate residual only -- raw padded counts are circular.
+    _raw, after = probe_table(data, pads)
     out = {}
     for label, f1, f2 in PAIRINGS:
         vals = []
@@ -488,7 +501,9 @@ def main(argv=None):
         rec["probes"] = probes(rec["code"], rec["props"])
 
     pads = equalise(data)
-    probe_after = probe_table(data, pads)
+    # LA-958: inference runs on the real-candidate residual; the raw
+    # padded table is retained for transparent reporting only.
+    probe_raw, probe_after = probe_table(data, pads)
     rows = matched_table(data, pads, probe_after)
 
     deviations = check_additivity(data)
