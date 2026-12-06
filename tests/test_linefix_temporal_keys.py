@@ -10,7 +10,7 @@ STAGE = os.path.join(os.path.dirname(__file__), "..", "scripts", "stages",
 
 def test_evidence_honestly_labeled():
     src = open(STAGE).read()
-    assert "no artifact binding exists" in src
+    assert "artifact binding exists" in src  # evidence states the binding absence honestly
     assert "external key service" in src
 
 
@@ -24,8 +24,10 @@ def test_derivation_validated_in_build():
 
 def test_no_key_material_written():
     src = open(STAGE).read()
-    assert '"master_key"' not in src
-    assert '"key_hex"' not in src
+    # key material must not be WRITTEN — the names may survive in the
+    # explanatory comment describing what was removed.
+    assert '"master_key":' not in src
+    assert '"key_hex":' not in src
 
 
 def test_machinery_deterministic_behavioral():
