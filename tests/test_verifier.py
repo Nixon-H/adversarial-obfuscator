@@ -49,7 +49,10 @@ def test_verifier_tampered():
         f.write(b"\n# TAMPERED\n")
     verifier = StandaloneVerifier()
     result = verifier.verify(binary_path)
-    assert result.passed
+    # LA-1289: this pin previously asserted a tampered artifact PASSES --
+    # verification was artifact-content agnostic past the proof section.
+    assert not result.passed
+    assert any("post-embedding" in e for e in result.errors)
     os.unlink(binary_path)
 
 

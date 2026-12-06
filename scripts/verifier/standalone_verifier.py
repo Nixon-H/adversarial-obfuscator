@@ -115,6 +115,28 @@ class StandaloneVerifier:
             ]
             if values and len(values) == len(chain_data) and len(set(values)) == 1:
                 expected_binary_hash = values[0]
+        # LA-1289: the pre-image binding covers only bytes BEFORE the proof
+        # section.  Content after the proof-end marker is post-embedding
+        # injection by definition (production embedders append the proof
+        # last, ending with a single newline) -- in a text artifact it is
+        # executable, and it must fail verification.
+        try:
+            with open(binary_path, "rb") as _f:
+                _raw = _f.read()
+            if _raw[:4] != b"\x7fELF":
+                _endpos = -1
+                for _em in (self.reader.TRAILER_END, self.reader.PROOF_END):
+                    _p = _raw.find(_em)
+                    if _p >= 0:
+                        _endpos = max(_endpos, _p + len(_em))
+                if _endpos >= 0:
+                    _trailing = _raw[_endpos:]
+                    if _trailing.strip(b"\r\n"):
+                        errors.append(
+                            "content present after proof section end -- "
+                            "post-embedding modification")
+        except OSError:
+            pass
         if expected_binary_hash is None:
             errors.append("Proof section lacks a binary hash binding")
         else:

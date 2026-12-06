@@ -27,7 +27,9 @@ def test_mismatch_detected():
     fragment_ir = "%x = %a + %b\n%r = %x\nret %r"
     jit_code = "%x = %a + %b\n%r = %x + 999\nret %r"
     proof = prover.prove_fragment(fragment_ir, jit_code)
-    assert proof.equivalent is False or proof.solver_time_ms >= 0
+    # LA-1303: the disjunction with solver_time_ms >= 0 was
+    # tautological (durations are always non-negative).
+    assert proof.equivalent is False
 
 
 def test_certificate_output():
@@ -111,7 +113,9 @@ def test_negative_fragment_mismatch():
     fragment_ir = "%r = %a + %b\nret %r"
     jit_code = "%r = %a - %b\nret %r"
     proof = prover.prove_fragment(fragment_ir, jit_code)
-    assert proof.equivalent is False or proof.solver_time_ms >= 0
+    # LA-1303: the disjunction with solver_time_ms >= 0 was
+    # tautological (durations are always non-negative).
+    assert proof.equivalent is False
 
 
 def test_reassembly_single_fragment_renamed():
