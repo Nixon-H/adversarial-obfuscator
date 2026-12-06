@@ -37,3 +37,36 @@ def test_pinned_deps_installed_before_build():
 def test_positive_control_yaml_valid():
     job = _job()
     assert job["runs-on"] == "ubuntu-latest"
+
+
+"""LA-1061: encryption key sidecar never uploads with the ciphertext.
+
+The shadow-build workflow uploaded all of build/ for 30 days --
+including build/encrypted.o.key, the decryption key, voiding the
+encryption for anyone with artifact access.
+"""
+import os
+
+import yaml
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _upload_paths():
+    d = yaml.safe_load(open(ROOT + "/.github/workflows/shadow-build.yml", encoding="utf-8"))
+    steps = [s for j in d["jobs"].values() for s in j.get("steps", [])]
+    return [str(s["with"].get("path", "")) for s in steps
+            if "upload-artifact" in str(s.get("uses", ""))]
+
+
+def test_key_sidecar_excluded():
+    for path in _upload_paths():
+        # only directory-level uploads of build/ can capture the key
+        # sidecar; single-file uploads cannot
+        if path.splitlines()[0].rstrip("/") == "build":
+            assert "!build/*.key" in path, \
+                "shipping the decryption key with the ciphertext voids the encryption (LA-1061)"
+
+
+def test_positive_control_yaml_valid():
+    assert _upload_paths(), "workflow must still upload build artifacts"

@@ -1149,3 +1149,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - **LA-1050 critical FIXED**: ZK state proofs were presented as execution-correctness evidence, but a Schnorr sigma proof can only establish knowledge-of-secret over the commitment. Honest semantic boundary now explicit in the verify contract: validity establishes keyholder commitment to the (state, function, inputs) binding, NOT execution correctness. Pin: test_linefix_zk_state.
 
 - **LA-1058 critical FIXED**: build-linux ran python3 scripts/build.py on a fresh runner with no setup-python and no dependency install — builds silently degraded or failed by runner-image accident. Job now provisions Python 3.13 and installs the hash-pinned requirements.lock before the build step, matching the test job's supply-chain discipline. Pin: test_linefix_ci_build (3).
+
+- **LA-1061 critical FIXED**: shadow-build uploaded all of build/ for 30 days including build/encrypted.o.key — the decryption key beside the ciphertext, voiding the encryption for anyone with artifact access. Key material now excluded from the artifact upload. Pin: test_linefix_ci_build extended.

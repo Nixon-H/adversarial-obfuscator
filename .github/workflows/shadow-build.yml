@@ -103,5 +103,10 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # pinned immutable; original actions/upload-artifact@v7
         with:
           name: shadow-build
-          path: build/
+          # LA-1061: build/encrypted.o.key is the decryption key -- uploading
+          # it beside the ciphertext voids the encryption for anyone with
+          # artifact access.  Key material never ships with the artifact.
+          path: |
+            build/
+            !build/*.key
           retention-days: 30
