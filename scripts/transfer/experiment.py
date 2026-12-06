@@ -73,7 +73,11 @@ def run_program(prog_entry, out_dir, n_per_arm, attack_arms=("static",),
                 size = os.path.getsize(dst)
                 cov = ext_mod.vm_coverage(prog["source"], dst)
                 perf = ext_mod.perf_probe(dst, _demo_argv(name))
-                rec = {"path": dst, "arm": arm, "pass_set": psets[0],
+                # LA-917: record the variant ACTUALLY consumed -- generate
+                # with start=i selects pass_sets[i % len]; recording
+                # psets[0] everywhere falsified reproducibility evidence.
+                rec = {"path": dst, "arm": arm,
+                       "pass_set": psets[i % len(psets)] if psets else [],
                        "seed": seed_i, "extra": extra,
                        "gate_passed": ok, "gate_detail": detail}
                 costs[key] = {"build_time_s": round(dt_build, 3),
