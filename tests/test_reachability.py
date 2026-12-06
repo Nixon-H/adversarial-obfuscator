@@ -270,47 +270,49 @@ class TestReachabilityIntegration:
         assert isinstance(report, ReachabilityReport)
         assert report.total_features >= 50
 
-    def test_phase_reachability_output_files(self):
-        from scripts.reachability.analyzer import ReachabilityAnalyzer
-        from scripts.common import BUILD_DIR, atomic_write
-        analyzer = ReachabilityAnalyzer()
-        report = analyzer.generate_report()
-        report_path = os.path.join(BUILD_DIR, "reachability_report.json")
-        os.makedirs(BUILD_DIR, exist_ok=True)
-        atomic_write(report_path, json.dumps(report.to_dict(), indent=2))
-        summary_path = os.path.join(BUILD_DIR, "reachability_summary.txt")
-        lines = [
-            f"Total features:   {report.total_features}",
-            f"REACHABLE:        {report.reachable_count}",
-            f"PARTIALLY:        {report.partially_reachable_count}",
-            f"UNREACHABLE:      {report.unreachable_count}",
-        ]
-        atomic_write(summary_path, "\n".join(lines))
-        assert os.path.exists(report_path)
-        assert os.path.exists(summary_path)
+    def test_phase_reachability_output_files(self, tmp_path):
+        # LA-1492: invoke the production stage -- replicating its writes
+        # here proved nothing about it.
+        import scripts.stages.stage_reachability as _sm_alias  # noqa: F401 -- forces module load
+        import sys as _sys
+        stage_mod = _sys.modules["scripts.stages.stage_reachability"]  # the package re-exports the FUNCTION under this name
+        orig = stage_mod.BUILD_DIR
+        stage_mod.BUILD_DIR = str(tmp_path)
+        try:
+            report = stage_mod.stage_reachability(args=None)
+        finally:
+            stage_mod.BUILD_DIR = orig
+        assert report is not None, "the stage returned no report"
+        report_path = os.path.join(str(tmp_path), "reachability_report.json")
+        summary_path = os.path.join(str(tmp_path), "reachability_summary.txt")
+        assert os.path.exists(report_path), \
+            "the production stage did not write its report"
+        assert os.path.exists(summary_path), \
+            "the production stage did not write its summary"
         with open(report_path) as f:
             data = json.load(f)
         assert "features" in data
         assert data["total_features"] >= 50
 
-    def test_phase_reachability_with_tempdir(self):
-        from scripts.reachability.analyzer import ReachabilityAnalyzer
-        with tempfile.TemporaryDirectory() as tmpdir:
-            import scripts.common as _sc
-            orig = _sc.BUILD_DIR
-            try:
-                _sc.BUILD_DIR = tmpdir
-                analyzer = ReachabilityAnalyzer()
-                report = analyzer.generate_report()
-                report_path = os.path.join(tmpdir, "reachability_report.json")
-                with open(report_path, "w") as f:
-                    f.write(json.dumps(report.to_dict(), indent=2))
-                assert os.path.exists(report_path)
-                with open(report_path) as f:
-                    data = json.load(f)
-                assert "features" in data
-            finally:
-                _sc.BUILD_DIR = orig
+    def test_phase_reachability_with_tempdir(self, tmp_path):
+        # LA-1492: same defect -- the test wrote the report itself.  Drive
+        # the production stage into a tempdir instead.
+        import scripts.stages.stage_reachability as _sm_alias  # noqa: F401 -- forces module load
+        import sys as _sys
+        stage_mod = _sys.modules["scripts.stages.stage_reachability"]  # the package re-exports the FUNCTION under this name
+        orig = stage_mod.BUILD_DIR
+        stage_mod.BUILD_DIR = str(tmp_path)
+        try:
+            report = stage_mod.stage_reachability(args=None)
+        finally:
+            stage_mod.BUILD_DIR = orig
+        assert report is not None
+        report_path = os.path.join(str(tmp_path), "reachability_report.json")
+        assert os.path.exists(report_path), \
+            "the production stage did not write its report"
+        with open(report_path) as f:
+            data = json.load(f)
+        assert "features" in data
 
 
 class TestFeatureMap:

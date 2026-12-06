@@ -286,25 +286,26 @@ class TestRetirementIntegration:
         assert isinstance(report, RetirementReport)
         assert report.total_features >= 50
 
-    def test_phase_retirement_output_files(self):
-        from scripts.feature_retirement.analyzer import RetirementAnalyzer
-        from scripts.common import BUILD_DIR, atomic_write
-        analyzer = RetirementAnalyzer()
-        report = analyzer.generate_report()
-        report_path = os.path.join(BUILD_DIR, "retirement_report.json")
-        os.makedirs(BUILD_DIR, exist_ok=True)
-        atomic_write(report_path, json.dumps(report.to_dict(), indent=2))
-        summary_path = os.path.join(BUILD_DIR, "retirement_summary.txt")
-        lines = [
-            f"Total features:   {report.total_features}",
-            f"DEPRECATE:        {report.deprecate_count}",
-            f"MONITOR:          {report.monitor_count}",
-            f"KEEP:             {report.keep_count}",
-            f"OPTIMIZE:         {report.optimize_count}",
-        ]
-        atomic_write(summary_path, "\n".join(lines))
-        assert os.path.exists(report_path)
-        assert os.path.exists(summary_path)
+    def test_phase_retirement_output_files(self, tmp_path):
+        # LA-1492: the test serialized the report itself and then asserted
+        # the file existed -- the production stage could be broken and the
+        # test stayed green.  Invoke stage_retirement itself.
+        import scripts.stages.stage_retirement as _sm_alias  # noqa: F401 -- forces module load
+        import sys as _sys
+        stage_mod = _sys.modules["scripts.stages.stage_retirement"]  # the package re-exports the FUNCTION under this name
+        orig = stage_mod.BUILD_DIR
+        stage_mod.BUILD_DIR = str(tmp_path)
+        try:
+            report = stage_mod.stage_retirement(args=None)
+        finally:
+            stage_mod.BUILD_DIR = orig
+        assert report is not None, "the stage returned no report"
+        report_path = os.path.join(str(tmp_path), "retirement_report.json")
+        summary_path = os.path.join(str(tmp_path), "retirement_summary.txt")
+        assert os.path.exists(report_path), \
+            "the production stage did not write its report"
+        assert os.path.exists(summary_path), \
+            "the production stage did not write its summary"
         with open(report_path) as f:
             data = json.load(f)
         assert "assessments" in data
