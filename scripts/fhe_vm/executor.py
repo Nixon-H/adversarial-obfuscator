@@ -99,23 +99,34 @@ class FHEExecutor:
         On failure, returns {'result': None, 'timings': {}, 'success': False,
         'error': str}.
         """
+        # LA-539: a failure part-way through used to discard every
+        # accumulated timing and all stage context, so callers could not
+        # distinguish a keygen failure from a decrypt failure or measure
+        # how far the pipeline got.  The stage is tracked and partial
+        # timings are always returned.
+        stage = "keygen"
         try:
             self.generate_keys()
+            stage = "encrypt"
             encrypted = self.encrypt_inputs(inputs)
+            stage = "execute"
             ct_result = self.execute(circuit, encrypted)
+            stage = "decrypt"
             plain_result = self.decrypt_result(ct_result)
             return {
                 'result': plain_result,
                 'timings': self.get_timings(),
                 'success': True,
                 'error': None,
+                'failed_stage': None,
             }
         except Exception as e:
             return {
                 'result': None,
-                'timings': {},
+                'timings': self.get_timings(),
                 'success': False,
                 'error': str(e),
+                'failed_stage': stage,
             }
 
 

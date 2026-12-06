@@ -394,7 +394,13 @@ def max(a, b):
         assert "control flow" in reason or "multiple" in reason or "block" in reason
 
     def test_incompatible_too_many_ops(self):
-        def build_big_function():
+        # LA-542 reconciliation: the pre-fix test pinned flat-count
+        # rejection of a 15-ADD chain -- exactly the noise-blind semantics
+        # LA-542 condemns (adds do not grow BGV noise).  The noise-aware
+        # limit rejects multiplicative DEPTH instead, and the total-op
+        # ceiling is 40, so 15 adds are now compatible.  What must be
+        # rejected is a deep multiplication chain.
+        def build_add_chain():
             mod = IrModule("test")
             func = IrFunction("big", IrType.i32())
             func.params.append(("a", IrType.i32()))
@@ -404,11 +410,25 @@ def max(a, b):
             entry.set_terminator("ret", operands=[IrType.i32(), IrValue.const_int(0)])
             mod.functions.append(func)
             return mod
-        mod = build_big_function()
+        mod = build_add_chain()
         func = mod.functions[0]
         compatible, reason = is_fhe_compatible(func)
+        assert compatible, f"add-only chain must be noise-safe: {reason}"
+
+        from irgen.compile import compile_py_to_ir
+        source = """
+def deep(a):
+    x1 = a * a
+    x2 = x1 * a
+    x3 = x2 * a
+    x4 = x3 * a
+    return x4
+"""
+        ir_module = compile_py_to_ir(source)
+        func = ir_module.functions[0]
+        compatible, reason = is_fhe_compatible(func)
         assert not compatible
-        assert "too many" in reason
+        assert "multiplicative depth" in reason
 
     def test_incompatible_unsupported_op(self):
         source = """
@@ -628,7 +648,28 @@ def many_ops(a, b, c, d, e, f, g, h):
         ir_module = compile_py_to_ir(source)
         func = ir_module.functions[0]
         compatible, reason = is_fhe_compatible(func)
-        assert not compatible, "Too many ops should be rejected"
+        # LA-542 reconciliation: the pre-fix assertion pinned flat-count
+        # rejection.  This chain's multiplicative depth is 3 (x5 depth 1,
+        # x8 depth 2, x10 depth 3) -- exactly at the noise budget -- so
+        # it is now ACCEPTED.  Rejection evidence lives in the deeper
+        # chain below and in the pin at test_linefix_fhe_noise.py.
+        assert compatible, f"depth-3 chain is within the noise budget: {reason}"
+
+    def test_excessive_mul_depth_rejected(self):
+        source = """
+def deep_mul(a, b):
+    x1 = a * b
+    x2 = x1 * a
+    x3 = x2 * a
+    x4 = x3 * a
+    x5 = x4 * a
+    return x5
+"""
+        ir_module = compile_py_to_ir(source)
+        func = ir_module.functions[0]
+        compatible, reason = is_fhe_compatible(func)
+        assert not compatible, "depth-5 multiplication chain must be rejected"
+        assert "multiplicative depth" in reason
 
     def test_unsupported_op_rejected(self):
         source = """

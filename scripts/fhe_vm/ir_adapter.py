@@ -30,8 +30,8 @@ instructions, incorrect gate construction) will produce incorrect
 encrypted computation results and invalidate the security guarantee.
 
 Maintenance Notes:
-- MAX_FHE_OPS = 10 limits circuit depth to prevent noise overflow
-  in the BGV scheme. Increase cautiously with larger parameters.
+- multiplicative depth and total op count are limited to prevent noise
+  overflow in the BGV scheme. Increase cautiously with larger parameters.
 - MEMORY_OPS (alloca/load/store/gep) are scaffolding for parameter
   passing and are mapped to input/output gates.
 - UNSUPPORTED_OPS includes all non-arithmetic operations. Calling
@@ -48,7 +48,14 @@ from irgen.compile import IrFunction, IrInstruction, IrValue
 from .circuit import FHECircuit
 
 
-MAX_FHE_OPS = 10
+# LA-542: counting additions, subtractions and multiplications
+# identically mismeasures what BGV noise actually depends on --
+# multiplicative depth.  An add-only chain of length 10 was rejected
+# while a depth-10 multiplication chain (noise-infeasible) passed.  The
+# limits are now per-class: multiplicative DEPTH is small, total op
+# count is a compile-complexity guard only.
+MAX_FHE_MUL_DEPTH = 3
+MAX_FHE_TOTAL_OPS = 40
 
 # Ops that are NOT real arithmetic and should be ignored during
 # compatibility checking.  alloca/load/store are compiler scaffolding
@@ -76,14 +83,59 @@ def is_fhe_compatible(function: IrFunction) -> tuple[bool, str]:
         return False, "no basic blocks"
     block = function.blocks[0]
     arithmetic_ops = 0
+    # per-value multiplicative depth over the SSA dag: inputs/consts at
+    # depth 0, add/sub propagate the max input depth, mul adds one.
+    depth_by_value = {}
+    max_mul_depth = 0
+
+    def _op_depth(operand):
+        # constants and parameters are leaf ciphertexts: depth 0
+        vid = getattr(operand, "id", None)
+        if vid is None:
+            return 0
+        return depth_by_value.get(vid, 0)
+
+    # memory scaffolding participates in the dataflow: a store binds the
+    # value's depth to the slot and a load reads it back out.  Without
+    # this, chains compiled to alloca/store/load SSA flatten to depth 0
+    # at every multiplication -- exactly the noise-blindness LA-542
+    # condemns, one level down.
+    slot_depth = {}
     for inst in block.instructions:
         op = inst.opcode
-        if op in MEMORY_OPS:
+        if op in ('alloca', 'gep'):
+            continue
+        if op == 'store':
+            ops = inst.operands
+            if len(ops) >= 2:
+                val_d = _op_depth(ops[0])
+                slot_id = getattr(ops[1], "id", None)
+                if slot_id is not None:
+                    slot_depth[slot_id] = val_d
+            continue
+        if op == 'load':
+            vid = getattr(getattr(inst, "result", None), "id", None)
+            slot_id = getattr(inst.operands[0], "id", None) if inst.operands else None
+            if vid is not None:
+                depth_by_value[vid] = slot_depth.get(slot_id, 0)
             continue
         if op in ('add', 'sub', 'mul'):
             arithmetic_ops += 1
-            if arithmetic_ops > MAX_FHE_OPS:
-                return False, f"too many arithmetic ops ({arithmetic_ops} > {MAX_FHE_OPS})"
+            if arithmetic_ops > MAX_FHE_TOTAL_OPS:
+                return False, (
+                    f"too many arithmetic ops ({arithmetic_ops} > "
+                    f"{MAX_FHE_TOTAL_OPS})")
+            in_depth = max((_op_depth(o) for o in inst.operands), default=0)
+            out_depth = in_depth + 1 if op == 'mul' else in_depth
+            vid = getattr(getattr(inst, "result", None), "id", None)
+            if vid is not None:
+                depth_by_value[vid] = out_depth
+            max_mul_depth = max(max_mul_depth, out_depth)
+            if max_mul_depth > MAX_FHE_MUL_DEPTH:
+                return False, (
+                    f"multiplicative depth {max_mul_depth} exceeds BGV "
+                    f"noise budget {MAX_FHE_MUL_DEPTH} (LA-542: depth, "
+                    "not op count, drives noise)")
         elif op in UNSUPPORTED_OPS:
             return False, f"unsupported opcode: {op}"
     return True, "compatible"
@@ -272,15 +324,30 @@ class SSAToFHECircuit:
             return False
 
     def _constant_value(self, inst: IrInstruction) -> int:
+        # LA-543: operand resolution is OUTSIDE the arithmetic try -- an
+        # unresolvable operand is a hard refusal, and must not be caught
+        # by the conversion guard and zero-filled (the pre-fix shape did
+        # exactly that, fabricating folded constants).
+        vals = []
+        for o in inst.operands:
+            if isinstance(o, IrValue) and self._is_numeric_str(o.name):
+                vals.append(int(o.name))
+            elif isinstance(o, bool):
+                vals.append(int(o))
+            elif isinstance(o, int):
+                # LA-543: plain numeric operands used to fall into the
+                # same zero-fill branch as unknown ones -- a real
+                # constant was folded to 0.
+                vals.append(o)
+            elif isinstance(o, str) and self._is_numeric_str(o):
+                vals.append(int(o))
+            else:
+                # non-numeric SSA value or unknown object: not a constant
+                # at all.  Zero here would fabricate a wrong folded
+                # constant (LA-543) -- refuse instead.
+                raise ValueError(
+                    f"operand {o!r} is not a constant; refusing to fold")
         try:
-            vals = []
-            for o in inst.operands:
-                if isinstance(o, IrValue) and self._is_numeric_str(o.name):
-                    vals.append(int(o.name))
-                elif isinstance(o, IrValue):
-                    vals.append(0)
-                else:
-                    vals.append(0)
             if inst.opcode == 'add':
                 return sum(vals) % self._get_t_modulus()
             elif inst.opcode == 'sub':
