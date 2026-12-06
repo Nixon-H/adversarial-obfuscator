@@ -15,6 +15,7 @@ import lzma
 import os
 import re
 import subprocess
+import sys
 import zlib
 
 
@@ -242,13 +243,33 @@ def probe_native_blob(artefact_path, target=None):
         return {"probe": "native_blob", "applicable": True,
                 "found": False, "reason": "no native blob embedded"}
 
-    platform_key = "linux"
+    # LA-1125: never analyse an arbitrary blob.  The blob that matters for
+    # hardening claims is the one the HOST would actually load -- the same
+    # key the runtime selects in the pipeline template.  Dict iteration
+    # order made the old fallback depend on emission order, and the result
+    # was only labelled afterwards as whatever platform happened to come
+    # first: cross-platform leakage claims could be based on the wrong
+    # object.  When the host blob is absent the probe reports what IS
+    # embedded instead of silently analysing the wrong one.
+    if sys.platform.startswith("win"):
+        platform_key = "windows"
+    elif sys.platform.startswith("darwin"):
+        platform_key = "darwin"
+    elif os.environ.get("ANDROID_ROOT"):
+        platform_key = "android"
+    else:
+        platform_key = "linux"
     b64 = blobs.get(platform_key) or ""
     if not b64:
-        for k, v in blobs.items():
-            if v:
-                platform_key, b64 = k, v
-                break
+        available = sorted(k for k, v in blobs.items() if v)
+        return {"probe": "native_blob", "applicable": True,
+                "found": True, "derived": False,
+                "host_platform": platform_key,
+                "embedded_platforms": available,
+                "reason": ("no blob for the host platform %r (embedded: %s); "
+                           "refusing to substitute an arbitrary platform's "
+                           "object into host hardening claims"
+                           % (platform_key, ", ".join(available) or "none"))}
 
     licence_bound = bool(re.search(r'_NX_LICENCE_BOUND\s*=\s*True\b', text))
     if licence_bound:
@@ -513,8 +534,26 @@ def probe_payload_strings(artefact_path):
             c += 1
         return bytes(out[:ln])
 
+    # LA-1128: the same pack-integrity discipline probe_section_decrypt
+    # already enforces.  Without it a truncated or inconsistent pack --
+    # duplicate indices, missing sections, a count that does not match the
+    # section list -- produced a PARTIAL payload still reported as derived.
+    sections = pack.get("sections") or []
+    indices = [s.get("i") for s in sections]
+    declared = pack.get("count")
+    if (declared is None or len(sections) != declared
+            or len(set(indices)) != len(indices)
+            or sorted(indices) != list(range(declared))):
+        return {"probe": "payload_strings", "applicable": True,
+                "derived": False,
+                "reason": ("inconsistent section pack: count=%r, %d sections, "
+                           "%d distinct indices -- a partial payload is not a "
+                           "derivation" % (declared, len(sections),
+                                           len(set(indices))))}
+
     joined = bytearray()
-    for sec in sorted(pack["sections"], key=lambda s: s["i"]):
+    verified = 0
+    for sec in sorted(sections, key=lambda s: s["i"]):
         nonce = bytes.fromhex(sec["nonce"])
         sk = hashlib.sha256(b"nx-section-key:" + key
                             + sec["i"].to_bytes(4, "big") + nonce).digest()
@@ -524,8 +563,17 @@ def probe_payload_strings(artefact_path):
         if not hmac.compare_digest(
                 hmac.new(sk + nonce, part, hashlib.sha256).digest(), tag):
             return {"probe": "payload_strings", "applicable": True,
-                    "derived": False}
+                    "derived": False,
+                    "reason": "HMAC verification failed on section %d"
+                              % sec["i"]}
+        verified += 1
         joined.extend(part)
+
+    if verified != declared:
+        return {"probe": "payload_strings", "applicable": True,
+                "derived": False,
+                "reason": "only %d/%d sections verified -- partial payload "
+                          "is not a derivation" % (verified, declared)}
 
     data = bytes(joined)
     inner = None

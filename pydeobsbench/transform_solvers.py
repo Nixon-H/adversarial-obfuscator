@@ -391,6 +391,21 @@ def count_main_branches(disassembly):
     return sum(1 for line in body.splitlines() if pattern.search(line))
 
 
+def _c_truncating_div(a, b):
+    """C integer division: truncation toward zero, not Python floor.
+
+    LA-1121: these expressions model the artefact's C arithmetic, where
+    -7/2 is -3 -- Python's floor semantics answered a DIFFERENT arithmetic
+    question (-4).  And a zero divisor is a validation failure inside the
+    documented ValueError contract, not a raw ZeroDivisionError escaping
+    to the caller.
+    """
+    if b == 0:
+        raise ValueError("division by zero in artefact arithmetic")
+    quotient = abs(a) // abs(b)
+    return quotient if (a < 0) == (b < 0) else -quotient
+
+
 _INTEGER_BINOPS = {
     ast.Add: lambda a, b: a + b,
     ast.Sub: lambda a, b: a - b,
@@ -398,7 +413,7 @@ _INTEGER_BINOPS = {
     ast.BitXor: lambda a, b: a ^ b,
     ast.BitAnd: lambda a, b: a & b,
     ast.BitOr: lambda a, b: a | b,
-    ast.FloorDiv: lambda a, b: a // b,
+    ast.FloorDiv: _c_truncating_div,
 }
 _INTEGER_UNARY = {ast.USub: lambda a: -a, ast.UAdd: lambda a: a}
 
