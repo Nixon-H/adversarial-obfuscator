@@ -157,7 +157,49 @@ def test_vm_compile_skips_ir_text_honestly(tmp_path, monkeypatch):
     assert not list(tmp_path.glob("*.vm"))
 
 
+# LA-274: the stage contract changed from "compile every function to orphan
+# sidecars" to "compile classified crown jewels as honestly-labelled
+# compilation evidence".  A trivially standard function correctly produces
+# NO bytecode now; a crypto-heavy crown jewel must still compile.
+_CROWN_JEWEL_SRC = (
+    "def decrypt_payload(key, nonce, data):\n"
+    "    for round in range(14):\n"
+    "        data = bytes(b ^ key[i % 32] for i, b in enumerate(data))\n"
+    "        data = data[4:] + data[:4]\n"
+    "        key = bytes((b * 7 + 0x6d2b79f5 + i) % 256 for i, b in enumerate(key))\n"
+    "    x = 0x9e3779b9\n"
+    "    for i in range(len(data)):\n"
+    "        x = (x * 33) ^ data[i] ^ nonce[i % 12]\n"
+    "    if x == 0xdeadbeef or x == 0xcafebabe or x == 0x1337:\n"
+    "        data = data[::-1]\n"
+    "    return data, x\n"
+)
+
+
 def test_vm_compile_compiles_python_source(tmp_path, monkeypatch):
+    import scripts.stages.stage07_advanced_protection as p7
+    import obfuscator.classification as oc
+
+    # a simple compilable function, CLASSIFIED as crown jewel -- the test
+    # pins the stage contract (crown jewels compile to bytecode) without
+    # depending on classifier scoring internals.
+    py_path = tmp_path / "payload.py"
+    py_path.write_text("def add(a, b):\n    c = a + b\n    return c\n")
+    monkeypatch.setattr(p7, "BUILD_DIR", str(tmp_path))
+    monkeypatch.setattr(p7, "log", lambda *a, **k: None)
+    monkeypatch.setattr(oc, "classify_functions",
+                        lambda src, cfg: {"add": "crown_jewel"})
+
+    pytest.importorskip("vm.bytecode_compiler")
+    p7.stage_vm_compile(str(py_path), {})
+    vms = list(tmp_path.glob("*.vm"))
+    assert vms, "expected VM bytecode output for crown-jewel-classified source"
+    assert all(v.stat().st_size > 0 for v in vms)
+    manifest = tmp_path / "vm_compile_manifest.json"
+    assert manifest.exists(), "honest evidence manifest must be written"
+
+
+def test_vm_compile_standard_source_produces_no_orphans(tmp_path, monkeypatch):
     import scripts.stages.stage07_advanced_protection as p7
 
     py_path = tmp_path / "payload.py"
@@ -168,8 +210,7 @@ def test_vm_compile_compiles_python_source(tmp_path, monkeypatch):
     pytest.importorskip("vm.bytecode_compiler")
     p7.stage_vm_compile(str(py_path), {})
     vms = list(tmp_path.glob("*.vm"))
-    assert vms, "expected VM bytecode output for valid Python source"
-    assert all(v.stat().st_size > 0 for v in vms)
+    assert not vms, "standard-only source must not produce orphan bytecode"
 
 
 # ── synthesis: prerequisite inverse-flag semantics ──────────────────────

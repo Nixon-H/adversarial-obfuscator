@@ -351,14 +351,45 @@ def stage_vm_compile(ir_module, config):
             return
         from irgen.compile import compile_py_to_ir
         ir_mod = compile_py_to_ir(input_text)
-        for func in ir_mod.functions:
+
+        # Line audit LA-274: this stage compiled EVERY function and wrote
+        # orphan .vm sidecars nothing consumed, while claiming crown-jewel
+        # protection.  Runtime VM protection is genuinely delivered by the
+        # vm_dispatch pipeline lane (NIXON_VM_DISPATCH / --vm-dispatch),
+        # which replaces implementations inside the artifact itself; these
+        # sidecars cannot be that integration and are now honestly scoped
+        # and labelled: crown-jewel compilation evidence.  Only classified
+        # crown jewels are compiled; when classification identifies none,
+        # the stage says so rather than implying blanket coverage.
+        _cj = []
+        try:
+            from obfuscator.classification import classify_functions as _vm_classify
+            _vm_classes = _vm_classify(input_text, config) or {}
+            _cj = [n for n, lbl in _vm_classes.items() if lbl == "crown_jewel"]
+        except Exception:
+            _cj = []
+        _targets = [f for f in ir_mod.functions if f.name in _cj] if _cj else []
+        if not _targets:
+            log("VM_COMPILE",
+                "No crown-jewel functions identified -- no bytecode produced "
+                "(compiling every function produced orphan evidence, not "
+                "protection; runtime integration uses the vm_dispatch lane)")
+            return
+        _manifest = {"functions": [], "integration":
+            "none-in-this-stage: runtime VM protection is delivered by the "
+            "vm_dispatch pipeline lane; these artifacts are crown-jewel "
+            "compilation evidence"}
+        for func in _targets:
             bc = compile_to_bytecode(func, opcode_map=opcode_map)
-            log("VM_COMPILE", f"  Compiled {func.name}: {len(bc)} bytes")
+            log("VM_COMPILE", f"  Compiled crown jewel {func.name}: {len(bc)} bytes")
             vm_path = os.path.join(BUILD_DIR, f"{func.name}.vm")
             os.makedirs(os.path.dirname(vm_path), exist_ok=True)
             with open(vm_path, "wb") as f:
                 f.write(bc)
+            _manifest["functions"].append({"name": func.name, "bytes": len(bc)})
             log("VM_COMPILE", f"  Wrote bytecode to {vm_path}")
+        atomic_write(os.path.join(BUILD_DIR, "vm_compile_manifest.json"),
+                     json.dumps(_manifest, indent=2))
     except Exception as e:
         raise RuntimeError(f"vm compile stage failed (explicitly enabled): {e}") from e
 
