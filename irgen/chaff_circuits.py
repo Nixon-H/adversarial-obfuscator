@@ -75,9 +75,28 @@ def _advanced_protection_enabled() -> bool:
 
 
 def _chaff_enabled() -> bool:
-    """Check if chaff circuits are enabled in config."""
-    cfg = _load_config()
-    return cfg.get("shadow_compiler", {}).get("irgen", {}).get("chaff_circuits", {}).get("enabled", False)
+    """Check if chaff circuits are enabled in config.
+
+    LA-009: the gate now delegates to the canonical resolution layer
+    end-to-end -- the master switch via ``_advanced_protection_enabled()``
+    and the per-feature flag through ``shadow_config.resolve_features``
+    (the operator-intent union).  The pre-fix raw chained ``.get()`` read
+    ``shadow_compiler.irgen.chaff_circuits.enabled``, a location nothing
+    in the tree writes, and bypassed the master switch entirely: the
+    feature could not be enabled canonically, and had the key existed it
+    would have fired with advanced protection disabled.
+    """
+    if not _advanced_protection_enabled():
+        return False
+    try:
+        from shadow_config import resolve_features
+    except ImportError:  # direct-script invocation without repo root on sys.path
+        import sys as _sys
+        _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if _root not in _sys.path:
+            _sys.path.insert(0, _root)
+        from shadow_config import resolve_features
+    return bool(resolve_features(_load_config()).get("chaff_circuits", False))
 
 
 _TEMPLATE_NAMES = ["xor", "rotate", "popcount", "minmax", "switched", "lookup", "gate"]

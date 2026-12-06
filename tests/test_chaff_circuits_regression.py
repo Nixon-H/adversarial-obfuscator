@@ -64,3 +64,27 @@ def test_router_compares_full_integer_before_mba():
     assert verify(5) == 5
     for alias in (5 + 2**32, 5 - 2**32, 5 + 2**64, 5 - 2**64):
         assert verify(alias) in (101, 102), alias
+
+
+def test_chaff_gate_uses_canonical_resolution(monkeypatch):
+    # LA-009 regression pin: the gate must consult the canonical master
+    # switch and the union-resolved feature flag -- never the legacy raw
+    # shadow_compiler.irgen.chaff_circuits.enabled location, which nothing
+    # in the tree writes.
+    import irgen.chaff_circuits as cc
+
+    # legacy location set, canonical feature absent, master ON -> still off
+    monkeypatch.setattr(cc, "_advanced_protection_enabled", lambda: True)
+    monkeypatch.setattr(cc, "_load_config", lambda: {
+        "shadow_compiler": {"irgen": {"chaff_circuits": {"enabled": True}}}})
+    assert cc._chaff_enabled() is False
+
+    # canonical feature flag in the union + master ON -> enabled
+    monkeypatch.setattr(cc, "_load_config", lambda: {
+        "shadow_compiler": {"advanced_protection": {
+            "enabled": True, "features": {"chaff_circuits": True}}}})
+    assert cc._chaff_enabled() is True
+
+    # master OFF -> always off, even with the canonical flag present
+    monkeypatch.setattr(cc, "_advanced_protection_enabled", lambda: False)
+    assert cc._chaff_enabled() is False
