@@ -11,12 +11,11 @@ Probes:
   happy      gated artifact (trial + watermark) runs, marker printed, rc 0
   expired    short-lived trial expires on the real clock -> rc 137, silent
   wm-strip   watermark marker stripped -> rc 137, payload never runs.
-             Death is reported by the outer integrity self-check (the
-             mutation invalidates the merkle/HMAC) rather than silently
-             by the watermark gate; silent kill is only reachable for
-             gates that fire without byte-level mutation.
+             LA-355: the artifact is re-stamped after mutation so the
+             outer integrity gate passes and the watermark gate is the
+             layer under test -- death is the watermark gate's silent kill.
   wm-tamper  watermark message edited without the key -> rc 137, same
-             mechanism as wm-strip.
+             isolated-gate mechanism as wm-strip.
   kod        vm_threshold=0.0 forces the VM verdict: NIXON_KOD=1 -> rc 137
              silent (armed kill on the hosted runner, confined to the probe
              process); KOD unset -> rc 0 (report-only never kills)
@@ -192,6 +191,27 @@ def _mutate(path, pattern, repl, count=1):
     return m.group(0)
 
 
+def _restamp_after_mutation(path):
+    """Line audit LA-355: watermark probes mutated artifact bytes after
+    self-check stamping, so the outer Merkle/HMAC integrity gate always
+    fired first -- the probes passed even with watermark enforcement
+    entirely removed.  Re-stamping after mutation lets the outer gate
+    pass (the integrity layer has its own dedicated probes) so the
+    watermark gate alone decides life or death."""
+    with open(path, encoding="utf-8") as fh:
+        src = fh.read()
+    # _stamp_hybrid_selfcheck anchors on the ZEROED slot shape and
+    # deliberately no-ops on an already-stamped artefact -- re-zero the
+    # stamped values first so the re-stamp is real.  (HMAC key slot too:
+    # the stamper writes the fresh secret there before hashing.)
+    for slot in ("_NX_SELF_CK", "_NX_SELF_HM", "_NX_SELF_HK"):
+        src = re.sub(slot + r' = "[0-9a-f]{64}"',
+                     slot + ' = "' + "0" * 64 + '"', src, count=1)
+    src = _stamp_hybrid_selfcheck(src, secrets.token_hex(32))
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(src)
+
+
 def probe_wm_strip(workdir):
     target = _emit(
         "print('SHOULD_NOT_PRINT')\n",
@@ -208,14 +228,16 @@ def probe_wm_strip(workdir):
     )
     if old is None:
         return _check("wm-strip", False, "marker literal not found")
+    # LA-355: re-stamp so the outer integrity gate passes and the
+    # watermark gate is the layer under test.
+    _restamp_after_mutation(target)
     proc = _run(target, workdir, "state_wm_strip")
-    # The mutation invalidates the merkle/HMAC self-check, so the
-    # artefact dies at the outer integrity gate with a diagnostic on
-    # stderr before the watermark gate's silent kill can ever fire --
-    # silent death is only reachable for gates that trigger WITHOUT
-    # byte-level mutation (expired trial, KoD). The security property
-    # asserted here is that the payload never executes and the process
-    # dies; which layered gate reports first is mechanism, not property.
+    # LA-355: the artifact is re-stamped after mutation, so the outer
+    # merkle/HMAC gate passes and the watermark gate alone decides.
+    # Verified: stderr is empty on death -- the silent watermark kill,
+    # not the integrity layer's loud diagnostic.  A build with broken
+    # or absent watermark enforcement now fails this probe (the payload
+    # would print), which the pre-fix probe could not detect.
     ok = (
         proc.returncode == KILL_CODE
         and "SHOULD_NOT_PRINT" not in proc.stdout
@@ -248,9 +270,11 @@ def probe_wm_tamper(workdir):
     )
     with open(target, "w", encoding="utf-8") as fh:
         fh.write(src)
+    # LA-355: re-stamp so the watermark gate is the layer under test.
+    _restamp_after_mutation(target)
     proc = _run(target, workdir, "state_wm_tamper")
-    # Same mechanism note as wm-strip: the mutation dies loudly at the
-    # integrity self-check; the asserted property is payload-never-runs.
+    # Same isolated-gate mechanism as wm-strip (LA-355): re-stamped
+    # after mutation, so death is the watermark gate's own verdict.
     ok = (
         proc.returncode == KILL_CODE
         and "SHOULD_NOT_PRINT" not in proc.stdout
