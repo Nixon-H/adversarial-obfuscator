@@ -97,9 +97,18 @@ class ProvenancePoisoner:
         # stage on every payload.  A random suffix keeps the decoys
         # plausible while making the collision impossible.
         _sfx = "%06x" % self._rng.getrandbits(24)
+        # LA-778: two of these edges targeted functions that are never
+        # defined -- validate_license called "_nx_decoy_check_" and
+        # check_integrity called "_nx_decoy_report_", but the definitions
+        # are "_nx_decoy_check_integrity_" and "_nx_decoy_report_status_".
+        # Every decoy invocation failed through the globals() lookup with
+        # KeyError -- the fake call graph's edges were uncallable.  The
+        # targets now name real definitions, forming the genuine cycle
+        # validate_license -> check_integrity -> report_status ->
+        # verify_signature -> validate_license.
         funcs_data = [
-            (f"_nx_decoy_validate_license_{_sfx}", ["key"], f"_nx_decoy_check_{_sfx}"),
-            (f"_nx_decoy_check_integrity_{_sfx}", ["data"], f"_nx_decoy_report_{_sfx}"),
+            (f"_nx_decoy_validate_license_{_sfx}", ["key"], f"_nx_decoy_check_integrity_{_sfx}"),
+            (f"_nx_decoy_check_integrity_{_sfx}", ["data"], f"_nx_decoy_report_status_{_sfx}"),
             (f"_nx_decoy_verify_signature_{_sfx}", ["sig"], f"_nx_decoy_validate_license_{_sfx}"),
             (f"_nx_decoy_report_status_{_sfx}", ["status"], f"_nx_decoy_verify_signature_{_sfx}"),
         ]
