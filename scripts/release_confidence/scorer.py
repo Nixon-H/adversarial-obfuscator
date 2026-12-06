@@ -166,7 +166,14 @@ class ReleaseConfidenceScorer:
                 dist = {}
             total = sum(dist.values())
             if total == 0:
-                return 1.0
+                # Line audit LA-315: zero assessed attack evidence used to
+                # return PERFECT confidence -- absence of evidence
+                # masquerading as evidence of resistance.  With the
+                # corpus fix, an empty distribution means no documented
+                # attack analysis exists, and confidence in attack
+                # resistance cannot be claimed without resistance
+                # evidence.  Fail closed.
+                return 0.0
             weighted = (
                 dist.get("critical", 0) * 1.0
                 + dist.get("high", 0) * 0.7

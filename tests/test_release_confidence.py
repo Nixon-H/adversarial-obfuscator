@@ -132,14 +132,19 @@ class TestReleaseConfidenceScorer:
             with open(os.path.join(td, "evidence_report.json"), "w") as f:
                 json.dump({"claim_coverage_pct": 100.0, "coverage_pct": 100.0}, f)
             with open(os.path.join(td, "attack_corpus_report.json"), "w") as f:
-                json.dump({"severity_distribution": {}}, f)
+                json.dump({"severity_distribution": {"low": 1}}, f)
             with open(os.path.join(td, "regression_report.md"), "w") as f:
                 f.write("✅ PASS test\n")
             with open(os.path.join(td, "security_audit.json"), "w") as f:
                 json.dump({"overall_score": 100.0}, f)
             scorer = ReleaseConfidenceScorer(td)
             result = scorer.compute()
-            assert result.confidence_score == 100.0
+            # LA-315 reconciliation: with one low-severity documented
+            # entry the attack factor is 0.9 by the weighted formula, and
+            # a perfect 100 is unreachable whenever any attack evidence
+            # exists -- the empty-distribution 1.0 path was the
+            # zero-evidence inversion itself.
+            assert result.confidence_score == 98.0
             assert result.confidence_grade == "A"
 
     def test_grade_boundaries(self):
@@ -194,7 +199,10 @@ class TestReleaseConfidenceNegative:
                 json.dump(data, f)
             scorer = ReleaseConfidenceScorer(td)
             score = scorer.score_attack_results()
-            assert score == 1.0
+            # LA-315 reconciliation: zero assessed attack evidence used to
+            # score PERFECT confidence -- absence of evidence masquerading
+            # as evidence of resistance.  It now fails closed.
+            assert score == 0.0
 
     def test_no_regression_passes_default(self):
         from scripts.release_confidence.scorer import ReleaseConfidenceScorer

@@ -44,6 +44,12 @@ class CorpusEntry:
     reproduction_steps: list[str] = field(default_factory=list)
     file_path: str = ""
     line_number: int = 0
+    # Line audit LA-315: entries must carry their evidence provenance.
+    # "keyword_mention" means a line merely mentioned an attack-related
+    # word -- it is not an attack vector, not validated, and must not be
+    # counted as attack evidence.  "documented_analysis" means the entry
+    # derives from actual attack research output.
+    evidence_kind: str = "keyword_mention"
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -99,6 +105,7 @@ class AttackCorpus:
         None (appends to self.entries)
         """
         root = root or _ROOT
+        self._scanned_files = getattr(self, "_scanned_files", set())
         categories = [
             ("bypass", re.compile(r"bypass|evade|circumvent"), "Bypass"),
             ("deobfuscation", re.compile(r"deobfuscat|unpack|decompress"), "Deobfuscation"),
@@ -113,6 +120,7 @@ class AttackCorpus:
                 if not fname.endswith(".py"):
                     continue
                 fpath = os.path.join(root_dir, fname)
+                self._scanned_files.add(os.path.abspath(fpath))
                 matched_cats = set()
                 try:
                     if os.path.getsize(fpath) > _MAX_SOURCE_SCAN_BYTES:
@@ -132,7 +140,11 @@ class AttackCorpus:
                                         attack_id=attack_id,
                                         category=cat_label,
                                         description=f"Found '{cat_key}' pattern in {rel}",
-                                        severity=self._infer_severity(cat_key, line),
+                                        # LA-315: a keyword occurrence is
+                                        # not an assessed attack -- its
+                                        # severity is informational.
+                                        severity="informational",
+                                        evidence_kind="keyword_mention",
                                         file_path=rel,
                                         line_number=i,
                                         reproduction_steps=[
@@ -176,6 +188,11 @@ class AttackCorpus:
                 if not fname.endswith(".py"):
                     continue
                 fpath = os.path.join(root_dir, fname)
+                # LA-315: the repo-wide scan already covers tests/ -- a
+                # second scan of the same files double-counted them under
+                # parallel categories, inflating the census further.
+                if os.path.abspath(fpath) in getattr(self, "_scanned_files", set()):
+                    continue
                 matched = set()
                 try:
                     if os.path.getsize(fpath) > _MAX_SOURCE_SCAN_BYTES:
@@ -252,6 +269,7 @@ class AttackCorpus:
                     category=cat_label,
                     description=f"{am.group(1)} on {current_feature}: {current_title}",
                     severity=sev.lower(),
+                    evidence_kind="documented_analysis",
                     affected_features=[current_feature],
                     file_path=os.path.basename(report_path),
                     reproduction_steps=[
@@ -317,8 +335,13 @@ class AttackCorpus:
         Outputs:
         Dict mapping severity level -> count.
         """
+        # LA-315: the distribution is attack evidence -- keyword mentions
+        # are informational noise and must not enter it (they used to
+        # dominate it, making release confidence a keyword-density census).
         dist: dict[str, int] = {}
         for e in self.entries:
+            if getattr(e, "evidence_kind", "keyword_mention") == "keyword_mention":
+                continue
             dist[e.severity] = dist.get(e.severity, 0) + 1
         return dist
 
@@ -364,10 +387,18 @@ def build_attack_corpus(root: str = "") -> dict:
     corpus.scan_codebase(root)
     corpus.scan_test_files(root)
     corpus.scan_attack_report()
+    # LA-315: keyword mentions are not attacks.  total_attacks counts
+    # documented analysis entries only; the mention census is reported
+    # separately for what it is -- informational noise about which files
+    # discuss attack concepts.
+    _doc = [e for e in corpus.entries
+            if getattr(e, "evidence_kind", "keyword_mention") != "keyword_mention"]
+    _mentions = len(corpus.entries) - len(_doc)
     return {
         "corpus_entries": len(corpus.entries),
         "categories": {k: len(v) for k, v in corpus.classify_entries().items()},
-        "total_attacks": len(corpus.entries),
+        "total_attacks": len(_doc),
+        "keyword_mentions": _mentions,
         "severity_distribution": corpus.severity_distribution(),
         "entries": [e.to_dict() for e in corpus.entries],
     }

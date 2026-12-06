@@ -132,7 +132,15 @@ class TestAttackCorpus:
             corpus.scan_codebase(td)
             dist = corpus.severity_distribution()
             assert isinstance(dist, dict)
-            assert sum(dist.values()) == len(corpus.entries)
+            # LA-315 reconciliation: this test previously pinned the
+            # keyword-census semantics -- every keyword mention entered
+            # the severity distribution, making it a keyword-density
+            # measurement rather than attack evidence.  Keyword mentions
+            # are now informational and excluded; a scan that finds only
+            # mentions yields an empty (honest) distribution.
+            assert sum(dist.values()) == len([
+                e for e in corpus.entries
+                if e.evidence_kind != "keyword_mention"])
 
     def test_build_attack_corpus_function(self):
         from scripts.attack_corpus.corpus import build_attack_corpus
@@ -140,8 +148,11 @@ class TestAttackCorpus:
         assert result["corpus_entries"] > 0, (
             "the repository scan found no attack entries; an empty result "
             "would make the corpus report meaningless")
-        assert result["total_attacks"] == result["corpus_entries"]
-        assert sum(result["severity_distribution"].values()) == result["corpus_entries"]
+        # LA-315 reconciliation: total_attacks counts documented attack
+        # analysis, not the keyword census -- equality with corpus_entries
+        # was the inflation this audit item documents.
+        assert result["total_attacks"] <= result["corpus_entries"]
+        assert "keyword_mentions" in result
 
     def test_oversized_generated_test_artifact_is_bounded(self, monkeypatch):
         from scripts.attack_corpus import corpus as corpus_module
