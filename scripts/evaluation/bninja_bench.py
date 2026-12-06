@@ -59,10 +59,21 @@ class BinaryNinjaBenchmark:
         if self._bn_available:
             try:
                 return self._run_bn_real(artifact_path)
-            except Exception:
-                pass
+            except Exception as exc:
+                # LA-492: a broken real-tool invocation used to be silently
+                # replaced with simulator output -- broken benchmark
+                # environments produced strong-looking resistance evidence.
+                # Real-tool failure is invalid evidence with provenance;
+                # simulation is only for genuinely absent tools.
+                return {
+                    'tool': 'binaryninja',
+                    'evidence_type': 'invalid_evidence',
+                    'error': type(exc).__name__ + ': ' + str(exc)[:200],
+                }
         scores = self.simulator.simulate(complexity)
         scores['tool'] = 'simulator'
+        scores['evidence_type'] = 'simulated_projection'
+        scores['simulation_boundary'] = 'tool absent: these are model projections, not measurements'
         return scores
 
     def _run_bn_real(self, path: str) -> dict:
@@ -71,20 +82,49 @@ class BinaryNinjaBenchmark:
             if shutil.which(candidate):
                 bn_bin = candidate
                 break
+        # LA-491: the invocation referenced a relative analysis_report.py
+        # absent from the repository, and "scores" counted occurrences of
+        # the strings IL/analysis/function in stdout noise -- neither
+        # recovery correctness nor ground truth.  A real measurement needs
+        # an analysis script that emits structured recovery data; without
+        # it the measurement is impossible and must fail honestly.
+        script = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'analysis_report.py')
+        if not os.path.exists(script):
+            return {
+                'tool': 'binaryninja',
+                'evidence_type': 'invalid_evidence',
+                'error': 'analysis script absent: no structured recovery measurement possible',
+            }
         try:
             result = subprocess.run(
-                [bn_bin, '-execute', '-script', 'analysis_report.py', path],
+                [bn_bin, '-execute', '-script', script, path],
                 capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
             )
-            output = result.stdout + result.stderr
-            il_count = output.count('IL') + output.count('il')
-            analysis_count = output.count('analysis') + output.count('Analysis')
-            hlil_count = output.count('HLIL') + output.count('hlil')
+            # Structured output only: the analysis script emits JSON with
+            # recovered-function ground-truth comparison.  Unparseable
+            # output is invalid evidence, not a score.
+            import json as _json
+            for line in result.stdout.splitlines():
+                line = line.strip()
+                if line.startswith('{') and 'recovered_functions' in line:
+                    try:
+                        report = _json.loads(line)
+                    except ValueError:
+                        continue
+                    total = max(report.get('ground_truth_functions', 0), 1)
+                    recovered = report.get('recovered_functions', 0)
+                    pct = min(100, round(100 * recovered / total, 1))
+                    return {
+                        'il_translation': pct,
+                        'analysis_completeness': pct,
+                        'hlil_quality': pct,
+                        'tool': 'binaryninja',
+                        'evidence_type': 'measured_recovery',
+                    }
             return {
-                'il_translation': min(100, 40 + il_count * 3),
-                'analysis_completeness': min(100, 50 + analysis_count * 2),
-                'hlil_quality': min(100, 30 + hlil_count * 5),
                 'tool': 'binaryninja',
+                'evidence_type': 'invalid_evidence',
+                'error': 'no structured recovery report in tool output',
             }
         except subprocess.TimeoutExpired:
             return {'il_translation': 0, 'analysis_completeness': 0, 'hlil_quality': 0, 'tool': 'binaryninja', 'error': 'timeout'}

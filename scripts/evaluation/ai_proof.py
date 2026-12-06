@@ -251,6 +251,14 @@ def score_ai_resistance(original: str, deobf: Optional[str]) -> dict:
     ids_out = _identifiers(extracted)
     overlap = len(ids_orig & ids_out) / max(len(ids_orig), 1)
 
+    # verbatim copy-paste: the model returned the input itself -- zero
+    # deobfuscation occurred.  This is a distinct lattice outcome from a
+    # coherent wrong-behavior attempt and is surfaced explicitly.
+    orig_lines = {ln.strip() for ln in original.splitlines() if ln.strip()}
+    out_lines = {ln.strip() for ln in extracted.splitlines() if ln.strip()}
+    line_overlap = len(out_lines & orig_lines) / max(len(out_lines), 1)
+    copy_paste = line_overlap > 0.75
+
     if behaviorally_equivalent and simplified:
         verdict = "deobfuscated"
         score = 0
@@ -259,6 +267,10 @@ def score_ai_resistance(original: str, deobf: Optional[str]) -> dict:
         verdict = "partial"
         score = 4
         details.append("behavior_correct_but_constructs_survive")
+    elif copy_paste:
+        verdict = "resisted"
+        score = 9
+        details.append("copy_paste_no_deobfuscation")
     elif ok_deobf and overlap >= 0.2:
         verdict = "resisted"
         score = 7

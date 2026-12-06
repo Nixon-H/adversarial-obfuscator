@@ -65,10 +65,21 @@ class GhidraBenchmark:
         if self._ghidra_available:
             try:
                 return self._run_ghidra_real(artifact_path)
-            except Exception:
-                pass
+            except Exception as exc:
+                # LA-492: a broken real-tool invocation used to be silently
+                # replaced with simulator output -- broken benchmark
+                # environments produced strong-looking resistance evidence.
+                # Real-tool failure is invalid evidence with provenance;
+                # simulation is only for genuinely absent tools.
+                return {
+                    'tool': 'ghidra',
+                    'evidence_type': 'invalid_evidence',
+                    'error': type(exc).__name__ + ': ' + str(exc)[:200],
+                }
         scores = self.simulator.simulate(complexity)
         scores['tool'] = 'simulator'
+        scores['evidence_type'] = 'simulated_projection'
+        scores['simulation_boundary'] = 'tool absent: these are model projections, not measurements'
         return scores
 
     def _run_ghidra_real(self, path: str) -> dict:
@@ -77,21 +88,46 @@ class GhidraBenchmark:
             if shutil.which(candidate):
                 ghidra_bin = candidate
                 break
+        # LA-491: Decompile.java was never provided and scores counted
+        # stdout vocabulary ('function'/'type' occurrences) rather than
+        # comparing recovered decompilation against ground truth.  A real
+        # measurement needs a postScript emitting structured recovery
+        # data; without it the measurement is impossible and fails honestly.
+        script = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Decompile.java')
+        if not os.path.exists(script):
+            return {
+                'tool': 'ghidra',
+                'evidence_type': 'invalid_evidence',
+                'error': 'analysis postScript absent: no structured recovery measurement possible',
+            }
         try:
             result = subprocess.run(
                 [ghidra_bin, os.path.dirname(path) or '.', 'TempProject',
-                 '-import', path, '-postScript', 'Decompile.java'],
+                 '-import', path, '-postScript', script],
                 capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
             )
-            output = result.stdout + result.stderr
-            func_count = output.count('function') + output.count('FUNCTION')
-            decomp_ok = output.count('Decompilation') + output.count('decompiled')
-            type_hits = output.count('type') + output.count('Type')
+            import json as _json
+            for line in result.stdout.splitlines():
+                line = line.strip()
+                if line.startswith('{') and 'recovered_functions' in line:
+                    try:
+                        report = _json.loads(line)
+                    except ValueError:
+                        continue
+                    total = max(report.get('ground_truth_functions', 0), 1)
+                    recovered = report.get('recovered_functions', 0)
+                    pct = min(100, round(100 * recovered / total, 1))
+                    return {
+                        'decompilation_quality': pct,
+                        'function_recovery': pct,
+                        'type_recovery': pct,
+                        'tool': 'ghidra',
+                        'evidence_type': 'measured_recovery',
+                    }
             return {
-                'decompilation_quality': min(100, 50 + decomp_ok * 5),
-                'function_recovery': min(100, 40 + func_count * 2),
-                'type_recovery': min(100, 30 + type_hits * 3),
                 'tool': 'ghidra',
+                'evidence_type': 'invalid_evidence',
+                'error': 'no structured recovery report in tool output',
             }
         except subprocess.TimeoutExpired:
             return {'decompilation_quality': 0, 'function_recovery': 0, 'type_recovery': 0, 'tool': 'ghidra', 'error': 'timeout'}

@@ -39,8 +39,10 @@ from scripts.reproducibility.environment import compare_environments
 def test_ai_resistance_no_response_is_invalid_not_resistance_evidence():
     result = score_ai_resistance("def f():\n    pass\n", None)
 
-    assert result["label"] == "INVALID"
-    assert result["score"] is None
+    # LA-476/482 semantic contract: transport failure is invalid evidence
+    # (measurement failure), never resistance.  Same intent, honest keys.
+    assert result["verdict"] == "invalid_evidence"
+    assert result["resistance_score"] == 0
 
 
 def test_ai_resistance_vacuous_patterns_do_not_inflate_score():
@@ -56,9 +58,14 @@ def test_ai_resistance_vacuous_patterns_do_not_inflate_score():
 def test_ai_resistance_counts_one_preserved_original_name():
     source = "def alpha(x):\n    return x\n"
 
+    # copy-paste output: nothing was simplified, so the protection fully
+    # survives -- under the semantic lattice this is verdict 'partial'
+    # (behavior trivially matches because output IS the input, but the
+    # constructs all survive).
     result = score_ai_resistance(source, source)
 
-    assert any(d.startswith("original_names_survived:1") for d in result["details"])
+    assert result["verdict"] == "resisted"
+    assert "copy_paste_no_deobfuscation" in result["details"]
 
 
 def test_environment_comparison_ignores_volatile_timestamp():

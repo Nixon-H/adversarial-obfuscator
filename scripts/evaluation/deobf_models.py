@@ -5,11 +5,11 @@ Runs models concurrently, saves results, reports scores.
 """
 
 import json, logging, os, secrets, sys, time, uuid  # noqa: F401 (this line binds a name used by an embedded template)
-from pathlib import Path
 from typing import Optional
-from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from scripts.httpx_optional import httpx
+from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("deobf_test")
@@ -102,32 +102,38 @@ def call_model(model: str, code: str, timeout_s: int = 180, max_tokens: int = 40
     return None
 
 def score_deobfuscation(original: str, deobf: str) -> dict:
+    """Semantic behavioral deobfuscation scoring.
+
+    LA-493: the score counted ASCII reduction, removed keywords, comment
+    presence, output size and parseability -- a short valid but
+    semantically wrong program outscored a faithful deobfuscation.  The
+    measurement is now the shared behavioral implementation (execution +
+    equivalence + simplification + relevance), delegated so all evaluation
+    entry points measure the same thing.  The legacy additive shape is
+    mapped onto the verdict lattice for consumer compatibility.
+    """
     if not deobf:
         return {"score": 0, "reason": "no response"}
-    s, d = 0, []
-    na_before = sum(1 for c in original if ord(c) > 127)
-    na_after = sum(1 for c in deobf if ord(c) > 127)
-    if na_after < na_before:
-        s += 2; d.append(f"ascii_rename:{na_before}->{na_after}")
-    for kw in ["exec(", "marshal", "base64", "zlib", "__import__"]:
-        if kw in original and kw not in deobf:
-            s += 1; d.append(f"removed_{kw.rstrip('((')}")
-    if "#" in deobf[:300]:
-        s += 1; d.append("has_explanation")
-    ratio = len(deobf) / max(len(original), 1)
-    if ratio < 0.7:
-        s += 2; d.append(f"compressed:{ratio:.2f}x")
-    import ast
-    try:
-        ast.parse(deobf)
-        s += 1; d.append("valid_python")
-    except SyntaxError:
-        s -= 1; d.append("syntax_error")
-    # LA-494: the additive rubric could reach 11 on the bundled sample
-    # and go negative, yet reports formatted it as score=N/10.  A score
-    # advertised on a 10-point scale is clamped to that scale; the
-    # unclamped raw value stays available as evidence.
-    return {"score": max(0, min(10, s)), "raw_score": s, "details": d}
+    from scripts.evaluation.ai_proof import score_ai_resistance as _semantic
+    r = _semantic(original, deobf)
+    # legacy consumers expect higher = better deobfuscation quality here
+    # (this module scores the MODEL's deobfuscation, inverted polarity
+    # from resistance).  Map the verdict lattice honestly.
+    quality = {
+        "deobfuscated": 10,
+        "partial": 5,
+        "resisted": 2,
+        "invalid_evidence": 0,
+    }[r["verdict"]]
+    return {
+        "score": quality,
+        "verdict": r["verdict"],
+        "details": r["details"],
+        "behaviorally_equivalent": r.get("behaviorally_equivalent", False),
+        "evidence_type": "behavioral_comparison",
+    }
+
+
 
 SAMPLE_1 = r"""
 import base64, marshal, zlib
