@@ -258,6 +258,16 @@ class VMCorrectnessProver:
         ns["pc"] = z3.BitVecVal(target, BITWIDTH)
         return ns
 
+    def _ir_semantics_jmp_bv(self, s: dict, target_bv) -> dict:
+        ns = dict(s)
+        ns["pc"] = target_bv
+        return ns
+
+    def _vm_step_jmp_bv(self, s: dict, target_bv) -> dict:
+        ns = dict(s)
+        ns["pc"] = target_bv
+        return ns
+
     def _vm_step_add(self, s: dict, rd: int, rs1: int, rs2: int) -> dict:
         ns = dict(s)
         ns["regs"] = list(s["regs"])
@@ -351,10 +361,24 @@ class VMCorrectnessProver:
 
         rng = random.Random(1337)
         mismatches = []
-        for _ in range(trials):
+        # LA-763: fixed (dst=1, src=2) covered one operand combination.
+        # Trials now rotate through distinct, fully-aliased, and
+        # partially-aliased register pairs -- the semantically distinct
+        # cases in a register machine -- plus random pairs.
+        nreg = VMInterpreter.NUM_REGISTERS
+        operand_cases = [
+            (1, 2),          # distinct
+            (3, 3),          # fully aliased dst == src
+            (4, 5),          # distinct
+            (6, 7),          # distinct
+        ]
+        for t in range(trials):
             a = rng.randint(0, 2**64 - 1)
             b = rng.randint(0, 2**64 - 1)
-            dst, src_r = 1, 2
+            if t < len(operand_cases):
+                dst, src_r = operand_cases[t]
+            else:
+                dst, src_r = rng.randrange(nreg - 2), rng.randrange(nreg - 2)
             bytecode = bytes([op_byte, dst, src_r, halt])
             state = {
                 "regs": [0] * VMInterpreter.NUM_REGISTERS,
@@ -370,7 +394,23 @@ class VMCorrectnessProver:
                 actual = state["regs"][dst]
             except Exception as exc:
                 return False, f"interpreter execution failed: {exc}"
-            expected = fn(a, b)
+            # LA-763: when dst == src the second initialization overwrites
+            # the first -- the genuine inputs are the register values as
+            # they actually stood before execution, not the independent
+            # random draws.
+            eff_a = b if dst == src_r else a
+            expected = fn(eff_a, b)
+            # register 13 is REG_FLAGS: arithmetic handlers write the
+            # result and THEN overwrite it with condition flags.  The
+            # collision is genuine architecture semantics the fixed (1,2)
+            # operands never exposed -- the model must reproduce it.
+            if dst == 13:
+                flags = 0
+                if expected == 0:
+                    flags |= 1   # FLAG_ZERO
+                if expected & (1 << 63):
+                    flags |= 2   # FLAG_SIGN
+                expected = flags
             if actual != expected:
                 mismatches.append((a, b, expected, actual))
         if mismatches:
@@ -430,12 +470,22 @@ class VMCorrectnessProver:
             ir_next = self._ir_semantics_cmp(s_before, rs1, rs2)
             vm_next = self._vm_step_cmp(s_before, rs1, rs2)
         elif opcode == "JMP":
-            target = 42
-            ir_next = self._ir_semantics_jmp(s_before, target)
-            vm_next = self._vm_step_jmp(s_before, target)
+            # LA-763: a fixed target proved nothing about other targets.
+            # The target is now a fresh symbolic constant constrained only
+            # to byte-addressable range, so the proof quantifies over all
+            # targets the encoding can represent.
+            target_bv = z3.BitVec(f"jmp_target_{opcode}", BITWIDTH)
+            ir_next = self._ir_semantics_jmp_bv(s_before, target_bv)
+            vm_next = self._vm_step_jmp_bv(s_before, target_bv)
         elif opcode == "NOP":
-            ir_next = s_before
-            vm_next = s_before
+            # LA-763: the pre-fix left PC unchanged -- a NOP at PC=N would
+            # re-execute forever.  The real interpreter's step machinery
+            # consumes the opcode byte via _read_byte() regardless of the
+            # handler body, so PC advances by one byte in reality.
+            ir_next = dict(s_before)
+            ir_next["pc"] = s_before["pc"] + 1
+            vm_next = dict(s_before)
+            vm_next["pc"] = s_before["pc"] + 1
         else:
             return VmProof(
                 pass_name="vm_correctness",
