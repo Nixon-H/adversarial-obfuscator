@@ -377,6 +377,15 @@ def score(target, probes, target_name=None):
 
     payload_secrets = [s for s in target["secrets"] if s in joined]
     payload_names = [n for n in target["names"] if _payload_hit(n, joined)]
+    # LA-1136: a name the loader-vocabulary guard excludes can NEVER score,
+    # so keeping it in names_total made full recovery unreachable and hid
+    # the exclusion.  Report the exclusions and correct the denominator --
+    # the same discipline memory_probe applies to interpreter-vocabulary
+    # names.
+    unmeasurable_names = [
+        n for n in target["names"]
+        if any(n == ls or n in ls for ls in _loader_strings)]
+    measurable_names_total = len(target["names"]) - len(unmeasurable_names)
 
     runtime_leak = 0
     for s in target["secrets"]:
@@ -388,7 +397,12 @@ def score(target, probes, target_name=None):
             # the best an analyst got from ANY static channel
             "names_from_payload": len(payload_names),
             "names_from_ai": ai.get("names_recovered", 0),
-            "names_total": len(target["names"]),
+            # LA-1136: the denominator counts only names that CAN score;
+            # loader-vocabulary exclusions are reported, never silently
+            # held in the total where they cap recovery below 1.0.
+            "names_total": measurable_names_total,
+            "names_declared_total": len(target["names"]),
+            "unmeasurable_names": unmeasurable_names,
         },
         "secret_recovery": {
             "from_plaintext": plain.get("secrets_recovered", 0),
@@ -638,6 +652,13 @@ def main(argv=None):
     ap.add_argument("--out", default="")
     a = ap.parse_args(argv)
     names = T.names() if "all" in a.targets else a.targets
+    # LA-1137: validate BEFORE the first expensive build/probe.  A typo
+    # otherwise surfaced as a raw KeyError deep into the run, after the
+    # attacker-cost budget had already been spent on earlier targets.
+    unknown = [n for n in names if n not in T.names()]
+    if unknown:
+        ap.error("unknown target(s): %s -- valid targets: %s"
+                 % (", ".join(unknown), ", ".join(T.names())))
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "report", "run-%s-%d.json"
                                 % (a.profile, int(time.time())))
