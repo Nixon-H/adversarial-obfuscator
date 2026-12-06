@@ -13,8 +13,6 @@ Every case uses the real machinery (build_manifest / sign_manifest /
 verify_manifest, rollback.check_rollback / read_mark) and pytest's tmp_path,
 addressed through pathlib so no path is built by string concatenation.
 """
-import hashlib
-import hmac
 import json
 import os
 import sys
