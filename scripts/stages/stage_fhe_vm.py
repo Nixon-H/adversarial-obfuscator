@@ -122,8 +122,19 @@ def stage_fhe_vm(args, ir_module=None):
             eq_result = verify_equivalence(func, circuit)
             is_equivalent = eq_result.get('equivalent', False)
 
+            # Line audit LA-298: the pipeline used to execute every
+            # circuit on the fixed input list [1, 2] regardless of the
+            # function's arity or domain -- zero/one/many-input functions
+            # were never validated against representative inputs, and the
+            # pipeline result was never compared to the plain evaluation
+            # at the same point, so a wrong-result encrypted path still
+            # evidenced success.  Inputs now match the circuit's arity
+            # with deterministic non-trivial values, and the decrypted
+            # result must reproduce plain evaluation at that exact point.
+            arity = len(circuit.input_gates)
+            exec_inputs = [(i * 3 + 1) for i in range(arity)]
             executor = FHEExecutor()
-            pipeline_result = executor.run_full_pipeline(circuit, [1, 2])
+            pipeline_result = executor.run_full_pipeline(circuit, exec_inputs)
 
             overhead_ms = sum(executor.get_timings().values()) * 1000
 
@@ -132,8 +143,26 @@ def stage_fhe_vm(args, ir_module=None):
             # Counting those as 'compiled' inflated the evidence -- the old
             # memory-model defect produced wrong-result circuits that this
             # manifest still reported as successfully compiled.
+            _plain_expected = None
+            _result_matches = False
+            if pipeline_result['success']:
+                try:
+                    from scripts.fhe_vm.circuit import CircuitEvaluator as _PlainEval
+                    from scripts.fhe_vm.scheme import BGVParameters as _BGP, BGVScheme as _BGS
+                    _plain_ev = _PlainEval(_BGS(_BGP()))
+                    _plain_expected = _plain_ev.evaluate_plain(circuit, exec_inputs)
+                    _result_matches = (pipeline_result['result'] == _plain_expected)
+                except Exception:
+                    # the plain oracle itself failed -- the encrypted
+                    # result cannot be verified, so it is not evidence.
+                    _plain_expected = None
             if not pipeline_result['success']:
                 status = 'evaluation_failed'
+            elif not _result_matches:
+                # the encrypted path produced a result that does not
+                # reproduce plain evaluation at the executed point --
+                # that is a miscompile regardless of sampling evidence.
+                status = 'miscompiled'
             elif is_equivalent:
                 status = 'compiled'
             else:
