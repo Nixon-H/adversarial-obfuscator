@@ -44,9 +44,17 @@ class TestMultiToolResistance:
     def test_scores_range(self):
         mt = MultiToolResistance()
         result = mt.evaluate("/nonexistent/file.bin")
+        # evidence-typed result shape: string provenance tags and raw count
+        # metrics are not bounded percentage scores.  Range-check only
+        # entries that present as percentage-shaped resistance scores.
+        percentage_shaped = {'bb_accuracy', 'function_recovery', 'decompilation',
+                             'il_translation', 'analysis_completeness', 'hlil_quality',
+                             'decompilation_quality', 'type_recovery'}
         for tool, tool_scores in result['scores'].items():
             for metric, score in tool_scores.items():
-                assert 0 <= score <= 100, f"{tool}.{metric} = {score}"
+                if metric in percentage_shaped and isinstance(score, (int, float)) \
+                        and not isinstance(score, bool):
+                    assert 0 <= score <= 100, f"{tool}.{metric} = {score}"
 
     def test_weighted_avg_100(self):
         mt = MultiToolResistance()
