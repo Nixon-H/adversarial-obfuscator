@@ -63,32 +63,60 @@ def _c_escape(data: bytes) -> str:
     return '"%s"' % "".join(out)
 
 
+_C_SIMPLE_ESCAPES = {
+    "n": 10, "t": 9, "r": 13, "\\": 92, '"': 34, "'": 39,
+    "?": 63, "a": 7, "b": 8, "f": 12, "v": 11,
+}
+
+_HEX_DIGITS = frozenset("0123456789abcdefABCDEF")
+_OCTAL_DIGITS = frozenset("01234567")
+
+
 def _unescape_c(literal: str) -> bytes:
-    """Decode a C string literal body (the part between the quotes) to bytes."""
+    """Decode a C string literal body (the part between the quotes) to bytes.
+
+    Line audit LA-343: the old decoder knew only a small mapping plus
+    fixed-width hex/octal forms, so standard escapes like \\a \\b \\f \\v
+    \\? survived as literal letters and one/two-digit octal escapes as
+    literal digits -- the encrypt/decrypt round trip then preserved the
+    WRONG bytes while the transform reported success.  This implements
+    the C standard forms: simple escapes, greedy 1-3 digit octal, and
+    greedy variable-length hex (truncated to a byte, matching gcc/clang
+    char semantics).  Unknown escapes follow compiler practice: the
+    backslash is dropped and the character kept."""
     out = bytearray()
     i = 0
-    while i < len(literal):
+    n = len(literal)
+    while i < n:
         ch = literal[i]
-        if ch == "\\" and i + 1 < len(literal):
+        if ch == "\\" and i + 1 < n:
             nxt = literal[i + 1]
-            if nxt == "x" and i + 3 < len(literal):
-                try:
-                    out.append(int(literal[i + 2:i + 4], 16))
-                    i += 4
+            if nxt == "x":
+                # Variable-length hex escape: greedy hex digits.
+                j = i + 2
+                while j < n and literal[j] in _HEX_DIGITS:
+                    j += 1
+                if j > i + 2:
+                    out.append(int(literal[i + 2:j], 16) & 0xFF)
+                    i = j
                     continue
-                except ValueError:
-                    pass
-            if nxt.isdigit() and i + 3 < len(literal):
-                # 3-digit octal escape (C standard).
-                try:
-                    out.append(int(literal[i + 1:i + 4], 8))
-                    i += 4
-                    continue
-                except ValueError:
-                    pass
-            mapping = {"n": 10, "t": 9, "r": 13, "\\": 92, '"': 34, "0": 0}
-            if nxt in mapping:
-                out.append(mapping[nxt])
+            elif nxt in _OCTAL_DIGITS:
+                # Octal escape: 1-3 greedy octal digits (\0 included).
+                j = i + 1
+                end = min(i + 4, n)
+                while j < end and literal[j] in _OCTAL_DIGITS:
+                    j += 1
+                out.append(int(literal[i + 1:j], 8) & 0xFF)
+                i = j
+                continue
+            elif nxt in _C_SIMPLE_ESCAPES:
+                out.append(_C_SIMPLE_ESCAPES[nxt])
+                i += 2
+                continue
+            else:
+                # Unknown escape (e.g. \8, \d): gcc/clang drop the
+                # backslash and keep the character.
+                out.extend(nxt.encode("utf-8", errors="replace"))
                 i += 2
                 continue
         out.extend(ch.encode("utf-8", errors="replace"))
@@ -842,6 +870,27 @@ def insert_subset_sum_predicates(source: str, seed: bytes,
     """
     if count < 1:
         return source, 0
+    # Line audit LA-341: decide WHICH branches get wrapped before generating
+    # any instance, and emit exactly the predicates that guard real branches.
+    # The old order generated `count` instances unconditionally and then
+    # wrapped each `if` only with probability 0.2 -- for small inputs zero
+    # branches were wrapped, yet the dead helper arrays were still emitted
+    # and `ss_predicates`/`transforms_applied` still recorded subset-sum(3),
+    # inflating the evidence with protection nothing uses.
+    lines = source.splitlines(keepends=True)
+    eligible = [i for i, line in enumerate(lines)
+                if _IF_LINE.match(line.strip())]
+    if not eligible:
+        # No branch exists to guard: emitting helpers would be pure dead
+        # code AND false accounting.  Emit nothing, claim nothing.
+        return source, 0
+    chosen = [i for i in eligible if rng.random() < 0.2][:count]
+    if not chosen:
+        # The pass is explicitly enabled and branches exist: guarantee at
+        # least one wrap so every emitted predicate is load-bearing.
+        chosen = [rng.choice(eligible)]
+    n_applied = len(chosen)
+    chosen_set = set(chosen)
     # The verifier is now meet-in-the-middle (see _SS_CHECK_FN), so there is no
     # DP table to size and no target bound to stay under. The old 4096/7992
     # hazard -- a target above the table returned 0 and SILENTLY SKIPPED REAL
@@ -850,7 +899,7 @@ def insert_subset_sum_predicates(source: str, seed: bytes,
     functions = []
     predicates = []
     instances = []
-    for i in range(count):
+    for i in range(n_applied):
         inst = generate_subset_sum_instance(
             seed + b"ss" + i.to_bytes(4, "big"), n=SS_WIDTH + i)
         instances.append(inst)
@@ -897,28 +946,24 @@ def insert_subset_sum_predicates(source: str, seed: bytes,
     block = ("\n/* NP-hard subset-sum opaque predicates (polymorphic, per build). */\n"
              + check_fn_body + "\n"
              + "\n".join(functions) + "\n")
-    lines = source.splitlines(keepends=True)
     out = []
     pred_idx = 0
-    wrapped = 0
-    for line in lines:
-        stripped = line.strip()
-        m = _IF_LINE.match(stripped)
-        if m and pred_idx < len(predicates) and rng.random() < 0.2:
+    for line_idx, line in enumerate(lines):
+        if line_idx in chosen_set:
+            m = _IF_LINE.match(line.strip())
             indent = m.group(1)
             cond = m.group(2)
             pred = predicates[pred_idx]
             out.append("%sif ((%s) && (%s)) {\n" % (indent, pred, cond))
             pred_idx += 1
-            wrapped += 1
         else:
             out.append(line)
     new_source = "".join(out)
     new_source = new_source[:insert_at] + block + new_source[insert_at:]
-    # Return the number of PREDICATES EMITTED (the set arrays + check
-    # function), not the number of wrapped `if` conditions.  The predicates
-    # are always emitted; the wrapping is optional and rate-limited.
-    return new_source, count
+    # The count is the number of branches actually wrapped -- which by
+    # construction equals the number of helper predicates emitted.  No
+    # dead helpers, no inflated accounting (LA-341).
+    return new_source, n_applied
 
 
 # ── 7. Multi-round polymorphic MBA substitution ──────────────────────────

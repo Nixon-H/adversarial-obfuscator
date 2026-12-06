@@ -48,7 +48,11 @@ def test_subset_sum_instance_is_solvable():
 
 def test_subset_sum_predicates_are_emitted():
     new, count = insert_subset_sum_predicates(CYX_C, SEED, __import__("random").Random(42), count=3)
-    assert count >= 2
+    # LA-341: the count is the number of branches actually wrapped.
+    # CYX_C has exactly one eligible `if` line, so the honest count
+    # is exactly 1 -- the old >= 2 expectation pinned the inflated
+    # accounting this pass used to report.
+    assert count == 1
     assert "__nx_ss_check" in new
     assert "__nx_ss_set_00" in new
     # The set arrays must contain the actual values (not encrypted). The width
@@ -164,7 +168,11 @@ def test_emitted_subset_sum_fn_is_sized_for_the_instance():
     out, n = insert_subset_sum_predicates(CYX_C, seed,
                                           __import__("random").Random(1),
                                           count=3)
-    assert n == 3
+    # LA-341: n is the number of branches actually wrapped.  CYX_C has
+    # exactly one eligible `if` line, so the honest count is 1 -- the old
+    # `n == 3` pinned the inflated accounting (3 instances emitted
+    # regardless of use).
+    assert n == 1
 
     # No target-indexed table: that construction is what broke before.
     assert not re.search(r"unsigned char dp\[", out), (

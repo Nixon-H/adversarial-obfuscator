@@ -116,7 +116,10 @@ def test_the_subset_sum_pass_is_off_by_default():
     reading a literal. So it fails the review's bar and is opt-in only.
     """
     from scripts.c_transform import transform_c, SS_WIDTH  # noqa: F401
-    source = "int main(void) { int a = 1; if (a == 1) { return 1; } return 0; }\n"
+    # LA-341: the branch must be an eligible standalone `if (cond) {`
+    # line -- a one-liner body has nothing the pass can wrap, and
+    # honest accounting then reports the transform as not applied.
+    source = "int main(void) {\n  int a = 1;\n  if (a == 1) {\n    return 1;\n  }\n  return 0;\n}\n"
     default = transform_c(source, b"seed-default")
     assert not any("subset-sum" in applied
                    for applied in default.transforms_applied), (
@@ -132,7 +135,10 @@ def test_the_opt_in_path_still_emits_a_meet_in_the_middle_check():
     import random
     from scripts.c_transform import insert_subset_sum_predicates
 
-    source = "int main(void) { int a = 1; if (a == 1) { return 1; } return 0; }\n"
+    # LA-341: the branch must be an eligible standalone `if (cond) {`
+    # line -- a one-liner body has nothing the pass can wrap, and
+    # honest accounting then reports the transform as not applied.
+    source = "int main(void) {\n  int a = 1;\n  if (a == 1) {\n    return 1;\n  }\n  return 0;\n}\n"
     out, count = insert_subset_sum_predicates(source, b"probe",
                                              random.Random(1), count=1)
     assert count == 1
