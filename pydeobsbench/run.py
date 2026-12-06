@@ -321,7 +321,7 @@ def _semantic_block(target_name, target):
         "equivalent_matches_target": (None if observed is None or expected is None
                                       else observed == expected),
         "source_overlap": eq.source_overlap(target.get("source") or "",
-                                            eq.equivalent_source()),
+                                            eq.equivalent_identifiers()),
         "coverage": eq.COVERAGE.get(target_name, "none"),
         # LA-1129: this block measures whether the harness authors'
         # spec-written equivalent reproduces target behaviour -- an
