@@ -20,6 +20,8 @@ Coverage:
 
 from __future__ import annotations
 
+import ast
+
 import numpy as np
 
 from scripts.io_research import (
@@ -36,6 +38,156 @@ from scripts.io_research import (
     ir_to_branching_program,
 )
 from irgen.compile import compile_py_to_ir
+
+
+def _is_numpy_call(node: ast.AST) -> bool:
+    """Return true for calls rooted at the numpy/np import-time binding."""
+    if not isinstance(node, ast.Call):
+        return False
+    func = node.func
+    while isinstance(func, ast.Attribute):
+        func = func.value
+    return isinstance(func, ast.Name) and func.id in {"np", "numpy"}
+
+
+def _scan_import_time_expr(node: ast.AST | None):
+    """Yield numpy calls executed while evaluating an import-time expression.
+
+    Lambda bodies are not evaluated when the lambda object is created, so only
+    their default values are import-time code.  Eager comprehensions execute
+    their expressions immediately; generator expressions evaluate only their
+    outermost iterable eagerly and defer the element expression.
+    """
+    if node is None:
+        return
+    if _is_numpy_call(node):
+        yield node
+    if isinstance(node, ast.Lambda):
+        for default in list(node.args.defaults) + [
+                d for d in node.args.kw_defaults if d is not None]:
+            yield from _scan_import_time_expr(default)
+        return
+    if isinstance(node, ast.GeneratorExp):
+        # Only the outermost iterable is evaluated when the generator object
+        # is created.  Element/filter expressions execute later, if ever.
+        if node.generators:
+            yield from _scan_import_time_expr(node.generators[0].iter)
+        return
+    if isinstance(node, (ast.ListComp, ast.SetComp)):
+        for comprehension in node.generators:
+            yield from _scan_import_time_expr(comprehension.iter)
+            for condition in comprehension.ifs:
+                yield from _scan_import_time_expr(condition)
+        yield from _scan_import_time_expr(node.elt)
+        return
+    if isinstance(node, ast.DictComp):
+        for comprehension in node.generators:
+            yield from _scan_import_time_expr(comprehension.iter)
+            for condition in comprehension.ifs:
+                yield from _scan_import_time_expr(condition)
+        yield from _scan_import_time_expr(node.key)
+        yield from _scan_import_time_expr(node.value)
+        return
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, ast.expr):
+            yield from _scan_import_time_expr(child)
+
+
+def _numpy_rooted_expression(node: ast.AST) -> bool:
+    """True when an expression itself is rooted at np/numpy."""
+    while isinstance(node, ast.Attribute):
+        node = node.value
+    return isinstance(node, ast.Name) and node.id in {"np", "numpy"}
+
+
+def _scan_import_time_decorator(node: ast.expr):
+    """Scan a decorator, including bare ``@np.callable`` application."""
+    yield from _scan_import_time_expr(node)
+    if _numpy_rooted_expression(node):
+        yield node
+
+
+def _scan_import_time_stmt(stmt: ast.stmt):
+    """Yield numpy calls in statements that execute during module import."""
+    if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        # Function bodies do not execute at import.  Decorators and default
+        # argument values do execute while the function object is created.
+        for decorator in stmt.decorator_list:
+            yield from _scan_import_time_decorator(decorator)
+        for default in list(stmt.args.defaults) + [
+                d for d in stmt.args.kw_defaults if d is not None]:
+            yield from _scan_import_time_expr(default)
+        return
+
+    if isinstance(stmt, ast.ClassDef):
+        for decorator in stmt.decorator_list:
+            yield from _scan_import_time_decorator(decorator)
+        for base in stmt.bases:
+            yield from _scan_import_time_expr(base)
+        for keyword in stmt.keywords:
+            yield from _scan_import_time_expr(keyword.value)
+        for child in stmt.body:
+            yield from _scan_import_time_stmt(child)
+        return
+
+    if isinstance(stmt, ast.If):
+        yield from _scan_import_time_expr(stmt.test)
+        for child in stmt.body + stmt.orelse:
+            yield from _scan_import_time_stmt(child)
+        return
+
+    if isinstance(stmt, (ast.For, ast.AsyncFor)):
+        yield from _scan_import_time_expr(stmt.iter)
+        for child in stmt.body + stmt.orelse:
+            yield from _scan_import_time_stmt(child)
+        return
+
+    if isinstance(stmt, ast.While):
+        yield from _scan_import_time_expr(stmt.test)
+        for child in stmt.body + stmt.orelse:
+            yield from _scan_import_time_stmt(child)
+        return
+
+    try_nodes = (ast.Try,)
+    if hasattr(ast, "TryStar"):
+        try_nodes = (ast.Try, ast.TryStar)
+    if isinstance(stmt, try_nodes):
+        for child in stmt.body + stmt.orelse + stmt.finalbody:
+            yield from _scan_import_time_stmt(child)
+        for handler in stmt.handlers:
+            yield from _scan_import_time_expr(handler.type)
+            for child in handler.body:
+                yield from _scan_import_time_stmt(child)
+        return
+
+    if isinstance(stmt, (ast.With, ast.AsyncWith)):
+        for item in stmt.items:
+            yield from _scan_import_time_expr(item.context_expr)
+        for child in stmt.body:
+            yield from _scan_import_time_stmt(child)
+        return
+
+    if hasattr(ast, "Match") and isinstance(stmt, ast.Match):
+        yield from _scan_import_time_expr(stmt.subject)
+        for case in stmt.cases:
+            yield from _scan_import_time_expr(case.guard)
+            for child in case.body:
+                yield from _scan_import_time_stmt(child)
+        return
+
+    # Simple statements execute their expression fields at import time.  This
+    # includes assignment values, subscript targets, expressions, asserts, and
+    # deletion targets.  Import/pass/global/nonlocal statements have no numpy
+    # call-bearing expression fields of interest.
+    for child in ast.iter_child_nodes(stmt):
+        if isinstance(child, ast.expr):
+            yield from _scan_import_time_expr(child)
+
+
+def _iter_import_time_numpy_calls(tree: ast.Module):
+    """Yield syntactic numpy calls reachable during module import."""
+    for stmt in tree.body:
+        yield from _scan_import_time_stmt(stmt)
 
 
 def _make_simple_bp() -> MatrixBranchingProgram:
@@ -535,13 +687,9 @@ class TestNumpyAbsentDegradation:
         for fname in sorted(os.listdir(pkg_dir)):
             if not fname.endswith(".py"):
                 continue
-            tree = ast.parse(open(os.path.join(pkg_dir, fname)).read())
-            for node in tree.body:
-                if isinstance(node, (ast.Assign, ast.Expr)):
-                    src = ast.unparse(node)
-                    # Attribute access like np.random.default_rng() executed at
-                    # module scope fires numpy at import time. Plain names and
-                    # type annotations are safe.
-                    if "np." in src and "(" in src:
-                        offenders.append("%s line %d: %s" % (fname, node.lineno, src[:80]))
-        assert not offenders, "module-scope numpy calls reintroduced:\n" + "\n".join(offenders)
+            path = os.path.join(pkg_dir, fname)
+            tree = ast.parse(open(path).read())
+            for node in _iter_import_time_numpy_calls(tree):
+                offenders.append("%s line %d: %s" % (
+                    fname, node.lineno, ast.unparse(node)[:80]))
+        assert not offenders, "import-time numpy calls reintroduced:\n" + "\n".join(offenders)
