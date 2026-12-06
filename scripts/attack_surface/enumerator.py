@@ -339,28 +339,36 @@ class AttackSurfaceEnumerator:
         List of AttackSurfaceEntry for attestation attack vectors.
         """
         entries = []
-        attest_dirs = ["scripts/tee", "scripts/sgx"]
-        for d in attest_dirs:
-            full_path = os.path.join(self.root_dir, d)
-            if not os.path.isdir(full_path):
-                continue
-            for root, _dirs, files in os.walk(full_path):
-                for f in files:
-                    if f.endswith((".py", ".rs")):
-                        fp = os.path.join(root, f)
-                        lines = self._read_lines(fp)
-                        for i, line in enumerate(lines, 1):
-                            stripped = line.strip()
-                            if "attest" in stripped.lower() or "enclave" in stripped.lower():
-                                entries.append(AttackSurfaceEntry(
-                                    category="attestation",
-                                    file_path=os.path.relpath(fp, self.root_dir),
-                                    line_number=i,
-                                    code_snippet=stripped[:120],
-                                    risk_level="CRITICAL",
-                                    description="Attestation logic that could be subverted",
-                                    entry_type="attestation_entry",
-                                ))
+        # Line audit LA-320: the scan used to cover only scripts/tee and
+        # scripts/sgx -- neither directory exists in this repository, so
+        # the attestation category was empty BY CONSTRUCTION and threat
+        # coverage received a false absence of attestation attack
+        # surface.  Actual attestation/provenance logic lives in
+        # obfuscator/attestation.py, licensing, and the Rust runtime.
+        # Scan the pruned Python tree (same exclusions as the other
+        # categories) plus the Rust runtime source tree when present.
+        candidate_files = list(self._find_py_files())
+        for rust_root in ("vm/src", "runtime", "rs"):
+            rr = os.path.join(self.root_dir, rust_root)
+            if os.path.isdir(rr):
+                for root, _dirs, files in os.walk(rr):
+                    for f in files:
+                        if f.endswith(".rs"):
+                            candidate_files.append(os.path.join(root, f))
+        for fp in candidate_files:
+            lines = self._read_lines(fp)
+            for i, line in enumerate(lines, 1):
+                stripped = line.strip()
+                if "attest" in stripped.lower() or "enclave" in stripped.lower():
+                    entries.append(AttackSurfaceEntry(
+                        category="attestation",
+                        file_path=os.path.relpath(fp, self.root_dir),
+                        line_number=i,
+                        code_snippet=stripped[:120],
+                        risk_level="CRITICAL",
+                        description="Attestation logic that could be subverted",
+                        entry_type="attestation_entry",
+                    ))
         return entries
 
     def _enumerate_network_attack_surface(self) -> list[AttackSurfaceEntry]:
