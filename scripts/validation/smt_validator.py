@@ -83,6 +83,40 @@ class SMTValidator:
             obf_formula = ir_translator.translate(obfuscated_ir)
             obf_output = ir_translator.get_output_var()
 
+            # Input correspondence is by LOGICAL parameter name, not z3
+            # variable identity. The source-side encoder SSA-versions its
+            # bindings (x!0, x!1, ...) while the IR encoder keeps plain
+            # parameter spellings, so the same logical input arrives as
+            # two independent free variables -- and an unconstrained pair
+            # trivially refutes ANY equivalence (set x!0 != x and the
+            # outputs differ no matter what the program computes), which
+            # made every source-vs-IR proof vacuously fail. Pair each
+            # input with its same-logical-name counterpart on the other
+            # side and constrain them equal; the conjunction is joint in
+            # the solver, so embedding the pairing in one formula is the
+            # same constraint set. Versioned names split on the encoder's
+            # '!' separator, which no Python identifier can contain.
+            def _logical(name):
+                return name.split("!")[0]
+
+            orig_in = {str(v): v for v in orig_translator.get_input_vars()}
+            ir_in = {str(v): v for v in ir_translator.get_input_vars()}
+            pairing = []
+            for sname, svar in orig_in.items():
+                counterpart = ir_in.get(_logical(sname))
+                if counterpart is not None and counterpart.sort() == svar.sort():
+                    pairing.append(svar == counterpart)
+            # symmetric direction covers inputs only the IR side reports
+            for iname, ivar in ir_in.items():
+                counterpart = orig_in.get(_logical(iname))
+                if counterpart is not None and counterpart.sort() == ivar.sort():
+                    constraint = ivar == counterpart
+                    if str(constraint) not in {str(p) for p in pairing}:
+                        pairing.append(constraint)
+            if pairing:
+                import z3 as _z3  # lazy: z3 is an optional dependency
+                orig_formula = _z3.And(orig_formula, *pairing)
+
             all_inputs = list(
                 set(orig_translator.get_input_vars()) |
                 set(ir_translator.get_input_vars())

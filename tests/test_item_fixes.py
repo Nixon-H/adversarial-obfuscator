@@ -155,11 +155,20 @@ def test_rop_runtime_source_generation():
         if isinstance(fn, ast.FunctionDef):
             chain = compiler.compile(fn)
             disperser = PayloadDisperser()
-            dispersed = disperser.disperse(chain)
             key = b"k" + b"e" * 31
-            source = disperser.generate_runtime_source(dispersed, key)
+            # disperse() cannot re-space a chain (position-sensitive
+            # entries) and now refuses honestly; production's default
+            # strengthening path is the jmp-thunk indirection table.
+            # Plain runtime source generation takes the chain itself.
+            source = disperser.generate_runtime_source(chain, key)
             assert 'rop_exec.h' in source
             assert 'rop_load_and_exec' in source
+            # the production default: indirection-table dispersion emits
+            # its own runtime source with a materialised thunk table
+            indirected = disperser.remap_through_indirection_table(chain)
+            ind_source = disperser.generate_indirected_runtime_source(indirected, key)
+            assert 'rop_exec.h' in ind_source
+            assert indirected.slot_map, "no control-flow entries indirected"
             break
 
 

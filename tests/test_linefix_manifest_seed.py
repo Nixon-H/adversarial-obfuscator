@@ -9,8 +9,26 @@ import json
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 
+def _load_generate_manifest():
+    """Load runtime/gen_manifest.py hermetically, by file path.
+
+    The product's loader-test infrastructure mutates sys.path in dozens
+    of places (emitted loaders, build harnesses, cwd insertions), so no
+    test can rely on ambient import resolution: once any path entry makes
+    `runtime` resolve to scripts/runtime (a real regular package), the
+    namespace lookup never reaches the repo-root runtime/ directory and
+    the import fails depending on which tests ran first in the session.
+    Loading by explicit path removes the ordering dependency entirely."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "nx_gen_manifest", os.path.join(REPO, "runtime", "gen_manifest.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.generate_manifest
+
+
 def test_generated_manifest_has_no_cleartext_seed():
-    from runtime.gen_manifest import generate_manifest
+    generate_manifest = _load_generate_manifest()
     seed = "ab" * 32
     m = generate_manifest(build_seed=seed)
     assert "build_seed" not in m
@@ -18,7 +36,7 @@ def test_generated_manifest_has_no_cleartext_seed():
 
 
 def test_fingerprint_is_one_way_and_verifiable():
-    from runtime.gen_manifest import generate_manifest
+    generate_manifest = _load_generate_manifest()
     seed = "cd" * 32
     m = generate_manifest(build_seed=seed)
     assert m["build_seed_sha256"] == hashlib.sha256(seed.encode()).hexdigest()
