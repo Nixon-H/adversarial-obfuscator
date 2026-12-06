@@ -1988,6 +1988,27 @@ in config/default.json.
     if not opts.skip_irgen:
         stage_ir_compile(obfuscated_output, ir_output)
 
+        # Line audit LA-258: the stage wrote IR TEXT and discarded the
+        # module object, so `ir_module` stayed None unless the unrelated
+        # preservation branch happened to run -- and --verify coverage-map
+        # then hit the explicit "No IR module available" skip even though
+        # the IR stage ran.  The requested verification silently did not
+        # happen while the build succeeded.  Compile the module in-process
+        # from the same input the stage compiles, so downstream consumers
+        # (coverage map, VM/kernel stages) can actually use it.  Failure
+        # here fails closed in step with the stage itself: emitting IR
+        # text while being unable to represent it in-process is a pipeline
+        # inconsistency, not a degradation.
+        try:
+            from irgen.compile import compile_py_to_ir as _cpti
+            with open(obfuscated_output, encoding="utf-8") as _ir_src_fh:
+                ir_module = _cpti(_ir_src_fh.read())
+        except Exception as _ir_mod_exc:
+            raise SystemExit(
+                "IR stage wrote program.ir but in-process compilation of "
+                "the same input failed: %s; refusing to continue with "
+                "verification consumers silently starved" % (_ir_mod_exc,))
+
         # Preservation check: AST -> IR
         if opts.verify_preservation:
             log("PRESERVATION", "Checking AST -> IR semantic preservation...")
