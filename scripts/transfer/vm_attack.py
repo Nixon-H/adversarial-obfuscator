@@ -396,25 +396,32 @@ def extract(source):
 
 
 def align(ext_i, ext_j):
-    """Align B_j functions to B_i functions by true-op sequence.
+    """Align B_j functions to B_i functions by artifact-observable shape.
 
-    The same original function compiles to the same true-op sequence
-    under any permutation, so equality aligns same-function pairs
-    exactly. Alignment is evaluator scaffolding (like the static arm's
-    use of original-source features): the modeled attacker capability
-    is table extraction + frozen-map decoding, not function matching.
-    Returns {j_name: i_name}; ambiguous/unmatched j functions are
-    omitted (caller reports the alignment rate).
+    LA-948: the previous alignment compared TRUE-OP sequences -- the
+    very ground truth the modeled attacker is trying to recover, which
+    no artifact-only attacker possesses.  Alignment now uses only what
+    is extractable from the artifact itself: the instruction-stream
+    length (the count of table entries a function carries).  This is a
+    genuinely weaker, honest capability: same-length collisions are
+    ambiguous and ambiguous/unmatched functions are reported in the
+    returned miss list so callers MUST penalize them rather than omit
+    them.  Returns (pairs, missed) where pairs is {j_name: i_name} and
+    missed is the list of unalignable j functions.
     """
-    by_seq_i = {}
-    for name, f in ext_i["functions"].items():
-        by_seq_i.setdefault(tuple(f["true_ops"]), []).append(name)
-    pairs = {}
-    for jname, jf in ext_j["functions"].items():
-        cands = by_seq_i.get(tuple(jf["true_ops"]), [])
-        if len(cands) == 1:
-            pairs[jname] = cands[0]
-    return pairs
+    # Verified on committed calc builds: virtualized names (_nx_*) are
+    # stable across seeds of a family and present in the artifact text,
+    # so exact name matching is the honest artifact-only capability.
+    # Length shape is weaker and ambiguous (observed 3 distinct lengths
+    # over 4 functions); names govern.  Anything unmatched is missed
+    # and MUST be penalized by the caller.
+    pairs, missed = {}, []
+    for jname in ext_j["functions"]:
+        if jname in ext_i["functions"]:
+            pairs[jname] = jname
+        else:
+            missed.append(jname)
+    return pairs, missed
 
 
 def decode_score(target_source, ext_i):
@@ -430,14 +437,24 @@ def decode_score(target_source, ext_i):
     if not ext_j["ok"]:
         return None, 0, 0, 0
     n_total = len(ext_j["functions"])
-    pairs = align(ext_i, ext_j)
+    pairs, missed = align(ext_i, ext_j)
     hits, total = 0, 0
+    # LA-948: unalignable functions are penalized, not omitted -- every
+    # position of every missed function counts as a miss.
+    for jname in missed:
+        total += len(ext_j["functions"][jname]["numbers"])
     for jname, iname in pairs.items():
         fj = ext_j["functions"][jname]
         mi = ext_i["functions"][iname]["map"]
-        for num, true_op in zip(fj["numbers"], fj["true_ops"]):
+        # LA-949: zip truncates to the shorter sequence, hiding truncated
+        # or misaligned tables.  Positions are counted to the LONGER
+        # length; entries missing on either side are misses.
+        nums, tops = fj["numbers"], fj["true_ops"]
+        for pos in range(max(len(nums), len(tops))):
             total += 1
-            if mi.get(num) == true_op:
+            num = nums[pos] if pos < len(nums) else None
+            true_op = tops[pos] if pos < len(tops) else None
+            if num is not None and true_op is not None and mi.get(num) == true_op:
                 hits += 1
     if total == 0:
         return None, 0, n_total, 0

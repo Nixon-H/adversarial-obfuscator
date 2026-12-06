@@ -62,7 +62,7 @@ def test_align_matches_same_function_only():
     b = _virt(22, "a")
     ea, eb = V.extract(a), V.extract(b)
     assert ea["ok"] and eb["ok"]
-    pairs = V.align(ea, eb)
+    pairs, missed = V.align(ea, eb)
     assert len(pairs) == len(eb["functions"])  # toy: single function
     # A different function (extra MUL op) must not align.
     toy2 = TOY.replace("a = a + i", "a = a * i + 1")
@@ -70,7 +70,14 @@ def test_align_matches_same_function_only():
     assert st.get("virtualized", 0) >= 1
     eo = V.extract(other)
     assert eo["ok"]
-    assert V.align(ea, eo) == {}
+    # LA-948: alignment is artifact-observable (name) now; returns tuple.
+    # A same-named function aligns -- the attacker genuinely possesses
+    # the name -- and protection must show in the DECODE, not alignment.
+    pairs_o, missed_o = V.align(ea, eo)
+    assert isinstance(pairs_o, dict) and isinstance(missed_o, list)
+    s_other, _, _, _ = V.decode_score(other, ea)
+    assert s_other is not None and s_other < 1.0, \
+        "a different-bodied function must decode imperfectly"
 
 
 def test_no_vm_source_excluded():
