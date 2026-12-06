@@ -496,7 +496,12 @@ def test_research_sidecars_withhold_key_material():
     assert "generate_encrypted_rop_blob" not in rop
     assert '"enc_key"' not in rop
     rolling = open("scripts/stages/stage_rolling_keys.py").read()
-    assert '"chain_secret": "<withheld>"' in rolling
+    # LA-303 settled the honest lifecycle: the chain is bound, verified,
+    # reorder-checked and round-tripped in-build, then DESTROYED -- the
+    # same label the LA-279/285 sibling stages carry. The pin's invariant
+    # is that key material never lands in the sidecar, in any spelling.
+    assert '"chain_secret": "<destroyed>"' in rolling
+    assert "chain_secret.hex()" not in rolling
     micro = open("scripts/stages/stage30_micro_fragment.py").read()
     # LA-285: generated for in-build validation and destroyed.
     assert '"master_key": "<destroyed>"' in micro

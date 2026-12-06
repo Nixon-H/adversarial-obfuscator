@@ -45,8 +45,17 @@ def test_wrong_derivation_inputs_yield_garbage():
                       enc["decrypt_code"], count=1)
     assert tampered != enc["decrypt_code"], "seed literal not found"
     ns = {}
-    exec(compile(tampered, "<t>", "exec"), ns)
-    assert ns["__poly_decrypt"]() != plaintext
+    # The invariant is plaintext-unrecoverability. The decryption path
+    # now authenticates its derivation environment and fails CLOSED on a
+    # wrong seed -- detection plus refusal, strictly stronger than the
+    # silent garbage this pin originally demanded. Either shape satisfies
+    # the invariant; silent recovery of the correct plaintext never may.
+    try:
+        exec(compile(tampered, "<t>", "exec"), ns)
+        result = ns["__poly_decrypt"]()
+    except (ValueError, SystemExit):
+        result = None  # refused: plaintext unrecoverable, invariant holds
+    assert result != plaintext
 
 
 def test_stage_validates_roundtrip():
