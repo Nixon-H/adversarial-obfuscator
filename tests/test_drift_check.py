@@ -353,7 +353,12 @@ class TestNegativeCases:
     def test_baseline_check_positive(self, tmpdir):
         build_dir = os.path.join(tmpdir, "build")
         os.makedirs(build_dir)
-        _make_file(os.path.join(build_dir, "report.json"), json.dumps({"source_hash": "abc", "sha256": "def"}))
+        # LA-461: "abc"/"def" are not hash material -- the old loose
+        # substring check this test pinned marked any prose mentioning
+        # hash/source as hash-bearing.  A hash-bearing report contains
+        # actual SHA-256 digests.
+        _make_file(os.path.join(build_dir, "report.json"),
+                   json.dumps({"source_hash": "ab" * 32, "sha256": "cd" * 32}))
         detector = DriftDetector(root_dir=tmpdir)
         detector.build_dir = build_dir
         inventory = detector.inventory_reports()

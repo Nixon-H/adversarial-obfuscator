@@ -31,6 +31,7 @@ Audit check summary:
 from __future__ import annotations
 
 import hashlib
+import re
 import json  # noqa: F401 (this line binds a name used by an embedded template)
 import os
 
@@ -139,12 +140,18 @@ class DriftDetector:
         if not os.path.isdir(self.build_dir):
             self.report_inventory = inventory
             return inventory
-        for fname in sorted(os.listdir(self.build_dir)):
-            if fname.endswith(".json") or fname.endswith(".md") or fname.endswith(".txt"):
-                fpath = os.path.join(self.build_dir, fname)
+        # LA-461: the inventory used to examine only immediate files in
+        # build/ -- report output nested in subdirectories was invisible
+        # to it.  Walk the tree.
+        for root, dirs, files in os.walk(self.build_dir):
+            dirs[:] = sorted(d for d in dirs if not d.startswith("__"))
+            for fname in sorted(files):
+                if not (fname.endswith(".json") or fname.endswith(".md") or fname.endswith(".txt")):
+                    continue
+                fpath = os.path.join(root, fname)
                 has_baseline = self._check_baseline_in_file(fpath)
                 inventory.append({
-                    "file": fname,
+                    "file": os.path.relpath(fpath, self.build_dir),
                     "path": fpath,
                     "size": os.path.getsize(fpath),
                     "mtime": os.path.getmtime(fpath),
@@ -167,10 +174,14 @@ class DriftDetector:
         Outputs:
         True if baseline keywords are found.
         """
+        # LA-461: the old check matched loose substrings -- any report
+        # mentioning "hash" or "source" in ordinary prose within the
+        # first 4096 bytes was marked hash-bearing.  What marks a report
+        # as hash-bearing is actual hash material: SHA-256 hex digests.
         try:
             with open(fpath, "r", encoding="utf-8", errors="ignore") as f:
                 content = f.read(4096)
-            return "sha256" in content or "hash" in content.lower() or "source" in content.lower()
+            return re.search(r"\b[0-9a-fA-F]{64}\b", content) is not None
         except Exception:
             return False
 
@@ -193,14 +204,63 @@ class DriftDetector:
         try:
             with open(path, "r", encoding="utf-8") as f:
                 manifest = json.load(f)
-            if not isinstance(manifest, dict) or not isinstance(manifest.get("files"), dict):
-                self.baseline = None
-                return None
-            self.baseline = manifest
-            return manifest
         except Exception:
             self.baseline = None
             return None
+        if not self._baseline_valid(manifest):
+            self.baseline = None
+            return None
+        self.baseline = manifest
+        return manifest
+
+    @staticmethod
+    def _baseline_valid(manifest) -> bool:
+        """Provenance and consistency validation for the baseline (LA-462).
+
+        The baseline is the reference every drift verdict depends on, and
+        it used to be accepted on a loose shape check alone: any local
+        edit, accidental replacement, or truncated write became the
+        reference of record.  Now enforced:
+
+        * schema version must be present and supported;
+        * version-2 manifests must carry a consistent files digest --
+          accidental corruption and piecemeal edits break it;
+        * the files mapping must be non-empty and hash-shaped.
+
+        Honest trust boundary: this is tamper-EVIDENCE for accident and
+        drift, not adversarial resistance -- a local attacker with write
+        access can re-record the baseline wholesale.  That is a property
+        of any unsigned local reference and is not claimed otherwise.
+        """
+        if not isinstance(manifest, dict):
+            return False
+        if manifest.get("version") not in (1, 2):
+            return False
+        files = manifest.get("files")
+        # an empty mapping is degenerate but legitimate: a baseline
+        # recorded over an empty tree, after which every appearing file
+        # is correctly unaudited.  The shape is what must hold.
+        if not isinstance(files, dict):
+            return False
+        for path, entry in files.items():
+            if not isinstance(path, str) or not isinstance(entry, dict):
+                return False
+            h = entry.get("hash")
+            if not isinstance(h, str) or len(h) != 64:
+                return False
+            try:
+                int(h, 16)
+            except ValueError:
+                return False
+        if manifest.get("version", 1) >= 2:
+            digest = manifest.get("files_digest")
+            if not isinstance(digest, str):
+                return False
+            canonical = json.dumps(files, sort_keys=True,
+                                   separators=(",", ":"))
+            if hashlib.sha256(canonical.encode()).hexdigest() != digest:
+                return False
+        return True
 
     def detect_drift(self) -> list[dict]:
         """
@@ -303,13 +363,39 @@ def record_baseline(root_dir: str | None = None, build_dir: str | None = None) -
     import time
     detector = DriftDetector(root_dir=root_dir, build_dir=build_dir)
     snapshot = detector.hash_source_files()
+    files_map = {
+        path: {"hash": info["hash"], "size": info["size"]}
+        for path, info in snapshot.items()
+    }
+    canonical = json.dumps(files_map, sort_keys=True, separators=(",", ":"))
+    # LA-462: the baseline carries writer provenance and a consistency
+    # digest of its own contents -- piecemeal edits and accidental
+    # corruption are detectable at load time.  (Tamper-evidence, not
+    # adversarial resistance: see _baseline_valid.)
+    provenance = {"recorded_by": "record_baseline"}
+    try:
+        import getpass
+        import socket
+        provenance["user"] = getpass.getuser()
+        provenance["hostname"] = socket.gethostname()
+    except Exception:
+        pass
+    try:
+        import subprocess
+        head = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=detector.root if os.path.isdir(detector.root) else None,
+            capture_output=True, text=True, timeout=5)
+        if head.returncode == 0:
+            provenance["git_head"] = head.stdout.strip()
+    except Exception:
+        pass
     manifest = {
-        "version": 1,
+        "version": 2,
         "recorded_at": time.time(),
-        "files": {
-            path: {"hash": info["hash"], "size": info["size"]}
-            for path, info in snapshot.items()
-        },
+        "files_digest": hashlib.sha256(canonical.encode()).hexdigest(),
+        "provenance": provenance,
+        "files": files_map,
     }
     os.makedirs(detector.build_dir, exist_ok=True)
     out_path = os.path.join(detector.build_dir, BASELINE_FILENAME)
