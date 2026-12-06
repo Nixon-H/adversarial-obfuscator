@@ -267,7 +267,10 @@ def main():
         print("UNDEFINED     " + line)
     print("checked %d package(s): %d undefined global(s), %d import error(s)"
           % (len(packages), len(problems), len(import_errors)))
-    return 1 if problems else 0
+    # LA-665: a module that FAILS TO IMPORT was never linted -- passing
+    # the check anyway certifies coverage that never happened.  Import
+    # errors fail the check exactly like undefined globals do.
+    return 1 if (problems or import_errors) else 0
 
 
 if __name__ == "__main__":

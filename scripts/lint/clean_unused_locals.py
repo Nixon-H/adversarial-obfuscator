@@ -35,6 +35,25 @@ def is_call(node):
     return isinstance(node, (ast.Call, ast.Await, ast.Yield, ast.YieldFrom))
 
 
+def has_side_effect(node):
+    """True when the expression tree contains any possibly-side-effecting
+    construct ANYWHERE, not just at the root.
+
+    LA-668: the pre-fix preserved only root-level Call/Await/Yield, so
+    'x = foo() + 1' or 'xs = [bar()]' -- calls nested inside arithmetic
+    or containers -- were deleted with the assignment, silently removing
+    real side effects.  Any nested call may effect the world; the only
+    safe edit keeps the expression.
+    """
+    for child in ast.walk(node):
+        if isinstance(child, (ast.Call, ast.Await, ast.Yield, ast.YieldFrom)):
+            return True
+        # f-string interpolation and comprehensions can embed calls --
+        # ast.walk already reaches them, but attribute/subscript writes
+        # are statement-level and handled separately.
+    return False
+
+
 def sole_statement(node, parent_map):
     """True when *node* is the only statement in its parent block."""
     parent = parent_map.get(id(node))
@@ -101,8 +120,9 @@ def main():
                     # multi-target assignments is out of scope for a line-based
                     # edit, so skip rather than break the file.
                     continue
-                if is_call(node.value):
-                    # keep the call, drop the binding
+                if has_side_effect(node.value):
+                    # LA-668: any nested side effect preserves the
+                    # expression -- only the binding is dropped
                     text = ast.unparse(node.value)
                     edits.append((node.lineno, node.end_lineno, "call", text))
                 elif sole_statement(node, parent_map):
