@@ -267,10 +267,6 @@ def secret_candidate_files(root, secrets):
         return None
     if cp.returncode not in (0,1):
         return None
-    try:
-        root_resolved=str(root.resolve())
-    except Exception:
-        root_resolved=str(root)
     out=set()
     for line in cp.stdout.splitlines():
         if not line:continue
