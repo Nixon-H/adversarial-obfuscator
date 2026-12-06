@@ -228,6 +228,65 @@ def _nx_rollback_gate():
         return 'mark-unwritable'
 """ % (level,)
 
+def anchor_paths(artefact_path, override=None):
+    """All independent locations holding the high-water mark.
+
+    LA-1408: a single mark file is a single point of rollback bypass.
+    Redundant anchors in independent locations mean a deletion must find
+    every copy; partial deletion is compromise evidence.  The primary mark
+    stays beside the artefact (the documented contract); secondary anchors
+    live in the user state dir and the system temp dir, keyed by the
+    artefact's identity so distinct artefacts never collide.
+    """
+    primary = mark_path(artefact_path, override)
+    if override:
+        # tests and explicit-state callers: anchors as siblings of the
+        # override so behaviour is exercisable without touching real state.
+        return [primary, primary + ".anchor2", primary + ".anchor3"]
+    import hashlib as _hl
+    ident = _hl.sha256(os.path.realpath(os.path.abspath(artefact_path)).encode()).hexdigest()[:24]
+    home = os.path.expanduser("~/.config/nx-rollback")
+    tmp = os.path.join(tempfile.gettempdir(), "nx-rollback-" + ident)
+    return [primary,
+            os.path.join(home, ident + ".mark"),
+            os.path.join(tmp + ".mark")]
+
+
+def read_marks(paths, key=None, artefact_name=None):
+    """Merge anchors: valid MACed levels win by maximum; compromise is
+    evidence, not silence.
+
+    Returns (level, compromise) where compromise describes partial loss:
+    some anchors valid while others are missing or corrupt.  Total absence
+    is indistinguishable from first run -- the inherent limit of local
+    state, documented rather than hidden.
+    """
+    levels = []
+    corrupt = 0
+    missing = 0
+    for p in paths:
+        if not os.path.exists(p):
+            missing += 1
+            continue
+        lv = read_mark(p, key=key, artefact_name=artefact_name)
+        if lv > 0:
+            levels.append(lv)
+        else:
+            corrupt += 1
+    best = max(levels) if levels else 0
+    compromise = None
+    if corrupt or (levels and missing):
+        # LA-1408: corruption is never a natural state -- fresh installs
+        # have no anchors at all, and valid anchors are written atomically.
+        # Any corrupt anchor is tamper evidence even when none survive;
+        # partial missing with valid survivors is deletion evidence.
+        compromise = ("rollback-state compromise evidence: %d valid, %d corrupt, "
+                      "%d missing anchors -- deletion or tampering is "
+                      "indicated" % (len(levels), corrupt, missing))
+    return best, compromise
+
+
+
 def check_rollback(artefact_path, level, key, override_path=None):
     """Raise RuntimeError on a downgrade; otherwise raise the mark.
 
@@ -239,15 +298,36 @@ def check_rollback(artefact_path, level, key, override_path=None):
                            "got %r" % (level,))
     name = os.path.basename(os.path.abspath(artefact_path))
     path = mark_path(artefact_path, override_path)
-    seen = read_mark(path, key=key, artefact_name=name)
+    # LA-1408: redundant independent anchors, merged max-wins.  Deleting or
+    # corrupting one location no longer erases the high-water mark, and
+    # partial loss surfaces as compromise evidence in the result rather
+    # than silently passing as a fresh install.
+    paths = anchor_paths(artefact_path, override_path)
+    seen, compromise = read_marks(paths, key=key, artefact_name=name)
     if level < seen:
         raise RuntimeError(
             "anti-rollback: this artefact is protection level %d but level %d "
             "was already installed here; refusing to downgrade"
             % (level, seen))
-    if level > seen or not os.path.exists(path):
-        if not write_mark(path, key, level, name):
+    missing_any = any(not os.path.exists(p) for p in paths)
+    if level > seen or missing_any:
+        # every anchor is written; an enforcement that depends on one file
+        # is one deletion away from disarmed -- and anchors deleted between
+        # runs are healed so redundancy cannot be eroded piecemeal.
+        wrote = 0
+        for p in paths:
+            try:
+                os.makedirs(os.path.dirname(os.path.abspath(p)), exist_ok=True)
+            except OSError:
+                pass
+            if write_mark(p, key, level, name):
+                wrote += 1
+        if wrote == 0:
             raise RuntimeError(
                 "anti-rollback: protection mark could not be written; "
                 "refusing to run with rollback enforcement disarmed")
-    return {"level": level, "previous": seen, "mark": path}
+    result = {"level": level, "previous": seen, "mark": path,
+              "anchors": len(paths)}
+    if compromise:
+        result["compromise_evidence"] = compromise
+    return result

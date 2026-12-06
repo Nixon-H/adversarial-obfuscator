@@ -157,11 +157,32 @@ def test_row6_retired_key_refused_by_rotated_pin_but_old_pin_still_accepts(
 # ── ROW 7: remove / corrupt persistent state ─────────────────────────────
 
 def test_row7_removed_state_is_a_fresh_install(tmp_path):
+    # genuine first run: no state anywhere reads as a fresh install.
     art = str(_new_artefact(tmp_path))
     mark = str(tmp_path / MARK_NAME)
     res = check_rollback(art, 4, os.urandom(32), override_path=mark)
     assert res["previous"] == 0, "a removed mark was not a fresh install"
     assert os.path.exists(mark), "the mark was not re-created"
+
+
+def test_row7_deleting_one_anchor_no_longer_erases_the_mark(tmp_path):
+    """LA-1408: the single-file bypass is closed by redundant anchors.
+
+    Install level 50, delete the primary mark file -- the surviving anchors
+    still enforce, the downgrade is refused, and the partial loss surfaces
+    as compromise evidence instead of passing silently as a fresh install.
+    """
+    art = str(_new_artefact(tmp_path))
+    mark = str(tmp_path / MARK_NAME)
+    key = os.urandom(32)
+    check_rollback(art, 50, key, override_path=mark)
+    os.unlink(mark)
+    import pytest
+    with pytest.raises(RuntimeError, match="refusing to downgrade"):
+        check_rollback(art, 2, key, override_path=mark)
+    res = check_rollback(art, 50, key, override_path=mark)
+    assert res["previous"] == 50
+    assert "compromise_evidence" in res, "partial anchor loss must surface"
 
 
 def test_row7_corrupt_state_falls_back_to_fresh_install_semantics(tmp_path):
@@ -170,6 +191,9 @@ def test_row7_corrupt_state_falls_back_to_fresh_install_semantics(tmp_path):
     handle.write_text("{not json", encoding="utf-8")
     res = check_rollback(art, 4, os.urandom(32), override_path=str(handle))
     assert res["previous"] == 0, "corrupt state produced a trusted level"
+    # LA-1408: corruption is never a natural state -- it surfaces as
+    # compromise evidence rather than passing silently.
+    assert "compromise_evidence" in res, "corruption must surface as evidence"
 
 
 def test_row7_a_forged_mac_cannot_lower_the_mark(tmp_path):
@@ -190,14 +214,15 @@ def test_row7_a_forged_mac_cannot_lower_the_mark(tmp_path):
     assert read_mark(mark, key=key,
                      artefact_name=os.path.basename(art)) == 0, (
         "a forged MAC was trusted as a real level")
-    res = check_rollback(art, 2, key, override_path=mark)
-    assert res["previous"] == 0, res
-    rewritten = _read_json(mark)
-    expected = hmac.new(
-        key,
-        ("%s:2:%s" % (SCHEMA, os.path.basename(art))).encode(),
-        hashlib.sha256).hexdigest()
-    assert rewritten["level"] == 2 and rewritten["mac"] == expected, rewritten
+    # LA-1408: forging ONE anchor no longer lowers the high-water mark --
+    # the surviving redundant anchors still enforce level 50, so the
+    # downgrade is refused and the forgery surfaces as compromise evidence.
+    import pytest
+    with pytest.raises(RuntimeError, match="refusing to downgrade"):
+        check_rollback(art, 2, key, override_path=mark)
+    res = check_rollback(art, 50, key, override_path=mark)
+    assert res["previous"] == 50, res
+    assert "compromise_evidence" in res, "the forged anchor must surface"
 
 
 def test_row7_a_valid_mac_is_still_honoured(tmp_path):
