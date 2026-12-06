@@ -107,6 +107,22 @@ class _NameCollector(ast.NodeVisitor):
         self._add(node.rest)
         self.generic_visit(node)
 
+    # Line audit LA-251: PEP 695 type-parameter declaration nodes carry
+    # their name as a plain string, so generic traversal never collects
+    # them -- their uses rename while the declaration keeps the original,
+    # producing annotations that reference undefined names.
+    def visit_TypeVar(self, node):
+        self._add(node.name)
+        self.generic_visit(node)
+
+    def visit_ParamSpec(self, node):
+        self._add(node.name)
+        self.generic_visit(node)
+
+    def visit_TypeVarTuple(self, node):
+        self._add(node.name)
+        self.generic_visit(node)
+
 
 class _ScopeInfo:
     def __init__(self, node, parent=None, kind="module", owner_class=None):
@@ -499,6 +515,16 @@ class _BindingCollector(ast.NodeVisitor):
         return any(name in self.classes[candidate].members
                    for candidate in self.class_lineage(class_node))
 
+    @property
+    def all_member_names(self):
+        """Union of every member name across all known classes (LA-250):
+        renaming any class member commits the transform to renaming every
+        same-named access, or the output raises AttributeError at runtime."""
+        out = set()
+        for info in self.classes.values():
+            out.update(info.members)
+        return out
+
     def method(self, class_node, name):
         for candidate in self.class_lineage(class_node):
             method = self.classes[candidate].methods.get(name)
@@ -616,6 +642,11 @@ class ObfuscatedNameRenamer(ast.NodeTransformer):
         node.name = self._map(node.name)
         for decorator in node.decorator_list:
             self.visit(decorator)
+        # LA-251: PEP 695 type parameters are a separate child list that
+        # manual traversal must visit explicitly -- otherwise declarations
+        # keep the original name while uses rename.
+        for type_param in getattr(node, "type_params", None) or []:
+            self.visit(type_param)
         self.visit(node.args)
         if node.returns is not None:
             self.visit(node.returns)
@@ -641,6 +672,8 @@ class ObfuscatedNameRenamer(ast.NodeTransformer):
         node.name = self._map(node.name)
         for decorator in node.decorator_list:
             self.visit(decorator)
+        for type_param in getattr(node, "type_params", None) or []:
+            self.visit(type_param)
         for base in node.bases:
             self.visit(base)
         for keyword in node.keywords:
@@ -662,10 +695,34 @@ class ObfuscatedNameRenamer(ast.NodeTransformer):
         node.arg = self._map(node.arg)
         return self.generic_visit(node)
 
+    def visit_TypeVar(self, node):
+        # LA-251: the declaration must rename in step with its uses.
+        node.name = self._map(node.name)
+        return self.generic_visit(node)
+
+    def visit_ParamSpec(self, node):
+        node.name = self._map(node.name)
+        return self.generic_visit(node)
+
+    def visit_TypeVarTuple(self, node):
+        node.name = self._map(node.name)
+        return self.generic_visit(node)
+
     def visit_Attribute(self, node):
         class_node = self._class_for(node.value)
         rename = class_node is not None and \
             self.analysis.has_member(class_node, node.attr)
+        if not rename:
+            # Line audit LA-250: class-body members are ALWAYS renamed
+            # through the global map, so an access left untouched because
+            # the receiver's class is not statically proven (e.g. a
+            # parameter annotated with the class) is GUARANTEED breakage --
+            # AttributeError at runtime.  Renaming a member is a commitment
+            # to changing that interface everywhere; consistency beats
+            # proof.  Duck-typed objects coincidentally sharing the member
+            # name are the accepted trade-off of a best-effort readability
+            # transform, and strictly less harmful than certain breakage.
+            rename = node.attr in self.analysis.all_member_names
         node.value = self.visit(node.value)
         if rename:
             node.attr = self._map(node.attr)
