@@ -645,9 +645,23 @@ class RopCompiler:
         elif func_name in self._var_map:
             target = self._var_map[func_name]
         else:
-            target = 0x4010A2
+            # LA-827: an unknown callee has no honest compilation.  The
+            # pre-fix jumped to the `call rax` gadget with NOTHING loaded
+            # into rax -- the call target was whatever stale value the
+            # last pop happened to leave there.
+            self._fail_uncompilable("unknown-call-target:%s" % (func_name or "?"))
+            return
 
-        self._chain.append_addr(target)
+        # LA-827: correct call-gadget construction -- load the callee
+        # target into rax FIRST, then invoke the `call rax` gadget.
+        # Appending the gadget address alone left rax holding whatever
+        # the argument pops happened to leave behind.
+        call_gadget = self.finder.find("call rax; ret") or self.finder.find("call rax")
+        if call_gadget is None:
+            self._fail_uncompilable("no-call-gadget-available")
+            return
+        self._emit_pop_imm("rax", target)
+        self._chain.append_addr(call_gadget.address)
 
     def _get_call_name(self, node: ast.Call) -> str:
         if isinstance(node.func, ast.Name):
