@@ -44,3 +44,26 @@ def test_positive_control_pinning_exists():
     src = open(ROOT + "/scripts/zk_state/verifier.py", encoding="utf-8").read()
     assert "trusted_public_key" in src and "key_authentic" in src, \
         "verifier must pin a trusted prover key"
+
+def test_input_binding_verified():
+    g, SP, SV = _actors()
+    prover = SP(group=g)
+    proof = prover.prove_execution({"x": 1, "_function": "default"}, state=42)
+    v = SV(group=g, trusted_public_key=proof.public_key)
+    assert v.verify_execution(proof, 42, inputs={"x": 1, "_function": "default"}).valid
+
+
+def test_wrong_inputs_rejected():
+    g, SP, SV = _actors()
+    prover = SP(group=g)
+    proof = prover.prove_execution({"x": 1, "_function": "default"}, state=42)
+    v = SV(group=g, trusted_public_key=proof.public_key)
+    r = v.verify_execution(proof, 42, inputs={"x": 999, "_function": "default"})
+    assert not r.valid, "unverified input binding was LA-1049"
+
+
+def test_positive_control_honest_semantics():
+    from scripts.zk_state.verifier import StateBoundVerifier
+    doc = StateBoundVerifier.verify_execution.__doc__ or ""
+    assert "does NOT" in doc and "correct execution" in doc, \
+        "LA-1050: proof semantic boundary must be explicit"

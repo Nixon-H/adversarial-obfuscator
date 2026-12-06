@@ -120,8 +120,25 @@ class StateBoundVerifier:
         # honestly reports that key authentication was not performed.
         self._trusted_public_key = trusted_public_key
 
-    def verify_execution(self, execution_proof: ExecutionProof, state: int) -> VerificationResult:
+    def verify_execution(self, execution_proof: ExecutionProof, state: int,
+                         inputs: Optional[Dict[str, object]] = None) -> VerificationResult:
         """Verify an execution proof against a claimed state.
+
+        LA-1050 honest semantics: a valid result establishes that the
+        holder of the pinned secret key committed to the (state,
+        function, inputs) binding at the proof's nonce -- it does NOT
+        prove correct execution or valid state transition.  Execution
+        correctness is outside what this sigma construction can establish
+        and consumers must not treat a valid result as execution
+        correctness evidence.
+
+        Args:
+            execution_proof: ExecutionProof from StateBoundProver
+            state: the claimed external state
+            inputs: the actual execution inputs.  LA-1049: when provided
+                the proof's inputs_hash is recomputed and compared;
+                when omitted the input binding is unverified and the
+                result honestly says so.
 
         Checks:
           1. The sigma protocol proof is valid
@@ -155,6 +172,14 @@ class StateBoundVerifier:
         else:
             state_match = False
 
+        # LA-1049: input binding.  The proof carries inputs_hash but it is
+        # meaningless unless verified against the actual inputs.
+        inputs_bound = None
+        if inputs is not None:
+            import hashlib as _hl
+            inputs_str = str(sorted(inputs.items()))
+            recomputed = _hl.sha256(inputs_str.encode()).hexdigest()
+            inputs_bound = (recomputed == execution_proof.inputs_hash)
         replay_safe = execution_proof.nonce not in self._used_nonces
 
         # LA-1048: key authentication.  A proof whose embedded public key
@@ -172,13 +197,14 @@ class StateBoundVerifier:
             authentication = ("unpinned: no trusted key configured -- "
                               "key authentication NOT performed")
 
-        if proof_valid and state_match and replay_safe and key_authentic:
+        inputs_ok = inputs_bound is not False
+        if proof_valid and state_match and replay_safe and key_authentic and inputs_ok:
             self._used_nonces.add(execution_proof.nonce)
             self._verified_state = state
 
         elapsed = (time.perf_counter() - start) * 1000.0
 
-        overall_valid = proof_valid and state_match and replay_safe and key_authentic
+        overall_valid = proof_valid and state_match and replay_safe and key_authentic and inputs_ok
 
         return VerificationResult(
             valid=overall_valid,
