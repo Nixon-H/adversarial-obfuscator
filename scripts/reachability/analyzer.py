@@ -180,6 +180,18 @@ class ReachabilityAnalyzer:
                 value = node.value
             if not any(isinstance(t, ast.Name) and t.id == name for t in targets):
                 continue
+            # ast.literal_eval on the whole assignment collapses the
+            # catalog to {} the moment ANY value is a call rather than a
+            # literal -- _RESEARCH_PARAMS carries os.path.join(...) for
+            # 'diversity-dir', so every parameterised research flag was
+            # unresolvable. Membership only needs the KEYS, and keys are
+            # string constants regardless of how values are computed.
+            if isinstance(value, ast.Dict):
+                return {k.value: True for k in value.keys
+                        if isinstance(k, ast.Constant)}
+            if isinstance(value, (ast.Tuple, ast.List, ast.Set)):
+                return {el.value: el.value for el in value.elts
+                        if isinstance(el, ast.Constant)}
             try:
                 literal = ast.literal_eval(value)
             except (ValueError, TypeError, SyntaxError):

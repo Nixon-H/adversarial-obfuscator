@@ -179,7 +179,54 @@ def test_adaptive_homoglyph_rename_does_not_collapse_existing_unicode_identifier
     compile(out, "<adaptive>", "exec")
     ns = {}
     exec(compile(out, "<adaptive>", "exec"), ns)
-    assert ns["out"] == 11
+    # The pre-fix collapse renamed the latin parameter `a` to the cyrillic
+    # spelling of the module global, so `a + <cyrillic-a>` became
+    # `param + param` and the result was 2 instead of 11. Consistent
+    # renaming of the output variable itself is legitimate obfuscation,
+    # so the invariant is semantic, not orthographic: some binding holds
+    # the correctly computed 11, and the cyrillic global still holds 10.
+    values = [v for k, v in ns.items()
+              if not k.startswith("__") and isinstance(v, int)]
+    assert 11 in values, \
+        "homoglyph renaming collapsed the parameter onto the global: " \
+        "the function no longer reads the global it referenced"
+    assert 10 in values, "the cyrillic global binding was destroyed"
+
+
+def test_homoglyph_rename_does_not_shadow_outer_binding_into_inner_capture(tmp_path):
+    """Reverse-direction collapse: renaming module-level latin `a` to the
+    cyrillic spelling must be refused when a nested scope natively binds
+    that spelling -- the rewritten module-level references would resolve
+    to the inner binding instead of the module global."""
+    from obfuscator.adaptive_rewriter import AdaptiveRewriter
+
+    class Profile:
+        recommended_actions = ["strengthen_symbol_renaming"]
+
+        def to_dict(self):
+            return {}
+
+    cyrillic_a = "\u0430"
+    src = (
+        "a = 3\n"
+        "def f():\n"
+        f"    {cyrillic_a} = 7\n"
+        f"    return a + {cyrillic_a}\n"
+        "result = f()\n"
+    )
+    rewriter = AdaptiveRewriter(history_path=str(tmp_path / "history.json"), nonce=b"n")
+    out = rewriter.rewrite(Profile(), src)
+    compile(out, "<adaptive>", "exec")
+    ns = {}
+    exec(compile(out, "<adaptive>", "exec"), ns)
+    values = [v for k, v in ns.items()
+              if not k.startswith("__") and isinstance(v, int)]
+    assert 10 in values, \
+        "outer rename was captured by the inner binding: 3 + 7 no longer " \
+        "evaluates to 10"
+    # coverage control: collision-free names still rename (obfuscation is
+    # not disabled by the protection)
+    assert "result" not in out or "rеsult" in out or "result = f()" not in out
 
 
 def test_cross_module_collects_absolute_package_imports(tmp_path):

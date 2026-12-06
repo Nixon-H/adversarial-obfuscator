@@ -314,20 +314,22 @@ class _BindingRenamer(ast.NodeTransformer):
 
 def _collect_scopes(tree):
     """Yield (scope_node, parent_scope_node, is_class) for the module and
-    every nested scope, mirroring the transformer's descent."""
+    every nested scope, mirroring the transformer's descent. The module
+    scope's parent is None; every other scope's parent is the nearest
+    enclosing scope node."""
     out = []
 
-    def descend(node, scope_node, is_class):
-        out.append((scope_node, is_class))
+    def descend(node, scope_node, is_class, parent_scope):
+        out.append((scope_node, parent_scope, is_class))
         for child in ast.iter_child_nodes(node):
             if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef,
                                   ast.Lambda)):
-                descend(child, child, False)
+                descend(child, child, False, scope_node)
             elif isinstance(child, ast.ClassDef):
-                descend(child, child, True)
+                descend(child, child, True, scope_node)
             elif isinstance(child, (ast.ListComp, ast.SetComp, ast.DictComp,
                                     ast.GeneratorExp)):
-                descend(child, child, False)
+                descend(child, child, False, scope_node)
             else:
                 descend_shallow(child, scope_node)
 
@@ -335,16 +337,16 @@ def _collect_scopes(tree):
         for child in ast.iter_child_nodes(node):
             if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef,
                                   ast.Lambda)):
-                descend(child, child, False)
+                descend(child, child, False, scope_node)
             elif isinstance(child, ast.ClassDef):
-                descend(child, child, True)
+                descend(child, child, True, scope_node)
             elif isinstance(child, (ast.ListComp, ast.SetComp, ast.DictComp,
                                     ast.GeneratorExp)):
-                descend(child, child, False)
+                descend(child, child, False, scope_node)
             else:
                 descend_shallow(child, scope_node)
 
-    descend(tree, tree, False)
+    descend(tree, tree, False, None)
     return out
 
 
@@ -386,9 +388,45 @@ def build_binding_rename_map(tree, repl, builtin_names):
                 if not a.asname:
                     unrenamable.add(a.name)
 
-    mapping = {}
-    for scope_node, _is_class in _collect_scopes(tree):
+    # Scope-tree-aware collision detection. Renaming a binding to a
+    # spelling bound in an ANCESTOR scope shadows that outer binding for
+    # every inner reference that keeps its original spelling (the collapse
+    # that turned `a + <cyrillic-a-global>` into `param + param`); renaming
+    # to a spelling bound in a DESCENDANT scope makes the descendant's own
+    # binding capture references that resolve to the renamed outer one.
+    # Both directions are silent semantic corruption, so the candidate is
+    # rejected when its spelling is bound anywhere in the scope chain,
+    # either direction. Independent sibling subtrees cannot interact and
+    # do not restrict the map.
+    scope_entries = []  # (scope_node, parent, is_class, bound)
+    for scope_node, parent_scope, is_class in _collect_scopes(tree):
         bound, _dg, _dn = _scope_bindings(scope_node)
+        scope_entries.append((scope_node, parent_scope, is_class, bound))
+    parent_of = {id(se[0]): se[1] for se in scope_entries}
+    bound_of = {id(se[0]): set(se[3]) for se in scope_entries}
+    children_of = {}
+    for se in scope_entries:
+        children_of.setdefault(id(se[1]) if se[1] is not None else None, []).append(se[0])
+
+    def _ancestor_bindings(scope_node):
+        names = set()
+        node = parent_of.get(id(scope_node))
+        while node is not None:
+            names |= bound_of.get(id(node), set())
+            node = parent_of.get(id(node))
+        return names
+
+    def _descendant_bindings(scope_node):
+        names = set()
+        stack = list(children_of.get(id(scope_node), []))
+        while stack:
+            node = stack.pop()
+            names |= bound_of.get(id(node), set())
+            stack.extend(children_of.get(id(node), []))
+        return names
+
+    mapping = {}
+    for scope_node, parent_scope, _is_class, bound in scope_entries:
         if _is_class:
             # Line audit LA-180: class-body bindings are the object's
             # ATTRIBUTE interface. Attribute access is dynamic in Python --
@@ -402,6 +440,7 @@ def build_binding_rename_map(tree, repl, builtin_names):
             # cannot provide, so class-scope bindings never enter the map.
             continue
         existing = set(bound)
+        chain_bindings = _ancestor_bindings(scope_node) | _descendant_bindings(scope_node)
         used_targets = set()
         for name in sorted(bound):
             if name in builtin_names or name in nonlocal_names or name in unrenamable:
@@ -410,9 +449,12 @@ def build_binding_rename_map(tree, repl, builtin_names):
                 continue
             candidate = repl(name)
             # collision iff the target spelling is ALREADY a different
-            # binding in this scope (candidate != name is guaranteed by
-            # the skip below) or two source names map to one target.
-            if candidate == name or candidate in existing or candidate in used_targets:
+            # binding in this scope, anywhere in the enclosing/nested
+            # scope chain (shadowing either direction), or two source
+            # names map to one target.
+            if (candidate == name or candidate in existing
+                    or candidate in chain_bindings
+                    or candidate in used_targets):
                 continue
             mapping[(id(scope_node), name)] = candidate
             used_targets.add(candidate)
