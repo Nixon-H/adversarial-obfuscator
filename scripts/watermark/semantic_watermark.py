@@ -252,16 +252,17 @@ def extract_ssa_phi_watermark(func: IrFunction, num_bits: int) -> list[int]:
                 elif list(inst.operands) == list(reversed(canonical)):
                     bits.append(1)
                 else:
-                    # Neither canonical nor reversed: transformed by
-                    # something else or corrupt -- unrecoverable bit,
-                    # read as 0 rather than inventing evidence.
-                    bits.append(0)
+                    # LA-1033: neither canonical nor reversed is ABSENT
+                    # evidence, not a zero bit -- padding zeros into the
+                    # vote biased every absent channel toward 0.
+                    bits.append(None)
                 count += 1
             else:
-                bits.append(0)
+                bits.append(None)
                 count += 1
     while len(bits) < num_bits:
-        bits.append(0)
+        # LA-1033: positions with no channel evidence are absent, not zero.
+        bits.append(None)
     return bits
 
 
@@ -380,7 +381,8 @@ def extract_mba_watermark(func: IrFunction, num_bits: int) -> list[int]:
             i += 1
 
     while len(bits) < num_bits:
-        bits.append(0)
+        # LA-1033: positions with no channel evidence are absent, not zero.
+        bits.append(None)
     return bits
 
 
@@ -547,15 +549,19 @@ def _extract_from_structure(module: IrModule) -> Optional[str]:
         phi_bits = extract_ssa_phi_watermark(func, 256)
         mba_bits = extract_mba_watermark(func, 256)
 
+        # LA-1033: None entries are absent evidence -- they cast no vote.
         for idx, bit in enumerate(phi_bits):
-            all_bit_votes.setdefault(idx, []).append(bit)
+            if bit is not None:
+                all_bit_votes.setdefault(idx, []).append(bit)
 
         for idx, bit in enumerate(mba_bits):
-            all_bit_votes.setdefault(idx, []).append(bit)
+            if bit is not None:
+                all_bit_votes.setdefault(idx, []).append(bit)
 
     frag_bits = extract_fragmentation_watermark(module, 256)
     for idx, bit in enumerate(frag_bits):
-        all_bit_votes.setdefault(idx, []).append(bit)
+        if bit is not None:
+            all_bit_votes.setdefault(idx, []).append(bit)
 
     if not all_bit_votes:
         return None
@@ -612,24 +618,32 @@ def main():
     args = parser.parse_args()
 
     if args.command == "embed":
-        from irgen.compile import compile_py_to_ir, ir_module_to_text
+        # LA-1031: ir_module_to_text is str(module) -- a rendering nothing
+        # parses back, so extract/verify could never read what embed wrote.
+        # The lossless JSON codec round-trips exactly (str-identical).
+        from irgen.compile import compile_py_to_ir, ir_module_to_json
 
         with open(args.input) as f:
             source = f.read()
         module = compile_py_to_ir(source)
         module = embed_watermark(module, args.message)
-        text = ir_module_to_text(module)
+        text = ir_module_to_json(module)
         with open(args.output, "w") as f:
             f.write(text)
         print(f"Watermarked IR written to {args.output}")
         print(f"Message: {args.message} ({len(message_to_bits(args.message))} bits)")
 
     elif args.command == "extract":
-        from irgen.compile import compile_py_to_ir
+        from irgen.compile import compile_py_to_ir, ir_module_from_json
 
         with open(args.input) as f:
             source = f.read()
-        module = compile_py_to_ir(source)
+        # LA-1031: accept the lossless JSON format embed writes; fall back
+        # to Python source for direct compilation inputs.
+        if source.lstrip().startswith("{") and "\"__ir_module__\"" in source[:200]:
+            module = ir_module_from_json(source)
+        else:
+            module = compile_py_to_ir(source)
         msg = extract_watermark(module)
         if msg:
             print(f"Extracted watermark: {msg}")
@@ -638,11 +652,14 @@ def main():
             sys.exit(1)
 
     elif args.command == "verify":
-        from irgen.compile import compile_py_to_ir
+        from irgen.compile import compile_py_to_ir, ir_module_from_json
 
         with open(args.input) as f:
             source = f.read()
-        module = compile_py_to_ir(source)
+        if source.lstrip().startswith("{") and "\"__ir_module__\"" in source[:200]:
+            module = ir_module_from_json(source)
+        else:
+            module = compile_py_to_ir(source)
         if verify_watermark(module, args.message):
             print(f"Watermark verified: {args.message}")
         else:

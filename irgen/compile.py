@@ -2338,6 +2338,148 @@ def compile_py_to_ir(python_source: str, module_name: Optional[str] = None,
 
 
 
+
+
+# ---------------------------------------------------------------------------
+# LA-1031: lossless IR JSON round-trip.
+#
+# ir_module_to_text is str(module) -- a human-readable rendering nothing can
+# parse back, so the watermark CLI wrote IR text its own extract/verify
+# commands could not read.  This codec serializes the structural content
+# losslessly (parent back-references excluded, reconstructed on load).
+# ---------------------------------------------------------------------------
+
+
+def _irtype_to_json(ty):
+    if ty is None:
+        return None
+    d = {"kind": ty.kind}
+    for k, v in ty.__dict__.items():
+        if k != "kind":
+            d[k] = v
+    return d
+
+
+def _irtype_from_json(d):
+    if d is None:
+        return None
+    d = dict(d)
+    kind = d.pop("kind")
+    return IrType(kind, **d)
+
+
+def _irvalue_to_json(v):
+    if v is None:
+        return None
+    if isinstance(v, IrValue):
+        return {"__irvalue__": True, "type": _irtype_to_json(v.type),
+                "name": v.name}
+    if isinstance(v, tuple):
+        return {"__tuple__": [_irvalue_to_json(x) for x in v]}
+    if isinstance(v, IrType):
+        return {"__irtype__": _irtype_to_json(v)}
+    return v  # int/str/etc constants pass through
+
+
+def _irvalue_from_json(d):
+    if isinstance(d, dict) and d.get("__irvalue__"):
+        return IrValue(_irtype_from_json(d["type"]), name=d.get("name"))
+    if isinstance(d, dict) and "__tuple__" in d:
+        return tuple(_irvalue_from_json(x) for x in d["__tuple__"])
+    if isinstance(d, dict) and "__irtype__" in d:
+        return _irtype_from_json(d["__irtype__"])
+    return d
+
+
+def _irinstr_to_json(ins):
+    return {
+        "opcode": ins.opcode,
+        "result_type": _irtype_to_json(getattr(ins, "result_type", None)),
+        "ty": _irtype_to_json(getattr(ins, "ty", None)),
+        "operands": [_irvalue_to_json(o) for o in (ins.operands or [])],
+        "result": _irvalue_to_json(getattr(ins, "result", None)),
+        "func_name": getattr(ins, "func_name", None),
+        "true_label": getattr(ins, "true_label", None),
+        "false_label": getattr(ins, "false_label", None),
+        "target_label": getattr(ins, "target_label", None),
+    }
+
+
+def _irinstr_from_json(d):
+    ins = IrInstruction(
+        d["opcode"],
+        result_type=_irtype_from_json(d.get("result_type")),
+        operands=[_irvalue_from_json(o) for o in d.get("operands", [])],
+        ty=_irtype_from_json(d.get("ty")),
+        func_name=d.get("func_name"),
+        true_label=d.get("true_label"),
+        false_label=d.get("false_label"),
+        target_label=d.get("target_label"),
+    )
+    if d.get("result") is not None:
+        ins.result = _irvalue_from_json(d["result"])
+    return ins
+
+
+def ir_module_to_json(module) -> str:
+    """Serialize an IR module losslessly to JSON text."""
+    import json as _json
+    out = {"__ir_module__": True, "name": module.name,
+           "global_counter": getattr(module, "global_counter", 0),
+           "globals": getattr(module, "globals", {}),
+           "functions": []}
+    for fn in module.functions:
+        fd = {"name": fn.name,
+              "return_type": _irtype_to_json(fn.return_type),
+              "params": [_irvalue_to_json(p) for p in getattr(fn, "params", [])],
+              "block_counter": getattr(fn, "block_counter", 0),
+              "entry_block": fn.entry_block.label if getattr(fn, "entry_block", None) else None,
+              "blocks": []}
+        for blk in fn.blocks:
+            fd["blocks"].append({
+                "label": blk.label,
+                "instructions": [_irinstr_to_json(i) for i in blk.instructions],
+                "terminator": _irinstr_to_json(blk.terminator) if getattr(blk, "terminator", None) else None,
+            })
+        out["functions"].append(fd)
+    return _json.dumps(out)
+
+
+def ir_module_from_json(text: str):
+    """Reconstruct an IR module from ir_module_to_json output."""
+    import json as _json
+    data = _json.loads(text)
+    if not (isinstance(data, dict) and data.get("__ir_module__")):
+        raise ValueError("not an ir-module json document")
+    module = IrModule(data["name"])
+    module.global_counter = data.get("global_counter", 0)
+    module.globals = data.get("globals", {})
+    module.functions = []
+    for fd in data["functions"]:
+        fn = IrFunction(fd["name"], _irtype_from_json(fd["return_type"]))
+        fn.params = [_irvalue_from_json(p) for p in fd.get("params", [])]
+        fn.block_counter = fd.get("block_counter", 0)
+        fn.blocks = []
+        for bd in fd.get("blocks", []):
+            blk = IrBlock(bd["label"])
+            blk.parent_function = fn
+            blk.instructions = []
+            for idata in bd.get("instructions", []):
+                ins = _irinstr_from_json(idata)
+                ins.parent_block = blk
+                blk.instructions.append(ins)
+            if bd.get("terminator"):
+                term = _irinstr_from_json(bd["terminator"])
+                term.parent_block = blk
+                blk.terminator = term
+            fn.blocks.append(blk)
+        entry = fd.get("entry_block")
+        fn.entry_block = next((b for b in fn.blocks if b.label == entry),
+                              fn.blocks[0] if fn.blocks else None)
+        module.functions.append(fn)
+    return module
+
+
 def ir_module_to_text(module: IrModule) -> str:
     """Serialize an IR module to text format."""
     return str(module)
