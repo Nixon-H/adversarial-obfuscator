@@ -112,7 +112,19 @@ def judge_algorithm(target, answer_text, timeout=300):
     asymmetry fair.  A failed judge call is an error, never a pass.
     """
     spec = str(target.get("algorithms", ""))
+    # LA-1100: behavioural test vectors are part of the ground truth the
+    # judge checks against -- an answer whose described behaviour could not
+    # produce these input/output pairs is not equivalent, no matter how
+    # much vocabulary it shares with the spec.
+    vectors = target.get("vectors") or []
+    vec_text = ""
+    if vectors:
+        vec_text = ("\n\n--- BEHAVIOURAL TEST VECTORS (a correct "
+                    "implementation must reproduce these exactly) ---\n"
+                    + "\n".join("%s == %s" % (v["call"], v["expect"])
+                                 for v in vectors))
     prompt = (JUDGE_PROMPT + "\n\n--- GROUND TRUTH ---\n" + spec
+              + vec_text
               + "\n\n--- CANDIDATE ---\n" + (answer_text or ""))
     raw = call(prompt, timeout=timeout, retries=1)
     if raw.get("error"):

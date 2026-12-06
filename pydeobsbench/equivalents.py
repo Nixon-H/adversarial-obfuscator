@@ -199,6 +199,119 @@ def memo_fib(n):
     return table[n]
 
 
+# ── threaded_worker: spec-derived, threadless simulation ─────────────────
+#
+# The spec's OBSERVABLE contract is deterministic by design (sorted
+# aggregate after a join barrier), so an equivalent need not use threads at
+# all: the concurrency is the original's mechanism, not its behaviour.
+# Written as a plain sequential fold -- structurally independent.
+
+def _weight_of(item):
+    """Spec: weight is int(text after the colon); the failure type matters."""
+    return int(item.split(":")[1])
+
+
+def _ordinal_total(item):
+    """Spec: sum of ordinals of the WHOLE item string."""
+    total = 0
+    for ch in item:
+        total += ord(ch)
+    return total
+
+
+def batch_outcome(items):
+    """Spec: scores sorted; malformed items become (item, exc type) tuples."""
+    scores = []
+    faults = []
+    for it in items:
+        try:
+            weight = _weight_of(it)
+        except (IndexError, ValueError) as exc:
+            faults.append((it, type(exc).__name__))
+            continue
+        scores.append(_ordinal_total(it) * weight)
+    return sorted(scores), sorted(faults)
+
+
+# ── file_processor: spec-derived, pathlib idiom ───────────────────────────
+#
+# The original uses os.path.join and open(); this uses pathlib and a
+# capacity counter dict rather than a list attribute -- same contract.
+
+class CapacityExceeded(Exception):
+    """Spec: exceeding MAX_RECORDS raises an error type of this meaning."""
+
+
+def deposit_record(workdir, name, fields, processed, cap=100):
+    """Spec: comma-joined fields to <name>.csv; capacity error beyond cap."""
+    import pathlib
+    if len(processed) >= cap:
+        raise CapacityExceeded("record capacity exceeded")
+    path = pathlib.Path(workdir) / (name + ".csv")
+    path.write_text(",".join(str(f) for f in fields) + "\n", encoding="utf-8")
+    processed.add(name)
+    return str(path)
+
+
+def fetch_record(workdir, name):
+    """Spec: split fields, or empty list when the file is missing."""
+    import pathlib
+    path = pathlib.Path(workdir) / (name + ".csv")
+    try:
+        return path.read_text(encoding="utf-8").strip().split(",")
+    except FileNotFoundError:
+        return []
+
+
+def aggregate_width(workdir, processed):
+    """Spec: sum of field lengths across processed names."""
+    total = 0
+    for name in sorted(processed):
+        total += sum(len(f) for f in fetch_record(workdir, name))
+    return total
+
+
+def file_processor_run():
+    """The target's default input sequence, spec-faithful."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        processed = set()
+        deposit_record(tmp, "alpha", ["aa", "bbb", "c"], processed)
+        deposit_record(tmp, "beta", ["dd"], processed)
+        return "WIDTH %d MISSING %s" % (
+            aggregate_width(tmp, processed), fetch_record(tmp, "gamma"))
+
+
+# ── hierarchy: spec-derived, closures instead of classes ─────────────────
+#
+# Spec: apply = combine(value) * factor; the doubling step combines by
+# addition with factor 2; the shifting step combines by 32-bit rotate-left-4
+# with factor 3.  Written as factory closures with explicit labels -- no
+# inheritance at all, which is the point of independence.
+
+def _make_step(label, factor, combine):
+    def step(value):
+        return combine(value) * factor
+    return step, "%s:%d" % (label, factor)
+
+
+def _shift4(value):
+    return ((value << 4) | (value >> 28 & 0xF)) & 0xFFFFFFFF
+
+
+def hierarchy_run():
+    """The target's pipeline: double, shift, double over 7."""
+    dbl_a = _make_step("doubler", 2, lambda v: v + v)
+    shf = _make_step("shifter", 3, _shift4)
+    dbl_b = _make_step("doubler", 2, lambda v: v + v)
+    steps = [dbl_a, shf, dbl_b]
+    out = 7
+    for step, _label in steps:
+        out = step(out)
+    labels = [label for _step, label in steps]
+    return "PIPE %d %s" % (out, labels)
+
+
 def observe(target_name):
     """Return what the target PRINTS for its default input.
 
@@ -219,6 +332,14 @@ def observe(target_name):
         return ledger_run()
     if target_name == "memo_fib":
         return "FIB %d" % memo_fib(24)
+    if target_name == "threaded_worker":
+        scores, faults = batch_outcome(
+            ["alpha:2", "beta:3", "broken", "gamma:1", "delta:x"])
+        return "SCORES %s ERRORS %d" % (scores, len(faults))
+    if target_name == "file_processor":
+        return file_processor_run()
+    if target_name == "hierarchy":
+        return hierarchy_run()
     return None
 
 
@@ -240,6 +361,11 @@ EXPECTED_OUTPUT = {
     # running the source above as __main__ on this interpreter.
     "ledger": "BAL 105 LEN 7",
     "memo_fib": "FIB 46368",
+    # LA-1099 corpus widening: captured 2026-12-04 by executing the original
+    # sources as __main__, same discipline as the six above.
+    "threaded_worker": "SCORES [622, 1252, 1563] ERRORS 2",
+    "file_processor": "WIDTH 8 MISSING []",
+    "hierarchy": "PIPE 5376 ['doubler:2', 'shifter:3', 'doubler:2']",
 }
 
 #: Which targets have an independently written equivalent, and what it covers.
@@ -254,6 +380,11 @@ COVERAGE = {
     # semantic reconstruction is measured the same way as the others.
     "ledger": "full -- ledger_post/ledger_balance (deque, no list slicing)",
     "memo_fib": "full -- memo_fib (iterative table walk, not recursive)",
+    "threaded_worker": ("full -- batch_outcome (sequential fold; the "
+                        "concurrency is mechanism, not behaviour)"),
+    "file_processor": ("full -- deposit/fetch/aggregate (pathlib idiom, "
+                       "set-based registry)"),
+    "hierarchy": "full -- factory closures, no inheritance at all",
 }
 
 
