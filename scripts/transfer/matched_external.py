@@ -280,13 +280,20 @@ def measure_all(groups):
 
 
 def equalise(data, group, name):
-    """Pads per (seed, family) to the max callable count of the task/seed cell."""
+    """Pads per (seed, family) to the max candidate base of the task/seed cell.
+
+    LA-953: equalisation must target the attacker's ACTUAL candidate
+    universe m (types.FunctionType bindings in the executed namespace --
+    imported functions, aliases, closures count; classes do not), not the
+    AST-counted k.  Equalising k left the probed universe mismatched
+    whenever imports/aliases/classes diverged across families.
+    """
     pads = {}
     for seed in SEEDS:
-        peers = [data[(group, name, f, seed)]["k"] for f, _ in FAMILIES]
+        peers = [data[(group, name, f, seed)]["m"] for f, _ in FAMILIES]
         target = max(peers)
         for f, _ in FAMILIES:
-            pads[(f, seed)] = target - data[(group, name, f, seed)]["k"]
+            pads[(f, seed)] = target - data[(group, name, f, seed)]["m"]
     return pads
 
 
