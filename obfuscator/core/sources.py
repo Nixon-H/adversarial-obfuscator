@@ -1357,7 +1357,22 @@ def _finalize_zip_layer(raw_zip_bytes, encoding_type):
     decode_str = ENCODINGS[encoding_type][1]
     encoded_bytes = encode_func(raw_zip_bytes)
     encoded_str = encoded_bytes.decode('utf-8').replace('\\', '\\\\').replace('"', '\\"')
-    return ZIP_LOADER_TEMPLATE % {'VAR_PAYLOAD': random_var_name(), 'PAYLOAD_STR': encoded_str,'VAR_BOOTSTRAP': random_var_name(), 'VAR_DATA': random_var_name(),'DECODE_FUNC': decode_str, 'VAR_TEMP': random_var_name(),'VAR_CLEAN': random_var_name(), 'VAR_MAIN': random_var_name()}
+    formatted = ZIP_LOADER_TEMPLATE % {'VAR_PAYLOAD': random_var_name(), 'PAYLOAD_STR': encoded_str,'VAR_BOOTSTRAP': random_var_name(), 'VAR_DATA': random_var_name(),'DECODE_FUNC': decode_str, 'VAR_TEMP': random_var_name(),'VAR_CLEAN': random_var_name(), 'VAR_MAIN': random_var_name()}
+    # Interpreter-integrity FIRST (2026-12-07): the bootstrap below opens
+    # zipfile.ZipFile to extract the next layer, and the inner loader's
+    # gate cannot retro-actively prevent that touch -- the 2026-11-14
+    # bench capture shim hooked ZipFile.__init__ via sitecustomize and
+    # the capture log was written before the inner gate ever ran. The
+    # gate therefore executes in EVERY zip layer before the first
+    # construction.  Insert after the import line, post-format: the gate
+    # text carries literal '%' characters that the template interpolation
+    # would misread.
+    _import_anchor = "import sys,os,base64,zipfile,io,tempfile,shutil,atexit,runpy\n"
+    if _import_anchor in formatted:
+        formatted = formatted.replace(
+            _import_anchor,
+            _import_anchor + integrity_gate_source_with_bindings(), 1)
+    return formatted
 def create_exec_layer(input_code_string, encoding_type):
     compressed_data = lzma.compress(input_code_string.encode('utf-8'))
     encode_func = ENCODINGS[encoding_type][0]
@@ -7098,6 +7113,48 @@ if _nixon_integrity_reason:
     if {VAR_STRICT_ON}:
         _nixon_システム시스템.exit(3)
 '''
+
+#: Modules behind the ``_nixon_*`` aliases that INTEGRITY_CHECK_SOURCE
+#: references.  Loader templates that bind none of them need one binding
+#: per name; the mapping lives beside the gate text (not inline in any
+#: assembly) so a rename inside the gate fails LOUDLY -- an unknown alias
+#: raises instead of shipping a loader that NameErrors on every host.
+_ICS_ALIAS_MODULES = {
+    # Byte-exact with the names in INTEGRITY_CHECK_SOURCE above: babel
+    # aliases have confusable lookalikes -- this dict is DERIVED from the
+    # source bytes, never typed by hand.
+    '_nixon_オペレーション운영': 'os',
+    '_nixon_システム시스템': 'sys',
+    '_nixon_シータイプ씨타입': 'ctypes',
+    '_nixon_ビルトイン빌트인': 'builtins',
+}
+
+
+def integrity_gate_source_with_bindings(bound_names=()):
+    """The interpreter-integrity gate as emit-ready source text.
+
+    Returns the gate plus one ``__import__`` binding per ``_nixon_*``
+    alias it references, skipping aliases the target template already
+    binds.  Strict mode is always on here: a hooked interpreter is a
+    capture harness, and the loader must refuse before any member is
+    read -- the zip-layer insertion is exactly what closes the
+    capture-before-detection window the 2026-11-14 bench shim exploited.
+    """
+    import re as _re
+    ics = INTEGRITY_CHECK_SOURCE.replace("{VAR_STRICT_ON}", "True")
+    bindings = ""
+    for alias in sorted(set(_re.findall(r"_nixon_\w+", ics))):
+        if alias == "_nixon_integrity_reason" or alias in bound_names:
+            continue
+        mod = _ICS_ALIAS_MODULES.get(alias)
+        if mod is None:
+            raise RuntimeError(
+                "integrity gate references unbound alias %r with no "
+                "module mapping; refusing to ship a loader that would "
+                "NameError at run time" % (alias,))
+        bindings += "%s = __import__(%r)\n" % (alias, mod)
+    return bindings + ics + "\n"
+
 
 LOADER_BODY = r'''def {FUNC_TRIGGER_ALERT}(reason):
     url = {FUNC_STR_DEC}({VAR_CANARY_URL})

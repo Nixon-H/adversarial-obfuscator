@@ -18,7 +18,7 @@ from .sources import (
     FHE_SOURCE, FRAME_ANTI_DEBUG_SOURCE, GC_ANTI_DUMP_SOURCE, GC_MANIPULATION_SOURCE,
     GEOFENCE_SOURCE, GHOST_FUNC_SOURCE, GORDIAN_KNOT_SOURCE, HARDENING_SOURCE, HONEY_DECOY_SOURCE,
     HOOK_SOURCE, HW_PERF_FINGERPRINT_SOURCE, IDENTITY_GATE_TOP,
-    IMPORTER_SOURCE, INTEGRITY_CHECK_SOURCE,
+    IMPORTER_SOURCE, INTEGRITY_CHECK_SOURCE, integrity_gate_source_with_bindings,
     INTEGRITY_MONITOR_SOURCE, IO_ENCODING_SOURCE, ISR_ENCODER_SOURCE, JIT_AST_SOURCE,
     KEY_SHARD_SOURCE, LOADER_BODY, LOADER_HEAD, LOGIC_ENTANGLE_SOURCE, MASK_SOURCE,
     MEM_RANDOMIZER_SOURCE, MERKLE_TREE_SOURCE, METAMORPHIC_SOURCE, MULTIDIM_ENCODE_SOURCE,
@@ -102,22 +102,6 @@ def _write_private_key_file(path, secret_text):
             pass
         raise
 
-#: Modules behind the ``_nixon_*`` aliases that INTEGRITY_CHECK_SOURCE
-#: references.  The hybrid loader's template binds none of them, so the
-#: injected gate needs a binding per name; the mapping lives here (not
-#: inline in the loader assembly) so a rename inside the sources template
-#: fails LOUDLY -- an unknown alias raises instead of shipping a loader
-#: that NameErrors on every host.
-_ICS_ALIAS_MODULES = {
-    # Byte-exact with the names in INTEGRITY_CHECK_SOURCE (sources.py):
-    # babel aliases have confusable lookalikes -- this dict is DERIVED from
-    # the source bytes, never typed by hand (a typed lookalike shipped a
-    # loader that NameErrors on every host).
-    '_nixon_オペレーション운영': 'os',
-    '_nixon_システム시스템': 'sys',
-    '_nixon_シータイプ씨타입': 'ctypes',
-    '_nixon_ビルトイン빌트인': 'builtins',
-}
 
 
 
@@ -4552,23 +4536,8 @@ if __name__ in ("__main__", "__mp_main__"):
     # none of them.  A name the gate needs that no binding covers is a
     # build failure, not a runtime NameError -- fail closed.
     if "_check_interpreter_integrity_reason" not in loader_template:
-        _ics = INTEGRITY_CHECK_SOURCE.replace(
-            "{VAR_STRICT_ON}", "True")
         _bound = re.findall(r"^(_nixon_\w+)\s*=", loader_template, re.M)
-        _bindings = ""
-        for _alias in sorted(set(re.findall(r"_nixon_\w+", _ics))):
-            if _alias == "_nixon_integrity_reason":
-                continue  # the gate's own variable
-            if _alias in _bound:
-                continue  # the template (or a prefix snippet) binds it
-            _mod = _ICS_ALIAS_MODULES.get(_alias)
-            if _mod is None:
-                raise RuntimeError(
-                    "integrity gate references unbound alias %r with no "
-                    "module mapping; refusing to ship a loader that would "
-                    "NameError at run time" % (_alias,))
-            _bindings += "%s = __import__(%r)\n" % (_alias, _mod)
-        _phase4_suffix += _bindings + _ics + "\n"
+        _phase4_suffix += integrity_gate_source_with_bindings(_bound)
     if licence_chain:
         import inspect as _nx_chain_inspect
         from obfuscator.licensing import (
