@@ -89,12 +89,16 @@ def generate_variant(source: str, variant_id: int, config: dict) -> str:
     options.setdefault("vm_seed", combined_seed ^ 0x9E3779B9)
     transformer = ObfuscationTransformer(seed=combined_seed)
 
-    rng = random.Random(combined_seed)
-    _patch_secrets_for_variant(rng)
-    try:
-        result = transformer.transform(source, options=options)
-    finally:
-        _unpatch_secrets_for_variant()
+    # LA-443: the patch/unpatch pair that used to wrap this call was
+    # redundant exposure.  ObfuscationTransformer.transform() already
+    # monkeypatches `secrets` internally with random.Random(seed) for the
+    # transform duration -- the same seed -- so the outer patch was
+    # overridden for its entire lifetime.  What it actually did was widen
+    # the process-global window in which unrelated cryptographic code
+    # drew Mersenne-Twister output, and its single global _SAVED_SECRETS
+    # slot corrupted restore order under interleaved calls.  Determinism
+    # is unchanged: the pipeline derives it from the same combined_seed.
+    result = transformer.transform(source, options=options)
     return _hoist_future_imports(_repair_empty_bodies(result))
 
 
@@ -129,30 +133,6 @@ def _repair_empty_bodies(code: str) -> str:
     return _ast.unparse(tree)
 
 
-_SAVED_SECRETS = {}
-
-
-def _patch_secrets_for_variant(rng):
-    global _SAVED_SECRETS
-    _SAVED_SECRETS["randbelow"] = secrets.randbelow
-    _SAVED_SECRETS["token_bytes"] = secrets.token_bytes
-    _SAVED_SECRETS["choice"] = secrets.choice
-    secrets.randbelow = lambda n: rng.randint(0, n - 1)
-    secrets.token_bytes = lambda n=None: bytes(
-        [rng.randint(0, 255) for _ in range(n or 16)]
-    )
-    secrets.choice = lambda s: s[rng.randint(0, len(s) - 1)]
-
-
-def _unpatch_secrets_for_variant():
-    global _SAVED_SECRETS
-    if "randbelow" in _SAVED_SECRETS:
-        secrets.randbelow = _SAVED_SECRETS["randbelow"]
-        secrets.token_bytes = _SAVED_SECRETS["token_bytes"]
-        secrets.choice = _SAVED_SECRETS["choice"]
-        _SAVED_SECRETS.clear()
-
-
 class DiversityGenerator:
     def __init__(self, config: dict = None):
         self.config = config or {}
@@ -182,7 +162,16 @@ class DiversityGenerator:
             variant_code = generate_variant(source, i, config)
             valid, error = _validate_syntax(variant_code)
             if not valid:
-                variant_code = generate_variant(source, i + n, config)
+                # LA-444: the retry used variant id i+n, but pass selection
+                # is variant_id % len(pass_sets) -- so the "retry" silently
+                # switched to a DIFFERENT transform arm while the file was
+                # still named variant_i, mis-attributing every downstream
+                # measurement.  The experiment already has the orthogonal
+                # seed_id knob: retry the SAME arm (same variant index)
+                # with a fresh seed.
+                retry_config = dict(config)
+                retry_config["seed_id"] = config.get("seed_id", 0) + 1
+                variant_code = generate_variant(source, i, retry_config)
                 valid, error = _validate_syntax(variant_code)
                 if not valid:
                     raise RuntimeError(
