@@ -88,3 +88,20 @@ def test_chaff_gate_uses_canonical_resolution(monkeypatch):
     # master OFF -> always off, even with the canonical flag present
     monkeypatch.setattr(cc, "_advanced_protection_enabled", lambda: False)
     assert cc._chaff_enabled() is False
+
+
+def test_requested_chaff_count_is_delivered_exactly():
+    # LA-010 regression pin: requests beyond the template-table size must not
+    # be silently capped -- cycling delivers exactly the requested count of
+    # independently randomized, uniquely named instances.
+    import irgen.chaff_circuits as cc
+    out = cc.generate_chaff_pipeline(SRC, ["f"], 10, 42)
+    tree = ast.parse(out)
+    defs = [n.name for n in tree.body
+            if isinstance(n, ast.FunctionDef) and "_chaff_" in n.name]
+    assert len(defs) == 10
+    assert len(set(defs)) == 10
+    out3 = cc.generate_chaff_pipeline(SRC, ["f"], 3, 42)
+    defs3 = [n.name for n in ast.parse(out3).body
+             if isinstance(n, ast.FunctionDef) and "_chaff_" in n.name]
+    assert len(defs3) == 3

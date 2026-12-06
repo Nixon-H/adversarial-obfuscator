@@ -782,7 +782,14 @@ def generate_chaff_pipeline(
     for node in tree.body:
         if isinstance(node, ast.FunctionDef) and node.name in target_functions:
             chaff_funcs = []
-            template_names = list(_OPCODE_REMAP.keys())[:max(1, num_chaff)]
+            # LA-010: deliver exactly the requested count by cycling the
+            # template table -- each instance is independently randomized
+            # (unique name suffix, per-node rng choices), so repetitions are
+            # distinct noise paths rather than duplicates, and a request for
+            # more than len(_OPCODE_REMAP) is no longer silently capped.
+            _templates = list(_OPCODE_REMAP.keys())
+            count = max(1, num_chaff)
+            template_names = [_templates[i % len(_templates)] for i in range(count)]
             for tname in template_names:
                 chaff_ast = generator._transform_ast_func(node, node.name, tname)
                 chaff_src = ast.unparse(chaff_ast)
