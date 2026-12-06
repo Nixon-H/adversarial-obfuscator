@@ -72,12 +72,26 @@ class WatermarkProof:
     def __post_init__(self):
         if not self.timestamp:
             self.timestamp = datetime.now(timezone.utc).isoformat()
+        # LA-768: the watermark plaintext IS the ownership secret.  Proof
+        # objects ship with artifacts/CI logs, so retaining it here --
+        # or in the hash preimage -- publishes the very secret the proof
+        # is meant to protect.  Replace the plaintext with its digest;
+        # the prover passes it in only long enough to construct.
         if not self.proof_hash:
-            raw = f"{self.pass_name}:{self.watermark}:{self.transformation}:{self.survived}:{self.solver_time_ms}"
+            wm_digest = hashlib.sha256(self.watermark.encode()).hexdigest()
+            raw = f"{self.pass_name}:{wm_digest}:{self.transformation}:{self.survived}:{self.solver_time_ms}"
             self.proof_hash = hashlib.sha256(raw.encode()).hexdigest()[:16]
+        self.watermark = hashlib.sha256(self.watermark.encode()).hexdigest()
 
     def to_certificate_dict(self) -> dict:
         return {
+            # LA-767: this proof passes hash-derived constants through toy
+            # transformation functions defined in this module -- it never
+            # touches the real embed_watermark machinery or a real
+            # artifact, and no extractor exists to round-trip against.
+            # The verdict is abstract-model evidence only.
+            "evaluation_basis": "abstract_state_model_not_real_embedding",
+            "real_artifact_validated": False,
             "pass_name": self.pass_name,
             "input_hash": hashlib.sha256(self.watermark.encode()).hexdigest(),
             "output_hash": self.proof_hash,
@@ -105,6 +119,12 @@ class WatermarkSurvivabilityProver:
 
     What is proven:
     Watermark BitVec components survive any obfuscation transformation.
+
+    LA-767 scope limitation: the transformations are synthetic toy
+    functions defined in this module, applied to hash-derived Z3
+    constants -- not the real irgen.watermark embedding or any shipped
+    artifact.  Verdicts are abstract-model evidence, never validation
+    of the production watermark path.
 
     Why:
     A transformation that destroys the watermark is equivalent to

@@ -63,7 +63,10 @@ def test_watermark_proof_dataclass():
         transformation="test-trf", survived=True, solver_time_ms=1.0
     )
     assert proof.pass_name == "test"
-    assert proof.watermark == "test-wm"
+    # LA-768: the field is now the digest of the watermark, never the
+    # plaintext ownership secret the proof is meant to protect.
+    import hashlib as _hl
+    assert proof.watermark == _hl.sha256(b"test-wm").hexdigest()
     assert proof.transformation == "test-trf"
     assert proof.survived is True
     assert proof.timestamp != ""
