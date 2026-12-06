@@ -19,8 +19,6 @@ class ToolSimulator:
                 "ToolSimulator.simulate: unknown tool %r (known: %s)"
                 % (tool, sorted(TOOL_PROFILES))
             )
-        profile = TOOL_PROFILES[tool]
-
         cfg_blocks = metrics.get('protected_blocks', 0)
         if isinstance(cfg_blocks, dict):
             cfg_blocks = cfg_blocks.get('protected_blocks', 0)
