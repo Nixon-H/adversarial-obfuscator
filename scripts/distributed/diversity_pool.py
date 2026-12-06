@@ -47,13 +47,16 @@ def _normalize_stmt_list(stmts):
                 setattr(stmt, field, _normalize_stmt_list(sub))
         if (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1
                 and isinstance(stmt.targets[0], ast.Name)
-                and _NOP_NAME.match(stmt.targets[0].id)
+                and (_NOP_NAME.match(stmt.targets[0].id)
+                     or stmt.targets[0].id.startswith("_nx_dv_"))
                 # LA-433: the generator's nops are constant-valued.
                 # Dropping every name-shaped collision regardless of value
                 # deleted user code that merely shared the prefix -- a
                 # user assignment `_nop_ab12 = write_audit()` vanished
                 # from both sides of the comparison.  Non-constant values
                 # are never the generator's emission and never dropped.
+                # The same discipline covers the LA-435 built-in diversity
+                # dead stores (`_nx_dv_*`): constant-valued only.
                 and isinstance(stmt.value, ast.Constant)):
             continue
         out.append(stmt)
@@ -235,7 +238,41 @@ class DistributedDiversityPool:
             result.append(line)
         return result
 
+    @staticmethod
+    def _builtin_diversify(base_source: str, vid: int, variant_seed: bytes) -> str:
+        """Built-in diversity that survives compilation (LA-435).
+
+        The previous default appended only ``# nx-variant-N`` -- Python
+        comments are discarded by the compiler, so every deployed variant
+        was BYTECODE-IDENTICAL and provided zero runtime diversity while
+        the build reported distributed diversity.  The built-in variant
+        now appends module-level dead constant stores whose count, names,
+        values and order are seeded per variant.  These compile to real
+        STORE bytecode with variant-distinct constants, so the deployed
+        artifacts genuinely differ at runtime.  The stores are semantics-
+        preserving by construction: fresh collision-proof names, constant
+        right-hand sides, appended at module level where no enclosing
+        block can capture them.  Deeper structural diversity needs
+        scope-aware analysis and belongs to a custom variant_generator.
+        """
+        rng = random.Random(variant_seed)
+        n_stores = 4 + rng.randint(0, 8)
+        lines = [base_source.rstrip("\n"), ""]
+        tag = variant_seed.hex()[:10]
+        for i in range(n_stores):
+            lines.append(
+                "_nx_dv_%s_%d = %d  # variant diversity dead store"
+                % (tag, i, rng.randint(0, 2**31)))
+        # the variant id participates so two variants never collapse to
+        # the same constant stream even for degenerate seeds
+        lines.append("_nx_dv_%s_id = %d" % (tag, vid))
+        return "\n".join(lines) + "\n"
+
     def generate_variants(self, base_source: str, num_variants: int) -> List[VariantInfo]:
+        # LA-436: overwriting numbered entries without clearing left
+        # stale higher-ID variants deployable when the count shrank.
+        # A regenerated pool replaces the old one wholesale.
+        self._variants.clear()
         self._base_source = base_source
         variants = []
         base_hash = hashlib.sha256(base_source.encode()).digest()
@@ -247,11 +284,7 @@ class DistributedDiversityPool:
             if self._variant_generator:
                 code = self._variant_generator(vid, variant_seed)
             else:
-                # Conservative built-in diversity: textual renaming/reordering
-                # is not semantics-preserving without scope-aware analysis.
-                # Use a unique comment; custom structural diversity can be
-                # supplied through variant_generator.
-                code = base_source.rstrip("\n") + "\n# nx-variant-%d\n" % vid
+                code = self._builtin_diversify(base_source, vid, variant_seed)
 
             if code == base_source:
                 # Guarantee distinct variants.  Renaming (p=0.3 per
@@ -277,6 +310,9 @@ class DistributedDiversityPool:
         return variants
 
     def setup_nodes(self, num_nodes: int):
+        # LA-436: same staleness class -- a smaller reconfiguration used
+        # to leave the previous larger node set active.
+        self._nodes.clear()
         for nid in range(num_nodes):
             self._nodes[nid] = NodeDeployment(
                 node_id=nid,

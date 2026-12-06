@@ -35,6 +35,13 @@ def generate_variant(source: str, variant_id: int, config: dict) -> str:
 
     pass_sets = config.get("pass_sets", None)
     if pass_sets is not None:
+        # LA-445: an empty explicit list reached the modulo as
+        # len(pass_sets) == 0 and crashed with ZeroDivisionError rather
+        # than a configuration validation error.
+        if not pass_sets:
+            raise ValueError(
+                "pass_sets is empty: configure at least one pass set or "
+                "omit the key for the built-in rotation")
         passes = pass_sets[variant_id % len(pass_sets)]
     elif variant_id % 3 == 0:
         passes = ["rename", "dead_code", "mba", "cfg_flatten", "vm"]

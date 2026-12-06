@@ -147,7 +147,18 @@ def _shamir_reconstruct(shares: List[Tuple[int, bytes]], threshold: int) -> byte
     if len(shares) < threshold:
         raise ValueError("not enough shares")
 
+    # LA-431: every share is one evaluation of the SAME polynomials, so
+    # mixed lengths are corruption, not a valid input -- the old code
+    # indexed every share at the first share's length, crashing on
+    # shorter shares and silently discarding the trailing bytes of
+    # longer ones.
     ref_len = len(shares[0][1])
+    for sid, sdata in shares:
+        if len(sdata) != ref_len:
+            raise ValueError(
+                f"inconsistent share lengths: share {sid} has "
+                f"{len(sdata)} bytes, expected {ref_len}; shares are "
+                "corrupt or from inconsistent splitting runs")
     result = bytearray(ref_len)
     for i in range(ref_len):
         points = [(sid + 1, sdata[i]) for sid, sdata in shares]

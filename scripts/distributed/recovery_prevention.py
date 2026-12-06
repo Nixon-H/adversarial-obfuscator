@@ -323,7 +323,13 @@ class ExecutionRecoveryPreventer:
 
             for src, timestamps in msgs_per_source.items():
                 if len(timestamps) < 2:
-                    continue
+                    # LA-442: skipping under-evidenced sources made the
+                    # verdict vacuous -- a log where every source emitted
+                    # zero or one observable interval had NO timing
+                    # evidence at all yet reached `return True`.  No
+                    # evidence is not constant-time evidence; fail
+                    # closed, consistent with the empty-log rule above.
+                    return False
                 # LA-440: mix_traffic() shuffles messages before they are
                 # appended, so log order is NOT chronological -- intervals
                 # computed on it were negative or randomly reordered noise
