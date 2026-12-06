@@ -8,9 +8,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 def test_ephemeral_isa_seed_derived_when_seeded():
     src = open(os.path.join(
         os.path.dirname(__file__), "..", "scripts", "build.py")).read()
-    block = src.split("generate_ephemeral_opcode_map", 1)[0][-600:]
-    assert "ephemeral-isa:%s" in src
-    assert "hashlib.sha256" in block or "ephemeral-isa" in block
+    assert '("ephemeral-isa:%s" % opts.seed)' in src
+    assert "hashlib.sha256" in src
 
 
 def test_unseeded_builds_keep_entropy():
