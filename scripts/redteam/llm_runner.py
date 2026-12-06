@@ -103,7 +103,18 @@ def _try_openai(source_excerpt, api_key):
     except ImportError:
         return None, None
     try:
-        client = openai.OpenAI(api_key=api_key)
+        # Bounded wait (2026-12-07): the SDK defaults -- a 600s total
+        # timeout and two retries -- stalled builds for minutes on hosts
+        # whose network blackholes provider traffic, because every attempt
+        # burns the full TCP connect timeout before failing. A measurement
+        # that cannot complete promptly is unavailable; the lane reports
+        # exactly that downstream, so nothing is lost by failing fast.
+        import httpx as _httpx
+        client = openai.OpenAI(
+            api_key=api_key,
+            timeout=_httpx.Timeout(20.0, connect=5.0),
+            max_retries=0,
+        )
         resp = client.chat.completions.create(
             model="gpt-4",
             messages=[
@@ -145,7 +156,12 @@ def _try_anthropic(source_excerpt, api_key):
     except ImportError:
         return None, None
     try:
-        client = anthropic.Anthropic(api_key=api_key)
+        import httpx as _httpx
+        client = anthropic.Anthropic(
+            api_key=api_key,
+            timeout=_httpx.Timeout(20.0, connect=5.0),
+            max_retries=0,
+        )
         resp = client.messages.create(
             model="claude-3-opus-20240229",
             max_tokens=500,
@@ -191,7 +207,7 @@ def _try_deepseek(source_excerpt, api_key):
                 "temperature": 0.1,
                 "max_tokens": 500,
             },
-            timeout=30,
+            timeout=httpx.Timeout(20.0, connect=5.0),
         )
         resp.raise_for_status()
         data = resp.json()
