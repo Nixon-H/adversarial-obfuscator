@@ -69,13 +69,14 @@ def stage_ssa_mutation(ir_path=None, num_variants=4):
             return
 
     if not functions_ir:
-        functions_ir = {
-            "example_func": [
-                {"opcode": "add", "operands": ["%a", "%b"]},
-                {"opcode": "mul", "operands": ["%c", "%d"]},
-                {"opcode": "store", "operands": ["%a", "%r"]},
-            ],
-        }
+        # Line audit LA-282: the fallback used to substitute a hard-coded
+        # example_func and write it as if it were mutation coverage of the
+        # payload -- downstream readers could not tell whether any real
+        # function was represented.  Mutation evidence that covers nothing
+        # real is not evidence; fail closed.
+        log("ERROR", "SSA mutation: no real IR instructions available -- "
+                     "refusing to substitute example data as coverage")
+        return
 
     config = generate_ssa_mutation_config(functions_ir, num_variants)
     out_path = os.path.join(BUILD_DIR, "ssa_mutation_variants.json")

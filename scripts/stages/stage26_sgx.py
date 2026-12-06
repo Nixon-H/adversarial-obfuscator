@@ -58,9 +58,13 @@ def stage_sgx():
         if result.returncode == 0 and executed >= 1:
             log("SGX", f"SGX tests passed ({executed} executed)")
         elif result.returncode == 0:
-            log("SGX", "cargo exited 0 but the filter matched ZERO tests -- "
-                       "a green run of nothing is not evidence (tee_sgx.rs "
-                       "currently has no #[test] functions)")
+            # Line audit LA-283: acknowledging a green run of nothing as
+            # non-evidence while logging it under the non-error SGX phase
+            # still left validation green.  A requested validation pass
+            # that executed zero tests has failed validation.
+            log("ERROR", "cargo exited 0 but the filter matched ZERO tests -- "
+                         "a green run of nothing is not evidence (tee_sgx.rs "
+                         "currently has no #[test] functions)")
         else:
             log("SKIP", "SGX hardware not available (requires Intel SGX SDK)")
     except Exception as e:
