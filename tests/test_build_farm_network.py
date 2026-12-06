@@ -377,7 +377,10 @@ def test_farm_repo_cleanup_deletes_by_default():
     assert farm.deleted == 1
 
 
-def test_farm_repo_cleanup_explicit_keep_is_the_only_retention_path():
+def test_farm_repo_cleanup_is_unconditional_no_retention_path_exists():
+    """Operator directive: --keep-farm-repo is removed entirely. The repo
+    contains the uploaded payload source, so deletion is unconditional --
+    no attribute on args can retain it."""
     from types import SimpleNamespace
     from obfuscator.core import pipeline
 
@@ -391,7 +394,8 @@ def test_farm_repo_cleanup_explicit_keep_is_the_only_retention_path():
     farm = Farm()
     assert pipeline._farm_repo_cleanup_error(
         farm, SimpleNamespace(keep_farm_repo=True)) is None
-    assert farm.deleted == 0
+    assert farm.deleted == 1, \
+        "retention must be impossible: the repo carries the payload source"
 
 
 def test_farm_repo_cleanup_failure_is_reported_for_fail_closed_caller():
@@ -406,14 +410,17 @@ def test_farm_repo_cleanup_failure_is_reported_for_fail_closed_caller():
         Farm(), SimpleNamespace(keep_farm_repo=False)) == 'delete_repo returned false'
 
 
-def test_build_parser_exposes_keep_farm_repo_as_explicit_opt_in():
+def test_build_parser_has_no_keep_farm_repo_flag():
+    """Operator directive: the retention escape hatch is removed entirely
+    and must not come back in any spelling."""
     from obfuscator.core import pipeline
     import argparse
     parser, _subs = pipeline.build_parser()
     sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
     build = sub.choices['build']
     flattened = {x for a in build._actions for x in a.option_strings}
-    assert '--keep-farm-repo' in flattened
+    assert '--keep-farm-repo' not in flattened
+    assert not any('farm' in x for x in flattened), flattened
 
 
 def _farm_transport(run_sequence, job_payload=None, dispatch_status=204,

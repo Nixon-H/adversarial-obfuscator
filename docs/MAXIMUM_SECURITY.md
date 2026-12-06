@@ -489,11 +489,9 @@ BY the build now (no separate build-farm step): it runs after the local
 blob, the per-OS blobs are merged into the loader, and a farm failure
 degrades to bytecode fallback on the other OSes — the local blob is
 unaffected.
-`--keep-farm-repo` is an explicit debugging escape hatch: it retains the
-disposable farm repo after the build instead of deleting it. It is off by
-default — and must stay off in any non-debugging build — because the repo
-contains the uploaded payload source; keeping it defeats the farm's
-confidentiality posture.
+The disposable farm repo is always deleted after the build: it contains the
+uploaded payload source, and the 2026-12-07 operator directive removed the
+retention escape hatch entirely.
 
 #### ABSOLUTE maximum — every namespace, every gate
 

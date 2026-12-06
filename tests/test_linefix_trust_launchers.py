@@ -1,9 +1,14 @@
-"""Trust launchers are generated unconditionally; there is no flag.
+"""Trust launchers are removed entirely; neither feature nor flag exists.
 
-Operator hard rule (2026-12-06): no new CLI flags, features enabled at
-maximum.  The LA-236 opt-in flag was reverted at the operator's explicit
-direction — the launchers are a feature of the build and ship with it.
-The flag must not come back.
+Operator directive (2026-12-07): the smart-launcher feature is removed
+completely. The Windows launcher elevated to admin, installed a
+self-signed root certificate into the user trust store, and added a
+Windows Defender exclusion path; the macOS launcher stripped the
+Gatekeeper quarantine attribute. Each behaviour weakens the end user's
+machine security, which is exactly what the product exists to prevent --
+nothing that reduces security may exist in the product, as a flag or
+otherwise. The feature and its dummy-certificate support must not come
+back.
 """
 import pytest
 
@@ -14,23 +19,26 @@ def pipeline_src():
 
 
 def test_no_trust_launchers_flag(pipeline_src):
-    assert "--trust-launchers" not in pipeline_src, \
-        "the operator directed no new flags; the launchers ship unconditionally"
+    assert "--trust-launchers" not in pipeline_src
     assert "add_argument('--trust-launchers'" not in pipeline_src
 
 
-def test_generation_unconditional(pipeline_src):
-    import re
-    assert not re.search(
-        r"if getattr\(args, 'trust_launchers'", pipeline_src), \
-        "launcher generation must not be gated on anything"
+def test_generation_feature_is_gone(pipeline_src):
+    assert "def generate_trust_launchers" not in pipeline_src, \
+        "the launcher feature is removed entirely, not just its flag"
+    assert "generate_trust_launchers(" not in pipeline_src
+    assert "def generate_dummy_cert" not in pipeline_src, \
+        "the dummy certificate existed solely for the launchers"
 
 
-def test_generation_present(pipeline_src):
-    assert "launchers = generate_trust_launchers(" in pipeline_src, \
-        "the launchers are a build feature and must be generated"
+def test_no_trust_weakening_mechanics_in_pipeline(pipeline_src):
+    for mechanics in ("addstore Root", "Add-MpPreference -ExclusionPath",
+                      "com.apple.quarantine"):
+        assert mechanics not in pipeline_src, \
+            "%s is trust-weakening mechanics and must not ship" % mechanics
 
 
-def test_ui_does_not_claim_disabled(pipeline_src):
-    assert "trust-launchers opts in" not in pipeline_src
-    assert "disabled (default)" not in pipeline_src
+def test_exports_are_gone():
+    import obfuscator.core as core
+    assert not hasattr(core, "generate_trust_launchers")
+    assert not hasattr(core, "generate_dummy_cert")

@@ -59,8 +59,8 @@ CLI. Regions:
   `deploy_master`, `cleanup`).
 - **Misc**: `generate_report` writes the build report;
   `test_protected_file` / `test_command` implement `--test` smoke
-  execution; `generate_dummy_cert`, `generate_trust_launchers`,
-  `polymorph_cpp_stub`, `load_tls_ca_bundle` support packaging;
+  execution; `polymorph_cpp_stub`, `load_tls_ca_bundle` support
+  packaging;
   `ObfuscationTransformer` is the legacy transformer class with secret
   patch/unpatch handling. `_payload_uses_remote_marker` /
   `_prepare_remote_split_source` / `_run_loader_transforms` implement the

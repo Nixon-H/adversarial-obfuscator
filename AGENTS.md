@@ -43,12 +43,22 @@
   never to gate it behind a flag. If a feature is worth having, it is on.
 - This was enforced 2026-12-06 by removing every campaign-era flag:
   `--trust-launchers`, `--exclude-rea` + the three per-layer forms,
-  `--section-split`/`--no-section-split`, `--stego` (redundant with
-  `--package stego`), `--keep-farm-repo`, `--non-interactive`,
-  `--no-split-bootstrap`, `--no-anti-rea`, `--anti-rea`. Do not re-add
-  them or anything like them. tests/test_linefix_trust_launchers.py,
+  `--section-split`/`--no-section-split`, `--stego`, `--keep-farm-repo`,
+  `--non-interactive`, `--no-split-bootstrap`, `--no-anti-rea`,
+  `--anti-rea`. Do not re-add them or anything like them.
   tests/test_loader_cli_flags.py and tests/test_regression_runner_lanes.py
   pin their absence.
+- 2026-12-07 operator directive: the underlying features are gone too.
+  The stego encoder/packaging is removed entirely (neither `--stego` nor
+  `--package stego` exists). The trust-launcher feature is removed
+  entirely -- it elevated to admin, installed a self-signed root cert
+  into the user trust store, added a Defender exclusion path, and
+  stripped the Gatekeeper quarantine attribute; nothing that weakens the
+  end user's machine may exist in the product. The farm-repo retention
+  escape hatch is removed; disposable farm repos delete unconditionally.
+  tests/test_linefix_trust_launchers.py, tests/test_unified_flags.py,
+  tests/test_regression_runner_lanes.py and tests/test_build_farm_network.py
+  pin all of this.
 
 ## shadow_compiler config — consolidated single namespace (2026-12)
 
