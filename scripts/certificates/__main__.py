@@ -63,11 +63,15 @@ def _do_generate(args: argparse.Namespace) -> None:
     certs = []
     for idx, pname in enumerate(args.passes):
         next_text = f"{pname}({text})"
-        cert = emit_certificate(pname, text, next_text, {"equivalent": True}, 1.0)
+        cert = emit_certificate(
+                pname, text, next_text,
+                {"self_attested": True, "equivalent": None,
+                 "note": "no pass or prover executed -- demonstration chain"},
+                0.0, validated=False)  # LA-344: honest self-attestation
         certs.append(cert)
         text = next_text
     chain = CertificateChain(certificates=certs)
-    chain.validate_chain()
+    chain.validate_chain(verify_proofs=True)  # LA-345
     output = chain.to_json()
     if args.output_json:
         with open(args.output_json, "w") as f:
@@ -79,7 +83,8 @@ def _do_generate(args: argparse.Namespace) -> None:
 def _do_verify(args: argparse.Namespace) -> None:
     with open(args.chain_file) as f:
         chain = CertificateChain.from_json(f.read())
-    valid = chain.validate_chain()
+    # LA-345: attestation-gating is the honest CLI default
+    valid = chain.validate_chain(verify_proofs=True)
     if not valid:
         print(json.dumps({"valid": False, "chain_validated": False}, indent=2))
         sys.exit(1)
@@ -91,11 +96,15 @@ def _do_verify_passes(args: argparse.Namespace) -> None:
     certs = []
     for idx, pname in enumerate(args.passes):
         next_text = f"{pname}({text})"
-        cert = emit_certificate(pname, text, next_text, {"equivalent": True}, 1.0)
+        cert = emit_certificate(
+                pname, text, next_text,
+                {"self_attested": True, "equivalent": None,
+                 "note": "no pass or prover executed -- demonstration chain"},
+                0.0, validated=False)  # LA-344: honest self-attestation
         certs.append(cert)
         text = next_text
     chain = CertificateChain(certificates=certs)
-    valid = chain.validate_chain()
+    valid = chain.validate_chain(verify_proofs=True)  # LA-345
     if not valid:
         print(json.dumps({"valid": False, "chain_validated": False}, indent=2))
         sys.exit(1)

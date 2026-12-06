@@ -115,6 +115,12 @@ class CertificateChain:
         means re-running the prover (e.g. ProofCarryingObfuscator.
         verify_certificate, which re-checks stored formulas).
         """
+        # LA-345: a zero-certificate chain vacuously validated -- no
+        # linkage loop iterations run, so chain_validated went True on
+        # empty input.  Empty chains are not evidence.
+        if not self.certificates:
+            self.chain_validated = False
+            return False
         for i in range(1, len(self.certificates)):
             prev = self.certificates[i - 1]
             curr = self.certificates[i]
