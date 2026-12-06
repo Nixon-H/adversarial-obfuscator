@@ -148,16 +148,42 @@ def collect_protection_survivability(source_path: str) -> Dict:
     return {"protection_survivability": None, "status": "skipped"}
 
 
-def collect_runtime_overhead(unprotected_path: Optional[str], protected_path: Optional[str]) -> Dict:
-    """Collect runtime overhead metrics."""
+def collect_runtime_overhead(
+    unprotected_path: Optional[str],
+    protected_path: Optional[str],
+    *,
+    allow_execution: bool = False,
+) -> Dict:
+    """Collect runtime overhead metrics.
+
+    Runtime measurement is fundamentally different from the passive metrics in
+    this report: it executes the supplied artifacts.  LA-514 therefore makes
+    that execution an explicit caller opt-in instead of a side effect of merely
+    supplying two paths.
+    """
+    if not (unprotected_path and protected_path
+            and os.path.exists(unprotected_path) and os.path.exists(protected_path)):
+        return {"runtime_overhead": None, "status": "skipped"}
+    if not allow_execution:
+        return {
+            "runtime_overhead": None,
+            "status": "skipped",
+            "reason": "execution_requires_explicit_consent",
+            "execution_boundary": {
+                "consent": "not granted; artifacts were not executed",
+                "how_to_enable": "pass allow_execution=True only for artifacts the caller intends to execute",
+                "not_a_sandbox": (
+                    "even when enabled, artifacts run with the caller's OS-user privileges; "
+                    "report generation is not a filesystem/network/seccomp sandbox"),
+            },
+        }
+
     from scripts.evaluation.runtime_overhead import measure_runtime_overhead
-    if unprotected_path and protected_path and os.path.exists(unprotected_path) and os.path.exists(protected_path):
-        try:
-            result = measure_runtime_overhead(unprotected_path, protected_path, iterations=3)
-            return {"runtime_overhead": result, "status": "measured"}
-        except Exception as e:
-            return {"runtime_overhead": {"error": str(e)}, "status": "error"}
-    return {"runtime_overhead": None, "status": "skipped"}
+    try:
+        result = measure_runtime_overhead(unprotected_path, protected_path, iterations=3)
+        return {"runtime_overhead": result, "status": "measured"}
+    except Exception as e:
+        return {"runtime_overhead": {"error": str(e)}, "status": "error"}
 
 
 def collect_binary_size_overhead(unprotected_path: Optional[str], protected_path: Optional[str]) -> Dict:
@@ -179,10 +205,28 @@ def generate_evaluation_report(
     unprotected_binary_path: Optional[str] = None,
     protected_binary_path: Optional[str] = None,
     output_path: str = "build/evaluation_report.json",
+    *,
+    allow_execution: bool = False,
 ) -> Dict:
-    """Generate a unified evaluation report with all 9 metrics."""
+    """Generate a unified evaluation report with all 9 metrics.
+
+    Passive metrics read files only.  Runtime-overhead measurement executes
+    artifacts and therefore requires the separate ``allow_execution=True``
+    consent boundary; merely supplying binary paths is never consent.
+    """
+    if not isinstance(allow_execution, bool):
+        raise TypeError("allow_execution must be an explicit boolean consent value")
     report = {
         "report_version": "2.0",
+        "execution": {
+            "allow_execution": allow_execution,
+            "consent_boundary": (
+                "binary paths enable passive size measurement only unless "
+                "allow_execution=True is supplied"),
+            "not_a_sandbox": (
+                "execution, when explicitly enabled, uses controlled cwd/env/stdin/timeout "
+                "but still runs with the caller's OS-user privileges"),
+        },
         "metrics": {},
     }
 
@@ -193,7 +237,8 @@ def generate_evaluation_report(
     report["metrics"]["ai_resistance"] = collect_ai_resistance(obfuscated_source_path, original_source_path)
     report["metrics"]["watermark_survivability"] = collect_watermark_survivability(obfuscated_source_path)
     report["metrics"]["protection_survivability"] = collect_protection_survivability(obfuscated_source_path)
-    report["metrics"]["runtime_overhead"] = collect_runtime_overhead(unprotected_binary_path, protected_binary_path)
+    report["metrics"]["runtime_overhead"] = collect_runtime_overhead(
+        unprotected_binary_path, protected_binary_path, allow_execution=allow_execution)
     report["metrics"]["binary_size_overhead"] = collect_binary_size_overhead(unprotected_binary_path, protected_binary_path)
 
     report["summary"] = {

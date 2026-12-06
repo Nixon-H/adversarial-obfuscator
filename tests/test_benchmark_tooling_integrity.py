@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import dis
 import json
-import subprocess
 import sys
 import time
 from types import SimpleNamespace
@@ -78,12 +77,19 @@ def test_environment_comparison_ignores_volatile_timestamp():
     assert differences == {}
 
 
-def test_runtime_overhead_rejects_crashing_script(tmp_path):
+def test_runtime_overhead_reports_crashing_script_as_structured_evidence(tmp_path):
     failing = tmp_path / "failing.py"
     failing.write_text("raise SystemExit(1)\n", encoding="utf-8")
 
-    with pytest.raises(subprocess.CalledProcessError):
-        measure_execution_time(str(failing), iterations=1)
+    # LA-472 replaced the old raise-and-discard-measurement contract with
+    # structured failure evidence; this test used to pin the old behavior and
+    # was red before LA-514.  A crashing artifact is measurable evidence, not
+    # a harness exception.
+    result = measure_execution_time(str(failing), iterations=1)
+    assert result["successful_iterations"] == 0
+    assert result["mean"] is None
+    assert result["failures"][0]["kind"] == "nonzero_exit"
+    assert result["failures"][0]["returncode"] == 1
 
 
 def test_economic_cost_value_ratio_uses_cost_over_value():
