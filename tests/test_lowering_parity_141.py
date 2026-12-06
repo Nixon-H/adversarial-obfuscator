@@ -87,9 +87,12 @@ def _eq(a, b):
 # (op, setup_src, expr_src). Setup runs BEFORE out=... in both runs, so
 # mutating receivers start from identical state in the two executions.
 CASES = [
-    # io (print returns None; input/open need handles — parity via return
-    # value is covered by rewrite-count; keep them out of exec parity)
+    # io.  input is executed against a monkeypatched builtin in the parity
+    # test; open reads this repository's real shim source file in both runs.
     ("print", "", "print('hi')"),
+    ("input", "", "input('type here')"),
+    ("open", "import obfuscator.lowering_shim as _shim\npath = _shim.__file__\n",
+     "open(path, 'r', encoding='utf-8').read()"),
     # scalar bare builtins
     ("int", "", "int('42')"),
     ("float", "", "float('1.5')"),
@@ -250,12 +253,24 @@ CASE_OPS = [op for op, _, _ in CASES]
 
 
 @pytest.mark.parametrize("op,setup,expr", CASES, ids=CASE_OPS)
-def test_op_parity(op, setup, expr):
+def test_op_parity(op, setup, expr, monkeypatch):
     """Lowered call through the kernel == the same plain call."""
-    # input()/open() need real handles: covered by rewrite-count test only.
-    if op in ("input", "open"):
-        pytest.skip("needs a live handle")
     family = _family_of(op)
+    if op == "input":
+        import builtins as _bi
+
+        calls = []
+
+        def fake_input(*a, **k):
+            calls.append((a, k))
+            return "typed response"
+
+        monkeypatch.setattr(_bi, "input", fake_input)
+        got = _lower_and_run(expr, family, setup)
+        exp = _plain(expr, setup)
+        assert _eq(got, exp), (op, got, exp)
+        assert calls == [(("type here",), {}), (("type here",), {})], calls
+        return
     if op in ("aiter", "anext"):
         # Async builtins need an async iterator; parity here runs REAL
         # aiter/anext through BOTH the builtin and the shim helper and
@@ -329,7 +344,7 @@ def test_op_parity(op, setup, expr):
 
 
 def test_every_kernel_op_has_parity_case():
-    ops = set(NATIVE_OPS) - {"fuse", "input", "open"}
+    ops = set(NATIVE_OPS) - {"fuse"}
     assert set(CASE_OPS) == ops, sorted(ops ^ set(CASE_OPS))
 
 
