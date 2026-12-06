@@ -18,8 +18,9 @@ Measured 2026-11-19 on this host (CPython 3.13, gcc 14, sympy 1.14):
     opaque pred  -O0: 3 conditional branches, -O3: 0
                  gcc folded the fixed-even predicate away   -> FOLDED AWAY
 
-Every number below is recomputed. The compiler one needs gcc; where gcc is
-absent the probe reports "no C compiler available" rather than passing.
+Every number below is recomputed. The compiler probe needs gcc and objdump;
+their absence is an explicit test-environment failure rather than a pass or a
+folded measurement.
 """
 import os
 import sys
@@ -370,6 +371,40 @@ def test_the_fold_fixture_is_a_target_for_the_real_transform():
     assert count >= 1, "the transform did not touch the fixture at all"
     assert "__nx_opa" in transformed, "no volatile operand was emitted"
     assert transformed != ts.FOLD_PROBE_SOURCE
+
+
+def test_real_gcc_probe_measures_transformed_emitter_output(tmp_path):
+    """Run the documented compiler measurement, not a textual fixture.
+
+    Positive control: the actual transform output survives -O3 in the sense
+    being measured -- its volatile opaque operands remain referenced by the
+    emitted machine code.  Negative control: the untransformed fixture has no
+    such evidence and therefore does not survive as an opaque-predicate
+    measurement.
+    """
+    from scripts.c_transform import insert_opaque_predicates
+    import random
+
+    transformed, count = insert_opaque_predicates(
+        ts.FOLD_PROBE_SOURCE, b"real-gcc-probe", random.Random(1), rate=1.0)
+    assert count >= 1
+
+    def compiler(source):
+        return ts.gcc_opaque_compiler(source, str(tmp_path))
+
+    result = ts.probe_opaque_predicate(compiler, [transformed])
+    assert result["measured"] is True
+    assert result["survived"] == 1
+    assert result["folded"] == 0
+    detail = result["rows"][0]["detail"]
+    assert "gcc -O3" in detail
+    assert "opaque operand references=0" not in detail
+
+    negative = ts.probe_opaque_predicate(compiler, [ts.FOLD_PROBE_SOURCE])
+    assert negative["measured"] is True
+    assert negative["survived"] == 0
+    assert negative["folded"] == 1
+    assert "opaque operand references=0" in negative["rows"][0]["detail"]
 
 
 # ── summarise(): the report the objective is judged by ───────────────────

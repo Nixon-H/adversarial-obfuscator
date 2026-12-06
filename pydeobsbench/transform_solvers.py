@@ -27,8 +27,12 @@ from __future__ import annotations
 
 import ast
 import itertools
+import os
 import re
+import shutil
 import statistics
+import subprocess
+import tempfile
 import time
 
 #: Hard budgets for artefact-derived expressions passed to the symbolic probes.
@@ -375,21 +379,86 @@ def probe_mba(expressions, expected_value, simplifier=None):
 
 # ── claim 1: the opaque predicate under constant folding ──────────────────
 
-def count_main_branches(disassembly):
-    """Conditional branches inside ``main`` of an objdump listing.
+def count_function_branches(disassembly, function_name):
+    """Conditional branches inside one function of an objdump listing.
 
     The mnemonic is matched in the middle of the line, not at the start:
-    ``objdump -d`` puts an address and a hex column before it, so a
-    ``line.startswith("j")`` test returns 0 for every function and would make
-    the compiler probe report "folded" for everything. That bug was caught by
-    running it — -O0 and -O3 both read as 0 branches.
+    ``objdump -d`` puts an address and a hex column before it.  The scan also
+    stops at the next function label; splitting after ``<name>:`` alone would
+    count every later function in the object as though it were the target.
     """
-    import re as _re
+    pattern = re.compile(r"\t(j[a-z]+|cmov[a-z]*)\s")
+    label = re.compile(r"^[0-9a-f]+ <([^>]+)>:")
+    inside = False
+    count = 0
+    for line in disassembly.splitlines():
+        match = label.match(line)
+        if match:
+            if inside:
+                break
+            inside = match.group(1) == function_name
+            continue
+        if inside and pattern.search(line):
+            count += 1
+    return count
 
-    body = disassembly.split("<main>:", 1)[-1]
-    pattern = _re.compile(r"\t(j[a-z]+|cmov[a-z]*)\s")
-    return sum(1 for line in body.splitlines() if pattern.search(line))
 
+def count_main_branches(disassembly):
+    """Conditional branches inside ``main`` of an objdump listing."""
+    return count_function_branches(disassembly, "main")
+
+
+def _compile_and_disassemble(source_text, workdir, opt):
+    """Compile one C probe at ``opt`` and return its objdump disassembly."""
+    gcc = shutil.which("gcc")
+    objdump = shutil.which("objdump")
+    if gcc is None or objdump is None:
+        raise RuntimeError("no C compiler available: gcc and objdump are required")
+    src = os.path.join(workdir, "opaque_probe.c")
+    exe = os.path.join(workdir, "opaque_probe" + (".exe" if os.name == "nt" else ""))
+    with open(src, "w", encoding="utf-8") as handle:
+        handle.write(source_text)
+    compile_proc = subprocess.run(
+        [gcc, opt, "-std=c99", src, "-o", exe],
+        capture_output=True, text=True, timeout=30,
+    )
+    if compile_proc.returncode != 0:
+        raise RuntimeError(
+            "opaque probe does not compile at %s: %s"
+            % (opt, compile_proc.stderr[-500:]))
+    objdump_proc = subprocess.run(
+        [objdump, "-d", exe], capture_output=True, text=True, timeout=30,
+    )
+    if objdump_proc.returncode != 0:
+        raise RuntimeError(
+            "objdump failed for opaque probe: %s" % objdump_proc.stderr[-500:])
+    return objdump_proc.stdout
+
+
+def gcc_opaque_compiler(source_text, workdir=None):
+    """Real gcc/objdump compiler probe for ``probe_opaque_predicate``.
+
+    Returns ``(kept, detail)`` in the shape the pure probe consumes.  ``kept``
+    means the optimized machine code still references the transform's volatile
+    opaque operand in executable code, so constant folding did not erase the
+    predicate computation.  Missing tools, compile failures, and objdump
+    failures raise RuntimeError: they are absent evidence, not a "folded"
+    measurement.
+    """
+    def _measure(directory):
+        disassembly = _compile_and_disassemble(source_text, directory, "-O3")
+        opaque_refs = disassembly.count("__nx_opa")
+        helper_branches = count_function_branches(disassembly, "helper")
+        main_branches = count_function_branches(disassembly, "main")
+        detail = ("gcc -O3: opaque operand references=%d, helper branches=%d, "
+                  "main branches=%d" % (opaque_refs, helper_branches, main_branches))
+        return opaque_refs > 0, detail
+
+    if workdir is not None:
+        os.makedirs(workdir, exist_ok=True)
+        return _measure(str(workdir))
+    with tempfile.TemporaryDirectory() as directory:
+        return _measure(directory)
 
 def _c_truncating_div(a, b):
     """C integer division: truncation toward zero, not Python floor.
