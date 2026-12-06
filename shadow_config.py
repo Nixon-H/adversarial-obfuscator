@@ -164,9 +164,26 @@ def _namespace(cfg: dict, name: str) -> dict:
     return section if isinstance(section, dict) else {}
 
 
+def _strict_bool(value) -> bool:
+    """Canonical coercion for config booleans (rules R1/R6).
+
+    LA-252: the resolution layer used to call ``bool(value)`` on raw JSON,
+    so malformed TRUTHY values -- the strings ``"false"``, ``"0"``,
+    ``"yes"``, numbers, lists -- resolved True.  A malformed config edit
+    could therefore only ever ENABLE the master gate or a feature, never
+    disable it, the exact inversion of the documented malformed-input
+    rule.  The config schema declares these flags boolean, so anything
+    that is not a JSON true/false is malformed input and resolves off;
+    the schema validator (stage02_config) independently refuses malformed
+    configs at build time, so this strictness only ever affects ad-hoc
+    consumers.
+    """
+    return value if isinstance(value, bool) else False
+
+
 def namespace_enabled(cfg: dict, name: str) -> bool:
     """The ``enabled`` flag of one namespace (missing/malformed -> False)."""
-    return bool(_namespace(cfg, name).get("enabled", False))
+    return _strict_bool(_namespace(cfg, name).get("enabled", False))
 
 
 def master_enabled_detail(cfg: dict) -> dict:
@@ -237,28 +254,34 @@ def resolve_features(cfg: dict) -> dict:
         prefix = "shadow_compiler.%s.features" % ns
         for key, value in _operator_items(table, prefix):
             if key in merged:
-                merged[key] = bool(merged[key]) or bool(value)
+                merged[key] = merged[key] or _strict_bool(value)
             else:
-                merged[key] = bool(value)
+                merged[key] = _strict_bool(value)
         # schema-filled values are remembered so a key with NO operator
         # value anywhere still resolves to the default posture.
         for key, value in table.items():
             if prefix + "." + key in filled and key not in defaulted:
-                defaulted[key] = bool(value)
+                defaulted[key] = _strict_bool(value)
     # The extras table participates in the canonical union exactly as it
     # did before the namespace consolidation -- over operator values.
     extras = _namespace(cfg, "advanced_protection").get("extras", {})
     if isinstance(extras, dict):
-        etable = extras.get("features", {}) or {}
+        # LA-253: a malformed non-dict extras.features (list, string,
+        # number -- all valid JSON) used to crash resolution with
+        # AttributeError on .items(); under the malformed-input rule it
+        # resolves as an absent table, exactly like a malformed main
+        # features table does in namespace_features().
+        raw_etable = extras.get("features", {}) or {}
+        etable = raw_etable if isinstance(raw_etable, dict) else {}
         eprefix = "shadow_compiler.advanced_protection.extras.features"
         for key, value in _operator_items(etable, eprefix):
             if key in merged:
-                merged[key] = bool(merged[key]) or bool(value)
+                merged[key] = merged[key] or _strict_bool(value)
             else:
-                merged[key] = bool(value)
+                merged[key] = _strict_bool(value)
         for key, value in etable.items():
             if eprefix + "." + key in filled and key not in defaulted:
-                defaulted[key] = bool(value)
+                defaulted[key] = _strict_bool(value)
     # keys with no operator-written value anywhere resolve to the schema
     # default posture rather than vanishing.
     for key, value in defaulted.items():
@@ -299,7 +322,7 @@ def resolve_extras(cfg: dict) -> dict:
     section = _namespace(cfg, "advanced_protection").get("extras", {})
     feats = section.get("features", {})
     return {
-        "enabled": bool(section.get("enabled", False)),
+        "enabled": _strict_bool(section.get("enabled", False)),
         "features": dict(feats) if isinstance(feats, dict) else {},
     }
 
