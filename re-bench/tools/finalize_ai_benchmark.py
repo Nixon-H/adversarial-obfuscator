@@ -135,6 +135,19 @@ def main():
         'scorer_stderr':sp.stderr[-1000:],
         'scorer_returncode':sp.returncode,
     }
+    # LA-1171: the report is written regardless (it is diagnostic), but it
+    # must not present as a completion report without honest status:
+    # scoring or rendering failure makes completion false with the
+    # failure named, not a silently-embedded returncode nobody reads.
+    failures = {}
+    if sp.returncode != 0:
+        failures['scorer'] = sp.returncode
+    if render.returncode != 0:
+        failures['render'] = render.returncode
+    final['complete'] = not failures
+    if failures:
+        final['incomplete_reason'] = ('steps failed: '
+                                      + ','.join(sorted(failures)))
     (OUT/'final_completion_report.json').write_text(json.dumps(final,indent=2))
     print(json.dumps({'final_records':len(rows),'structurally_valid':final['structurally_valid'],'supplementation_rounds':len(supplementation),'scorer_rc':sp.returncode}),flush=True)
 

@@ -114,15 +114,27 @@ def main():
 
     # Aggregate before redaction so scores are independent of redaction labels.
     write_state(phase='aggregate',retry_notes=retry_notes)
-    run([sys.executable,ROOT/'re-bench/tools/summarize_deepseek_benchmark.py'],logname='deepseek-aggregate')
-    run([sys.executable,ROOT/'re-bench/tools/summarize_opencode_go_cache.py','--since','1795705047','--out',str(RAW/'opencode_go_cache_summary.json')],logname='deepseek-cache-summary')
+    step_rcs = {}
+    step_rcs['aggregate'] = run([sys.executable,ROOT/'re-bench/tools/summarize_deepseek_benchmark.py'],logname='deepseek-aggregate')
+    step_rcs['cache_summary'] = run([sys.executable,ROOT/'re-bench/tools/summarize_opencode_go_cache.py','--since','1795705047','--out',str(RAW/'opencode_go_cache_summary.json')],logname='deepseek-cache-summary')
 
     # Redact only after all benchmark jobs have stopped; otherwise legitimate
     # live workspaces intentionally contain runtime secrets.
     write_state(phase='redaction-scan')
-    run([sys.executable,ROOT/'re-bench/tools/redact_benchmark_credentials.py'],logname='deepseek-final-redact')
+    step_rcs['redact'] = run([sys.executable,ROOT/'re-bench/tools/redact_benchmark_credentials.py'],logname='deepseek-final-redact')
     scan=run([sys.executable,ROOT/'re-bench/tools/scan_secret_redaction.py'],logname='deepseek-final-scan')
-    write_state(phase='done',complete=True,remaining_runner_rc=rc,scan_rc=scan,finished=time.time())
+    # LA-1169: completion is derived from outcomes, not from reaching the
+    # end of the script.  Any nonzero critical step makes completion false
+    # with the failures named.
+    failures = {k: v for k, v in step_rcs.items() if v != 0}
+    if rc != 0:
+        failures['remaining_scenarios'] = rc
+    if scan != 0:
+        failures['redaction_scan'] = scan
+    write_state(phase='done', complete=not failures,
+                step_rcs=step_rcs, remaining_runner_rc=rc, scan_rc=scan,
+                incomplete_reason=('steps failed: ' + ','.join(sorted(failures))) if failures else None,
+                finished=time.time())
     return 0 if scan==0 else 3
 
 if __name__=='__main__':raise SystemExit(main())
