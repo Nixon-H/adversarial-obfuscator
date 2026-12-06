@@ -66,10 +66,14 @@ def stage_hpc(ir_output=None, obfuscated_output=None):
             if ok:
                 log("HPC", f"  {test}: ok")
             else:
-                log("HPC", f"  {test}: FAIL")
+                # Line audit LA-280: this is a REQUESTED validation pass --
+                # logging failures under the non-error HPC phase meant a
+                # completely failed validation left the error-count gate
+                # untouched and the build exited successfully.
+                log("ERROR", f"  {test}: FAIL")
                 results["status"] = "partial"
         except Exception as e:
-            log("HPC", f"  {test}: error: {e}")
+            log("ERROR", f"  {test}: error: {e}")
             results["tests"].append({"name": test, "ok": False, "error": str(e)})
             results["status"] = "partial"
     out_path = os.path.join(BUILD_DIR, "stage18_hpc.json")
