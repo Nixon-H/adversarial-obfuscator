@@ -157,10 +157,21 @@ def check_one(label, code, props, k, workdir, seed=4242):
             except NameError as exc:
                 fails.append("%s seed=%d k=%d: NameError when exercising: %s" % (label, seed, k, exc))
                 return fails
-            except Exception:
-                # A property may legitimately raise TypeError on the wrong
-                # candidate; only NameError and import-time failures are defects.
+            except TypeError:
+                # LA-902: TypeError alone is the legitimate shape-mismatch
+                # case -- the property's calling convention does not apply
+                # to this callable, so the exercise is non-applicable
+                # evidence (neither pass nor fail).  Every OTHER exception
+                # is a genuine property failure the gate must honour.
                 continue
+            except Exception as exc:
+                # LA-902: AssertionError, runtime exceptions, semantic
+                # regressions -- the pre-fix swallowed ALL of these as
+                # 'possible wrong-candidate TypeError', so broken artefacts
+                # passed the gate.  They are failures now.
+                fails.append("%s seed=%d k=%d: property raised %s: %s"
+                             % (label, seed, k, type(exc).__name__, exc))
+                return fails
     return fails
 
 
