@@ -101,6 +101,7 @@ contract LicenceERC721 {
 
     /// Mint a licence token to a customer address (deployer only).
     function mint(address to, uint256 tokenId) public onlyOwner {
+        require(to != address(0), "cannot mint to zero address");
         require(_owners[tokenId] == address(0), "token already minted");
         _owners[tokenId] = to;
         _balances[to] += 1;
@@ -132,6 +133,59 @@ contract LicenceERC721 {
 """
 
 
+def validate_owner_address(owner: str) -> str:
+    """Validate the mint recipient, or raise SystemExit with the reason.
+
+    Line audit LA-384: the old check validated only the `0x` prefix and
+    length.  Non-hex characters passed and produced malformed mint
+    calldata AFTER the paid deployment transaction had already been
+    sent, and the zero address was structurally accepted -- minting a
+    licence token nobody can ever hold.  Hex characters and the zero
+    address are validated here, before any transaction is sent.
+    """
+    if not owner or not owner.startswith("0x") or len(owner) != 42:
+        raise SystemExit(
+            "ERROR: set NIXON_DEPLOY_OWNER (customer address, 0x + 40 hex)")
+    hex_part = owner[2:]
+    try:
+        int(hex_part, 16)
+    except ValueError:
+        raise SystemExit(
+            f"ERROR: NIXON_DEPLOY_OWNER {owner!r} is not hexadecimal -- "
+            "refusing to build mint calldata from it")
+    if int(hex_part, 16) == 0:
+        raise SystemExit(
+            "ERROR: NIXON_DEPLOY_OWNER is the zero address -- a licence "
+            "minted to it can never be held or transferred")
+    return owner
+
+
+def check_connected_chain(chain_id: int, preset: dict, chain_name: str) -> None:
+    """Refuse to deploy when the connected RPC is not the selected chain.
+
+    Line audit LA-383: the script read w3.eth.chain_id but never compared
+    it with the preset, so a wrong or malicious NIXON_DEPLOY_RPC caused a
+    real gas-spending deployment on an unintended network while the
+    output was labeled with the selected chain's name.  The licence then
+    signs the WRONG chain id into the artifact.  A mismatch aborts unless
+    the operator explicitly sets NIXON_DEPLOY_ALLOW_CHAIN_MISMATCH=1.
+    """
+    expected = preset["chain_id"]
+    if chain_id == expected:
+        return
+    if os.environ.get("NIXON_DEPLOY_ALLOW_CHAIN_MISMATCH", "") == "1":
+        print(f"WARNING: RPC reports chain {chain_id}, preset "
+              f"{chain_name!r} expects {expected} -- proceeding because "
+              "NIXON_DEPLOY_ALLOW_CHAIN_MISMATCH=1")
+        return
+    raise SystemExit(
+        f"ERROR: connected RPC reports chain id {chain_id} but preset "
+        f"{chain_name!r} is chain {expected}. The deployment would spend "
+        "real gas on the wrong network and sign the wrong chain id into "
+        "the licence. Point NIXON_DEPLOY_RPC at the right network, or set "
+        "NIXON_DEPLOY_ALLOW_CHAIN_MISMATCH=1 to override explicitly.")
+
+
 def main():
     key_hex = os.environ.get("NIXON_DEPLOY_KEY", "").strip()
     if not key_hex:
@@ -148,10 +202,8 @@ def main():
     preset = L2_PRESETS[chain_name]
 
     rpc_url = os.environ.get("NIXON_DEPLOY_RPC", "").strip() or preset["rpc"]
-    owner = os.environ.get("NIXON_DEPLOY_OWNER", "").strip()
-    if not owner or not owner.startswith("0x") or len(owner) != 42:
-        print("ERROR: set NIXON_DEPLOY_OWNER (customer address, 0x + 40 hex)")
-        sys.exit(1)
+    owner = validate_owner_address(
+        os.environ.get("NIXON_DEPLOY_OWNER", "").strip())
 
     try:
         from web3 import Web3
@@ -165,6 +217,7 @@ def main():
         sys.exit(1)
     chain_id = w3.eth.chain_id
     print(f"Connected: {chain_name} (chain {chain_id}), RPC {rpc_url}")
+    check_connected_chain(chain_id, preset, chain_name)
 
     acct = w3.eth.account.from_key("0x" + key_hex)
     print(f"Deployer: {acct.address}")
