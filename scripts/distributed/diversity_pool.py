@@ -339,7 +339,14 @@ class DistributedDiversityPool:
                     self._variants[result].deployed_at = node.deployed_at
                     deployment[nid] = result
             except Exception:
-                deployment[nid] = variant_ids[nid % len(variant_ids)]
+                # LA-432: the fallback inserted the intended variant into
+                # the deployment map without updating node state or any
+                # corroborating metadata -- a success-shaped entry for a
+                # deployment that never verifiably happened, which
+                # get_node_variant_code() could not corroborate.  Absence
+                # is the honest signal: a node whose worker outcome is
+                # missing or failed is simply not deployed.
+                pass
 
         for p in processes:
             if p.is_alive():
