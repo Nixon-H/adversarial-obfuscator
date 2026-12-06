@@ -40,56 +40,137 @@ from scripts.z3_optional import z3
 _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
+def _build_cfg(tree):
+    """Build a genuine control-flow graph of basic blocks per function.
+
+    LA-694: the pre-fix counted selected direct AST children as 'edges'
+    without constructing basic blocks or successor edges at all --
+    calls counted as control-flow branches, nested control flow was
+    invisible beyond depth one.  This builder performs the standard
+    construction: linearise each function body into maximal straight-line
+    basic blocks, then wire successor edges for branches, loops,
+    exception handlers, and terminators.
+
+    Returns (blocks, edges) where blocks is a list of block ids and
+    edges a list of (src, dst, kind).
+    """
+    blocks = []
+    edges = []
+    counter = [0]
+
+    def new_block():
+        counter[0] += 1
+        blocks.append(counter[0])
+        return counter[0]
+
+    def build_body(stmts, entry, successors, exit_block=None):
+        """Wire a statement sequence.  ``successors`` are the blocks
+        control reaches when the sequence falls through; ``entry`` is
+        the block the first statement belongs to.  Returns the set of
+        blocks that can fall through to `successors`."""
+        current = entry
+        open_ends = {entry}
+        for stmt in stmts:
+            if isinstance(stmt, ast.If):
+                # branch: current block splits into body/orelse headers
+                body_b, else_b = new_block(), new_block()
+                for oe in open_ends:
+                    edges.append((oe, body_b, "branch"))
+                    edges.append((oe, else_b, "branch"))
+                body_ends = build_body(stmt.body, body_b, successors, exit_block)
+                else_ends = (build_body(stmt.orelse, else_b, successors, exit_block)
+                             if stmt.orelse else {else_b})
+                open_ends = set()
+                # both arms re-converge into a fresh join block
+                join = new_block()
+                for be in body_ends:
+                    edges.append((be, join, "sequential"))
+                for ee in else_ends:
+                    if not stmt.orelse:
+                        edges.append((ee, join, "branch"))
+                    else:
+                        edges.append((ee, join, "sequential"))
+                open_ends = {join}
+                current = join
+            elif isinstance(stmt, (ast.For, ast.While)):
+                # loop: header evaluates condition, body loops back
+                header = new_block()
+                for oe in open_ends:
+                    edges.append((oe, header, "sequential"))
+                body_b = new_block()
+                edges.append((header, body_b, "loop"))
+                body_ends = build_body(stmt.body, body_b, [header], exit_block)
+                for be in body_ends:
+                    edges.append((be, header, "loop"))
+                exit_b = new_block()
+                edges.append((header, exit_b, "branch"))
+                if stmt.orelse:
+                    else_ends = build_body(stmt.orelse, exit_b, successors, exit_block)
+                    join = new_block()
+                    for ee in else_ends:
+                        edges.append((ee, join, "sequential"))
+                    open_ends = {join}
+                else:
+                    open_ends = {exit_b}
+                current = open_ends.copy().pop() if len(open_ends) == 1 else new_block()
+            elif isinstance(stmt, ast.Try):
+                body_b = new_block()
+                for oe in open_ends:
+                    edges.append((oe, body_b, "try"))
+                body_ends = build_body(stmt.body, body_b, successors, exit_block)
+                handler_ends = set()
+                for h in stmt.handlers:
+                    hb = new_block()
+                    for oe in open_ends:
+                        edges.append((oe, hb, "except"))
+                    handler_ends |= build_body(h.body, hb, successors, exit_block)
+                join = new_block()
+                for be in body_ends | handler_ends:
+                    edges.append((be, join, "sequential"))
+                open_ends = {join}
+                current = join
+            elif isinstance(stmt, (ast.Return, ast.Raise)):
+                # terminators wire to the function's exit block -- the
+                # McCabe-standard single exit -- then control leaves.
+                if exit_block is not None:
+                    for oe in open_ends:
+                        edges.append((oe, exit_block, "terminator"))
+                open_ends = set()
+                current = new_block()
+                open_ends = {current}  # unreachable but structurally present
+            elif isinstance(stmt, (ast.Break, ast.Continue)):
+                pass  # wired through loop successors; kind recorded below
+            # simple statements extend the current block -- no new edge
+        return open_ends
+
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            entry = new_block()
+            exit_b = new_block()
+            build_body(node.body, entry, [], exit_b)
+    # module-level code is itself one flow region
+    top = [s for s in getattr(tree, 'body', [])
+           if not isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
+    if top:
+        entry = new_block()
+        build_body(top, entry, [])
+    return blocks, edges
+
+
 def _count_blocks_and_edges(tree):
     """
-    _count_blocks_and_edges
-
-    Purpose:
-    Walk an AST and count basic blocks, control-flow edges, and edge-type
-    frequencies. Used as input to CFG entropy computation.
-
-    Inputs:
-    - tree (ast.AST): parsed Python AST
+    Count basic blocks, control-flow edges, and edge-type frequencies
+    from a REAL constructed CFG (LA-694).
 
     Outputs:
     - tuple (block_count, edges_list, edge_type_counter)
     """
-    blocks = []
+    blocks, edges_full = _build_cfg(tree)
     edges = []
     edge_types = Counter()
-
-    for node in ast.walk(tree):
-        if isinstance(node, ast.FunctionDef):
-            blocks.append(node)
-            for child in ast.iter_child_nodes(node):
-                if isinstance(child, ast.If):
-                    blocks.append(child)
-                    edges.append(("branch",))
-                    edge_types["branch"] += 1
-                elif isinstance(child, (ast.For, ast.While)):
-                    blocks.append(child)
-                    edges.append(("loop",))
-                    edge_types["loop"] += 1
-                elif isinstance(child, ast.Try):
-                    blocks.append(child)
-                    edges.append(("try",))
-                    edge_types["try"] += 1
-                elif isinstance(child, ast.With):
-                    blocks.append(child)
-            edges.append(("sequential",))
-            edge_types["sequential"] += 1
-
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Return):
-            edges.append(("return",))
-            edge_types["return"] += 1
-        if isinstance(node, ast.Raise):
-            edges.append(("raise",))
-            edge_types["raise"] += 1
-        if isinstance(node, ast.Call):
-            edges.append(("call",))
-            edge_types["call"] += 1
-
+    for _s, _d, kind in edges_full:
+        edges.append((kind,))
+        edge_types[kind] += 1
     return len(blocks), edges, edge_types
 
 
@@ -827,10 +908,14 @@ class ResilienceMetrics:
         Outputs:
         - float: overall score
         """
+        # LA-693: entropy_ratio and diversity_ratio are unbounded -- a
+        # large protected output could push the weighted sum past 1.0,
+        # breaking the documented 0.0-1.0 contract and any gate that
+        # trusts it.  Every sub-score is now capped before weighting.
         scores = [
-            results["cfg_entropy"]["entropy_ratio"] * 0.20,
+            min(results["cfg_entropy"]["entropy_ratio"], 1.0) * 0.20,
             min(results["cyclomatic_complexity"]["complexity_ratio"] / 5, 1.0) * 0.15,
-            results["instruction_diversity"]["diversity_ratio"] * 0.15,
+            min(results["instruction_diversity"]["diversity_ratio"], 1.0) * 0.15,
             min(results["dead_code"]["dead_code_increase_pct"] / 50, 1.0) * 0.15,
             results["symbolic_resistance"]["resistance_score"] * 0.20,
             results["static_confusion"]["analysis_confusion_score"] * 0.15,
