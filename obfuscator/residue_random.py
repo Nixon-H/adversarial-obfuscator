@@ -166,15 +166,27 @@ def apply_residue(
     if not flat:
         return source, mapping
 
-    parts = []
-    pos = 0
-    for m in _TOKEN_RE.finditer(source):
-        start, end = m.span()
-        parts.append(source[pos:start])
-        parts.append(flat.get(m.group(0), m.group(0)))
-        pos = end
-    parts.append(source[pos:])
-    return "".join(parts), mapping
+    # Line audit LA-142: token-wise replacement iterated only contiguous
+    # [A-Za-z0-9_] runs, so configured literals containing punctuation --
+    # the entire separators family (::NX::, |NX|, --NX-SEP--) -- could
+    # never match as one token and the family was silently ineffective.
+    # Replacement now matches each configured literal as a literal string,
+    # longest-first so overlapping keys resolve deterministically.  Pure
+    # alphanumeric keys keep the whole-token boundary rule (they must not
+    # match inside a longer identifier); punctuation-anchored literals are
+    # self-delimiting and match wherever they occur.
+    keys = sorted(flat, key=len, reverse=True)
+    alternatives = []
+    for key in keys:
+        escaped = re.escape(key)
+        if _TOKEN_RE.fullmatch(key):
+            alternatives.append(
+                r"(?<![A-Za-z0-9_])" + escaped + r"(?![A-Za-z0-9_])")
+        else:
+            alternatives.append(escaped)
+    pattern = re.compile("|".join(alternatives))
+    rewritten = pattern.sub(lambda m: flat[m.group(0)], source)
+    return rewritten, mapping
 
 
 def resolve_token(
