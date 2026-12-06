@@ -247,9 +247,17 @@ def main():
           % (b_rc, b_ok, b_tail[:60]))
 
     chain, had = _flip_pack_byte(bypassed)
-    ch_rc, ch_ok, ch_tail = run(chain, "bypass_and_tamper.py")
-    print("bypass + tamper        : rc=%-4s payload_ran=%-5s %s"
-          % (ch_rc, ch_ok, ch_tail[:60]))
+    if had:
+        ch_rc, ch_ok, ch_tail = run(chain, "bypass_and_tamper.py")
+        print("bypass + tamper        : rc=%-4s payload_ran=%-5s %s"
+              % (ch_rc, ch_ok, ch_tail[:60]))
+    else:
+        # Line audit LA-313: the row used to run the UNCHANGED bypassed
+        # source and report it as bypass+tamper -- a successful row then
+        # reflected only the bypass, false-positiving the chain logic.
+        ch_ok = None
+        print("bypass + tamper        : (no section pack in this artefact"
+              " -- row not applicable)")
 
     # ── re-stamp: tamper WITHOUT touching the self-check ─────────────────
     #
