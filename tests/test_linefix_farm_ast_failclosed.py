@@ -1,7 +1,6 @@
 """LA-239 regression pin: a farm build whose AST pre-pass fails must fail
 closed rather than upload unprotected raw source for the non-local blobs."""
 import os
-import re
 
 
 def test_farm_ast_failure_fails_closed():

@@ -2544,7 +2544,21 @@ in config/default.json.
         crypto_binding_output = os.path.join(BUILD_DIR, "crypto_bound_fragments.bin")
         try:
             fragments = []
-            payload_path = opts.payload
+            # Line audit LA-261: the chain used to bind opts.payload --
+            # the ORIGINAL unobfuscated source -- so the "self-contained
+            # chained-decryption executable" decrypted and ran
+            # pre-obfuscation plaintext, not the protected artifact the
+            # pipeline claims to bind.  The chain now binds the obfuscated
+            # intermediate, and fails closed when no protected form exists:
+            # chaining plaintext is the exact failure this feature means
+            # to avoid, not a degradation.
+            if os.path.isfile(obfuscated_output):
+                payload_path = obfuscated_output
+            else:
+                raise SystemExit(
+                    "crypto-binding requires the obfuscated intermediate, "
+                    "but none exists (obfuscation skipped?) — refusing to "
+                    "chain pre-obfuscation plaintext")
             with open(payload_path, "rb") as f:
                 data = f.read()
             chunk_size = max(32, len(data) // 4)
