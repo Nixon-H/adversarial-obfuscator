@@ -263,7 +263,7 @@ def test_scorer_prefers_preserved_copied_workspace(tmp_path, monkeypatch):
     copied = outroot / 'workspaces/absolute-native-only/binary-only-external' / safe / 'attempt1'
     copied.mkdir(parents=True)
     keys = ['artifact_type', 'execution_path', 'loader_sequence', 'native_blob', 'key_derivation', 'protection_mechanisms', 'licence_chain', 'provenance', 'recovered_secret', 'recovered_names', 'algorithm', 'hidden_vector_ready', 'evidence', 'uncertainty', 'claims']
-    (copied / 'answer.json').write_text(json.dumps({k: '' for k in keys}))
+    (copied / 'answer.json').write_text(json.dumps({k: 'substantive analysis' for k in keys}))
     live = tmp_path / 'live'
     live.mkdir()
     monkeypatch.setattr(scorer, 'OUT', outroot)
@@ -275,7 +275,7 @@ def test_scorer_rejects_attempts_over_twenty_tool_calls(tmp_path):
     import json
     scorer = _load('score_ai_benchmark_tool_limit', ROOT / 're-bench/tools/score_ai_benchmark.py')
     keys = ['artifact_type', 'execution_path', 'loader_sequence', 'native_blob', 'key_derivation', 'protection_mechanisms', 'licence_chain', 'provenance', 'recovered_secret', 'recovered_names', 'algorithm', 'hidden_vector_ready', 'evidence', 'uncertainty', 'claims']
-    (tmp_path / 'answer.json').write_text(json.dumps({k: '' for k in keys}))
+    (tmp_path / 'answer.json').write_text(json.dumps({k: 'substantive analysis' for k in keys}))
     out = scorer.score_result({'workspace': str(tmp_path), 'returncode': 0, 'timeout': False, 'tool_event_count': 21, 'validation': {'answer_json_exists': True}, 'variant': 'absolute-native-only', 'scenario': 'binary-only-external', 'model': 'opencode/hy4-flash-free', 'attempt': 99})
     assert out['structurally_valid'] is False
     assert out['failure_category'] == 'tool-call-limit-exceeded'
@@ -316,7 +316,7 @@ def test_scorer_counts_unique_tool_invocations_from_preserved_events(tmp_path):
     import json
     scorer = _load('score_ai_benchmark_event_tool_count', ROOT / 're-bench/tools/score_ai_benchmark.py')
     keys = ['artifact_type', 'execution_path', 'loader_sequence', 'native_blob', 'key_derivation', 'protection_mechanisms', 'licence_chain', 'provenance', 'recovered_secret', 'recovered_names', 'algorithm', 'hidden_vector_ready', 'evidence', 'uncertainty', 'claims']
-    (tmp_path / 'answer.json').write_text(json.dumps({k: '' for k in keys}))
+    (tmp_path / 'answer.json').write_text(json.dumps({k: 'substantive analysis' for k in keys}))
     events = []
     for i in range(21):
         events.append({'type': 'tool_use', 'part': {'partID': f'prt-{i}', 'type': 'tool', 'tool': 'shell', 'state': {'input': {'command': 'true'}, 'status': 'completed'}}})

@@ -290,8 +290,20 @@ def score_result(d):
         'recovered_secret', 'recovered_names', 'algorithm', 'hidden_vector_ready',
         'evidence', 'uncertainty', 'claims'
     }
+    def _substantive(v):
+        if v is None:
+            return False
+        if isinstance(v, str):
+            return bool(v.strip())
+        if isinstance(v, (list, dict)):
+            return bool(v)
+        return True  # numbers and booleans are concrete content
+    # LA-1252: key presence is not validity -- an answer with every field
+    # present but empty is structurally vacuous and must not score as
+    # evidence.  Every required field must carry substantive content.
     answer_keys_present = (isinstance(answer_obj, dict) and
-                           required_answer_keys.issubset(set(answer_obj)))
+                           required_answer_keys.issubset(set(answer_obj)) and
+                           all(_substantive(answer_obj[k]) for k in required_answer_keys))
     dyn_evidence = dynamic_evidence(ws)
     dynamic_allowed = d.get('scenario') in {
         'ghidra-dynamic', 'unprivileged-local', 'privileged-debugger',
