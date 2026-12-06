@@ -140,13 +140,28 @@ def _scan_blob(blob, needles):
     return hits
 
 
-def _fds_text(pid):
-    """Concatenate the contents of the process's regular-file fds."""
+def _fds_text(pid, scope_dir=None):
+    """Concatenate the contents of the process's regular-file fds.
+
+    LA-1114: this scan exists to separate heap plaintext from the loader's
+    own file literals -- not to read arbitrary host files.  A hostile or
+    compromised artefact could otherwise open sensitive files and have the
+    PROBE pull up to 1 MiB of each into the probe process.  Every fd is now
+    validated before a single byte is read:
+
+      * the link target must resolve to a REGULAR file (fstat, not the
+        symlink text -- a dangling or exotic target is skipped);
+      * the resolved path must stay inside the artefact's own directory
+        tree when a scope is given (the probe's operational scope);
+      * reads remain capped (1 MiB per fd).
+    """
+    import stat as _stat
     out = []
     try:
         names = os.listdir(_proc(pid, "fd"))
     except OSError:
         return b""
+    scope_real = os.path.realpath(scope_dir) if scope_dir else None
     for name in names:
         if not name.isdigit():
             continue
@@ -157,8 +172,19 @@ def _fds_text(pid):
             continue
         if tgt.startswith(("/dev/", "pipe:", "socket:", "anon_inode:")):
             continue
+        # unresolved-snapshot paths carry a " (deleted)" suffix; those fds
+        # are still readable through the link but their path cannot be
+        # scoped, so they are out of scope by construction.
+        if tgt.endswith(" (deleted)"):
+            continue
+        if scope_real is not None:
+            real = os.path.realpath(tgt)
+            if real != scope_real and not real.startswith(scope_real + os.sep):
+                continue
         try:
             with open(p, "rb") as fh:
+                if not _stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+                    continue
                 out.append(fh.read(1 << 20))
         except OSError:
             continue
@@ -206,13 +232,27 @@ def probe_memory_extraction(artefact_path, target=None, timeout=180,
         return {"probe": "memory_extraction", "error": str(exc)[:200],
                 "ran": False}
 
-    max_secret = set()
-    max_name = set()
+    # LA-1113: per-SAMPLE hit sets.  The documented metric is the maximum
+    # simultaneous match count in any one snapshot; unioning every hit ever
+    # seen answers a different question (cumulative exposure over the run)
+    # and inflates the result for values exposed in disjoint windows.
+    # Cumulative exposure is still reported -- as its own honestly-named
+    # field, because it is operationally interesting -- but the headline
+    # recovered counts are per-snapshot maxima.
+    sample_secret_hits = []
+    sample_name_hits = []
+    cum_secret = set()
+    cum_name = set()
     map_counts = []
     regions_seen = set()
     samples_taken = 0
     read_bytes = 0
     read_failures = 0
+    # LA-1112: the timeout argument was accepted and never used -- the only
+    # hard waits were fixed 30-second process waits.  It is now the
+    # wall-clock deadline for the whole measurement: sampling stops when it
+    # passes, and the final process wait gets only what remains.
+    deadline = time.monotonic() + timeout
     # A payload that exits in a few milliseconds yields ONE sample, which is
     # exactly the situation a moving-decryption scheme would be scored clean
     # in by accident. Measured 2026-11-18: a 3-line plain payload produced
@@ -234,7 +274,11 @@ def probe_memory_extraction(artefact_path, target=None, timeout=180,
             for _ in range(samples):
                 if proc.poll() is not None:
                     break
+                if time.monotonic() >= deadline:
+                    break
                 distinct = set()
+                snap_secret = set()
+                snap_name = set()
                 for lo, hi, perms, path in _readable_private_maps(proc.pid):
                     size = min(hi - lo, _MAX_MAP_BYTES)
                     if size <= 0:
@@ -251,25 +295,47 @@ def probe_memory_extraction(artefact_path, target=None, timeout=180,
                         read_bytes += len(blob)
                         found = _scan_blob(blob, needles)
                         for f in found:
-                            (max_secret if f in secrets else max_name).add(f)
+                            (snap_secret if f in secrets else snap_name).add(f)
                         off += len(blob)
+                sample_secret_hits.append(snap_secret)
+                sample_name_hits.append(snap_name)
+                cum_secret |= snap_secret
+                cum_name |= snap_name
                 map_counts.append(len(distinct))
                 samples_taken += 1
                 time.sleep(settle)
-            # One last pass on whatever is still mapped, then fd contents.
+            # One last pass on whatever is still mapped -- a snapshot of
+            # its own, counted as one (LA-1113).
             try:
+                snap_secret = set()
+                snap_name = set()
                 for lo, hi, perms, path in _readable_private_maps(proc.pid):
                     size = min(hi - lo, _MAX_MAP_BYTES)
                     if size > 0:
                         blob = _dump_region(memfd, lo, size)
                         for f in _scan_blob(blob, needles):
-                            (max_secret if f in secrets else max_name).add(f)
+                            (snap_secret if f in secrets else snap_name).add(f)
+                if snap_secret or snap_name:
+                    sample_secret_hits.append(snap_secret)
+                    sample_name_hits.append(snap_name)
+                    cum_secret |= snap_secret
+                    cum_name |= snap_name
             except OSError:
                 pass
             try:
-                fdblob = _fds_text(proc.pid)
-                for f in _scan_blob(fdblob, needles):
-                    (max_secret if f in secrets else max_name).add(f)
+                # fd evidence is file content, not memory, and is scoped to
+                # the artefact's own directory tree (LA-1114).  It is a
+                # single snapshot of the fd state, accounted as its own
+                # sample so disjoint windows cannot inflate each other.
+                fdblob = _fds_text(proc.pid, scope_dir=workdir)
+                fd_hits = _scan_blob(fdblob, needles)
+                if fd_hits:
+                    snap_secret = {f for f in fd_hits if f in secrets}
+                    snap_name = set(fd_hits) - snap_secret
+                    sample_secret_hits.append(snap_secret)
+                    sample_name_hits.append(snap_name)
+                    cum_secret |= snap_secret
+                    cum_name |= snap_name
             except OSError:
                 pass
     except (OSError, PermissionError) as exc:
@@ -305,7 +371,10 @@ def probe_memory_extraction(artefact_path, target=None, timeout=180,
         }
     finally:
         try:
-            proc.wait(timeout=30)
+            # LA-1112: what remains of the caller's budget, never a fresh
+            # fixed 30 s beyond it.
+            remaining = max(1.0, deadline - time.monotonic())
+            proc.wait(timeout=remaining)
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.wait()
@@ -314,6 +383,11 @@ def probe_memory_extraction(artefact_path, target=None, timeout=180,
     # it means the process stopped letting us look. Report that as `blocked`
     # so the caller can never read it as "0 secrets recovered".
     _all_failed = read_bytes == 0 and read_failures > 0
+    # LA-1113: the documented maximum simultaneous exposure in any ONE
+    # sample; the cumulative union is reported separately and never
+    # silently substituted for it.
+    best_secret = max(sample_secret_hits, key=len) if sample_secret_hits else set()
+    best_name = max(sample_name_hits, key=len) if sample_name_hits else set()
     return {
         "probe": "memory_extraction",
         "ran": True,
@@ -324,11 +398,15 @@ def probe_memory_extraction(artefact_path, target=None, timeout=180,
         "max_mapped_regions": max(map_counts) if map_counts else 0,
         "region_kinds": sorted(r for r in regions_seen)[:20],
         "secrets_total": len(secrets),
-        "secrets_recovered": len(max_secret),
-        "secrets_hit": [s.decode() for s in sorted(max_secret)],
+        "secrets_recovered": len(best_secret),
+        "secrets_hit": [s.decode() for s in sorted(best_secret)],
+        "secrets_cumulative": len(cum_secret),
+        "secrets_cumulative_hit": [s.decode() for s in sorted(cum_secret)],
         "names_total": len(names),
-        "names_recovered": len(max_name),
-        "names_hit": [n.decode() for n in sorted(max_name)],
+        "names_recovered": len(best_name),
+        "names_hit": [n.decode() for n in sorted(best_name)],
+        "names_cumulative": len(cum_name),
+        "names_cumulative_hit": [n.decode() for n in sorted(cum_name)],
         "unmeasurable_names": unmeasurable,
         "note": ("every memory read failed: the process refused inspection "
                  "(anti-dump active). External dump channel closed -- this is "
