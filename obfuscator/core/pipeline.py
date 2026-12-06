@@ -6016,9 +6016,27 @@ def build_project(args):
                                     UI.warn("farm: AST layer produced no "
                                             "change; uploading raw source")
                             except Exception as _fa_exc:
-                                UI.warn("farm: AST pre-pass failed (%s); "
-                                        "uploading raw source" % _fa_exc)
-                                _farm_src = source
+                                # Line audit LA-239: this used to fall back
+                                # to uploading the RAW source with only a
+                                # warning -- the two non-local OS blobs were
+                                # then built from unprotected plaintext while
+                                # the local blob carried the full AST layer,
+                                # a silent protection asymmetry (the attacker
+                                # picks the weak artefact) exactly contrary
+                                # to the parity contract documented above.
+                                # A farm build that cannot reproduce the
+                                # local protection must not ship at all.
+                                try:
+                                    if _farm_tmp and os.path.exists(_farm_tmp):
+                                        os.unlink(_farm_tmp)
+                                except Exception:
+                                    pass
+                                raise SystemExit(
+                                    "farm: AST pre-pass failed (%s) — refusing "
+                                    "to ship non-local blobs weaker than the "
+                                    "local one; fix the transform failure or "
+                                    "build without --platform github"
+                                    % (_fa_exc,))
                             # Bind runner attestation to the exact uploaded bytes
                             # before the temporary AST-parity file can be cleaned
                             # up.  Deleting .nx_farm_payload.py in the finally block
