@@ -290,15 +290,32 @@ class StaticRecoveryAttack:
         # Calibrate: grid-search weights maximizing correct arity matches
         # refined by vector confirmation on the DEVELOPMENT build only.
         best_w, best_hit = _WEIGHT_GRID[0], -1
+        # LA-907: calibrate on the calibration half only -- using every
+        # vector here and again at confirmation was the circularity.
+        calib_only = dict(build)
+        calib_only["vectors"] = list(build.get("vectors", []))[::2]
         for w in _WEIGHT_GRID:
             mapping = _greedy_map(cands, gt_feats, w)
-            hit = self._confirmed_count(build, mapping)
+            hit = self._confirmed_count(calib_only, mapping)
             if hit > best_hit:
                 best_w, best_hit = w, hit
         markers = self._extract_markers(src)
+        # LA-906/907: freeze everything apply() needs into the artifact.
+        # Test vectors are split -- a CALIBRATION subset may legitimately
+        # tune weights, but confirmation must use the disjoint HOLDOUT or
+        # resistance is circularly measured against the calibration target.
+        all_vecs = list(build.get("vectors", []))
+        calib_vecs = all_vecs[::2]
+        holdout_vecs = all_vecs[1::2]
+        gt = build.get("ground_truth", {})
         return {"arm": self.arm, "version": ARTIFACT_VERSION,
                 "weights": best_w, "markers": markers,
                 "gt_names": sorted(gt_feats), "gt_feats": gt_feats,
+                "frozen_vectors": holdout_vecs,
+                "frozen_constants": list(gt.get("constants", [])),
+                "vector_split": {"calibration": len(calib_vecs),
+                                 "holdout": len(holdout_vecs),
+                                 "basis": "holdout disjoint from calibration -- LA-907"},
                 "developed_from": os.path.basename(build["path"]),
                 "develop_time_s": round(time.monotonic() - t0, 3)}
 
@@ -330,28 +347,28 @@ class StaticRecoveryAttack:
             src = f.read()
         cands = {n: structural_features(nd) for n, nd in module_functions(src)
                  if n != "_demo"}
-        gt = target["ground_truth"]
-        # FROZEN analyst knowledge from develop() time — never re-derived
-        # from the target. Falls back to arity-only if absent (old artifact).
+        # LA-906: apply() uses ONLY the frozen artifact.  Reading
+        # target["ground_truth"]/target["vectors"] meant the attack
+        # re-read evaluator knowledge at measurement time -- violating
+        # the artifact-only transfer threat model.  Everything needed
+        # was frozen at develop() time.
         gt_feats = artifact.get("gt_feats")
         if not gt_feats:
-            gt_feats = {}
-            for gf in gt["functions"]:
-                gt_feats[gf["name"]] = {"arity": gf["arity"], "has_var": False,
-                                        "n_stmts": 0, "hist": {}, "n_loops": 0,
-                                        "n_try": 0, "n_str": 0}
+            return {"arm": self.arm, "error": "artifact predates LA-906 "
+                    "freezing -- cannot apply artifact-only",
+                    "recovered": {}, "apply_time_s": 0.0}
         mapping = _greedy_map(cands, gt_feats, artifact["weights"])
-        vecs = [v for v in target["vectors"] if v["func"] in mapping]
+        frozen_vecs = artifact.get("frozen_vectors", [])
+        vecs = [v for v in frozen_vecs if v["func"] in mapping]
         res = run_vectors(target["path"], vecs, name_map=mapping) if vecs else {}
         per_func = {}
-        for gf in gt["functions"]:
-            name = gf["name"]
-            fv = [v for v in target["vectors"] if v["func"] == name]
+        for name in artifact.get("gt_names", sorted(gt_feats)):
+            fv = [v for v in frozen_vecs if v["func"] == name]
             got = [res.get(v["func"], {}).get("ok") for v in fv]
             per_func[name] = {"candidate": mapping.get(name),
                               "passed": sum(1 for g in got if g),
                               "total": len(fv)}
-        consts = [c for c in gt.get("constants", [])]
+        consts = list(artifact.get("frozen_constants", []))
         found = []
         for c in consts:
             if isinstance(c, str) and c in src:
@@ -566,9 +583,14 @@ class GhidraAttack:
             data, msg2 = self._run(so, workdir, artifact["script"])
         if not data:
             return {"status": "skipped", "reason": msg2}
-        gt_n = len(target["ground_truth"]["functions"])
+        # LA-906: artifact-only -- the frozen artifact carries the
+        # ground-truth function count; reading it from the target at
+        # measurement time violates the transfer threat model.
+        gt_n = len(artifact.get("gt_names", [])) or len(
+            artifact.get("gt_feats", {}))
         names = set(data.get("names", []))
-        gt_names = {f["name"] for f in target["ground_truth"]["functions"]}
+        # LA-906: frozen artifact names, never target ground truth.
+        gt_names = set(artifact.get("gt_names", [])) or set(artifact.get("gt_feats", {}))
         overlap = len(names & gt_names)
         return {"status": "ok", "detected": data.get("count", 0),
                 "gt_total": gt_n, "name_overlap": overlap,
