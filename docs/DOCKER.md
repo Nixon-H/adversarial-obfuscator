@@ -25,7 +25,8 @@ docker build -t obfuscator .
 # just the toolchain, faster, no tests
 docker build --target builder -t obfuscator-builder .
 
-# compose lane (builder + tester with BUILD_ID/MASTER_KEY threading)
+# compose lane (builder + tester; BUILD_ID is threaded, secret keys are
+# deliberately NOT -- they are scoped to the exact signing invocation)
 docker compose up --build
 ```
 

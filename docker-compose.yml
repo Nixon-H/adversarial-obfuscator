@@ -1,3 +1,12 @@
+# LA-1078: MASTER_KEY is deliberately NOT threaded into these container
+# environments. Nothing in the build or test lanes consumes it (the
+# per-build key material is generated inside the pipeline by key_emit,
+# not supplied), so injecting it was pure exposure: every child process,
+# crash dump and diagnostic env print would have carried a live master
+# key. Signing keys (NIXON_SIGN_KEY / NIXON_ARTIFACT_ED25519_KEY) are
+# scoped to the exact signing invocation on the host -- never to a
+# container-wide environment block. If a signing lane is ever added
+# here, it must use compose `secrets:` bound to that one service.
 services:
   builder:
     build:
@@ -7,7 +16,6 @@ services:
       - ./build:/build/build
     environment:
       - BUILD_ID
-      - MASTER_KEY
 
   tester:
     build:
@@ -18,4 +26,3 @@ services:
       - ./tests:/build/tests
     environment:
       - BUILD_ID
-      - MASTER_KEY
