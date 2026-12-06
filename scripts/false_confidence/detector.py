@@ -279,12 +279,21 @@ class FalseConfidenceDetector:
         if os.path.isfile(self.scan_root):
             candidates = [self.scan_root] if self.scan_root.endswith(".py") else []
         else:
-            candidates = [
-                os.path.join(dirpath, fname)
-                for dirpath, _, filenames in os.walk(self.scan_root)
-                for fname in filenames
-                if fname.endswith(".py")
-            ]
+            # Directory pruning: the audit target is the tool's own
+            # implementation and verification source, not accumulated
+            # build output, benchmark evidence trees, fixtures, or vcs
+            # internals.  Without pruning, scanning the repo root walks
+            # thousands of irrelevant files and the audit cannot complete
+            # in budget (measured: timeout at 100s for the full tree).
+            _PRUNE = {"build", ".git", "__pycache__", "node_modules",
+                      "ABSOLUTE_MAXIMUM_RAW_RESULTS", ".pytest_cache",
+                      "dist", ".venv", "venv", "builds", "fixtures"}
+            candidates = []
+            for dirpath, dirnames, filenames in os.walk(self.scan_root):
+                dirnames[:] = [d for d in dirnames if d not in _PRUNE]
+                for fname in filenames:
+                    if fname.endswith(".py"):
+                        candidates.append(os.path.join(dirpath, fname))
         for fpath in candidates:
             try:
                 with open(fpath, "r", encoding="utf-8", errors="ignore") as f:
@@ -307,6 +316,15 @@ class FalseConfidenceDetector:
                 continue
             _head_nl = content.find("\n")
             if _head_nl > 2000 or (_head_nl == -1 and len(content) > 2000):
+                continue
+            # Size cap: the audit judges human-written implementation and
+            # verification source.  Multi-megabyte .py files are machine-
+            # generated artifacts regardless of how their first bytes
+            # look (measured: 1.7GB single-file obfuscated outputs in
+            # re-bench/builds and tests/fixtures slipping past the shape
+            # filters above, inflating a full-tree scan past 4.7GB of
+            # reads).  No human writes 200KB of Python in one file.
+            if len(content) > 200_000:
                 continue
             # Line numbers must be tracked incrementally: finditer yields
             # matches in order, so a running newline count is exact. The

@@ -47,9 +47,14 @@ def stage_false_confidence(args: Any) -> Optional[DetectionResult]:
     """
     log("FALSE_CONFIDENCE", "Scanning for false confidence patterns...")
 
-    scan_root = getattr(args, "payload", _ROOT)
-    if os.path.isfile(scan_root):
-        scan_root = os.path.dirname(scan_root)
+    # Line audit LA-297: the scan root used to be the payload's parent
+    # directory, so for normal use (a payload outside the repository) the
+    # scan examined the user's payload directory rather than the
+    # obfuscator codebase this stage exists to audit -- it could report
+    # zero false-confidence patterns while missing the implementation
+    # entirely.  The audit target is the tool's own source tree; the
+    # payload's directory was never a meaningful proxy for it.
+    scan_root = _ROOT
 
     detector = FalseConfidenceDetector(scan_root)
     result = detector.scan_all()
