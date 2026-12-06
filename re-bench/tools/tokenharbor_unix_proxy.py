@@ -301,6 +301,11 @@ def main():
     except FileNotFoundError: pass
     srv=ThreadingUnixServer(str(SOCKET_PATH),Handler)
     os.chmod(SOCKET_PATH,0o600)
+    # LA-1222: attest redaction readiness so the harness gate can fail closed
+    # on proxy death, stale pids, or redaction-free startup -- the same
+    # contract the kern and opencode-go lanes already carry.
+    ready_path=Path(os.environ.get('TOKENHARBOR_PROXY_READY','/home/nixon/absmax-tokenharbor-proxy/tokenharbor-proxy.ready'))
+    ready_path.write_text(json.dumps({'ready':True,'pid':os.getpid(),'socket':str(SOCKET_PATH),'model':MODEL,'redaction_count':len(REDACTIONS)}))
     print(json.dumps({'listening':str(SOCKET_PATH),'model':MODEL}),flush=True)
     try: srv.serve_forever()
     finally:

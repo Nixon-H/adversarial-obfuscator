@@ -1191,3 +1191,6 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 - **LA-1208 critical FIXED**: malformed/missing licences swallowed silently shrank the redaction inventory; failed parse left km=None and the customer mask derived from str(None) — fake coverage. Failures now surface in the report; None-material derivation raises honestly. Pin: test_linefix_redactor_inventory.
 - **LA-1209 critical FIXED**: operator mask derived from the redactor's current NX_TABLE_SHARD with no basis visibility — rotated/absent shards made coverage uncertain invisibly. Derivation basis now recorded per variant in the report. Pin: test_linefix_redactor_inventory (4).
+
+- **LA-1222 critical FIXED**: tokenharbor legitimate-secrets jobs had no redacting-proxy readiness gate while opencode/kern/opencode-go lanes did. Gate now implemented following the established pattern, and the tokenharbor proxy itself now attests readiness (pid/socket/redaction_count) — the contract was missing on both sides. Pin: test_linefix_ai_bench.
+- **LA-1224 critical FIXED**: no try/finally around invocation→sanitisation meant any exception left live secret-containing workspaces on disk. Post-invocation body now wrapped with finally-guaranteed destruction of the live workspace on every exit path. Pin: test_linefix_ai_bench (4).

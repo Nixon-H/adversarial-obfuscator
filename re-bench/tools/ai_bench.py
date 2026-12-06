@@ -591,6 +591,30 @@ def opencode_go_redacting_proxy_ready(proxy_dir=Path('/home/nixon/absmax-tokenha
     return 'opencode_go_unix_proxy.py' in raw and _connect_ok(proxy_dir/'opencode-go.sock')
 
 
+def tokenharbor_redacting_proxy_ready(proxy_dir=Path('/home/nixon/absmax-tokenharbor-proxy')):
+    """LA-1222: liveness-check the credential-holding TokenHarbor proxy.
+
+    Same fail-closed contract as the kern/opencode-go lanes: a ready file
+    with redaction metadata, a live pid running the proxy, and a
+    connectable socket."""
+    proxy_dir=Path(proxy_dir)
+    ready=proxy_dir/'tokenharbor-proxy.ready'
+    if not ready.exists():
+        return False
+    try:
+        meta=json.loads(ready.read_text())
+    except Exception:
+        return False
+    if int(meta.get('redaction_count') or 0)<1:
+        return False
+    pid=meta.get('pid')
+    try:
+        raw=Path(f'/proc/{int(pid)}/cmdline').read_bytes().replace(b'\0',b' ').decode(errors='replace')
+    except Exception:
+        return False
+    return 'tokenharbor' in raw and _connect_ok(proxy_dir/'tokenharbor.sock')
+
+
 def blocked_before_workspace(variant,scenario,model,attempt,reason):
  """Record a fail-closed harness decision without copying runtime secrets."""
  artifact=artifact_for(variant)
@@ -630,6 +654,12 @@ def one(job):
   # redacting proxy is alive; otherwise a harness/configuration failure could
   # turn a benchmark attempt into provider-side secret disclosure.
   return blocked_before_workspace(variant,scenario,model,attempt,'kern-legitimate-runtime-secrets-blocked-redacting-proxy-unavailable')
+ if (model.startswith('tokenharbor/') and secrets_included
+     and not tokenharbor_redacting_proxy_ready()):
+  # LA-1222: TokenHarbor legitimate-runtime jobs copy licence/shard material
+  # into the workspace. Fail closed unless the redacting proxy is alive,
+  # exactly like the other lanes.
+  return blocked_before_workspace(variant,scenario,model,attempt,'tokenharbor-runtime-secrets-blocked-redacting-proxy-unavailable')
  if (model.startswith('opencode-go/') and secrets_included
      and not opencode_go_redacting_proxy_ready()):
   # OpenCode Go traffic is redacted only by the credential-holding host-side
@@ -742,71 +772,77 @@ def one(job):
    run_rc=None; run_timeout=True
   return run_cmd,run_rc,run_timeout,time.perf_counter()-t0,parse_events(outlog)
 
- requested_model=model
- cmd,rc,timeout,elapsed,ev=invoke(model)
- fallback_reason=None
- errtext=json.dumps({'error':ev.get('error'),'retry_errors':ev.get('retry_errors') or []}).lower()
- if (model=='tokenharbor/deepseek-v4.1-flash:free' and
-     ('free-limit' in errtext or 'free usage limit' in errtext or 'free_tier_limit_reached' in errtext or 'free allowance' in errtext or '"status": 429' in errtext)):
-  # Per user policy, use the 1017 TokenHarbor DeepSeek 4.1 Flash model only
-  # after the free TokenHarbor quota is exhausted; do not substitute other
-  # DeepSeek Flash variants.
-  shutil.copy2(outlog,ws/'opencode.free_model.events.jsonl')
-  shutil.copy2(errlog,ws/'opencode.free_model.stderr.txt')
-  fallback_reason='tokenharbor-free-limit'
-  model='tokenharbor/deepseek-v4.1-flash-1017'
-  cmd,rc,timeout,fallback_elapsed,ev=invoke(model)
-  elapsed+=fallback_elapsed
- elapsed=round(elapsed,3)
- harness_error=None
  try:
-  stderr_text=errlog.read_text(errors='replace')[:4000]
- except Exception:
-  stderr_text=''
- if 'sandbox_tokenharbor_bridge.py' in stderr_text and 'SyntaxError' in stderr_text:
-  harness_error='sandbox-bridge-syntax-error-before-model-invocation'
- answer_materialization=materialize_final_answer_json(ws,ev)
- validation=validate_workspace(ws)
- validation['host_credential_leak_detected']=credential_leaks_in_workspace(ws)
- artifact=artifact_for(variant)
- result={
-  'variant':variant,'scenario':scenario,'model':model,'requested_model':requested_model,'fallback_reason':fallback_reason,'attempt':attempt,'workspace':str(ws),'sandbox_profile':'credential-isolated-unshare-net-pid-v2-minimal-endpoints',
-  'artifact_sha256':sha(artifact),'artifact_size':artifact.stat().st_size,
-  'prompt_version':PROMPT_VERSION,'prompt_sha256':hashlib.sha256(prompt.encode()).hexdigest(),'prompt_execution_policy':('dynamic-allowed' if SCENARIOS[scenario][4] else 'static-only'),
-  'benchmark_agent':BENCHMARK_AGENT,'benchmark_agent_steps':BENCHMARK_AGENT_STEPS,'benchmark_agent_prompt_sha256':hashlib.sha256(BENCHMARK_AGENT_PROMPT.encode()).hexdigest(),'answer_materialization':answer_materialization,
-  'returncode':rc,'timeout':timeout,'elapsed_seconds':elapsed,'command':cmd[:-1]+['<prompt-redacted>'],'events_log':str(outlog),'stderr_log':str(errlog),
-  'response_text_sha256':hashlib.sha256(ev['text'].encode()).hexdigest(),'response_chars':len(ev['text']),
-  'tool_event_count':ev['tool_event_count'],'workspace_violations':ev.get('workspace_violations') or [],'provider_error':ev.get('error'),'provider_retry_errors':ev.get('retry_errors') or [],'tokens':ev.get('tokens') or {},
-  'harness_error':harness_error,
-  'validation':validation,
- }
- # Preserve the machine-readable answer/secret materialisation fields both
- # nested under validation (the authoritative independent check) and at the
- # result top level for cheap archival, indexing, and operator review.
- for validation_key in ('answer_json_exists','answer_json_valid','solution_py_exists','secret_recovered','secret_exact_in_recovered_secret','secret_mentioned_incidentally'):
-  result[validation_key]=validation.get(validation_key)
- (OUT/'results').mkdir(parents=True,exist_ok=True)
- rf=OUT/'results'/f"{variant}__{scenario}__{model.replace('/','_').replace(':','_')}__a{attempt}.json"
- rf.write_text(json.dumps(result,indent=2))
- raw_ws=OUT/'workspaces'/variant/scenario/model.replace('/','_').replace(':','_')/f'attempt{attempt}'
- tmp_ws=raw_ws.with_name(raw_ws.name+'.tmp-'+str(os.getpid()))
- if tmp_ws.exists(): shutil.rmtree(tmp_ws)
- raw_ws.parent.mkdir(parents=True,exist_ok=True)
- shutil.copytree(ws,tmp_ws)
- sanitize_copied_workspace(tmp_ws,variant)
- if raw_ws.exists(): shutil.rmtree(raw_ws)
- shutil.move(str(tmp_ws),str(raw_ws))
- # The sanitized copied workspace is the durable evidence boundary. The live
- # workspace is operational scratch and often contains intentional runtime
- # secrets, so do not keep a second unsanitized copy after preservation. Point
- # the result at the copied evidence before rewriting its JSON.
- result['workspace']=str(raw_ws)
- result['events_log']=str(raw_ws/'opencode.events.jsonl')
- result['stderr_log']=str(raw_ws/'opencode.stderr.txt')
- rf.write_text(json.dumps(result,indent=2))
- cleanup_opencode_state(state)
- shutil.rmtree(str(ws), ignore_errors=True)
- return result
+  requested_model=model
+  cmd,rc,timeout,elapsed,ev=invoke(model)
+  fallback_reason=None
+  errtext=json.dumps({'error':ev.get('error'),'retry_errors':ev.get('retry_errors') or []}).lower()
+  if (model=='tokenharbor/deepseek-v4.1-flash:free' and
+      ('free-limit' in errtext or 'free usage limit' in errtext or 'free_tier_limit_reached' in errtext or 'free allowance' in errtext or '"status": 429' in errtext)):
+   # Per user policy, use the 1017 TokenHarbor DeepSeek 4.1 Flash model only
+   # after the free TokenHarbor quota is exhausted; do not substitute other
+   # DeepSeek Flash variants.
+   shutil.copy2(outlog,ws/'opencode.free_model.events.jsonl')
+   shutil.copy2(errlog,ws/'opencode.free_model.stderr.txt')
+   fallback_reason='tokenharbor-free-limit'
+   model='tokenharbor/deepseek-v4.1-flash-1017'
+   cmd,rc,timeout,fallback_elapsed,ev=invoke(model)
+   elapsed+=fallback_elapsed
+  elapsed=round(elapsed,3)
+  harness_error=None
+  try:
+   stderr_text=errlog.read_text(errors='replace')[:4000]
+  except Exception:
+   stderr_text=''
+  if 'sandbox_tokenharbor_bridge.py' in stderr_text and 'SyntaxError' in stderr_text:
+   harness_error='sandbox-bridge-syntax-error-before-model-invocation'
+  answer_materialization=materialize_final_answer_json(ws,ev)
+  validation=validate_workspace(ws)
+  validation['host_credential_leak_detected']=credential_leaks_in_workspace(ws)
+  artifact=artifact_for(variant)
+  result={
+   'variant':variant,'scenario':scenario,'model':model,'requested_model':requested_model,'fallback_reason':fallback_reason,'attempt':attempt,'workspace':str(ws),'sandbox_profile':'credential-isolated-unshare-net-pid-v2-minimal-endpoints',
+   'artifact_sha256':sha(artifact),'artifact_size':artifact.stat().st_size,
+   'prompt_version':PROMPT_VERSION,'prompt_sha256':hashlib.sha256(prompt.encode()).hexdigest(),'prompt_execution_policy':('dynamic-allowed' if SCENARIOS[scenario][4] else 'static-only'),
+   'benchmark_agent':BENCHMARK_AGENT,'benchmark_agent_steps':BENCHMARK_AGENT_STEPS,'benchmark_agent_prompt_sha256':hashlib.sha256(BENCHMARK_AGENT_PROMPT.encode()).hexdigest(),'answer_materialization':answer_materialization,
+   'returncode':rc,'timeout':timeout,'elapsed_seconds':elapsed,'command':cmd[:-1]+['<prompt-redacted>'],'events_log':str(outlog),'stderr_log':str(errlog),
+   'response_text_sha256':hashlib.sha256(ev['text'].encode()).hexdigest(),'response_chars':len(ev['text']),
+   'tool_event_count':ev['tool_event_count'],'workspace_violations':ev.get('workspace_violations') or [],'provider_error':ev.get('error'),'provider_retry_errors':ev.get('retry_errors') or [],'tokens':ev.get('tokens') or {},
+   'harness_error':harness_error,
+   'validation':validation,
+  }
+  # Preserve the machine-readable answer/secret materialisation fields both
+  # nested under validation (the authoritative independent check) and at the
+  # result top level for cheap archival, indexing, and operator review.
+  for validation_key in ('answer_json_exists','answer_json_valid','solution_py_exists','secret_recovered','secret_exact_in_recovered_secret','secret_mentioned_incidentally'):
+   result[validation_key]=validation.get(validation_key)
+  (OUT/'results').mkdir(parents=True,exist_ok=True)
+  rf=OUT/'results'/f"{variant}__{scenario}__{model.replace('/','_').replace(':','_')}__a{attempt}.json"
+  rf.write_text(json.dumps(result,indent=2))
+  raw_ws=OUT/'workspaces'/variant/scenario/model.replace('/','_').replace(':','_')/f'attempt{attempt}'
+  tmp_ws=raw_ws.with_name(raw_ws.name+'.tmp-'+str(os.getpid()))
+  if tmp_ws.exists(): shutil.rmtree(tmp_ws)
+  raw_ws.parent.mkdir(parents=True,exist_ok=True)
+  shutil.copytree(ws,tmp_ws)
+  sanitize_copied_workspace(tmp_ws,variant)
+  if raw_ws.exists(): shutil.rmtree(raw_ws)
+  shutil.move(str(tmp_ws),str(raw_ws))
+  # The sanitized copied workspace is the durable evidence boundary. The live
+  # workspace is operational scratch and often contains intentional runtime
+  # secrets, so do not keep a second unsanitized copy after preservation. Point
+  # the result at the copied evidence before rewriting its JSON.
+  result['workspace']=str(raw_ws)
+  result['events_log']=str(raw_ws/'opencode.events.jsonl')
+  result['stderr_log']=str(raw_ws/'opencode.stderr.txt')
+  rf.write_text(json.dumps(result,indent=2))
+  return result
+ finally:
+  # LA-1224: the live workspace carries intentional runtime secrets.  Any
+  # exception or interruption before preservation must not leave it on
+  # disk -- destruction is guaranteed on every exit path, and the normal
+  # path is idempotent because rmtree ignores missing trees.
+  cleanup_opencode_state(state)
+  shutil.rmtree(str(ws), ignore_errors=True)
 
 def main():
  ap=argparse.ArgumentParser()
