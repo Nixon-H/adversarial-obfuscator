@@ -65,6 +65,13 @@ class PreservationProof:
 
     def to_certificate_dict(self) -> Dict[str, Any]:
         return {
+            # LA-744: this verdict covers ONLY the modeled subset --
+            # integer BitVec arithmetic, conditionals, single assignment.
+            # Recursion, I/O, exceptions, objects, heap mutation, and
+            # cross-function calls are unmodeled.  A True verdict is
+            # subset-scoped evidence, never pipeline-wide correctness.
+            "proof_scope": "integer_bitvec_ssa_subset_only_not_full_python",
+            "pipeline_wide_evidence": False,
             "equivalent": self.equivalent,
             "transformation": self.transformation_type,
             "solver_time_ms": self.solver_time_ms,

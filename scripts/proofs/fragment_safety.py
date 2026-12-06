@@ -91,6 +91,7 @@ class FragmentProof:
     def to_certificate_dict(self) -> dict:
         """Serialize this proof into a certificate-compatible dictionary."""
         return {
+            "composition_model": "abstract_sum_vs_xor_not_execution_semantics",
             "pass_name": self.pass_name,
             "input_hash": hashlib.sha256(str(self.fragment_ids).encode()).hexdigest(),
             "output_hash": self.proof_hash,
@@ -161,6 +162,13 @@ class FragmentSafetyProver:
         """
         Prove that chaining fragments with xor-based composition is
         equivalent to the original sum-based composition.
+
+        LA-747 honesty note: there is NO evidence the pipeline composes
+        fragments by arithmetic sum originally or by XOR when chained --
+        both sides of this comparison are invented abstract compositions,
+        not the actual fragment execution semantics.  A passing proof
+        certifies only that the abstract model is internally consistent,
+        never that real chained execution preserves semantics.
 
         Security-critical path:
         The solver encodes both compositions, then adds a disjunction of
