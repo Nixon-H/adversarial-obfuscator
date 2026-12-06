@@ -96,21 +96,49 @@ def stage_artifacts(args, all_metrics: dict | None = None) -> dict:
                                "error": str(_met_exc)}
                     break
 
+    # Line audit LA-291: the module list used to name every protection
+    # unconditionally regardless of whether its stage ran in this build.
+    # Activation is now derived from the build configuration where a
+    # feature flag exists, and every entry carries an explicit "enabled"
+    # field so the artifact cannot claim coverage the build did not
+    # exercise.  Entries whose features have no discernible flag are
+    # marked unknown rather than asserted.
+    def _flag(*names):
+        for n in names:
+            v = getattr(args, n, None)
+            if v is not None:
+                return bool(v)
+        return None  # no discernible flag -- honestly unknown
+
     modules_list = [
-        {"name": "ast_obfuscation", "label": "AST Obfuscation", "category": "obfuscation"},
-        {"name": "ir_compilation", "label": "IR Compilation", "category": "analysis"},
-        {"name": "llvm_codegen", "label": "LLVM Codegen", "category": "analysis"},
-        {"name": "encryption", "label": "Binary Encryption", "category": "obfuscation"},
-        {"name": "vm_compile", "label": "VM Compilation", "category": "obfuscation"},
-        {"name": "rop_compile", "label": "ROP Compilation", "category": "obfuscation"},
-        {"name": "fragment_reassembly", "label": "Fragment Reassembly", "category": "obfuscation"},
-        {"name": "provenance_poison", "label": "Provenance Poisoning", "category": "attack"},
-        {"name": "adversarial_injection", "label": "Adversarial Injection", "category": "attack"},
-        {"name": "proof_generation", "label": "Proof Generation", "category": "proof"},
-        {"name": "metrics_collection", "label": "Metrics Collection", "category": "metric"},
-        {"name": "benchmark_evaluation", "label": "Benchmark Evaluation", "category": "metric"},
-        {"name": "red_team", "label": "Red Team Attack", "category": "attack"},
-        {"name": "coverage_analysis", "label": "Coverage Analysis", "category": "metric"},
+        {"name": "ast_obfuscation", "label": "AST Obfuscation", "category": "obfuscation",
+         "enabled": _flag("obfuscate", "ast_obfuscation")},
+        {"name": "ir_compilation", "label": "IR Compilation", "category": "analysis",
+         "enabled": _flag("ir_compile", "ir")},
+        {"name": "llvm_codegen", "label": "LLVM Codegen", "category": "analysis",
+         "enabled": _flag("llvm", "llvm_codegen")},
+        {"name": "encryption", "label": "Binary Encryption", "category": "obfuscation",
+         "enabled": _flag("encrypt", "encryption")},
+        {"name": "vm_compile", "label": "VM Compilation", "category": "obfuscation",
+         "enabled": _flag("vm", "vm_compile", "vm_dispatch")},
+        {"name": "rop_compile", "label": "ROP Compilation", "category": "obfuscation",
+         "enabled": _flag("rop", "rop_compile")},
+        {"name": "fragment_reassembly", "label": "Fragment Reassembly", "category": "obfuscation",
+         "enabled": _flag("fragment", "fragmentation")},
+        {"name": "provenance_poison", "label": "Provenance Poisoning", "category": "attack",
+         "enabled": _flag("provenance_poison")},
+        {"name": "adversarial_injection", "label": "Adversarial Injection", "category": "attack",
+         "enabled": _flag("adversarial_injection")},
+        {"name": "proof_generation", "label": "Proof Generation", "category": "proof",
+         "enabled": _flag("proof", "proof_generation")},
+        {"name": "metrics_collection", "label": "Metrics Collection", "category": "metric",
+         "enabled": _flag("metrics")},
+        {"name": "benchmark_evaluation", "label": "Benchmark Evaluation", "category": "metric",
+         "enabled": _flag("benchmark")},
+        {"name": "red_team", "label": "Red Team Attack", "category": "attack",
+         "enabled": _flag("redteam", "red_team")},
+        {"name": "coverage_analysis", "label": "Coverage Analysis", "category": "metric",
+         "enabled": _flag("coverage", "coverage_map")},
     ]
 
     knowledge_graph = _build_knowledge_graph(args, BUILD_DIR)
@@ -168,6 +196,10 @@ def stage_artifacts(args, all_metrics: dict | None = None) -> dict:
 
 
 def _build_knowledge_graph(args, build_dir: str) -> dict:
+    # LA-291: this graph is a static threat-model taxonomy -- a fixed
+    # enumeration of attack classes, target classes, and mitigation
+    # classes the tool reasons about.  It is NOT derived from what this
+    # build did or resisted, and the labeling must say so.
     attack_vectors = []
     targets = []
     mitigations = []
@@ -222,6 +254,10 @@ def _build_knowledge_graph(args, build_dir: str) -> dict:
     after_metrics = _load_json_if_exists(os.path.join(build_dir, "benchmark_report.json"), {})
 
     return {
+        # LA-291: static threat-model taxonomy, not build-derived
+        # measurement -- consumers must not read this as what the build
+        # did or resisted.
+        "taxonomy_only": True,
         "attack_vectors": attack_vectors,
         "targets": targets,
         "mitigations": mitigations,
