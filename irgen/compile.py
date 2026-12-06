@@ -785,6 +785,16 @@ class IrCompiler:
         for _an in _async_names:
             opaque.add(_an)
 
+        # LA-015: top-level function names are bound module symbols in
+        # Python, so a value reference (`g = f`, or a function object read
+        # inside another function body) is validly bound regardless of
+        # statement order -- the strict unresolved-name check must not
+        # reject them.  They are pre-scanned here for the same reason the
+        # class names are: order independence.  Value resolution itself
+        # happens in _compile_name as an opaque function-object handle,
+        # the same treatment nested defs already receive.
+        self._toplevel_func_names = {s.name for s in func_defs}
+
         for stmt in func_defs:
             self._compile_stmt(stmt)
         for stmt in node.body:
@@ -1743,6 +1753,17 @@ class IrCompiler:
                 gname = self.module.add_global(f"__nx_funcobj_{node.id}", "i32", "0")
                 handle = IrValue(IrType.ptr(), name="@" + gname)
                 return self.current_block.load(IrType.i32(), handle).result
+        # A top-level function referenced as a value.  Nested frames are
+        # checked first above, so a nested def shadowing the module name
+        # correctly wins; this is the module-level binding, valid in
+        # Python regardless of definition order (LA-015).  Same
+        # opaque-handle treatment: the IR has no function-object model,
+        # but the name IS bound, and recording it as unresolved rejected
+        # valid programs in strict mode.
+        if node.id in getattr(self, "_toplevel_func_names", set()):
+            gname = self.module.add_global(f"__nx_funcobj_{node.id}", "i32", "0")
+            handle = IrValue(IrType.ptr(), name="@" + gname)
+            return self.current_block.load(IrType.i32(), handle).result
         # The IR cannot represent this name.  Record it: in strict mode
         # the build fails instead of shipping a zero.
         if node.id not in self.unresolved:

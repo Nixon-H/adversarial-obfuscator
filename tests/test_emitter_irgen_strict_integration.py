@@ -46,3 +46,21 @@ def test_seeded_pipeline_output_compiles_strict_default_flags():
     out = build_pipeline(_PAYLOAD, seed=1, extra_options={})
     ast.parse(out)
     compile_py_to_ir(out, strict=True)
+
+
+def test_strict_mode_accepts_toplevel_function_value_references():
+    # LA-015 regression pin: top-level functions are bound module symbols in
+    # Python -- strict mode must not reject valid programs that reference
+    # them as values, whether aliased at module level or read inside another
+    # function body (forward references included).  Genuinely unbound names
+    # must still fail.
+    import ast
+    from irgen.compile import IrCompiler, UnresolvedNameError
+    import pytest
+
+    IrCompiler(strict=True).compile(ast.parse("def f():\n    return 1\ng = f\n"))
+    IrCompiler(strict=True).compile(ast.parse(
+        "def g():\n    h = f\n    return 1\ndef f():\n    return 2\n"))
+    with pytest.raises(UnresolvedNameError):
+        IrCompiler(strict=True).compile(ast.parse(
+            "def f():\n    return 1\ng = never_defined\n"))
