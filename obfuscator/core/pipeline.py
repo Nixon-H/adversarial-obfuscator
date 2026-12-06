@@ -6004,9 +6004,25 @@ def build_project(args):
                                     _native_ast_opts, strict=False)
                                 if _applied and _applied != open(
                                         source, "r", encoding="utf-8").read():
-                                    _farm_tmp = os.path.join(
-                                        os.path.dirname(os.path.abspath(source)),
-                                        ".nx_farm_payload.py")
+                                    # Line audit LA-240: the parity payload
+                                    # used to be written to the FIXED,
+                                    # predictable name ".nx_farm_payload.py"
+                                    # in the operator's source directory with
+                                    # a plain open(..., "w") -- a planted
+                                    # symlink there would be followed into an
+                                    # arbitrary overwrite, and an existing
+                                    # operator file at that path was silently
+                                    # clobbered.  Use the module's own
+                                    # secure-temp helper instead: O_EXCL
+                                    # creation with a random name, mode 0600,
+                                    # in the system temp dir.  Nothing keys
+                                    # off the local filename (the farm upload
+                                    # is always remote-renamed payload.py),
+                                    # so the random name is behaviourally
+                                    # neutral.
+                                    from obfuscator.secure_temp import (
+                                        secure_write_temp as _sec_wt,
+                                    )
                                     # The farm driver derives the transform
                                     # seed from the uploaded bytes, so the
                                     # three OS blobs share one transform --
@@ -6015,9 +6031,10 @@ def build_project(args):
                                     # variant is safe to upload: syntax-check
                                     # it before trusting it.
                                     compile(_applied, "<farm>", "exec")
-                                    with open(_farm_tmp, "w",
-                                              encoding="utf-8") as _ffh:
-                                        _ffh.write(_applied)
+                                    _farm_tmp = _sec_wt(
+                                        _applied.encode("utf-8"),
+                                        suffix=".py",
+                                        prefix="nx_farm_payload_")
                                     _farm_src = _farm_tmp
                                     UI.item("Cython farm", "source",
                                             "AST layer applied (local parity)")

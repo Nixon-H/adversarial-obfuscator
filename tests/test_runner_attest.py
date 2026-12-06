@@ -300,7 +300,14 @@ def test_uploaded_payload_digest_is_captured_before_temp_file_cleanup():
                 encoding="utf-8").read()
     hash_pos = pipe.find('_farm_upload_sha = hashlib.sha256')
     upload_pos = pipe.find('_farm.upload_file(_farm_src, "payload.py")')
-    cleanup_pos = pipe.find('if _farm_tmp and os.path.exists(_farm_tmp):')
+    # LA-240 reconciliation: the temp file is legitimately cleaned up in TWO
+    # places -- the fail-closed exception path (before the SystemExit raise)
+    # and the post-upload finally block.  The property this test pins is
+    # about the finally-block cleanup, so anchor the search AFTER the upload
+    # rather than matching the earlier exception-path cleanup and falsely
+    # failing the ordering.
+    cleanup_pos = pipe.find('if _farm_tmp and os.path.exists(_farm_tmp):',
+                            upload_pos)
     assert 0 <= hash_pos < upload_pos < cleanup_pos
     verify_pos = pipe.find('_ra_expect = _farm_upload_sha')
     assert verify_pos > cleanup_pos
