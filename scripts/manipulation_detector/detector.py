@@ -115,10 +115,16 @@ class MetricManipulationDetector:
         self.findings.clear()
         self.adversarial_mutations.clear()
         if not os.path.isdir(self.scripts_dir):
+            # LA-678: an absent scripts tree is not a clean tree -- the
+            # pre-fix returned score 0.0 (perfect), so a detector pointed
+            # at the wrong place certified nothing-wrong.  Fail closed:
+            # report the scan as inconclusive.
             return {
                 "findings_per_file": {},
-                "manipulation_score": 0.0,
+                "manipulation_score": None,
                 "adversarial_mutations": [],
+                "inconclusive": True,
+                "inconclusive_reason": f"scripts tree absent: {self.scripts_dir}",
             }
         for root, dirs, files in os.walk(self.scripts_dir):
             dirs[:] = [d for d in dirs if not d.startswith("__") and not d.startswith(".")]
@@ -146,10 +152,26 @@ class MetricManipulationDetector:
         Security:
         Internal dispatch — each check targets a different manipulation vector.
         """
-        with open(fpath, encoding="utf-8", errors="ignore") as f:
-            content = f.read()
-        tree = ast.parse(content)
         rel = os.path.relpath(fpath, self.scripts_dir)
+        try:
+            with open(fpath, encoding="utf-8", errors="ignore") as f:
+                content = f.read()
+            tree = ast.parse(content)
+        except (SyntaxError, OSError, ValueError) as exc:
+            # LA-678: an unparseable file is UNVERIFIED surface, not
+            # clean surface -- the pre-fix exception either aborted the
+            # whole scan or (in the absent-tree path) read as zero
+            # manipulation.  It is recorded as a finding so the report
+            # cannot certify coverage that never happened.
+            self.findings.append(ManipulationFinding(
+                file=rel,
+                line=0,
+                metric_type="unverified_file",
+                pattern=f"unparseable: {type(exc).__name__}",
+                snippet="",
+                score_contribution=1.0,
+            ))
+            return
         self._check_hardcoded_scores(rel, tree, content)
         self._check_inflated_coverage(rel, tree, content)
         self._check_fake_survivability(rel, tree, content)

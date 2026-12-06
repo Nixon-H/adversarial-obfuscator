@@ -100,7 +100,13 @@ def build(flags: list[str], work: str) -> tuple[str, float, int]:
         encoding="utf-8", errors="replace", timeout=900,
     )
     elapsed = time.time() - started
-    artefact = os.path.join(ROOT, "build", "payload_obfuscated.py")
+    # LA-683: the pre-fix hashed <repo>/build/payload_obfuscated.py -- a
+    # shared repo-level path no step of THIS build writes: the -o output
+    # lands at <work>/staged.py in the private workspace.  Every flag
+    # measured the same stale fossil (or raced a concurrent real build),
+    # so flag-effect measurement was noise.  Hash the artifact this
+    # build actually emitted.
+    artefact = os.path.join(work, "staged.py")
     if proc.returncode != 0 or not os.path.exists(artefact):
         return f"BUILD-FAILED(rc={proc.returncode})", elapsed, 0
     data = open(artefact, "rb").read()
