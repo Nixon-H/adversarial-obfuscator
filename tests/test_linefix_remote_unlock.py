@@ -1,7 +1,6 @@
 """LA-399/400 regression pins: no key material in build logs, honest
 remote-unlock integration boundary."""
 import ast
-import sys
 
 
 def _build_source():
