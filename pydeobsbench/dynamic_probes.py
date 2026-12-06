@@ -75,6 +75,18 @@ def probe_memory_maps(artefact_path, timeout=180):
     look for executable mappings created at run time (RWX or private exec),
     which is where a JIT-style decryptor would live.
     """
+    # LA-1103: this probe is Linux-specific by construction -- it reads
+    # /proc/<pid>/maps.  On macOS/Windows every open raises OSError and the
+    # old shape reported max_maps=0/rwx=0, which reads as "no evidence
+    # found" when the truth is "probe cannot run here".  Fail honest, not
+    # zero: report applicability before measuring anything.
+    if not os.path.isdir("/proc"):
+        return {"probe": "memory_maps", "applicable": False,
+                "platform": sys.platform,
+                "note": ("memory-maps evidence requires Linux /proc; this "
+                         "platform cannot produce it, so the probe reports "
+                         "nothing rather than zeros that read as absence "
+                         "of evidence")}
     env = dict(os.environ, NIXON_LOG_REDIRECT="0")
     d = os.path.dirname(os.path.abspath(artefact_path))
     proc = subprocess.Popen([sys.executable, artefact_path], cwd=d,
@@ -83,6 +95,7 @@ def probe_memory_maps(artefact_path, timeout=180):
     import time
     rwx = 0
     maps_seen = 0
+    reads_ok = 0
     try:
         for _ in range(40):
             if proc.poll() is not None:
@@ -90,6 +103,7 @@ def probe_memory_maps(artefact_path, timeout=180):
             try:
                 with open("/proc/%d/maps" % proc.pid) as fh:
                     rows = fh.readlines()
+                reads_ok += 1
                 maps_seen = max(maps_seen, len(rows))
                 for row in rows:
                     perms = row.split()[1] if len(row.split()) > 1 else ""
@@ -107,7 +121,16 @@ def probe_memory_maps(artefact_path, timeout=180):
                 proc.kill()
             except Exception:
                 pass
-    return {"probe": "memory_maps", "max_maps": maps_seen, "rwx_mappings": rwx}
+    result = {"probe": "memory_maps", "applicable": True,
+              "max_maps": maps_seen, "rwx_mappings": rwx,
+              "maps_reads": reads_ok}
+    if reads_ok == 0:
+        # Even on Linux: a short-lived artefact can exit before the first
+        # read.  Zero successful reads is no measurement either way.
+        result["measurement_failed"] = True
+        result["note"] = ("never successfully read /proc/<pid>/maps; zeros "
+                          "here are unmeasured, not absence of evidence")
+    return result
 
 
 def _z3_from_ast(text, syms, z3):
