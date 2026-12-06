@@ -155,12 +155,21 @@ class BenchmarkReport:
 <td style="padding:8px;border-bottom:1px solid #e5e7eb;font-size:13px;color:#666;">no measurement</td>
 </tr>"""
                 continue
-            avg = sum(numeric.values()) / max(len(numeric), 1)
+            # Line audit LA-323: every LLM metric is defined in the
+            # prompt as "higher = easier to reverse", but the report
+            # averaged the raw values into a bar where higher renders
+            # green as if it were protection quality -- an easily
+            # reversed artifact scored high/green.  The displayed score
+            # is protection RESISTANCE: 1 - ease, averaged over the
+            # ease-metrics present.  Raw per-metric values stay visible
+            # with their ease semantics labeled.
+            avg_ease = sum(numeric.values()) / max(len(numeric), 1)
+            resistance = 1.0 - avg_ease
             llm_rows += f"""<tr>
 <td style="padding:8px;border-bottom:1px solid #e5e7eb;font-weight:500;">{escape(model)}</td>
-<td style="padding:8px;border-bottom:1px solid #e5e7eb;">{_score_bar(avg)}</td>
+<td style="padding:8px;border-bottom:1px solid #e5e7eb;">{_score_bar(resistance)}<div style="font-size:11px;color:#666;">resistance (1 &minus; ease-of-reversing)</div></td>
 <td style="padding:8px;border-bottom:1px solid #e5e7eb;font-size:13px;">
-{', '.join(f'{k}: {v:.2f}' for k, v in sorted(numeric.items()))}
+{', '.join(f'{k} (ease): {v:.2f}' for k, v in sorted(numeric.items()))}
 </td>
 </tr>"""
 
