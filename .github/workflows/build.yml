@@ -155,6 +155,16 @@ jobs:
             if [ -n "$LLC" ]; then sudo ln -sf "$LLC" /usr/local/bin/llc; fi
           fi
           command -v llc && llc --version | head -1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # pinned immutable; original actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install Python deps
+        run: |
+          # LA-1058: the builder runs on a fresh runner -- without this
+          # install the pipeline silently degraded or failed depending on
+          # what the runner image happened to carry.  Same hash-pinned
+          # lock as the test job.
+          pip install --require-hashes -r requirements.lock
       - name: Run pipeline (full)
         run: python3 scripts/build.py --payload tests/fixtures/test_payload.py --skip relay
       - name: Upload artifacts
