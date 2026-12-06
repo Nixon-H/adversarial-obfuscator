@@ -89,8 +89,11 @@ class MicroFragment:
             plaintext_len: Original plaintext length.
         """
         self.index = index
-        self.encrypted = encrypted
         self.plaintext_len = plaintext_len
+        # Store the payload in a mutable buffer so the executor's wipe is a
+        # real in-place zeroization rather than rebinding a name while the
+        # immutable ciphertext object keeps its contents until GC.
+        self.encrypted = bytearray(encrypted)
         self.executed = False
 
 
@@ -120,7 +123,10 @@ class MicroFragmentExecutor:
 
     Security properties:
       - Each fragment key is derived from its index (forward secrecy).
-      - Decrypted plaintext is zeroed after execution (memory safety).
+      - The mutable decrypted staging buffer and mutable encrypted payload
+        buffers are zeroed after execution.  Python cannot honestly promise
+        erasure of immutable bytes/str copies, derived keys, or interpreter
+        allocator contents; those are outside the wipe boundary.
       - Randomized execution order via execute_all_randomized with
         commutative reduction for order-independent results.
     """
@@ -197,7 +203,8 @@ class MicroFragmentExecutor:
         2. Decrypt using XOR stream cipher.
         3. Verify plaintext length matches expected.
         4. Execute via exec() in the provided namespaces.
-        5. Wipe the plaintext buffer.
+        5. Wipe the mutable plaintext staging buffer (immutable decode
+           copies are a documented Python boundary, not claimed erasure).
         6. Set fragment.executed = True on success.
         """
         key = _derive_sequence_key(self.master_key, fragment.index)
@@ -253,7 +260,8 @@ class MicroFragmentExecutor:
                 raise RuntimeError(
                     f"Fragment {frag.index} failed: {err}"
                 )
-            frag.encrypted = b"\x00" * len(frag.encrypted)
+            for i in range(len(frag.encrypted)):
+                frag.encrypted[i] = 0
         return {k: v for k, v in sandbox_ns.items() if k != "__builtins__"}
 
     def fragment_ir_instructions(self, instructions: List[str]) -> List[MicroFragment]:
@@ -386,7 +394,8 @@ class MicroFragmentExecutor:
                 raise RuntimeError(
                     f"Fragment {frag.index} failed: {err}"
                 )
-            frag.encrypted = b"\x00" * len(frag.encrypted)
+            for i in range(len(frag.encrypted)):
+                frag.encrypted[i] = 0
 
         merged: dict = {}
         for key in sorted(result_ns.keys()):

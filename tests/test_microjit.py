@@ -273,32 +273,69 @@ class TestChainBinding:
 # =========================================================================
 
 class TestMemoryWipe:
+    """Executable fragment wipe measurements.
+
+    Python cannot erase immutable bytes/str copies or key objects already
+    handed to callers; those copies are outside the honest wipe boundary.
+    What can be measured -- and is measured here -- is that encrypted
+    artifacts do not expose fragment plaintext, the executor zeroes its
+    mutable plaintext staging buffer, and encrypted payload buffers are
+    zeroed in place after execution.
     """
-    TestMemoryWipe
-    
-    Positive test cases for memorywipe.
-    """
-    def test_encrypted_blob_contains_no_plaintext(self, sample_bytecode, chain_key):
+
+    def test_encrypted_blob_contains_no_fragment_plaintext(self, sample_bytecode, chain_key):
         c = FragmentCompiler(chain_key=chain_key, min_instructions=2, max_instructions=5)
         compiled = c.compile_all(sample_bytecode)
+        prev_output = None
         for cf in compiled:
-            for byte in cf.encrypted_data:
-                pass
-            assert cf.encrypted_data != sample_bytecode[:len(cf.encrypted_data)]
+            plaintext = c.decrypt_fragment(cf.encrypted_data, cf.id, prev_output)
+            assert cf.plaintext_size == len(plaintext)
+            assert cf.encrypted_data != plaintext
+            assert plaintext not in cf.encrypted_data
+            prev_output = hashlib.sha256(plaintext).digest()[:8]
 
-    def test_decrypt_wipes_fragment_key(self):
-        key = b'\x88' * 32
-        pt = b'\x01' * 32
-        ct = aes_ctr_encrypt_fragment(pt, key)
-        decrypted = aes_ctr_encrypt_fragment(ct, key)
-        assert decrypted == pt
-        key = None
+    def test_executor_zeroizes_decrypted_staging_buffer(self, monkeypatch):
+        import scripts.fragment.micro_fragment as micro_fragment
+        from scripts.fragment.micro_fragment import MicroFragmentExecutor
 
-    def test_compiled_fragment_key_slot(self, sample_bytecode, chain_key):
-        c = FragmentCompiler(chain_key=chain_key, min_instructions=2, max_instructions=5)
-        compiled = c.compile_all(sample_bytecode)
-        for i, cf in enumerate(compiled):
-            assert cf.key_slot == i
+        executor = MicroFragmentExecutor(master_key=b"k" * 32, fragment_size=24)
+        executor.fragment_code("secret_value = 41\nresult = secret_value + 1\n")
+
+        tracked = []
+        real_bytearray = bytearray
+
+        class TrackingBytearray(real_bytearray):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                # Strong references are intentional: the executor zeroes and
+                # then drops its locals, so a weakref would die before the
+                # test could inspect the final bytes.
+                tracked.append(self)
+
+        monkeypatch.setattr(
+            micro_fragment, "bytearray", TrackingBytearray, raising=False)
+        namespace = executor.execute_all()
+
+        assert namespace["result"] == 42
+        assert tracked, "no mutable plaintext staging buffer was observed"
+        assert all(not any(buf) for buf in tracked), (
+            "a decrypted staging buffer retained nonzero plaintext bytes")
+
+    def test_execute_all_zeroizes_encrypted_fragments_in_place(self):
+        from scripts.fragment.micro_fragment import MicroFragmentExecutor
+
+        executor = MicroFragmentExecutor(master_key=b"k" * 32, fragment_size=24)
+        executor.fragment_code("value = 40\nresult = value + 2\n")
+        original_buffers = [frag.encrypted for frag in executor.fragments]
+        assert original_buffers
+
+        namespace = executor.execute_all()
+
+        assert namespace["result"] == 42
+        for frag, original in zip(executor.fragments, original_buffers):
+            assert frag.encrypted is original, (
+                "encrypted payload was rebound rather than wiped in place")
+            assert not any(frag.encrypted)
 
 
 # =========================================================================
