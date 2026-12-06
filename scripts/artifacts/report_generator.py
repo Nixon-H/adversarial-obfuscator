@@ -274,15 +274,20 @@ def generate_security_summary(
             value = metric_data
             status = "unknown"
 
+        # Line audit LA-309: explicit status must dominate the numeric
+        # heuristic.  The old order checked value >= 0.4 before
+        # status == "bad", so a metric explicitly marked bad with a high
+        # numeric value displayed as Warning.  Explicit statuses are
+        # checked first; heuristics apply only to undeclared metrics.
         if status == "good" or (status == "unknown" and isinstance(value, (int, float)) and value >= 0.7):
             status_display = "✓ Good"
             html_cls = "metric-good"
-        elif status == "warning" or (isinstance(value, (int, float)) and value >= 0.4):
-            status_display = "⚠ Warning"
-            html_cls = "metric-warning"
         elif status == "bad":
             status_display = "✗ Bad"
             html_cls = "metric-bad"
+        elif status == "warning" or (isinstance(value, (int, float)) and value >= 0.4):
+            status_display = "⚠ Warning"
+            html_cls = "metric-warning"
         else:
             status_display = str(status)
             html_cls = ""
