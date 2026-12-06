@@ -207,45 +207,71 @@ class FragmentSafetyProver:
         for v in all_outputs:
             original_outputs[v] = self._mk_bv(f"orig_{v}")
 
-        combined_expr: Optional[z3.BitVecRef] = None
+        # LA-748: the pre-fix constrained EVERY output to the same
+        # combined expression -- inputs unconnected, no sequencing, no
+        # per-output behavior.  Real fragment semantics: fragments run
+        # in sequence; each fragment's expression evaluates with prior
+        # fragment outputs substituted for the inputs it reads; where
+        # several fragments write one output, the composition operator
+        # (sum here, xor in the chain encoding) combines contributions.
+        # a variable produced by ANY fragment is an intermediate, never
+        # a primary input -- sequencing flows through it
+        produced_vars = set()
         for f in fragments:
-            if f.expression is not None:
-                if combined_expr is None:
-                    combined_expr = f.expression
-                else:
-                    combined_expr = combined_expr + f.expression
-            if f.constraint is not None:
-                original_constraints.append(f.constraint)
+            produced_vars.update(f.output_vars)
+        primary_inputs = all_inputs - produced_vars
 
-        if combined_expr is not None:
-            for v in all_outputs:
-                original_constraints.append(original_outputs[v] == combined_expr)
-        else:
-            for v in all_outputs:
-                original_constraints.append(original_outputs[v] == all_vars.get(v, self._mk_bv(v)))
+        def encode_sequence(frags, compose):
+            value_map = {v: all_vars[v] for v in primary_inputs}
+            write_count = {}
+            seq_constraints = []
+            for f in frags:
+                if f.expression is None:
+                    continue
+                expr = f.expression
+                # substitute upstream-produced inputs with their values;
+                # intermediates resolve to the producing fragment's expr
+                for iv in f.input_vars:
+                    if iv in value_map and iv not in primary_inputs:
+                        expr = z3.substitute(
+                            expr, (all_vars[iv], value_map[iv]))
+                for ov in f.output_vars:
+                    if ov in write_count:
+                        value_map[ov] = compose(value_map[ov], expr)
+                        write_count[ov] += 1
+                    else:
+                        value_map[ov] = expr
+                        write_count[ov] = 1
+                if f.constraint is not None:
+                    seq_constraints.append(f.constraint)
+            return value_map, seq_constraints
+
+        original_map, orig_seq = encode_sequence(
+            fragments, lambda a, b: a + b)
+        original_constraints.extend(orig_seq)
+        for v in all_outputs:
+            if v in original_map:
+                original_constraints.append(original_outputs[v] == original_map[v])
+            else:
+                # output no fragment produces: honestly unconstrained
+                original_constraints.append(
+                    original_outputs[v] == all_vars.get(v, self._mk_bv(v)))
 
         chain_outputs: dict[str, z3.BitVecRef] = {}
         for v in all_outputs:
             chain_outputs[v] = self._mk_bv(f"chain_{v}")
 
-        chain_expr: Optional[z3.BitVecRef] = None
-        for f in fragments:
-            if f.expression is not None:
-                if chain_expr is None:
-                    chain_expr = f.expression
-                else:
-                    chain_expr = chain_expr ^ f.expression
 
         chain_constraints = []
-        for f in fragments:
-            if f.constraint is not None:
-                chain_constraints.append(f.constraint)
-        if chain_expr is not None:
-            for v in all_outputs:
-                chain_constraints.append(chain_outputs[v] == chain_expr)
-        else:
-            for v in all_outputs:
-                chain_constraints.append(chain_outputs[v] == all_vars.get(v, self._mk_bv(v)))
+        chain_map, chain_seq = encode_sequence(
+            fragments, lambda a, b: a ^ b)
+        chain_constraints.extend(chain_seq)
+        for v in all_outputs:
+            if v in chain_map:
+                chain_constraints.append(chain_outputs[v] == chain_map[v])
+            else:
+                chain_constraints.append(
+                    chain_outputs[v] == all_vars.get(v, self._mk_bv(v)))
 
         solver = z3.Solver()
         solver.set("timeout", self.timeout_ms)

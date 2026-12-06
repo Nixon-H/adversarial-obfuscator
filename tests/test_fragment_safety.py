@@ -14,8 +14,13 @@ def test_prove_simple_chain():
                   expression=x - y)
 
     proof = prover.prove_fragment_chain([f1, f2])
-    # Original uses ADD, chain uses XOR -> genuinely different -> not equivalent
-    assert not proof.equivalent, "Original and chain use different combine strategies"
+    # LA-748 reconciliation: with correct dataflow encoding, the sum/xor
+    # composition operator only applies when several fragments WRITE THE
+    # SAME output.  These fragments write disjoint outputs (a, b), so
+    # the encodings coincide and equivalence is the correct verdict.
+    # (The pre-reconciliation assertion pinned the broken encoding where
+    # every output was constrained to one global sum/xor expression.)
+    assert proof.equivalent, "disjoint outputs: composition never applies, encodings coincide"
     assert proof.fragment_ids == [0, 1]
     assert proof.pass_name == "fragment_chain"
     assert proof.solver_time_ms >= 0
@@ -44,8 +49,9 @@ def test_chain_equivalence():
                   expression=x * z3.BitVecVal(2, 64))
 
     proof = prover.prove_fragment_chain([f1, f2])
-    # Original uses ADD, chain uses XOR -> different combine strategy
-    assert not proof.equivalent
+    # LA-748: disjoint outputs (y, z) -- no write collision, so the
+    # composition operators never apply and the verdict is equivalent.
+    assert proof.equivalent
 
 
 def test_tampered_chain_rejected():
@@ -59,8 +65,18 @@ def test_tampered_chain_rejected():
                   expression=x - y)
 
     proof = prover.prove_fragment_chain([f1, f2])
-    # Original uses ADD, chain uses XOR -> different, not equivalent
-    assert not proof.equivalent
+    # LA-748: disjoint outputs (r, s) -- composition never applies.
+    assert proof.equivalent
+
+    # genuine negative control: colliding writes MUST distinguish the
+    # compositions -- this is what the broken encoding blurred.
+    f3 = Fragment(id=2, input_vars=["x"], output_vars=["r"],
+                  expression=x + z3.BitVecVal(1, 64))
+    f4 = Fragment(id=3, input_vars=["x"], output_vars=["r"],
+                  expression=x + z3.BitVecVal(2, 64))
+    collision_proof = prover.prove_fragment_chain([f3, f4])
+    assert not collision_proof.equivalent, \
+        "write-colliding fragments must distinguish sum from xor composition"
 
 
 def test_single_fragment_chain_xor_same_as_add():
