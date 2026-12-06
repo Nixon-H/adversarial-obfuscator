@@ -901,10 +901,11 @@ def _verify_download_zip(zip_path, artifact_name, sign_key):
     """Verify-before-extract gate for one downloaded farm zip.
 
     Returns True when extraction is allowed.  Raises ``ValueError`` when
-    it is not: a signature mismatch, unreadable sidecars, or signature
-    sidecars present with no key configured.  The no-sidecar cases are
-    an auditable downgrade (a farm that holds no key stages unsigned
-    binaries) and return True.
+    it is not: a signature mismatch, unreadable sidecars, signature
+    sidecars present with no key configured, or -- since LA-1260 -- any
+    unsigned artifact.  The earlier "auditable downgrade" for missing
+    sidecars was the bypass itself: a farm could simply omit signatures
+    and extract unverified executables.
 
     The farm identity is pinned when one is configured: a sidecar
     minted by a *different* farm is a mismatch, not a pass.  That closes
@@ -941,9 +942,18 @@ def _verify_download_zip(zip_path, artifact_name, sign_key):
                     % (artifact_name, _e))
             print("    [+] Signatures verified (%d) for: %s" % (_n, artifact_name))
             return True
-        _log.info("ARTIFACT-AUTH: no signature sidecars for %r "
-                  "(the farm holds no signing key).", artifact_name)
-        return True
+        # LA-1260: verification key material IS configured, so verification
+        # was expected -- a farm omitting sidecars is evading the gate, not
+        # downgrading.  Refuse extraction.
+        _log.warning("ARTIFACT-AUTH: no signature sidecars for %r but "
+                     "verification key material is configured -- REFUSING "
+                     "extraction: unsigned artifacts must not pass a gate "
+                     "that expects signatures.", artifact_name)
+        print("    [!] ARTIFACT-AUTH: %s carries no signatures but a key is "
+              "configured -- extraction REFUSED (see log)." % artifact_name)
+        raise ValueError(
+            "artifact %r carries no signature sidecars but verification "
+            "key material is configured (refusing extract)" % (artifact_name,))
     if _names:
         _log.warning("ARTIFACT-AUTH: %d signature sidecar(s) present for %r "
                      "but no signing key configured (NIXON_ARTIFACT_KEY_HEX / "
@@ -956,11 +966,21 @@ def _verify_download_zip(zip_path, artifact_name, sign_key):
         raise ValueError(
             "artifact %r carries signature sidecars but no verification key "
             "is configured (refusing extract)" % (artifact_name,))
+    # LA-1260: the "auditable downgrade" was the bypass itself -- unsigned
+    # executables extracted with only a log line.  Executable artifacts
+    # from a remote farm must never extract unverified; operators running
+    # unsigned farms must deploy keys (Ed25519 generation is trivial).
     _log.warning("ARTIFACT-AUTH: no signing key configured "
                  "(NIXON_ARTIFACT_KEY_HEX / NIXON_SIGN_KEY) and no "
-                 "signatures present for %r — proceeding without "
-                 "verification (auditable downgrade).", artifact_name)
-    return True
+                 "signatures present for %r — REFUSING extraction: "
+                 "unverified farm executables must not run. Configure a "
+                 "signing key and sign farm artifacts to enable.",
+                 artifact_name)
+    print("    [!] ARTIFACT-AUTH: %s is unsigned and no key is configured "
+          "-- extraction REFUSED (see log)." % artifact_name)
+    raise ValueError(
+        "artifact %r is unsigned and no verification key is configured "
+        "(refusing extract)" % (artifact_name,))
 #: Modules the farm driver imports at module scope. The runner only receives the
 #: files uploaded to the farm repo, so EVERY name here must be uploaded before
 #: the workflow is dispatched. This list exists because that coupling has

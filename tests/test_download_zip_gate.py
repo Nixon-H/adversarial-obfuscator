@@ -33,13 +33,19 @@ def test_unreadable_sidecars_refuse_extraction(monkeypatch):
         _verify_download_zip("artifact.zip", "artifact", None)
 
 
-def test_no_sidecars_is_the_auditable_downgrade(monkeypatch):
+def test_no_sidecars_refuse_extraction(monkeypatch):
+    # LA-1260: the auditable downgrade was the bypass -- unsigned farm
+    # executables must not extract.
     from obfuscator.core.utils import _verify_download_zip
     _patch(monkeypatch, [])
-    assert _verify_download_zip("artifact.zip", "artifact", None) is True
+    with pytest.raises(ValueError, match="unsigned"):
+        _verify_download_zip("artifact.zip", "artifact", None)
 
 
-def test_key_without_sidecars_is_an_unsigned_farm(monkeypatch):
+def test_key_without_sidecars_refuses_unsigned_farm(monkeypatch):
+    # LA-1260: with verification key material configured, omitting sidecars
+    # is gate evasion, not downgrade.
     from obfuscator.core.utils import _verify_download_zip
     _patch(monkeypatch, [], keys=["00" * 32])
-    assert _verify_download_zip("artifact.zip", "artifact", None) is True
+    with pytest.raises(ValueError, match="no signature sidecars"):
+        _verify_download_zip("artifact.zip", "artifact", None)
