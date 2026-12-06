@@ -1162,6 +1162,15 @@ class DataProtector:
                     return node
 
                 self._oram_injected = True
+                # Line audit LA-376: the address space must be sized BEFORE
+                # construction and both sides must agree.  The transform
+                # used to construct `_nx_oram(64)` unconditionally while the
+                # slot pool widened to max(64, len(func_sensitive)) -- with
+                # more than 64 sensitive variables the emitted slots indexed
+                # missing position_map entries and the artefact crashed on
+                # first access.  The pool width is computed first and the
+                # ORAM is constructed for exactly that many blocks.
+                _slot_space = max(64, len(func_sensitive))
                 oram_init = ast.Assign(
                     targets=[ast.Name(id=self._oram_name, ctx=ast.Store())],
                     value=ast.Call(
@@ -1171,7 +1180,7 @@ class DataProtector:
                         # --data-obfuscation artefact was not standalone
                         # ("ModuleNotFoundError: No module named 'scripts'").
                         func=ast.Name(id="_nx_oram", ctx=ast.Load()),
-                        args=[ast.Constant(value=64)],
+                        args=[ast.Constant(value=_slot_space)],
                         keywords=[],
                     ),
                 )
@@ -1195,8 +1204,8 @@ class DataProtector:
                 #
                 # Allocation now draws WITHOUT replacement. If a function has
                 # more sensitive variables than slots, the pool widens rather
-                # than aliasing.
-                _slot_space = max(64, len(func_sensitive))
+                # than aliasing -- and the ORAM instance above is constructed
+                # for exactly the same width (LA-376).
                 _slot_pool = list(range(_slot_space))
                 self.parent._rng.shuffle(_slot_pool)
                 for _sv_index, sv in enumerate(func_sensitive):
