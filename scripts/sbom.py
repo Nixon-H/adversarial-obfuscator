@@ -64,13 +64,24 @@ def parse_requirements(path):
 
 
 def resolve_version(name, pin):
-    """Prefer the installed distribution version; fall back to the pin."""
+    """The SBOM version is the PIN -- the supply-chain requirement itself.
+
+    LA-855: the pre-fix preferred whatever was installed in the local
+    environment, so a wrong or compromised installation silently rewrote
+    the supply-chain evidence.  The installed version is reported
+    separately as a compliance observation, never substituted.
+    """
+    return pin
+
+
+def installed_version(name):
+    """Observe the locally installed distribution version, if any."""
     try:
         return metadata.version(canonical_name(name))
     except metadata.PackageNotFoundError:
-        return pin
+        return None
     except Exception:
-        return pin
+        return None
 
 
 def build_sbom(requirements_path):
@@ -96,13 +107,22 @@ def build_sbom(requirements_path):
         if key in seen:
             continue
         seen.add(key)
-        packages.append(
-            {
-                "name": key,
-                "version": resolve_version(name, pin),
-                "source": "requirements.txt",
-            }
-        )
+        installed = installed_version(name)
+        entry = {
+            "name": key,
+            "version": resolve_version(name, pin),
+            "source": "requirements.txt",
+        }
+        if installed is not None:
+            entry["installed_version"] = installed
+            # LA-855: divergence between the pin and the environment is
+            # compliance evidence to report, never to hide.
+            entry["pin_compliant"] = (installed == pin)
+            if installed != pin:
+                entry["compliance_note"] = (
+                    "installed version differs from pinned requirement"
+                )
+        packages.append(entry)
     packages.sort(key=lambda p: p["name"])
     return {
         "tool": "%s %s" % (TOOL_NAME, TOOL_VERSION),
