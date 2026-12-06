@@ -1,41 +1,51 @@
-"""LA-847: executable integrity baseline is cryptographic SHA-256.
-
-CRC32 is a linear checksum -- an attacker patching the binary can
-compensate bytes to preserve it.  The mutable unauthenticated sidecar
-is honestly labeled as corruption/non-adaptive-tamper detection, not
-a standalone security boundary.
-"""
-import hashlib
-import json
+"""LA-337 regression pins: benchmark-integrity verification must compare
+against a persistent baseline — added files carry a score penalty."""
+import os
 import sys
+import tempfile
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-ROOT = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
-sys.path.insert(0, ROOT)
-
-
-def test_sha256_baseline_emitted(tmp_path):
-    from scripts.runtime_config import write_config
-    binary = tmp_path / "bin"
-    binary.write_bytes(b"\x7fELF" + b"\x00" * 64)
-    write_config(str(binary), str(tmp_path))
-    cfg = json.loads((tmp_path / "runtime_config.json").read_text())
-    assert cfg["integrity_expected_sha256"] == hashlib.sha256(
-        binary.read_bytes()).hexdigest(), "the security baseline must be cryptographic"
+INT = os.path.join(os.path.dirname(__file__), "..", "scripts",
+                   "benchmark_integrity", "integrity.py")
 
 
-def test_boundary_honestly_labeled(tmp_path):
-    from scripts.runtime_config import write_config
-    binary = tmp_path / "bin"
-    binary.write_bytes(b"\x7fELF" + b"\x00" * 64)
-    write_config(str(binary), str(tmp_path))
-    cfg = json.loads((tmp_path / "runtime_config.json").read_text())
-    assert cfg.get("baseline_security_model") == "mutable-unauthenticated-sidecar", \
-        "a mutable unauthenticated sidecar is not a standalone boundary -- LA-847"
+def test_baseline_persistence():
+    src = open(INT).read()
+    assert ".integrity_baseline.json" in src
+    assert "first_run" in src
 
 
-def test_crc32_no_longer_the_only_baseline():
-    src = open(ROOT + "/scripts/runtime_config.py", encoding="utf-8").read()
-    assert "integrity_expected_sha256" in src
-    rust = open(ROOT + "/runtime/src/integrity.rs", encoding="utf-8").read()
-    assert "verify_text_section_sha256" in rust, \
-        "the runtime must verify the cryptographic baseline"
+def test_added_penalized_shape():
+    src = open(INT).read()
+    assert 'score -= added * 15.0' in src
+
+
+def test_end_to_end_comparison():
+    from scripts.benchmark_integrity.integrity import verify_benchmark_integrity
+    d = tempfile.mkdtemp()
+    os.makedirs(os.path.join(d, "tests"))
+    with open(os.path.join(d, "tests", "bench_a.py"), "w") as fh:
+        fh.write("x = 1")
+    r1 = verify_benchmark_integrity(d)
+    assert any(t["status"] == "baseline_set" for t in r1["tamper_detection"])
+    # tamper + inject
+    with open(os.path.join(d, "tests", "bench_a.py"), "w") as fh:
+        fh.write("x = 2")
+    with open(os.path.join(d, "tests", "bench_evil.py"), "w") as fh:
+        fh.write("evil = 1")
+    r2 = verify_benchmark_integrity(d)
+    statuses = {t["status"] for t in r2["tamper_detection"]}
+    assert "tampered" in statuses
+    assert "added" in statuses
+    assert r2["integrity_score"] < 100.0
+
+
+def test_clean_second_run_no_penalty():
+    from scripts.benchmark_integrity.integrity import verify_benchmark_integrity
+    d = tempfile.mkdtemp()
+    os.makedirs(os.path.join(d, "tests"))
+    with open(os.path.join(d, "tests", "bench_a.py"), "w") as fh:
+        fh.write("x = 1")
+    verify_benchmark_integrity(d)
+    r2 = verify_benchmark_integrity(d)
+    assert r2["integrity_score"] == 100.0

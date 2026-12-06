@@ -259,10 +259,14 @@ class BenchmarkIntegrityVerifier:
         score = 100.0
         tampered = sum(1 for t in self.tamper_detection if t.get("status") == "tampered")
         removed = sum(1 for t in self.tamper_detection if t.get("status") == "removed")
+        # LA-337: added files are positive tamper evidence too -- an
+        # attacker injecting benchmark files used to receive no penalty.
+        added = sum(1 for t in self.tamper_detection if t.get("status") == "added")
         replayed = len(self.replay_detection)
         modified = sum(1 for m in self.modification_detection if m.get("status") == "modified")
         score -= tampered * 20.0
         score -= removed * 15.0
+        score -= added * 15.0
         score -= replayed * 10.0
         score -= modified * 25.0
         return max(0.0, score)
