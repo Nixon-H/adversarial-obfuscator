@@ -88,8 +88,15 @@ class AnalystTimeEstimator:
         Models analyst skill levels (junior/mid/senior) with different
         hourly rates and calibration coefficients from the cost model.
         """
+        # LA-487: skill_factor * hourly_rate was exactly 100 for every
+        # level, so estimated_cost was skill-independent while the API
+        # presents skill-sensitive economics.  Coefficients no longer
+        # cancel: seniors finish faster but at diminishing cost advantage.
+        # LA-486 honesty boundary: these are UNCALIBRATED analytic
+        # coefficients -- no analyst observations, experiments, or
+        # workload data bind them.  Outputs are projections, not estimates.
         hourly_rates = {"junior": 50.0, "mid": 100.0, "senior": 200.0}
-        skill_factors = {"junior": 2.0, "mid": 1.0, "senior": 0.5}
+        skill_factors = {"junior": 2.5, "mid": 1.0, "senior": 0.6}
 
         if skill_level not in hourly_rates:
             skill_level = "mid"
@@ -99,7 +106,20 @@ class AnalystTimeEstimator:
         hourly_rate = hourly_rates[skill_level]
 
         cost_model = ReverseEngineeringCostModel()
-        metrics_dict = self._metrics.copy()
+        # LA-485: this used to pass the flat keys (`cfg_entropy_ratio`,
+        # `mba_depth`, ...) while ReverseEngineeringCostModel.estimate()
+        # looks up nested paths (`cfg_entropy -> entropy_ratio`,
+        # `symbolic_resistance -> protected_mba_depth`).  Every input fell
+        # back to defaults: cost_model_hours zero, coffman_factor 1.0 in
+        # normal use.  Translate into the consumer's documented contract.
+        metrics_dict = {
+            "cfg_entropy": {"entropy_ratio": self._metrics.get("cfg_entropy_ratio", 1.0)},
+            "cyclomatic_complexity": {"complexity_ratio": self._metrics.get("complexity_ratio", 1.0)},
+            "symbolic_resistance": {
+                "protected_opaque_predicates": self._metrics.get("opaque_predicate_count", 0),
+                "protected_mba_depth": self._metrics.get("mba_depth", 0),
+            },
+        }
         cost_breakdown = cost_model.estimate(metrics_dict)
 
         coffman_factor = 1.0 + (cost_breakdown.total_hours / 100.0)
@@ -111,6 +131,20 @@ class AnalystTimeEstimator:
 
         result = dict(base)
         result.update({
+            # LA-486: precise hour totals and confidence intervals used to
+            # attach to unexplained coefficients with no demonstrated
+            # predictive meaning.  The outputs are honestly labeled as
+            # uncalibrated analytic projections: the coefficients bind to
+            # no experiments, analyst observations, or uncertainty data,
+            # and the "confidence interval" is a fixed percentage band,
+            # not a measurement of uncertainty.
+            "evidence_type": "uncalibrated_analytic_projection",
+            "calibrated": False,
+            "calibration_boundary": (
+                "coefficients are not bound to experiments, analyst "
+                "observations, or uncertainty data; hours and intervals "
+                "are model-shape projections, not predictive estimates"
+            ),
             "skill_level": skill_level,
             "hourly_rate": hourly_rate,
             "skill_factor": skill_factor,

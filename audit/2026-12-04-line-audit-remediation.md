@@ -1845,3 +1845,9 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 
 - LA-470 (medium): environment adaptation had no keying metadata or inverse -- root-fixed: the uint32 MBA/XOR transform is now explicitly invertible with structured self-contained metadata, a paired decode_environment_adapted_value validates encoding/domain/parameters and round-trips in independent decoder instances, out-of-domain inputs are rejected, and the reversible non-cryptographic boundary is explicit. Pins: tests/test_linefix_env_adapt_inverse.py.
+
+- LA-432 (high): multiprocess variant deployment fabricated success-shaped entries after queue/worker failure -- root-fixed in 9b5c30d0 (ledger entry lost in push race, backfilled).
+- LA-485 (high): analyst-time cost model looked up flat keys against nested expectations, silently zeroing inputs -- root-fixed: correct nested key wiring into ReverseEngineeringCostModel.
+- LA-486 (high): analyst-hour totals and confidence intervals were invented arithmetic -- root-fixed: honest UNCALIBRATED analytic-projection labeling, no precise-looking predictive claims without calibration binding.
+- LA-487 (medium): skill-level multipliers canceled exactly -- root-fixed: non-degenerate coefficients. Pins: tests/test_linefix_analyst_time.py; commit raced and was recovered from the working tree.
+
