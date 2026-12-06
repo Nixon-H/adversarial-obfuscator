@@ -944,6 +944,42 @@ class _AccumulateOpts(argparse.Action):
         setattr(namespace, self.dest, merged)
 
 
+def run_sw_attestation_tests(build_dir=BUILD_DIR, root=ROOT, timeout=120) -> dict:
+    """Execute the canonical Rust attestation test surface.
+
+    Returns structured evidence instead of treating a cargo invocation as
+    success by proximity.  Evidence is valid only when cargo itself exits
+    zero AND the filter executed at least one test; a green run of nothing
+    and a failing run with some passing tests are both non-evidence.  The
+    sidecar is written only for valid evidence.
+    """
+    import re
+
+    proc = subprocess.run(
+        ["cargo", "test", "--lib", "--", "sw_attestation::tests"],
+        cwd=os.path.join(root, "runtime"),
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+    passed = sum(
+        int(m.group(1))
+        for m in re.finditer(r"test result: \w+\. (\d+) passed", proc.stdout)
+    )
+    success = proc.returncode == 0 and passed >= 1
+    result = {
+        "tests_executed": passed,
+        "backend": "sw_attestation.rs",
+        "returncode": proc.returncode,
+        "success": success,
+    }
+    if success:
+        os.makedirs(build_dir, exist_ok=True)
+        atomic_write(os.path.join(build_dir, "attestation_result.json"),
+                     json.dumps(result, indent=2))
+    return result
+
+
 def _diag_mark(opts, stage: str) -> None:
     """Stamp the diagnostic clock at a pipeline stage landmark.
 
@@ -2886,20 +2922,16 @@ in config/default.json.
         # require at least one executed test: a green run of nothing is
         # not evidence.
         try:
-            import re as _re
-            import subprocess as _sp
-            _r = _sp.run(
-                ["cargo", "test", "--lib", "--", "sw_attestation::tests"],
-                cwd=os.path.join(ROOT, "runtime"), capture_output=True, text=True, timeout=120,
-            )
-            _passed = sum(int(m.group(1)) for m in _re.finditer(r"test result: \w+\. (\d+) passed", _r.stdout))
-            if _passed >= 1:
-                log("ATTESTATION", f"sw_attestation tests passed ({_passed} executed)")
-                atomic_write(os.path.join(BUILD_DIR, "attestation_result.json"), json.dumps({
-                    "tests_executed": _passed, "backend": "sw_attestation.rs",
-                }, indent=2))
-            else:
+            _att = run_sw_attestation_tests()
+            if _att["success"]:
+                log("ATTESTATION",
+                    f"sw_attestation tests passed ({_att['tests_executed']} executed)")
+            elif _att["returncode"] == 0 and _att["tests_executed"] == 0:
                 log("WARN", "ATTESTATION: cargo filter matched zero tests -- a green run of nothing is not evidence")
+            else:
+                log("WARN",
+                    "ATTESTATION: sw_attestation tests failed "
+                    f"(rc={_att['returncode']}, executed={_att['tests_executed']})")
         except Exception as _at_err:
             log("WARN", f"ATTESTATION: test run failed ({_at_err})")
     else:

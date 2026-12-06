@@ -39,11 +39,21 @@ class TestFHEMemoryModel:
     def test_untracked_memory_load_raises(self):
         """Loading memory never stored in the straight-line model must
         raise honestly, not compile into an unbound input."""
-        # structural pin: the adapter source must refuse rather than fabricate
-        import inspect
-        from scripts.fhe_vm import ir_adapter
-        src = inspect.getsource(ir_adapter)
-        assert 'untracked memory slot' in src
+        import pytest
+        from irgen.compile import IrFunction, IrType
+        from scripts.fhe_vm.ir_adapter import SSAToFHECircuit, is_fhe_compatible
+
+        fn = IrFunction('untracked', IrType.i32())
+        block = fn.new_block('entry')
+        fn.entry_block = block
+        slot = block.alloca(IrType.i32())
+        loaded = block.load(IrType.i32(), slot.result)
+        block.set_terminator('ret', operands=[IrType.i32(), loaded.result])
+
+        compatible, reason = is_fhe_compatible(fn)
+        assert compatible, reason
+        with pytest.raises(ValueError, match='untracked memory slot'):
+            SSAToFHECircuit().convert_function(fn)
 
 
 # =========================================================================
@@ -289,14 +299,36 @@ class TestWatermarkChannels:
 # =========================================================================
 
 class TestFHEHonestReporting:
-    def test_miscompiled_status_exists(self):
-        import inspect
-        import scripts.stages.stage_fhe_vm as phase
-        src = inspect.getsource(phase)
-        assert 'miscompiled' in src
-        # non-equivalent circuits must NOT count as compiled
-        assert 'pipeline_result[\'success\'] and is_equivalent' in src or \
-               'pipeline_result["success"] and is_equivalent' in src
+    def test_miscompiled_status_exists(self, monkeypatch, tmp_path):
+        """The stage must emit distinct compiled/miscompiled statuses."""
+        import importlib
+        import json
+        import types
+        from irgen.compile import compile_py_to_ir
+        import scripts.fhe_vm as fhe
+
+        stage = importlib.import_module('scripts.stages.stage_fhe_vm')
+        module = compile_py_to_ir(
+            'def good(a, b):\n    return a + b\n'
+            'def bad(a, b):\n    return a + b\n')
+
+        def fake_verify(func, circuit):
+            return {
+                'equivalent': func.name != 'bad',
+                'failures': 0 if func.name != 'bad' else 1,
+            }
+
+        monkeypatch.setattr(fhe, 'verify_equivalence', fake_verify)
+        monkeypatch.setattr(stage, 'BUILD_DIR', str(tmp_path))
+        args = types.SimpleNamespace(fhe_vm=True, fhe_vm_functions=None)
+        manifest = stage.stage_fhe_vm(args, module)
+
+        assert manifest['functions']['good']['status'] == 'compiled'
+        assert manifest['functions']['bad']['status'] == 'miscompiled'
+        assert manifest['summary']['compiled'] == 1
+        assert manifest['summary']['miscompiled'] == 1
+        written = json.loads((tmp_path / 'fhe_vm_manifest.json').read_text())
+        assert written['functions']['bad']['status'] == 'miscompiled'
 
 
 # =========================================================================
@@ -341,15 +373,43 @@ class TestSSAOrderingDiversity:
 # =========================================================================
 
 class TestSynthesisRepairs:
-    def test_phantom_flags_not_written_to_live_config(self):
-        """The synthesis engine emits audit keys like
-        'synthesis-enable-cfg-flatten'; apply() previously wrote them into
-        the live config as meaningless attributes."""
-        import inspect
-        import scripts.stages.stage_synthesis as phase
-        src = inspect.getsource(phase)
-        assert 'synthesis-enable' in src or 'phantom' in src.lower() or 'startswith' in src, \
-            "apply() must filter phantom audit keys"
+    def test_phantom_flags_not_written_to_live_config(self, monkeypatch, tmp_path):
+        """Apply a real plan: audit keys stay in the sidecar, never in args."""
+        import importlib
+        import json
+        import types
+        from scripts.synthesis import ProtectionPlan
+
+        stage = importlib.import_module('scripts.stages.stage_synthesis')
+        plan = ProtectionPlan(
+            protections=['cfg_flatten'],
+            flags={
+                'synthesis-enable-cfg-flatten': True,
+                'vm_protection': True,
+            },
+        )
+        monkeypatch.setattr(
+            stage.SynthesisEngine, 'solve_optimization',
+            lambda self, *args, **kwargs: plan)
+        monkeypatch.setattr(stage, 'BUILD_DIR', str(tmp_path))
+        args = types.SimpleNamespace(
+            synthesis=True,
+            synthesis_target_security=70.0,
+            synthesis_max_overhead=50.0,
+            synthesis_max_size=3.0,
+            synthesis_output=None,
+            apply_synthesis=True,
+            no_cfg_flatten=True,
+            vm_protection=False,
+        )
+
+        stage.stage_synthesis(args)
+
+        assert not hasattr(args, 'synthesis_enable_cfg_flatten')
+        assert args.no_cfg_flatten is False
+        assert args.vm_protection is True
+        sidecar = json.loads((tmp_path / 'synthesis_plan_flags.json').read_text())
+        assert sidecar['plan']['flags']['synthesis-enable-cfg-flatten'] is True
 
     def test_synthesis_runs_before_protection_stages(self):
         """The ordering defect: stage_synthesis was invoked ~2700 lines
@@ -393,13 +453,15 @@ class TestEphemeralIsaThreading:
 
 
 class TestAttestationExecution:
-    def test_attestation_validates_executed_count(self):
-        """Attestation previously only logged that the rust file was
-        canonical.  The repair runs sw_attestation::tests and validates
-        the executed count."""
-        src = open('scripts/build.py').read()
-        assert 'sw_attestation::tests' in src
-        idx = src.find('sw_attestation::tests')
-        window = src[max(0, idx - 2000):idx + 2000]
-        assert 'executed' in window.lower(), \
-            "build must validate attestation tests actually executed"
+    def test_attestation_validates_executed_count(self, tmp_path):
+        """Run the real Rust attestation surface and require evidence."""
+        import json
+        from scripts.build import run_sw_attestation_tests
+
+        result = run_sw_attestation_tests(build_dir=str(tmp_path))
+        assert result['returncode'] == 0
+        assert result['tests_executed'] >= 1
+        assert result['success'] is True
+        artifact = json.loads((tmp_path / 'attestation_result.json').read_text())
+        assert artifact['tests_executed'] == result['tests_executed']
+        assert artifact['backend'] == 'sw_attestation.rs'
