@@ -55,9 +55,13 @@ def test_compute_confidence_interval_single_sample():
     samples = [87]
     ci = compute_confidence_interval(samples)
     assert ci.sample_size == 1
-    assert ci.distribution == "degenerate"
+    # LA-365: one sample carries no variance information.  The honest
+    # interval is unbounded -- the old "degenerate" zero-width pinning
+    # presented complete certainty where none exists.
+    assert ci.distribution == "insufficient-data"
     assert ci.mean == 87.0
-    assert ci.margin == 0.0
+    import math
+    assert ci.margin == math.inf
 
 
 def test_compute_confidence_interval_empty():

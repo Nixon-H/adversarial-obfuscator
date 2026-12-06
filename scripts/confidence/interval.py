@@ -90,21 +90,100 @@ def _normal_critical(alpha: float) -> float:
     return _norm_ppf(1.0 - alpha / 2.0)
 
 
-def _t_critical(alpha: float, dof: int) -> float:
-    """Approximate the critical t-value using a normal approximation with Cornish-Fisher expansion.
+def _betacf(a: float, b: float, x: float) -> float:
+    """Continued fraction for the incomplete beta function (Numerical
+    Recipes, Lentz's method)."""
+    max_iter = 200
+    eps = 3e-14
+    qab = a + b
+    qap = a + 1.0
+    qam = a - 1.0
+    c = 1.0
+    d = 1.0 - qab * x / qap
+    if abs(d) < 1e-300:
+        d = 1e-300
+    d = 1.0 / d
+    h = d
+    for m in range(1, max_iter + 1):
+        m2 = 2 * m
+        aa = m * (b - m) * x / ((qam + m2) * (a + m2))
+        d = 1.0 + aa * d
+        if abs(d) < 1e-300:
+            d = 1e-300
+        c = 1.0 + aa / c
+        if abs(c) < 1e-300:
+            c = 1e-300
+        d = 1.0 / d
+        h *= d * c
+        aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2))
+        d = 1.0 + aa * d
+        if abs(d) < 1e-300:
+            d = 1e-300
+        c = 1.0 + aa / c
+        if abs(c) < 1e-300:
+            c = 1e-300
+        d = 1.0 / d
+        delta = d * c
+        h *= delta
+        if abs(delta - 1.0) < eps:
+            break
+    return h
 
-    For dof ≥ 100, falls back to the normal approximation.
-    """
+
+def _betai(a: float, b: float, x: float) -> float:
+    """Regularized incomplete beta function I_x(a, b)."""
+    if x <= 0.0:
+        return 0.0
+    if x >= 1.0:
+        return 1.0
+    bt = math.exp(
+        math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b)
+        + a * math.log(x) + b * math.log(1.0 - x))
+    if x < (a + 1.0) / (a + b + 2.0):
+        return bt * _betacf(a, b, x) / a
+    return 1.0 - bt * _betacf(b, a, 1.0 - x) / b
+
+
+def _t_cdf(x: float, dof: int) -> float:
+    """CDF of Student's t-distribution with dof degrees of freedom,
+    exact via the incomplete beta function."""
+    if dof <= 0:
+        return 0.5
+    if x == 0.0:
+        return 0.5
+    xb = dof / (dof + x * x)
+    ib = _betai(dof / 2.0, 0.5, xb)
+    if x > 0:
+        return 1.0 - 0.5 * ib
+    return 0.5 * ib
+
+
+def _t_critical(alpha: float, dof: int) -> float:
+    """Exact two-tailed critical t-value, inverted by bisection on the
+    exact CDF.
+
+    Line audit LA-365: the Cornish-Fisher expansion this replaces is an
+    asymptotic series in 1/dof and diverges for tiny samples -- at dof=1
+    it returned about 9.72 where the correct Student t value is 12.71,
+    so intervals for two samples were materially too narrow and
+    understated uncertainty."""
     if dof <= 0:
         return _normal_critical(alpha)
-    if dof >= 100:
-        z = _normal_critical(alpha)
-        return z + (z ** 3 + z) / (4.0 * dof)
-    z = _normal_critical(alpha)
-    g = ((z ** 3 + z) / 4.0)
-    g2 = ((5 * z ** 5 + 16 * z ** 3 + 3 * z) / 96.0)
-    g3 = ((3 * z ** 7 + 19 * z ** 5 + 17 * z ** 3 - 15 * z) / 384.0)
-    return z + g / dof + g2 / (dof ** 2) + g3 / (dof ** 3)
+    target = 1.0 - alpha / 2.0
+    lo, hi = 0.0, 1.0
+    while _t_cdf(hi, dof) < target:
+        hi *= 2.0
+        if hi > 1e10:
+            return hi
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        if _t_cdf(mid, dof) < target:
+            lo = mid
+        else:
+            hi = mid
+        if hi - lo < 1e-12 * max(hi, 1.0):
+            break
+    return 0.5 * (lo + hi)
 
 
 def compute_confidence_interval(
@@ -124,11 +203,17 @@ def compute_confidence_interval(
             distribution="none",
         )
     if n == 1:
+        # Line audit LA-365: a single sample carries NO variance
+        # information.  The old zero-width "degenerate" interval
+        # presented complete certainty where no variance estimate
+        # exists.  The honest interval is unbounded: nothing about the
+        # spread is known, and no consumer may treat the mean as
+        # precise.
         return SecurityConfidenceInterval(
-            mean=samples[0], margin=0.0,
-            lower=samples[0], upper=samples[0],
+            mean=samples[0], margin=math.inf,
+            lower=-math.inf, upper=math.inf,
             confidence_level=confidence_level, sample_size=1,
-            distribution="degenerate",
+            distribution="insufficient-data",
         )
 
     mean = sum(samples) / n

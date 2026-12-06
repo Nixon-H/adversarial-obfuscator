@@ -91,12 +91,16 @@ class CompilerMutationEngine:
                 steps.append(f"{lhs_vars[i]} = {a} >> {shift}")
 
         result_var = lhs_vars[-1]
-        # The newline join lives outside the f-string expression: a
-        # backslash inside an f-string expression is Python 3.12+ only,
-        # and this module must import on 3.10.
-        _joined = ")\n  ".join(steps)
-        formula = f"((({_joined}))"
-        result = f"def mba_{seed}({', '.join(variables)}):\n  {formula}\n  return {result_var}"
+        # Line audit LA-364: this used to join the steps inside a nested
+        # parenthesized EXPRESSION (`(((t0 = z + y)\n  t1 = ...`) --
+        # assignment statements are not valid there, so compile() raised
+        # SyntaxError and every caller received unusable Python.  The
+        # natural correct construction is what the steps already are: a
+        # sequence of assignment statements in the function body.
+        _joined = "\n  ".join(steps)
+        result = (f"def mba_{seed}({', '.join(variables)}):\n"
+                  f"  {_joined}\n"
+                  f"  return {result_var}")
 
 
         self.mba_cache[cache_key] = result
