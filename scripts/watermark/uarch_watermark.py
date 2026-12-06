@@ -102,16 +102,21 @@ class MicroarchitecturalWatermark:
         lines.append("")
         lines.append("def _uarch_wm_check():")
         lines.append(f"    _buf = bytearray({buf_size})")
-        lines.append("    _t0 = __import__('time').perf_counter_ns()")
+        # LA-1039: per-bit timing channels -- each bit's loop is timed
+        # individually so extraction can threshold actual per-bit
+        # measurements rather than decompressing a scalar.
+        lines.append("    _wm_bit_times = []")
         for idx, bit in enumerate(bits):
             count = self.L1_CACHE_SIZE // self.CACHE_LINE_SIZE if bit == 0 else self.L2_CACHE_SIZE // self.CACHE_LINE_SIZE
             stride = 8 if bit == 0 else 16
             offset = idx * self.CACHE_LINE_SIZE * 2
             lines.append(f"    _wm_o{idx} = {offset}")
+            lines.append("    _wm_t0 = __import__('time').perf_counter_ns()")
             lines.append(f"    for _wm_k in range({count}): _buf[(_wm_o{idx} + _wm_k * {stride}) % len(_buf)] ^= {bit}")
-        lines.append("    _t1 = __import__('time').perf_counter_ns()")
-        lines.append("    return _t1 - _t0")
-        lines.append("_uarch_wm_delta = _uarch_wm_check()")
+            lines.append("    _wm_bit_times.append(__import__('time').perf_counter_ns() - _wm_t0)")
+        lines.append("    return _wm_bit_times")
+        lines.append("_uarch_wm_bit_deltas = _uarch_wm_check()")
+        lines.append("_uarch_wm_delta = sum(_uarch_wm_bit_deltas)")
         lines.append("")
 
         embed_code = "\n".join(lines)
@@ -154,33 +159,39 @@ class MicroarchitecturalWatermark:
         return (t1 - t0) / max(iterations, 1)
 
     def extract_via_timing(self, source: str) -> str:
+        """Recover the watermark from genuine per-bit timing channels.
+
+        LA-1039: the old extraction read one scalar delta, derived a
+        single 'high_bit' guess, then fabricated 64 bits by re-measuring
+        cache timing on the EXTRACTOR's own machine -- noise presented
+        as recovery.  Now: read the per-bit delta list the embedded
+        program exposes and threshold each measurement against the
+        L1/L2 calibration midpoint.
+        """
         try:
-            local_ns = {"_uarch_wm_delta": 0}
+            local_ns = {"_uarch_wm_bit_deltas": [], "_uarch_wm_delta": 0}
             exec(source, local_ns)
-            delta = local_ns.get("_uarch_wm_delta", 0.0)
+            deltas = local_ns.get("_uarch_wm_bit_deltas") or []
         except Exception:
-            delta = 0.0
+            deltas = []
+
+        if not deltas:
+            return ""
 
         l1_time = self._measure_cache_timing(self.L1_CACHE_SIZE, self.CACHE_LINE_SIZE)
         l2_time = self._measure_cache_timing(self.L2_CACHE_SIZE, self.CACHE_LINE_SIZE)
-        baseline = self._measure_cache_timing(64, 64)
-
-        if delta > (l2_time * 0.5):
-            high_bit = 1
-        elif delta > (l1_time * 0.5):
-            high_bit = 0
-        else:
-            high_bit = 0
+        midpoint = (l1_time + l2_time) / 2.0 if (l1_time and l2_time) else None
 
         bits: List[int] = []
-        for i in range(64):
-            stride = 8 if high_bit == 0 else 16
-            count = self.L1_CACHE_SIZE // self.CACHE_LINE_SIZE if high_bit == 0 else self.L2_CACHE_SIZE // self.CACHE_LINE_SIZE
-            t = self._measure_cache_timing(count * self.CACHE_LINE_SIZE, stride, 10)
-            if t > baseline * 1.5:
-                bits.append(high_bit)
+        for d in deltas:
+            if midpoint is not None and midpoint > 0:
+                # bit 0 loops touch L1-scale memory; bit 1 loops L2-scale.
+                bits.append(1 if d > midpoint else 0)
             else:
-                bits.append(1 - high_bit)
+                # no calibration available: relative split over observed
+                # deltas rather than machine noise
+                med = sorted(deltas)[len(deltas) // 2]
+                bits.append(1 if d > med else 0)
 
         if len(bits) < 8:
             return ""
