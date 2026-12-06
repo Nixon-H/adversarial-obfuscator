@@ -204,8 +204,12 @@ class SilentFallbackDetector:
                     types.append(f"{elt.value.id}.{elt.attr}")
             except_type = "(" + ", ".join(types) + ")"
 
+        downgrade = self._is_security_downgrade(try_node, handler)
         if except_type not in ("bare", "Exception") and except_type is not None:
-            return
+            # LA-1467: specificity does not excuse a security downgrade --
+            # only non-downgrade specific handlers skip.
+            if not downgrade:
+                return
 
         has_logging = self._handler_has_logging(handler)
         has_raise = self._handler_has_raise(handler)
@@ -229,6 +233,32 @@ class SilentFallbackDetector:
             has_logging=has_logging,
             snippet=snippet,
         ))
+
+    _SECURE_HINTS = ("secure", "safe", "strong", "protected", "encrypt",
+                     "verified", "hardened", "sealed")
+    _INSECURE_HINTS = ("insecure", "unsafe", "weak", "legacy", "plain",
+                       "unprotected", "unverified", "raw", "cleartext")
+
+    def _call_names(self, node) -> list:
+        names = []
+        for sub in ast.walk(node):
+            if isinstance(sub, ast.Call):
+                fn = sub.func
+                if isinstance(fn, ast.Name):
+                    names.append(fn.id.lower())
+                elif isinstance(fn, ast.Attribute):
+                    names.append(fn.attr.lower())
+        return names
+
+    def _is_security_downgrade(self, try_node, handler) -> bool:
+        """LA-1467: try-body invokes a secure-looking function while the
+        handler invokes an insecure-looking one -- a fail-open downgrade
+        whatever the exception specificity."""
+        try_calls = self._call_names(try_node)
+        handler_calls = self._call_names(handler)
+        try_secure = any(any(h in n for h in self._SECURE_HINTS) for n in try_calls)
+        handler_insecure = any(any(h in n for h in self._INSECURE_HINTS) for n in handler_calls)
+        return try_secure and handler_insecure
 
     def _handler_has_logging(self, handler: ast.ExceptHandler) -> bool:
         """

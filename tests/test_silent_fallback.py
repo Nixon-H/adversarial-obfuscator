@@ -222,7 +222,10 @@ class TestSilentFallbackDetectorNegative:
         result = detector.detect_silent_fallbacks()
         assert result["total_findings"] == 0
 
-    def test_specific_exception_not_flagged(self, tmpdir):
+    def test_specific_exception_downgrade_is_flagged(self, tmpdir):
+        # LA-1467: exception specificity does not excuse a security
+        # downgrade -- falling back to the insecure path is fail-open
+        # however precisely the exception is caught.
         code = (
             "def foo():\n"
             "    try:\n"
@@ -233,6 +236,23 @@ class TestSilentFallbackDetectorNegative:
         _make_file(tmpdir, "specific.py", code)
         detector = SilentFallbackDetector(str(tmpdir))
         result = detector.detect_silent_fallbacks()
+        assert result["total_silent"] >= 1, \
+            "a secure->insecure fallback must be flagged regardless of specificity"
+
+    def test_specific_exception_non_downgrade_not_flagged(self, tmpdir):
+        # positive control: specific handling with NO insecure alternative
+        # stays unflagged -- the detector must not flood ordinary control
+        # flow.
+        code = (
+            "def foo():\n"
+            "    try:\n"
+            "        secure_path()\n"
+            "    except ValueError:\n"
+            "        secure_fallback_path()\n"
+        )
+        _make_file(tmpdir, "specific_clean.py", code)
+        detector = SilentFallbackDetector(str(tmpdir))
+        result = detector.detect_silent_fallbacks()
         assert result["total_silent"] == 0
 
     def test_syntax_error_file_skipped(self, tmpdir):
@@ -241,7 +261,8 @@ class TestSilentFallbackDetectorNegative:
         result = detector.detect_silent_fallbacks()
         assert result["total_findings"] == 0
 
-    def test_multiple_exception_tuple_not_flagged(self, tmpdir):
+    def test_multiple_exception_tuple_downgrade_is_flagged(self, tmpdir):
+        # LA-1467: tuple handlers do not excuse the downgrade either.
         code = (
             "def foo():\n"
             "    try:\n"
@@ -252,7 +273,7 @@ class TestSilentFallbackDetectorNegative:
         _make_file(tmpdir, "tuple.py", code)
         detector = SilentFallbackDetector(str(tmpdir))
         result = detector.detect_silent_fallbacks()
-        assert result["total_silent"] == 0
+        assert result["total_silent"] >= 1,             "tuple-caught downgrade must be flagged"
 
     def test_per_file_output_format(self, tmpdir):
         code = (
