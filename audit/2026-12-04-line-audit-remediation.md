@@ -1723,3 +1723,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-455 (high): microarch variants were KB-scale Python marker workloads -- root-fixed: cache working sets sized >=128KiB (cache-scale), TLB pressure spans 512-768 distinct pages (MiB-scale, exceeds TLB capacity), SIMD honestly relabeled bulk-memory via machine-word array ops with documented boundary (pure Python cannot schedule SIMD instructions). Witnesses: working-set sizes, activation positive control.
 - LA-456 (high): branch/TLB/SIMD additions executed at module top level on every import -- root-fixed: all four workloads are dormant functions with no import-time call. Witness: exec of all variants <0.5s, no module-level workload bindings. 4 stale pins reconciled. Pins: tests/test_linefix_uarch_diversity.py (6).
 
+
+- LA-460 (high): drift detection hashed only scripts/**/*.py -- root-fixed: full audited source tree (implementation, vm, tests, root config, all source extensions) with generated/vendored/evidence pruning; 2376 files in ~9s. Witnesses: obfuscator//vm//tests covered, build//re-bench/ pruned. Pins: tests/test_linefix_drift_scope.py (4).

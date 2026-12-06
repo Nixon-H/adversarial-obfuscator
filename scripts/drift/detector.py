@@ -66,8 +66,10 @@ class DriftDetector:
         hash_source_files
 
         Purpose:
-        Walks the scripts/ directory and computes SHA-256 hash, size, and
-        mtime for every .py file.
+        Walks the audited source tree (all implementation, test, and
+        configuration files under the repo root, with generated/vendored/
+        evidence directories pruned) and computes SHA-256 hash, size, and
+        mtime for every source-bearing file.
 
         Inputs:
         None
@@ -75,22 +77,47 @@ class DriftDetector:
         Outputs:
         Dict mapping relative path to hash/size/mtime info.
         """
+        # LA-460: the baseline hashed only scripts/**/*.py while presenting
+        # itself as protection against audited-source drift -- changes in
+        # obfuscator/, vm/, runtime/, native/, root compiler modules,
+        # tests and configuration never moved the score.  Hash the full
+        # audited source tree with generated/vendored/evidence pruning.
         snapshot: dict[str, dict] = {}
-        if not os.path.isdir(self.scripts_dir):
+        prune_dirs = {
+            ".git", "build", "node_modules", "__pycache__", ".venv",
+            "venv", ".mypy_cache", ".pytest_cache", "target", "dist",
+            "re-bench",  # immutable benchmark evidence, not audited source
+        }
+        source_exts = {
+            ".py", ".rs", ".c", ".cpp", ".cc", ".h", ".hpp", ".toml",
+            ".cfg", ".yaml", ".yml", ".json", ".sh", ".ll",
+        }
+        root_files = {
+            "build.py", "shadow_config.py", "Makefile", "Cargo.toml",
+        }
+        if not os.path.isdir(self.root):
             return snapshot
-        for root, dirs, files in os.walk(self.scripts_dir):
-            dirs[:] = [d for d in dirs if not d.startswith("__") and not d.startswith(".") and d != "__pycache__"]
+        for root, dirs, files in os.walk(self.root):
+            dirs[:] = [d for d in dirs
+                       if d not in prune_dirs
+                       and not d.startswith(".")
+                       and not d.startswith("__")]
             for fname in files:
-                if fname.endswith(".py"):
-                    fpath = os.path.join(root, fname)
-                    rel = os.path.relpath(fpath, self.root)
+                ext = os.path.splitext(fname)[1]
+                if ext not in source_exts and fname not in root_files:
+                    continue
+                fpath = os.path.join(root, fname)
+                rel = os.path.relpath(fpath, self.root)
+                try:
                     with open(fpath, "rb") as f:
                         content = f.read()
-                    snapshot[rel] = {
-                        "hash": hashlib.sha256(content).hexdigest(),
-                        "size": len(content),
-                        "mtime": os.path.getmtime(fpath),
-                    }
+                except OSError:
+                    continue
+                snapshot[rel] = {
+                    "hash": hashlib.sha256(content).hexdigest(),
+                    "size": len(content),
+                    "mtime": os.path.getmtime(fpath),
+                }
         self.source_snapshot = snapshot
         return snapshot
 
