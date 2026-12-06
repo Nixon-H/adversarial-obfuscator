@@ -40,17 +40,30 @@ class MigratingFragment:
     state: Optional[bytes] = None
     migration_count: int = 0
 
+    # Length-word sentinel distinguishing state=None from state=b"".
+    # LA-416: both used to serialize as length zero, so an empty state
+    # round-tripped into None -- the migration format could not represent
+    # a real, present, empty state.
+    _NONE_STATE = 0xFFFFFFFF
+
     def serialize_state(self) -> bytes:
         buf = struct.pack(">II", self.fragment_id, self.migration_count)
         buf += struct.pack(">I", int(self.current_platform))
         if self.state is not None:
             buf += struct.pack(">I", len(self.state)) + self.state
         else:
-            buf += struct.pack(">I", 0)
+            buf += struct.pack(">I", self._NONE_STATE)
         return buf
 
     @classmethod
     def deserialize_state(cls, data: bytes, fragment_id: int) -> "MigratingFragment":
+        # LA-416: strict validation before any slicing -- short input
+        # used to escape as a bare struct.error, and a length word larger
+        # than the remaining bytes was silently short-sliced.
+        header = 8 + 4 + 4
+        if len(data) < header:
+            raise ValueError(
+                f"truncated fragment state header: need {header} bytes, got {len(data)}")
         offset = 0
         fid, mcount = struct.unpack(">II", data[offset:offset+8])
         offset += 8
@@ -58,12 +71,20 @@ class MigratingFragment:
         offset += 4
         slen = struct.unpack(">I", data[offset:offset+4])[0]
         offset += 4
-        state = data[offset:offset+slen] if slen > 0 else None
+        if slen == cls._NONE_STATE:
+            state = None
+            end = offset
+        else:
+            state = data[offset:offset+slen]
+            end = offset + slen
         # LA-415: strict parsing.  Trailing bytes after the declared state
         # used to be silently ignored, so an attacker could append mutated
         # extension plaintext inside parser slack.  The blob must end
         # exactly at the declared state.
-        end = offset + slen
+        if slen != cls._NONE_STATE and len(data) < offset + slen:
+            raise ValueError(
+                f"truncated state bytes: declared length {slen}, only "
+                f"{len(data) - offset} bytes remain")
         if end != len(data):
             raise ValueError(
                 f"trailing or truncated state bytes: declared end {end}, blob length {len(data)}")
@@ -80,6 +101,12 @@ class FragmentMigrator:
         return hashlib.sha256(data).digest()
 
     def create_fragment(self, fragment_id: int, variants: Dict[Platform, bytes]) -> MigratingFragment:
+        # LA-417: an empty variants mapping used to crash with a bare
+        # IndexError at list(variants.keys())[0].  A fragment with no
+        # platform variant is meaningless -- say so.
+        if not variants:
+            raise ValueError(
+                "create_fragment requires at least one platform variant")
         platform_variants = []
         for platform, code in variants.items():
             checksum = hashlib.sha256(code).digest()
@@ -142,16 +169,13 @@ class FragmentMigrator:
         encrypted_state, mac = self.serialize_state_for_migration(fragment, target_platform)
         result = self.migrate(fragment, target_platform, encrypted_state, mac)
 
-        if result is None:
-            rollback = MigratingFragment(
-                fragment_id=fragment.fragment_id,
-                variants=fragment.variants,
-                current_platform=fragment.current_platform,
-                state=fragment.state,
-                migration_count=fragment.migration_count,
-            )
-            return rollback
-
+        # LA-418: a failure used to return a truthy rollback COPY of the
+        # input fragment -- indistinguishable from a successful migration
+        # to callers that treat a returned fragment as success, even
+        # though the copy carried no information the caller did not
+        # already hold (atomicity never required it: the input fragment
+        # object is never mutated).  Failure is None; use rollback()
+        # explicitly when a reified original is wanted.
         return result
 
     def _migrate_multiprocess(self, fragment: MigratingFragment, target_platform: Platform) -> Optional[MigratingFragment]:
@@ -181,7 +205,7 @@ class FragmentMigrator:
 
     def migrate_multiprocess(self, fragment: MigratingFragment, target_platform: Platform) -> Optional[MigratingFragment]:
         if not self._target_variant_valid(fragment, target_platform):
-            return self.rollback(fragment)
+            return None  # LA-418: distinguishable failure
         encrypted_state, mac = self.serialize_state_for_migration(fragment, target_platform)
 
         req_queue = _ctx().Queue()
@@ -224,7 +248,8 @@ class FragmentMigrator:
                 restored.migration_count = fragment.migration_count + 1
                 return restored
 
-        return self.rollback(fragment)
+        # LA-418: failure is None here too -- see atomic_migrate.
+        return None
 
     def rollback(self, original: MigratingFragment) -> MigratingFragment:
         return MigratingFragment(
