@@ -12,6 +12,12 @@ section (or finds the wrong one), verification will incorrectly fail or
 pass. The three search strategies (marker, begin/end markers, regex)
 provide defense-in-depth against minor format variations.
 
+LA-1023 trust boundary: the VERIFICATION path (extract_proof_section and
+everything the standalone verifier consumes) is self-contained stdlib code
+with no producer dependencies.  inject_proof_section is producer-side
+WRITE functionality housed here historically -- it imports producer ELF
+embedding machinery -- and no part of verification ever calls it.
+
 Dependencies:
 - base64 (encoding)
 """

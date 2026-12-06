@@ -12,8 +12,19 @@ The verifier must be simple, auditable, and dependency-minimal to minimize
 the chance of bugs that would accept invalid proofs.
 
 Dependencies:
-- scripts.certificates.certificate (Certificate, CertificateChain)
-- scripts.verifier.binary_reader   (BinaryReader)
+- scripts.verifier.binary_reader      (BinaryReader)
+- scripts.verifier.independent_chain  (verifier-local chain parse/validate)
+- scripts.verifier.independent_smt    (verifier-local re-verification)
+
+LA-1023 independence note: this verifier deliberately does NOT import
+scripts.certificates or scripts.proofs -- the producer-side implementations
+whose output it exists to check.  Certificate parsing, hash-chain
+validation, and SMT re-verification are all reimplemented verifier-locally
+so that a compromised pipeline cannot compromise the verifier's proof
+logic.  Residual honest scope: verifier and producer still ship in one
+source tree, so full deployment independence requires distributing the
+verifier separately; what is guaranteed here is implementation
+independence.
 """
 from __future__ import annotations
 
@@ -23,14 +34,19 @@ import json
 from dataclasses import dataclass
 from typing import List
 
-from scripts.certificates.certificate import Certificate, CertificateChain
 from scripts.verifier.binary_reader import BinaryReader
+from scripts.verifier.independent_chain import (
+    VerifierCertificate,
+    VerifierChain,
+    parse_chain,
+    validate_hash_chain,
+)
 
 
 @dataclass
 class VerificationResult:
     passed: bool
-    certificates: List[Certificate]
+    certificates: List[VerifierCertificate]
     chain_valid: bool
     errors: List[str]
     authentication: str = "self-consistency-only"
@@ -87,10 +103,11 @@ class StandaloneVerifier:
             )
         try:
             chain_data = json.loads(proof_data.decode("utf-8"))
-            if isinstance(chain_data, dict):
-                chain = CertificateChain.from_json(json.dumps(chain_data))
-            else:
-                chain = CertificateChain.from_json(proof_data.decode("utf-8"))
+            # LA-1023: verifier-local parse -- no producer certificate code.
+            # Non-dict chain documents raise TypeError here exactly as they
+            # did under the producer parser, so malformed-input behavior is
+            # unchanged.
+            chain = parse_chain(chain_data)
         # LA-1022: ValueError is the honest deserialization-failure surface:
         # it covers UnicodeDecodeError (non-UTF8 proof bytes), JSONDecodeError
         # (malformed JSON), and any ValueError raised inside the certificate
@@ -185,7 +202,9 @@ class StandaloneVerifier:
                 errors.append("Proof-signature verification error: %s"
                               % type(exc).__name__)
 
-        chain_valid = chain.validate_chain()
+        # LA-1023: verifier-local hash-chain validation, independent of the
+        # producer's certificate module.
+        chain_valid = validate_hash_chain(chain)
         if not chain_valid:
             errors.append("Hash chain integrity check failed")
 
@@ -205,18 +224,20 @@ class StandaloneVerifier:
             # unsound: `(assert false)` is trivially UNSAT and therefore made
             # every forged certificate pass.  Likewise, a stored
             # solver_result string is only an attestation, not a re-run.
+            #
+            # LA-1023: the re-verification logic is the verifier's OWN
+            # implementation on top of z3 (scripts.verifier.independent_smt),
+            # not an import of the producer's proof machinery -- a
+            # compromised pipeline cannot weaken a check it does not supply.
             try:
-                from scripts.proofs.proof_carrying import (
-                    ProofCarryingObfuscator,
-                    ProofCertificate,
-                )
-                proof_checker = ProofCarryingObfuscator(timeout_ms=30000)
-            except Exception as e:
-                errors.append(f"SMT re-verification unavailable: {e}")
-                proof_checker = None
-                ProofCertificate = None
+                import z3  # noqa: F401
+                smt_available = True
+            except ImportError:
+                smt_available = False
+                errors.append("SMT re-verification unavailable: z3 not importable")
 
-            if proof_checker is not None:
+            if smt_available:
+                from scripts.verifier.independent_smt import reverify_equivalence
                 for cert in chain.certificates:
                     proof = cert.equivalence_proof
                     if not isinstance(proof, dict) or not proof:
@@ -231,14 +252,8 @@ class StandaloneVerifier:
                             f"Certificate for {cert.pass_name} lacks expression-bound proof data"
                         )
                         continue
-                    proof_cert = ProofCertificate(
-                        transformation_name=cert.pass_name,
-                        equivalent=cert.validated,
-                        solver_time_ms=cert.duration_ms,
-                        proof_json=payload,
-                    )
                     try:
-                        verified = proof_checker.verify_certificate(proof_cert)
+                        verified = reverify_equivalence(payload, timeout_ms=30000)
                     except Exception as e:
                         errors.append(
                             f"Certificate for {cert.pass_name} SMT re-verification error: {e}"
@@ -256,6 +271,12 @@ class StandaloneVerifier:
             errors=errors,
             authentication=authentication)
 
-    def verify_chain(self, certificates: List[Certificate]) -> bool:
-        chain = CertificateChain(certificates=certificates)
-        return chain.validate_chain()
+    def verify_chain(self, certificates: list) -> bool:
+        """Hash-linkage validation over certificate-like objects.
+
+        Duck-typed: any objects exposing input_hash/output_hash/pass_name
+        attributes (producer Certificate records or verifier-local parses)
+        are validated by the verifier's OWN linkage logic -- LA-1023.
+        """
+        chain = VerifierChain(certificates=list(certificates))
+        return validate_hash_chain(chain)
