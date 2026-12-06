@@ -137,7 +137,16 @@ def compute_claim_score(matches: List[ClaimMatch],
             evidence_score += 0.20
         if ev.get("has_documentation"):
             evidence_score += 0.10
-        claim_score = 100.0 - (100.0 * (1.0 - evidence_score) * w)
+        # Line audit LA-358: credit must be proportional to EVIDENCE.
+        # The old shape `100 - 100*(1-evidence)*w` gave a completely
+        # unsupported medium claim 50 points and a low claim 70 points --
+        # severity weighting reduced the penalty instead of the credit,
+        # so weaker-worded claims looked partially validated with zero
+        # evidence.  Now zero evidence is zero credit at every severity;
+        # severity still weights the AGGREGATION (a critical claim counts
+        # more in the average than a low one), which is the only place
+        # severity belongs.
+        claim_score = 100.0 * min(evidence_score, 1.0)
         weighted_score += claim_score * w
     base = weighted_score / total_weight if total_weight > 0 else 0.0
     penalty = min(len(matches) * 3.0, 60.0)
