@@ -10,6 +10,13 @@ prevention requires fragments to live only in their nodes' processes
 under a threshold scheme with distributed deletion -- a research
 integration this simulation does not provide.  Do not cite this module
 as evidence that compromise of the coordinator yields nothing.
+
+LA-441 scope note: ``algorithm_ops`` are opaque STRINGS.  The slice
+workers hash and XOR their text into digests; no operation is evaluated
+or executed in any mode.  What is genuinely verified is the distributed
+execution-verification machinery itself (per-node op-count evidence
+must match the partition assignment).  Distributed execution of a
+running payload is, again, a research integration.
 """
 
 import hashlib
@@ -114,11 +121,20 @@ class ExecutionRecoveryPreventer:
         now = time.time()
         messages = []
 
+        # LA-439: the key counter was len(self._traffic_log) -- constant
+        # across the whole batch because nothing is appended during
+        # generation -- and `now` was fixed, so every density iteration
+        # for a given (source, dest) pair derived byte-identical payloads.
+        # Repeated ciphertexts make noise trivially distinguishable from
+        # cover.  A monotonically increasing per-batch counter keys every
+        # message independently.
+        counter = getattr(self, "_noise_counter", 0)
         for nid in range(self.num_nodes):
             for _ in range(density):
                 dest = random.choice([d for d in range(self.num_nodes) if d != nid])
-                key = self._derive_noise_key(nid, dest, len(self._traffic_log))
-                payload = hashlib.sha256(key + struct.pack(">d", now)).digest()
+                counter += 1
+                key = self._derive_noise_key(nid, dest, len(self._traffic_log) + counter)
+                payload = hashlib.sha256(key + struct.pack(">d", now) + struct.pack(">I", counter)).digest()
 
                 msg = TrafficMessage(
                     source=nid,
@@ -130,6 +146,7 @@ class ExecutionRecoveryPreventer:
                 )
                 messages.append(msg)
 
+        self._noise_counter = counter
         return messages
 
     def generate_real_traffic(self, source: int, dest: int, data: bytes, timestamp: Optional[float] = None) -> TrafficMessage:
@@ -307,6 +324,12 @@ class ExecutionRecoveryPreventer:
             for src, timestamps in msgs_per_source.items():
                 if len(timestamps) < 2:
                     continue
+                # LA-440: mix_traffic() shuffles messages before they are
+                # appended, so log order is NOT chronological -- intervals
+                # computed on it were negative or randomly reordered noise
+                # treated as timing measurements.  Inter-message intervals
+                # are a property of the timeline: sort first.
+                timestamps = sorted(timestamps)
                 intervals = [timestamps[i+1] - timestamps[i] for i in range(len(timestamps) - 1)]
                 if not intervals:
                     continue
