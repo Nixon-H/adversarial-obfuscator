@@ -52,13 +52,26 @@ class StandaloneVerifier:
     def _pre_embedding_binary_bytes(binary_path: str) -> bytes:
         with open(binary_path, "rb") as f:
             data = f.read()
-        # Both production embedders append exactly "\n# <START>:...".  The
-        # pre-image is everything before that introducer, not merely
-        # everything before START (which would retain the "\n# " bytes).
-        introducer = b"\n# " + BinaryReader.PROOF_START
-        start = data.find(introducer)
-        if start >= 0:
-            return data[:start]
+        # LA-760: ELF binaries use authenticode-style exclusion hashing --
+        # the digest covers the final binary excluding the proof section
+        # content (post-embedding reconstruction is impossible after
+        # section-table relocation, so the binding semantics changed with
+        # the embedding).
+        if data[:4] == b"\x7fELF":
+            try:
+                proof_off, proof_size = BinaryReader._locate_elf_proof(data)
+                return data[:proof_off] + data[proof_off + proof_size:]
+            except ValueError:
+                return data
+        # Text artifacts: both production embedders append exactly
+        # "\n# <START>:...".  The pre-image is everything before that
+        # introducer, not merely everything before START (which would
+        # retain the "\n# " bytes).
+        for marker in (BinaryReader.PROOF_START, BinaryReader.TRAILER_START):
+            introducer = b"\n# " + marker
+            start = data.find(introducer)
+            if start >= 0:
+                return data[:start]
         return data
 
     def verify(self, binary_path: str) -> VerificationResult:

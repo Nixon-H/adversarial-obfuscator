@@ -73,10 +73,10 @@ def test_embed_proof_section_creates_marker():
         tmp_path = f.name
     try:
         payload = obf.embed_proof_section(tmp_path, chain)
-        assert "__NIXON_PROOF_BEGIN__" in payload
-        assert "__NIXON_PROOF_END__" in payload
+        assert "__NIXON_PROOF_TRAILER__" in payload  # LA-760: honestly-named trailer, not a fake section
+        assert "__NIXON_PROOF_TRAILER_END__" in payload
         with open(tmp_path, "rb") as f:
             content = f.read()
-        assert b"__NIXON_PROOF_BEGIN__" in content
+        assert b"__NIXON_PROOF_TRAILER__" in content
     finally:
         os.unlink(tmp_path)
