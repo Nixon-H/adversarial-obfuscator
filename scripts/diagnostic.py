@@ -83,10 +83,25 @@ def key_freshness(blob_key_hex: str) -> dict:
     return {"fresh": True, "bytes": len(raw)}
 
 
+# Module-level assignment form of the marker.  Unlike the comment, this
+# is executable Python: when the artifact is cythonized by --pytoc the
+# assignment is compiled into the native module init and the string
+# constant lands in the .so/.pyd binary -- so the visible marker
+# survives conversion instead of being dropped with the comments
+# (line audit LA-387).
+DIAG_MARKER_ASSIGN = ('_NX_DIAGNOSTIC_BUILD = '
+                      '"NIXON-DIAGNOSTIC-BUILD: NOT FOR RELEASE"')
+
+
 def mark_diagnostic(path: str) -> None:
-    """Append the visible non-release marker to an artifact file."""
+    """Append the visible non-release marker to an artifact file.
+
+    Writes BOTH the comment form (visible in the Python source) and the
+    executable assignment form (survives compilation into a native
+    artifact -- a comment never would).
+    """
     with open(path, "a", encoding="utf-8") as f:
-        f.write("\n" + DIAG_MARKER + "\n")
+        f.write("\n" + DIAG_MARKER + "\n" + DIAG_MARKER_ASSIGN + "\n")
 
 
 def banner() -> str:
@@ -95,3 +110,40 @@ def banner() -> str:
         "Timings, transform counts and key freshness follow; "
         "the artifact is visibly marked."
     )
+
+
+def resolve_blob_key(enc_output: str, *, environ=None,
+                     skip_encrypt: bool = False) -> dict:
+    """Resolve the key material that actually encrypted the blob.
+
+    Line audit LA-385: the diagnostic finalizer read
+    ``opts._diag_blob_key``, an attribute nothing in the repository ever
+    assigns, so the freshness check always saw the empty string and
+    reported ``not-hex`` no matter what key the build really used.  The
+    encrypt stage's real key sources are, in order:
+
+    1. the ``NIXON_ENC_RUNTIME_KEY`` environment override (hex), and
+    2. the per-artifact 0600 sidecar ``<enc_output>.key`` (raw bytes).
+
+    Returns a dict with ``key_hex`` (never logged wholesale by callers --
+    pass only to key_freshness, which reports length/freshness metadata)
+    plus ``source``, or ``key_hex=None`` with the honest reason.
+    """
+    import os as _os
+    env = environ if environ is not None else _os.environ
+    if skip_encrypt:
+        return {"key_hex": None, "source": "none",
+                "reason": "encryption-skipped-no-blob-key"}
+    env_key = (env.get("NIXON_ENC_RUNTIME_KEY", "") or "").strip()
+    if env_key:
+        return {"key_hex": env_key, "source": "env:NIXON_ENC_RUNTIME_KEY"}
+    key_path = _os.path.abspath(enc_output) + ".key"
+    try:
+        with open(key_path, "rb") as f:
+            raw = f.read()
+    except OSError:
+        return {"key_hex": None, "source": "none",
+                "reason": "key-file-missing"}
+    if not raw:
+        return {"key_hex": None, "source": "none", "reason": "key-file-empty"}
+    return {"key_hex": raw.hex(), "source": "sidecar"}

@@ -944,6 +944,26 @@ class _AccumulateOpts(argparse.Action):
         setattr(namespace, self.dest, merged)
 
 
+def _diag_mark(opts, stage: str) -> None:
+    """Stamp the diagnostic clock at a pipeline stage landmark.
+
+    Line audit LA-386: the clock only ever recorded parse/obfuscate and
+    the package/done pair, so the advertised per-stage timings omitted
+    irgen/llvmgen/encrypt/relay -- the stages diagnostic mode exists to
+    measure.  Best-effort: diagnostic instrumentation never fails a
+    build.
+    """
+    if not getattr(opts, "diagnostic", False):
+        return
+    _dc = getattr(opts, "_diag_clock", None)
+    if _dc is None:
+        return
+    try:
+        _dc.mark(stage)
+    except Exception:
+        pass
+
+
 def main():
     """
     main
@@ -2130,6 +2150,7 @@ in config/default.json.
     # Stage 3: IR Compilation (Python AST to intermediate representation)
     # =========================================================================
 
+    _diag_mark(opts, "irgen")
     if not opts.skip_irgen:
         stage_ir_compile(obfuscated_output, ir_output)
 
@@ -2307,6 +2328,7 @@ in config/default.json.
     # =========================================================================
     # Stage 4: LLVM Codegen
     # =========================================================================
+    _diag_mark(opts, "llvmgen")
     if not opts.skip_llvmgen:
         stage_llvm_codegen(ir_output if not opts.skip_irgen else obfuscated_output, obj_output)
 
@@ -2463,6 +2485,7 @@ in config/default.json.
     # =========================================================================
     # Stage 5: Encrypt Binary (post-link encryption)
     # =========================================================================
+    _diag_mark(opts, "encrypt")
     if not opts.skip_encrypt:
         stage_encrypt_binary(obj_output if not opts.skip_llvmgen else ir_output, enc_output)
     else:
@@ -3115,6 +3138,7 @@ in config/default.json.
     # Stage 7: Build Relay (Rust)
     # =========================================================================
 
+    _diag_mark(opts, "relay")
     if not opts.skip_relay:
         try:
             stage_compile_relay()
@@ -3198,8 +3222,15 @@ in config/default.json.
                 except Exception:
                     continue
             try:
-                _kf = _diag_key_freshness2(
-                    str(getattr(opts, "_diag_blob_key", "") or ""))
+                from scripts.diagnostic import resolve_blob_key as _diag_resolve_key
+                _kr = _diag_resolve_key(
+                    enc_output,
+                    skip_encrypt=bool(getattr(opts, "skip_encrypt", False)))
+                if _kr.get("key_hex"):
+                    _kf = _diag_key_freshness2(_kr["key_hex"])
+                    _kf["source"] = _kr["source"]
+                else:
+                    _kf = {"fresh": False, "reason": _kr["reason"]}
                 log("DIAG", f"key freshness: {_kf}")
             except Exception:
                 pass
