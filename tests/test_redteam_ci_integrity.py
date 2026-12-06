@@ -579,7 +579,10 @@ def test_numpy_calls_not_treated_as_pure():
 def test_genuinely_pure_calls_still_detected():
     import ast as _ast
     from scripts.lint.remove_pure_dead_statements import _is_pure_call
-    assert _is_pure_call(_ast.parse("len(x)", mode="eval").body) is True
+    # LA-669: len(x) is NOT provably pure for arbitrary x -- __len__ is a
+    # user hook.  Purity requires provably-literal arguments.
+    assert _is_pure_call(_ast.parse("len(x)", mode="eval").body) is False
+    assert _is_pure_call(_ast.parse("len('abc')", mode="eval").body) is True
     assert _is_pure_call(_ast.parse("os.path.join('a', 'b')", mode="eval").body) is True
 
 

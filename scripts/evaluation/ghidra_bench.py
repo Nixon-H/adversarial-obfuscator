@@ -21,10 +21,16 @@ class GhidraSimulator:
         fr = self._score_component(cfg_blocks, 100, 1.0)
         tr = self._score_component(mba_depth, 8, 2.0)
 
+        # The key names describe what the ATTACKER achieves: high
+        # decompilation_quality means Ghidra decompiled well (bad for
+        # protection).  _score_component measures resistance (higher =
+        # harder), so the output must invert it -- shipping resistance
+        # values under quality keys meant more protection read as a MORE
+        # successful attack, an inverted security signal.
         return {
-            'decompilation_quality': dq,
-            'function_recovery': fr,
-            'type_recovery': tr,
+            'decompilation_quality': 100 - dq,
+            'function_recovery': 100 - fr,
+            'type_recovery': 100 - tr,
         }
 
     def _score_component(self, value: int, threshold: int, slope: float) -> int:

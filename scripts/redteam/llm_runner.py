@@ -56,6 +56,45 @@ from .lane_status import (
 log = logging.getLogger(__name__)
 
 
+def _redact_secret_material(source: str) -> tuple:
+    """Redact secret-shaped content before anything leaves the machine.
+
+    LA-803: the first 4000 characters of the artifact were sent verbatim
+    to third-party providers.  Obfuscated artifacts embed key material,
+    licence blobs, and customer-identifying structure -- exactly what
+    the obfuscator exists to protect.  This pass replaces hex strings
+    (32+ chars), base64-shaped blobs (40+ chars), PEM blocks, and
+    key/token assignments with fixed-width placeholders.  Returns
+    (redacted_source, redaction_count).
+    """
+    count = 0
+
+    def _sub(pattern, repl, text, flags=0):
+        nonlocal count
+        text, n = re.subn(pattern, repl, text, flags=flags)
+        count += n
+        return text
+
+    out = source
+    # PEM blocks
+    out = _sub(r"-----BEGIN [A-Z ]+-----.*?-----END [A-Z ]+-----",
+               "<REDACTED_PEM>", out, flags=re.DOTALL)
+    # long hex strings (key material, digests-as-secrets)
+    out = _sub(r"\b[0-9a-fA-F]{32,}\b",
+               lambda_repl_hex, out)
+    # long base64-shaped blobs
+    out = _sub(r"[A-Za-z0-9+/]{40,}={0,2}", "<REDACTED_B64>", out)
+    # key/token/secret/password assignments
+    out = _sub(
+        r"(?i)(key|token|secret|password|passwd|seed)(\w*)\s*[:=]\s*[\x27\x22][^\x27\x22]+[\x27\x22]",
+        r"\1\2=<REDACTED_SECRET>", out)
+    return out, count
+
+
+def lambda_repl_hex(m):  # module-level so the closure above stays simple
+    return "<REDACTED_HEX%d>" % (len(m.group(0)),)
+
+
 def _try_openai(source_excerpt, api_key):
     """(measurement, None) on success, (None, error_detail) when the call was
     attempted and failed, (None, None) when the openai SDK is not installed."""
@@ -182,7 +221,13 @@ def run_llm_attack(source_path, output_dir):
             json.dump(result, f, indent=2, default=str)
         return result
 
-    excerpt = source[:4000]
+    # LA-803: redact before anything leaves the machine; the excerpt is
+    # what third-party providers see, and the artifact is exactly the
+    # object whose secrets must not leak.  The redaction count is
+    # evidence the pass ran -- a zero count on a real artifact is
+    # suspicious enough to note in the output.
+    redacted_source, redaction_count = _redact_secret_material(source)
+    excerpt = redacted_source[:4000]
 
     openai_key = os.environ.get("OPENAI_API_KEY")
     anthropic_key = os.environ.get("ANTHROPIC_API_KEY")

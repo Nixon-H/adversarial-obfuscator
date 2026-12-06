@@ -120,12 +120,22 @@ def run_ghidra_attack(binary_path, output_dir):
         tmp_project = tempfile.mkdtemp(prefix="ghidra_redteam_")
         project_name = "RedTeamProject"
 
+        # LA-800: -postScript expects a script FILE (a path or a script
+        # name resolvable in the Ghidra script directories) -- passing
+        # the entire Java source as the argument meant Ghidra never
+        # found any such script and the lane always failed even when
+        # Ghidra was installed.  Write the source to a real .java file
+        # inside the project workspace and pass its absolute path.
+        script_path = os.path.join(tmp_project, "NixonRedTeamAnalysis.java")
+        with open(script_path, "w", encoding="utf-8") as sf:
+            sf.write(GHIDRA_HEADLESS_SCRIPT)
+
         cmd = [
             ghidra_path,
             tmp_project,
             project_name,
             "-import", binary_path,
-            "-postScript", GHIDRA_HEADLESS_SCRIPT,
+            "-postScript", script_path,
             "-deleteProject",
         ]
 
