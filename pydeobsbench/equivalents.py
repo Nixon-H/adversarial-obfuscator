@@ -399,25 +399,41 @@ def _identifiers(source):
         re.findall(r"^([A-Z][A-Z0-9_]*)\s*=", source, re.MULTILINE))
 
 
-def source_overlap(target_source, equivalent_source):
+def source_overlap(target_source, equivalent_idents):
     """Jaccard overlap of identifier sets: the "did the source come back" proxy.
 
-    A behavioural copy should score LOW here. If an equivalent scored high, the
-    two would not be independent and the semantic metric would be measuring
-    text after all.
+    ``equivalent_idents`` is the introspected identifier set from
+    :func:`equivalent_identifiers` -- the comparison is pure computation,
+    no filesystem.  A behavioural copy should score LOW here; a high score
+    would mean the two are not independent and the semantic metric would be
+    measuring text after all.
     """
     left = _identifiers(target_source)
-    right = _identifiers(equivalent_source)
+    right = set(equivalent_idents)
     if not left and not right:
         return 0.0
     return len(left & right) / float(len(left | right))
 
 
-def equivalent_source():
-    """This module's own text, for the overlap comparison."""
-    import os
-    with open(os.path.abspath(__file__), encoding="utf-8") as handle:
-        return handle.read()
+def equivalent_identifiers():
+    """This module's identifier surface, by introspection -- no filesystem.
+
+    LA-1109: the overlap comparison used to open __file__, contradicting the
+    module's purity claim ("reads no files") and breaking in frozen or
+    import-only environments.  What the comparison actually needs is the
+    identifiers a reader sees, which the module's own namespace answers
+    exactly and unconditionally.
+    """
+    import types
+    idents = set()
+    for attr, value in sorted(globals().items()):
+        if attr.startswith("__"):
+            continue
+        if isinstance(value, (types.FunctionType, type)):
+            idents.add(attr)
+        elif attr.isupper() and not callable(value):
+            idents.add(attr)
+    return idents
 
 
 def verify_equivalents(targets):
@@ -456,12 +472,12 @@ def verify_equivalents(targets):
             problems.append(
                 "%s: equivalent output %r does not reproduce expected "
                 "target output %r" % (name, observed.strip(), expected.strip()))
-    text = equivalent_source()
+    idents = equivalent_identifiers()
     for name in targets:
         if name in COVERAGE and COVERAGE[name].startswith("none"):
             continue
         target_source = targets[name].get("source") or ""
-        overlap = source_overlap(target_source, text)
+        overlap = source_overlap(target_source, idents)
         if overlap > 0.5:
             problems.append(
                 "%s: equivalent identifier overlap %.2f is too high to call "

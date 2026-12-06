@@ -48,7 +48,7 @@ def test_every_equivalent_is_textually_independent(name):
     A high overlap would mean the "semantic" score was really measuring text,
     so this is a guard on the metric itself rather than on the code.
     """
-    overlap = eq.source_overlap(TARGETS[name]["source"], eq.equivalent_source())
+    overlap = eq.source_overlap(TARGETS[name]["source"], eq.equivalent_identifiers())
     assert overlap == 0.0, (
         "%s: equivalent shares identifiers with the target (Jaccard %.2f); it "
         "is not an independent implementation" % (name, overlap))
@@ -62,18 +62,20 @@ def test_the_equivalents_use_a_different_idiom_than_the_originals():
     explanation instead of executable structure (the same trap as the driver
     flag test).
     """
-    import ast
-    tree = ast.parse(eq.equivalent_source())
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.ClassDef, ast.Module)):
-            if node.body and isinstance(node.body[0], ast.Expr) and \
-                    isinstance(node.body[0].value, ast.Constant) and \
-                    isinstance(node.body[0].value.value, str):
-                node.body[0].value.value = ""   # drop the docstring
-    code = ast.unparse(tree)
-    assert "_fold" in code
-    assert "MASK32" not in code, "the target's constant name leaked into code"
-    assert "bytearray" not in code, "the target's container idiom leaked in"
+    # LA-1109: bytecode introspection, not a filesystem read -- this
+    # check must hold in frozen/import-only environments too.  co_names
+    # carries every global/builtin a function references; docstrings are
+    # constants, not names, so the quoting-the-explanation trap cannot
+    # fire here.
+    import types
+    names_used = set()
+    for value in vars(eq).values():
+        if isinstance(value, types.FunctionType):
+            names_used.update(value.__code__.co_names)
+    assert "_fold" in vars(eq), "the mixer helper must exist"
+    assert "MASK32" not in vars(eq), "the target's constant name leaked in"
+    assert "bytearray" not in names_used, \
+        "the target's container idiom leaked into executable references"
 
 
 def test_verify_equivalents_is_clean_for_the_real_targets():
@@ -90,7 +92,7 @@ def test_verify_equivalents_catches_a_paraphrased_equivalent(monkeypatch):
     """The independence guard works: a copy would be rejected."""
     copied = "def sign(payload):\n    pass\n\n\ndef main():\n    pass\n"
     target = {"tiny": {"source": copied}}
-    monkeypatch.setattr(eq, "equivalent_source", lambda: copied)
+    monkeypatch.setattr(eq, "equivalent_identifiers", lambda: {"sign", "main"})
     problems = eq.verify_equivalents(target)
     assert any("independent" in p for p in problems), problems
 
