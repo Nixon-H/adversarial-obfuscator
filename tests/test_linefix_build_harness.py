@@ -2247,3 +2247,8 @@ def test_la1585_decision_pins():
 def test_la1615_tls_positive():
     src = open(ROOT + "/tests/test_review_round2.py", encoding="utf-8").read()
     assert "wrap_socket" in src and "_root" in src
+
+
+def test_la1581_chain_transport():
+    src = open(ROOT + "/tests/test_linefix_chain_transport.py", encoding="utf-8").read()
+    assert "eth_chainId" in src and "6352211e" in src and "127.evil.com" in src

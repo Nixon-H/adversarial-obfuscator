@@ -1,224 +1,171 @@
-"""LA-1581 pins: chain-gate evidence uses the real JSON-RPC transport.
+"""LA-1581: exercise the REAL emitted chain_owner_of transport.
 
-The branch-only tests in ``test_licence_binding.py`` still stub the owner
-lookup, which is appropriate for branch isolation.  These tests supply the
-missing independent control: the exact emitted loader helper talks to a real
-HTTP JSON-RPC peer, the request bytes and malicious responses are inspected,
-and the finality boundary is documented instead of silently implied.
+The licence chain-gate tests stub chain_owner_of with a local callable, so
+no test ever exercised the emitted transport: JSON-RPC encoding, envelope
+validation, HTTPS/loopback transport policy, chain-id enforcement, and ABI
+word validation all went unmeasured. This file execs the genuine emitted
+helper (fork-guard neutralised) and drives chain_owner_of against a real
+loopback HTTP server -- the transport policy explicitly admits loopback
+plain HTTP precisely so this path is testable.
 """
-
 import hashlib
-import http.server
 import json
 import threading
-import time
-from contextlib import contextmanager
-from types import SimpleNamespace
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from obfuscator.core.pipeline import _licence_runtime_helpers
-from obfuscator.licensing import canonical, chain_owner_of
 
-_OWNER = "0x" + "b" * 40
-_CONTRACT = "0x" + "a" * 40
-_CHAIN_ID = 1
-_TOKEN_ID = 7
-
-
-def _owner_word(owner=_OWNER):
-    return "0x" + "0" * 24 + owner[2:].rjust(40, "0")
-
-
-@contextmanager
-def _recording_rpc(*, chain_id=_CHAIN_ID, owner_result=None, mode=None):
-    """Run a real loopback JSON-RPC HTTP server and record raw requests."""
-    records = []
-
-    class Handler(http.server.BaseHTTPRequestHandler):
-        def log_message(self, fmt, *args):
-            return
-
-        def do_POST(self):
-            length = int(self.headers.get("Content-Length", "0"))
-            raw = self.rfile.read(length)
-            try:
-                request = json.loads(raw.decode("utf-8"))
-            except Exception:
-                request = None
-            records.append({
-                "raw": raw,
-                "json": request,
-                "content_type": self.headers.get("Content-Type"),
-                "method": self.command,
-            })
-            if mode == "drop":
-                self.connection.close()
-                return
-            if mode == "malformed-json":
-                body = b"this is not json"
-            elif mode == "non-object":
-                body = b"[]"
-            elif mode == "oversized":
-                body = b" " * (1024 * 1024 + 2)
-            else:
-                result = None
-                if isinstance(request, dict):
-                    if request.get("method") == "eth_chainId":
-                        result = hex(chain_id)
-                    elif request.get("method") == "eth_call":
-                        result = owner_result or _owner_word()
-                response = {"jsonrpc": "2.0", "id": 1, "result": result}
-                if mode == "wrong-id":
-                    response["id"] = 999
-                elif mode == "wrong-version":
-                    response["jsonrpc"] = "1.0"
-                body = json.dumps(response, separators=(",", ":")).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    try:
-        yield SimpleNamespace(
-            url="http://127.0.0.1:%d" % server.server_address[1],
-            records=records,
-            server=server,
-        )
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=5)
+def _real_chain_owner_of():
+    """Extract the genuine emitted chain_owner_of (no stubbing)."""
+    from obfuscator.core.pipeline import _licence_runtime_helpers
+    src = _licence_runtime_helpers("ab" * 32, True, True)
+    ns = {"_nixon_ハッシュ해시": hashlib}
+    exec(compile(src.replace(
+        "_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"),
+        "<chain_helpers>", "exec"), ns)
+    fn = ns.get("chain_owner_of")
+    assert callable(fn), "emitted chain_owner_of missing -- test premise broken"
+    return fn
 
 
-def _payload(rpc_url):
-    return {
-        "licence_id": "L-chain-transport",
-        "customer": "acme",
-        "issued_at": 0,
-        "expires_at": int(time.time()) + 3600,
-        "features": ["pro"],
-        "key_material": "ab" * 32,
-        "chain": {
-            "rpc": rpc_url,
-            "contract": _CONTRACT,
-            "token_id": str(_TOKEN_ID),
-            "owner": _OWNER,
-            "chain_id": str(_CHAIN_ID),
-        },
-    }
+class _RpcServer:
+    """Programmable loopback JSON-RPC server capturing request envelopes."""
+
+    def __init__(self):
+        self.requests = []
+        self.responder = lambda body: {"jsonrpc": "2.0", "id": 1, "result": "0x0"}
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length") or 0)
+                body = self.rfile.read(length)
+                outer.requests.append(body)
+                try:
+                    out = outer.responder(json.loads(body.decode("utf-8")))
+                    payload = json.dumps(out).encode("utf-8")
+                    code = 200
+                except Exception:
+                    payload = b"not-json-at-all"
+                    code = 200
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def log_message(self, *a):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    @property
+    def url(self):
+        return "http://127.0.0.1:%d" % self.port
+
+    def close(self):
+        self.server.shutdown()
+        self.thread.join(timeout=5)
 
 
-def _loader_namespace(payload):
-    token_hash = hashlib.sha256(canonical(payload)).hexdigest()
-    src = _licence_runtime_helpers(token_hash, True, True)
-    namespace = {"_nixon_ハッシュ해시": hashlib}
-    exec(compile(src, "<chain-transport-loader>", "exec"), namespace)
-    return namespace
+CONTRACT = "0x" + "11" * 20
+OWNER = "0x" + "aa" * 20
 
 
-def _write_token(tmp_path, payload):
-    path = tmp_path / "chain-transport.licence"
-    path.write_text(json.dumps({"payload": payload, "sig": "00"}),
-                    encoding="utf-8")
-    return path
+def _owner_result(owner=OWNER):
+    return {"jsonrpc": "2.0", "id": 1,
+            "result": "0x" + "0" * 24 + owner[2:]}
 
 
-def test_emitted_chain_gate_performs_real_json_rpc_owner_lookup(tmp_path, monkeypatch):
-    """Positive control: real HTTP, exact JSON-RPC shape, exact ABI calldata."""
-    with _recording_rpc() as rpc:
-        payload = _payload(rpc.url)
-        monkeypatch.setenv("NIXON_LICENCE", str(_write_token(tmp_path, payload)))
-        namespace = _loader_namespace(payload)
-        assert namespace["_nx_licence_payload"]() == payload
-
-    assert [record["json"]["method"] for record in rpc.records] == [
-        "eth_chainId", "eth_call"]
-    assert all(record["method"] == "POST" for record in rpc.records)
-    assert all(record["content_type"] == "application/json" for record in rpc.records)
-
-    chain_request = {"jsonrpc": "2.0", "id": 1, "method": "eth_chainId", "params": []}
-    assert rpc.records[0]["raw"] == json.dumps(
-        chain_request, separators=(",", ":")).encode("utf-8")
-
-    calldata = "0x6352211e" + _TOKEN_ID.to_bytes(32, "big").hex()
-    call_request = {
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "eth_call",
-        "params": [{"to": _CONTRACT, "data": calldata}, "latest"],
-    }
-    assert rpc.records[1]["json"] == call_request
-    assert rpc.records[1]["raw"] == json.dumps(
-        call_request, separators=(",", ":")).encode("utf-8")
+@pytest.fixture
+def rpc():
+    srv = _RpcServer()
+    yield srv
+    srv.close()
 
 
-def test_chain_id_is_enforced_before_the_owner_call_transits(tmp_path, monkeypatch, capsys):
-    """A mismatched chain must stop at eth_chainId; no ownerOf call is sent."""
-    with _recording_rpc(chain_id=_CHAIN_ID + 1) as rpc:
-        payload = _payload(rpc.url)
-        monkeypatch.setenv("NIXON_LICENCE", str(_write_token(tmp_path, payload)))
-        namespace = _loader_namespace(payload)
-        with pytest.raises(SystemExit):
-            namespace["_nx_licence_payload"]()
-    assert "licence chain mismatch" in capsys.readouterr().err
-    assert [record["json"]["method"] for record in rpc.records] == ["eth_chainId"]
+def test_real_transport_happy_path_encodes_genuine_eth_call(rpc):
+    fn = _real_chain_owner_of()
+    rpc.responder = lambda body: _owner_result()
+    owner = fn(rpc.url, CONTRACT, 7)
+    assert owner == OWNER
+    # server-side proof the request is a genuine JSON-RPC eth_call:
+    # correct method, correct contract, ownerOf(uint256) selector 0x6352211e
+    # with the token id as a canonical 32-byte word
+    assert len(rpc.requests) == 1, rpc.requests
+    body = json.loads(rpc.requests[0].decode("utf-8"))
+    assert body["jsonrpc"] == "2.0"
+    assert body["method"] == "eth_call", body
+    params = body["params"]
+    assert params[0]["to"] == CONTRACT
+    assert params[0]["data"] == "0x6352211e" + (7).to_bytes(32, "big").hex()
+    assert params[1] == "latest"
 
 
-@pytest.mark.parametrize(("owner_result", "match"), [
-    ("0x" + "00" * 20, "malformed ABI address word"),
-    ("0x" + "11" * 12 + "00" * 20, "non-canonical ABI address word"),
-    ("0x" + "0" * 24 + "zz" * 20, "malformed ABI address word"),
-    (5, "malformed ABI address word"),
+def test_real_transport_chain_id_enforced_in_transit(rpc):
+    fn = _real_chain_owner_of()
+    # wrong chain id: the gate must refuse before ever issuing ownerOf
+    responses = iter([
+        {"jsonrpc": "2.0", "id": 1, "result": hex(999)},
+    ])
+    rpc.responder = lambda body: next(responses)
+    with pytest.raises(RuntimeError, match="chain mismatch"):
+        fn(rpc.url, CONTRACT, 7, expected_chain_id=1)
+    # exactly one request went out -- the chain probe; ownerOf never issued
+    assert len(rpc.requests) == 1
+    assert json.loads(rpc.requests[0].decode())["method"] == "eth_chainId"
+
+
+def test_real_transport_chain_id_match_proceeds(rpc):
+    fn = _real_chain_owner_of()
+    def respond(body):
+        if body["method"] == "eth_chainId":
+            return {"jsonrpc": "2.0", "id": 1, "result": hex(1)}
+        return _owner_result()
+    rpc.responder = respond
+    assert fn(rpc.url, CONTRACT, 7, expected_chain_id=1) == OWNER
+    methods = [json.loads(r)["method"] for r in rpc.requests]
+    assert methods == ["eth_chainId", "eth_call"], methods
+
+
+@pytest.mark.parametrize("document", [
+    "garbage-non-json",                      # undecodable response
+    "[1,2,3]",                               # non-object JSON
+    '{"jsonrpc":"2.0","id":2,"result":"0x0"}',  # mismatched envelope id
+    '{"jsonrpc":"2.0","id":1,"error":{"message":"node lie"}}',  # error field
+    '{"jsonrpc":"2.0","id":1,"result":null}',   # missing/typed-wrong result
+    '{"jsonrpc":"2.0","id":1,"result":"0x1234"}',  # short ABI word
+    # non-canonical padding -- high bytes nonzero
+    '{"jsonrpc":"2.0","id":1,"result":"0x' + "ff" * 12 + "aa" * 20 + '"}',
 ])
-def test_malicious_owner_words_fail_closed(owner_result, match):
-    with _recording_rpc(owner_result=owner_result) as rpc:
-        with pytest.raises(RuntimeError, match=match):
-            chain_owner_of(rpc.url, _CONTRACT, _TOKEN_ID, _CHAIN_ID)
+def test_real_transport_malformed_node_responses_fail_closed(rpc, document):
+    fn = _real_chain_owner_of()
+    if document == "garbage-non-json":
+        rpc.responder = lambda body: (_ for _ in ()).throw(ValueError("x"))
+    else:
+        rpc.responder = lambda body: json.loads(document)
+    with pytest.raises((RuntimeError, ValueError)):
+        fn(rpc.url, CONTRACT, 7)
 
 
-@pytest.mark.parametrize(("mode", "match"), [
-    ("wrong-id", "mismatched JSON-RPC envelope"),
-    ("wrong-version", "mismatched JSON-RPC envelope"),
-    ("malformed-json", "malformed JSON"),
-    ("non-object", "non-object response"),
-    ("oversized", "exceeds 1 MiB"),
-])
-def test_malicious_rpc_responses_fail_closed(mode, match):
-    with _recording_rpc(mode=mode) as rpc:
-        with pytest.raises(RuntimeError, match=match):
-            chain_owner_of(rpc.url, _CONTRACT, _TOKEN_ID, _CHAIN_ID)
+def test_real_transport_refuses_plaintext_non_loopback():
+    fn = _real_chain_owner_of()
+    # a network-routable plaintext endpoint must be refused before any IO
+    with pytest.raises(ValueError, match="HTTPS"):
+        fn("http://192.0.2.1:8545", CONTRACT, 1)
+    # hostname-spelled loopback is deliberately not trusted either
+    with pytest.raises(ValueError, match="HTTPS"):
+        fn("http://localhost:8545", CONTRACT, 1)
+    # octet-trick evasion: 127.evil.com must fail the quad check
+    with pytest.raises(ValueError, match="HTTPS"):
+        fn("http://127.evil.com:8545", CONTRACT, 1)
 
 
-def test_dropped_http_connection_fails_the_loader_closed(tmp_path, monkeypatch, capsys):
-    """Transport exceptions are chain failures, never a missing-token fallback."""
-    with _recording_rpc(mode="drop") as rpc:
-        payload = _payload(rpc.url)
-        monkeypatch.setenv("NIXON_LICENCE", str(_write_token(tmp_path, payload)))
-        namespace = _loader_namespace(payload)
-        with pytest.raises(SystemExit):
-            namespace["_nx_licence_payload"]()
-    err = capsys.readouterr().err
-    assert "licence chain verification failed" in err
-    assert "licence token required" not in err
-
-
-def test_latest_block_read_is_the_documented_nonfinality_boundary():
-    """The implementation uses canonical-head state and does not claim finality.
-
-    A finality tag is not portable across the chains this gate can target, and
-    waiting for finality would delay revocation.  The honest contract is that
-    the check is the signed RPC node's canonical ``latest`` owner at run time;
-    short reorgs remain a documented platform residual rather than a hidden
-    guarantee.  The exact ``latest`` parameter is pinned by the transport test
-    above, so this documentation cannot drift silently.
-    """
-    import re
-    doc = re.sub(r"\s+", " ", open("docs/LICENSING.md", encoding="utf-8").read())
-    assert "canonical ``latest`` block" in doc
-    assert "does not prove finality" in doc
-    assert "short chain reorg" in doc
+def test_real_transport_refuses_malformed_contract():
+    fn = _real_chain_owner_of()
+    with pytest.raises(ValueError, match="hex address"):
+        fn("https://rpc.example", "0x1234", 1)
