@@ -85,8 +85,23 @@ class FragmentProof:
         if not self.timestamp:
             self.timestamp = datetime.now(timezone.utc).isoformat()
         if not self.proof_hash:
-            raw = f"{self.pass_name}:{self.fragment_ids}:{self.equivalent}:{self.solver_time_ms}"
-            self.proof_hash = hashlib.sha256(raw.encode()).hexdigest()[:16]
+            # LA-750: the pre-fix hashed solver WALL TIME into the proof
+            # identity -- the same proof re-run produced a different hash,
+            # so certificates could never bind or re-verify evidence.  And
+            # semantic content (satisfiability, counterexample) was absent,
+            # so materially different proofs could collide.  The hash now
+            # covers only deterministic proof content: pass, fragments,
+            # verdict, satisfiability, and counterexample -- stable across
+            # reruns, distinct across materially different proofs.
+            import json as _json
+            canonical = _json.dumps({
+                "pass_name": self.pass_name,
+                "fragment_ids": sorted(str(f) for f in self.fragment_ids),
+                "equivalent": bool(self.equivalent),
+                "satisfiable": bool(self.satisfiable) if self.satisfiable is not None else None,
+                "counterexample": {str(k): str(v) for k, v in sorted((self.counterexample or {}).items())},
+            }, sort_keys=True)
+            self.proof_hash = hashlib.sha256(canonical.encode()).hexdigest()[:16]
 
     def to_certificate_dict(self) -> dict:
         """Serialize this proof into a certificate-compatible dictionary."""
@@ -324,27 +339,37 @@ class FragmentSafetyProver:
 
     def prove_fragment_isolation(self, fragment: Fragment) -> FragmentProof:
         """
-        Prove that a single fragment's constraints are satisfiable.
+        Check whether a fragment's constraint system is non-contradictory.
 
-        If unsat, the fragment is internally contradictory and will never
-        execute — indicating a bug in the fragmentation pass.
-
-        Security-critical path:
-        A contradictory fragment may be injected by an attacker to create
-        dead code that traps analysis. This proof flags such fragments.
+        LA-749 honest scope: this is NOT an isolation or security proof.
+        The pre-fix constrained free output variables to equal the
+        fragment expression -- since free variables can always equal any
+        well-formed expression, the check was trivially satisfiable
+        regardless of any runtime behavior, and the "isolation" name
+        fabricated security meaning.  What is actually measurable here:
+        whether the fragment's own constraint is self-contradictory
+        (unsat means the fragment can never execute -- a fragmentation
+        bug).  Memory isolation, control-flow mediation, and security
+        properties are outside this check's evidence scope.
         """
         start = time.time()
-
-        output_vars = {v: self._mk_bv(f"iso_out_{v}") for v in fragment.output_vars}
 
         solver = z3.Solver()
         solver.set("timeout", self.timeout_ms)
 
-        if fragment.expression is not None:
-            for v in fragment.output_vars:
-                solver.add(output_vars[v] == fragment.expression)
-        if fragment.constraint is not None:
+        # LA-749: the free-output equality binding was vacuous -- a free
+        # variable can equal any expression, so it constrained nothing.
+        # The measurable content is the fragment constraint itself.
+        # Pure BitVec expressions are total functions, so an
+        # unconstrained expression is trivially satisfiable -- that case
+        # is labeled vacuous_sat rather than presented as evidence.
+        has_real_constraint = fragment.constraint is not None
+        if has_real_constraint:
             solver.add(fragment.constraint)
+        elif fragment.expression is not None:
+            solver.add(fragment.expression == fragment.expression)
+        else:
+            solver.add(z3.BoolVal(True))
 
         result = solver.check()
         elapsed = (time.time() - start) * 1000
@@ -358,6 +383,9 @@ class FragmentSafetyProver:
                 # Polarity note: True here means SATISFIABLE (a model
                 # exists), NOT chain-equivalence. See `satisfiable`.
                 satisfiable=True,
+                counterexample=None if has_real_constraint else {
+                    "evidence_scope": "vacuous_sat_no_constraint_system_not_isolation_evidence"
+                },
             )
         elif result == z3.unsat:
             proof = FragmentProof(
