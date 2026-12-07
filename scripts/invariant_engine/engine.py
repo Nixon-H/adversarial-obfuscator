@@ -29,6 +29,21 @@ from typing import Any
 _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, _ROOT)
 
+# LA-625: one canonical scope governs every whole-codebase invariant.  The
+# scope is deliberately production/executable Python, not literal every-byte
+# repository text: pytest trees and pytest-style files contain intentional
+# negative fixtures, docs/examples/benchmark probes are not shipped runtime
+# code, and build/target/evidence roots are generated artifacts.  Within that
+# documented boundary there are no per-check ad hoc exceptions -- obfuscator,
+# scripts, relay Python (if present), and other source packages are all in.
+CANONICAL_PYTHON_SCOPE = (
+    "executable Python sources; excludes tests and pytest-style files, "
+    "docs/examples/benchmark-probe/fixture trees, and generated build/target/evidence/audit trees"
+)
+_FEATURE_REACHABILITY_SCOPE = (
+    "pipeline wiring only: scripts/stages/__init__.py exports and scripts/build.py call sites"
+)
+
 
 @dataclass
 class InvariantViolation:
@@ -66,6 +81,7 @@ class InvariantResult:
     passed: bool
     violations: list[InvariantViolation] = field(default_factory=list)
     checks_performed: int = 0
+    scope: str = CANONICAL_PYTHON_SCOPE
 
 
 @dataclass
@@ -83,6 +99,7 @@ class InvariantReport:
     invariant_results: dict[str, InvariantResult] = field(default_factory=dict)
     violations_found: int = 0
     invariant_score: float = 100.0
+    scan_scope: str = CANONICAL_PYTHON_SCOPE
 
 
 class SecurityInvariantEngine:
@@ -114,7 +131,16 @@ class SecurityInvariantEngine:
         Outputs:
         True if the directory should be skipped.
         """
-        skip = {".git", ".svn", "__pycache__", "node_modules", ".venv", "venv", ".tox", ".pytest_cache", ".eggs", "eggs", "dist", "build", "relay", ".agents", ".claude", "re-bench", "audit"}
+        # Central, invariant-wide exclusion policy.  In particular relay is
+        # NOT categorically excluded: it is production source and any future
+        # Python there is in scope.  Generated dependency/build output under
+        # relay/target remains excluded through "target".
+        skip = {
+            ".git", ".svn", "__pycache__", "node_modules", ".venv", "venv",
+            ".tox", ".pytest_cache", ".eggs", "eggs", "dist", "build",
+            "target", ".agents", ".claude", "re-bench", "audit",
+            "tests", "test", "docs", "examples", "fixtures", "pydeobsbench",
+        }
         return dir_name in skip or dir_name.startswith(".")
 
     def _find_py_files(self) -> list[str]:
@@ -133,9 +159,16 @@ class SecurityInvariantEngine:
         result = []
         for root, dirs, files in os.walk(self.root_dir):
             dirs[:] = [d for d in dirs if not self._skip_dir(d)]
-            for f in files:
-                if f.endswith(".py"):
-                    result.append(os.path.join(root, f))
+            for f in sorted(files):
+                if not f.endswith(".py"):
+                    continue
+                # Pytest-style modules are test evidence even when they live
+                # outside a tests/ directory (for example native/test_*.py).
+                # They may intentionally encode counterexamples and are not
+                # executable production invariant scope.
+                if f.startswith("test_") or f.endswith("_test.py"):
+                    continue
+                result.append(os.path.join(root, f))
         return result
 
     def _read_source(self, file_path: str) -> str:
@@ -193,6 +226,7 @@ class SecurityInvariantEngine:
         result = InvariantResult(
             invariant_name="no_feature_unreachable",
             passed=True,
+            scope=_FEATURE_REACHABILITY_SCOPE,
         )
 
         build_py = os.path.join(self.root_dir, "scripts", "build.py")
@@ -289,31 +323,28 @@ class SecurityInvariantEngine:
             passed=True,
         )
 
-        proof_dirs = ["scripts/proof", "scripts/proofs", "scripts/validation"]
-        for pd in proof_dirs:
-            full_dir = os.path.join(self.root_dir, pd)
-            if not os.path.isdir(full_dir):
-                continue
-            for root, _dirs, files in os.walk(full_dir):
-                for f in files:
-                    if f.endswith(".py"):
-                        fp = os.path.join(root, f)
-                        lines = self._read_lines(fp)
-                        for i, line in enumerate(lines, 1):
-                            stripped = line.strip()
-                            if "return True" in stripped or "return true" in stripped.lower():
-                                ctx_before = lines[max(i - 3, 0):i]
-                                ctx_text = "".join(ctx_before)
-                                if "verify" in ctx_text.lower() or "validate" in ctx_text.lower() or "prove" in ctx_text.lower() or "check" in ctx_text.lower():
-                                    result.passed = False
-                                    result.violations.append(InvariantViolation(
-                                        invariant_name="no_tautological_proof",
-                                        severity="CRITICAL",
-                                        file_path=os.path.relpath(fp, self.root_dir),
-                                        line_number=i,
-                                        description="Proof/validation function unconditionally returns True — tautological",
-                                        code_snippet=stripped[:120],
-                                    ))
+        # LA-625: proof-shaped tautologies do not become benign merely because
+        # the file lives outside one of three hard-coded directory names.  This
+        # invariant scans the same canonical executable-Python scope as the
+        # other whole-codebase checks.  (Whether a particular return is truly
+        # unconditional is a separate semantic question tracked independently.)
+        for fp in self._find_py_files():
+            lines = self._read_lines(fp)
+            for i, line in enumerate(lines, 1):
+                stripped = line.strip()
+                if "return True" in stripped or "return true" in stripped.lower():
+                    ctx_before = lines[max(i - 3, 0):i]
+                    ctx_text = "".join(ctx_before)
+                    if "verify" in ctx_text.lower() or "validate" in ctx_text.lower() or "prove" in ctx_text.lower() or "check" in ctx_text.lower():
+                        result.passed = False
+                        result.violations.append(InvariantViolation(
+                            invariant_name="no_tautological_proof",
+                            severity="CRITICAL",
+                            file_path=os.path.relpath(fp, self.root_dir),
+                            line_number=i,
+                            description="Proof/validation function unconditionally returns True — tautological",
+                            code_snippet=stripped[:120],
+                        ))
 
         result.checks_performed = len(result.violations)
         return result
@@ -339,8 +370,6 @@ class SecurityInvariantEngine:
 
         for file_path in self._find_py_files():
             rel = os.path.relpath(file_path, self.root_dir)
-            if rel.startswith(("tests/", ".", "relay/", "obfuscator/")):
-                continue
             lines = self._read_lines(file_path)
             for i, line in enumerate(lines, 1):
                 stripped = line.strip()
@@ -388,8 +417,6 @@ class SecurityInvariantEngine:
 
         for file_path in self._find_py_files():
             rel = os.path.relpath(file_path, self.root_dir)
-            if rel.startswith(("tests/", ".", "relay/")):
-                continue
             source = self._read_source(file_path)
             lines = source.split("\n")
             try:
@@ -446,16 +473,10 @@ class SecurityInvariantEngine:
             passed=True,
         )
 
-        scripts_dir = os.path.join(self.root_dir, "scripts")
-        py_files = []
-        if os.path.isdir(scripts_dir):
-            for root, dirs, files in os.walk(scripts_dir):
-                dirs[:] = [d for d in dirs if not self._skip_dir(d)]
-                for f in files:
-                    if f.endswith(".py"):
-                        py_files.append(os.path.join(root, f))
-
-        for file_path in py_files:
+        # LA-625: use the same canonical executable-Python scope as every
+        # other whole-codebase invariant.  The pre-fix scripts-only walk made
+        # obfuscator/ and the other runtime packages invisible to this check.
+        for file_path in self._find_py_files():
             rel = os.path.relpath(file_path, self.root_dir)
             source = self._read_source(file_path)
             try:
@@ -516,6 +537,11 @@ class SecurityInvariantEngine:
         Outputs:
         Dict with invariant_results, violations_found, invariant_score.
         """
+        # LA-625: every verification run is a fresh measurement.  Reusing the
+        # engine must never carry stale invariant entries, violation totals, or
+        # score state from a prior tree snapshot into the next report.
+        self.report = InvariantReport()
+
         invariants = [
             self._check_no_feature_unreachable,
             self._check_no_tautological_proof,
@@ -560,6 +586,7 @@ class SecurityInvariantEngine:
                     "invariant_name": r.invariant_name,
                     "passed": r.passed,
                     "checks_performed": r.checks_performed,
+                    "scope": r.scope,
                     "violations": [
                         {
                             "invariant_name": v.invariant_name,
@@ -576,4 +603,5 @@ class SecurityInvariantEngine:
             },
             "violations_found": self.report.violations_found,
             "invariant_score": self.report.invariant_score,
+            "scan_scope": self.report.scan_scope,
         }
