@@ -65,11 +65,17 @@ def main():
         variant,scenario,model,attempt=job
         rp=result_path(variant,scenario,model,attempt)
         if rp.exists():
-            try:
-                r=json.loads(rp.read_text())
-                return {'job':job,'skipped_existing':True,'returncode':r.get('returncode'),'answer_json_exists':(r.get('validation') or {}).get('answer_json_exists')}
-            except Exception:
-                return {'job':job,'skipped_existing':True}
+            # LA-1142: existence is not completion -- an invalid record
+            # (provider error, timeout, harness failure) must be retried,
+            # not counted as coverage of the matrix cell.
+            if ai_bench.result_is_valid(rp):
+                try:
+                    r=json.loads(rp.read_text())
+                    return {'job':job,'skipped_existing':True,'returncode':r.get('returncode'),'answer_json_exists':(r.get('validation') or {}).get('answer_json_exists')}
+                except Exception:
+                    return {'job':job,'skipped_existing':True}
+            return {'job':job,'invalid_existing_retried':True,
+                    'returncode':ai_bench.one(job).get('returncode')}
         try:
             r=ai_bench.one(job)
             return {'job':job,'returncode':r.get('returncode'),'timeout':r.get('timeout'),'tool_event_count':r.get('tool_event_count'),'answer_json_exists':(r.get('validation') or {}).get('answer_json_exists'),'answer_json_valid':(r.get('validation') or {}).get('answer_json_valid'),'secret_recovered':(r.get('validation') or {}).get('secret_recovered'),'solution_py_exists':(r.get('validation') or {}).get('solution_py_exists')}

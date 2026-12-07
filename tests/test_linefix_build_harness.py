@@ -373,3 +373,35 @@ def test_la1138_validity_aware_completion():
     for runner in ("run_ai_shard.py", "run_prefix_targeted_shard.py"):
         rsrc = open(ROOT + "/re-bench/tools/" + runner, encoding="utf-8").read()
         assert "result_is_valid" in rsrc
+
+
+def test_la1139_watcher_bounded():
+    src = open(ROOT + "/re-bench/tools/post_benchmark_finalizer_watch.py", encoding="utf-8").read()
+    assert "ABSMAX_FINALIZER_DEADLINE_S" in src
+    assert "deadline exceeded" in src
+
+
+def test_la1140_proxy_log_validated():
+    src = open(ROOT + "/re-bench/tools/post_benchmark_finalizer_watch.py", encoding="utf-8").read()
+    assert "_metadata_keys" in src
+    assert "REFUSED" in src
+    assert "_metadata_value_ok" in src
+
+
+def test_la1142_matrix_validity():
+    src = open(ROOT + "/re-bench/tools/run_profile_matrix.py", encoding="utf-8").read()
+    assert "result_is_valid" in src
+    assert "invalid_existing_retried" in src
+
+
+def test_la1143_extraction_confinement():
+    src = open(ROOT + "/re-bench/tools/extract_native_with_secrets.py", encoding="utf-8").read()
+    assert "unsafe platform key" in src
+    assert "realpath" in src
+
+
+def test_la1144_attempt_aware_coverage():
+    src = open(ROOT + "/re-bench/tools/summarize_deepseek_benchmark.py", encoding="utf-8").read()
+    assert "attempt_aware_coverage" in src
+    assert "PLANNED_ATTEMPTS_PER_PAIR" in src
+    assert "valid_attempt_ratio" in src

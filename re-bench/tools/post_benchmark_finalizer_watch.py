@@ -64,11 +64,58 @@ def main():
  steps.append(run([sys.executable,'re-bench/tools/analyze_benchmark_precision.py']))
  steps.append(run([sys.executable,'re-bench/tools/redact_benchmark_credentials.py']))
  steps.append(run([sys.executable,'re-bench/tools/final_verification_summary.py']))
- # Copy proxy metadata logs (never prompt/content) into raw evidence.
+ # LA-1140: the proxy log used to be copied verbatim on the ASSUMPTION it
+ # is metadata-only, with the post-hoc scanner as the only control.  The
+ # copy is now preventive: every line must parse as a JSON object whose
+ # keys stay within the observed metadata vocabulary.  One violation
+ # refuses the whole copy with a loud verdict -- a log that carries
+ # prompt/content keys never reaches the evidence tree.
+ _metadata_keys={'endpoint','model','status','response_bytes','request_bytes',
+                 'elapsed','ts','cache_hit','cache_hit_rate','error','attempt',
+                 'provider','upstream','scenario','variant',
+                 'request_redactions','response_redactions',
+                 'usage','cache'}
+ # values must stay scalar-and-short, or (for usage/cache telemetry) flat
+ # numeric dicts -- a long string value is content-shaped even under a
+ # whitelisted key, so it violates too
+ def _metadata_value_ok(v,depth=0):
+  if v is None or isinstance(v,(bool,int,float)):
+   return True
+  if isinstance(v,str):
+   return len(v)<=120
+  if isinstance(v,dict):
+   # telemetry nests numerics one or two levels deep (usage/cache details);
+   # strings inside nested dicts are content-shaped and violate
+   if depth>=3 or len(v)>16:
+    return False
+   return all(isinstance(x,(int,float)) or
+              (isinstance(x,dict) and _metadata_value_ok(x,depth+1))
+              for x in v.values())
+  return False
  try:
   dst=AI/'tokenharbor_proxy_metadata.log'
-  shutil.copy2('/home/nixon/absmax-tokenharbor-proxy/proxy.log',dst)
-  steps.append({'cmd':'copy proxy metadata log','returncode':0,'stdout':str(dst),'stderr':''})
+  srcp='/home/nixon/absmax-tokenharbor-proxy/proxy.log'
+  violations=[]
+  with open(srcp) as _pf:
+   for _ln,_line in enumerate(_pf,1):
+    _line=_line.strip()
+    if not _line:
+     continue
+    try:
+     _obj=json.loads(_line)
+    except Exception:
+     violations.append((  _ln,'not json'))
+     continue
+    if not isinstance(_obj,dict) or not set(_obj).issubset(_metadata_keys):
+     violations.append((_ln,'keys: '+','.join(sorted(set(_obj)-_metadata_keys))[:80]))
+    elif not all(_metadata_value_ok(v) for v in _obj.values()):
+     violations.append((_ln,'oversized or structured value'))
+  if violations:
+   steps.append({'cmd':'copy proxy metadata log','returncode':2,'stdout':'',
+                 'stderr':'REFUSED: %d non-metadata line(s), first: %s -- log not copied'%(len(violations),violations[0])})
+  else:
+   shutil.copy2(srcp,dst)
+   steps.append({'cmd':'copy proxy metadata log','returncode':0,'stdout':str(dst),'stderr':'format-validated metadata-only'})
  except Exception as e:
   steps.append({'cmd':'copy proxy metadata log','returncode':1,'stdout':'','stderr':repr(e)})
  # Repeat exact licence-secret scan inline without exposing values.
