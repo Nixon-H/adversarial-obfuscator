@@ -82,18 +82,28 @@ class MemoryGuard:
         page_size = mmap.PAGESIZE
         aligned_addr = addr & ~(page_size - 1)
         aligned_size = ((addr + size + page_size - 1) & ~(page_size - 1)) - aligned_addr
+        # LA-639: the pre-fix set PROT_READ | PROT_EXEC -- adding EXECUTE
+        # permission to data memory while claiming to "protect" it, and
+        # silently affecting all neighboring data in the rounded pages.
+        # Protection now means READ-ONLY (non-writable, never executable);
+        # page granularity is hardware-inherent and callers are warned
+        # through the honest docstring that the whole rounded page range
+        # is affected.  Writes to a protected page fault at the hardware
+        # level -- that IS the protection mechanism; mediation of write
+        # faults requires the userfaultfd path and is not implied here.
         if _mprotect_fn is not None:
             try:
                 ret = _mprotect_fn(
                     ctypes.c_void_p(aligned_addr),
                     ctypes.c_size_t(aligned_size),
-                    PROT_READ | PROT_EXEC,
+                    PROT_READ,
                 )
                 if ret == 0:
                     self._protected_regions.append({
                         "addr": aligned_addr,
                         "size": aligned_size,
-                        "prot": "RX",
+                        "prot": "R",
+                        "restorable": True,
                     })
                     return True
             except Exception:
@@ -349,9 +359,13 @@ class MemoryGuard:
         if self._closed:
             return None
         try:
+            # LA-641: the pre-fix allocated RWX -- writeable AND executable
+            # memory is the exact target shape for code-injection abuse and
+            # violates W^X.  Guarded data pages are RW; nothing in the
+            # guard contract requires execution from guarded memory.
             buf = mmap.mmap(
                 -1, size,
-                prot=mmap.PROT_READ | mmap.PROT_WRITE | mmap.PROT_EXEC,
+                prot=mmap.PROT_READ | mmap.PROT_WRITE,
                 flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS,
             )
             mv = memoryview(buf)
@@ -387,6 +401,22 @@ class MemoryGuard:
             self._monitoring_thread.join(timeout=2.0)
             self._monitoring_thread = None
         self.unlock_memory()
+        # LA-639: externally supplied regions must be restored to
+        # read-write before cleanup -- the pre-fix dropped the protection
+        # records without restoring, leaving caller memory permanently
+        # read-only (or crashed on next write).
+        if _mprotect_fn is not None:
+            for region in self._protected_regions:
+                if region.get("restorable") and region.get("prot") == "R":
+                    try:
+                        _mprotect_fn(
+                            ctypes.c_void_p(region["addr"]),
+                            ctypes.c_size_t(region["size"]),
+                            PROT_READ | PROT_WRITE,
+                        )
+                        region["prot"] = "RW (restored)"
+                    except Exception:
+                        pass
         for region in self._protected_regions:
             mmap_obj = region.get("mmap")
             if mmap_obj is not None:

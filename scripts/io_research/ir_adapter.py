@@ -51,10 +51,19 @@ def is_io_compatible(function) -> tuple[bool, str]:
             arith_count += 1
         elif op not in _ALLOWED_OPS:
             return False, f'unsupported opcode: {op}'
+        elif op in ('phi', 'jmp'):
+            # LA-635: control-flow instructions have no matrix semantics in
+            # this arithmetic-only construction.  The pre-fix whitelisted
+            # them as compatible, then conversion silently DROPPED them --
+            # producing programs that omit operations yet still entered
+            # equivalence testing.  Fail closed: incompatible.
+            return False, f'control-flow instruction {op} has no matrix semantics'
         elif op == 'call':
+            # LA-635: even whitelisted calls carry no matrix semantics --
+            # the construction cannot represent their effects, so any call
+            # makes the function incompatible rather than silently dropped
             func_name = getattr(inst, 'func_name', '')
-            if func_name not in {'__builtin_print'}:
-                return False, f'unsupported call: {func_name}'
+            return False, f'call {func_name} has no matrix semantics in branching programs'
 
     if arith_count > 5:
         return False, f'too many arithmetic ops ({arith_count} > 5)'
@@ -196,10 +205,19 @@ def _build_bp(function) -> MatrixBranchingProgram:
         rhs_idx = _find_idx(arg_names[1] if len(arg_names) > 1 else '1', name_to_idx,
                             param_names, load_to_name, alloca_to_name)
 
-        if lhs_idx is None:
-            lhs_idx = state_dim - 1
-        if rhs_idx is None:
-            rhs_idx = state_dim - 1
+        # LA-636: the pre-fix silently substituted state_dim - 1 for
+        # unresolvable operands -- the matrix then computed over the WRONG
+        # state component, producing a program for a different computation
+        # that equivalence testing could still certify.  Unresolvable
+        # operands are a conversion failure, not an index.
+        if lhs_idx is None and _get_constant_val(arg_names[0], param_indices) is None:
+            raise BranchingProgramConversionError(
+                f"operand {arg_names[0]!r} of {op} {rname} unresolvable to state index -- "
+                "conversion cannot fabricate a substitute")
+        if rhs_idx is None and _get_constant_val(arg_names[1], param_indices) is None:
+            raise BranchingProgramConversionError(
+                f"operand {arg_names[1]!r} of {op} {rname} unresolvable to state index -- "
+                "conversion cannot fabricate a substitute")
 
         m = np.eye(dim)
 
@@ -234,7 +252,10 @@ def _build_bp(function) -> MatrixBranchingProgram:
             else:
                 raise ValueError('variable×variable multiplication is not affine')
         elif op in ('zext', 'trunc'):
-            m[lhs_idx if lhs_idx is not None else state_dim - 1, new_col] = 1.0
+            if lhs_idx is None:
+                raise BranchingProgramConversionError(
+                    f"operand of {op} {rname} unresolvable -- conversion cannot fabricate a substitute")
+            m[lhs_idx, new_col] = 1.0
 
         matrices.append(m)
         name_to_idx[rname] = state_dim
@@ -247,25 +268,42 @@ def _build_bp(function) -> MatrixBranchingProgram:
             output_index=0,
         )
 
-    output_index = 0
+    # LA-636: the pre-fix defaulted output_index to 0 and applied three
+    # overlapping last-write-wins fallback assignments -- an untraced
+    # return silently read state component 0 (a parameter slot, not the
+    # result), and the scan order determined which guess won.  Resolution
+    # is now a single deterministic chain: direct SSA hit, then load-chain
+    # resolution, then parameter lookup; an unresolvable return value is
+    # a conversion failure, never a silent index-0 read.
+    output_index = None
     if term and term.opcode == 'ret':
         operands = getattr(term, 'operands', [])
         if len(operands) >= 2:
             ret_val = operands[1]
             ret_name = getattr(ret_val, 'name', None) if hasattr(ret_val, 'name') else None
             if ret_name:
-                # Trace through load chain
-                for rn, op, _args in arith_results:
-                    if rn == ret_name or (ret_name in load_to_name and load_to_name[ret_name] == rn):
-                        if rn in name_to_idx:
-                            output_index = name_to_idx[rn]
-                            break
-                # If ret_name is a param
-                if ret_name in param_indices:
-                    output_index = param_indices[ret_name]
-                # Try name_to_idx directly
                 if ret_name in name_to_idx:
                     output_index = name_to_idx[ret_name]
+                elif ret_name in load_to_name:
+                    chained = load_to_name[ret_name]
+                    if chained in name_to_idx:
+                        output_index = name_to_idx[chained]
+                elif ret_name in param_indices:
+                    output_index = param_indices[ret_name]
+                if output_index is None:
+                    raise BranchingProgramConversionError(
+                        f"return value {ret_name!r} unresolvable to any state component -- "
+                        "cannot fabricate output index 0")
+    if output_index is None:
+        # no return terminator at all, or non-name return: the program's
+        # output semantics are undefined -- the LAST arithmetic result is
+        # the only defensible output, since conversion verified dataflow
+        # through exactly that chain
+        if arith_results and arith_results[-1][0] in name_to_idx:
+            output_index = name_to_idx[arith_results[-1][0]]
+        else:
+            raise BranchingProgramConversionError(
+                "no return terminator and no arithmetic results -- output undefined")
 
     start_vec = np.zeros(state_dim)
     start_vec[0:len(param_names)] = 0.0

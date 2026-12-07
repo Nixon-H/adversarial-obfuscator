@@ -71,6 +71,22 @@ class KernelAssistedExecutor:
         """
         return func(*args, **kwargs)
 
+    def last_monitoring_provenance(self) -> dict:
+        """Provenance of the most recent execute_with_monitoring call.
+
+        LA-640: callers must be able to distinguish genuinely monitored
+        execution from plain execution that merely passed through the
+        monitoring API.
+        """
+        return getattr(self, "_last_monitoring_provenance", {
+            "memory_guard_requested": False,
+            "tracing_requested": False,
+            "memory_guard_activated": False,
+            "tracing_activated": False,
+            "events": [],
+            "note": "no execute_with_monitoring call recorded",
+        })
+
     def execute_with_monitoring(
         self,
         func: Callable[..., Any],
@@ -91,18 +107,42 @@ class KernelAssistedExecutor:
         Returns:
             Return value of func.
         """
+        # LA-640: the pre-fix discarded monitoring callbacks with
+        # `lambda ev: None` and never recorded whether requested
+        # monitoring actually activated -- callers received plain
+        # execution under a monitoring API name.  Monitoring provenance
+        # is now recorded per execution: what was requested, what
+        # activated, what events were observed.  Events are COLLECTED
+        # rather than discarded, and activate-failure is visible in the
+        # provenance record instead of silent.
+        provenance = {
+            "memory_guard_requested": enable_memory_guard,
+            "tracing_requested": enable_tracing,
+            "memory_guard_activated": False,
+            "tracing_activated": False,
+            "events": [],
+        }
         with self._memory_guard as mg:
             if enable_memory_guard:
                 mg.lock_memory()
                 buf = mmap.mmap(-1, 4096, prot=mmap.PROT_READ | mmap.PROT_WRITE,
                                 flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS)
                 addr = ctypes.addressof(ctypes.c_char.from_buffer(buf))
-                mg.protect_region(addr, 64)
-                mg.monitor_execution(lambda ev: None)
+                protected = mg.protect_region(addr, 64)
+
+                def _collect(ev):
+                    provenance["events"].append(ev)
+
+                monitored = mg.monitor_execution(_collect)
+                provenance["memory_guard_activated"] = bool(protected and monitored)
             with self._trace_monitor as tm:
                 if enable_tracing:
-                    tm.trace_syscalls()
-                return func(*args, **kwargs)
+                    tracing_on = tm.trace_syscalls()
+                    provenance["tracing_activated"] = bool(tracing_on)
+                self._last_monitoring_provenance = provenance
+                result = func(*args, **kwargs)
+                self._last_monitoring_provenance = provenance
+                return result
 
     def get_kernel_capabilities(self) -> KernelCapabilities:
         """Return detected kernel capabilities."""
