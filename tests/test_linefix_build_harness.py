@@ -2414,8 +2414,8 @@ def test_la1459_mba_and_opaque_predicates_execute_as_c():
     assert "incrementing the first volatile MBA slot" in src
     assert "-fsanitize=undefined" in src
     prod = open(ROOT + "/scripts/c_transform.py", encoding="utf-8").read()
-    assert "static volatile unsigned int __nx_opa" in prod
-    assert "static volatile int __nx_opa" not in prod
+    assert "static volatile unsigned int __nx_opa_1 = %dU" in prod
+    assert "static volatile int __nx_opa_1 = %d;" not in prod
 
 
 def test_la1460_subset_sum_verifier_executes_both_directions():

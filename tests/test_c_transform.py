@@ -12,7 +12,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from scripts.c_transform import (  # noqa: E402
-    encrypt_strings, transform_c, _unescape_c, _c_escape,
+    encrypt_strings, transform_c, insert_opaque_predicates,
+    _unescape_c, _c_escape,
 )
 
 # A minimal Cython-generated C file (the patterns this layer targets).
@@ -40,6 +41,66 @@ static void __Pyx_InitStrings(void) {
 '''
 
 SEED = b"test-seed-1234"
+
+
+# Self-contained Cython-shaped executable fixture.  It keeps the exact
+# `__pyx_k_*` and `__Pyx_InitStrings` shapes the transform looks for, but does
+# not require Python.h or a Python extension runtime, so the transformed output
+# can be linked and executed directly.
+EXEC_C = r'''
+#include <stdio.h>
+#include <string.h>
+static char __pyx_k_msg[] = "hello_world_secret_function";
+static char __pyx_k_route[] = "/api/v2/decrypt";
+
+static int __pyx_f_1f(int x) {
+  int result = 0;
+  int limit = 40;
+  if (x > 0) {
+    result = limit + 7;
+  } else {
+    result = 2;
+  }
+  return result;
+}
+
+static void __Pyx_InitStrings(void) {
+}
+
+int main(void) {
+  __Pyx_InitStrings();
+  if (strcmp(__pyx_k_msg, "hello_world_secret_function") != 0) {
+    return 11;
+  }
+  if (strcmp(__pyx_k_route, "/api/v2/decrypt") != 0) {
+    return 12;
+  }
+  if (__pyx_f_1f(1) != 47) {
+    return 13;
+  }
+  if (__pyx_f_1f(0) != 2) {
+    return 14;
+  }
+  puts("exec-ok");
+  return 0;
+}
+'''
+
+
+def _compile_and_run_executable_c(source, tmp_path, stem, optimize):
+    """Compile a self-contained C program and return its completed run."""
+    import subprocess
+    c_path = tmp_path / (stem + ".c")
+    exe_path = tmp_path / stem
+    c_path.write_text(source, encoding="utf-8")
+    compile_proc = subprocess.run(
+        ["gcc", optimize, "-std=c99", str(c_path), "-o", str(exe_path)],
+        capture_output=True, text=True, timeout=60)
+    assert compile_proc.returncode == 0, (
+        "executable C probe failed to compile at %s:\n%s\n---\n%s"
+        % (optimize, compile_proc.stderr[-1200:], source[:1200]))
+    return subprocess.run(
+        [str(exe_path)], capture_output=True, text=True, timeout=10)
 
 
 def test_unescape_c_round_trips_octal_and_hex():
@@ -118,6 +179,49 @@ def test_full_transform_produces_valid_c(tmp_path):
     assert proc.returncode == 0, (
         "transformed C does not pass syntax check:\n%s\n---\n%s"
         % (proc.stderr[:800], result.source[:600]))
+
+
+def test_full_transformed_c_executes_with_preserved_runtime_semantics(tmp_path):
+    """Compile and run transformed C, not merely `gcc -fsyntax-only` it.
+
+    The probes hard-code independently derived behaviour: encrypted string
+    tables must decrypt before `strcmp`, the positive/negative branch results
+    must remain 47/2, injected opaque predicates must not skip real code, and
+    MBA-rewritten initializers must still produce their original values.  A
+    negative control deletes the emitted decrypt call and must fail at runtime,
+    proving the positive executions are discriminating rather than vacuous.
+    """
+    baseline = _compile_and_run_executable_c(
+        EXEC_C, tmp_path, "baseline-c", "-O2")
+    assert baseline.returncode == 0
+    assert baseline.stdout == "exec-ok\n"
+
+    transformed_sources = []
+    for seed, opt in ((b"exec-seed-a", "-O0"), (b"exec-seed-b", "-O3")):
+        forced, opaque_count = insert_opaque_predicates(
+            EXEC_C, seed + b"opaque", __import__("random").Random(7), rate=1.0)
+        assert opaque_count >= 2
+        result = transform_c(forced, seed, do_opaque_predicates=False)
+        assert result.strings_encrypted == 2
+        assert result.mba_substituted > 0
+        assert "static volatile unsigned int __nx_opa" in result.source
+        proc = _compile_and_run_executable_c(
+            result.source, tmp_path,
+            "transformed-" + seed.decode() + opt.replace("-", ""), opt)
+        assert proc.returncode == 0, (
+            "transformed executable diverged at %s: rc=%d stdout=%r stderr=%r"
+            % (opt, proc.returncode, proc.stdout, proc.stderr[-400:]))
+        assert proc.stdout == baseline.stdout
+        transformed_sources.append(result.source)
+
+    corrupted = transformed_sources[0].replace(
+        "    __nx_decrypt_strings();\n", "", 1)
+    assert corrupted != transformed_sources[0]
+    bad = _compile_and_run_executable_c(
+        corrupted, tmp_path, "transformed-no-decrypt", "-O2")
+    assert bad.returncode != 0, (
+        "removing runtime string decryption did not change execution; the "
+        "positive probe is not measuring decrypted string-table contents")
 
 
 def test_transform_is_polymorphic():

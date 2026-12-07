@@ -36,6 +36,89 @@ static int __pyx_f_1f(int x) {
 SEED = b"np-hard-test-seed"
 
 
+def _compile_and_run_c(source, tmp_path, stem, optimize="-O2", extra_flags=()):
+    """Compile and execute a C probe, returning the completed process."""
+    import subprocess
+    c_path = tmp_path / (stem + ".c")
+    exe_path = tmp_path / stem
+    c_path.write_text(source, encoding="utf-8")
+    compile_proc = subprocess.run(
+        ["gcc", optimize, "-std=c99", "-Wall", "-Wextra", "-Werror",
+         # MBA uses xor as bitwise xor intentionally; keep every other
+         # warning fatal without mistaking the transform for exponentiation.
+         "-Wno-xor-used-as-pow",
+         *extra_flags, str(c_path), "-o", str(exe_path)],
+        capture_output=True, text=True, timeout=60)
+    assert compile_proc.returncode == 0, (
+        "C probe did not compile at %s:\n%s\n---\n%s"
+        % (optimize, compile_proc.stderr[-1200:], source[:1200]))
+    return subprocess.run(
+        [str(exe_path)], capture_output=True, text=True, timeout=20)
+
+
+def _run_integer_expressions(entries, tmp_path, stem):
+    """Evaluate `(expression, expected)` pairs as C `int` expressions.
+
+    Python's eval is deliberately not used here: it has arbitrary-precision
+    integers and defined behaviour where C has fixed-width conversions and
+    undefined signed overflow.  The expected value is volatile so the check
+    itself cannot be folded into a vacuous compile-time constant.
+    """
+    checks = []
+    for idx, (expr, expected) in enumerate(entries):
+        checks.append(
+            "    { volatile int expected = %d; int got = (int)(%s);\n"
+            "      if (got != expected) return %d; }"
+            % (expected, expr, 20 + idx))
+    source = "int main(void) {\n" + "\n".join(checks) + "\n    return 0;\n}\n"
+    for opt in ("-O0", "-O3"):
+        proc = _compile_and_run_c(
+            source, tmp_path, "%s-%s" % (stem, opt.replace("-", "")), opt)
+        assert proc.returncode == 0, (
+            "C integer-expression probe failed at %s with rc=%d"
+            % (opt, proc.returncode))
+
+
+def _extract_c_function(source, name):
+    """Extract one simple emitted C function by balancing braces."""
+    start = source.index("static int %s(" % name)
+    brace = source.index("{", start)
+    depth = 0
+    for pos in range(brace, len(source)):
+        ch = source[pos]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return source[start:pos + 1]
+    raise AssertionError("unbalanced emitted C function %s" % name)
+
+
+def _opaque_probe_source(templates):
+    """Build an executable unsigned-C probe for exact opaque templates."""
+    values = (0, 1, 2, 3, 7, 255, 256, 65535, 65536,
+              (1 << 30) - 1, 1 << 30, (1 << 31) - 1, 1 << 31,
+              0xFFFFFFFE, 0xFFFFFFFF)
+    body = [
+        "static volatile unsigned int __nx_opa_1;",
+        "static volatile unsigned int __nx_opa_2;",
+        "static volatile unsigned int __nx_opa_3;",
+        "int main(void) {",
+        "    static const unsigned int values[] = {%s};" % ", ".join(
+            "%dU" % v for v in values),
+        "    for (unsigned int vi = 0; vi < sizeof(values) / sizeof(values[0]); vi++) {",
+        "        __nx_opa_1 = values[vi];",
+        "        __nx_opa_2 = values[vi];",
+        "        __nx_opa_3 = values[vi];",
+    ]
+    for idx, template in enumerate(templates):
+        body.append(
+            "        if ((%s) != 0U) return %d;" % (template, 30 + idx))
+    body.extend(["    }", "    return 0;", "}"])
+    return "\n".join(body) + "\n"
+
+
 def test_subset_sum_instance_is_solvable():
     inst = generate_subset_sum_instance(b"test", n=8)
     assert inst["target"] > 0
@@ -76,28 +159,83 @@ def test_subset_sum_is_polymorphic():
     assert a != b, "different seeds produced the same subset-sum predicates"
 
 
-def test_mba_substitution_creates_nested_expressions():
+def test_emitted_subset_sum_check_executes_accepting_and_rejecting_inputs(tmp_path):
+    """Compile the exact emitted verifier and compare it with brute force.
+
+    The verifier is dynamically sized by its `n` parameter, so small exhaustive
+    vectors exercise the same emitted meet-in-the-middle/sort/search code without
+    paying the intentionally large n=48 runtime cost in every test run.  Both
+    accepting and rejecting targets are required; a check that always returns
+    either constant fails this test.
+    """
+    out, count = insert_subset_sum_predicates(
+        CYX_C, SEED, __import__("random").Random(42), count=1)
+    assert count == 1
+    check_fn = _extract_c_function(out, "__nx_ss_check")
+
+    vectors = []
+    for values in ((1, 2, 4, 8), (3, 5, 9, 10, 20)):
+        for target in range(sum(values) + 2):
+            expected = any(
+                sum(v for i, v in enumerate(values) if mask & (1 << i)) == target
+                for mask in range(1 << len(values)))
+            vectors.append((values, target, expected))
+    assert any(v[2] for v in vectors)
+    assert any(not v[2] for v in vectors)
+
+    cases = []
+    for values, target, expected in vectors:
+        padded = list(values) + [0] * (8 - len(values))
+        cases.append(
+            "    {%d, %dULL, %d, {%s}}" % (
+                len(values), target, int(expected),
+                ", ".join("%dULL" % v for v in padded)))
+    probe = (
+        "#include <stdlib.h>\n#include <string.h>\n"
+        + check_fn
+        + "\nstruct ss_vec { int n; unsigned long long target; int expect; "
+          "unsigned long long vals[8]; };\n"
+        + "static const struct ss_vec cases[] = {\n" + ",\n".join(cases) + "\n};\n"
+        + "int main(void) {\n"
+          "    for (unsigned int ci = 0; ci < sizeof(cases) / sizeof(cases[0]); ci++) {\n"
+          "        int got = __nx_ss_check(cases[ci].vals, cases[ci].n, cases[ci].target) != 0;\n"
+          "        if (got != cases[ci].expect) return 100 + (int)ci;\n"
+          "    }\n"
+          "    return 0;\n"
+          "}\n"
+    )
+    for opt in ("-O0", "-O3"):
+        proc = _compile_and_run_c(
+            probe, tmp_path, "ss-check-" + opt.replace("-", ""), opt)
+        assert proc.returncode == 0, (
+            "emitted subset-sum verifier disagreed with brute force at %s: "
+            "rc=%d stderr=%s" % (opt, proc.returncode, proc.stderr[-400:]))
+
+
+def test_mba_substitution_creates_nested_expressions(tmp_path):
     rng = __import__("random").Random(42)
     expr = _mba_substitute_constant(42, rng, rounds=3)
-    # The expression must evaluate to 42.
-    assert eval(expr) == 42
+    # The expression must evaluate to 42 under the fixed-width integer
+    # semantics of the C compiler that will consume it, not under Python's
+    # arbitrary-precision semantics.
+    _run_integer_expressions([(expr, 42)], tmp_path, "mba-single")
     # Multi-round should be longer than the raw constant.
     assert len(expr) > 10
 
 
-def test_mba_is_polymorphic():
+def test_mba_is_polymorphic(tmp_path):
     rng1 = __import__("random").Random(1)
     rng2 = __import__("random").Random(2)
     a = _mba_substitute_constant(100, rng1, rounds=2)
     b = _mba_substitute_constant(100, rng2, rounds=2)
-    assert eval(a) == 100 and eval(b) == 100
+    _run_integer_expressions([(a, 100), (b, 100)], tmp_path, "mba-poly")
     assert a != b, "different RNG produced the same MBA expression"
 
 
-def test_negative_constants_are_handled():
+def test_negative_constants_are_handled(tmp_path):
     rng = __import__("random").Random(42)
     expr = _mba_substitute_constant(-42, rng, rounds=2)
-    assert eval(expr) == -42
+    _run_integer_expressions([(expr, -42)], tmp_path, "mba-negative")
 
 
 def test_zero_is_not_substituted():
@@ -199,45 +337,59 @@ def test_mba_length_grows_with_rounds():
     assert lengths[2] > lengths[1], lengths
 
 
-def test_mba_is_exact_for_every_operand_value():
-    """The nested identity must equal the original constant."""
+def test_mba_is_exact_for_every_operand_value(tmp_path):
+    """The nested identity must equal the original constant in C."""
     import random
     from scripts.c_transform import _mba_substitute_constant
+    entries = []
     for value in (1, 2, 7, 42, 100, 999, 5000, -42):
         for rounds in (1, 2, 3, 5):
-            e = _mba_substitute_constant(value, random.Random(42), rounds=rounds)
-            assert eval(e) == value, (value, rounds, e[:80])
+            entries.append((
+                _mba_substitute_constant(value, random.Random(42), rounds=rounds),
+                value))
+    _run_integer_expressions(entries, tmp_path, "mba-exact-matrix")
 
 
-def test_mba_slots_carry_the_value_their_identity_needs():
+def test_mba_slots_carry_the_value_their_identity_needs(tmp_path):
     """Every volatile slot must hold the exact operand its identity needs.
 
-    Sharing one slot per value (instead of per value AND round) silently
-    changed 100 into 3811; hashing the slot value changed 42 into 7561.
-    Both were caught by this check.
+    This compiles and runs the precise emitted initializers.  A corrupted
+    slot is then flipped as a negative control: if the executable probe still
+    passes, the positive result was not measuring the MBA arithmetic at all.
     """
     import random
     import re
     from scripts.c_transform import substitute_constants_mba
-    for value in (42, 100, 999, 5000):
-        # function-local, so the MBA pass will consider it (file-scope
-        # initialisers are skipped: C requires a constant expression there)
-        C = ('#include <stdio.h>\n'
-             'static int f(void)\n'
-             '{\n'
-             '    int x = %d;\n'
-             '    return x;\n'
-             '}\n' % value)
-        out, n = substitute_constants_mba(C, b"seed", random.Random(1),
-                                          rounds=3, rate=1.0)
-        assert n == 1
-        expr = re.search(r"int x = (.*?);", out, re.S).group(1).strip()
-        if expr.startswith("(") and expr.endswith(")"):
-            expr = expr[1:-1]
-        for m in re.finditer(r"__nx_mba_(\d+) = (\d+);", out):
-            expr = expr.replace("__nx_mba_%s" % m.group(1), m.group(2))
-        assert eval(expr) == value, (
-            "MBA slots do not reproduce %d (got %d)" % (value, eval(expr)))
+    values = (42, 100, 999, 5000)
+    funcs = []
+    for idx, value in enumerate(values):
+        funcs.append(
+            "static int probe_%d(void)\n{\n    int x = %d;\n    return x;\n}\n"
+            % (idx, value))
+    source = "\n".join(funcs)
+    out, n = substitute_constants_mba(source, b"seed", random.Random(1),
+                                      rounds=3, rate=1.0)
+    assert n == len(values)
+    checks = "\n".join(
+        "    if (probe_%d() != %d) return %d;" % (idx, value, 20 + idx)
+        for idx, value in enumerate(values))
+    executable = out + "\nint main(void) {\n" + checks + "\n    return 0;\n}\n"
+    for opt in ("-O0", "-O3"):
+        proc = _compile_and_run_c(
+            executable, tmp_path, "mba-slots-" + opt.replace("-", ""), opt)
+        assert proc.returncode == 0, (
+            "emitted MBA initializers failed at %s: rc=%d stderr=%s"
+            % (opt, proc.returncode, proc.stderr[-400:]))
+
+    slot0 = re.search(
+        r"(static volatile int __nx_mba_0 = )(-?\d+)(;)", out)
+    assert slot0, "the pass emitted no volatile slot zero"
+    replacement = str(int(slot0.group(2)) + 1)
+    corrupted = (out[:slot0.start(2)] + replacement + out[slot0.end(2):]
+                 + "\nint main(void) {\n" + checks + "\n    return 0;\n}\n")
+    bad = _compile_and_run_c(corrupted, tmp_path, "mba-slots-corrupted", "-O2")
+    assert bad.returncode != 0, (
+        "incrementing the first volatile MBA slot did not change execution")
 
 
 def test_opaque_operands_are_volatile_not_const():
@@ -261,41 +413,47 @@ def test_opaque_operands_are_volatile_not_const():
     )
     out, n = insert_opaque_predicates(src, b"vol", random.Random(1), rate=1.0)
     assert n >= 1
-    assert "static volatile int __nx_opa" in out
+    assert "static volatile unsigned int __nx_opa" in out
     assert "static const int __nx_opa" not in out
+    assert "static const unsigned int __nx_opa" not in out
 
 
-def test_opaque_predicates_are_identities_not_random_arithmetic():
-    """The predicate is AND-ed with a real condition, so a FALSE predicate
-    skips real code.
+def test_opaque_predicates_are_identities_not_random_arithmetic(tmp_path):
+    """The exact opaque templates must be true as compiled unsigned C.
 
-    The old forms were plain arithmetic over three random operands, guarded by
-    `(expr & 1) == 0` (requires EVEN). Measured over 2000 draws each they were
-    false 52.1%, 47.9% and 75.9% of the time -- i.e. the transform silently
-    broke roughly half of every branch it touched. The forms are now
-    identities that hold for all integers.
+    The prior Python-`eval` proof was testing the wrong language: Python has
+    arbitrary-precision integers while the emitted operands are fixed-width C
+    objects.  The production slots are unsigned, making wraparound defined,
+    and this probe executes the exact templates at optimisation levels where
+    constant folding and algebraic rewriting are active.  A mutated mask is
+    included as a negative control so a harness that never evaluates the
+    predicate cannot pass.
     """
-    import random
     from scripts.c_transform import _OPAQUE_CONSTS
-    rng = random.Random(0)
-    for trial in range(3000):
-        v = rng.randrange(0, 1 << 20)
-        for tmpl in _OPAQUE_CONSTS:
-            e = (tmpl.replace("__nx_opa_1", str(v))
-                    .replace("__nx_opa_2", str(v))
-                    .replace("__nx_opa_3", str(v)))
-            assert eval(e) == 0, (
-                "opaque identity %r is FALSE for n=%d (would skip real code)"
-                % (tmpl, v))
+    source = _opaque_probe_source(_OPAQUE_CONSTS)
+    for opt in ("-O0", "-O3"):
+        proc = _compile_and_run_c(
+            source, tmp_path, "opaque-identity-" + opt.replace("-", ""), opt)
+        assert proc.returncode == 0, (
+            "an opaque template was false in compiled C at %s (rc=%d)"
+            % (opt, proc.returncode))
+
+    mutated = list(_OPAQUE_CONSTS)
+    mutated[0] = mutated[0].replace("& 1", "& 3")
+    assert mutated[0] != _OPAQUE_CONSTS[0]
+    bad = _compile_and_run_c(
+        _opaque_probe_source(mutated), tmp_path, "opaque-mutated", "-O2")
+    assert bad.returncode != 0, (
+        "widening the first opaque mask did not change execution; the probe "
+        "is not discriminating predicate truth")
 
 
-def test_opaque_predicates_hold_for_adversarial_values():
-    """Zero, one, powers of two, and 32-bit boundaries."""
+def test_opaque_predicates_hold_for_adversarial_values(tmp_path):
+    """Boundary-width execution must not rely on signed-overflow UB."""
     from scripts.c_transform import _OPAQUE_CONSTS
-    for v in (0, 1, 2, 3, 7, 255, 256, 65535, 65536,
-              (1 << 31) - 1, 1 << 31, 0xFFFFFFFF):
-        for tmpl in _OPAQUE_CONSTS:
-            e = (tmpl.replace("__nx_opa_1", str(v))
-                    .replace("__nx_opa_2", str(v))
-                    .replace("__nx_opa_3", str(v)))
-            assert eval(e) == 0, (tmpl, v)
+    proc = _compile_and_run_c(
+        _opaque_probe_source(_OPAQUE_CONSTS), tmp_path,
+        "opaque-ubsan", "-O1", extra_flags=("-fsanitize=undefined",))
+    assert proc.returncode == 0, (
+        "undefined-behaviour sanitizer or predicate truth failed: rc=%d\n%s"
+        % (proc.returncode, proc.stderr[-800:]))

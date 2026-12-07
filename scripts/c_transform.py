@@ -310,12 +310,15 @@ def insert_opaque_predicates(source: str, seed: bytes,
     # expression survives optimisation and the analyst has to evaluate it.
     # The VALUES are still build-time constants (the predicate must be
     # deterministically true), but they no longer *look* like constants to
-    # the optimiser.
+    # the optimiser.  They are unsigned deliberately: the mathematical
+    # identities below are true modulo 2**32 for every input, and unsigned
+    # wraparound makes that exact C behaviour rather than signed-overflow
+    # undefined behaviour at wide inputs.
     decl = (
         "\n/* Opaque predicate operands (polymorphic, per build). */\n"
-        "static volatile int __nx_opa_1 = %d;\n"
-        "static volatile int __nx_opa_2 = %d;\n"
-        "static volatile int __nx_opa_3 = %d;\n"
+        "static volatile unsigned int __nx_opa_1 = %dU;\n"
+        "static volatile unsigned int __nx_opa_2 = %dU;\n"
+        "static volatile unsigned int __nx_opa_3 = %dU;\n"
         % (a, b, c)
     )
     # ANCHOR RESOLUTION — a shared helper, because this exact bug appeared
