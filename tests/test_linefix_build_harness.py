@@ -2404,3 +2404,62 @@ def test_la1503_generated_radar_javascript_executes():
     assert "test_report_radar_javascript_executes_and_draws_series_objects" in src
     assert "subprocess.run([node, str(js)]" in src
     assert '"closePath":1' in src
+
+
+def test_la1459_mba_and_opaque_predicates_execute_as_c():
+    src = open(ROOT + "/tests/test_np_hard_transform.py", encoding="utf-8").read()
+    assert "eval(" not in src
+    assert "_run_integer_expressions" in src
+    assert "test_mba_slots_carry_the_value_their_identity_needs" in src
+    assert "incrementing the first volatile MBA slot" in src
+    assert "-fsanitize=undefined" in src
+    prod = open(ROOT + "/scripts/c_transform.py", encoding="utf-8").read()
+    assert "static volatile unsigned int __nx_opa" in prod
+    assert "static volatile int __nx_opa" not in prod
+
+
+def test_la1460_subset_sum_verifier_executes_both_directions():
+    src = open(ROOT + "/tests/test_np_hard_transform.py", encoding="utf-8").read()
+    assert "test_emitted_subset_sum_check_executes_accepting_and_rejecting_inputs" in src
+    assert "_extract_c_function(out, \"__nx_ss_check\")" in src
+    assert "any(not v[2] for v in vectors)" in src
+    assert "got != cases[ci].expect" in src
+
+
+def test_la1469_transformed_c_runtime_execution_pin():
+    src = open(ROOT + "/tests/test_c_transform.py", encoding="utf-8").read()
+    assert "test_full_transformed_c_executes_with_preserved_runtime_semantics" in src
+    assert "baseline.stdout" in src
+    assert "transformed-no-decrypt" in src
+    assert "bad.returncode != 0" in src
+
+
+def test_la1376_failure_scanner_honest_static_intent_boundary():
+    src = open(ROOT + "/scripts/knowledge_base/database.py", encoding="utf-8").read()
+    assert "static_negative_test_intent_not_execution" in src
+    assert "execution_evidence" in src and "ast.parse" in src
+    tsrc = open(ROOT + "/tests/test_knowledge_base.py", encoding="utf-8").read()
+    assert "pytest.raises(ValueError) def test_failure_mode()" in tsrc
+    assert "assert len(failures) == 0" in tsrc
+
+
+def test_la1383_template_span_classifier_requires_emission_context():
+    src = open(ROOT + "/tests/test_mimosa_review_package.py", encoding="utf-8").read()
+    assert "_EMITTED_NAME" in src and "_binding_names_for_constant" in src
+    assert "test_template_span_classifier_rejects_unrelated_long_strings" in src
+    assert "spans == [(1, 2)]" in src
+
+
+def test_la1386_z3_dependency_boundary_separated():
+    src = open(ROOT + "/tests/test_dynamic_probes.py", encoding="utf-8").read()
+    assert "requires_z3 = pytest.mark.skipif" in src
+    assert "test_z3_unavailable_is_an_explicit_probe_result_not_a_crash" in src
+    assert "test_expression_budget_contracts_do_not_require_z3" in src
+    assert "pytest.importorskip" not in src
+
+
+def test_la1387_leakage_benchmark_uses_dissimilar_workload():
+    src = open(ROOT + "/tests/bench_leakage.py", encoding="utf-8").read()
+    assert "BENCH_SRC_VARIANT" in src and "bench_ir_dissimilar" in src
+    assert "test_comparison_workload_is_genuinely_dissimilar" in src
+    assert "matched_functions" in src and "avg_ms < 50.0" in src

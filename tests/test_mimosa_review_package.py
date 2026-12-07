@@ -28,6 +28,7 @@ is.
 """
 import ast
 import os
+import re
 import sys
 
 
@@ -116,15 +117,74 @@ def test_the_package_has_no_bare_live_line_citations_for_prose_examples():
 
 # ── §4.4 the distinction the package draws between two files ───────────
 
+_EMITTED_NAME = re.compile(
+    r"^(?:_?[A-Z0-9]+_)*(?:SOURCE|TEMPLATE|CODE|LOADER|SCRIPT|WORKER|SOLIDITY|JS|STUB|PAYLOAD|DEFS)(?:_[A-Z0-9]+)*_?$",
+    re.IGNORECASE,
+)
+
+
+def _binding_names_for_constant(node, parents):
+    """Names whose assigned value expression contains this string constant."""
+    cursor = node
+    while id(cursor) in parents:
+        cursor = parents[id(cursor)]
+        if isinstance(cursor, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+            targets = (cursor.targets if isinstance(cursor, ast.Assign)
+                       else [cursor.target])
+            names = []
+            for target in targets:
+                if isinstance(target, ast.Name):
+                    names.append(target.id)
+                elif isinstance(target, ast.Attribute):
+                    names.append(target.attr)
+            return names
+        # A string used directly as a docstring, argument, or test datum has
+        # no binding context that establishes it as emitted artifact code.
+        if isinstance(cursor, (ast.FunctionDef, ast.AsyncFunctionDef,
+                               ast.ClassDef, ast.Module)):
+            return []
+    return []
+
+
 def _template_spans(path, minimum=200):
-    """(start, end) line spans of long string constants — emitted templates."""
+    """(start, end) line spans of strings bound as emitted code templates.
+
+    Length alone is not evidence of emission: documentation and test data can
+    be long too.  The classifier therefore requires both substantial size and
+    an assignment context whose name is part of the emitter vocabulary
+    (`*_SOURCE`, `*_TEMPLATE`, loader/script/worker/payload fragments, ...).
+    """
     tree = ast.parse(_read(path))
+    parents = {}
+    for parent in ast.walk(tree):
+        for child in ast.iter_child_nodes(parent):
+            parents[id(child)] = parent
     spans = []
     for node in ast.walk(tree):
-        if (isinstance(node, ast.Constant) and isinstance(node.value, str)
+        if not (isinstance(node, ast.Constant) and isinstance(node.value, str)
                 and len(node.value) > minimum):
+            continue
+        names = _binding_names_for_constant(node, parents)
+        if any(_EMITTED_NAME.match(name) for name in names):
             spans.append((node.lineno, node.end_lineno))
     return spans
+
+
+
+def test_template_span_classifier_rejects_unrelated_long_strings(tmp_path):
+    """Documentation/test data of the same length must not count as emission."""
+    long_body = "x" * 240
+    fixture = tmp_path / "spans.py"
+    fixture.write_text(
+        'EMITTED_SOURCE = """' + long_body + '\n"""\n'
+        'DOCUMENTATION = """' + long_body + '\n"""\n'
+        'def f():\n'
+        '    test_data = """' + long_body + '\n"""\n'
+        '    return test_data\n',
+        encoding="utf-8",
+    )
+    spans = _template_spans(str(fixture), minimum=200)
+    assert spans == [(1, 2)], spans
 
 
 def test_sources_request_sites_are_inside_emitted_templates():

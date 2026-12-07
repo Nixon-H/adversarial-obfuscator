@@ -7,6 +7,7 @@ Measures leakage analysis across all four levels (variable through architecture)
 """
 
 import os
+import re
 import sys
 import time
 
@@ -97,6 +98,43 @@ def main():
 """
 
 
+def _make_dissimilar_source():
+    """Same-order-of-size workload with renamed and structurally edited functions."""
+    variant = BENCH_SRC.replace(
+        "def add(a, b):\n    return a + b",
+        "def add(a, b):\n    return (a + b) * 3 - 7")
+    variant = variant.replace(
+        "return fibonacci(n - 1) + fibonacci(n - 2)",
+        "return fibonacci(n - 1) + fibonacci(n - 2) + (n % 3)")
+    variant = variant.replace(
+        "for j in range(n):\n            result = result + i * j",
+        "for j in range(n + 2):\n"
+        "            if (i + j) % 2:\n"
+        "                result = result + i * j\n"
+        "            else:\n"
+        "                result = result - j")
+    for old, new in (
+        ("conditional_chain", "classify_size"),
+        ("process_list", "sum_entries"),
+        ("nested_loops", "matrix_accumulate"),
+        ("fibonacci", "fib_imp"),
+        ("factorial", "fact_imp"),
+        ("compute", "calculate"),
+        ("add", "combine_values"),
+        ("sub", "subtract_values"),
+        ("mul", "multiply_values"),
+        ("div", "divide_values"),
+        ("main", "entrypoint"),
+    ):
+        variant = re.sub(r"\b" + old + r"\b", new, variant)
+    assert variant != BENCH_SRC
+    compile(variant, "<bench-leakage-variant>", "exec")
+    return variant
+
+
+BENCH_SRC_VARIANT = _make_dissimilar_source()
+
+
 @pytest.fixture(autouse=True)
 def reset_counters():
     IrValue.reset_counter()
@@ -108,54 +146,60 @@ def bench_ir():
 
 
 @pytest.fixture
-def bench_ir_identical():
-    return compile_py_to_ir(BENCH_SRC)
+def bench_ir_dissimilar():
+    return compile_py_to_ir(BENCH_SRC_VARIANT)
 
 
 class TestBenchLeakage:
-    def test_full_sli_computation_time(self, bench_ir, bench_ir_identical):
+    def test_comparison_workload_is_genuinely_dissimilar(self, bench_ir, bench_ir_dissimilar):
+        report = compute_sli(bench_ir, bench_ir_dissimilar)
+        assert report.overall_sli < 90.0
+        assert report.function_leakage.evidence["matched_functions"] < 11
+        assert report.architecture_leakage.score < 90.0
+
+    def test_full_sli_computation_time(self, bench_ir, bench_ir_dissimilar):
         start = time.perf_counter()
         for _ in range(10):
-            compute_sli(bench_ir, bench_ir_identical)
+            compute_sli(bench_ir, bench_ir_dissimilar)
         elapsed = time.perf_counter() - start
         avg_ms = elapsed / 10 * 1000
-        assert avg_ms < 5000.0
+        assert avg_ms < 50.0
 
-    def test_variable_analyzer_time(self, bench_ir, bench_ir_identical):
+    def test_variable_analyzer_time(self, bench_ir, bench_ir_dissimilar):
         analyzer = VariableLeakageAnalyzer()
         start = time.perf_counter()
         for _ in range(100):
-            analyzer.analyze(bench_ir, bench_ir_identical)
+            analyzer.analyze(bench_ir, bench_ir_dissimilar)
         elapsed = time.perf_counter() - start
         avg_ms = elapsed / 100 * 1000
-        assert avg_ms < 500.0
+        assert avg_ms < 10.0
 
-    def test_function_analyzer_time(self, bench_ir, bench_ir_identical):
+    def test_function_analyzer_time(self, bench_ir, bench_ir_dissimilar):
         analyzer = FunctionLeakageAnalyzer()
         start = time.perf_counter()
         for _ in range(100):
-            analyzer.analyze(bench_ir, bench_ir_identical)
+            analyzer.analyze(bench_ir, bench_ir_dissimilar)
         elapsed = time.perf_counter() - start
         avg_ms = elapsed / 100 * 1000
-        assert avg_ms < 500.0
+        assert avg_ms < 10.0
 
-    def test_intent_analyzer_time(self, bench_ir, bench_ir_identical):
+    def test_intent_analyzer_time(self, bench_ir, bench_ir_dissimilar):
         analyzer = IntentLeakageAnalyzer()
         start = time.perf_counter()
         for _ in range(100):
-            analyzer.analyze(bench_ir, bench_ir_identical)
+            analyzer.analyze(bench_ir, bench_ir_dissimilar)
         elapsed = time.perf_counter() - start
         avg_ms = elapsed / 100 * 1000
-        assert avg_ms < 1000.0
+        assert avg_ms < 10.0
 
-    def test_architecture_analyzer_time(self, bench_ir, bench_ir_identical):
+    def test_architecture_analyzer_time(self, bench_ir, bench_ir_dissimilar):
         analyzer = ArchitectureLeakageAnalyzer()
         start = time.perf_counter()
         for _ in range(100):
-            analyzer.analyze(bench_ir, bench_ir_identical)
+            analyzer.analyze(bench_ir, bench_ir_dissimilar)
         elapsed = time.perf_counter() - start
         avg_ms = elapsed / 100 * 1000
-        assert avg_ms < 1000.0
+        assert avg_ms < 10.0
 
     def test_opcode_histogram_time(self, bench_ir):
         start = time.perf_counter()
@@ -163,7 +207,7 @@ class TestBenchLeakage:
             compute_opcode_histogram(bench_ir)
         elapsed = time.perf_counter() - start
         avg_ms = elapsed / 100 * 1000
-        assert avg_ms < 100.0
+        assert avg_ms < 2.0
 
     def test_entropy_time(self, bench_ir):
         start = time.perf_counter()
@@ -171,15 +215,15 @@ class TestBenchLeakage:
             compute_entropy(bench_ir)
         elapsed = time.perf_counter() - start
         avg_ms = elapsed / 100 * 1000
-        assert avg_ms < 100.0
+        assert avg_ms < 2.0
 
-    def test_name_preservation_time(self, bench_ir, bench_ir_identical):
+    def test_name_preservation_time(self, bench_ir, bench_ir_dissimilar):
         start = time.perf_counter()
         for _ in range(100):
-            compute_name_preservation(bench_ir, bench_ir_identical)
+            compute_name_preservation(bench_ir, bench_ir_dissimilar)
         elapsed = time.perf_counter() - start
         avg_ms = elapsed / 100 * 1000
-        assert avg_ms < 500.0
+        assert avg_ms < 10.0
 
     def test_cfg_similarity_time(self):
         cfg = {f"bb{i}": [f"bb{i+1}"] for i in range(50)}
@@ -190,7 +234,7 @@ class TestBenchLeakage:
             compute_cfg_similarity(cfg, cfg2)
         elapsed = time.perf_counter() - start
         avg_ms = elapsed / 100 * 1000
-        assert avg_ms < 100.0
+        assert avg_ms < 2.0
 
     def test_call_graph_similarity_time(self):
         cg = {f"func{i}": [f"func{i+1}"] for i in range(50)}
@@ -201,4 +245,4 @@ class TestBenchLeakage:
             compute_call_graph_similarity(cg, cg2)
         elapsed = time.perf_counter() - start
         avg_ms = elapsed / 100 * 1000
-        assert avg_ms < 100.0
+        assert avg_ms < 2.0

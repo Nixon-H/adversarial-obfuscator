@@ -18,6 +18,7 @@ Missing categories indicate knowledge gaps that could lead to blind spots.
 """
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import os
@@ -413,6 +414,62 @@ class SecurityKnowledgeBase:
                         )
                     )
 
+    @staticmethod
+    def _failure_test_facts(cont: str) -> dict[str, Any]:
+        """Count real negative-test constructs in one Python test module.
+
+        Source text is not executed here and must never be represented as an
+        observed historical failure.  This AST pass therefore does only one
+        honest thing: inventory executable negative-oracle constructs while
+        excluding comments, strings, and prose.  The scan entry carries that
+        basis explicitly so consumers cannot mistake it for a pytest result.
+        """
+        try:
+            tree = ast.parse(cont)
+        except (SyntaxError, ValueError):
+            return {"raises_count": 0, "failure_tests": 0, "test_names": []}
+        raises_count = 0
+        failure_names: list[str] = []
+
+        def _called_name(func):
+            if isinstance(func, ast.Name):
+                return func.id
+            if isinstance(func, ast.Attribute):
+                return func.attr
+            return ""
+
+        class Visitor(ast.NodeVisitor):
+            def visit_Call(self, node):
+                nonlocal raises_count
+                if _called_name(node.func) in {"raises", "assertRaises"}:
+                    raises_count += 1
+                self.generic_visit(node)
+
+            def visit_With(self, node):
+                nonlocal raises_count
+                for item in node.items:
+                    if isinstance(item.context_expr, ast.Call) and                             _called_name(item.context_expr.func) == "raises":
+                        # pytest.raises(...) as a context manager. The generic
+                        # call visitor also sees it; avoid double-counting.
+                        raises_count -= 1
+                        raises_count += 1
+                self.generic_visit(node)
+
+            def visit_FunctionDef(self, node):
+                if node.name.startswith("test_") and any(
+                    token in node.name.lower()
+                    for token in ("fail", "error", "invalid", "reject", "negative", "broken")
+                ):
+                    failure_names.append(node.name)
+                self.generic_visit(node)
+
+        Visitor().visit(tree)
+        return {
+            "raises_count": raises_count,
+            "failure_tests": len(failure_names),
+            "test_names": failure_names,
+        }
+
     def scan_failures(self) -> None:
         """
         scan_failures
@@ -441,17 +498,13 @@ class SecurityKnowledgeBase:
                         cont = f.read()
                 except OSError:
                     continue
-                # LA-643: a file CONTAINING the words fail/error/exception
-                # is not a failure pattern -- nearly every test file
-                # mentions errors incidentally.  Knowledge requires tests
-                # that actually exercise failure behavior: pytest.raises
-                # blocks, assertRaises, or dedicated failure-mode test
-                # functions.  Everything else is noise, not knowledge.
-                raises_count = len(re.findall(
-                    r"pytest\.raises\(|assertRaises\(|raises\(", cont))
-                failure_tests = len(re.findall(
-                    r"def test_\w*(?:fail|error|invalid|reject|negative|broken)\w*\(",
-                    cont, re.IGNORECASE))
+                # LA-643/LA-1376: comments and strings are not test intent,
+                # and unexecuted test intent is not an observed historical
+                # failure.  Parse executable AST constructs and label the
+                # epistemic boundary explicitly.
+                facts = self._failure_test_facts(cont)
+                raises_count = facts["raises_count"]
+                failure_tests = facts["failure_tests"]
                 if not (raises_count or failure_tests):
                     continue
                 self._add_entry(
@@ -460,7 +513,7 @@ class SecurityKnowledgeBase:
                             "failure_pattern", os.path.relpath(fpath, self.root)
                         ),
                         category="failure_pattern",
-                        title=f"Tested failure modes in {fname}",
+                        title=f"Negative-test intent in {fname} (not executed)",
                         description=(
                             f"{raises_count} exception-assertion blocks, "
                             f"{failure_tests} failure-mode test functions"),
@@ -470,7 +523,9 @@ class SecurityKnowledgeBase:
                         ),
                         evidence_time=_evidence_timestamp(fpath),
                         tags=["failure", fname.replace(".py", "")],
-                        evidence_basis="tested_failure_modes",
+                        evidence_basis="static_negative_test_intent_not_execution",
+                        evidence=list(facts["test_names"]),
+                        metadata={"execution_evidence": False, "raises_count": raises_count},
                     )
                 )
 

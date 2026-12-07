@@ -51,6 +51,8 @@ class TestSecurityKnowledgeBase:
             kb.scan_failures()
             failures = [e for e in kb.entries if e.category == "failure_pattern"]
             assert len(failures) == 1
+            assert failures[0].evidence_basis == "static_negative_test_intent_not_execution"
+            assert failures[0].metadata["execution_evidence"] is False
 
     def test_scan_attack_discoveries(self):
         from scripts.knowledge_base.database import SecurityKnowledgeBase
@@ -189,7 +191,11 @@ class TestSecurityKnowledgeBaseNegative:
             tdir = os.path.join(td, "tests")
             os.makedirs(tdir)
             with open(os.path.join(tdir, "test_clean.py"), "w") as f:
-                f.write("def test_pass():\n    assert True\n")
+                f.write(
+                    "def test_pass():\n"
+                    "    assert True  # fail error invalid\n"
+                    "    text = 'pytest.raises(ValueError) def test_failure_mode()'\n"
+                )
             kb = SecurityKnowledgeBase(td)
             kb.scan_failures()
             failures = [e for e in kb.entries if e.category == "failure_pattern"]
