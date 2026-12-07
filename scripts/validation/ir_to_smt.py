@@ -70,7 +70,15 @@ class IRToSMT:
         self.z3_registers: dict[int, z3.BitVecRef] = {}
         self._output_var: z3.BitVecRef | None = None
         self._func_inputs: list[z3.BitVecRef] = []
-        self._memory: dict[int, z3.BitVecRef] = {}
+        # Memory is keyed by ALLOCATION PROVENANCE, not by hash(str(pointer)).
+        # The old textual z3 keys treated `p` and `p + 0` as different memory
+        # locations, so an overwrite through a zero-offset alias vanished and
+        # the proof certified the corrupted program.  Provenance keys make
+        # distinct allocas independent (their runtime addresses cannot alias)
+        # while exact identity-preserving aliases share one cell.  Any other
+        # pointer derivation is outside this small model and declines.
+        self._memory: dict[tuple[str, int], z3.BitVecRef] = {}
+        self._memory_origins: dict[int, tuple[str, int]] = {}
         self._alloca_count = 0
         self._param_reg_ids: set[int] = set()
 
@@ -108,6 +116,7 @@ class IRToSMT:
         self.z3_registers = {}
         self._output_var = None
         self._memory = {}
+        self._memory_origins = {}
         self._alloca_count = 0
         self._param_reg_ids = set()
 
@@ -182,6 +191,47 @@ class IRToSMT:
         return (z3.And(*[_as_bool(c) for c in constraints])
                 if constraints else z3.BoolVal(True))
 
+    def _memory_origin(self, operand):
+        """Return the allocation provenance of a pointer operand, if known."""
+        rid = None
+        if hasattr(operand, 'id') and isinstance(operand.id, int):
+            rid = operand.id
+        elif hasattr(operand, 'result') and operand.result is not None:
+            rid = operand.result.id
+        if rid is None:
+            return None
+        return self._memory_origins.get(rid)
+
+    @staticmethod
+    def _literal_int(operand):
+        """Return an IR literal integer, or None for a non-literal operand."""
+        try:
+            return int(str(operand))
+        except (TypeError, ValueError):
+            return None
+
+    def _identity_memory_origin(self, opcode, left, right):
+        """Propagation bound for exact zero/one identities on pointer values.
+
+        The IR has no faithful pointer-arithmetic model here.  The only
+        derivations whose provenance is exact are identities such as ``p+0``
+        (and the commutative spelling ``0+p``).  Every other derived pointer
+        remains unknown and any memory access through it must decline.
+        """
+        left_origin = self._memory_origin(left)
+        right_origin = self._memory_origin(right)
+        left_lit = self._literal_int(left)
+        right_lit = self._literal_int(right)
+        if left_origin is not None and right_lit == 0 and opcode in (
+                'add', 'sub', 'or', 'xor', 'shl', 'shr'):
+            return left_origin
+        if right_origin is not None and left_lit == 0 and opcode in (
+                'add', 'or', 'xor'):
+            return right_origin
+        if left_origin is not None and right_lit == 1 and opcode in ('mul', 'div'):
+            return left_origin
+        return None
+
     def _get_ir_value(self, operand) -> z3.BitVecRef:
         op_str = str(operand)
         if hasattr(operand, 'id') and isinstance(operand.id, int):
@@ -245,6 +295,10 @@ class IRToSMT:
                     else:
                         val = lhs
                     self.z3_registers[rid] = val
+                    identity_origin = self._identity_memory_origin(
+                        inst.opcode, inst.operands[0], inst.operands[1])
+                    if identity_origin is not None:
+                        self._memory_origins[rid] = identity_origin
                     return z3.BoolVal(True)
         elif inst.opcode in ('eq', 'ne', 'lt', 'le', 'gt', 'ge'):
             if len(inst.operands) >= 2:
@@ -293,13 +347,14 @@ class IRToSMT:
         elif inst.opcode == 'load':
             if inst.result is not None and inst.operands:
                 rid = inst.result.id
-                ptr = self._get_ir_value(inst.operands[0])
-                ptr_key = hash(str(ptr))
-                if ptr_key in self._memory:
-                    self.z3_registers[rid] = self._memory[ptr_key]
-                else:
-                    fresh = self._bv(f"load_{rid}")
-                    self.z3_registers[rid] = fresh
+                origin = self._memory_origin(inst.operands[0])
+                if origin is None:
+                    raise _SmtUnsupported(
+                        "load through pointer with unmodeled provenance")
+                if origin not in self._memory:
+                    raise _SmtUnsupported(
+                        "load from allocation before any modeled store")
+                self.z3_registers[rid] = self._memory[origin]
                 return None
         elif inst.opcode == 'alloca':
             if inst.result is not None:
@@ -307,16 +362,23 @@ class IRToSMT:
                 self._alloca_count += 1
                 ptr = self._bv(f"alloca_{rid}")
                 self.z3_registers[rid] = ptr
+                self._memory_origins[rid] = ("alloca", rid)
             return None
         elif inst.opcode == 'store':
             if len(inst.operands) >= 2:
                 val = self._get_ir_value(inst.operands[0])
-                ptr = self._get_ir_value(inst.operands[1])
-                ptr_key = hash(str(ptr))
-                self._memory[ptr_key] = val
+                origin = self._memory_origin(inst.operands[1])
+                if origin is None:
+                    raise _SmtUnsupported(
+                        "store through pointer with unmodeled provenance")
+                self._memory[origin] = val
             return None
         elif inst.opcode == 'call':
-            return None
+            # A call can have externally visible effects and its result is not
+            # congruent in this bit-vector model.  Treating it as a no-op (the
+            # old encoding) made its result an unconstrained fresh value when
+            # consumed, which could certify arbitrary semantic corruption.
+            raise _SmtUnsupported("IR call side effects/results unmodelable")
         elif inst.opcode == 'nop':
             return None
         # DECLINE, not crash.  A raw NotImplementedError escaped the
