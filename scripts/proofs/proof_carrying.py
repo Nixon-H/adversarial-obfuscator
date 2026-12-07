@@ -129,6 +129,15 @@ class ProofCarryingObfuscator:
             "transformed_expr": transformed_expr.sexpr(),
             "input_size": int(getattr(inputs[0], "size", lambda: 0)())
             if inputs else 0,
+            # LA-759: the formula constraints are part of the proof
+            # query.  Persisting them lets verification reconstruct the
+            # SAME query instead of the constraint-free inequality.
+            "original_formula_sexpr": (
+                original_formula.sexpr() if original_formula is not None else None
+            ),
+            "transformed_formula_sexpr": (
+                transformed_formula.sexpr() if transformed_formula is not None else None
+            ),
         }
         if result == z3.sat:
             model = solver.model()
@@ -228,9 +237,50 @@ class ProofCarryingObfuscator:
             # certificates used to verify as False.
             symbols = [n for n in dict.fromkeys(names)
                        if re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", n)]
+
+            # LA-759: re-verify the SAME query that generated the
+            # certificate.  The pre-fix reconstructed only the bare
+            # inequality, dropping the formula constraints that relate
+            # inputs/locals/outputs -- valid proofs failed verification
+            # and the recheck was a different query entirely.  The
+            # stored formula s-expressions (written by prove_equivalence
+            # from the actual solver input, not attacker-controlled
+            # post-hoc JSON in a trust sense any more than the exprs)
+            # are re-asserted before the inequality.
+            #
+            # Free symbols inside the formulas beyond the declared
+            # inputs are local constraint variables; they must be
+            # declared or parsing fails closed.  Symbols are extracted
+            # conservatively: any identifier-shaped token that is not
+            # an SMT-LIB keyword/operator and not already declared.
+            orig_f = cert.proof_json.get("original_formula_sexpr")
+            trans_f = cert.proof_json.get("transformed_formula_sexpr")
+            smt_keywords = {
+                "and", "or", "not", "=", "bvadd", "bvsub", "bvmul", "bvudiv",
+                "bvsdiv", "bvurem", "bvsrem", "bvand", "bvor", "bvxor",
+                "bvshl", "bvlshr", "bvashr", "bvult", "bvule", "bvugt",
+                "bvuge", "bvslt", "bvsle", "bvsgt", "bvsge", "ite", "true",
+                "false", "assert", "declare-fun", "BitVec", "concat",
+                "extract", "zero_extend", "sign_extend", "bvnot", "bvneg",
+                "distinct", "xor",
+            }
+            extra_symbols = set()
+            for f in (orig_f, trans_f):
+                if f:
+                    for tok in re.findall(r"[A-Za-z_][A-Za-z0-9_:.]*", f):
+                        if tok not in smt_keywords and not tok.startswith("bv") and tok not in symbols:
+                            if re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", tok):
+                                extra_symbols.add(tok)
+            all_symbols = symbols + sorted(extra_symbols)
             decls = "".join(
-                f"(declare-fun {n} () (_ BitVec {size}))\n" for n in symbols)
-            query = f"(assert (not (= {orig_s} {trans_s})))\n"
+                f"(declare-fun {n} () (_ BitVec {size}))\n" for n in all_symbols)
+            query_parts = []
+            if orig_f:
+                query_parts.append(f"(assert {orig_f})\n")
+            if trans_f:
+                query_parts.append(f"(assert {trans_f})\n")
+            query_parts.append(f"(assert (not (= {orig_s} {trans_s})))\n")
+            query = "".join(query_parts)
             solver = z3.Solver()
             solver.set("timeout", self.timeout_ms)
             for assertion in z3.parse_smt2_string(decls + query):
