@@ -74,4 +74,12 @@ def test_phase_unparseable_ir_fails_soft_without_a_variant_file(tmp_path, monkey
 
     cfgm.stage_cfg_mutation(str(bad), num_variants=4)
 
-    assert not (tmp_path / "cfg_mutation_variants.json").exists()
+    # LA-1277: silent loss is no longer the contract -- a machine-readable
+    # failure verdict must exist and name the erosion honestly.
+    verdict_path = tmp_path / "cfg_mutation_variants.json"
+    assert verdict_path.exists()
+    import json as _json
+    verdict = _json.loads(verdict_path.read_text(encoding="utf-8"))
+    assert verdict["status"] == "parse_failed"
+    assert verdict["variants_produced"] == 0
+    assert verdict["error"]

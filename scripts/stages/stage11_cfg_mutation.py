@@ -51,6 +51,18 @@ def stage_cfg_mutation(ir_module_path, num_variants=4):
         ir_mod = parser.parse()
     except Exception as e:
         log("SKIP", f"CFG mutation could not parse IR: {e}")
+        # LA-1277: silent return let the suite codify loss of the requested
+        # mutation with no evidence.  Write a machine-readable failure
+        # verdict so downstream consumers can distinguish erosion.
+        try:
+            import json as _json
+            verdict = {"status": "parse_failed", "error": str(e)[:200],
+                       "variants_produced": 0}
+            with open(os.path.join(BUILD_DIR, "cfg_mutation_variants.json"), "w",
+                      encoding="utf-8") as vf:
+                _json.dump(verdict, vf)
+        except Exception:
+            pass
         return
 
     variant_data = {}

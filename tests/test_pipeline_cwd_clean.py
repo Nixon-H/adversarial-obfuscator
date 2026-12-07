@@ -32,7 +32,12 @@ def _run_pipeline(source, cwd, extra=()):
     return subprocess.run(
         [sys.executable, "-m", "obfuscator.core.pipeline", "build", source]
         + list(extra),
-        cwd=cwd, env=env, capture_output=True, text=True, timeout=1800)
+        # LA-1270: the 1800s ceiling could never fire before the test-level
+        # 240s timeout killed the test anyway -- dead slack that hid severe
+        # build-performance regressions.  Align with the test budget so a
+        # hanging build produces a subprocess-timeout diagnostic.  A healthy
+        # tiny-payload build is seconds-scale; 240s is generous headroom.
+        cwd=cwd, env=env, capture_output=True, text=True, timeout=240)
 
 
 @pytest.mark.nixon_timeout(240)

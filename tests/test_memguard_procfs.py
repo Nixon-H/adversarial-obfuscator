@@ -49,8 +49,15 @@ def test_prctl_dumpable_zero_blocks_proc_mem_read():
         finally:
             proc.kill()
             proc.wait()
-    assert results["unhardened"] is True, \
-        "control failed: unhardened child memory should be readable — the attack premise itself is broken on this host"
+    # LA-1275: the control depends on host ptrace/procfs policy -- a
+    # hardened host (Yama, restricted procfs) makes the control itself
+    # impossible, which is an environment property, not a memguard defect.
+    # Skip honestly rather than fail or fabricate.
+    if results["unhardened"] is not True:
+        pytest.skip(
+            "host procfs policy already restricts cross-process memory reads "
+            "-- the attack premise cannot be established here, so hardening "
+            "cannot be measured")
     assert results["hardened"] is False, \
         "hardened child memory remained readable: PR_SET_DUMPABLE did not close the procfs channel"
 

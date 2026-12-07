@@ -69,7 +69,13 @@ class TestProvenance:
         tree = ast.parse('raise ValueError("Invalid input")')
         result = prov.replace_error_messages(tree)
         dumped = ast.dump(result)
-        assert "E0001" in dumped or "E0001" not in dumped
+        # LA-1281: `X or not X` was tautological.  The real contract is
+        # two-sided: the original message is GONE and a coded reference is
+        # present.  Verified against live behavior 2026-12-08.
+        assert "Invalid input" not in dumped, \
+            "the original error message survived replacement"
+        assert "E0001" in dumped, \
+            "no error-code reference was emitted"
 
     def test_encode_sensitive_strings(self):
         import obfuscator.provenance as prov

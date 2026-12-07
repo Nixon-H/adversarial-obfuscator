@@ -77,6 +77,27 @@ class TestEvaluationSummary:
         parsed = json.loads(json_str)
         assert parsed['protection_effectiveness_score'] == result['protection_effectiveness_score']
 
+    def test_nonexistent_artifact_carries_honest_measurement_labels(self):
+        """LA-1283: the structural assertions above pass whether the detail
+        sections are measured or fabricated.  The honesty contract is what
+        matters: a nonexistent artifact must surface UNMEASURED labels for
+        file-dependent components and a low measured evidence weight --
+        never fabricated measurement."""
+        summary = EvaluationSummary()
+        result = summary.generate("/nonexistent/file.bin", {
+            'cfg_entropy': {'entropy_ratio': 2.0},
+            'cyclomatic_complexity': {'complexity_ratio': 2.0},
+        })
+        mt = result['details']['multi_tool']
+        assert mt.get('composite_score') is None, \
+            "a nonexistent artifact produced a measured composite score"
+        ec = result.get('evidence_composition')
+        assert ec is not None, "no evidence-composition disclosure present"
+        assert ec['measured_weight'] < 1.0, \
+            "nonexistent-artifact run claims fully measured evidence"
+        assert 'unmeasured' in result['executive_summary'], \
+            "the user-facing summary hides the unmeasured components"
+
     def test_rating_function(self):
         assert EvaluationSummary._rating(90) == 'Excellent'
         assert EvaluationSummary._rating(75) == 'Good'

@@ -11,7 +11,22 @@ import pytest
 BUILD_DIR = os.path.join(os.path.dirname(__file__), "..", "build")
 WB_SO = os.path.join(BUILD_DIR, "wb.so")
 
-_HAS_WB = os.path.isfile(WB_SO)
+def _ensure_wb():
+    """LA-1278: skipping whenever wb.so is absent let the round-trip suite
+    pass with zero coverage on fresh checkouts.  Attempt the native build
+    once; only a toolchain failure may skip, and that skip is honest."""
+    if os.path.isfile(WB_SO):
+        return True
+    import subprocess
+    try:
+        subprocess.run(["make", "-C", os.path.join(os.path.dirname(__file__), ".."), "wb"],
+                       capture_output=True, text=True, timeout=600)
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return os.path.isfile(WB_SO)
+    return os.path.isfile(WB_SO)
+
+
+_HAS_WB = _ensure_wb()
 
 
 def _lib():
@@ -52,23 +67,37 @@ def _roundtrip(lib, key, pt):
         lib.WBC_del(wbc)
 
 
-@pytest.mark.skipif(not _HAS_WB, reason="wb.so not found in build/")
+@pytest.mark.skipif(not _HAS_WB, reason="wb.so unavailable even after a build attempt (native toolchain missing)")
 def test_round_range_diversity():
-    """Two instances (random salts -> usually different round counts AND
-    tables) must produce different ciphertext for the same input."""
+    """Post-LA-063 contract: the table salt is derived deterministically
+    from the key, so the diversity property that survives is CROSS-KEY --
+    distinct keys must produce distinct ciphertext for the same plaintext --
+    while same-key instances MUST interoperate (the property random salts
+    destroyed and LA-063 restored).  The pre-LA-063 version of this test
+    pinned the bug."""
     lib = _lib()
     key = bytes(range(16))
     pt = b"round-range diversity probe payload!!"
-    seen = set()
-    for _ in range(6):
+    # same-key interoperability: ciphertext must be STABLE across instances
+    same_key_seen = set()
+    for _ in range(4):
         enc, dec = _roundtrip(lib, key, pt)
         assert dec == pt
-        seen.add(enc)
-    # 6 random salts: P(all identical) negligible unless diversity broke.
-    assert len(seen) > 1, "all instances produced identical ciphertext"
+        same_key_seen.add(enc)
+    assert len(same_key_seen) == 1, \
+        "same-key instances diverged: LA-063 deterministic-salt contract broken"
+    # cross-key diversity: different keys must produce different ciphertext
+    cross_seen = set()
+    for k in range(4):
+        other = bytes([(i + k + 1) % 256 for i in range(16)])
+        enc, dec = _roundtrip(lib, other, pt)
+        assert dec == pt
+        cross_seen.add(enc)
+    assert len(cross_seen) == 4, \
+        "distinct keys produced identical ciphertext: per-key table derivation broken"
 
 
-@pytest.mark.skipif(not _HAS_WB, reason="wb.so not found in build/")
+@pytest.mark.skipif(not _HAS_WB, reason="wb.so unavailable even after a build attempt (native toolchain missing)")
 def test_roundtrip_various_lengths():
     lib = _lib()
     key = bytes(range(16))

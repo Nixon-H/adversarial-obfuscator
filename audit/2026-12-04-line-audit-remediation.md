@@ -2510,3 +2510,7 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1266 (medium): chaff-circuit test verifies compilable non-empty-module output.
 - LA-1267 (high): vacuous or-True assertion replaced with real emission-level proof (no payload mass in native-only loaders).
 - LA-1268 (high): missing pytoc input is an operator-error verdict distinct from toolchain skips. Pins: test_linefix_build_harness.py 173/173.
+
+- LA-1279 (high): workflow flag harvester walks parsed YAML structure under any key name and inside run blocks only; dual-oracle validation (matrix/env against the union, inline invocations against the consuming binary parser); comment-prose false positives eliminated.
+- LA-1281 (high): tautological provenance assertion replaced with the real two-sided contract (original message gone, code reference present).
+- LA-1283 (high): summary-report tests now pin the honesty contract for nonexistent artifacts -- unmeasured labels, low measured evidence weight, user-facing disclosure. Pins: test_linefix_build_harness.py 184/184.

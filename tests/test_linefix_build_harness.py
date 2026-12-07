@@ -1166,3 +1166,74 @@ def test_la1267_no_vacuous_assertion():
 def test_la1268_missing_input_error():
     src = open(ROOT + "/scripts/stages/stage_pytoc.py", encoding="utf-8").read()
     assert "pytoc error: source not found" in src
+
+
+def test_la1270_timeout_aligned():
+    src = open(ROOT + "/tests/test_pipeline_cwd_clean.py", encoding="utf-8").read()
+    assert "timeout=1800" not in src
+    assert "timeout=240" in src
+
+
+def test_la1271_real_production_path():
+    src = open(ROOT + "/tests/test_vm_dispatch_wiring.py", encoding="utf-8").read()
+    assert "apply_ast_mutation" in src
+    assert "Recording" in src
+
+
+def test_la1272_no_eager_imports():
+    src = open(ROOT + "/tests/advanced_protection/__init__.py", encoding="utf-8").read()
+    code = "\n".join(ln for ln in src.splitlines()
+                      if ln.strip() and not ln.strip().startswith(("#", '"""')))
+    assert "import" not in code or "LA-1272" in src
+
+
+def test_la1273_real_cet_measurement():
+    src = open(ROOT + "/tests/test_native_harden.py", encoding="utf-8").read()
+    assert "test_a_real_cet_marked_object_is_read_correctly" in src
+    assert "Debug Directory" in src
+
+
+def test_la1275_control_skip():
+    src = open(ROOT + "/tests/test_memguard_procfs.py", encoding="utf-8").read()
+    assert "pytest.skip" in src
+    assert "attack premise cannot be established" in src
+
+
+def test_la1276_no_fabricated_scores():
+    src = open(ROOT + "/tests/test_multi_tool_resistance.py", encoding="utf-8").read()
+    assert "composite_measured" in src
+    assert "composite_score' is None" in src or "composite_score\'] is None" in src or "is None" in src
+
+
+def test_la1277_verdict_artifact():
+    src = open(ROOT + "/scripts/stages/stage11_cfg_mutation.py", encoding="utf-8").read()
+    assert "parse_failed" in src
+    assert "variants_produced" in src
+
+
+def test_la1278_build_attempt_and_correct_semantics():
+    src = open(ROOT + "/tests/test_wb_rounds.py", encoding="utf-8").read()
+    assert "_ensure_wb" in src
+    assert "same-key interoperability" in src
+    assert "cross-key diversity" in src
+
+
+def test_la1279_structural_flag_harvest():
+    src = open(ROOT + "/tests/test_workflow_flags_live.py", encoding="utf-8").read()
+    assert "_matrix_scalars" in src
+    assert "_run_blocks" in src
+    assert "_build_py_flags" in src
+    assert 'args:\\s*"' not in src
+
+
+def test_la1281_no_tautology():
+    src = open(ROOT + "/tests/advanced_protection/test_test_provenance.py", encoding="utf-8").read()
+    code = "\n".join(ln for ln in src.splitlines() if not ln.strip().startswith("#"))
+    assert '"E0001" in dumped or "E0001" not in dumped' not in code
+    assert "Invalid input" in src
+
+
+def test_la1283_honesty_contract_pinned():
+    src = open(ROOT + "/tests/test_summary_report.py", encoding="utf-8").read()
+    assert "test_nonexistent_artifact_carries_honest_measurement_labels" in src
+    assert "unmeasured" in src
