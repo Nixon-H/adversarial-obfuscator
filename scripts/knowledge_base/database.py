@@ -18,6 +18,7 @@ Missing categories indicate knowledge gaps that could lead to blind spots.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -111,6 +112,30 @@ _FIX_KIND_KEYWORDS: dict[str, tuple[str, ...]] = {
         "report", "audit trail", "citation",
     ),
 }
+
+
+def _stable_entry_id(category: str, *identity_parts: object) -> str:
+    """Derive a deterministic entry ID from the knowledge item's identity.
+
+    Scan order and repetition must not define identity.  The digest input uses
+    source-specific natural keys (for example a commit hash or report plus
+    feature ID), never timestamps or mutable descriptions.
+    """
+    category_codes = {
+        "assumption": "ASSUME",
+        "failure_pattern": "FAIL",
+        "fix": "FIX",
+        "attack_discovery": "ATTACK",
+        "verification_history": "VERIFY",
+        "regression": "REGRESS",
+    }
+    code = category_codes.get(
+        category,
+        re.sub(r"[^A-Z0-9]", "", category.upper())[:12] or "ENTRY",
+    )
+    canonical = "\x1f".join([category] + [str(part) for part in identity_parts])
+    digest = hashlib.sha256(canonical.encode("utf-8", "surrogatepass")).hexdigest()[:16]
+    return f"KB-{code}-{digest}"
 
 
 def _dedupe_ordered(items: list[str]) -> list[str]:
@@ -306,10 +331,22 @@ class SecurityKnowledgeBase:
                 raise ValueError("fix_commit_limit must be a positive integer or None")
         self.root = root or _ROOT
         self.entries: list[KnowledgeEntry] = []
-        self._counter: int = 0
         # None means comprehensive history.  A positive integer is an explicit
         # caller-selected recency window, not the previous hidden -50 cap.
         self._fix_commit_limit = fix_commit_limit
+
+    def _add_entry(self, entry: KnowledgeEntry) -> None:
+        """Add or replace an entry by stable identity, preserving order.
+
+        Re-scanning a source updates the existing knowledge item instead of
+        appending a duplicate.  Fresh-build stale-source removal is handled by
+        build(), while this method makes individual scan methods idempotent.
+        """
+        for index, existing in enumerate(self.entries):
+            if existing.entry_id == entry.entry_id:
+                self.entries[index] = entry
+                return
+        self.entries.append(entry)
 
     def scan_assumptions(self) -> None:
         """
@@ -328,8 +365,9 @@ class SecurityKnowledgeBase:
         assumptions_dir = os.path.join(self.root, "scripts", "assumptions")
         if not os.path.isdir(assumptions_dir):
             return
-        for root_dir, _dirs, files in os.walk(assumptions_dir):
-            for fname in files:
+        for root_dir, dirs, files in os.walk(assumptions_dir):
+            dirs.sort()
+            for fname in sorted(files):
                 if not fname.endswith(".py"):
                     continue
                 fpath = os.path.join(root_dir, fname)
@@ -342,10 +380,11 @@ class SecurityKnowledgeBase:
                     r'Assumption\("([^"]+)",\s*"([^"]+)"', content
                 )
                 for feature, assumption in matches:
-                    self._counter += 1
-                    self.entries.append(
+                    self._add_entry(
                         KnowledgeEntry(
-                            entry_id=f"KB-{self._counter:04d}",
+                            entry_id=_stable_entry_id(
+                                "assumption", os.path.relpath(fpath, self.root), feature, assumption
+                            ),
                             category="assumption",
                             title=f"Assumption: {feature} needs {assumption}",
                             description=f"Feature {feature} requires {assumption}",
@@ -375,8 +414,9 @@ class SecurityKnowledgeBase:
         tests_dir = os.path.join(self.root, "tests")
         if not os.path.isdir(tests_dir):
             return
-        for root_dir, _dirs, files in os.walk(tests_dir):
-            for fname in files:
+        for root_dir, dirs, files in os.walk(tests_dir):
+            dirs.sort()
+            for fname in sorted(files):
                 if not fname.endswith(".py"):
                     continue
                 fpath = os.path.join(root_dir, fname)
@@ -398,10 +438,11 @@ class SecurityKnowledgeBase:
                     cont, re.IGNORECASE))
                 if not (raises_count or failure_tests):
                     continue
-                self._counter += 1
-                self.entries.append(
+                self._add_entry(
                     KnowledgeEntry(
-                        entry_id=f"KB-{self._counter:04d}",
+                        entry_id=_stable_entry_id(
+                            "failure_pattern", os.path.relpath(fpath, self.root)
+                        ),
                         category="failure_pattern",
                         title=f"Tested failure modes in {fname}",
                         description=(
@@ -549,7 +590,6 @@ class SecurityKnowledgeBase:
                 subject, body, files, links["audit_finding_ids"]
             )
             short_hash = commit_hash[:12]
-            self._counter += 1
             evidence = [
                 "commit_hash=" + commit_hash,
                 "author_date=" + record["author_date"],
@@ -577,9 +617,9 @@ class SecurityKnowledgeBase:
                 **links,
                 "regression_verification": regression,
             }
-            self.entries.append(
+            self._add_entry(
                 KnowledgeEntry(
-                    entry_id=f"KB-{self._counter:04d}",
+                    entry_id=_stable_entry_id("fix", commit_hash),
                     category="fix",
                     title=f"Fix {short_hash}: {subject}",
                     description=(
@@ -625,10 +665,11 @@ class SecurityKnowledgeBase:
             content = f.read()
         feature_sections = re.findall(r"##\s+(F\d+):\s+(.+?)\n", content)
         for feature_id, feature_name in feature_sections:
-            self._counter += 1
-            self.entries.append(
+            self._add_entry(
                 KnowledgeEntry(
-                    entry_id=f"KB-{self._counter:04d}",
+                    entry_id=_stable_entry_id(
+                        "attack_discovery", os.path.basename(report_path), feature_id
+                    ),
                     category="attack_discovery",
                     title=f"Attack on {feature_id}: {feature_name.strip()}",
                     description=f"Red team assessment identified attacks on {feature_id}",
@@ -689,10 +730,9 @@ class SecurityKnowledgeBase:
                         verdict_bits.append(f"{key}={data[key]}")
             summary = "; ".join(str(b)[:80] for b in verdict_bits) if verdict_bits else \
                 f"report parseable, no verdict fields ({len(data)} top-level keys)"
-            self._counter += 1
-            self.entries.append(
+            self._add_entry(
                 KnowledgeEntry(
-                    entry_id=f"KB-{self._counter:04d}",
+                    entry_id=_stable_entry_id("verification_history", rf),
                     category="verification_history",
                     title=f"Verification report: {rf}",
                     description=summary,
@@ -726,10 +766,9 @@ class SecurityKnowledgeBase:
         passes = len(re.findall(r"✅ PASS", content))
         fails = len(re.findall(r"❌ FAIL|❌ MISSING", content))
         if passes or fails:
-            self._counter += 1
-            self.entries.append(
+            self._add_entry(
                 KnowledgeEntry(
-                    entry_id=f"KB-{self._counter:04d}",
+                    entry_id=_stable_entry_id("regression", "build/regression_report.md"),
                     category="regression",
                     title=f"Regression scan: {passes} pass, {fails} fail",
                     description=f"Regression report shows {passes} passing and {fails} failing checks",
@@ -755,6 +794,9 @@ class SecurityKnowledgeBase:
         Outputs:
         None (populates self.entries)
         """
+        # A build is a fresh snapshot: repeated builds must neither duplicate
+        # retained entries nor preserve entries whose source disappeared.
+        self.entries = []
         self.scan_assumptions()
         self.scan_failures()
         self.scan_fixes()
