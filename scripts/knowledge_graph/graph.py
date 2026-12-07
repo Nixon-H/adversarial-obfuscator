@@ -32,13 +32,16 @@ Maintenance Notes:
   that requires updates to serialization/deserialization in from_dict().
 - GraphML output uses XML ElementTree; large graphs (10k+ nodes) may
   be slow to serialize.
-- The merge() operation does not deep-merge node metadata; it prefers
-  the existing node.
+- merge() deep-copies imported nodes/edges and recursively merges only
+  disjoint metadata/properties. Conflicting scalar/list values are
+  rejected because the untyped metadata model carries no recency or
+  evidence-quality ordering from which merge() could honestly choose one.
 - Query performance is O(n) over all nodes; add indexing for large graphs.
 """
 
 from __future__ import annotations
 
+import copy
 import json
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -106,6 +109,81 @@ class GraphEdge:
     edge_type: EdgeType
     weight: float = 1.0
     metadata: Dict[str, Any] = field(default_factory=dict)
+
+
+def _deep_merge_disjoint(existing: Any, incoming: Any, path: str) -> Any:
+    """
+    Recursively merge metadata/properties without inventing precedence.
+
+    Dictionary keys absent from one side are independent evidence and are
+    unioned; equal values are retained. Unlike the pre-LA-653 merge, two
+    different values for the same key are never resolved by position. The
+    metadata model is untyped and has no recency/evidence-quality ordering
+    or list-order semantics, so such a conflict is rejected as ambiguous.
+    """
+    if existing == incoming:
+        return copy.deepcopy(existing)
+    if isinstance(existing, dict) and isinstance(incoming, dict):
+        merged = copy.deepcopy(existing)
+        for key, incoming_value in incoming.items():
+            child_path = f"{path}.{key}" if path else str(key)
+            if key in merged:
+                merged[key] = _deep_merge_disjoint(merged[key], incoming_value, child_path)
+            else:
+                merged[key] = copy.deepcopy(incoming_value)
+        return merged
+    raise ValueError(
+        "irreconcilable graph merge conflict at %s: %r != %r; "
+        "untyped metadata carries no recency/evidence ordering"
+        % (path, existing, incoming)
+    )
+
+
+def _reconcile_node(existing: GraphNode, incoming: GraphNode) -> GraphNode:
+    """Return a deep-copied node union or fail closed on ambiguous identity."""
+    if existing.node_type != incoming.node_type:
+        raise ValueError(
+            "irreconcilable graph merge conflict for node %r: type %s != %s"
+            % (existing.id, existing.node_type.value, incoming.node_type.value)
+        )
+
+    if existing.label == incoming.label:
+        label = existing.label
+    else:
+        existing_default = not existing.label or existing.label == existing.id
+        incoming_default = not incoming.label or incoming.label == incoming.id
+        if existing_default and not incoming_default:
+            label = incoming.label
+        elif incoming_default and not existing_default:
+            label = existing.label
+        else:
+            raise ValueError(
+                "irreconcilable graph merge conflict for node %r: label %r != %r"
+                % (existing.id, existing.label, incoming.label)
+            )
+
+    if existing.description == incoming.description:
+        description = existing.description
+    elif not existing.description:
+        description = incoming.description
+    elif not incoming.description:
+        description = existing.description
+    else:
+        raise ValueError(
+            "irreconcilable graph merge conflict for node %r: differing descriptions"
+            % (existing.id,)
+        )
+
+    return GraphNode(
+        id=existing.id,
+        node_type=existing.node_type,
+        label=copy.deepcopy(label),
+        description=copy.deepcopy(description),
+        metadata=_deep_merge_disjoint(
+            existing.metadata, incoming.metadata, f"node {existing.id}.metadata"),
+        properties=_deep_merge_disjoint(
+            existing.properties, incoming.properties, f"node {existing.id}.properties"),
+    )
 
 
 class KnowledgeGraph:
@@ -369,16 +447,69 @@ class KnowledgeGraph:
 
     def merge(self, other_graph: KnowledgeGraph) -> None:
         """
-        Merge another graph into this one.
+        Merge another graph into this one without aliasing or silent precedence.
 
-        Nodes from the other graph are added only if they don't
-        already exist. Edges are added via add_edge() (duplicates
-        are ignored).
+        Imported nodes and edges are deep-copied, so later mutation of either
+        source graph cannot mutate the merged result (or vice versa).  Nodes
+        with the same ID contribute disjoint metadata/properties recursively.
+        Genuine conflicts are rejected with ValueError rather than letting the
+        pre-existing node win merely because it was merged first.
+
+        Honest boundary: GraphNode metadata is untyped and carries no schema
+        for recency, evidence quality, ordering, or scalar precedence.  merge()
+        therefore cannot know which side of a conflicting value is true and
+        deliberately fails closed; callers with domain knowledge must reconcile
+        that conflict before merging.  The merge is planned before mutation so
+        a rejected input does not leave a half-merged graph.
         """
-        for node in other_graph._nodes.values():
-            if node.id not in self._nodes:
-                self._nodes[node.id] = node
-        for edge in other_graph._edges:
+        node_plan: Dict[str, GraphNode] = {}
+        for incoming in other_graph._nodes.values():
+            existing = self._nodes.get(incoming.id)
+            if existing is None:
+                node_plan[incoming.id] = copy.deepcopy(incoming)
+            else:
+                node_plan[incoming.id] = _reconcile_node(existing, incoming)
+
+        available_node_ids = set(self._nodes) | set(other_graph._nodes)
+        edge_plan: List[GraphEdge] = []
+        planned_edges: Dict[Tuple[str, str, EdgeType], GraphEdge] = {}
+        for incoming_edge in other_graph._edges:
+            missing = [
+                endpoint for endpoint in (incoming_edge.source, incoming_edge.target)
+                if endpoint not in available_node_ids
+            ]
+            if missing:
+                raise ValueError(
+                    "cannot merge edge referencing nonexistent node(s) %s: %s -> %s"
+                    % (missing, incoming_edge.source, incoming_edge.target)
+                )
+
+            key = (incoming_edge.source, incoming_edge.target, incoming_edge.edge_type)
+            existing_edge = None
+            if key in self._edge_set:
+                existing_edge = next(
+                    edge for edge in self._edges
+                    if (edge.source, edge.target, edge.edge_type) == key)
+            elif key in planned_edges:
+                existing_edge = planned_edges[key]
+
+            if existing_edge is not None:
+                if (existing_edge.weight != incoming_edge.weight
+                        or existing_edge.metadata != incoming_edge.metadata):
+                    raise ValueError(
+                        "conflicting duplicate edge %s during merge: existing "
+                        "weight/metadata differs -- refusing silent precedence"
+                        % (key,))
+                continue
+
+            copied_edge = copy.deepcopy(incoming_edge)
+            planned_edges[key] = copied_edge
+            edge_plan.append(copied_edge)
+
+        # Validation and deep copying are complete; only now mutate this graph.
+        for node in node_plan.values():
+            self._nodes[node.id] = node
+        for edge in edge_plan:
             self.add_edge(edge)
 
     def size(self) -> Tuple[int, int]:
