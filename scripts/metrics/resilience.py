@@ -357,7 +357,17 @@ def _find_honey_functions(tree):
             # primitives, and "dead" matched names like deadline.
             # Honey-function detection is now prefix-anchored on the
             # exact marker prefixes the injector emits.
-            if any(name_lower.startswith(kw) for kw in ("honey_", "dead_", "fake_", "decoy_", "junk_")):
+            # LA-1370 follow-up: the injector's real emission prefixes
+            # decoys with the obfuscator namespace -- `_nx_decoy_*` -- so
+            # a bare `decoy_` anchor never matched pipeline output at all
+            # (measured: 5 injected decoys, 0 counted). Strip the namespace
+            # leader before the prefix check.
+            stripped = name_lower
+            for leader in ("_nx_", "_nixon_"):
+                if stripped.startswith(leader):
+                    stripped = stripped[len(leader):]
+                    break
+            if any(stripped.startswith(kw) for kw in ("honey_", "dead_", "fake_", "decoy_", "junk_")):
                 honey_count += 1
     return honey_count
 

@@ -2,6 +2,7 @@ import os
 import sys
 import json
 import ast
+import pytest
 import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -111,7 +112,13 @@ class TestMetrics:
         orig = _make_simple_func()
         prot = _make_obfuscated_func()
         result = compute_dead_code(orig, prot)
-        assert result["dead_code_increase_pct"] >= 0
+        # LA-1371: `>= 0` permitted zero increase -- true for any
+        # non-negative metric even when the transform adds nothing.
+        # The toy fixture carries three dead/honey functions, so a real
+        # increase must be positive.
+        assert result["dead_code_increase_pct"] > 0, (
+            "no dead-code increase measured -- the metric or the fixture "
+            "is vacuous")
 
     def test_symbolic_resistance_returns_expected_keys(self):
         orig = _make_simple_func()
@@ -188,3 +195,38 @@ if (7 * 7) % 2 == 1:
         prot_ast = ast.parse(prot_src)
         result = compute_cfg_entropy(orig_ast, prot_ast)
         assert result["entropy_ratio"] == 1.0
+
+
+
+class TestPipelineGroundedMetrics:
+    """LA-1370: the hand-written toy fixtures above pin metric mechanics,
+    but they cannot validate attacker resistance of the SHIPPED pipeline.
+    These tests measure real build_pipeline output -- the same text an
+    attacker would face."""
+
+    @pytest.fixture(scope="class")
+    def pipeline_pair(self):
+        from obfuscator.core.pipeline import build_pipeline
+        src = "def main():\n    x = 2\n    return x + 3\n"
+        out = build_pipeline(src, extra_options={"opt_level": 5})
+        if isinstance(out, tuple):
+            out = out[0]
+        return ast.parse(src), ast.parse(out)
+
+    def test_real_pipeline_injects_countable_honey_functions(self, pipeline_pair):
+        """The decoy injection the pipeline advertises must be visible to
+        the metric -- the pre-fix metric anchored on bare `decoy_` and
+        counted zero of the five `_nx_decoy_*` functions really emitted."""
+        orig, prot = pipeline_pair
+        result = compute_dead_code(orig, prot)
+        assert result["honey_function_increase"] >= 3, (
+            "pipeline decoy injection invisible to the resilience metric: "
+            "increase %r" % result["honey_function_increase"])
+
+    def test_real_pipeline_output_is_larger_and_more_complex(self, pipeline_pair):
+        orig, prot = pipeline_pair
+        orig_len = len(ast.dump(orig))
+        prot_len = len(ast.dump(prot))
+        assert prot_len > orig_len * 3, (
+            "pipeline output barely differs from input -- no real "
+            "protection would be measured either")

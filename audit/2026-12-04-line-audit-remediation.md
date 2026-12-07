@@ -2599,3 +2599,6 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1365 (medium): tag-comparison scan is token-aware now -- variable-agnostic, both comparison orders, reaches string-embedded generated code; adversarial verification caught and fixed a stage/tag substring false positive and a camelCase-split ordering bug.
 - LA-1367 (critical): verified already root-fixed in-tree -- the reference oracle uses the exact-assignment exclusion model (4901e8e6 narrowing) matching the shipped filter; 17/17 pass.
 - LA-1369 (medium): critique markdown pin strict -- specific assumptions-section content only, the vacuous generic-word disjunct removed.
+
+- LA-1370 (high): REAL METRIC DISCONNECT root-fixed -- the honey-function detector anchored on bare decoy_ prefixes while the injector emits _nx_decoy_*; measured 5 injected decoys, 0 counted. Metric now strips the namespace leader (5/5 counted). Added pipeline-grounded test class measuring real build_pipeline output: honey visibility and output complexity growth. Toy fixtures retained as metric-mechanics pins but no longer the only evidence.
+- LA-1371 (medium): dead-code increase pin strict-positive -- the toy fixture carries real dead functions so zero increase means vacuity.

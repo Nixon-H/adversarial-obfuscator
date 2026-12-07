@@ -1693,3 +1693,16 @@ def test_la1365_tag_comparison_token_scan():
 def test_la1369_critique_content_strict():
     src = open(ROOT + "/tests/test_self_critique.py", encoding="utf-8").read()
     assert not any(l.strip() == 'assert "What assumptions" in md or "What" in md' for l in src.splitlines())
+
+
+def test_la1370_pipeline_grounded_metrics():
+    src = open(ROOT + "/tests/test_metrics.py", encoding="utf-8").read()
+    assert "TestPipelineGroundedMetrics" in src
+    assert "test_real_pipeline_injects_countable_honey_functions" in src
+    msrc = open(ROOT + "/scripts/metrics/resilience.py", encoding="utf-8").read()
+    assert "_nx_decoy_" in msrc or "stripped = stripped[len(leader):]" in msrc
+
+
+def test_la1371_dead_code_strictly_increases():
+    src = open(ROOT + "/tests/test_metrics.py", encoding="utf-8").read()
+    assert not any(l.strip() == 'assert result["dead_code_increase_pct"] >= 0' for l in src.splitlines())
