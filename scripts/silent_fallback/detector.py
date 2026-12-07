@@ -206,9 +206,16 @@ class SilentFallbackDetector:
 
         downgrade = self._is_security_downgrade(try_node, handler)
         if except_type not in ("bare", "Exception") and except_type is not None:
-            # LA-1467: specificity does not excuse a security downgrade --
-            # only non-downgrade specific handlers skip.
-            if not downgrade:
+            # LA-887: BaseException catches and tuples CONTAINING
+            # Exception are broad silent-catch forms -- they must enter
+            # numerator and denominator like bare/except-Exception,
+            # never silently escape the score.
+            broad_tuple = except_type.startswith("(") and "Exception" in except_type
+            if except_type == "BaseException" or broad_tuple:
+                pass  # counted below like bare/Exception handlers
+            elif not downgrade:
+                # LA-1467: specificity does not excuse a security
+                # downgrade -- only non-downgrade specific handlers skip.
                 return
 
         has_logging = self._handler_has_logging(handler)
@@ -296,7 +303,48 @@ class SilentFallbackDetector:
         Outputs:
         True if a raise is found.
         """
-        return any(isinstance(node, ast.Raise) for node in ast.walk(handler))
+        # LA-888: the pre-fix ast.walk()ed the whole handler -- a raise
+        # inside a NESTED function body (never executed on the handler
+        # path) or inside an unreachable constant-false branch converted
+        # truly silent handlers into REPORTED.  Only raises reachable
+        # along the handler's own execution path count: direct body
+        # statements, recursing through control flow but never into
+        # nested function/class definitions, and pruning statically
+        # dead branches.
+        def _scan(stmts):
+            for stmt in stmts:
+                if isinstance(stmt, ast.Raise):
+                    return True
+                if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+                    continue
+                if isinstance(stmt, ast.If):
+                    test = stmt.test
+                    if isinstance(test, ast.Constant):
+                        branches = stmt.body if test.value else stmt.orelse
+                        if _scan(branches):
+                            return True
+                        continue
+                    if _scan(stmt.body) or _scan(stmt.orelse):
+                        return True
+                    continue
+                for child in ast.iter_child_nodes(stmt):
+                    if isinstance(child, ast.Raise):
+                        return True
+                    body = getattr(child, "body", None)
+                    if isinstance(body, list) and not isinstance(
+                            child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                        if _scan(body):
+                            return True
+                    orelse = getattr(child, "orelse", None)
+                    if isinstance(orelse, list) and orelse:
+                        if _scan(orelse):
+                            return True
+                    finalbody = getattr(child, "finalbody", None)
+                    if isinstance(finalbody, list) and finalbody:
+                        if _scan(finalbody):
+                            return True
+            return False
+        return _scan(handler.body)
 
     def _extract_snippet(self, source: str, start: int, end: int) -> str:
         """
