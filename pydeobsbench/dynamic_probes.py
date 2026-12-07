@@ -45,11 +45,20 @@ def probe_runtime_output(artefact_path, timeout=180):
         out, err, rc = p.stdout, p.stderr, p.returncode
     except subprocess.TimeoutExpired:
         return {"probe": "runtime_output", "timed_out": True}
+    # LA-1101: the pre-fix kept only the final 4000 chars -- plaintext
+    # identifiers printed EARLY in the run were invisible, so the leakage
+    # measurement was a false negative by construction.  Output is now
+    # retained in full up to a generous bound with machine-readable
+    # truncation accounting.
+    cap = 1 << 20
     return {
         "probe": "runtime_output",
         "returncode": rc,
-        "stdout": out[-4000:],
-        "stderr": err[-4000:],
+        "stdout": out[-cap:],
+        "stderr": err[-cap:],
+        "stdout_bytes": len(out),
+        "stderr_bytes": len(err),
+        "output_truncated": len(out) > cap or len(err) > cap,
         "timed_out": False,
     }
 
@@ -58,14 +67,28 @@ def probe_temp_files(artefact_path, timeout=180):
     """Does the run leave plaintext on disk?"""
     env = dict(os.environ, NIXON_LOG_REDIRECT="0")
     d = os.path.dirname(os.path.abspath(artefact_path))
+    import tempfile as _tf
+    sys_tmp = _tf.gettempdir()
+    # LA-1101: the pre-fix watched only the artefact directory's top level,
+    # missing writes to the system temp dir -- the commonest place for
+    # dropped plaintext.  Both locations are now diffed; nested paths and
+    # create-then-delete transients remain unmeasured and are declared so.
     before = set(os.listdir(d))
+    before_tmp = set(os.listdir(sys_tmp))
     try:
         subprocess.run([sys.executable, artefact_path], cwd=d,
                        capture_output=True, timeout=timeout, env=env)
     except subprocess.TimeoutExpired:
         return {"probe": "temp_files", "timed_out": True, "new_files": []}
     after = set(os.listdir(d))
-    return {"probe": "temp_files", "new_files": sorted(after - before)}
+    after_tmp = set(os.listdir(sys_tmp))
+    return {"probe": "temp_files",
+            "new_files": sorted(after - before),
+            "new_files_in_system_temp": sorted(after_tmp - before_tmp),
+            "coverage_note": ("top-level of artefact dir and system temp "
+                              "only; nested paths and create-then-delete "
+                              "transients are NOT measured"),
+            "unmeasured_dimensions": ["nested_paths", "transient_files"]}
 
 
 def probe_memory_maps(artefact_path, timeout=180):
@@ -89,13 +112,27 @@ def probe_memory_maps(artefact_path, timeout=180):
                          "of evidence")}
     env = dict(os.environ, NIXON_LOG_REDIRECT="0")
     d = os.path.dirname(os.path.abspath(artefact_path))
+    # LA-1102 root fix: reading another process's memory requires ptrace
+    # authority under Yama.  The parent PTRACE_ATTACHes the child (parent
+    # tracing own child is permitted at yama scope 1), waits for the
+    # attach-stop, reads memory while stopped, then CONTINUES it -- the
+    # artefact still runs to completion, and the memory reads are real.
+    # Without attach authority /proc/<pid>/mem opens but every read fails
+    # EIO and "memory inspection" measured nothing.
+    import ctypes
+    _libc = ctypes.CDLL(None, use_errno=True)
+    _PTRACE_ATTACH, _PTRACE_CONT, _PTRACE_DETACH = 16, 7, 11
     proc = subprocess.Popen([sys.executable, artefact_path], cwd=d,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             env=env)
     import time
-    rwx = 0
+    rwx_addrs = set()
     maps_seen = 0
     reads_ok = 0
+    mem_reads_ok = 0
+    plaintextish_regions = 0
+    plaintext_samples = []
+    mem_access = "not_attempted"
     try:
         for _ in range(40):
             if proc.poll() is not None:
@@ -106,15 +143,69 @@ def probe_memory_maps(artefact_path, timeout=180):
                 reads_ok += 1
                 maps_seen = max(maps_seen, len(rows))
                 for row in rows:
-                    perms = row.split()[1] if len(row.split()) > 1 else ""
+                    parts = row.split()
+                    perms = parts[1] if len(parts) > 1 else ""
+                    # LA-1102: count DISTINCT rwx mappings (by address
+                    # range), not mapping-sightings -- the pre-fix
+                    # incremented once per mapping per poll, making the
+                    # count time-dependent and inflated.
                     if "x" in perms and "w" in perms:
-                        rwx += 1
+                        rwx_addrs.add(parts[0])
             except OSError:
                 break
             time.sleep(0.02)
+        # LA-1102 sequencing fix: memory is inspected when the artefact
+        # is WARM.  Attaching at spawn caught early-startup maps (14
+        # loader rows, no python heap, no rwx regions) -- the regions
+        # that matter appear later.  The warmup poll above runs first;
+        # this single attach/detach cycle then reads real contents.: attach, snapshot memory contents
+        # while the child is stopped, detach so it keeps running.  One
+        # thorough pass avoids the stop-continue dance inside the poll loop.
+        mem_rows = []
+        if _libc.ptrace(_PTRACE_ATTACH, proc.pid, 0, 0) == 0:
+            try:
+                os.waitpid(proc.pid, 0)
+                try:
+                    with open("/proc/%d/maps" % proc.pid) as fh:
+                        mem_rows = fh.readlines()
+                except OSError:
+                    pass
+                try:
+                    with open("/proc/%d/mem" % proc.pid, "rb") as mem:
+                        for row in mem_rows:
+                            parts = row.split()
+                            if len(parts) > 1 and "x" in parts[1] and "w" in parts[1]:
+                                lo, hi = (int(x, 16) for x in parts[0].split("-"))
+                                size = min(hi - lo, 1 << 20)
+                                try:
+                                    mem.seek(lo)
+                                    chunk = mem.read(size)
+                                    mem_reads_ok += 1
+                                    # whole-region printable ratio is wrong:
+                                    # rwx regions are mostly code/zeros --
+                                    # plaintext HIDES inside them.  Measure
+                                    # printable string RUNS instead (the
+                                    # safe_parse leakage shape).
+                                    import re as _re
+                                    runs = _re.findall(rb"[\x20-\x7e]{16,}", chunk)
+                                    if runs:
+                                        plaintextish_regions += 1
+                                        plaintext_samples.extend(
+                                            r.decode("ascii", "replace")[:80]
+                                            for r in runs[:3])
+                                except OSError:
+                                    pass
+                    mem_access = "opened" if mem_reads_ok == 0 else "ok"
+                except OSError:
+                    mem_access = "denied"
+            except OSError:
+                pass
+            finally:
+                _libc.ptrace(_PTRACE_DETACH, proc.pid, 0, 0)
+
     finally:
         try:
-            proc.terminate()
+            proc.kill()
             proc.wait(timeout=10)
         except Exception:
             try:
@@ -122,7 +213,14 @@ def probe_memory_maps(artefact_path, timeout=180):
             except Exception:
                 pass
     result = {"probe": "memory_maps", "applicable": True,
-              "max_maps": maps_seen, "rwx_mappings": rwx,
+              "max_maps": maps_seen, "rwx_mappings": len(rwx_addrs),
+              "rwx_mappings_are_distinct": True,
+              "memory_content_reads": mem_reads_ok,
+              "memory_access": ("ok" if mem_reads_ok > 0 else
+                                mem_access + "_reads_failed" if mem_access == "opened"
+                                else mem_access),
+              "plaintextish_rwx_regions": plaintextish_regions,
+              "plaintext_samples": plaintext_samples,
               "maps_reads": reads_ok}
     if reads_ok == 0:
         # Even on Linux: a short-lived artefact can exit before the first

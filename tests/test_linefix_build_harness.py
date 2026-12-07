@@ -119,3 +119,45 @@ def test_la1088_1092_truncation_disclosed():
     for f in ("timing_probe.py", "ai_probe.py"):
         src = open(ROOT + "/pydeobsbench/" + f, encoding="utf-8").read()
         assert '"truncated": truncated' in src, f
+
+
+def test_la1095_cause_aware_classification():
+    src = open(ROOT + "/pydeobsbench/patch_probe.py", encoding="utf-8").read()
+    assert "inconclusive_patch_syntax" in src
+    assert "inconclusive_environment" in src
+    assert "inconclusive_are_not_evidence" in src
+    assert '"outcome": "survived" if survived else "killed"' not in src
+
+
+def test_la1096_all_occurrences_patched():
+    src = open(ROOT + "/pydeobsbench/patch_probe.py", encoding="utf-8").read()
+    assert "pattern.subn(replacement, base_text)" in src
+    code = "\n".join(ln for ln in src.splitlines() if not ln.strip().startswith("#"))
+    assert "count=1" not in code
+    assert "occurrences_patched" in src
+
+
+def test_la1098_dead_secret_distinction():
+    import sys
+    sys.path.insert(0, ROOT)
+    from pydeobsbench.targets import TARGETS
+    assert "fixture_signing_key_TINY_4417" in TARGETS["tiny"].get("dead_secrets", [])
+    assert "fixture_db_password_INV_9911" in TARGETS["inventory"].get("dead_secrets", [])
+    src = open(ROOT + "/pydeobsbench/ai_probe.py", encoding="utf-8").read()
+    assert "live_secrets_recovered" in src
+    assert "dead_recovery_is_not_credential_exposure" in src
+
+
+def test_la1101_output_and_temp_coverage():
+    src = open(ROOT + "/pydeobsbench/dynamic_probes.py", encoding="utf-8").read()
+    assert "out[-4000:]" not in src
+    assert "output_truncated" in src
+    assert "new_files_in_system_temp" in src
+    assert "transient_files" in src
+
+
+def test_la1102_memory_inspection_real():
+    src = open(ROOT + "/pydeobsbench/dynamic_probes.py", encoding="utf-8").read()
+    assert "PTRACE_ATTACH" in src
+    assert "plaintext_samples" in src
+    assert "rwx_mappings_are_distinct" in src

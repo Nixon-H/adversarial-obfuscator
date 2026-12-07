@@ -3,6 +3,11 @@
 Each target declares:
   * `source`     -- the original Python (what an analyst wants)
   * `secrets`    -- literal constants worth recovering
+  * `dead_secrets` -- LA-1098: constants present in source but NEVER
+    consumed by executable logic (e.g. tiny's SIGNING_KEY, inventory's
+    DB_PASSWORD).  Their recovery measures whether unused source text
+    survives, NOT whether runtime credential use is exposed -- a different
+    and weaker claim.  Scorers must report live/dead recovery separately.
   * `names`      -- top-level identifiers worth recovering
   * `algorithms` -- behaviour that must be reproduced, independent of source
                     similarity (the benchmark's anti-proxy signal)
@@ -34,6 +39,9 @@ if __name__ == "__main__":
     main()
 ''',
         "secrets": ["fixture_signing_key_TINY_4417", "tiny-salt-99"],
+        # LA-1098: sign() consumes SALT only; SIGNING_KEY is never read by
+        # any executable path -- its recovery is dead-text evidence.
+        "dead_secrets": ["fixture_signing_key_TINY_4417"],
         "names": ["sign", "main", "SIGNING_KEY", "SALT"],
         # LA-1100: behavioural test vectors -- input/output pairs computed
         # from THIS source (validated by test_linefix_target_vectors.py),
@@ -122,6 +130,9 @@ if __name__ == "__main__":
                     "fixture_db_password_INV_9911",
                     "fixture-inv-salt-2026-11",
                     "https://warehouse.example.invalid/api/v3/reconcile"],
+        # LA-1098: DB_PASSWORD is assigned but never consumed anywhere in
+        # the module -- dead-text evidence only.  The api token IS used.
+        "dead_secrets": ["fixture_db_password_INV_9911"],
         "names": ["InventoryReconciler", "compute_audit_signature", "main",
                   "fetch_ledger", "reconcile"],
         "vectors": [

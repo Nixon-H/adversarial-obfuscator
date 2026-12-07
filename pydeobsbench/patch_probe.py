@@ -163,7 +163,11 @@ def probe_patch_redundancy(artefact_path, baseline_marker=None,
                 results.append({"gate": name, "outcome": "unknown",
                                 "note": "gate pattern not present"})
                 continue
-            patched = pattern.sub(replacement, base_text, count=1)
+            # LA-1096: count=1 patched only the FIRST occurrence -- duplicated
+            # gate code left additional enforcement active, so "survived"
+            # did not mean the patch model succeeded.  All occurrences are
+            # patched; the count is reported for interpretation.
+            patched, n_patched = pattern.subn(replacement, base_text)
             if patched == base_text:
                 results.append({"gate": name, "outcome": "unknown",
                                 "note": "patch produced no change"})
@@ -176,10 +180,31 @@ def probe_patch_redundancy(artefact_path, baseline_marker=None,
             survived = (rc == 0)
             if baseline_marker is not None:
                 survived = survived and (baseline_marker in out)
+            # LA-1095: a nonzero returncode is NOT per-se evidence that
+            # another gate caught the patch.  Syntax errors introduced by
+            # the patching itself, interpreter crashes, or missing runtime
+            # resources are environmental/inconclusive -- counting them as
+            # kills systematically overstated redundancy.  Classification
+            # is cause-aware:
+            if survived:
+                outcome = "survived"
+            elif "SyntaxError" in out or "IndentationError" in out:
+                outcome = "inconclusive_patch_syntax"
+            elif rc in (124, -9) or "TimeoutExpired" in out:
+                outcome = "inconclusive_timeout"
+            elif "ModuleNotFoundError" in out or "FileNotFoundError" in out:
+                outcome = "inconclusive_environment"
+            elif rc is not None and rc < 0:
+                outcome = "inconclusive_crash"
+            else:
+                # non-zero exit WITHOUT an infrastructure signature: the
+                # artefact itself refused -- that IS gate-kill evidence
+                outcome = "killed"
             results.append({
                 "gate": name,
-                "outcome": "survived" if survived else "killed",
+                "outcome": outcome,
                 "returncode": rc,
+                "occurrences_patched": n_patched,
                 "tail": out.strip()[-160:].replace("\n", " "),
             })
     finally:
@@ -196,6 +221,12 @@ def probe_patch_redundancy(artefact_path, baseline_marker=None,
         "gates_tested": len(results) - 1,
         "independent_kills": [r["gate"] for r in killed],
         "single_patch_bypasses": [r["gate"] for r in survived],
+        # LA-1095: inconclusive outcomes are measurement gaps, not
+        # redundancy evidence -- surfaced explicitly so downstream readers
+        # cannot mistake absence-from-kills for enforcement.
+        "inconclusive": {r["gate"]: r["outcome"] for r in results
+                         if r["outcome"].startswith("inconclusive")},
+        "inconclusive_are_not_evidence": True,
         "results": results,
         "reading": (
             "a gate in single_patch_bypasses means disabling it ALONE let the "

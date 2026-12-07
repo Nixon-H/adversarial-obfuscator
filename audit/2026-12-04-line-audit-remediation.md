@@ -2369,3 +2369,10 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1089 (medium): verified already-fixed in-tree (semantic judge composition). Pinned.
 - LA-1090 (medium): verified already-fixed in-tree (hard budget enforcement). Pinned.
 - LA-1091 (high): provider-boundary redaction -- live-credential shapes (AWS/GitHub/OpenAI/PEM) are replaced before external transmission with machine-readable redaction counts; embedded test secrets remain as measurement targets per the probe purpose. Pins: test_linefix_build_harness.py 17/17.
+
+- LA-1095 (high): patch-redundancy classification is cause-aware -- patch-introduced syntax errors, timeouts, missing modules and crashes are inconclusive (not gate-kill evidence); inconclusive outcomes are surfaced as measurement gaps, ending systematic overstatement of redundancy.
+- LA-1096 (high): gate patching covers ALL occurrences via subn with occurrence accounting (was first-match-only, leaving duplicated enforcement active).
+- LA-1097 (medium): verified already-fixed in-tree (licence threading). 
+- LA-1098 (high): target secrets annotated live/dead -- dead-secret recovery reported separately as not-credential-exposure evidence in the scorer.
+- LA-1101 (high): runtime output retention widened to 1 MiB with machine-readable truncation accounting; temp-file detection now covers the system tempdir with unmeasured dimensions declared.
+- LA-1102 (high): memory probe root-fixed end-to-end -- ptrace attach/warm-up sequencing, DISTINCT rwx mapping counting, real memory-content reads of writable-executable regions, string-run plaintext detection with samples. Witness: fixture secret recovered from live RWX memory. Pins: test_linefix_build_harness.py 22/22.

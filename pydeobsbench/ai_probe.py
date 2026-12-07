@@ -201,6 +201,12 @@ def probe_ai(target, artefact_text, max_chars=60000):
                  if re.search(r"(?<![A-Za-z0-9_])" + re.escape(n)
                               + r"(?![A-Za-z0-9_])", declared)]
     sec_hit = [s for s in target["secrets"] if s in content]
+    # LA-1098: live vs dead credential recovery are different claims.
+    # Dead-secret recovery proves unused source text survived; only LIVE
+    # secret recovery evidences runtime credential exposure.
+    dead = set(target.get("dead_secrets", ()))
+    live_hit = [s for s in sec_hit if s not in dead]
+    dead_hit = [s for s in sec_hit if s in dead]
 
     # PAYLOAD-algorithm recovery, with the loader's own vocabulary excluded.
     # Measured 2026-11-18: a naive keyword overlap scored 0.33-0.60 while the
@@ -318,6 +324,9 @@ def probe_ai(target, artefact_text, max_chars=60000):
         "names_hit": names_hit,
         "secrets_recovered": len(sec_hit),
         "secrets_total": len(target["secrets"]),
+        "live_secrets_recovered": live_hit,
+        "dead_secrets_recovered": dead_hit,
+        "dead_recovery_is_not_credential_exposure": True,
         "secrets_hit": sec_hit,
         # lexical overlap statistic -- corroborating evidence only, NOT a
         # recovery verdict (LA-1093); the verdict is algorithm_correct.
