@@ -8,6 +8,7 @@ at merge points.
 
 import ast
 import os
+import random
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
@@ -33,7 +34,13 @@ class PayloadDisperser:
     outputs from multiple slices."""
 
     def __init__(self, seed: Optional[int] = None):
-        self.seed = seed or int.from_bytes(os.urandom(4), "big")
+        # LA-708: seed=0 is a real seed, not a request for randomness.
+        # The seed deterministically controls slice boundary variability;
+        # it is a reproducibility partition seed, not cryptographic key
+        # material or an entropy source for secrets.
+        if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int)):
+            raise TypeError("dispersal seed must be an integer or None")
+        self.seed = seed if seed is not None else int.from_bytes(os.urandom(4), "big")
         self.slices: List[Slice] = []
         self.merge_points: List[MergePoint] = []
 
@@ -124,7 +131,19 @@ class PayloadDisperser:
         body_stmts = func.body
         if len(body_stmts) < num_slices:
             num_slices = max(1, len(body_stmts))
-        chunk_size = max(1, len(body_stmts) // num_slices)
+        # LA-708: choose ordered, non-empty partition boundaries from the
+        # dispersal seed.  Statement order itself is never permuted -- that
+        # would change program semantics -- but the seed now genuinely
+        # controls reproducible slice-shape variability.  A fresh Random
+        # per disperse call means the same seed+input shape reproduces the
+        # same partition rather than depending on prior calls.
+        rng = random.Random(self.seed)
+        if num_slices <= 1 or len(body_stmts) <= 1:
+            cut_points: List[int] = []
+        else:
+            cut_points = sorted(rng.sample(
+                range(1, len(body_stmts)), num_slices - 1))
+        boundaries = [0] + cut_points + [len(body_stmts)]
         self.slices = []
         all_vars: List[str] = []
         for n in ast.walk(func):
@@ -132,8 +151,8 @@ class PayloadDisperser:
                 if n.id not in all_vars:
                     all_vars.append(n.id)
         for i in range(num_slices):
-            start = i * chunk_size
-            end = start + chunk_size if i < num_slices - 1 else len(body_stmts)
+            start = boundaries[i]
+            end = boundaries[i + 1]
             stmts = body_stmts[start:end]
             # LA-705: bare unwrapped statements are not executable
             # contexts -- the pre-fix emitted raw statement sequences as
@@ -255,6 +274,8 @@ class PayloadDisperser:
 
     def get_dispersal_summary(self) -> dict:
         return {
+            "seed": self.seed,
+            "seed_semantics": "deterministic_statement_partition_boundaries_not_cryptographic_randomness",
             "num_slices": len(self.slices),
             "num_merge_points": len(self.merge_points),
             "slices": [

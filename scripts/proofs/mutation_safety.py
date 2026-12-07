@@ -17,17 +17,12 @@ Dependencies:
 from __future__ import annotations
 
 import hashlib
-import re
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Optional
 
-from scripts.z3_optional import z3
 from scripts.proofs.ir_smt import compare_ir_programs
-
-BITWIDTH = 64
-
 
 @dataclass
 class MutationProof:
@@ -87,138 +82,11 @@ class MutationProof:
         }
 
 
-_RHS_TOKEN_RE = re.compile(
-    r'%[a-zA-Z_]\w*'
-    r'|0x[0-9a-fA-F]+'
-    r'|-?\d+'
-    r'|<<|>>|//'
-    r'|[+\-*/%^&|~()]'
-)
-
-
-def _parse_rhs(rhs: str, z3_vars: dict) -> z3.BitVecRef:
-    tokens = _RHS_TOKEN_RE.findall(rhs)
-    if not tokens:
-        raise ValueError(f"empty RHS expression: {rhs!r}")
-
-    def _val(tok: str) -> z3.BitVecRef:
-        if tok.startswith("%"):
-            if tok not in z3_vars:
-                z3_vars[tok] = z3.BitVec(tok, BITWIDTH)
-            return z3_vars[tok]
-        base = 16 if tok.startswith("0x") else 10
-        return z3.BitVecVal(int(tok, base), BITWIDTH)
-
-    idx = 0
-    negated = False
-    if tokens[idx] == "~":
-        negated = True
-        idx += 1
-    if idx >= len(tokens):
-        raise ValueError(f"incomplete expression after unary operator in: {rhs!r}")
-
-    expr = _val(tokens[idx])
-    if negated:
-        expr = ~expr
-    idx += 1
-
-    while idx < len(tokens):
-        op = tokens[idx]
-        idx += 1
-        if idx >= len(tokens):
-            raise ValueError(f"trailing operator {op!r} in: {rhs!r}")
-        rhs_val = _val(tokens[idx])
-        idx += 1
-
-        if op == "+":
-            expr = expr + rhs_val
-        elif op == "-":
-            expr = expr - rhs_val
-        elif op == "*":
-            expr = expr * rhs_val
-        elif op == "//":
-            expr = z3.UDiv(expr, rhs_val)
-        elif op == "%":
-            expr = z3.URem(expr, rhs_val)
-        elif op == "^":
-            expr = expr ^ rhs_val
-        elif op == "&":
-            expr = expr & rhs_val
-        elif op == "|":
-            expr = expr | rhs_val
-        elif op == "<<":
-            expr = expr << rhs_val
-        elif op == ">>":
-            expr = z3.LShR(expr, rhs_val)
-        else:
-            raise ValueError(f"unknown operator {op!r} in: {rhs!r}")
-
-    return expr
-
-
-def _canonicalize_ir(ir_code: str) -> str:
-    mapping: dict[str, int] = {}
-    counter = [0]
-
-    def _repl(m: re.Match) -> str:
-        v = m.group(0)
-        if v not in mapping:
-            mapping[v] = counter[0]
-            counter[0] += 1
-        return f"%v{mapping[v]}"
-
-    return re.sub(r'%[a-zA-Z_]\w*', _repl, ir_code)
-
-
-def _collect_defs(ir_code: str) -> set[str]:
-    defs: set[str] = set()
-    for line in ir_code.split("\n"):
-        line = line.strip()
-        if "=" in line and "%" in line and not line.startswith("func @"):
-            lhs = line.split("=", 1)[0].strip()
-            if lhs.startswith("%"):
-                defs.add(lhs)
-    return defs
-
-
-def _rename_defs(ir_code: str, suffix: str = "_o") -> str:
-    defs = _collect_defs(ir_code)
-    for v in sorted(defs, key=lambda x: (-len(x), x)):
-        ir_code = ir_code.replace(v, v + suffix)
-    return ir_code
-
-
-def _formula_from_ir(ir_code: str) -> tuple[z3.BoolRef, list[z3.BitVecRef], Optional[z3.BitVecRef]]:
-    lines = [l.strip() for l in ir_code.split("\n") if l.strip() and not l.strip().startswith(";")]
-    z3_vars: dict[str, z3.BitVecRef] = {}
-    output_var: Optional[z3.BitVecRef] = None
-    constraints = []
-
-    for line in lines:
-        if line.startswith("func @"):
-            continue
-        if "=" in line and "->" not in line:
-            parts = line.split("=", 1)
-            lhs = parts[0].strip()
-            rhs = parts[1].strip()
-
-            if lhs.startswith("%"):
-                var_name = lhs
-                if var_name not in z3_vars:
-                    z3_vars[var_name] = z3.BitVec(var_name, BITWIDTH)
-
-                rhs_expr = _parse_rhs(rhs, z3_vars)
-                constraints.append(z3_vars[var_name] == rhs_expr)
-        elif "ret" in line and "%" in line:
-            ret_parts = line.replace("ret", "").strip()
-            if ret_parts.startswith("%"):
-                var_name = ret_parts
-                if var_name in z3_vars:
-                    output_var = z3_vars[var_name]
-
-    formula = z3.And(*constraints) if constraints else z3.BoolVal(True)
-    input_vars = [v for v in z3_vars.values()]
-    return formula, input_vars, output_var
+# LA-754: the legacy left-to-right IR parser/renamers were
+# removed rather than retained as a second, incorrect proof
+# semantics.  compare_ir_programs is the only parser/proof
+# front-end; direct callers of the deleted internals now fail
+# closed with AttributeError instead of receiving wrong proofs.
 
 
 class MutationSafetyProver:
