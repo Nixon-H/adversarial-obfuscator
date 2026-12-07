@@ -2157,3 +2157,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-867 (high): metrics-collector malformed-input hardening -- root-fixed: _safe_float converts malformed numerics into tracked failed evidence (_malformed_fields) instead of crashing collection; all 9 bare float() extraction sites hardened. Witnessed: collection survives malformed report, malformed tracked, valid metric extracted, malformed zero-filled. 45/45 blast green. Pins: test_linefix_metrics_collector.py.
 
 - LA-863 (high): security-debt tracker thread safety -- root-fixed: threading.Lock guards all shared-state accesses (record/append, reads, counts, clear) replacing the bare thread-safe claim; concurrent witness shows zero snapshot inconsistencies and exact final counts. 54/54 blast green. Pins: test_linefix_security_debt.py.
+
+- LA-862 (high): security-debt index honesty -- root-fixed: report machine-readably declares index_semantics=uncalibrated_weighted_count_not_risk_evidence with calibration_note explaining arbitrary weights and missing exploitability/reachability/dedup adjustment. Witnessed both fields. 56/56 blast green. Pins: test_linefix_debt_scorer.py.

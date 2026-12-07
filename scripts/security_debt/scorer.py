@@ -76,6 +76,16 @@ class SecurityDebtReport:
     severity_breakdown: dict[str, int] = field(default_factory=dict)
     top_items: list[dict[str, Any]] = field(default_factory=list)
     recommendations: list[str] = field(default_factory=list)
+    # LA-862: the index is an uncalibrated weighted COUNT, not risk
+    # evidence.  The severity/category weights and the 10000.0 clamp are
+    # arbitrary constants; counts are not adjusted for exploitability,
+    # reachability, asset value, duplication, or remediation state.  A
+    # consumer that treats the index as calibrated security risk is
+    # misreading it -- machine-readable so the misreading is detectable.
+    index_semantics: str = "uncalibrated_weighted_count_not_risk_evidence"
+    calibration_note: str = (
+        "weights and normalization are arbitrary constants; no "
+        "exploitability/reachability/asset-value/deduplication adjustment")
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize the report to a plain dict (top items limited to 10)."""
@@ -92,6 +102,8 @@ class SecurityDebtReport:
             "category_breakdown": self.category_breakdown,
             "severity_breakdown": self.severity_breakdown,
             "top_items": self.top_items[:10],
+            "index_semantics": self.index_semantics,
+            "calibration_note": self.calibration_note,
             "recommendations": self.recommendations,
         }
 
