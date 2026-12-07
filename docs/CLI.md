@@ -182,6 +182,7 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 |---|---|
 | `-h, --help` | show this help message and exit |
 
+> **Note verification status**: the per-flag notes in this reference are manually maintained assessments validated only for flag-existence drift, not behavioral re-verification. Treat them as orientation, not assurance evidence.
 <!-- END GENERATED CLI REFERENCE -->
 
 ## Generated reference: packed loader
@@ -249,4 +250,5 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 | `--tls-ca-bundle TLS_CA_BUNDLE` | PEM CA bundle for the emitted key fetch. The artifact verifies the certificate chain AND the hostname against the system trust store plus this CA (it never disables verification) |
 | `--web3 KEY=VALUE [KEY=VALUE ...]` | Web3 configuration: one flag for RPC, explorer, contract, deployment and key shards. Sub-options: rpc=URL explorer=URL contract=ADDR shards=URL1,URL2 deploy deploy-rpc=URL (the former per-knob spellings were removed 2026-11-12) |
 
+> **Note verification status**: the per-flag notes in this reference are manually maintained assessments validated only for flag-existence drift, not behavioral re-verification. Treat them as orientation, not assurance evidence.
 <!-- END GENERATED LOADER REFERENCE -->

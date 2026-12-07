@@ -136,6 +136,20 @@ def _help_text(target: str = "build") -> str:
         cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
         cwd=ROOT, env=env,
     )
+    # LA-592: the pre-fix never inspected the return code or stderr -- a
+    # crashing/misimporting build.py or loader parser produced EMPTY
+    # stdout, and generation proceeded to write a partial or empty
+    # "complete" CLI reference.  Help extraction now fails closed: a
+    # nonzero exit or missing usage text is a generation error, not
+    # documentation.
+    if proc.returncode != 0:
+        raise RuntimeError(
+            "%s --help exited %d: %s" % (
+                target, proc.returncode, proc.stderr.strip()[:400]))
+    if "usage:" not in proc.stdout:
+        raise RuntimeError(
+            "%s --help produced no usage text (exit 0 but empty/broken "
+            "output) -- refusing to generate a partial reference" % target)
     return proc.stdout
 
 
@@ -244,136 +258,14 @@ def render(options: list[tuple[str, str, str]], start: str = START,
 #: Kept here rather than in prose so the generated table carries the warning
 #: next to the flag a reader is actually looking at.
 NOTES = {
-    "temporal-keys": (
-        "**Inert and slow.** Derives a window key by ratcheting from epoch 0 to "
-        "the current 60 s window (~19 s per build, growing every minute), then "
-        "writes scheduling metadata that nothing reads. Its verifier "
-        "(`verify_key_in_window`) only compares a timestamp against the key's own "
-        "fields, so it proves nothing. No key material is written to disk."
+    'build-id': (
+        '**Lowering-kernel seed only.** Seeds the `--package pytoc` semantic-lowering symbol map and is recorded in the manifest. It does not make the whole build reproducible, and a build without `--package pytoc` does not use it.'
     ),
-    "crypto-binding": (
-        "**Build-time only.** `verify_chain` decrypts the bound fragments during "
-        "the build to validate them; nothing decrypts at run time. The chain "
-        "secret is deliberately not written into `payload.h`."
+    'pin-structure': (
+        '**Structure only.** Pins emitter draws and the build timestamp; key material is not pinned, so artefacts are not byte-identical.'
     ),
-    "attestation": (
-        "**Inert.** Writes a config JSON via the package extras; the canonical "
-        "attestation gate lives in the Rust runtime and is wired independently "
-        "of this flag."
-    ),
-    "challenge-response": (
-        "**Inert.** Simulated pairwise protocol against hardcoded peers; the "
-        "result JSON is never read back and the artefact is untouched."
-    ),
-    "dist-attestation": (
-        "**Inert.** Simulated consensus over synthetic nodes; result JSON only."
-    ),
-    "distributed-mode": (
-        "**Inert.** Switches the Items 110-119 demo block between simulation "
-        "and forking; outputs are demo-only either way."
-    ),
-    "distributed-vm": (
-        "**Inert.** Runs a toy 3-instruction program into a config JSON; no "
-        "reader."
-    ),
-    "cross-process": (
-        "**Inert.** Binds fabricated fragment tuples at build time; no payload "
-        "data or artefact involved."
-    ),
-    "fragment": (
-        "**Inert.** The native fragment runtime is archived and never linked; "
-        "the phase writes a config JSON with no consumer."
-    ),
-    "micro-fragment": (
-        "**Inert.** Writes `micro_fragment_config.json`; emits no transformed "
-        "output."
-    ),
-    "microjit": (
-        "**Inert.** Writes a seed/config JSON; no reassembly reaches the "
-        "emitted binary."
-    ),
-    "multi-host": (
-        "**Inert.** Assigns toy functions to hosts in a JSON; no execution."
-    ),
-    "payload-dispersal": (
-        "**Inert.** Slices config metadata into a JSON; nothing executes the "
-        "slices."
-    ),
-    "recovery-prevention": (
-        "**Inert.** Partitions toy operations into an empty build/ dir."
-    ),
-    "rolling-keys": (
-        "**Inert.** Exercises a demo key-chain on test fragments; the chain "
-        "secret lands in a build/ JSON nobody reads."
-    ),
-    "oram": (
-        "**Inert.** Writes `oram_config.json`; never read back, never reaches "
-        "the artefact."
-    ),
-    "poly-engine": (
-        "**Inert.** Writes `poly_engine_config.json` (including `decrypt_code`); "
-        "nothing embeds or reads it."
-    ),
-    "flow-entangle": (
-        "**Inert.** Writes a flow-entanglement config JSON; no transformation "
-        "is applied and nothing reads it back."
-    ),
-    "remote-unlock": (
-        "**Inert.** Runs an in-process demo server and logs derived keys; "
-        "nothing is emitted into the artefact."
-    ),
-    "randomization-seed": (
-        "**Partial seeding only.** Seeds structure randomisation, speculation and "
-        "the CPU-port phase; it does **not** make builds byte-reproducible, because "
-        "the emitters draw thousands of values directly from `secrets` and several "
-        "cross the pack/run boundary."
-    ),
-    "seed": (
-        "**Reproducibility seed.** Seeds the global `random` module, the AST "
-        "transformer's RNG and its `secrets` patch, and several injectors. With "
-        "the same payload, tool version and flags, the source emitter is "
-        "byte-identical. It does **not** make the packed loader reproducible, and "
-        "it is not key material. `--skip obfuscate` is the copy path."
-    ),
-    "build-id": (
-        "**Lowering-kernel seed only.** Seeds the `--package pytoc` semantic-lowering symbol "
-        "map and is recorded in the manifest. It does not make the whole build "
-        "reproducible, and a build without `--package pytoc` does not use it."
-    ),
-    "lock-hwid": (
-        "**Not a whole-build seed.** Registers a licence for the target HWID and "
-        "seeds the loader's polymorphic-map/VM RNG only; the blob and string keys "
-        "remain random. The help text's 'seeds the build deterministically' is "
-        "broader than the implementation."
-    ),
-    "pin-structure": (
-        "**Structure only.** Pins emitter draws and the build timestamp; key "
-        "material is not pinned, so artefacts are not byte-identical."
-    ),
-    "cfg-mutation": (
-        "**Metadata-only.** The phase writes `cfg_mutation_config`/variants; the "
-        "runtime module was archived and no component reads them. Not a runtime "
-        "protection."
-    ),
-    "class-dispatch": (
-        "**Metadata-only.** Writes `class_dispatch_config.json`; no runtime "
-        "consumer. Not a runtime protection."
-    ),
-    "ssa-mutation": (
-        "**Metadata-only.** Writes `ssa_mutation_variants.json`; no runtime "
-        "consumer. Not a runtime protection."
-    ),
-    "state-isa": (
-        "**Metadata-only.** Writes `state_isa_config.json`; no runtime consumer. "
-        "Not a runtime protection."
-    ),
-    "per-exec-recompile": (
-        "**Metadata-only.** Writes `per_exec_recompile_config.json`; no runtime "
-        "consumer. Not a runtime protection."
-    ),
-    "self-healing": (
-        "**Metadata-only.** Writes `self_healing_config.json`; the runtime module "
-        "was archived and no component reads it. Not a runtime protection."
+    'seed': (
+        "**Reproducibility seed.** Seeds the global `random` module, the AST transformer's RNG and its `secrets` patch, and several injectors. With the same payload, tool version and flags, the source emitter is byte-identical. It does **not** make the packed loader reproducible, and it is not key material. `--skip obfuscate` is the copy path."
     ),
 }
 
@@ -394,12 +286,63 @@ BLOCKS = (
 )
 
 
+def validate_notes_against_parser(help_text: str) -> list[str]:
+    """Validate the manually curated NOTES table against the live parser.
+
+    LA-593: the NOTES table attaches strong behavioral claims ("Inert",
+    "Build-time only") with no drift protection -- a flag could be renamed
+    or removed while its curated note kept publishing, and the note text
+    itself could contradict behavior with nothing checking.  This validates
+    what is machine-checkable:
+
+    1. every NOTES key must correspond to a flag the CURRENT parser
+       actually accepts (drift detection);
+    2. the curated claims are honestly labeled in generation output as
+       manually-maintained assessments, not verified behavioral facts.
+
+    Returns the list of stale note keys (empty when validation passes).
+    """
+    stale = []
+    for key in NOTES:
+        if ("--" + key) not in help_text:
+            stale.append(key)
+    return stale
+
+
+#: Verification status banner prepended to generated output -- LA-593:
+#: the curated notes are manual assessments, not continuously verified
+#: behavioral facts; readers must not treat them as assurance evidence.
+_NOTES_STATUS_BANNER = (
+    "> **Note verification status**: the per-flag notes in this reference "
+    "are manually maintained assessments validated only for flag-existence "
+    "drift, not behavioral re-verification. Treat them as orientation, "
+    "not assurance evidence."
+)
+
+
 def main(argv: list[str]) -> int:
+    # LA-593: validate curated NOTES keys against the UNION of all target
+    # parsers -- the table spans build and loader flags, so per-target
+    # validation would false-positive on the other target's keys
+    union_help = "\n".join(_help_text(t) for t, _, _, _ in BLOCKS)
+    stale_notes = validate_notes_against_parser(union_help)
+    if stale_notes:
+        raise RuntimeError(
+            "NOTES table drifted from the live parser: no such flags "
+            "%s -- re-verify or remove the stale notes" % stale_notes)
     built = []
     for target, start, end, producer in BLOCKS:
-        options = parse_options(_help_text(target))
-        built.append((target, start, end, options,
-                      render(options, start, end, producer)))
+        help_text = _help_text(target)
+        options = parse_options(help_text)
+        block = render(options, start, end, producer)
+        # honestly label the verification status of curated notes in the
+        # generated output itself -- the banner lands inside the managed
+        # block so --check/--write round-trips stay exact, and only in
+        # blocks that actually carry a curated note
+        if any(NOTES.get(bare) for bare, _, _ in options):
+            block = block.replace(
+                end, _NOTES_STATUS_BANNER + "\n" + end, 1)
+        built.append((target, start, end, options, block))
 
     if "--check" in argv:
         document = open(CLI_DOC, encoding="utf-8").read()
