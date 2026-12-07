@@ -158,7 +158,12 @@ class EvidenceCompletenessScorer:
                     line_lower = line.lower()
                     for rx in _CLAIM_REGEXES:
                         if rx.search(line_lower):
-                            matches.append((i, line.strip()[:150]))
+                            # LA-572: keep the FULL stripped line.  The
+                            # pre-fix truncation to 150 chars collapsed
+                            # genuinely distinct claims whose first 150
+                            # characters happened to match, and the
+                            # downstream dedup then merged them.
+                            matches.append((i, line.strip()))
                             break
         except (UnicodeDecodeError, OSError):
             pass
@@ -398,6 +403,12 @@ class EvidenceCompletenessScorer:
         Dict with per_claim_results, overall_score, missing_links,
         total_claims.
         """
+        # LA-572: each run is a complete, self-contained measurement.
+        # The pre-fix never cleared self.claims, so a scorer instance
+        # whose compute_evidence_completeness() ran twice reported every
+        # claim twice (double counting, doubled total_claims, skewed
+        # overall_score denominators).
+        self.claims = []
         raw_claims = self._scan_directory_for_claims()
 
         scripts_dir = os.path.join(self.root_dir, "scripts")
@@ -482,11 +493,22 @@ class EvidenceCompletenessScorer:
             except OSError:
                 pass
 
+        # LA-572: deduplicate by LOCATION, not claim text.  The pre-fix
+        # keyed on the (truncated) claim text alone, so identical claim
+        # lines in DIFFERENT files -- or even distinct claims sharing a
+        # 150-char prefix -- merged into one entry and every evidence
+        # location after the first was silently lost.  Each source
+        # location is a distinct claim instance that must survive; only
+        # an exact same-file same-line repeat (which a single-pass scan
+        # cannot produce) dedups.
         seen_claims = set()
         for file_path, lineno, text in raw_claims:
-            if text in seen_claims:
+            # file_path is already root-relative and unique per file in
+            # the scan; (path, line) fully identifies the location.
+            location_key = (file_path, lineno)
+            if location_key in seen_claims:
                 continue
-            seen_claims.add(text)
+            seen_claims.add(location_key)
             text_l = text.lower()
             keywords = [kw.lower() for kw in self._get_keywords(text)]
             search_keywords = keywords or [text_l]

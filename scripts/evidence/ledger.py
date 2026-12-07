@@ -154,6 +154,17 @@ class EvidenceLedger:
         """Add an evidence file for an already-registered claim.
 
         Returns None if the claim is unknown or the file does not exist.
+
+        LA-567: repeated collection or overlapping mappings must not
+        inflate evidence counts.  The same (claim, evidence_type, path)
+        tuple is ONE piece of evidence no matter how many times a
+        collector registers it: re-adding it updates the stored hash in
+        place (invalidating prior verification if the file changed)
+        instead of appending a duplicate that inflates counts, type
+        distributions, and verification percentages without adding any
+        independent support.  The same file under a DIFFERENT
+        evidence_type is legitimately distinct: e.g. a test file that is
+        also scanned as source backing.
         """
         if claim not in self.claims:
             import logging as _lg
@@ -164,10 +175,20 @@ class EvidenceLedger:
             _lg.warning(f"Cannot add evidence: file not found '{path}'")
             return None
         h = _compute_file_hash(path)
+        abs_path = os.path.abspath(path)
+        for existing in self.evidence[claim]:
+            if existing.evidence_type == evidence_type and existing.evidence_path == abs_path:
+                if existing.evidence_hash != h:
+                    # content changed under us: update the digest and
+                    # invalidate any earlier verification verdict.
+                    existing.evidence_hash = h
+                    existing.verified = False
+                    existing.verified_at = ""
+                return existing
         entry = EvidenceEntry(
             claim=claim,
             evidence_type=evidence_type,
-            evidence_path=os.path.abspath(path),
+            evidence_path=abs_path,
             evidence_hash=h,
         )
         self.evidence[claim].append(entry)
