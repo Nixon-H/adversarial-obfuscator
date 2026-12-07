@@ -551,3 +551,139 @@ def test_emitted_cms_is_accepted_by_openssl(tmp_path):
         capture_output=True, timeout=30, check=True)
     assert b"Verification successful" in verified.stderr
     assert (tmp_path / "verified.der").read_bytes() == content_path.read_bytes()
+
+
+# ── LA-1532: real Windows executable evidence ────────────────────────────
+#
+# The fixtures above are synthetic headers-only PEs: zeroed section table,
+# no real image layout.  Everything below runs the SAME mechanism against a
+# genuine Windows executable cross-compiled with mingw -- real sections,
+# real alignment, real certificate-table placement after the last section.
+
+MINGW = shutil.which("x86_64-w64-mingw32-gcc")
+requires_mingw = pytest.mark.skipif(
+    MINGW is None, reason="x86_64-w64-mingw32-gcc not available")
+
+_REAL_PE_C = '#include <stdio.h>\nint main(void) { puts("pe-fixture"); return 0; }\n'
+
+
+def _real_pe(tmp_path):
+    """Compile a genuine Windows executable: real sections, real layout."""
+    src = tmp_path / "fixture.c"
+    src.write_text(_REAL_PE_C, encoding="utf-8")
+    out = tmp_path / "fixture.exe"
+    subprocess.run(
+        [MINGW, "-O1", "-o", str(out), str(src)],
+        check=True, capture_output=True)
+    return out.read_bytes()
+
+
+def _section_table(data):
+    """Parse (name, raw_ptr, raw_size) for every section in a real image."""
+    e = struct.unpack_from("<I", data, 0x3C)[0]
+    coff = e + 4
+    nsec = struct.unpack_from("<H", data, coff + 2)[0]
+    opt_size = struct.unpack_from("<H", data, coff + 16)[0]
+    opt = coff + 20
+    table = opt + opt_size
+    rows = []
+    for i in range(nsec):
+        sh = table + i * 40
+        name = bytes(data[sh:sh + 8]).rstrip(b"\0").decode("ascii", "replace")
+        raw_size = struct.unpack_from("<I", data, sh + 16)[0]
+        raw_ptr = struct.unpack_from("<I", data, sh + 20)[0]
+        rows.append((name, raw_ptr, raw_size))
+    return rows
+
+
+@requires_mingw
+def test_real_pe_fixture_is_a_valid_executable_image(tmp_path):
+    """Positive control for the fixture itself: not a headers-only stub."""
+    image = _real_pe(tmp_path)
+    sections = _section_table(image)
+    assert len(sections) >= 4, sections
+    names = {s[0] for s in sections}
+    assert ".text" in names and ".data" in names or ".rdata" in names, names
+    # sections carry real content -- a zeroed table cannot satisfy this
+    assert all(size > 0 for _n, _p, size in sections if _p), sections
+    from obfuscator import native_harden as nh
+    report = nh.verify_pe_bytes(image)
+    assert isinstance(report, dict)
+
+
+@requires_mingw
+def test_real_image_digest_is_identical_before_and_after_signing(tmp_path):
+    """The verifiability property, on a real image with real sections."""
+    ac = _authenticode()
+    cert, key = _make_cert(tmp_path)
+    original = _real_pe(tmp_path)
+    signed = ac.sign_pe(original, cert, key)
+    assert signed != original
+    assert len(signed) > len(original)
+    assert ac.pe_digest(original) == ac.pe_digest(signed), (
+        "signing mutated bytes outside the three excluded regions of a real "
+        "image -- the signature would be worthless to every verifier")
+
+
+@requires_mingw
+def test_real_image_certificate_table_sits_after_all_sections(tmp_path):
+    """Windows loader constraint: the certificate table is file-overlay data
+    after the last section, 8-byte aligned, ending exactly at EOF."""
+    ac = _authenticode()
+    cert, key = _make_cert(tmp_path)
+    original = _real_pe(tmp_path)
+    signed = ac.sign_pe(original, cert, key)
+
+    e = struct.unpack_from("<I", signed, 0x3C)[0]
+    opt = e + 4 + 20
+    offset, size = struct.unpack_from("<II", signed, opt + 112 + 4 * 8)
+    assert offset > 0 and size > 8
+
+    last_end = 0
+    for _name, raw_ptr, raw_size in _section_table(signed):
+        if raw_ptr and raw_size:
+            last_end = max(last_end, raw_ptr + raw_size)
+    assert last_end > 0
+    assert offset >= last_end, (
+        "certificate table overlaps section content: offset %#x, last "
+        "section end %#x" % (offset, last_end))
+    assert offset % 8 == 0, "certificate table must be 8-byte aligned"
+    assert offset + size == len(signed), (
+        "certificate table must be the final bytes of the image")
+    length, revision, ctype = struct.unpack_from("<IHH", signed, offset)
+    assert revision == ac.WIN_CERT_REVISION_2_0
+    assert ctype == ac.WIN_CERT_TYPE_PKCS_SIGNED_DATA
+    assert length == size
+
+
+@requires_mingw
+def test_real_image_signed_bytes_report_authenticode_true(tmp_path):
+    """native_harden reads the signed real image, not a claim."""
+    ac = _authenticode()
+    cert, key = _make_cert(tmp_path)
+    signed = ac.sign_pe(_real_pe(tmp_path), cert, key)
+    from obfuscator import native_harden as nh
+    report = nh.verify_pe_bytes(signed)
+    assert report.get("authenticode") is True, report.get("authenticode_reason")
+    assert report.get("authenticode_verified") is True
+
+
+@requires_mingw
+def test_real_image_only_the_three_regions_move(tmp_path):
+    """Normalising the three regions makes the real images agree byte for byte."""
+    ac = _authenticode()
+    cert, key = _make_cert(tmp_path)
+    original = _real_pe(tmp_path)
+    signed = ac.sign_pe(original, cert, key)
+
+    def normalise(data, length):
+        raw = bytearray(data[:length])
+        e = struct.unpack_from("<I", raw, 0x3C)[0]
+        opt = e + 4 + 20
+        struct.pack_into("<I", raw, opt + 64, 0)
+        struct.pack_into("<II", raw, opt + 112 + 4 * 8, 0, 0)
+        return bytes(raw)
+
+    assert normalise(original, len(original)) == normalise(signed, len(original)), (
+        "bytes outside the checksum, security directory and certificate "
+        "table moved when a real image was signed")

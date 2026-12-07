@@ -2656,3 +2656,12 @@ def test_la1433_acceptance_attacks_shipped_artifact():
     assert '"RC-ACCEPT-MARKER-7f3a" in run.stdout' in src
     assert "build_pipeline" not in src.split("_real_artefact")[1].split("def test_")[0], \
         "the acceptance artefact must not be bare build_pipeline output"
+
+
+def test_la1532_real_windows_executable_evidence():
+    src = open(ROOT + "/tests/test_authenticode.py", encoding="utf-8").read()
+    assert "test_real_image_digest_is_identical_before_and_after_signing" in src
+    assert "test_real_image_certificate_table_sits_after_all_sections" in src
+    assert "test_real_image_signed_bytes_report_authenticode_true" in src
+    assert 'shutil.which("x86_64-w64-mingw32-gcc")' in src
+    assert "offset >= last_end" in src
