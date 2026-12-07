@@ -2075,3 +2075,12 @@ def test_la1517_missing_config_fail_closed():
     src = open(ROOT + "/scripts/stages/stage02_config.py", encoding="utf-8").read()
     assert "protection config missing" in src
     assert "continuing with empty feature set" not in src
+
+
+def test_la1522_23_29_30():
+    src = open(ROOT + "/tests/test_adversarial_security.py", encoding="utf-8").read()
+    assert "guard not importable" not in src
+    assert "test_shamir_refuses_out_of_field_bytes" in src
+    bsrc = open(ROOT + "/scripts/artifacts/builder.py", encoding="utf-8").read()
+    assert "never happened" in bsrc
+    assert "empty build" in bsrc

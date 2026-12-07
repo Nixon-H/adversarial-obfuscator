@@ -359,10 +359,10 @@ def test_lowering_deeply_nested_recursion_safe():
 def test_output_traversal_guard_confines_write(tmp_path):
     """[security] process_file_safe re-roots sources outside the project
     root (rel starts with "..") so the write stays inside build_dir."""
-    try:
-        from obfuscator.core.pipeline import process_file_safe
-    except BaseException as exc:
-        pytest.skip("guard not importable: %r" % (exc,))
+    # LA-1522: no import guard. If process_file_safe cannot be imported --
+    # including its deliberate removal -- the traversal protection test
+    # must FAIL validation, not erase itself with a skip.
+    from obfuscator.core.pipeline import process_file_safe
     root = tmp_path / "root"
     root.mkdir()
     build = tmp_path / "build"
@@ -537,19 +537,35 @@ def test_property_dataflow_split_reconstruct_random():
         assert ns["out"] == val, (val, parts)
 
 
-def test_property_shamir_ascii_roundtrip_random():
+def test_property_shamir_full_field_roundtrip_random():
     """[unit][adversarial] 200 seeded Shamir split/recover roundtrips over
-    random ASCII (incl. empty) with random n/k and shuffled subsets."""
+    the full GF(251) field range (incl. empty) with random n/k and shuffled
+    subsets. LA-1523: the ASCII-only version never exercised bytes
+    0x80-0xfa -- the high-bit half of the representable field."""
     from scripts.dispersal.payload_dispersal import ShamirSharing
     rng = _rng(23)
     for _ in range(200):
         ln = rng.randint(0, 64)
-        secret = bytes(rng.randint(0, 127) for _ in range(ln))
+        secret = bytes(rng.randint(0, 250) for _ in range(ln))
         n = rng.randint(2, 5)
         k = rng.randint(2, n)
         shares = ShamirSharing.split_secret(secret, n, k)
         subset = rng.sample(shares, k)
         assert ShamirSharing.recover_secret(subset, k) == secret
+
+
+def test_shamir_refuses_out_of_field_bytes():
+    """LA-1523: bytes >= the field prime (251) are unrepresentable. The
+    implementation must refuse them loudly -- silent truncation would
+    corrupt sealed key material -- rather than reduce mod p."""
+    from scripts.dispersal.payload_dispersal import ShamirSharing
+    import pytest as _pytest
+    for bad in (251, 255):
+        with _pytest.raises(ValueError, match="field prime"):
+            ShamirSharing.split_secret(bytes([bad]), 3, 2)
+    # boundary honesty: 250 IS representable and roundtrips
+    shares = ShamirSharing.split_secret(bytes([250, 128, 0]), 3, 2)
+    assert ShamirSharing.recover_secret(shares[:2], 2) == bytes([250, 128, 0])
 
 
 def test_property_lowering_parity_spotcheck_random():

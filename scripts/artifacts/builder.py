@@ -101,6 +101,15 @@ class ArtifactBuilder:
         os.makedirs(self.output_dir, exist_ok=True)
 
     def collect_artifacts(self) -> dict:
+        # LA-1530: a nonexistent build directory is a wrong path or a
+        # failed build -- NOT a valid empty artifact set. The old silent
+        # zero-file result made broken builds indistinguishable from
+        # intentionally empty ones. Fail closed.
+        if not os.path.isdir(self.build_dir):
+            raise FileNotFoundError(
+                "build directory %r does not exist -- refusing to report "
+                "an artifact inventory for a build that never happened"
+                % self.build_dir)
         artifacts = {}
         artifacts["build_dir"] = self.build_dir
         artifacts["output_dir"] = self.output_dir
@@ -176,6 +185,15 @@ class ArtifactBuilder:
         metrics: dict,
         knowledge_graph: dict,
     ) -> dict:
+        # LA-1529: release evidence for NOTHING is fabrication. With zero
+        # build files and no payload, diagrams/tables/reports/bundle made
+        # a missing or failed build look like a complete release. Refuse.
+        inventory = self.collect_artifacts()
+        if inventory["file_count"] == 0 and not inventory.get("has_payload"):
+            raise ValueError(
+                "refusing to generate release evidence for an empty build "
+                "in %r -- zero files and no payload means nothing was "
+                "built or protected" % self.build_dir)
         output = {}
         diagrams_dir = os.path.join(self.output_dir, "diagrams")
         tables_dir = os.path.join(self.output_dir, "tables")

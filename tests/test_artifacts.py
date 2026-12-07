@@ -452,11 +452,18 @@ def test_empty_artifacts():
         assert collected["file_count"] == 0
         assert collected["has_payload"] is False
 
-        result = builder.generate_all([], {}, {}, {}, {"attack_vectors": [], "targets": [], "mitigations": [], "attack_target_map": {}, "mitigation_map": {}, "before_metrics": {}, "after_metrics": {}, "threats": []})
-        assert "diagrams" in result
-        assert "tables" in result
+        # LA-1529: release evidence for an empty build is fabrication --
+        # diagrams/tables/reports/bundle made a failed build look like a
+        # complete release. Generation refuses.
+        import pytest as _pytest
+        with _pytest.raises(ValueError, match="empty build"):
+            builder.generate_all([], {}, {}, {}, {"attack_vectors": [], "targets": [], "mitigations": [], "attack_target_map": {}, "mitigation_map": {}, "before_metrics": {}, "after_metrics": {}, "threats": []})
+        # positive control: one real payload file and generation proceeds
+        with open(os.path.join(build_dir, "payload.py"), "w") as fh:
+            fh.write("print('x')\n")
+        builder2 = ArtifactBuilder(build_dir, output_dir)
+        result = builder2.generate_all([], {}, {}, {}, {"attack_vectors": [], "targets": [], "mitigations": [], "attack_target_map": {}, "mitigation_map": {}, "before_metrics": {}, "after_metrics": {}, "threats": []})
         assert "reports" in result
-        assert "bundle" in result
     finally:
         shutil.rmtree(tmpdir)
 
@@ -468,9 +475,12 @@ def test_missing_build_dir():
         output_dir = os.path.join(tmpdir, "output")
 
         builder = ArtifactBuilder(build_dir, output_dir)
-        collected = builder.collect_artifacts()
-        assert collected["file_count"] == 0
-        assert collected["has_payload"] is False
+        # LA-1530: a nonexistent build directory is a wrong path or a
+        # failed build -- it must NOT masquerade as a valid empty
+        # artifact set. The collector refuses.
+        import pytest as _pytest
+        with _pytest.raises(FileNotFoundError, match="never happened"):
+            builder.collect_artifacts()
     finally:
         shutil.rmtree(tmpdir)
 
