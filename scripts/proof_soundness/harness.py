@@ -84,6 +84,11 @@ class SoundnessReport:
     soundness_score: float = 0.0
     failing_modules: List[str] = field(default_factory=list)
     timestamp: str = ""
+    # LA-742: honest scope surfacing -- how many tests were out of scope
+    # by input domain, so the aggregate never masquerades as measuring
+    # every advertised proof module.
+    out_of_scope_count: int = 0
+    scope_note: str = ""
 
     def __post_init__(self):
         if not self.timestamp:
@@ -267,20 +272,36 @@ class ProofSoundnessHarness:
                     test.error_message = (
                         "vm_correctness does not support source-level mutation input"
                     )
-            elif test.target_proof == "fragment_safety":
-                test.actual_rejected = False
-                test.error_message = "Fragment safety requires Fragment objects"
-            elif test.target_proof == "watermark_survivability":
-                test.actual_rejected = False
-                test.error_message = "Watermark requires watermark string input"
+            elif test.target_proof in ("fragment_safety", "watermark_survivability"):
+                # LA-742: these modules do not operate on source-level
+                # mutations at all -- running them as soundness tests was
+                # unconditional interface-error noise polluting the
+                # aggregate.  They are honestly out of scope for a
+                # source-mutation harness, NOT failed tests.
+                test.actual_rejected = None
+                test.passed = None
+                test.error_message = (
+                    "out_of_scope: %s does not consume source-level mutations; "
+                    "it requires domain objects and is not measurable in this harness"
+                    % test.target_proof
+                )
+                elapsed_ms = (time.time() - start) * 1000
+                test.elapsed_ms = elapsed_ms
+                return test
             elif test.target_proof == "jit_reassembly":
-                fragments = test.original_source.split("\n")
-                try:
-                    proof = prover.prove_reassembly(fragments, test.modified_source)
-                    test.actual_rejected = not proof.equivalent
-                except Exception:
-                    test.actual_rejected = False
-                    test.error_message = "JIT reassembly proof failed"
+                # LA-742: the pre-fix passed arbitrary source LINES as
+                # fragments -- meaningless input measuring nothing.  Real
+                # fragments are pipeline objects, not text lines; without
+                # them the module is out of scope for this harness.
+                test.actual_rejected = None
+                test.passed = None
+                test.error_message = (
+                    "out_of_scope: jit_reassembly requires structured fragments; "
+                    "source lines are not valid fragment input"
+                )
+                elapsed_ms = (time.time() - start) * 1000
+                test.elapsed_ms = elapsed_ms
+                return test
             else:
                 test.actual_rejected = False
                 test.error_message = f"Proof module {test.target_proof} not supported"
@@ -308,9 +329,16 @@ class ProofSoundnessHarness:
         """
         self.tests = generate_soundness_tests(self, proof_modules)
         report = SoundnessReport(tests=[])
+        out_of_scope = 0
         for test in self.tests:
             result = self.run_test(test)
             report.tests.append(result)
+            if result.passed is None:
+                # LA-742: out-of-scope tests are neither passes nor
+                # failures -- counting them as failures fabricated
+                # unsoundness evidence for modules never actually tested.
+                out_of_scope += 1
+                continue
             if result.passed:
                 report.passed += 1
             else:
@@ -320,6 +348,15 @@ class ProofSoundnessHarness:
         report.total = report.passed + report.failed
         if report.total > 0:
             report.soundness_score = report.passed / report.total
+        # LA-742: the score measures ONLY the in-scope modules.  The
+        # report honestly surfaces how many advertised modules were not
+        # measured at all, so the aggregate can never masquerade as
+        # covering every proof module.
+        report.out_of_scope_count = out_of_scope
+        report.scope_note = (
+            "soundness_score covers only modules consuming source-level "
+            "mutations; %d tests were out of scope by input domain" % out_of_scope
+        )
         self.report = report
         return report
 
