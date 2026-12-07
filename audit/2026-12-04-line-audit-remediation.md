@@ -2672,3 +2672,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 - LA-1456 (medium): GraphML export now parsed as XML with semantic node/edge validation, not just substring presence.
 - LA-1462 (high): no-download regression now pins BOTH loader directions offline -- the tokenizer half was unpinned, letting downloads happen through it.
+
+- LA-1455 (high): knowledge-graph node duplicates now follow the LA-652 edge contract -- exact duplicates idempotent, conflicting type/label duplicates raise instead of silently discarding entities. Edge direction was already reconciled; the stale test pinning last-writer-wins was updated to the honest policy.

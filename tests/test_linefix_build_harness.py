@@ -1963,3 +1963,10 @@ def test_la1456_xml_parsed():
 def test_la1462_tokenizer_offline():
     src = open(ROOT + "/tests/test_misc_security.py", encoding="utf-8").read()
     assert "TokenizerLoader.calls[0][1][" in src
+
+
+def test_la1455_node_conflict_refused():
+    src = open(ROOT + "/scripts/knowledge_graph/graph.py", encoding="utf-8").read()
+    assert "conflicting duplicate node" in src
+    tsrc = open(ROOT + "/tests/test_knowledge_graph.py", encoding="utf-8").read()
+    assert 'label == "First"' in tsrc  # original survives

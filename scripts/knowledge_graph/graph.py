@@ -205,9 +205,26 @@ class KnowledgeGraph:
 
     def add_node(self, node: GraphNode) -> None:
         """
-        Add a node to the graph. Replaces any existing node with
-        the same ID.
+        Add a node to the graph.
+
+        LA-1455: the pre-fix silently replaced any existing node with the
+        same ID -- a security dependency graph could lose entities without
+        warning. The policy now matches the edge contract: an exact
+        duplicate is an idempotent no-op, while a same-ID node carrying a
+        DIFFERENT type or label raises rather than discarding one side
+        silently.
         """
+        existing = self._nodes.get(node.id)
+        if existing is not None:
+            if (existing.node_type != node.node_type
+                    or existing.label != node.label):
+                raise ValueError(
+                    "conflicting duplicate node %r: existing type/label "
+                    "(%s/%r) differs from new (%s/%r) -- refusing to "
+                    "silently discard one"
+                    % (node.id, existing.node_type, existing.label,
+                       node.node_type, node.label))
+            return
         self._nodes[node.id] = node
 
     def add_edge(self, edge: GraphEdge) -> None:

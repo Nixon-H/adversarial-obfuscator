@@ -89,13 +89,23 @@ class TestKnowledgeGraph:
         assert len(kg.get_edges_to("b")) == 1
 
     def test_dedup_nodes(self):
+        """LA-1455: last-writer-wins silent replacement let a security
+        dependency graph lose entities without warning. The honest policy
+        matches the edge contract: exact duplicates are idempotent,
+        conflicting duplicates refuse."""
+        import pytest as _pytest
         kg = KnowledgeGraph()
         n1 = GraphNode(id="dup", node_type=NodeType.FEATURE, label="First")
-        n2 = GraphNode(id="dup", node_type=NodeType.METRIC, label="Second")
         kg.add_node(n1)
-        kg.add_node(n2)
-        assert kg.get_node("dup").label == "Second"
+        # exact duplicate: idempotent no-op
+        kg.add_node(GraphNode(id="dup", node_type=NodeType.FEATURE, label="First"))
         assert kg.size() == (1, 0)
+        # conflicting duplicate: must refuse, not silently discard
+        n2 = GraphNode(id="dup", node_type=NodeType.METRIC, label="Second")
+        with _pytest.raises(ValueError, match="conflicting duplicate node"):
+            kg.add_node(n2)
+        # the original entity survives -- nothing was lost
+        assert kg.get_node("dup").label == "First"
 
     def test_dedup_edges(self):
         kg = KnowledgeGraph()
