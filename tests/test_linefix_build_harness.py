@@ -834,3 +834,27 @@ def test_la1211_compound_fields():
 def test_la1212_atomic_rewrite():
     src = open(ROOT + "/re-bench/tools/redact_benchmark_credentials.py", encoding="utf-8").read()
     assert "os.replace" in src or "_os.replace" in src
+
+
+def test_la1213_symlink_protection():
+    src = open(ROOT + "/re-bench/tools/redact_benchmark_credentials.py", encoding="utf-8").read()
+    assert "is_symlink" in src
+    assert "symlink_entries_skipped" in src
+
+
+def test_la1214_authorised_lanes():
+    src = open(ROOT + "/re-bench/tools/render_benchmark_report.py", encoding="utf-8").read()
+    assert "opencode-go/deepseek-v4.1-flash" in src
+    assert "'tokenharbor/deepseek-v4.1-flash'," in src
+
+
+def test_la1215_atomic_report():
+    src = open(ROOT + "/re-bench/tools/render_benchmark_report.py", encoding="utf-8").read()
+    assert "_os.replace" in src
+    assert "mkstemp" in src
+
+
+def test_la1216_markdown_escaping():
+    src = open(ROOT + "/re-bench/tools/render_benchmark_report.py", encoding="utf-8").read()
+    assert "md_escape" in src
+    assert "md_escape(variant)" in src

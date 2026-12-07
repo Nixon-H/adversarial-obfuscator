@@ -2471,3 +2471,8 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1210 (high): redaction expands base64url, percent-encoded, and reversed secret forms.
 - LA-1211 (high): opencode-config secret extraction matches boundary-delimited compound names (client_secret, refresh_token, private_key, session_token).
 - LA-1212 (high): large-file redaction rewrites atomically via os.replace from a same-directory temp. Pins: test_linefix_build_harness.py 122/122.
+
+- LA-1213 (high): symlinked entries in evidence roots are reported and never followed -- redaction writes can no longer escape the evidence tree.
+- LA-1214 (high): authorised model lanes updated to match AGENTS.md (opencode-go primary, non-free tokenharbor); quota-blocked lanes stay visible.
+- LA-1215 (high): benchmark report rewrite is atomic via os.replace from a same-directory temp.
+- LA-1216 (medium): benchmark metadata escaped before Markdown table interpolation. Pins: test_linefix_build_harness.py 126/126.

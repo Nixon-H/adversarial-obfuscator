@@ -1,6 +1,15 @@
 #!/usr/bin/env python3
 """Render final machine-scored benchmark results into ABSOLUTE_MAXIMUM_BENCHMARK.md."""
 import json, collections, statistics, datetime, os
+
+
+def md_escape(value):
+    """LA-1216: benchmark metadata is attacker-influenceable JSON.  Pipe,
+    newline and backtick content breaks tables or injects misleading
+    Markdown; escape structural characters before interpolation."""
+    s = str(value if value is not None else '')
+    return (s.replace('\\', '\\\\').replace('|', '\\|')
+             .replace('`', '\\`').replace('\n', ' ').replace('\r', ' '))
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -59,8 +68,13 @@ def main():
             lines.append(f"* Resume watchdog PID `{pid}` alive={alive}; worker log: `ai_benchmark/orchestrator/resume_quota_watchdog.log`.")
         except Exception:
             pass
+    # LA-1214: must match the authorised lanes in AGENTS.md -- the primary
+    # opencode-go lane and the non-free tokenharbor lane are operator-
+    # authorised and must appear even when quota-blocked to zero records.
     authorised_models={
+        'opencode-go/deepseek-v4.1-flash',
         'kern/inkling-2-mini',
+        'tokenharbor/deepseek-v4.1-flash',
         'tokenharbor/deepseek-v4.1-flash:free',
         'tokenharbor/deepseek-v4.1-flash-1017',
     }
@@ -234,7 +248,7 @@ def main():
                 variant,scenario=key.split('/',1); model='tokenharbor/deepseek-v4.1-flash-1017'
             pre=pre_groups.get(key,{}); post=post_groups.get(key,{})
             def fnum(x): return 'n/a' if x is None else f'{x:.2f}'
-            lines.append(f"| `{variant}` | `{scenario}` | `{model}` | {pre.get('valid_scored',0)}/{pre.get('attempts',0)} | {pre.get('payload_elf_attempts',0)} | {post.get('valid_scored',0)}/{post.get('attempts',0)} | {post.get('payload_elf_attempts',0)} | {fnum(pre.get('mean_score'))} | {fnum(post.get('mean_score'))} |")
+            lines.append(f"| `{md_escape(variant)}` | `{md_escape(scenario)}` | `{md_escape(model)}` | {pre.get('valid_scored',0)}/{pre.get('attempts',0)} | {pre.get('payload_elf_attempts',0)} | {post.get('valid_scored',0)}/{post.get('attempts',0)} | {post.get('payload_elf_attempts',0)} | {fnum(pre.get('mean_score'))} | {fnum(post.get('mean_score'))} |")
         lines.append('')
         if not cmp.get('pre_fix_rows'):
             lines.append('**Pre-fix AI comparison status:** blocked before execution by provider quota exhaustion. The zero pre-fix rows are missing evidence, not a successful pre-fix resistance result. The mechanical known-plaintext reproduction remains the isolated causal pre/post crypto evidence.')
@@ -249,7 +263,21 @@ def main():
     start=doc.index(start_marker)
     end=doc.index('## Independent non-AI validation relevant to interpretation')
     doc=doc[:start]+new+'\n'+doc[end:]
-    DOC.write_text(doc)
+    # LA-1215: the authoritative Markdown was truncated/reassembled and
+    # rewritten in place -- a crash mid-write corrupts it.  Atomic replace
+    # from a same-directory temp instead.
+    import tempfile as _tf, os as _os
+    fd, tmpname = _tf.mkstemp(dir=str(DOC.parent), prefix='.bench-report-')
+    try:
+        with _os.fdopen(fd, 'w') as fh:
+            fh.write(doc)
+        _os.replace(tmpname, str(DOC))
+    except Exception:
+        try:
+            _os.unlink(tmpname)
+        except Exception:
+            pass
+        raise
     (OUT/'final_benchmark_tables.md').write_text(new)
     print(json.dumps({'rendered':True,'records':score['completed_records'],'valid':score['structurally_valid']}))
 

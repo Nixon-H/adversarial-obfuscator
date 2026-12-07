@@ -335,6 +335,8 @@ def redact_large_file(p, rx, mapping, skip_labels, stats):
     import tempfile as _tempfile
     p = Path(p)
     longest = max((len(b) for b in mapping), default=1)
+    if p.is_symlink():
+        return
     try:
         with open(p, 'rb') as fh:
             mm = _mmap.mmap(fh.fileno(), 0, access=_mmap.ACCESS_READ)
@@ -398,6 +400,13 @@ def redact_tree(root, secrets, skip_labels=frozenset()):
     stats['prefilter']='ripgrep-fixed-strings' if candidates is not None else 'in-process-regex-all-files'
     for p in root.rglob('*'):
         if not p.is_file() or p.name=='artifact.py':
+            continue
+        # LA-1213: symlinked entries inside evidence roots were followed and
+        # rewritten -- writes escaped the evidence tree onto arbitrary
+        # operator files.  Symlinks are never redaction targets; they are
+        # reported instead of followed.
+        if p.is_symlink():
+            stats['symlink_entries_skipped']=stats.get('symlink_entries_skipped',0)+1
             continue
         try:
             if p.stat().st_size>80*1024*1024:
