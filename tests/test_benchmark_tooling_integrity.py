@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import dis
 import json
+import re
+import shutil
+import subprocess
 import sys
 import time
 from types import SimpleNamespace
@@ -371,6 +374,61 @@ def test_report_radar_receives_series_objects_not_raw_value_arrays():
 
     assert "drawRadar('radar', radarMetrics, [d])" in html
     assert "drawRadar('radar', radarMetrics, [d.values])" not in html
+
+
+def test_report_radar_javascript_executes_and_draws_series_objects(tmp_path):
+    """LA-1503: execute the generated chart rather than pinning call text."""
+    node = shutil.which("node")
+    assert node, "node is required to execute the generated report JavaScript"
+    html = BenchmarkReport().generate_html({
+        "overall": 0.5,
+        "naming_recovery": {"score": 0.1},
+        "semantic_leakage": {"score": 0.2},
+        "static_confusion": {"score": 0.3},
+        "decompilation_resistance": {"score": 0.4},
+        "complexity_impact": {"score": 0.5},
+        "entropy": {"score": 0.6},
+    })
+    match = re.search(r"<script>\n(.*?)\n</script>", html, re.S)
+    assert match, "generated HTML has no inline chart script"
+    script = match.group(1)
+    harness = r'''
+const ops = [];
+const ctx = new Proxy({}, {
+  get(target, prop) {
+    if (prop in target) return target[prop];
+    return (...args) => ops.push([String(prop), args.length]);
+  },
+  set(target, prop, value) { target[prop] = value; return true; }
+});
+const canvas = {width: 500, height: 500, getContext: kind => kind === '2d' ? ctx : null};
+const document = {getElementById: id => id === 'radar' ? canvas : null};
+'''
+    checker = r'''
+if (!Array.isArray(radarData) || radarData.length !== 1) throw new Error('radar series missing');
+if (!Array.isArray(radarData[0].values) || radarData[0].values.length !== 6) {
+  throw new Error('series object does not carry six numeric slots');
+}
+const want = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6];
+for (let i = 0; i < 6; i++) {
+  if (Math.abs(radarData[0].values[i] - want[i]) > 1e-12) {
+    throw new Error('radar data order drifted from metric labels');
+  }
+}
+const count = name => ops.filter(op => op[0] === name).length;
+if (count('clearRect') !== 1) throw new Error('canvas was not cleared exactly once');
+if (count('fillText') !== 6) throw new Error('not all six metric labels rendered');
+if (count('closePath') !== 1) throw new Error('series polygon was not closed');
+if (count('fill') < 1 || count('stroke') < 1) throw new Error('series was not painted');
+console.log(JSON.stringify({labels: count('fillText'), closePath: count('closePath')}));
+'''
+    js = tmp_path / "radar_probe.js"
+    js.write_text(harness + script + checker, encoding="utf-8")
+    proc = subprocess.run([node, str(js)], capture_output=True, text=True,
+                          timeout=10)
+    assert proc.returncode == 0, proc.stderr
+    assert '"labels":6' in proc.stdout
+    assert '"closePath":1' in proc.stdout
 
 
 def test_ai_layer_json_extraction_survives_prose_braces_before_answer():

@@ -2276,6 +2276,41 @@ def test_la1573_response_auth():
     assert "_response_auth" in w and "_sign_response_doc" in w
 
 
+def test_la1333_storyline_scan_semantics():
+    src = open(ROOT + "/tests/test_provenance_storylines.py", encoding="utf-8").read()
+    assert "_cross_storyline_references" in src
+    assert "getattr" in src and "globals()" in src
+    assert "test_storyline_independence_scanner_catches_indirect_references" in src
+
+
+def test_la1335_upx_pin_positive_control():
+    src = open(ROOT + "/tests/test_runtime_loader_guards.py", encoding="utf-8").read()
+    assert "_valid_upx_archive_bytes" in src
+    assert "rc is True" in src
+    assert "removing the gate accepts the mismatch" in src
+
+
+def test_la1351_workflow_flow_checker():
+    src = open(ROOT + "/tests/test_workflow_inline_python.py", encoding="utf-8").read()
+    assert "_InlinePythonFlowChecker" in src
+    assert "dead-branch-import" in src
+    assert "function-local-shadow" in src
+
+
+def test_la1361_loader_error_behavior():
+    src = open(ROOT + "/tests/test_pipeline_security.py", encoding="utf-8").read()
+    assert "_fallback_error_namespace" in src
+    assert "pytest.raises(KeyboardInterrupt)" in src
+    assert "the live buffer reached the exception path unwiped" in src
+
+
+def test_la1366_outbound_policy_integrated():
+    src = open(ROOT + "/tests/test_outbound_guard.py", encoding="utf-8").read()
+    assert "resolution_rounds" in src
+    assert "test_checked_url_refuses_hostile_literal_destinations" in src
+    assert "checked_url\", lambda" not in src
+
+
 def test_la1334_1374_loader_extraction_is_narrow_and_emitted():
     src = open(ROOT + "/tests/test_hwid_static.py", encoding="utf-8").read()
     assert "ast.Module(body=selected" in src
@@ -2347,3 +2382,25 @@ def test_la1474_independent_reachability_controlled_wiring():
     assert '"stage01_real"]["reachable"] is True' in src
     assert '"stage02_orphan"]["reachable"] is False' in src
     assert "len(findings) > 0\n" not in src
+
+
+def test_la1482_vm_end_to_end_fixed_positive_negative_mixtures():
+    src = open(ROOT + "/tests/test_vm_subset.py", encoding="utf-8").read()
+    assert "test_end_to_end_controlled_positive_and_negative" in src
+    assert "110.0 / 195.0" in src and "35.0 / 195.0" in src
+    assert '"VM"' in src and '"CLEAN"' in src
+
+
+def test_la1489_exact_emitted_xor_and_honest_boundary():
+    src = open(ROOT + "/tests/test_crypto_fallback.py", encoding="utf-8").read()
+    assert "test_hybrid_xor_loader_path_uses_exact_emitted_implementation" in src
+    assert 'node.name == "_xor_decrypt"' in src
+    assert "deliberately" in src and "unauthenticated compatibility obfuscation" in src
+    assert "bytes([b ^ key[i % len(key)]" not in src
+
+
+def test_la1503_generated_radar_javascript_executes():
+    src = open(ROOT + "/tests/test_benchmark_tooling_integrity.py", encoding="utf-8").read()
+    assert "test_report_radar_javascript_executes_and_draws_series_objects" in src
+    assert "subprocess.run([node, str(js)]" in src
+    assert '"closePath":1' in src

@@ -274,53 +274,49 @@ def test_kod_armed_exits(monkeypatch):
     assert exited.get("code") == 137
 
 
-def test_end_to_end_consistent_with_build_time(monkeypatch):
+def test_end_to_end_controlled_positive_and_negative(monkeypatch):
+    """LA-1482: end-to-end scoring/threshold use fixed controlled verdicts.
+
+    Individual detector behavior is controlled in the unit tests above.  This
+    integration case must therefore use an independent expected arithmetic
+    answer in both a VM-positive and a VM-negative mixture -- never derive
+    its expectation by re-querying the same mutable probe namespace.
+    """
     monkeypatch.setenv("NIXON_KOD", "0")
-    _, ns = _exec_snippet(threshold=50.0)
-    # Stub the host-dependent probes that legitimately hit on this dev
-    # host for HOST-side reasons (vbox host units in systemctl, empty
-    # /sys/hypervisor dir present on bare-metal kernels), so e2e asserts
-    # the scoring math, not host quirks. Unit tests above cover the
-    # individual probes with fakes.
-    monkeypatch.setattr(ns["_subprocess"], "run", _stub_run(b""))
-    orig_fs = ns["_nx_has_vm_fs"]
-    ns["_nx_has_vm_fs"] = lambda _p=None: orig_fs(["/nonexistent-nx-vm-probe"])
-    # Deterministic (full-suite flake, 2026-11-18): the runtime percent and
-    # the build-time expectation each call the probes, and on a LOADED host
-    # (a running suite spawns processes, timing jitter changes) the two calls
-    # can disagree -> pct != expected.  Stub EVERY probe to a constant so
-    # both sides compute the same answer regardless of host state.
-    for _probe in ("_nx_has_cpu_hypervisor", "_nx_has_vm_processes",
-                   "_nx_has_dmi_strings", "_nx_has_vm_mac",
-                   "_nx_has_vm_drivers", "_nx_has_vm_fs", "_nx_has_vm_net",
-                   "_nx_has_vm_services", "_nx_has_steal_time",
-                   "_nx_has_sysvirt", "_nx_has_hw_constraints",
-                   "_nx_has_clock_bias"):
-        ns[_probe] = (lambda *_a, **_k: False)
-    pct = ns["vm_score_percent"]()
-    assert 0.0 <= pct <= 100.0
-    result = ns["vm_check"]()
-    assert result == ("VM" if pct >= 50.0 else "CLEAN")
-    # Runtime percent must equal build-time score() over the same findings.
-    findings = {
-        "cpuid_hypervisor": ns["_nx_has_cpu_hypervisor"](),
-        "vm_processes": ns["_nx_has_vm_processes"](),
-        "dmi_strings": ns["_nx_has_dmi_strings"](),
-        "mac_prefix": ns["_nx_has_vm_mac"](),
-        "drivers": ns["_nx_has_vm_drivers"](),
-        "fs_artifacts": ns["_nx_has_vm_fs"](),
-        "net_adapters": ns["_nx_has_vm_net"](),
-        "services": ns["_nx_has_vm_services"](),
-        "timing": ns["_nx_has_steal_time"](),
-        "sysinfo": ns["_nx_has_sysvirt"](),
-        "hw_constraints": ns["_nx_has_hw_constraints"](),
-        "clock_bias": ns["_nx_has_clock_bias"](),
+    probe_to_signal = {
+        "_nx_has_cpu_hypervisor": "cpuid_hypervisor",
+        "_nx_has_vm_processes": "vm_processes",
+        "_nx_has_dmi_strings": "dmi_strings",
+        "_nx_has_vm_mac": "mac_prefix",
+        "_nx_has_vm_drivers": "drivers",
+        "_nx_has_vm_fs": "fs_artifacts",
+        "_nx_has_vm_net": "net_adapters",
+        "_nx_has_vm_services": "services",
+        "_nx_has_steal_time": "timing",
+        "_nx_has_sysvirt": "sysinfo",
+        "_nx_has_hw_constraints": "hw_constraints",
+        "_nx_has_clock_bias": "clock_bias",
     }
-    sub_total = sum(_SUBSET_WEIGHTS.values())
-    # build-time score uses full 235 total; rescale to subset for comparison.
-    subset_hit = sum(_SUBSET_WEIGHTS[k] for k, v in findings.items() if v)
-    expected = (subset_hit / sub_total * 100.0) if sub_total else 0.0
-    assert abs(pct - expected) < 1e-9
-    # This dev machine is bare metal: expect CLEAN (documents assumption).
-    assert result == "CLEAN"
-    assert pct < 50.0
+
+    def run_case(true_signals, expected_pct, expected_result):
+        _, ns = _exec_snippet(threshold=50.0)
+        monkeypatch.setattr(ns["_subprocess"], "run", _stub_run(b""))
+        for probe_name, signal_name in probe_to_signal.items():
+            answer = signal_name in true_signals
+            ns[probe_name] = (lambda *_a, _answer=answer, **_k: _answer)
+        pct = ns["vm_score_percent"]()
+        assert pct == pytest.approx(expected_pct, abs=1e-9)
+        assert ns["vm_check"]() == expected_result
+
+    # Positive: 25+25+20+20+20 = 110 of the fixed 195-point subset.
+    run_case(
+        {"cpuid_hypervisor", "vm_processes", "dmi_strings", "mac_prefix",
+         "drivers"},
+        110.0 / 195.0 * 100.0,
+        "VM",
+    )
+    # Negative control: 15+10+10 = 35 of 195, below threshold.  It proves the
+    # positive case is not vacuously passing because every answer is ignored.
+    run_case({"fs_artifacts", "timing", "sysinfo"},
+             35.0 / 195.0 * 100.0,
+             "CLEAN")

@@ -23,6 +23,7 @@ is the construction that replaced them, and specifically its refusals:
 Python 3.10 compatible (no match statements, no PEP 604 annotations).
 """
 
+import ast
 import hashlib
 import inspect
 import os
@@ -283,18 +284,43 @@ class TestFallbackHonesty:
         assert "encrypt_payload" not in core_slice
         assert "use_aes_ctr=False" not in core_slice
 
-    def test_hybrid_xor_loader_path_roundtrips(self):
-        # The hybrid FALLBACK_BLOB path uses repeating-key XOR on both
-        # sides: build-time fast_xor_bytes (utils.py:276, applied at
-        # pipeline.py:1851-1852) and loader _xor_decrypt
-        # (pipeline.py:1543-1545, applied at :1669 and :1777).
+    def test_hybrid_xor_loader_path_uses_exact_emitted_implementation(self):
+        """LA-1489: pin the shipped fallback transform and its honest boundary.
+
+        The XOR fallback is compatibility obfuscation, not authenticated
+        encryption.  This test therefore uses the exact ``_xor_decrypt``
+        function emitted into the hybrid loader rather than a hand-written
+        mirror, proves ciphertext separation for a fixed vector, and exposes
+        the explicit no-authentication boundary instead of presenting a bare
+        involution as security evidence.
+        """
+        loader_src = P.generate_hybrid_loader_script(
+            {}, b"print('fallback probe')", (b"K" * 32).hex(),
+            build_id="fallback01", identity_gate=False, self_check=False)[0]
+        tree = ast.parse(loader_src)
+        fn = next(node for node in tree.body
+                  if isinstance(node, ast.FunctionDef)
+                  and node.name == "_xor_decrypt")
+        mod = ast.Module(body=[fn], type_ignores=[])
+        ast.fix_missing_locations(mod)
+        ns = {}
+        exec(compile(mod, "<emitted-hybrid-loader>", "exec"), ns)  # noqa: S102
+        emitted_xor_decrypt = ns["_xor_decrypt"]
+
         key = hashlib.sha256(b"build-id-salt").digest()
         data = b"hybrid xor path probe " * 32
-        assert fast_xor_bytes(fast_xor_bytes(data, key), key) == data
-        # byte-level equivalence with the loader's 3-line _xor_decrypt:
-        loader_xor = bytes([b ^ key[i % len(key)] for i, b in enumerate(
-            fast_xor_bytes(data, key))])
-        assert loader_xor == data
+        ciphertext = fast_xor_bytes(data, key)
+        assert ciphertext != data
+        assert b"hybrid xor path probe" not in ciphertext
+        assert key not in ciphertext
+        assert emitted_xor_decrypt(ciphertext, key) == data
+
+        # Negative boundary control: because this fallback is deliberately
+        # unauthenticated compatibility obfuscation, a bit flip decrypts to
+        # wrong plaintext rather than raising.  Security claims must come
+        # from the AEAD core envelope, never from this XOR path.
+        tampered = bytes([ciphertext[0] ^ 1]) + ciphertext[1:]
+        assert emitted_xor_decrypt(tampered, key) != data
 
     def test_emitted_decrypt_templates_make_no_aes_claim(self):
         # (c) no "AES" string inside the actual decrypt code templates.
