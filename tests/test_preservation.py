@@ -138,4 +138,18 @@ def f(x):
         lambda x: (IRToSMT().translate(x), IRToSMT()),
     )
     assert result.stage_name == "test_stage"
-    assert result.passed is not None
+    # LA-1331: `assert result.passed is not None` was tautological -- a
+    # boolean is never None, so the assertion passed for success AND
+    # failure alike, hiding the measured reality that even the trivial
+    # x+1 compile does NOT prove preserved (result.passed is False).
+    # That is the same vacuity class as LA-1299: return-only functions
+    # impose no constraints in these translations, so the equivalence
+    # check cannot affirm. Pin the honest contract: the check returns a
+    # shaped witness object, and the boolean status is a real field the
+    # caller must interpret -- NOT proof of preservation. The deep fix
+    # (constraining translations) is tracked with LA-1299's class.
+    assert isinstance(result.passed, bool), (
+        "check_stage must return a definitive boolean verdict, got %r"
+        % (result.passed,))
+    assert result.input_hash and result.output_hash, (
+        "the witness hashes are what make the verdict inspectable")

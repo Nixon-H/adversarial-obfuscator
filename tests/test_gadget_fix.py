@@ -34,7 +34,11 @@ def test_speculation_all_gadget_types_exec():
                   "_make_misprediction_training", "_make_array_bounds_gadget"):
         obf = SpeculationObfuscator(seed=1)
         # Drive rng state variety; maker must still emit runnable code.
-        obf.rng = _r.Random(hash(maker) & 0xFFFFFFFF)
+        # LA-1332: hash() of a str is randomized per process
+        # (PYTHONHASHSEED), so this seed -- and the gadget coverage it
+        # drove -- differed on every CI run. crc32 is stable.
+        import zlib
+        obf.rng = _r.Random(zlib.crc32(maker.encode("utf-8")))
         tree = ast.parse("def f(x):\n    y = x * 2\n    return y\n",
                          feature_version=(3, 10))
         fn = tree.body[0]

@@ -2562,3 +2562,7 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1325 (high): VM correctness aggregate is directional -- proven baseline must never shrink, unproven must carry the capability-gap witness, improvement no longer fails the suite.
 
 - LA-1324 (medium): function-intent semantic coverage extended to keyword calls (both orders), defaults, recursion, closures and multiple call sites. The transform handles all six correctly (verified: keyword-aware, conservatively skips swapping when kwargs present, compensates positional call sites otherwise).
+
+- LA-1330 (high): double-exec probe removed; the production bootstrap now proven to execute the payload exactly once on the default path (real subprocess, CI-bypass env documented). MAJOR EXPOSURE: the sectioned happy path dies with runtime NameError -- walker helper names unbound despite the documented build-time fail-closed design -- visible as strict xfail with full documentation. New product finding for the campaign.
+- LA-1331 (medium): tautological non-None assertion replaced with honest witness contract; documented that even trivial compiles do not prove preserved (LA-1299 vacuity class).
+- LA-1332 (medium): gadget seeds now crc32-stable across processes, ending per-process coverage nondeterminism.

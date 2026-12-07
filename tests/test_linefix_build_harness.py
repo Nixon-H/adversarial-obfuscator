@@ -1531,3 +1531,23 @@ def test_la1324_intent_semantic_coverage():
     src = open(ROOT + "/tests/test_function_intent.py", encoding="utf-8").read()
     assert "test_semantics_beyond_positional_single_calls" in src
     assert "keyword" in src and "recursion" in src or "fact(n - 1)" in src
+
+
+def test_la1330_no_extra_fallback_invocation():
+    src = open(ROOT + "/tests/test_section_split_wiring.py", encoding="utf-8").read()
+    assert "_ci_probe_out" not in src
+    assert 'proc.stdout.count("SECTIONED-OK") == 1' in src
+
+
+def test_la1331_no_tautological_non_none():
+    src = open(ROOT + "/tests/test_preservation.py", encoding="utf-8").read()
+    # line-anchored: the bare assertion statement must not exist (the
+    # documentation comment may quote it)
+    assert not any(l.strip() == "assert result.passed is not None"
+                   for l in src.splitlines())
+
+
+def test_la1332_stable_gadget_seed():
+    src = open(ROOT + "/tests/test_gadget_fix.py", encoding="utf-8").read()
+    assert "hash(maker)" not in src
+    assert "crc32" in src
