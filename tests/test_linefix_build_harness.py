@@ -2591,3 +2591,10 @@ def test_la1413_native_keyless_execution_evidence():
     assert "ExtensionFileLoader" in src
     assert "missing.returncode != 0" in src
     assert "present.returncode == 0" in src
+
+
+def test_la1521_emitted_decrypt_paths_execute():
+    src = open(ROOT + "/tests/test_section_split.py", encoding="utf-8").read()
+    assert "test_emitted_decrypt_paths_execute_and_reject_before_plaintext_use" in src
+    assert "consumed == []" in src
+    assert "stream_fn(bad_b85, key) is None" in src

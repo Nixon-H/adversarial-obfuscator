@@ -565,3 +565,63 @@ def test_mac_comparison_is_constant_time():
         assert "compare_digest" in snippet
         # and no plain == comparison of the tag
         assert "tag ==" not in snippet
+
+
+def test_emitted_decrypt_paths_execute_and_reject_before_plaintext_use():
+    """LA-1521: execute all three emitted decrypt paths on malformed packs.
+
+    Source ordering cannot prove that no plaintext is consumed before the
+    tag check.  This test runs the actual emitted join, moving-walk, and
+    streaming functions: positive controls recover real plaintext, then a
+    state-consistent ciphertext tamper must fail closed.  For the moving
+    path the sink is an explicit consumption oracle: zero calls means no
+    plaintext crossed the verification boundary at all.
+    """
+    import base64
+    import json
+    import zlib
+
+    from obfuscator.section_split import (
+        JOIN_FUNC, emit_loader_snippet, emit_moving_snippet,
+        emit_stream_snippet, pack_json)
+
+    key = b"K" * 32
+    payload = b"LA-1521 plaintext oracle" * 20
+    stream = bytes([0x00]) + zlib.compress(payload)
+    js, session = pack_json(stream, sections=4, key=key)
+    assert session == key
+    valid_b85 = base64.b85encode(js).decode("ascii")
+
+    pack = json.loads(js.decode("utf-8"))
+    data = pack["sections"][0]["data"]
+    # Invert one bit rather than overwriting with a digit that may already
+    # be present.  The state digest deliberately excludes ciphertext bytes,
+    # so this malformed pack reaches the MAC verification path itself.
+    first = int(data[:2], 16) ^ 0x01
+    pack["sections"][0]["data"] = "%02x" % first + data[2:]
+    bad_b85 = base64.b85encode(json.dumps(pack, sort_keys=True).encode()).decode("ascii")
+
+    def load(snippet, name):
+        ns = {}
+        exec(compile(snippet, "<la1521-%s>" % name, "exec"), ns)
+        return ns[name]
+
+    join = load(emit_loader_snippet(JOIN_FUNC), JOIN_FUNC)
+    assert bytes(join(valid_b85, key)) == stream
+    assert join(bad_b85, key) is None, (
+        "whole-payload join accepted a ciphertext-tampered pack")
+
+    walk = load(emit_moving_snippet(), "_nx_section_walk")
+    seen = []
+    assert walk(valid_b85, key, lambda b: seen.append(b)) is True
+    assert b"".join(seen) == stream
+    consumed = []
+    assert walk(bad_b85, key, lambda b: consumed.append(b)) is False
+    assert consumed == [], (
+        "moving decryption delivered plaintext before tag verification")
+
+    stream_fn = load(emit_stream_snippet(), "_nx_section_stream")
+    good = stream_fn(valid_b85, key)
+    assert good is not None and bytes(good) == payload
+    assert stream_fn(bad_b85, key) is None, (
+        "streaming decryption accepted a ciphertext-tampered pack")
