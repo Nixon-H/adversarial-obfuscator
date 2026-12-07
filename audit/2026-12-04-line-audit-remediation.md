@@ -2519,3 +2519,8 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1282 (medium): rustfmt formatting oracle replaced with cargo check compile validity; both skip honestly when the toolchain is absent.
 - LA-1284 (high): behavioral subprocess regression test for the string-KEK load gate -- import refuses without shard (rc=1, names failure) and succeeds with valid shard (rc=0), decisive both directions.
 - LA-1285 (medium): watermark positive detection retried with bounded repetition -- noise cannot fabricate exact message bits so any positive is genuine, retry absorbs noise-induced false negatives. Pins: test_linefix_build_harness.py 188/188.
+
+- LA-1286 (high): unbound-name checker replaced with scope-respecting lexical analysis -- catches cross-function leaks (positive control) while passing correct closures; Lambda/comprehension scopes handled; 25/25 corpus green.
+- LA-1289 (critical): verified already-fixed in-tree -- tampered artifact fails verification with post-embedding error. Pinned.
+- LA-1290 (high): byte-tamper fail-closed now strict (rc!=0 or refusal markers only) -- output difference with rc 0 is silent corruption, not detection; build-pipeline failure is a product defect, never a skip.
+- LA-1292 (high): never-pass SGX test structure replaced with compile-validity signal available today (cargo check --features sgx); honest skip without SDK. Pins: test_linefix_build_harness.py 192/192.

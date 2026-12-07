@@ -1264,3 +1264,38 @@ def test_la1285_statistically_robust():
     src = open(ROOT + "/tests/test_uarch_watermark.py", encoding="utf-8").read()
     assert "noise cannot fabricate" in src or "false NEGATIVES" in src
     assert "range(5)" in src
+
+
+def test_la1286_scope_respecting_checker():
+    src = open(ROOT + "/tests/test_opt_level_corpus.py", encoding="utf-8").read()
+    assert "_scope_tree_check" in src
+    assert "direct_nested" in src
+    # the checker must catch cross-function leaks (positive control embedded)
+    import sys as _sys
+    _sys.path.insert(0, ROOT + "/tests")
+    import ast as _ast
+    import importlib.util as _ilu
+    spec = _ilu.spec_from_file_location("toc", ROOT + "/tests/test_opt_level_corpus.py")
+    m = _ilu.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    bad = "def f():\n    x = 1\ndef g():\n    return x\n"
+    assert m._scope_tree_check(_ast.parse(bad)) == ["x"]
+
+
+def test_la1289_tamper_refused():
+    src = open(ROOT + "/tests/test_verifier.py", encoding="utf-8").read()
+    assert "post-embedding" in src
+    assert "not result.passed" in src
+
+
+def test_la1290_strict_fail_closed():
+    src = open(ROOT + "/tests/test_byte_tamper_sweep.py", encoding="utf-8").read()
+    assert "silent corruption" in src
+    assert "return False" in src
+    assert "product defect, not environment" in src
+
+
+def test_la1292_compile_validity_signal():
+    src = open(ROOT + "/tests/test_hardware2.py", encoding="utf-8").read()
+    assert "cargo" in src and "check" in src
+    assert "never-passing" in src or "LA-1292" in src

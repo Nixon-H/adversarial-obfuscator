@@ -48,17 +48,26 @@ def _build_artifact(seed):
     try:
         return build_pipeline(_PAYLOAD_SRC, seed=seed)
     except Exception as exc:
-        pytest.skip("build helper failed (missing toolchain?): %r" % (exc,))
+        # LA-1290: the helper is the in-repo pure-python pipeline -- its
+        # failure is a product defect, not environmental erosion, and
+        # converting it to a skip makes this security regression suite
+        # silently disappear exactly when the pipeline breaks.
+        raise AssertionError(
+            "build pipeline failed (product defect, not environment): %r" % (exc,))
 
 
 def _fail_closed(proc, baseline_out):
+    """LA-1290: output difference with rc 0 is NOT fail-closed -- it is
+    silent corruption: the tampered artifact executed corrupted logic and
+    produced wrong output with no detection.  That is precisely what
+    integrity protection exists to prevent.  Fail-closed means the
+    tampering was DETECTED: nonzero exit or an explicit refusal marker."""
     combined = (proc.stdout + proc.stderr).lower()
     if proc.returncode != 0:
         return True
     if any(m in combined for m in _REFUSAL_MARKERS):
         return True
-    # Same output with rc 0 means the mutation silently passed.
-    return proc.stdout != baseline_out
+    return False
 
 
 def _sweep_one_build(tmp_path, seed):
