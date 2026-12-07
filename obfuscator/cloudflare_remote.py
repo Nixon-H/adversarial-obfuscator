@@ -1397,6 +1397,22 @@ class SecurityRegistry(DurableObject):
 
     async def add_push_sub(self, customer, endpoint, now):
         self._push_table()
+        # LA-1551: INSERT OR REPLACE made `endpoint` a global primary key
+        # any enrolled customer could overwrite -- subscribing a victim's
+        # endpoint transferred or suppressed their approval notifications.
+        # An endpoint is a physical user-agent subscription: binding it to
+        # a second customer is never legitimate. Re-binding by the SAME
+        # customer is idempotent; binding to a DIFFERENT customer is
+        # refused rather than silently transferring the victim's channel.
+        existing = self.sql.exec(
+            "SELECT customer FROM push_subs WHERE endpoint = ?",
+            str(endpoint)).toArray()
+        if len(existing) > 0:
+            owner = str(_col(existing[0], "customer", 0))
+            if owner != str(customer):
+                raise ValueError(
+                    "push endpoint already bound to a different customer; "
+                    "refusing to transfer the notification channel")
         self.sql.exec(
             "INSERT OR REPLACE INTO push_subs (customer, endpoint, created_at) "
             "VALUES (?, ?, ?)", str(customer), str(endpoint), float(now))

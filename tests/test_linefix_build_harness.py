@@ -2159,3 +2159,8 @@ def test_la1544_rust_parity():
     src = open(ROOT + "/tests/test_clock_bias.py", encoding="utf-8").read()
     assert "test_constants_actually_cross_validated_against_rust_source" in src
     assert "test_verdict_logic_parity_on_shared_vectors" in src
+
+
+def test_la1551_push_clobber():
+    src = open(ROOT + "/obfuscator/cloudflare_remote.py", encoding="utf-8").read()
+    assert "already bound to a different customer" in src
