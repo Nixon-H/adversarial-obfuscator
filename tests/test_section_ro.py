@@ -258,12 +258,18 @@ def test_sealed_region_nonwritable_or_helper_invoked():
                 "/proc/self/maps"):
             perms = _maps_perms_for(addr)
             assert perms is not None, "mapping for sealed region not found"
-            if sealed.readonly:
-                assert "w" not in perms, (
-                    "sealed section mapping is still writable: %s" % perms)
-            # readonly=False on this platform means mprotect is
-            # unavailable — loader works + helper invoked is the
-            # assertion (checked above).
+            # LA-1457: on Linux the hook DECLINED, so the direct ctypes
+            # mprotect path ran -- and mprotect exists on Linux. A False
+            # readonly here therefore means the direct hardening FAILED,
+            # and the sealed plaintext is sitting writable in memory.
+            # Accepting that as "loader works + helper invoked" made the
+            # central non-writable-memory property optional on exactly
+            # the platform where it is verifiable. It is mandatory.
+            assert sealed.readonly, (
+                "direct mprotect failed on Linux -- the sealed payload "
+                "is writable plaintext; perms=%s" % (perms,))
+            assert "w" not in perms, (
+                "sealed section mapping is still writable: %s" % perms)
     finally:
         sealed.close()
 

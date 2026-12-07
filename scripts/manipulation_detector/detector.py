@@ -251,6 +251,7 @@ class MetricManipulationDetector:
         self._check_fake_survivability(rel, tree, content)
         self._check_fake_proof_coverage(rel, tree, content)
         self._check_fake_resistance(rel, tree, content)
+        self._check_random_metric_returns(rel, tree, content)
         self._check_mediated_manipulation(rel, tree, content)
 
     def _check_mediated_manipulation(self, rel: str, tree: ast.AST, content: str) -> None:
@@ -443,6 +444,53 @@ class MetricManipulationDetector:
                                 snippet=content.splitlines()[returns[0].lineno - 1].strip()[:120],
                                 score_contribution=0.6,
                             ))
+
+    def _check_random_metric_returns(self, rel: str, tree: ast.AST, content: str) -> None:
+        """Measurement-named functions returning random values are metric
+        gaming, not measurement.
+
+        LA-1464: the adversarial mutation this detector itself generates
+        (`return 100` -> `return random.randint(0, 100)`) evaded every
+        existing rule, because they all key on CONSTANT high values. A
+        coverage/resistance/proof/score function whose answer is random
+        measures nothing -- randomness in a measurement is strictly worse
+        than a constant because it is engineered evasion, and it must be
+        at least as detectable.
+        """
+        measurement_markers = ("proof", "cover", "resistance", "score",
+                               "integrity", "metric", "measur")
+        random_attrs = ("randint", "random", "uniform", "randrange",
+                        "choice", "gauss", "betavariate")
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.FunctionDef):
+                continue
+            lname = node.name.lower()
+            if not any(mk in lname for mk in measurement_markers):
+                continue
+            for ret in [n for n in ast.walk(node) if isinstance(n, ast.Return)]:
+                val = ret.value
+                if not isinstance(val, ast.Call):
+                    continue
+                func = val.func
+                # match random.<attr> and self-explanatory shims
+                attr = None
+                if isinstance(func, ast.Attribute):
+                    attr = func.attr
+                    base = func.value
+                    base_name = getattr(base, "id", "") or ""
+                    if "random" not in base_name.lower() and "rng" not in base_name.lower():
+                        continue
+                elif isinstance(func, ast.Name):
+                    attr = func.id
+                if attr in random_attrs:
+                    self.findings.append(ManipulationFinding(
+                        file=rel,
+                        line=ret.lineno,
+                        metric_type="random_metric_return",
+                        pattern="Measurement function returns a random value",
+                        snippet=content.splitlines()[ret.lineno - 1].strip()[:120],
+                        score_contribution=0.8,
+                    ))
 
     def _check_fake_resistance(self, rel: str, tree: ast.AST, content: str) -> None:
         """

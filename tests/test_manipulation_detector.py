@@ -218,6 +218,35 @@ class TestAdversarialMutationGeneration:
         assert len(mutations) >= 1
         assert "random.randint" in mutations[0]["mutated_code"]
 
+    def test_own_mutation_is_still_detected(self, tmpdir):
+        """LA-1464: the detector's adversarial mutation genuinely evaded
+        every rule -- applying it dropped findings to zero, so the
+        framework taught metric gaming without improving measurement
+        integrity. The random-metric-return rule now catches it; this
+        applies the mutation line-for-line and demands detection."""
+        code = "def compute_coverage():\n    return 100\n"
+        _make_py(tmpdir, "cov.py", code)
+        detector = MetricManipulationDetector(scripts_dir=tmpdir)
+        result = detector.scan_all()
+        mutations = result.get("adversarial_mutations", [])
+        assert mutations, "precondition: a mutation was generated"
+        mutated_line = mutations[0]["mutated_code"].strip()
+        # apply the line-level mutation inside the function body, the way
+        # an actual evader would use it
+        mutated_src = code.replace("    return 100", "    " + mutated_line)
+        assert mutated_src != code, "the mutation did not alter the source"
+        _make_py(tmpdir, "cov.py", mutated_src)
+        post = MetricManipulationDetector(scripts_dir=tmpdir).scan_all()
+        findings = [f for finds in post.get("findings_per_file", {}).values()
+                    for f in finds]
+        assert findings, (
+            "the detector's own evasion mutation defeats it -- the "
+            "framework teaches gaming instead of measuring")
+        assert any(f.get("metric_type") == "random_metric_return"
+                   for f in findings), (
+            "the mutation is detected but not by the anti-evasion rule: "
+            "%r" % ([f.get("metric_type") for f in findings],))
+
 
 # =========================================================================
 # Manipulation Score Tests

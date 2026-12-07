@@ -295,3 +295,31 @@ class TestDiversityGenerator:
         result = dm.compare(paths[0], paths[1])
         div = result["overall_diversity"]
         assert div > 0.0, "two different variants must have some diversity"
+
+    def test_metric_ignores_superficial_renames_but_scores_structure(self, tmpdir):
+        """LA-1461: `diversity > 0` alone is satisfied by renamed identifiers.
+        Measured on the production metric: rename-only pairs score 0.0,
+        structurally different pairs score ~0.43. Pin both directions so
+        superficial textual difference can never masquerade as diversity."""
+        import os
+        base = "def f(x):\n    if x > 0:\n        return x * 2\n    return -x\n"
+        renamed = "def g(y):\n    if y > 0:\n        return y * 2\n    return -y\n"
+        structural = ("def f(x):\n    out = 0\n    for i in range(x):\n"
+                      "        out += i\n    return out\n")
+        pa = os.path.join(str(tmpdir), "a.py")
+        pb = os.path.join(str(tmpdir), "b.py")
+        pc = os.path.join(str(tmpdir), "c.py")
+        for p, text in ((pa, base), (pb, renamed), (pc, structural)):
+            with open(p, "w") as fh:
+                fh.write(text)
+        dm = DiversityMetrics()
+        assert dm.compare(pa, pa)["overall_diversity"] == 0.0, (
+            "identical files must have zero diversity")
+        ren = dm.compare(pa, pb)["overall_diversity"]
+        assert ren == 0.0, (
+            "rename-only variants must score zero -- got %r; superficial "
+            "textual difference is being counted as diversity" % (ren,))
+        struct_div = dm.compare(pa, pc)["overall_diversity"]
+        assert struct_div > 0.2, (
+            "structurally different variants must score materially positive "
+            "-- got %r" % (struct_div,))

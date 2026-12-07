@@ -2004,3 +2004,20 @@ def test_la1454_transform_toggles_behavioral():
     src = open(ROOT + "/tests/test_loader_controls_wired.py", encoding="utf-8").read()
     assert "defcount" in src
     assert "_anti_rea_ast_config" in src
+
+
+def test_la1457_readonly_mandatory():
+    src = open(ROOT + "/tests/test_section_ro.py", encoding="utf-8").read()
+    assert "direct mprotect failed on Linux" in src
+
+
+def test_la1461_metric_discriminates():
+    src = open(ROOT + "/tests/test_diversity.py", encoding="utf-8").read()
+    assert "rename-only variants must score zero" in src
+
+
+def test_la1464_random_metric_rule():
+    src = open(ROOT + "/scripts/manipulation_detector/detector.py", encoding="utf-8").read()
+    assert "_check_random_metric_returns" in src
+    tsrc = open(ROOT + "/tests/test_manipulation_detector.py", encoding="utf-8").read()
+    assert "test_own_mutation_is_still_detected" in tsrc
