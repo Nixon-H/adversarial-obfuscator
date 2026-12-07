@@ -457,7 +457,7 @@ class SelfCritiqueEngine:
         for feat, count in lowest:
             refs.append(f"{feat}: {count} test functions/classes")
         msg = (
-            "Features with fewest test classes: "
+            "Features with fewest test functions/classes: "
             + ", ".join(f"{f}({c})" for f, c in lowest)
             if lowest
             else "No test files found."
@@ -483,19 +483,70 @@ class SelfCritiqueEngine:
         Outputs:
         CritiqueFinding with severity "medium".
         """
-        claim_path = os.path.join(self.root, "claim_validation.md")
+        # LA-885: the pre-fix parsed claim HEADERS from a markdown file
+        # (which does not even exist in this repo) and emitted a generic
+        # sentence -- no claim's support was ever analyzed.  Now wired
+        # to the real claim-verification infrastructure: detect claims,
+        # check evidence per claim (tests/implementation/benchmarks/
+        # proofs/docs), and rank the weakest by measured evidence
+        # support.  Scores are the verifier's graduated heuristic --
+        # declared, not treated as proof.
         refs: list[str] = []
-        msg = ""
-        if os.path.isfile(claim_path):
-            with open(claim_path, encoding="utf-8") as f:
-                content = f.read()
-            claims = re.findall(r"##\s+(.+)", content)
-            for c in claims[:10]:
-                refs.append(f"Claim: {c}")
-            msg = f"Found {len(claims)} claims in claim_validation.md. "
-            msg += "Each claim's support strength depends on implementation evidence."
-        else:
-            msg = "No claim_validation.md found to analyze."
+        try:
+            from scripts.claim_verifier.detector import ClaimDetector
+            from scripts.claim_verifier.verifier import check_evidence
+            detector = ClaimDetector(self.root)
+            result = detector.scan_all()
+            matches = list(getattr(result, "matches", []) or [])
+        except Exception as exc:
+            return CritiqueFinding(
+                question="Which claims have weakest support?",
+                answer=(f"claim verification infrastructure unavailable: "
+                        f"{type(exc).__name__} -- failing closed rather than "
+                        f"fabricating analysis"),
+                severity="medium",
+                references=[],
+            )
+        if not matches:
+            return CritiqueFinding(
+                question="Which claims have weakest support?",
+                answer="No claims detected by the claim verifier.",
+                severity="medium",
+                references=[],
+            )
+        scored = []
+        for i, m in enumerate(matches):
+            ev = check_evidence(m, self.root)
+            support = sum(1 for k in ("has_test", "has_benchmark",
+                                      "has_implementation", "has_proof",
+                                      "has_documentation")
+                          if ev.get(k))
+            scored.append((support, m, ev))
+        scored.sort(key=lambda t: t[0])
+        weakest = scored[:5]
+        for support, m, ev in weakest:
+            missing = [k.replace("has_", "") for k in
+                       ("has_test", "has_benchmark", "has_implementation",
+                        "has_proof", "has_documentation") if not ev.get(k)]
+            label = getattr(m, "claim_type", None) or getattr(m, "name", "?")
+            refs.append(f"{label}: {support}/5 evidence channels "
+                        f"(missing: {', '.join(missing) or 'none'})")
+        unsupported = sum(1 for s, _m, _e in scored if s == 0)
+        # LA-886: machine-readable alignment evidence for the honesty
+        # computation -- honesty IS evidence-claim alignment, so the
+        # counts must be visible to honesty_score().
+        self.last_claim_alignment = {
+            "total_claims": len(matches),
+            "unsupported_claims": unsupported,
+            "supported_claims": len(matches) - unsupported,
+        }
+        msg = (f"Analyzed {len(matches)} claims against 5 evidence channels "
+               f"(test/benchmark/implementation/proof/documentation). "
+               f"{unsupported} claims have ZERO measured evidence support. "
+               f"Weakest: " +
+               "; ".join(r.split(':')[0] for r in refs[:3]) +
+               ". (Evidence-channel presence is the verifier's heuristic, "
+               "not proof of claim truth.)")
         return CritiqueFinding(
             question="Which claims have weakest support?",
             answer=msg,
@@ -561,7 +612,28 @@ class SelfCritiqueEngine:
         Outputs:
         Float between 0.0 and 1.0.
         """
-        sev_map = {"critical": 0.0, "high": 0.25, "medium": 0.5, "low": 0.75}
+        # LA-886 root fix: the pre-fix computed honesty from finding
+        # SEVERITIES -- discovering more/severe weaknesses LOWERED the
+        # honesty score, so a pipeline that hid or failed to detect its
+        # weaknesses scored maximally honest.  That conflated pipeline
+        # insecurity with dishonesty and rewarded blindness.  Honesty is
+        # evidence-claim alignment: does the pipeline claim only what
+        # its evidence supports?  Weakness discovery is the critique
+        # WORKING, not dishonesty -- the severity dimension is reported
+        # separately and honestly named pipeline_risk.
+        alignment = getattr(self, "last_claim_alignment", None)
+        if alignment and alignment.get("total_claims"):
+            ratio = alignment["supported_claims"] / alignment["total_claims"]
+            return round(ratio, 2)
+        # no claim analysis available -- honesty is UNKNOWN, and unknown
+        # must never read as vacuous perfect honesty
+        return 0.0
+
+    def pipeline_risk_score(self) -> float:
+        """Weakness-severity aggregate -- what the pre-fix honesty score
+        actually measured.  Higher means MORE severe weaknesses found;
+        honestly named so consumers cannot conflate it with honesty."""
+        sev_map = {"critical": 1.0, "high": 0.75, "medium": 0.5, "low": 0.25}
         if not self.findings:
             return 0.0
         total = sum(sev_map.get(f.severity, 0.5) for f in self.findings)

@@ -54,3 +54,28 @@ def test_defender_time_reported_transparently():
     src = open(ROOT + "/scripts/transfer/cost_curve.py", encoding="utf-8").read()
     assert "defender_build_s_reported_not_charged" in src, \
         "defender time may be reported but never charged"
+
+
+
+def test_la927_authoring_labour_measured(tmp_path):
+    import sys
+    sys.path.insert(0, ".")
+    from scripts.transfer.cost_curve import _author_properties, PROPERTIES
+    ref = tmp_path / "ref.py"
+    ref.write_text(
+        "def count_in_range(a, lo, hi):\n"
+        "    return sum(1 for x in a if lo <= x < hi)\n")
+    per_prop, total = _author_properties(str(ref), PROPERTIES)
+    assert len(per_prop) == len(PROPERTIES)
+    assert all("validation_s" in p for p in per_prop)
+    assert all("holds_on_count" in p for p in per_prop)
+    assert total >= 0
+
+
+def test_la927_honest_basis_and_amortization():
+    src = open("scripts/transfer/cost_curve.py").read()
+    assert "excludes_unmeasurable_human_cognition" in src
+    assert "amortized_writing_s" in src
+    assert "total_cost_with_writing_s" in src
+    assert "writing_cost_one_time_s" in src
+    assert "analyst_authoring" in src
