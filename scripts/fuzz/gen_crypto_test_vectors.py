@@ -81,9 +81,11 @@ def build():
         add("tag_matches  = %s" % (tag == expected_tag,))
         add("ciphertext   = " + sec["data"][:64] +
             ("..." if len(sec["data"]) > 64 else ""))
-        assert tag == expected_tag, "self-check failed for section %d" % (i,)
-        assert sec["salt"] == hashlib.sha256(
-            enc_key + nonce).hexdigest()[:16], "salt self-check failed"
+        if not (tag == expected_tag):
+            raise RuntimeError("self-check failed for section %d" % (i,))
+        if not (sec["salt"] == hashlib.sha256(
+                enc_key + nonce).hexdigest()[:16]):
+            raise RuntimeError("salt self-check failed")
 
     add("")
     add("SELF-CHECK: every tag above was recomputed from the stated "

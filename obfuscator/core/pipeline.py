@@ -4296,16 +4296,19 @@ if __name__ in ("__main__", "__mp_main__"):
     _s0, _s1 = _ke_split(_split_input, _ke_seed(build_id))
     # Sanity: emitted shares must reconstruct the split input; unmasking
     # with R (when armed) must yield the raw key; salt/operator masks -> eff key.
-    assert _ke_combine(_s0, _s1) == _split_input, "key share roundtrip failed"
+    if not (_ke_combine(_s0, _s1) == _split_input):
+        raise RuntimeError("key share roundtrip failed")
     if _nx_sb_mask_r is not None:
         _reconstructed_raw = bytes(
             _a ^ _b for _a, _b in zip(_ke_combine(_s0, _s1), _nx_sb_mask_r))
     else:
         _reconstructed_raw = _ke_combine(_s0, _s1)
-    assert _reconstructed_raw == _raw_key, "masked share reconstruction failed"
-    assert _ke_operator_mask(
-        _ke_derive(_reconstructed_raw, build_id, _seal_salt_local),
-        _seal_shard_env, _table_shard_env) == _eff_key
+    if not (_reconstructed_raw == _raw_key):
+        raise RuntimeError("masked share reconstruction failed")
+    if not (_ke_operator_mask(
+            _ke_derive(_reconstructed_raw, build_id, _seal_salt_local),
+            _seal_shard_env, _table_shard_env) == _eff_key):
+        raise RuntimeError("operator mask must reproduce the effective key")
     # Re-encrypt the caller-supplied fallback blob under the effective key
     # so the loader's derived key actually decrypts it. byte-for-byte, the
     # transform is: decrypt(raw_key) -> plaintext -> encrypt(eff_key).
@@ -4433,7 +4436,8 @@ if __name__ in ("__main__", "__mp_main__"):
             _ss_json, _ss_key = _ss_pack(bytes(_plain),
                                          sections=int(section_count or 4),
                                          key=_eff_key)
-            assert _ss_key == _eff_key, "section key must be the loader key"
+            if not (_ss_key == _eff_key):
+                raise RuntimeError("section key must be the loader key")
             _section_pack_val = base64.b85encode(_ss_json).decode('ascii')
             # RELEASE-MODE DOWNGRADE POLICY (review register, item 2): a
             # release build must not ship a loader that silently accepts v1
@@ -4627,8 +4631,8 @@ if __name__ in ("__main__", "__mp_main__"):
     loader_template = loader_template.replace(
         "__NX_IDENTITY_GATE__",
         IDENTITY_GATE_TOP if identity_gate else "")
-    assert "__NX_IDENTITY_GATE__" not in loader_template, \
-        "stale identity-gate marker in the hybrid loader template"
+    if "__NX_IDENTITY_GATE__" in loader_template:
+        raise RuntimeError("stale identity-gate marker in the hybrid loader template")
     # Self-check (benchmark 2026-11-17): the standard packed loader
     # verifies its own bytes at run time; the hybrid loader did not, so a
     # flipped BYTE IN THE LOADER CODE (offset 85% of the file) left the
@@ -4956,9 +4960,9 @@ def _nx_self_check():
     except Exception as _ml_exc:
         raise RuntimeError(
             "sensitive-memory snippet unavailable (%s)" % (_ml_exc,))
-    assert "__NX_SELF_CHECK_DEFS__" not in loader_template and \
-        "__NX_SELF_CHECK_CALL__" not in loader_template, \
-        "stale self-check marker in the hybrid loader template"
+    if "__NX_SELF_CHECK_DEFS__" in loader_template or \
+            "__NX_SELF_CHECK_CALL__" in loader_template:
+        raise RuntimeError("stale self-check marker in the hybrid loader template")
     # Substitute every scalar placeholder in ONE pass.  The old chained
     # .replace() calls re-scanned text inserted by earlier replacements, so a
     # build id or customer salt containing a later placeholder token (for
@@ -5022,19 +5026,28 @@ def _nx_self_check():
             _loader_replacements, key=len, reverse=True)))
     loader_src = _loader_sub_re.sub(
         lambda _m: _loader_replacements[_m.group(0)], loader_template)
-    assert "{customer_salt}" not in loader_src, "stale customer salt placeholder"
-    assert "{licence_bound}" not in loader_src, "stale licence_bound placeholder"
-    assert "{licence_chain}" not in loader_src, "stale licence_chain placeholder"
-    assert "{operator_bound}" not in loader_src, "stale operator_bound placeholder"
-    assert "__NX_CHAIN_OWNER_DEF__" not in loader_src, "stale chain owner placeholder"
-    assert "{share0}" not in loader_src and "{share1}" not in loader_src
-    assert "__NX_SB_COMBINE_HOOK__" not in loader_src, \
-        "stale split-bootstrap combine-hook placeholder"
-    assert "{build_id}" not in loader_src and "{fallback_blob_val}" not in loader_src
-    assert "{key_hex}" not in loader_src, "stale {key_hex} placeholder"
-    assert "{licence_token_hash}" not in loader_src, (
-        "stale licence token pin placeholder")
-    assert "__LOCAL_TOKEN_SEARCH__" not in loader_src
+    if not ("{customer_salt}" not in loader_src):
+        raise RuntimeError("stale customer salt placeholder")
+    if not ("{licence_bound}" not in loader_src):
+        raise RuntimeError("stale licence_bound placeholder")
+    if not ("{licence_chain}" not in loader_src):
+        raise RuntimeError("stale licence_chain placeholder")
+    if not ("{operator_bound}" not in loader_src):
+        raise RuntimeError("stale operator_bound placeholder")
+    if not ("__NX_CHAIN_OWNER_DEF__" not in loader_src):
+        raise RuntimeError("stale chain owner placeholder")
+    if not ("{share0}" not in loader_src and "{share1}" not in loader_src):
+        raise RuntimeError("assertion failed")
+    if "__NX_SB_COMBINE_HOOK__" in loader_src:
+        raise RuntimeError("stale split-bootstrap combine-hook placeholder")
+    if "{build_id}" in loader_src or "{fallback_blob_val}" in loader_src:
+        raise RuntimeError("stale build-id or fallback-blob placeholder")
+    if "{key_hex}" in loader_src:
+        raise RuntimeError("stale {key_hex} placeholder")
+    if "{licence_token_hash}" in loader_src:
+        raise RuntimeError("stale licence token pin placeholder")
+    if "__LOCAL_TOKEN_SEARCH__" in loader_src:
+        raise RuntimeError("stale local-token-search placeholder")
     # §1 CFI: fill the expected chain HERE, at generation time.
     #
     # The production path stamps it later in _stamp_hybrid_selfcheck (which

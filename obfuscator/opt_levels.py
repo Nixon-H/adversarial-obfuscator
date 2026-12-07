@@ -31,7 +31,8 @@ EXTRA_FLAGS = [
 
 ALL_FLAGS = BASE_FLAGS + EXTRA_FLAGS
 
-assert len(ALL_FLAGS) == 17, f"expected 17 canonical flags, got {len(ALL_FLAGS)}"
+if not (len(ALL_FLAGS) == 17):
+    raise RuntimeError(f"expected 17 canonical flags, got {len(ALL_FLAGS)}")
 
 
 def _level(base_on=(), extra_on=()) -> dict:

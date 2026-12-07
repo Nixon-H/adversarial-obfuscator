@@ -96,8 +96,10 @@ TIMING_FACTOR = 10
 # Python ints repr deterministically; the test below fails the build if
 # the literals drift from the constants.
 _SERIALIZED_THRESHOLDS = {"floor": 500000, "factor": 10}
-assert _SERIALIZED_THRESHOLDS["floor"] == TIMING_FLOOR_NS
-assert _SERIALIZED_THRESHOLDS["factor"] == TIMING_FACTOR
+if not (_SERIALIZED_THRESHOLDS["floor"] == TIMING_FLOOR_NS):
+    raise RuntimeError("assertion failed")
+if not (_SERIALIZED_THRESHOLDS["factor"] == TIMING_FACTOR):
+    raise RuntimeError("assertion failed")
 
 _OPT_OUT_TRUE = ("1", "true", "True", "TRUE", "yes", "Yes", "YES")
 

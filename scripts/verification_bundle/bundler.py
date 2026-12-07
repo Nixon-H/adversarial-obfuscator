@@ -129,7 +129,8 @@ class VerificationBundler:
             info = tarfile.TarInfo(name="manifest.json")
             info.size = len(manifest_bytes)
             tar.addfile(info, fileobj=io.BytesIO(manifest_bytes))
-        assert archived_count == len(file_bytes)
+        if not (archived_count == len(file_bytes)):
+            raise RuntimeError("assertion failed")
         manifest_path = os.path.join(self.output_dir, "manifest.json")
         with open(manifest_path, "wb") as f:
             f.write(manifest_bytes)

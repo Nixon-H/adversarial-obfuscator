@@ -1108,3 +1108,44 @@ def test_la1256_strict_cargo():
         src = open(ROOT + "/" + f, encoding="utf-8").read()
         assert 'or "ok" in result.stdout' not in src, f
         assert "LA-1256" in src, f
+
+
+def test_la1258_bninja_semantic_pins():
+    src = open(ROOT + "/tests/test_bninja_bench.py", encoding="utf-8").read()
+    assert "empty input must not produce resistance evidence" in src
+    # exact fabrication scores must not be pinned
+    code = "\n".join(ln for ln in src.splitlines() if not ln.strip().startswith("#"))
+    assert "== 95" not in code
+
+
+def test_la1259_verdict_aware_claims():
+    src = open(ROOT + "/scripts/evidence/collector.py", encoding="utf-8").read()
+    assert "cpu_port_result.json" in src
+    assert '"skip"' in src
+
+
+def test_la1260_zip_gate_closed():
+    src = open(ROOT + "/tests/test_download_zip_gate.py", encoding="utf-8").read()
+    assert "no_sidecars_refuse_extraction" in src
+    assert "unsigned" in src
+
+
+def test_la1261_rng_restored():
+    src = open(ROOT + "/tests/test_determinism.py", encoding="utf-8").read()
+    assert "getstate" in src and "setstate" in src
+
+
+def test_la1262_full_scan_coverage():
+    src = open(ROOT + "/tests/test_no_security_asserts.py", encoding="utf-8").read()
+    assert "_first_party_files" in src
+    assert "scanned > 100" in src
+    # and first-party modules genuinely carry no asserts now
+    import ast as _ast
+    for f in ("obfuscator/core/pipeline.py", "obfuscator/clock_bias.py"):
+        tree = _ast.parse(open(ROOT + "/" + f).read())
+        assert not [n for n in _ast.walk(tree) if isinstance(n, _ast.Assert)], f
+
+
+def test_la1263_build_failure_raises():
+    src = open(ROOT + "/tests/test_obfuscated_payload.py", encoding="utf-8").read()
+    assert "product defect, not an environment" in src

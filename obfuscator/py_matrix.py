@@ -118,7 +118,8 @@ def supports(feature: str) -> bool:
     if info is None:
         raise KeyError(f"unknown feature: {feature!r}")
     min_ver = info["min"]
-    assert isinstance(min_ver, tuple)
+    if not (isinstance(min_ver, tuple)):
+        raise RuntimeError("assertion failed")
     return CURRENT >= min_ver
 
 
@@ -149,7 +150,8 @@ def matrix_table() -> str:
     for name in sorted(FEATURES):
         info = FEATURES[name]
         min_ver = info["min"]
-        assert isinstance(min_ver, tuple)
+        if not (isinstance(min_ver, tuple)):
+            raise RuntimeError("assertion failed")
         supported = "yes" if supports(name) else "no"
         lines.append(
             f"{name:<{width_f}}  {supported:<{width_s}}  "

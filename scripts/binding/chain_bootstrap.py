@@ -244,7 +244,8 @@ def build_chained_artifact(payload_source: bytes, output_path: str,
     artifact = assemble(frag_lines)
     # Sanity: the digest over the FINAL artifact must equal the one the
     # secret was derived from -- the exclusion guarantee.
-    assert compute_self_digest(artifact) == digest, "self-digest drifted after data embedding"
+    if not (compute_self_digest(artifact) == digest):
+        raise RuntimeError("self-digest drifted after data embedding")
     with open(output_path, "wb") as f:
         f.write(artifact)
     return {

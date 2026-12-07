@@ -62,10 +62,14 @@ CLOCK_BIAS_TAIL_FRAC_THRESHOLD = 0.005
 # syntax, so the lock is test-side, not emit-side.)
 _SERIALIZED_THRESHOLDS = {"samples": 2000, "ratio": 50.0, "factor": 10,
                           "frac": 0.005}
-assert _SERIALIZED_THRESHOLDS["samples"] == CLOCK_BIAS_SAMPLES
-assert _SERIALIZED_THRESHOLDS["ratio"] == CLOCK_BIAS_P99_RATIO_THRESHOLD
-assert _SERIALIZED_THRESHOLDS["factor"] == CLOCK_BIAS_TAIL_FACTOR
-assert _SERIALIZED_THRESHOLDS["frac"] == CLOCK_BIAS_TAIL_FRAC_THRESHOLD
+if not (_SERIALIZED_THRESHOLDS["samples"] == CLOCK_BIAS_SAMPLES):
+    raise RuntimeError("assertion failed")
+if not (_SERIALIZED_THRESHOLDS["ratio"] == CLOCK_BIAS_P99_RATIO_THRESHOLD):
+    raise RuntimeError("assertion failed")
+if not (_SERIALIZED_THRESHOLDS["factor"] == CLOCK_BIAS_TAIL_FACTOR):
+    raise RuntimeError("assertion failed")
+if not (_SERIALIZED_THRESHOLDS["frac"] == CLOCK_BIAS_TAIL_FRAC_THRESHOLD):
+    raise RuntimeError("assertion failed")
 
 
 def clock_bias_stats(deltas):

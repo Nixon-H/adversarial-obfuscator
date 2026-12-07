@@ -255,6 +255,20 @@ class EvidenceCollector:
                                     continue
                         except Exception:
                             continue
+                    # LA-1259: verdict-carrying probe artifacts must not
+                    # register "measured" when the probe SKIPPED -- file
+                    # existence alone used to convert toolchain erosion into
+                    # measurement confidence.  A skip verdict means no
+                    # measurement happened.
+                    if fname in ("cpu_port_result.json", "gpu_execution_result.json",
+                                 "gpu_hybrid_result.json"):
+                        try:
+                            import json as _json
+                            with open(fpath, encoding="utf-8") as _f:
+                                if str(_json.load(_f).get("status", "")).lower() == "skip":
+                                    continue
+                        except Exception:
+                            continue
                     self.ledger.register_claim(claim, feature, claim_type, confidence)
                     self.ledger.add_evidence(self.ledger.resolve_key(claim, feature), "build_artifact", fpath)
 

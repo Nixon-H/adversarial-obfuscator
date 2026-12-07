@@ -2499,3 +2499,10 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1249 (medium): watchdog status/completion writes atomic via os.replace.
 - LA-1250 (high): /proc-dependent fence tests skip on non-Linux hosts.
 - LA-1251 (critical): verified already-fixed in-tree -- lane pin reconciled to AGENTS.md authority. Pinned. Pins: test_linefix_build_harness.py 160/160.
+
+- LA-1258 (high): verified already-fixed in-tree -- bninja tests pin semantic resistance properties. Pinned.
+- LA-1259 (high): verdict-carrying probe artifacts no longer register measured confidence when the probe skipped -- toolchain erosion is visible instead of converted.
+- LA-1260 (critical): verified already-fixed in-tree -- unsigned farm artifacts refuse extraction. Pinned.
+- LA-1261 (medium): determinism tests restore prior RNG state.
+- LA-1262 (medium): assert scan expanded to all first-party scripts/ and obfuscator/ modules; ALL 30 first-party bare asserts converted to explicit raise checks (security self-checks no longer vanish under python -O). Pipeline blast 42/42 green.
+- LA-1263 (high): verified already-fixed in-tree -- build failure raises. Pinned. Pins: test_linefix_build_harness.py 170/170.

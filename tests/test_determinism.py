@@ -27,12 +27,18 @@ x = compute(3, 4)
 
 
 def _run_all(seed):
-    random.seed(seed)
-    tree = ast.parse(SOURCE)
-    tree = SymbolRenamer().visit(tree)
-    tree = OpaquePredicateInjector().visit(tree)
-    tree = EnhancedJunkInserter().visit(tree)
-    return ast.dump(tree)
+    # LA-1261: seeding global random state without restoring it leaked test
+    # order into unrelated stochastic tests.  Preserve and restore.
+    prior = random.getstate()
+    try:
+        random.seed(seed)
+        tree = ast.parse(SOURCE)
+        tree = SymbolRenamer().visit(tree)
+        tree = OpaquePredicateInjector().visit(tree)
+        tree = EnhancedJunkInserter().visit(tree)
+        return ast.dump(tree)
+    finally:
+        random.setstate(prior)
 
 
 def test_same_seed_same_output():

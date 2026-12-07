@@ -19,15 +19,41 @@ FILES = [
     "scripts/distributed/multi_binary.py",
 ]
 
+# LA-1262: five hand-picked files made newly introduced asserts elsewhere
+# invisible despite the test name implying a broad property.  Scan ALL
+# first-party modules under scripts/ and obfuscator/; only vendored
+# third-party trees are out of scope.
+VENDORED_PREFIXES = ("scripts/transfer/corpus/",)
+
+
+def _first_party_files():
+    for root_dir in ("scripts", "obfuscator"):
+        base = os.path.join(ROOT, root_dir)
+        for dirpath, dirnames, filenames in os.walk(base):
+            dirnames[:] = [d for d in dirnames if d not in ("__pycache__", ".git")]
+            for fn in sorted(filenames):
+                if not fn.endswith(".py"):
+                    continue
+                rel = os.path.relpath(os.path.join(dirpath, fn), ROOT).replace(os.sep, "/")
+                if any(rel.startswith(p) for p in VENDORED_PREFIXES):
+                    continue
+                yield rel
+
 
 def test_no_assert_nodes_in_security_files():
     offenders = []
-    for rel in FILES:
+    scanned = 0
+    for rel in _first_party_files():
         path = os.path.join(ROOT, rel)
-        tree = ast.parse(open(path, encoding="utf-8").read(), filename=rel)
+        try:
+            tree = ast.parse(open(path, encoding="utf-8").read(), filename=rel)
+        except (SyntaxError, UnicodeDecodeError):
+            continue
+        scanned += 1
         for node in ast.walk(tree):
             if isinstance(node, ast.Assert):
                 offenders.append("%s:%d" % (rel, node.lineno))
+    assert scanned > 100, "scan coverage collapsed: only %d files" % scanned
     assert not offenders, "security checks as bare asserts vanish under -O: %s" % offenders
 
 
