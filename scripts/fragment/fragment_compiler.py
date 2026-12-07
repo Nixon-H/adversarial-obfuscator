@@ -126,12 +126,44 @@ class FragmentAnalyzer:
         self.max_size = max_fragment_instructions
 
     def analyze(self, bytecode: bytes) -> List[Tuple[int, int]]:
-        """Return list of (start, end) byte ranges for fragments."""
+        """Return list of (start, end) byte ranges for fragments.
+
+        LA-551: the instruction-length table encodes this repository's
+        custom VM opcode encoding with no external ISA version/magic to
+        validate against.  Silent misparsing used to desynchronize every
+        downstream boundary: a wrong length shifted all subsequent
+        instruction starts, splitting fragments inside instructions.
+        The parse is now validated strictly before any boundary is
+        trusted: instruction decoding must consume the input EXACTLY
+        (final instruction ends at the buffer end, no zero-length or
+        un-decodable instruction), otherwise analysis refuses the input
+        rather than emitting corrupted fragment boundaries.
+        """
         total_len = len(bytecode)
+        if total_len == 0:
+            return []
         if total_len <= self.min_size:
             return [(0, total_len)]
+        self._validate_strict_parse(bytecode)
         boundaries = self._find_boundaries(bytecode)
         return self._build_fragments(boundaries, total_len)
+
+    def _validate_strict_parse(self, bytecode: bytes) -> None:
+        """Fail closed if the encoding parse does not consume input exactly."""
+        pos = 0
+        n = len(bytecode)
+        while pos < n:
+            inst_len = self._instruction_length(bytecode, pos)
+            if inst_len <= 0:
+                raise ValueError(
+                    "bytecode does not parse under the VM opcode encoding "
+                    "at offset %d -- refusing to fragment desynchronized "
+                    "input" % pos)
+            pos += inst_len
+        if pos != n:
+            raise ValueError(
+                "bytecode parse overran the buffer end -- input is not a "
+                "valid instruction stream under this encoding")
 
     def _find_boundaries(self, bytecode: bytes) -> List[int]:
         """Find natural boundary points in bytecode."""
@@ -210,17 +242,17 @@ class FragmentAnalyzer:
             23: 5, 24: 1, 25: 2, 26: 2,
             34: 10,
         }
+        # LA-551: undefined opcodes previously fell through to an invented
+        # default length of 3 -- arbitrary garbage input "parsed" with
+        # fabricated instruction boundaries, and every downstream fragment
+        # boundary was silently desynchronized.  Undefined opcodes now
+        # return 0 (un-decodable) and the strict-parse validation in
+        # analyze() refuses the input.
         if opcode == 34:
             return 10
-        if opcode in (0x10, 0x11, 0x12, 0x16, 0x17, 0x18, 0x23, 0x34):
-            return opcode_map.get(opcode, 5)
-        if 16 <= opcode <= 18:
-            return 5
-        if 23 <= opcode <= 26:
-            if opcode == 23:
-                return 5
-            return 2 if opcode >= 25 else 1
-        return opcode_map.get(opcode, 3)
+        if opcode in opcode_map:
+            return opcode_map[opcode]
+        return 0
 
 
 class FragmentCompiler:

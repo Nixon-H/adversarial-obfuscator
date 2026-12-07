@@ -1921,3 +1921,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-599 (medium): documented default output path mismatched implementation -- root-fixed: usage text and argparse help now document the implemented <repo>/native/payload.h default (the long-standing behavior with downstream consumers) instead of the fictional ./payload.h. Pins: tests/test_linefix_artifact_generation_io.py.
 
 - LA-550 (high): fragment CTR encryption unauthenticated -- root-fixed: ciphertext self-frames as ciphertext||HMAC-SHA256(fragment_id,plaintext_len,ciphertext) with separated auth key; decrypt verifies before releasing plaintext; chain and single paths both tagged. 3 stale test pins reconciled. Pins: tests/test_linefix_fragment_auth.py (4).
+
+- LA-551 (high): fragment boundary parsing invented opcode lengths -- root-fixed: strict exact-consumption parse validation in analyze(); undefined opcodes un-decodable (return 0) instead of invented default length 3, so garbage/desynchronized input raises rather than splitting fragments inside instructions. Pins: tests/test_linefix_fragment_parse.py (4).
