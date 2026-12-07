@@ -40,6 +40,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from obfuscator.core.pipeline import generate_hybrid_loader_script
+from tests.loader_test_utils import stamp_loader_for_subprocess
 from obfuscator.key_emit import derive_effective_key
 from obfuscator.split_bootstrap import (
     emit_bootstrap_snippet,
@@ -356,7 +357,9 @@ def test_loader_flag_on_same_effective_key_and_e2e():
     bid = "sb-on-01"
     src, _, _ = generate_hybrid_loader_script(dict(_BLANKS), bytes(enc),
                                               _RAW_KEY.hex(), build_id=bid,
-                                              split_bootstrap=True)
+                                              split_bootstrap=True,
+                                              identity_gate=False,
+                                              self_check=False)
     compile(src, "<sb_on>", "exec")
     assert "_NX_SPLIT_BOOTSTRAP = True" in src
     assert "_NX_SPLIT_BOOTSTRAP_ARMED = True" in src
@@ -416,7 +419,8 @@ def _execution_probe_text(loader_src):
     probe = loader_src.replace(
         'if __name__ in ("__main__", "__mp_main__"):', 'if False:')
     assert probe != loader_src, "entry dispatch anchor missing; harness stale"
-    return probe + '\n_nx_cfi_mark("enter")\n_exec_fallback()\n'
+    return stamp_loader_for_subprocess(
+        probe + '\n_nx_cfi_mark("enter")\n_exec_fallback()\n')
 
 
 def _marker_payload_blob():
@@ -590,7 +594,7 @@ def test_runtime_activation_failure_kills_with_137(tmp_path):
                        corrupted, count=1)
     assert corrupted != src, "share literal not found; test harness stale"
     probe = tmp_path / "corrupted_loader.py"
-    probe.write_text(corrupted)
+    probe.write_text(stamp_loader_for_subprocess(corrupted))
     out = subprocess.run([sys.executable, str(probe)],
                          capture_output=True, text=True, timeout=120)
     assert out.returncode == 137, (
@@ -607,7 +611,9 @@ def test_runtime_clean_activation_still_reaches_the_payload():
     src, _, _ = generate_hybrid_loader_script(dict(_BLANKS), bytes(enc),
                                               _RAW_KEY.hex(),
                                               build_id="sb-clean",
-                                              split_bootstrap=True)
+                                              split_bootstrap=True,
+                                              identity_gate=False,
+                                              self_check=False)
     ns = {"__name__": "sb_clean_ns"}
     exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<sb_clean_ns>", "exec"), ns)
     eff = derive_effective_key(_RAW_KEY, "sb-clean")

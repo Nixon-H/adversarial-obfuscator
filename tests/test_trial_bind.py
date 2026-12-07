@@ -23,6 +23,7 @@ import zlib
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from obfuscator.core.pipeline import generate_hybrid_loader_script
+from tests.loader_test_utils import stamp_loader_for_subprocess
 from obfuscator.core.utils import fast_xor_bytes
 from obfuscator.macros import parse_trial
 from obfuscator.trial_bind import (
@@ -347,7 +348,8 @@ def test_loader_with_trial_has_gate(tmp_path, monkeypatch):
         _RAW_KEY)
     src, _, _ = generate_hybrid_loader_script(
         dict(_BLANKS), bytes(enc), _RAW_KEY.hex(),
-        trial_seconds=86400, build_id="trial-on-01")
+        trial_seconds=86400, build_id="trial-on-01",
+        identity_gate=False, self_check=False)
     compile(src, "<trial_on>", "exec")
     assert "_NX_TRIAL_SECONDS = 86400" in src or \
         "_NX_TRIAL_SECONDS = 86400.0" in src
@@ -373,7 +375,8 @@ def test_loader_expired_trial_refuses_import(tmp_path, monkeypatch):
         _RAW_KEY)
     src, _, _ = generate_hybrid_loader_script(
         dict(_BLANKS), bytes(enc), _RAW_KEY.hex(),
-        trial_seconds=86400, build_id="trial-exp-01")
+        trial_seconds=86400, build_id="trial-exp-01",
+        identity_gate=False, self_check=False)
     # Forge an already-expired deadline but keep a VALID token: recompute
     # the token for the past deadline with the embedded key.
     m_dead = re.search(r"_NX_TRIAL_DEADLINE = (\d+)", src)
@@ -445,7 +448,7 @@ def _write_and_run_loader(payload_src, trial_seconds, workdir,
     src += "\n_ns_e2e_out = _exec_fallback()\n"
     target = os.path.join(str(workdir), "trial_artifact.py")
     with open(target, "w", encoding="utf-8") as fh:
-        fh.write(src)
+        fh.write(stamp_loader_for_subprocess(src))
     env = dict(os.environ)
     env["XDG_STATE_HOME"] = str(workdir)
     # NIXON CI bypass gate reads env live: ensure it cannot mask failures.
@@ -524,7 +527,7 @@ def test_e2e_expired_trial_nonzero_exit(tmp_path):
     src += "\n_ns_e2e_out = _exec_fallback()\n"
     target = os.path.join(str(tmp_path), "trial_expired.py")
     with open(target, "w", encoding="utf-8") as fh:
-        fh.write(src)
+        fh.write(stamp_loader_for_subprocess(src))
     env = dict(os.environ)
     env["XDG_STATE_HOME"] = str(tmp_path)
     env.pop("NIXON_VERIFY_SKIP_VERSION_CHECK", None)
@@ -650,7 +653,8 @@ def test_extracted_key_cannot_mint_deadline_token(tmp_path, monkeypatch):
         _RAW_KEY)
     src, _, _ = generate_hybrid_loader_script(
         dict(_BLANKS), bytes(enc), _RAW_KEY.hex(),
-        trial_seconds=86400, build_id="la1508-forge")
+        trial_seconds=86400, build_id="la1508-forge",
+        identity_gate=False, self_check=False)
     m_dead = re.search(r"_NX_TRIAL_DEADLINE = (\d+)", src)
     m_key = re.search(r"_NX_TRIAL_KEY = '([0-9a-f]+)'", src)
     assert m_dead and m_key

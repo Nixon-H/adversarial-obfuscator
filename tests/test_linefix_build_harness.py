@@ -2524,3 +2524,16 @@ def test_la1488_manifest_summary_selects_current_platform_blob():
     tsrc = open(ROOT + "/tests/test_manifest_native_blob.py", encoding="utf-8").read()
     assert "Windows is deliberately larger" in tsrc
     assert "current_platform_is_absent" in tsrc
+
+
+def test_la1306_loader_gate_session_override_removed_and_subprocesses_stamped():
+    conftest = open(ROOT + "/tests/conftest.py", encoding="utf-8").read()
+    assert "_NX_TEST_LOADER_GATES_OFF" not in conftest
+    helper = open(ROOT + "/tests/loader_test_utils.py", encoding="utf-8").read()
+    assert "_stamp_hybrid_selfcheck" in helper
+    wm = open(ROOT + "/tests/test_watermark_gate.py", encoding="utf-8").read()
+    trial = open(ROOT + "/tests/test_trial_bind.py", encoding="utf-8").read()
+    assert "stamp_loader_for_subprocess(src)" in wm
+    assert "stamp_loader_for_subprocess(src)" in trial
+    inproc = open(ROOT + "/tests/test_fallback_path_integrity.py", encoding="utf-8").read()
+    assert 'kwargs.setdefault("identity_gate", False)' in inproc

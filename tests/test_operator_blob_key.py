@@ -39,6 +39,9 @@ def _sealed_fallback():
 
 def _loader(**kwargs):
     kwargs.setdefault("build_id", _BUILD_ID)
+    # In-process namespace probe: identity/self-check belong to direct runs.
+    kwargs.setdefault("identity_gate", False)
+    kwargs.setdefault("self_check", False)
     return generate_hybrid_loader_script(
         dict(_BLANKS), _sealed_fallback(), _RAW_KEY.hex(), **kwargs)
 

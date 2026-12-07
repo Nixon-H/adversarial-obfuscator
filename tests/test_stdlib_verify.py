@@ -211,7 +211,9 @@ def test_loader_default_gate_ok_in_process():
     from obfuscator.core.pipeline import generate_hybrid_loader_script
     src, _, _ = generate_hybrid_loader_script(dict(_BLANK_BLOBS), b"",
                                               _RAW_KEY.hex(),
-                                              build_id="sa-e2e-01")
+                                              build_id="sa-e2e-01",
+                                              identity_gate=False,
+                                              self_check=False)
     ns = {"__name__": "sa_e2e_loader"}
     exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<sa_e2e>", "exec"), ns)
     assert ns.get("_NX_STDLIB_GATE") == "ok"

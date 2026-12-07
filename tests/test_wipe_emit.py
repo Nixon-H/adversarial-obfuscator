@@ -28,7 +28,8 @@ def _exec_namespace(src, build_id="wipe-test-01"):
     """Exec the generated loader far enough to expose helpers (no blob run)."""
     blanks = {"windows": "", "linux": "", "darwin": ""}
     full, _, _ = generate_hybrid_loader_script(
-        blanks, b"", "00" * 32, build_id=build_id)
+        blanks, b"", "00" * 32, build_id=build_id,
+        identity_gate=False, self_check=False)
     ns = {"__name__": "wipe_test"}
     exec(compile((full).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<wipe_loader>", "exec"), ns)
     return ns
@@ -74,7 +75,8 @@ def test_fallback_end_to_end_with_wipe():
     enc = fast_xor_bytes(zlib.compress(marshalled), raw_key)
     blanks = {"windows": "", "linux": "", "darwin": ""}
     src, _, _ = generate_hybrid_loader_script(
-        blanks, enc, raw_key.hex(), build_id="wipe-e2e-01")
+        blanks, enc, raw_key.hex(), build_id="wipe-e2e-01",
+        identity_gate=False, self_check=False)
     compile(src, "<wipe_e2e_loader>", "exec")  # must be valid syntax
     ns = {"__name__": "wipe_e2e_loader"}
     exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<wipe_e2e_loader>", "exec"), ns)

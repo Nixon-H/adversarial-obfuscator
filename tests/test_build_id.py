@@ -47,7 +47,8 @@ def test_both_decrypt_correctly():
     enc = _enc_blob()
     for bid in ("bid-aaa", "bid-bbb"):
         src, _, _ = generate_hybrid_loader_script(
-            dict(_BLANKS), bytes(enc), _RAW_KEY.hex(), build_id=bid)
+            dict(_BLANKS), bytes(enc), _RAW_KEY.hex(), build_id=bid,
+            identity_gate=False, self_check=False)
         compile(src, "<build_id_loader>", "exec")
         ns = _run_loader(src)
         assert ns.get("BUILD_ID_E2E") == 123, bid
@@ -57,7 +58,8 @@ def test_both_decrypt_correctly():
 def test_tampered_build_id_fails():
     enc = _enc_blob()
     src, _, _ = generate_hybrid_loader_script(
-        dict(_BLANKS), bytes(enc), _RAW_KEY.hex(), build_id="bid-good")
+        dict(_BLANKS), bytes(enc), _RAW_KEY.hex(), build_id="bid-good",
+        identity_gate=False, self_check=False)
     bid = re.search(r'_NX_BUILD_ID = "([^"]+)"', src).group(1)
     tampered = src.replace('"%s"' % bid, '"%s-tampered"' % bid, 1)
     ns = {"__name__": "build_id_tampered"}

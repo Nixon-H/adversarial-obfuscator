@@ -31,6 +31,7 @@ if ROOT not in sys.path:
 
 from obfuscator.core.pipeline import generate_hybrid_loader_script  # noqa: E402
 from obfuscator.core.sources import IMPORTER_SOURCE  # noqa: E402
+from tests.loader_test_utils import stamp_loader_for_subprocess  # noqa: E402
 
 _BLANKS = {"windows": "", "linux": "", "darwin": ""}
 
@@ -43,7 +44,7 @@ def _emit(**kwargs):
 def _run(src, tmp_path, env_extra=None):
     path = os.path.join(str(tmp_path), "loader.py")
     with open(path, "w", encoding="utf-8") as fh:
-        fh.write(src)
+        fh.write(stamp_loader_for_subprocess(src))
     env = dict(os.environ)
     env["NIXON_LOG_REDIRECT"] = "0"
     if env_extra:

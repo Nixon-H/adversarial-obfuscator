@@ -24,6 +24,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from obfuscator.core.pipeline import generate_hybrid_loader_script  # noqa: E402
+from tests.loader_test_utils import stamp_loader_for_subprocess  # noqa: E402
 from obfuscator.core.utils import fast_xor_bytes  # noqa: E402
 
 _BLANKS = {"windows": "", "linux": "", "darwin": ""}
@@ -41,6 +42,7 @@ def _emit(tmp_path, **kwargs):
     # The probe call stands in for the payload entry point: it comes
     # AFTER the gates, so a gate that fires stops it.
     src += "\n_ci_probe_out = _exec_fallback()\n"
+    src = stamp_loader_for_subprocess(src)
     path = os.path.join(str(tmp_path), "loader.py")
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(src)

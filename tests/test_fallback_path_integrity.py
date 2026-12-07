@@ -58,6 +58,9 @@ def _sealed_fallback(raw_key=_RAW_KEY):
 
 def _loader(**kwargs):
     kwargs.setdefault("build_id", _BUILD_ID)
+    # These are in-process fallback-path probes, not direct artifact runs.
+    kwargs.setdefault("identity_gate", False)
+    kwargs.setdefault("self_check", False)
     return generate_hybrid_loader_script(
         dict(_BLANKS), _sealed_fallback(), _RAW_KEY.hex(), **kwargs)
 

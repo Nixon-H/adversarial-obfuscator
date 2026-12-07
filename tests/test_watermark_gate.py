@@ -14,6 +14,7 @@ import zlib
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from obfuscator.core.pipeline import generate_hybrid_loader_script
+from tests.loader_test_utils import stamp_loader_for_subprocess
 from obfuscator.core.utils import fast_xor_bytes
 from obfuscator.watermark_gate import (
     build_watermark_context,
@@ -81,7 +82,7 @@ def test_loader_with_watermark_has_gate(tmp_path):
     src, _, _ = generate_hybrid_loader_script(
         dict(_BLANKS), bytes(enc), _RAW_KEY.hex(),
         watermark="owner-71", watermark_key=b"k" * 32,
-        build_id="wm-on-01")
+        build_id="wm-on-01", identity_gate=False, self_check=False)
     compile(src, "<wm_on>", "exec")
     assert "def _nx_watermark_gate" in src
     assert "_NX_WATERMARK_TAG" in src
@@ -101,7 +102,7 @@ def test_loader_with_watermark_has_gate(tmp_path):
 def _write_and_run_loader(src, workdir, name):
     target = os.path.join(str(workdir), name)
     with open(target, "w", encoding="utf-8") as fh:
-        fh.write(src)
+        fh.write(stamp_loader_for_subprocess(src))
     env = dict(os.environ)
     env.pop("NIXON_VERIFY_SKIP_VERSION_CHECK", None)
     env.pop("NIXON_CI", None)

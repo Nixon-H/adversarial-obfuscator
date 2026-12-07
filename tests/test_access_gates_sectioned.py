@@ -40,7 +40,7 @@ def test_expire_gate_is_emitted_before_the_entry():
     assert 0 <= pos < _entry_at(src), "expiry must gate the payload"
 
 
-def test_expire_gate_kills_on_a_past_date():
+def test_expire_gate_kills_on_a_past_date(tmp_path):
     """The emitted gate must reach a kill on an expired build.
 
     Run in a CHILD process: the emitted kill ladder calls os._exit(137),
@@ -51,11 +51,13 @@ def test_expire_gate_kills_on_a_past_date():
     import sys
     src = _emit(expire_ts=1.0)  # 1970: always past
     head = src.split('if __name__ in ("__main__", "__mp_main__"):')[0]
+    probe = tmp_path / "expire_probe.py"
+    probe.write_text(head, encoding="utf-8")
     child = ("import sys\n"
              "sys.argv[0] = '<t>'\n"
              "ns = {'__name__': '__main__', '__file__': '<t>'}\n"
-             "exec(compile(%r, '<loader>', 'exec'), ns)\n"
-             "print('SURVIVED')\n" % (head,))
+             "exec(compile(open(%r, encoding='utf-8').read(), '<loader>', 'exec'), ns)\n"
+             "print('SURVIVED')\n" % (str(probe),))
     p = subprocess.run([sys.executable, "-c", child], capture_output=True,
                        text=True, timeout=120)
     assert p.returncode == 137, (p.returncode, p.stdout[-200:], p.stderr[-200:])
