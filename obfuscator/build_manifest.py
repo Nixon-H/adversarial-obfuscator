@@ -39,6 +39,22 @@ import time
 SCHEMA = "nixon-build-manifest/v1"
 MANIFEST_SUFFIX = ".build-manifest.json"
 
+# LA-1409 -- bounded artifact validity (the offline freshness channel).
+# Revocation in this design is pin replacement, and pin replacement only
+# reaches clients that receive the new pin; an un-updated offline client
+# otherwise accepts retired-key artifacts forever.  The one channel that
+# reaches every offline client is its own wall clock: every signed
+# manifest carries ``valid_until`` inside the signed body, and
+# verification refuses expired artifacts regardless of which pin trusts
+# the key.  The window is capped at verification time relative to the
+# signed build timestamp, so even an attacker re-signing with a retired
+# key cannot stretch the exposure past the cap -- the ceiling is enforced
+# by the verifier, not requested by the signer.
+DEFAULT_MANIFEST_VALID_DAYS = 180.0
+MAX_MANIFEST_VALIDITY_DAYS = 366.0
+#: Tolerance for clock skew when rejecting future-dated manifests.
+FUTURE_SKEW_SECONDS = 86400
+
 
 def _sha256_file(path):
     h = hashlib.sha256()
@@ -321,7 +337,7 @@ def _ci_identity():
     return found
 
 
-def sign_manifest(manifest, private_key=None):
+def sign_manifest(manifest, private_key=None, valid_days=None):
     """Sign the manifest with Ed25519 when a key is available.
 
     The signature covers canonical JSON of the manifest WITHOUT the signature
@@ -343,6 +359,23 @@ def sign_manifest(manifest, private_key=None):
     readers keep working, and verify_manifest refuses a manifest whose two
     copies disagree.
     """
+    # LA-1409: the validity bound is written for signed and unsigned
+    # manifests alike (it is meaningless unsigned, but harmless), and it
+    # is set BEFORE the signature payload is computed so it is inside the
+    # signed body -- an attacker cannot strip or extend it without
+    # breaking the signature.
+    days = valid_days
+    if days is None:
+        try:
+            days = float(os.environ.get("NIXON_MANIFEST_VALID_DAYS", ""))
+        except (TypeError, ValueError):
+            days = None
+    if days is None:
+        days = DEFAULT_MANIFEST_VALID_DAYS
+    days = min(float(days), MAX_MANIFEST_VALIDITY_DAYS)
+    now_ts = int(time.time())
+    manifest["valid_until"] = now_ts + int(days * 86400)
+    manifest["validity_days"] = days
     if private_key is None:
         manifest["signed"] = False
         manifest["signature"] = None
@@ -373,7 +406,7 @@ def sign_manifest(manifest, private_key=None):
 
 
 def write_manifest(artefact_path, source_path=None, *, private_key=None,
-                   **kwargs):
+                   valid_days=None, **kwargs):
     """Build, sign and write ``<artefact>.build-manifest.json``.
 
     Returns the manifest path, or None if the artefact does not exist.
@@ -381,7 +414,7 @@ def write_manifest(artefact_path, source_path=None, *, private_key=None,
     if not os.path.exists(artefact_path):
         return None
     manifest = build_manifest(artefact_path, source_path, **kwargs)
-    manifest = sign_manifest(manifest, private_key)
+    manifest = sign_manifest(manifest, private_key, valid_days=valid_days)
     out = os.path.abspath(artefact_path) + MANIFEST_SUFFIX
     with open(out, "w", encoding="utf-8") as fh:
         json.dump(manifest, fh, indent=2, sort_keys=True)
@@ -541,6 +574,65 @@ def verify_manifest(artefact_path, public_key=None):
     elif public_key is not None and not result["signed"]:
         result["reason"] = "signature required but manifest is unsigned"
         return result
+
+    # LA-1409 -- bounded-validity enforcement (the offline freshness
+    # channel).  ``valid_until`` is inside the signed body, so stripping
+    # or extending it invalidates the signature; what remains to enforce
+    # here is everything the signer cannot be trusted to volunteer:
+    #   * the window itself is capped relative to the signed build
+    #     timestamp -- a retired key re-signing with a far-future
+    #     valid_until cannot stretch exposure past the cap, because the
+    #     ceiling is verifier-side;
+    #   * a build timestamp in the future is refused, closing the
+    #     otherwise-open hole of post-dating the window anchor;
+    #   * an expired artifact is refused regardless of which pin trusts
+    #     the key -- this is the channel that reaches un-updated offline
+    #     clients pin replacement cannot reach.
+    # Manifests signed before this enforcement exist in the wild; they
+    # carry no valid_until and are accepted outside release policy with
+    # the unbounded exposure annotated honestly.  Under release policy a
+    # missing bound is a refusal.
+    if result["signed"]:
+        now_ts = int(time.time())
+        valid_until = manifest.get("valid_until")
+        release = os.environ.get("NIXON_REQUIRE_PROVENANCE") == "1"
+        build_ts = (manifest.get("build") or {}).get("timestamp")
+        if valid_until is None:
+            if release:
+                result["reason"] = (
+                    "manifest carries no validity bound; release policy "
+                    "requires bounded artifact validity")
+                return result
+            result["freshness"] = "unbounded (legacy manifest without valid_until)"
+        else:
+            if not isinstance(valid_until, int) or isinstance(valid_until, bool):
+                result["reason"] = "valid_until is malformed"
+                return result
+            if not isinstance(build_ts, int) or isinstance(build_ts, bool):
+                result["reason"] = (
+                    "build timestamp missing or malformed; the validity "
+                    "window cannot be audited")
+                return result
+            if build_ts > now_ts + FUTURE_SKEW_SECONDS:
+                result["reason"] = (
+                    "manifest build timestamp is in the future; the "
+                    "validity window anchor is not trustworthy")
+                return result
+            window = valid_until - build_ts
+            if window > int(MAX_MANIFEST_VALIDITY_DAYS * 86400):
+                result["reason"] = (
+                    "validity window %dd exceeds the %dd verifier cap; "
+                    "bounded validity is enforced verifier-side"
+                    % (window // 86400, int(MAX_MANIFEST_VALIDITY_DAYS)))
+                return result
+            if now_ts > valid_until:
+                result["reason"] = (
+                    "artifact validity expired at %d (now %d); retired-key "
+                    "artifacts do not outlive their signed validity window"
+                    % (valid_until, now_ts))
+                return result
+            result["freshness"] = "bounded (valid_until %d)" % valid_until
+
     result["ok"] = True
     result["reason"] = "hash ok" + (" + signature ok"
                                     if public_key is not None else "")

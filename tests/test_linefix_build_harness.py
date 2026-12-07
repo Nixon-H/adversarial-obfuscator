@@ -2621,3 +2621,15 @@ def test_la1401_real_tool_replay_evidence():
     runner = open(ROOT + "/scripts/redteam/ghidra_runner.py", encoding="utf-8").read()
     assert '"-scriptPath", script_dir' in runner
     assert "NIXONRTJSON" in runner
+
+
+def test_la1409_bounded_validity_freshness_channel():
+    src = open(ROOT + "/obfuscator/build_manifest.py", encoding="utf-8").read()
+    assert "MAX_MANIFEST_VALIDITY_DAYS" in src
+    assert "valid_until" in src
+    assert "artifact validity expired" in src
+    assert "exceeds the" in src
+    rows = open(ROOT + "/tests/test_replay_rollback_rows.py", encoding="utf-8").read()
+    assert "test_row6_expired_artifact_is_refused_even_under_the_old_pin" in rows
+    assert "test_row6_attacker_cannot_stretch_validity_past_the_verifier_cap" in rows
+    assert "test_row6_stripping_the_validity_bound_breaks_trust" in rows

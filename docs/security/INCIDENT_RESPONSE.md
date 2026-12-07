@@ -64,10 +64,14 @@ local and offline (§5.6 item 5 of `MAXIMUM_SECURITY.md`).
 3. Rebuild and re-sign affected artefacts with the new
    `NIXON_ARTEFACT_SIGN_KEY`. Every rebuilt artefact must be signed; a build
    with the variable unset produces `signed: false`, which must not ship.
-4. Announce the retirement. **The offline limit is real**: a disconnected
-   client keeps verifying the compromised key's signature until it receives
-   the new pin. State that in the notice rather than implying instant global
-   revocation.
+4. Announce the retirement. **The offline limit is real but bounded**: a
+   disconnected client keeps verifying the compromised key's signature until
+   it receives the new pin *or* the artifact's signed validity window
+   elapses, whichever comes first. Every signed manifest carries
+   `valid_until` inside the signed body (default 180 days, verifier-capped
+   at 366 relative to the signed build timestamp), so retired-key artifacts
+   expire even for clients that never update. State the residual window in
+   the notice rather than implying instant global revocation.
 
 **Verified by** `test_a_retired_key_is_refused_under_the_new_pin` and
 `test_an_unupdated_client_still_accepts_the_old_key` — the second is the
@@ -133,7 +137,12 @@ naming a package version:
 
 1. Revoke by pin replacement (§1 step 2). There is no online revocation list:
    the design is local and offline, and inventing a list would add a network
-   trust dependency the loader does not otherwise have.
+   trust dependency the loader does not otherwise have. The offline freshness
+   channel is bounded validity (`valid_until`, LA-1409): verification refuses
+   expired artifacts regardless of pin, refuses validity windows beyond the
+   366-day verifier cap measured from the signed build timestamp, and refuses
+   future-dated window anchors -- so even a retired key re-signing cannot
+   stretch exposure past the cap.
 2. Clients recover by receiving the new pin and a rebuilt artefact.
 3. If a deployment cannot update pins promptly, the documented mitigation is
    an online licence-chain check (`licensing.chain_owner_of`) as a SECONDARY

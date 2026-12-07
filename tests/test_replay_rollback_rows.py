@@ -17,6 +17,8 @@ import json
 import os
 import sys
 
+import time
+
 import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -147,9 +149,152 @@ def test_row6_retired_key_refused_by_rotated_pin_but_old_pin_still_accepts(
     assert verify_manifest(art)["ok"] is False, (
         "a retired-key artefact was accepted under the rotated pin")
     monkeypatch.setenv(MANIFEST_PIN_ENV, old_pin)
-    assert verify_manifest(art)["ok"] is True, (
+    res = verify_manifest(art)
+    assert res["ok"] is True, (
         "the documented old-pin limitation no longer holds — verification "
         "is offline, so an un-updated client keeps accepting")
+    # LA-1409: the residual acceptance is now BOUNDED -- the artifact
+    # carries a signed validity window, which is what the un-updated
+    # client's wall clock enforces below.
+    assert res.get("freshness", "").startswith("bounded"), res
+
+
+def _resign_with_raw_key(manifest_path, private_key, **overrides):
+    """Re-sign a manifest after editing it, as a retired-key attacker would.
+
+    The production signing path caps the validity window; an attacker who
+    holds the retired key does not use the production path -- they sign
+    whatever body they want.  This helper reproduces exactly that: edit the
+    signed body, recompute the canonical payload, sign with the raw key.
+    """
+    import base64
+    doc = _read_json(manifest_path)
+    for key, value in overrides.items():
+        if value is None:
+            doc.pop(key, None)
+        else:
+            doc[key] = value
+    body = {k: v for k, v in doc.items() if k not in ("signature", "signed")}
+    payload = json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
+    doc["signature"]["sig"] = base64.b64encode(
+        private_key.sign(payload)).decode("ascii")
+    _write_json(manifest_path, doc)
+    return doc
+
+
+def test_row6_expired_artifact_is_refused_even_under_the_old_pin(
+        tmp_path, monkeypatch):
+    """LA-1409: the freshness channel reaches clients pin replacement cannot.
+
+    An artifact whose signed validity window has elapsed must be refused
+    even by the un-updated offline client that still pins the retired key --
+    bounded exposure replacing the unbounded pre-fix residual.
+    """
+    art = str(_new_artefact(tmp_path))
+    retired = Ed25519PrivateKey.generate()
+    # An artifact genuinely signed 200 days ago with the default 180-day
+    # validity window carries exactly this signed shape: build timestamp
+    # 200 days back, valid_until 20 days back, window inside the cap.
+    # Re-signing the edited body with the original key is byte-for-byte
+    # what time passing produces -- no verifier input is simulated.
+    mpath = write_manifest(art, private_key=retired)
+    doc = _read_json(mpath)
+    now_ts = int(time.time())
+    doc["build"]["timestamp"] = now_ts - 200 * 86400
+    import base64
+    doc["valid_until"] = now_ts - 20 * 86400
+    body = {k: v for k, v in doc.items() if k not in ("signature", "signed")}
+    payload = json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
+    doc["signature"]["sig"] = base64.b64encode(
+        retired.sign(payload)).decode("ascii")
+    _write_json(mpath, doc)
+    monkeypatch.setenv("NIXON_REQUIRE_PROVENANCE", "1")
+    monkeypatch.setenv(MANIFEST_PIN_ENV,
+                       retired.public_key().public_bytes_raw().hex())
+    res = verify_manifest(art)
+    assert res["ok"] is False, (
+        "an expired artifact verified under the retired pin -- the "
+        "freshness channel does not reach un-updated clients")
+    assert "validity expired" in res["reason"], res["reason"]
+
+
+def test_row6_attacker_cannot_stretch_validity_past_the_verifier_cap(
+        tmp_path, monkeypatch):
+    """The window ceiling is enforced verifier-side, not signer-side.
+
+    A retired-key attacker re-signs the artifact with valid_until a decade
+    past the build timestamp.  Production signing never emits that window,
+    but verification is the trust boundary: the cap must refuse it.
+    """
+    art = str(_new_artefact(tmp_path))
+    retired = Ed25519PrivateKey.generate()
+    mpath = write_manifest(art, private_key=retired)
+    doc = _read_json(mpath)
+    build_ts = doc["build"]["timestamp"]
+    _resign_with_raw_key(
+        mpath, retired, valid_until=build_ts + 10 * 366 * 86400)
+    monkeypatch.setenv("NIXON_REQUIRE_PROVENANCE", "1")
+    monkeypatch.setenv(MANIFEST_PIN_ENV,
+                       retired.public_key().public_bytes_raw().hex())
+    res = verify_manifest(art)
+    assert res["ok"] is False, (
+        "a decade-long attacker window verified -- the cap is signer-side "
+        "politeness, not verifier-side enforcement")
+    assert "exceeds the" in res["reason"], res["reason"]
+
+
+def test_row6_future_dated_window_anchor_is_refused(tmp_path, monkeypatch):
+    """Post-dating the build timestamp cannot launder a fresh window."""
+    art = str(_new_artefact(tmp_path))
+    retired = Ed25519PrivateKey.generate()
+    mpath = write_manifest(art, private_key=retired)
+    doc = _read_json(mpath)
+    build_ts = doc["build"]["timestamp"]
+    future = build_ts + 30 * 86400
+    _resign_with_raw_key(
+        mpath, retired,
+        valid_until=future + 10 * 86400)
+    doc = _read_json(mpath)
+    doc["build"]["timestamp"] = future
+    # re-sign once more so the post-dated timestamp itself is covered
+    import base64
+    body = {k: v for k, v in doc.items() if k not in ("signature", "signed")}
+    payload = json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
+    doc["signature"]["sig"] = base64.b64encode(
+        retired.sign(payload)).decode("ascii")
+    _write_json(mpath, doc)
+    monkeypatch.setenv("NIXON_REQUIRE_PROVENANCE", "1")
+    monkeypatch.setenv(MANIFEST_PIN_ENV,
+                       retired.public_key().public_bytes_raw().hex())
+    res = verify_manifest(art)
+    assert res["ok"] is False, "a post-dated validity anchor verified"
+    assert "in the future" in res["reason"], res["reason"]
+
+
+def test_row6_stripping_the_validity_bound_breaks_trust(tmp_path, monkeypatch):
+    """The bound cannot be removed: stripping breaks the signature, and a
+    boundless signed manifest is a refusal under release policy."""
+    art = str(_new_artefact(tmp_path))
+    retired = Ed25519PrivateKey.generate()
+    mpath = write_manifest(art, private_key=retired)
+    monkeypatch.setenv("NIXON_REQUIRE_PROVENANCE", "1")
+    monkeypatch.setenv(MANIFEST_PIN_ENV,
+                       retired.public_key().public_bytes_raw().hex())
+
+    doc = _read_json(mpath)
+    doc.pop("valid_until", None)
+    _write_json(mpath, doc)  # stripped WITHOUT re-signing: forgery shape
+    res = verify_manifest(art)
+    assert res["ok"] is False
+    assert "signature invalid" in res["reason"], res["reason"]
+
+    # an attacker re-signing the stripped body restores signature validity
+    # but the missing bound is itself a refusal under release policy
+    _resign_with_raw_key(mpath, retired, valid_until=None,
+                         validity_days=None)
+    res2 = verify_manifest(art)
+    assert res2["ok"] is False
+    assert "no validity bound" in res2["reason"], res2["reason"]
 
 
 # ── ROW 7: remove / corrupt persistent state ─────────────────────────────
