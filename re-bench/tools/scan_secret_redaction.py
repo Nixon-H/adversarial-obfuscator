@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Scan preserved raw evidence for exact runtime-secret values without printing them."""
-import hashlib, json, sys
+import hashlib, json, os, sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import redact_benchmark_credentials as rbc
@@ -38,6 +38,26 @@ EXTRA_EVIDENCE_ROOTS=[
  Path('/home/nixon/absmax-ai-workspaces-profile-matrix-deepseek-cloud-v13'),
  Path('/home/nixon/absmax-opencode-state-profile-matrix-deepseek-cloud-v13'),
 ]
+
+def discover_evidence_roots():
+    """LA-1179: the hard-coded root list meant a NEW benchmark generation
+    was invisible until someone manually added it -- the scan could report
+    credential_hits=0 while omitting the active evidence tree.  Roots are
+    now discovered by naming pattern, so any absmax evidence/workspace/state
+    directory is covered automatically; the static list remains as a floor
+    for roots outside the convention."""
+    import glob as _glob
+    found = []
+    patterns = ('/home/nixon/absmax-ai-workspaces*',
+                '/home/nixon/absmax-opencode-state*',
+                '/home/nixon/absmax-ai-smoke*',
+                '/home/nixon/absmax-ai-standalone*')
+    for pat in patterns:
+        for p in sorted(_glob.glob(pat)):
+            if os.path.isdir(p):
+                found.append(Path(p))
+    return found
+
 
 def license_secret_scan_values():
     """Licence/runtime exact values and licence-derived keys covered by the scan."""
@@ -81,7 +101,10 @@ def main():
  representation_count=len(mapping)
 
  hits=[];files=0;bytes_scanned=0;content_cache={};cache_hits=0
- scan_roots=[root for root in (RAW,LIVE,STATE,*EXTRA_EVIDENCE_ROOTS) if root.exists()]
+ # LA-1179: discovered roots merge with the static floor; duplicates removed
+ _discovered = discover_evidence_roots()
+ _all_roots = list(dict.fromkeys([RAW, LIVE, STATE, *EXTRA_EVIDENCE_ROOTS, *_discovered]))
+ scan_roots=[root for root in _all_roots if root.exists()]
  # LA-1178: historical/rotated secret material.  Values that once were live
  # persist in archived evidence; they are exactly the leaks a post-rotation
  # scan must still detect.  Inventory them wherever they already sit inside
@@ -123,11 +146,6 @@ def main():
    if not p.is_file():continue
    try:
     size=p.stat().st_size
-    if size>80*1024*1024:
-     # LA-1177: silently skipping large files let evidence escape scanning
-     # invisibly.  Skips are now counted and the paths reported.
-     skipped_oversize.append(str(p))
-     continue
    except Exception:continue
    files+=1;bytes_scanned+=size
    if candidates is not None:
@@ -136,6 +154,9 @@ def main():
     if rp not in candidates:
      continue
    try:
+    # LA-1177: the 80 MiB cap let the largest evidence files -- the protected
+    # artifacts themselves -- escape scanning while credential_hits=0 read
+    # as clean.  There is no size limit now; coverage is size-independent.
     data=p.read_bytes()
    except Exception:continue
    # Hundreds of workspaces contain byte-identical copies of the two fixed

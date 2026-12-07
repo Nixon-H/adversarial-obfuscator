@@ -131,6 +131,8 @@ class OpenCodeHy4Redactor:
                 pass  # keep the last good inventory; never widen exposure
             self._last_refresh=time.time()
 
+    _stats_failures = 0
+
     def _stats(self,obj):
         obj=dict(obj)
         obj['ts']=time.time()
@@ -139,8 +141,18 @@ class OpenCodeHy4Redactor:
             with LOCK:
                 with STATS.open('a') as f:
                     f.write(json.dumps(obj,sort_keys=True)+'\n')
-        except Exception:
-            pass
+        except Exception as exc:
+            # LA-1176: telemetry failure used to vanish silently --
+            # redaction events and blocked-host evidence disappearing
+            # without a trace.  Failures are counted and signalled on
+            # stderr, the proxy's operational channel.
+            type(self)._stats_failures += 1
+            if type(self)._stats_failures in (1, 10, 100) or type(self)._stats_failures % 1000 == 0:
+                try:
+                    sys.stderr.write(('mitm stats write failing (%d): %s' + chr(10))
+                                     % (type(self)._stats_failures, type(exc).__name__))
+                except Exception:
+                    pass
 
     # LA-1175: headers that are NEVER legitimate for the upstream inference
     # API.  Cookies and session tokens serve no purpose upstream and are a

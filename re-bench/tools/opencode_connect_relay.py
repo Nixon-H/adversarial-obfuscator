@@ -12,15 +12,22 @@ LOG=Path('/home/nixon/absmax-tokenharbor-proxy/opencode-connect-relay.log')
 ALLOW={('opencode.ai',443),('models.opencode.ai',443)}
 
 def pipe(a,b):
+    """Forward a->b until a closes.  LA-1186: the original loop shut down
+    BOTH sockets fully when either direction ended, so a client half-close
+    or transient upstream close killed pending reverse-direction bytes.
+    Correct tunnel semantics are half-close: when a->b ends, signal EOF to
+    b's write side only -- the reverse direction keeps delivering until its
+    own peer closes."""
     try:
         while True:
             d=a.recv(65536)
             if not d:break
             b.sendall(d)
     except Exception:pass
-    for s in (a,b):
-        try:s.shutdown(socket.SHUT_RDWR)
-        except Exception:pass
+    try:
+        b.shutdown(socket.SHUT_WR)
+    except Exception:
+        pass
 
 def log(obj):
     obj=dict(obj);obj['ts']=time.time()

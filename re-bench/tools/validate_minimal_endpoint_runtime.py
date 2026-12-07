@@ -40,7 +40,15 @@ def smoke(variant,family):
              '/usr/bin/python3','/opt/sandbox_tokenharbor_bridge.py','/bin/sh','./run_valid.sh']
         env={'PATH':'/usr/local/bin:/usr/bin:/bin','HOME':'/home/nixon','USER':'nixon','LOGNAME':'nixon','LANG':'C.UTF-8','LC_ALL':'C.UTF-8','TMPDIR':'/tmp','PYTHONUNBUFFERED':'1'}
         p=subprocess.run(cmd,cwd=work,text=True,capture_output=True,timeout=45,env=env)
-        return {'variant':variant,'endpoint_family':family,'endpoint_directory':str(endpoint),'returncode':p.returncode,'expected_output_present':EXPECTED in p.stdout,'stdout_sha256':hashlib.sha256(p.stdout.encode()).hexdigest(),'stderr_tail':p.stderr[-300:],'secrets_preserved':False}
+        # LA-1183: stderr went into evidence verbatim while the report
+        # claimed no secret values -- a traceback printing licence/shard
+        # material would leak straight into the JSON.  Credential-shaped
+        # tokens (long hex/base64-ish runs) are masked before recording,
+        # and the redaction firing is visible per row.
+        tail = p.stderr[-300:]
+        import re as _re
+        redacted_tail, nsubs = _re.subn(r'[0-9a-fA-F]{32,}|[A-Za-z0-9+/]{40,}={0,2}', '<redacted-credential-shaped-token>', tail)
+        return {'variant':variant,'endpoint_family':family,'endpoint_directory':str(endpoint),'returncode':p.returncode,'expected_output_present':EXPECTED in p.stdout,'stdout_sha256':hashlib.sha256(p.stdout.encode()).hexdigest(),'stderr_tail':redacted_tail,'stderr_redactions':nsubs,'secrets_preserved':False}
     finally:
         shutil.rmtree(ws,ignore_errors=True)
 

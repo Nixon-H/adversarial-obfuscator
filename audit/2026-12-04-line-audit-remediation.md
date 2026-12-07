@@ -2435,3 +2435,10 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1166 (critical): verified already-fixed in-tree -- unknown pipeline flags default to unverified. Pinned.
 - LA-1167 (high): inventory rows carry evidence_class (manual-assertion vs scan-derived) and scan_contradicts_assertion flags with summary counters.
 - LA-1168 (high): completion orchestrator verifies the chain completion verdict before post-processing; incomplete chains refuse with exit 3. Pins: test_linefix_build_harness.py 73/73.
+
+- LA-1181 (high): artifact identity aggregation records all distinct hash/size identities per variant; inconsistency surfaced in JSON and markdown.
+- LA-1182 (medium): causal-validation claims conditional on evidence presence; missing evidence produces explicit MISSING status.
+- LA-1183 (high): endpoint smoke stderr_tail masks credential-shaped tokens with per-row redaction counts.
+- LA-1184 (critical): verified mostly-fixed in-tree; residual hard-coded print and exit status now derive from the genuine verdict.
+- LA-1185 (high): precision-analysis failures captured into state.
+- LA-1186 (high): CONNECT relay half-close semantics -- reverse-direction bytes no longer truncated. Pins: test_linefix_build_harness.py 97/97.

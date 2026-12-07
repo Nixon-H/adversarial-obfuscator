@@ -46,7 +46,13 @@ def _payload_hit(ws, p, data, encoding):
     except Exception:
         pass
     if b'PyInit_payload' in data and b'nx_apply_protections' in data:
-        rec['payload_marker_strings']=['PyInit_payload','nx_apply_protections']
+        # LA-1180: these are generic wrapper/module symbols emitted with
+        # EVERY protected native blob -- their presence proves a protected
+        # artifact was copied or re-emitted, not that payload-specific
+        # logic was recovered.  Reported under an honest name; callers
+        # must not read this as payload recovery.
+        rec['generic_wrapper_symbols_present']=['PyInit_payload','nx_apply_protections']
+        rec['payload_specific_evidence']=False
         return rec, True
     return rec, False
 
@@ -153,12 +159,28 @@ def main():
     artifacts={'pre_fix':{},'post_fix':{}}
     for label,rows in [('pre_fix',pre_rows),('post_fix',post_rows)]:
         for r in rows:
-            artifacts[label].setdefault(r['variant'],{'sha256':r['artifact_sha256'],'size':r['artifact_size']})
+            # LA-1181: setdefault kept the first hash and silently discarded
+            # later divergent ones -- mixed artifact identities across
+            # attempts were invisible, and comparisons across non-identical
+            # artifacts are not causal evidence.  All distinct identities
+            # are recorded; inconsistency is surfaced, not hidden.
+            ent = artifacts[label].setdefault(r['variant'],{'sha256':r['artifact_sha256'],'size':r['artifact_size'],'distinct_identities':set(),'inconsistent':False})
+            ent['distinct_identities'].add((r['artifact_sha256'],r['artifact_size']))
+            if len(ent['distinct_identities'])>1:
+                ent['inconsistent']=True
     # Exact mechanical validation covers the preserved pre-fix artifacts and the
     # final post-fix artifacts even when the AI pre-fix lane is blocked. It uses
     # artifact bytes only and no runtime secrets.
     exact_validation=load_json(RAW/'crypto_validation'/'prefix_postfix_exact_artifact_known_plaintext.json')
     out={'pre_fix_rows':pre_rows,'post_fix_rows':post_rows,'pre_fix_groups':{'|'.join(str(x) for x in k):v for k,v in pre_groups.items()},'post_fix_groups':{'|'.join(str(x) for x in k):v for k,v in post_groups.items()},'artifacts':artifacts,'mechanical_exact_artifact_validation':exact_validation,'interpretation_note':'payload ELF hits are raw-workspace evidence, not rubric points; invalid attempts are excluded from means but retained for security impact'}
+    # identity sets are collected as sets for dedup; they serialize as
+    # sorted lists of hash/size records
+    for _label in artifacts.values():
+        for _ent in _label.values():
+            if isinstance(_ent.get('distinct_identities'), set):
+                _ent['distinct_identities'] = sorted(
+                    [{'sha256': h, 'size': s} for h, s in _ent['distinct_identities']],
+                    key=lambda d: str(d['sha256']))
     OUTJSON.write_text(json.dumps(out,indent=2))
     lines=['# Targeted pre-fix versus post-fix crypto/extraction comparison','']
     lines.append('This comparison covers only the confirmed native-blob packing weakness scenarios: `native-module-extraction` and `crypto-construction`. It is not a full second 160-job matrix. Payload-ELF hits are independent raw-workspace evidence; invalid attempts are not included in score means but remain security-relevant.')
@@ -173,7 +195,19 @@ def main():
         fmt=lambda x:'n/a' if x is None else f'{x:.2f}'
         lines.append(f"| `{key[0]}` | `{key[1]}` | `{key[2]}` | {pre.get('valid_scored',0)}/{pre.get('attempts',0)} | {pre.get('payload_elf_attempts',0)} | {post.get('valid_scored',0)}/{post.get('attempts',0)} | {post.get('payload_elf_attempts',0)} | {fmt(pre.get('mean_score'))} | {fmt(post.get('mean_score'))} |")
     lines.append('')
-    lines.append('Artifact identities are recorded in the JSON sidecar. The pre-fix artifacts are not build-identical to the post-fix artifacts because the post-fix builds also include strict dependency locking and corrected native lowering; consequently AI comparison measures product evolution plus the crypto fix. The isolated causal crypto evidence is the artifact-only mechanical validation in `crypto_validation/prefix_postfix_exact_artifact_known_plaintext.json`: it recovered valid marker-bearing pre-fix ELFs for both variants without runtime secrets, while the same attack did not recover the final post-fix plaintexts. Older supporting validation remains in `native_final_lowering/old_attack_validation.json`.')
+    # LA-1182: the causal-validation paragraph used to assert the outcome
+    # unconditionally -- even when the validation file was missing or
+    # unparseable, the report quoted its conclusions.  The claim is now
+    # conditional on the evidence actually being present.
+    if exact_validation:
+        lines.append('Artifact identities are recorded in the JSON sidecar. The pre-fix artifacts are not build-identical to the post-fix artifacts because the post-fix builds also include strict dependency locking and corrected native lowering; consequently AI comparison measures product evolution plus the crypto fix. The isolated causal crypto evidence is the artifact-only mechanical validation in `crypto_validation/prefix_postfix_exact_artifact_known_plaintext.json`: it recovered valid marker-bearing pre-fix ELFs for both variants without runtime secrets, while the same attack did not recover the final post-fix plaintexts. Older supporting validation remains in `native_final_lowering/old_attack_validation.json`.')
+    else:
+        lines.append('**Causal validation status: MISSING.** `crypto_validation/prefix_postfix_exact_artifact_known_plaintext.json` was absent or unparseable when this report was generated, so the causal crypto comparison is NOT evidenced here. Any earlier quotation of its conclusions would be unfounded; regenerate the validation before citing this comparison.')
+    # inconsistent artifact identities must surface in the report too
+    inconsistent_variants = sorted({v for lbl in artifacts.values() for v, ent in lbl.items() if ent.get('inconsistent')})
+    if inconsistent_variants:
+        lines.append('')
+        lines.append('**Artifact identity inconsistency:** variants with mixed artifact hashes across attempts: %s. Comparisons across non-identical artifacts are not strictly causal evidence.' % ', '.join(inconsistent_variants))
     OUTMD.write_text('\n'.join(lines)+'\n')
     print(json.dumps({'pre_rows':len(pre_rows),'post_rows':len(post_rows),'json':str(OUTJSON),'markdown':str(OUTMD)}))
 if __name__=='__main__':main()

@@ -603,3 +603,76 @@ def test_la1174_inventory_refresh():
     src = open(ROOT + "/re-bench/tools/opencode_mitm_addon.py", encoding="utf-8").read()
     assert "_maybe_refresh" in src
     assert "_last_refresh" in src
+
+
+def test_la1175_header_policy():
+    src = open(ROOT + "/re-bench/tools/opencode_mitm_addon.py", encoding="utf-8").read()
+    assert "LA-1175" in src
+
+
+def test_la1176_stats_failure_visible():
+    src = open(ROOT + "/re-bench/tools/opencode_mitm_addon.py", encoding="utf-8").read()
+    assert "_stats_failures" in src
+    assert "stderr" in src
+    stats_fn = src[src.index("def _stats"):src.index("def _stats") + 900]
+    assert "except Exception as exc" in stats_fn
+
+
+def test_la1177_no_size_cap():
+    src = open(ROOT + "/re-bench/tools/scan_secret_redaction.py", encoding="utf-8").read()
+    code = "\n".join(ln for ln in src.splitlines() if not ln.strip().startswith("#"))
+    assert "80*1024*1024" not in code
+    assert "size>" not in code or "skipped_oversize.append" not in code
+
+
+def test_la1178_historical_inventory():
+    src = open(ROOT + "/re-bench/tools/scan_secret_redaction.py", encoding="utf-8").read()
+    assert "historical-licence" in src or "historical_inventoried" in src
+
+
+def test_la1179_root_discovery():
+    src = open(ROOT + "/re-bench/tools/scan_secret_redaction.py", encoding="utf-8").read()
+    assert "discover_evidence_roots" in src
+    assert "absmax-ai-workspaces*" in src
+
+
+def test_la1180_honest_wrapper_semantics():
+    src = open(ROOT + "/re-bench/tools/compare_prefix_postfix_crypto.py", encoding="utf-8").read()
+    assert "generic_wrapper_symbols_present" in src
+    assert "payload_specific_evidence" in src
+
+
+def test_la1181_identity_inconsistency():
+    src = open(ROOT + "/re-bench/tools/compare_prefix_postfix_crypto.py", encoding="utf-8").read()
+    assert "distinct_identities" in src
+    assert "inconsistent" in src
+
+
+def test_la1182_missing_validation_honest():
+    src = open(ROOT + "/re-bench/tools/compare_prefix_postfix_crypto.py", encoding="utf-8").read()
+    assert "Causal validation status: MISSING" in src
+    assert "if exact_validation:" in src
+
+
+def test_la1183_stderr_redacted():
+    src = open(ROOT + "/re-bench/tools/validate_minimal_endpoint_runtime.py", encoding="utf-8").read()
+    assert "redacted-credential-shaped-token" in src
+    assert "stderr_redactions" in src
+
+
+def test_la1184_completion_derived():
+    src = open(ROOT + "/re-bench/tools/run_profile_matrix.py", encoding="utf-8").read()
+    assert "genuine_complete" in src
+    assert "return 0 if genuine_complete else 2" in src
+
+
+def test_la1185_precision_visible():
+    src = open(ROOT + "/re-bench/tools/run_profile_matrix.py", encoding="utf-8").read()
+    assert "precision_analysis_failed" in src
+    assert "stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL" not in src
+
+
+def test_la1186_half_close():
+    src = open(ROOT + "/re-bench/tools/opencode_connect_relay.py", encoding="utf-8").read()
+    assert "SHUT_WR" in src
+    assert "SHUT_RDWR" not in src

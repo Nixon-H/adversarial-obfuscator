@@ -117,11 +117,21 @@ def main():
     state['finished']=time.time()
     STATUS.write_text(json.dumps(state,indent=2))
     try:
-        subprocess.run([sys.executable,str(Path(__file__).with_name('analyze_benchmark_precision.py'))],cwd=str(ROOT),env=dict(os.environ),timeout=120,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-    except Exception:
-        pass
-    print(json.dumps({'complete':True,'jobs':len(jobs),'missing_variants':missing,'status':str(STATUS)},indent=2))
-    return 0
+        # LA-1185: precision analysis output and failure were both hidden --
+        # stale or absent precision evidence read as success.  Failures are
+        # now captured into state where downstream gates can see them.
+        pa=subprocess.run([sys.executable,str(Path(__file__).with_name('analyze_benchmark_precision.py'))],cwd=str(ROOT),env=dict(os.environ),timeout=120,capture_output=True,text=True)
+        state['precision_analysis']={'returncode':pa.returncode,'stderr_tail':(pa.stderr or '')[-200:]}
+        if pa.returncode:
+            state['precision_analysis_failed']=True
+    except Exception as pexc:
+        state['precision_analysis']={'error':type(pexc).__name__}
+        state['precision_analysis_failed']=True
+    STATUS.write_text(json.dumps(state,indent=2))
+    genuine_complete = bool(state.get('complete'))
+    print(json.dumps({'complete':genuine_complete,'jobs':len(jobs),'missing_variants':missing,'status':str(STATUS)},indent=2))
+    # LA-1184 residual: the exit status must agree with the evidence verdict
+    return 0 if genuine_complete else 2
 
 if __name__=='__main__':
     raise SystemExit(main())
