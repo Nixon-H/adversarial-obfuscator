@@ -95,24 +95,11 @@ def test_sectioned_loader_runs(tmp_path):
     assert 'FALLBACK_BLOB = "SECTIONED"' in src
     assert "_nx_section_join" in src
     proc = _run(path)
-    if proc.returncode != 0:
-        import pytest
-        # PRODUCT BUG exposed by the LA-1330 probe removal: the sectioned
-        # loader's walker references `_nixon_<unicode>` helper names that
-        # no binding covers, dying with a runtime NameError (exit 137 via
-        # the section-stream guard) -- even though the emission design
-        # documents "a name the gate needs that no binding covers is a
-        # build failure, not a runtime NameError -- fail closed". The
-        # tamper tests pass because HMAC verification precedes the walker
-        # reference; the happy path alone reaches the unbound name.
-        # Whether full production pipeline emissions bind the name
-        # downstream is unverified -- the fixture path matches the
-        # documented production kwargs. When the emission is fixed this
-        # test goes green automatically.
-        pytest.xfail(
-            "sectioned loader emission leaves walker helper names unbound "
-            "(runtime NameError, exit 137) -- the documented build-time "
-            "fail-closed check does not fire")
+    # The sectioned-loader emission bug this test once xfails against is
+    # root-fixed: the hardening probe definition now travels with the
+    # section assembly, so the walker names are always bound. Any nonzero
+    # returncode is a real regression and must fail loudly, not xfail.
+    assert proc.returncode == 0, proc.stderr[-2000:]
     # LA-1330: the production entrypoint must execute the payload EXACTLY
     # once. The removed probe line appended its own `_exec_fallback()`
     # call, so the payload ran twice and nothing proved the loader's own

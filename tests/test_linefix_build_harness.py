@@ -1983,3 +1983,15 @@ def test_sectioned_probe_emitted():
     src = open(ROOT + "/obfuscator/core/pipeline.py", encoding="utf-8").read()
     assert "The probe definition must travel with its only" in src
     assert "apply_vars(HARDENING_SOURCE)" in src
+
+
+def test_la1453_fragments_functional():
+    src = open(ROOT + "/tests/test_loader_controls_wired.py", encoding="utf-8").read()
+    assert "test_split_bootstrap_fragments_are_functional_not_cosmetic" in src
+    assert "2-of-3 redundancy" in src
+
+
+def test_walrus_stride_honest():
+    src = open(ROOT + "/tests/test_artefact_gate.py", encoding="utf-8").read()
+    assert "test-authoring error" in src
+    assert "measured == 6" in src
