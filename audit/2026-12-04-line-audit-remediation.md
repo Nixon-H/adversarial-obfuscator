@@ -2635,3 +2635,7 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 - LA-1410 (high): snapshot-kill test now exercises the exact production enforcement shape (verdict-conditional _nx_kill with recording harness) in both directions -- mismatch reaches the ladder with the snapshot reason, clean verdict never kills. The fake-kill tautology is gone.
 - LA-1412 (high): builder comparison now decrypts the emitted section ciphertext with the documented keystream construction and pins both the embedded MAC tag and recovered plaintext. Diagnostic: keystream is sha256(key+nonce+counter_be) counter-mode, data layout is XOR(tag32+plaintext).
+
+- LA-1411 (high): verified already root-fixed by LA-315/LA-808 reconciliations -- empty attack severity fails closed at 0.0, missing regression evidence is 0.0 not a neutral 0.5.
+- LA-1414 (medium): shard env var restored after transform via try/finally -- no more process-global leakage into later tests.
+- LA-1415 (medium): farm-workflow shard scan parses the complete function via AST -- measured proof the old 12,000-char window missed 78%% of the 56,697-byte function body.

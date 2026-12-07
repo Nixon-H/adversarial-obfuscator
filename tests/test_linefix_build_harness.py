@@ -1825,3 +1825,14 @@ def test_la1412_ciphertext_compared():
     src = open(ROOT + "/tests/test_crypto_test_vectors.py", encoding="utf-8").read()
     assert "embedded_tag" in src
     assert "recovered == expected" in src
+
+
+def test_la1414_env_restored():
+    src = open(ROOT + "/tests/test_string_key_env.py", encoding="utf-8").read()
+    assert "finally:" in src and "os.environ.pop(SHARD_VAR" in src
+
+
+def test_la1415_full_function_scan():
+    src = open(ROOT + "/tests/test_string_key_env.py", encoding="utf-8").read()
+    assert "driver_start + 12000" not in src
+    assert "end_lineno" in src

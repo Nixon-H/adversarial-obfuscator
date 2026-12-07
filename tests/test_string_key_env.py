@@ -56,10 +56,22 @@ _ON = ["cfg_flatten", "opaque_predicates", "bogus_exceptions", "mba_subs",
 
 def _build(keyless: bool) -> str:
     o = {k: True for k in _ON}
+    # LA-1414: the shard is needed only during the transform -- restore
+    # process-global state instead of leaking it into every later test in
+    # this pytest process.
+    sentinel = object()
+    prior = os.environ.get(SHARD_VAR, sentinel)
     if keyless:
         os.environ[SHARD_VAR] = "c" * 64
         o["string_key_env"] = SHARD_VAR
-    out = ObfuscationTransformer(seed=4242).transform(SOURCE, options=o)
+    try:
+        out = ObfuscationTransformer(seed=4242).transform(SOURCE, options=o)
+    finally:
+        if keyless:
+            if prior is sentinel:
+                os.environ.pop(SHARD_VAR, None)
+            else:
+                os.environ[SHARD_VAR] = prior
     if isinstance(out, tuple):
         out = out[0]
     return out
@@ -208,9 +220,15 @@ def test_the_farm_workflow_does_not_receive_the_shard():
     src = open(os.path.join(os.path.dirname(__file__), "..",
                             "obfuscator", "core", "utils.py"),
                encoding="utf-8").read()
-    driver_start = src.find("def create_workflow")
-    assert driver_start != -1
-    body = src[driver_start:driver_start + 12000]
+    # LA-1415: parse the complete function via AST instead of a fixed
+    # 12,000-character window -- a shard reference after that arbitrary
+    # boundary was invisible to the scan.
+    import ast as _ast
+    tree = _ast.parse(src)
+    fn = next(n for n in _ast.walk(tree)
+              if isinstance(n, _ast.FunctionDef) and n.name == "create_workflow")
+    lines = src.splitlines(keepends=True)
+    body = "".join(lines[fn.lineno - 1:fn.end_lineno])
     for leak in ("NX_SEAL_SHARD", "string_key_env", "shard"):
         assert leak not in body, (
             "the farm workflow references %r; the shard must stay off the "
