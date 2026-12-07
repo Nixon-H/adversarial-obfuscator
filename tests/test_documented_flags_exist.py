@@ -123,9 +123,15 @@ def _documented_flags():
         # mention flags no CLI accepts -- that is their point.  Flag
         # mentions everywhere else must resolve live.
         for line in text.splitlines():
-            if "retired" in line.lower():
-                continue
+            lowered = line.lower()
             for match in re.finditer(r"(?<![\w-])(--[a-z0-9][a-z0-9\-]*)", line):
+                # LA-1355: skipping the whole line let a LIVE flag evade
+                # the gate merely by sharing a line with retirement prose.
+                # Only a mention that the word "retired" introduces -- i.e.
+                # appears after it on the line -- is exempt.
+                retired_at = lowered.find("retired")
+                if retired_at >= 0 and match.start() > retired_at:
+                    continue
                 found.setdefault(match.group(1), set()).add(rel)
     return found
 

@@ -2585,3 +2585,6 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1350 (high): verified already root-fixed in-tree -- the LA-381 reconciliation deduplicates cycle rotations and the test pins the single-cycle emission (19/19 pass).
 - LA-1352 (medium): negative-index regression pins exact binding multiplicity -- each expected value exactly once, no coincidence credit from unrelated namespace constants.
 - LA-1353 (medium): review-package scan is negation-aware now -- affirmative claims fail, accurate negative statements pass; both directions adversarially verified (including a bare-no determiner gap the first regex missed).
+
+- LA-1355 (medium): documented-flag extraction is position-aware -- only mentions the word retired introduces are exempt; a live flag sharing the line with retirement prose is checked again.
+- LA-1356 (high): remote-attestation replay reality pinned honestly -- verify_response is stateless BY DESIGN (no nonce store exists in the API); new tests pin both the stateless re-verification semantics and the skew-window refusal that is the actual mitigation, replacing the misleading never-replay-shaped coverage.

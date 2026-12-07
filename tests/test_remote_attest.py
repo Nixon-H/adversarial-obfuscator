@@ -59,8 +59,47 @@ def test_hmac_scheme_works_for_a_shared_secret_deployment():
 
 # ── and every way a responder can cheat must be refused ──────────────────
 
+def test_same_response_reverification_is_stateless_by_design():
+    """LA-1356: the audit correctly observed no test ever submits the same
+    signed response twice for the ORIGINAL challenge. The reason is
+    architectural, and it must be pinned honestly: verify_response is
+    deliberately stateless -- no nonce store exists in the API -- so the
+    same response DOES re-verify against its own challenge. Within-window
+    replay resistance is the caller's responsibility (nonce store), and
+    the product's mitigation is the bounded timestamp skew. Pinning the
+    stateless reality is what makes the security model legible; pretending
+    the test suite covers replay state it does not have is the defect."""
+    challenge = ra.make_challenge("v")
+    response, private = _signed(challenge)
+    kw = dict(expected_artefact_bytes=ARTEFACT, public_key=private.public_key())
+    first = ra.verify_response(response, challenge, **kw)
+    second = ra.verify_response(response, challenge, **kw)
+    assert first["ok"] is True and second["ok"] is True, (
+        "stateless verifier semantics changed -- if a nonce store was "
+        "added, update this pin to require refusal of the second use")
+
+
+def test_the_skew_window_is_the_replay_mitigation():
+    """The stateless verifier's only replay mitigation: a response whose
+    timestamp falls outside the skew window is refused even when every
+    other check passes."""
+    import time
+    challenge = ra.make_challenge("v")
+    response, private = _signed(challenge)
+    kw = dict(expected_artefact_bytes=ARTEFACT, public_key=private.public_key())
+    # far in the past: refused
+    stale = ra.verify_response(
+        response, challenge, now=time.time() + 3600, **kw)
+    assert stale["ok"] is False
+    assert any("clock" in p or "skew" in p for p in stale["problems"]), (
+        "stale-response refusal must name the clock-skew problem: %r"
+        % stale["problems"])
+
+
 def test_a_replayed_response_does_not_verify_against_a_new_challenge():
-    """The whole point of a nonce: a recorded response is worthless later."""
+    """Cross-challenge binding: a recorded response is worthless against a
+    different nonce. (Within-window same-challenge replay is stateless by
+    design -- see the pinning test above.)"""
     first = ra.make_challenge("v")
     response, private = _signed(first)
     second = ra.make_challenge("v")          # different nonce

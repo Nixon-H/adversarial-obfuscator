@@ -1633,3 +1633,15 @@ def test_la1353_negation_aware_scan():
     src = open(ROOT + "/tests/test_review_packages_executable.py", encoding="utf-8").read()
     assert "negation" in src
     assert not any(l.strip() == 'assert "independently reviewed" not in lowered, (' for l in src.splitlines())
+
+
+def test_la1355_position_aware_exemption():
+    src = open(ROOT + "/tests/test_documented_flags_exist.py", encoding="utf-8").read()
+    assert "match.start() > retired_at" in src
+    assert not any(l.strip() == 'if "retired" in line.lower():' for l in src.splitlines())
+
+
+def test_la1356_stateless_replay_honesty():
+    src = open(ROOT + "/tests/test_remote_attest.py", encoding="utf-8").read()
+    assert "test_same_response_reverification_is_stateless_by_design" in src
+    assert "test_the_skew_window_is_the_replay_mitigation" in src
