@@ -121,19 +121,35 @@ def test_cloudflare_worker_bindings_use_secret_text(monkeypatch):
                for item in bindings.values() if item["name"] != "LICENSES")
 
 
-def test_cloud_licence_private_key_generation_is_not_seed_reduced():
-    """The cloud licence key sampler must not collapse to a 32-bit seed."""
-    import os
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    source = open(os.path.join(root, "obfuscator", "core", "pipeline.py"),
-                  encoding="utf-8").read()
-    start = source.find("ntru_priv_key = None")
-    end = source.find("if auto_cf:", start)
-    assert start >= 0 and end > start
-    block = source[start:end]
-    assert "secrets.SystemRandom()" in block
-    assert "secrets.randbits(32)" not in block
-    assert "random.Random(s_s)" not in block
+def test_cloud_licence_private_key_generation_is_not_seed_reduced(monkeypatch):
+    """LA-1328 runtime control: real keys differ; seeded draws do not.
+
+    Positive control: two production helper invocations produce distinct,
+    correctly weighted sparse trinary private keys.  Negative control: when
+    SystemRandom is replaced by a fixed-seed PRNG the same invocation pattern
+    collides, showing this test discriminates the audited defect rather than
+    merely matching source text.
+    """
+    import ast
+    import random
+    from obfuscator.core import pipeline
+
+    real_system_random = pipeline.secrets.SystemRandom
+    monkeypatch.setattr(pipeline.secrets, "SystemRandom", lambda: random.Random(7))
+    seeded_a, _ = pipeline._generate_sparse_ntru_keypair()
+    seeded_b, _ = pipeline._generate_sparse_ntru_keypair()
+    assert seeded_a == seeded_b, "negative-control seeded sampler must collide"
+    monkeypatch.setattr(pipeline.secrets, "SystemRandom", real_system_random)
+
+    priv_a, pub_a_text = pipeline._generate_sparse_ntru_keypair()
+    priv_b, _ = pipeline._generate_sparse_ntru_keypair()
+    assert len(priv_a) == 509
+    assert sorted(set(priv_a)) == [-1, 0, 1]
+    assert sum(1 for x in priv_a if x) == 30
+    assert priv_a != priv_b, "production key draws must be independent OS-backed samples"
+    pub_a = ast.literal_eval(pub_a_text)
+    assert len(pub_a) == 509
+    assert all(0 <= coeff < 2048 for coeff in pub_a)
 
 
 def test_local_master_key_write_is_atomic_private_and_symlink_safe(tmp_path):
