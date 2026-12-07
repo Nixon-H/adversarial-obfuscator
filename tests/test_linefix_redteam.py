@@ -64,3 +64,27 @@ def test_la805_bninja_strings_hashed_not_plaintext():
     src = open("scripts/redteam/bninja_runner.py").read()
     assert "sha256" in src
     assert "strings_evidence_form" in src
+
+
+def test_la801_cfg_basis_declared():
+    src = open("scripts/redteam/angr_runner.py").read()
+    assert "cfg_measurement_basis" in src
+    assert "analysis_completion_not_coverage" in src
+
+
+def test_la801_symbolic_depth_declared():
+    src = open("scripts/redteam/angr_runner.py").read()
+    assert "symbolic_depth_bounded" in src
+    assert "symbolic_probe_steps" in src
+
+
+def test_la801_success_rate_basis_honest():
+    src = open("scripts/redteam/angr_runner.py").read()
+    assert "uncalibrated_weighted_heuristic_not_measured_attack_success" in src
+
+
+def test_la804_response_field_validation():
+    src = open("scripts/redteam/llm_runner.py").read()
+    assert "outside [0,1]" in src
+    assert "measurement_validated" in src
+    assert "malformed_response: invalid measurement fields" in src

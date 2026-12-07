@@ -305,10 +305,41 @@ def run_llm_attack(source_path, output_dir):
             attempt_errors.append(err)
 
     if response_data:
-        result["intent_recovered"] = response_data.get("intent_recovered", False)
-        result["confidence_level"] = response_data.get("confidence_level", 0.0)
-        result["original_algorithm_guessed"] = response_data.get("original_algorithm_guessed", "unknown")
-        result["deobfuscation_suggestions"] = response_data.get("deobfuscation_suggestions", [])
+        # LA-804: provider response fields were trusted without type or
+        # range validation -- confidence_level 999 or intent_recovered
+        # "yes" passed straight into security scoring.  Fields are now
+        # validated: wrong types or out-of-range values invalidate the
+        # measurement (measurement failure, honest unavailability) --
+        # they are never silently clamped into evidence.
+        validation_errors = []
+        intent = response_data.get("intent_recovered", False)
+        if not isinstance(intent, bool):
+            validation_errors.append(f"intent_recovered type {type(intent).__name__}")
+        confidence = response_data.get("confidence_level", 0.0)
+        if not isinstance(confidence, (int, float)) or isinstance(confidence, bool):
+            validation_errors.append(f"confidence_level type {type(confidence).__name__}")
+        elif not (0.0 <= confidence <= 1.0):
+            validation_errors.append(f"confidence_level {confidence} outside [0,1]")
+        algorithm = response_data.get("original_algorithm_guessed", "unknown")
+        if not isinstance(algorithm, str):
+            validation_errors.append("original_algorithm_guessed not a string")
+        suggestions = response_data.get("deobfuscation_suggestions", [])
+        if not isinstance(suggestions, list) or not all(isinstance(s, str) for s in suggestions):
+            validation_errors.append("deobfuscation_suggestions not a list of strings")
+
+        if validation_errors:
+            response_data = None
+            attempt_errors.append(
+                "malformed_response: invalid measurement fields ("
+                + "; ".join(validation_errors)[:200] + ")"
+            )
+
+    if response_data:
+        result["intent_recovered"] = intent
+        result["confidence_level"] = float(confidence)
+        result["original_algorithm_guessed"] = algorithm
+        result["deobfuscation_suggestions"] = suggestions
+        result["measurement_validated"] = True
         result["analysis_time_ms"] = (time.time() - start) * 1000
 
         os.makedirs(output_dir, exist_ok=True)

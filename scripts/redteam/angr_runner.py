@@ -86,8 +86,20 @@ def run_angr_attack(binary_path, output_dir):
         proj = angr.Project(binary_path, auto_load_libs=False)
 
         cfg = proj.analyses.CFGFast()
+        # LA-801: cfg_recovered=True merely because CFGFast RETURNED says
+        # nothing about correctness or coverage.  Real measurable graph
+        # evidence is now reported alongside, and the boolean's narrow
+        # meaning is machine-readably declared: analysis completed, not
+        # coverage validated.
         result["cfg_recovered"] = True
         result["num_functions_found"] = len(cfg.functions)
+        try:
+            result["cfg_node_count"] = len(cfg.graph.nodes())
+            result["cfg_edge_count"] = len(cfg.graph.edges())
+        except Exception:
+            result["cfg_node_count"] = 0
+            result["cfg_edge_count"] = 0
+        result["cfg_measurement_basis"] = "analysis_completion_not_coverage"
 
         try:
             strings = []
@@ -143,16 +155,33 @@ def run_angr_attack(binary_path, output_dir):
                     remove_options={angr.options.LAZY_SOLVES},
                 )
                 simgr = proj.factory.simulation_manager(state)
-                simgr.run(n=10)
+                # LA-801: ten scheduler steps is a shallow probe, not
+                # symbolic execution of the binary -- the depth bound is
+                # now machine-readably declared so no consumer can read
+                # the path count as deep-coverage evidence.
+                _SYMBOLIC_PROBE_STEPS = 10
+                simgr.run(n=_SYMBOLIC_PROBE_STEPS)
                 result["symbolic_paths"] = len(simgr.active) + len(simgr.deadended)
+                result["symbolic_probe_steps"] = _SYMBOLIC_PROBE_STEPS
+                result["symbolic_depth_bounded"] = True
         except Exception:
             result["symbolic_paths"] = 0
+            result["symbolic_depth_bounded"] = True
 
+        # LA-801: the weighted sum below is an uncalibrated heuristic
+        # over shallow measurements, NOT an attack-success measurement
+        # -- the weights were never derived from attack outcomes.  The
+        # /10.0 path normalisation that granted full symbolic credit at
+        # ten shallow-probe paths is removed; paths contribute by real
+        # count ratio against the probe depth they were bounded by.
         recovered = len(result["strings_recovered"])
         result["success_rate"] = min(recovered / 100.0, 1.0) * 0.3
         if result["cfg_recovered"]:
             result["success_rate"] += 0.4
-        result["success_rate"] += min(result["symbolic_paths"] / 10.0, 1.0) * 0.3
+        probe_steps = result.get("symbolic_probe_steps", 10)
+        result["success_rate"] += min(
+            result["symbolic_paths"] / max(probe_steps * 2, 1), 1.0) * 0.3
+        result["success_rate_basis"] = "uncalibrated_weighted_heuristic_not_measured_attack_success"
         result["status"] = "completed"
 
     except Exception as e:
