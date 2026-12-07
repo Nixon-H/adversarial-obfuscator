@@ -544,3 +544,58 @@ class TestSigmaProtocolInteractive:
         # order-2 element (p-1 = -1 has order 2, outside order-q subgroup)
         assert proto.verify(22, c, s, y) is False
         assert proto.verify(t, c, s, 22) is False
+
+
+class TestParameterGenerationRegression:
+    """Regression: default parameter construction must terminate.
+
+    Before the RFC 3526 standardisation, generate_parameters performed a
+    fresh safe-prime search at every construction; a 2048-bit safe prime
+    requires both q and 2q+1 prime, making the search computationally
+    infeasible in pure Python -- every default StateBoundProver() hung
+    inside Miller-Rabin (observed: 70+ minutes wall time in a partition
+    run).  The standardised groups are exactly as strong as fresh ones
+    because discrete-log security depends on group order, not parameter
+    secrecy.
+    """
+
+    def test_default_construction_terminates_promptly(self):
+        import time
+        from scripts.zk_state.prover import StateBoundProver
+        start = time.time()
+        StateBoundProver()
+        elapsed = time.time() - start
+        assert elapsed < 30, (
+            "parameter construction took %.1fs -- infeasible-generation "
+            "regression" % elapsed)
+
+    def test_group_is_structurally_valid_safe_prime(self):
+        from scripts.zk_state.sigma_protocol import generate_parameters
+        g = generate_parameters(2048)
+        assert g.p.bit_length() == 2048
+        assert 2 * g.q + 1 == g.p, "p must equal 2q+1 (safe prime)"
+        # g=4 is a quadratic residue in any safe-prime group; order-q
+        # membership is the construction contract the prover relies on.
+        assert pow(g.g, g.q, g.p) == 1
+        assert pow(g.g, 2, g.p) != 1, "generator must not be low-order"
+
+    def test_minimum_security_monotonicity(self):
+        """bits is a minimum-security floor: stronger never weaker."""
+        from scripts.zk_state.sigma_protocol import generate_parameters
+        assert generate_parameters(2048).p.bit_length() >= 2048
+        assert generate_parameters(1024).p.bit_length() >= 2048
+        assert generate_parameters(3072).p.bit_length() >= 3072
+
+    def test_roundtrip_proof_with_standard_group(self):
+        """Full proof roundtrip on default-constructed parameters."""
+        from scripts.zk_state.prover import StateBoundProver
+        from scripts.zk_state.verifier import StateBoundVerifier
+        prover = StateBoundProver()
+        verifier = StateBoundVerifier(group=prover.group)
+        proof = prover.prove_execution(
+            {"_function": "fn:test", "x": 1}, 0xCAFE)
+        result = verifier.verify_execution(proof, 0xCAFE)
+        assert result.valid, "roundtrip proof on default group must verify"
+        # Negative control: same proof against wrong state must fail.
+        bad = verifier.verify_execution(proof, 0xBEEF)
+        assert not bad.valid
