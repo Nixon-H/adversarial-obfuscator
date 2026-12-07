@@ -95,7 +95,17 @@ def test_remapped_program_still_executes():
     assert out["regs"][1] == 42
 
 
-def test_dispatch_table_is_deobfuscated_in_generated_c():
+def test_dispatch_table_is_deobfuscated_in_generated_c(tmp_path):
+    """LA-1319: compile and execute the generated C interpreter.
+
+    Positive control: a remapped program using a >255-byte absolute jump
+    stores 42 in VM memory.  Negative control: replacing ADD by SUB in the
+    same physical stream produces a different byte.  Source-substring checks
+    cannot discriminate either behaviour.
+    """
+    import ctypes
+    import shutil
+    import subprocess
     from vm import generate_ephemeral_interpreter_source
 
     omap = generate_ephemeral_opcode_map(b'dispatch-seed', 256)
@@ -104,6 +114,58 @@ def test_dispatch_table_is_deobfuscated_in_generated_c():
 
     assert '#define VM_DISPATCH_KEY 0x5A' in source
     assert 'VM_DISPATCH_TABLE[phys_opcode] ^ VM_DISPATCH_KEY' in source
+
+    compiler = shutil.which('gcc') or shutil.which('cc')
+    assert compiler, 'a C compiler is required for generated-interpreter execution coverage'
+    c_path = tmp_path / 'ephemeral_vm.c'
+    so_path = tmp_path / 'ephemeral_vm.so'
+    c_path.write_text(source, encoding='utf-8')
+    build = subprocess.run(
+        [compiler, '-std=c99', '-Wall', '-Wextra', '-Werror', '-shared', '-fPIC',
+         str(c_path), '-o', str(so_path)],
+        capture_output=True, text=True, timeout=30)
+    assert build.returncode == 0, build.stderr
+
+    def inst(opcode, operands=()):
+        return bytes(VMInstruction(opcode, list(operands)).encode(omap))
+
+    target = 260
+    prologue = inst(VMOpcode.JMP, [(VMOperand.ABS_ADDR, target)])
+    assert len(prologue) == 5
+    padding_len = target - len(prologue)
+    padding = inst(VMOpcode.NOP) * padding_len
+    program = (
+        prologue + padding +
+        inst(VMOpcode.MOV, [(VMOperand.REG, 1), (VMOperand.IMM8, 20), (VMOperand.IMM8, 0)]) +
+        inst(VMOpcode.MOV, [(VMOperand.REG, 2), (VMOperand.IMM8, 22), (VMOperand.IMM8, 0)]) +
+        inst(VMOpcode.ADD, [(VMOperand.REG, 1), (VMOperand.REG, 2)]) +
+        inst(VMOpcode.MOV, [(VMOperand.REG, 3), (VMOperand.IMM8, 0), (VMOperand.IMM8, 0)]) +
+        inst(VMOpcode.STORE, [(VMOperand.REG, 1), (VMOperand.REG, 3)]) +
+        inst(VMOpcode.HALT)
+    )
+    assert len(program) > target
+
+    lib = ctypes.CDLL(str(so_path))
+    inp = ctypes.create_string_buffer(b'x', 1)
+
+    def run(bytecode):
+        out = ctypes.create_string_buffer(16)
+        out_len = ctypes.c_size_t(0)
+        rc = lib.vm_execute(bytecode, len(bytecode), None, inp, 1, out, 16, ctypes.byref(out_len))
+        return rc, out_len.value, out.raw
+
+    rc, out_len, positive = run(program)
+    assert rc == 1
+    assert out_len == 1
+    assert positive[0] == 42
+
+    add_encoding = bytes([omap[VMOpcode.ADD], 1, 2])
+    sub_encoding = bytes([omap[VMOpcode.SUB], 1, 2])
+    negative_program = program.replace(add_encoding, sub_encoding, 1)
+    assert negative_program != program
+    _rc, _out_len, negative = run(negative_program)
+    assert negative[0] != 42
+    assert negative[0] == (20 - 22) & 0xFF
 
 
 @pytest.mark.parametrize('opcode,width', [
