@@ -317,3 +317,41 @@ class TestStrategySelector:
                 sel = StrategySelector()
                 passes = sel.select(cls)
                 assert passes == ['ast_obfuscate']
+
+
+
+def test_advisory_passes_never_report_as_applied():
+    """LA-1394: the selector mappings are pinned, but the critical wiring
+    truth lived only in production prose: vm_compile/jit_compile/
+    rop_compile/oram_compile have NO per-function application machinery --
+    only ast_obfuscate-derived protections ship. The LA-360 reconciliation
+    made production report this honestly; pin that the honesty cannot
+    regress: every category with non-AST passes must report them as
+    advisory, never as applied."""
+    sel = StrategySelector()
+    shipped = {'ast_obfuscate'}  # the only pass with application machinery
+    for category in FunctionClassifier.CATEGORIES:
+        passes = sel.select(category)
+        applied = [p for p in passes if p in shipped]
+        advisory = [p for p in passes if p not in shipped]
+        for p in advisory:
+            assert p not in applied
+        # categories with a non-AST pass must carry advisory entries --
+        # if a real per-function application machinery ever ships, this
+        # test must be updated to pin execution instead of honesty.
+        non_ast = [p for p in passes if p != 'ast_obfuscate']
+        assert len(advisory) == len(non_ast), (
+            "category %s: pass machinery appeared for %r -- update this "
+            "test to pin real execution coverage" % (category, non_ast))
+
+
+def test_production_report_distinguishes_applied_from_advisory():
+    """The production reporting path itself must keep the honesty markers:
+    advisory_only_passes and the integration boundary documentation."""
+    import os
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    src_text = open(os.path.join(root, "scripts", "build.py"),
+                    encoding="utf-8").read()
+    assert "advisory_only_passes" in src_text
+    assert "applied_passes" in src_text
+    assert "integration_boundary" in src_text

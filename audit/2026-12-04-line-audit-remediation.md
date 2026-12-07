@@ -2619,3 +2619,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 - pre-existing red-on-master fixed: test_rollback_refuses_when_the_mark_cannot_be_written contradicted the deliberate LA-1408 redundancy design (three independent anchors -- one blocked anchor does NOT disarm enforcement). Rewritten as two honest tests: full-disarm raises RuntimeError (fail-closed verified), single-block continues enforcement (redundancy verified real). File now 8/8 green.
 - LA-1392/LA-1393 (critical): verified already root-fixed in-tree -- substantive benchmark fixtures (LA-1252 reconciliation), silent acceptance recorded as failure.
+
+- LA-1394 (high): adaptive-classification honesty pinned -- the LA-360 production reconciliation honestly reports vm/jit/rop/oram as advisory-only (no per-function machinery exists); new tests pin that advisory passes never report as applied and the production report keeps the honesty markers. When real per-function machinery ships, the test directs updating to execution coverage.

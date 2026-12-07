@@ -1757,3 +1757,9 @@ def test_la1390_one_shot_symlink_correct():
     tsrc = open(ROOT + "/tests/test_access_gates_sectioned.py", encoding="utf-8").read()
     assert "test_one_shot_never_destroys_a_tokenless_victim" in tsrc
     assert "one-shot is void through symlinks" in tsrc
+
+
+def test_la1394_advisory_honesty_pinned():
+    src = open(ROOT + "/tests/test_adaptive_classifier.py", encoding="utf-8").read()
+    assert "test_advisory_passes_never_report_as_applied" in src
+    assert "test_production_report_distinguishes_applied_from_advisory" in src
