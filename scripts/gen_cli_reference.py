@@ -128,9 +128,10 @@ def _help_text(target: str = "build") -> str:
         cmd = [sys.executable, "-m", "obfuscator.core.pipeline", "build", "--help"]
     else:
         cmd = [sys.executable, os.path.join(ROOT, "scripts", "build.py"), "--help"]
-    # Pin the terminal width: argparse wraps --help to COLUMNS, and the
-    # generated reference must not depend on the caller's terminal.
-    env = dict(os.environ, COLUMNS="80")
+    # Pin the terminal width AND locale: argparse wraps --help to
+    # COLUMNS, and the generated reference must not depend on the
+    # caller's terminal or locale environment (LA-594).
+    env = dict(os.environ, COLUMNS="80", LC_ALL="C", LANG="C")
     proc = subprocess.run(
         cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
         cwd=ROOT, env=env,
@@ -422,7 +423,16 @@ def main(argv: list[str]) -> int:
         document = open(CLI_DOC, encoding="utf-8").read()
         for target, start, end, options, block in built:
             document = splice(block, document, start, end)
-        open(CLI_DOC, "w", encoding="utf-8").write(document)
+        # LA-594: write atomically with an explicit encoding.  The
+        # pre-fix truncated-and-rewrote CLI.md in place, so an
+        # interruption mid-write left a truncated document behind.
+        # Write the full content to a temporary sibling and os.replace
+        # it over the target -- readers only ever see the old or the
+        # new complete document, never a partial one.
+        tmp_path = CLI_DOC + ".tmp"
+        with open(tmp_path, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(document)
+        os.replace(tmp_path, CLI_DOC)
         print("wrote " + ", ".join(f"{t}: {len(o)}" for t, _, _, o, _ in built))
         return 0
 

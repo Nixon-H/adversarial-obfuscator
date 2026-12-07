@@ -14,7 +14,7 @@ Options:
     --obfuscated-py PATH    Obfuscated .py file from 15(14).py (required)
     --python-dll PATH       Python DLL to embed (compressed with zlib)
     --rust-exe PATH         Rust Windows EXE to embed (compressed with zlib)
-    --output PATH           Output path for payload.h (default: ./payload.h)
+    --output PATH           Output path for payload.h (default: <repo>/native/payload.h)
 
 The encoding scheme for NIXON_WORD_ARRAY / NIXON_DICT:
   - NIXON_DICT[256] maps each byte value 0–255 to a unique random string.
@@ -211,19 +211,24 @@ def _build_placeholder_dll() -> str:
     )
 
 
-def _build_compressed_dll(data: bytes) -> str:
-    """Return C declarations for a zlib-compressed Python DLL."""
+def _build_compressed_dll(data: bytes) -> tuple[str, int]:
+    """Return (C declarations, compressed length) for a zlib-compressed Python DLL.
+
+    LA-598: the compressed length rides along with the section so callers
+    never recompress the same binary just to print a number.
+    """
     compressed = zlib.compress(data)
     clen = len(compressed)
     olen = len(data)
     body = _format_bytes(compressed)
+    del compressed  # the hex text now carries the content; release the binary copy
     return (
         f"constexpr size_t NIXON_DLL_COMPRESSED_LEN = {clen};\n"
         f"constexpr size_t NIXON_DLL_ORIGINAL_LEN   = {olen};\n"
         f"const uint8_t NIXON_PYTHON_DLL[NIXON_DLL_COMPRESSED_LEN] = {{\n"
         f"{body}\n"
         f"}};"
-    )
+    ), clen
 
 
 def _build_placeholder_rust() -> str:
@@ -235,19 +240,24 @@ def _build_placeholder_rust() -> str:
     )
 
 
-def _build_compressed_rust(data: bytes) -> str:
-    """Return C declarations for a zlib-compressed Rust binary."""
+def _build_compressed_rust(data: bytes) -> tuple[str, int]:
+    """Return (C declarations, compressed length) for a zlib-compressed Rust binary.
+
+    LA-598: the compressed length rides along with the section so callers
+    never recompress the same binary just to print a number.
+    """
     compressed = zlib.compress(data)
     clen = len(compressed)
     olen = len(data)
     body = _format_bytes(compressed)
+    del compressed  # the hex text now carries the content; release the binary copy
     return (
         f"constexpr size_t NIXON_RUST_COMPRESSED_LEN = {clen};\n"
         f"constexpr size_t NIXON_RUST_ORIGINAL_LEN   = {olen};\n"
         f"const uint8_t NIXON_RUST_BINARY[NIXON_RUST_COMPRESSED_LEN] = {{\n"
         f"{body}\n"
         f"}};"
-    )
+    ), clen
 
 
 def generate_payload_h(
@@ -315,8 +325,12 @@ def generate_payload_h(
         with open(python_dll_path, "rb") as f:
             dll_data = f.read()
         print(f"  [PYTHON_DLL] {len(dll_data)} B  .. compressed → ", end="", flush=True)
-        dll_section = _build_compressed_dll(dll_data)
-        print(f"{len(zlib.compress(dll_data))} B")
+        # LA-598: compress exactly once -- the section builder returns
+        # the compressed length alongside the text so no second
+        # full-binary compression happens just to print a number.
+        dll_section, dll_clen = _build_compressed_dll(dll_data)
+        print(f"{dll_clen} B")
+        del dll_data  # raw binary no longer needed; do not multiply peak memory
     else:
         dll_section = _build_placeholder_dll()
 
@@ -325,8 +339,9 @@ def generate_payload_h(
         with open(rust_exe_path, "rb") as f:
             rust_data = f.read()
         print(f"  [RUST_BINARY] {len(rust_data)} B  .. compressed → ", end="", flush=True)
-        rust_section = _build_compressed_rust(rust_data)
-        print(f"{len(zlib.compress(rust_data))} B")
+        rust_section, rust_clen = _build_compressed_rust(rust_data)
+        print(f"{rust_clen} B")
+        del rust_data  # raw binary no longer needed; do not multiply peak memory
     else:
         rust_section = _build_placeholder_rust()
 
@@ -361,7 +376,7 @@ def main() -> None:
     parser.add_argument("--rust-exe",
                         help="Path to Rust Windows EXE to embed (zlib-compressed)")
     parser.add_argument("--output", default=None,
-                        help="Output path for payload.h (default: ./payload.h)")
+                        help="Output path for payload.h (default: <repo>/native/payload.h)")
 
     args = parser.parse_args()
 
