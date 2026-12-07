@@ -2598,3 +2598,12 @@ def test_la1521_emitted_decrypt_paths_execute():
     assert "test_emitted_decrypt_paths_execute_and_reject_before_plaintext_use" in src
     assert "consumed == []" in src
     assert "stream_fn(bad_b85, key) is None" in src
+
+
+def test_la1395_writable_memory_scan_is_live_executable_evidence():
+    src = open(ROOT + "/tests/test_aead_migration.py", encoding="utf-8").read()
+    assert "test_runtime_key_is_not_recoverable_from_writable_memory_after_payload_entry" in src
+    assert "test_runtime_key_scanner_positive_and_negative_controls" in src
+    assert '"/proc/self/maps"' in src
+    assert "positive.returncode == 77" in src
+    assert "planted.returncode == 77" in src

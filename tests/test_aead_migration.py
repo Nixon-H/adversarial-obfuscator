@@ -274,68 +274,201 @@ def test_atomic_key_write_failure_leaves_no_final_or_temporary_key(
     assert not list(tmp_path.glob(".artifact.key.tmp-*"))
 
 
-_SCANNER_SOURCE = r"""
-.intel_syntax noprefix
-.text
-.globl _start
-_start:
-  mov rdx, rsp
-  # Lower rsp before touching stale frames so demand-paged stack growth is
-  # legal; reading far below rsp without doing so can probe an unmapped gap.
-  sub rsp, 16384
-  mov rsi, rsp
-scan:
-  cmp rsi, rdx
-  jae clean
-  xor ecx, ecx
-check:
-  cmp byte ptr [rsi + rcx], 0xa5
-  jne next
-  inc ecx
-  cmp ecx, 32
-  jb check
-  mov edi, 77
-  jmp quit
-next:
-  inc rsi
-  jmp scan
-clean:
-  xor edi, edi
-quit:
-  mov eax, 60
-  syscall
+# LA-1395: the residue scanner audits every readable+writable mapping of the
+# payload process in place -- the full stack mapping (both sides of the entry
+# stack pointer), heap, bss and data -- rather than a single 16 KiB window
+# below rsp.  It hunts runs of RUNLEN=8 consecutive 0xA5 bytes instead of one
+# exact 32-byte blob, so fragmented partial copies (down to one spilled
+# key-carrying qword) and endianness-preserving transformed copies (the
+# ChaCha state matrix holds the repeated-byte key as the identical bytewise
+# pattern 0xA5A5A5A5 in contiguous words) are both detected.  Random memory
+# essentially never contains 8 consecutive identical high-entropy bytes
+# (2^-64 per position), so any hit is decisive residue evidence.
+#
+# Honest scope limits, documented rather than silently implied away: material
+# the decryption routine derives with no bytewise overlap with the raw key
+# (keystream blocks, the Poly1305 one-time key in limb form) cannot be found
+# by any byte-pattern scan, and pages the stub munmaps before payload entry
+# are inaccessible to userspace scanning altogether.  Within those limits the
+# scan is measured evidence over the entire writable userspace of the process
+# rather than proof by assumption over one small window.
+_SCANNER_C_SOURCE = r"""
+typedef unsigned long u64;
+typedef unsigned int u32;
+
+#define RUNLEN 8
+
+static long sys3(long n, long a, long b, long c) {
+    long ret;
+    __asm__ volatile("syscall" : "=a"(ret) : "a"(n), "D"(a), "S"(b), "d"(c)
+                     : "rcx", "r11", "memory");
+    return ret;
+}
+
+static char io_buf[65536];
+
+static int hexval(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return 0;
+}
+
+static long read_proc(const char *path) {
+    long fd = sys3(2, (long)path, 0, 0);
+    if (fd < 0) return -1;
+    long total = 0;
+    for (;;) {
+        long r = sys3(0, fd, (long)io_buf + total, (long)sizeof(io_buf) - total);
+        if (r <= 0) break;
+        total += r;
+        if (total >= (long)sizeof(io_buf)) break;
+    }
+    sys3(3, fd, 0, 0);
+    return total;
+}
+
+/* The positive-control plant is triggered by an exact argv[1] == "plant" so
+ * one identical binary serves both control and measurement roles. */
+static int plant_requested(void) {
+    long n = read_proc("/proc/self/cmdline");
+    if (n <= 0) return 0;
+    long i = 0;
+    while (i < n && io_buf[i] != 0) i++;
+    if (i >= n - 1) return 0;
+    i++;
+    static const char want[] = "plant";
+    long j = 0;
+    while (want[j] != 0) {
+        if (i + j >= n || io_buf[i + j] != want[j]) return 0;
+        j++;
+    }
+    return (i + j < n && io_buf[i + j] == 0) || i + j == n;
+}
+
+void _start(void) {
+    if (plant_requested()) {
+        /* Key-shaped residue in stack memory, volatile so the compiler
+         * cannot eliminate the writes. */
+        volatile unsigned char frame_residue[32];
+        for (int i = 0; i < 32; i++) frame_residue[i] = 0xA5;
+        volatile unsigned char keep[32];
+        for (int i = 0; i < 32; i++) keep[i] = frame_residue[i];
+        (void)keep;
+    }
+    long total = read_proc("/proc/self/maps");
+    if (total <= 0) sys3(60, 3, 0, 0);
+
+    u64 found = 0;
+    char *p = io_buf;
+    char *end = io_buf + total;
+    while (p < end && !found) {
+        u64 start = 0, stop = 0;
+        while (p < end && *p != '-') { start = start * 16 + (u64)hexval(*p); p++; }
+        if (p >= end) break;
+        p++;
+        while (p < end && *p != ' ') { stop = stop * 16 + (u64)hexval(*p); p++; }
+        if (p >= end) break;
+        p++;
+        if (p + 4 > end) break;
+        char perm_r = p[0], perm_w = p[1];
+        p += 4;
+        while (p < end && *p != '\n') p++;
+        if (p < end) p++;
+        if (perm_r != 'r' || perm_w != 'w' || start >= stop) continue;
+        volatile unsigned char *mem = (volatile unsigned char *)start;
+        u64 len = stop - start;
+        u32 run = 0;
+        for (u64 i = 0; i < len; i++) {
+            if (mem[i] == 0xA5) {
+                run++;
+                if (run >= RUNLEN) { found = 1; break; }
+            } else {
+                run = 0;
+            }
+        }
+    }
+    if (found) {
+        static const char msg[] = "KEY-RESIDUE-FOUND\n";
+        sys3(1, 1, (long)msg, sizeof(msg) - 1);
+        sys3(60, 77, 0, 0);
+    }
+    sys3(60, 0, 0, 0);
+}
 """
+
+
+def _build_scanner(tmp_path: Path) -> Path:
+    source = tmp_path / "scanner.c"
+    source.write_text(_SCANNER_C_SOURCE)
+    scanner = tmp_path / "scanner"
+    subprocess.run(
+        [GCC, "-O2", "-nostdlib", "-static", "-fno-stack-protector",
+         "-fno-builtin", "-o", str(scanner), str(source)],
+        check=True,
+        capture_output=True,
+    )
+    return scanner
 
 
 @requires_gcc
 @requires_native
-def test_runtime_key_is_not_recoverable_from_stack_after_payload_entry(
+def test_runtime_key_scanner_positive_and_negative_controls(tmp_path):
+    """The scanner must detect planted key-shaped residue and not self-trip.
+
+    Without these controls a scan that examines nothing -- a broken maps
+    parser, a wrong address space, a vacuous loop -- would pass the hygiene
+    test vacuously.  The plant is key-shaped stack memory inside the scanner
+    process itself, proving both detection efficacy and stack coverage.
+    """
+    scanner = _build_scanner(tmp_path)
+
+    negative = subprocess.run([str(scanner)], capture_output=True, timeout=15)
+    assert negative.returncode == 0, negative.stdout
+    assert b"KEY-RESIDUE-FOUND" not in negative.stdout
+
+    positive = subprocess.run(
+        [str(scanner), "plant"], capture_output=True, timeout=15
+    )
+    assert positive.returncode == 77
+    assert b"KEY-RESIDUE-FOUND" in positive.stdout
+
+
+@requires_gcc
+@requires_native
+def test_runtime_key_is_not_recoverable_from_writable_memory_after_payload_entry(
     tmp_path, monkeypatch
 ):
-    """Execute a payload that scans its stack for the exact test key pattern.
+    """Scan every writable mapping of the payload process for key residue.
 
-    The payload is a static `_start` binary.  It exits 77 if it finds 32
-    consecutive 0xA5 bytes below the original entry stack pointer; the correct
-    AEAD stub wipes its own key buffer plus helper-frame key/keystream copies,
-    so a clean run exits 0.  The test key is never printed or embedded in the
-    encrypted artifact.
+    The repeated 0xA5 test key is transformation-invariant for the
+    endianness-preserving copies the decryption routine creates (raw key
+    buffers, ChaCha state words), and the 8-byte run threshold catches
+    fragmented partial copies; the scan covers the entire stack mapping above
+    and below the entry stack pointer plus the heap/bss/data mappings the
+    in-process stub shared with the payload.  Two live-fire controls inside
+    the encrypted artifact itself pin that the scan is not vacuous: the
+    planted variant must exit 77 while the unplanted variant must exit 0.
     """
-    source = tmp_path / "scanner.s"
-    source.write_text(_SCANNER_SOURCE)
-    scanner = tmp_path / "scanner"
-    subprocess.run(
-        [GCC, "-nostdlib", "-static", "-o", str(scanner), str(source)],
-        check=True,
-        capture_output=True,
-    )
-    control = subprocess.run([str(scanner)], capture_output=True, timeout=10)
-    assert control.returncode == 0
+    scanner = _build_scanner(tmp_path)
 
     monkeypatch.setenv("NIXON_ENC_RUNTIME_KEY", (b"\xA5" * 32).hex())
     output = tmp_path / "scanner.enc"
     encrypt_binary(str(scanner), str(output), block_size=64)
+    os.chmod(output, 0o755)
+
+    planted = subprocess.run(
+        [str(output), "plant"], capture_output=True, timeout=15
+    )
+    assert planted.returncode == 77, (
+        "in-artifact scan failed to detect planted key-shaped residue; the "
+        "hygiene measurement would be vacuous"
+    )
+    assert b"KEY-RESIDUE-FOUND" in planted.stdout
 
     run = subprocess.run([str(output)], capture_output=True, timeout=15)
     assert run.returncode == 0, (
-        "repeated test-key pattern remained recoverable in the payload stack"
+        "test-key residue remained recoverable in writable memory after "
+        "payload entry"
     )
+    assert b"KEY-RESIDUE-FOUND" not in run.stdout
