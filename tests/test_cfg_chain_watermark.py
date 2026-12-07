@@ -38,6 +38,7 @@ from scripts.watermark.cfg_chain import (
     decode_bitstream,
     embed_chain,
     encode_bitstream,
+    extract_chain_bits,
     extract_chain_message,
     verify_chain,
     walk_chain,
@@ -752,9 +753,7 @@ class TestHonesty:
         assert MAGIC_BYTE & 0x40
 
     def test_tampered_chain_rejected(self, simple_module):
-        """Flipping one cell's shape (adding a spurious interior branch is
-        hard; removing the checksum validity is easy) must break validation
-        rather than decode a wrong message."""
+        """Bitstream-level corruption must break the checksum."""
         embed_chain(simple_module, "NC")
         # Corrupt the framed checksum bits by corrupting the bitstream decode
         bits = encode_bitstream("NC")
@@ -762,6 +761,31 @@ class TestHonesty:
         corrupted[-1] ^= 1
         corrupted[-5] ^= 1
         assert decode_bitstream(corrupted) is None
+
+    def test_structural_tamper_of_embedded_chain_rejected(self, complex_module):
+        """LA-1540: the pre-fix test mutated only a local bit LIST -- the
+        embedded module was never tampered, so structural resistance was
+        untested. Measured on the real implementation: removing a
+        contiguous slice of chain blocks from the carrier function breaks
+        extraction entirely (0 candidate chains), and verification must
+        reject. Note that reordering the block LIST without touching CFG
+        edges is NOT tampering -- traversal follows edges, not list order,
+        which is correct watermark semantics."""
+        embed_chain(complex_module, "NC")
+        assert verify_chain(complex_module, "NC") is True, \
+            "baseline embed must verify before tampering is meaningful"
+        carrier = max(complex_module.functions,
+                      key=lambda f: len(f.blocks))
+        blocks_before = len(carrier.blocks)
+        # excise a contiguous slice of the embedded chain
+        carrier.blocks[:] = carrier.blocks[:5] + carrier.blocks[40:]
+        assert len(carrier.blocks) < blocks_before - 20
+        assert verify_chain(complex_module, "NC") is False, \
+            "structural excision of chain blocks still verifies -- " \
+            "the watermark does not resist real tampering"
+        chains = extract_chain_bits(complex_module)
+        assert not chains or decode_bitstream(chains[0][2]) != "NC", \
+            "extraction still decodes the original message after excision"
 
     def test_unembedded_module_verify_false(self, simple_module):
         assert verify_chain(simple_module, "NC") is False

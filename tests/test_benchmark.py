@@ -149,7 +149,12 @@ class TestSemanticLeakage:
     def test_heavy_obfuscation_increases_distance(self):
         light = measure_semantic_leakage(SIMPLE_SRC, OBFUSCATED_LIGHT)
         heavy = measure_semantic_leakage(SIMPLE_SRC, OBFUSCATED_HEAVY)
-        assert heavy["hellinger_distance"] >= light["hellinger_distance"]
+        # LA-1534: measured strict discrimination (0.0528 vs 0.3094) --
+        # the `>=` version passed when the metric could not distinguish
+        # the two protection levels at all.
+        assert heavy["hellinger_distance"] > light["hellinger_distance"], \
+            "metric cannot distinguish heavy from light protection: " \
+            "%.4f vs %.4f" % (heavy["hellinger_distance"], light["hellinger_distance"])
 
 
 class TestDecompilationResistance:
@@ -163,14 +168,40 @@ class TestDecompilationResistance:
         assert "constructs" in result
         assert "score" in result
 
-    def test_empty_code_low_resistance(self):
+    def test_empty_code_scores_zero_with_tested_provenance(self):
+        # LA-1535: `score >= 0` was vacuous -- every score is >= 0 by
+        # construction. The honest contract: empty/plain code has zero
+        # decompilation resistance (a working decompiler defeats it
+        # completely), and the result must say whether that zero is a
+        # MEASURED zero or an untested one.
         result = measure_decompilation_resistance(EMPTY_SRC)
-        assert result["score"] >= 0
+        assert result["score"] == 0.0, \
+            "empty code claiming resistance would be fabrication"
+        assert "decompiler_tested" in result, \
+            "the zero must carry provenance -- measured vs untestable"
 
-    def test_heavy_obfuscation_higher_resistance(self):
-        light = measure_decompilation_resistance(OBFUSCATED_LIGHT)
-        heavy = measure_decompilation_resistance(OBFUSCATED_HEAVY)
-        assert heavy["score"] >= light["score"]
+    def test_constructs_detected_but_decompiled_means_zero(self):
+        # LA-1535: anti-decompilation constructs must be DETECTED (the
+        # static half), while successful decompilation still means zero
+        # resistance (the honest semantic: constructs the decompiler
+        # handles do not resist it).
+        protected = ("import marshal\n"
+                     "def _loader():\n"
+                     "    exec(marshal.loads(b'x'))\n"
+                     "def outer():\n"
+                     "    eval(compile('1', '<x>', 'eval'))\n"
+                     "outer()\n")
+        result = measure_decompilation_resistance(protected)
+        assert result["constructs"]["exec_eval"] >= 2, \
+            "exec/eval constructs not detected in crafted input"
+        if result["decompiler_success"]:
+            assert result["score"] == 0.0, \
+                "successful decompilation must mean zero resistance"
+
+    def test_resistance_never_negative_and_bounded(self):
+        for probe in (SIMPLE_SRC, OBFUSCATED_LIGHT, OBFUSCATED_HEAVY):
+            r = measure_decompilation_resistance(probe)
+            assert 0.0 <= r["score"] <= 1.0
 
     def test_decompiler_unavailable_does_not_crash(self):
         result = measure_decompilation_resistance(SIMPLE_SRC)
@@ -193,11 +224,18 @@ class TestComplexityImpact:
     def test_heavier_protection_higher_ratio(self):
         light = measure_complexity_impact(SIMPLE_SRC, OBFUSCATED_LIGHT)
         heavy = measure_complexity_impact(SIMPLE_SRC, OBFUSCATED_HEAVY)
-        assert heavy["complexity_ratio"] >= light["complexity_ratio"]
+        # LA-1534: measured strict discrimination (1.0 vs 1.2857)
+        assert heavy["complexity_ratio"] > light["complexity_ratio"], \
+            "complexity metric cannot distinguish protection levels"
 
     def test_identical_code_ratio_one(self):
         result = measure_complexity_impact(SIMPLE_SRC, SIMPLE_SRC)
-        assert result["complexity_ratio"] >= 0.99
+        # LA-1533: the unbounded >= 0.99 accepted ratio 100 for identical
+        # input -- severe overcounting passed. Identity is measured
+        # exactly 1.0; bound both sides.
+        assert 0.99 <= result["complexity_ratio"] <= 1.01, \
+            "identity input must yield ratio ~= 1.0, got %r" \
+            % (result["complexity_ratio"],)
 
 
 class TestInformationEntropy:
@@ -281,7 +319,11 @@ class TestAIBenchmark:
     def test_heavier_protection_yields_higher_score(self, ai_benchmark, temp_simple, temp_light, temp_heavy):
         light_results = ai_benchmark.evaluate(temp_simple, temp_light)
         heavy_results = ai_benchmark.evaluate(temp_simple, temp_heavy)
-        assert heavy_results["overall"] >= light_results["overall"]
+        # LA-1534: measured strict discrimination (0.3262 vs 0.3803) --
+        # equality-passing hid metrics unable to distinguish levels
+        assert heavy_results["overall"] > light_results["overall"], \
+            "composite score cannot distinguish heavy from light: " \
+            "%.4f vs %.4f" % (heavy_results["overall"], light_results["overall"])
 
     def test_unprotected_code_low_score(self, ai_benchmark, temp_simple):
         results = ai_benchmark.evaluate(temp_simple, temp_simple)

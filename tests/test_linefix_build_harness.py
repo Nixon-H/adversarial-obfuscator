@@ -2132,3 +2132,11 @@ def test_la1537_1538_scan_coverage():
     src = open(ROOT + "/tests/test_build_farm_network.py", encoding="utf-8").read()
     assert "session_names" in src
     assert "deadline comparison" in src
+
+
+def test_la1533_1540_batch():
+    src = open(ROOT + "/tests/test_benchmark.py", encoding="utf-8").read()
+    assert "0.99 <= result" in src
+    assert "strict discrimination" in src
+    csrc = open(ROOT + "/tests/test_cfg_chain_watermark.py", encoding="utf-8").read()
+    assert "test_structural_tamper_of_embedded_chain_rejected" in csrc
