@@ -19,23 +19,45 @@ run stops instead of producing numbers -- the gate is load-bearing.
 """
 import ast
 
-OPS = ("CONST", "LOAD", "STORE", "ADD", "SUB", "MUL", "DIV", "MOD",
-       "POW", "NEG", "NOT", "EQ", "NE", "LT", "LE", "GT", "GE",
-       "IS", "ISNOT", "AND", "OR", "JMP", "JMP_FALSE", "POP", "RETURN",
-       "RANGE", "ITER_NEXT", "BUILD_TUPLE", "UNPACK", "BUILD_LIST",
-       "IADD", "ISUB", "IMUL", "IDIV", "IMOD", "IPOW")
+# Canonical op space: mirrors obfuscator/vm_dispatch.py::OPS exactly.
+# LA-950: the pre-fix attack OPS tuple was a stale SUBSET of the emitter
+# vocabulary -- ops outside it could never be classified at all.
+try:
+    from obfuscator.vm_dispatch import OPS as _EMITTER_OPS
+    OPS = tuple(_EMITTER_OPS)
+except Exception:
+    OPS = ("CONST", "LOAD", "STORE", "ADD", "SUB", "MUL", "DIV", "MOD",
+           "POW", "NEG", "NOT", "EQ", "NE", "LT", "LE", "GT", "GE",
+           "BAND", "BOR", "BXOR", "LSH", "RSH", "FDIV", "INV", "POS",
+           "IN", "NOTIN", "BUILD_DICT", "BUILD_SET",
+           "PUSH_H", "POP_H", "MATCH_EXC", "RERAISE", "RAISE", "ITER",
+           "BUILD_SLICE", "STORE_ATTR", "CALL_EX", "BUILD_LIST_EX",
+           "BUILD_TUPLE_EX", "BUILD_SET_EX", "BUILD_DICT_EX",
+           "IS", "ISNOT", "AND", "OR", "JMP", "JMP_FALSE", "POP", "RETURN",
+           "DEL", "DEL_SUBSCR", "RANGE", "ITER_NEXT", "BUILD_TUPLE",
+           "UNPACK", "BUILD_LIST", "IADD", "ISUB", "IMUL", "IDIV", "IMOD",
+           "IPOW", "IBAND", "IBOR", "IBXOR", "ILSH", "IRSH", "IFDIV",
+           "LOAD_GLOBAL", "STORE_GLOBAL", "DEL_GLOBAL", "LOAD_ATTR",
+           "CALL", "LOAD_SUBSCR", "STORE_SUBSCR", "YIELD", "YIELD_FROM",
+           "MAKE_CLOSURE", "FORMAT", "MAKE_CELL", "LOAD_CELL", "STORE_CELL",
+           "DEL_CELL")
 
 _BINOP = {ast.Add: "ADD", ast.Sub: "SUB", ast.Mult: "MUL",
-            ast.Div: "DIV", ast.Mod: "MOD", ast.Pow: "POW"}
+          ast.Div: "DIV", ast.Mod: "MOD", ast.Pow: "POW",
+          ast.BitAnd: "BAND", ast.BitOr: "BOR", ast.BitXor: "BXOR",
+          ast.LShift: "LSH", ast.RShift: "RSH", ast.FloorDiv: "FDIV"}
 _CMPOP = {ast.Eq: "EQ", ast.NotEq: "NE", ast.Lt: "LT", ast.LtE: "LE",
-          ast.Gt: "GT", ast.GtE: "GE", ast.Is: "IS", ast.IsNot: "ISNOT"}
+          ast.Gt: "GT", ast.GtE: "GE", ast.Is: "IS", ast.IsNot: "ISNOT",
+          ast.In: "IN", ast.NotIn: "NOTIN"}
 _BOOLOP = {ast.And: "AND", ast.Or: "OR"}
 
 # VM-A in-place ops are emitted as operator-module calls
 # (_stack.append(_nx_vmop.iadd(_a,_b))): the operator names are fixed
 # by Python's operator module, so this mapping is exact.
 _NX_VMOP = {"iadd": "IADD", "isub": "ISUB", "imul": "IMUL",
-            "itruediv": "IDIV", "imod": "IMOD", "ipow": "IPOW"}
+            "itruediv": "IDIV", "imod": "IMOD", "ipow": "IPOW",
+            "iand": "IBAND", "ior": "IBOR", "ixor": "IBXOR",
+            "ilshift": "ILSH", "irshift": "IRSH", "ifloordiv": "IFDIV"}
 
 
 def _is_pop(node):
@@ -51,6 +73,142 @@ def _is_append(node):
             and node.value.func.attr == "append")
 
 
+def _is_slots_subscript_store(stmt):
+    return (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1
+            and isinstance(stmt.targets[0], ast.Subscript)
+            and isinstance(stmt.targets[0].value, ast.Name)
+            and stmt.targets[0].value.id == "_slots")
+
+
+def _statement_level_role(stmts):
+    """LA-950: statement-level roles, scanned TERMINAL-first.
+
+    The pre-fix loops scanned body order and returned the first
+    recognized shape anywhere -- junk/staging statements containing
+    store/jump/append shapes could preempt the real body and
+    misclassify the branch (e.g. `_slots[x]=[]` MAKE_CELL matched the
+    bare store-to-slots shape and was misclassified STORE).  Emission
+    puts the semantic effect LAST (before bookkeeping), so the scan
+    runs in reverse and specific shapes are matched before the generic
+    store shape.
+    """
+    for sub in reversed(stmts):
+        # slice-assigns on slots must precede plain slots-stores:
+        # STORE_CELL `_slots[...][:] = [_stack.pop()]` /
+        # DEL_CELL `_slots[...][:] = []`
+        if (isinstance(sub, ast.Assign) and len(sub.targets) == 1
+                and isinstance(sub.targets[0], ast.Subscript)
+                and isinstance(sub.targets[0].slice, ast.Slice)
+                and isinstance(sub.targets[0].value, ast.Subscript)
+                and isinstance(sub.targets[0].value.value, ast.Name)
+                and sub.targets[0].value.value.id == "_slots"):
+            if (isinstance(sub.value, ast.List) and not sub.value.elts):
+                return "DEL_CELL"
+            return "STORE_CELL"
+    for sub in reversed(stmts):
+        if _is_slots_subscript_store(sub):
+            # MAKE_CELL: `_slots[...] = []` (empty-list cell creation)
+            if (isinstance(sub.value, ast.List) and not sub.value.elts
+                    and isinstance(sub.targets[0].slice, ast.Subscript)):
+                return "MAKE_CELL"
+            # DEL: `_slots[_di] = _missing`
+            if (isinstance(sub.value, ast.Name)
+                    and sub.value.id == "_missing"):
+                return "DEL"
+    for sub in reversed(stmts):
+        # DEL_SUBSCR / DEL_GLOBAL: delete statements
+        if isinstance(sub, ast.Delete):
+            for tgt in sub.targets:
+                if isinstance(tgt, ast.Subscript):
+                    if (isinstance(tgt.value, ast.Call)
+                            and isinstance(tgt.value.func, ast.Name)
+                            and tgt.value.func.id == "globals"):
+                        return "DEL_GLOBAL"
+                    return "DEL_SUBSCR"
+    for sub in reversed(stmts):
+        # RAISE / RERAISE: emission bodies are textually identical
+        # (`raise _stack.pop()`); they are genuinely indistinguishable
+        # by shape.  Both classify as RAISE on every extraction, so
+        # self-decode stays consistent -- the ambiguity is declared in
+        # VM_A_SHAPE_AMBIGUITIES machine-readably.
+        if isinstance(sub, ast.Raise):
+            return "RAISE"
+    for sub in reversed(stmts):
+        if isinstance(sub, ast.Assign) and len(sub.targets) == 1:
+            tgt = sub.targets[0]
+            # STORE_GLOBAL: `globals()[_nm] = _v`
+            if (isinstance(tgt, ast.Subscript)
+                    and isinstance(tgt.value, ast.Call)
+                    and isinstance(tgt.value.func, ast.Name)
+                    and tgt.value.func.id == "globals"):
+                return "STORE_GLOBAL"
+            # STORE_SUBSCR: `_o[_i] = _v` (plain-name container store,
+            # never a slots/frame structure)
+            if (isinstance(tgt, ast.Subscript)
+                    and isinstance(tgt.value, ast.Name)
+                    and tgt.value.id not in ("_slots",)
+                    and not tgt.value.id.startswith("_code")):
+                return "STORE_SUBSCR"
+            # STORE_ATTR: setattr staging is a bare Call expression in
+            # emission -- handled below; nothing here.
+    for sub in reversed(stmts):
+        # PUSH_H: append on the HANDLER stack `_hs`, not `_stack`
+        if (isinstance(sub, ast.Expr) and isinstance(sub.value, ast.Call)
+                and isinstance(sub.value.func, ast.Attribute)
+                and isinstance(sub.value.func.value, ast.Name)
+                and sub.value.func.value.id == "_hs"
+                and sub.value.func.attr == "append"):
+            return "PUSH_H"
+        # POP_H: pop on the handler stack
+        if (isinstance(sub, ast.Expr) and isinstance(sub.value, ast.Call)
+                and isinstance(sub.value.func, ast.Attribute)
+                and isinstance(sub.value.func.value, ast.Name)
+                and sub.value.func.value.id == "_hs"
+                and sub.value.func.attr == "pop"):
+            return "POP_H"
+    for sub in reversed(stmts):
+        # STORE_ATTR: `setattr(_o, _code[_pc][1], _v)` bare call
+        if (isinstance(sub, ast.Expr) and isinstance(sub.value, ast.Call)
+                and isinstance(sub.value.func, ast.Name)
+                and sub.value.func.id == "setattr"):
+            return "STORE_ATTR"
+    for sub in reversed(stmts):
+        # LOAD_GLOBAL: body references `globals()` for the read path
+        if (isinstance(sub, ast.Expr) or isinstance(sub, ast.Assign)):
+            for node in ast.walk(sub):
+                if (isinstance(node, ast.Call)
+                        and isinstance(node.func, ast.Name)
+                        and node.func.id == "globals"):
+                    return "LOAD_GLOBAL"
+    for sub in stmts:
+        # BUILD_*_EX family: tuple-unpack staging `_m,_fl=_code[_pc][1]`
+        # is unique to the extended builders + CALL_EX; the terminal
+        # constructor/invocation distinguishes them.
+        if (isinstance(sub, ast.Assign) and len(sub.targets) == 1
+                and isinstance(sub.targets[0], ast.Tuple)
+                and isinstance(sub.value, ast.Subscript)):
+            tail = ast.dump(ast.Module(body=stmts, type_ignores=[]))
+            if "_kws" in tail or "format" in tail:
+                continue  # CALL_EX / FORMAT carry their own analysis
+            if "set(" in tail or "set(_r)" in tail:
+                return "BUILD_SET_EX"
+            if "tuple(" in tail:
+                return "BUILD_TUPLE_EX"
+            if "list(" in tail or "list(_r)" in tail:
+                return "BUILD_LIST_EX"
+            return "BUILD_DICT_EX"
+    return None
+
+
+# LA-950 machine-readable shape ambiguities: emission bodies that are
+# textually identical across distinct opcodes cannot be distinguished
+# by any artifact-only attacker.  They classify jointly; self-decode
+# stays consistent because the same matcher runs on both sides.
+VM_A_SHAPE_AMBIGUITIES = {
+    "RAISE_RERAISE": "identical body `raise _stack.pop()`; classified jointly as RAISE",
+}
+
+
 def _match_a(stmts):
     """Match VM-A branch bodies by semantic roles, not exact shape.
 
@@ -58,9 +216,18 @@ def _match_a(stmts):
     VM branches, so matching must find roles (store / jump / append-arg
     shape / distinctive calls) anywhere in the body instead of assuming
     the isolated-emission statement count.
+
+    LA-950: statement-level roles (slice-assigns, deletes, raises,
+    handler-stack ops, globals, extended builders) are matched FIRST
+    with terminal-first priority; the generic shape loops below run
+    after, so specific shapes can no longer be preempted by the bare
+    store-to-slots shape.
     """
     if not stmts:
         return None
+    role = _statement_level_role(stmts)
+    if role is not None:
+        return role
     for sub in stmts:
         # STORE: _slots[...] = _stack.pop()
         if (isinstance(sub, ast.Assign) and len(sub.targets) == 1
@@ -118,6 +285,27 @@ def _match_a(stmts):
                 if (isinstance(arg.value, ast.Name)
                         and arg.value.id == "_slots"):
                     return "LOAD"
+                if isinstance(arg.value, ast.Subscript):
+                    return "CONST"
+                # LOAD_CELL: append(_c[0]) where _c was staged from
+                # _slots[...] -- the constant-indexed cell readout
+                if (isinstance(arg.value, ast.Name)
+                        and isinstance(arg.slice, ast.Constant)):
+                    for prev in stmts:
+                        if (isinstance(prev, ast.Assign)
+                                and len(prev.targets) == 1
+                                and isinstance(prev.targets[0], ast.Name)
+                                and prev.targets[0].id == arg.value.id
+                                and isinstance(prev.value, ast.Subscript)
+                                and isinstance(prev.value.value, ast.Name)
+                                and prev.value.value.id == "_slots"):
+                            return "LOAD_CELL"
+                # LOAD_SUBSCR: append(_o[_i]) -- subscript of a plain
+                # staged container variable (never slots/code indexing)
+                if (isinstance(arg.value, ast.Name)
+                        and arg.value.id not in ("_slots", "_code")
+                        and isinstance(arg.slice, ast.Name)):
+                    return "LOAD_SUBSCR"
                 return "CONST"
             if isinstance(arg, ast.Name):
                 # Staged LOAD: `_v = _slots[...]` earlier in the body,
@@ -157,11 +345,45 @@ def _match_a(stmts):
                             and isinstance(arg.args[0].func, ast.Name)
                             and arg.args[0].func.id == "range"):
                         return "RANGE"
+                    # LA-950: full-vocabulary distinctive-call roles
+                    if arg.func.id == "iter":
+                        return "ITER"
+                    if arg.func.id == "slice":
+                        return "BUILD_SLICE"
+                    if arg.func.id == "set":
+                        return "BUILD_SET"
+                    if arg.func.id == "dict":
+                        return "BUILD_DICT"
+                    if arg.func.id == "getattr":
+                        return "LOAD_ATTR"
+                    if arg.func.id == "format":
+                        return "FORMAT"
+                    if arg.func.id == "isinstance":
+                        return "MATCH_EXC"
+                # MAKE_CLOSURE: `_vmfacs[_ix](*_stack.pop())` -- the func
+                # is a factory-table subscript, never a popped callable
+                if (isinstance(arg.func, ast.Subscript)
+                        and isinstance(arg.func.value, ast.Name)
+                        and arg.func.value.id == "_vmfacs"):
+                    return "MAKE_CLOSURE"
+                # CALL / CALL_EX: starred invocation of the popped callable
+                if arg.keywords:
+                    return "CALL_EX"
+                if any(isinstance(a, ast.Starred) for a in arg.args):
+                    return "CALL"
+            if isinstance(arg, ast.Yield):
+                return "YIELD"
+            if isinstance(arg, ast.YieldFrom):
+                return "YIELD_FROM"
             if isinstance(arg, ast.UnaryOp):
                 if isinstance(arg.op, ast.Not):
                     return "NOT"
                 if isinstance(arg.op, ast.USub):
                     return "NEG"
+                if isinstance(arg.op, ast.UAdd):
+                    return "POS"
+                if isinstance(arg.op, ast.Invert):
+                    return "INV"
             # Comparisons are Compare nodes, not BinOps: classifying
             # them through the binop table silently dropped every
             # EQ/NE/LT/... branch to the pop fallback.
@@ -200,6 +422,10 @@ def _match_a(stmts):
 
 
 # VM-B handler-table values -> canonical op.
+# LA-950: the pre-fix tables covered a fraction of the emission
+# vocabulary -- every other handler fell to unmatched while extraction
+# still reported success.  Tables now mirror the emitter's complete
+# handler inventory (obfuscator/vm_dispatch.py::emit_vm_b).
 _B_DIRECT = {
     "_h_const": "CONST", "_h_load": "LOAD", "_h_store": "STORE",
     "_h_neg": "NEG", "_h_not": "NOT", "_h_jmp": "JMP",
@@ -207,19 +433,43 @@ _B_DIRECT = {
     "_h_range": "RANGE", "_h_next": "ITER_NEXT",
     "_h_buildtuple": "BUILD_TUPLE", "_h_unpack": "UNPACK",
     "_h_buildlist": "BUILD_LIST",
+    "_h_call": "CALL", "_h_callex": "CALL_EX",
+    "_h_del": "DEL", "_h_delsubscr": "DEL_SUBSCR",
+    "_h_delglobal": "DEL_GLOBAL", "_h_delcell": "DEL_CELL",
+    "_h_loadsubs": "LOAD_SUBSCR", "_h_storesubs": "STORE_SUBSCR",
+    "_h_inv": "INV", "_h_pos": "POS",
+    "_h_builddict": "BUILD_DICT", "_h_buildset": "BUILD_SET",
+    "_h_pushh": "PUSH_H", "_h_poph": "POP_H",
+    "_h_match": "MATCH_EXC", "_h_reraise": "RERAISE",
+    "_h_raiseop": "RAISE", "_h_iter": "ITER", "_h_slice": "BUILD_SLICE",
+    "_h_storeattr": "STORE_ATTR", "_h_loadattr": "LOAD_ATTR",
+    "_h_makeclosure": "MAKE_CLOSURE", "_h_format": "FORMAT",
+    "_h_builddictex": "BUILD_DICT_EX",
+    "_h_loadglobal": "LOAD_GLOBAL", "_h_storeglobal": "STORE_GLOBAL",
+    "_h_makecell": "MAKE_CELL", "_h_loadcell": "LOAD_CELL",
+    "_h_storecell": "STORE_CELL",
 }
 _B_WORKER = {
     "_h_arith": {"add": "ADD", "sub": "SUB", "mul": "MUL", "div": "DIV",
-                 "mod": "MOD", "pow": "POW"},
+                 "mod": "MOD", "pow": "POW", "band": "BAND", "bor": "BOR",
+                 "bxor": "BXOR", "lsh": "LSH", "rsh": "RSH", "fdiv": "FDIV"},
     # VM-B routes in-place ops through a separate parametrized worker
     # using the SAME selector words as _h_arith; the worker identity,
     # not the word, carries the in-place semantics.
     "_h_inplace": {"add": "IADD", "sub": "ISUB", "mul": "IMUL",
-                   "div": "IDIV", "mod": "IMOD", "pow": "IPOW"},
+                   "div": "IDIV", "mod": "IMOD", "pow": "IPOW",
+                   "band": "IBAND", "bor": "IBOR", "bxor": "IBXOR",
+                   "lsh": "ILSH", "rsh": "IRSH", "fdiv": "IFDIV"},
     "_h_cmp": {"eq": "EQ", "ne": "NE", "lt": "LT", "le": "LE",
-               "gt": "GT", "ge": "GE", "is": "IS", "isnot": "ISNOT"},
+               "gt": "GT", "ge": "GE", "is": "IS", "isnot": "ISNOT",
+               "in": "IN", "notin": "NOTIN"},
     "_h_bool": {"and": "AND", "or": "OR"},
 }
+
+# Extended-builder lambdas carry the constructor as a NAME default
+# (`_c=list`/`tuple`/`set`), not a string word.
+_B_BUILDEX_CTOR = {"list": "BUILD_LIST_EX", "tuple": "BUILD_TUPLE_EX",
+                   "set": "BUILD_SET_EX"}
 
 _VM_A_MARKS = ("while _pc", "elif _op")
 _VM_B_MARKS = ("_handlers",)
@@ -304,6 +554,13 @@ def _lambda_target(elt):
     if (isinstance(elt, ast.Lambda) and elt.args.defaults
             and isinstance(elt.body, ast.Call)
             and isinstance(elt.body.func, ast.Name)):
+        # extended builders: `_h_buildex(st, _c)` with the constructor
+        # as a NAME default (_c=list/tuple/set)
+        if elt.body.func.id == "_h_buildex":
+            w = elt.args.defaults[0]
+            if isinstance(w, ast.Name):
+                return _B_BUILDEX_CTOR.get(w.id)
+            return None
         worker = _B_WORKER.get(elt.body.func.id)
         w = elt.args.defaults[0]
         if worker is not None and isinstance(w, ast.Constant):
