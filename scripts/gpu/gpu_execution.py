@@ -1,3 +1,4 @@
+import hashlib
 from typing import Any, Dict, List, Optional
 
 _HAVE_PYOPENCL = False
@@ -146,8 +147,40 @@ class GPUExecutor:
         return kernel
 
     def compile_fragment(self, fragment_data: bytes, kernel_type: str = "mix") -> Dict[str, Any]:
+        """Compile a fragment-specific kernel bound to the fragment's content.
+
+        LA-608: the pre-fix ignored the fragment bytes except their
+        length, returned a generic template, and never compiled anything
+        -- the name and integration surface implied fragment compilation
+        that simply did not occur.  Now the fragment's full content is
+        digested into keying material bound into the kernel: mix/add/xor
+        kernels take a fragment-derived 64-bit mixing key, and
+        encrypt/decrypt kernels take a fragment-derived 256-bit key.
+        Two fragments differing in a single byte produce kernels with
+        different behavior; the binding is verifiable through the
+        recorded fragment_sha256.
+
+        HONEST BOUNDARY: this binds fragment bytes as KEY MATERIAL for a
+        data-transform kernel.  It does NOT execute the fragment as
+        code -- this executor is a fixed-family arithmetic transform
+        engine (real OpenCL or software-simulated) with no
+        fragment-as-instructions semantics, and no such claim is made.
+        "compiled" here means the fragment specialization is bound into
+        the kernel parameters; OpenCL binary JIT compilation still
+        happens at execution time inside cl.Program().build().
+        """
         kernel = self.generate_kernel(kernel_type)
-        kernel["args"] = [len(fragment_data)]
+        digest = hashlib.sha256(fragment_data).digest()
+        words = [int.from_bytes(digest[i * 8:(i + 1) * 8], "little")
+                 for i in range(4)]
+        if kernel_type in ("encrypt", "decrypt"):
+            kernel["key"] = words
+            kernel["args"] = [len(fragment_data)]
+        else:
+            kernel["args"] = [words[0]]
+        kernel["fragment_sha256"] = digest.hex()
+        kernel["fragment_len"] = len(fragment_data)
+        kernel["compiled"] = True
         return kernel
 
     def transfer_to_gpu(self, data: bytes) -> int:
@@ -190,7 +223,9 @@ class GPUExecutor:
 
             args_list = kernel["args"]
             if ktype in ("encrypt", "decrypt"):
-                k = [0xA1B2C3D4E5F60708, 0x123456789ABCDEF0,
+                # LA-608: fragment-bound kernels carry their own derived
+                # key; unbound kernels keep the documented default.
+                k = kernel.get("key") or [0xA1B2C3D4E5F60708, 0x123456789ABCDEF0,
                      0xFEDCBA9876543210, 0x0F1E2D3C4B5A6978]
                 h_key = (cl.cltypes.ulong * 4)(*k)
                 d_key = cl.Buffer(ctx, mf.READ_ONLY | mf.COPY_HOST_PTR, hostbuf=h_key)
@@ -228,7 +263,9 @@ class GPUExecutor:
 
         ktype = kernel["type"]
         if ktype == "encrypt" or ktype == "decrypt":
-            k = [0xA1B2C3D4E5F60708, 0x123456789ABCDEF0,
+            # LA-608: same fragment-derived key as the OpenCL lane --
+            # the two backends must agree bit-for-bit.
+            k = kernel.get("key") or [0xA1B2C3D4E5F60708, 0x123456789ABCDEF0,
                  0xFEDCBA9876543210, 0x0F1E2D3C4B5A6978]
             sim_args = k
         elif args:
