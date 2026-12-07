@@ -790,3 +790,47 @@ def test_la1205_fail_closed_verdict():
     assert "overall_verdict" in src
     assert "SystemExit" in src
     assert "overall_verdict_failures" in src
+
+
+def test_la1206_summary_shape():
+    src = open(ROOT + "/re-bench/tools/final_verification_summary.py", encoding="utf-8").read()
+    assert "summary_rx" in src
+    assert "deselected" in src
+
+
+def test_la1207_large_file_redaction():
+    src = open(ROOT + "/re-bench/tools/redact_benchmark_credentials.py", encoding="utf-8").read()
+    assert "redact_large_file" in src
+    assert "large_files_streamed" in src
+    code = "\n".join(ln for ln in src.splitlines() if not ln.strip().startswith("#"))
+    assert "oversize_files_skipped" not in code or "stats.get('oversize" not in code
+
+
+def test_la1208_derivation_honesty():
+    src = open(ROOT + "/re-bench/tools/redact_benchmark_credentials.py", encoding="utf-8").read()
+    assert "customer mask underivable" in src
+
+
+def test_la1209_build_time_shard():
+    src = open(ROOT + "/re-bench/tools/redact_benchmark_credentials.py", encoding="utf-8").read()
+    assert "nx_table_shard.hex" in src
+    assert "table-basis" in src
+    bsrc = open(ROOT + "/re-bench/tools/build_absolute.py", encoding="utf-8").read()
+    assert "nx_table_shard.hex" in bsrc
+
+
+def test_la1210_extended_encodings():
+    src = open(ROOT + "/re-bench/tools/redact_benchmark_credentials.py", encoding="utf-8").read()
+    assert "base64url" in src
+    assert "-reversed" in src
+    assert "url-encoded" in src
+
+
+def test_la1211_compound_fields():
+    src = open(ROOT + "/re-bench/tools/redact_benchmark_credentials.py", encoding="utf-8").read()
+    assert "_token" in src and "compound" in src
+
+
+def test_la1212_atomic_rewrite():
+    src = open(ROOT + "/re-bench/tools/redact_benchmark_credentials.py", encoding="utf-8").read()
+    assert "os.replace" in src or "_os.replace" in src

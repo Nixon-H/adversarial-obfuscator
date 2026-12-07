@@ -120,6 +120,12 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
     except Exception:
         pass
     write_secret(sec/'manifest.sign.hex',manifest_key+'\n',overwrite=overwrite)
+    # LA-1209: the operator-mask redaction derivation must use the shard the
+    # artifact was BUILT with, not whatever the redactor process happens to
+    # have in its environment.  Store the build-time value in the secrets
+    # tree (0600, outside sandboxes, same class as nx_seal_shard).
+    if os.environ.get('NX_TABLE_SHARD'):
+        write_secret(sec/'nx_table_shard.hex',os.environ['NX_TABLE_SHARD']+'\n',overwrite=overwrite)
     write_secret(sec/'nx_seal_shard.hex',seal_shard+'\n',overwrite=overwrite)
     write_secret(sec/'honey.secret.hex',honey_secret+'\n',overwrite=overwrite)
 

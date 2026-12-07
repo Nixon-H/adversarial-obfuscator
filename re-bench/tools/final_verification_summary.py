@@ -29,7 +29,12 @@ def text(p):
 
 def last_count_line(path):
  t=text(path)
- lines=[x.strip() for x in t.splitlines() if re.search(r'\b(?:passed|failed|xfailed|skipped)\b',x)]
+ # LA-1206: any line merely containing count words used to qualify -- warning
+ # text, test names or nested runner output could replace the authoritative
+ # pytest summary.  Real pytest summaries carry counted nouns in the
+ # summary-banner shape ("= N passed" / "N failed," etc.).
+ summary_rx=re.compile(r'(?:^|[=\s])\d+ (?:passed|failed|xfailed|skipped|error|deselected)\b')
+ lines=[x.strip() for x in t.splitlines() if summary_rx.search(x)]
  return lines[-1] if lines else None
 
 def load_json(path):

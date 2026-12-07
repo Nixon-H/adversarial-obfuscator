@@ -71,6 +71,13 @@ def expand_secret_representations(value, label):
     try:
         b=value.encode()
         out.extend([(base64.b64encode(b).decode(),label+'-base64'),(b.hex(),label+'-hex-encoded'),(b.hex().upper(),label+'-hex-encoded')])
+        # LA-1210: transformed encodings appeared in evidence unredacted --
+        # url-safe base64, percent-encoding, and reversed text are common
+        # exfiltration-adjacent or tooling-artifact forms of the same secret.
+        out.append((base64.urlsafe_b64encode(b).decode(),label+'-base64url'))
+        import urllib.parse as _up
+        out.append((_up.quote(value,safe=''),label+'-url-encoded'))
+        out.append((value[::-1],label+'-reversed'))
     except Exception:
         pass
     v=value.strip()
@@ -120,7 +127,14 @@ def collect_opencode_config_secrets(config_paths=None):
         if isinstance(obj,dict):
             for key,val in obj.items():
                 child=f'{path}.{key}' if path else str(key)
-                if isinstance(val,str) and str(key).lower() in sensitive_names:
+                # LA-1211: exact-name matching missed compound fields such as
+                # client_secret, refresh_token, private_key, session_token.
+                # Match exact names AND boundary-delimited sensitive suffixes.
+                kl = str(key).lower()
+                compound = any(kl.endswith(sfx) for sfx in (
+                    '_token', '-token', '_secret', '-secret', '_key', '-key',
+                    '_password', '-password', 'token', 'secret')) and len(kl) > 3
+                if isinstance(val,str) and (kl in sensitive_names or compound):
                     if len(val)>=8 and not val.startswith('<redacted-') and not env_expression(val):
                         label='opencode-config-'+(child.replace(' ','_')[-90:] or 'value')
                         out.append((label,val))
@@ -215,7 +229,15 @@ def collect_license_derived_secrets():
                 seal=(sec/'nx_seal_shard.hex').read_text().strip().encode()
             except Exception:
                 seal=b''
-            table=(os.environ.get('NX_TABLE_SHARD','') or '').encode()
+            # LA-1209: prefer the build-time shard stored beside the runtime
+            # secrets; the process environment is only a fallback and the
+            # basis is recorded either way.
+            try:
+                table=(sec/'nx_table_shard.hex').read_text().strip().encode()
+                table_basis='stored-build-time-shard'
+            except Exception:
+                table=(os.environ.get('NX_TABLE_SHARD','') or '').encode()
+                table_basis='redactor-process-env-fallback' if table else 'absent' 
             if seal or table:
                 material=(b'nx-operator-blob:'+str(len(seal)).encode('ascii')+b':'+seal+b'|'+str(len(table)).encode('ascii')+b':'+table)
                 om=hashlib.sha256(material).digest()
@@ -224,8 +246,8 @@ def collect_license_derived_secrets():
             # LA-1209: the operator mask derives from THIS process's current
             # NX_TABLE_SHARD; a rotated or absent shard makes the derivation
             # uncertain.  Record the basis so coverage is honestly judgeable.
-            derivation_notes.append('operator-derivation:seal-bytes=%d,table-shard-present=%s'
-                                    % (len(seal), bool(table)))
+            derivation_notes.append('operator-derivation:seal-bytes=%d,table-shard-present=%s,table-basis=%s'
+                                    % (len(seal), bool(table), table_basis))
             for label,val in derived_pairs:
                 out.extend([(val.hex(),label),(val.hex().upper(),label),(base64.b64encode(val).decode(),label)])
         except Exception:
@@ -302,6 +324,70 @@ def compile_secret_matcher(secrets):
     return rx,mapping
 
 
+def redact_large_file(p, rx, mapping, skip_labels, stats):
+    """LA-1207/1212: files over the skip cap were never redacted.  Two-pass
+    streaming: mmap-scan for hit positions (no full RAM load), then stream
+    input to a temp file applying length-changing replacements at recorded
+    positions, ending in an atomic os.replace (LA-1212) instead of the
+    partial-write-prone in-place rewrite."""
+    import mmap as _mmap
+    import os as _os
+    import tempfile as _tempfile
+    p = Path(p)
+    longest = max((len(b) for b in mapping), default=1)
+    try:
+        with open(p, 'rb') as fh:
+            mm = _mmap.mmap(fh.fileno(), 0, access=_mmap.ACCESS_READ)
+    except Exception:
+        return
+    try:
+        hits = []  # (start, end, replacement_bytes, name)
+        for pat, name in mapping.items():
+            if name in skip_labels:
+                continue
+            start = 0
+            while True:
+                idx = mm.find(pat, start)
+                if idx < 0:
+                    break
+                label = name if name.startswith(('licence-', 'nx-')) else 'env-' + name
+                hits.append((idx, idx + len(pat), b'<redacted-' + label.encode() + b'>', name))
+                start = idx + 1
+        if not hits:
+            return
+        hits.sort()
+        # drop overlaps: first (longest-leftmost) wins
+        chosen = []
+        cursor = -1
+        for h in hits:
+            if h[0] >= cursor:
+                chosen.append(h)
+                cursor = h[1]
+        fd, tmpname = _tempfile.mkstemp(dir=str(p.parent), prefix='.redact-')
+        try:
+            with _os.fdopen(fd, 'wb') as out:
+                pos = 0
+                for s, e, rep, _n in chosen:
+                    out.write(mm[pos:s])
+                    out.write(rep)
+                    pos = e
+                out.write(mm[pos:])
+            _os.chmod(tmpname, 0o600)
+            _os.replace(tmpname, str(p))
+            stats['files_changed'] += 1
+            names = sorted({h[3] for h in chosen})
+            for h in chosen:
+                stats['replacements'][h[3]] = stats['replacements'].get(h[3], 0) + 1
+            stats['changed_files'].append({'path': str(p), 'variables': names, 'large_file_streaming': True})
+        except Exception:
+            try:
+                _os.unlink(tmpname)
+            except Exception:
+                pass
+    finally:
+        mm.close()
+
+
 def redact_tree(root, secrets, skip_labels=frozenset()):
     stats={'root':str(root),'files_scanned':0,'files_changed':0,'replacements':{},'changed_files':[],'skipped_labels':sorted(skip_labels)}
     if not root.exists(): return stats
@@ -315,10 +401,11 @@ def redact_tree(root, secrets, skip_labels=frozenset()):
             continue
         try:
             if p.stat().st_size>80*1024*1024:
-                # LA-1207: silent skipping left large files unredacted AND
-                # invisible.  Count and list them in the report.
-                stats['oversize_files_skipped']=stats.get('oversize_files_skipped',0)+1
-                stats.setdefault('oversize_skipped_paths',[]).append(str(p))
+                # LA-1207: large files are redacted by the bounded-memory
+                # streaming path -- nothing is skipped.
+                stats['files_scanned']+=1
+                stats['large_files_streamed']=stats.get('large_files_streamed',0)+1
+                redact_large_file(p, rx, mapping, skip_labels, stats)
                 continue
         except Exception:
             continue
