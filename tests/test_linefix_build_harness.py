@@ -2069,3 +2069,9 @@ def test_la1504_1505_gate_reporting():
     assert "and not r.passed" in src
     gsrc = open(ROOT + "/scripts/security_regression/gate.py", encoding="utf-8").read()
     assert "__post_init__" in gsrc and "no-op gate" in gsrc
+
+
+def test_la1517_missing_config_fail_closed():
+    src = open(ROOT + "/scripts/stages/stage02_config.py", encoding="utf-8").read()
+    assert "protection config missing" in src
+    assert "continuing with empty feature set" not in src

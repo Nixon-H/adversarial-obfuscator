@@ -397,8 +397,10 @@ class TestBackwardsCompatibility:
         finally:
             visa._advanced_protection_enabled = orig
 
-    def test_loader_missing_file_still_degrades_exactly(self, monkeypatch):
-        """The exact legacy degrade shape is preserved."""
+    def test_loader_missing_file_fails_closed(self, monkeypatch):
+        """LA-1517: the old degrade continued with {"features": {}} -- every
+        protection silently OFF, indistinguishable from a stripped build.
+        Missing shipped config is tampering evidence and must abort."""
         import scripts.stages.stage02_config as stage02
         monkeypatch.setattr(stage02, "DEFAULT_CONFIG", "/nonexistent/default.json")
         opts = argparse.Namespace(
@@ -406,14 +408,10 @@ class TestBackwardsCompatibility:
             adversarial_injection=False,
             ephemeral_isa=False, microjit=False, oram=False, rop=False,
         )
-        assert stage02.load_advanced_protection_config(opts) == {"features": {}}
+        import pytest as _pytest
+        with _pytest.raises(Exception, match="missing"):
+            stage02.load_advanced_protection_config(opts)
 
-
-# ---------------------------------------------------------------------------
-# cross-namespace conflict detection + resolution-report coherence
-# ---------------------------------------------------------------------------
-
-class TestConflictDetection:
     def test_shipped_config_has_no_feature_conflicts(self):
         from scripts.config_schema import validate_config, check_conflicts
         clean, warnings = validate_config(_base())

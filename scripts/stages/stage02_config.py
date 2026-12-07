@@ -67,8 +67,9 @@ def load_advanced_protection_config(opts) -> dict:
         ConfigError: the default config is malformed or violates the
             security-critical schema (fail-closed: a poisoned config
             aborts the build instead of silently weakening protections).
-            A *missing* file still degrades to {"features": {}} with a
-            WARN log (absence is not tampering; preserves prior behavior).
+            A missing file fails closed too (LA-1517): the shipped config
+            IS the protection posture, and its absence is indistinguishable
+            from a stripped build.
     """
     cfg = {}
     default = {}
@@ -93,8 +94,17 @@ def load_advanced_protection_config(opts) -> dict:
             except ImportError:
                 pass
     else:
-        log("CONFIG", "WARN: default config not found at %s "
-                      "-- continuing with empty feature set" % DEFAULT_CONFIG)
+        # LA-1517: the shipped protection config is absent. The old degrade
+        # continued with {"features": {}} -- every protection silently OFF,
+        # indistinguishable from a deliberately stripped build. Absence of
+        # the security configuration IS tampering evidence for a product
+        # whose value is the protections: fail closed exactly as malformed
+        # JSON does.
+        raise ConfigError(
+            "protection config missing at %s -- the shipped configuration "
+            "defines the protection posture; without it every feature "
+            "resolves OFF and the build would be silently unprotected. "
+            "Restore the file or reinstall." % DEFAULT_CONFIG)
 
     if getattr(opts, "advanced_protection", False):
         cfg["enabled"] = True

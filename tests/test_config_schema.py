@@ -399,11 +399,15 @@ def test_loader_rejects_malformed_json_fail_closed(tmp_path, monkeypatch):
         p2.load_advanced_protection_config(_opts())
 
 
-def test_loader_missing_file_still_degrades(tmp_path, monkeypatch):
-    """Absence is not tampering: missing file keeps the old degrade shape."""
+def test_loader_missing_file_fails_closed(tmp_path, monkeypatch):
+    """LA-1517: absence of the shipped protection config IS tampering
+    evidence -- the empty degrade resolved every protection OFF while
+    looking like a normal build. Fail closed exactly as corrupt JSON."""
     monkeypatch.setattr(p2, "DEFAULT_CONFIG",
                         str(tmp_path / "nonexistent.json"))
-    assert p2.load_advanced_protection_config(_opts()) == {"features": {}}
+    import pytest as _pytest
+    with _pytest.raises(ConfigError, match="missing"):
+        p2.load_advanced_protection_config(_opts())
 
 
 def test_loader_valid_config_unchanged():
