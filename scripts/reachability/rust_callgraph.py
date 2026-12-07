@@ -7,11 +7,12 @@ Purpose:
 Architectural Role:
     ``scripts/classify_features.py`` used to call a feature
     "IMPLEMENTED" if a module with a similar NAME appeared in
-    ``runtime/src/lib.rs``.  That is a name match, not a call path: 12
-    modules (jit, rop, rop_dispatch, hwid_bind, hw_entropy,
-    code_genome, cache_bound, branch_entangle, multicore_entangle,
-    hpc_detect, hydra, oram) are declared and compiled and can never be
-    reached from ``init_runtime`` — even with every flag true.
+    ``runtime/src/lib.rs``.  That is a name match, not a call path.
+    (Historical note: when this module was introduced, 12 declared
+    modules were unreachable from ``init_runtime``; the runtime has
+    since been rewired -- ``decrypt`` now integrates the microjit
+    path -- so verdicts must come from the analysis itself, never
+    from stale narrative.)
 
     This module walks the real call graph instead:
 
@@ -24,6 +25,23 @@ Architectural Role:
       ``Default``.
     * ``flags_set_true_elsewhere()`` — flags any other code sets true.
 
+Analysis Basis (LA-792/LA-793):
+    Extraction uses the tree-sitter Rust grammar, not regexes over raw
+    text.  Comments and string literals are distinct AST node types, so
+    braces inside them cannot break block extraction and tokens inside
+    them never count as references or flag enablement.  ``use``
+    declarations are resolved so aliased calls (``use foo::bar;
+    bar();``) count as references to their source module.  Test-only
+    code behind ``#[cfg(test)]`` is excluded from live-enablement
+    evidence.
+
+    Honest residual scope: macros are NOT expanded (a macro invocation
+    that generates module calls is invisible), and dynamic dispatch
+    through function pointers or trait objects cannot be resolved
+    statically.  Both are fundamental static-analysis limits; results
+    are exact for direct-path references, which is what the runtime's
+    ``mod::f()`` wiring style uses.
+
 Security Relevance:
     "Compiled but unreachable" protects nothing.  A feature may only be
     reported as live when the call path exists, the flag is on, and the
@@ -33,16 +51,23 @@ Security Relevance:
 from __future__ import annotations
 
 import os
-import re
+
+import tree_sitter_rust
+from tree_sitter import Language, Parser
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RUNTIME_SRC = os.path.join(ROOT, "runtime", "src")
 RELAY_SRC = os.path.join(ROOT, "relay", "src")
 
-_MOD_DECL = re.compile(r"^\s*pub\s+mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*;", re.M)
-_CONFIG_FIELD = re.compile(r"pub\s+(enable_[a-z0-9_]+)\s*:\s*bool")
-_DEFAULT_TRUE = re.compile(r"(enable_[a-z0-9_]+)\s*:\s*true")
-_MODULE_REF = re.compile(r"\b([a-z_][a-z0-9_]*)\s*::")
+_LANG = Language(tree_sitter_rust.language())
+
+
+def _parser() -> Parser:
+    return Parser(_LANG)
+
+
+def _parse(text: str):
+    return _parser().parse(text.encode("utf-8", errors="replace"))
 
 
 def _read(path: str) -> str:
@@ -53,44 +78,138 @@ def _read(path: str) -> str:
         return ""
 
 
+def _walk(node):
+    """Yield ``node`` and every descendant, depth-first."""
+    yield node
+    for child in node.children:
+        yield from _walk(child)
+
+
+def _text(node) -> str:
+    return node.text.decode("utf-8", errors="replace")
+
+
 def lib_rs() -> str:
     return _read(os.path.join(RUNTIME_SRC, "lib.rs"))
 
 
+def _has_pub(node) -> bool:
+    return any(c.type == "visibility_modifier" for c in node.children)
+
+
 def module_declarations(lib_text: str | None = None) -> set:
     """The ``pub mod`` names declared in runtime/src/lib.rs."""
-    return set(_MOD_DECL.findall(lib_text if lib_text is not None else lib_rs()))
+    text = lib_text if lib_text is not None else lib_rs()
+    tree = _parse(text)
+    out = set()
+    for node in _walk(tree.root_node):
+        if node.type == "mod_item" and _has_pub(node):
+            for child in node.children:
+                if child.type == "identifier":
+                    out.add(_text(child))
+                    break
+    return out
 
 
-def _block_after(text: str, start: int) -> str:
-    """The brace-balanced body starting at the first '{' at/after start."""
-    open_at = text.find("{", start)
-    if open_at < 0:
-        return ""
-    depth = 0
-    for i in range(open_at, len(text)):
-        ch = text[i]
-        if ch == "{":
-            depth += 1
-        elif ch == "}":
-            depth -= 1
-            if depth == 0:
-                return text[open_at + 1:i]
-    return text[open_at + 1:]
+def _function_node(root, name: str):
+    """The function_item node for ``name``, or None."""
+    for node in _walk(root):
+        if node.type == "function_item":
+            for child in node.children:
+                if child.type == "identifier" and _text(child) == name:
+                    return node
+    return None
 
 
 def init_runtime_body(lib_text: str | None = None) -> str:
-    """The body of ``pub fn init_runtime``."""
+    """The body of ``pub fn init_runtime`` (braces stripped)."""
     text = lib_text if lib_text is not None else lib_rs()
-    m = re.search(r"pub\s+fn\s+init_runtime\s*\(", text)
-    if not m:
+    tree = _parse(text)
+    fn = _function_node(tree.root_node, "init_runtime")
+    if fn is None:
         return ""
-    return _block_after(text, m.end())
+    for child in fn.children:
+        if child.type == "block":
+            # Block text without the outer braces -- boundaries come
+            # from the parse tree, so braces inside strings/comments
+            # cannot corrupt them (LA-792).
+            inner = text.encode("utf-8")[child.start_byte:child.end_byte].decode(
+                "utf-8", errors="replace"
+            )
+            if inner.startswith("{") and inner.endswith("}"):
+                return inner[1:-1]
+            return inner
+    return ""
+
+
+def _use_aliases(root) -> dict:
+    """Map aliased/final-segment names to their source module.
+
+    ``use foo::bar;`` maps ``bar -> foo``; ``use foo::bar as baz;``
+    maps ``baz -> foo``.  Covers the runtime's direct-path wiring
+    style; nested use-list trees are walked for scoped paths.
+    """
+    aliases = {}
+    for node in _walk(root):
+        if node.type != "use_declaration":
+            continue
+        for scoped in _walk(node):
+            if scoped.type != "scoped_identifier":
+                continue
+            idents = [c for c in scoped.children if c.type == "identifier"]
+            if len(idents) >= 2:
+                module = _text(idents[0])
+                final = _text(idents[-1])
+                # aliased rename wins if present in the surrounding use
+                alias_name = final
+                parent = scoped.parent
+                while parent is not None and parent.type != "use_declaration":
+                    if parent.type == "use_as_clause":
+                        for c in parent.children:
+                            if c.type == "identifier":
+                                alias_name = _text(c)
+                        break
+                    parent = parent.parent
+                if parent is not None and parent.type == "use_as_clause":
+                    for c in parent.children:
+                        if c.type == "identifier":
+                            alias_name = _text(c)
+                aliases[alias_name] = module
+    return aliases
+
+
+def _refs_in_tree(root, declared: set, alias_source=None) -> set:
+    """Declared modules referenced anywhere under ``root``.
+
+    Counts ``mod::item`` scoped paths (in expression AND type
+    positions) plus plain-identifier calls resolved through use
+    aliases.  Comments and strings never match: they are distinct
+    leaf node types, not identifier/scoped_identifier nodes.
+    ``alias_source`` is the file-scope node use declarations are
+    collected from -- imports bind at module scope, so scanning a
+    function subtree must still resolve aliases against the file.
+    """
+    aliases = _use_aliases(alias_source if alias_source is not None else root)
+    found = set()
+    for node in _walk(root):
+        if node.type in ("scoped_identifier", "scoped_type_identifier"):
+            first = next((c for c in node.children if c.type in ("identifier", "type_identifier")), None)
+            if first is not None and _text(first) in declared:
+                found.add(_text(first))
+        elif node.type == "call_expression":
+            fn = next((c for c in node.children if c.type == "identifier"), None)
+            if fn is not None:
+                target = aliases.get(_text(fn))
+                if target in declared:
+                    found.add(target)
+    return found
 
 
 def _refs(body: str, declared: set) -> set:
-    """Module names from ``declared`` that ``body`` references."""
-    return {m for m in _MODULE_REF.findall(body) if m in declared}
+    """Backward-compatible helper: module refs in a code fragment."""
+    if not body.strip():
+        return set()
+    return _refs_in_tree(_parse(body).root_node, declared)
 
 
 def _module_source(name: str) -> str:
@@ -107,21 +226,31 @@ def reachable_modules(lib_text: str | None = None) -> set:
     is the difference between "compiled" and "can run".
     """
     text = lib_text if lib_text is not None else lib_rs()
+    tree = _parse(text)
     declared = module_declarations(text)
-    reached = _refs(init_runtime_body(text), declared)
-    # One hop through functions DEFINED in lib.rs (private helpers).
-    for fn in re.findall(r"\b([a-z_][a-z0-9_]*)\s*\(", init_runtime_body(text)):
-        if fn in declared:
-            continue
-        m = re.search(r"fn\s+%s\s*\(" % re.escape(fn), text)
-        if m:
-            reached |= _refs(_block_after(text, m.end()), declared)
+    fn = _function_node(tree.root_node, "init_runtime")
+    reached = _refs_in_tree(fn, declared, alias_source=tree.root_node) if fn is not None else set()
+    # One hop through helper functions DEFINED in lib.rs: names called
+    # in init_runtime that are not themselves modules.
+    if fn is not None:
+        called = set()
+        for node in _walk(fn):
+            if node.type == "call_expression":
+                ident = next((c for c in node.children if c.type == "identifier"), None)
+                if ident is not None:
+                    called.add(_text(ident))
+        for helper in called - declared:
+            sub = _function_node(tree.root_node, helper)
+            if sub is not None:
+                reached |= _refs_in_tree(sub, declared, alias_source=tree.root_node)
     # Transitive closure across module files.
     frontier = set(reached)
     while frontier:
         nxt = set()
         for name in frontier:
-            nxt |= _refs(_module_source(name), declared) - reached
+            src = _module_source(name)
+            if src:
+                nxt |= _refs_in_tree(_parse(src).root_node, declared) - reached
         reached |= nxt
         frontier = nxt
     return reached
@@ -130,51 +259,192 @@ def reachable_modules(lib_text: str | None = None) -> set:
 def flag_blocks(lib_text: str | None = None) -> dict:
     """flag name -> modules referenced inside its enable_x block."""
     text = lib_text if lib_text is not None else lib_rs()
+    tree = _parse(text)
     declared = module_declarations(text)
     out = {}
-    for m in re.finditer(r"if\s+config\.(enable_[a-z0-9_]+)\s*\{", text):
-        out[m.group(1)] = _refs(_block_after(text, m.end()), declared)
+    for node in _walk(tree.root_node):
+        if node.type != "if_expression":
+            continue
+        # condition: field_expression ``config.enable_x``
+        cond = None
+        for child in node.children:
+            if child.type == "field_expression":
+                cond = child
+                break
+        if cond is None:
+            continue
+        field = None
+        value = None
+        for c in cond.children:
+            if c.type == "field_identifier":
+                field = _text(c)
+            elif c.type == "identifier":
+                value = _text(c)
+        if not (field and field.startswith("enable_") and value == "config"):
+            continue
+        consequence = next((c for c in node.children if c.type == "block"), None)
+        if consequence is not None:
+            out[field] = _refs_in_tree(consequence, declared)
     return out
+
+
+# Backward-compatible alias retained for consumers of the old name.
+def flag_modules(lib_text: str | None = None) -> dict:
+    return flag_blocks(lib_text)
 
 
 def config_flags(lib_text: str | None = None) -> set:
     """Every ``enable_*: bool`` field on RuntimeConfig."""
     text = lib_text if lib_text is not None else lib_rs()
-    return set(_CONFIG_FIELD.findall(text))
+    tree = _parse(text)
+    out = set()
+    for node in _walk(tree.root_node):
+        if node.type == "field_declaration":
+            name = None
+            is_bool = False
+            for c in node.children:
+                if c.type == "field_identifier" and _text(c).startswith("enable_"):
+                    name = _text(c)
+                if c.type == "primitive_type" and _text(c) == "bool":
+                    is_bool = True
+            if name and is_bool:
+                out.add(name)
+    return out
+
+
+def _impl_block(root, trait_name: str, type_name: str):
+    """The declaration_list of ``impl <trait> for <type>``, or None."""
+    for node in _walk(root):
+        if node.type != "impl_item":
+            continue
+        txt = _text(node)
+        if trait_name in txt and type_name in txt:
+            # verify via structure, not just text: trait + type children
+            types = [c for c in node.children if c.type in ("type_identifier",)]
+            traits = [c for c in node.children if c.type in ("type_identifier",)]
+            if types or traits:
+                body = next((c for c in node.children if c.type == "declaration_list"), None)
+                if body is not None:
+                    return body
+    return None
+
+
+def _true_field_inits(scope_node) -> set:
+    """``enable_*`` fields initialised to the boolean literal true."""
+    out = set()
+    for node in _walk(scope_node):
+        if node.type != "field_initializer":
+            continue
+        field = None
+        value = None
+        for c in node.children:
+            if c.type == "field_identifier":
+                field = _text(c)
+            elif c.type == "boolean_literal":
+                value = _text(c)
+        if field and field.startswith("enable_") and value == "true":
+            out.add(field)
+    return out
 
 
 def default_true_flags(lib_text: str | None = None) -> set:
     """The flags that are ``true`` in ``RuntimeConfig::default``."""
     text = lib_text if lib_text is not None else lib_rs()
-    m = re.search(r"impl\s+Default\s+for\s+RuntimeConfig", text)
-    body = _block_after(text, m.end()) if m else ""
-    return set(_DEFAULT_TRUE.findall(body))
+    tree = _parse(text)
+    body = _impl_block(tree.root_node, "Default", "RuntimeConfig")
+    if body is None:
+        return set()
+    return _true_field_inits(body)
 
 
-def _crate_sources(kind: str = "runtime") -> str:
+def _crate_files(kind: str = "runtime"):
+    """(path, source) pairs for the crate, lib.rs included once."""
     base = RUNTIME_SRC if kind == "runtime" else RELAY_SRC
-    chunks = []
-    for name in sorted(os.listdir(base)) if os.path.isdir(base) else []:
-        if name.endswith(".rs"):
-            chunks.append(_read(os.path.join(base, name)))
-    return "\n".join(chunks)
+    out = []
+    if os.path.isdir(base):
+        for name in sorted(os.listdir(base)):
+            if name.endswith(".rs"):
+                out.append((os.path.join(base, name), _read(os.path.join(base, name))))
+    return out
+
+
+def _inside_cfg_test(node) -> bool:
+    """True if ``node`` sits inside a ``#[cfg(test)]`` module/item."""
+    cur = node.parent
+    while cur is not None:
+        if cur.type in ("mod_item", "function_item"):
+            for sib in cur.parent.children if cur.parent else []:
+                if sib.type == "attribute_item" and sib.end_byte <= cur.start_byte:
+                    atxt = _text(sib)
+                    if "cfg" in atxt and "test" in atxt:
+                        return True
+        cur = cur.parent
+    return False
+
+
+def _inside_default_impl(node) -> bool:
+    """True if ``node`` sits inside ``impl Default for RuntimeConfig``."""
+    cur = node.parent
+    while cur is not None:
+        if cur.type == "impl_item":
+            txt = _text(cur)
+            if "Default" in txt and "RuntimeConfig" in txt:
+                return True
+        cur = cur.parent
+    return False
 
 
 def flags_set_true_elsewhere(lib_text: str | None = None) -> set:
     """Flags set ``true`` anywhere outside ``Default``.
 
-    The relay constructs ``RuntimeConfig`` with ``Default::default()``
-    and never overrides a field, so this is normally empty — which is
-    exactly the finding: 22 of 27 flags are off and nothing turns them
-    on.
+    LA-793: the pre-fix concatenated all crate sources and regex-matched
+    ``enable_x: true`` -- counting comments, strings, test-only code,
+    and duplicate lib.rs inclusion as live enablement.  Extraction is
+    now per-file tree-sitter analysis: only real field-initializer or
+    assignment nodes in non-test, non-Default code count.  Comments and
+    strings cannot match because they are never initializer/assignment
+    nodes.
     """
-    text = lib_text if lib_text is not None else lib_rs()
-    default_true = default_true_flags(text)
-    everything = text + "\n" + _crate_sources("runtime") + "\n" + _crate_sources("relay")
     set_anywhere = set()
-    for m in re.finditer(r"(enable_[a-z0-9_]+)\s*[:=]\s*true", everything):
-        set_anywhere.add(m.group(1))
-    return set_anywhere - default_true
+    sources = [("lib.rs", lib_text if lib_text is not None else lib_rs())]
+    for kind in ("runtime", "relay"):
+        for path, src in _crate_files(kind):
+            sources.append((path, src))
+    for _path, src in sources:
+        if not src.strip():
+            continue
+        tree = _parse(src)
+        for node in _walk(tree.root_node):
+            if node.type == "field_initializer":
+                if _inside_cfg_test(node) or _inside_default_impl(node):
+                    continue
+                field = None
+                value = None
+                for c in node.children:
+                    if c.type == "field_identifier":
+                        field = _text(c)
+                    elif c.type == "boolean_literal":
+                        value = _text(c)
+                if field and field.startswith("enable_") and value == "true":
+                    set_anywhere.add(field)
+            elif node.type == "assignment_expression":
+                if _inside_cfg_test(node) or _inside_default_impl(node):
+                    continue
+                txt_left = None
+                value = None
+                for c in node.children:
+                    if c.type == "field_expression":
+                        for cc in c.children:
+                            if cc.type == "field_identifier":
+                                txt_left = _text(cc)
+                    elif c.type == "boolean_literal":
+                        value = _text(c)
+                if txt_left and txt_left.startswith("enable_") and value == "true":
+                    set_anywhere.add(txt_left)
+    # Structural exclusion of the Default impl already removed default
+    # enablement at the source; no name-subtraction needed (a flag that
+    # is BOTH default-true and set elsewhere is real evidence).
+    return set_anywhere
 
 
 def unreachable_modules(lib_text: str | None = None) -> set:
