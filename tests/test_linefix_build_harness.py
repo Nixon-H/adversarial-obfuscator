@@ -1855,3 +1855,10 @@ def test_la1418_controlled_linkage():
     src = open(ROOT + "/tests/test_evidence_completeness.py", encoding="utf-8").read()
     assert "test_controlled_claim_links_source_evidence" in src
     assert "test_controlled_claim_without_evidence_scores_zero" in src
+
+
+def test_la1429_zeroing_verified():
+    src = open(ROOT + "/tests/test_moving_decryption.py", encoding="utf-8").read()
+    assert "test_internal_buffers_are_zeroed_after_the_walk" in src
+    assert "walker internal buffers retain plaintext" in src
+    assert "the tracker saw no buffers" in src  # anti-vacuity
