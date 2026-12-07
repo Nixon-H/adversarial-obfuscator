@@ -110,6 +110,28 @@ def test_the_builder_produces_the_published_vector():
         assert actual["i"] == expected["i"]
         assert actual["nonce"] == expected["nonce"]
         assert actual["salt"] == expected["salt"]
+        # LA-1412: the version/nonce/salt comparison above never looked at
+        # the ciphertext or tag -- a builder regression producing wrong
+        # encrypted data passed. Decrypt the emitted data with the
+        # documented formulas and pin both the embedded tag and the
+        # recovered plaintext.
+        nonce = bytes.fromhex(expected["nonce"])
+        enc_key = bytes.fromhex(expected["enc_key"])
+        enc = bytes.fromhex(actual["data"])
+        # production keystream: sha256(key + nonce + counter_be) blocks
+        ks = bytearray()
+        c = 0
+        while len(ks) < len(enc):
+            ks.extend(hashlib.sha256(
+                enc_key + nonce + c.to_bytes(8, "big")).digest())
+            c += 1
+        tagged = bytes(a ^ b for a, b in zip(enc, bytes(ks[:len(enc)])))
+        embedded_tag, recovered = tagged[:32], tagged[32:]
+        assert embedded_tag.hex() == expected["tag"], (
+            "section %d's embedded tag is wrong -- ciphertext integrity "
+            "regressed in the builder" % (expected["i"],))
+        assert recovered == expected["plaintext"], (
+            "section %d decrypts to wrong plaintext" % (expected["i"],))
 
 
 def test_the_bundle_publishes_the_vector_it_is_pinned_to():

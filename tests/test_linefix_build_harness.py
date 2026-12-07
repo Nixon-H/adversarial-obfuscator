@@ -1812,3 +1812,16 @@ def test_la1408_redundant_anchors_pin():
     src = open(ROOT + "/tests/test_replay_rollback_rows.py", encoding="utf-8").read()
     assert "test_row7_deleting_one_anchor_no_longer_erases_the_mark" in src
     assert "compromise_evidence" in src
+
+
+def test_la1410_production_kill_wiring():
+    src = open(ROOT + "/tests/test_security_invariants.py", encoding="utf-8").read()
+    assert "_fake_kill" not in src
+    assert "_recording_kill" in src
+    assert "test_snapshot_clean_verdict_does_not_kill" in src
+
+
+def test_la1412_ciphertext_compared():
+    src = open(ROOT + "/tests/test_crypto_test_vectors.py", encoding="utf-8").read()
+    assert "embedded_tag" in src
+    assert "recovered == expected" in src

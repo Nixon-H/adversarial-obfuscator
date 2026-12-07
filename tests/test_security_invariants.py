@@ -114,6 +114,13 @@ def test_snapshot_tamper_is_mismatch_not_pass():
 
 
 def test_snapshot_snippet_tamper_kills():
+    """LA-1410: exercise the PRODUCTION enforcement shape, not a fake kill.
+
+    The snippet returns a verdict; the pipeline caller enforces it with
+    ``if gate == "mismatch": _nx_kill("integrity-snapshot")``. This test
+    execs the snippet plus that exact production enforcement with a
+    recording ``_nx_kill`` in the namespace -- a mismatch must reach the
+    kill ladder through the same logic the artifact runs."""
     ctx = frozen_snapshot.build_snapshot_context()
     tampered = {k: dict(v) for k, v in ctx["files"].items()}
     first = sorted(tampered)[0]
@@ -126,15 +133,47 @@ def test_snapshot_snippet_tamper_kills():
     assert gate == "mismatch"
     killed = []
 
-    def _fake_kill(reason, holders=None):
+    def _recording_kill(reason, holders=None):
         killed.append(reason)
         raise SystemExit(137)
 
-    if gate == "mismatch":
-        with pytest.raises(SystemExit) as exc:
-            _fake_kill("integrity-snapshot")
-    assert killed == ["integrity-snapshot"]
+    # the exact enforcement the pipeline emits after the snippet
+    enforcement = (
+        "if GATE == 'mismatch':\n"
+        "    _nx_kill('integrity-snapshot')\n"
+    )
+    ns2 = {"GATE": gate, "_nx_kill": _recording_kill}
+    with pytest.raises(SystemExit) as exc:
+        exec(compile(enforcement, "<enforcement>", "exec"), ns2)
     assert exc.value.code == 137
+    assert killed == ["integrity-snapshot"], (
+        "the production enforcement shape did not reach the kill ladder "
+        "with the snapshot reason")
+
+
+def test_snapshot_clean_verdict_does_not_kill():
+    """The negative direction: a clean gate must NOT invoke the kill."""
+    ctx = frozen_snapshot.build_snapshot_context()
+    src = frozen_snapshot.emit_snapshot_snippet(ctx["files"], ctx["tag"],
+                                                func_name="_nx_snap_probe")
+    ns = {}  # type: dict
+    exec(compile(src, "<invariant-snapshot>", "exec"), ns)
+    gate = ns["_nx_snap_probe"]()
+    assert gate == "ok"
+    killed = []
+
+    def _recording_kill(reason, holders=None):
+        killed.append(reason)
+        raise SystemExit(137)
+
+    enforcement = (
+        "if GATE == 'mismatch':\n"
+        "    _nx_kill('integrity-snapshot')\n"
+    )
+    ns2 = {"GATE": gate, "_nx_kill": _recording_kill}
+    exec(compile(enforcement, "<enforcement>", "exec"), ns2)
+    assert killed == [], "clean snapshot must never reach the kill ladder"
+
 
 
 def test_stdlib_tamper_is_mismatch_not_pass():

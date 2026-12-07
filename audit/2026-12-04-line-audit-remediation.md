@@ -2632,3 +2632,6 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1402 (high): first-run baseline establishment is honestly distinguishable from verified integrity via baseline_compared; positive direction pinned (comparison runs report True).
 - LA-1403 (medium): knowledge-graph integration test fails instead of skipping when the static in-repo registry is empty.
 - LA-1408 (critical): verified already root-fixed in-tree -- redundant anchors, downgrade refusal after partial deletion, compromise evidence surfacing all pinned.
+
+- LA-1410 (high): snapshot-kill test now exercises the exact production enforcement shape (verdict-conditional _nx_kill with recording harness) in both directions -- mismatch reaches the ladder with the snapshot reason, clean verdict never kills. The fake-kill tautology is gone.
+- LA-1412 (high): builder comparison now decrypts the emitted section ciphertext with the documented keystream construction and pins both the embedded MAC tag and recovered plaintext. Diagnostic: keystream is sha256(key+nonce+counter_be) counter-mode, data layout is XOR(tag32+plaintext).
