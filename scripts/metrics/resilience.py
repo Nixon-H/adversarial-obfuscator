@@ -322,6 +322,9 @@ def compute_instruction_diversity(original_ast, protected_ast):
     prot_types = count_types(protected_ast)
 
     return {
+        # LA-698: AST node types are Python source constructs, not
+        # machine instructions -- the keys now say what is measured.
+        "measurement_semantics": "ast_node_type_diversity_not_machine_instructions",
         "original_diversity": len(orig_types),
         "protected_diversity": len(prot_types),
         "diversity_ratio": round(len(prot_types) / max(len(orig_types), 1), 4),
@@ -348,7 +351,12 @@ def _find_honey_functions(tree):
     for node in ast.walk(tree):
         if isinstance(node, ast.FunctionDef):
             name_lower = node.name.lower()
-            if any(kw in name_lower for kw in ("honey", "dead", "fake", "decoy", "junk", "nx_")):
+            # LA-698: substring matching flagged legitimate functions --
+            # "nx_" matched this codebase's own _nx_aead_* crypto
+            # primitives, and "dead" matched names like deadline.
+            # Honey-function detection is now prefix-anchored on the
+            # exact marker prefixes the injector emits.
+            if any(name_lower.startswith(kw) for kw in ("honey_", "dead_", "fake_", "decoy_", "junk_")):
                 honey_count += 1
     return honey_count
 
@@ -444,8 +452,12 @@ def compute_dead_code(original_ast, protected_ast):
     orig_unreachable = _count_unreachable_blocks(original_ast)
     prot_unreachable = _count_unreachable_blocks(protected_ast)
 
-    orig_total_stmts = sum(1 for _ in ast.walk(original_ast))
-    prot_total_stmts = sum(1 for _ in ast.walk(protected_ast))
+    # LA-698: the pre-fix divided unreachable-block counts by ALL AST
+    # nodes -- expressions, operators, and context objects included --
+    # diluting the percentage by an order of magnitude.  Statements are
+    # the honest denominator for a block-level count.
+    orig_total_stmts = sum(1 for n in ast.walk(original_ast) if isinstance(n, ast.stmt))
+    prot_total_stmts = sum(1 for n in ast.walk(protected_ast) if isinstance(n, ast.stmt))
 
     orig_dead_pct = round((orig_unreachable / max(orig_total_stmts, 1)) * 100, 2)
     prot_dead_pct = round((prot_unreachable / max(prot_total_stmts, 1)) * 100, 2)
@@ -577,14 +589,26 @@ def _recursion_depth(tree):
                 for c in ast.walk(node)
             )
             if calls_self:
+                # LA-696: the pre-fix walked a 'parent' attribute that
+                # AST nodes NEVER have -- the while-loop body never
+                # executed, so every self-recursive call measured depth 1
+                # regardless of actual nesting.  Build a real parent map
+                # and measure the nesting depth of each recursive call
+                # within the function body.
+                parent_map = {}
+                for parent in ast.walk(node):
+                    for child in ast.iter_child_nodes(parent):
+                        parent_map[id(child)] = parent
                 d = 0
                 for c in ast.walk(node):
                     if isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == node.name:
-                        parent = c
-                        while hasattr(parent, 'parent'):
-                            parent = parent.parent
-                            d += 1
-                max_depth = max(max_depth, d + 1)
+                        depth = 0
+                        current = c
+                        while id(current) in parent_map:
+                            current = parent_map[id(current)]
+                            depth += 1
+                        d = max(d, depth)
+                max_depth = max(max_depth, d if d else 1)
     return max_depth
 
 
@@ -607,16 +631,29 @@ def _loop_bound_estimate(tree):
         if isinstance(node, ast.For):
             if isinstance(node.iter, ast.Call) and isinstance(node.iter.func, ast.Name):
                 if node.iter.func.id == "range":
-                    if node.iter.args:
-                        arg = node.iter.args[0]
-                        if isinstance(arg, ast.Constant) and isinstance(arg.value, int):
-                            total_bound += arg.value
-                        else:
-                            total_bound += 10
-                    else:
-                        total_bound += 10
+                    # LA-696: the pre-fix read args[0] as the iteration
+                    # count -- for range(start, stop) that is the START,
+                    # not the count, and range(a, b, s) was not handled
+                    # at all.  Compute the true constant trip count when
+                    # all arguments are constant; otherwise the loop is
+                    # dynamic and contributes nothing to a numeric total
+                    # (invented constants are not evidence).
+                    args = node.iter.args
+                    if args and all(isinstance(a, ast.Constant) and isinstance(a.value, int) for a in args):
+                        if len(args) == 1:
+                            total_bound += max(0, args[0].value)
+                        elif len(args) == 2:
+                            total_bound += max(0, args[1].value - args[0].value)
+                        elif len(args) >= 3 and args[2].value != 0:
+                            import math as _math
+                            span = args[1].value - args[0].value
+                            step = abs(args[2].value)
+                            total_bound += max(0, _math.ceil(span / step) if span > 0 else 0)
         elif isinstance(node, ast.While):
-            total_bound += 100
+            # a while loop's trip count is unknowable statically; the
+            # invented constant 100 fabricated precision.  Dynamic loops
+            # contribute nothing to the numeric bound.
+            pass
     return total_bound
 
 
@@ -778,16 +815,22 @@ def compute_static_confusion(original_ast, protected_ast):
     Outputs:
     - dict: false_positives, warnings, analysis_confusion_score (0.0–1.0)
     """
-    false_positives = 0
+    # LA-697: the pre-fix counted EVERY analyzer warning as "confusion"
+    # without establishing it was false, caused by obfuscation, or
+    # analysis-blocking -- and false_positives was never incremented
+    # from zero.  The honest measurement is baseline-relative: warnings
+    # the ORIGINAL source already produces are not obfuscation effects;
+    # only the delta is.  Tools that cannot run are honestly reported
+    # as unmeasured rather than contributing a fake zero.
     warnings = 0
 
-    for tool in ("pyflakes", "pylint", "mypy"):
-        if shutil_which(tool):
+    def count_tool_warnings(tool, source_text):
+        """Run *tool* over *source_text*; return warning count or None."""
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:
+                f.write(source_text)
+                tmp_path = f.name
             try:
-                with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:
-                    f.write(ast.unparse(protected_ast))
-                    tmp_path = f.name
-
                 if tool == "pyflakes":
                     result = subprocess.run(
                         [sys.executable, "-m", "pyflakes", tmp_path],
@@ -795,34 +838,55 @@ def compute_static_confusion(original_ast, protected_ast):
                     )
                     stderr_lines = result.stderr.strip().split("\n") if result.stderr.strip() else []
                     stdout_lines = result.stdout.strip().split("\n") if result.stdout.strip() else []
-                    all_lines = [l for l in stderr_lines + stdout_lines if l.strip()]
-                    warnings += len(all_lines)
+                    return len([l for l in stderr_lines + stdout_lines if l.strip()])
                 elif tool == "pylint":
                     result = subprocess.run(
                         [sys.executable, "-m", "pylint", "--score=n", tmp_path],
                         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
                     )
-                    for line in result.stdout.split("\n"):
-                        if "warning" in line.lower() or "error" in line.lower():
-                            warnings += 1
+                    return sum(1 for line in result.stdout.split("\n")
+                               if "warning" in line.lower() or "error" in line.lower())
                 elif tool == "mypy":
                     result = subprocess.run(
                         [sys.executable, "-m", "mypy", tmp_path],
                         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
                     )
-                    for line in result.stdout.split("\n"):
-                        if "error" in line.lower():
-                            warnings += 1
-
+                    return sum(1 for line in result.stdout.split("\n") if "error" in line.lower())
+            finally:
                 os.unlink(tmp_path)
-            except (subprocess.TimeoutExpired, FileNotFoundError, OSError) as e:
-                logging.warning(f"Static analysis tool {tool} failed: {e}")
+        except (subprocess.TimeoutExpired, FileNotFoundError, OSError) as e:
+            logging.warning(f"Static analysis tool {tool} failed: {e}")
+            return None
+        return None
+
+    original_text = ast.unparse(original_ast)
+    protected_text = ast.unparse(protected_ast)
+    measured_tools = []
+    unmeasured_tools = []
+    for tool in ("pyflakes", "pylint", "mypy"):
+        if not shutil_which(tool):
+            unmeasured_tools.append(tool)
+            continue
+        base_count = count_tool_warnings(tool, original_text)
+        prot_count = count_tool_warnings(tool, protected_text)
+        if base_count is None or prot_count is None:
+            unmeasured_tools.append(tool)
+            continue
+        measured_tools.append(tool)
+        warnings += max(0, prot_count - base_count)
 
     analysis_confusion_score = min(1.0, warnings / 20.0) if warnings else 0.0
 
     return {
-        "false_positives": false_positives,
+        # LA-697: false positives cannot be established without judging
+        # each warning against ground truth -- that judgment is not
+        # implemented, so the count is honestly absent rather than zero.
+        "false_positives": None,
+        "false_positives_semantics": "not_measurable_without_ground_truth",
         "warnings": warnings,
+        "warnings_semantics": "obfuscation_induced_delta_over_original_baseline",
+        "measured_tools": measured_tools,
+        "unmeasured_tools": unmeasured_tools,
         "analysis_confusion_score": round(analysis_confusion_score, 4),
     }
 
