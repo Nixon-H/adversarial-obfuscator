@@ -53,8 +53,16 @@ class TestExposureBenchmarks:
             "fhe_vm": True,
         }
 
+        # a None module honestly yields zero events -- there is no
+        # plaintext flow to model without input.  The benchmark must
+        # simulate a real IR module.
+        from irgen.compile import compile_py_to_ir
+        ir_module = compile_py_to_ir(
+            "def add(a, b):\n    return a + b\n"
+            "def sub(a, b):\n    return a - b\n", "bench_exposure")
+
         def run_sim():
-            events, score = sim.simulate_plaintext_flow(None, config)
+            events, score = sim.simulate_plaintext_flow(ir_module, config)
             return len(events), score
 
         result = benchmark(run_sim)
