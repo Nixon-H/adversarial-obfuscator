@@ -263,3 +263,41 @@ class TestTrustBoundaryIntegration:
         assert isinstance(verdicts, list)
         assert all(v == "indeterminate_lexical_proxy_only" for v in verdicts)
         assert all("enforced" not in v for v in result["enforcement_status"].values())
+
+
+
+def test_controlled_boundary_inventory_reflects_real_content(tmp_path):
+    """LA-1432: fixture a known boundary and require the mapper to find
+    its real entries -- container shapes never proved mapping correctness."""
+    from scripts.trust_boundary.mapper import TrustBoundaryMapper
+    binding = tmp_path / "scripts" / "binding"
+    binding.mkdir(parents=True)
+    (binding / "compile_controlled.py").write_text(
+        "def compile_widget(data):\n"
+        "    validate_input(data)\n"
+        "    return transform(data)\n", encoding="utf-8")
+    mapper = TrustBoundaryMapper(root_dir=str(tmp_path))
+    result = mapper.map_trust_boundaries()
+    entries = result["boundary_entries"]["compiler"]
+    assert any("compile_controlled" in str(e) for e in entries), (
+        "a deliberately planted compiler-boundary file is invisible -- "
+        "the inventory is decorative")
+
+
+def test_controlled_validation_keyword_counting_is_real(tmp_path):
+    """The negative direction: a boundary file WITHOUT validation keywords
+    must count as keywordless -- incorrect counting satisfies the suite
+    while the lexical proxy means nothing."""
+    from scripts.trust_boundary.mapper import TrustBoundaryMapper
+    binding = tmp_path / "scripts" / "binding"
+    binding.mkdir(parents=True)
+    (binding / "compile_novalid.py").write_text(
+        "def compile_widget(data):\n"
+        "    return data\n", encoding="utf-8")
+    mapper = TrustBoundaryMapper(root_dir=str(tmp_path))
+    result = mapper.map_trust_boundaries()
+    status = result["enforcement_status"]["compiler"]
+    assert status["entries_with_validation_keywords"] == 0, (
+        "keywordless file counted as validated -- coverage numbers are "
+        "fabricated")
+    assert status["validation_keyword_coverage"] == 0.0

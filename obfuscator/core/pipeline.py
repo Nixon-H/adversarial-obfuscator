@@ -2004,6 +2004,24 @@ def prepare_obfuscated_source(source_path, ast_opts=None):
     print("    [+] Pre-obfuscating source for native build...")
     protected_code, _ = apply_ast_mutation(source_code, options=ast_opts, strict=True)
     return protected_code
+def rewrite_main_guard_for_native(source_content):
+    """Rewrite the payload's ``__main__`` guard so it fires inside the
+    extension module.
+
+    The AST layer rewrites the guard with single quotes, so accepting
+    only the double-quoted form silently did nothing (measured
+    2026-11-18): the payload's ``__main__`` block compiled as a guard
+    that never fires inside the module. Accept either quote style and
+    the parenthesised form. Extracted so tests invoke the production
+    logic instead of re-implementing it (LA-1431)."""
+    for _guard in ('if __name__ == "__main__":',
+                   "if __name__ == '__main__':",
+                   'if (__name__ == "__main__"):',
+                   "if (__name__ == '__main__'):"):
+        source_content = source_content.replace(_guard, "if True:")
+    return source_content
+
+
 def build_local_cython(source_content, target_python=None, ast_opts=None):
     """Compile the payload to a native module via Cython + the C transform.
 
@@ -2084,11 +2102,7 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
         # extension module, and a native build ran the module body only.
         # Measured 2026-11-18 with a marker payload.  Accept either quote
         # style (and the parenthesised form).
-        for _guard in ('if __name__ == "__main__":',
-                       "if __name__ == '__main__':",
-                       'if (__name__ == "__main__"):',
-                       "if (__name__ == '__main__'):"):
-            source_content = source_content.replace(_guard, "if True:")
+        source_content = rewrite_main_guard_for_native(source_content)
         # UTF-8 CODING COOKIE (measured 2026-11-20). With unicode_ids the
         # payload body carries non-ASCII identifiers; without a PEP 263
         # declaration Cython's C emission can fail with

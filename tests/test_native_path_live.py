@@ -172,21 +172,24 @@ def test_native_blob_packing_is_not_recoverable_by_repeating_xor_known_plaintext
 # ── 4. the payload's __main__ block must compile into the module ─────────
 
 def test_native_prep_rewrites_single_quoted_main_guard():
-    """The AST layer rewrites the guard to single quotes before this runs."""
-    src = (
-        "def f():\n    return 1\n"
-        "if __name__ == '__main__':\n    f()\n"
-    )
-    # Mirror what build_local_cython does to the source before cython runs.
-    out = src
-    for _guard in ('if __name__ == "__main__":',
-                   "if __name__ == '__main__':",
-                   'if (__name__ == "__main__"):',
-                   "if (__name__ == '__main__'):"):
-        out = out.replace(_guard, "if True:")
-    assert "if True:" in out, \
-        "single-quoted main guard survived: the native module would skip " \
-        "the payload's __main__ block"
+    """LA-1431: invoke the PRODUCTION rewrite, not a local mirror.
+
+    The pre-fix test re-implemented the replacement loop by hand, so a
+    regression in the real implementation passed as long as the test's
+    copy stayed correct."""
+    from obfuscator.core.pipeline import rewrite_main_guard_for_native
+    for guard in ('if __name__ == "__main__":',
+                  "if __name__ == '__main__':",
+                  'if (__name__ == "__main__"):',
+                  "if (__name__ == '__main__'):"):
+        src = "def f():\n    return 1\n" + guard + "\n    f()\n"
+        out = rewrite_main_guard_for_native(src)
+        assert "if True:" in out, (
+            "production rewrite missed guard shape %r: the native module "
+            "would skip the payload's __main__ block" % (guard,))
+    # negative control: a non-guard line must survive unrewritten
+    plain = "x = 1\nprint(x)\n"
+    assert rewrite_main_guard_for_native(plain) == plain
 
 
 # ── 5. a run of the real artefact proves the whole chain ─────────────────

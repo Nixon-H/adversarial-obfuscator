@@ -1881,3 +1881,17 @@ def test_la1428_key_file_alternative():
     tsrc = open(ROOT + "/tests/test_licensing.py", encoding="utf-8").read()
     assert "test_key_hex_still_works_but_warns" in tsrc
     assert "test_key_file_avoids_command_line_exposure" in tsrc
+
+
+def test_la1431_production_rewrite_invoked():
+    src = open(ROOT + "/obfuscator/core/pipeline.py", encoding="utf-8").read()
+    assert "def rewrite_main_guard_for_native" in src
+    tsrc = open(ROOT + "/tests/test_native_path_live.py", encoding="utf-8").read()
+    assert "rewrite_main_guard_for_native" in tsrc
+    assert 'out = out.replace(_guard, "if True:")' not in tsrc
+
+
+def test_la1432_controlled_boundary():
+    src = open(ROOT + "/tests/test_trust_boundary.py", encoding="utf-8").read()
+    assert "test_controlled_boundary_inventory_reflects_real_content" in src
+    assert "test_controlled_validation_keyword_counting_is_real" in src
