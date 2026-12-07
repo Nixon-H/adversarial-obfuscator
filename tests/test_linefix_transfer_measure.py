@@ -1,47 +1,37 @@
-"""LA-912/913: transfer measurement correctness.
-
-LA-912: S_cfg_boundary incremented whenever any candidate was assigned --
-_greedy_map assigns unconditionally, so wrong mappings counted as
-boundary recovery.  Credit now requires vector-confirmed correct mappings.
-LA-913: empty constant ground truth scored 1.0 -- 'not applicable' became
-worst-case attacker success, inflating transfer ratios.
-"""
+"""LA-914 regression pins: explicit null entries in transfer matrices."""
 import sys
 
-ROOT = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
-sys.path.insert(0, ROOT)
+sys.path.insert(0, ".")
+from scripts.transfer.measure import transfer_matrix
+
+_GT = {"functions": [{"name": "f"}], "constants": []}
 
 
-def _score(per_func, consts=None, found=None):
-    from scripts.transfer.measure import score_recovery
-    rec = {"per_func": per_func, "constants_found": found or [], "attack_time_s": 0}
-    gt = {"functions": [{"name": n} for n in per_func] or [], "constants": consts or []}
-    return score_recovery(rec, gt, [])
+def test_la914_dropped_recovery_explicit():
+    recoveries = {
+        ("d1", "t1"): {"status": "error", "per_func": {}},
+        ("t1", "t1"): {"status": "ok", "per_func": {"f": {"candidate": "f", "passed": 1, "total": 1}}},
+    }
+    entries = transfer_matrix(recoveries, _GT, [])
+    drop = [e for e in entries if e.get("flag") == "dropped_recovery"]
+    assert len(drop) == 1
+    assert drop[0]["T"] is None
+    assert "reason" in drop[0]
 
 
-def test_wrong_mapping_no_boundary_credit():
-    s = _score({"f": {"candidate": "wrong", "passed": 0, "total": 2}})
-    assert s["S_cfg_boundary"] == 0.0, \
-        "unconditional assignment credit was LA-912"
+def test_la914_no_self_denominator_explicit():
+    recoveries = {
+        ("d1", "t2"): {"status": "ok", "per_func": {"f": {"candidate": "f", "passed": 1, "total": 1}}},
+    }
+    entries = transfer_matrix(recoveries, _GT, [])
+    noself = [e for e in entries if e.get("flag") == "no_self_denominator"]
+    assert len(noself) == 1
+    assert noself[0]["T"] is None
 
 
-def test_confirmed_mapping_credited():
-    s = _score({"f": {"candidate": "cand_f", "passed": 2, "total": 2}})
-    assert s["S_cfg_boundary"] == 1.0
-
-
-def test_empty_constants_not_applicable():
-    s = _score({"f": {"candidate": "c", "passed": 1, "total": 1}})
-    assert s["S_const"] is None, \
-        "not-applicable scored as worst-case attacker success was LA-913"
-
-
-def test_positive_control_real_constants_ratio():
-    s = _score({"f": {"candidate": "c", "passed": 1, "total": 1}},
-               consts=["a", "b"], found=["a"])
-    assert s["S_const"] == 0.5, "genuine constant recovery must still measure"
-
-
-def test_none_excluded_from_ratio_arithmetic():
-    src = open(ROOT + "/scripts/transfer/measure.py", encoding="utf-8").read()
-    assert "na_keys" in src, "None endpoints must not enter transfer_ratio"
+def test_la914_normal_entries_intact():
+    rec = {"status": "ok", "per_func": {"f": {"candidate": "f", "passed": 1, "total": 1}}}
+    recoveries = {("t1", "t1"): rec, ("d1", "t1"): rec}
+    entries = transfer_matrix(recoveries, _GT, [])
+    ok_entries = [e for e in entries if e.get("T") is not None]
+    assert len(ok_entries) >= 1

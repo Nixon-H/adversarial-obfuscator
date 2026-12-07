@@ -129,11 +129,21 @@ def transfer_matrix(recoveries, ground_truth, vectors, endpoint="S_cfg"):
     denominator S(B_j | P_j).
     """
     scores = {}
+    # LA-914: the pre-fix silently DROPPED non-ok recoveries, targets
+    # without self-denominators, and absent (dev,target) cells -- the
+    # matrices were biased toward successful/toolchain-available cases
+    # while the taxonomy comment claimed gaps are reported.  Dropped
+    # observations now surface as explicit entries with T=None and a
+    # machine-readable drop reason.
+    dropped = []
     for key, rec in recoveries.items():
         if rec.get("status") != "ok":
+            dropped.append({"dev": key[0], "target": key[1], "T": None,
+                            "flag": "dropped_recovery",
+                            "reason": "recovery status %r" % rec.get("status")})
             continue
         scores[key] = score_recovery(rec, ground_truth, vectors)[endpoint]
-    entries = []
+    entries = list(dropped)
     targets = sorted({t for _, t in scores})
     # LA-913: None means the endpoint is not applicable to this build
     # (e.g. no constants in ground truth) -- those keys are excluded
@@ -144,6 +154,13 @@ def transfer_matrix(recoveries, ground_truth, vectors, endpoint="S_cfg"):
     for t in targets:
         s_self = scores.get((t, t))
         if s_self is None:
+            # LA-914: no self-denominator -- the target's cells are
+            # explicit gaps, not absent evidence.
+            for d in sorted({x for x, tt in scores if tt == t}):
+                if (d, t) in scores:
+                    entries.append({"dev": d, "target": t, "T": None,
+                                    "flag": "no_self_denominator",
+                                    "reason": "self-recovery missing or failed"})
             continue
         for d in sorted({x for x, _ in scores}):
             if (d, t) not in scores:

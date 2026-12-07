@@ -2183,3 +2183,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-908 (high): recovery-mapping distance threshold -- root-fixed: _greedy_map rejects nearest-candidate distances beyond MAX_MAP_DISTANCE=1.5 so poor structural matches are honest non-recovery rather than fabricated recovery; unmapped_functions() companion surfaces rejection detail. Witnessed: close maps, distant unmapped, unmapped surfaced, arity-mismatch never maps. 63/63 blast green. Pins: test_linefix_transfer_mapping.py.
 
 - LA-909 (high): constant-recovery AST verification -- root-fixed: recovery counting via AST-verified literal values (ast.Constant nodes) replacing raw substring matching. Witnessed: comment/string mentions clean, real numeric/string literals count. Pins: test_linefix_constant_recovery.py.
+
+- LA-914 (high): transfer-matrix drop honesty -- root-fixed: non-ok recoveries surface as explicit entries (T=None, flag=dropped_recovery with reason); targets without self-denominators produce explicit no_self_denominator entries instead of vanishing. Witnessed both axes plus normal entries intact. Pins: test_linefix_transfer_measure.py.
