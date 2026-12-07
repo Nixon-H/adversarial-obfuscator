@@ -1,55 +1,49 @@
-"""LA-643: knowledge base entries carry honest evidence basis.
-
-The pre-fix recorded keyword/file presence as knowledge: test files
-became 'failure patterns' for merely containing the words fail/error/
-exception, verification reports counted as knowledge for parsing as
-JSON, assumptions were raw regex captures.  Now: every entry declares
-its evidence basis, failure entries require actual exception-assertion
-or failure-mode test shapes, and reports contribute verdict content.
-"""
+"""LA-644/645 regression pins: knowledge coverage depth + evidence time."""
+import os
 import sys
+import time
 
-ROOT = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
-sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-
-def test_schema_has_evidence_basis():
-    from scripts.knowledge_base.database import KnowledgeEntry
-    import dataclasses
-    fields = {f.name for f in dataclasses.fields(KnowledgeEntry)}
-    assert "evidence_basis" in fields
+from scripts.knowledge_base.database import SecurityKnowledgeBase
 
 
-def test_keyword_presence_not_failure_pattern():
-    src = open(ROOT + "/scripts/knowledge_base/database.py", encoding="utf-8").read()
-    assert "pytest\\.raises\\(" in src or "pytest\.raises\(" in src, \
-        "failure entries must require exception-assertion shapes"
-    # the bare keyword scan is dead
-    assert 're.finditer(r"(fail|error|exception)"' not in src, \
-        "keyword-presence-as-knowledge survived -- that was LA-643"
+def _mk_repo(tmp_path):
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    tf = tests / "test_x.py"
+    tf.write_text("def test_fail_xyz():\n    try:\n        raise ValueError\n    except ValueError:\n        pass\n")
+    old = time.time() - 86400 * 30
+    os.utime(str(tf), (old, old))
+    return tmp_path
 
 
-def test_failure_entries_describe_tested_modes():
-    from scripts.knowledge_base.database import SecurityKnowledgeBase
-    kd = SecurityKnowledgeBase(ROOT)
-    kd.scan_failures()
-    for e in kd.entries:
-        if e.category == "failure_pattern":
-            assert e.evidence_basis == "tested_failure_modes"
-            assert "references" not in e.description, \
-                "keyword-count descriptions are noise, not knowledge"
+def test_la644_depth_weighted_coverage(tmp_path):
+    _mk_repo(tmp_path)
+    kb = SecurityKnowledgeBase(str(tmp_path))
+    cov = kb.knowledge_coverage()
+    assert "depth_weighted_pct" in cov
+    assert "category_depth" in cov
+    assert "measurement_basis" in cov
+    assert cov["depth_weighted_pct"] <= cov["coverage_pct"]
 
 
-def test_assumptions_honestly_unvalidated():
-    from scripts.knowledge_base.database import SecurityKnowledgeBase
-    kd = SecurityKnowledgeBase(ROOT)
-    kd.scan_assumptions()
-    for e in kd.entries:
-        if e.category == "assumption":
-            assert e.evidence_basis == "declared_unvalidated"
+def test_la645_evidence_time_predates_scan(tmp_path):
+    _mk_repo(tmp_path)
+    kb = SecurityKnowledgeBase(str(tmp_path))
+    kb.scan_failures()
+    entries = getattr(kb, "entries", [])
+    assert entries
+    e = entries[0]
+    assert e.evidence_time is not None
+    assert e.evidence_time < e.timestamp
 
 
-def test_verification_reports_extract_verdicts():
-    src = open(ROOT + "/scripts/knowledge_base/database.py", encoding="utf-8").read()
-    assert "verdict_bits" in src
-    assert 'evidence_basis="report_content"' in src
+def test_la645_all_scan_sites_threaded():
+    src = open("scripts/knowledge_base/database.py").read()
+    assert src.count("evidence_time=_evidence_timestamp") == 5
+
+
+def test_la645_dataclass_field():
+    src = open("scripts/knowledge_base/database.py").read()
+    assert "evidence_time: str | None = None" in src

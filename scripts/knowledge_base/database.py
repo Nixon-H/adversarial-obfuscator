@@ -57,6 +57,11 @@ class KnowledgeEntry:
     # report_content / tested_failure_modes / unvalidated_extraction.
     evidence_basis: str = "unvalidated_extraction"
     evidence: list[str] = field(default_factory=list)
+    # LA-645: evidence time (artifact mtime) vs scan time (`timestamp`).
+    # scan recurrence is not knowledge freshness; consumers must use
+    # evidence_time to detect stale artifacts.  None when the source
+    # has no filesystem evidence time.
+    evidence_time: str | None = None
     # LA-646: structured per-source facts needed for downstream reasoning.
     # `evidence` remains the human/audit string projection; this additive
     # field preserves exact commit hashes, classifications, paths, and
@@ -112,6 +117,16 @@ _FIX_KIND_KEYWORDS: dict[str, tuple[str, ...]] = {
         "report", "audit trail", "citation",
     ),
 }
+
+
+def _evidence_timestamp(fpath):
+    """LA-645: evidence time for a scanned artifact -- the artifact's own
+    modification time where the filesystem provides one, else None."""
+    try:
+        mtime = os.path.getmtime(fpath)
+        return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(mtime))
+    except (OSError, TypeError):
+        return None
 
 
 def _stable_entry_id(category: str, *identity_parts: object) -> str:
@@ -392,6 +407,7 @@ class SecurityKnowledgeBase:
                             timestamp=time.strftime(
                                 "%Y-%m-%dT%H:%M:%S", time.gmtime()
                             ),
+                            evidence_time=_evidence_timestamp(fpath),
                             tags=[feature, assumption],
                             evidence_basis="declared_unvalidated",
                         )
@@ -452,6 +468,7 @@ class SecurityKnowledgeBase:
                         timestamp=time.strftime(
                             "%Y-%m-%dT%H:%M:%S", time.gmtime()
                         ),
+                        evidence_time=_evidence_timestamp(fpath),
                         tags=["failure", fname.replace(".py", "")],
                         evidence_basis="tested_failure_modes",
                     )
@@ -677,6 +694,7 @@ class SecurityKnowledgeBase:
                     timestamp=time.strftime(
                         "%Y-%m-%dT%H:%M:%S", time.gmtime()
                     ),
+                    evidence_time=_evidence_timestamp(report_path),
                     tags=[feature_id, "attack", "redteam"],
                 )
             )
@@ -740,6 +758,7 @@ class SecurityKnowledgeBase:
                     timestamp=time.strftime(
                         "%Y-%m-%dT%H:%M:%S", time.gmtime()
                     ),
+                    evidence_time=_evidence_timestamp(rpath),
                     tags=["verification", rf.replace(".json", "")],
                     evidence_basis="report_content",
                 )
@@ -776,6 +795,7 @@ class SecurityKnowledgeBase:
                     timestamp=time.strftime(
                         "%Y-%m-%dT%H:%M:%S", time.gmtime()
                     ),
+                    evidence_time=_evidence_timestamp(regression_path),
                     tags=["regression", "baseline"],
                 )
             )
@@ -846,10 +866,31 @@ class SecurityKnowledgeBase:
             "regression",
         ]
         covered = sum(1 for c in expected_categories if c in cats)
+        # LA-644: the pre-fix scored each category as fully covered once
+        # it had ANY entry -- one keyword match per category produced a
+        # 100% "knowledge coverage" reading.  Coverage now carries
+        # per-category depth (entry counts) and a depth-weighted score:
+        # a category with a single shallow entry contributes a fraction
+        # of its weight, scaling toward full weight at the depth
+        # reference.  The measurement basis is declared machine-readably
+        # because even depth-weighting is a proxy, not verified
+        # completeness.
+        depth_reference = 5  # entries per category for full weight
+        depth = {c: len(cats.get(c, [])) for c in expected_categories}
+        weighted = sum(min(depth[c] / depth_reference, 1.0)
+                       for c in expected_categories)
         return {
             "covered_categories": covered,
             "total_categories": len(expected_categories),
             "coverage_pct": round(covered / len(expected_categories) * 100, 1),
+            "category_depth": depth,
+            "depth_weighted_pct": round(
+                weighted / len(expected_categories) * 100, 1),
+            "depth_reference": depth_reference,
+            "measurement_basis": (
+                "category-presence pct is shallow (LA-644): use "
+                "depth_weighted_pct for depth-aware evidence; neither "
+                "verifies entry quality, staleness, or completeness"),
         }
 
     def to_dict(self) -> dict[str, Any]:
