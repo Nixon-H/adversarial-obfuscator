@@ -2676,9 +2676,12 @@ client because they can contain confidential constants or arguments.
 
 Typed TOTP is structurally copyable: anything typed on a malware-controlled
 machine can be captured, and a TOTP code is not bound to the exact request.
-Phone approval removes both weaknesses. The phone holds a hardware-backed
-passkey (WebAuthn) — on modern phones the private key lives in the Secure
-Enclave / StrongBox and is non-exportable even to the phone's own OS. Every
+Phone approval removes both weaknesses. The phone holds a passkey
+(WebAuthn) with enforced user verification — on modern phones the private
+key lives in the Secure Enclave / StrongBox and is non-exportable even to
+the phone's own OS. LA-1552: hardware residency is not server-verifiable
+(consumer passkeys withhold attestation by design); what the server enforces
+is user verification, RP binding, and exact challenge binding. Every
 check and every decision is a passkey signature requiring biometric or PIN
 user verification, bound to the exact request; nothing reusable ever transits
 the customer machine, and a stolen or unattended phone cannot approve.

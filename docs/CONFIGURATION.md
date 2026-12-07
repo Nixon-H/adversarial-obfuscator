@@ -54,9 +54,15 @@ Request-bound phone approval (validated live 2026-11-27, 11/11 checks):
   each signature binds one displayed request, so typed-code capture and
   request-independent piggybacking are structurally impossible for
   enrolled customers
-- passkeys are hardware-backed and biometric-gated; the approval ceremony
-  is phone-listing → biometric approve → server-side execution → result
-  returned
+- passkey user verification (biometric or PIN) is enforced server-side at
+  every approval: the UV flag, RP binding, and exact challenge binding are
+  all verified. Hardware residency of the key is a device-dependent property
+  the server cannot verify -- consumer passkeys deliberately withhold
+  attestation (fmt:none is the norm even for genuine Secure Enclave keys),
+  so a software authenticator cannot be distinguished at enrolment. The
+  hardware-backed guarantee holds for modern-phone enrolment but is not a
+  server-enforced invariant; the approval ceremony is phone-listing →
+  biometric/PIN approve → server-side execution → result returned
 - set `NIXON_REMOTE_APPROVAL_MODE=required` on the worker (binding, not
   local env — see ENVIRONMENT_VARIABLES.md) — verified that valid TOTP
   pairs can no longer bypass approval when required is set

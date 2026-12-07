@@ -192,10 +192,12 @@ Typed TOTP is structurally copyable and not bound to the exact request, so
 the Worker also implements the stronger approval architecture. Each customer
 device enrols through a single-use token using a Worker-served page: the
 phone browser performs a standard WebAuthn ceremony and creates a
-hardware-backed passkey with biometric/PIN user verification — on modern
-phones the private key lives in the Secure Enclave / StrongBox and is
-non-exportable even to the phone's own OS. Only the public credential reaches
-the server. Once a customer has an enrolled key, remote calls no longer
+passkey with biometric/PIN user verification — user verification, RP
+binding, and challenge binding are enforced server-side at every approval.
+Hardware residency cannot be server-verified (consumer passkeys withhold
+attestation by design); on modern phones the private key lives in the
+Secure Enclave / StrongBox and is non-exportable even to the phone's own
+OS. Only the public credential reaches the server. Once a customer has an enrolled key, remote calls no longer
 execute on submission. The authenticated request is parked in the Durable
 Object, the phone page displays the function, customer, time, and argument
 preview, and the user approves or denies it. Every approval is a passkey
