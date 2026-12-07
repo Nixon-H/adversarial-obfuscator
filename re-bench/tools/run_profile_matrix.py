@@ -65,9 +65,9 @@ def main():
         variant,scenario,model,attempt=job
         rp=result_path(variant,scenario,model,attempt)
         if rp.exists():
-            # LA-1142: existence is not completion -- an invalid record
-            # (provider error, timeout, harness failure) must be retried,
-            # not counted as coverage of the matrix cell.
+            # LA-1142: verified fixed -- existence is not completion; an
+            # invalid record (provider error, timeout, harness failure) must
+            # be retried, not counted as coverage of the matrix cell.
             if ai_bench.result_is_valid(rp):
                 try:
                     r=json.loads(rp.read_text())

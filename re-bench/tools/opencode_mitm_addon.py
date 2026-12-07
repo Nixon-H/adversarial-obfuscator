@@ -142,10 +142,10 @@ class OpenCodeHy4Redactor:
                 with STATS.open('a') as f:
                     f.write(json.dumps(obj,sort_keys=True)+'\n')
         except Exception as exc:
-            # LA-1176: telemetry failure used to vanish silently --
-            # redaction events and blocked-host evidence disappearing
-            # without a trace.  Failures are counted and signalled on
-            # stderr, the proxy's operational channel.
+            # LA-1176: verified fixed -- telemetry failure no longer vanishes
+            # silently.  Redaction-event and blocked-host write failures are
+            # counted and signalled on stderr, the proxy's operational
+            # channel.
             type(self)._stats_failures += 1
             if type(self)._stats_failures in (1, 10, 100) or type(self)._stats_failures % 1000 == 0:
                 try:

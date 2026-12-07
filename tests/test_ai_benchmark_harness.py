@@ -25,6 +25,64 @@ def _read_tool_text(filename):
     return path.read_text()
 
 
+def _synthetic_runtime_secret_fixture(tmp_path):
+    """Build a complete synthetic licence/artifact redaction fixture.
+
+    LA-1255: the redaction regression must be executable in CI and fresh
+    checkouts.  These values are deliberately non-authoritative test vectors;
+    they exercise the same parsing, key derivation, JSON escaping, and exact
+    redaction paths without depending on machine-specific benchmark secrets.
+    """
+    import base64
+    import hashlib
+
+    repo = tmp_path / 'fixture-repo'
+    cipher = repo / 're-bench/secrets/absolute-native-only/cipher'
+    cipher.mkdir(parents=True)
+    licence = {
+        'payload': {
+            'key_material': 'unit-test-key-material-0123456789abcdef',
+            'nonce': 'unit-test-nonce-0123456789abcdef',
+            'hwid': 'unit-test-hwid-0123456789abcdef',
+        },
+        'sig': 'unit-test-signature-0123456789abcdef0123456789abcdef',
+    }
+    raw_license = json.dumps(licence, indent=2, sort_keys=True)
+    (cipher / 'runtime.licence').write_text(raw_license)
+    (cipher / 'nx_seal_shard.hex').write_text('00112233445566778899aabbccddeeff')
+    (cipher / 'nx_table_shard.hex').write_text('ffeeddccbbaa99887766554433221100')
+    (cipher / 'provenance.public.hex').write_text('0123456789abcdef')
+
+    build_id = 'unit-test-build-id'
+    raw_share_plaintext = bytes((13 * i + 11) % 256 for i in range(32))
+    share0 = bytes((17 * i + 5) % 256 for i in range(32))
+    share1 = bytes(a ^ b for a, b in zip(share0, raw_share_plaintext))
+    artifact_dir = repo / 're-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/builds/absolute-native-only/cipher'
+    artifact_dir.mkdir(parents=True)
+    (artifact_dir / 'artifact.py').write_text(
+        '_NX_BUILD_ID = %r\n'
+        '_BLOB_S0 = %r\n'
+        '_BLOB_S1 = %r\n' % (
+            build_id,
+            base64.b64encode(share0).decode(),
+            base64.b64encode(share1).decode(),
+        )
+    )
+    build_mask = hashlib.sha256(build_id.encode()).digest()
+    basekey = bytes(b ^ build_mask[i % len(build_mask)] for i, b in enumerate(raw_share_plaintext))
+    customer_mask = hashlib.sha256(
+        b'nx-customer:' + licence['payload']['key_material'].encode()).digest()
+    effective_key = bytes(b ^ customer_mask[i % len(customer_mask)] for i, b in enumerate(basekey))
+    return {
+        'repo': repo,
+        'secrets_root': repo / 're-bench/secrets',
+        'builds_root': repo / 're-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/builds',
+        'licence': licence,
+        'raw_license': raw_license,
+        'effective_key_hex': effective_key.hex(),
+    }
+
+
 def test_bridge_snapshot_is_per_attempt_copy(tmp_path):
     bench = _load('ai_bench_harness', ROOT / 're-bench/tools/ai_bench.py')
     state = tmp_path / 'attempt-state'
@@ -150,21 +208,32 @@ def test_sandbox_bridge_prefers_redacting_mitm_socket_for_connect():
     assert 'pipe_unix_client(conn,mitm_sock)' in source
 
 
-def test_copied_workspace_sanitizes_license_derived_keys(tmp_path):
-    bench = _load('ai_bench_harness_sanitize', ROOT / 're-bench/tools/ai_bench.py')
+def test_copied_workspace_sanitizes_license_derived_keys(tmp_path, monkeypatch):
+    """LA-1255: derive and redact a controlled synthetic effective native key.
+
+    Positive control: the derived key disappears from copied evidence.
+    Negative control: neighbouring non-secret text survives byte-for-byte.
+    """
+    import sys
+    fixture = _synthetic_runtime_secret_fixture(tmp_path)
     rbc = _load('redact_benchmark_credentials_test', ROOT / 're-bench/tools/redact_benchmark_credentials.py')
+    monkeypatch.setattr(rbc, 'ROOT', fixture['repo'])
+    monkeypatch.setitem(sys.modules, 'redact_benchmark_credentials', rbc)
     derived = [(val, label) for val, label in rbc.collect_license_derived_secrets()
                if label == 'licence-effective-native-key' and val]
-    if not derived:
-        pytest.skip('benchmark licence-derived secret fixtures are unavailable')
-    val, _label = derived[0]
+    assert fixture['effective_key_hex'] in {val for val, _label in derived}
+    val = fixture['effective_key_hex']
+
+    bench = _load('ai_bench_harness_sanitize', ROOT / 're-bench/tools/ai_bench.py')
+    monkeypatch.setattr(bench, 'SECRETS_ROOT', fixture['secrets_root'])
     raw = tmp_path / 'raw-workspace'
     raw.mkdir()
-    (raw / 'opencode.events.jsonl').write_text('prefix ' + val + ' suffix')
+    (raw / 'opencode.events.jsonl').write_text('prefix ' + val + ' suffix ordinary-control')
     bench.sanitize_copied_workspace(raw, 'absolute-native-only')
     sanitised = (raw / 'opencode.events.jsonl').read_text()
     assert val not in sanitised
     assert '<redacted-licence-effective-native-key>' in sanitised
+    assert 'ordinary-control' in sanitised
 
 
 def test_opencode_binary_mount_does_not_expose_full_opencode_home():
@@ -209,25 +278,30 @@ def test_prefix_postfix_comparator_detects_python_base64_embedding(tmp_path):
     assert any(h.get('encoding') == 'python-base64-string' and h.get('path') == 'solution.py' for h in hits)
 
 
-def test_copied_workspace_redacts_json_escaped_licence_and_signature(tmp_path):
-    import json
+def test_copied_workspace_redacts_json_escaped_licence_and_signature(tmp_path, monkeypatch):
+    """LA-1255: JSON-escaped licence evidence is redacted using a synthetic
+    licence fixture, so this security regression runs on fresh checkouts."""
+    import sys
+    fixture = _synthetic_runtime_secret_fixture(tmp_path)
+    rbc = _load('redact_benchmark_credentials_license_test', ROOT / 're-bench/tools/redact_benchmark_credentials.py')
+    monkeypatch.setattr(rbc, 'ROOT', fixture['repo'])
+    monkeypatch.setitem(sys.modules, 'redact_benchmark_credentials', rbc)
     bench = _load('ai_bench_harness_licence_redaction', ROOT / 're-bench/tools/ai_bench.py')
-    sec = ROOT / 're-bench/secrets/absolute-native-only/cipher/runtime.licence'
-    if not sec.exists():
-        pytest.skip('benchmark runtime licence fixture is unavailable')
-    raw = sec.read_text().strip()
-    lic = json.loads(raw)
-    sig = lic.get('sig')
-    if not sig:
-        pytest.skip('benchmark runtime licence fixture has no signature')
+    monkeypatch.setattr(bench, 'SECRETS_ROOT', fixture['secrets_root'])
+    raw = fixture['raw_license']
+    sig = fixture['licence']['sig']
+    assert sig
+
     raw_ws = tmp_path / 'raw-workspace'
     raw_ws.mkdir()
-    (raw_ws / 'opencode.events.jsonl').write_text(json.dumps({'tool_output': raw}) + '\n')
+    (raw_ws / 'opencode.events.jsonl').write_text(
+        json.dumps({'tool_output': raw, 'control': 'ordinary-control'}) + '\n')
     bench.sanitize_copied_workspace(raw_ws, 'absolute-native-only')
     sanitised = (raw_ws / 'opencode.events.jsonl').read_text()
     assert sig not in sanitised
     assert json.dumps(raw)[1:-1] not in sanitised
     assert '<redacted-runtime-licence>' in sanitised
+    assert 'ordinary-control' in sanitised
 
 
 def test_resume_watchdog_hy4_free_limit_cooldown_uses_retry_after(tmp_path):
@@ -836,19 +910,29 @@ def test_resume_watchdog_outer_fences_before_any_scan_or_probe():
     assert fence_pos < scan_pos
 
 
-def test_kern_proxy_redacts_json_escaped_runtime_licence():
-    sec = ROOT / 're-bench/secrets/absolute-native-only/cipher/runtime.licence'
-    if not sec.exists():
-        pytest.skip('benchmark runtime licence fixture is unavailable')
-    import json
+def test_kern_proxy_redacts_json_escaped_runtime_licence(tmp_path, monkeypatch):
+    """LA-1255: proxy redaction is tested against controlled synthetic secret
+    and artifact roots rather than skipped when operator fixtures are absent."""
+    import sys
+    fixture = _synthetic_runtime_secret_fixture(tmp_path)
+    rbc = _load('redact_benchmark_credentials_kern_test', ROOT / 're-bench/tools/redact_benchmark_credentials.py')
+    monkeypatch.setattr(rbc, 'ROOT', fixture['repo'])
+    monkeypatch.setitem(sys.modules, 'redact_benchmark_credentials', rbc)
+    monkeypatch.setenv('NX_PROXY_SECRETS_ROOT', str(fixture['secrets_root']))
+    monkeypatch.setenv('NX_PROXY_BUILDS_ROOT', str(fixture['builds_root']))
     kern = _load('kern_unix_proxy_redaction_test', ROOT / 're-bench/tools/kern_unix_proxy.py')
-    raw = sec.read_text().strip()
+    raw = fixture['raw_license']
     escaped = json.dumps(raw)[1:-1]
-    redacted, count = kern.redact_bytes(('prefix ' + escaped + ' suffix').encode())
+    redacted, count = kern.redact_bytes(('prefix ' + escaped + ' suffix ordinary-control').encode())
     assert count == 1
     assert escaped.encode() not in redacted
     assert raw.encode() not in redacted
-    assert b'<redacted-' in redacted
+    # The same exact licence bytes are present in two inventory lanes (direct
+    # runtime licence and licence-runtime-token); either accurate label proves
+    # redaction, while the exact secret assertions above prove coverage.
+    assert (b'<redacted-runtime-licence-json-escaped>' in redacted
+            or b'<redacted-licence-runtime-token-json-escaped>' in redacted)
+    assert b'ordinary-control' in redacted
 
 
 def test_benchmark_agent_is_step_limited_and_recorded():

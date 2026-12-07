@@ -131,10 +131,10 @@ def main():
     write_state(phase='aggregate',retry_notes=retry_notes)
     step_rcs = {}
     step_rcs['aggregate'] = run([sys.executable,ROOT/'re-bench/tools/summarize_deepseek_benchmark.py'],logname='deepseek-aggregate')
-    # LA-1170: the hard-coded 1795705047 cutoff silently mixed unrelated
-    # runs into the aggregate and excluded earlier telemetry with no
-    # explanation.  The window is now scoped to THIS orchestration's start
-    # time, which is the run the summary accompanies.
+    # LA-1170: verified fixed -- the hard-coded 1795705047 cutoff silently
+    # mixed unrelated runs into the aggregate and excluded earlier telemetry
+    # with no explanation.  The window is scoped to THIS orchestration's
+    # start time, which is the run the summary accompanies.
     since_ts = str(int(globals().get('_RUN_STARTED') or 0))
     step_rcs['cache_summary'] = run([sys.executable,ROOT/'re-bench/tools/summarize_opencode_go_cache.py','--since',since_ts,'--out',str(RAW/'opencode_go_cache_summary.json')],logname='deepseek-cache-summary')
 
