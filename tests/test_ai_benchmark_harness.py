@@ -423,29 +423,44 @@ def test_renderer_reports_overlimit_and_elf_precision_boundaries():
     assert 'Payload ELF recovery excluding scenario-supplied native evidence' in source
 
 
-def test_renderer_lists_zero_record_authorised_free_lane():
-    source = _read_tool_text('render_benchmark_report.py')
-    assert "authorised_models={" in source
-    assert "'tokenharbor/deepseek-v4.1-flash:free'" in source
-    assert '| authorised_models' in source
-    assert 'zero records is still listed' in source
-    # LA-1254: substring checks are satisfied by unrelated syntax -- execute
-    # the module-level lane computation instead.  The authorised set must
-    # contain every AGENTS.md lane, and a zero-record lane must survive the
-    # union into the rendered model list.
-    import re as _re
-    m = _re.search(r'authorised_models=\{([^}]*)\}', source)
-    assert m, 'authorised_models set not found'
-    lanes = set(_re.findall(r"'([^']+)'", m.group(1)))
-    for required in ('opencode-go/deepseek-v4.1-flash', 'kern/inkling-2-mini',
-                     'tokenharbor/deepseek-v4.1-flash', 'tokenharbor/deepseek-v4.1-flash:free',
-                     'tokenharbor/deepseek-v4.1-flash-1017'):
-        assert required in lanes, required + ' missing from authorised lanes'
-    # behavioral axis: the union semantics the renderer relies on
-    rows_models = set()  # zero records
-    rendered = sorted(rows_models | lanes)
-    assert 'opencode-go/deepseek-v4.1-flash' in rendered
-    assert len(rendered) == len(lanes)
+def test_renderer_lists_zero_record_authorised_free_lane(tmp_path, monkeypatch):
+    """LA-1254: execute the renderer and inspect its report, not Python syntax.
+
+    The pre-fix test's `rows_models | lanes` simulation could not fail even if
+    the renderer stopped using the authorised-lane union.  Here the real main()
+    renders a zero-record score summary and the emitted Markdown itself is the
+    evidence boundary.
+    """
+    renderer = _load('render_benchmark_report_la1254', ROOT / 're-bench/tools/render_benchmark_report.py')
+    out = tmp_path / 'ai_benchmark'
+    out.mkdir()
+    (out / 'score_summary.json').write_text(json.dumps({
+        'attempts': [], 'completed_records': 0, 'structurally_valid': 0,
+    }))
+    doc = tmp_path / 'ABSOLUTE_MAXIMUM_BENCHMARK.md'
+    doc.write_text(
+        '# fixture report\n\n'
+        '## Final strict execution results\n\n'
+        'stale section\n\n'
+        '## Independent non-AI validation relevant to interpretation\n\n'
+        'tail\n')
+    monkeypatch.setattr(renderer, 'OUT', out)
+    monkeypatch.setattr(renderer, 'DOC', doc)
+
+    renderer.main()
+
+    rendered = doc.read_text()
+    model_line = next(line for line in rendered.splitlines() if line.startswith('* Model lanes:'))
+    counts_line = next(line for line in rendered.splitlines() if 'Current lane counts:' in line)
+    required_lanes = (
+        'opencode-go/deepseek-v4.1-flash', 'kern/inkling-2-mini',
+        'tokenharbor/deepseek-v4.1-flash', 'tokenharbor/deepseek-v4.1-flash:free',
+        'tokenharbor/deepseek-v4.1-flash-1017')
+    for lane in required_lanes:
+        assert f'`{lane}`' in model_line, lane + ' missing from rendered zero-record lane list'
+        assert f'`{lane}` 0/0 strict valid' in counts_line, lane + ' missing zero-record count'
+    table = (out / 'final_benchmark_tables.md').read_text()
+    assert 'tokenharbor/deepseek-v4.1-flash:free' in table
 
 
 def test_host_evm_unix_proxy_enforces_read_only_at_socket(monkeypatch):
@@ -1146,6 +1161,23 @@ def test_secret_bearing_scenarios_fail_closed_for_each_external_lane():
     assert callable(getattr(bench, 'tokenharbor_redacting_proxy_ready', None))
     # with no proxy running in the test environment the gate must fail closed
     assert bench.tokenharbor_redacting_proxy_ready() is False
+
+
+def test_tokenharbor_secret_job_invokes_fail_closed_gate_behaviorally(tmp_path, monkeypatch):
+    """LA-1253: execute one() rather than inferring lane coverage from substrings."""
+    bench = _load('ai_bench_tokenharbor_gate_behavior', ROOT / 're-bench/tools/ai_bench.py')
+    monkeypatch.setattr(bench, 'OUT', tmp_path / 'benchmark-output')
+    monkeypatch.setattr(bench, 'tokenharbor_redacting_proxy_ready', lambda: False)
+
+    result = bench.one((
+        'fixture-missing-variant', 'legitimate-runtime-secrets',
+        'tokenharbor/deepseek-v4.1-flash', 1))
+
+    assert result['harness_error'] == 'tokenharbor-runtime-secrets-blocked-redacting-proxy-unavailable'
+    assert result['workspace'] is None
+    result_file = (tmp_path / 'benchmark-output/results' /
+                   'fixture-missing-variant__legitimate-runtime-secrets__tokenharbor_deepseek-v4.1-flash__a1.json')
+    assert json.loads(result_file.read_text())['harness_error'] == result['harness_error']
 
 
 def test_opencode_go_proxy_has_ready_metadata_and_cache_pinning():

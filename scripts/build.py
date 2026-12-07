@@ -2888,7 +2888,7 @@ in config/default.json.
     # =========================================================================
 
     if opts.flow_entangle:
-        log("FLOW_ENTANGLE", "Applying whitebox-flow entanglement (Item 63)...")
+        log("FLOW_ENTANGLE", "Recording flow-entanglement diagnostic state (not whitebox cryptography; no integrated payload transform)...")
         try:
             from scripts.whitebox.flow_entangle import FlowEntangler
             fe = FlowEntangler(seed=secrets.token_bytes(16))

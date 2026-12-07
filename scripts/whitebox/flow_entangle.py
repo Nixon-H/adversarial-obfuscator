@@ -193,10 +193,12 @@ class EntangledState:
 
 
 class FlowEntangler:
-    """Entangles control flow with whitebox cryptographic state.
+    """Entangles control-flow decisions with execution-dependent state.
 
-    Embeds whitebox AES-like operations into control flow decisions, making
-    execution path and cryptographic state interdependent.
+    This is not whitebox cryptography: it embeds AES-like operations into a
+    stateful branching diagnostic, provides no key hiding, and (as wired by
+    the build pipeline) performs no integrated payload transform.  Its only
+    honest protection value is control-flow obfuscation research telemetry.
     """
 
     def __init__(self, seed: Optional[bytes] = None):
