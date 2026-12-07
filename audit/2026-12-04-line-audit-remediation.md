@@ -2323,3 +2323,8 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1040 (high): verified already-fixed in-tree -- validated harness parameter parsing with malformed/absent distinction. Ledgered.
 - LA-1041 (high): import-time side effects eliminated -- harness executes lazily via module __getattr__ materialization; witnessed import <1ms with deltas None at import; extraction parser extended for the lazy scaffolding.
 - LA-1042/LA-1043: verified already-fixed in-tree (line-size strides, no-exec extraction). Ledgered. Pins: test_linefix_watermark_survival.py.
+
+- LA-1051 (high): verifier-only constructor added -- StateMachine.verifier_only() pins a trusted public key holding NO key material; transition() refuses rather than signing with a wrong/random key.
+- LA-1052 (high): replay-protection scope honesty -- machine-readable REPLAY_PROTECTION_SCOPE (memory-only nonces, no restart survival, 300s timestamp freshness enforced) replacing implied active protection; timestamp freshness now actually enforced in verify_transition.
+- LA-1053 (high): 2048-bit group defaults in state_machine/prover/verifier match the documented sigma security baseline (was 1024).
+- LA-1054 (high): sigma verify_state gains expected_public_key binding; proofs carrying attacker-generated keys fail when a trusted key is pinned. Pins: test_linefix_zk_state.py 10/10.

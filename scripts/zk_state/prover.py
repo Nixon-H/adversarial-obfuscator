@@ -110,7 +110,7 @@ class StateBoundProver:
 
     def __init__(self, group: Optional[GroupParameters] = None):
         if group is None:
-            group = generate_parameters(1024)
+            group = generate_parameters(2048)  # LA-1053: match the documented security baseline
         self.group = group
         self._prover = SigmaProver(group)
         self._secret, self._public_key = self._prover.generate_keypair()

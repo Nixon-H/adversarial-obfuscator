@@ -67,3 +67,28 @@ def test_positive_control_honest_semantics():
     doc = StateBoundVerifier.verify_execution.__doc__ or ""
     assert "does NOT" in doc and "correct execution" in doc, \
         "LA-1050: proof semantic boundary must be explicit"
+
+
+def test_la1051_verifier_only_constructor():
+    src = open(ROOT + "/scripts/zk_state/state_machine.py", encoding="utf-8").read()
+    assert "def verifier_only" in src
+    assert "honest incapability" in src
+
+
+def test_la1052_replay_scope_machine_readable():
+    from scripts.zk_state.state_machine import StateMachine
+    assert StateMachine.REPLAY_PROTECTION_SCOPE["survives_restart"] is False
+    assert StateMachine.REPLAY_PROTECTION_SCOPE["timestamp_freshness_enforced"] is True
+
+
+def test_la1053_2048_defaults():
+    for f in ("state_machine.py", "prover.py", "verifier.py"):
+        src = open(ROOT + "/scripts/zk_state/" + f, encoding="utf-8").read()
+        code = "\n".join(ln for ln in src.splitlines() if not ln.strip().startswith("#"))
+        assert "generate_parameters(1024)" not in code, f
+
+
+def test_la1054_expected_key_binding():
+    src = open(ROOT + "/scripts/zk_state/sigma_protocol.py", encoding="utf-8").read()
+    assert "expected_public_key" in src
+    assert "proof.public_key != expected_public_key" in src

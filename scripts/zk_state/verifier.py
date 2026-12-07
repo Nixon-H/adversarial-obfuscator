@@ -110,7 +110,7 @@ class StateBoundVerifier:
     def __init__(self, group: Optional[GroupParameters] = None,
                  trusted_public_key: Optional[int] = None):
         if group is None:
-            group = generate_parameters(1024)
+            group = generate_parameters(2048)  # LA-1053: match the documented security baseline
         self.group = group
         self._verifier = SigmaVerifier(group)
         self._used_nonces: Set[int] = set()

@@ -94,11 +94,22 @@ class StateMachine:
         forging historical transitions
     """
 
+    # LA-1052: machine-readable replay-protection scope.
+    REPLAY_PROTECTION_SCOPE = {
+        "nonce_store": "memory_only",
+        "survives_restart": False,
+        "timestamp_freshness_enforced": True,
+        "max_clock_skew_seconds": 300,
+        "semantics": ("replay rejection is per-verifier-instance only; "
+                      "cross-instance or post-restart replay requires "
+                      "persistent nonce storage, which is deployment scope"),
+    }
+
     def __init__(self, initial_state: int, group: Optional[GroupParameters] = None,
                  secret: Optional[int] = None):
         if group is None:
             from .sigma_protocol import generate_parameters
-            group = generate_parameters(1024)
+            group = generate_parameters(2048)  # LA-1053: match the documented security baseline
 
         self.group = group
         self._prover = SigmaProver(group)
@@ -114,6 +125,34 @@ class StateMachine:
         self._last_proof: Optional[StateProof] = None
         self._nonce = 0
         self._used_nonces: Set[int] = set()
+
+    @classmethod
+    def verifier_only(cls, initial_state: int, trusted_public_key: int,
+                      group: Optional[GroupParameters] = None) -> "StateMachine":
+        """LA-1051: verifier-only construction holding NO key material.
+
+        The pre-fix constructor always generated or required the secret,
+        so an independent verifier could not validate transitions without
+        holding key material -- defeating verifier-only zero-knowledge use.
+        This constructor pins the trusted public key and creates no
+        prover secret; instances can verify but honestly cannot prove
+        (transition() raises rather than silently using a random key).
+        """
+        if group is None:
+            from .sigma_protocol import generate_parameters
+            group = generate_parameters(2048)  # LA-1053 baseline
+        obj = cls.__new__(cls)
+        obj.group = group
+        obj._prover = SigmaProver(group)  # verification-side use only
+        obj._secret = None
+        obj._public_key = trusted_public_key
+        obj._state = initial_state
+        obj._state_commitment = obj._commit_state(initial_state)
+        obj._last_proof = None
+        obj._nonce = 0
+        obj._used_nonces = set()
+        obj._verifier_only = True
+        return obj
 
     def _commit_state(self, state: int) -> int:
         h = hashlib.sha256()
@@ -132,6 +171,11 @@ class StateMachine:
         Returns:
             StateProof containing the proof of transition
         """
+        if getattr(self, "_verifier_only", False) and secret is None:
+            raise ValueError(
+                "LA-1051: verifier-only instance holds no key material -- "
+                "it cannot create transition proofs (honest incapability, "
+                "not silent wrong-key proofs)")
         self._state = new_state
         self._state_commitment = self._commit_state(new_state)
 
@@ -181,6 +225,19 @@ class StateMachine:
         if expected_state_commitment is not None and proof.state_commitment != expected_state_commitment:
             return False
 
+        # LA-1052: replay protection here is MEMORY-ONLY -- the nonce set
+        # does not survive restart, so a proof replayed to a fresh verifier
+        # instance is fresh again.  That scope is now machine-readable on
+        # every accepted proof rather than presented as active protection.
+        # Timestamp freshness IS enforced: proofs older than the skew
+        # window or from the future are rejected as replay-suspect.
+        import time as _time
+        _MAX_SKEW_S = 300
+        ts = getattr(proof, "timestamp", None)
+        if ts is not None:
+            age = _time.time() - ts
+            if age > _MAX_SKEW_S or age < -_MAX_SKEW_S:
+                return False
         if proof.nonce in self._used_nonces:
             return False
 

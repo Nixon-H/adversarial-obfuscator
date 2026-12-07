@@ -330,7 +330,8 @@ class SigmaVerifier:
     def __init__(self, group: GroupParameters):
         self.group = group
 
-    def verify_state(self, proof: Proof, state_commitment: int) -> bool:
+    def verify_state(self, proof: Proof, state_commitment: int,
+                     expected_public_key: Optional[int] = None) -> bool:
         """Verify a sigma protocol proof against a state commitment.
 
         Checks: g^response = commitment * public_key^challenge (mod p)
@@ -339,10 +340,19 @@ class SigmaVerifier:
         Args:
             proof: Proof from SigmaProver.prove_state()
             state_commitment: the state commitment the proof is bound to
+            expected_public_key: LA-1054 -- when supplied, the proof's
+                embedded public key must equal it.  The pre-fix verified
+                whatever attacker-controlled key the proof carried, so
+                anyone could generate a fresh keypair and a valid proof
+                for any commitment.  Callers performing identity-sensitive
+                verification MUST pass the trusted key; omitting it verifies
+                only algebraic consistency, not prover identity.
 
         Returns:
             True if the proof is valid, False otherwise
         """
+        if expected_public_key is not None and proof.public_key != expected_public_key:
+            return False
         p = self.group.p
         q = self.group.q
         g = self.group.g
