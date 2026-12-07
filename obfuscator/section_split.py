@@ -1154,6 +1154,15 @@ LOADER_STREAM_SOURCE = '''def {FUNC}(pack_b85, key):
                 tagged[_i] = 0
             if not _nx_shm.compare_digest(
                     _nx_shm.new(mkey, _mctx + part, _nx_sh.sha256).digest(), tag):
+                # Distinguish "the authenticated section bytes themselves
+                # failed verification" from framing/key/shard failures for
+                # the artifact wrapper.  The helper still returns None (its
+                # in-process contract and plaintext suppression are unchanged);
+                # only the shipped loader maps this exact verdict to exit 6.
+                try:
+                    globals()["_NX_SECTION_AUTH_FAILED"] = True
+                except Exception:
+                    pass
                 return None
             buf = bytearray(part)
             try:

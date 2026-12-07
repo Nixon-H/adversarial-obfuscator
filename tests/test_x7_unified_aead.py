@@ -18,7 +18,11 @@ its top-level nonce/part byte literals.  The artifact test below therefore
 attacks the authenticated section seal that is actually shipped, not a
 reconstruction of the retired emission shape.  The exact ChaCha20-Poly1305
 implementation remains pinned by the unit tests above; claiming to find that
-whole-core envelope in the default sectioned artifact would be false.
+whole-core envelope in the default sectioned artifact would be false.  The
+fixture builds through the supported no-C-compiler portable lane (an empty
+compiler PATH); best-effort native compilation is therefore absent by
+construction and the embedded section core is the artifact's real execution
+lane, not a post-build dispatch patch.
 
 The artifact rewrite helper is intentionally test-only.  It re-stamps the
 hybrid artifact's internal self-check so the test can reach the inner core
@@ -221,20 +225,6 @@ def _top_level_literals(text):
     return literals
 
 
-def _top_level_assignment_line(text, wanted):
-    tree = ast.parse(text)
-    matches = []
-    for node in tree.body:
-        if (isinstance(node, ast.Assign) and len(node.targets) == 1
-                and isinstance(node.targets[0], ast.Name)
-                and node.targets[0].id == wanted):
-            matches.append(node.lineno)
-    if len(matches) != 1:
-        raise AssertionError(
-            "could not locate exactly one top-level %s assignment" % wanted)
-    return matches[0]
-
-
 def _section_pack_assignment(text):
     """Return the top-level hybrid section-pack assignment.
 
@@ -362,7 +352,6 @@ def _rewrite_artifact_with_section_tamper(artifact, output, mutation):
         text = fh.read()
     lines = text.splitlines(keepends=True)
     line_no, name, pack_b85 = _section_pack_assignment(text)
-    native_line = _top_level_assignment_line(text, "NATIVE_BLOBS")
     pack = _decode_section_pack(pack_b85)
     section = pack["sections"][0]
 
@@ -388,33 +377,11 @@ def _rewrite_artifact_with_section_tamper(artifact, output, mutation):
     packed_json = json.dumps(pack, sort_keys=True).encode("utf-8")
     encoded = base64.b85encode(packed_json).decode("ascii")
     lines[line_no - 1] = "%s = %r\n" % (name, encoded)
-    # On this host the best-effort native lane succeeds, so the unmodified
-    # artifact never exercises its Python/section core at all.  Route this
-    # test copy through the embedded fallback by emptying the native table.
-    # That is part of the explicit test-only rewrite (like the self-check
-    # restamp), and the positive control below proves the section-stream
-    # lane with the runtime path marker before any tamper is applied.
-    lines[native_line - 1] = (
-        "NATIVE_BLOBS = {'windows': '', 'linux': '', 'darwin': ''}\n")
     rewritten = "".join(lines).encode("utf-8")
     rewritten = _restamp_hybrid_selfcheck(rewritten)
     with open(output, "wb") as fh:
         fh.write(rewritten)
     return len(bytes.fromhex(pack["sections"][0]["data"]))
-
-
-def _write_section_fallback_copy(artifact, output):
-    """Write an untampered copy forced onto the embedded section lane."""
-    with open(artifact, encoding="utf-8") as fh:
-        text = fh.read()
-    lines = text.splitlines(keepends=True)
-    native_line = _top_level_assignment_line(text, "NATIVE_BLOBS")
-    lines[native_line - 1] = (
-        "NATIVE_BLOBS = {'windows': '', 'linux': '', 'darwin': ''}\n")
-    rewritten = "".join(lines).encode("utf-8")
-    rewritten = _restamp_hybrid_selfcheck(rewritten)
-    with open(output, "wb") as fh:
-        fh.write(rewritten)
 
 
 def _run_artifact(path, timeout=90, extra_env=None):
@@ -434,6 +401,13 @@ def _build_x7_artifact(work):
     env = dict(os.environ)
     env["NIXON_LOG_REDIRECT"] = "0"
     env["PYTHONPATH"] = REPO_ROOT + os.pathsep + env.get("PYTHONPATH", "")
+    # Portable native compilation is best-effort.  Give the build a PATH with
+    # no gcc/clang so the supported compiler-free artifact shape is the one
+    # under test: the section core is then the real execution lane by
+    # construction, rather than a fallback forced by editing the artifact.
+    no_cc_bin = os.path.join(str(work), "no-cc-bin")
+    os.makedirs(no_cc_bin, exist_ok=True)
+    env["PATH"] = no_cc_bin
     command = [
         sys.executable, "-m", "obfuscator.core.pipeline", "build", source,
         "--in-place", "--package", "portable",
@@ -458,21 +432,13 @@ def x7_artifact(tmp_path_factory):
 
 @pytest.mark.nixon_timeout(1300)
 def test_real_artifact_roundtrip(x7_artifact, tmp_path):
-    # Native lane first: the artifact as built must run.  On hosts with a
-    # working compiler this lane can succeed without touching the section
-    # pack, so it is not sufficient evidence for the authenticated core.
-    proc = _run_artifact(x7_artifact)
-    assert proc.returncode == 0, proc.stdout[-1000:] + proc.stderr[-2000:]
-    assert _MARKER in proc.stdout
-
-    # Positive control for the lane under attack: an untampered copy routed
-    # through the embedded fallback must run, and the runtime marker must
-    # prove that the moving section stream -- not the native lane -- ran.
-    routed = os.path.join(str(tmp_path), "section_lane_roundtrip.py")
-    _write_section_fallback_copy(x7_artifact, routed)
+    # Positive control for the lane under attack.  The fixture's compiler-
+    # free portable build has no native blob by construction, so this is the
+    # artifact exactly as emitted; the runtime marker proves that the moving
+    # section stream -- not a post-build dispatch patch -- ran the payload.
     marker_file = os.path.join(str(tmp_path), "section-path-marker")
     proc = _run_artifact(
-        routed, extra_env={"NIXON_PATH_MARKER": marker_file})
+        x7_artifact, extra_env={"NIXON_PATH_MARKER": marker_file})
     assert proc.returncode == 0, proc.stdout[-1000:] + proc.stderr[-2000:]
     assert _MARKER in proc.stdout
     with open(marker_file, encoding="utf-8") as fh:
