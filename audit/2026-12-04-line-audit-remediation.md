@@ -2540,3 +2540,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 - LA-1301 (medium): placeholder pseudo-measurement record removed; the live twice-per-run digest comparison is the evidence.
 - LA-1303 (critical): verified already-fixed in-tree -- both JIT negative tests pin strict non-equivalence, tautological solver_time disjunction removed. Pinned. Pins: test_linefix_build_harness.py 204/204.
+
+- LA-1300 (high): fragment fixtures made semantically coherent -- chained inputs are genuinely consumed by downstream expressions; the synthetic-composition limitation was already honestly labeled in-tree (LA-747). Pins: test_linefix_build_harness.py 205/205.

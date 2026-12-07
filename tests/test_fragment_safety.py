@@ -10,8 +10,12 @@ def test_prove_simple_chain():
 
     f1 = Fragment(id=0, input_vars=["x", "y"], output_vars=["a"],
                   expression=x + y)
+    # LA-1300: the fixture declared input "a" but the expression never
+    # consumed it, so nothing about dataflow wiring was exercised even
+    # within the (honestly labeled, see LA-747) abstract composition model.
+    # The expression now consumes the chained input.
     f2 = Fragment(id=1, input_vars=["a"], output_vars=["b"],
-                  expression=x - y)
+                  expression=z3.BitVec("a", 64) + (x - y))
 
     proof = prover.prove_fragment_chain([f1, f2])
     # LA-748 reconciliation: with correct dataflow encoding, the sum/xor
@@ -45,8 +49,9 @@ def test_chain_equivalence():
 
     f1 = Fragment(id=0, input_vars=["x"], output_vars=["y"],
                   expression=x + z3.BitVecVal(1, 64))
+    # same coherence fix: the chained input y must be consumed
     f2 = Fragment(id=1, input_vars=["y"], output_vars=["z"],
-                  expression=x * z3.BitVecVal(2, 64))
+                  expression=z3.BitVec("y", 64) + x * z3.BitVecVal(2, 64))
 
     proof = prover.prove_fragment_chain([f1, f2])
     # LA-748: disjoint outputs (y, z) -- no write collision, so the

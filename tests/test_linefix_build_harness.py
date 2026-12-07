@@ -1381,3 +1381,10 @@ def test_la1303_no_tautological_negative():
     code = "\n".join(ln for ln in src.splitlines() if not ln.strip().startswith("#"))
     assert "solver_time_ms >= 0" not in code
     assert "proof.equivalent is False" in src
+
+
+def test_la1300_fixture_coherence():
+    src = open(ROOT + "/tests/test_fragment_safety.py", encoding="utf-8").read()
+    assert "LA-1300" in src
+    assert 'z3.BitVec("a", 64) +' in src
+    assert 'z3.BitVec("y", 64) +' in src
