@@ -31,7 +31,14 @@ def _resolve_val(name: str, z3_vars: dict) -> z3.BitVecRef | None:
     return None
 
 
-def _parse_llvm_ir_smt(llvm_ir: str) -> tuple[z3.BoolRef, list[z3.BitVecRef], z3.BitVecRef | None]:
+_MODELED_OPCODES = frozenset({
+    "ret", "alloca", "store", "load", "icmp", "select", "zext",
+    "add", "sub", "mul", "udiv", "sdiv", "and", "or", "xor", "shl",
+    "lshr", "ashr", "srem", "urem",
+})
+
+
+def _parse_llvm_ir_smt(llvm_ir: str, coverage: dict | None = None) -> tuple[z3.BoolRef, list[z3.BitVecRef], z3.BitVecRef | None]:
     z3_vars: dict[str, z3.BitVecRef] = {}
     output_var: z3.BitVecRef | None = None
     constraints: list[z3.BoolRef] = []
@@ -79,6 +86,18 @@ def _parse_llvm_ir_smt(llvm_ir: str) -> tuple[z3.BoolRef, list[z3.BitVecRef], z3
         if not parts:
             continue
         opcode = parts[0]
+        if coverage is not None:
+            # LA-718: honest extraction coverage -- the pre-fix silently
+            # dropped branches/phi/calls/unknown instructions and the
+            # equivalence verdict never revealed that only a subset of
+            # the artifact's semantics was modeled.
+            base_op = opcode.split(".")[0]
+            coverage["total_instructions"] = coverage.get("total_instructions", 0) + 1
+            if base_op in _MODELED_OPCODES:
+                coverage["modeled_instructions"] = coverage.get("modeled_instructions", 0) + 1
+            else:
+                coverage.setdefault("unsupported_opcodes", {}).setdefault(base_op, 0)
+                coverage["unsupported_opcodes"][base_op] += 1
 
         if opcode == "ret":
             if len(parts) >= 3:
@@ -195,6 +214,12 @@ def _parse_llvm_ir_smt(llvm_ir: str) -> tuple[z3.BoolRef, list[z3.BitVecRef], z3
                   if k.startswith("%") and not re.match(r'^%\d+$', k)]
     if not input_vars:
         input_vars = [v for k, v in z3_vars.items() if k.startswith("%")]
+    if coverage is not None:
+        # LA-718: a conjunction of zero constraints is vacuously true --
+        # it constrains NOTHING and must never read as verification
+        # evidence without an explicit vacuity declaration.
+        coverage["constraint_count"] = len(constraints)
+        coverage["vacuous_constraints"] = not constraints
     final_formula = z3.And(*constraints) if constraints else z3.BoolVal(True)
 
     return final_formula, input_vars, output_var
@@ -217,7 +242,9 @@ def check_ir_llvm(
         ir_output = ir_translator.get_output_var()
         ir_inputs = ir_translator.get_input_vars()
 
-        llvm_formula, llvm_inputs, llvm_output = _parse_llvm_ir_smt(llvm_ir)
+        coverage: dict = {}
+        llvm_formula, llvm_inputs, llvm_output = _parse_llvm_ir_smt(
+            llvm_ir, coverage)
 
         all_inputs = list(set(ir_inputs) | set(llvm_inputs))
 
@@ -229,12 +256,46 @@ def check_ir_llvm(
         )
         elapsed = (time.time() - start) * 1000
 
+        # LA-718: honest coverage degradation.  A z3 verdict computed
+        # over a PARTIAL extraction of the LLVM artifact is not evidence
+        # of the artifact's real semantics: dropped branches/phi/calls
+        # can encode arbitrary divergence the solver never saw.  When
+        # coverage is partial or constraints are vacuous the stage
+        # cannot verify -- passed is False and the coverage breakdown is
+        # machine-readable in the evidence rather than the verdict
+        # silently inheriting the partial extraction.
+        unsupported = coverage.get("unsupported_opcodes", {})
+        # LA-718 correction: vacuous constraints are LEGITIMATE for
+        # pure-SSA straightline artifacts -- semantics flow through the
+        # output expression trees (verified: x+1 vs x+2 correctly
+        # discriminated non-equivalent), and the constraint list exists
+        # only for explicit assertions.  Unsupported opcodes are the
+        # real coverage loss: dropped br/phi/calls can encode arbitrary
+        # divergence the solver never saw.  vacuous_constraints remains
+        # in the evidence as informational metadata only.
+        partial = bool(unsupported)
+        cx = dict(check_result.counterexample or {})
+        cx["extraction_coverage"] = {
+            "total_instructions": coverage.get("total_instructions", 0),
+            "modeled_instructions": coverage.get("modeled_instructions", 0),
+            "unsupported_opcodes": dict(unsupported),
+            "constraint_count": coverage.get("constraint_count", 0),
+            "vacuous_constraints": coverage.get("vacuous_constraints", False),
+        }
+        verified = check_result.equivalent and not partial
+        if check_result.equivalent and partial:
+            cx["failure_kind"] = "partial_extraction_unverified"
+            cx["note"] = (
+                "z3 equivalence over a partial extraction is not evidence "
+                "of artifact semantics; unsupported instructions or vacuous "
+                "constraints mean the verdict cannot be trusted (LA-718)")
+
         return StageResult(
             stage_name="ir_llvm",
-            passed=check_result.equivalent,
+            passed=verified,
             input_hash=input_hash,
             output_hash=output_hash,
-            counterexample=check_result.counterexample,
+            counterexample=cx,
             duration_ms=elapsed,
         )
     except Exception as e:
