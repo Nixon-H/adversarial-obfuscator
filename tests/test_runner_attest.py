@@ -249,49 +249,215 @@ def test_payload_digest_matches_hashlib():
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def test_controller_binds_attestation_to_the_exact_uploaded_source():
+# ── LA-1485: the controller executes against fixture attestations ───────
+#
+# The pre-fix controller tests searched pipeline.py for variable names,
+# error strings and statement ordering; they never executed the controller
+# against forged, missing or mismatched attestation files, so broken
+# integration passed as long as the expected text survived.  The gate
+# orchestration now lives in obfuscator/farm_attest_gate.py (extracted
+# verbatim) and everything below EXECUTES it.
+
+from obfuscator.farm_attest_gate import (  # noqa: E402
+    collect_farm_attestation_problems, enforce_farm_attestation,
+)
+
+
+def _farm_fixture(tmp_path, blobs, docs):
+    """Write native blobs and attestation docs into a download directory."""
+    blob_dir = tmp_path / "blobs"
+    blob_dir.mkdir(parents=True)
+    for name, data in blobs.items():
+        (blob_dir / name).write_bytes(data)
+    import json as _json
+    for name, doc in docs.items():
+        if isinstance(doc, str):
+            (blob_dir / name).write_text(doc, encoding="utf-8")
+        else:
+            (blob_dir / name).write_text(_json.dumps(doc), encoding="utf-8")
+    return str(blob_dir)
+
+
+def _gate_attestation(blob_name, blob_bytes, payload_sha, **overrides):
+    base = {
+        "schema": SCHEMA,
+        "runner": {"os": "Linux", "machine": "x86_64", "python": "3.13.5",
+                   "cython": "3.0.12", "gcc": "gcc (Debian 14.2.0)"},
+        "payload_sha256": payload_sha,
+        "c_sha256": "a" * 64,
+        "seed": {"reproducible": "00", "diversified": "11"},
+        "transforms": ["opaque-predicates"],
+        "artifacts": {blob_name: hashlib.sha256(blob_bytes).hexdigest()},
+        # ELF blobs carry no independent verdict ground truth, so the gate
+        # consumes the runner-recorded verdict exactly as the inline
+        # controller did; a genuine runner records a passing one.
+        "hardening_verdict": {"ok": True, "missing": [], "wrong": []},
+    }
+    base.update(overrides)
+    return base
+
+
+def test_controller_accepts_a_genuine_download_directory(tmp_path):
+    """Positive control: correct attestations verify clean through the gate.
+
+    Without this passing, every refusal below could be vacuous -- a gate
+    that rejects EVERYTHING rejects forgeries too, for the wrong reason.
+    """
+    blob = b"\x7fELF-genuine-object-bytes" * 8
+    payload_sha = hashlib.sha256(b"uploaded-payload").hexdigest()
+    doc = _gate_attestation("nx_linux.so", blob, payload_sha)
+    blob_dir = _farm_fixture(
+        tmp_path, {"nx_linux.so": blob},
+        {"runner-attestation-nx_linux.so.json": doc})
+
+    res = collect_farm_attestation_problems(blob_dir, payload_sha)
+    assert res["ok"] is True, res["problems"]
+    assert res["doc_count"] == 1
+    assert enforce_farm_attestation(blob_dir, payload_sha)["ok"] is True
+
+
+def test_controller_binds_attestation_to_the_exact_uploaded_source(tmp_path):
     """The pre-pass can upload .nx_farm_payload.py rather than `source`.
 
-    Hashing the original file in that case both rejects correct attestations
-    and fails to bind the bytes the runner actually received. This is a source
-    policy regression test for the controller-side comparison.
+    Executed, not grepped: an attestation naming the digest of the exact
+    uploaded bytes passes; the same attestation checked against the digest
+    of any other bytes (e.g. the pre-transform source) is a refusal.
     """
-    pipe = open(os.path.join(ROOT, "obfuscator", "core", "pipeline.py"),
-                encoding="utf-8").read()
-    start = pipe.find("FARM-RUNNER INTEGRITY")
-    end = pipe.find("_ra_problems = []", start)
-    assert start >= 0 and end > start
-    block = pipe[start:end]
-    assert '_ra_expect = _farm_upload_sha' in block
-    assert 'open(_farm_src, "rb").read()' not in block
-    assert 'open(source, "rb").read()' not in block
+    blob = b"\x7fELF-object" * 8
+    uploaded = b"the exact bytes sent to the farm"
+    upload_sha = hashlib.sha256(uploaded).hexdigest()
+    other_sha = hashlib.sha256(b"the pre-transform source").hexdigest()
+    doc = _gate_attestation("nx_linux.so", blob, upload_sha)
+    blob_dir = _farm_fixture(
+        tmp_path, {"nx_linux.so": blob},
+        {"runner-attestation-nx_linux.so.json": doc})
+
+    assert collect_farm_attestation_problems(
+        blob_dir, upload_sha)["ok"] is True
+    res = collect_farm_attestation_problems(blob_dir, other_sha)
+    assert res["ok"] is False
+    assert any("payload hash mismatch" in p for p in res["problems"]), res
 
 
-def test_failed_farm_attestation_is_fail_closed_by_default():
-    """Attestation evidence is a gate, not a warning most builds may ignore."""
-    pipe = open(os.path.join(ROOT, "obfuscator", "core", "pipeline.py"),
-                encoding="utf-8").read()
-    start = pipe.find("farm attestation FAILED")
-    assert start >= 0
-    block = pipe[start:start + 1200]
-    assert "raise SystemExit" in block
-    assert "unverified farm output is refused" in block
-    assert "NIXON_REQUIRE_FARM_ATTEST" not in pipe
+def test_forged_payload_hash_is_refused_by_the_executed_gate(tmp_path):
+    """A runner that built different bytes than it was sent is a refusal."""
+    blob = b"\x7fELF-object" * 8
+    honest_sha = hashlib.sha256(b"honest payload").hexdigest()
+    forged_sha = hashlib.sha256(b"attacker payload").hexdigest()
+    doc = _gate_attestation("nx_linux.so", blob, forged_sha)
+    blob_dir = _farm_fixture(
+        tmp_path, {"nx_linux.so": blob},
+        {"runner-attestation-nx_linux.so.json": doc})
+
+    res = collect_farm_attestation_problems(blob_dir, honest_sha)
+    assert res["ok"] is False
+    assert any("payload hash mismatch" in p for p in res["problems"])
+    with pytest.raises(SystemExit):
+        enforce_farm_attestation(blob_dir, honest_sha)
 
 
-def test_farm_attestation_verification_errors_are_fail_closed():
-    """A verifier/import/IO error must not silently disarm the farm gate."""
-    pipe = open(os.path.join(ROOT, "obfuscator", "core", "pipeline.py"),
-                encoding="utf-8").read()
-    start = pipe.find("FARM-RUNNER INTEGRITY")
-    end = pipe.find("_fat = find_native_blobs", start)
-    assert start >= 0 and end > start
-    block = pipe[start:end]
-    assert "farm attestation check skipped" not in block
-    assert "farm attestation verification error" in block
-    assert "could not be " in block
-    assert "unverified farm output is refused" in block
-    assert block.count("raise SystemExit") >= 2
+def test_failed_farm_attestation_is_fail_closed_by_default(tmp_path):
+    """Attestation evidence is a gate, not a warning most builds may ignore.
+
+    Executed: EVERY degraded shape -- missing record, forged bytes,
+    mismatched payload -- ends in SystemExit, not in a warning the build
+    may ignore.
+    """
+    blob = b"\x7fELF-object" * 8
+    payload_sha = hashlib.sha256(b"uploaded").hexdigest()
+
+    missing_dir = _farm_fixture(tmp_path / "a", {"nx_linux.so": blob}, {})
+    with pytest.raises(SystemExit):
+        enforce_farm_attestation(missing_dir, payload_sha)
+
+    tampered_doc = _gate_attestation("nx_linux.so", b"different-bytes", payload_sha)
+    tampered_dir = _farm_fixture(
+        tmp_path / "b", {"nx_linux.so": blob},
+        {"runner-attestation-nx_linux.so.json": tampered_doc})
+    with pytest.raises(SystemExit):
+        enforce_farm_attestation(tampered_dir, payload_sha)
+
+
+def test_farm_attestation_verification_errors_are_fail_closed(tmp_path):
+    """A verification error must not silently disarm the farm gate.
+
+    Executed: pointing the gate at a directory that does not exist raises
+    rather than returning a passing verdict -- an error is never a pass.
+    """
+    missing = str(tmp_path / "no-such-dir")
+    try:
+        collect_farm_attestation_problems(missing, "0" * 64)
+    except Exception:
+        pass
+    else:
+        raise AssertionError(
+            "a verification error returned instead of raising -- the gate "
+            "would pass when the evidence could not even be read")
+
+
+def test_tampered_blob_bytes_are_refused(tmp_path):
+    """Bytes that differ from what the runner attested are a refusal."""
+    attested_blob = b"\x7fELF-original" * 8
+    shipped_blob = b"\x7fELF-swapped!!" * 8
+    payload_sha = hashlib.sha256(b"uploaded").hexdigest()
+    doc = _gate_attestation("nx_linux.so", attested_blob, payload_sha)
+    blob_dir = _farm_fixture(
+        tmp_path, {"nx_linux.so": shipped_blob},
+        {"runner-attestation-nx_linux.so.json": doc})
+
+    res = collect_farm_attestation_problems(blob_dir, payload_sha)
+    assert res["ok"] is False
+    assert any("does not match the runner's attestation" in p
+               for p in res["problems"]), res
+
+
+def test_unparseable_attestation_is_no_attestation(tmp_path):
+    """A record that does not parse has attested to nothing."""
+    blob = b"\x7fELF-object" * 8
+    payload_sha = hashlib.sha256(b"uploaded").hexdigest()
+    blob_dir = _farm_fixture(
+        tmp_path, {"nx_linux.so": blob},
+        {"runner-attestation-nx_linux.so.json": "{not json"})
+    res = collect_farm_attestation_problems(blob_dir, payload_sha)
+    assert res["ok"] is False
+    assert any("no attestation" in p for p in res["problems"]), res
+
+
+def test_controller_requires_matching_per_artifact_attestation(tmp_path):
+    """Each artifact must be bound to its OWN runner record.
+
+    Two blobs download; only one carries a correct attestation.  The gate
+    must name the unattested blob specifically -- renaming artifacts cannot
+    launder one record into covering both.
+    """
+    blob_a = b"\x7fELF-object-a" * 8
+    blob_b = b"\x7fELF-object-b" * 8
+    payload_sha = hashlib.sha256(b"uploaded").hexdigest()
+    doc_a = _gate_attestation("nx_linux.so", blob_a, payload_sha)
+    blob_dir = _farm_fixture(
+        tmp_path,
+        {"nx_linux.so": blob_a, "nx_win.pyd": blob_b},
+        {"runner-attestation-nx_linux.so.json": doc_a})
+
+    res = collect_farm_attestation_problems(blob_dir, payload_sha)
+    assert res["ok"] is False
+    assert any(p.startswith("nx_win.pyd: ") for p in res["problems"]), res
+    assert not any(p.startswith("nx_linux.so: ") for p in res["problems"]), res
+
+
+def test_attested_hardening_failure_is_a_gate_failure(tmp_path):
+    """§3: the hardening check must PASS, not merely be present."""
+    blob = b"\x7fELF-object" * 8
+    payload_sha = hashlib.sha256(b"uploaded").hexdigest()
+    doc = _gate_attestation(
+        "nx_linux.so", blob, payload_sha,
+        hardening_verdict={"ok": False, "missing": ["nx"], "wrong": []})
+    blob_dir = _farm_fixture(
+        tmp_path, {"nx_linux.so": blob},
+        {"runner-attestation-nx_linux.so.json": doc})
+    res = collect_farm_attestation_problems(blob_dir, payload_sha)
+    assert res["ok"] is False
+    assert any("missing required nx" in p for p in res["problems"]), res
 
 
 def test_uploaded_payload_digest_is_captured_before_temp_file_cleanup():
@@ -309,7 +475,9 @@ def test_uploaded_payload_digest_is_captured_before_temp_file_cleanup():
     cleanup_pos = pipe.find('if _farm_tmp and os.path.exists(_farm_tmp):',
                             upload_pos)
     assert 0 <= hash_pos < upload_pos < cleanup_pos
-    verify_pos = pipe.find('_ra_expect = _farm_upload_sha')
+    # LA-1485: the comparison moved into farm_attest_gate.collect, which
+    # the controller calls with the digest captured before cleanup.
+    verify_pos = pipe.find('_ra_collect(_blob_dir, _farm_upload_sha)')
     assert verify_pos > cleanup_pos
 
 
@@ -322,16 +490,6 @@ def test_generated_driver_hardening_uses_imported_sys_module():
     assert "_nh.check(_rep, sys.platform, _toolchain)" in driver
     assert "_nh.check(_rep, _sys.platform, _toolchain)" not in driver
 
-
-def test_controller_requires_matching_per_artifact_attestation():
-    """Renamed farm artifacts must be bound to their own runner records;
-    otherwise three matrix attestation files overwrite one another and the
-    controller cannot know which runner produced which object."""
-    pipe = open(os.path.join(ROOT, "obfuscator", "core", "pipeline.py"),
-                encoding="utf-8").read()
-    assert '_ra_docs.get(' in pipe
-    assert '"runner-attestation-" + _ra_name + ".json"' in pipe
-    assert 'require_hardening=True' in pipe
 
 # ── LA-1484: independent verification supersedes the runner's claim ─────
 

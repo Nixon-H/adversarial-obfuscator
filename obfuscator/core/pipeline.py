@@ -6274,90 +6274,28 @@ def build_project(args):
                                 # "no objection" is how this kind of control
                                 # becomes decoration.
                                 try:
-                                    from obfuscator.runner_attest import (
-                                        verify as _ra_verify,
+                                    # LA-1485: the orchestration lives in
+                                    # obfuscator/farm_attest_gate.py --
+                                    # extracted verbatim so tests execute
+                                    # the real controller logic against
+                                    # forged/missing/mismatched attestation
+                                    # fixtures instead of grepping this
+                                    # file for variable names.
+                                    from obfuscator.farm_attest_gate import (
+                                        collect_farm_attestation_problems
+                                            as _ra_collect,
                                     )
-                                    from obfuscator.build_manifest import (
-                                        _sha256_file as _ra_sha,
-                                    )
-                                    _ra_dir = _blob_dir
-                                    _ra_docs = {}
-                                    for _ra_name in os.listdir(_ra_dir):
-                                        if (_ra_name.startswith("runner-attestation-")
-                                                and _ra_name.endswith(".json")):
-                                            try:
-                                                with open(os.path.join(
-                                                        _ra_dir, _ra_name),
-                                                        encoding="utf-8") as _rf:
-                                                    _ra_docs[_ra_name] = json.load(_rf)
-                                            except Exception:
-                                                _ra_docs[_ra_name] = None
                                     # Compare against the exact bytes uploaded
                                     # to the farm. When the AST pre-pass wrote
                                     # .nx_farm_payload.py, hashing the original
                                     # source instead would falsely reject a
                                     # correct attestation and fail to bind the
                                     # bytes the runner actually received.
-                                    _ra_expect = _farm_upload_sha
-                                    _ra_dl = []
-                                    for _ra_name in os.listdir(_ra_dir):
-                                        if _ra_name.endswith(
-                                                (".so", ".pyd", ".dylib")):
-                                            _ra_dl.append((_ra_name, _ra_sha(
-                                                os.path.join(_ra_dir,
-                                                             _ra_name))))
-                                    from obfuscator import (
-                                        native_harden as _ra_nh,
-                                    )
-                                    _ra_problems = []
-                                    for _ra_name, _ra_hash in _ra_dl:
-                                        _ra_doc = _ra_docs.get(
-                                            "runner-attestation-" + _ra_name + ".json")
-                                        # LA-1484: recompute the verdict
-                                        # from the downloaded bytes rather
-                                        # than trusting the runner's claim.
-                                        _ra_ind = None
-                                        try:
-                                            _ra_bytes = open(
-                                                os.path.join(_ra_dir, _ra_name),
-                                                "rb").read()
-                                            if _ra_bytes[:2] == b"MZ":
-                                                _ra_ind = _ra_nh.check(
-                                                    _ra_nh.verify_pe_bytes(
-                                                        _ra_bytes),
-                                                    sys.platform)
-                                            elif _ra_bytes[:4] in (
-                                                    b"\xfe\xed\xfa\xce",
-                                                    b"\xfe\xed\xfa\xcf",
-                                                    b"\xce\xfa\xed\xfe",
-                                                    b"\xcf\xfa\xed\xfe"):
-                                                _ra_ind = _ra_nh.check(
-                                                    _ra_nh.verify_macho_bytes(
-                                                        _ra_bytes),
-                                                    sys.platform)
-                                        except Exception:
-                                            _ra_ind = None
-                                        _ra_one = _ra_verify(
-                                            _ra_doc, _ra_expect, [(_ra_name, _ra_hash)],
-                                            require_artifacts=True,
-                                            independent_verdict=_ra_ind,
-                                            # §3: the platform header check must
-                                            # PASS, not merely be present. A
-                                            # runner on Windows brought back an
-                                            # object with no ASLR and said so --
-                                            # that is a failure, and the earlier
-                                            # behaviour (record and continue) used
-                                            # the evidence as a log line rather
-                                            # than a gate.
-                                            require_hardening=True)
-                                        _ra_problems.extend(
-                                            _ra_name + ": " + _ra_problem
-                                            for _ra_problem in _ra_one["problems"])
-                                    _ra_res = {"ok": not _ra_problems,
-                                               "problems": _ra_problems}
+                                    _ra_res = _ra_collect(_blob_dir, _farm_upload_sha)
+                                    _ra_docs_count = _ra_res["doc_count"]
                                     if _ra_res["ok"]:
                                         UI.item("Farm attestation",
-                                                "%d per-artifact runner record(s)" % len(_ra_docs),
+                                                "%d per-artifact runner record(s)" % _ra_docs_count,
                                                 "VERIFIED")
                                     else:
                                         UI.warn(

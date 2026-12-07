@@ -2633,3 +2633,16 @@ def test_la1409_bounded_validity_freshness_channel():
     assert "test_row6_expired_artifact_is_refused_even_under_the_old_pin" in rows
     assert "test_row6_attacker_cannot_stretch_validity_past_the_verifier_cap" in rows
     assert "test_row6_stripping_the_validity_bound_breaks_trust" in rows
+
+
+def test_la1485_farm_attestation_gate_executes():
+    src = open(ROOT + "/tests/test_runner_attest.py", encoding="utf-8").read()
+    assert "collect_farm_attestation_problems" in src
+    assert "test_controller_accepts_a_genuine_download_directory" in src
+    assert "test_forged_payload_hash_is_refused_by_the_executed_gate" in src
+    assert "test_tampered_blob_bytes_are_refused" in src
+    gate = open(ROOT + "/obfuscator/farm_attest_gate.py", encoding="utf-8").read()
+    assert "def collect_farm_attestation_problems" in gate
+    assert "require_hardening=True" in gate
+    pipe = open(ROOT + "/obfuscator/core/pipeline.py", encoding="utf-8").read()
+    assert "_ra_collect(_blob_dir, _farm_upload_sha)" in pipe
