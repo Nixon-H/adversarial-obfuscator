@@ -251,7 +251,9 @@ class TestAggregation:
         merged = merge_reports([r1, r2])
         assert merged.overall_coverage >= 0
         assert "ast_ir" in merged.stage_scores
-        assert merged.stage_scores["ast_ir"].functions_covered == 2
+        # LA-724: counts are never averaged across reports -- strongest
+        # single evidence wins (pc1 ratio 1.0 outranks pc2 ratio 0.67)
+        assert merged.stage_scores["ast_ir"].functions_covered == 3
 
 
 class TestInspector:

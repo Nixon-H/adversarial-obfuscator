@@ -81,7 +81,32 @@ def inspect_proofs_module() -> Dict[str, Dict[str, Any]]:
             for name in dir(mod):
                 obj = getattr(mod, name)
                 if isinstance(obj, type) and ("Prover" in name or "Proof" in name):
-                    prover_classes.append(name)
+                    # LA-726: a class whose NAME contains Prover/Proof is
+                    # not evidence of proving capability -- the pre-fix
+                    # credited hollow classes outright.  Crediting now
+                    # requires a callable proof-shaped method (prove/verify/
+                    # check) whose body references real verification
+                    # machinery; name-matched hollow shells are excluded.
+                    import inspect as _inspect
+                    proof_methods = []
+                    for attr in dir(obj):
+                        if attr.startswith("__"):
+                            continue
+                        member = getattr(obj, attr, None)
+                        if not callable(member):
+                            continue
+                        if not any(k in attr.lower() for k in ("prove", "verify", "check")):
+                            continue
+                        try:
+                            body = _inspect.getsource(member)
+                        except (OSError, TypeError):
+                            continue
+                        if any(sig in body for sig in
+                               ("z3.", "Solver(", "solve", "equivalence",
+                                "constraints", "prove_", "verify_")):
+                            proof_methods.append(attr)
+                    if proof_methods:
+                        prover_classes.append(name)
             has_z3 = hasattr(mod, "z3") or any(
                 "z3" in (getattr(mod, name, None).__module__ if hasattr(getattr(mod, name, None), "__module__") else "")
                 for name in dir(mod)
@@ -112,9 +137,12 @@ def probe_z3_availability() -> Tuple[bool, Optional[str]]:
         x = z3.BitVec("x", 8)
         solver.add(x == x)
         result = solver.check()
+        # LA-727: the pre-fix returned success for ANY non-exception
+        # outcome -- unknown/unsat read as a working solver.  Only sat
+        # on a trivially satisfiable formula is positive evidence.
         if result == z3.sat:
             return True, None
-        return True, None
+        return False, "z3 solver returned %r on a trivially-sat formula" % str(result)
     except ImportError:
         return False, "z3 not installed"
     except Exception as e:
