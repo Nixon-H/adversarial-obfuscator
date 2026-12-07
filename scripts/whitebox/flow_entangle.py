@@ -1,9 +1,29 @@
 """Item 63: Whitebox-flow entanglement.
 
-Entangles control flow with whitebox cryptographic operations so that the
+Entangles control flow with cryptographic-state evolution so that the
 execution path determines cryptographic state, and the cryptographic state
 influences subsequent control flow decisions.
+
+LA-1045 naming honesty: despite the module name this is NOT whitebox
+cryptography.  The seed, state, and history are ordinary Python objects
+visible in memory; there is no key hiding, no encoded tables, no attack
+model, and no integration transform.  It is stateful pseudo-random
+branching with AES-like round operations.  Its protection value is
+control-flow obfuscation through execution-dependent state, full stop --
+it provides NO resistance against a whitebox attacker (one who observes
+the executing program's memory), and must not be cited as whitebox
+cryptographic evidence.
+
+WHITEBOX_HONESTY = None  # see module constant below
 """
+
+WHITEBOX_HONESTY = {
+    "is_whitebox_cryptography": False,
+    "key_hiding_present": False,
+    "resistance_against_memory_observing_attacker": False,
+    "actual_mechanism": "stateful pseudo-random branching with AES-like rounds",
+    "protection_value": "control-flow obfuscation only",
+}
 
 import hashlib
 import struct
@@ -120,8 +140,16 @@ class EntangledState:
                 self.state[c + 4 * r] = mixed[r]
 
     def _add_round_key(self, path_hash: int) -> None:
+        # LA-1046 root fix: the pre-fix shifted by ``(i % 8) * 4`` -- state
+        # byte i reused overlapping 4-bit windows of only the low 36 hash
+        # bits, so diffusion was weak and most of the 64-bit path_hash was
+        # unused.  Each state byte now XORs a DISTINCT byte of the full
+        # hash digest: the integer is expanded to its 8 bytes and cycled
+        # with a round-dependent rotation so all 64 bits participate and
+        # no window overlaps.
+        key_bytes = path_hash.to_bytes(8, "big")
         for i in range(16):
-            self.state[i] ^= (path_hash >> ((i % 8) * 4)) & 0xFF
+            self.state[i] ^= key_bytes[(i + self.round) % 8]
 
     def process_path_decision(self, path_id: int) -> int:
         """Update cryptographic state based on a path decision, return decision value."""
