@@ -141,8 +141,14 @@ w = x * 2
         scores = [h["score"] for h in history]
         assert all(0.0 <= s <= 1.0 for s in scores)
 
-    # Test 8: Score below threshold triggers mutation
-    def test_score_below_threshold_triggers_mutation(self, sample_ir, deobfuscation_config):
+    # Test 8: feedback weaknesses drive feature enablement
+    def test_feedback_weaknesses_drive_feature_enablement(self, sample_ir, deobfuscation_config):
+        """LA-1349 rewrite: the original pinned a THRESHOLD contract --
+        'score below 0.7 triggers mutation, above skips it' -- that does
+        not exist anywhere in the product. engine.evolve() never consults
+        the score; simulate_build_iteration calls it unconditionally. The
+        real contract is feedback-driven: pass parameters always mutate,
+        and each recognized weakness enables its feature. Pin that."""
         from scripts.deobfuscation_agent import DeobfuscationAgent
         from scripts.compiler_mutation import CompilerMutationEngine
         agent = DeobfuscationAgent(deobfuscation_config)
@@ -150,12 +156,28 @@ w = x * 2
         report = agent.analyze_obfuscated_ir(sample_ir)
         feedback = agent.generate_feedback(report)
         config = {"llvmgen": {"pass_parameters": {}}, "obfuscator": {}}
-        if report.deobfuscation_score < 0.7:
-            evolved = engine.evolve(config, feedback)
-            assert evolved != config
+        evolved = engine.evolve(config, feedback)
+        # pass parameters always mutate under evolve()
+        assert evolved["llvmgen"]["pass_parameters"] != {}, (
+            "evolve() left pass parameters untouched -- mutation engine dead")
+        # each recognized weakness enables its mapped feature
+        weakness_map = {
+            "opaque_predicates_too_simple": "opaque_predicates",
+            "mba_patterns_detectable": "mba_subs",
+            "cfg_flattening_too_few_cases": "cfg_flatten",
+            "insufficient_dead_code": "bogus_exceptions",
+        }
+        for weakness, feature in weakness_map.items():
+            if weakness in feedback.get("weaknesses", []):
+                assert evolved["obfuscator"].get(feature) is True, (
+                    "weakness %r present but feature %r not enabled"
+                    % (weakness, feature))
 
-    # Test 9: Score above threshold skips mutation
-    def test_score_above_threshold_no_mutation(self):
+    # Test 9: a clean report yields no spurious feature enablement
+    def test_clean_report_enables_no_weakness_features(self):
+        """LA-1349 rewrite (see test 8): pin the negative direction of the
+        real contract -- weaknesses absent from feedback must not enable
+        their features."""
         from scripts.deobfuscation_agent import DeobfuscationAgent
         from scripts.compiler_mutation import CompilerMutationEngine
         agent = DeobfuscationAgent({"seed": 0})
@@ -163,9 +185,18 @@ w = x * 2
         feedback = agent.generate_feedback(report)
         engine = CompilerMutationEngine({"seed": 0})
         config = {"llvmgen": {"pass_parameters": {}}, "obfuscator": {}}
-        if report.deobfuscation_score >= 0.7:
-            evolved = engine.evolve(config, feedback)
-            assert evolved == config
+        evolved = engine.evolve(config, feedback)
+        weakness_map = {
+            "opaque_predicates_too_simple": "opaque_predicates",
+            "mba_patterns_detectable": "mba_subs",
+            "cfg_flattening_too_few_cases": "cfg_flatten",
+            "insufficient_dead_code": "bogus_exceptions",
+        }
+        for weakness, feature in weakness_map.items():
+            if weakness not in feedback.get("weaknesses", []):
+                assert evolved["obfuscator"].get(feature) is not True, (
+                    "weakness %r absent but feature %r was enabled anyway"
+                    % (weakness, feature))
 
     # Test 10: Invalid IR handled gracefully
     def test_invalid_ir_handled(self):

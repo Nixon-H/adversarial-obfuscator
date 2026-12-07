@@ -166,4 +166,9 @@ def test_level_zero_does_not_sink():
     assert 'SECRET' in out and '=' in out
     ns = {}
     exec(compile(out, '<z>', 'exec'), ns)
-    assert ns.get('SECRET') == 'x' or 'SECRET' in out
+    # LA-1348: `or 'SECRET' in out` was vacuous -- the line above already
+    # proved the identifier survives in source text. Level zero performs
+    # no transforms, so the binding must execute to its exact value.
+    assert ns.get('SECRET') == 'x', (
+        "level-zero output lost or corrupted the SECRET binding: %r"
+        % ns.get('SECRET'))

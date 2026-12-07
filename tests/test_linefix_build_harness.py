@@ -1609,3 +1609,15 @@ def test_la1338_production_packaging_invoked():
     assert "stage_package(" in src
     assert "monkeypatch.setattr(pkg_mod" in src
     assert "replicate the fixed guard" not in src
+
+
+def test_la1348_level_zero_binding_strict():
+    src = open(ROOT + "/tests/test_module_const_sinking.py", encoding="utf-8").read()
+    assert not any(l.strip() == "assert ns.get('SECRET') == 'x' or 'SECRET' in out" for l in src.splitlines())
+
+
+def test_la1349_real_engine_contract():
+    src = open(ROOT + "/tests/advanced_protection/test_test_adversarialloop.py", encoding="utf-8").read()
+    assert "test_feedback_weaknesses_drive_feature_enablement" in src
+    assert "test_score_below_threshold_triggers_mutation" not in src
+    assert "test_score_above_threshold_no_mutation" not in src
