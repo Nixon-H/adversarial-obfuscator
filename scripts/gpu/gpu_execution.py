@@ -286,12 +286,42 @@ class GPUExecutor:
         return results
 
     def execute_kernel(self, kernel: Dict[str, Any]) -> List[int]:
+        """Execute one kernel, recording backend provenance honestly.
+
+        LA-606: the pre-fix swallowed any PyOpenCL/platform/compiler/copy
+        error and returned software simulation with no record of which
+        backend produced the result -- GPU evidence could be produced
+        entirely by the CPU fallback while reading as GPU execution.
+        Every execution now records its backend: 'gpu' only when real
+        OpenCL execution completed, 'software_fallback' otherwise, with
+        the fallback reason attached.
+        """
         if self.use_gpu and _HAVE_PYOPENCL:
             try:
-                return self._execute_pyopencl(kernel)
-            except Exception:
-                pass
+                results = self._execute_pyopencl(kernel)
+                kernel["backend"] = "gpu"
+                kernel["fallback_reason"] = None
+                self._record_backend(kernel, "gpu", None)
+                return results
+            except Exception as e:
+                kernel["backend"] = "software_fallback"
+                kernel["fallback_reason"] = "%s: %s" % (type(e).__name__, e)
+                self._record_backend(kernel, "software_fallback", kernel["fallback_reason"])
+                return self._execute_software(kernel)
+        reason = "use_gpu=False" if not self.use_gpu else "pyopencl unavailable"
+        kernel["backend"] = "software_fallback"
+        kernel["fallback_reason"] = reason
+        self._record_backend(kernel, "software_fallback", reason)
         return self._execute_software(kernel)
+
+    def _record_backend(self, kernel: Dict[str, Any], backend: str, reason) -> None:
+        if not hasattr(self, "backend_log"):
+            self.backend_log = []
+        self.backend_log.append({
+            "kernel_type": kernel.get("type"),
+            "backend": backend,
+            "fallback_reason": reason,
+        })
 
     def execute_parallel(self, kernel: Dict[str, Any]) -> List[int]:
         return self.execute_kernel(kernel)
@@ -302,6 +332,17 @@ class GPUExecutor:
             results = self.execute_kernel(kernel)
             total += len(results)
         return total
+
+    def backend_summary(self) -> Dict[str, Any]:
+        """Honest backend accounting for all executions so far (LA-606)."""
+        log = getattr(self, "backend_log", [])
+        gpu = sum(1 for e in log if e["backend"] == "gpu")
+        return {
+            "executions": len(log),
+            "gpu_executions": gpu,
+            "software_fallback_executions": len(log) - gpu,
+            "entries": list(log),
+        }
 
     def get_thread_result(self, thread_id: int) -> int:
         if 0 <= thread_id < len(self.thread_results):
@@ -314,12 +355,15 @@ class GPUExecutor:
             trace.append({
                 "type": kernel["type"],
                 "num_threads": kernel["num_threads"],
+                "backend": kernel.get("backend", "not_executed"),
+                "fallback_reason": kernel.get("fallback_reason"),
                 "results": self.thread_results[:kernel["num_threads"]] if self.thread_results else [],
             })
         return trace
 
 
-def gpu_process_fragment(data: bytes, kernel_type: str = "mix") -> bytes:
+def gpu_process_fragment(data: bytes, kernel_type: str = "mix",
+                         key_material: bytes = None) -> bytes:
     """Transform a fragment through the GPU (or software fallback) lanes.
 
     LA-604/LA-605: the pre-fix sized the lane count from the input but
@@ -338,7 +382,35 @@ def gpu_process_fragment(data: bytes, kernel_type: str = "mix") -> bytes:
         chunk = data[offset:offset + pass_bytes]
         num_threads = max(1, (len(chunk) + 7) // 8)
         kernel = executor.generate_kernel(kernel_type, num_threads=num_threads)
-        kernel["args"] = [len(chunk)]
+        # LA-607: the pre-fix passed the INPUT LENGTH as the arithmetic
+        # argument and encrypt/decrypt kernels used hard-coded key material
+        # embedded in source -- a public deterministic transformation
+        # providing no payload protection.  Key material is now derived
+        # per-chunk from the caller-supplied key (or the fragment content
+        # itself when none is given, matching compile_fragment binding):
+        # encrypt/decrypt get a 256-bit key schedule, arithmetic kernels a
+        # 64-bit mixing key.  HONEST BOUNDARY: with no caller key the
+        # binding is content-derived and public to anyone holding the
+        # fragment -- obfuscation, not encryption; only a caller-supplied
+        # secret key makes the transformation key-dependent.
+        if key_material is not None:
+            # caller-keyed: derive ONLY from the secret and chunk position.
+            # Mixing chunk CONTENT into the key would make decryption
+            # impossible -- the ciphertext chunk is not the plaintext
+            # chunk, so decrypt would derive a different key.
+            key_source = key_material
+        else:
+            # content-bound (no caller key): obfuscation binding only --
+            # inherently one-way for encrypt/decrypt kernel types, since
+            # the transformed content keys differently.  Callers needing
+            # invertibility must supply key_material.
+            key_source = chunk[:32] if len(chunk) >= 32 else chunk + b"\x00" * (32 - len(chunk))
+        digest = hashlib.sha256(key_source + bytes([offset & 0xFF])).digest()
+        words = [int.from_bytes(digest[i * 8:(i + 1) * 8], "little")
+                 for i in range(4)]
+        if kernel_type in ("encrypt", "decrypt"):
+            kernel["key"] = words
+        kernel["args"] = [words[0]]
         executor.global_mem = bytearray(executor.GLOBAL_MEM_SIZE)
         executor.transfer_to_gpu(chunk)
         executor.execute_kernel(kernel)
