@@ -23,6 +23,7 @@ does not show up as a removal.
 """
 import argparse
 import ast
+import copy
 import subprocess
 
 COMPOUND = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef,
@@ -56,7 +57,11 @@ def _statements(tree):
         if isinstance(node, COMPOUND) or not isinstance(node, ast.stmt):
             continue
         try:
-            key = ast.dump(node, annotate_fields=False)
+            # deepcopy: NodeTransformer mutates child lists in place, and
+            # the original node is still needed for ast.unparse below
+            probe = _FoldFStrings().visit(
+                ast.Module(body=[copy.deepcopy(node)], type_ignores=[]))
+            key = ast.dump(probe.body[0], annotate_fields=False)
         except Exception:
             continue
         try:
@@ -68,17 +73,40 @@ def _statements(tree):
 
 
 def _normalise(text):
-    """Structural key with f-strings folded."""
+    """Structural key with f-strings folded.
+
+    LA-664: the pre-fix parsed and dumped WITHOUT applying the folder,
+    so ``f"text"`` and ``"text"`` still keyed differently -- exactly the
+    false-positive class the transformer exists to eliminate.
+    """
     try:
         tree = ast.parse(text)
     except SyntaxError:
         return None
+    tree = _FoldFStrings().visit(tree)
     return ast.dump(tree, annotate_fields=False)
 
 
+class GitEvidenceError(RuntimeError):
+    """A git subprocess failed, so the audit's coverage evidence is void."""
+
+
 def _git(*args):
-    return subprocess.run(["git"] + list(args), capture_output=True,
-                          text=True, encoding="utf-8", errors="replace").stdout
+    """Run git, failing closed on any error.
+
+    LA-664: the pre-fix returned stdout regardless of exit status, so a
+    failed diff/show (bad revision, missing object, corrupt object
+    database) produced output indistinguishable from an empty file --
+    and removals were silently skipped, the exact false-pass class this
+    audit exists to catch.
+    """
+    proc = subprocess.run(["git"] + list(args), capture_output=True,
+                          text=True, encoding="utf-8", errors="replace")
+    if proc.returncode != 0:
+        raise GitEvidenceError(
+            "git %s exited %d: %s" % (args[0], proc.returncode,
+                                      proc.stderr.strip()[:200]))
+    return proc.stdout
 
 
 def _changed_files(base, head):
