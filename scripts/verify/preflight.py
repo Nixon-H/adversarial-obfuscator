@@ -34,7 +34,18 @@ if not os.path.exists(PYTEST):
 
 def _run(label, cmd, cwd=ROOT, env_extra=None, timeout=600):
     env = dict(os.environ)
-    env.setdefault("TMPDIR", "/home/nixon/absmax-tmp")
+    # LA-1024: the gate must not fail for environment reasons unrelated to
+    # repository correctness.  Honour an operator-set TMPDIR; otherwise use
+    # a directory that actually exists (created on demand), never a
+    # hard-coded machine-specific path.
+    if "TMPDIR" not in env:
+        import tempfile as _tf
+        candidate = os.path.join(_tf.gettempdir(), "preflight-tmp")
+        try:
+            os.makedirs(candidate, exist_ok=True)
+            env["TMPDIR"] = candidate
+        except OSError:
+            pass  # leave the platform default in place
     if env_extra:
         env.update(env_extra)
     print(f"[preflight] {label} ...", flush=True)

@@ -31,9 +31,33 @@ def rel(path: Path) -> str:
     return path.relative_to(ROOT).as_posix()
 
 
+PRUNED_AREAS: list = []
+
+
 def walk_files():
+    """LA-1027: prune generated/evidence trees during the walk itself.
+
+    The pre-fix pruned only .git, so re-bench (multi-hundred-MB benchmark
+    evidence), build trees, and caches were traversed file-by-file merely
+    to be classified and skipped -- needless I/O on every inventory run.
+    Pruned areas are recorded once each in PRUNED_AREAS so the inventory
+    retains honest awareness at directory granularity.
+    """
     for dirpath, dirnames, filenames in os.walk(ROOT):
-        dirnames[:] = [name for name in dirnames if name != ".git"]
+        kept = []
+        for name in dirnames:
+            full = Path(dirpath) / name
+            try:
+                relparts = full.relative_to(ROOT).parts
+            except ValueError:
+                relparts = ()
+            if name == ".git":
+                continue
+            if any(part in GENERATED_PARTS for part in relparts):
+                PRUNED_AREAS.append(rel(full))
+                continue
+            kept.append(name)
+        dirnames[:] = kept
         for filename in filenames:
             yield Path(dirpath) / filename
 
@@ -169,8 +193,13 @@ def main():
     rows = []
     counter = 0
 
-    def add(category, module, symbol, kind, status="STATICALLY CHECKED",
+    def add(category, module, symbol, kind, status="STATICALLY ENUMERATED",
             evidence="Current-tree source inventory", limitation="Independent functional execution not established"):
+        # LA-1028: the status vocabulary is honest about measurement depth.
+        # The pre-fix labeled every row STATICALLY CHECKED although the
+        # generator only parses/regexes source -- mere file/symbol
+        # existence is ENUMERATION, not checking, and the label inflated
+        # audit matrices with unearned assurance language.
         nonlocal counter
         counter += 1
         rows.append({"id": f"A{counter:06d}", "category": category, "module": module,
@@ -181,6 +210,13 @@ def main():
         add("FILE", entry["path"], "<file>", "file",
             limitation="Generated/archive evidence" if entry["generated_area"] else
             "Independent functional execution not established")
+    # LA-1027: pruned trees are acknowledged at directory granularity --
+    # present in the inventory, honestly marked as not enumerated.
+    for area in sorted(set(PRUNED_AREAS)):
+        add("PRUNED_AREA", area, "<directory>", "directory",
+            status="NOT ENUMERATED",
+            evidence="Pruned from traversal (generated/evidence tree)",
+            limitation="Contents not inventoried -- see LA-1027 cost rationale")
     for entry in symbols:
         add("SYMBOL", entry["module"], entry["qualified"], entry["kind"])
     for entry in native:

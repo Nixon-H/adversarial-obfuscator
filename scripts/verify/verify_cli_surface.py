@@ -121,7 +121,16 @@ def main() -> int:
     env = dict(os.environ)
     env["NIXON_LOG_REDIRECT"] = "0"
     env["PYTHONDONTWRITEBYTECODE"] = "1"
-    env.setdefault("TMPDIR", "/tmp/opencode")
+    # LA-1024: portable temp resolution -- never a hard-coded path that
+    # may not exist on the verifying machine.
+    if "TMPDIR" not in env:
+        import tempfile as _tf
+        candidate = os.path.join(_tf.gettempdir(), "cli-surface-tmp")
+        try:
+            os.makedirs(candidate, exist_ok=True)
+            env["TMPDIR"] = candidate
+        except OSError:
+            pass
     results = []
     for entry in inventory["cli_commands"]:
         module = entry["module"]
@@ -167,7 +176,19 @@ def main() -> int:
                     invocations.append({"args": cmd[1:], "returncode": sub_rc})
                     merged += "\n" + sub_help
         failed_calls = [c for c in invocations if c["returncode"] != 0]
-        missing = [flag for flag in declared if flag not in merged]
+        # LA-1025: exact-token matching.  Substring matching let `--foo`
+        # pass because `--foobar` (or unrelated text, or another
+        # subcommand's spelling) occurred in the concatenated help output,
+        # so missing exact flags passed as advertised.  A flag is
+        # advertised only when it appears as a standalone token.
+        import re as _re
+        def _advertised(flag: str, haystack: str) -> bool:
+            # `--foo` is advertised in `--foo VAL`, `--foo=VAL`, or bare;
+            # it is NOT advertised by the distinct spellings `--foobar` or
+            # `--foo-bar` (word chars and dashes continue the token, while
+            # `=` is the flag's own value syntax).
+            return bool(_re.search(r"(?<![\w=-])" + _re.escape(flag) + r"(?![\w-])", haystack))
+        missing = [flag for flag in declared if not _advertised(flag, merged)]
         advertised = len(declared) - len(missing)
         if failed_calls:
             status = "TIMEOUT" if any(c["returncode"] is None for c in failed_calls) else "FAIL"

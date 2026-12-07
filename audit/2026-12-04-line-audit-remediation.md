@@ -2302,3 +2302,9 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 - LA-1016 (high): diversity-score arithmetic root-fixed -- the arbitrary 100-minus-15-per-disagreement composite is replaced by breadth_measurements (per-strategy coverage ratios, mean strategies per module, disagreement count) with measurement_semantics machine-readably declaring breadth does not measure correctness, independence, or assurance strength; diversity_score key removed, stage consumer + test reconciled.
 - LA-1017 (medium): verified already-fixed in-tree -- the 2**count(If) heuristic was replaced by the honest CFG decision-point analysis with zero-or-one-iteration semantics and input-dependence flags. Ledger-only.
+
+- LA-1024 (high): verify gates portable -- machine-specific hard-coded TMPDIRs removed from preflight.py and verify_cli_surface.py; operator-set TMPDIR honoured, otherwise a created-on-demand user tempdir, platform default as final fallback.
+- LA-1025 (high): CLI flag verification exact-token matching -- regex token-boundary matching replaces substring presence; witnessed --foo matches bare and =VAL forms but not --foobar/--foo-bar/word-char prefixes.
+- LA-1026 (medium): verified already-fixed in-tree (concurrent subcommand pool replacing [:25] truncation). Ledger-only.
+- LA-1027 (high): inventory traversal prunes generated/evidence trees during the walk (2718 files in <1s vs multi-hundred-MB traversal); pruned areas recorded once each as PRUNED_AREA rows with NOT ENUMERATED status -- honest directory-granularity awareness.
+- LA-1028 (high): inventory status vocabulary honest -- STATICALLY ENUMERATED replaces STATICALLY CHECKED for existence-only rows with the semantics declared in-line. Pins: test_linefix_verify_infra.py.
