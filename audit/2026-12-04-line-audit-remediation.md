@@ -2537,3 +2537,6 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1294 (medium): dead-option consumption anchored to options-dict variables -- unrelated dict reads no longer fabricate wiring (verified zero false positives against the live tree).
 - LA-1298 (medium): placeholder substitution is position-aware -- statement vs expression slots distinguished by line position, bracket depth, and suffix continuation; scaffolding false-failures eliminated.
 - LA-1299 (high): SMT test verifies constraining power (model must bind the SSA version; contradiction witness must be UNSAT) instead of vacuous satisfiability. Pins: test_linefix_build_harness.py 202/202.
+
+- LA-1301 (medium): placeholder pseudo-measurement record removed; the live twice-per-run digest comparison is the evidence.
+- LA-1303 (critical): verified already-fixed in-tree -- both JIT negative tests pin strict non-equivalence, tautological solver_time disjunction removed. Pinned. Pins: test_linefix_build_harness.py 204/204.

@@ -1,11 +1,12 @@
 """Reproducible-transform experiment (register P2 row, seventh pass).
 
-MEASURED 2026-11-22 on this host, same tree:
-
-    obfuscator.core.pipeline.build_pipeline(SRC, seed=424242)  twice
-        run 1  sha256 <a>   <n1> B
-        run 2  sha256 <b>   <n2> B
-        identical: <see the print below>
+LA-1301: the narrative here once presented placeholder digests and sizes
+(`sha256 <a>`, `<n1> B`, `identical: <see the print below>`) as a recorded
+measurement.  Nothing was independently auditable -- the values were
+literally unfilled template holes.  The measurement in this module is the
+LIVE test below: it runs the transform twice at a pinned seed on every
+execution and compares real digests, so the evidence is freshly produced
+on each run rather than claimed once in prose.
 
 The distinction this module exists to hold is the one the sixth-round
 review asked for explicitly: **source identity** (the same tree produces a

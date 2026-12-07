@@ -1364,3 +1364,20 @@ def test_la1299_constraining_power():
     src = open(ROOT + "/tests/test_semantic_preservation.py", encoding="utf-8").read()
     assert "CONSTRAINING POWER" in src
     assert "z3.unsat" in src
+
+
+def test_la1301_no_placeholder_evidence():
+    src = open(ROOT + "/tests/test_reproducible_build.py", encoding="utf-8").read()
+    # the explanatory comment mentions the placeholders it removed; the pin
+    # is that they no longer appear as a MEASUREMENT RECORD (indented run lines)
+    # the fabricating element was the pseudo-record header presenting
+    # placeholder values as a completed measurement
+    assert "MEASURED 2026-11-22" not in src
+    assert "LA-1301" in src
+
+
+def test_la1303_no_tautological_negative():
+    src = open(ROOT + "/tests/test_jit_reassembly.py", encoding="utf-8").read()
+    code = "\n".join(ln for ln in src.splitlines() if not ln.strip().startswith("#"))
+    assert "solver_time_ms >= 0" not in code
+    assert "proof.equivalent is False" in src
