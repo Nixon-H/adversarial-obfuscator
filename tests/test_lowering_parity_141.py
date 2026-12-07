@@ -44,9 +44,26 @@ def _run(src, ns):
     return ns
 
 
-def _lower_and_run(expr_src, family, setup_src):
-    """Lower ``out = <expr>`` and run it with shim names bound."""
-    src = setup_src + "out = " + expr_src + "\n"
+def _observed_source(expr_src, setup_src, state_probe=None):
+    """Build the executable parity source, optionally observing receiver state.
+
+    The probe is evaluated immediately before and after the call under test.
+    For mutating operations this makes the test sensitive to the effect that
+    matters semantically; comparing only the call result is vacuous for the
+    many mutating builtins whose correct return value is ``None``.
+    """
+    src = setup_src
+    if state_probe is not None:
+        src += "__nx_state_before = (%s)\n" % state_probe
+    src += "out = " + expr_src + "\n"
+    if state_probe is not None:
+        src += "__nx_state_after = (%s)\n" % state_probe
+    return src
+
+
+def _lower_and_run_observed(expr_src, family, setup_src, state_probe=None):
+    """Lower ``out = <expr>`` and return result plus before/after state."""
+    src = _observed_source(expr_src, setup_src, state_probe)
     lowered, n = lowering.lower_source(src, family)
     assert n >= 1, (expr_src, family, lowered)
     names = sorted(
@@ -59,13 +76,24 @@ def _lower_and_run(expr_src, family, setup_src):
         assert hasattr(shim, token), token
         ns[token] = getattr(shim, token)
     _run(lowered, ns)
-    return ns["out"]
+    return (ns["out"], ns.get("__nx_state_before"),
+            ns.get("__nx_state_after"))
+
+
+def _lower_and_run(expr_src, family, setup_src):
+    """Lower ``out = <expr>`` and run it with shim names bound."""
+    return _lower_and_run_observed(expr_src, family, setup_src)[0]
+
+
+def _plain_observed(expr_src, setup_src, state_probe=None):
+    ns = {}
+    _run(_observed_source(expr_src, setup_src, state_probe), ns)
+    return (ns["out"], ns.get("__nx_state_before"),
+            ns.get("__nx_state_after"))
 
 
 def _plain(expr_src, setup_src):
-    ns = {}
-    _run(setup_src + "out = " + expr_src + "\n", ns)
-    return ns["out"]
+    return _plain_observed(expr_src, setup_src)[0]
 
 
 def _eq(a, b):
@@ -82,6 +110,101 @@ def _eq(a, b):
     if isinstance(a, type) and isinstance(b, type):
         return a is b
     return a == b and type(a) is type(b)
+
+
+# Observable post-state for operations whose semantics include mutation.
+# The probe is evaluated once before and once after the operation in both
+# executions.  A correct plain run must change the probed state; otherwise the
+# probe itself is insensitive and cannot validate the lowered implementation.
+_MUTATION_STATE_PROBES = {
+    "list.append": "list(xs)",
+    "list.extend": "list(xs)",
+    "list.insert": "list(xs)",
+    "list.remove": "list(xs)",
+    "list.pop": "list(xs)",
+    "list.clear": "list(xs)",
+    "list.sort": "list(xs)",
+    "list.reverse": "list(xs)",
+    "dict.pop": "dict(d)",
+    "dict.popitem": "dict(d)",
+    "dict.setdefault": "dict(d)",
+    "dict.update": "dict(d)",
+    "dict.clear": "dict(d)",
+    "set.add": "set(st)",
+    "set.discard": "set(st)",
+    "set.remove": "set(st)",
+    "set.pop": "set(st)",
+    "set.clear": "set(st)",
+    "setattr": "getattr(a, 'x', '<missing>')",
+}
+
+
+async def _async_builtin_parity_async(op, aiter_impl, anext_impl):
+    """Consume the real builtin and shim iterators and compare their contents.
+
+    ``aiter`` parity cannot be established by creating two independent async
+    generators: doing so never consumes either iterator under comparison and a
+    broken shim therefore cannot fail.  For ``anext`` the remainder is also
+    consumed so iterator advancement, not merely the first return value, is
+    part of the compared behavior.
+    """
+    import builtins as _bi
+
+    async def _agen():
+        yield 1
+        yield 2
+
+    if op == "aiter":
+        plain_it = _bi.aiter(_agen())
+        shim_it = aiter_impl(_agen())
+        plain = [x async for x in plain_it]
+        shimmed = [x async for x in shim_it]
+    elif op == "anext":
+        plain_it = _bi.aiter(_agen())
+        shim_it = aiter_impl(_agen())
+        plain_first = await _bi.anext(plain_it)
+        shim_first = await anext_impl(shim_it)
+        plain = (plain_first, [x async for x in plain_it])
+        shimmed = (shim_first, [x async for x in shim_it])
+    else:
+        raise ValueError("unsupported async op: %r" % (op,))
+    if plain != shimmed:
+        raise AssertionError(
+            "async parity mismatch for %s: plain=%r shim=%r"
+            % (op, plain, shimmed))
+    return plain, shimmed
+
+
+def _run_async_builtin_parity(op, aiter_impl=None, anext_impl=None):
+    """Synchronous witness entry point used by the parity test and pins."""
+    import asyncio as _aio
+
+    if aiter_impl is None:
+        aiter_impl = shim._nxk_aiter
+    if anext_impl is None:
+        anext_impl = shim._nxk_anext
+    return _aio.run(_async_builtin_parity_async(op, aiter_impl, anext_impl))
+
+
+def _assert_case_parity(op, setup, expr, family=None):
+    """Assert result parity and, for mutating ops, receiver-state parity."""
+    if family is None:
+        family = _family_of(op)
+    state_probe = _MUTATION_STATE_PROBES.get(op)
+    got, got_before, got_after = _lower_and_run_observed(
+        expr, family, setup, state_probe)
+    exp, exp_before, exp_after = _plain_observed(
+        expr, setup, state_probe)
+    assert _eq(got, exp), (op, got, exp)
+    if state_probe is not None:
+        assert _eq(got_before, exp_before), (
+            op, "pre-state diverged", got_before, exp_before)
+        assert not _eq(exp_before, exp_after), (
+            op, "state probe is insensitive to the plain mutation",
+            exp_before, exp_after)
+        assert _eq(got_after, exp_after), (
+            op, "lowered post-state differs", got_after, exp_after)
+    return got
 
 
 # (op, setup_src, expr_src). Setup runs BEFORE out=... in both runs, so
@@ -272,28 +395,13 @@ def test_op_parity(op, setup, expr, monkeypatch):
         assert calls == [(("type here",), {}), (("type here",), {})], calls
         return
     if op in ("aiter", "anext"):
-        # Async builtins need an async iterator; parity here runs REAL
-        # aiter/anext through BOTH the builtin and the shim helper and
-        # compares, plus checks the rewrite routes a real call site.
-        import asyncio as _aio
-        import builtins as _bi
-
-        async def _agen():
-            yield 1
-            yield 2
-
-        async def _main():
-            plain_it = _bi.aiter(_agen())
-            shim_it = shim._nxk_aiter(_agen())
-            if op == "aiter":
-                return ([x async for x in _agen()],
-                        [x async for x in _agen()])
-            first_plain = await _bi.anext(plain_it)
-            first_shim = await shim._nxk_anext(shim_it)
-            return (first_plain, first_shim)
-
-        got = _aio.run(_main())
-        assert got[0] == got[1] == ([1, 2] if op == "aiter" else 1), got
+        # Consume the exact iterators returned by the builtin and by the shim.
+        # Creating fresh generators for the comparisons would not exercise the
+        # shim object at all (LA-1595); iterator advancement is part of the
+        # behavior being compared.
+        got = _run_async_builtin_parity(op)
+        expected = [1, 2] if op == "aiter" else (1, [2])
+        assert got == (expected, expected), got
         src = ("out = aiter(agen())\n" if op == "aiter"
                else "out = anext(aiter(agen()))\n")
         lowered, n = lowering.lower_source(src, family)
@@ -338,9 +446,7 @@ def test_op_parity(op, setup, expr, monkeypatch):
         assert n >= 2, (op, family, lowered)
         assert "_nxk_" + op in lowered, (op, lowered)
         return
-    got = _lower_and_run(expr, family, setup)
-    exp = _plain(expr, setup)
-    assert _eq(got, exp), (op, got, exp)
+    _assert_case_parity(op, setup, expr, family)
 
 
 def test_every_kernel_op_has_parity_case():
