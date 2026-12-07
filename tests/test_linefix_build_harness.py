@@ -2607,3 +2607,17 @@ def test_la1395_writable_memory_scan_is_live_executable_evidence():
     assert '"/proc/self/maps"' in src
     assert "positive.returncode == 77" in src
     assert "planted.returncode == 77" in src
+
+
+def test_la1401_real_tool_replay_evidence():
+    src = open(ROOT + "/tests/test_attack_replay.py", encoding="utf-8").read()
+    assert "test_ghidra_replay_roundtrip_executes_the_real_lane" in src
+    assert "run_ghidra_attack(target_a" in src
+    assert 'original["decompilation_quality"] > 0.0' in src
+    assert "replay_other.match is False" in src
+    comp = open(ROOT + "/scripts/attack_replay/comparator.py", encoding="utf-8").read()
+    assert "VOLATILE_RESULT_KEYS" in comp
+    assert "all_fields_match" in comp
+    runner = open(ROOT + "/scripts/redteam/ghidra_runner.py", encoding="utf-8").read()
+    assert '"-scriptPath", script_dir' in runner
+    assert "NIXONRTJSON" in runner

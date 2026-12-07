@@ -298,3 +298,216 @@ class TestReplay:
                     binary_path="/nonexistent",
                     source_path="/nonexistent",
                 )
+
+
+# ── LA-1401: real-tool end-to-end evidence ───────────────────────────────
+#
+# Everything above this line exercises dataclasses, storage and comparison
+# logic in isolation.  None of it ever ran an attack tool, so the central
+# behavior named by the feature -- capture a REAL attack measurement and
+# replay it against a later artifact -- was untested, and the Ghidra lane
+# was in fact broken end to end (uncompilable script, unresolvable script
+# path, fail-open zeroed metrics) while every test passed.  The tests below
+# execute the real lane against real compiled targets.
+
+import shutil  # noqa: E402
+import subprocess  # noqa: E402
+
+import pytest  # noqa: E402
+
+GCC = shutil.which("gcc")
+
+
+def _ghidra_headless():
+    from scripts.redteam.ghidra_runner import _find_ghidra
+    return _find_ghidra()
+
+
+requires_ghidra = pytest.mark.skipif(
+    _ghidra_headless() is None, reason="ghidra headless analyzer not installed"
+)
+requires_gcc = pytest.mark.skipif(GCC is None, reason="gcc not available")
+
+
+def _compile_target(tmp_path, name, helpers):
+    """Compile a target whose helper count shapes its function inventory."""
+    lines = ["#include <stdio.h>"]
+    for i in range(helpers):
+        lines.append(f"int helper_{name}_{i}(int x) {{ return x * {i + 3} + {i}; }}")
+    lines.append("int main(void) {")
+    lines.append("    int acc = 0;")
+    for i in range(helpers):
+        lines.append(f"    acc += helper_{name}_{i}({i});")
+    lines.append(f'    printf("{name}-canary-%d\\n", acc);')
+    lines.append("    return 0;")
+    lines.append("}")
+    src = tmp_path / f"{name}.c"
+    src.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    out = tmp_path / name
+    subprocess.run(
+        [GCC, "-O1", "-o", str(out), str(src)], check=True, capture_output=True
+    )
+    return str(out)
+
+
+class _Config:
+    def __init__(self, binary_path, source_path):
+        self.binary_path = binary_path
+        self.source_path = source_path
+
+
+@requires_gcc
+@requires_ghidra
+def test_ghidra_replay_roundtrip_executes_the_real_lane(tmp_path):
+    """Capture and replay a genuine Ghidra measurement end to end.
+
+    Positive direction: replaying the SAME binary reproduces the measured
+    attack result.  Negative direction: replaying the capture against a
+    binary with a deliberately different function inventory must NOT match
+    -- a comparison that cannot discriminate real measurement differences
+    is not regression evidence.  Both directions are impossible vacuously:
+    the capture itself is asserted nonzero, so a lane reporting zeros (the
+    pre-fix broken integration) fails immediately.
+    """
+    from scripts.attack_replay.capture import capture_attack
+    from scripts.attack_replay.replay import AttackReplay
+    from scripts.redteam.ghidra_runner import run_ghidra_attack
+
+    target_a = _compile_target(tmp_path, "alpha", 3)
+    target_b = _compile_target(tmp_path, "bravo", 11)
+    store_dir = str(tmp_path / "store")
+
+    original = run_ghidra_attack(target_a, str(tmp_path / "lane-out"))
+    assert original["status"] == "completed", original.get("error")
+    assert original["decompilation_quality"] > 0.0, (
+        "the lane measured no decompilation at all -- the measurement is "
+        "vacuous even though it reports completed"
+    )
+    assert original["function_recovery_rate"] > 0.0
+    assert original["strings_recovered"] > 0
+
+    cap = capture_attack(
+        store_dir=store_dir,
+        attack_type="ghidra",
+        results=original,
+        binary_path=target_a,
+        source_path="",
+    )
+
+    replay_same = AttackReplay(store_dir, _Config(target_a, "")).replay(cap.attack_id)
+    assert replay_same is not None
+    assert replay_same.replayed_results["status"] == "completed", (
+        replay_same.replayed_results.get("error")
+    )
+    assert replay_same.replayed_results["decompilation_quality"] > 0.0
+    assert replay_same.match is True, (
+        "replaying the same binary through the real lane did not reproduce "
+        "the captured measurement: %r" % (replay_same.delta,)
+    )
+    assert replay_same.similarity_score >= 0.9
+
+    replay_other = AttackReplay(store_dir, _Config(target_b, "")).replay(cap.attack_id)
+    assert replay_other is not None
+    assert replay_other.replayed_results["status"] == "completed", (
+        replay_other.replayed_results.get("error")
+    )
+    assert replay_other.match is False, (
+        "a binary with a different function inventory replayed as a MATCH "
+        "-- the comparison cannot discriminate real measurements"
+    )
+
+
+def test_volatile_telemetry_does_not_decide_replay_match():
+    """Wall-clock timing is operational telemetry, not attack evidence.
+
+    Two runs of the same attack on the same input differ in analysis_time_ms
+    on machine load alone; if that field decided the comparison, identical
+    inputs would mismatch and loaded machines would fabricate regressions.
+    Evidentiary fields must still discriminate -- the exclusion is not a
+    license to ignore measurement differences.
+    """
+    from scripts.attack_replay.comparator import compare_results
+    base = {
+        "status": "completed", "decompilation_quality": 0.8,
+        "function_recovery_rate": 0.24, "strings_recovered": 168,
+        "analysis_time_ms": 8000.0,
+    }
+    same_evidence = dict(base, analysis_time_ms=24000.0)
+    match, similarity, _deltas = compare_results(base, same_evidence)
+    assert match is True, "load-dependent timing noise decided a replay"
+    assert similarity == 1.0
+
+    different_evidence = dict(base, analysis_time_ms=8100.0,
+                              decompilation_quality=0.1)
+    match2, similarity2, _ = compare_results(base, different_evidence)
+    assert match2 is False, "an evidentiary regression was laundered"
+    assert similarity2 < similarity
+
+
+def test_ghidra_lane_fails_closed_when_the_script_never_measures(
+        tmp_path, monkeypatch):
+    """A Ghidra run that exits 0 without script output is not evidence.
+
+    The pre-fix lane reported status completed with zeroed metrics whenever
+    the headless analyzer exited 0 -- which it does even when the analysis
+    script never compiles.  A controlled analyzeHeadless double exits 0 and
+    emits ordinary log text; the runner must refuse to call that completed.
+    """
+    import os
+    import stat
+    fake_home = tmp_path / "fake-ghidra"
+    support = fake_home / "support"
+    support.mkdir(parents=True)
+    double = support / "analyzeHeadless"
+    double.write_text(
+        "#!/bin/sh\n"
+        "echo 'INFO  REPORT: Analysis succeeded for file: x'\n"
+        "echo 'INFO  REPORT: Import succeeded'\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    double.chmod(double.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    monkeypatch.setenv("GHIDRA_HOME", str(fake_home))
+
+    from scripts.redteam.ghidra_runner import run_ghidra_attack
+    target = tmp_path / "bin"
+    target.write_bytes(os.urandom(256))
+    result = run_ghidra_attack(str(target), str(tmp_path / "out"))
+
+    assert result["status"] != "completed", (
+        "a run whose analysis script never measured anything reported "
+        "completed -- fail-open zeroed metrics are back"
+    )
+    assert result["error"]
+
+
+def test_ghidra_lane_parses_only_the_marker_line(tmp_path, monkeypatch):
+    """Brace-shaped log noise must not parse as measurement output."""
+    import os
+    import stat
+    fake_home = tmp_path / "fake-ghidra"
+    support = fake_home / "support"
+    support.mkdir(parents=True)
+    double = support / "analyzeHeadless"
+    double.write_text(
+        "#!/bin/sh\n"
+        "echo 'INFO  log noise with braces {not json measurement'\n"
+        "echo 'INFO  NixonRedTeamAnalysis.java> "
+        "NIXONRTJSON{\"functions_recovered\": 7,\"strings_recovered\": 42,"
+        "\"decompilation_quality\": 0.5,\"decompilation_attempted\": 7,"
+        "\"decompilation_measurement\": \"output_fraction\"} (GhidraScript)'\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    double.chmod(double.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    monkeypatch.setenv("GHIDRA_HOME", str(fake_home))
+
+    from scripts.redteam.ghidra_runner import run_ghidra_attack
+    target = tmp_path / "bin"
+    target.write_bytes(os.urandom(256))
+    result = run_ghidra_attack(str(target), str(tmp_path / "out"))
+
+    assert result["status"] == "completed", result.get("error")
+    assert result["strings_recovered"] == 42
+    assert result["decompilation_quality"] == 0.5
+    assert abs(result["function_recovery_rate"] - 0.07) < 1e-9

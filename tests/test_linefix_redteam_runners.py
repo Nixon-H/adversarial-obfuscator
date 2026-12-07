@@ -13,9 +13,27 @@ sys.path.insert(0, ROOT)
 def test_ghidra_script_written_to_file():
     src = open(ROOT + "/scripts/redteam/ghidra_runner.py", encoding="utf-8").read()
     assert "sf.write(GHIDRA_HEADLESS_SCRIPT)" in src
-    assert '"-postScript", script_path' in src, \
-        "passing source text as the script argument was LA-800"
+    # LA-1401: -postScript takes a script NAME resolvable through
+    # -scriptPath directories; passing the absolute file path was the
+    # LA-800 shape and never resolved inside Ghidra (measured: "Failed to
+    # find script in any script directory" with exit 0).  The pin's
+    # intent is unchanged: never pass the inline source as the argument.
+    assert '"-postScript", script_name' in src, \
+        "the script argument must be the bare resolvable script name"
+    assert '"-scriptPath", script_dir' in src, \
+        "the script directory must be registered for the name to resolve"
     assert '"-postScript", GHIDRA_HEADLESS_SCRIPT' not in src
+    assert '"-postScript", script_path' not in src, \
+        "passing the absolute path as the script argument was LA-800/LA-1401"
+
+
+def test_ghidra_extraction_is_fail_closed():
+    """LA-1401: zero-measurement runs must not report completed."""
+    src = open(ROOT + "/scripts/redteam/ghidra_runner.py", encoding="utf-8").read()
+    assert "NIXONRTJSON" in src, "the measurement marker is required"
+    assert "script_error" in src
+    assert "proc.returncode == 0 and ghidra_data is not None" in src, \
+        "exit 0 alone must never be a completed measurement"
 
 
 def test_redaction_removes_hex_secrets():

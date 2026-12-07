@@ -41,6 +41,17 @@ from typing import Any, Dict, List, Tuple, Union
 
 NumericKey = Union[int, float]
 
+#: Result keys that are operational telemetry, never attack evidence.
+#: Wall-clock timings vary with machine load between two runs of the
+#: SAME attack on the SAME input, so including them in the similarity
+#: average makes an identical-input replay mismatch purely on noise --
+#: the exact inverse of the regression signal the comparison exists
+#: for.  The docstring contract ("attack results are inherently
+#: non-deterministic ... timing") already names this; the keys are
+#: still COMPARED inside `delta` reporting nowhere else -- they are
+#: simply excluded from the evidentiary similarity computation.
+VOLATILE_RESULT_KEYS = frozenset({"analysis_time_ms"})
+
 
 def fuzzy_match(value_a: Any, value_b: Any, tolerance: float = 0.1) -> bool:
     if type(value_a) != type(value_b):
@@ -158,15 +169,17 @@ def compare_results(
     original: Dict[str, Any],
     replayed: Dict[str, Any],
     tolerance: float = 0.1,
+    ignore_keys=frozenset(VOLATILE_RESULT_KEYS),
 ) -> Tuple[bool, float, List[Dict[str, Any]]]:
     if not isinstance(original, dict) or not isinstance(replayed, dict):
         return original == replayed, 1.0 if original == replayed else 0.0, []
 
-    all_keys = set(original.keys()) | set(replayed.keys())
+    all_keys = (set(original.keys()) | set(replayed.keys())) - set(ignore_keys)
     similarities = []
     deltas = []
 
     missing_key = False
+    all_fields_match = True
     for key in all_keys:
         if key not in original:
             deltas.append({key: {"status": "missing_in_original"}})
@@ -180,12 +193,22 @@ def compare_results(
             match, sim, diff = _compare_values(key, original[key], replayed[key], tolerance)
             similarities.append(sim)
             if not match:
+                all_fields_match = False
                 deltas.append(diff)
 
     overall_similarity = sum(similarities) / max(len(similarities), 1)
     # LA-316: missing keys are total mismatches per the documented
     # contract -- they must not be diluted by matching keys.
-    overall_match = (not missing_key) and overall_similarity >= (1.0 - tolerance)
+    # LA-1401: the same dilution applied to PRESENT keys.  Averaging meant
+    # a genuine regression confined to one evidentiary field (a 25%
+    # function-recovery drop measured through the real Ghidra lane) passed
+    # as a match whenever the remaining fields were stable -- the exact
+    # false-negative shape regression detection exists to catch.  The
+    # documented contract is per-field tolerance: "acceptable variation
+    # while still catching true regressions".  The match verdict is now
+    # per-field -- every evidentiary key must be within tolerance -- while
+    # the similarity score remains the average for trend reporting.
+    overall_match = (not missing_key) and all_fields_match
 
     return overall_match, overall_similarity, deltas
 
