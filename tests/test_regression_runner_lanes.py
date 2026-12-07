@@ -18,41 +18,137 @@ sys.path.insert(0, _ROOT)
 # Windows only. The invariant: writing artefact content through the
 # emission open() shape must reproduce the exact input bytes on disk.
 
-def test_artefact_write_sites_use_newline_exact():
-    """Every Python-artefact write in the emission path pins newline=""."""
-    import ast
+def _text_write_sites(source, filename="<src>"):
+    """Every open() text-mode write site in a source tree, dataflow-
+    independent: (lineno, enclosing_function, mode, newline_exact,
+    target_unparse).  This is the semantic core of the newline guard —
+    LA-1434 root fix.  The pre-fix guard pattern-matched exactly one
+    `open(<hardcoded-var>...)` call per variable name: an artefact write
+    through an alias (`p = loader_path; open(p, 'w')`), a helper wrapper,
+    or any new variable was invisible to it, so the LF-exactness defect
+    the guard exists to prevent could re-enter undetected.  The semantic
+    invariant is default-deny: EVERY text-mode write in the emission
+    modules must pin newline='' unless the written file is a documented
+    non-self-checked intermediate (compiler-consumed sources, logs,
+    human reports) — matched by enclosing function, not line number.
+    """
+    import ast as _ast
 
-    sites = [
-        ("obfuscator/core/pipeline.py", "loader_path"),
-        ("obfuscator/core/pipeline.py", "_hy_out"),
-        ("obfuscator/core/pipeline.py", "client_path"),
-        ("obfuscator/core/pipeline.py", "_dest2"),
-        ("obfuscator/core/pipeline.py", "args.output"),
-        ("obfuscator/core/pipeline.py", "src_path"),
-        ("obfuscator/core/sources.py", "final_output"),
-    ]
-    trees = {}
-    for rel, var in sites:
-        if rel not in trees:
-            trees[rel] = ast.parse(
-                open(os.path.join(_ROOT, rel), encoding="utf-8").read(),
-                filename=rel,
-            )
-        matches = []
-        for node in ast.walk(trees[rel]):
-            if not (isinstance(node, ast.Call)
-                    and isinstance(node.func, ast.Name)
-                    and node.func.id == "open"
+    tree = _ast.parse(source, filename=filename)
+    sites = []
+
+    class _Scan(_ast.NodeVisitor):
+        def __init__(self):
+            self.stack = []
+
+        def visit_FunctionDef(self, node):
+            self.stack.append(node.name)
+            self.generic_visit(node)
+            self.stack.pop()
+
+        visit_AsyncFunctionDef = visit_FunctionDef
+
+        def visit_Call(self, node):
+            if (isinstance(node.func, _ast.Name) and node.func.id == "open"
                     and node.args):
+                mode = None
+                for kw in node.keywords:
+                    if kw.arg == "mode" and isinstance(kw.value, _ast.Constant):
+                        mode = kw.value.value
+                if len(node.args) > 1 and isinstance(node.args[1], _ast.Constant):
+                    mode = node.args[1].value
+                if (isinstance(mode, str) and "b" not in mode
+                        and any(c in mode for c in "wax+")):
+                    nl = any(kw.arg == "newline" and isinstance(kw.value, _ast.Constant)
+                             and kw.value.value == "" for kw in node.keywords)
+                    sites.append((node.lineno, ".".join(self.stack) or "<module>",
+                                  mode, nl, _ast.unparse(node.args[0])))
+            self.generic_visit(node)
+
+    _Scan().visit(tree)
+    return sites
+
+
+# Writes whose disk bytes are never merkle-stamped nor shipped as Python
+# artefacts: compiler-consumed intermediates (Cython .pyx/setup.py,
+# generated C, mutated C++ stubs), human-readable reports, and diagnostic
+# logs.  Keyed by (module, enclosing function, target expression) so any
+# refactor of these sites fails loudly for re-adjudication rather than
+# silently dropping coverage or silently exempting a real artefact write.
+_NEWLINE_EXEMPT = {
+    ("obfuscator/core/pipeline.py", "build_native_vm", "pyx_path"),
+    ("obfuscator/core/pipeline.py", "build_native_vm", "setup_py"),
+    ("obfuscator/core/pipeline.py", "compile_payload_to_cython", "pyx_path"),
+    ("obfuscator/core/pipeline.py", "compile_payload_to_cython",
+     "confined_path(cython_dir, 'enforcement.c')"),
+    ("obfuscator/core/pipeline.py", "compile_payload_to_cython", "setup_path"),
+    ("obfuscator/core/pipeline.py", "build_local_cython",
+     "confined_path(build_dir, 'enforcement.c')"),
+    ("obfuscator/core/pipeline.py", "generate_report", "report_path"),
+    ("obfuscator/core/pipeline.py", "polymorph_cpp_stub", "target"),
+    ("obfuscator/core/pipeline.py", "main", "'build_error.log'"),
+}
+
+
+def test_artefact_write_sites_use_newline_exact():
+    """Every text-mode write in the emission modules pins newline='' —
+    default-deny, with a documented exemption table for compiler-consumed
+    intermediates and logs whose bytes are never self-checked."""
+    import ast as _ast  # noqa: F401  (scan helper owns parsing; keep error locality)
+    violations = []
+    for rel in ("obfuscator/core/pipeline.py", "obfuscator/core/sources.py"):
+        source = open(os.path.join(_ROOT, rel), encoding="utf-8").read()
+        for lineno, func, mode, nl, target in _text_write_sites(source, rel):
+            if nl:
                 continue
-            if ast.unparse(node.args[0]) != var:
+            key = (rel, func.split(".")[-1], target)
+            if key in _NEWLINE_EXEMPT:
                 continue
-            keywords = {kw.arg: kw.value for kw in node.keywords}
-            newline = keywords.get("newline")
-            matches.append(
-                isinstance(newline, ast.Constant) and newline.value == "")
-        assert len(matches) == 1, "%s: expected exactly one open(%s...) site" % (rel, var)
-        assert matches[0], "%s open(%s...) missing newline=''" % (rel, var)
+            violations.append(
+                "%s line %d in %s: open(%s, mode=%r) writes text without newline=''"
+                % (rel, lineno, func, target, mode))
+    assert not violations, "\n".join(violations)
+
+
+def test_newline_guard_catches_alias_and_helper_writes():
+    """Hostile control: the pre-fix guard missed writes through aliases
+    and helper wrappers entirely.  The semantic scan must flag them."""
+    hostile = (
+        "def emit(loader_text, loader_path):\n"
+        "    p = loader_path\n"
+        "    with open(p, 'w') as f:\n"
+        "        f.write(loader_text)\n"
+    )
+    sites = _text_write_sites(hostile)
+    assert len(sites) == 1 and not sites[0][3], \
+        "aliased write without newline='' must be detected: %r" % (sites,)
+    helper = (
+        "def _write(path, text):\n"
+        "    open(path, 'w').write(text)\n"
+        "def emit(loader_text, out):\n"
+        "    _write(out, loader_text)\n"
+    )
+    sites2 = _text_write_sites(helper)
+    assert len(sites2) == 1 and not sites2[0][3], \
+        "helper-wrapped write must be detected at its open() site"
+    # negative control: a newline='' write is not flagged
+    clean = "def emit(t, p):\n    open(p, 'w', newline='').write(t)\n"
+    assert all(s[3] for s in _text_write_sites(clean))
+    # negative control: binary writes are outside the invariant
+    binary = "def emit(b, p):\n    open(p, 'wb').write(b)\n"
+    assert _text_write_sites(binary) == []
+
+
+def test_newline_exemption_table_matches_reality():
+    """Every exemption entry must correspond to a real current write site —
+    a stale exemption means the refactored write escaped re-adjudication."""
+    present = set()
+    for rel in ("obfuscator/core/pipeline.py", "obfuscator/core/sources.py"):
+        source = open(os.path.join(_ROOT, rel), encoding="utf-8").read()
+        for lineno, func, mode, nl, target in _text_write_sites(source, rel):
+            present.add((rel, func.split(".")[-1], target))
+    stale = [k for k in _NEWLINE_EXEMPT if k not in present]
+    assert not stale, "exemption entries with no matching write site: %r" % (stale,)
 
 
 def test_lf_exact_write_roundtrip_invariant(tmp_path):
@@ -125,16 +221,73 @@ def test_except_star_flagged_via_parse_failure_path():
 
 # ── 4. Session-wide fixes: cp1252 reads, nargs='?' catalogue, harness blocking ──
 
+def _encoding_open_violations(source, filename="<src>"):
+    """AST-semantic scan: every open() call whose text mode is not byte-
+    exactness-safe — i.e. text opens with no explicit encoding keyword.
+    LA-1434 root fix: the pre-fix guard was a single-line regex
+    `open\\(([^)\\n]*)\\)` that structurally cannot see nested or multiline
+    calls (`open(os.path.join(root,\\n    name))`), so the cp1252 defect
+    class it guards against could re-enter in exactly the shapes real
+    refactors produce.  AST walking is mode-aware: binary opens ('b' in
+    mode) and opens with any encoding= keyword pass; everything else —
+    including default-mode reads — is a violation.  Returns line numbers.
+    """
+    import ast as _ast
+
+    violations = []
+
+    def _mode(node):
+        for kw in node.keywords:
+            if kw.arg == "mode" and isinstance(kw.value, _ast.Constant):
+                return kw.value.value
+        if len(node.args) > 1 and isinstance(node.args[1], _ast.Constant):
+            return node.args[1].value
+        return None
+
+    for node in _ast.walk(_ast.parse(source, filename=filename)):
+        if not (isinstance(node, _ast.Call) and isinstance(node.func, _ast.Name)
+                and node.func.id == "open"):
+            continue
+        mode = _mode(node)
+        if isinstance(mode, str) and "b" in mode:
+            continue  # byte-exact by construction
+        if any(kw.arg == "encoding" for kw in node.keywords):
+            continue  # explicit decoding contract
+        violations.append(node.lineno)
+    return violations
+
+
 def test_self_critique_reads_are_utf8_exact():
     """engine.py read repo files with bare open(); Windows cp1252 died on
-    byte 0x81 and took down four shard flags at once."""
-    import re
+    byte 0x81 and took down four shard flags at once.  Every text open
+    must carry an explicit encoding= contract."""
     src = open(os.path.join(_ROOT, "scripts/self_critique/engine.py"), encoding="utf-8").read()
-    bare = []
-    for m in re.finditer(r'open\(([^)\n]*)\)', src):
-        if 'encoding' not in m.group(1) and 'b' not in m.group(1).split(',')[0]:
-            bare.append("line %d" % (src[:m.start()].count("\n") + 1))
-    assert not bare, "bare open() reads in engine.py: " + ", ".join(bare)
+    bare = _encoding_open_violations(src, "engine.py")
+    assert not bare, "open() without encoding in engine.py at lines: " + ", ".join(map(str, bare))
+
+
+def test_encoding_guard_catches_multiline_and_nested_opens():
+    """Hostile control: the shapes the regex guard structurally missed."""
+    multiline = (
+        "import os\n"
+        "def load(root, name):\n"
+        "    return open(os.path.join(root,\n"
+        "                             name)).read()\n"
+    )
+    assert _encoding_open_violations(multiline) == [3]
+    nested_kwarg = (
+        "def load(p):\n"
+        "    return open(p).read()\n"
+    )
+    assert _encoding_open_violations(nested_kwarg) == [2]
+    # negative controls: encoding-carrying and binary opens pass — even
+    # when multiline, which the regex guard also fumbled into false hits.
+    ok_enc = "def load(p):\n    return open(p,\n                encoding='utf-8').read()\n"
+    assert _encoding_open_violations(ok_enc) == []
+    ok_bin = "def load(p):\n    return open(p, 'rb').read()\n"
+    assert _encoding_open_violations(ok_bin) == []
+    ok_mode_kw = "def load(p):\n    return open(p, mode='rb').read()\n"
+    assert _encoding_open_violations(ok_mode_kw) == []
 
 
 def test_validate_catalogued_as_bare_flag(monkeypatch):
