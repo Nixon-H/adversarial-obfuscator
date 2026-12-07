@@ -215,7 +215,15 @@ class EvidenceLedger:
         return True
 
     def verify_evidence(self, claim: str) -> list[EvidenceEntry]:
-        """Re-hash all evidence files for a claim and set the verified flag."""
+        """Re-hash evidence files and set the verified flag.
+
+        LA-565: this is an INTEGRITY check only -- it proves the local
+        file is unchanged since registration.  It does not execute tests,
+        validate signatures or provenance, compare trusted references, or
+        establish that the evidence supports the claim.  The `verified`
+        flag and every downstream coverage number mean exactly that:
+        post-registration immutability, nothing more.
+        """
         if claim not in self.evidence:
             return []
         results: list[EvidenceEntry] = []
@@ -228,6 +236,14 @@ class EvidenceLedger:
                 ev.verified_at = _now_iso() if ev.verified else ""
             results.append(ev)
         return results
+
+    def evidence_validation_executed(self) -> bool:
+        """Whether ANY execution-based validation backs this ledger.
+
+        LA-565: honestly False for hash-only verification.  Consumers
+        must not present verified-fraction numbers as evidence validity.
+        """
+        return False
 
     def verify_all(self) -> dict[str, list[EvidenceEntry]]:
         """Re-hash all evidence files across every registered claim."""
@@ -389,6 +405,11 @@ def generate_evidence_report(ledger: EvidenceLedger) -> dict[str, Any]:
         "unverified_claims": unverified,
         "claims_without_runtime_evidence": no_runtime,
         "evidence_by_type": evidence_by_type,
+        # LA-565: this fraction is post-registration file immutability,
+        # NOT evidence validity -- renamed honestly, with the validity
+        # answer (no execution-based validation exists) stated alongside
+        "integrity_verified_pct": round((verified_count / max(total_evidence, 1)) * 100, 2),
+        "evidence_validation_executed": False,
         "coverage_pct": round((verified_count / max(total_evidence, 1)) * 100, 2),
         "claim_coverage_pct": round(
             ((total_claims - len(unverified)) / max(total_claims, 1)) * 100, 2
