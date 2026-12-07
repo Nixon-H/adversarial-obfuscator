@@ -220,3 +220,59 @@ class TestEvidenceCompletenessIntegration:
             assert "score" in claim
             assert "missing_links" in claim
             assert isinstance(claim["score"], (int, float))
+
+
+UNIQUE_CLAIM = "this lattice widget is provably correct zxq74"
+
+
+def _seed_controlled_tree(tmp_path):
+    """A controlled claim with exactly-known evidence placement.
+
+    The scorer's directory conventions: source evidence must live in
+    ``scripts/*.py`` and carry the full claim line plus an implementation
+    keyword; same-file echo is excluded by LA-568."""
+    claim_file = tmp_path / "docs.md"
+    claim_file.write_text(UNIQUE_CLAIM + "\n", encoding="utf-8")
+    scripts_dir = tmp_path / "scripts"
+    scripts_dir.mkdir()
+    # source evidence in a DIFFERENT file than the claim: the exact claim
+    # text plus an implementation keyword
+    (scripts_dir / "impl.py").write_text(
+        'def widget():\n    """%s"""\n    return 1\n' % UNIQUE_CLAIM,
+        encoding="utf-8")
+    return claim_file
+
+
+def test_controlled_claim_links_source_evidence(tmp_path):
+    """LA-1418: the scorer must link a controlled claim to its actual
+    evidence -- type/bounds checks never proved linkage correctness."""
+    from scripts.evidence_completeness.scorer import EvidenceCompletenessScorer
+    _seed_controlled_tree(tmp_path)
+    scorer = EvidenceCompletenessScorer(root_dir=str(tmp_path))
+    result = scorer.compute_evidence_completeness()
+    mine = [c for c in result["per_claim_results"]
+            if "zxq74" in c["claim_text"]]
+    assert mine, "the controlled claim was not even scanned"
+    claim = mine[0]
+    assert claim["score"] > 0, (
+        "a claim with deliberately planted source evidence scored zero -- "
+        "linkage is decorative")
+
+
+def test_controlled_claim_without_evidence_scores_zero(tmp_path):
+    """The negative direction: a claim with NO evidence files anywhere
+    must score zero and report every link missing -- arbitrary keyword
+    matching must not fabricate linkage."""
+    from scripts.evidence_completeness.scorer import EvidenceCompletenessScorer
+    (tmp_path / "docs.md").write_text(UNIQUE_CLAIM + "\n", encoding="utf-8")
+    # no other files at all -- no evidence can exist
+    scorer = EvidenceCompletenessScorer(root_dir=str(tmp_path))
+    result = scorer.compute_evidence_completeness()
+    mine = [c for c in result["per_claim_results"]
+            if "zxq74" in c["claim_text"]]
+    assert mine, "the controlled claim was not even scanned"
+    claim = mine[0]
+    assert claim["score"] == 0, (
+        "a claim with zero evidence files scored %r -- linkage is "
+        "fabricated from keyword noise" % (claim["score"],))
+    assert "source_implementation" in claim["missing_links"]

@@ -1849,3 +1849,9 @@ def test_la1420_per_package_hashes():
     src = open(ROOT + "/tests/test_dependency_locking.py", encoding="utf-8").read()
     assert "unhashed" in src
     assert "len(packages) * 4" not in src
+
+
+def test_la1418_controlled_linkage():
+    src = open(ROOT + "/tests/test_evidence_completeness.py", encoding="utf-8").read()
+    assert "test_controlled_claim_links_source_evidence" in src
+    assert "test_controlled_claim_without_evidence_scores_zero" in src
