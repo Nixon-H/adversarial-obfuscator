@@ -44,6 +44,22 @@ CATEGORY_KEYWORDS = {
 }
 
 
+def _writable_tempdir() -> str:
+    """A tempdir verified writable NOW, or the documented fallback."""
+    candidates = [tempfile.gettempdir(), "/home/nixon/absmax-tmp"]
+    for cand in candidates:
+        try:
+            if os.path.isdir(cand):
+                probe = os.path.join(cand, f".probe_{os.getpid()}")
+                with open(probe, "w") as fh:
+                    fh.write("x")
+                os.unlink(probe)
+                return cand
+        except OSError:
+            continue
+    return candidates[0]
+
+
 def test_files() -> list[Path]:
     files = []
     for path in (ROOT / "tests").rglob("*.py"):
@@ -56,10 +72,34 @@ def test_files() -> list[Path]:
 
 
 def category(path: Path) -> str:
+    """Classify a test file into a partition.
+
+    LA-836: the pre-fix matched keyword substrings in FILENAMES only --
+    a test of network behavior in a neutrally-named file fell into the
+    arbitrary unit-static shard, and a neutrally-named test of crypto
+    logic was mis-bucketed.  Classification now weighs BOTH filename and
+    test content: the modules a test imports are direct evidence of the
+    subsystem it exercises.  This remains an APPROXIMATE partitioning --
+    tests sharing hidden fixtures or ordering assumptions cannot be
+    detected statically -- and the approximation is declared so partition
+    pass/fail is never over-read as exact subsystem health.
+    """
     name = path.name.lower()
     for label, words in CATEGORY_KEYWORDS.items():
         if any(word in name for word in words):
             return label
+    # content evidence: imports reveal the subsystem under test
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")[:20000]
+    except OSError:
+        return "unit-static"
+    content_score: dict[str, int] = {}
+    for label, words in CATEGORY_KEYWORDS.items():
+        hits = sum(1 for word in words if "import" in text and word in text)
+        if hits:
+            content_score[label] = hits
+    if content_score:
+        return max(content_score, key=content_score.get)  # type: ignore[arg-type]
     return "unit-static"
 
 
@@ -91,7 +131,11 @@ def run_partition(name: str, files: list[Path], timeout: int, test_timeout: int,
     env.update({
         "PYTHONDONTWRITEBYTECODE": "1",
         "NIXON_TEST_TIMEOUT": str(test_timeout),
-        "TMPDIR": tempfile.gettempdir(),
+        # LA-837: propagating the parent's resolved tempdir preserves a
+        # full/missing/unwritable temp failure instead of applying the
+        # documented writable-temp policy.  Probe writability; fall back
+        # to the policy location when the inherited one fails.
+        "TMPDIR": _writable_tempdir(),
     })
     started = time.monotonic()
     with output_path.open("wb") as output:
