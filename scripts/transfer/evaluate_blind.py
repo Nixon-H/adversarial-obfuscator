@@ -27,17 +27,22 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from scripts.diversity.generator import generate_variant  # noqa: E402
 from scripts.transfer.accumulating_attack import AccumulatingAttack  # noqa: E402
+from scripts.transfer.accumulating_attack import apply_isolated  # noqa: E402
+import scripts.transfer.blind_tasks as _blind_tasks_mod  # noqa: E402
 from scripts.transfer.blind_tasks import TASKS, functions, module_source, source_path  # noqa: E402
 
 
 def _candidates(code, seed):
-    td = tempfile.mkdtemp(prefix="nxk_blind_")
-    path = os.path.join(td, "b.py")
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(code)
-    spec = importlib.util.spec_from_file_location("blind_%d" % seed, path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    # LA-974 sibling defect: mkdtemp leaked per candidate enumeration;
+    # context-managed cleanup now.  The module object survives in memory
+    # after the file is gone -- only the load needs the path.
+    with tempfile.TemporaryDirectory(prefix="nxk_blind_") as td:
+        path = os.path.join(td, "b.py")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(code)
+        spec = importlib.util.spec_from_file_location("blind_%d" % seed, path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
     # LA-994: align with the attacker's universe -- every FunctionType
     # binding counts regardless of underscore renaming.  Aliases of one
     # implementation dedup to a single candidate keyed by the PUBLIC name
@@ -79,11 +84,14 @@ def main():
             fns = _candidates(code, k)
             matches = sum(1 for fn in fns.values()
                           if _matches(fn, task["eval_inputs"], truth))
-            td = tempfile.mkdtemp(prefix="nxk_blind_")
-            opath = os.path.join(td, "b.py")
-            with open(opath, "w", encoding="utf-8") as f:
-                f.write(code)
-            result = AccumulatingAttack().apply(opath, task["props"])
+            # LA-974 sibling defect: guaranteed cleanup, no leak
+            with tempfile.TemporaryDirectory(prefix="nxk_blind_") as td:
+                opath = os.path.join(td, "b.py")
+                with open(opath, "w", encoding="utf-8") as f:
+                    f.write(code)
+                # LA-974: artefact executes in the isolated child, not here
+                result = apply_isolated(AccumulatingAttack(), opath,
+                                        _blind_tasks_mod.__file__, "TASKS", name)
             rows.append({
                 "task": name,
                 "module": os.path.basename(path),

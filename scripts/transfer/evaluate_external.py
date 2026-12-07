@@ -19,17 +19,19 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from scripts.diversity.generator import generate_variant  # noqa: E402
 from scripts.transfer.accumulating_attack import AccumulatingAttack  # noqa: E402
+from scripts.transfer.accumulating_attack import apply_isolated  # noqa: E402
+import scripts.transfer.external_tasks as _ext_tasks_mod  # noqa: E402
 from scripts.transfer.external_tasks import TASKS, functions, module_source, source_path  # noqa: E402
 
 
 def _candidates(code, seed):
-    td = tempfile.mkdtemp(prefix="nxk_ext_")
-    path = os.path.join(td, "b.py")
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(code)
-    spec = importlib.util.spec_from_file_location("ext_%d" % seed, path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    with tempfile.TemporaryDirectory(prefix="nxk_ext_") as td:
+        path = os.path.join(td, "b.py")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(code)
+        spec = importlib.util.spec_from_file_location("ext_%d" % seed, path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
     # Exclude CLASSES. `IndexError([1, 2], [3, 4])` constructs successfully and
     # returns an exception instance, which compared equal to nothing but also did
     # not raise -- so every exception class in an obfuscated module counted as a
@@ -78,11 +80,14 @@ def main():
                         break
                 if ok:
                     matches += 1
-            td = tempfile.mkdtemp(prefix="nxk_ext_")
-            path = os.path.join(td, "b.py")
-            with open(path, "w", encoding="utf-8") as f:
-                f.write(code)
-            passing = len(AccumulatingAttack().apply(path, task["props"])["passing"])
+            with tempfile.TemporaryDirectory(prefix="nxk_ext_") as td:
+                path = os.path.join(td, "b.py")
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(code)
+                # LA-974: artefact executes in the isolated child, not here
+                passing = len(apply_isolated(
+                    AccumulatingAttack(), path,
+                    _ext_tasks_mod.__file__, "TASKS", name)["passing"])
             rows.append({"task": name, "k": k, "unique": matches == 1,
                          "singleton": passing == 1})
 

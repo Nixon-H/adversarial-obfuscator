@@ -114,7 +114,24 @@ class AccumulatingAttack:
             src = f.read()
         tree_mod = {}
         exec(compile(src, path, "exec"), tree_mod)
-        funcs = {n: v for n, v in tree_mod.items() if isinstance(v, types.FunctionType)}
+        # LA-974: the pre-fix counted every function object in the module
+        # namespace as a candidate -- imported functions, aliases, and
+        # re-exported helpers inflated the candidate universe, so probe
+        # cost measured namespace accidents rather than obfuscation.
+        # Candidates are now functions the artifact itself DEFINES,
+        # established by AST analysis of the artifact source; imported
+        # or merely-aliased callables are visible-but-excluded and the
+        # exclusion count is surfaced in the result.
+        import ast as _ast
+        try:
+            defined = {n.name for n in _ast.walk(_ast.parse(src))
+                       if isinstance(n, (_ast.FunctionDef, _ast.AsyncFunctionDef))}
+        except SyntaxError:
+            defined = set()
+        all_funcs = {n: v for n, v in tree_mod.items()
+                     if isinstance(v, types.FunctionType)}
+        funcs = {n: v for n, v in all_funcs.items() if n in defined}
+        excluded_candidates = sorted(set(all_funcs) - set(funcs))
 
         power = [] if self.reset_ordering_each_build else self.state.get("prop_power", [])
         order = sorted(range(len(props)),
@@ -155,4 +172,74 @@ class AccumulatingAttack:
 
         cpu = round(time.monotonic() - t0, 4)
         return {"passing": [n for n, _ in remaining], "cpu_s": cpu,
-                "family_guess": self.predict_family(), "probes": probes}
+                "family_guess": self.predict_family(), "probes": probes,
+                "candidate_universe": {
+                    "defined_in_artifact": len(funcs),
+                    "excluded_imported_or_aliased": len(excluded_candidates),
+                    "excluded_names": excluded_candidates[:10],
+                }}
+
+
+# --------------------------------------------------------------------------
+# LA-974: isolated execution -- artefacts never run in the attacker process
+# --------------------------------------------------------------------------
+def _child_worker():
+    """Child-side attack execution: read spec on stdin, write JSON on stdout.
+
+    The spec carries the artifact path, an importable property reference
+    (module path + task key), and the attacker's serialized state.  The
+    artifact executes ONLY here, in a short-lived subprocess, so hostile
+    or broken artifacts cannot contaminate, hang indefinitely, or crash
+    the measurement process.
+    """
+    import json as _json
+    import sys as _sys
+    spec = _json.loads(_sys.stdin.read())
+    import importlib.util as _ilu
+    mspec = _ilu.spec_from_file_location("nxk_taskmod", spec["task_module"])
+    mod = _ilu.module_from_spec(mspec)
+    mspec.loader.exec_module(mod)
+    if spec.get("blind_props_count"):
+        props = [(lambda f: True) for _ in range(spec["blind_props_count"])]
+    else:
+        table = getattr(mod, spec["table_name"])
+        props = table[spec["task_name"]]["props"]
+    atk = AccumulatingAttack()
+    atk.state.update(spec.get("state") or {})
+    result = atk.apply(spec["artifact_path"], props)
+    result["state"] = atk.state
+    _sys.stdout.write(_json.dumps(result))
+    _sys.stdout.write("\n")
+
+
+def apply_isolated(attack, path, task_module, table_name, task_name,
+                   timeout=120):
+    """Run one attack measurement in a subprocess; update attacker's state.
+
+    LA-974: the artifact executes in the child, never in the attacker
+    process -- this is the sandbox the pre-fix lacked.  The subprocess
+    boundary also bounds execution: a hanging artifact hits ``timeout``
+    and the parent survives with an honest error rather than hanging.
+    State is plain data and round-trips, so the accumulating learning
+    mechanism is preserved across isolation.
+    """
+    import json as _json
+    import subprocess as _sp
+    spec = {"artifact_path": os.path.abspath(path),
+            "task_module": os.path.abspath(task_module) if task_module else "",
+            "table_name": table_name,
+            "task_name": task_name,
+            "state": attack.state}
+    if isinstance(task_name, dict):
+        spec.update(task_name)  # {"blind_props_count": N} extension path
+    cmd = [sys.executable,
+           "-c", "from scripts.transfer.accumulating_attack import _child_worker; _child_worker()"]
+    proc = _sp.run(cmd, input=_json.dumps(spec), capture_output=True,
+                   text=True, timeout=timeout)
+    if proc.returncode != 0:
+        raise RuntimeError("isolated attack failed: %s"
+                           % proc.stderr.strip()[:200])
+    out = _json.loads(proc.stdout.strip())
+    attack.state.clear()
+    attack.state.update(out.pop("state", {}))
+    return out

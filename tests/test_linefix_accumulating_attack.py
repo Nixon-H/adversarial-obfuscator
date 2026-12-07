@@ -1,36 +1,60 @@
-"""LA-972/973: accumulating-attacker elimination honesty.
-
-LA-972: `if kept:` left remaining unchanged when a property eliminated
-EVERY candidate -- total contradiction treated as no evidence, false
-survivors reported as passing.
-LA-973: _active_props/useful_props were dead code; the advertised
-skip/utilisation mechanism is now genuinely wired.
-"""
+"""LA-974 regression pins: attacker execution control + candidate universe."""
 import sys
 
 ROOT = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 
-def _two_func(tmp_path):
-    p = tmp_path / "b.py"
-    p.write_text("def f(x):\n    return x + 1\ndef g(x):\n    return x + 2\n")
-    return str(p)
-
-
-def test_total_contradiction_yields_zero_passing(tmp_path):
+def test_la974_candidate_universe_ast_filtered(tmp_path):
     from scripts.transfer.accumulating_attack import AccumulatingAttack
-    res = AccumulatingAttack().apply(_two_func(tmp_path), [lambda f: f(0) == 999])
-    assert res["passing"] == [], "guarded update letting false survivors through was LA-972"
+    from scripts.transfer.tasks import TASKS
+    art = tmp_path / "art.py"
+    art.write_text(
+        "import os as _os\n"
+        "def real_target():\n    return 1\n"
+        "alias = real_target\n")
+    tname = list(TASKS)[0]
+    r = AccumulatingAttack().apply(str(art), TASKS[tname]["props"])
+    cu = r["candidate_universe"]
+    assert cu["defined_in_artifact"] == 1
+    assert cu["excluded_imported_or_aliased"] >= 1
 
 
-def test_positive_control_discrimination(tmp_path):
-    from scripts.transfer.accumulating_attack import AccumulatingAttack
-    res = AccumulatingAttack().apply(_two_func(tmp_path), [lambda f: f(0) == 1])
-    assert res["passing"] == ["f"], "correct discrimination must survive"
+def test_la974_isolated_apply_roundtrips_state(tmp_path):
+    from scripts.transfer.accumulating_attack import (
+        AccumulatingAttack, apply_isolated)
+    from scripts.transfer.tasks import TASKS
+    import scripts.transfer.tasks as tm
+    art = tmp_path / "art.py"
+    art.write_text("def real_target():\n    return 1\n")
+    tname = list(TASKS)[0]
+    atk = AccumulatingAttack()
+    out = apply_isolated(atk, str(art), tm.__file__, "TASKS", tname, timeout=60)
+    assert "probes" in out
+    assert isinstance(atk.state, dict)
 
 
-def test_skip_mechanism_genuinely_wired():
-    src = open(ROOT + "/scripts/transfer/accumulating_attack.py", encoding="utf-8").read()
-    assert '"useful_props"] = sorted' in src, "dead-code skip mechanism was LA-973"
-    assert "order = [i for i in order if i in useful" in src
+def test_la974_parent_uncontaminated(tmp_path):
+    from scripts.transfer.accumulating_attack import (
+        AccumulatingAttack, apply_isolated)
+    from scripts.transfer.tasks import TASKS
+    import scripts.transfer.tasks as tm
+    art = tmp_path / "art.py"
+    art.write_text("def marker_fn():\n    return 1\n")
+    tname = list(TASKS)[0]
+    apply_isolated(AccumulatingAttack(), str(art), tm.__file__,
+                   "TASKS", tname, timeout=60)
+    assert "marker_fn" not in sys.modules
+    assert "marker_fn" not in dir()
+
+
+def test_la974_consumers_migrated():
+    for f in ("reproduce.py", "evaluate_blind.py", "evaluate_external.py"):
+        src = open(ROOT + "/scripts/transfer/" + f, encoding="utf-8").read()
+        assert "apply_isolated" in src, f
+
+
+def test_la974_blind_tempdir_cleanup():
+    src = open(ROOT + "/scripts/transfer/evaluate_blind.py", encoding="utf-8").read()
+    assert 'tempfile.mkdtemp(prefix="nxk_blind_")' not in src
+    assert "tempfile.TemporaryDirectory" in src

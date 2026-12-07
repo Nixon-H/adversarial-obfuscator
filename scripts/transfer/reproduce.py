@@ -25,6 +25,22 @@ sys.path.insert(0, ROOT)
 
 from scripts.diversity.generator import generate_variant  # noqa: E402
 from scripts.transfer.accumulating_attack import AccumulatingAttack  # noqa: E402
+from scripts.transfer.accumulating_attack import apply_isolated  # noqa: E402
+import scripts.transfer.real_tasks as _real_tasks_mod  # noqa: E402
+import scripts.transfer.tasks as _tasks_mod  # noqa: E402
+
+
+def _isolated(atk, path, kind, name, timeout=120):
+    """LA-974: artefact measurement runs in a subprocess, never in-process.
+
+    ``kind`` selects the task module so the child can rebuild the
+    property set; state round-trips through the attacker object.
+    """
+    if kind == "synth":
+        return apply_isolated(atk, path, _tasks_mod.__file__, "TASKS", name,
+                              timeout=timeout)
+    return apply_isolated(atk, path, _real_tasks_mod.__file__, "TASKS", name,
+                          timeout=timeout)
 from scripts.transfer.real_tasks import TASKS as REAL  # noqa: E402
 from scripts.transfer.real_tasks import module_source  # noqa: E402
 from scripts.transfer.tasks import TASKS as SYNTH  # noqa: E402
@@ -146,7 +162,7 @@ def table_module_size():
             p = os.path.join(td, "b.py")
             with open(p, "w", encoding="utf-8") as f:
                 f.write(code)
-            probes.append(AccumulatingAttack().apply(p, t["props"])["probes"])
+            probes.append(_isolated(AccumulatingAttack(), p, "synth", name)["probes"])
         means[n + 1] = round(statistics.mean(probes), 1)
     return "module-size", means, None, "2.0 at 1 candidate, 8.6 at 4"
 
@@ -164,7 +180,7 @@ def table_diversity():
                 p = os.path.join(td, "b.py")
                 with open(p, "w", encoding="utf-8") as f:
                     f.write(code)
-                return AccumulatingAttack().apply(p, props)["probes"]
+                return _isolated(AccumulatingAttack(), p, kind, name)["probes"]
             seed_only = [probes(f1, s) for s in (11, 22, 33)]
             varying = [probes(f1, 11), probes(f2, 22), probes(f1, 33)]
             diffs.append(statistics.mean(varying) - statistics.mean(seed_only))
@@ -193,7 +209,7 @@ def table_fixed_build():
             target = os.path.join(td, "b.py")
             with open(target, "w", encoding="utf-8") as f:
                 f.write(code)
-        series.append(a.apply(target, t["props"])["probes"])
+        series.append(_isolated(a, target, "synth", "sumselected")["probes"])
     return "fixed-build", series, None, "9 9 9 9 9"
 
 
@@ -208,7 +224,7 @@ def table_fault_control():
         p = os.path.join(td, "b.py")
         with open(p, "w", encoding="utf-8") as f:
             f.write(code)
-        return AccumulatingAttack().apply(p, t["props"])["probes"]
+        return _isolated(AccumulatingAttack(), p, "synth", "sumselected")["probes"]
 
     good = probes(generate_variant(src, 4, {"master_seed": 4242}))
     faulty = probes(generate_variant(src.replace("lo <= v < hi", "lo <= v <= hi"),
@@ -233,7 +249,7 @@ def table_diversity_sd():
             path = os.path.join(td, "b.py")
             with open(path, "w", encoding="utf-8") as f:
                 f.write(code)
-            return AccumulatingAttack().apply(path, props)["probes"]
+            return _isolated(AccumulatingAttack(), path, kind, name)["probes"]
 
         seed_only = [probes(FAM_A, s) for s in (11, 22, 33)]
         varying = [probes(FAM_A, 11), probes(FAM_B, 22), probes(FAM_A, 33)]
@@ -258,7 +274,7 @@ def table_sibling_substitution():
             path = os.path.join(td, "b.py")
             with open(path, "w", encoding="utf-8") as f:
                 f.write(code)
-            return AccumulatingAttack().apply(path, t["props"])["probes"]
+            return _isolated(AccumulatingAttack(), path, "synth", name)["probes"]
 
         deltas.append(abs(probes(t["siblings"][0]) - probes(t["target"])))
     mean = round(statistics.mean(deltas), 2)
@@ -302,7 +318,7 @@ def table_calibration():
         pth = os.path.join(td, "b.py")
         with open(pth, "w", encoding="utf-8") as f:
             f.write(code)
-        out.append(AccumulatingAttack().apply(pth, t["props"])["probes"])
+        out.append(_isolated(AccumulatingAttack(), pth, "synth", "sumselected")["probes"])
     return "calibration", out, None, "9, 11, 20, 20 probes"
 
 
@@ -318,8 +334,8 @@ def table_blind_baseline():
             pth = os.path.join(td, "b.py")
             with open(pth, "w", encoding="utf-8") as f:
                 f.write(code)
-            blind = [(lambda f: True) for _ in range(4)]
-            vals.append(AccumulatingAttack().apply(pth, blind)["probes"])
+            vals.append(_isolated(AccumulatingAttack(), pth, "synth",
+                                  {"blind_props_count": 4})["probes"])
         out[n_sib + 1] = round(statistics.mean(vals), 1)
     return "blind-baseline", out, None, "8.0 / 12.0 / 16.0 / 20.0"
 
