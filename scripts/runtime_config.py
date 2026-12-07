@@ -55,12 +55,24 @@ def crc32(data: bytes) -> int:
 
 
 def executable_segment(path: str) -> bytes:
-    """The bytes the kernel maps for the executable PT_LOAD segment."""
+    """The bytes the kernel maps for the executable PT_LOAD segment.
+
+    LA-848: the pre-fix trusted program-header fields without validating
+    header bounds, endianness, or segment sizes -- a malformed file
+    could raise raw struct errors or force enormous zero-padded
+    allocations through attacker-controlled ``length``.  Parsing now
+    validates: minimum header size, endianness byte, program-header
+    table bounds within the file, per-entry reads within bounds, and a
+    hard allocation ceiling so a hostile p_memsz cannot exhaust memory.
+    """
     with open(path, "rb") as f:
         data = f.read()
-    if data[:4] != b"\x7fELF":
+    if len(data) < 64 or data[:4] != b"\x7fELF":
         raise ValueError(f"{path} is not an ELF binary")
     is64 = data[4] == 2
+    endian = data[5]
+    if endian != 1:
+        raise ValueError(f"{path}: unsupported endianness byte {endian} (only little-endian handled)")
     if is64:
         # ELF64: e_phoff@0x20(8), e_phentsize@0x36(2), e_phnum@0x38(2)
         e_phoff = struct.unpack_from("<Q", data, 0x20)[0]
@@ -71,6 +83,21 @@ def executable_segment(path: str) -> bytes:
         # binary was parsed from its e_shoff/e_flags words instead.
         e_phoff = struct.unpack_from("<I", data, 0x1C)[0]
         e_phentsize, e_phnum = struct.unpack_from("<HH", data, 0x2A)
+
+    # LA-848: program-header table must lie within the file.
+    if e_phnum == 0:
+        raise ValueError(f"{path}: no program headers")
+    if e_phnum > 4096:
+        raise ValueError(f"{path}: implausible program-header count {e_phnum}")
+    table_end = e_phoff + e_phnum * e_phentsize
+    if e_phoff >= len(data) or table_end > len(data):
+        raise ValueError(
+            f"{path}: program-header table [{e_phoff:#x}, {table_end:#x}) "
+            f"exceeds file size {len(data):#x}")
+    # hard ceiling: no legitimate executable segment justifies more
+    # than 512 MiB of padded reconstruction -- a hostile p_memsz must
+    # not allocate attacker-controlled sizes.
+    MAX_SEG = 512 * 1024 * 1024
 
     for i in range(e_phnum):
         off = e_phoff + i * e_phentsize
@@ -86,10 +113,21 @@ def executable_segment(path: str) -> bytes:
             continue
         if not (p_flags & 1):    # PF_X
             continue
+        # LA-848: validate segment arithmetic before any allocation.
+        if p_memsz < p_filesz:
+            raise ValueError(f"{path}: p_memsz {p_memsz} < p_filesz {p_filesz}")
+        if p_offset + p_filesz > len(data):
+            raise ValueError(
+                f"{path}: segment file range [{p_offset:#x}, "
+                f"{p_offset + p_filesz:#x}) exceeds file size {len(data):#x}")
         start = p_vaddr & ~(PAGE - 1)
         end = (p_vaddr + p_memsz + PAGE - 1) & ~(PAGE - 1)
         file_off = p_offset & ~(PAGE - 1)
         length = end - start
+        if length > MAX_SEG:
+            raise ValueError(
+                f"{path}: segment reconstruction length {length} exceeds "
+                f"the {MAX_SEG}-byte sanity ceiling")
         seg = data[file_off:file_off + length]
         if len(seg) < length:
             seg = seg + b"\x00" * (length - len(seg))
