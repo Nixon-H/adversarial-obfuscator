@@ -3,7 +3,7 @@
 Proves the chain gate pipeline — TLS handshake → JSON-RPC eth_call →
 ownerOf → owner comparison — works against a real HTTPS endpoint without
 any gas, testnet, or real chain. Uses a self-signed cert trusted via the
-SSL_CERT_FILE env var (urllib's default context reads it).
+request-scoped TLS context.
 
 These tests verify `chain_owner_of` (the function the emitted loader
 calls) against the mock, plus the alert relay wiring. Full-pipeline
@@ -78,22 +78,23 @@ def mock_rpc(tmp_path_factory):
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
 
-    old_cert = os.environ.get("SSL_CERT_FILE")
-    os.environ["SSL_CERT_FILE"] = cert
+    # LA-1360: trust is request-scoped.  Mutating SSL_CERT_FILE would leak
+    # this temporary CA into unrelated networking tests for the rest of the
+    # process; callers instead receive an explicit client context.
+    client_ctx = ssl.create_default_context(cafile=cert)
+    srv.client_context = client_ctx
     try:
         yield f"https://localhost:{port}", srv
     finally:
         srv.shutdown()
         srv.server_close()
-        if old_cert is not None:
-            os.environ["SSL_CERT_FILE"] = old_cert
-        else:
-            os.environ.pop("SSL_CERT_FILE", None)
+        assert os.environ.get("SSL_CERT_FILE") != cert
 
 
 def test_chain_owner_of_returns_correct_owner(mock_rpc):
     rpc_url, _srv = mock_rpc
-    owner = chain_owner_of(rpc_url, _CONTRACT, _TOKEN_ID, _CHAIN_ID)
+    owner = chain_owner_of(rpc_url, _CONTRACT, _TOKEN_ID, _CHAIN_ID,
+                             ssl_context=_srv.client_context)
     assert owner == _OWNER
 
 
@@ -102,7 +103,8 @@ def test_chain_owner_of_detects_wrong_owner(mock_rpc):
     wrong_owner = "0x" + "ee" * 20
     srv.mock_owner = wrong_owner
     try:
-        owner = chain_owner_of(rpc_url, _CONTRACT, _TOKEN_ID, _CHAIN_ID)
+        owner = chain_owner_of(rpc_url, _CONTRACT, _TOKEN_ID, _CHAIN_ID,
+                                 ssl_context=srv.client_context)
         assert owner == wrong_owner
         assert owner != _OWNER
     finally:

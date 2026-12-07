@@ -470,7 +470,11 @@ def test_string_crypto_10mb_bounded():
     seal = _string_crypto.encrypt_string(big, key)
     assert isinstance(seal, str) and len(seal) > 0
     assert _string_crypto.decrypt_string(seal, key) == big
-    assert time.time() - start < 300.0
+    # LA-1524: measured on the loaded audit host at ~30 s for the pure
+    # Python AEAD path.  A 60 s ceiling still catches quadratic/hung behavior
+    # and minute-scale resource exhaustion without baking in host noise; the
+    # old 300 s ceiling could not reject even a five-minute single-string DoS.
+    assert time.time() - start < 60.0
 
 
 def test_evidence_scorer_5mb_cap(tmp_path):

@@ -122,8 +122,9 @@ def test_check_names_bad_input_never_raises():
     assert check_names(None) == []
     assert check_names([]) == []
     assert check_names([None, "", 123]) == []
-    assert check_names("not-a-list-but-string") == [] or isinstance(
-        check_names("not-a-list-but-string"), list)
+    # LA-1520: malformed input must produce an empty result exactly; any
+    # list-shaped false positive is a defect, not an acceptable outcome.
+    assert check_names("not-a-list-but-string") == []
 
 
 def test_check_names_sorted_dedup():
@@ -612,8 +613,8 @@ def test_evidence_never_raises_bad_input():
     assert check_names_evidence(None) == []
     assert check_names_evidence([]) == []
     assert check_names_evidence([None, "", 123]) == []
-    assert check_names_evidence("not-a-list-but-string") == [] or isinstance(
-        check_names_evidence("not-a-list-but-string"), list)
+    # LA-1520: exact malformed-input contract, not a tautological isinstance.
+    assert check_names_evidence("not-a-list-but-string") == []
     assert check_names_evidence([("gdrv.sys", None, "extra")]) == [] or \
         isinstance(check_names_evidence([("gdrv.sys", None, "extra")]), list)
     assert should_kill(None) is False

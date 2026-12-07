@@ -15,8 +15,18 @@ native/stub_linux.cpp (and, textually, native/stub_win.cpp):
 All subprocess caps well under the 600s invasive-test budget.
 """
 import os
+import shutil
 import subprocess
 import sys  # noqa: F401 (this line binds a name used by an embedded template)
+
+import pytest
+
+# LA-1405: these are POSIX/fork/signal/compiler integration tests.  They are
+# explicitly environment-scoped instead of failing as compiler-not-found or
+# missing-waitpid errors on unrelated platforms.
+pytestmark = pytest.mark.skipif(
+    os.name != "posix" or not shutil.which("gcc") or not shutil.which("g++"),
+    reason="requires POSIX fork/signal semantics plus gcc and g++")
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 HEADER = os.path.join(ROOT, "native", "crash_suppress.h")

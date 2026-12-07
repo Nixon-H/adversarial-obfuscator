@@ -440,6 +440,8 @@ def chain_owner_of(
     contract_address: str,
     token_id: int,
     expected_chain_id=None,
+    *,
+    ssl_context=None,
 ) -> str:
     """Read the current owner of an ERC-721 licence token.
 
@@ -508,8 +510,12 @@ def chain_owner_of(
     _opener = None
     if rpc_url.startswith("https://"):
         import ssl as _ssl
+        # Tests and embedding applications can pass a purpose-built context;
+        # production default verification is unchanged when they do not.
+        # This keeps trust roots request-scoped instead of requiring callers
+        # to mutate process-global SSL_CERT_FILE state (LA-1360).
         _opener = _request.build_opener(
-            _request.HTTPSHandler(context=_ssl.create_default_context()))
+            _request.HTTPSHandler(context=ssl_context or _ssl.create_default_context()))
 
     def _rpc(method, params):
         body = _json.dumps({

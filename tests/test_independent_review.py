@@ -99,14 +99,24 @@ class TestIndependentReviewEvidence:
     Positive test cases for independentauditevidence.
     """
     def test_evidence_checks_build_dir(self):
-        reviewer = IndependentReviewer()
-        findings = reviewer.check_evidence()
-        assert isinstance(findings, list)
-        found_reports = any(
-            f.get("file", "").endswith((".json", ".md", ".txt"))
-            for f in findings if "file" in f
-        )
-        assert found_reports or all("issue" in f for f in findings)
+        """LA-1475: positive and negative controls are both explicit."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            reviewer = IndependentReviewer(root_dir=tmpdir)
+            reviewer.build_dir = tmpdir
+            with open(os.path.join(tmpdir, "report.json"), "w") as f:
+                f.write(json.dumps({"test": 1}))
+            positive = reviewer.check_evidence()
+            assert any(
+                f.get("file", "").endswith("report.json")
+                and f.get("json_parses") is True
+                and f.get("non_empty") is True
+                for f in positive), positive
+
+            os.remove(os.path.join(tmpdir, "report.json"))
+            negative = reviewer.check_evidence()
+            assert not any(
+                f.get("file", "").endswith((".json", ".md", ".txt"))
+                for f in negative), negative
 
     def test_evidence_shows_size(self):
         with tempfile.TemporaryDirectory() as tmpdir:

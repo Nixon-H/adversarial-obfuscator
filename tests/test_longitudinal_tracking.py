@@ -172,6 +172,11 @@ class TestLongitudinalTrackerPositive:
         tracker = LongitudinalTracker(config_dir=str(tmpdir))
         result = tracker.track_longitudinal_security()
         assert 0.0 <= result["trend_score"] <= 200.0
+        # LA-1449 reconciliation: the 0-200 scale is deliberately a
+        # structural-quantity index, not an assurance/security percentage.
+        # Consumers must not compare it with 0-100 effectiveness scores.
+        assert result["trend_score_semantics"] == (
+            "structural_quantity_growth_not_effectiveness")
 
     def test_historical_snapshots(self, tmpdir):
         baseline = {"test_pass_rate": 1.0, "test_count": 10,

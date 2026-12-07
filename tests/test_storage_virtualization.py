@@ -134,10 +134,17 @@ def test_for_target_is_not_virtualized():
 
 
 def test_with_as_target_is_not_virtualized():
+    # LA-1381: the syntax regression only needs a context manager, not the
+    # Linux-specific /etc/hostname file.
     out, _ = _run(
+        "class C:\n"
+        "    def __enter__(self):\n"
+        "        return self\n"
+        "    def __exit__(self, *exc):\n"
+        "        return False\n"
         "def f():\n"
         "    h = None\n"
-        '    with open("/etc/hostname") as h:\n'
+        "    with C() as h:\n"
         "        pass\n"
         "    return h is not None\n"
         "print(f())\n"

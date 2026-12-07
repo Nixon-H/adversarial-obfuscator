@@ -145,14 +145,46 @@ def test_the_crypto_package_reproduction_step_works():
         "the package must still tell the reviewer how to inspect a pack")
 
 
+def _credential_shaped_literals(text):
+    """64-hex strings whose surrounding prose marks them as secrets.
+
+    LA-1354: a bare 64-hex regex cannot distinguish a usable private key from
+    legitimate SHA-256 provenance evidence.  Classification therefore uses
+    context.  Hash/digest/checksum/provenance labels are evidence; key/token/
+    credential/secret labels are credential-shaped.  Unlabelled strings are
+    still reported for manual review because a naked 256-bit hex blob in a
+    review document has no legitimate purpose.
+    """
+    findings = []
+    evidence_words = re.compile(
+        r"(?:sha(?:-?256)?|digest|checksum|hash|provenance|artifact|artefact|file)",
+        re.I)
+    secret_words = re.compile(
+        r"(?:private[_ -]?key|secret|token|credential|api[_ -]?key|licen[cs]e[_ -]?key)",
+        re.I)
+    for match in re.finditer(r"(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])", text):
+        context = text[max(0, match.start() - 100):match.end() + 40]
+        if secret_words.search(context) or not evidence_words.search(context):
+            findings.append((match.group(0), context.replace("\n", " ")))
+    return findings
+
+
+def test_credential_scanner_distinguishes_keys_from_hash_evidence():
+    digest_text = "sha256 digest: " + "a" * 64 + " for the artifact"
+    secret_text = "private key: " + "b" * 64
+    naked_text = "constant: " + "c" * 64
+    assert not _credential_shaped_literals(digest_text)
+    assert len(_credential_shaped_literals(secret_text)) == 1
+    assert len(_credential_shaped_literals(naked_text)) == 1
+
+
 def test_no_package_contains_a_credential_shaped_literal():
     """The standing rule: no usable credential in docs, examples or tests."""
     for path in (CRYPTO, RE_PROTOCOL, MIMOSA):
-        text = _text(path)
-        assert not re.search(r"[0-9a-fA-F]{64}", text), (
-            "%s contains a 64-hex string; that is the shape of a private key "
-            "and must not be written into a document"
-            % os.path.basename(path))
+        findings = _credential_shaped_literals(_text(path))
+        assert not findings, (
+            "%s contains credential-shaped 64-hex material: %s"
+            % (os.path.basename(path), findings[:2]))
 
 
 # ── every package keeps its NOT PERFORMED / NOT RUN banner ────────────

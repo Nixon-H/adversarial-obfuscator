@@ -208,11 +208,25 @@ def test_an_unsigned_response_is_refused_when_a_key_is_supplied():
     assert any("no signature" in p for p in result["problems"])
 
 
-def test_a_weak_nonce_is_not_silently_accepted():
-    """make_challenge must not produce a guessable nonce."""
-    nonces = {ra.make_challenge("v")["nonce"] for _ in range(50)}
-    assert len(nonces) == 50, "nonces repeat across challenges"
-    assert all(len(n) >= 32 for n in nonces), "nonce is too short"
+def test_a_weak_nonce_is_not_silently_accepted(monkeypatch):
+    """LA-1358: verify the entropy source, not collision statistics.
+
+    Positive control: production consumes exactly 16 bytes from os.urandom
+    and hex-encodes those bytes.  Negative control: if the implementation
+    stops calling os.urandom (for example a counter or PRNG), the spy is
+    unused and the test fails even though 50 samples could be unique.
+    """
+    calls = []
+
+    def fixed_os_random(n):
+        calls.append(n)
+        return bytes(range(n))
+
+    monkeypatch.setattr(ra.os, "urandom", fixed_os_random)
+    challenge = ra.make_challenge("v")
+    assert calls == [16]
+    assert challenge["nonce"] == bytes(range(16)).hex()
+    assert len(challenge["nonce"]) == 32
 
 
 def test_summary_never_raises():
