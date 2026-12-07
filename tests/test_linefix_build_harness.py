@@ -2056,3 +2056,9 @@ def test_la1478_prominent_fallback_warning():
 def test_la1479_invalidity_propagates():
     src = open(ROOT + "/tests/test_proof_coverage.py", encoding="utf-8").read()
     assert "test_invalid_proofs_propagate_to_zero_coverage" in src
+
+
+def test_la1486_kernel_proofs():
+    src = open(ROOT + "/tests/test_kernel_assist.py", encoding="utf-8").read()
+    assert "test_mlock_genuinely_locks_future_pages" in src
+    assert "test_protect_region_denies_writes_in_a_subprocess" in src

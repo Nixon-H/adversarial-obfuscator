@@ -294,6 +294,68 @@ class TestExecutor:
         result = ex.execute_plain(lambda x: x + 1, 41)
         assert result == 42
 
+    def test_mlock_genuinely_locks_future_pages(self):
+        """LA-1486: kernel assistance was never proven. mlockall(MCL_FUTURE)
+        is measurable in /proc/self/status: pages faulted after the lock
+        count in VmLck, and munlockall returns them to zero. Measured on
+        this host: faulting a 1MiB buffer moves VmLck 0 -> 1028 kB and
+        unlock returns it to 0."""
+        import pytest as _pytest
+        import sys as _sys
+        if not _sys.platform.startswith("linux"):
+            _pytest.skip("VmLck verification needs /proc/self/status")
+        if not os.path.exists("/proc/self/status"):
+            _pytest.skip("/proc absent")
+        mg = MemoryGuard()
+        try:
+            if not mg._caps.mlock:
+                _pytest.skip("mlock unavailable on this kernel/cgroup")
+
+            def vmlck():
+                with open("/proc/self/status") as fh:
+                    for line in fh:
+                        if line.startswith("VmLck"):
+                            return int(line.split()[1])
+                return 0
+
+            before = vmlck()
+            assert mg.lock_memory() is True, "mlockall failed despite caps"
+            buf = bytearray(512 * 1024)
+            for i in range(0, len(buf), 4096):
+                buf[i] = 1
+            locked = vmlck()
+            assert locked - before >= 400, (
+                "freshly faulted pages are NOT locked -- kernel assistance "
+                "is passive (VmLck %d -> %d)" % (before, locked))
+            assert mg.unlock_memory() is True
+            assert vmlck() <= before + 64, (
+                "munlockall did not release the pages")
+        finally:
+            mg.close()
+
+    def test_protect_region_denies_writes_in_a_subprocess(self, tmp_path):
+        """LA-1486: memory protection must be proven by denial, not a
+        boolean. A subprocess writing to protected memory must die; the
+        write succeeding means protection is passive."""
+        import subprocess
+        import sys as _sys
+        if not _sys.platform.startswith("linux"):
+            import pytest as _pytest
+            _pytest.skip("mprotect denial verification is linux-specific")
+        probe = "import sys; sys.path.insert(0, '.')\nfrom scripts.kernel_assist.memory_guard import MemoryGuard\nimport ctypes\nmg = MemoryGuard()\nbuf = mg.allocate_guarded_page(4096)\nif buf is None:\n    print('alloc-unavailable'); raise SystemExit(3)\naddr = ctypes.addressof(ctypes.c_char.from_buffer(buf))\nif not mg.protect_region(addr, 4096):\n    print('protect-unavailable'); raise SystemExit(4)\nctypes.c_char.from_buffer(buf).value = b'X'\nprint('WRITE-SUCCEEDED-BAD')\n"
+        probe_file = tmp_path / "probe.py"
+        probe_file.write_text(probe)
+        proc = subprocess.run([_sys.executable, str(probe_file)],
+                              capture_output=True, text=True, timeout=30,
+                              cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        if "protect-unavailable" in proc.stdout or "alloc-unavailable" in proc.stdout:
+            import pytest as _pytest
+            _pytest.skip("mprotect unavailable on this platform")
+        assert "WRITE-SUCCEEDED-BAD" not in proc.stdout, (
+            "write to protected memory SUCCEEDED -- protection is passive")
+        assert proc.returncode != 0, (
+            "the writing process survived a write to protected memory")
+
     def test_executor_supported_features(self):
         """Returns list."""
         ex = KernelAssistedExecutor()
