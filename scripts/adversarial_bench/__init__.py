@@ -20,23 +20,27 @@ Security Relevance:
 
 from .generator import AdversarialBenchGenerator, AdversarialTest, AdversarialSuite
 from .suite import AdversarialTestSuite
+from .targets import AdversarialTargetRunner, RealAdversarialTargetRunner, TargetExecution
 
 def generate_adversarial_tests(count=20):
     """Convenience: create a generator and produce `count` adversarial tests."""
     gen = AdversarialBenchGenerator()
     return gen.generate_all(count=count)
 
-def run_adversarial_suite(tests, pipeline=None):
-    """Convenience: create an AdversarialTestSuite, assign tests, and run_all."""
+def run_adversarial_suite(tests):
+    """Convenience: run tests through the real subsystem target harness."""
     suite = AdversarialTestSuite()
     suite.tests = tests
-    return suite.run_all(pipeline)
+    return suite.run_all()
 
 __all__ = [
     "AdversarialBenchGenerator",
     "AdversarialTest",
     "AdversarialSuite",
     "AdversarialTestSuite",
+    "AdversarialTargetRunner",
+    "RealAdversarialTargetRunner",
+    "TargetExecution",
     "generate_adversarial_tests",
     "run_adversarial_suite",
 ]

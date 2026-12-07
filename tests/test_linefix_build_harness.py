@@ -2687,3 +2687,26 @@ def test_la1498_measured_reproduction_evidence():
     assert "test_seeded_benchmark_reexecution_reproduces_exactly" in src
     assert "verify_rebuild_equivalence" in src
     assert '"basis"] == "two_build_comparison"' in src
+
+
+def test_la1500_adversarial_bench_real_target_wiring():
+    src = open(ROOT + "/scripts/adversarial_bench/suite.py", encoding="utf-8").read()
+    targets = open(ROOT + "/scripts/adversarial_bench/targets.py", encoding="utf-8").read()
+    stage = open(ROOT + "/scripts/stages/stage_adversarial_bench.py", encoding="utf-8").read()
+    tests = open(ROOT + "/tests/test_adversarial_bench.py", encoding="utf-8").read()
+    assert "def run_all(self)" in src
+    assert "pipeline: Optional[Callable]" not in src
+    assert "exec(compiled" not in src
+    assert "RealAdversarialTargetRunner" in src
+    for entrypoint in (
+        "SemanticPreservationProver.prove_equivalence",
+        "semantic_watermark.embed/extract/verify",
+        "scan_ir_module + generate_coverage_map",
+        "SynthesisEngine.solve_optimization",
+        "compute_sli",
+    ):
+        assert entrypoint in targets
+    assert "suite.run_all()" in stage and "_pipeline_probe" not in stage
+    assert "class TestRealTargetExecution" in tests
+    assert "test_watermark_extractor_and_verifier_roundtrip" in tests
+    assert "test_leakage_scorer_exact_and_rename_controls" in tests

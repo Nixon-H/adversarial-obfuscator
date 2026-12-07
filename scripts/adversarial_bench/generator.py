@@ -62,6 +62,11 @@ class AdversarialSuite:
     vulnerabilities_found: int = 0
     failing_targets: List[str] = field(default_factory=list)
     timestamp: str = ""
+    # Evidence provenance is part of the result: consumers must be able to
+    # distinguish real subsystem execution from an injected unit-test runner.
+    evidence_model: str = "unspecified"
+    evidence_authoritative: bool = False
+    target_runner: str = ""
 
 
 class AdversarialBenchGenerator:
