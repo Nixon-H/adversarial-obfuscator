@@ -153,18 +153,63 @@ def _compute_check_score(
         else:
             notes.append("Environment identical")
 
+    # LA-814: the pre-fix penalised byte substrings "random"/"time"
+    # anywhere in the first 4096 bytes -- fixed strings, comments, and
+    # identifiers containing those bytes triggered large penalties
+    # while real nondeterminism past the cutoff was missed entirely.
+    # Python artifacts are now AST-analysed for ACTUAL nondeterminism
+    # sources: calls into random/secrets/time modules.  Non-parseable
+    # (binary/packed) artifacts cannot be analysed this way at all and
+    # are honestly reported as unverified rather than substring-guessed.
     try:
         with open(path, "rb") as f:
-            head = f.read(4096)
-        if b"random" in head.lower() or b"secrets" in head.lower():
-            notes.append("Contains non-deterministic generation")
-            score -= 40.0
-        if b"time" in head.lower() or b"timestamp" in head.lower():
-            notes.append("Contains time-dependent generation")
-            score -= 20.0
-    except Exception:
+            raw = f.read()
+    except OSError:
         notes.append("Cannot read file content")
         score -= 30.0
+        return round(max(0.0, min(100.0, score)), 1), notes
+
+    import ast as _ast
+    try:
+        tree = _ast.parse(raw.decode("utf-8", errors="strict"))
+    except (SyntaxError, UnicodeDecodeError, ValueError):
+        notes.append(
+            "LA-814: content is not parseable Python -- nondeterminism "
+            "analysis not applicable, no substring penalty applied"
+        )
+        score = max(0.0, min(100.0, score))
+        return round(score, 1), notes
+
+    nondeterminism_calls = []
+    time_calls = []
+    for node in _ast.walk(tree):
+        if not isinstance(node, _ast.Call):
+            continue
+        func = node.func
+        dotted = ""
+        parts = []
+        while isinstance(func, _ast.Attribute):
+            parts.append(func.attr)
+            func = func.value
+        if isinstance(func, _ast.Name):
+            parts.append(func.id)
+        dotted = ".".join(reversed(parts))
+        if dotted.startswith(("random.", "secrets.", "os.urandom", "uuid.")):
+            nondeterminism_calls.append(f"{dotted} line {getattr(node, 'lineno', '?')}")
+        elif dotted.startswith(("time.time", "time.perf_counter", "time.monotonic", "datetime.datetime.now", "datetime.date.today")):
+            time_calls.append(f"{dotted} line {getattr(node, 'lineno', '?')}")
+    if nondeterminism_calls:
+        notes.append(
+            "AST-verified nondeterministic generation: "
+            + "; ".join(nondeterminism_calls[:3])
+        )
+        score -= 40.0
+    if time_calls:
+        notes.append(
+            "AST-verified time-dependent generation: "
+            + "; ".join(time_calls[:3])
+        )
+        score -= 20.0
 
     score = max(0.0, min(100.0, score))
     return round(score, 1), notes

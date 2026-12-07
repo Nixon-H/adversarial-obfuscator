@@ -28,20 +28,31 @@ from typing import Any, Dict, Optional, Tuple
 
 
 def _get_git_info() -> Tuple[Optional[str], bool]:
-    """Get the current git commit hash and dirty status. Returns (commit, is_dirty)."""
+    """Get the current git commit hash and dirty status. Returns (commit, is_dirty).
+
+    LA-816: the pre-fix ran git in the caller's working directory, so a
+    checker invoked from elsewhere recorded metadata for the WRONG
+    repository or none at all, and ``git diff --quiet`` ignored staged
+    and untracked changes -- ``git_dirty=False`` for materially modified
+    trees.  Git now anchors at this repository's root (derived from
+    this file's location, never the caller's cwd) and dirty detection
+    covers unstaged, staged, AND untracked changes.
+    """
+    repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     try:
         result = subprocess.run(
-            ["git", "rev-parse", "HEAD"],
+            ["git", "-C", repo_root, "rev-parse", "HEAD"],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5,
         )
         commit = result.stdout.strip() if result.returncode == 0 else None
         dirty = False
         if commit:
-            diff = subprocess.run(
-                ["git", "diff", "--quiet"],
-                capture_output=True, timeout=5,
+            # porcelain covers unstaged + staged + untracked in one pass
+            status = subprocess.run(
+                ["git", "-C", repo_root, "status", "--porcelain"],
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5,
             )
-            dirty = diff.returncode != 0
+            dirty = bool(status.stdout.strip()) if status.returncode == 0 else True
         return commit, dirty
     except (subprocess.SubprocessError, FileNotFoundError):
         return None, False
@@ -57,8 +68,23 @@ def _get_installed_packages() -> Dict[str, str]:
     packages: Dict[str, str] = {}
     try:
         import importlib.metadata as md
+        # LA-817: the pre-fix abandoned the ENTIRE inventory when any
+        # single distribution raised or lacked a Name key -- one broken
+        # package silently weakened all environment-comparison evidence.
+        # Malformed distributions are now skipped individually.
+        skipped = 0
         for dist in md.distributions():
-            packages[dist.metadata["Name"]] = dist.version
+            try:
+                name = dist.metadata["Name"]
+                if name:
+                    packages[name] = dist.version
+                else:
+                    skipped += 1
+            except Exception:
+                skipped += 1
+        # skipped distributions are simply absent -- a partial inventory
+        # is honest evidence; a fake marker key would itself corrupt
+        # version comparisons as noise.
         return packages
     except Exception:
         pass
