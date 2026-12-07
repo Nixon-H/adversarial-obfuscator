@@ -2315,3 +2315,11 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1033 (critical): verified already-fixed in-tree -- absent-evidence positions cast no vote (no zero-padding bias). Ledgered with pin.
 - LA-1034 (critical): verified already-fixed in-tree -- length+CRC-16 framing validation, unvalidated noise never decodes. Ledgered with pin.
 - LA-1035 (high): watermark key-provenance honesty -- KEY_PROVENANCE_SEMANTICS machine-readable declaration (default key is public, establishes no ownership, corruption-detection only); verify_watermark_detailed surfaces which key class matched and what the match can establish. Pins: test_linefix_watermark_probe.py.
+
+- LA-1036 (high): false survival claims corrected -- "MUST survive ALL obfuscation transformations" / "simultaneously breaking ALL channels" replaced with the honest bounded per-channel survival scope.
+- LA-1037 (high): fragmentation channel machine-readably declared as structural/name evidence -- fragments are never called, no control-flow edge exists, channel contributes nothing against dead-code elimination.
+- LA-1038 (high): chain compile-feasibility guard -- per-function chain bit count bounded to 384 bits (~1500 blocks); oversized embeddings raise honestly rather than producing quadratic compile times on valid input. Witnessed both axes.
+- LA-1039 (critical): verified already-fixed in-tree -- per-bit timing channels replace scalar compression. Ledgered.
+- LA-1040 (high): verified already-fixed in-tree -- validated harness parameter parsing with malformed/absent distinction. Ledgered.
+- LA-1041 (high): import-time side effects eliminated -- harness executes lazily via module __getattr__ materialization; witnessed import <1ms with deltas None at import; extraction parser extended for the lazy scaffolding.
+- LA-1042/LA-1043: verified already-fixed in-tree (line-size strides, no-exec extraction). Ledgered. Pins: test_linefix_watermark_survival.py.

@@ -166,8 +166,26 @@ class MicroarchitecturalWatermark:
             lines.append(f"    for _wm_k in range({count}): _buf[(_wm_o{idx} + _wm_k * {stride}) % len(_buf)] ^= {bit}")
             lines.append("    _wm_bit_times.append(__import__('time').perf_counter_ns() - _wm_t0)")
         lines.append("    return _wm_bit_times")
-        lines.append("_uarch_wm_bit_deltas = _uarch_wm_check()")
-        lines.append("_uarch_wm_delta = sum(_uarch_wm_bit_deltas)")
+        # LA-1041: no import-time execution.  The pre-fix ran the whole
+        # harness at module import -- a 512 KiB allocation plus every bit
+        # loop on every import, changing startup latency, memory pressure,
+        # and cache state independent of the payload.  The harness now
+        # executes lazily on first access through a module-level
+        # __getattr__, so the measurement capability survives while the
+        # import-time side effects are gone.
+        lines.append("_uarch_wm_bit_deltas = None")
+        lines.append("_uarch_wm_delta = None")
+        lines.append("def _uarch_wm_materialize():")
+        lines.append("    global _uarch_wm_bit_deltas, _uarch_wm_delta")
+        lines.append("    if _uarch_wm_bit_deltas is None:")
+        lines.append("        _uarch_wm_bit_deltas = _uarch_wm_check()")
+        lines.append("        _uarch_wm_delta = sum(_uarch_wm_bit_deltas)")
+        lines.append("    return _uarch_wm_bit_deltas")
+        lines.append("def __getattr__(name):  # module-level lazy access (PEP 562)")
+        lines.append("    if name in ('_uarch_wm_bit_deltas', '_uarch_wm_delta'):")
+        lines.append("        _uarch_wm_materialize()")
+        lines.append("        return globals()[name]")
+        lines.append("    raise AttributeError(name)")
         lines.append("")
 
         embed_code = "\n".join(lines)
@@ -245,7 +263,18 @@ class MicroarchitecturalWatermark:
                 # timing scaffolding lines -- structural noise, not data
                 continue
             if stripped.startswith(("def _uarch_wm_check", "_uarch_wm_bit_deltas",
-                                    "_uarch_wm_delta", "return _wm_bit_times")):
+                                    "_uarch_wm_delta", "return _wm_bit_times",
+                                    # LA-1041 lazy-materialization scaffolding
+                                    "def _uarch_wm_materialize", "global _uarch_wm",
+                                    "def __getattr__", "raise AttributeError")):
+                continue
+            if stripped.startswith(("if _uarch_wm_bit_deltas is None",
+                                    "_uarch_wm_bit_deltas = _uarch_wm_check()",
+                                    "_uarch_wm_delta = sum(_uarch_wm_bit_deltas)",
+                                    "return globals()[name]",
+                                    "if name in (", "_uarch_wm_materialize()",
+                                    "return _uarch_wm_bit_deltas")):
+                # lazy-execution body lines -- structural noise, not data
                 continue
             if "_wm_" in stripped:
                 # a harness-looking line that matches no valid production

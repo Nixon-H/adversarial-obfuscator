@@ -10,11 +10,16 @@ removal require semantic recompilation that changes program behavior.
 
 Security Relevance:
 Watermarks are the primary mechanism for establishing code ownership after
-obfuscation. They MUST survive all obfuscation transformations and be
-extractable even after adversarial tampering. The redundancy across five
-independent channels provides resilience: removing the watermark requires
-simultaneously breaking ALL channels, each of which is a provably
-semantic-preserving transformation.
+obfuscation.
+
+LA-1036 honesty correction: the pre-fix text claimed watermarks "MUST
+survive ALL obfuscation transformations" and that removal requires
+"simultaneously breaking ALL channels".  Those claims are FALSE as stated.
+The CFG-chain design itself acknowledges that CFG flattening, aggressive
+store elimination, outlining, and deletion destroy the chain; the metadata
+channel is destroyed by ordinary renaming alone.  The honest survival
+scope is a bounded transformation set, enumerated per channel below --
+survival claims beyond that set are unmeasured, not established.
 
 Dependencies:
 - irgen.compile (IrModule, IrFunction, IrBlock, IrInstruction, IrValue, IrType)
@@ -470,7 +475,17 @@ def extract_mba_watermark(func: IrFunction, num_bits: int) -> list[int]:
 def embed_fragmentation_watermark(
     module: IrModule, bits: list[int], seed: int
 ) -> list[IrFunction]:
-    """Encode bits by splitting functions at watermark-determined points."""
+    """Encode bits by splitting functions at watermark-determined points.
+
+    LA-1037 honesty declaration: the fragments created here are NEVER
+    called -- no control-flow edge leads into them, so this channel is
+    structural/name evidence (the existence and split-shape of dead
+    fragment functions), NOT executable function splitting.  Extraction
+    evidence from this channel must be read accordingly: removal resistance
+    is limited to transformations that preserve dead code, and the channel
+    contributes nothing against dead-code elimination (which removes the
+    fragments wholesale).
+    """
     new_functions: list[IrFunction] = []
     bit_idx = 0
 

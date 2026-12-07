@@ -284,6 +284,24 @@ def embed_chain_in_function(func: IrFunction, bits: list[int], key=DEFAULT_KEY) 
     if not bits or not func.blocks:
         return 0
 
+    # LA-1038: compile-feasibility guard.  Each bit costs roughly 3-5
+    # blocks (header + diamond arms), so the format ceiling (255-byte
+    # payload + checksum ~= 2088 bits) can explode a host function to
+    # ~8000+ blocks -- quadratic LLVM compile times and severe runtime
+    # overhead, on entirely valid input.  The guard bounds the per-function
+    # chain bit count to a compile-feasible envelope; beyond it the embed
+    # honestly refuses (raising) rather than silently producing an
+    # uncompilable artifact.  384 bits ~= 1500 blocks is already heavy;
+    # it is the declared feasible envelope, not a measured optimum.
+    _MAX_FEASIBLE_CHAIN_BITS = 384
+    if len(bits) > _MAX_FEASIBLE_CHAIN_BITS:
+        raise ValueError(
+            "chain watermark of %d bits exceeds the compile-feasible "
+            "envelope (%d bits ~= 1500 blocks/function); split the payload "
+            "across functions or shorten it -- embedding anyway would "
+            "produce quadratic compile times on valid input"
+            % (len(bits), _MAX_FEASIBLE_CHAIN_BITS))
+
     # The continuation is the original first block: in LLVM-style lowering
     # execution starts at the first listed block regardless of what any
     # entry_block attribute says, so that is the block the chain must
