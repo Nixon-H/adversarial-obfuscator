@@ -392,7 +392,17 @@ def extract(source):
                             "unmatched": unmatched}
     if not funcs:
         return {"ok": False, "reason": "no-vm-functions"}
-    return {"ok": True, "functions": funcs}
+    # LA-951: unmatched branch bodies were recorded per function but
+    # never affected extraction success or downstream scoring -- unused
+    # unparsed opcodes could be absent from the map while self-decoding
+    # still reported success, making the sanity gate vacuous exactly
+    # when extraction was weakest.  Extraction now surfaces the
+    # aggregate unmatched count and a machine-readable partial_map
+    # flag; consumers must treat partial maps as degraded evidence.
+    unmatched_total = sum(f.get("unmatched", 0) for f in funcs.values())
+    return {"ok": True, "functions": funcs,
+            "unmatched_total": unmatched_total,
+            "partial_map": unmatched_total > 0}
 
 
 def align(ext_i, ext_j):
@@ -462,11 +472,17 @@ def decode_score(target_source, ext_i):
 
 
 def self_score(source):
-    """S(B_j | P_j): decode with the build's own maps. Gate: >= 0.80."""
+    """S(B_j | P_j): decode with the build's own maps. Gate: >= 0.80.
+
+    LA-951: the status is "partial-map" when any branch body failed
+    role matching -- a perfect positional decode over an incomplete
+    opcode map is degraded evidence, not a clean sanity pass.
+    """
     ext = extract(source)
     if not ext["ok"]:
         return None, 0, 0, ext["reason"]
     s, n_al, n_tot, npos = decode_score(source, ext)
     if s is None:
         return None, 0, n_tot, "no-aligned-pairs"
-    return s, npos, n_tot, "ok"
+    status = "partial-map" if ext.get("partial_map") else "ok"
+    return s, npos, n_tot, status

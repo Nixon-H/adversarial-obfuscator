@@ -28,13 +28,23 @@ def _virt(seed, family):
 
 
 def test_self_decode_is_one_both_families():
+    """Positional self-decode must be perfect; extraction completeness is
+    honestly surfaced (LA-951).  Current emissions produce branch shapes
+    the role matcher does not yet cover (LA-950 scope), so the status is
+    "partial-map" until matcher coverage closes the gap -- the pre-fix
+    "ok" assertion pinned vacuous success over an incomplete map."""
     for fam in ("a", "b"):
         for seed in (11, 22):
             src = _virt(seed, fam)
             s, npos, ntot, reason = V.self_score(src)
-            assert reason == "ok", (fam, seed, reason)
+            assert reason in ("ok", "partial-map"), (fam, seed, reason)
             assert s == 1.0, (fam, seed, s)
             assert npos > 0 and ntot >= 1
+            # partial-map honesty: extraction must surface the gap
+            ext = V.extract(src)
+            if reason == "partial-map":
+                assert ext["unmatched_total"] > 0
+                assert ext["partial_map"] is True
 
 
 def test_cross_seed_below_self():
