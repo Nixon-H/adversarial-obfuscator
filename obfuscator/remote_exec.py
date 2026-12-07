@@ -164,6 +164,49 @@ def sign_request(secret: bytes, function: str, args: list,
     return hmac.new(bytes(secret), material, hashlib.sha256).hexdigest()
 
 
+def sign_response(secret: bytes, nonce: str, document: dict) -> str:
+    """LA-1573: HMAC binding a response document to its request's nonce.
+
+    The request side was already signed, but responses travelled as plain
+    JSON: any party able to write to the response path (a TLS-terminating
+    proxy, a compromised edge, a substituted endpoint) could fabricate
+    results the client would trust. The response MAC covers the canonical
+    response document and the request nonce, so a response cannot be
+    replayed onto a different request either. ``document`` must NOT contain
+    the ``response_signature``/``response_nonce`` envelope fields themselves.
+    """
+    if not isinstance(nonce, str) or not nonce:
+        raise RemoteError("response nonce must be a nonempty string")
+    material = "\n".join([
+        "nixon-remote-response-v1",
+        _canonical(nonce),
+        _canonical(document),
+    ]).encode("utf-8")
+    return hmac.new(bytes(secret), material, hashlib.sha256).hexdigest()
+
+
+def verify_response(secret: bytes, nonce: str, document: dict) -> None:
+    """Fail closed unless ``document`` carries a valid response MAC.
+
+    The envelope fields are stripped before re-canonicalisation; every
+    other byte of the response is authenticated, including error text.
+    """
+    if not isinstance(document, dict):
+        raise RemoteError("remote response was not a JSON object")
+    presented = document.get("response_signature")
+    echoed = document.get("response_nonce")
+    if (not isinstance(presented, str) or len(presented) != 64
+            or any(ch not in "0123456789abcdef" for ch in presented)):
+        raise RemoteError("remote response signature missing or malformed")
+    if echoed != nonce:
+        raise RemoteError("remote response nonce does not match the request")
+    signed = {k: v for k, v in document.items()
+              if k not in ("response_signature", "response_nonce")}
+    expected = sign_response(secret, nonce, signed)
+    if not hmac.compare_digest(expected, presented):
+        raise RemoteError("remote response signature mismatch")
+
+
 def verify_request(secret: bytes, function: str, args: list, nonce: str,
                    timestamp: float, signature: str,
                    kwargs: Optional[dict] = None,
@@ -348,6 +391,12 @@ def call_remote(function: str, args: list, kwargs: Optional[dict] = None, *,
         return parsed
 
     doc = decode(post(body))
+    # LA-1573: responses must authenticate or the client refuses them --
+    # a plain-JSON response path let any response-path writer fabricate
+    # results. Verification is fail-closed for every frame of the exchange,
+    # including the approval-pending frame and every poll frame, all bound
+    # to the original request nonce.
+    verify_response(raw_secret, nonce, doc)
     if doc.get("approval_pending") is True and isinstance(doc.get("approval_id"), str):
         # Customer-bound services may hold the request for request-bound phone
         # approval. Polling uses the unguessable approval id as a capability;
@@ -381,6 +430,7 @@ def call_remote(function: str, args: list, kwargs: Optional[dict] = None, *,
                 "approval_id": approval_id,
             }, separators=(",", ":")).encode("utf-8")
             doc = decode(post(poll_body))
+            verify_response(raw_secret, nonce, doc)
             if doc.get("approval_status") in ("pending", "approved"):
                 continue
             break
@@ -417,6 +467,21 @@ class RemoteRegistry:
     def handle(self, body: bytes, *, now: Optional[float] = None) -> bytes:
         """Process one request body; always returns a JSON response."""
         current = time.time() if now is None else float(now)
+        # LA-1573: every response is MACed and bound to the request nonce
+        # once one is parseable. Responses to bodies so malformed no nonce
+        # exists stay unsigned -- the client fails closed on those, and an
+        # attacker gains nothing by forging them.
+        req_nonce: Optional[str] = None
+
+        def _emit(document: dict) -> bytes:
+            if req_nonce:
+                out = dict(document)
+                out["response_signature"] = sign_response(
+                    self._secret, req_nonce, document)
+                out["response_nonce"] = req_nonce
+                return json.dumps(out, allow_nan=False).encode("utf-8")
+            return json.dumps(document, allow_nan=False).encode("utf-8")
+
         try:
             doc = json.loads(body.decode("utf-8"))
             if not isinstance(doc, dict):
@@ -427,6 +492,8 @@ class RemoteRegistry:
             args = doc.get("args", [])
             kwargs = doc.get("kwargs", {})
             nonce = doc["nonce"]
+            if isinstance(nonce, str):
+                req_nonce = nonce
             timestamp = doc["timestamp"]
             signature = doc["signature"]
             if not isinstance(function, str) or not isinstance(nonce, str):
@@ -457,13 +524,12 @@ class RemoteRegistry:
                 # constants or argument values. Match the Cloudflare worker's
                 # generic failure instead of shipping those details back to
                 # the client the implementation is meant to be hidden from.
-                return json.dumps({"error": "remote function failed"}).encode("utf-8")
-            return json.dumps({"result": result}, allow_nan=False).encode("utf-8")
+                return _emit({"error": "remote function failed"})
+            return _emit({"result": result})
         except RemoteError as exc:
-            return json.dumps({"error": str(exc)}).encode("utf-8")
+            return _emit({"error": str(exc)})
         except Exception as exc:
-            return json.dumps({"error": "bad request: %s" % (exc,)}).encode(
-                "utf-8")
+            return _emit({"error": "bad request: %s" % (exc,)})
 
 
 # ── build side: replace a marked function with a stub ────────────────────

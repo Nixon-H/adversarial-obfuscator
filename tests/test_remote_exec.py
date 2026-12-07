@@ -101,11 +101,73 @@ def test_plain_http_endpoint_is_refused(monkeypatch):
         call_remote("pricing_engine", [1, "gold"])
 
 
+def _response_signer(secret):
+    """LA-1573-aware signing for mock openers: mirrors a real server --
+    binds every frame to the exchange nonce (the first request's nonce,
+    recovered server-side for poll frames exactly like the production
+    poll path recovers it from the stored request)."""
+    from obfuscator.remote_exec import sign_response
+    state = {}
+
+    def sign(body, frame):
+        req = json.loads(
+            body.decode("utf-8") if isinstance(body, (bytes, bytearray)) else body)
+        if req.get("nonce"):
+            state["nonce"] = req["nonce"]
+        nonce = state.get("nonce", "")
+        doc = json.loads(
+            frame.decode("utf-8") if isinstance(frame, (bytes, bytearray)) else frame)
+        out = dict(doc)
+        out["response_signature"] = sign_response(secret, nonce, doc)
+        out["response_nonce"] = nonce
+        return json.dumps(out).encode("utf-8")
+
+    return sign
+
+
 def test_loopback_http_endpoint_is_allowed_for_the_reference_relay():
     out = call_remote(
         "pricing_engine", [1, "gold"], url="http://127.0.0.1:8787/rpc",
-        secret=SECRET, opener=lambda _url, _body: b'{"result": 3}')
+        secret=SECRET, opener=lambda _url, _body: _response_signer(SECRET)(_body, b'{"result": 3}'))
     assert out == 3
+
+
+def test_unsigned_or_forged_responses_are_refused():
+    """LA-1573 regression: before response authentication, any response-path
+    writer could fabricate results the client trusted. The client must
+    refuse unsigned responses, wrong-nonce responses, and forged signatures
+    -- fail closed in every case."""
+    # unsigned frame: pre-fix shape
+    with pytest_raises(RemoteError):
+        call_remote("pricing_engine", [1], url="http://127.0.0.1:8787/rpc",
+                    secret=SECRET,
+                    opener=lambda _u, _b: b'{"result": 999}')
+    # correctly-shaped but forged signature (attacker lacks the secret)
+    def forged_opener(_u, body):
+        req = json.loads(body.decode("utf-8"))
+        return json.dumps({
+            "result": 999,
+            "response_signature": "00" * 32,
+            "response_nonce": req["nonce"],
+        }).encode("utf-8")
+    with pytest_raises(RemoteError):
+        call_remote("pricing_engine", [1], url="http://127.0.0.1:8787/rpc",
+                    secret=SECRET, opener=forged_opener)
+    # validly signed but bound to a different nonce -- replay across requests
+    def alien_opener(_u, body):
+        from obfuscator.remote_exec import sign_response
+        doc = {"result": 999}
+        sig = sign_response(SECRET, "some-other-nonce", doc)
+        return json.dumps(dict(doc, response_signature=sig,
+                               response_nonce="some-other-nonce")).encode("utf-8")
+    with pytest_raises(RemoteError):
+        call_remote("pricing_engine", [1], url="http://127.0.0.1:8787/rpc",
+                    secret=SECRET, opener=alien_opener)
+    # positive control: honestly signed frame passes and yields the result
+    out = call_remote("pricing_engine", [1], url="http://127.0.0.1:8787/rpc",
+                      secret=SECRET,
+                      opener=lambda _u, b: _response_signer(SECRET)(b, b'{"result": 7}'))
+    assert out == 7
 
 
 def test_signature_round_trip():
@@ -300,7 +362,13 @@ def test_registry_verifies_and_dispatches_kwargs():
         "signature": sign_request(
             SECRET, "add_tax", [100], "kwargs-nonce", 1000.0, kwargs),
     }).encode()
-    assert json.loads(registry.handle(body, now=1000.0)) == {"result": 150.0}
+    # LA-1573: responses now carry the authentication envelope -- verify it
+    # cryptographically, then compare application content
+    from obfuscator.remote_exec import verify_response
+    frame = json.loads(registry.handle(body, now=1000.0))
+    verify_response(SECRET, "kwargs-nonce", frame)
+    assert {k: v for k, v in frame.items()
+            if k not in ("response_signature", "response_nonce")} == {"result": 150.0}
 
     tampered = json.loads(body)
     tampered["kwargs"] = {"rate": 0.9}
@@ -345,7 +413,13 @@ def test_bundle_main_invokes_impl_with_kwargs(tmp_path, monkeypatch):
         SECRET, "add_tax", [100], "bundle-nonce", req["timestamp"], req["kwargs"])
     out = _sp.run([_sys.executable, str(bundle)], input=_json.dumps(req),
                   capture_output=True, text=True, env=env, timeout=10)
-    assert _json.loads(out.stdout) == {"result": 150.0}, out.stderr
+    # LA-1573: verify the authentication envelope cryptographically, then
+    # compare application content
+    from obfuscator.remote_exec import verify_response as _verify_response
+    _frame = _json.loads(out.stdout)
+    _verify_response(SECRET, "bundle-nonce", _frame)
+    assert {k: v for k, v in _frame.items()
+            if k not in ("response_signature", "response_nonce")} == {"result": 150.0}, out.stderr
 
     req["kwargs"] = {"rate": 0.9}
     out = _sp.run([_sys.executable, str(bundle)], input=_json.dumps(req),
@@ -474,11 +548,12 @@ def test_shadowed_builtin_is_an_unbundled_global_dependency():
 
 
 def test_totp_reserved_kwargs_become_top_level_transport_fields(monkeypatch):
+    _sign = _response_signer(SECRET)
     captured = {}
 
     def opener(_url, body):
         captured["body"] = json.loads(body.decode("utf-8"))
-        return b'{"result": 1}'
+        return _sign(body, b'{"result": 1}')
 
     monkeypatch.setenv(TOTP_ENV, "111111")
     monkeypatch.setenv(TOTP_SECONDARY_ENV, "222222")
@@ -500,11 +575,12 @@ def test_totp_reserved_kwargs_become_top_level_transport_fields(monkeypatch):
 
 
 def test_totp_environment_fallback_is_used_when_per_call_kwargs_are_absent(monkeypatch):
+    _sign = _response_signer(SECRET)
     captured = {}
 
     def opener(_url, body):
         captured["body"] = json.loads(body.decode("utf-8"))
-        return b'{"result": 1}'
+        return _sign(body, b'{"result": 1}')
 
     monkeypatch.setenv(TOTP_ENV, "111111")
     monkeypatch.setenv(TOTP_SECONDARY_ENV, "222222")
@@ -573,13 +649,14 @@ def test_embedded_client_totp_kwargs_are_not_signed_as_function_kwargs(monkeypat
 
 
 def test_totp_prompt_opt_in_collects_two_fresh_codes(monkeypatch):
+    _sign = _response_signer(SECRET)
     import getpass as _getpass
 
     captured = {}
 
     def opener(_url, body):
         captured["body"] = json.loads(body.decode("utf-8"))
-        return b'{"result": 1}'
+        return _sign(body, b'{"result": 1}')
 
     class _TTY:
         @staticmethod
@@ -614,7 +691,7 @@ def test_totp_prompt_opt_in_fails_closed_when_not_interactive(monkeypatch):
     monkeypatch.delenv(TOTP_SECONDARY_ENV, raising=False)
     with pytest_raises(RemoteError):
         call_remote("pricing_engine", [1], url="http://127.0.0.1:8787/rpc",
-                    secret=SECRET, opener=lambda _u, _b: b'{"result": 1}')
+                    secret=SECRET, opener=lambda _u, _b: _response_signer(SECRET)(_b, b'{"result": 1}'))
 
 
 def test_embedded_client_totp_prompt_opt_in(monkeypatch):
@@ -667,11 +744,12 @@ def test_embedded_client_totp_prompt_opt_in(monkeypatch):
 
 
 def test_customer_identity_is_a_transport_field_not_function_kwargs(monkeypatch):
+    _sign = _response_signer(SECRET)
     captured = {}
 
     def opener(_url, body):
         captured["body"] = json.loads(body.decode("utf-8"))
-        return b'{"result": 1}'
+        return _sign(body, b'{"result": 1}')
 
     call_remote(
         "pricing_engine", [1], {CUSTOMER_KWARG: "acme"},
@@ -685,11 +763,12 @@ def test_customer_identity_is_a_transport_field_not_function_kwargs(monkeypatch)
 
 
 def test_customer_identity_can_come_from_environment(monkeypatch):
+    _sign = _response_signer(SECRET)
     captured = {}
 
     def opener(_url, body):
         captured["body"] = json.loads(body.decode("utf-8"))
-        return b'{"result": 1}'
+        return _sign(body, b'{"result": 1}')
 
     monkeypatch.setenv(CUSTOMER_ENV, "customer-42")
     call_remote("pricing_engine", [1], url="http://127.0.0.1:8787/rpc",
@@ -754,6 +833,7 @@ def test_embedded_client_customer_identity_is_not_signed_as_kwargs(monkeypatch):
 
 
 def test_approval_pending_polls_until_result_and_binds_customer(monkeypatch):
+    _sign = _response_signer(SECRET)
     monkeypatch.setattr(time, "sleep", lambda _seconds: None)
     monkeypatch.setenv(CUSTOMER_ENV, "acme")
     bodies = []
@@ -766,7 +846,7 @@ def test_approval_pending_polls_until_result_and_binds_customer(monkeypatch):
 
     def opener(_url, body):
         bodies.append(json.loads(body.decode("utf-8")))
-        return responses.pop(0)
+        return _sign(body, responses.pop(0))
 
     out = call_remote(
         "pricing_engine", [1], url="http://127.0.0.1:8787/rpc",
@@ -784,6 +864,7 @@ def test_approval_pending_polls_until_result_and_binds_customer(monkeypatch):
 
 
 def test_approval_denied_raises_terminal_error(monkeypatch):
+    _sign = _response_signer(SECRET)
     monkeypatch.setattr(time, "sleep", lambda _seconds: None)
     monkeypatch.delenv(CUSTOMER_ENV, raising=False)
     responses = [
@@ -792,7 +873,7 @@ def test_approval_denied_raises_terminal_error(monkeypatch):
     ]
 
     def opener(_url, body):
-        return responses.pop(0)
+        return _sign(body, responses.pop(0))
 
     caught = ""
     try:
@@ -854,6 +935,7 @@ def test_embedded_client_polls_for_approval_result(monkeypatch):
 
 
 def test_approval_poll_timeout_raises_instead_of_hanging(monkeypatch):
+    _sign = _response_signer(SECRET)
     """Regression guard: if the phone never decides, the client must not
     hang forever — the approval ceiling must terminate polling."""
     clock = [1000.0]
@@ -869,8 +951,8 @@ def test_approval_poll_timeout_raises_instead_of_hanging(monkeypatch):
     def opener(_url, _body):
         if not getattr(opener, "submitted", False):
             opener.submitted = True
-            return b'{"approval_pending": true, "approval_id": "' + b"ab" * 32 + b'"}'
-        return b'{"approval_status": "pending"}'
+            return _sign(_body, b'{"approval_pending": true, "approval_id": "' + b"ab" * 32 + b'"}')
+        return _sign(_body, b'{"approval_status": "pending"}')
 
     caught = ""
     try:

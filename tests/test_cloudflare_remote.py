@@ -51,6 +51,22 @@ class _FakeResponse(dict):
             except Exception:
                 parsed = None
             if isinstance(parsed, dict):
+                # LA-1573: exec/poll frames now carry the response-
+                # authentication envelope. Validate its STRUCTURE here
+                # (presence shape when present) and strip it so handler
+                # assertions compare application content; the cryptographic
+                # MAC verification itself is covered through the real client
+                # in test_remote_exec.py interop tests and by
+                # test_worker_exec_responses_carry_valid_envelope below.
+                sig = parsed.get("response_signature")
+                if sig is not None:
+                    assert isinstance(sig, str) and len(sig) == 64, \
+                        "malformed response signature envelope"
+                    assert isinstance(parsed.get("response_nonce"), str), \
+                        "signature without nonce echo"
+                    parsed = {k: v for k, v in parsed.items()
+                              if k not in ("response_signature", "response_nonce")}
+                    self.envelope_present = True
                 super().__init__(parsed)
 
     @classmethod

@@ -272,10 +272,49 @@ def _sec(extra=None):
     return headers
 
 
+def _sign_response_doc(secret, nonce, doc):
+    """LA-1573: HMAC binding a response document to its request nonce --
+    byte-identical protocol to the reference implementation's sign_response
+    so clients verify one scheme regardless of which server answers."""
+    material = "\n".join([
+        "nixon-remote-response-v1",
+        _canonical(nonce),
+        _canonical(doc),
+    ]).encode("utf-8")
+    return hmac.new(bytes(secret), material, hashlib.sha256).hexdigest()
+
+
+def _signed_response(secret, nonce, doc):
+    """Attach the LA-1573 response-authentication envelope and emit."""
+    out = dict(doc)
+    out["response_signature"] = _sign_response_doc(secret, nonce, doc)
+    out["response_nonce"] = nonce
+    return _response(out)
+
+
+import contextvars as _contextvars
+
+# LA-1573: request-scoped response-authentication context. The exec flow
+# sets this to (secret, nonce) as soon as both are known; the single
+# response funnel then MACs every frame of the exchange -- result, error,
+# and approval frames alike -- so a response-path attacker cannot fabricate
+# or substitute remote-execution responses. contextvars is correct under
+# the worker's async interleaving; instance attributes would race.
+_response_auth = _contextvars.ContextVar("nixon_response_auth", default=None)
+
+
 def _response(doc):
     # Remote clients intentionally read the JSON error body. Non-200 statuses
     # would be collapsed by urllib into a transport error before that body is
     # available, so protocol/authentication failures remain JSON responses.
+    auth = _response_auth.get()
+    if auth is not None:
+        secret, nonce = auth
+        if isinstance(nonce, str) and nonce and "response_signature" not in doc:
+            out = dict(doc)
+            out["response_signature"] = _sign_response_doc(secret, nonce, doc)
+            out["response_nonce"] = nonce
+            doc = out
     return Response(
         json.dumps(doc, separators=(",", ":")),
         headers=_sec({"Content-Type": "application/json; charset=utf-8",
@@ -1634,15 +1673,24 @@ class SecurityRegistry(DurableObject):
     async def poll_pending(self, approval_id, customer, now):
         self._expire_pending(now)
         rows = self.sql.exec(
-            "SELECT status, result_json FROM pending_requests "
+            "SELECT status, result_json, request_json FROM pending_requests "
             "WHERE approval_id = ? AND customer = ?",
             str(approval_id), str(customer)).toArray()
         if len(rows) == 0:
             return json.dumps({"status": "missing"}, separators=(",", ":"))
         row = rows[0]
         status = str(_col(row, "status", 0))
+        # LA-1573: the original request nonce is recovered from the stored
+        # request so every poll frame authenticates against the exchange it
+        # belongs to. Internal channel only -- never emitted to the client.
+        try:
+            req_nonce = json.loads(
+                str(_col(row, "request_json", 2)) or "{}").get("nonce") or ""
+        except Exception:
+            req_nonce = ""
         if status in ("pending", "approved"):
-            return json.dumps({"status": status}, separators=(",", ":"))
+            return json.dumps({"status": status, "_req_nonce": req_nonce},
+                              separators=(",", ":"))
         result_json = str(_col(row, "result_json", 1))
         # Terminal states are delivered exactly once; the row is removed so a
         # later poll cannot distinguish replayed delivery attempts.
@@ -1651,6 +1699,7 @@ class SecurityRegistry(DurableObject):
             str(approval_id))
         return json.dumps({
             "status": status, "result_json": result_json,
+            "_req_nonce": req_nonce,
         }, separators=(",", ":"))
 
 
@@ -2164,6 +2213,13 @@ class Default(WorkerEntrypoint):
             out = json.loads(await stub.poll_pending(approval_id, customer, time.time()))
         except Exception:
             return _response({"error": "remote replay protection unavailable"})
+        # LA-1573: bind every poll frame to the original exchange. The
+        # customer's secret derives exactly as in the exec flow; the nonce
+        # is recovered server-side from the stored request.
+        master = self._master()
+        if master is not None:
+            secret, _t1, _t2 = _derive_customer_credentials(master, customer)
+            _response_auth.set((secret, out.pop("_req_nonce", "") or ""))
         status = out.get("status")
         if status in ("pending", "approved"):
             return _response({"approval_status": status})
@@ -2290,6 +2346,7 @@ class Default(WorkerEntrypoint):
             return _response({"error": "remote service authenticators are not independent"})
 
         now = time.time()
+        _response_auth.set((secret, nonce))
         try:
             _verify_hmac(secret, function, args, kwargs, nonce,
                          float(timestamp), signature, now)

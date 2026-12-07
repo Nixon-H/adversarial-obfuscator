@@ -2264,3 +2264,11 @@ def test_la1557_1559_distributed():
 def test_la1556_multiprocess_isolation():
     src = open(ROOT + "/scripts/distributed/vm_cluster.py", encoding="utf-8").read()
     assert "_worker_pids" in src and "os.getpid()" in src
+
+
+def test_la1573_response_auth():
+    src = open(ROOT + "/obfuscator/remote_exec.py", encoding="utf-8").read()
+    assert "def sign_response" in src and "def verify_response" in src
+    assert "verify_response(raw_secret, nonce, doc)" in src
+    w = open(ROOT + "/obfuscator/cloudflare_remote.py", encoding="utf-8").read()
+    assert "_response_auth" in w and "_sign_response_doc" in w
