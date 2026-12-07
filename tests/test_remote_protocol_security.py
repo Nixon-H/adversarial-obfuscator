@@ -173,16 +173,109 @@ def _install_approval_key(registry):
         time.time(), "credential-id"))
 
 
-async def _accepting_webauthn(_key_doc, _doc, _message, _rp_id):
-    return True, "ok"
+# -- LA-1575/1576: real-signature approval coverage --------------------------
+# The pre-fix tests monkeypatched the WHOLE _webauthn_verify with an
+# always-accept stub: rp binding, user-verification flags, challenge
+# binding, AND the ECDSA mathematics all bypassed. The only piece that
+# genuinely needs replacement under CPython is the WebCrypto primitive
+# (_ecdsa_verify) -- everything else is pure Python. cryptography is
+# available, so the replacement below is a REAL P-256/SHA-256 verifier
+# and approval decisions in these tests are signed by real keys.
 
+def _real_p256_keypair():
+    """A genuine P-256 keypair; returns (private_key, x_b64url, y_b64url)
+    in the exact coordinate encoding the enrolment stores."""
+    from cryptography.hazmat.primitives.asymmetric import ec
+    priv = ec.generate_private_key(ec.SECP256R1())
+    nums = priv.public_key().public_numbers()
+    def enc(v):
+        return base64.urlsafe_b64encode(
+            v.to_bytes(32, "big")).decode("ascii").rstrip("=")
+    return priv, enc(nums.x), enc(nums.y)
+
+
+async def _real_ecdsa_verify(x, y, signature_hex, message):
+    """Genuine P-256/SHA-256 verification, drop-in for _ecdsa_verify.
+    signature_hex is the raw r||s encoding (128 hex chars) the worker
+    derives from the DER assertion signature."""
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.asymmetric.utils import (
+        encode_dss_signature)
+    from cryptography.hazmat.primitives import hashes
+    try:
+        xb = base64.urlsafe_b64decode(x + "=")
+        yb = base64.urlsafe_b64decode(y + "=")
+        pub = ec.EllipticCurvePublicNumbers(
+            int.from_bytes(xb, "big"), int.from_bytes(yb, "big"),
+            ec.SECP256R1()).public_key()
+        raw = bytes.fromhex(signature_hex)
+        r = int.from_bytes(raw[:32], "big")
+        s = int.from_bytes(raw[32:], "big")
+        pub.verify(encode_dss_signature(r, s), bytes(message),
+                   ec.ECDSA(hashes.SHA256()))
+        return True
+    except Exception:
+        return False
+
+
+def _signed_assertion(module, privkey, message, rp_id, origin=None):
+    """A REAL WebAuthn assertion: correct rp hash, UP|UV flags, exact
+    challenge binding, and a genuine ECDSA signature over
+    authenticatorData + sha256(clientDataJSON)."""
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives import hashes
+    auth_data = (
+        hashlib.sha256(rp_id.encode("utf-8")).digest()
+        + b"\x05" + b"\x00\x00\x00\x01")
+    client = json.dumps({
+        "type": "webauthn.get",
+        "challenge": module._webauthn_challenge(message),
+        "origin": origin or ("https://" + rp_id),
+    }, separators=(",", ":")).encode("utf-8")
+    signed = auth_data + hashlib.sha256(client).digest()
+    der = privkey.sign(signed, ec.ECDSA(hashes.SHA256()))
+    return {
+        "authenticatorData": base64.urlsafe_b64encode(auth_data).decode().rstrip("="),
+        "clientDataJSON": base64.urlsafe_b64encode(client).decode().rstrip("="),
+        "signature": base64.urlsafe_b64encode(der).decode().rstrip("="),
+    }
+
+
+
+
+def _install_real_approval_key(registry, x, y):
+    return asyncio.run(registry.enrol_key(
+        CUSTOMER, KEY_ID, x, y, "audit-phone", "token-hash",
+        time.time(), "credential-id"))
+
+
+def _real_approve_doc(module, privkey, submission, request_doc, decision="approve",
+                      ts=None):
+    """An approve request carrying a REAL WebAuthn assertion signed by
+    privkey over the exact approval message -- no verification bypass."""
+    stamp = str(int(ts if ts is not None else time.time()))
+    message = module._approval_message(
+        CUSTOMER, submission["approval_id"], request_doc["signature"],
+        decision, stamp)
+    doc = {
+        "type": "approve", "version": 1, "customer": CUSTOMER,
+        "key_id": KEY_ID, "approval_id": submission["approval_id"],
+        "request_hash": request_doc["signature"], "decision": decision,
+        "ts": stamp,
+    }
+    doc.update(_signed_assertion(module, privkey, message, RP_ID))
+    return doc
 
 def test_disabled_customer_cannot_list_approve_or_collect_inflight_request(
         tmp_path, monkeypatch):
     """Customer disable must be effective for approval flow, not only new RPCs."""
     module, worker, registry = _load_worker(tmp_path, monkeypatch)
-    assert _install_approval_key(registry) == "ok"
-    monkeypatch.setattr(module, "_webauthn_verify", _accepting_webauthn)
+    # LA-1575: real key material and real signature mathematics -- only
+    # the WebCrypto primitive is replaced (with a genuine verifier), so
+    # rp binding, flags, challenge binding and ECDSA all execute.
+    privkey, x, y = _real_p256_keypair()
+    assert _install_real_approval_key(registry, x, y) == "ok"
+    monkeypatch.setattr(module, "_ecdsa_verify", _real_ecdsa_verify)
 
     request_doc = _approval_payload()
     submitted = _fetch(worker, request_doc)
@@ -196,12 +289,8 @@ def test_disabled_customer_cannot_list_approve_or_collect_inflight_request(
     })
     assert "access revoked" in pending["error"]
 
-    decision = _fetch(worker, {
-        "type": "approve", "version": 1, "customer": CUSTOMER,
-        "key_id": KEY_ID, "approval_id": submitted["approval_id"],
-        "request_hash": request_doc["signature"], "decision": "approve",
-        "ts": stamp,
-    })
+    decision = _fetch(worker, _real_approve_doc(
+        module, privkey, submitted, request_doc))
     assert "access revoked" in decision["error"]
     assert decision.get("approved") is not True
 
@@ -217,8 +306,11 @@ def test_totp_pair_with_approval_cannot_execute_two_requests(
         tmp_path, monkeypatch):
     """Defense-in-depth TOTP replay limits must still bind in approval mode."""
     module, worker, registry = _load_worker(tmp_path, monkeypatch)
-    assert _install_approval_key(registry) == "ok"
-    monkeypatch.setattr(module, "_webauthn_verify", _accepting_webauthn)
+    # LA-1575: real key material, real signatures -- genuine crypto, not
+    # a verification bypass
+    privkey, x, y = _real_p256_keypair()
+    assert _install_real_approval_key(registry, x, y) == "ok"
+    monkeypatch.setattr(module, "_ecdsa_verify", _real_ecdsa_verify)
     worker.env.NIXON_REMOTE_TOTP_WITH_APPROVAL = "1"
 
     fixed = 1700000000.0
@@ -231,16 +323,11 @@ def test_totp_pair_with_approval_cannot_execute_two_requests(
     assert first_submission.get("approval_pending") is True
     assert second_submission.get("approval_pending") is True
 
-    stamp = str(int(fixed))
     for submission, request_doc in (
             (first_submission, first), (second_submission, second)):
-        out = _fetch(worker, {
-            "type": "approve", "version": 1, "customer": CUSTOMER,
-            "key_id": KEY_ID, "approval_id": submission["approval_id"],
-            "request_hash": request_doc["signature"], "decision": "approve",
-            "ts": stamp,
-        })
-        assert out.get("approved") is True
+        out = _fetch(worker, _real_approve_doc(
+            module, privkey, submission, request_doc, ts=fixed))
+        assert out.get("approved") is True, out
 
     first_poll = _fetch(worker, {
         "type": "poll", "version": 1, "customer": CUSTOMER,
@@ -275,31 +362,68 @@ def _assertion_parts(module, message, rp_id, origin):
 
 
 def test_webauthn_assertion_rejects_unexpected_origin(tmp_path, monkeypatch):
-    """A validly-signed assertion for another origin must not authorise execution."""
+    """A validly-signed assertion for another origin must not authorise execution.
+
+    LA-1576: the pre-fix test used a non-signature DER blob with an
+    always-true ECDSA stub. It now uses real key material and genuine
+    signatures, so the ECDSA mathematics execute for real -- a malformed
+    or wrong-key signature is rejected by mathematics, not by fiat."""
     module, _worker, _registry = _load_worker(tmp_path, monkeypatch)
-
-    async def valid_ecdsa(_x, _y, _signature_hex, _message):
-        return True
-
-    monkeypatch.setattr(module, "_ecdsa_verify", valid_ecdsa)
+    monkeypatch.setattr(module, "_ecdsa_verify", _real_ecdsa_verify)
+    privkey, x, y = _real_p256_keypair()
     message = b"audit\x00message"
-    key_doc = {"x": "x", "y": "y"}
-    good = _assertion_parts(module, message, RP_ID, "https://" + RP_ID)
-    ok, _detail = asyncio.run(module._webauthn_verify(
+    key_doc = {"x": x, "y": y}
+    good = _signed_assertion(module, privkey, message, RP_ID, "https://" + RP_ID)
+    ok, detail = asyncio.run(module._webauthn_verify(
         key_doc, good, message, RP_ID))
-    assert ok is True
+    assert ok is True, detail
 
-    evil = _assertion_parts(
-        module, message, RP_ID, "https://evil." + RP_ID)
+    evil = _signed_assertion(
+        module, privkey, message, RP_ID, "https://evil." + RP_ID)
     ok, detail = asyncio.run(module._webauthn_verify(
         key_doc, evil, message, RP_ID))
     assert ok is False
     assert detail == "challenge"
 
-    insecure = _assertion_parts(module, message, RP_ID, "http://" + RP_ID)
+    insecure = _signed_assertion(module, privkey, message, RP_ID, "http://" + RP_ID)
     ok, _detail = asyncio.run(module._webauthn_verify(
         key_doc, insecure, message, RP_ID))
     assert ok is False
+
+
+def test_webauthn_wrong_key_and_corrupt_signatures_are_rejected(
+        tmp_path, monkeypatch):
+    """LA-1576: the real verification path must reject mathematically
+    invalid assertions -- the property the always-true stub erased."""
+    module, _worker, _registry = _load_worker(tmp_path, monkeypatch)
+    monkeypatch.setattr(module, "_ecdsa_verify", _real_ecdsa_verify)
+    privkey, x, y = _real_p256_keypair()
+    message = b"audit\x00message"
+    key_doc = {"x": x, "y": y}
+
+    # assertion signed by a DIFFERENT key: mathematically valid signature,
+    # wrong signer -- must not verify against the enrolled key
+    other_priv, _ox, _oy = _real_p256_keypair()
+    foreign = _signed_assertion(module, other_priv, message, RP_ID)
+    ok, detail = asyncio.run(module._webauthn_verify(
+        key_doc, foreign, message, RP_ID))
+    assert ok is False, "assertion signed by a foreign key was accepted"
+    assert detail == "signature"
+
+    # bit-flipped signature: corrupt mathematics must reject
+    good = _signed_assertion(module, privkey, message, RP_ID)
+    sig = bytearray(base64.urlsafe_b64decode(good["signature"] + "=="))
+    sig[-3] ^= 0x01
+    corrupted = dict(good)
+    corrupted["signature"] = base64.urlsafe_b64encode(bytes(sig)).decode().rstrip("=")
+    ok, detail = asyncio.run(module._webauthn_verify(
+        key_doc, corrupted, message, RP_ID))
+    assert ok is False, "corrupted signature was accepted"
+
+    # genuine control still passes
+    ok, detail = asyncio.run(module._webauthn_verify(
+        key_doc, good, message, RP_ID))
+    assert ok is True, detail
 
 
 def test_webauthn_enrolment_client_data_rejects_unexpected_origin(tmp_path, monkeypatch):

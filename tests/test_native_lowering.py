@@ -341,6 +341,53 @@ def test_llvm_output_assembles(tmp_path):
 
 
 @_needs_llc
+def test_lowered_object_executes_correct_semantics(tmp_path):
+    """LA-1569: assembling is not semantics -- wrong arithmetic or broken
+    bool-op values still produce a valid ELF object. The lowered IR
+    exports native i32 @main, so link and EXECUTE it: the process exit
+    code is the function result, hand-computed from the source."""
+    cases = [
+        # arithmetic: (17+25)*3-6 = 120
+        ("def main():\n"
+         "    a = 17\n"
+         "    b = 25\n"
+         "    c = (a + b) * 3 - 6\n"
+         "    return c\n", 120),
+        # comparison/bool-op: 30 > 20 true branch, (7*8)-(50/... stay int-only
+        ("def main():\n"
+         "    x = 30\n"
+         "    if x > 20:\n"
+         "        r = x + 11\n"
+         "    else:\n"
+         "        r = 1\n"
+         "    return r\n", 41),
+        # multiplication/subtraction ordering: 100 - 7*8 + 3 = 47
+        ("def main():\n"
+         "    return 100 - 7 * 8 + 3\n", 47),
+    ]
+    for i, (source, expected) in enumerate(cases):
+        llvm = lower(source)
+        ll_path = tmp_path / ("sem%d.ll" % i)
+        ll_path.write_text(llvm, encoding="utf-8")
+        obj = tmp_path / ("sem%d.o" % i)
+        result = subprocess.run(
+            ["llc", str(ll_path), "-filetype=obj", "-o", str(obj)],
+            capture_output=True, text=True, timeout=120)
+        assert result.returncode == 0, result.stderr
+        exe = tmp_path / ("sem%d" % i)
+        link = subprocess.run(
+            ["gcc", "-O0", "-o", str(exe), str(obj)],
+            capture_output=True, text=True, timeout=120)
+        assert link.returncode == 0, link.stderr
+        run = subprocess.run([str(exe)], capture_output=True, timeout=30)
+        got = run.returncode
+        assert got == expected, (
+            "case %d: lowered execution returned %d, hand-computed %d -- "
+            "semantic corruption passes assembly but not execution" % (
+                i, got, expected))
+
+
+@_needs_llc
 def test_ollvm_passes_produce_a_verifiable_module(tmp_path):
     """The OLLVM passes must not break the module.
 

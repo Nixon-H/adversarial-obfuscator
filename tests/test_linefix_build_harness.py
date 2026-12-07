@@ -2202,3 +2202,20 @@ def test_la1578_wrong_key_detected():
 def test_la1580_pin_required():
     src = open(ROOT + "/tests/test_licence_binding.py", encoding="utf-8").read()
     assert "not rejected by the pin before key derivation" in src
+
+
+def test_la1575_1576_real_crypto():
+    src = open(ROOT + "/tests/test_remote_protocol_security.py", encoding="utf-8").read()
+    assert "_real_ecdsa_verify" in src
+    assert "_accepting_webauthn" not in src
+
+
+def test_la1569_execute_semantics():
+    src = open(ROOT + "/tests/test_native_lowering.py", encoding="utf-8").read()
+    assert "test_lowered_object_executes_correct_semantics" in src
+
+
+def test_la1567_import_fixture():
+    src = open(ROOT + "/tests/test_native_harden.py", encoding="utf-8").read()
+    assert "_pe_with_import_table" in src
+    assert "/tmp/nx_imp.dll" not in src

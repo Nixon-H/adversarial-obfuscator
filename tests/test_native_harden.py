@@ -1088,24 +1088,62 @@ def test_exports_are_enumerated_or_reported_absent():
         "the fixture declares no export directory")
 
 
+def _pe_with_import_table():
+    """A PE carrying a genuine synthetic import table with KNOWN content:
+    one descriptor importing `ExitProcess` from `KERNEL32.dll` by name.
+    LA-1567: the pre-fix test searched leftover /tmp/nx_*.dll artifacts
+    and skipped when none existed -- host-dependent coverage that might
+    inspect a stale unrelated DLL. The fixture makes the exact expected
+    parse deterministic."""
+    e_lfanew = 0x80
+    head = bytearray(e_lfanew)
+    head[0:2] = b"MZ"
+    struct.pack_into("<I", head, 0x3C, e_lfanew)
+    coff = bytearray(20)
+    struct.pack_into("<H", coff, 0, 0x8664)
+    struct.pack_into("<H", coff, 2, 1)          # one section
+    struct.pack_into("<H", coff, 16, 0xF0)
+    opt = bytearray(0xF0)
+    struct.pack_into("<H", opt, 0, 0x20B)       # PE32+
+    struct.pack_into("<I", opt, 108, 16)        # number of directories
+    imp_rva = 0x1000
+    # import directory is data-directory index 1 (at +8 from dir base)
+    struct.pack_into("<II", opt, 112 + 1 * 8, imp_rva, 0x28)
+    headers = bytes(head) + b"PE\0\0" + bytes(coff) + bytes(opt)
+    raw_ptr = 0x200
+    section = bytearray(40)
+    section[0:5] = b".data"
+    struct.pack_into("<IIII", section, 8, 0x200, imp_rva, 0x200, raw_ptr)
+    body = bytearray(headers) + bytes(section)
+    while len(body) < raw_ptr + 0x200:
+        body.append(0)
+    base = raw_ptr
+    # IMAGE_IMPORT_DESCRIPTOR at section start: OriginalFirstThunk,
+    # TimeDateStamp, ForwarderChain, Name, FirstThunk
+    struct.pack_into("<IIIII", body, base,
+                     0x1040, 0, 0, 0x1060, 0x1040)
+    # zero terminator descriptor follows at +20 (already zero)
+    # ILT at RVA 0x1040 -> raw base + 0x40: one hint/name entry + terminator
+    struct.pack_into("<Q", body, base + 0x40, 0x1080)
+    struct.pack_into("<Q", body, base + 0x48, 0)
+    # DLL name at RVA 0x1060 -> raw base + 0x60
+    name = b"KERNEL32.dll\0"
+    body[base + 0x60:base + 0x60 + len(name)] = name
+    # hint/name at RVA 0x1080 -> raw base + 0x80: hint(2) + ascii
+    struct.pack_into("<H", body, base + 0x80, 0)
+    sym = b"ExitProcess\0"
+    body[base + 0x82:base + 0x82 + len(sym)] = sym
+    return bytes(body)
+
+
 def test_imports_are_enumerated_on_a_real_object():
-    """Verified against a real mingw DLL, not a synthetic table."""
-    import glob
-    import os as _os
-    candidates = ["/tmp/nx_imp.dll"]
-    if not _os.path.exists(candidates[0]):
-        found = sorted(glob.glob("/tmp/nx_*.dll"), key=_os.path.getmtime)
-        candidates = found[-1:] or []
-    if not candidates:
-        import pytest as _pytest
-        _pytest.skip("no PE with an import table on disk")
-    data = open(candidates[0], "rb").read()
-    report = nh.enumerate_pe_imports(data)
+    """LA-1567: deterministic synthetic import table with known content --
+    no host-dependent /tmp artifacts."""
+    report = nh.enumerate_pe_imports(_pe_with_import_table())
     assert report["present"] is True
-    assert report["dlls"], "a linked DLL must import something"
-    for dll, symbols in report["symbols"].items():
-        assert dll in report["dlls"]
-        assert isinstance(symbols, list)
+    assert report["dlls"] == ["KERNEL32.dll"], report["dlls"]
+    syms = report["symbols"]["KERNEL32.dll"]
+    assert "ExitProcess" in syms, syms
 
 
 def test_enumeration_never_raises_on_garbage():
