@@ -25,7 +25,7 @@ the build index and the exception.
 """
 
 import argparse
-import importlib.util
+import json
 import shutil
 import os
 import sys
@@ -79,6 +79,58 @@ def _props_are_vacuous(props) -> bool:
         except (TypeError, ValueError):
             return False
     return True
+
+
+EXERCISE_TIMEOUT_S = 20.0
+
+
+def exercise_artefact_worker(label: str, artefact_path: str) -> None:
+    """Child-process exercise harness for LA-904 isolation.
+
+    Runs INSIDE the child process: imports the artefact (executing its
+    module-level code here, never in the gate process) and exercises
+    artefact-defined callables against the label's properties, emitting
+    one JSON verdict per line on stdout.  Props are re-resolved from
+    the module-level task tables by label -- they cannot cross process
+    boundaries, but the tables are importable constants.
+    """
+    import importlib.util
+    import json
+    props = None
+    for lbl, _src, p in _modules():
+        if lbl == label:
+            props = p
+            break
+    if props is None:
+        props = STRESS_PROPS
+    spec = importlib.util.spec_from_file_location("gate_worker_mod", artefact_path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)  # module-level code runs HERE, in the child
+    funcs = [v for v in vars(mod).values()
+             if callable(v) and not isinstance(v, type)
+             and getattr(v, "__module__", None) == mod.__name__]
+    out = []
+    if not funcs:
+        out.append({"fail": "no artefact-defined callables survived"})
+    for fn in funcs:
+        for prop in props:
+            try:
+                prop_result = prop(fn)
+                if prop_result is False:
+                    out.append({"fail": "property returned False"})
+                    break
+            except NameError as exc:
+                out.append({"fail": "NameError when exercising: %s" % exc})
+                break
+            except TypeError:
+                continue  # shape mismatch: non-applicable evidence
+            except Exception as exc:
+                out.append({"fail": "property raised %s: %s" % (type(exc).__name__, exc)})
+                break
+        if out:
+            break
+    for item in (out or [{}]):
+        print(json.dumps(item))
 
 
 def _modules():
@@ -155,51 +207,46 @@ def check_one(label, code, props, k, workdir, seed=4242):
                 raise ImportError(proc.stderr.strip().splitlines()[-1][:200])
             mod = None
         else:
-            spec = importlib.util.spec_from_file_location(
-                "gate_%s_%d" % (label.replace("/", "_"), k), path)
-            mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
+            # LA-904: the pre-fix exec'd the artefact AND exercised its
+            # callables in the gate process -- arbitrary module-level
+            # code ran unsandboxed with no timeout, and a hung or
+            # hostile artefact stalled/compromised the gate itself.
+            # Import+exercise now run in a child process with a hard
+            # wall-clock timeout (module-level code executes there,
+            # never here); the verdict comes back as JSON lines.
+            import subprocess
+            worker = (
+                "import sys, json; sys.path.insert(0, %r);"
+                "from scripts.transfer.artefact_gate import exercise_artefact_worker;"
+                "exercise_artefact_worker(sys.argv[1], sys.argv[2])"
+            ) % os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            try:
+                proc = subprocess.run(
+                    [sys.executable, "-c", worker, label, path],
+                    capture_output=True, text=True, timeout=EXERCISE_TIMEOUT_S)
+            except subprocess.TimeoutExpired:
+                return fails + ["%s seed=%d k=%d: exercise timed out after %ss -- "
+                                "unverifiable artefact must not pass" % (label, seed, k, EXERCISE_TIMEOUT_S)]
+            if proc.returncode != 0:
+                tail = (proc.stderr.strip().splitlines() or ["unknown"])[-1][:200]
+                return fails + ["%s seed=%d k=%d: fails at import/exercise: %s"
+                                % (label, seed, k, tail)]
+            verdicts = [json.loads(line) for line in proc.stdout.strip().splitlines() if line.strip()]
+            for v in verdicts:
+                if v.get("fail"):
+                    fails.append("%s seed=%d k=%d: %s" % (label, seed, k, v["fail"]))
+            return fails
     except Exception as exc:
         return ["%s seed=%d k=%d: fails at import: %s: %s"
                 % (label, seed, k, type(exc).__name__, exc)]
 
-    # 3. exercise: every property over every callable must not raise
+    # 3. exercise: package-mode artefacts are import-checked only;
+    # non-package artefacts returned from the isolated worker above.
     if mod is None:
         return fails          # package mode: import is the check
-    funcs = [v for v in vars(mod).values() if callable(v) and not isinstance(v, type)]
-    if not funcs:
-        return ["%s seed=%d k=%d: no callables survived" % (label, seed, k)]
-    for fn in funcs:
-        for prop in props:
-            try:
-                prop_result = prop(fn)
-                # Boolean-returning properties vote on the candidate; a
-                # returned False is a definitive rejection the gate must
-                # honour rather than discard (audit F6). Properties that
-                # return None/non-boolean are exercisers, not voters.
-                if prop_result is False:
-                    fails.append("%s seed=%d k=%d: property returned False" % (label, seed, k))
-                    return fails
-            except NameError as exc:
-                fails.append("%s seed=%d k=%d: NameError when exercising: %s" % (label, seed, k, exc))
-                return fails
-            except TypeError:
-                # LA-902: TypeError alone is the legitimate shape-mismatch
-                # case -- the property's calling convention does not apply
-                # to this callable, so the exercise is non-applicable
-                # evidence (neither pass nor fail).  Every OTHER exception
-                # is a genuine property failure the gate must honour.
-                continue
-            except Exception as exc:
-                # LA-902: AssertionError, runtime exceptions, semantic
-                # regressions -- the pre-fix swallowed ALL of these as
-                # 'possible wrong-candidate TypeError', so broken artefacts
-                # passed the gate.  They are failures now.
-                fails.append("%s seed=%d k=%d: property raised %s: %s"
-                             % (label, seed, k, type(exc).__name__, exc))
-                return fails
+    # Unreachable for non-package artefacts: the subprocess-isolated
+    # worker path returns every outcome.  Defence in depth.
     return fails
-
 
 def main():
     ap = argparse.ArgumentParser()
