@@ -37,6 +37,10 @@ wheel==0.48.0            # bdist_wheel for the Cython path. Was installed by nam
 cryptography==50.0.2     # pipeline.py _check_aes_ctr tries cryptography first
 # pycryptodome kept as fallback branch in pipeline.py — intentionally not required.
 
+tree-sitter==0.26.1; python_version < "3.11"  # reachability call-graph parser (LA series)
+tree-sitter==0.27.0; python_version >= "3.11"  # 0.27 drops py3.10
+# tree-sitter-rust: LA reachability call-graph parser (scripts/reachability/rust_callgraph.py)
+tree-sitter-rust==0.24.2
 # ─── Test ────────────────────────────────────────────────────────────────────
 pytest==9.2.0             # test runner
 pytest-benchmark==5.3.1    # bench_* suites (benchmark fixture)

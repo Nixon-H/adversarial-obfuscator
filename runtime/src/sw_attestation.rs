@@ -423,8 +423,8 @@ mod tests {
         // Regression pin: responses must change when measured memory changes.
         // Two engines over regions with DIFFERENT contents produce different
         // responses to the same challenge.
-        let mut region_a = [0x11u8; 32];
-        let mut region_b = [0x22u8; 32];
+        let region_a = [0x11u8; 32];
+        let region_b = [0x22u8; 32];
         let e1 = AttestationEngine::new([0x42u8; 32]);
         let e2 = AttestationEngine::new([0x42u8; 32]);
         unsafe {
