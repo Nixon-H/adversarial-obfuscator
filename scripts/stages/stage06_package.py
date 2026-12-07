@@ -197,14 +197,16 @@ def _run_extra_silent_degradation(cfg):
 def _run_extra_ledger_integrity(cfg):
     log("EXTRAS", "  Generating ledger integrity proof...")
     try:
-        from scripts.ledger_proof import compute_text_proof, generate_proof_payload
+        from scripts.ledger_proof import generate_ledger_proof
         binary_path = os.path.join(BUILD_DIR, "program.o")
         if os.path.exists(binary_path):
-            proof = compute_text_proof(binary_path)
-            build_seed = os.urandom(32)
-            payload = generate_proof_payload(proof, build_seed)
+            # Use the custody-preserving generator: the compute/payload
+            # primitives alone discard the symmetric seed, making the emitted
+            # proof impossible to authenticate later (the LA-659 failure
+            # shape).  The generator persists verifier-side seed material
+            # atomically beside the payload.
+            payload = generate_ledger_proof(binary_path, BUILD_DIR)
             proof_path = os.path.join(BUILD_DIR, "ledger_proof.bin")
-            atomic_write(proof_path, payload, mode="wb")
             log("EXTRAS", f"  Ledger proof written to {proof_path} ({len(payload)} bytes)")
         else:
             log("SKIP", f"  Binary not found at {binary_path}, skipping ledger proof")

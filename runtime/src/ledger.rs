@@ -137,14 +137,27 @@ fn read_u64_le(data: &[u8], off: usize) -> Option<u64> {
     Some(u64::from_le_bytes(data.get(off..off.checked_add(8)?)?.try_into().ok()?))
 }
 
-/// Parse the PT_LOAD layout and `.text` bytes from an ELF file image.
+#[derive(Debug, Clone, Copy)]
+struct ElfProgramHeader {
+    p_type: u32,
+    flags: u32,
+    offset: u64,
+    vaddr: u64,
+    paddr: u64,
+    filesz: u64,
+    memsz: u64,
+    align: u64,
+}
+
+/// Parse the complete program-header layout and `.text` bytes from an ELF image.
 ///
 /// The layout intentionally matches scripts/ledger_proof.py byte-for-byte:
-/// for every PT_LOAD, vaddr and memsz are serialized as little-endian u64
-/// followed by flags as little-endian u32. This is a static ELF property and
-/// therefore remains meaningful under ASLR, unlike live /proc/self/maps
-/// addresses.
-fn parse_elf_layout_and_text(data: &[u8]) -> Option<(Vec<(u64, u64, u32)>, Vec<u8>)> {
+/// a domain separator and count followed, for every program header in file
+/// order, by type/flags as little-endian u32 and offset/vaddr/paddr/filesz/
+/// memsz/align as little-endian u64. Non-load headers are included because
+/// they can carry loader layout semantics; this static ELF property remains
+/// meaningful under ASLR, unlike live /proc/self/maps addresses.
+fn parse_elf_layout_and_text(data: &[u8]) -> Option<(Vec<ElfProgramHeader>, Vec<u8>)> {
     if data.len() < 52 || data.get(..4)? != b"\x7fELF" {
         return None;
     }
@@ -184,23 +197,27 @@ fn parse_elf_layout_and_text(data: &[u8]) -> Option<(Vec<(u64, u64, u32)>, Vec<u
     for i in 0..phnum {
         let off = phoff.checked_add(i.checked_mul(phentsize)?)?;
         if is64 {
-            let p_type = read_u32_le(data, off)?;
-            if p_type == 1 {
-                segments.push((
-                    read_u64_le(data, off.checked_add(16)?)?,
-                    read_u64_le(data, off.checked_add(40)?)?,
-                    read_u32_le(data, off.checked_add(4)?)?,
-                ));
-            }
+            segments.push(ElfProgramHeader {
+                p_type: read_u32_le(data, off)?,
+                flags: read_u32_le(data, off.checked_add(4)?)?,
+                offset: read_u64_le(data, off.checked_add(8)?)?,
+                vaddr: read_u64_le(data, off.checked_add(16)?)?,
+                paddr: read_u64_le(data, off.checked_add(24)?)?,
+                filesz: read_u64_le(data, off.checked_add(32)?)?,
+                memsz: read_u64_le(data, off.checked_add(40)?)?,
+                align: read_u64_le(data, off.checked_add(48)?)?,
+            });
         } else {
-            let p_type = read_u32_le(data, off)?;
-            if p_type == 1 {
-                segments.push((
-                    read_u32_le(data, off.checked_add(8)?)? as u64,
-                    read_u32_le(data, off.checked_add(20)?)? as u64,
-                    read_u32_le(data, off.checked_add(24)?)?,
-                ));
-            }
+            segments.push(ElfProgramHeader {
+                p_type: read_u32_le(data, off)?,
+                offset: read_u32_le(data, off.checked_add(4)?)? as u64,
+                vaddr: read_u32_le(data, off.checked_add(8)?)? as u64,
+                paddr: read_u32_le(data, off.checked_add(12)?)? as u64,
+                filesz: read_u32_le(data, off.checked_add(16)?)? as u64,
+                memsz: read_u32_le(data, off.checked_add(20)?)? as u64,
+                flags: read_u32_le(data, off.checked_add(24)?)?,
+                align: read_u32_le(data, off.checked_add(28)?)? as u64,
+            });
         }
     }
 
@@ -244,15 +261,26 @@ fn parse_elf_layout_and_text(data: &[u8]) -> Option<(Vec<(u64, u64, u32)>, Vec<u
     Some((segments, text?))
 }
 
+fn hash_program_layout(segments: &[ElfProgramHeader]) -> [u8; 32] {
+    let mut layout = Vec::with_capacity(25 + 4 + segments.len() * 56);
+    layout.extend_from_slice(b"NX-ELF-PROGRAM-LAYOUT-v2\0");
+    layout.extend_from_slice(&(segments.len() as u32).to_le_bytes());
+    for segment in segments {
+        layout.extend_from_slice(&segment.p_type.to_le_bytes());
+        layout.extend_from_slice(&segment.flags.to_le_bytes());
+        layout.extend_from_slice(&segment.offset.to_le_bytes());
+        layout.extend_from_slice(&segment.vaddr.to_le_bytes());
+        layout.extend_from_slice(&segment.paddr.to_le_bytes());
+        layout.extend_from_slice(&segment.filesz.to_le_bytes());
+        layout.extend_from_slice(&segment.memsz.to_le_bytes());
+        layout.extend_from_slice(&segment.align.to_le_bytes());
+    }
+    sha256(&layout)
+}
+
 fn memory_layout_hash_for_image(data: &[u8]) -> Option<[u8; 32]> {
     let (segments, _) = parse_elf_layout_and_text(data)?;
-    let mut layout = Vec::with_capacity(segments.len() * 20);
-    for (vaddr, memsz, flags) in segments {
-        layout.extend_from_slice(&vaddr.to_le_bytes());
-        layout.extend_from_slice(&memsz.to_le_bytes());
-        layout.extend_from_slice(&flags.to_le_bytes());
-    }
-    Some(sha256(&layout))
+    Some(hash_program_layout(&segments))
 }
 
 /// Extract the first executable PT_LOAD segment's (p_offset, p_filesz).
@@ -486,6 +514,52 @@ mod tests {
         let mut tampered = data.to_vec();
         tampered[0] ^= 0xFF;
         assert!(!verify_merkle_proof(&tampered, &root));
+    }
+
+    #[test]
+    fn test_program_layout_hash_matches_python_v2_vector() {
+        // Same fixed vector as tests/test_ledger_proof.py.  It pins the
+        // cross-language byte format: domain, count, then complete
+        // type/flags/offset/vaddr/paddr/filesz/memsz/align tuples in order.
+        let segments = vec![
+            ElfProgramHeader {
+                p_type: 1,
+                flags: 5,
+                offset: 0x100,
+                vaddr: 0x400000,
+                paddr: 0x400000,
+                filesz: 96,
+                memsz: 100,
+                align: 0x1000,
+            },
+            ElfProgramHeader {
+                p_type: 1,
+                flags: 7,
+                offset: 0x200,
+                vaddr: 0x500000,
+                paddr: 0x500000,
+                filesz: 192,
+                memsz: 200,
+                align: 0x2000,
+            },
+            ElfProgramHeader {
+                p_type: 2,
+                flags: 0,
+                offset: 0x300,
+                vaddr: 0,
+                paddr: 0,
+                filesz: 17,
+                memsz: 0,
+                align: 4,
+            },
+        ];
+        let expected: [u8; 32] = [
+            0x60, 0x2f, 0x92, 0xe8, 0xc8, 0x22, 0x9b, 0xae,
+            0x77, 0xa8, 0xd3, 0xa5, 0x6c, 0x85, 0xa6, 0x1b,
+            0x78, 0x06, 0x50, 0xa9, 0x24, 0x6c, 0x62, 0xd8,
+            0xbf, 0x38, 0xf2, 0x1b, 0xcb, 0xb8, 0x7f, 0x5d,
+        ];
+        assert_eq!(hash_program_layout(&segments), expected);
     }
 
     #[test]

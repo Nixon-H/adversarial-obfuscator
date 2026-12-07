@@ -128,16 +128,18 @@ def test_merkle_root_empty():
 
 def test_memory_layout_fingerprint():
     segments = [
-        {"type": 1, "vaddr": 0x400000, "memsz": 100, "flags": 5},
-        {"type": 1, "vaddr": 0x500000, "memsz": 200, "flags": 7},
-        {"type": 2, "vaddr": 0, "memsz": 0, "flags": 0},  # non-PT_LOAD, ignored
+        {"type": 1, "flags": 5, "offset": 0x100, "vaddr": 0x400000,
+         "paddr": 0x400000, "filesz": 96, "memsz": 100, "align": 0x1000},
+        {"type": 1, "flags": 7, "offset": 0x200, "vaddr": 0x500000,
+         "paddr": 0x500000, "filesz": 192, "memsz": 200, "align": 0x2000},
+        # Non-load program headers are part of loader-layout identity too.
+        {"type": 2, "flags": 0, "offset": 0x300, "vaddr": 0,
+         "paddr": 0, "filesz": 17, "memsz": 0, "align": 4},
     ]
     fp = compute_memory_layout_fingerprint(segments)
-    expected = hashlib.sha256(
-        struct.pack('<QQI', 0x400000, 100, 5)
-        + struct.pack('<QQI', 0x500000, 200, 7)
-    ).digest()
-    assert fp == expected
+    # Hard-coded canonical v2 test vector: domain + count + complete
+    # type/flags/offset/vaddr/paddr/filesz/memsz/align tuples in file order.
+    assert fp.hex() == "602f92e8c8229bae77a8d3a56c85a61b780650a9246c62d8bf38f21bcbb87f5d"
 
 
 def test_proof_payload_serialization_roundtrip():
@@ -152,10 +154,10 @@ def test_proof_payload_serialization_roundtrip():
     build_seed = b"\x05" * 32
     payload = generate_proof_payload(proof, build_seed)
 
-    assert len(payload) >= 8
+    assert len(payload) == 144
     magic, version = struct.unpack_from("<II", payload, 0)
     assert magic == 0x4C454447
-    assert version == 1
+    assert version == 2
 
     text_hash = payload[8:40]
     merkle_root = payload[40:72]
@@ -169,10 +171,10 @@ def test_proof_payload_serialization_roundtrip():
     assert mem_layout_hash == proof["memory_layout_hash"]
     assert timestamp == proof["timestamp"]
     assert nonce == proof["nonce"]
-    expected_binding = hashlib.sha256(
-        proof["text_hash"] + proof["merkle_root"] + build_seed
-    ).digest()[:16]
-    assert binding == expected_binding
+    # HMAC-SHA256(domain || text || merkle || layout || timestamp || nonce),
+    # truncated to the serialized 16 bytes.  Hard-coded so the binding cannot
+    # silently drift back to the legacy seed-suffix SHA256 construction.
+    assert binding.hex() == "b7cb1eef2c645d9ca18f127eabf6287a"
 
 
 def test_generate_ledger_proof_writes_file():
@@ -188,6 +190,6 @@ def test_generate_ledger_proof_writes_file():
             assert written == payload
             magic, version = struct.unpack_from("<II", payload, 0)
             assert magic == 0x4C454447
-            assert version == 1
+            assert version == 2
     finally:
         os.unlink(path)
