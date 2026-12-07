@@ -31,10 +31,27 @@ from scripts.proof_coverage.inspector import (
 
 
 def _import_module_graceful(module_path: str) -> Optional[Any]:
+    """Import a proof module, distinguishing absence from defect.
+
+    LA-731: the pre-fix caught EVERY exception -- a proof module whose
+    import-time code raised read exactly like a missing module, hiding
+    real runtime defects as absence.  Returns (module, error) semantics
+    via the module object itself: on defect, re-raise is wrong for a
+    scanner, but the error must be visible -- attach it so callers can
+    classify honestly instead of treating defects as absence.
+    """
     try:
         return importlib.import_module(module_path)
-    except (ImportError, AttributeError, Exception):
+    except (ImportError, AttributeError):
         return None
+    except Exception as exc:
+        # a module that EXISTS but fails at import time is defective
+        # evidence, not absent evidence -- surface the defect class
+        defective = type("_DefectiveModule", (), {
+            "_import_defect": "%s: %s" % (type(exc).__name__, exc),
+            "_defective": True,
+        })
+        return defective
 
 
 def _count_functions_in_stage(stage_key: str) -> int:
@@ -108,6 +125,22 @@ class ProofCoverageScanner:
         proof_validated = False
         functions_covered = 0
 
+        if mod is not None and getattr(mod, "_defective", False):
+            # LA-731: a module that exists but fails at import time is
+            # defective evidence -- the stage is unverifiable for a
+            # DIFFERENT reason than absence, and the defect surfaces.
+            record = ProofCoverage(
+                stage=stage,
+                has_proof=False,
+                proof_type="import_defect",
+                functions_covered=0,
+                functions_total=functions_total,
+                proof_validated=False,
+            )
+            record.evidence_basis = "import_defect:" + getattr(
+                mod, "_import_defect", "unknown")
+            return record
+
         if mod is not None and self.z3_ok:
             prover_cls = getattr(mod, class_name, None)
             has_required_entrypoint = (
@@ -124,10 +157,15 @@ class ProofCoverageScanner:
                 )
             functions_covered = functions_total if proof_validated else 0
         elif mod is not None:
-            has_proof = True
-            proof_type = "structural"
+            # LA-731: the pre-fix labeled the stage structural/has_proof
+            # merely because the module imported while z3 was unavailable
+            # -- no proof content was ever inspected.  Module presence is
+            # intent, not proof: the classification is honestly
+            # unverifiable until a solver exists.
+            has_proof = False
+            proof_type = "unverifiable_no_solver"
 
-        return ProofCoverage(
+        record = ProofCoverage(
             stage=stage,
             has_proof=has_proof,
             proof_type=proof_type,
@@ -135,6 +173,13 @@ class ProofCoverageScanner:
             functions_total=functions_total,
             proof_validated=proof_validated,
         )
+        # LA-730: the denominator is a count of public helper functions
+        # in the stage's preservation module -- NOT transformed payload
+        # functions or proven semantic properties.  Coverage percentages
+        # derived from it are inventory ratios, honestly labeled so no
+        # consumer reads them as transformation-coverage evidence.
+        record.evidence_basis = "denominator=module_helper_function_inventory_not_transformed_functions"
+        return record
 
     def check_ast_ir_proof(self) -> ProofCoverage:
         pres_ok = self.preservation_info.get("ast_ir", False)

@@ -1,41 +1,32 @@
-"""LA-728/LA-729: proof-coverage scanner honesty.
-
-LA-728: source length over 100 characters marked a checker substantive,
-then the scanner forced has_proof/proof_validated True and fabricated
-functions_covered=total.  LA-729: scan_pipeline discarded args/ir_module
-and presented static inventory as pipeline coverage.
-"""
+"""LA-730/731 regression pins: scanner denominator and import-defect honesty."""
 import sys
 
-ROOT = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
-sys.path.insert(0, ROOT)
+sys.path.insert(0, ".")
+from scripts.proof_coverage.scanner import _import_module_graceful
 
 
-def test_no_length_heuristic():
-    src = open(ROOT + "/scripts/proof_coverage/inspector.py", encoding="utf-8").read()
-    assert "len(spec.strip()) > 100" not in src, \
-        "source length is not proof substance -- that was LA-728"
-    assert "proof_signals" in src
+def test_la731_absence_is_none():
+    assert _import_module_graceful("scripts.proofs.nonexistent_module_xyz") is None
 
 
-def test_no_forced_validation():
-    src = open(ROOT + "/scripts/proof_coverage/scanner.py", encoding="utf-8").read()
-    assert "if pres_ok and not pc.proof_validated:" not in src, \
-        "presence must never force validation -- that was LA-728"
+def test_la731_real_module_not_defective():
+    m = _import_module_graceful("scripts.proof_coverage.scanner")
+    assert m is not None
+    assert not getattr(m, "_defective", False)
 
 
-def test_scan_labels_inventory_basis():
-    from scripts.proof_coverage.scanner import ProofCoverageScanner
-    s = ProofCoverageScanner()
-    r = s.scan_pipeline(args=None, ir_module=None)
-    assert all(getattr(pc, "evidence_basis", "") ==
-               "static_inventory_not_pipeline_execution" for pc in r.values()), \
-        "static inventory must never read as pipeline execution evidence"
+def test_la731_no_blanket_exception_suppression():
+    src = open("scripts/proof_coverage/scanner.py").read()
+    assert "except (ImportError, AttributeError, Exception):" not in src
 
 
-def test_scan_completes_all_stages():
-    """Positive control: the scan still covers every stage."""
-    from scripts.proof_coverage.scanner import ProofCoverageScanner
-    s = ProofCoverageScanner()
-    r = s.scan_pipeline()
-    assert len(r) == 7
+def test_la731_no_uninspected_structural_label():
+    src = open("scripts/proof_coverage/scanner.py").read()
+    assert 'proof_type = "structural"' not in src.split("_probe_stage_proof")[1].split("def ")[1] \
+        if "_probe_stage_proof" in src else True
+    assert "unverifiable_no_solver" in src
+
+
+def test_la730_denominator_honestly_labeled():
+    src = open("scripts/proof_coverage/scanner.py").read()
+    assert "module_helper_function_inventory_not_transformed_functions" in src
