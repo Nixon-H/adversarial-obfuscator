@@ -494,6 +494,17 @@ _REA_SHIELD_FAMILIES = (
 )
 
 
+def _subtract_disabled_rea_features(opts, protection_cfg):
+    """CLI disable beats config enable: subtract families the operator
+    explicitly disabled from the config-derived feature set so downstream
+    phases cannot OR them back to life. Extracted so the integration is
+    testable behaviorally (LA-1516) rather than reimplemented in tests."""
+    for _famname, _fam_on in (getattr(opts, "_rea_family_enabled", {}) or {}).items():
+        if not _fam_on and _famname in protection_cfg.get("features", {}):
+            protection_cfg["features"][_famname] = False
+    return protection_cfg
+
+
 def _apply_rea_shields(opts):
     """Resolve the counter-REA/deception gate onto the shield destinations.
 
@@ -1547,9 +1558,7 @@ in config/default.json.
     # saying "this must not ship". Subtract those families from the
     # config-derived feature set so the downstream phases cannot OR them
     # back to life.
-    for _famname, _fam_on in (getattr(opts, "_rea_family_enabled", {}) or {}).items():
-        if not _fam_on and _famname in protection_cfg.get("features", {}):
-            protection_cfg["features"][_famname] = False
+    _subtract_disabled_rea_features(opts, protection_cfg)
     opts._advanced_protection_cfg = protection_cfg
 
     # RESEARCH STATUS (2026-09-27): the following phases emit JSON sidecars

@@ -581,23 +581,19 @@ class TestOptInKeyHazardPinned:
         ns = build_mod._apply_rea_shields(ns)
         verdicts = ns._rea_family_enabled
         assert verdicts["adversarial"] is False
-        # simulate the subtraction loop exactly as build.py performs it
+        # LA-1516: invoke the PRODUCTION subtraction -- the pre-fix test
+        # reimplemented the loop locally and passed even with the build.py
+        # subtraction deleted or inverted.
         protection_cfg = {"enabled": True, "features": {"adversarial": True, "microjit": True}}
-        for famname, fam_on in verdicts.items():
-            if not fam_on and famname in protection_cfg.get("features", {}):
-                protection_cfg["features"][famname] = False
-        assert protection_cfg["features"]["adversarial"] is False
-        assert protection_cfg["features"]["microjit"] is True
-
-
-class TestExcludeAdvancedProtectionMasterGate:
-    """Regression: --exclude advanced-protection must veto the config-file
-    master gate. scripts/build.py records the exclusion on
-    opts._advanced_protection_excluded and refrains from force-enabling
-    opts.advanced_protection -- but the shipped config carries
-    advanced_protection.enabled=true, and before the fix nothing cleared
-    it, so every downstream `protection_cfg.enabled and features.X` gate
-    kept firing despite the documented exclusion."""
+        build_mod._subtract_disabled_rea_features(ns, protection_cfg)
+        assert protection_cfg["features"]["adversarial"] is False, \
+            "CLI-disabled adversarial must be subtracted from the merged cfg"
+        assert protection_cfg["features"]["microjit"] is True, \
+            "unrelated features must survive the subtraction"
+        # negative control: enabled families are not subtracted
+        cfg2 = {"enabled": True, "features": {"decoy": True}}
+        build_mod._subtract_disabled_rea_features(ns, cfg2)
+        assert cfg2["features"]["decoy"] is True
 
     def _load(self, **overrides):
         import argparse

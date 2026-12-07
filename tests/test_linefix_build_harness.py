@@ -2101,3 +2101,9 @@ def test_la1511_exact_guard_coverage():
     src = open(ROOT + "/tests/test_failure_modes.py", encoding="utf-8").read()
     assert "_is_prose" in src
     assert "len(live) - 1" not in src
+
+
+def test_la1516_production_subtraction():
+    src = open(ROOT + "/scripts/build.py", encoding="utf-8").read()
+    assert "def _subtract_disabled_rea_features" in src
+    assert "_subtract_disabled_rea_features(opts, protection_cfg)" in src

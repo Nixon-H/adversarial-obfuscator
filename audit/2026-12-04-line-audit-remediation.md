@@ -2715,3 +2715,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1525 (high) REAL PRODUCT FIX: oversized evidence files are head-sampled (first cap-bytes scanned) instead of silently skipped -- large generated artifacts, the files most relevant to evidence validation, were invisible to the scanner. Boundary honesty pinned: claims beyond the cap are not claimed as coverage.
 
 - LA-1511 (high): fallback-guard coverage is now exact -- len(guarded) == len(live) with prose comment mentions excluded precisely (a # before the match on its line). Measurement showed the -1 tolerance existed only because a comment line mentions _exec_fallback() in prose; the tolerance would have hidden exactly one real unguarded call. All 6 live call sites verified guarded. LA-1512 verified already root-fixed (production policy function invoked behaviorally both directions).
+
+- LA-1516 (high): CLI feature-subtraction extracted into production helper _subtract_disabled_rea_features and invoked behaviorally by the test -- the local simulation passed even with the production loop deleted. Positive and negative controls pin subtraction direction.
