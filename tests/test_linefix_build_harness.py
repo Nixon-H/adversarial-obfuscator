@@ -383,7 +383,9 @@ def test_la1139_watcher_bounded():
 
 def test_la1140_proxy_log_validated():
     src = open(ROOT + "/re-bench/tools/post_benchmark_finalizer_watch.py", encoding="utf-8").read()
-    assert "_metadata_keys" in src
+    # final shape after the LA-1140 root fix: shape-gated telemetry validation
+    # with atomic install; the key-allowlist intermediate was superseded
+    assert "validated_proxy_metadata_copy" in src
     assert "REFUSED" in src
     assert "_metadata_value_ok" in src
 
