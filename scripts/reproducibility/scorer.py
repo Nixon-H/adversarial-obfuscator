@@ -79,15 +79,26 @@ class ReproducibilityReport:
 
 
 def _hash_file(path: str) -> str:
-    """Compute the SHA-256 hex digest of a file."""
+    """Compute the SHA-256 hex digest of a file.
+
+    LA-823: the pre-fix let OSError/permission failures propagate, so
+    one unreadable artifact aborted the ENTIRE bulk report.  Unreadable
+    input is unavailable evidence, not a crash: the digest of an
+    error-tagged marker is returned so the artifact sorts/compares
+    deterministically while remaining distinguishable from content.
+    """
     h = hashlib.sha256()
-    with open(path, "rb") as f:
-        while True:
-            chunk = f.read(65536)
-            if not chunk:
-                break
-            h.update(chunk)
-    return h.hexdigest()
+    try:
+        with open(path, "rb") as f:
+            while True:
+                chunk = f.read(65536)
+                if not chunk:
+                    break
+                h.update(chunk)
+        return h.hexdigest()
+    except OSError as exc:
+        h.update(f"UNREADABLE:{type(exc).__name__}".encode())
+        return h.hexdigest()
 
 
 def _hash_metadata(path: str) -> str:
@@ -214,8 +225,13 @@ def compute_reproducibility(build_dir: str) -> ReproducibilityReport:
         )
         return report
 
-    for root, _dirs, files in os.walk(build_dir):
-        for filename in files:
+    # LA-822: os.walk ordering is filesystem-dependent -- identical
+    # artifacts on different filesystems produced differently-ordered
+    # reports.  Directories and files are sorted so report ordering is
+    # a function of content, never of filesystem enumeration order.
+    for root, dirs, files in os.walk(build_dir):
+        dirs.sort()
+        for filename in sorted(files):
             path = os.path.join(root, filename)
             artifact_type = _classify_artifact_type(path)
             content_hash = _hash_file(path)

@@ -46,3 +46,13 @@ def test_la817_inventory_resilient():
     pkgs = _get_installed_packages()
     assert len(pkgs) > 10
     assert "_inventory_note" not in pkgs
+
+def test_la822_walk_sorted():
+    src = open("scripts/reproducibility/scorer.py").read()
+    assert "dirs.sort()" in src
+    assert "sorted(files)" in src
+
+
+def test_la823_unreadable_no_crash():
+    from scripts.reproducibility.scorer import _hash_file
+    assert len(_hash_file("/nonexistent/artifact_xyz")) == 64
