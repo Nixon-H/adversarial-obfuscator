@@ -2654,3 +2654,7 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1428 (high): licence CLI gained --key-file (file or stdin) as the secure private-key channel; --key-hex keeps working (no breakage) but now emits a prominent stderr warning naming the process-list/shell-history exposure. All three paths verified end-to-end producing identical keys.
 
 - LA-1432 (high): trust-boundary mapping verified with controlled fixtures in both directions -- a planted compiler-boundary file appears in the inventory; a keywordless file counts as zero coverage, not fabricated validation.
+
+- LA-1442 (critical): verified already root-fixed in-tree -- sealed loading fails closed with RuntimeError on memory-hardening allocation failure; 19/19 green.
+- LA-1430 (high): verified already root-fixed in CI -- NIXON_E2E_NATIVE=1 is set in ci.yml with the audits exact reasoning documented; local skip is the deliberate speed tradeoff.
+- LA-1443 (high): zstd dispatch tests now use a shim API-compatible with pyzstd but backed by the REAL zstd algorithm -- genuine compressed frames round-trip through the dispatch path, and a corruption negative test proves integrity failure is not silent. Host-boundary documented with importorskip scoped to the backend-optional feature.

@@ -1895,3 +1895,15 @@ def test_la1432_controlled_boundary():
     src = open(ROOT + "/tests/test_trust_boundary.py", encoding="utf-8").read()
     assert "test_controlled_boundary_inventory_reflects_real_content" in src
     assert "test_controlled_validation_keyword_counting_is_real" in src
+
+
+def test_la1443_real_zstd_backend():
+    src = open(ROOT + "/tests/test_loader_module_security.py", encoding="utf-8").read()
+    assert "RealBackedZstdDecompressor" in src
+    assert "test_stream_snippet_zstd_corruption_is_not_silent" in src
+    assert "byte 0x04 terminates" not in src
+
+
+def test_la1442_fail_closed_pinned():
+    src = open(ROOT + "/obfuscator/section_split.py", encoding="utf-8").read()
+    assert "memory hardening unavailable" in src

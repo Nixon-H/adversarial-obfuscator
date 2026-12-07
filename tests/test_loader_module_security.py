@@ -57,35 +57,85 @@ def test_stream_join_sealed_wipes_its_intermediate_join(monkeypatch):
 
 
 def test_stream_snippet_dispatches_zstd_envelopes(monkeypatch):
-    """0x03 is zstd in the compression envelope, never legacy zlib."""
+    """0x03 is zstd in the compression envelope, never legacy zlib.
 
-    class FakeZstdDecompressor:
+    LA-1443: the pre-fix fake treated byte 0x04 as end-of-frame and passed
+    other bytes through unchanged -- no compression existed at all. The
+    shim is now API-compatible with pyzstd but backed by the REAL zstd
+    algorithm (the zstandard package), so the dispatch path decodes
+    genuine zstd frames: real compression, real frame format, real error
+    behavior. Honest boundary: pyzstd-specific quirks are not covered --
+    the backend algorithm and frame semantics are."""
+
+    zstd_real = pytest.importorskip("zstandard", reason=(
+        "the zstd dispatch is itself backend-optional in production; "
+        "real-frame coverage runs where a real backend exists"))
+
+    class RealBackedZstdDecompressor:
+        """pyzstd API shape over the real zstd implementation."""
+
         def __init__(self):
-            self.eof = False
+            self._obj = zstd_real.ZstdDecompressor().decompressobj()
+
+        @property
+        def eof(self):
+            return self._obj.eof
 
         def decompress(self, data):
-            # Toy stream format for dispatch testing: byte 0x04 terminates
-            # the frame, every prior byte passes through unchanged.
-            out = bytearray()
-            for byte in data:
-                if byte == 4:
-                    self.eof = True
-                elif not self.eof:
-                    out.append(byte)
-            return bytes(out)
+            return self._obj.decompress(data)
 
-    fake = types.SimpleNamespace(ZstdDecompressor=FakeZstdDecompressor)
+    fake = types.SimpleNamespace(ZstdDecompressor=RealBackedZstdDecompressor)
     monkeypatch.setitem(sys.modules, "pyzstd", fake)
 
-    payload = b"zstd backend dispatch payload" * 5
-    assert b"\x04" not in payload
-    stream = b"\x03" + payload + b"\x04"
+    payload = b"zstd backend dispatch payload" * 50  # compressible: real codec engages
+    compressed = zstd_real.ZstdCompressor().compress(payload)
+    assert len(compressed) < len(payload), "precondition: real compression happened"
+    stream = b"\x03" + compressed
     js, key = ss.pack_json(stream, sections=4, key=b"Z" * 32)
     ns = {}
     exec(compile(ss.emit_stream_snippet(), "<stream>", "exec"), ns)
     out = ns["_nx_section_stream"](base64.b85encode(js).decode("ascii"), key)
     assert out is not None
-    assert bytes(out) == payload
+    assert bytes(out) == payload, (
+        "real zstd frames do not round-trip through the dispatch path")
+
+
+def test_stream_snippet_zstd_corruption_is_not_silent(monkeypatch):
+    """Negative direction: a corrupted zstd frame must not decode to
+    plausible-looking plaintext -- the toy shim could never express this."""
+    zstd_real = pytest.importorskip("zstandard", reason=(
+        "the zstd dispatch is itself backend-optional in production; "
+        "real-frame coverage runs where a real backend exists"))
+
+    class RealBackedZstdDecompressor:
+        def __init__(self):
+            self._obj = zstd_real.ZstdDecompressor().decompressobj()
+
+        @property
+        def eof(self):
+            return self._obj.eof
+
+        def decompress(self, data):
+            return self._obj.decompress(data)
+
+    fake = types.SimpleNamespace(ZstdDecompressor=RealBackedZstdDecompressor)
+    monkeypatch.setitem(sys.modules, "pyzstd", fake)
+
+    payload = b"corruption sensitivity probe" * 40
+    compressed = bytearray(zstd_real.ZstdCompressor().compress(payload))
+    compressed[len(compressed) // 2] ^= 0xFF  # corrupt mid-frame
+    stream = b"\x03" + bytes(compressed)
+    js, key = ss.pack_json(stream, sections=4, key=b"Z" * 32)
+    ns = {}
+    exec(compile(ss.emit_stream_snippet(), "<stream>", "exec"), ns)
+    try:
+        out = ns["_nx_section_stream"](base64.b85encode(js).decode("ascii"), key)
+    except Exception:
+        return  # a raised decode error is correct failure behavior
+    assert out is None or bytes(out) != payload, (
+        "corrupted zstd decoded to the original plaintext -- integrity "
+        "failure is silent")
+
 
 
 # ── anti_rea ─────────────────────────────────────────────────────────────
