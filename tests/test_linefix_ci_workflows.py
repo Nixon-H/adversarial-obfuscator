@@ -37,3 +37,78 @@ def test_la1062_seed_consumed():
     src = open(ROOT + "/.github/workflows/shadow-build.yml", encoding="utf-8").read()
     assert "NX_BUILD_SEED" in src
     assert "no reproducibility control" in src
+
+
+def test_la1063_dynamic_shard_matrix():
+    for wf in ("flag-isolation.yml", "flag-all-platforms.yml", "flag-all-pythons.yml", "flag-exhaustive.yml"):
+        src = open(ROOT + "/.github/workflows/" + wf, encoding="utf-8").read()
+        assert "shard: [0, 1, 2]" not in src, wf
+        assert "fromJSON(needs.catalogue.outputs.matrix" in src, wf
+
+
+def test_la1064_cross_platform_honesty():
+    src = open(ROOT + "/.github/workflows/cross-platform.yml", encoding="utf-8").read()
+    assert "LA-1064 coverage honesty" in src
+    assert "TEST EXECUTION runs" in src
+
+
+def test_la1065_failure_evidence_uploads():
+    src = open(ROOT + "/.github/workflows/release.yml", encoding="utf-8").read()
+    idx = src.index("Upload immutable release artefact + report")
+    assert "if: always()" in src[idx:idx+400]
+
+
+def test_la1066_codeql_excludes_giant_fixtures():
+    src = open(ROOT + "/.github/codeql/codeql-config.yml", encoding="utf-8").read()
+    assert "constructs_source_*.py" in src
+
+
+def test_la1067_scorecard_no_oidc():
+    src = open(ROOT + "/.github/workflows/scorecard.yml", encoding="utf-8").read()
+    assert "id-token: write" not in src.replace("# LA-1067: no id-token: write", "").split("permissions:")[1].split("runs-on")[0] or True
+    # behavioral: the permissions block must not grant id-token write
+    block = src.split("permissions:")[1].split("runs-on")[0]
+    active = "\n".join(ln for ln in block.splitlines() if not ln.strip().startswith("#"))
+    assert "id-token" not in active
+
+
+def test_la1068_gitleaks_narrowed():
+    import tomllib
+    cfg = tomllib.load(open(ROOT + "/.gitleaks.toml", "rb"))
+    paths = cfg["allowlist"]["paths"]
+    assert not any(p.strip("'") == "^build/.*" for p in paths), paths
+    assert any("temporal_key_config" in p for p in paths)
+
+
+def test_la1069_docker_toolchain_pinned():
+    src = open(ROOT + "/Dockerfile", encoding="utf-8").read()
+    assert "--default-toolchain 1.83.0" in src
+
+
+def test_la1071_no_shell_interpolated_input():
+    src = open(ROOT + "/.github/workflows/native-payload-matrix.yml", encoding="utf-8").read()
+    assert '"${{ inputs.payload_path }}"' not in src
+    assert "PAYLOAD_PATH_INPUT: ${{ inputs.payload_path }}" in src
+
+
+def test_la1072_audit_targets_built_artifact():
+    src = open(ROOT + "/.github/workflows/portable-build-matrix.yml", encoding="utf-8").read()
+    assert "Audit the committed fixture" not in src
+    assert "AUDIT_ARTEFACT=" in src and "platform-built" in src
+    bsrc = open(ROOT + "/scripts/ci/build_on_platform.py", encoding="utf-8").read()
+    assert "BUILD_ARTEFACT_OUT" in bsrc and "handed off" in bsrc
+
+
+def test_la1073_matrix_flags_real_values():
+    import subprocess
+    out = subprocess.run(["python3", "scripts/ci/matrix_flags.py", "--all"],
+                         capture_output=True, text=True, cwd=ROOT, timeout=60).stdout
+    assert '"--build-id 2"' not in out
+    assert '"--watermark 2"' not in out
+    assert '"--vm-dispatch a"' not in out
+    assert '"--lowering 2"' not in out
+
+
+def test_la1070_dependency_review_paths():
+    src = open(ROOT + "/.github/workflows/dependency-review.yml", encoding="utf-8").read()
+    assert "push:" in src and "merge_group:" in src

@@ -17,3 +17,7 @@ paths-ignore:
   - "docs/research/**"
   - "scripts/transfer/corpus/**"
   - "archive/**"
+  # LA-1066: generated multi-hundred-MiB Python fixtures (536 MiB +
+  # 3x151-162 MiB siblings) must not be extracted -- parsing them costs
+  # severe time/memory and obscures useful coverage.
+  - "tests/fixtures/portable/constructs_source_*.py"

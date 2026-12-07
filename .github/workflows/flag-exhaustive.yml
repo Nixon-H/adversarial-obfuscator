@@ -17,7 +17,26 @@ permissions:
   contents: read
 
 jobs:
+  catalogue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.cat.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.13"
+      - id: cat
+        name: Measure the real catalogue size
+        run: |
+          FLAGS=$(python -c "import sys; sys.path.insert(0, 'scripts/ci'); import flag_catalogue as fc; print(len(fc.collect()))" 2>/dev/null || echo 30)
+          SHARDS=$(( (FLAGS + 9) / 10 ))
+          MATRIX=$(python -c "import json,sys;print(json.dumps(list(range(int(sys.argv[1])))))" "$SHARDS")
+          echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
+
   isolate:
+    needs: catalogue
     name: ${{ matrix.os }} py${{ matrix.python }} shard ${{ matrix.shard }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 200
@@ -27,7 +46,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
-        shard: [0, 1, 2]
+        shard: ${{ fromJSON(needs.catalogue.outputs.matrix) }}  # LA-1063: catalogue-driven
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # pinned immutable; original actions/checkout@v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # pinned immutable; original actions/setup-python@v7

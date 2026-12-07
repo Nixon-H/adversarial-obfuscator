@@ -85,7 +85,12 @@ jobs:
       - name: Build + verify + manifest
         env:
           BUILDER_TAG: github
-        run: python scripts/ci/native_payload_build.py --payload "${{ inputs.payload_path }}" --out "native-out-${{ matrix.target }}" --builder github
+          PAYLOAD_PATH_INPUT: ${{ inputs.payload_path }}
+          MATRIX_TARGET: ${{ matrix.target }}
+        # LA-1071 root fix: the free-form dispatch input is passed through
+        # the environment -- NEVER shell-interpolated.  A quote-containing
+        # value could otherwise break out and inject shell syntax.
+        run: python scripts/ci/native_payload_build.py --payload "$PAYLOAD_PATH_INPUT" --out "native-out-$MATRIX_TARGET" --builder github
         shell: bash
       - name: Confirm artifact contents
         shell: bash

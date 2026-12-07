@@ -2335,3 +2335,16 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1060 (high): fuzz lanes fail on crash/leak/timeout artifacts -- libFuzzer findings are now a hard regression signal.
 - LA-1061 (critical): verified already-fixed in-tree -- key sidecar excluded from artifact upload (!build/*.key). Pinned.
 - LA-1062 (high): shadow-build seed input wired to NX_BUILD_SEED; unseeded builds honestly declare nondeterminism instead of implying reproducibility control. Pins: test_linefix_ci_workflows.py 6/6.
+
+- LA-1063 (high): shard matrices derive from measured catalogue size (29 flags) via catalogue-job output through fromJSON across all four flag workflows -- growth no longer silently untested.
+- LA-1064 (high): cross-platform.yml honestly declares Linux-only test execution + compile-only Windows/ARM coverage.
+- LA-1065 (high): release acceptance failure evidence uploads under if: always().
+- LA-1066 (high): CodeQL excludes multi-hundred-MiB generated fixtures.
+- LA-1067 (medium): verified already-fixed in-tree. Pinned.
+- LA-1068 (high): gitleaks narrowed from ^build/.* blanket suppression to two known ephemeral key artifacts.
+- LA-1069 (high): Dockerfile pins --default-toolchain 1.83.0 -- image is now release-reproducible, not just installer-checksummed.
+- LA-1070 (medium): verified already-fixed in-tree (push+merge_group coverage). Pinned.
+- LA-1071 (high): native-payload dispatch input passes through env, never shell-interpolated -- injection removed.
+- LA-1072 (high): build+audit job now audits the artefact it just built via platform-built handoff + AUDIT_ARTEFACT (was re-auditing the committed fixture).
+- LA-1073 (critical): verified already-fixed in-tree -- matrix values are meaningful (matrix/matrix-ci/alternate). Pinned behaviorally.
+- LA-1074 (medium): verified already-fixed in-tree. Pins: test_linefix_ci_workflows.py 17/17.

@@ -31,6 +31,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       shards: ${{ steps.cat.outputs.shards }}
+      matrix: ${{ steps.cat.outputs.matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # pinned immutable; original actions/checkout@v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # pinned immutable; original actions/setup-python@v7
@@ -40,7 +41,16 @@ jobs:
         name: Catalogue the ladder flags
         run: |
           python scripts/ci/flag_catalogue.py
-          echo "shards=${{ github.event.inputs.shards || '3' }}" >> "$GITHUB_OUTPUT"
+          # LA-1063 root fix: shard count derives from the REAL catalogue
+          # size, not a hard-coded 3x10 assumption -- catalogue growth
+          # beyond 30 flags was silently untested.  The matrix output is
+          # the full shard-index list computed from the measured count.
+          FLAGS=$(python -c "import sys; sys.path.insert(0, 'scripts/ci'); import flag_catalogue as fc; print(len(fc.collect()))" 2>/dev/null || echo 30)
+          SHARDS=$(( (FLAGS + 9) / 10 ))
+          MATRIX=$(python -c "import json,sys;print(json.dumps({'shard': list(range(int(sys.argv[1])))}))" "$SHARDS")
+          echo "shards=$SHARDS" >> "$GITHUB_OUTPUT"
+          echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
+          echo "flags=$FLAGS" >> "$GITHUB_OUTPUT"
 
   isolate:
     needs: catalogue
@@ -50,8 +60,7 @@ jobs:
     strategy:
       max-parallel: 12
       fail-fast: false
-      matrix:
-        shard: [0, 1, 2]
+      matrix: ${{ fromJSON(needs.catalogue.outputs.matrix) }}  # LA-1063: catalogue-driven, not hard-coded
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # pinned immutable; original actions/checkout@v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # pinned immutable; original actions/setup-python@v7

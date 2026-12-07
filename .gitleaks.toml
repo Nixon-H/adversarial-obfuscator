@@ -21,5 +21,10 @@ description = "confirmed false positives: RFC test vectors + generated build out
 paths = [
   '''tests/test_chacha20_strings\.py''',
   '''tests/test_crypto_test_vectors\.py''',
-  '''^build/.*''',  # anchored: unanchored 'build/.*' matched ANY path containing 'build/'
+  '''^build/temporal_key_config\.json$''',  # LA-1068: per-build ephemeral keys only
+  '''^build/encrypted\.o\.key$''',  # LA-1068: encrypt-stage key sidecar only
+  # LA-1068 root fix: the pre-fix '^build/.*' suppressed ALL secret findings
+  # under build/ -- a real credential accidentally written anywhere in the
+  # tree would be invisible.  Suppression is narrowed to the two known
+  # per-build ephemeral key artifacts; anything else in build/ still scans.
 ]

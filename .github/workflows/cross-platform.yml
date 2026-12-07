@@ -3,6 +3,14 @@ name: Cross-Platform
 on:
   workflow_call:
   workflow_dispatch:
+# LA-1064 coverage honesty: despite the workflow name, TEST EXECUTION runs
+# on Linux x86_64 only.  The Windows/ARM jobs below are compile-checks
+# (cargo check cross-compilation) -- no artifact executes on the target
+# OS/architecture.  What this workflow actually measures:
+#   - Python test suite on Linux across Python 3.10-3.14 (execution)
+#   - Windows/ARM targets compile (not run)
+# It does NOT measure Windows/macOS/ARM runtime behaviour.  The name is
+# retained for badge/URL stability; this header is the honest contract.
 # Least privilege: read-only default token.
 permissions:
   contents: read

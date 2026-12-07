@@ -261,6 +261,15 @@ def main():
         except Exception as exc:  # noqa: BLE001
             print("could not keep the artefact:", exc)
         return 1
+    # LA-1072: hand the just-built artefact to downstream steps at a stable
+    # workspace path -- the pre-fix audit step re-verified the committed
+    # fixture because the artefact lived only in this script's tempdir.
+    handoff = os.environ.get(
+        "BUILD_ARTEFACT_OUT",
+        os.path.join(ROOT, "platform-built", "demo_protected.py"))
+    os.makedirs(os.path.dirname(handoff), exist_ok=True)
+    shutil.copy(built, handoff)
+    print("artefact handed off at:", handoff)
     print("PASS: built on", sys.platform, "and ran correctly")
     return 0
 

@@ -102,8 +102,12 @@ jobs:
         run: pip install --require-hashes -r requirements.lock
       - name: Build on this platform
         run: python scripts/ci/build_on_platform.py
-      - name: Audit the committed fixture
-        run: python scripts/ci/verify_artefact.py
+      - name: Audit the artefact built on this platform
+        # LA-1072 root fix: the audit now verifies the artefact this job
+        # just built (handed off at platform-built/), not the checked-in
+        # fixture -- the pre-fix step audited the fixture again despite the
+        # job's stated purpose.
+        run: AUDIT_ARTEFACT="$GITHUB_WORKSPACE/platform-built/demo_protected.py" python scripts/ci/verify_artefact.py
 
   audit-has-teeth:
     # An audit that cannot fail proves nothing: point it at a file that prints

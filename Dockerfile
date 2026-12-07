@@ -24,8 +24,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # refresh with: curl -sSf https://sh.rustup.rs | sha256sum
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup-init.sh \
     && echo "d890e2fef6fa991b19cde2e608199bc1dca4e37f41f884edf8849ff693048de6  /tmp/rustup-init.sh" | sha256sum -c - \
-    && sh /tmp/rustup-init.sh -y \
+    && sh /tmp/rustup-init.sh -y --default-toolchain 1.83.0 \
     && rm /tmp/rustup-init.sh
+# LA-1069: the toolchain itself is now pinned (1.83.0) -- the pre-fix
+# checksummed the installer script but let it resolve a mutable default
+# toolchain at build time, so identical Dockerfiles produced different
+# compilers and the image was not release-reproducible.  Refresh
+# deliberately: bump the version here, verify the relay build, commit.
 ENV PATH="/root/.cargo/bin:${PATH}"
 
 # Add cross-compilation targets
