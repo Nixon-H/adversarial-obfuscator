@@ -3,15 +3,27 @@
 
 Usage: python3 scripts/profile_pipeline.py [--output profile.stats]
 """
+import argparse
 import cProfile
+import os
 import pstats
 import sys
-import os
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 SOURCE = "def add(a, b):\n    return a + b\n" * 10
-OUTPUT = sys.argv[1] if len(sys.argv) > 1 else "pipeline.prof"
+DEFAULT_OUTPUT = "pipeline.prof"
+
+
+def _parse_args(argv=None):
+    """Parse the documented CLI instead of treating sys.argv[1] as a path."""
+    parser = argparse.ArgumentParser(
+        description="Profile the obfuscation pipeline to find hot spots.")
+    parser.add_argument(
+        "--output", default=DEFAULT_OUTPUT,
+        help="profile statistics output path (default: %(default)s)")
+    return parser.parse_args(argv)
+
 
 def run():
     from obfuscator.core import ObfuscationTransformer
@@ -19,9 +31,16 @@ def run():
     for _ in range(5):
         t.transform(SOURCE)
 
-if __name__ == "__main__":
-    cProfile.run("run()", OUTPUT)
-    p = pstats.Stats(OUTPUT)
+
+def main(argv=None):
+    args = _parse_args(argv)
+    cProfile.run("run()", args.output)
+    p = pstats.Stats(args.output)
     p.sort_stats("cumtime").print_stats(20)
-    print(f"\nProfile saved to {OUTPUT}")
-    print("View with: python3 -m pstats {OUTPUT}")
+    print(f"\nProfile saved to {args.output}")
+    print(f"View with: python3 -m pstats {args.output}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

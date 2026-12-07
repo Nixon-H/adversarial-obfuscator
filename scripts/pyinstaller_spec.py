@@ -38,28 +38,77 @@ def _stdlib_names() -> frozenset:
     return _FALLBACK_STDLIB
 
 
+class HiddenImportScanError(ValueError):
+    """Hidden-import scan cannot honestly certify completeness.
+
+    Attributes carry the partial evidence so a caller that explicitly
+    chooses best-effort degradation can use it; silently returning it as a
+    complete answer is not allowed (LA-783).
+    """
+
+    def __init__(self, message, partial_imports=None, unresolved_dynamic=None):
+        super().__init__(message)
+        self.partial_imports = list(partial_imports or [])
+        self.unresolved_dynamic = list(unresolved_dynamic or [])
+
+
 def collect_hidden_imports(source: str) -> list[str]:
-    """Scan *source* for imports; return sorted third-party top-level names."""
+    """Scan *source* for imports; return sorted third-party top-level names.
+
+    Covers static imports plus literal ``__import__("pkg")`` and
+    ``importlib.import_module("pkg")`` calls.  Malformed source and
+    non-literal/runtime-selected dynamic imports raise
+    HiddenImportScanError: the scan cannot certify completeness, so absence
+    of imports must never be fabricated.  Runtime plugin systems using other
+    indirection remain outside static evidence and are an honest boundary.
+    """
     try:
         tree = _ast.parse(source)
-    except SyntaxError:
-        return []
+    except SyntaxError as exc:
+        raise HiddenImportScanError(
+            "cannot scan malformed Python source for hidden imports: %s"
+            % exc) from exc
     stdlib = _stdlib_names()
     found: set[str] = set()
+    unresolved_dynamic: list[str] = []
+
+    def add_module(module_name):
+        top = (module_name or "").split(".")[0].strip()
+        if top:
+            found.add(top)
+
     for node in _ast.walk(tree):
         if isinstance(node, _ast.Import):
             for alias in node.names:
-                top = (alias.name or "").split(".")[0].strip()
-                if top:
-                    found.add(top)
+                add_module(alias.name)
         elif isinstance(node, _ast.ImportFrom):
             if node.level:  # relative import — local package, skip
                 continue
             if node.module:
-                top = node.module.split(".")[0].strip()
-                if top:
-                    found.add(top)
-    return sorted(n for n in found if n and n not in stdlib)
+                add_module(node.module)
+        elif isinstance(node, _ast.Call) and node.args:
+            dynamic = False
+            if isinstance(node.func, _ast.Name) and node.func.id == "__import__":
+                dynamic = True
+            elif isinstance(node.func, _ast.Attribute) and node.func.attr == "import_module":
+                dynamic = True
+            if dynamic:
+                first = node.args[0]
+                if isinstance(first, _ast.Constant) and isinstance(first.value, str):
+                    add_module(first.value)
+                else:
+                    unresolved_dynamic.append(
+                        "line %s: non-literal dynamic import"
+                        % getattr(node, "lineno", "?"))
+    result = sorted(n for n in found if n and n not in stdlib)
+    if unresolved_dynamic:
+        raise HiddenImportScanError(
+            "hidden-import scan incomplete: runtime-selected dynamic import(s): %s"
+            % "; ".join(unresolved_dynamic),
+            partial_imports=result,
+            unresolved_dynamic=unresolved_dynamic,
+        )
+    return result
 
 
 def generate_spec(
