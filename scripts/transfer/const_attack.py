@@ -87,7 +87,7 @@ def _flatten(seq, flatten):
             yield item
 
 
-def _walk(code, flatten=FLATTEN_SEQUENCES):
+def _walk(code, flatten=FLATTEN_SEQUENCES, stats=None):
     """Yield every non-code constant in *code*, recursing into nested codes.
 
     On 3.10 the compiler stores a def's qualname as a plain string
@@ -101,11 +101,21 @@ def _walk(code, flatten=FLATTEN_SEQUENCES):
     consts = code.co_consts
     for index, const in enumerate(consts):
         if isinstance(const, types.CodeType):
-            for inner in _walk(const, flatten):
+            for inner in _walk(const, flatten, stats):
                 yield inner
         elif isinstance(const, str) and index:
             prev = consts[index - 1]
             if isinstance(prev, types.CodeType) and const == prev.co_name:
+                # LA-969: this suppression is POSITIONALLY AMBIGUOUS -- a
+                # program that genuinely contains the string literal
+                # equal to the enclosing function's name in the qualname
+                # slot is indistinguishable from the compiler's qualname
+                # emission.  The drop is counted and surfaced rather
+                # than silent: consumers can see exactly how much of the
+                # profile is missing by construction.
+                if stats is not None:
+                    stats["qualname_suppressed"] = (
+                        stats.get("qualname_suppressed", 0) + 1)
                 continue
             yield const
         elif flatten and isinstance(const, (tuple, frozenset)):
@@ -135,8 +145,8 @@ def _inline_small_ints(code):
             yield ins.arg
 
 
-def _inline_or_const_walk(code, flatten):
-    for value in _walk(code, flatten):
+def _inline_or_const_walk(code, flatten, stats=None):
+    for value in _walk(code, flatten, stats):
         yield value
     # Inline operands live per code object, so walk the nested ones too.
     stack = [code]
@@ -167,7 +177,8 @@ def extract(source, flatten=None):
         return {"ok": False, "reason": "compile-error: %s" % (exc,)}
     values = set()
     by_tag = {"i": set(), "f": set(), "b": set(), "s": set()}
-    for const in _inline_or_const_walk(top, flatten):
+    stats = {}
+    for const in _inline_or_const_walk(top, flatten, stats):
         tag = _tag(const)
         if tag is None:
             continue
@@ -176,7 +187,26 @@ def extract(source, flatten=None):
         except TypeError:                                     # pragma: no cover
             continue
         by_tag[tag].add(const)
-    return {"ok": True, "values": values, "by_tag": by_tag, "n": len(values)}
+    # LA-968: the profile is a COMPILER-CONSTANT-POOL measurement, not a
+    # pure program-literal set.  Compiler-generated constants (dead-code
+    # remnants, optimized representations, metadata artifacts) are
+    # inseparable from program literals at this representation; the
+    # exclusion rules (underscore-prefixed strings, bools by design)
+    # drop genuine literals when they collide with the rules.  These
+    # semantics are declared machine-readably so no consumer can read
+    # the profile as the literal set the program contains.
+    return {"ok": True, "values": values, "by_tag": by_tag, "n": len(values),
+            "profile_semantics": "compiler_constant_pool_proxy_not_pure_literal_set",
+            "exclusion_rules_visible": {
+                "underscore_prefixed_strings_excluded": True,
+                "bools_excluded_by_design": True,
+                "qualname_slots_suppressed_positionally": True,
+            },
+            "version_dependence": ("CPython bytecode representation, constant "
+                                   "folding, and inline literal opcodes vary by "
+                                   "interpreter version; cross-version comparisons "
+                                   "carry unquantified uncertainty"),
+            "qualname_suppressed_count": stats.get("qualname_suppressed", 0)}
 
 
 def score(p_i, b_j, tag=None):
