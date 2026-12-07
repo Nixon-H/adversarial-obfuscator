@@ -42,3 +42,32 @@ def test_la1080_blob_tempdir_cleanup():
     src = open(ROOT + "/pydeobsbench/extract_blob.py", encoding="utf-8").read()
     assert "auto_outdir" in src
     assert "shutil.rmtree(outdir" in src
+
+
+def test_la1081_rc_sticky():
+    src = open(ROOT + "/pydeobsbench/extract_blob.py", encoding="utf-8").read()
+    assert "rc is sticky" in src
+    assert "LA-1081" in src
+
+
+def test_la1082_truncation_reported():
+    import sys
+    sys.path.insert(0, ROOT)
+    from pydeobsbench.safe_parse import extract_strings, LAST_SCAN
+    big = b"A" * (70 << 20)  # 70 MiB -- beyond the 64 MiB cap
+    extract_strings(big)
+    assert LAST_SCAN["truncated"] is True
+    assert LAST_SCAN["input_bytes"] == len(big)
+    small = b"short-strings-here"
+    extract_strings(small)
+    assert LAST_SCAN["truncated"] is False
+
+
+def test_la1083_utf8_not_corrupted():
+    import sys
+    sys.path.insert(0, ROOT)
+    from pydeobsbench.safe_parse import extract_strings
+    blob = "validutf8name".encode() + b"\xff" + "morevalid".encode() + b" padding!!"
+    out = extract_strings(blob)
+    joined = "\n".join(out)
+    assert "validutf8name" in joined

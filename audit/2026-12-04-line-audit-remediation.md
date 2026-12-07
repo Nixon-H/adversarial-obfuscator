@@ -2355,3 +2355,7 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1078 (medium): verified already-fixed in-tree (MASTER_KEY absent from containers). Pinned.
 - LA-1079 (critical): verified already-fixed in-tree -- platform-key basename validation plus realpath containment, fail-closed. Pinned.
 - LA-1080 (high): auto-created blob tempdirs are removed after analysis; decrypted key material no longer persists in /tmp. Pins: test_linefix_build_harness.py 6/6.
+
+- LA-1081 (medium): verified already-fixed in-tree (sticky rc). Pinned.
+- LA-1082 (high): scan coverage now machine-readable via LAST_SCAN -- truncation at the 64 MiB cap is reported (input/scanned/truncated/cap_hit), ending silent false negatives on the 151-536 MiB fixtures.
+- LA-1083 (medium): verified already-fixed in-tree (utf-8 errors=replace + separate latin-1 candidate). Pinned. Pins: test_linefix_build_harness.py 9/9.

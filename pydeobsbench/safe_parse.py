@@ -37,6 +37,14 @@ _RUN = re.compile(rb"[\x20-\x7e\xc2-\xf4][\x20-\x7e\x80-\xbf\xc2-\xf4]{7,}")
 _MAX_SCAN_BYTES = 64 << 20
 _MAX_STRINGS = 4000
 
+# LA-1082: coverage of the last scan.  The pre-fix capped input at 64 MiB
+# with no reporting, so leakage results for the repo's 151-536 MiB
+# generated fixtures were silent false negatives.  Scan metadata is now
+# machine-readable: callers can distinguish "fully scanned" from
+# "truncated at byte N of M".
+LAST_SCAN = {"input_bytes": 0, "scanned_bytes": 0, "truncated": False,
+             "string_cap_hit": False}
+
 
 def extract_strings(blob, min_len=8, limit=_MAX_STRINGS, max_bytes=_MAX_SCAN_BYTES):
     """Return printable string runs found in ``blob`` (no parsing, no imports).
@@ -48,9 +56,14 @@ def extract_strings(blob, min_len=8, limit=_MAX_STRINGS, max_bytes=_MAX_SCAN_BYT
     if not isinstance(blob, (bytes, bytearray, memoryview)):
         return []
     data = bytes(blob[:max_bytes])
+    LAST_SCAN["input_bytes"] = len(blob)
+    LAST_SCAN["scanned_bytes"] = len(data)
+    LAST_SCAN["truncated"] = len(data) < len(blob)
+    LAST_SCAN["string_cap_hit"] = False
     out = []
     for m in _RUN.finditer(data):
         if len(out) >= limit:
+            LAST_SCAN["string_cap_hit"] = True
             break
         run = m.group(0)
         if len(run) < min_len:
