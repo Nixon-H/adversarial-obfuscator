@@ -102,14 +102,108 @@ import shutil
 import statistics
 import sys
 import tempfile
-import types
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 
 from scripts.diversity.generator import generate_variant  # noqa: E402
 from scripts.transfer import blind_tasks, external_tasks  # noqa: E402
-from scripts.transfer.accumulating_attack import AccumulatingAttack  # noqa: E402
+
+
+# LA-955: the pre-fix executed every artefact IN THIS PROCESS -- once in
+# AccumulatingAttack.apply, again for candidate counting, and again for
+# survival profiles.  Module side effects, monkey-patched globals,
+# imports, randomness and mutable state leaked across cells (stdout was
+# hidden but nothing else was).  Artefact execution is now confined to
+# a fresh subprocess per measurement: the child re-imports the task
+# properties from their defining module (they are module-level objects,
+# so nothing needs serialising), executes the artefact exactly once per
+# measurement, and returns results as JSON.  A child crash or timeout
+# is measurement failure evidence, never a silent zero.
+import subprocess  # noqa: E402
+
+_TASK_MODULE_OF_GROUP = {
+    "blind": "scripts.transfer.blind_tasks",
+    "prior": "scripts.transfer.external_tasks",
+}
+
+_CHILD_DRIVER = r"""
+import json, sys, types, contextlib, io
+spec = json.load(open(sys.argv[1]))
+out = {"ok": False}
+try:
+    mod = __import__(spec["task_module"], fromlist=["TASKS"])
+    props = mod.TASKS[spec["task_name"]]["props"]
+    ns = {}
+    with contextlib.redirect_stdout(io.StringIO()):
+        exec(compile(spec["code"], "<artefact>", "exec"), ns)
+    fns = {n: v for n, v in ns.items() if isinstance(v, types.FunctionType)}
+    out["m"] = len(fns)
+    if spec["mode"] == "measure":
+        # probe counting through the production attack path, inside the
+        # child so its exec never touches the parent
+        import tempfile, os
+        sys.path.insert(0, spec["repo_root"])
+        from scripts.transfer.accumulating_attack import AccumulatingAttack
+        path = os.path.join(tempfile.mkdtemp(prefix="nxk_mx_"), "artefact.py")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(spec["code"])
+        with contextlib.redirect_stdout(io.StringIO()):
+            probes = AccumulatingAttack().apply(path, props)["probes"]
+        out["probes"] = probes
+    elif spec["mode"] == "profile":
+        remaining = sorted(fns)
+        profile = []
+        for pr in props:
+            if len(remaining) <= 1:
+                break
+            profile.append(len(remaining))
+            kept = []
+            for cand in remaining:
+                try:
+                    ok = bool(pr(fns[cand]))
+                except Exception:
+                    ok = False
+                if ok:
+                    kept.append(cand)
+            remaining = kept
+        out["profile"] = profile
+    out["ok"] = True
+except Exception as e:
+    out["error"] = "%s: %s" % (type(e).__name__, str(e)[:200])
+json.dump(out, open(sys.argv[2], "w"))
+"""
+
+
+def _run_isolated(spec, timeout=120):
+    """Run one artefact measurement in a fresh subprocess.
+
+    Returns the child's result dict; timeouts and nonzero exits are
+    measurement failures with explicit error evidence.
+    """
+    import tempfile as _tf
+    td = _tf.mkdtemp(prefix="nxk_mxspec_")
+    spec_path = os.path.join(td, "spec.json")
+    out_path = os.path.join(td, "out.json")
+    spec = dict(spec)
+    spec.setdefault("repo_root", os.path.dirname(os.path.dirname(
+        os.path.dirname(os.path.abspath(__file__)))))
+    with open(spec_path, "w", encoding="utf-8") as f:
+        json.dump(spec, f)
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-c", _CHILD_DRIVER, spec_path, out_path],
+            capture_output=True, timeout=timeout)
+        if os.path.exists(out_path):
+            with open(out_path, encoding="utf-8") as f:
+                return json.load(f)
+        return {"ok": False,
+                "error": "child produced no result (rc=%d): %s" % (
+                    proc.returncode, proc.stderr.decode()[:160])}
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "child timeout after %ds" % timeout}
+    finally:
+        shutil.rmtree(td, ignore_errors=True)
 
 # Copied from scripts/transfer/reproduce.py (via matched_families.py) so the
 # comparison is like-for-like.
@@ -143,24 +237,6 @@ def callable_count(code):
     return len(callables(code))
 
 
-def probed_candidates(code):
-    """The attacker's actual candidate base: types.FunctionType bindings.
-
-    `AccumulatingAttack.apply()` does
-
-        exec(compile(src, path, "exec"), tree_mod)
-        funcs = {n: v for n, v in tree_mod.items()
-                 if isinstance(v, types.FunctionType)}
-
-    so imported functions, module-level aliases and module-level closures count,
-    and classes do not.  This mirrors that line exactly.
-    """
-    ns = {}
-    with contextlib.redirect_stdout(io.StringIO()):
-        exec(compile(code, "<artefact>", "exec"), ns)
-    return sum(1 for v in ns.values() if isinstance(v, types.FunctionType))
-
-
 def pad_source(n):
     """Source text for n trivial no-op module-level callables."""
     return "".join("\ndef _nx_pad_%d():\n    return None\n" % i for i in range(n))
@@ -190,18 +266,25 @@ def generate(src, family, seed):
                                 {"master_seed": seed, "pass_sets": [family]})
 
 
-def measure(code, props):
+def measure(code, props, group=None, name=None):
     """Probes and candidate base for one artefact.
 
-    Probe count comes from the production path; the candidate base comes from a
-    second exec because `apply()` does not return it.
+    LA-955: artefact execution is confined to a fresh subprocess (the
+    child re-imports the task properties from their defining module --
+    group/name must identify it).  Child failure raises loudly:
+    contaminated or absent measurement is never silent evidence.
     """
-    path = os.path.join(_TMP, "artefact.py")
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(code)
-    with contextlib.redirect_stdout(io.StringIO()):
-        probes = AccumulatingAttack().apply(path, props)["probes"]
-    return {"probes": probes, "m": probed_candidates(code)}
+    if group is None or name is None:
+        raise ValueError("measure() requires the task group/name so the "
+                         "child can re-import properties (LA-955)")
+    res = _run_isolated({
+        "mode": "measure", "code": code,
+        "task_module": _TASK_MODULE_OF_GROUP[group],
+        "task_name": name})
+    if not res.get("ok"):
+        raise RuntimeError("isolated measurement failed for %s/%s: %s"
+                           % (group, name, res.get("error", "?")[:160]))
+    return {"probes": res["probes"], "m": res["m"]}
 
 
 def diff_from(cells, f1, f2):
@@ -269,7 +352,7 @@ def measure_all(groups):
         for fam, family in FAMILIES:
             for seed in SEEDS:
                 code = generate(src, family, seed)
-                got = measure(code, props)
+                got = measure(code, props, group, name)
                 data[(group, name, fam, seed)] = {
                     "group": group, "name": name, "path": path,
                     "props": props, "code": code,
@@ -304,7 +387,7 @@ def matched(data, group, name, pads, props):
         for seed in SEEDS:
             rec = data[(group, name, f, seed)]
             padded = add_pads(rec["code"], pads[(f, seed)])
-            got = measure(padded, props)
+            got = measure(padded, props, group, name)
             out[(f, seed)] = got
             expected = rec["probes"] + pads[(f, seed)]
             if got["probes"] != expected:
@@ -399,26 +482,17 @@ def check_profiles(data, group, name, pads, props):
         for f, _ in FAMILIES:
             rec = data[(group, name, f, seed)]
             code = add_pads(rec["code"], pads[(f, seed)])
-            ns = {}
-            with contextlib.redirect_stdout(io.StringIO()):
-                exec(compile(code, "<artefact>", "exec"), ns)
-            remaining = [n for n, v in ns.items()
-                         if isinstance(v, types.FunctionType)]
-            profile = []
-            for pr in props:
-                if len(remaining) <= 1:
-                    break
-                profile.append(len(remaining))
-                kept = []
-                for cand in remaining:
-                    try:
-                        ok = bool(pr(ns[cand]))
-                    except Exception:
-                        ok = False
-                    if ok:
-                        kept.append(cand)
-                remaining = kept
-            profiles[f] = tuple(profile)
+            # LA-955: survival profiling executes in a fresh subprocess;
+            # module side effects cannot leak across cells.
+            res = _run_isolated({
+                "mode": "profile", "code": code,
+                "task_module": _TASK_MODULE_OF_GROUP[group],
+                "task_name": name})
+            if not res.get("ok"):
+                raise RuntimeError(
+                    "isolated profiling failed for %s/%s/%s/%s: %s"
+                    % (group, name, f, seed, res.get("error", "?")[:160]))
+            profiles[f] = tuple(res["profile"])
         if len(set(profiles.values())) != 1:
             mismatches.append({"task": name, "seed": seed,
                                "profiles": {k: list(v)
