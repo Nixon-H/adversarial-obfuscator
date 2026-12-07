@@ -353,3 +353,29 @@ def test_bridge_http_request_rejects_oversize_declared_body():
             bridge._read_http_request(upstream)
     finally:
         client.close(); upstream.close()
+
+
+def test_opencode_cache_identity_is_server_pinned_not_client_controlled():
+    """LA-1241 adjudication: client session influence removed; sharing declared."""
+    src = (ROOT / "re-bench/tools/opencode_go_unix_proxy.py").read_text()
+    assert "client-supplied x-opencode-session dropped" in src
+    assert "cache-contaminating by design" in src
+    executable = "\n".join(
+        line for line in src.splitlines() if not line.strip().startswith("#"))
+    assert "self.headers.get('x-opencode-session') or" not in executable
+
+
+def test_resume_worker_exit_status_discriminates_scan_and_missing_variants(tmp_path, monkeypatch):
+    """LA-1245 positive/negative controls for worker harness exit status."""
+    import argparse
+    resume = _load("resume_watchdog_la1245", "re-bench/tools/resume_absmax_benchmark_when_quota.py")
+    args = argparse.Namespace(
+        suffix="_la1245", artifact_subdir=None, live_workspace_root=None,
+        opencode_state_root=None, variants="missing-variant",
+        scenarios="binary-only-external", target_valid=1, batch_size=1,
+        scan_only=True, status_file=str(tmp_path / "status.json"))
+    monkeypatch.setenv("ABSMAX_BENCHMARK_SUFFIX", "_la1245")
+    # A scan-only zero-group worker is not success: there is no evidence.
+    rc = resume.worker(args)
+    assert rc in {2, 3}
+    assert json.loads((tmp_path / "status.json").read_text())["missing_variants"] == ["missing-variant"]

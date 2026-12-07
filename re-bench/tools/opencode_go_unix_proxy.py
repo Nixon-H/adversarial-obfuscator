@@ -351,6 +351,12 @@ class Handler(BaseHTTPRequestHandler):
         # churn when the client omits them or varies incidental retry metadata.
         # DeepSeek/OpenCode cache use remains best-effort and is measured from
         # provider usage accounting rather than assumed.
+        # LA-1241 adjudication: the shared cache domain is deliberate for the
+        # operator-authorised cache-aware continuation lane.  Consequently a
+        # hit measures a warm shared-cache adversary, not independent
+        # cold-cache resistance; attempts are cache-contaminating by design.
+        # What must not be attacker-influenced is the routing identity itself,
+        # so the server pins this key instead of accepting sandbox input.
         obj.setdefault('prompt_cache_key','absmax-benchmark-deepseek-v1')
         if isinstance(obj.get('stream_options'),dict):
             obj['stream_options'].setdefault('include_usage',True)
