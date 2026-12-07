@@ -107,7 +107,11 @@ jobs:
         # just built (handed off at platform-built/), not the checked-in
         # fixture -- the pre-fix step audited the fixture again despite the
         # job's stated purpose.
-        run: AUDIT_ARTEFACT="$GITHUB_WORKSPACE/platform-built/demo_protected.py" python scripts/ci/verify_artefact.py
+        env:
+          # env-key rather than inline VAR=... assignment: the windows lane
+          # runs steps under pwsh, where the bash form is not a command.
+          AUDIT_ARTEFACT: ${{ github.workspace }}/platform-built/demo_protected.py
+        run: python scripts/ci/verify_artefact.py
 
   audit-has-teeth:
     # An audit that cannot fail proves nothing: point it at a file that prints
