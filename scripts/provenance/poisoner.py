@@ -14,6 +14,17 @@ class ProvenancePoisoner:
         "misleading_imports",
     ]
 
+    @classmethod
+    def categories_for_level(cls, level: int) -> list:
+        """The production level-to-categories mapping.
+
+        LA-1452: the test suite used to rebuild this mapping by hand, so
+        the documented progression existed nowhere in production. Level N
+        enables the first N categories in declaration order -- escalating
+        decoy sophistication with the protection level."""
+        level = max(0, min(int(level), len(cls.CATEGORIES)))
+        return list(cls.CATEGORIES[:level])
+
     def __init__(self, seed: int | None = None):
         self._rng = random.Random(seed) if seed is not None else random.Random()
         self._salt_var = "_NX_POISON_SALT_%08x" % self._rng.getrandbits(32)
@@ -460,39 +471,46 @@ def _nx_proto_decapsulate(session):
             "hmac",
         ]
 
+        # Root fix (pre-existing red-on-master): the pre-fix emitted LIVE
+        # try/except imports at module top level -- they executed at
+        # runtime (real cost: a present library actually gets imported)
+        # and were correctly invisible to the honest metric, because live
+        # imports are legitimate engineering, not narrative deception.
+        # The deception design is cost-free narrative: imports an analyst
+        # sees in the source but the runtime never executes. Emit them
+        # inside never-true constant-comparison guards -- the exact shape
+        # the confusion metric attributes to injection.
+        def _never_true():
+            a = self._rng.randint(2, 9)
+            # a % a is always 0, so comparing it against a NONZERO constant
+            # is constant-false for every a. The comparator must never be
+            # zero -- an even operand once made a guard constant-TRUE and
+            # the "dead" import executed (caught in verification).
+            nonzero = self._rng.randint(1, 9)
+            return ast.Compare(
+                left=ast.BinOp(
+                    left=ast.Constant(value=a),
+                    op=ast.Mod(),
+                    right=ast.Constant(value=a),
+                ),
+                ops=[ast.Eq()],
+                comparators=[ast.Constant(value=nonzero)],
+            )
+
         for imp in misleading_imports:
             if self._rng.random() < 0.7:
                 parts = imp.split(".")
                 if len(parts) == 1:
-                    guarded = ast.Try(
-                        body=[ast.Import(names=[ast.alias(name=imp, asname=None)])],
-                        handlers=[
-                            ast.ExceptHandler(
-                                type=ast.Name(id="Exception", ctx=ast.Load()),
-                                name=None,
-                                body=[ast.Pass()],
-                            )
-                        ],
-                        orelse=[],
-                        finalbody=[],
-                    )
+                    imp_node = ast.Import(names=[ast.alias(name=imp, asname=None)])
                 else:
-                    guarded = ast.Try(
-                        body=[
-                            ast.ImportFrom(
-                                module=".".join(parts[:-1]),
-                                names=[ast.alias(name=parts[-1], asname=None)],
-                                level=0,
-                            )
-                        ],
-                        handlers=[
-                            ast.ExceptHandler(
-                                type=ast.Name(id="Exception", ctx=ast.Load()),
-                                name=None,
-                                body=[ast.Pass()],
-                            )
-                        ],
-                        orelse=[],
-                        finalbody=[],
+                    imp_node = ast.ImportFrom(
+                        module=".".join(parts[:-1]),
+                        names=[ast.alias(name=parts[-1], asname=None)],
+                        level=0,
                     )
+                guarded = ast.If(
+                    test=_never_true(),
+                    body=[imp_node],
+                    orelse=[],
+                )
                 tree.body.insert(0, guarded)

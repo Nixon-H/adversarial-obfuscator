@@ -223,17 +223,10 @@ def test_poison_level_mapping():
                             (3, ["fake_call_graphs", "fake_apis", "fake_protocol_parsers"])]:
         tree2 = _parse(SIMPLE_SCRIPT)
         p = ProvenancePoisoner(seed=42)
-        cats = []
-        if level >= 1:
-            cats.append("fake_call_graphs")
-        if level >= 2:
-            cats.append("fake_apis")
-        if level >= 3:
-            cats.append("fake_protocol_parsers")
-        if level >= 4:
-            cats.append("believable_dead_paths")
-        if level >= 5:
-            cats.append("misleading_imports")
+        # LA-1452: invoke the PRODUCTION level mapping instead of
+        # rebuilding it by hand -- the hand-built copy let the documented
+        # mapping be missing or wrong while this test passed.
+        cats = ProvenancePoisoner.categories_for_level(level)
         result = p.poison(tree2, {"categories": cats})
         code = ast.unparse(result)
         if level >= 1:

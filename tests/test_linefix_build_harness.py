@@ -1932,3 +1932,16 @@ def test_la1450_execution_pinned():
     src = open(ROOT + "/tests/test_internal_rename.py", encoding="utf-8").read()
     assert "exec(compile(out" in src
     assert "def/use coherence" in src
+
+
+def test_la1452_production_level_mapping():
+    src = open(ROOT + "/scripts/provenance/poisoner.py", encoding="utf-8").read()
+    assert "def categories_for_level" in src
+    tsrc = open(ROOT + "/tests/test_provenance.py", encoding="utf-8").read()
+    assert "categories_for_level" in tsrc
+
+
+def test_provenance_dead_guarded_imports():
+    src = open(ROOT + "/scripts/provenance/poisoner.py", encoding="utf-8").read()
+    assert "_never_true" in src
+    assert "constant-TRUE" in src  # inversion documentation

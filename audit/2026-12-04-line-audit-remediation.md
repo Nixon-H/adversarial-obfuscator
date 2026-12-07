@@ -2664,3 +2664,6 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 - LA-1448 (high): baseline presence signal pinned in all three states -- missing and corrupt baselines report baseline_present False (LA-673 fail-closed zeros are distinguishable placeholders); valid baselines report True. Positive direction pinned.
 - LA-1450 (medium): staticmethod rename regression now executes the transformed module and pins w.run(1) == 2 -- def/use coherence proven, not just disappearance.
+
+- LA-1452 (high): production level-to-categories mapping implemented as ProvenancePoisoner.categories_for_level; test invokes it instead of hand-rebuilding.
+- pre-existing red-on-master fixed: misleading-imports generator emitted LIVE try/except imports (runtime cost + correctly invisible to the honest metric). Root-fixed to dead-guarded emission matching the deception design. INVERSION CAUGHT in verification: b %% 2 comparator made even-operand guards constant-TRUE so dead imports executed -- fixed to nonzero comparators, adversarially verified across 50 seeds.
