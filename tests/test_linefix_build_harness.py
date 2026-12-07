@@ -1749,3 +1749,11 @@ def test_la1385_dict_semantic_matrix():
     src = open(ROOT + "/tests/test_data_obfuscation.py", encoding="utf-8").read()
     assert "test_dict_mutation_preserves_full_semantic_surface" in src
     assert "membership(absent) broke" in src
+
+
+def test_la1390_one_shot_symlink_correct():
+    src = open(ROOT + "/obfuscator/core/pipeline.py", encoding="utf-8").read()
+    assert "realpath" in src
+    tsrc = open(ROOT + "/tests/test_access_gates_sectioned.py", encoding="utf-8").read()
+    assert "test_one_shot_never_destroys_a_tokenless_victim" in tsrc
+    assert "one-shot is void through symlinks" in tsrc

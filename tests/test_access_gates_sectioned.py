@@ -172,8 +172,11 @@ def test_one_shot_refuses_env_controlled_victim_without_artifact_marker(tmp_path
     assert victim.read_text(encoding="utf-8") == "do-not-delete\n"
 
 
-def test_one_shot_refuses_symlink_target(tmp_path):
-    """A symlink must not redirect the overwrite into another file."""
+def test_one_shot_through_symlink_still_destroys_the_artifact(tmp_path):
+    """LA-1390: refusing symlink invocation wholesale meant the artifact
+    survived every symlinked run -- the one-shot guarantee was void.
+    Correct contract: the token-verified TARGET is the artifact and must
+    be destroyed; the symlink itself is not the artifact and survives."""
     src = _emit(one_shot=True)
     start = src.find("try:\n    import atexit as _nx_os_atexit")
     end = src.find("    pass\n", src.find("_nx_os_atexit.register", start))
@@ -192,8 +195,39 @@ def test_one_shot_refuses_symlink_target(tmp_path):
         ns["_nx_one_shot_cleanup"]()
     finally:
         sys.argv = old_argv
-    assert real.exists(), "symlink redirection erased the underlying file"
-    assert link.exists(), "the symlink itself should not be unlinked as an artefact"
+    assert not real.exists(), (
+        "the token-verified artifact target survived a symlinked run -- "
+        "one-shot is void through symlinks")
+    # note: exists() follows the link -- after the target is destroyed the
+    # link dangles and exists() is False even though the LINK itself is
+    # still there. is_symlink() checks the link's own directory entry.
+    assert link.is_symlink(), "the symlink itself should not be unlinked as an artefact"
+
+
+def test_one_shot_never_destroys_a_tokenless_victim(tmp_path):
+    """The other half of the contract: a symlink pointing at a file that
+    does not carry this build's token is a victim, not the artifact --
+    it must survive even though the invocation path resolves to it."""
+    src = _emit(one_shot=True)
+    start = src.find("try:\n    import atexit as _nx_os_atexit")
+    end = src.find("    pass\n", src.find("_nx_os_atexit.register", start))
+    block = src[start:end + len("    pass\n")]
+    victim = tmp_path / "victim.py"
+    link = tmp_path / "link.py"
+    ns = {"__name__": "__main__"}
+    import sys
+    old_argv = sys.argv[:]
+    sys.argv = [str(link)]
+    try:
+        exec(compile((block).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<oneshot>", "exec"), ns)
+        victim.write_text("do-not-delete\n", encoding="utf-8")
+        link.symlink_to(victim)
+        ns["_nx_one_shot_cleanup"]()
+    finally:
+        sys.argv = old_argv
+    assert victim.exists(), (
+        "tokenless victim file destroyed through symlink redirection")
+    assert victim.read_text(encoding="utf-8") == "do-not-delete\n"
 
 
 # --- trial (shape) ----------------------------------------------------------
