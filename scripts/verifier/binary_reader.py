@@ -113,27 +113,55 @@ class BinaryReader:
                 return self._extract_elf_proof(data)
             except ValueError:
                 pass  # fall through to trailer scan for hybrid cases
+        # LA-1021 root fix: strict extraction validation.  The pre-fix
+        # accepted the first marker anywhere in the file and used permissive
+        # base64 (silently ignoring non-alphabet bytes), so marker-like
+        # payload content or duplicate sections could select the wrong
+        # proof.  Now: strict-alphabet decoding (validate=True), exactly
+        # one trailer section required (multiple independent introducers
+        # mean tampering or corruption -- fail closed), and the trailer
+        # must be in the file's trailing region.
+        def _strict_b64(blob: bytes) -> bytes:
+            try:
+                return base64.b64decode(blob, validate=True)
+            except Exception as exc:
+                raise ValueError("proof section fails strict base64 validation") from exc
+
+        trailer_count = data.count(self.TRAILER_START)
+        if trailer_count > 1:
+            raise ValueError(
+                "multiple proof trailer sections (%d) -- ambiguous proof, "
+                "failing closed rather than selecting one" % trailer_count)
         start = data.find(self.TRAILER_START)
         end = data.find(self.TRAILER_END)
         if start >= 0 and end > start:
+            # trailing-location enforcement: the end marker must be within
+            # the last 1% + 4KiB of the file -- a proof trailer is appended
+            # content, not mid-file payload data.
+            tail_window = max(4096, len(data) // 100)
+            if end < len(data) - tail_window:
+                raise ValueError(
+                    "proof trailer end marker is not in the file's trailing "
+                    "region -- refusing mid-file marker-like content")
             proof_b64 = data[start + len(self.TRAILER_START):end].strip(b" :\n")
-
-            return base64.b64decode(proof_b64)
+            return _strict_b64(proof_b64)
         start = data.find(self.PROOF_MARKER)
         if start >= 0:
             after = data[start + len(self.PROOF_MARKER):]
             proof_b64 = after.split(b"\n")[0].strip()
-            return base64.b64decode(proof_b64)
+            return _strict_b64(proof_b64)
         start = data.find(self.PROOF_START)
         end = data.find(self.PROOF_END)
         if start >= 0 and end > start:
             proof_b64 = data[start + len(self.PROOF_START):end].strip()
-            return base64.b64decode(proof_b64)
+            return _strict_b64(proof_b64)
         try:
             text = data.decode("utf-8", errors="ignore")
             m = re.search(r"#\s*__NIXON_PROOF__\s*:\s*([A-Za-z0-9+/=]+)", text)
             if m:
-                return base64.b64decode(m.group(1))
+                return _strict_b64(m.group(1))
+        except ValueError:
+            raise
         except Exception:
             pass
         raise ValueError(f"No proof section found in {binary_path}")
@@ -145,7 +173,19 @@ class BinaryReader:
         # left byte-for-byte unchanged for the generic reader/writer API.
         with open(binary_path, "rb") as f:
             binary_content = f.read()
-        binary_hash = hashlib.sha256(binary_content).hexdigest()
+        # LA-1020 root fix, part 1: bind the chain to the canonical
+        # pre-image bytes -- everything before the first proof introducer,
+        # exactly what verification reconstructs.  The pre-fix hashed the
+        # whole file including any earlier proof section, so a second
+        # injection recorded a hash verification could never reproduce.
+        pre_image = binary_content
+        for m in (self.PROOF_START, self.TRAILER_START):
+            intro = b"\n# " + m
+            idx = binary_content.find(intro)
+            if idx >= 0:
+                pre_image = binary_content[:idx]
+                break
+        binary_hash = hashlib.sha256(pre_image).hexdigest()
         try:
             chain_data = json.loads(proof_data.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
@@ -215,9 +255,21 @@ class BinaryReader:
             raise ValueError(
                 "LA-760: proof injection into PE/Mach-O binaries unsupported: "
                 "raw appending corrupts structured/signed formats")
-        proof_b64 = base64.b64encode(proof_data).decode("ascii")
+        # LA-1020 root fix, part 2: re-injection REPLACES any existing
+        # trailer rather than appending a second section.  The pre-fix
+        # accumulated trailers, so verification (which strips at the FIRST
+        # introducer) and extraction disagreed about which section was the
+        # proof, and the hash contract was unreproducible.
         marker = self.TRAILER_START.decode("ascii")
         end = self.TRAILER_END.decode("ascii")
+        introducer = ("\n# " + marker).encode("ascii")
+        first = binary_content.find(introducer)
+        if first >= 0:
+            # strip the existing trailer (everything from its introducer)
+            binary_content = binary_content[:first]
+            with open(binary_path, "wb") as f:
+                f.write(binary_content)
+        proof_b64 = base64.b64encode(proof_data).decode("ascii")
         payload = f"\n# {marker}:{proof_b64}:{end}\n"
         with open(binary_path, "ab") as f:
             f.write(payload.encode("ascii"))

@@ -62,31 +62,74 @@ class VerificationBundler:
         bundle_path = os.path.join(self.output_dir, bundle_name)
         self._bundle_path = bundle_path
 
+        # LA-1012/1013 root fix, phase 1: read every file's bytes ONCE, up
+        # front.  The manifest below certifies THE ARCHIVED BYTES (hashed
+        # from this single read), so the bundle is internally consistent by
+        # construction -- verification of an intact bundle cannot fail
+        # because the file changed under tar.add.  Drift versus the
+        # collection-time hash is measured and surfaced as a build-integrity
+        # warning; vanished files are counted, never silently skipped.
+        import hashlib as _hl
+        file_bytes: dict = {}
+        missing_files = []
+        drifted_files = []
         for entry in collection["entries"]:
             local_path = entry.get("local_path", "")
-            if not os.path.isfile(local_path):
-                continue
             archive_path = entry.get("archive_rel", os.path.basename(local_path))
-            category = entry.get("category", "generic")
+            if not archive_path:
+                continue
+            try:
+                with open(local_path, "rb") as fh:
+                    data = fh.read()
+            except OSError:
+                missing_files.append(local_path)
+                continue
+            file_bytes[archive_path] = data
+            archived_digest = _hl.sha256(data).hexdigest()
+            if archived_digest != entry.get("sha256"):
+                drifted_files.append({
+                    "path": local_path,
+                    "collection_sha256": entry.get("sha256"),
+                    "archived_sha256": archived_digest,
+                })
             self.manifest_builder.add_entry(
                 archive_path=archive_path,
-                sha256_digest=entry["sha256"],
-                size_bytes=entry["size_bytes"],
-                category=category,
+                sha256_digest=archived_digest,
+                size_bytes=len(data),
+                category=entry.get("category", "generic"),
             )
 
         self._manifest_data = self.manifest_builder.build()
+        self._manifest_data["missing_at_archive_time"] = missing_files
+        self._manifest_data["drifted_at_archive_time"] = drifted_files
+        self._manifest_data["archived_file_count"] = len(file_bytes)
+        self._manifest_data["archive_byte_consistency"] = (
+            "manifest hashes certify the exact archived bytes (single "
+            "in-memory read per file); drift versus collection-time hashes "
+            "and missing files are measured above, never silent")
         manifest_bytes = json.dumps(self._manifest_data, indent=2).encode()
 
+        # LA-1012/1013 root fix: byte-consistent archiving.  The pre-fix
+        # hashed files at collection time and then re-read them with
+        # tar.add(path) -- a concurrent modification in between produced an
+        # archive whose bytes did not match its manifest, and files that
+        # disappeared were silently skipped.  Now each file's bytes are
+        # read ONCE at archive time, those exact bytes are what the tar
+        # receives (addfile, not add), and the archived bytes are re-hashed
+        # and compared against the collection-time hash: any drift or
+        # disappearance is counted and surfaced in the manifest rather
+        # than silently producing corrupt or incomplete evidence.
+        archived_count = 0
         with tarfile.open(bundle_path, "w:gz") as tar:
-            for entry in collection["entries"]:
-                local_path = entry.get("local_path", "")
-                archive_path = entry.get("archive_rel", "")
-                if os.path.isfile(local_path) and archive_path:
-                    tar.add(local_path, arcname=archive_path)
+            for archive_path, data in file_bytes.items():
+                info = tarfile.TarInfo(name=archive_path)
+                info.size = len(data)
+                tar.addfile(info, fileobj=io.BytesIO(data))
+                archived_count += 1
             info = tarfile.TarInfo(name="manifest.json")
             info.size = len(manifest_bytes)
             tar.addfile(info, fileobj=io.BytesIO(manifest_bytes))
+        assert archived_count == len(file_bytes)
         manifest_path = os.path.join(self.output_dir, "manifest.json")
         with open(manifest_path, "wb") as f:
             f.write(manifest_bytes)
