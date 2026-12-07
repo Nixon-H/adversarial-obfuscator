@@ -753,3 +753,40 @@ def test_la1198_hardened_construction():
     assert "enc-key-separation" in src
     code = "\n".join(ln for ln in src.splitlines() if not ln.strip().startswith("#"))
     assert "[:16]" not in code or "tag" not in code.split("[:16]")[0][-60:]
+
+
+def test_la1199_overwrite_resume():
+    src = open(ROOT + "/re-bench/tools/create_cloudflare_remote_profiles.py", encoding="utf-8").read()
+    assert "overwrite: bool = False" in src
+    assert "overwrite=overwrite" in src
+
+
+def test_la1200_workers_py_pinned():
+    src = open(ROOT + "/re-bench/tools/create_cloudflare_remote_profiles.py", encoding="utf-8").read()
+    assert "workers-py==" in src
+    code = "\n".join(ln for ln in src.splitlines() if not ln.strip().startswith("#"))
+    assert "uvx --from workers-py " not in code
+
+
+def test_la1201_revert_honesty():
+    src = open(ROOT + "/re-bench/tools/evm_rpc_bridge.py", encoding="utf-8").read()
+    assert "INCONCLUSIVE non-revert exception" in src
+    assert src.count("revert_class") >= 3
+
+
+def test_la1202_tester_lock():
+    src = open(ROOT + "/re-bench/tools/evm_rpc_bridge.py", encoding="utf-8").read()
+    assert "_TESTER_LOCK" in src
+    assert "threading.Lock()" in src
+
+
+def test_la1203_bounded_body():
+    src = open(ROOT + "/re-bench/tools/evm_rpc_bridge.py", encoding="utf-8").read()
+    assert "1 MiB bridge maximum" in src
+
+
+def test_la1205_fail_closed_verdict():
+    src = open(ROOT + "/re-bench/tools/final_verification_summary.py", encoding="utf-8").read()
+    assert "overall_verdict" in src
+    assert "SystemExit" in src
+    assert "overall_verdict_failures" in src

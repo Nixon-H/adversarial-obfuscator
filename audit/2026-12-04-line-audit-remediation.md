@@ -2456,3 +2456,10 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1196 (critical): verified already-fixed in-tree -- runtime smoke validation before authoritative inclusion. Pinned.
 - LA-1197 (medium): partial-rebuild FileExistsError becomes a diagnostic SystemExit naming the workspace and the --overwrite continuation.
 - LA-1198 (high): Cloudflare payload crypto hardened within the stdlib constraint -- HKDF-separated encryption/MAC/stream keys, enforced nonce uniqueness (two-time-pad refusal), encrypt-then-MAC over nonce+body, full-length tags. Pins: test_linefix_build_harness.py 109/109.
+
+- LA-1199 (high): cloudflare profile generation is overwrite-aware -- partial output can be resumed with overwrite enabled and failures diagnose honestly.
+- LA-1200 (medium): workers-py pinned (==1.0.0) in both uvx invocations.
+- LA-1201 (high): EVM self-tests count only genuine revert-class failures as pass; encoding/backend/connectivity exceptions are INCONCLUSIVE failures.
+- LA-1202 (high): eth-tester access serialized behind a lock across HTTP threads.
+- LA-1203 (medium): JSON-RPC request bodies capped at 1 MiB.
+- LA-1205 (high): final verification derives an overall PASS/FAIL verdict from load-bearing evidence and exits non-zero on failure. Pins: test_linefix_build_harness.py 115/115.

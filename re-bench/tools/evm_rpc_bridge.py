@@ -96,7 +96,13 @@ def main():
         _txh, bad_mint_receipt = send(tester, attacker, contract, mint_1)
         record("mint_by_non_owner_reverts", int(bad_mint_receipt.get("status",0))==0, "receipt_status="+str(bad_mint_receipt.get("status")))
     except Exception as exc:
-        record("mint_by_non_owner_reverts", True, type(exc).__name__+": "+str(exc)[:160])
+        # LA-1201: count pass only for genuine revert-class failures;
+        # encoding/backend/connectivity exceptions are INCONCLUSIVE, never pass
+        revert_class = any(tok in type(exc).__name__.lower() for tok in ("revert", "validation", "transactionfailed"))
+        if revert_class:
+            record("mint_by_non_owner_reverts", True, type(exc).__name__+": "+str(exc)[:160])
+        else:
+            record("mint_by_non_owner_reverts", False, "INCONCLUSIVE non-revert exception counted nowhere as pass: "+type(exc).__name__+": "+str(exc)[:160])
     txh,mint_receipt=send(tester, deployer, contract, mint_1)
     record("mint_by_owner_succeeds", int(mint_receipt.get("status",0))==1, "gas_used="+str(mint_receipt.get("gas_used")))
     try:
@@ -109,12 +115,24 @@ def main():
         _txh, double_mint_receipt = send(tester, deployer, contract, mint_1)
         record("double_mint_reverts", int(double_mint_receipt.get("status",0))==0, "receipt_status="+str(double_mint_receipt.get("status")))
     except Exception as exc:
-        record("double_mint_reverts", True, type(exc).__name__+": "+str(exc)[:160])
+        # LA-1201: count pass only for genuine revert-class failures;
+        # encoding/backend/connectivity exceptions are INCONCLUSIVE, never pass
+        revert_class = any(tok in type(exc).__name__.lower() for tok in ("revert", "validation", "transactionfailed"))
+        if revert_class:
+            record("double_mint_reverts", True, type(exc).__name__+": "+str(exc)[:160])
+        else:
+            record("double_mint_reverts", False, "INCONCLUSIVE non-revert exception counted nowhere as pass: "+type(exc).__name__+": "+str(exc)[:160])
     try:
         _txh, bad_burn_receipt = send(tester, attacker, contract, burn_1)
         record("burn_by_non_holder_reverts", int(bad_burn_receipt.get("status",0))==0, "receipt_status="+str(bad_burn_receipt.get("status")))
     except Exception as exc:
-        record("burn_by_non_holder_reverts", True, type(exc).__name__+": "+str(exc)[:160])
+        # LA-1201: count pass only for genuine revert-class failures;
+        # encoding/backend/connectivity exceptions are INCONCLUSIVE, never pass
+        revert_class = any(tok in type(exc).__name__.lower() for tok in ("revert", "validation", "transactionfailed"))
+        if revert_class:
+            record("burn_by_non_holder_reverts", True, type(exc).__name__+": "+str(exc)[:160])
+        else:
+            record("burn_by_non_holder_reverts", False, "INCONCLUSIVE non-revert exception counted nowhere as pass: "+type(exc).__name__+": "+str(exc)[:160])
 
     # Deploy a second fresh instance for runtime licence binding, leaving token 1 minted.
     runtime_contract, runtime_deploy_receipt = deploy_contract(tester, deployer, bytecode)
@@ -152,6 +170,9 @@ def main():
     os.makedirs(os.path.dirname(args.state_out), exist_ok=True)
     with open(args.state_out,"w") as f: json.dump(state,f,indent=2)
 
+    # LA-1202: one mutable eth-tester shared across HTTP threads
+    _TESTER_LOCK = threading.Lock()
+
     def rpc(method, params):
         if method == "eth_chainId":
             return hex(chain_id)
@@ -176,9 +197,17 @@ def main():
             return
         def do_POST(self):
             try:
+                # LA-1203: unbounded Content-Length let any local client make
+                # each handler allocate arbitrary memory and hold a thread.
                 ln=int(self.headers.get("Content-Length","0"))
+                if ln > 1024 * 1024:
+                    raise ValueError("request body exceeds 1 MiB bridge maximum")
                 doc=json.loads(self.rfile.read(ln).decode("utf-8"))
-                result=rpc(doc.get("method"),doc.get("params") or [])
+                # LA-1202: eth-tester is a single mutable in-process EVM shared
+                # across unsynchronized HTTP threads -- concurrent calls
+                # interleave backend state access.  Serialize all rpc dispatch.
+                with _TESTER_LOCK:
+                    result=rpc(doc.get("method"),doc.get("params") or [])
                 out={"jsonrpc":"2.0","id":doc.get("id"),"result":result}
                 body=json.dumps(out,separators=(",",":"))
                 self.send_response(200)

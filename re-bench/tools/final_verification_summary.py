@@ -267,6 +267,20 @@ def main():
    'excluded_from_authoritative_scoring':True,
   }
  out={'generated_at':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),'head':head['stdout'],'git_status_branch':status['stdout'].splitlines()[0] if status['stdout'] else '', 'git_status_entries':max(0,len(status['stdout'].splitlines())-1),'docs_maximum_security_worktree_diff_present':bool(diff_docs['stdout']),'docs_maximum_security_current_sha256':sha(ROOT/'docs/MAXIMUM_SECURITY.md') if (ROOT/'docs/MAXIMUM_SECURITY.md').exists() else None,'docs_maximum_security_preservation_note':'audit deliverable generation does not write this file; any worktree diff is pre-existing or external and is reported rather than reverted','artifacts':artifacts,'artifact_hash_pins_match':all(x.get('matches_authoritative_sha256') for x in artifacts.values()),'native_objects':native_objects,'native_hash_pins_match':all(x.get('matches_authoritative_sha256') for x in native_objects.values()),'tests':tests,'benchmark_score':score,'benchmark_completion':completion,'benchmark_result_artifact_identity':artifact_identity,'invalid_or_archived_evidence_inventory':invalid_evidence,'benchmark_groups_not_meeting_five_valid':deficient,'benchmark_precision_counts':precision_counts(),'copied_artifact_repair':repair,'prefix_postfix_comparison':prefix,'exact_prefix_postfix_crypto_validation':exact_summary,'authoritative_honey_key_derivation_validation':honey_crypto,'partitioned_full_suite_completion':partition_completion,'xfail_inventory':xfail_inventory,'benchmark_resume_watchdog':resume,'post_completion_processing':postproc,'evm_readonly_proxy':evm_readonly_proxy,'endpoint_hardening':endpoint_hardening,'secret_redaction_scan':secret_scan,'opencode_config_secret_field_audit':{'files_with_sensitive_fields':opencode_config_audit.get('files_with_sensitive_fields'),'state_counts':opencode_config_audit.get('state_counts'),'literal_sensitive_field_count':opencode_config_audit.get('literal_sensitive_field_count')},'credential_redaction':credscan}
+ # LA-1205: central security failures were merely embedded in JSON while the
+ # script exited zero -- nothing downstream had to notice.  Derive an overall
+ # verdict from the load-bearing evidence and exit non-zero on failure.
+ failures=[]
+ if not out.get('artifact_hash_pins_match'): failures.append('artifact hash pins mismatch')
+ if not out.get('native_hash_pins_match'): failures.append('native object hash pins mismatch')
+ if (out.get('secret_redaction_scan') or {}).get('credential_hits'): failures.append('credential hits in redaction scan')
+ if out.get('benchmark_groups_not_meeting_five_valid'): failures.append('benchmark groups below five valid results: %d' % len(out['benchmark_groups_not_meeting_five_valid']))
+ postproc = out.get('post_completion_processing') or {}
+ if postproc.get('failed_steps'): failures.append('post-processing steps failed')
+ out['overall_verdict'] = 'FAIL' if failures else 'PASS'
+ out['overall_verdict_failures'] = failures
  dest=RAW/'final_verification_summary.json';dest.write_text(json.dumps(out,indent=2))
  print(json.dumps(out,indent=2))
+ if failures:
+  raise SystemExit('FINAL VERIFICATION FAIL: ' + '; '.join(failures))
 if __name__=='__main__':main()

@@ -142,8 +142,8 @@ fi
 
 PROFILE_ROOT=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 cd "$PROFILE_ROOT/worker"
-uvx --from workers-py pywrangler deploy
-python3 - "$PROFILE_ROOT/provisioning/master-provisioning.json" <<'PY' | uvx --from workers-py pywrangler secret put NIXON_REMOTE_MASTER_SECRET
+uvx --from workers-py==1.0.0 pywrangler deploy  # LA-1200: pinned; refresh deliberately
+python3 - "$PROFILE_ROOT/provisioning/master-provisioning.json" <<'PY' | uvx --from workers-py==1.0.0 pywrangler secret put NIXON_REMOTE_MASTER_SECRET
 import json
 import sys
 with open(sys.argv[1], "r", encoding="utf-8") as handle:
@@ -152,9 +152,16 @@ PY
 '''
 
 
-def _write_private(path: Path, text: str, executable: bool = False) -> None:
+def _write_private(path: Path, text: str, executable: bool = False, overwrite: bool = False) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    # LA-1199: partial output made profiles unusable until manually deleted.
+    flags = os.O_WRONLY | os.O_CREAT | (os.O_TRUNC if overwrite else os.O_EXCL)
+    try:
+        fd = os.open(str(path), flags, 0o600)
+    except FileExistsError:
+        raise SystemExit(
+            "output already exists at %s -- a partial generation is present. "
+            "Re-run with overwrite enabled or remove the tree." % path)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         handle.write(text)
     if executable:
@@ -187,7 +194,7 @@ def _load_master_secret(path: Path) -> str:
     return value
 
 
-def create_profile(profile: str, spec: dict, out_root: Path) -> dict:
+def create_profile(profile: str, spec: dict, out_root: Path, overwrite: bool = False) -> dict:
     source_path = Path(spec["source"])
     source_text = source_path.read_text(encoding="utf-8")
     key_literal = _extract_key_literal(source_text, source_path)
@@ -203,10 +210,16 @@ def create_profile(profile: str, spec: dict, out_root: Path) -> dict:
     worker_dir = profile_root / "worker"
     provisioning_dir = profile_root / "provisioning"
     if worker_dir.exists():
-        raise FileExistsError("worker output already exists: %s" % worker_dir)
+        if overwrite:
+            import shutil as _sh
+            _sh.rmtree(worker_dir)
+        else:
+            raise SystemExit(
+                "worker output already exists: %s -- a partial generation is "
+                "present. Re-run with overwrite enabled or remove the tree." % worker_dir)
 
-    _write_private(payload_dir / "cipher_remote_operator_source.py", remote_source)
-    _write_private(payload_dir / "cipher_client_preview.py", client_source)
+    _write_private(payload_dir / "cipher_remote_operator_source.py", remote_source, overwrite=overwrite)
+    _write_private(payload_dir / "cipher_client_preview.py", client_source, overwrite=overwrite)
     write_cloudflare_worker(remote_functions, str(worker_dir),
                             worker_name=spec["worker_name"])
 
@@ -221,7 +234,7 @@ def create_profile(profile: str, spec: dict, out_root: Path) -> dict:
             label_prefix=spec["worker_name"])
 
     deploy_path = profile_root / "deploy-and-configure.sh"
-    _write_private(deploy_path, DEPLOY_SCRIPT, executable=True)
+    _write_private(deploy_path, DEPLOY_SCRIPT, executable=True, overwrite=overwrite)
 
     return {
         "profile": profile,
