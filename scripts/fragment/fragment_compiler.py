@@ -76,6 +76,20 @@ def derive_fragment_key(
     return h.digest()
 
 
+def _fragment_crypto_auth_key(chain_key: bytes) -> bytes:
+    """Separated authentication key for fragment ciphertext tags."""
+    return hashlib.sha256(b"fragment-compiler-auth-v1" + chain_key).digest()
+
+
+def _fragment_crypto_tag(auth_key: bytes, fragment_id: int, plaintext_len: int, ciphertext: bytes) -> bytes:
+    h = hmac.new(auth_key, digestmod=hashlib.sha256)
+    h.update(struct.pack("<I", fragment_id))
+    h.update(struct.pack("<I", plaintext_len))
+    h.update(ciphertext)
+    return h.digest()
+
+
+
 def aes_ctr_encrypt_fragment(
     plaintext: bytes,
     key: bytes,
@@ -282,6 +296,11 @@ class FragmentCompiler:
         for frag in fragments:
             key = derive_fragment_key(prev_output, self.chain_key, frag.id)
             encrypted = aes_ctr_encrypt_fragment(frag.instructions, key)
+            # LA-550: chain fragments carry the same authentication
+            # framing as encrypt_single -- ciphertext || HMAC tag
+            auth_key = _fragment_crypto_auth_key(self.chain_key)
+            tag = _fragment_crypto_tag(auth_key, frag.id, len(frag.instructions), encrypted)
+            encrypted = encrypted + tag
             cf = CompiledFragment(
                 id=frag.id,
                 encrypted_data=encrypted,
@@ -318,7 +337,13 @@ class FragmentCompiler:
         """
         key = derive_fragment_key(prev_output, self.chain_key, fragment_id)
         encrypted = aes_ctr_encrypt_fragment(plaintext, key)
-        return encrypted, len(plaintext), key
+        # LA-550: bare CTR ciphertext is malleable -- bit flips alter
+        # decrypted instructions undetected.  The blob now self-frames as
+        # ciphertext || HMAC-SHA256(fragment_id, plaintext_len, ciphertext)
+        # and decryption verifies before returning any plaintext.
+        auth_key = _fragment_crypto_auth_key(self.chain_key)
+        tag = _fragment_crypto_tag(auth_key, fragment_id, len(plaintext), encrypted)
+        return encrypted + tag, len(plaintext), key
 
 
     def decrypt_fragment(
@@ -326,7 +351,22 @@ class FragmentCompiler:
         encrypted_data: bytes,
         fragment_id: int,
         prev_output: Optional[bytes] = None,
+        plaintext_len: Optional[int] = None,
     ) -> bytes:
-        """Decrypt a single fragment using chain-derived key."""
+        """Decrypt a single fragment using chain-derived key.
+
+        LA-550: the blob must carry its authentication tag (last 32
+        bytes); tampered or truncated ciphertexts raise rather than
+        decrypting corrupted instructions.
+        """
+        if len(encrypted_data) < 32:
+            raise ValueError("fragment too short to carry authentication tag")
+        ciphertext, tag = encrypted_data[:-32], encrypted_data[-32:]
+        auth_key = _fragment_crypto_auth_key(self.chain_key)
+        plen = plaintext_len if plaintext_len is not None else len(ciphertext)
+        expected = _fragment_crypto_tag(auth_key, fragment_id, plen, ciphertext)
+        if not hmac.compare_digest(tag, expected):
+            raise ValueError(
+                "fragment authentication failed -- ciphertext tampered or wrong key")
         key = derive_fragment_key(prev_output, self.chain_key, fragment_id)
-        return aes_ctr_encrypt_fragment(encrypted_data, key)
+        return aes_ctr_encrypt_fragment(ciphertext, key)

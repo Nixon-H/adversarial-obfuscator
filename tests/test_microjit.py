@@ -100,7 +100,9 @@ class TestFragmentCompiler:
         compiled = c.compile_all(sample_bytecode)
         for cf in compiled:
             assert cf.encrypted_data != b''
-            assert len(cf.encrypted_data) == cf.plaintext_size
+            # LA-550 reconciliation: chain ciphertexts self-frame with
+            # the 32-byte authentication tag
+            assert len(cf.encrypted_data) == cf.plaintext_size + 32
 
     def test_compile_produces_chain(self, sample_bytecode, chain_key):
         c = FragmentCompiler(chain_key=chain_key, min_instructions=2, max_instructions=5)
@@ -142,7 +144,9 @@ class TestFragmentCompiler:
         pt = b'\x01\x00\x01\x02\x02\x03'
         enc, size, key = c.encrypt_single(0, pt)
         assert size == len(pt)
-        assert len(enc) == len(pt)
+        # LA-550 reconciliation: encrypted blobs self-frame as
+        # ciphertext || HMAC-SHA256 tag (32 bytes); decryption verifies
+        assert len(enc) == len(pt) + 32
         assert len(key) == 32
         dec = c.decrypt_fragment(enc, 0)
         assert dec == pt
@@ -355,7 +359,9 @@ class TestFragmentPipeline:
         compiled = c.compile_all(bc)
 
         total_encrypted = sum(len(cf.encrypted_data) for cf in compiled)
-        assert total_encrypted == len(bc)
+        # LA-550 reconciliation: each fragment ciphertext self-frames with
+        # its 32-byte authentication tag
+        assert total_encrypted == len(bc) + 32 * len(compiled)
 
         chain_complete = sum(1 for cf in compiled if cf.next_fragment_id is not None)
         if len(compiled) > 1:
