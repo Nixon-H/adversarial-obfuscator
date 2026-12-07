@@ -1977,3 +1977,9 @@ def test_la1458_behavioral_guard():
     assert "test_hostile_host_poisons_the_join_key_behaviorally" in src
     assert "test_clean_host_join_is_unpoisoned_behaviorally" in src
     assert '"_exit" not in fragment' in src  # extraction safety assert
+
+
+def test_sectioned_probe_emitted():
+    src = open(ROOT + "/obfuscator/core/pipeline.py", encoding="utf-8").read()
+    assert "The probe definition must travel with its only" in src
+    assert "apply_vars(HARDENING_SOURCE)" in src

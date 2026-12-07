@@ -4520,6 +4520,34 @@ if __name__ in ("__main__", "__mp_main__"):
                 # fail-closed: any exception in this path is indistinguishable
                 # from a tampered detector, so enforcement exits exactly the
                 # way a positive detection does.
+                # ROOT FIX (sectioned-loader missing helpers, rc-137): the
+                # hostile-host wrapper below calls the hardening probe, but
+                # the probe body never reached the sectioned fallback loader
+                # -- HARDENING_SOURCE is substituted into the main template
+                # on a path this assembly does not render. Every sectioned
+                # artefact therefore raised NameError inside the guard, the
+                # fail-closed except fired os._exit(137), and section-split
+                # artefacts hard-killed themselves on EVERY host, hostile or
+                # clean.  The probe definition must travel with its only
+                # consumer in this assembly.  Redefinition is idempotent:
+                # the same VARS name binds the same semantics.
+                if "def " + _hard_fn not in _section_snippet:
+                    _hard_src = apply_vars(HARDENING_SOURCE)
+                    # VARS["METHOD_CHECK_HW_BPS"] is only injected later in
+                    # the pipeline (line ~7471), so apply_vars leaves the
+                    # brace in place here and the emitted loader would not
+                    # even parse.  Any remaining placeholder is an uncalled
+                    # static-method name; bind each consistently to a unique
+                    # valid identifier so the probe body is self-contained.
+                    import re as _hard_re
+                    _brace_map = {}
+                    for _brace in sorted(set(_hard_re.findall(r"\{([A-Z][A-Z0-9_]*)\}", _hard_src))):
+                        _brace_map[_brace] = "_nx_hard_%s" % (_brace.lower(),)
+                    for _brace, _bind in _brace_map.items():
+                        _hard_src = _hard_src.replace("{%s}" % (_brace,), _bind)
+                    _section_snippet = (
+                        "\n" + _hard_src + "\n"
+                    ) + _section_snippet
                 _section_snippet += (
                     "\ntry:\n"
                     "    if not %s():\n"
