@@ -212,9 +212,13 @@ class TestKnowledgeGraph:
         assert kg.get_node("a") is not None
 
     def test_merge(self):
+        # post-LA-652: edges may not dangle within any single graph, so
+        # kg2 carries its own copy of node 'a' -- merge dedup of the
+        # shared node is part of the exercised semantics
         kg1 = KnowledgeGraph()
         kg1.add_node(GraphNode(id="a", node_type=NodeType.FEATURE))
         kg2 = KnowledgeGraph()
+        kg2.add_node(GraphNode(id="a", node_type=NodeType.FEATURE))
         kg2.add_node(GraphNode(id="b", node_type=NodeType.METRIC))
         kg2.add_edge(GraphEdge(source="b", target="a", edge_type=EdgeType.MEASURES))
         kg1.merge(kg2)
@@ -245,10 +249,15 @@ class TestKnowledgeGraph:
         assert data["edges"] == []
 
     def test_missing_node_edge(self):
+        # LA-652: this test previously PINNED the corruption -- dangling
+        # edges were silently absorbed into a normal-looking graph.
+        # Fail-closed rejection is now the pinned contract.
         kg = KnowledgeGraph()
         edge = GraphEdge(source="nonexistent_a", target="nonexistent_b", edge_type=EdgeType.DEPENDS_ON)
-        kg.add_edge(edge)
-        assert len(kg.get_edges_from("nonexistent_a")) == 1
+        import pytest
+        with pytest.raises(ValueError):
+            kg.add_edge(edge)
+        assert len(kg.get_edges_from("nonexistent_a")) == 0
         assert kg.get_node("nonexistent_a") is None
         assert kg.get_neighbors("nonexistent_a") == []
 

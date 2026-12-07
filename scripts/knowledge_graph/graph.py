@@ -134,11 +134,32 @@ class KnowledgeGraph:
 
     def add_edge(self, edge: GraphEdge) -> None:
         """
-        Add an edge to the graph. Duplicate edges (same source,
-        target, and type) are silently ignored.
+        Add an edge to the graph.
+
+        LA-652: the pre-fix absorbed corrupt input into a normal-looking
+        graph -- edges referencing nonexistent nodes were silently added,
+        and duplicate edges with DIFFERENT weight/metadata were silently
+        dropped (identity ignored the payload).  Both are now detected:
+        dangling references raise ValueError, and a same-key duplicate
+        carrying different weight or metadata raises rather than
+        discarding one side silently.  Exact duplicates remain idempotent
+        no-ops.
         """
+        missing = [ep for ep in (edge.source, edge.target) if ep not in self._nodes]
+        if missing:
+            raise ValueError(
+                "edge references nonexistent node(s) %s: %s -> %s"
+                % (missing, edge.source, edge.target))
         key = (edge.source, edge.target, edge.edge_type)
         if key in self._edge_set:
+            existing = next(
+                e for e in self._edges
+                if (e.source, e.target, e.edge_type) == key)
+            if existing.weight != edge.weight or existing.metadata != edge.metadata:
+                raise ValueError(
+                    "conflicting duplicate edge %s: existing weight/metadata "
+                    "differs from new edge -- refusing to silently discard one"
+                    % (key,))
             return
         self._edge_set.add(key)
         self._edges.append(edge)
@@ -310,11 +331,18 @@ class KnowledgeGraph:
         self._edges_to.clear()
         self._edge_set.clear()
 
+        # LA-652: unknown serialized types must not silently default --
+        # a corrupted or version-skewed payload is rejected, not absorbed
         type_map = {e.value: e for e in NodeType}
         for nd in data.get("nodes", []):
+            raw_type = nd["node_type"]
+            if raw_type not in type_map:
+                raise ValueError(
+                    "unknown node type %r in serialized graph -- refusing silent default"
+                    % (raw_type,))
             node = GraphNode(
                 id=nd["id"],
-                node_type=type_map.get(nd["node_type"], NodeType.FEATURE),
+                node_type=type_map[raw_type],
                 label=nd.get("label", nd["id"]),
                 description=nd.get("description", ""),
                 metadata=nd.get("metadata", {}),
@@ -324,18 +352,20 @@ class KnowledgeGraph:
 
         edge_type_map = {e.value: e for e in EdgeType}
         for ed in data.get("edges", []):
+            raw_etype = ed["edge_type"]
+            if raw_etype not in edge_type_map:
+                raise ValueError(
+                    "unknown edge type %r in serialized graph -- refusing silent default"
+                    % (raw_etype,))
             edge = GraphEdge(
                 source=ed["source"],
                 target=ed["target"],
-                edge_type=edge_type_map.get(ed["edge_type"], EdgeType.DEPENDS_ON),
+                edge_type=edge_type_map[raw_etype],
                 weight=ed.get("weight", 1.0),
                 metadata=ed.get("metadata", {}),
             )
-            key = (edge.source, edge.target, edge.edge_type)
-            self._edge_set.add(key)
-            self._edges.append(edge)
-            self._edges_from[edge.source].append(edge)
-            self._edges_to[edge.target].append(edge)
+            # route through validated add_edge rather than bypassing it
+            self.add_edge(edge)
 
     def merge(self, other_graph: KnowledgeGraph) -> None:
         """

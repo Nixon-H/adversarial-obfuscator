@@ -2019,3 +2019,7 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-639 (high): memory protection added EXEC to data, close never restored -- root-fixed: PROT_READ only, restore-on-close, honest fault semantics. Pins: tests/test_linefix_kernel_guard.py.
 - LA-640 (high): monitoring API over plain execution -- root-fixed: provenance recorded, events collected, activation visible. Pins: tests/test_linefix_kernel_guard.py.
 - LA-641 (high): guarded allocation RWX -- root-fixed: RW only. Pins: tests/test_linefix_kernel_guard.py.
+
+- LA-650 (high): registry described inert features as active protections -- root-fixed: explicit implementation_status on every feature (inert_metadata_only for documented-inert temporal_keys, declared_active_unverified default honestly labeled not-deployed-evidence). Pins: tests/test_linefix_knowledge_graph.py.
+- LA-651 (high): conflict semantics directional/inconsistent -- root-fixed: symmetric closure computed at registry load, conflicts_with merged both directions. Pins: tests/test_linefix_knowledge_graph.py.
+- LA-652 (high): graph absorbed corrupt input silently -- root-fixed: dangling edges raise, conflicting duplicates raise (exact duplicates idempotent), unknown serialized types raise, from_dict routes through validated add_edge. Two fabrication-era pins reconciled. Pins: tests/test_linefix_knowledge_graph.py.

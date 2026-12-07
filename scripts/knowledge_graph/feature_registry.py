@@ -440,6 +440,44 @@ ALL_FEATURES = [
 # dict comprehensions silently overwrote duplicate registrations, which
 # is exactly how 'challenge_response' and 'class_dispatch' each dropped
 # a feature from every consumer.
+# LA-650: every feature carries an explicit implementation_status so
+# synthesis/conflict/coverage reasoning can distinguish deployed
+# protection from aspirational or inert entries.  The pre-fix had no
+# such field -- the registry described inert/metadata-only features as
+# active protections and consumers treated aspiration as deployment.
+# Status values:
+#   'inert_metadata_only'  -- documented as producing metadata nothing
+#                             reads (e.g. temporal-keys per docs/CLI.md)
+#   'declared_active_unverified' -- registry claims operational status
+#                             but no measured-evidence backing has been
+#                             validated by the registry itself
+# Consumers MUST NOT treat unverified entries as deployed protection.
+_INERT_FEATURES = {"temporal_keys"}
+for _f in ALL_FEATURES:
+    if "implementation_status" not in _f:
+        _f["implementation_status"] = (
+            "inert_metadata_only" if _f["id"] in _INERT_FEATURES
+            else "declared_active_unverified"
+        )
+
+# LA-651: conflicts are logically symmetric -- incompatibility does not
+# depend on which side happened to declare it.  The pre-fix encoded
+# conflicts only in the declaring direction, so graph traversal and
+# conflict reasoning depended on declaration order.  The symmetric
+# closure is now computed at load: if A conflicts with B, B conflicts
+# with A.
+_conflict_index = {f["id"]: set(f.get("conflicts_with", [])) for f in ALL_FEATURES}
+for _f in ALL_FEATURES:
+    for _other in _conflict_index.get(_f["id"], set()):
+        _conflict_index.setdefault(_other, set()).add(_f["id"])
+for _f in ALL_FEATURES:
+    merged = sorted(_conflict_index.get(_f["id"], set()))
+    if merged != sorted(f for f in _f.get("conflicts_with", [])):
+        _f["conflicts_with"] = merged
+        _f["conflict_closure"] = "symmetric"
+    else:
+        _f.setdefault("conflict_closure", "symmetric")
+
 _seen_ids: set = set()
 for _f in ALL_FEATURES:
     if _f["id"] in _seen_ids:

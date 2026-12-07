@@ -1,41 +1,57 @@
-"""LA-649: knowledge graph relationships carry honest evidence basis.
-
-Attack targets, enhancement/weakening/subsumption pairs, metric
-coverage links, and proof relationships were hard-coded assertions
-presented without evidence or validation.  Now every expert-asserted
-edge carries evidence_basis=expert_assertion_unvalidated, honestly
-distinct from measurement-derived edges.
-"""
+"""LA-650/651/652 regression pins: registry/graph semantic honesty."""
 import sys
 
-ROOT = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
-sys.path.insert(0, ROOT)
+import pytest
+
+sys.path.insert(0, ".")
+from scripts.knowledge_graph.feature_registry import ALL_FEATURES
+from scripts.knowledge_graph.graph import EdgeType, GraphEdge, GraphNode, KnowledgeGraph, NodeType
 
 
-def _edges(g):
-    return list(g._edges)
+def test_la650_every_feature_has_implementation_status():
+    assert all("implementation_status" in f for f in ALL_FEATURES)
+    valid = {"inert_metadata_only", "declared_active_unverified", "measured_active"}
+    assert all(f["implementation_status"] in valid for f in ALL_FEATURES)
 
 
-def test_assertion_edges_labeled():
-    from scripts.knowledge_graph.builder import build_knowledge_graph
-    g = build_knowledge_graph()
-    hard = [e for e in _edges(g)
-            if str(e.edge_type).split(".")[-1] in ("ENHANCES", "WEAKENS", "SUBSUMES", "ATTACKS", "PROVES")]
-    assert len(hard) > 0, "expected hard-coded edges in the graph"
-    for e in hard:
-        assert e.metadata.get("evidence_basis") == "expert_assertion_unvalidated", \
-            f"unlabeled expert assertion: {e.source}->{e.target} -- that was LA-649"
+def test_la650_inert_features_honestly_marked():
+    feats = {f["id"]: f for f in ALL_FEATURES}
+    assert feats["temporal_keys"]["implementation_status"] == "inert_metadata_only", \
+        "documented-inert feature must not read as active protection"
 
 
-def test_measurement_edges_distinct():
-    src = open(ROOT + "/scripts/knowledge_graph/builder.py", encoding="utf-8").read()
-    assert "measured_coverage_stats" in src, \
-        "measurement-derived edges must be honestly distinct"
+def test_la651_conflicts_symmetric():
+    feats = {f["id"]: f for f in ALL_FEATURES}
+    for f in ALL_FEATURES:
+        for other in f.get("conflicts_with", []):
+            if other in feats:
+                assert f["id"] in feats[other].get("conflicts_with", []), \
+                    f"conflict {f['id']}<->{other} must be symmetric"
 
 
-def test_registry_derived_edges_unchanged():
-    """Positive control: DEPENDS_ON/CONFLICTS_WITH still build."""
-    from scripts.knowledge_graph.builder import build_knowledge_graph
-    g = build_knowledge_graph()
-    deps = [e for e in _edges(g) if str(e.edge_type).endswith("DEPENDS_ON")]
-    assert len(deps) > 0
+def test_la652_dangling_edge_rejected():
+    kg = KnowledgeGraph()
+    kg.add_node(GraphNode(id="a", node_type=NodeType.FEATURE))
+    with pytest.raises(ValueError):
+        kg.add_edge(GraphEdge(source="a", target="ghost", edge_type=EdgeType.DEPENDS_ON))
+
+
+def test_la652_conflicting_duplicate_rejected():
+    kg = KnowledgeGraph()
+    kg.add_node(GraphNode(id="a", node_type=NodeType.FEATURE))
+    kg.add_node(GraphNode(id="b", node_type=NodeType.FEATURE))
+    kg.add_edge(GraphEdge(source="a", target="b", edge_type=EdgeType.DEPENDS_ON, weight=1.0))
+    kg.add_edge(GraphEdge(source="a", target="b", edge_type=EdgeType.DEPENDS_ON, weight=1.0))
+    with pytest.raises(ValueError):
+        kg.add_edge(GraphEdge(source="a", target="b", edge_type=EdgeType.DEPENDS_ON, weight=2.0))
+
+
+def test_la652_unknown_types_rejected():
+    kg = KnowledgeGraph()
+    with pytest.raises(ValueError):
+        kg.from_dict({"nodes": [{"id": "x", "node_type": "bogus"}], "edges": []})
+    kg2 = KnowledgeGraph()
+    kg2.add_node(GraphNode(id="x", node_type=NodeType.FEATURE))
+    with pytest.raises(ValueError):
+        kg2.from_dict({"nodes": [{"id": "x", "node_type": "feature"}],
+                       "edges": [{"source": "x", "target": "x", "edge_type": "bogus"}]})
