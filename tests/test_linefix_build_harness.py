@@ -1388,3 +1388,19 @@ def test_la1300_fixture_coherence():
     assert "LA-1300" in src
     assert 'z3.BitVec("a", 64) +' in src
     assert 'z3.BitVec("y", 64) +' in src
+
+
+def test_la1302_private_payload_paths():
+    src = open(ROOT + "/tests/test_adversarial_seal_integrity.py", encoding="utf-8").read()
+    assert "uuid.uuid4().hex" in src
+    assert 'tempfile.mkdtemp(prefix="seal_integrity_")' in src
+    # the fixed shared basename must not come back as the payload path
+    assert 'payload = os.path.join(REPO_ROOT, "build"' not in src
+
+
+def test_la1305_behavioral_refusal_matrix():
+    src = open(ROOT + "/tests/test_provenance_pin.py", encoding="utf-8").read()
+    assert "test_behavioral_missing_pin_refuses" in src
+    assert "test_behavioral_wrong_pin_refuses" in src
+    assert "test_behavioral_correct_pin_runs" in src
+    assert "test_behavioral_attacker_resign_refuses" in src

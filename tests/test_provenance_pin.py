@@ -118,3 +118,117 @@ def test_stamp_artefact_still_round_trips_through_the_verify_path():
     # pipeline's stamping step (measured: stamp_artefact writes the plain
     # base64; the prefix comes from the build), and the acceptance run
     # verified prefix-consistency on the real artefact.
+
+
+# ---------------------------------------------------------------------------
+# LA-1305: executable behavioral refusal matrix.
+#
+# The emit-level pins above keep the regression visible in source, but the
+# security-critical contract is behavioral: a missing pin, a wrong pin, and
+# an attacker re-sign must all REFUSE at run time, and a correct pin must
+# RUN. The matrix below executes real stamped artefacts as subprocesses --
+# the same shape the loader produces -- instead of delegating the runtime
+# truth to a documented acceptance run.
+
+
+def _write_pin_artefact(tmp_path, private_key, pin_required=True):
+    """Assemble a minimal loader-shaped artefact and stamp it.
+
+    The shape mirrors what the pipeline emits: a ``_nx_self_fail`` that dies
+    the way the loader dies, the two provenance slots, the emitted check,
+    then a payload epilogue that only executes when the check passes.
+    """
+    import os as _os
+    from obfuscator.attestation import emit_snippet, stamp_artefact
+    body = (
+        "import sys as _sys\n"
+        "def _nx_self_fail(msg):\n"
+        "    _sys.stderr.write(str(msg) + '\\n')\n"
+        "    _sys.stderr.flush()\n"
+        "    import os as _os2\n"
+        "    _os2._exit(137)\n"
+        "_NX_PROV_SIG = \"\"\n"
+        "_NX_PROV_PK = \"\"\n"
+        + emit_snippet(pin_required=pin_required)
+        + "\nprint('ran-ok')\n"
+    )
+    stamped = stamp_artefact(body, private_key)
+    artefact = _os.path.join(str(tmp_path), "mini_loader.py")
+    with open(artefact, "w", encoding="utf-8") as fh:
+        fh.write(stamped)
+    return artefact
+
+
+def _run_artefact(artefact, env_extra):
+    import os as _os
+    import subprocess as _sp
+    env = dict(_os.environ)
+    env.pop("NIXON_PROVENANCE_PUBKEY", None)
+    env.update(env_extra)
+    return _sp.run([sys.executable, artefact], capture_output=True,
+                   text=True, timeout=30, env=env)
+
+
+def _raw_pubkey_hex(private_key):
+    from cryptography.hazmat.primitives import serialization
+    return private_key.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw).hex()
+
+
+def test_behavioral_missing_pin_refuses(tmp_path):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+        Ed25519PrivateKey)
+    sk = Ed25519PrivateKey.generate()
+    artefact = _write_pin_artefact(tmp_path, sk)
+    proc = _run_artefact(artefact, {})
+    assert proc.returncode != 0, (
+        "missing pin must refuse, got rc 0: %s" % proc.stdout[-300:])
+    assert "ran-ok" not in proc.stdout
+    assert "run-time pin missing" in proc.stderr, proc.stderr[-400:]
+
+
+def test_behavioral_wrong_pin_refuses(tmp_path):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+        Ed25519PrivateKey)
+    sk = Ed25519PrivateKey.generate()
+    other = Ed25519PrivateKey.generate()
+    artefact = _write_pin_artefact(tmp_path, sk)
+    proc = _run_artefact(artefact,
+                         {"NIXON_PROVENANCE_PUBKEY": _raw_pubkey_hex(other)})
+    assert proc.returncode != 0, (
+        "wrong pin must refuse, got rc 0: %s" % proc.stdout[-300:])
+    assert "ran-ok" not in proc.stdout
+    assert "does not match" in proc.stderr, proc.stderr[-400:]
+
+
+def test_behavioral_correct_pin_runs(tmp_path):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+        Ed25519PrivateKey)
+    sk = Ed25519PrivateKey.generate()
+    artefact = _write_pin_artefact(tmp_path, sk)
+    proc = _run_artefact(artefact,
+                         {"NIXON_PROVENANCE_PUBKEY": _raw_pubkey_hex(sk)})
+    assert proc.returncode == 0, (
+        "correct pin must run, rc=%d stderr=%s"
+        % (proc.returncode, proc.stderr[-400:]))
+    assert "ran-ok" in proc.stdout
+
+
+def test_behavioral_attacker_resign_refuses(tmp_path):
+    """Re-signing with the attacker's own key must not self-consistently pass.
+
+    The victim's pin stays in the environment (the out-of-band anchor); the
+    artefact now carries the attacker's keypair, so the embedded signature
+    verifies against the EMBEDDED key but the pin comparison must refuse it.
+    """
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+        Ed25519PrivateKey)
+    victim = Ed25519PrivateKey.generate()
+    attacker = Ed25519PrivateKey.generate()
+    artefact = _write_pin_artefact(tmp_path, attacker)
+    proc = _run_artefact(artefact,
+                         {"NIXON_PROVENANCE_PUBKEY": _raw_pubkey_hex(victim)})
+    assert proc.returncode != 0, (
+        "attacker re-sign must refuse, got rc 0: %s" % proc.stdout[-300:])
+    assert "ran-ok" not in proc.stdout

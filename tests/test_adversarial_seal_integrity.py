@@ -94,14 +94,25 @@ def test_end_to_end_artifact_runs_across_seeds():
     Before the fix this failed ~80% of the time ("bad string seal") and
     hung in the remaining builds (numpy loop inside the ChaCha20 stub).
     """
-    payload = os.path.join(REPO_ROOT, "build", "_seal_integrity_payload.py")
-    os.makedirs(os.path.dirname(payload), exist_ok=True)
+    # LA-1302: the payload used to live at a fixed path inside the repo
+    # build/ tree and the final artifact name is architecturally
+    # build/<payload-basename>_obfuscated.py, so parallel runs of this
+    # test overwrote each other's artifacts mid-build.  The payload now
+    # lives in a per-test private tmp tree and carries a unique basename,
+    # which makes the architecturally fixed build/ artifact name unique
+    # per run as well.
+    import tempfile
+    import uuid
+    work = tempfile.mkdtemp(prefix="seal_integrity_")
+    unique_base = "_seal_integrity_payload_%s" % uuid.uuid4().hex[:12]
+    payload = os.path.join(work, unique_base + ".py")
     with open(payload, "w") as fh:
         fh.write('print("hello-nixon")\n')
     env = dict(os.environ)
     env["NIXON_LOG_REDIRECT"] = "0"
     failures = []
-    for _ in range(5):
+    artifact = os.path.join(REPO_ROOT, "build", unique_base + "_obfuscated.py")
+    for seed_idx in range(5):
         proc = subprocess.run(
             [sys.executable, "scripts/build.py",
              "--payload", payload,
@@ -110,10 +121,13 @@ def test_end_to_end_artifact_runs_across_seeds():
             cwd=REPO_ROOT, env=env, capture_output=True, text=True,
             timeout=300)
         assert proc.returncode == 0, proc.stderr[-2000:]
-        artifact = os.path.join(REPO_ROOT, "build", "_seal_integrity_payload_obfuscated.py")
         assert os.path.exists(artifact), "artifact was not produced"
         run = subprocess.run([sys.executable, artifact], capture_output=True,
                              text=True, timeout=60, env=env)
         if run.returncode != 0 or "hello-nixon" not in run.stdout:
             failures.append((run.returncode, run.stdout[-500:], run.stderr[-800:]))
     assert not failures, "artifact failed to run: %r" % (failures,)
+    try:
+        os.unlink(artifact)
+    except OSError:
+        pass
