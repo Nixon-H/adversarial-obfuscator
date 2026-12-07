@@ -192,10 +192,27 @@ def pair_score(f_i, f_j):
 
 
 def decode_score(target_source, ext_i):
-    """S(B_j | P_i): mean edge-Jaccard over aligned functions.
+    """S(B_j | P_i): coverage-weighted mean edge-Jaccard over target functions.
 
-    Returns (S_edge, S_block, n_aligned, n_total) or
-    (None, None, 0, n) when nothing aligns (caller excludes).
+    LA-944: the pre-fix primary score was multiset Jaccard of block
+    OUT-DEGREES -- it discarded edge connectivity, block order, and
+    instruction content, so unrelated graphs collided.  The primary
+    score (position 0) is now edge-Jaccard, whose keys are (source
+    block opnames, target block opnames) pairs -- connectivity- and
+    content-aware.  Block-content Jaccard is position 1; the coarse
+    out-degree topology score survives only as a supplementary
+    diagnostic at position 2.
+
+    LA-945: the pre-fix mean covered ONLY aligned functions -- arity-
+    or order-altering transformations silently dropped functions and
+    the mean over the surviving subset was survivor-biased.  Means are
+    now coverage-weighted: every target function missing from the
+    extraction contributes 0.0, so omitted coverage penalises the
+    score instead of vanishing.  (n_aligned, n_total) are still
+    returned so callers can inspect alignment directly.
+
+    Returns (S_edge, S_block, S_topo_diag, n_aligned, n_total) or
+    (None, None, None, 0, n) when nothing aligns (caller excludes).
     """
     ext_j = profile(target_source)
     if not ext_j["ok"]:
@@ -205,7 +222,7 @@ def decode_score(target_source, ext_i):
     for key, fj in ext_j["functions"].items():
         fi = ext_i["functions"].get(key)
         if fi is None:
-            continue
+            continue  # missing function contributes 0.0 via n_total divisor
         t, e, b = pair_score(fi, fj)
         st += t
         se += e
@@ -213,11 +230,13 @@ def decode_score(target_source, ext_i):
         n += 1
     if n == 0:
         return None, None, None, 0, n_total
-    return st / n, se / n, sb / n, n, n_total
+    return se / n_total, sb / n_total, st / n_total, n, n_total
 
 
 def self_score(source):
     """S(B_j | P_j): always 1.0 for deterministic compile (sanity).
+
+    Position 0 is the coverage-weighted edge-Jaccard primary score.
 
     The informative gate for this arm is same-arm cross-seed
     (H2->H2) >= 0.80, measured in the experiment, not here.

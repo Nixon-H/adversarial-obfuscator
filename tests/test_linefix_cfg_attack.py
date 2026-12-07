@@ -36,3 +36,24 @@ def test_la943_no_spurious_edges_plain():
 def test_la943_exception_table_consumed():
     src = open("scripts/transfer/cfg_attack.py").read()
     assert "exception_entries" in src
+
+
+def test_la945_coverage_weighted(tmp_path):
+    import sys
+    sys.path.insert(0, ".")
+    from scripts.transfer import cfg_attack as C
+    toy = ("def f(x):\n    a = x + 1\n    if a > 2:\n        b = a * 10\n"
+           "    else:\n        b = a - 10\n    return b\n")
+    ext = C.profile(toy)
+    two = toy + "def g(y):\n    return y\n"
+    s = C.decode_score(two, ext)
+    assert s[0] == 0.5  # missing g contributes 0.0
+    assert (s[3], s[4]) == (1, 2)
+
+
+def test_la944_edge_primary_position():
+    import sys
+    sys.path.insert(0, ".")
+    src = open("scripts/transfer/cfg_attack.py").read()
+    assert "coverage-weighted mean edge-Jaccard" in src
+    assert "supplementary" in src

@@ -62,7 +62,7 @@ def test_self_is_one():
 def test_rename_invisible():
     ei = C.profile(TOY)
     assert ei["ok"]
-    st, se, sb, n, nt = C.decode_score(TOY_RENAMED, ei)
+    se, sb, st, n, nt = C.decode_score(TOY_RENAMED, ei)
     assert (n, nt) == (1, 1)
     assert st == 1.0 and se == 1.0 and sb == 1.0
 
@@ -70,10 +70,12 @@ def test_rename_invisible():
 def test_flatten_moves_edges():
     ei = C.profile(TOY)
     assert ei["ok"]
-    st, se, sb, n, nt = C.decode_score(TOY_FLAT, ei)
+    se, sb, st, n, nt = C.decode_score(TOY_FLAT, ei)
     assert (n, nt) == (1, 1)
+    # position 0 is the edge-connectivity primary (LA-944); position 2
+    # is the coarse out-degree topology diagnostic
     assert st < 1.0  # dispatcher adds blocks/branches (topology moves)
-    assert se < 1.0
+    assert se < 1.0  # edge connectivity moves under flattening
 
 
 def test_uncompilable_excluded():
@@ -87,5 +89,7 @@ def test_alignment_coverage_reported():
     two = TOY + "def g(y):\n    return y\n"
     ei = C.profile(TOY)
     assert ei["ok"]
-    st, se, sb, n, nt = C.decode_score(two, ei)
+    se, sb, st, n, nt = C.decode_score(two, ei)
     assert nt == 2 and n == 1  # g unaligned, reported not hidden
+    # LA-945: unaligned functions penalise the coverage-weighted mean
+    assert se == 0.5
