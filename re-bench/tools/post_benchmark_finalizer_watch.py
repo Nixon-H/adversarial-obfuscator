@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Post-process benchmark completion: redaction verification and final summary."""
-import json, os, shutil, subprocess, sys, time
+import json, os, subprocess, sys, time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 AI=ROOT/'re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/ai_benchmark'
@@ -57,30 +57,40 @@ def validated_proxy_metadata_copy(srcp,dst):
     dst=Path(dst)
     violations=[]
     try:
-        with open(srcp,encoding='utf-8',errors='replace') as pf:
-            for ln,line in enumerate(pf,1):
-                line=line.strip()
-                if not line:
-                    continue
-                try:
-                    obj=json.loads(line)
-                except Exception:
-                    violations.append((ln,'not-json'))
-                    continue
-                if not isinstance(obj,dict) or not set(obj).issubset(PROXY_METADATA_KEYS):
-                    violations.append((ln,'unknown-key'))
-                elif not all(_metadata_value_ok(v) for v in obj.values()):
-                    violations.append((ln,'oversized-or-structured-value'))
+        # Read exactly one byte generation and install those same bytes.  The
+        # validate-then-copy2 shape was a TOCTOU hole: a concurrent proxy append
+        # after validation but before the second read could carry prompt-shaped
+        # content into evidence.  Strict UTF-8 is required so replacement bytes
+        # cannot launder malformed content through the JSON shape check.
+        data=Path(srcp).read_bytes()
+        try:
+            text=data.decode('utf-8','strict')
+        except UnicodeDecodeError:
+            violations.append((0,'not-utf8'))
+            text=''
+        for ln,line in enumerate(text.splitlines(),1):
+            line=line.strip()
+            if not line:
+                continue
+            try:
+                obj=json.loads(line)
+            except Exception:
+                violations.append((ln,'not-json'))
+                continue
+            if not isinstance(obj,dict) or not set(obj).issubset(PROXY_METADATA_KEYS):
+                violations.append((ln,'unknown-key'))
+            elif not all(_metadata_value_ok(v) for v in obj.values()):
+                violations.append((ln,'oversized-or-structured-value'))
         if violations:
             return {'cmd':'copy proxy metadata log','returncode':2,'stdout':'',
                     'copied':False,
                     'stderr':'REFUSED: %d non-metadata line(s), first line %s (%s) -- log not copied'%(len(violations),violations[0][0],violations[0][1])}
         dst.parent.mkdir(parents=True,exist_ok=True)
         tmp=dst.with_name(dst.name+'.tmp')
-        shutil.copy2(srcp,tmp)
+        tmp.write_bytes(data)
         os.replace(tmp,dst)
         return {'cmd':'copy proxy metadata log','returncode':0,'stdout':str(dst),
-                'copied':True,'stderr':'format-validated metadata-only'}
+                'copied':True,'stderr':'format-validated metadata-only; exact validated bytes installed'}
     except Exception as e:
         return {'cmd':'copy proxy metadata log','returncode':1,'stdout':'',
                 'copied':False,'stderr':repr(e)}

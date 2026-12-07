@@ -388,6 +388,8 @@ def test_la1140_proxy_log_validated():
     assert "validated_proxy_metadata_copy" in src
     assert "REFUSED" in src
     assert "_metadata_value_ok" in src
+    assert "exact validated bytes installed" in src
+    assert "shutil.copy2" not in src
 
 
 def test_la1142_matrix_validity():
@@ -443,6 +445,8 @@ def test_la1150_zero_prompt_counted():
     src = open(ROOT + "/re-bench/tools/summarize_opencode_go_cache.py", encoding="utf-8").read()
     assert "zero_prompt_token_successes" in src
     assert "is not None" in src
+    assert "cache_hit_rate_basis_tokens" in src
+    assert "_cache_hit_rate_basis" in src
 
 
 def test_la1151_proxy_bounded():
@@ -1024,6 +1028,8 @@ def test_la1240_tokenharbor_ready():
 def test_la1241_session_pinned():
     src = open(ROOT + "/re-bench/tools/opencode_go_unix_proxy.py", encoding="utf-8").read()
     assert "client-supplied x-opencode-session dropped" in src
+    assert "obj['prompt_cache_key']='absmax-benchmark-deepseek-v1'" in src
+    assert "setdefault('prompt_cache_key'" not in src
     code = "\n".join(ln for ln in src.splitlines() if not ln.strip().startswith("#"))
     assert "self.headers.get('x-opencode-session') or os.environ" not in code
 
@@ -1049,7 +1055,8 @@ def test_la1244_completion_honesty():
 def test_la1245_exit_status():
     src = open(ROOT + "/re-bench/tools/resume_absmax_benchmark_when_quota.py", encoding="utf-8").read()
     assert "executor_error" in src
-    assert "return 2" in src and "return 4" in src and "return 5" in src
+    assert "provider_error_type" in src
+    assert "return 2" in src and "return 4" in src and "return 5" in src and "return 6" in src
 
 
 def test_la1246_substantive_probe():
@@ -1102,7 +1109,9 @@ def test_la1253_lane_coverage_test():
 def test_la1254_behavioral_lane_test():
     src = open(ROOT + "/tests/test_ai_benchmark_harness.py", encoding="utf-8").read()
     assert "LA-1254" in src
-    assert "opencode-go/deepseek-v4.1-flash' in rendered" in src or "in rendered" in src
+    assert "renderer.main()" in src
+    assert "missing from rendered zero-record lane list" in src
+    assert "rendered = sorted(rows_models | lanes)" not in src
 
 
 def test_la1256_strict_cargo():

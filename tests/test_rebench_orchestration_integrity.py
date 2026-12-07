@@ -45,6 +45,36 @@ def test_proxy_log_copy_validates_before_installing(tmp_path):
     assert "secret-bearing content" not in refused["stderr"]
 
 
+def test_proxy_log_copy_installs_the_exact_validated_bytes(tmp_path, monkeypatch):
+    """LA-1140 race control: validation and installation must be one byte generation.
+
+    The vulnerable shape validates one read of the proxy log and then re-opens it
+    with copy2.  A concurrent proxy append in between would install an invalid
+    line that was never validated.  The regression appends exactly such a line
+    inside any accidental copy2 use; the fixed implementation never re-reads.
+    """
+    watch = _load("post_finalizer_watch_la1140_bytes", "re-bench/tools/post_benchmark_finalizer_watch.py")
+    src = tmp_path / "proxy.jsonl"
+    valid_line = json.dumps({"endpoint": "/v1/chat/completions", "status": 200}) + "\n"
+    src.write_text(valid_line)
+    dst = tmp_path / "evidence" / "proxy.log"
+
+    def racy_copy2(source, target):
+        with open(source, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"prompt": "late prompt-shaped append"}) + "\n")
+        import shutil
+        return shutil.copyfile(source, target)
+
+    import shutil
+    monkeypatch.setattr(shutil, "copy2", racy_copy2)
+    result = watch.validated_proxy_metadata_copy(src, dst)
+
+    assert result["returncode"] == 0, result
+    assert dst.read_text() == valid_line, (
+        "the installed evidence must be the byte generation that passed validation")
+    assert "late prompt-shaped append" not in dst.read_text()
+
+
 def test_deepseek_coverage_is_attempt_aware_not_pair_presence():
     """LA-1144: one valid of five planned is 20% coverage, not complete."""
     summary = _load("deepseek_summary_la1144", "re-bench/tools/summarize_deepseek_benchmark.py")
@@ -219,6 +249,14 @@ def test_zero_prompt_token_cache_successes_are_counted(tmp_path):
     assert summary["output_tokens"] == 8
     assert summary["prompt_tokens"] == 100
     assert summary["cache_read_tokens"] == 178
+    # Hit-rate arithmetic must use the reconstructed total-prompt basis.  The
+    # fully cached zero-prompt row contributes 128/128; the ordinary row
+    # contributes 50/100.  Including the cached numerator while leaving its
+    # denominator at zero produced the impossible pre-fix aggregate 178%.
+    assert summary["cache_hit_rate_basis_tokens"] == 228
+    assert summary["weighted_cache_hit_rate"] == round(178 / 228, 6)
+    assert summary["max_per_request_cache_hit_rate"] == 1.0
+    assert summary["min_per_request_cache_hit_rate"] == 0.5
 
 
 def test_finalizer_rejects_live_non_shard_pid_and_accepts_shard_identity(tmp_path):
@@ -365,6 +403,91 @@ def test_opencode_cache_identity_is_server_pinned_not_client_controlled():
     assert "self.headers.get('x-opencode-session') or" not in executable
 
 
+def test_opencode_prompt_cache_key_is_server_pinned_end_to_end(tmp_path, monkeypatch):
+    """LA-1241 behavioral control: a sandbox-supplied cache key cannot survive.
+
+    The pre-fix implementation used ``setdefault`` for prompt_cache_key, so the
+    comments claimed server pinning while a request-body key still controlled
+    the provider cache domain.  This test executes the real do_POST path with
+    the upstream boundary captured and requires both routing identities to be
+    server-pinned in the bytes that would leave the host.
+    """
+    import email.message
+    import io
+    import sys
+    import types
+
+    # Isolate the import-time redaction inventory behind a synthetic fixture;
+    # cache identity, not redaction coverage, is the mechanism under test.
+    rbc = types.ModuleType("redact_benchmark_credentials")
+    rbc.collect_license_derived_secrets = lambda: []
+    rbc.collect_env_secrets = lambda: []
+    rbc.expand_secret_representations = lambda value, label: [(value, label)]
+    monkeypatch.setitem(sys.modules, "redact_benchmark_credentials", rbc)
+
+    cipher = tmp_path / "secrets/fixture/cipher"
+    cipher.mkdir(parents=True)
+    (cipher / "runtime.licence").write_text(json.dumps({
+        "payload": {"key_material": "fixture-key-material", "nonce": "fixture-nonce", "hwid": "fixture-hwid"},
+        "sig": "fixture-signature",
+    }))
+    (cipher / "nx_seal_shard.hex").write_text("00112233445566778899aabbccddeeff")
+    monkeypatch.setenv("NX_PROXY_SECRETS_ROOT", str(tmp_path / "secrets"))
+    monkeypatch.setenv("NX_PROXY_BUILDS_ROOT", str(tmp_path / "no-builds"))
+    monkeypatch.setenv("OPENCODE_API_KEY", "fixture-not-a-live-credential")
+    proxy = _load("opencode_go_proxy_la1241_behavior", "re-bench/tools/opencode_go_unix_proxy.py")
+
+    captured = {}
+
+    class FakeUpstream:
+        status = 200
+        headers = {}
+
+        def __init__(self):
+            self._chunks = [b'{"usage":{"prompt_tokens":1,"completion_tokens":1}}', b'']
+
+        def read1(self, _size):
+            return self._chunks.pop(0) if self._chunks else b''
+
+    def fake_urlopen(req, timeout):
+        captured["body"] = req.data
+        captured["headers"] = {str(k).lower(): v for k, v in req.header_items()}
+        return FakeUpstream()
+
+    monkeypatch.setattr(proxy.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(proxy, "log", lambda obj: captured.setdefault("log", obj))
+
+    request_obj = {
+        "model": "deepseek-v4.1-flash",
+        "messages": [{"role": "user", "content": "fixture"}],
+        "prompt_cache_key": "attacker-selected-cache-domain",
+    }
+    body = json.dumps(request_obj).encode()
+    headers = email.message.Message()
+    headers["Content-Length"] = str(len(body))
+    headers["Content-Type"] = "application/json"
+    headers["Accept"] = "application/json"
+    headers["x-opencode-session"] = "attacker-selected-session"
+
+    handler = object.__new__(proxy.Handler)
+    handler.path = "/v1/chat/completions"
+    handler.headers = headers
+    handler.rfile = io.BytesIO(body)
+    handler.wfile = io.BytesIO()
+    handler.send_response = lambda _status: None
+    handler.send_header = lambda _key, _value: None
+    handler.end_headers = lambda: None
+
+    handler.do_POST()
+
+    sent = json.loads(captured["body"].decode())
+    assert sent["prompt_cache_key"] == "absmax-benchmark-deepseek-v1", (
+        "request-body cache routing identity must be overwritten, not defaulted")
+    assert captured["headers"].get("x-opencode-session") == "absmax-benchmark-deepseek-v1"
+    assert "attacker-selected" not in captured["body"].decode()
+    assert captured["log"]["status"] == 200
+
+
 def test_resume_worker_exit_status_discriminates_scan_and_missing_variants(tmp_path, monkeypatch):
     """LA-1245 positive/negative controls for worker harness exit status."""
     import argparse
@@ -379,3 +502,72 @@ def test_resume_worker_exit_status_discriminates_scan_and_missing_variants(tmp_p
     rc = resume.worker(args)
     assert rc in {2, 3}
     assert json.loads((tmp_path / "status.json").read_text())["missing_variants"] == ["missing-variant"]
+
+
+def _exercise_resume_worker_job_outcome(tmp_path, monkeypatch, outcome):
+    """Execute worker() with controlled job outcomes and a real scan/rescan loop."""
+    import argparse
+    import sys
+    import types
+
+    resume = _load(
+        "resume_watchdog_la1245_" + outcome,
+        "re-bench/tools/resume_absmax_benchmark_when_quota.py")
+    monkeypatch.setattr(resume, "ROOT", tmp_path)
+    artifact = tmp_path / "artifact.py"
+    artifact.write_text("fixture artifact")
+    bench_out = tmp_path / "benchmark-output"
+
+    fake_ai = types.ModuleType("ai_bench")
+    fake_ai.OUT = bench_out
+    fake_ai.artifact_for = lambda _variant: artifact
+
+    def successful_job(job):
+        variant, scenario, model, attempt = job
+        results = bench_out / "results"
+        results.mkdir(parents=True, exist_ok=True)
+        (results / "job.json").write_text(json.dumps({
+            "variant": variant, "scenario": scenario, "model": model,
+            "attempt": attempt,
+        }))
+        return {"returncode": 0, "timeout": False,
+                "provider_error": None, "model": model}
+
+    def provider_failed_job(job):
+        return {"returncode": 0, "timeout": False,
+                "provider_error": {"type": "provider-quota-exhausted"},
+                "fallback_reason": None, "model": job[2]}
+
+    fake_ai.one = successful_job if outcome == "success" else provider_failed_job
+    monkeypatch.setitem(sys.modules, "ai_bench", fake_ai)
+
+    fake_score = types.ModuleType("score_ai_benchmark")
+    fake_score.score_result = lambda _record: {"structurally_valid": outcome == "success"}
+    monkeypatch.setitem(sys.modules, "score_ai_benchmark", fake_score)
+
+    args = argparse.Namespace(
+        suffix="", artifact_subdir=None, live_workspace_root=None,
+        opencode_state_root=None, variants="fixture-variant",
+        scenarios="binary-only-external", target_valid=1, batch_size=1,
+        scan_only=False, status_file=str(tmp_path / ("status-" + outcome + ".json")))
+    rc = resume.worker(args)
+    status = json.loads((tmp_path / ("status-" + outcome + ".json")).read_text())
+    return rc, status
+
+
+def test_resume_worker_provider_failure_is_not_success(tmp_path, monkeypatch):
+    """LA-1245 negative control: provider collapse must shape worker rc."""
+    rc, status = _exercise_resume_worker_job_outcome(tmp_path, monkeypatch, "provider-error")
+
+    assert rc == 6, "a batch consumed by provider failure is not a productive worker outcome"
+    assert status["last_batch"][0]["provider_error_type"] == "provider-quota-exhausted"
+    assert status["valid_total"] == 0
+
+
+def test_resume_worker_valid_progress_remains_zero_exit(tmp_path, monkeypatch):
+    """LA-1245 positive control: measured valid progress is still success."""
+    rc, status = _exercise_resume_worker_job_outcome(tmp_path, monkeypatch, "success")
+
+    assert rc == 0
+    assert status["complete"] is True
+    assert status["valid_total"] == 1

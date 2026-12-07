@@ -357,7 +357,9 @@ class Handler(BaseHTTPRequestHandler):
         # cold-cache resistance; attempts are cache-contaminating by design.
         # What must not be attacker-influenced is the routing identity itself,
         # so the server pins this key instead of accepting sandbox input.
-        obj.setdefault('prompt_cache_key','absmax-benchmark-deepseek-v1')
+        # Assignment is deliberate rather than setdefault: request-body cache
+        # routing is attacker-controlled and must never survive the proxy.
+        obj['prompt_cache_key']='absmax-benchmark-deepseek-v1'
         if isinstance(obj.get('stream_options'),dict):
             obj['stream_options'].setdefault('include_usage',True)
         elif obj.get('stream'):
