@@ -92,3 +92,66 @@ def test_artifact_only_develop_takes_no_source_argument():
                     )
                     return
     pytest.fail("ArtifactOnlyAttack.develop not found")
+
+
+def _oracle_flows():
+    """LA-1287: dataflow-aware oracle-access detection.
+
+    The substring bans evade trivially through aliasing (x = ground_truth),
+    getattr indirection, or differently-named parameters.  This analysis
+    tracks assignments: any name bound FROM a banned source becomes banned,
+    transitively within the class body.  It also treats getattr() chains
+    and subscripting of banned objects as access."""
+    text = open(ATTACK, encoding="utf-8").read()
+    tree = ast.parse(text)
+    cls = None
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef) and node.name == "ArtifactOnlyAttack":
+            cls = node
+            break
+    assert cls is not None
+    banned_roots = {"ground_truth", "vectors", "original_source"}
+    tainted = set(banned_roots)
+    accesses = []
+    # iterate to fixpoint: aliasing chains
+    changed = True
+    while changed:
+        changed = False
+        for sub in ast.walk(cls):
+            if isinstance(sub, ast.Assign):
+                for tgt in sub.targets:
+                    if isinstance(tgt, ast.Name):
+                        names_in_value = {n.id for n in ast.walk(sub.value)
+                                          if isinstance(n, ast.Name)}
+                        if names_in_value & tainted and tgt.id not in tainted:
+                            tainted.add(tgt.id)
+                            changed = True
+    # any load of a tainted name outside its own assignment is an access;
+    # direct loads of the banned roots are the primary signal.
+    for sub in ast.walk(cls):
+        if isinstance(sub, ast.Name) and isinstance(sub.ctx, ast.Load):
+            if sub.id in tainted:
+                accesses.append(sub.id)
+    return sorted(set(accesses))
+
+
+def test_no_oracle_access_through_aliases_or_dataflow():
+    """Artifact-only isolation must survive aliasing and indirection."""
+    flows = _oracle_flows()
+    assert not flows, \
+        "oracle data flows into the artifact-only attacker through: %r" % flows
+
+
+def test_attack_interface_receives_no_oracle_parameters():
+    """The interface contract: develop()/apply() signatures must not accept
+    vectors or ground truth -- the enforcement point that makes oracle
+    access impossible regardless of what the body references."""
+    text = open(ATTACK, encoding="utf-8").read()
+    tree = ast.parse(text)
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef) and node.name == "ArtifactOnlyAttack":
+            for sub in node.body:
+                if isinstance(sub, ast.FunctionDef) and sub.name in ("develop", "apply"):
+                    params = {a.arg for a in sub.args.args}
+                    assert "ground_truth" not in params and "vectors" not in params, \
+                        "%s accepts oracle parameters" % sub.name

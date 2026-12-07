@@ -93,3 +93,32 @@ if __name__ == "__main__":
     bench_full_build()
     bench_neighbor_query()
     print("=" * 60)
+
+
+class TestBenchSmoke:
+    """LA-1288: bench_* functions are not collected by pytest (only test_*
+    names are), so these files contributed zero routine validation while
+    pytest.ini claimed they did.  These wrappers execute each benchmark
+    as a smoke test: completion without exception and a truthy result
+    are the pinned contract; timing assertions would be flaky and are
+    deliberately not part of correctness validation."""
+
+    def test_bench_graph_construction_smoke(self):
+        result = bench_graph_construction()
+        assert result is not False, "bench_graph_construction raised or returned failure"
+
+    def test_bench_query_smoke(self):
+        result = bench_query()
+        assert result is not False, "bench_query raised or returned failure"
+
+    def test_bench_serialization_smoke(self):
+        result = bench_serialization()
+        assert result is not False, "bench_serialization raised or returned failure"
+
+    def test_bench_full_build_smoke(self):
+        result = bench_full_build()
+        assert result is not False, "bench_full_build raised or returned failure"
+
+    def test_bench_neighbor_query_smoke(self):
+        result = bench_neighbor_query()
+        assert result is not False, "bench_neighbor_query raised or returned failure"

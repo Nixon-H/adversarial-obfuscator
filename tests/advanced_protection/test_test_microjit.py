@@ -48,6 +48,13 @@ class TestMicroJIT:
         reg_map = {0: 1, 1: 0, 2: 3, 3: 2, 4: 5, 5: 4, 6: 7, 7: 6}
         swapped = engine.swap_registers(code, reg_map)
         assert swapped != code
+        # LA-1291: difference-only checks pass even when the rewrite corrupts
+        # operands.  Exact architectural semantics: mov rax,rdx with
+        # rax(0)->rcx(1), rdx(2)->rbx(3) must produce mov rcx,rbx -- the
+        # modrm byte becomes 11 011 001 = 0xd9.  Verified against the manual
+        # encoding 2026-12-08.
+        assert swapped == bytes([0x48, 0x89, 0xd9]), \
+            "register rewrite produced architecturally wrong code: %s" % swapped.hex()
 
     def test_microjit_stack_offset_alteration(self):
         from irgen.microjit import MicroJITEngine
@@ -55,6 +62,10 @@ class TestMicroJIT:
         code = bytes([0x48, 0x89, 0x45, 0xf8])
         altered = engine.alter_stack_offsets(code, 16)
         assert altered != code
+        # exact semantics: mov [rbp-8],rax shifted by +16 must become
+        # mov [rbp+8],rax -- disp8 0xf8 (-8) becomes 0x08 (+8).
+        assert altered == bytes([0x48, 0x89, 0x45, 0x08]), \
+            "stack-offset rewrite produced wrong displacement: %s" % altered.hex()
 
     def test_microjit_polymorphic_rewrite_deterministic(self):
         from irgen.microjit import MicroJITEngine

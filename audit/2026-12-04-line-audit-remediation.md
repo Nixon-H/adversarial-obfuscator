@@ -2524,3 +2524,7 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1289 (critical): verified already-fixed in-tree -- tampered artifact fails verification with post-embedding error. Pinned.
 - LA-1290 (high): byte-tamper fail-closed now strict (rc!=0 or refusal markers only) -- output difference with rc 0 is silent corruption, not detection; build-pipeline failure is a product defect, never a skip.
 - LA-1292 (high): never-pass SGX test structure replaced with compile-validity signal available today (cargo check --features sgx); honest skip without SDK. Pins: test_linefix_build_harness.py 192/192.
+
+- LA-1287 (medium): artifact-only oracle guard strengthened to dataflow-aware alias detection plus interface-contract pins (develop/apply must not accept oracle parameters).
+- LA-1288 (medium): bench files wired with smoke-test wrappers -- 18 benchmarks now genuinely execute in routine validation (35s bounded).
+- LA-1291 (medium): microjit rewrites pinned to exact architectural semantics (mov rcx,rbx encoding, displacement arithmetic) instead of byte-difference only. Pins: test_linefix_build_harness.py 195/195.

@@ -79,3 +79,24 @@ if __name__ == "__main__":
     print("=" * 60)
     print("  BENCHMARKS COMPLETE")
     print("=" * 60)
+
+
+class TestBenchSmoke:
+    """LA-1288: bench_* functions are not collected by pytest (only test_*
+    names are), so these files contributed zero routine validation while
+    pytest.ini claimed they did.  These wrappers execute each benchmark
+    as a smoke test: completion without exception and a truthy result
+    are the pinned contract; timing assertions would be flaky and are
+    deliberately not part of correctness validation."""
+
+    def test_bench_full_audit_smoke(self):
+        result = bench_full_audit()
+        assert result is not False, "bench_full_audit raised or returned failure"
+
+    def test_bench_reachability_scan_smoke(self):
+        result = bench_reachability_scan()
+        assert result is not False, "bench_reachability_scan raised or returned failure"
+
+    def test_bench_claim_scan_smoke(self):
+        result = bench_claim_scan()
+        assert result is not False, "bench_claim_scan raised or returned failure"

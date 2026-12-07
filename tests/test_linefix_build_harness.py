@@ -1299,3 +1299,24 @@ def test_la1292_compile_validity_signal():
     src = open(ROOT + "/tests/test_hardware2.py", encoding="utf-8").read()
     assert "cargo" in src and "check" in src
     assert "never-passing" in src or "LA-1292" in src
+
+
+def test_la1287_oracle_dataflow_detection():
+    src = open(ROOT + "/tests/test_artifact_only_attack.py", encoding="utf-8").read()
+    assert "_oracle_flows" in src
+    assert "test_attack_interface_receives_no_oracle_parameters" in src
+
+
+def test_la1288_benches_actually_run():
+    for f in ("tests/bench_knowledge_graph.py", "tests/bench_reachability.py",
+              "tests/bench_retirement.py", "tests/bench_manipulation_detector.py",
+              "tests/bench_independent_review.py"):
+        src = open(ROOT + "/" + f, encoding="utf-8").read()
+        assert "TestBenchSmoke" in src, f
+        assert "def test_bench_" in src, f
+
+
+def test_la1291_exact_architectural_pins():
+    src = open(ROOT + "/tests/advanced_protection/test_test_microjit.py", encoding="utf-8").read()
+    assert "0x48, 0x89, 0xd9" in src
+    assert "0x48, 0x89, 0x45, 0x08" in src
