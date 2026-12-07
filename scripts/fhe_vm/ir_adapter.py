@@ -142,7 +142,12 @@ def is_fhe_compatible(function: IrFunction) -> tuple[bool, str]:
 
 
 class SSAToFHECircuit:
-    def __init__(self):
+    def __init__(self, params=None):
+        # LA-541: the adapter used to construct BGVParameters() internally
+        # and reduce constants by the DEFAULT modulus -- with a nondefault
+        # scheme configuration every constant compiled into the wrong
+        # residue class.  The caller now passes the actual parameters.
+        self._params = params
         self.circuit: Optional[FHECircuit] = None
         self._value_map: dict[int, int] = {}
         self._param_indices: dict[str, int] = {}
@@ -362,11 +367,13 @@ class SSAToFHECircuit:
             return 0
 
     def _get_t_modulus(self) -> int:
-        try:
-            from .scheme import BGVParameters
-            return BGVParameters().t
-        except ImportError:
-            return 17
+        if self._params is not None:
+            return self._params.t
+        # no caller-supplied parameters: the default configuration is the
+        # only honest answer, but it must be the SAME object the executor
+        # will construct -- not an independent copy that can drift
+        from .scheme import BGVParameters
+        return BGVParameters().t
 
     @staticmethod
     def _is_numeric_str(s: str) -> bool:

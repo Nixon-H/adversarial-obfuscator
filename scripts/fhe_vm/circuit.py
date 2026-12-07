@@ -168,7 +168,11 @@ class CircuitEvaluator:
         for gid in topological_order:
             gate = circuit.gates[gid]
             if gate.gate_type == 'const':
-                ct_values[gid] = self.scheme.encrypt(gate.value)
+                # constant gates live in the mod-t plaintext domain by
+                # construction -- reduction here IS the correct FHE
+                # semantics, so strict range validation is explicitly
+                # disabled for this internal call only
+                ct_values[gid] = self.scheme.encrypt(gate.value, strict_range=False)
             elif gate.gate_type == 'input':
                 continue
             elif gate.gate_type == 'add':
@@ -220,7 +224,14 @@ class CircuitEvaluator:
         return order
 
 
-def build_circuit_from_ir(function) -> FHECircuit:
+def build_circuit_from_ir(function, params=None) -> FHECircuit:
+    """Compile an IR function into an FHE circuit.
+
+    params: the executing scheme's BGVParameters.  LA-541 -- constants
+    must reduce by the SAME modulus the executor will use; passing none
+    uses the default configuration, correct only because the executor
+    also defaults.  Callers with nondefault schemes must pass params.
+    """
     from .ir_adapter import SSAToFHECircuit
-    adapter = SSAToFHECircuit()
+    adapter = SSAToFHECircuit(params=params)
     return adapter.convert_function(function)

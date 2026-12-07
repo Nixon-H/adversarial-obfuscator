@@ -103,7 +103,9 @@ class TestBGVScheme:
     def test_sub_homomorphic(self):
         scheme = BGVScheme()
         scheme.keygen()
-        ct_a = scheme.encrypt(10)
+        # modular plaintext semantics intended explicitly (LA-547):
+        # 10 mod 7 is the intended residue, not silent information loss
+        ct_a = scheme.encrypt(10, strict_range=False)
         ct_b = scheme.encrypt(3)
         ct_diff = scheme.sub(ct_a, ct_b)
         pt = scheme.decrypt(ct_diff)
@@ -505,7 +507,9 @@ class TestFHEExecutor:
         i2 = circuit.new_gate('input')
         a1 = circuit.new_gate('add', [i1, i2])
         circuit.set_output(a1)
-        result = executor.run_full_pipeline(circuit, [5, 7])
+        # inputs must live in the plaintext domain [0, t) -- 7 is outside
+        # [0,7) and is no longer silently reduced (LA-547 reconciliation)
+        result = executor.run_full_pipeline(circuit, [5, 6])
         assert result['success']
         assert 'keygen' in result['timings']
         assert 'encrypt' in result['timings']

@@ -205,7 +205,13 @@ class BGVErrorGrowth:
 class BGVPolynomial:
     @staticmethod
     def random_poly(n: int, q: int, sigma: float = 1.0) -> np.ndarray:
-        coeffs = np.array([_sysrand.normalvariate(0, sigma) for _ in range(n)], dtype=np.int64)
+        # LA-545: passing normalvariate() floats straight into an int64
+        # constructor TRUNCATES toward zero -- overconcentrating zero and
+        # skewing the noise distribution away from the discrete Gaussian
+        # the security analysis assumes.  Round-to-nearest is the standard
+        # integer embedding for a discrete Gaussian approximation.
+        samples = [_sysrand.normalvariate(0, sigma) for _ in range(n)]
+        coeffs = np.array([int(round(s)) for s in samples], dtype=np.int64)
         return BGVPolynomial.mod_coeffs(coeffs, q)
 
     @staticmethod
@@ -333,7 +339,21 @@ class BGVScheme:
             rlk.append((a_i, b_i))
         return rlk
 
-    def encrypt(self, value: int, pk: Optional[tuple[np.ndarray, np.ndarray]] = None) -> tuple[np.ndarray, np.ndarray]:
+    def encrypt(self, value: int, pk: Optional[tuple[np.ndarray, np.ndarray]] = None,
+                strict_range: bool = True) -> tuple[np.ndarray, np.ndarray]:
+        """Encrypt an integer plaintext.
+
+        LA-547: inputs outside the plaintext domain [0, t) used to be
+        silently reduced modulo t -- information loss before encryption
+        with no caller-visible signal.  Strict mode (the default) rejects
+        out-of-range inputs; callers who actually want modular semantics
+        must say so explicitly.
+        """
+        if strict_range and isinstance(value, int) and not (0 <= value < self.params.t):
+            raise ValueError(
+                f"encrypt: plaintext {value} outside plaintext domain [0, {self.params.t}); "
+                "the FHE plaintext space is modular residues, not integers -- "
+                "pass strict_range=False only if modular reduction is intended")
         if pk is None:
             if self.keypair is None:
                 raise ValueError("No keypair available; call keygen() first")
@@ -402,6 +422,14 @@ class BGVScheme:
             BGVPolynomial.ring_add(ct_a[1], ct_b[1], q),
         )
         if self.error_tracker:
+            if self.error_tracker is not None and self.error_tracker.is_exhausted():
+                # LA-546: operations continued after budget exhaustion,
+                # so decryption could silently corrupt results.  The
+                # budget is now enforced: compute past exhaustion is a
+                # loud error, not silent corruption.
+                raise ValueError(
+                    "noise budget exhausted -- further homomorphic operations "
+                    "would corrupt decryption; re-key or reduce circuit depth")
             self.error_tracker.record_add()
         return result
 
@@ -413,6 +441,14 @@ class BGVScheme:
             BGVPolynomial.ring_sub(ct_a[1], ct_b[1], q),
         )
         if self.error_tracker:
+            if self.error_tracker is not None and self.error_tracker.is_exhausted():
+                # LA-546: operations continued after budget exhaustion,
+                # so decryption could silently corrupt results.  The
+                # budget is now enforced: compute past exhaustion is a
+                # loud error, not silent corruption.
+                raise ValueError(
+                    "noise budget exhausted -- further homomorphic operations "
+                    "would corrupt decryption; re-key or reduce circuit depth")
             self.error_tracker.record_add()
         return result
 
@@ -448,6 +484,10 @@ class BGVScheme:
         c2 = BGVPolynomial.mod_coeffs(np.array([_scale(v) for v in c2_full], dtype=object), q)
         ct_out = tuple(self._relinearize((c0, c1, c2)))
         if self.error_tracker:
+            if self.error_tracker is not None and self.error_tracker.is_exhausted():
+                raise ValueError(
+                    "noise budget exhausted -- further homomorphic multiplication "
+                    "would corrupt decryption; re-key or reduce circuit depth")
             self.error_tracker.record_mul()
         return ct_out
 

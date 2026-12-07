@@ -94,6 +94,12 @@ def stage_fhe_vm(args, ir_module=None):
         },
     }
 
+    from scripts.fhe_vm.scheme import BGVParameters as _BGVParameters
+    # LA-541: one shared params object for the whole compilation run --
+    # adapter constant reduction and executor encryption can never drift
+    # into different residue classes
+    _shared_fhe_params = _BGVParameters()
+
     for func in ir_module.functions:
         func_name = func.name
 
@@ -115,7 +121,10 @@ def stage_fhe_vm(args, ir_module=None):
         manifest['summary']['compatible'] += 1
 
         try:
-            adapter = SSAToFHECircuit()
+            # LA-541: compile constants with the same plaintext modulus
+            # the executor will use -- one shared params object threads
+            # both sides (constructed before the loop)
+            adapter = SSAToFHECircuit(params=_shared_fhe_params)
             circuit = adapter.convert_function(func)
 
             if circuit.num_ops() == 0:
@@ -138,7 +147,7 @@ def stage_fhe_vm(args, ir_module=None):
             # result must reproduce plain evaluation at that exact point.
             arity = len(circuit.input_gates)
             exec_inputs = [(i * 3 + 1) for i in range(arity)]
-            executor = FHEExecutor()
+            executor = FHEExecutor(params=_shared_fhe_params)
             pipeline_result = executor.run_full_pipeline(circuit, exec_inputs)
 
             overhead_ms = sum(executor.get_timings().values()) * 1000
