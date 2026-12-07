@@ -1658,3 +1658,20 @@ def test_la1359_corrupt_success_is_honest():
     assert "if not _os.path.exists(_p):" in src
     tsrc = open(ROOT + "/tests/test_macros.py", encoding="utf-8").read()
     assert "wait_parent=False) is False" in tsrc
+
+
+def test_la1362_shared_proof_loader():
+    src = open(ROOT + "/scripts/proofs/artifact_loader.py", encoding="utf-8").read()
+    assert "passes_covered" in src
+    assert "def load_proof_status" in src
+    tsrc = open(ROOT + "/tests/test_proof_optimizer.py", encoding="utf-8").read()
+    assert "load_proof_status(base_dir)" in tsrc
+    assert "uncovered pass credited" in tsrc
+    bsrc = open(ROOT + "/scripts/build.py", encoding="utf-8").read()
+    assert "proofs = load_proof_status(BUILD_DIR, log_fn=log)" in bsrc
+
+
+def test_la1363_budget_invariant_enforced():
+    src = open(ROOT + "/tests/test_proof_optimizer.py", encoding="utf-8").read()
+    assert "cpu_pct <= 1.0 + 1e-9" in src
+    assert not any(l.strip() == 'assert cpu_pct <= 2.0, f"CPU overhead {cpu_pct:.1f}% should be within budget"' for l in src.splitlines())

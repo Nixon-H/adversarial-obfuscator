@@ -1841,6 +1841,18 @@ in config/default.json.
                 validator = SMTValidator(timeout_ms=30000)
                 result = validator.validate(tree, ir_module, "obfuscation")
                 smt_result = {"equivalent": result.equivalent, "error": result.error}
+                # LA-1362: the certificate is an END-TO-END composition proof
+                # of the obfuscation stage. It is evidence only for passes
+                # that actually ran -- record them so consumption cannot
+                # credit passes the proof says nothing about.
+                smt_result["passes_covered"] = [
+                    proof_key for proof_key, opt_key in (
+                        ("ast_rename", "rename_internal"),
+                        ("ast_dead_code", "dead_code"),
+                        ("ast_mba", "mba_subs"),
+                        ("cfg_flatten", "cfg_flatten"),
+                    ) if getattr(opts, opt_key, False)
+                ]
             except Exception as e:
                 smt_result = {"equivalent": None, "note": "SMT validation unavailable, marking uncertain", "error": str(e)}
             cert = certificate_collector.record(
@@ -4562,72 +4574,11 @@ in config/default.json.
             if not functions:
                 functions = [FunctionInfo(name="main", lines_of_code=10, exec_frequency=1.0, category="general")]
 
-            # Read actual proof results from build artifacts instead of hardcoding
-            proofs = {
-                "ast_rename": False,
-                "ast_dead_code": False,
-                "ast_mba": False,
-                "cfg_flatten": False,
-                "vm_exec": False,
-                "jit_compile": False,
-                "rop_exec": False,
-            }
+            # Proof status loading: single implementation shared with the
+            # test suite (LA-1362) -- extraction from this inline block.
+            from scripts.proofs.artifact_loader import load_proof_status
+            proofs = load_proof_status(BUILD_DIR, log_fn=log)
 
-            # Read certificates from build/certificates/
-            cert_dir = os.path.join(BUILD_DIR, "certificates")
-            if os.path.isdir(cert_dir):
-                for fname in sorted(os.listdir(cert_dir)):
-                    if fname.endswith(".json") and fname != "certificate_chain.json":
-                        fpath = os.path.join(cert_dir, fname)
-                        try:
-                            with open(fpath, encoding='utf-8') as _f:
-                                cert_data = json.load(_f)
-                            pass_name = cert_data.get("pass_name", "")
-                            validated = cert_data.get("validated", False)
-                            if validated:
-                                if pass_name == "obfuscation":
-                                    proofs["ast_rename"] = True
-                                    proofs["ast_dead_code"] = True
-                                    proofs["ast_mba"] = True
-                                    proofs["cfg_flatten"] = True
-                        except Exception:
-                            pass
-
-            # Read VM correctness proof results (Item 92)
-            vm_dir = os.path.join(BUILD_DIR, "proofs", "vm")
-            if os.path.isdir(vm_dir):
-                vm_pass = True
-                for fname in sorted(os.listdir(vm_dir)):
-                    if fname.endswith(".json"):
-                        try:
-                            with open(os.path.join(vm_dir, fname)) as _f:
-                                data = json.load(_f)
-                            if not data.get("validated", False):
-                                vm_pass = False
-                                break
-                        except Exception:
-                            vm_pass = False
-                            break
-                proofs["vm_exec"] = vm_pass
-                log("PROOF", f"VM proofs: {vm_pass}")
-
-            # Read JIT reassembly proof results (Item 97)
-            jit_dir = os.path.join(BUILD_DIR, "proofs", "jit")
-            if os.path.isdir(jit_dir):
-                jit_pass = True
-                for fname in sorted(os.listdir(jit_dir)):
-                    if fname.endswith(".json"):
-                        try:
-                            with open(os.path.join(jit_dir, fname)) as _f:
-                                data = json.load(_f)
-                            if not data.get("validated", False):
-                                jit_pass = False
-                                break
-                        except Exception:
-                            jit_pass = False
-                            break
-                proofs["jit_compile"] = jit_pass
-                log("PROOF", f"JIT proofs: {jit_pass}")
             assignment = optimizer.optimize_with_proofs(
                 functions, proofs,
                 budget={"max_cpu_overhead": opts.max_cpu_overhead,

@@ -58,7 +58,12 @@ def test_budget_respected():
     )
     total_weight = functions[0].exec_frequency * max(functions[0].lines_of_code, 1)
     cpu_pct = (total_cpu / total_weight) * 100 if total_weight else 0
-    assert cpu_pct <= 2.0, f"CPU overhead {cpu_pct:.1f}% should be within budget"
+    # LA-1363: the configured budget is 1.0% but the test accepted 2.0 --
+    # double the invariant. Measured real overhead with ast_rename
+    # assigned: 0.0%. Pin the actual configured budget (epsilon for
+    # floating point only).
+    assert cpu_pct <= 1.0 + 1e-9, (
+        f"CPU overhead {cpu_pct:.1f}% exceeds the configured 1.0% budget")
 
 
 def test_integration_with_cost_optimizer():
@@ -121,7 +126,12 @@ def test_proofs_from_certificate_directory():
             "pass_name": "obfuscation",
             "input_hash": "a",
             "output_hash": "b",
-            "equivalence_proof": {"equivalent": True},
+            # LA-1362: honest certificate shape -- the composition proof
+            # names exactly the passes it covers. ast_rename is covered,
+            # ast_mba deliberately is NOT, so the test can pin credit in
+            # both directions.
+            "equivalence_proof": {"equivalent": True,
+                                  "passes_covered": ["ast_rename"]},
             "duration_ms": 1.0,
             "timestamp": "2025-01-01T00:00:00Z",
             "validated": True,
@@ -141,38 +151,18 @@ def test_proofs_from_certificate_directory():
         with open(os.path.join(vm_dir, "vm_proof_add.json"), "w") as f:
             json.dump(vm_cert, f)
 
-        proofs = {
-            "ast_rename": False,
-            "ast_dead_code": False,
-            "ast_mba": False,
-            "cfg_flatten": False,
-            "vm_exec": False,
-            "jit_compile": False,
-            "rop_exec": False,
-        }
-        for fname in sorted(os.listdir(cert_dir)):
-            if fname.endswith(".json") and fname != "certificate_chain.json":
-                fpath = os.path.join(cert_dir, fname)
-                with open(fpath) as _f:
-                    cert_data = json.load(_f)
-                pass_name = cert_data.get("pass_name", "")
-                validated = cert_data.get("validated", False)
-                if validated and pass_name == "obfuscation":
-                    proofs["ast_rename"] = True
-                    proofs["ast_dead_code"] = True
-                    proofs["ast_mba"] = True
-                    proofs["cfg_flatten"] = True
+        # LA-1362: invoke the PRODUCTION loader instead of reimplementing
+        # the scan -- the copy here faithfully reproduced a fabrication
+        # where one generic certificate credited four independent passes.
+        from scripts.proofs.artifact_loader import load_proof_status
+        proofs = load_proof_status(base_dir)
 
-        if os.path.isdir(vm_dir):
-            vm_pass = True
-            for fname in sorted(os.listdir(vm_dir)):
-                if fname.endswith(".json"):
-                    with open(os.path.join(vm_dir, fname)) as _f:
-                        data = json.load(_f)
-                    if not data.get("validated", False):
-                        vm_pass = False
-                        break
-            proofs["vm_exec"] = vm_pass
+        # the production loader must credit the covered pass and ONLY it
+        assert proofs["ast_rename"] is True, (
+            "covered pass not credited by the production loader")
+        assert proofs["ast_mba"] is False, (
+            "uncovered pass credited -- the LA-1362 fabrication persists")
+        assert proofs["vm_exec"] is True, "vm certificate not credited"
 
         optimizer = ProofAwareOptimizer(max_overhead_pct=50.0, max_size_mult=5.0, min_security=0.0)
         functions = [_make_function("cert_test_fn", loc=5, freq=1.0)]
