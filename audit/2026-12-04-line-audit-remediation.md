@@ -1943,3 +1943,6 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 - LA-1566 (medium): native-hardening CET comment contradicted the corrected parser -- root-fixed: the check() implementation note now states that CET compatibility is the debug-directory type-20 extended-characteristics payload and optional-header 0x8000 is Terminal-Server-Aware; behavioral pins confirm both parser directions. Pins: tests/test_linefix_cet_comment.py.
 - LA-1555 (medium): security-header coverage omitted the service-worker response it claimed -- root-fixed: the aggregate header test now fetches /sw.js and pins the javascript content type plus frame/sniff/referrer/CSP/cache hardening, with an independent behavioral regression pin. Pins: tests/test_linefix_service_worker_headers.py.
+
+- LA-570 (high): claim detection unbounded substring matching -- root-fixed: word-boundary regexes plus negation-context filtering; disclaimers no longer become claims, substring noise filtered. Pins: tests/test_linefix_claim_detection.py.
+- LA-571 (high): five shallow existence checks presented as completeness -- root-fixed: score documented as chain-presence-not-assurance, independent_score counts only cross-file evidence. Pins: tests/test_linefix_claim_detection.py.

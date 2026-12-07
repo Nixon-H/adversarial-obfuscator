@@ -51,7 +51,28 @@ CLAIM_PATTERNS = [
 
 # Precompiled claim matchers — compiled once at import time instead of
 # calling re.search(re.escape(...)) per pattern per line during scans.
-_CLAIM_REGEXES = [re.compile(re.escape(p)) for p in CLAIM_PATTERNS]
+#
+# LA-570: matching is word-bounded -- "secure" no longer matches inside
+# "insecure"/"secured"/"secures", and "perfect" no longer fires inside
+# "perfectly".  Multi-word patterns keep their internal spacing exact.
+_CLAIM_REGEXES = [
+    re.compile(r"\b" + re.escape(p) + r"\b") for p in CLAIM_PATTERNS
+]
+
+# LA-570: negation context -- a statement that something is NOT secure /
+# impossible / guaranteed is a disclaimer, not a positive security claim
+# requiring evidence.  Matches preceded by a negation within a few words
+# are filtered out.
+_NEGATION_RX = re.compile(
+    r"\b(?:not|no|never|neither|nor|isn'?t|aren'?t|cannot|can'?t|don'?t|"
+    r"doesn'?t|without|hardly|far from)\W+(?:\w+\W+){0,3}$"
+)
+
+
+def _is_negated(line_prefix: str) -> bool:
+    """True when the text preceding a match negates it."""
+    tail = line_prefix[-90:]
+    return bool(_NEGATION_RX.search(tail))
 
 # Files larger than this are skipped during scans. Generated artifacts
 # (an 81MB/~1.9M-line invariant-engine report once hung a full-repo scan)
@@ -98,7 +119,36 @@ class ClaimEvidence:
 
     @property
     def score(self) -> float:
+        """Evidence-chain presence score (0-100).
+
+        LA-571: this measures EXISTENCE of keyword-matching evidence
+        across five shallow categories, uniformly weighted.  It does not
+        measure execution results, correctness, independence of review,
+        or threat-model relevance: a circular chain (claim file citing
+        itself) scores exactly like independently executed verification.
+        Consumers must read it as chain-presence, not assurance.
+        """
         numerator = sum([self.source_exists, self.test_exists, self.benchmark_exists, self.trace_exists, self.audit_exists])
+        return numerator / 5.0 * 100
+
+    @property
+    def independent_score(self) -> float:
+        """Chain presence counting only cross-file independent evidence.
+
+        LA-571: evidence located in the SAME file as the claim is
+        self-attestation -- circular, not independent.  This stricter
+        score excludes same-file matches from every category.
+        """
+        src = self.source_file
+        def independent(files):
+            return any(f != src for f in files)
+        numerator = sum([
+            independent(self.source_files) if self.source_exists else False,
+            independent(self.test_files) if self.test_exists else False,
+            independent(self.benchmark_files) if self.benchmark_exists else False,
+            independent(self.trace_files) if self.trace_exists else False,
+            self.audit_exists,
+        ])
         return numerator / 5.0 * 100
 
     @property
@@ -157,7 +207,14 @@ class EvidenceCompletenessScorer:
                 for i, line in enumerate(f, 1):
                     line_lower = line.lower()
                     for rx in _CLAIM_REGEXES:
-                        if rx.search(line_lower):
+                        m = rx.search(line_lower)
+                        if m:
+                            # LA-570: skip negated statements -- they are
+                            # disclaimers, not positive claims.  Continue
+                            # scanning other patterns: a line may carry a
+                            # disclaimer AND a genuine positive claim.
+                            if _is_negated(line_lower[:m.start()]):
+                                continue
                             # LA-572: keep the FULL stripped line.  The
                             # pre-fix truncation to 150 chars collapsed
                             # genuinely distinct claims whose first 150
