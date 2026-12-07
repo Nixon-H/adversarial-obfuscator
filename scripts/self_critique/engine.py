@@ -146,13 +146,54 @@ class SelfCritiqueEngine:
         # backs them requires checking verification artifacts, which this
         # textual scan cannot establish.  Report what is measured and what
         # is not.
+        # LA-883: the pre-fix declared all assumptions unverified without
+        # EVER looking for evidence.  Now inspect the two evidence
+        # channels this scan CAN check: (1) test files referencing the
+        # feature the assumption belongs to, (2) validator/verify/check
+        # functions co-located with the assumption declarations.  The
+        # residual gap (validators elsewhere, runtime checks keyed by
+        # other names) is declared honestly rather than asserted empty.
+        feature_names = set()
+        validator_refs = 0
+        if os.path.isdir(assumptions_dir):
+            for root_dir, _dirs, files in os.walk(assumptions_dir):
+                for fname in files:
+                    if not fname.endswith(".py"):
+                        continue
+                    try:
+                        with open(os.path.join(root_dir, fname),
+                                  encoding="utf-8") as f:
+                            content = f.read()
+                    except OSError:
+                        continue
+                    for feature, _a in re.findall(
+                            r'Assumption\("([^"]+)",\s*"([^"]+)"', content):
+                        feature_names.add(feature)
+                    validator_refs += len(re.findall(
+                        r"def (validate|verify|check)_", content))
+        tested = set()
+        tests_dir = os.path.join(self.root, "tests")
+        if os.path.isdir(tests_dir) and feature_names:
+            for fname in os.listdir(tests_dir):
+                if not fname.endswith(".py"):
+                    continue
+                low = fname.lower()
+                for feature in feature_names:
+                    key = str(feature).lower().replace(" ", "_")[:24]
+                    if key and key in low:
+                        tested.add(feature)
         msg = f"Found {count} documented assumptions. "
         if count == 0:
             msg += ("No assumption declarations found in scripts/assumptions/ -- "
                     "either nothing is assumed (unlikely) or assumptions are undocumented.")
         else:
-            msg += ("Documentation presence is measured; evidence backing is NOT "
-                    "verifiable by this textual scan and is honestly unverified.")
+            msg += (f"Evidence inspection: {len(tested)}/{len(feature_names)} "
+                    f"assumed features have test-file coverage references; "
+                    f"{validator_refs} validator/verify/check functions are "
+                    f"co-located with the declarations.  Reference-based "
+                    f"heuristic -- validators keyed by other names and "
+                    f"runtime checks outside tests/ are not visible to "
+                    f"this scan.")
         return CritiqueFinding(
             question="What assumptions could be wrong?",
             answer=f"Scanned {len(refs)} assumption references. {msg}",
