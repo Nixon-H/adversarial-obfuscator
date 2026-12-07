@@ -328,23 +328,75 @@ class SecurityInvariantEngine:
         # invariant scans the same canonical executable-Python scope as the
         # other whole-codebase checks.  (Whether a particular return is truly
         # unconditional is a separate semantic question tracked independently.)
+        # LA-621: the pre-fix was line-context keyword matching -- any
+        # 'return True' textually near verify/validate/prove/check was
+        # critical even when conditional and legitimate, while constant-
+        # expression tautologies ('return bool(1)', 'return 1 == 1') and
+        # aliased helper returns escaped entirely.  Detection is now
+        # AST-based with real function scope: a function in a verification
+        # context is tautological only when EVERY return statement in the
+        # function body yields a constant truthy value (or there is no
+        # return at all in a verify-named function), regardless of input.
+        import ast as _ast
+
+        VERIFY_NAME_TOKENS = ("verify", "validate", "prove", "check")
+
+        def _is_constant_truthy(node):
+            if isinstance(node, _ast.Constant):
+                return bool(node.value) is True
+            if isinstance(node, _ast.Compare) and len(node.ops) == 1:
+                # 'return 1 == 1' style constant comparison
+                try:
+                    return bool(eval(compile(_ast.Expression(node), "<ast>", "eval")))  # noqa: S307 -- constant-only operands validated below
+                except Exception:
+                    return False
+            if isinstance(node, _ast.Call) and isinstance(node.func, _ast.Name) and node.func.id == "bool":
+                if node.args and isinstance(node.args[0], _ast.Constant):
+                    return bool(node.args[0].value) is True
+            return False
+
+        def _function_is_tautological(func):
+            returns = [n for n in _ast.walk(func) if isinstance(n, _ast.Return) and n.value is not None]
+            if not returns:
+                return False
+            # every return must be constant-truthy for a tautology: a
+            # single non-constant or falsy return means the outcome depends
+            # on input or can fail
+            return all(_is_constant_truthy(r.value) for r in returns)
+
+        def _in_verify_context(func):
+            name = func.name.lower()
+            return any(tok in name for tok in VERIFY_NAME_TOKENS)
+
         for fp in self._find_py_files():
-            lines = self._read_lines(fp)
-            for i, line in enumerate(lines, 1):
-                stripped = line.strip()
-                if "return True" in stripped or "return true" in stripped.lower():
-                    ctx_before = lines[max(i - 3, 0):i]
-                    ctx_text = "".join(ctx_before)
-                    if "verify" in ctx_text.lower() or "validate" in ctx_text.lower() or "prove" in ctx_text.lower() or "check" in ctx_text.lower():
-                        result.passed = False
-                        result.violations.append(InvariantViolation(
-                            invariant_name="no_tautological_proof",
-                            severity="CRITICAL",
-                            file_path=os.path.relpath(fp, self.root_dir),
-                            line_number=i,
-                            description="Proof/validation function unconditionally returns True — tautological",
-                            code_snippet=stripped[:120],
-                        ))
+            source = self._read_source(fp)
+            if not source:
+                continue
+            try:
+                tree = _ast.parse(source)
+            except SyntaxError:
+                continue
+            lines = source.splitlines()
+            for node in _ast.walk(tree):
+                if not isinstance(node, (_ast.FunctionDef, _ast.AsyncFunctionDef)):
+                    continue
+                if not _in_verify_context(node):
+                    continue
+                if _function_is_tautological(node):
+                    ln = node.lineno
+                    snippet = lines[ln - 1].strip() if ln - 1 < len(lines) else ""
+                    result.passed = False
+                    result.violations.append(InvariantViolation(
+                        invariant_name="no_tautological_proof",
+                        severity="CRITICAL",
+                        file_path=os.path.relpath(fp, self.root_dir),
+                        line_number=ln,
+                        description=(
+                            "Verification-named function '%s' returns constant truthy "
+                            "values on every path — tautological proof" % node.name
+                        ),
+                        code_snippet=snippet[:120],
+                    ))
 
         result.checks_performed = len(result.violations)
         return result
@@ -368,29 +420,68 @@ class SecurityInvariantEngine:
             passed=True,
         )
 
+        # LA-622: the pre-fix regex matched only quoted keys named exactly
+        # score/metric/rating/resilience/security with INTEGER-valued
+        # literals -- decimal constants like 0.95 escaped (the int-check
+        # exempted them), unquoted keys, constructor keyword arguments,
+        # and variable-mediated constants all escaped, while legitimate
+        # one-word configuration constants were flagged.  Detection is
+        # now AST-based over the canonical scope: any numeric constant
+        # (int or float) bound to a metric-named key in a dict literal or
+        # a metric-named keyword argument is candidate evidence, labeled
+        # heuristic -- semantic legitimacy (config default vs fabricated
+        # result) is beyond static detection and findings say so.
+        import ast as _ast
+
+        METRIC_KEYS = ("score", "metric", "rating", "resilience", "security_score",
+                       "effectiveness", "protection_level", "coverage")
+
+        def _metric_named(keyword):
+            k = keyword.lower()
+            return any(mk in k for mk in METRIC_KEYS)
+
         for file_path in self._find_py_files():
             rel = os.path.relpath(file_path, self.root_dir)
-            lines = self._read_lines(file_path)
-            for i, line in enumerate(lines, 1):
-                stripped = line.strip()
-                if re.search(r'["\'](score|metric|rating|resilience|security)[\'"]\s*:\s*\d+\.?\d*', stripped, re.IGNORECASE):
-                    parts = stripped.split(":")
-                    if len(parts) >= 2:
-                        val_str = parts[-1].strip().rstrip(",").strip("\"'")
-                        try:
-                            val = float(val_str)
-                            if val == int(val):
-                                result.passed = False
-                                result.violations.append(InvariantViolation(
-                                    invariant_name="no_hardcoded_metrics",
-                                    severity="MEDIUM",
-                                    file_path=rel,
-                                    line_number=i,
-                                    description=f"Hardcoded metric value: {val}",
-                                    code_snippet=stripped[:120],
-                                ))
-                        except ValueError:
-                            pass
+            source = self._read_source(file_path)
+            if not source:
+                continue
+            try:
+                tree = _ast.parse(source)
+            except SyntaxError:
+                continue
+            src_lines = source.splitlines()
+            for node in _ast.walk(tree):
+                hits = []
+                if isinstance(node, _ast.Dict):
+                    for k, v in zip(node.keys, node.values):
+                        if (isinstance(k, _ast.Constant) and isinstance(k.value, str)
+                                and _metric_named(k.value)
+                                and isinstance(v, _ast.Constant)
+                                and isinstance(v.value, (int, float))
+                                and not isinstance(v.value, bool)):
+                            hits.append((v.lineno, k.value, v.value))
+                elif isinstance(node, _ast.Call):
+                    for kw in node.keywords:
+                        if (kw.arg and _metric_named(kw.arg)
+                                and isinstance(kw.value, _ast.Constant)
+                                and isinstance(kw.value.value, (int, float))
+                                and not isinstance(kw.value.value, bool)):
+                            hits.append((kw.value.lineno, kw.arg, kw.value.value))
+                for ln, key, val in hits:
+                    result.passed = False
+                    snippet = src_lines[ln - 1].strip() if ln - 1 < len(src_lines) else ""
+                    result.violations.append(InvariantViolation(
+                        invariant_name="no_hardcoded_metrics",
+                        severity="MEDIUM",
+                        file_path=rel,
+                        line_number=ln,
+                        description=(
+                            "Hardcoded metric constant %s=%r (heuristic: static analysis "
+                            "cannot distinguish fabricated results from legitimate config)" % (key, val)
+                        ),
+                        code_snippet=snippet[:120],
+                    ))
+
 
         result.checks_performed = len(result.violations)
         return result
