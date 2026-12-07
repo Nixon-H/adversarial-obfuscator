@@ -75,6 +75,17 @@ class ContextSaturationMetrics:
         total_nodes = sum(1 for _ in ast.walk(tree))
 
         noise_nodes = 0
+        # LA-689: a noise-prefixed assignment target counted once for the
+        # Assign and AGAIN when the walk reached the child Name node --
+        # double-counting inflated every ratio.  Collect the target Name
+        # nodes bound by counted assignments and exclude exactly those
+        # from the bare-Name arm; noise-prefixed USES still count once.
+        assign_target_ids = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign):
+                for target in node.targets:
+                    if isinstance(target, ast.Name) and target.id.startswith(_NOISE_PREFIXES):
+                        assign_target_ids.add(id(target))
         for node in ast.walk(tree):
             if isinstance(node, ast.Assign):
                 for target in node.targets:
@@ -91,7 +102,8 @@ class ContextSaturationMetrics:
             elif isinstance(node, ast.Try):
                 if all(isinstance(h, ast.ExceptHandler) and len(h.body) == 1 and isinstance(h.body[0], ast.Pass) for h in node.handlers):
                     noise_nodes += 1
-            elif isinstance(node, ast.Name) and node.id.startswith(_NOISE_PREFIXES):
+            elif isinstance(node, ast.Name) and node.id.startswith(_NOISE_PREFIXES) \
+                    and id(node) not in assign_target_ids:
                 noise_nodes += 1
 
         noise_ratio = noise_nodes / max(total_nodes, 1)
@@ -111,13 +123,23 @@ class ContextSaturationMetrics:
         Outputs:
         - bool: True if the predicate looks opaque
         """
+        # LA-689: the pre-fix classified ANY negation, ANY attribute
+        # comparison, and ANY underscore-prefixed name comparison as an
+        # opaque predicate -- ordinary program logic (``if not ready:``,
+        # ``if self.count == 0:``) was counted as injected noise.  An
+        # opaque predicate is a comparison whose outcome is fixed at the
+        # point of use: constant-vs-constant arithmetic, a constant
+        # compared to itself, or noise-prefixed variable comparisons --
+        # not ordinary conditional logic.
         if isinstance(test, ast.Compare):
             if isinstance(test.left, ast.BinOp) and isinstance(test.left.left, ast.Constant) and isinstance(test.left.right, ast.Constant):
                 return True
-            if isinstance(test.left, ast.Attribute) or (isinstance(test.left, ast.Name) and test.left.id.startswith("_")):
+            if isinstance(test.left, ast.Constant) and len(test.ops) == 1 \
+                    and isinstance(test.comparators[0], ast.Constant) \
+                    and test.left.value == test.comparators[0].value:
                 return True
-        if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
-            return True
+            if isinstance(test.left, ast.Name) and test.left.id.startswith(_NOISE_PREFIXES):
+                return True
         if isinstance(test, ast.BoolOp):
             return self._is_opaque_predicate(test.values[0]) if test.values else False
         return False
@@ -201,7 +223,14 @@ class ContextSaturationMetrics:
         for line in lines:
             stripped = line.strip()
             if len(stripped) > 3:
-                pattern = stripped[:40]
+                # LA-690: the pre-fix truncated each line to its first 40
+                # characters, so lines sharing a prefix but differing in
+                # the remainder counted as "duplicates" -- ordinary
+                # repetitive-but-distinct code (sequential assignments,
+                # similar calls with different arguments) was measured as
+                # collapse.  Collapse means ACTUAL repetition: exact full
+                # lines are the honest unit.
+                pattern = stripped
                 line_patterns[pattern] += 1
 
         repetitive_lines = sum(c - 1 for c in line_patterns.values() if c > 2)
