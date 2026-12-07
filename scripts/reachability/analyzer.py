@@ -71,6 +71,7 @@ class FeatureReachability:
     runtime_paths: List[str] = field(default_factory=list)
     test_files: List[str] = field(default_factory=list)
     missing_links: List[str] = field(default_factory=list)
+    archived: bool = False
 
 
 @dataclass
@@ -90,6 +91,7 @@ class ReachabilityReport:
     unreachable_count: int
     total_features: int
     timestamp: str
+    archived_count: int = 0
     _registry_check: dict = None  # type: ignore[assignment]
 
     def __post_init__(self):
@@ -121,6 +123,12 @@ class ReachabilityReport:
             "reachable_count": self.reachable_count,
             "partially_reachable_count": self.partially_reachable_count,
             "unreachable_count": self.unreachable_count,
+            # LA-790: archived features are NOT live protections --
+            # they are counted separately and excluded from the live
+            # reachability population so coverage metrics reflect only
+            # features the current pipeline claims to provide.
+            "archived_count": self.archived_count,
+            "live_population_note": "counts exclude archived features",
             "features": {
                 name: {
                     "feature_name": fr.feature_name,
@@ -135,6 +143,7 @@ class ReachabilityReport:
                     "runtime_paths": fr.runtime_paths,
                     "test_files": fr.test_files,
                     "missing_links": fr.missing_links,
+                    "archived": fr.archived,
                 }
                 for name, fr in self.features.items()
             },
@@ -565,6 +574,7 @@ class ReachabilityAnalyzer:
         based on which links are present.
         """
         feature_info = ALL_FEATURES.get(feature_name, {})
+        is_archived = bool(feature_info.get("archived", False))
         if cli_flag is None:
             cli_flag = feature_info.get("cli_flag")
         if stage_name is None:
@@ -669,6 +679,7 @@ class ReachabilityAnalyzer:
         return FeatureReachability(
             feature_name=feature_name,
             status=status,
+            archived=is_archived,
             cli_flag_found=cli_flag_found,
             cli_flag_path=cli_flag_paths,
             stage_found=stage_found,
@@ -691,9 +702,14 @@ class ReachabilityAnalyzer:
     def generate_report(self) -> ReachabilityReport:
         """Run analysis on all features and return a ReachabilityReport with counts."""
         features = self.analyze_all_features()
-        reachable = sum(1 for f in features.values() if f.status == ReachabilityStatus.REACHABLE)
-        partially = sum(1 for f in features.values() if f.status == ReachabilityStatus.PARTIALLY_REACHABLE)
-        unreachable = sum(1 for f in features.values() if f.status == ReachabilityStatus.UNREACHABLE)
+        # LA-790: archived features are a separate population -- counting
+        # them as live unreachable/partial distortions coverage metrics
+        # with features the pipeline no longer claims to provide.
+        live = [f for f in features.values() if not f.archived]
+        archived = sum(1 for f in features.values() if f.archived)
+        reachable = sum(1 for f in live if f.status == ReachabilityStatus.REACHABLE)
+        partially = sum(1 for f in live if f.status == ReachabilityStatus.PARTIALLY_REACHABLE)
+        unreachable = sum(1 for f in live if f.status == ReachabilityStatus.UNREACHABLE)
         timestamp = datetime.now(timezone.utc).isoformat()
         return ReachabilityReport(
             features=features,
@@ -701,5 +717,6 @@ class ReachabilityAnalyzer:
             partially_reachable_count=partially,
             unreachable_count=unreachable,
             total_features=len(features),
+            archived_count=archived,
             timestamp=timestamp,
         )

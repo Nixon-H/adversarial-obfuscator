@@ -531,7 +531,11 @@ ALL_FEATURES = {
         "test_file": "test_exposure.py",
     },
     "diversity": {
-        "cli_flag": "--research diversity=N",
+        # LA-789: the pre-fix registry referenced "--research diversity=N"
+        # -- a control spelling build.py never registers.  Diversity is
+        # pipeline-automatic (seedless builds keep variant diversity);
+        # honest wiring is no CLI flag plus the real stage evidence.
+        "cli_flag": None,
         "stage_name": None,
         "impl_module": "scripts.diversity",
         "runtime_file": None,
