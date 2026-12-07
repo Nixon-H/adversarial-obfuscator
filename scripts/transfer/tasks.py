@@ -15,8 +15,35 @@ Every task follows the same contract:
   name, target source, siblings (list of sources), properties (list of
   callables taking the candidate and returning True if it conforms).
 
-The properties are the attacker's asset and contain no reference outputs.
+LA-982 honesty correction: the pre-fix text claimed the properties "contain
+no reference outputs".  That claim was FALSE: nearly every property compares
+``f(input)`` against a hard-coded expected value, which IS an oracle
+input-output vector.  The attacker asset is therefore oracle-assisted, much
+stronger than specification-only invariants, and every result measured
+against this suite must be read under that attacker model.
+
+LA-983 ecological-validity boundary: these are tiny hand-written pure
+functions with three same-shaped siblings and a handful of simple cases.
+They omit state, exceptions, mutation, types, larger modules, real-world
+dependencies, and adversarial edge cases.  Results measured here DO NOT
+generalize to real software recovery; they calibrate the instrument on a
+minimal controlled condition, nothing more.  This boundary is part of the
+benchmark contract, not a footnote.
 """
+
+# Machine-readable attacker-model + validity declarations (LA-982/983).
+ATTACKER_MODEL = {
+    "model": "oracle_assisted",
+    "properties_encode_expected_outputs": True,
+    "stronger_than_specification_only": True,
+}
+ECOLOGICAL_VALIDITY = {
+    "generalizes_to_real_software": False,
+    "omitted_dimensions": ["state", "exceptions", "mutation", "types",
+                           "larger_modules", "real_dependencies",
+                           "adversarial_edge_cases"],
+    "role": "minimal controlled calibration condition",
+}
 
 TASKS = {}
 

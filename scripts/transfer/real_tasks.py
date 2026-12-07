@@ -12,7 +12,35 @@ property because these programs are repository-local.
 
 Each task names a module (for siblings) and a target function, with a property
 set written from what the function is documented to do.
+
+LA-985 honesty correction: every property in this suite is a hard-coded
+input/output equality on a few benign cases -- oracle vectors, not
+specification-only invariants.  Malformed input, mutation, type boundaries,
+ordering instability, exceptions, and stateful behavior are untested, so
+functional-recovery evidence here is pointwise and oracle-assisted; it must
+not be presented as specification-conformance recovery.
+
+LA-986 candidate-set semantics: the "siblings" here are mostly UNRELATED
+module functions with different names, arities, and purposes -- not
+same-specification adversaries.  Target-specific oracle properties eliminate
+them trivially, so candidate elimination is easy by construction and does
+not reproduce the hard sibling-recovery condition that tasks.py measures.
+Recovery numbers from this suite are therefore an UPPER bound on difficulty
+compared to adversarial-sibling recovery, and the two suites are not
+comparable as difficulty-matched measurements.
 """
+
+# Machine-readable declarations (LA-985/986).
+ATTACKER_MODEL = {
+    "model": "oracle_assisted",
+    "properties_encode_expected_outputs": True,
+    "edge_coverage": "benign_cases_only",
+}
+CANDIDATE_SET_SEMANTICS = {
+    "siblings_are_same_specification_adversaries": False,
+    "elimination_difficulty": "trivial_by_construction",
+    "comparable_to_synthetic_sibling_suite": False,
+}
 
 import os
 import types
