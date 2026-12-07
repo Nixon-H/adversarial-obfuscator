@@ -639,6 +639,28 @@ def blocked_before_workspace(variant,scenario,model,attempt,reason):
  return result
 
 
+def result_is_valid(path):
+    """LA-1138: file existence is not completion.  A result file counts as a
+    completed job only when it is parseable JSON AND carries none of the
+    structural invalidity markers (provider error, timeout, harness failure,
+    malformed answer).  Invalid records are retried by the shard runners
+    instead of suppressing retries forever."""
+    try:
+        rec = json.loads(Path(path).read_text())
+    except Exception:
+        return False
+    if not isinstance(rec, dict):
+        return False
+    if rec.get("provider_error") or rec.get("harness_error"):
+        return False
+    if rec.get("timeout"):
+        return False
+    val = rec.get("validation") or {}
+    if val.get("answer_valid") is False and not val.get("missing_files") == []:
+        return False
+    return True
+
+
 def one(job):
  variant,scenario,model,attempt=job
  secrets_included=bool(SCENARIOS[scenario][1])

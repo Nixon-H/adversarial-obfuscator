@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Run a disjoint shard of ABSOLUTE benchmark jobs using ai_bench.one()."""
-import concurrent.futures, json, sys, time
+import concurrent.futures, json, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ai_bench
@@ -17,7 +17,8 @@ def main():
     for scenario in scenarios:
         for attempt in range(1,6):
             j=(variant,scenario,model,attempt)
-            if not (ai_bench.OUT/'results'/job_name(j)).exists():
+            rf = ai_bench.OUT/'results'/job_name(j)
+            if not (rf.exists() and ai_bench.result_is_valid(rf)):
                 jobs.append(j)
     log=ai_bench.OUT/f'shard_{variant}.log'
     done=0
@@ -28,7 +29,9 @@ def main():
             try:
                 r=fut.result(); msg={'job':j,'returncode':r.get('returncode'),'timeout':r.get('timeout')}
             except Exception as e:
-                msg={'job':j,'executor_error':repr(e)}
+                msg={'job':j,'executor_error':repr(e),'counts_as_done':False}
+                lf.write(json.dumps({'done':done,'planned':len(jobs),**msg})+'\n'); lf.flush()
+                continue
             done+=1
             lf.write(json.dumps({'done':done,'planned':len(jobs),**msg})+'\n'); lf.flush()
     print(json.dumps({'variant':variant,'planned':len(jobs),'done':done}))

@@ -400,6 +400,12 @@ def score(target, probes, target_name=None):
             # the best an analyst got from ANY static channel
             "names_from_payload": len(payload_names),
             "names_from_ai": ai.get("names_recovered", 0),
+            # LA-1135: union of distinct names across channels -- what an
+            # attacker combining channels actually obtains
+            "names_union_distinct": len(
+                set(payload_names)
+                | set(ai.get("names_hit") or [])
+                | set(plain.get("names_hit") or [])),
             # LA-1136: the denominator counts only names that CAN score;
             # loader-vocabulary exclusions are reported, never silently
             # held in the total where they cap recovery below 1.0.
@@ -412,6 +418,17 @@ def score(target, probes, target_name=None):
             "from_decrypted_payload": len(payload_secrets),
             "from_ai": ai.get("secrets_recovered", 0),
             "from_runtime_output": runtime_leak,
+            # LA-1135: the attacker uses ALL channels, so the honest
+            # aggregate is the union of distinct recovered items, not the
+            # max of per-channel counts -- channels that recover different
+            # secrets complement each other and max() hides that.
+            "union_distinct": len(
+                set(plain.get("secrets_hit") or [])
+                | set(payload_secrets)
+                | set(ai.get("secrets_hit") or [])),
+            "union_basis": ("distinct items across plaintext, decrypted-payload "
+                            "and AI channels; runtime-output count is a count "
+                            "only and is therefore excluded from the union"),
             "total": len(target["secrets"]),
         },
         "algorithm_recovery": {
@@ -523,7 +540,15 @@ def score(target, probes, target_name=None):
     }
 
 
-def run(targets, profile, do_ai, out_path):
+def run(targets, profile, do_ai, out_path, keep_artefacts=False):
+    # LA-1137: validate target names BEFORE any expensive build/probe work --
+    # a typo used to surface as a raw KeyError midway through the run, after
+    # earlier targets had already burned build minutes.
+    unknown = [t for t in targets if t not in T.TARGETS]
+    if unknown:
+        raise SystemExit(
+            "unknown target(s): %s -- known targets: %s"
+            % (", ".join(unknown), ", ".join(sorted(T.TARGETS))))
     work_root = tempfile.mkdtemp(prefix="pydeobs-%s-" % profile)
     licence = pubkey = None
     if profile in LICENCE_PROFILES:
@@ -556,7 +581,7 @@ def run(targets, profile, do_ai, out_path):
               "will be unsigned" % type(_sign_exc).__name__, flush=True)
     _saved_env = {k: os.environ.get(k) for k in
                   ("NIXON_LICENCE", "NIXON_PROVENANCE_PUBKEY",
-                   "NIXON_VM_DISPATCH")}
+                   "NIXON_VM_DISPATCH", "NX_SEAL_SHARD")}
     if licence:
         os.environ["NIXON_LICENCE"] = licence
     if prov_pub:
@@ -645,7 +670,18 @@ def run(targets, profile, do_ai, out_path):
                 os.environ.pop(_k, None)
             else:
                 os.environ[_k] = _v
-        pass  # keep artefacts for inspection
+        if keep_artefacts:
+            # LA-1134: retention is now an explicit operator choice.  The
+            # work root contains throwaway licences, protected artifacts,
+            # target sources and extracted probe plaintext -- retaining it
+            # indefinitely contradicts the hygiene the benchmark measures.
+            print("  artefacts RETAINED at %s (contains licences and "
+                  "recovered plaintext -- protect accordingly)" % work_root,
+                  flush=True)
+        else:
+            import shutil as _sh
+            _sh.rmtree(work_root, ignore_errors=True)
+            print("  artefacts cleaned: %s" % work_root, flush=True)
 
     # LA-1127: strip transient analysis channels recursively before
     # serialization -- benchmark output must never reproduce recovered
@@ -666,6 +702,7 @@ def run(targets, profile, do_ai, out_path):
     os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
     with open(out_path, "w", encoding="utf-8") as fh:
         json.dump({"profile": profile, "work_root": work_root,
+                   "artefacts_retained": bool(keep_artefacts),
                    "provenance_signing": signing_status,
                    "results": results}, fh, indent=2)
     print("\nwrote %s" % out_path)
@@ -679,6 +716,10 @@ def main(argv=None):
     ap.add_argument("--ai", action="store_true",
                     help="query DeepSeek V4.1 Flash via Mistral")
     ap.add_argument("--out", default="")
+    ap.add_argument("--keep-artefacts", action="store_true",
+                    help="retain the work root (licences, artifacts, "
+                         "recovered plaintext) for inspection -- default "
+                         "is to clean it")
     a = ap.parse_args(argv)
     names = T.names() if "all" in a.targets else a.targets
     # LA-1137: validate BEFORE the first expensive build/probe.  A typo
@@ -691,7 +732,7 @@ def main(argv=None):
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "report", "run-%s-%d.json"
                                 % (a.profile, int(time.time())))
-    run(names, a.profile, a.ai, out)
+    run(names, a.profile, a.ai, out, keep_artefacts=a.keep_artefacts)
     return 0
 
 

@@ -340,3 +340,36 @@ def test_la1132_signing_status_visible():
     assert "signing_status" in src
     assert "provenance_signing" in src
     assert '"unavailable"' in src
+
+
+def test_la1133_shard_env_restored():
+    src = open(ROOT + "/pydeobsbench/run.py", encoding="utf-8").read()
+    block = src[src.index("_saved_env = {"):src.index("_saved_env = {") + 260]
+    assert "NX_SEAL_SHARD" in block
+
+
+def test_la1134_retention_explicit():
+    src = open(ROOT + "/pydeobsbench/run.py", encoding="utf-8").read()
+    assert "--keep-artefacts" in src
+    assert "artefacts_retained" in src
+    assert "_sh.rmtree(work_root" in src
+    assert "pass  # keep artefacts for inspection" not in src
+
+
+def test_la1135_union_aggregation():
+    src = open(ROOT + "/pydeobsbench/run.py", encoding="utf-8").read()
+    assert "union_distinct" in src
+    assert "names_union_distinct" in src
+
+
+def test_la1137_target_validation():
+    src = open(ROOT + "/pydeobsbench/run.py", encoding="utf-8").read()
+    assert src.count("unknown target(s)") >= 2
+
+
+def test_la1138_validity_aware_completion():
+    src = open(ROOT + "/re-bench/tools/ai_bench.py", encoding="utf-8").read()
+    assert "def result_is_valid" in src
+    for runner in ("run_ai_shard.py", "run_prefix_targeted_shard.py"):
+        rsrc = open(ROOT + "/re-bench/tools/" + runner, encoding="utf-8").read()
+        assert "result_is_valid" in rsrc

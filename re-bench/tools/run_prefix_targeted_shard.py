@@ -49,7 +49,9 @@ def main():
     for scenario in SCENARIOS:
         for attempt in range(1,6):
             j=(variant,scenario,MODEL,attempt)
-            if not (ai_bench.OUT/'results'/job_name(j)).exists():
+            rf = ai_bench.OUT/'results'/job_name(j)
+
+            if not (rf.exists() and ai_bench.result_is_valid(rf)):
                 jobs.append(j)
     log=ai_bench.OUT/f'shard_{variant}.log'
     done=0

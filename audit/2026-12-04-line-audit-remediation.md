@@ -2408,3 +2408,10 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1130 (critical): verified already-fixed in-tree -- warmup failure returns the three-value contract. Pinned.
 - LA-1131 (high): verified already-fixed in-tree (stderr capture/first_error wiring). 
 - LA-1132 (high): provenance-signing setup failure is now loud (console warning) and recorded in results as provenance_signing.unavailable. Pins: test_linefix_build_harness.py 45/45.
+
+- LA-1133 (high): NX_SEAL_SHARD added to _saved_env -- seal-shard key material no longer leaks into the invoking shell environment.
+- LA-1134 (high): artefact retention is now explicit opt-in (--keep-artefacts); default cleans the work root, retention prints a protection warning, and the report records artefacts_retained.
+- LA-1135 (high): recovery aggregates are now unions of distinct item-level hits across channels (union_distinct / names_union_distinct), not max() of per-channel counts.
+- LA-1136 (medium): verified already-fixed in-tree (loader-vocabulary exclusions reported, denominator corrected). 
+- LA-1137 (medium): target names validated before any expensive build at both CLI and API entry.
+- LA-1138 (high): shard runners retry invalid records -- result_is_valid rejects provider-error/timeout/harness-error/corrupt files; executor failures no longer count as done. Witness: 5/5 validity axes decisive. Pins: test_linefix_build_harness.py 50/50.
