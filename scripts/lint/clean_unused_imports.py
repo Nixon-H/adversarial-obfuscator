@@ -65,10 +65,25 @@ def collect_findings(paths):
     function where it is not.  Ruff reports only the unused one, so
     matching by name alone would remove both.
     """
-    out = subprocess.run(
-        ["ruff", "check", "--no-cache", "--select", "F401",
-         "--output-format=concise"] + paths,
-        capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+    # LA-667: the return code must be honoured -- a missing or erroring
+    # ruff produces empty stdout indistinguishable from "nothing unused",
+    # and the tool would report success over coverage that never ran.
+    # Ruff exits 1 when it FINDS violations, so only exit codes above 1
+    # (or a missing binary) are operational failures.
+    try:
+        proc = subprocess.run(
+            ["ruff", "check", "--no-cache", "--select", "F401",
+             "--output-format=concise"] + paths,
+            capture_output=True, text=True, encoding="utf-8", errors="replace")
+    except FileNotFoundError as exc:
+        raise SystemExit(
+            "ruff executable not found -- cannot establish unused-import "
+            "evidence; failing closed rather than reporting vacuous success: %s" % exc)
+    if proc.returncode not in (0, 1):
+        raise SystemExit(
+            "ruff exited %d -- output is not trustworthy evidence; failing "
+            "closed: %s" % (proc.returncode, proc.stderr.strip()[:200]))
+    out = proc.stdout
     findings = {}
     for line in out.splitlines():
         if " F401 " not in line:
@@ -235,7 +250,18 @@ def main():
         if new_src != src:
             changed.append(path)
             if args.apply:
-                open(path, "w", encoding="utf-8").write(new_src)
+                # LA-667: validate the rewrite parses before touching the
+                # file, and write atomically (temp-file + rename) so an
+                # interrupted write can never leave a truncated source.
+                try:
+                    ast.parse(new_src)
+                except SyntaxError as exc:
+                    print("SKIP (rewrite would not parse):", path, exc)
+                    continue
+                tmp_path = path + ".clean-unused-imports.tmp"
+                with open(tmp_path, "w", encoding="utf-8") as fh:
+                    fh.write(new_src)
+                os.replace(tmp_path, path)
     print("dropped: %d   kept-for-template: %d   files changed: %d"
           % (dropped, kept, len(changed)))
     if not args.apply:
