@@ -2192,3 +2192,8 @@ def test_la1568_1570():
     assert "_needs_llc" in src
     nsrc = open(ROOT + "/tests/test_native_security.py", encoding="utf-8").read()
     assert "jump failed to transfer control" in nsrc
+
+
+def test_la1578_wrong_key_detected():
+    src = open(ROOT + "/tests/test_split_bootstrap.py", encoding="utf-8").read()
+    assert "wrong-key decryption produced output" in src

@@ -230,6 +230,32 @@ def test_tampered_share_build_time_fails():
         return
     assert got != _RAW_KEY
 
+    # LA-1578: differing bytes alone do not prove fail-closed -- a wrong
+    # but well-formed key is only a failure if the payload path DETECTS
+    # it. Measurement on this implementation: every single-byte share
+    # corruption raises in reconstruction (the hex-format constraint is
+    # itself an integrity witness), so the wrong-key path closes at the
+    # share layer. The remaining question is downstream: IF any wrong
+    # key ever reaches decryption, is plaintext execution impossible?
+    # The container is HMAC-authenticated -- prove it, because this is
+    # what makes "wrong key" a detection event rather than silent
+    # garbage execution.
+    from encrypt.container import pack_bytes, unpack_bytes
+    sealed = pack_bytes(b"real payload plaintext", _RAW_KEY)
+    # control: the true key decrypts
+    assert unpack_bytes(sealed, _RAW_KEY) == b"real payload plaintext"
+    # wrong-but-well-formed keys must never yield plaintext
+    import os as _os
+    for wrong in (bytes(32), _os.urandom(32),
+                  bytes((_b + 1) % 251 for _b in _RAW_KEY)):
+        try:
+            wrong_out = unpack_bytes(sealed, wrong)
+        except Exception:
+            wrong_out = None  # authentication failure: the honest outcome
+        assert wrong_out is None, \
+            "wrong-key decryption produced output instead of failing " \
+            "authentication -- unauthenticated plaintext would execute"
+
 
 def test_tampered_share_runtime_fails():
     # A tampered share either raises (bad-hex path) or combines to a
