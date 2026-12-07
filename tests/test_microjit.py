@@ -1,8 +1,10 @@
 """Tests for Micro-JIT Fragment Reassembly."""
 
 import os
+import platform
 import struct
 import hashlib
+import subprocess
 import sys
 
 import pytest
@@ -508,13 +510,97 @@ assert seen_reorder
 '''
 
 
-def test_microjit_layouts_and_scheduler_execute_across_many_seeds():
-    import subprocess
+# LA-1599: the execution worker is raw x86-64 code using the System V
+# AMD64 register calling convention.  It is meaningful only on hosts that
+# can execute such code; everywhere else the correct result is an explicit
+# inapplicability skip, never a worker crash masquerading as a MicroJIT
+# regression.
+_SYSTEM_V_X86_64_PLATFORM_PREFIXES = (
+    "linux", "darwin", "freebsd", "netbsd", "openbsd", "dragonfly", "sunos",
+)
+_X86_64_MACHINE_NAMES = {"x86_64", "amd64"}
 
-    result = subprocess.run(
+_MICROJIT_EXECUTABLE_MEMORY_PROBE = r'''
+import ctypes
+import mmap
+
+# mov eax, 42 ; ret -- the smallest possible end-to-end witness that an
+# mmap'd writable page can also be executed on this host.
+code = b"\xb8\x2a\x00\x00\x00\xc3"
+memory = mmap.mmap(-1, 4096, prot=mmap.PROT_READ | mmap.PROT_WRITE | mmap.PROT_EXEC)
+address = ctypes.addressof(ctypes.c_char.from_buffer(memory))
+ctypes.memmove(address, code, len(code))
+function = ctypes.CFUNCTYPE(ctypes.c_uint64)(address)
+raise SystemExit(0 if function() == 42 else 2)
+'''
+
+
+def _microjit_platform_inapplicability_reason(
+    machine_name=None,
+    platform_name=None,
+):
+    """Return why raw x86-64/System V execution is inapplicable, or None."""
+    machine = machine_name if machine_name is not None else platform.machine()
+    machine = str(machine).lower().replace("-", "_")
+    os_name = str(platform_name if platform_name is not None else sys.platform).lower()
+    if machine not in _X86_64_MACHINE_NAMES:
+        return (
+            "x86-64 microjit execution is inapplicable on architecture "
+            f"{machine or '<unknown>'!r}"
+        )
+    if not os_name.startswith(_SYSTEM_V_X86_64_PLATFORM_PREFIXES):
+        return (
+            "microjit execution uses the System V AMD64 calling convention; "
+            f"platform {os_name or '<unknown>'!r} is outside that supported ABI set"
+        )
+    return None
+
+
+def _microjit_executable_memory_inapplicability_reason(probe_runner=subprocess.run):
+    """Probe the host's executable-memory capability before the real worker."""
+    try:
+        probe = probe_runner(
+            [sys.executable, "-c", _MICROJIT_EXECUTABLE_MEMORY_PROBE],
+            capture_output=True, text=True, timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return f"x86-64 executable-memory probe could not run: {exc}"
+    if probe.returncode == 0:
+        return None
+    detail = (probe.stderr or probe.stdout or "").strip().replace("\n", " | ")
+    if len(detail) > 240:
+        detail = detail[:237] + "..."
+    suffix = f": {detail}" if detail else ""
+    return (
+        "x86-64 executable-memory probe failed with returncode "
+        f"{probe.returncode}{suffix}"
+    )
+
+
+def _microjit_execution_inapplicability_reason(
+    machine_name=None,
+    platform_name=None,
+    probe_runner=subprocess.run,
+):
+    """Full applicability gate for the machine-code execution test."""
+    reason = _microjit_platform_inapplicability_reason(machine_name, platform_name)
+    if reason is not None:
+        return reason
+    return _microjit_executable_memory_inapplicability_reason(probe_runner)
+
+
+def _run_microjit_execution_worker():
+    return subprocess.run(
         [sys.executable, "-c", _MICROJIT_EXECUTION_WORKER],
         capture_output=True, text=True, timeout=45,
     )
+
+
+def test_microjit_layouts_and_scheduler_execute_across_many_seeds():
+    reason = _microjit_execution_inapplicability_reason()
+    if reason is not None:
+        pytest.skip(reason)
+    result = _run_microjit_execution_worker()
     assert result.returncode == 0, result.stderr
 
 
