@@ -90,7 +90,11 @@ def build(flags: list[str], work: str) -> tuple[str, float, int]:
         f.write(PAYLOAD)
     env = dict(os.environ)
     env["NIXON_LOG_REDIRECT"] = "0"
-    env["PYTHONPATH"] = ROOT
+    # LA-687: extend, not replace -- replacing discarded the caller's
+    # own path entries, so measurement behavior depended on which host
+    # ran it.
+    existing = env.get("PYTHONPATH")
+    env["PYTHONPATH"] = ROOT + (os.pathsep + existing if existing else "")
     started = time.time()
     proc = subprocess.run(
         [sys.executable, os.path.join(ROOT, "scripts", "build.py"),
@@ -119,6 +123,12 @@ def main(argv: list[str]) -> int:
     flags = CANDIDATES[:5] if "--quick" in argv else list(CANDIDATES)
     os.makedirs(OUT, exist_ok=True)
     work = tempfile.mkdtemp(prefix="flageffect_")
+    # LA-687: cleanup previously ran only on normal completion -- an
+    # exception mid-measurement leaked the workspace.  atexit guarantees
+    # removal on every exit path; the normal-completion rmtree stays as
+    # the prompt path and ignore_errors makes the double-call harmless.
+    import atexit
+    atexit.register(shutil.rmtree, work, ignore_errors=True)
 
     print(f"baseline: {' '.join(BASE + SKIPS)}")
     base_digest, base_secs, base_bytes = build([], work)
@@ -132,8 +142,13 @@ def main(argv: list[str]) -> int:
         # LA-685: failure equality is not equality of effect -- when the
         # baseline itself failed, an identically-failing candidate used
         # to compare equal and read NO-EFFECT.  Failure dominates.
+        # LA-686: byte-identity on one trivial seeded payload does not
+        # prove a flag has no effect -- runtime behavior, metadata,
+        # larger payloads, error paths, and stages skipped by SKIPS are
+        # all outside the measurement surface.  The verdict names the
+        # observation honestly: no observed effect ON THIS SURFACE.
         verdict = ("FAILED" if digest.startswith("BUILD-FAILED")
-                   else ("NO-EFFECT" if digest == base_digest else "CHANGES"))
+                   else ("NO-OBSERVED-EFFECT-ON-SURFACE" if digest == base_digest else "CHANGES"))
         rows.append({"flag": label, "sha256": digest, "bytes": size,
                      "seconds": round(secs, 1), "verdict": verdict})
         print(f"[{i:2d}/{len(flags)}] {label:<40} {verdict:<10} "
@@ -143,18 +158,25 @@ def main(argv: list[str]) -> int:
     for r in rows:
         groups.setdefault(r["sha256"], []).append(r["flag"])
 
+    measurement_boundary = (
+        "byte-identity comparison of one trivial seeded payload with "
+        "stages skipped per SKIPS; flags affecting only runtime behavior, "
+        "metadata, larger inputs, error paths, or skipped stages are "
+        "invisible to this measurement -- NO-OBSERVED-EFFECT-ON-SURFACE "
+        "is not evidence of ineffectiveness")
     report = os.path.join(OUT, "report.json")
-    with open(report, "w", encoding="utf-8") as f:
+    with open(report, "w", encoding="utf-8") as f:  # boundary embedded below
         json.dump({"baseline": {"sha256": base_digest, "bytes": base_bytes,
                                 "seconds": round(base_secs, 1),
                                 "command": BASE + SKIPS},
+                   "measurement_boundary": measurement_boundary,
                    "flags": rows,
                    "identical_to_baseline": [r["flag"] for r in rows
-                                             if r["verdict"] == "NO-EFFECT"],
+                                             if r["verdict"] == "NO-OBSERVED-EFFECT-ON-SURFACE"],
                    "groups": {k: v for k, v in groups.items() if len(v) > 1}},
                   f, indent=2)
 
-    no_effect = [r["flag"] for r in rows if r["verdict"] == "NO-EFFECT"]
+    no_effect = [r["flag"] for r in rows if r["verdict"] == "NO-OBSERVED-EFFECT-ON-SURFACE"]
     changes = [r["flag"] for r in rows if r["verdict"] == "CHANGES"]
     failed = [r["flag"] for r in rows if r["verdict"] == "FAILED"]
     print(f"\n{len(changes)} change the artefact, {len(no_effect)} do not, "
