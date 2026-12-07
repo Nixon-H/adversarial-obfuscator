@@ -18,8 +18,9 @@ Security Relevance:
 from __future__ import annotations
 
 import ast
+import copy
 import random
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
 
 class TransformationOracle:
@@ -149,48 +150,124 @@ class TransformationOracle:
 
         return result
 
-    def _generate_inputs(self, source: str) -> List[Dict[str, int]]:
-        """Parse source to extract function parameters, then generate random int inputs for each."""
+    _TYPE_PROBES = (
+        0, 1, -1, 100, -100, 2 ** 80, -(2 ** 80), 3.5, -2.5,
+        "x", "", "line\nbreak", [1, 2], (1, 2), {"a": 1}, {1, 2},
+        True, False, None, b"bytes",
+    )
+
+    def _probe_value(self, sample_index: int, parameter_index: int) -> Any:
+        """Generate a typed probe value, with deterministic type coverage.
+
+        The first samples sweep the type matrix so strings, containers, bools,
+        None, bytes, very large integers, and floats are guaranteed coverage
+        rather than left to chance.  Later samples add randomized integer and
+        string values inside the same broad domain.
+        """
+        matrix_index = sample_index + parameter_index
+        if matrix_index < len(self._TYPE_PROBES):
+            return self._TYPE_PROBES[matrix_index]
+        choice = self.rng.randrange(8)
+        if choice == 0:
+            return self.rng.randint(-100, 100)
+        if choice == 1:
+            return self.rng.randint(-(2 ** 90), 2 ** 90)
+        if choice == 2:
+            return self.rng.uniform(-1000.0, 1000.0)
+        if choice == 3:
+            return "s%d" % self.rng.randint(0, 1000)
+        if choice == 4:
+            return [self.rng.randint(-10, 10) for _ in range(3)]
+        if choice == 5:
+            return {"k": self.rng.randint(-10, 10)}
+        if choice == 6:
+            return bool(self.rng.randrange(2))
+        return None
+
+    def _generate_inputs(self, source: str) -> List[Tuple[str, List[Dict[str, Any]]]]:
+        """Build typed call plans for every module-level function.
+
+        The plan respects Python's calling contract instead of flattening the
+        first function into positional integer arguments: positional-only and
+        positional-or-keyword parameters are positional, keyword-only
+        parameters are passed by name, defaulted parameters are sometimes
+        omitted so defaults execute, and variadic parameters occasionally
+        receive extra explicit probes.  Nested helper functions are not called
+        directly; their evidence arrives through the module-level functions.
+        """
         tree = ast.parse(source, mode="exec")
-        params: List[str] = []
-        for node in ast.walk(tree):
-            if isinstance(node, ast.FunctionDef):
-                params = [arg.arg for arg in node.args.args]
-                break
+        plans: List[Tuple[str, List[Dict[str, Any]]]] = []
+        functions = [node for node in tree.body if isinstance(node, ast.FunctionDef)]
+        if not functions:
+            return plans
 
-        if not params:
-            return [{}]
+        for func in functions:
+            positional = list(func.args.posonlyargs) + list(func.args.args)
+            default_offset = len(positional) - len(func.args.defaults)
+            cases: List[Dict[str, Any]] = []
+            for sample_index in range(self.random_inputs):
+                call_args: List[Any] = []
+                call_kwargs: Dict[str, Any] = {}
+                for param_index, arg in enumerate(positional):
+                    has_default = param_index >= default_offset
+                    # Omit some defaulted positional parameters so the default
+                    # branch itself is part of the measured behavior.
+                    if has_default and (sample_index + param_index) % 3 == 0:
+                        # Positional arguments cannot skip a middle parameter;
+                        # omitting this default also omits every later one.
+                        break
+                    call_args.append(self._probe_value(sample_index, param_index))
 
-        inputs: List[Dict[str, int]] = []
-        for _ in range(self.random_inputs):
-            inp = {p: self.rng.randint(-100, 100) for p in params}
-            inputs.append(inp)
-        return inputs
+                kw_defaults = list(func.args.kw_defaults)
+                for kw_index, arg in enumerate(func.args.kwonlyargs):
+                    default = kw_defaults[kw_index] if kw_index < len(kw_defaults) else None
+                    if default is not None and (sample_index + kw_index) % 3 == 0:
+                        continue
+                    call_kwargs[arg.arg] = self._probe_value(
+                        sample_index, len(positional) + kw_index)
+
+                if func.args.vararg is not None and sample_index % 4 == 0:
+                    call_args.extend([
+                        self._probe_value(sample_index, 90),
+                        self._probe_value(sample_index, 91),
+                    ])
+                if func.args.kwarg is not None and sample_index % 5 == 0:
+                    call_kwargs["oracle_extra"] = self._probe_value(sample_index, 92)
+                cases.append({"args": call_args, "kwargs": call_kwargs})
+            plans.append((func.name, cases))
+        return plans
 
     def _run_with_inputs(
-        self, source: str, inputs: List[Dict[str, int]]
+        self, source: str, plans: List[Tuple[str, List[Dict[str, Any]]]]
     ) -> List[Any]:
-        """Execute the function defined in source with each input dict; return list of results."""
-        tree = ast.parse(source, mode="exec")
-        func_name = None
-        params: List[str] = []
+        """Execute every planned module-level function call in one namespace.
 
-        for node in ast.walk(tree):
-            if isinstance(node, ast.FunctionDef):
-                func_name = node.name
-                params = [arg.arg for arg in node.args.args]
-                break
-
-        if func_name is None:
-            return []
+        Calls are made directly rather than through a reconstructed eval
+        string, so keyword-only arguments and non-numeric values retain their
+        type.  Mutable probe values are deep-copied per invocation; a function
+        may mutate its input without contaminating the plan used for the other
+        snippet.  All invocations share one module namespace per snippet, so
+        genuine module-global state evolution is observable in call order.
+        """
+        ns: Dict[str, Any] = {"__builtins__": __builtins__}
+        try:
+            exec(compile(source, "<oracle>", "exec"), ns)
+        except Exception as exc:
+            return [("error", type(exc).__name__)]
 
         results: List[Any] = []
-        for inp in inputs:
-            call_args = ", ".join(str(inp[p]) for p in params)
-            call_code = f"{func_name}({call_args})"
-            val = self._eval_call(source, call_code)
-            results.append(val)
-
+        for func_name, cases in plans:
+            func = ns.get(func_name)
+            for case in cases:
+                if not callable(func):
+                    results.append(("error", "MissingFunction"))
+                    continue
+                try:
+                    args = copy.deepcopy(case["args"])
+                    kwargs = copy.deepcopy(case["kwargs"])
+                    results.append(("value", func(*args, **kwargs)))
+                except Exception as exc:
+                    results.append(("error", type(exc).__name__))
         return results
 
     def _eval_call(self, source: str, call_expr: str) -> Any:
