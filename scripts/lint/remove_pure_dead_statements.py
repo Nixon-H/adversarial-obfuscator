@@ -11,6 +11,14 @@ an unknown call is always kept.
 import argparse
 import ast
 import os
+try:
+    from scripts.lint._atomic_write import atomic_write_python as _atomic_write
+except ImportError:
+    import sys as _aw_sys
+    import os as _aw_os
+    _aw_sys.path.insert(0, _aw_os.path.dirname(_aw_os.path.abspath(__file__)))
+    from _atomic_write import atomic_write_python as _atomic_write
+
 
 #: Builtins that never have side effects WHEN APPLIED TO PROVABLY-LITERAL
 #: ARGUMENTS.  LA-669: in Python almost no builtin is unconditionally
@@ -185,7 +193,8 @@ def main():
         if new_src != src:
             changed.append(path)
             if args.apply:
-                open(path, "w", encoding="utf-8").write(new_src)
+                if not _atomic_write(path, new_src):
+                    print('SKIP (rewrite would not parse):', path)
     print("pure dead statements removed: %d   files changed: %d"
           % (total, len(changed)))
     if not args.apply:

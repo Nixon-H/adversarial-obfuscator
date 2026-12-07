@@ -13,6 +13,13 @@ import ast
 import os
 import re
 import subprocess
+try:
+    from scripts.lint._atomic_write import atomic_write_python as _atomic_write
+except ImportError:
+    import sys as _sys
+    import os as _os
+    _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+    from _atomic_write import atomic_write_python as _atomic_write
 
 
 def collect(paths):
@@ -152,7 +159,8 @@ def main():
         if new_src != src:
             changed.append(path)
             if args.apply:
-                open(path, "w", encoding="utf-8").write(new_src)
+                if not _atomic_write(path, new_src):
+                    print('SKIP (rewrite would not parse):', path)
     print("files changed: %d" % (len(changed),))
     if not args.apply:
         for p in changed:

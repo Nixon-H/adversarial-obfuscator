@@ -14,6 +14,14 @@ import argparse
 import ast
 import os
 import subprocess
+try:
+    from scripts.lint._atomic_write import atomic_write_python as _atomic_write
+except ImportError:
+    import sys as _aw_sys
+    import os as _aw_os
+    _aw_sys.path.insert(0, _aw_os.path.dirname(_aw_os.path.abspath(__file__)))
+    from _atomic_write import atomic_write_python as _atomic_write
+
 
 
 def used_names(tree):
@@ -169,7 +177,8 @@ def main():
         new_src = "\n".join(lines)
         repaired.append((path, sorted(missing)))
         if args.apply:
-            open(path, "w", encoding="utf-8").write(new_src)
+            if not _atomic_write(path, new_src):
+                print('SKIP (rewrite would not parse):', path)
     print("files repaired: %d" % (len(repaired),))
     for path, names in repaired:
         print("  %s -> %s" % (path, ", ".join(names)))
