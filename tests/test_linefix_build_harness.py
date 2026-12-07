@@ -2046,3 +2046,8 @@ def test_la1476_fail_closed_passes():
     assert "unknown OLLVM pass" in src
     tsrc = open(ROOT + "/tests/test_ollvm_pass_assemblability.py", encoding="utf-8").read()
     assert "test_unknown_pass_fails_closed" in tsrc
+
+
+def test_la1478_prominent_fallback_warning():
+    src = open(ROOT + "/scripts/stages/stage03_compile.py", encoding="utf-8").read()
+    assert "protection chain silently falls back" in src

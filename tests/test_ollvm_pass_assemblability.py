@@ -297,11 +297,17 @@ def test_phase_reads_the_configured_pass_list(monkeypatch):
     assert cmd[cmd.index("--ollvm-passes") + 1:] == ["bcf", "replay"]
 
 
-def test_phase_falls_back_to_defaults_when_config_is_unreadable(monkeypatch):
+def test_phase_falls_back_to_defaults_when_config_is_unreadable(monkeypatch, capsys):
     from scripts.stages import stage03_compile as p3
 
     monkeypatch.setattr(p3.os.path, "join", lambda *a: "/nonexistent/default.json")
     assert p3._ollvm_passes_from_config() == list(p3.DEFAULT_OLLVM_PASSES)
+    # LA-1478: the fallback changes the protection chain -- it must be
+    # prominently visible, not a routine log line. Pin the escalation.
+    captured = capsys.readouterr()
+    out = captured.out + captured.err
+    assert "WARNING" in out and "protection chain" in out, (
+        "protection-chain fallback is invisible to the operator")
 
 
 def test_runtime_dependent_passes_are_not_in_the_default_chain():

@@ -187,8 +187,20 @@ def _ollvm_passes_from_config():
         cleaned = [str(p).strip().lower() for p in passes if str(p).strip()]
         if cleaned:
             return cleaned
+        # LA-1478: a config that parses but names no usable pass fell through
+        # here without even the routine log line -- the protection chain
+        # changed with zero signal.
+        log("LLVMGEN", "  [WARNING] ollvm_passes config parsed but names no "
+            "usable pass -- the protection chain falls back to defaults; "
+            "the artifact's obfuscation differs from the configured intent")
     except Exception as e:  # config is optional; never fail the build over it
-        log("LLVMGEN", f"  ollvm_passes config unreadable ({e}); using defaults")
+        # LA-1478: this was a routine log line buried in build noise. The
+        # fallback silently CHANGES THE PROTECTION CHAIN, so the operator
+        # must see it the way they see a missing signing key (LA-1396).
+        log("LLVMGEN", f"  [WARNING] ollvm_passes config unreadable ({e}) -- "
+            "the protection chain silently falls back to default passes; "
+            "evidence produced under this build reflects the defaults, "
+            "not the configured passes")
     return list(DEFAULT_OLLVM_PASSES)
 
 
