@@ -60,6 +60,61 @@ _NX_VMOP = {"iadd": "IADD", "isub": "ISUB", "imul": "IMUL",
             "ilshift": "ILSH", "irshift": "IRSH", "ifloordiv": "IFDIV"}
 
 
+def _bi_name(func):
+    """Resolve a call func node to its builtin spelling, or None.
+
+    The b9533807 namespace-hygiene rewrite routes every free builtin
+    reference in dispatcher support positions through the collision-free
+    builtins carrier: `import builtins as _nxv_bi` (or `_nxv_bi_<n>` when
+    the plain alias collides), so `getattr(...)` emits as
+    `_nxv_bi.getattr(...)`.  Pre-hygiene artifacts use bare names.  A
+    human analyst reads both as the same builtin -- the carrier alias is
+    import-bound in the dispatcher prologue, so the attribute spelling is
+    exactly as decodable as the bare one.
+    """
+    if isinstance(func, ast.Name):
+        return func.id
+    if (isinstance(func, ast.Attribute)
+            and isinstance(func.value, ast.Name)
+            and (func.value.id == "_nxv_bi"
+                 or func.value.id.startswith("_nxv_bi_"))):
+        return func.attr
+    return None
+
+
+def _globals_staged_names(stmts):
+    """Names assigned from a `globals()` call anywhere in these statements."""
+    names = set()
+    for sub in stmts:
+        for node in ast.walk(sub):
+            if (isinstance(node, ast.Assign)
+                    and isinstance(node.value, ast.Call)
+                    and _bi_name(node.value.func) == "globals"):
+                for t in node.targets:
+                    if isinstance(t, ast.Name):
+                        names.add(t.id)
+    return names
+
+
+def _own_scope_nodes(func):
+    """Yield every node in func's OWN frame scope.
+
+    Nested def/lambda boundaries are pruned: the 7d848bd5 nested-unit
+    architecture compiles payload nested defs into real nested VM
+    dispatchers (`_vmd_N`) inside the outer unit, each with its own
+    `_code` table and branch chain.  Walking through them would merge
+    two units' emission numbers into one nonsense map -- they are
+    extracted as their own functions instead (see extract()).
+    """
+    stack = list(ast.iter_child_nodes(func))
+    while stack:
+        cur = stack.pop()
+        if isinstance(cur, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            continue
+        yield cur
+        stack.extend(ast.iter_child_nodes(cur))
+
+
 def _is_pop(node):
     return (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
             and node.func.attr == "pop")
@@ -116,15 +171,24 @@ def _statement_level_role(stmts):
                     and sub.value.id == "_missing"):
                 return "DEL"
     for sub in reversed(stmts):
-        # DEL_SUBSCR / DEL_GLOBAL: delete statements
-        if isinstance(sub, ast.Delete):
-            for tgt in sub.targets:
-                if isinstance(tgt, ast.Subscript):
-                    if (isinstance(tgt.value, ast.Call)
-                            and isinstance(tgt.value.func, ast.Name)
-                            and tgt.value.func.id == "globals"):
-                        return "DEL_GLOBAL"
-                    return "DEL_SUBSCR"
+        # DEL_SUBSCR / DEL_GLOBAL: delete statements.  The emitted
+        # DEL_GLOBAL body nests `del _g[_nm]` inside its `if _nm in _g`
+        # guard, so deletes are found by walking, not by top-level scan.
+        # The container is a temp staged from globals() (`_g=globals()`),
+        # or the globals() call inline -- both spellings mean DEL_GLOBAL.
+        for dnode in ast.walk(sub):
+            if isinstance(dnode, ast.Delete):
+                for tgt in dnode.targets:
+                    if isinstance(tgt, ast.Subscript):
+                        container = tgt.value
+                        if (isinstance(container, ast.Call)
+                                and _bi_name(container.func) == "globals"):
+                            return "DEL_GLOBAL"
+                        if (isinstance(container, ast.Name)
+                                and container.id
+                                in _globals_staged_names(stmts)):
+                            return "DEL_GLOBAL"
+                        return "DEL_SUBSCR"
     for sub in reversed(stmts):
         # RAISE / RERAISE: emission bodies are textually identical
         # (`raise _stack.pop()`); they are genuinely indistinguishable
@@ -136,11 +200,10 @@ def _statement_level_role(stmts):
     for sub in reversed(stmts):
         if isinstance(sub, ast.Assign) and len(sub.targets) == 1:
             tgt = sub.targets[0]
-            # STORE_GLOBAL: `globals()[_nm] = _v`
+            # STORE_GLOBAL: `globals()[_nm] = _v` (bare or carrier form)
             if (isinstance(tgt, ast.Subscript)
                     and isinstance(tgt.value, ast.Call)
-                    and isinstance(tgt.value.func, ast.Name)
-                    and tgt.value.func.id == "globals"):
+                    and _bi_name(tgt.value.func) == "globals"):
                 return "STORE_GLOBAL"
             # STORE_SUBSCR: `_o[_i] = _v` (plain-name container store,
             # never a slots/frame structure)
@@ -167,34 +230,45 @@ def _statement_level_role(stmts):
                 and sub.value.func.attr == "pop"):
             return "POP_H"
     for sub in reversed(stmts):
-        # STORE_ATTR: `setattr(_o, _code[_pc][1], _v)` bare call
+        # STORE_ATTR: `setattr(_o, _code[_pc][1][1], _v)` bare call --
+        # the operand is tag-typed (7d848bd5) but the role signal is the
+        # setattr invocation, not the subscript depth.
         if (isinstance(sub, ast.Expr) and isinstance(sub.value, ast.Call)
-                and isinstance(sub.value.func, ast.Name)
-                and sub.value.func.id == "setattr"):
+                and _bi_name(sub.value.func) == "setattr"):
             return "STORE_ATTR"
     for sub in reversed(stmts):
         # LOAD_GLOBAL: body references `globals()` for the read path
         if (isinstance(sub, ast.Expr) or isinstance(sub, ast.Assign)):
             for node in ast.walk(sub):
                 if (isinstance(node, ast.Call)
-                        and isinstance(node.func, ast.Name)
-                        and node.func.id == "globals"):
+                        and _bi_name(node.func) == "globals"):
                     return "LOAD_GLOBAL"
     for sub in stmts:
         # BUILD_*_EX family: tuple-unpack staging `_m,_fl=_code[_pc][1]`
         # is unique to the extended builders + CALL_EX; the terminal
-        # constructor/invocation distinguishes them.
+        # constructor/invocation distinguishes them.  The constructor is
+        # resolved on the terminal append itself: post-hygiene emission
+        # calls it through the builtins carrier (`_nxv_bi.list(_r)`), so
+        # dump-text matching on `list(`/`tuple(`/`set(` sees nothing.
         if (isinstance(sub, ast.Assign) and len(sub.targets) == 1
                 and isinstance(sub.targets[0], ast.Tuple)
                 and isinstance(sub.value, ast.Subscript)):
             tail = ast.dump(ast.Module(body=stmts, type_ignores=[]))
             if "_kws" in tail or "format" in tail:
                 continue  # CALL_EX / FORMAT carry their own analysis
-            if "set(" in tail or "set(_r)" in tail:
+            ctor = None
+            for s2 in reversed(stmts):
+                if _is_append(s2) and s2.value.args:
+                    a = s2.value.args[0]
+                    if isinstance(a, ast.Call):
+                        ctor = _bi_name(a.func)
+                        break
+                    break
+            if ctor == "set":
                 return "BUILD_SET_EX"
-            if "tuple(" in tail:
+            if ctor == "tuple":
                 return "BUILD_TUPLE_EX"
-            if "list(" in tail or "list(_r)" in tail:
+            if ctor == "list":
                 return "BUILD_LIST_EX"
             return "BUILD_DICT_EX"
     return None
@@ -253,31 +327,27 @@ def _match_a(stmts):
                 and sub.targets[0].id == "_ret"):
             return "RETURN"
     for sub in stmts:
-        # Hardening A4: masked CONST stages `_t = _code[_pc][1]` (Name
-        # target, double-subscript value) before the unmasking append.
-        # Excludes JMP (`_pc`) and BUILD (`_m`) stagers by temp name;
-        # those roles are matched by their own rules elsewhere.
-        if (isinstance(sub, ast.Assign) and len(sub.targets) == 1
-                and isinstance(sub.targets[0], ast.Name)
-                and sub.targets[0].id not in ("_pc", "_m")
-                and isinstance(sub.value, ast.Subscript)
-                and isinstance(sub.value.value, ast.Subscript)):
-            return "CONST"
-    for sub in stmts:
         if _is_append(sub):
             args = sub.value.args
             if not args:
                 continue
             arg = args[0]
-            # Hardening A4: masked CONST arg is (t[1][0] ^ t[1][1]),
-            # possibly wrapped in the type-checking IfExp the unmask
-            # template emits. Exact shape: VM bodies are emitted after
-            # all expression passes, so no MBA wrapping is possible here.
+            # Hardening A4: masked CONST arg is (t[0] ^ t[1]), possibly
+            # wrapped in the type-checking IfExp the unmask template
+            # emits. Exact shape: VM bodies are emitted after all
+            # expression passes, so no MBA wrapping is possible here.
+            # The unmask xor indexes the staged temp TWICE by constant --
+            # both operands are Subscripts.  A payload BXOR appends
+            # `_a ^ _b` (Name operands): classifying every BitXor as CONST
+            # silently shadowed BXOR, so only the subscript-of-temp shape
+            # counts as the unmask.
             xor_arg = arg
             if isinstance(arg, ast.IfExp):
                 xor_arg = arg.body
             if (isinstance(xor_arg, ast.BinOp)
-                    and isinstance(xor_arg.op, ast.BitXor)):
+                    and isinstance(xor_arg.op, ast.BitXor)
+                    and isinstance(xor_arg.left, ast.Subscript)
+                    and isinstance(xor_arg.right, ast.Subscript)):
                 return "CONST"
             if isinstance(arg, ast.Subscript):
                 # LOAD indexes _slots[...] (value is the Name); CONST
@@ -330,35 +400,39 @@ def _match_a(stmts):
                         and arg.func.value.id == "_nx_vmop"
                         and arg.func.attr in _NX_VMOP):
                     return _NX_VMOP[arg.func.attr]
-                if isinstance(arg.func, ast.Name):
+                # Builtin-constructor/call roles: post-b9533807 emission
+                # spells every builtin through the `_nxv_bi` carrier
+                # attribute; pre-hygiene artifacts use bare names.  Both
+                # resolve through _bi_name to one spelling.
+                _bi = _bi_name(arg.func)
+                if _bi is not None:
                     # BUILD_TUPLE/BUILD_LIST/RANGE are distinguished by
                     # the OUTER constructor call in the append, never by
                     # the presence of a nested range(): the build bodies
                     # contain `range(_m)` inside their comprehension, so
                     # first-call-in-walk-order classification is fragile.
-                    if arg.func.id == "tuple":
+                    if _bi == "tuple":
                         return "BUILD_TUPLE"
-                    if arg.func.id == "list":
+                    if _bi == "list":
                         return "BUILD_LIST"
-                    if (arg.func.id == "iter" and arg.args
+                    if (_bi == "iter" and arg.args
                             and isinstance(arg.args[0], ast.Call)
-                            and isinstance(arg.args[0].func, ast.Name)
-                            and arg.args[0].func.id == "range"):
+                            and _bi_name(arg.args[0].func) == "range"):
                         return "RANGE"
                     # LA-950: full-vocabulary distinctive-call roles
-                    if arg.func.id == "iter":
+                    if _bi == "iter":
                         return "ITER"
-                    if arg.func.id == "slice":
+                    if _bi == "slice":
                         return "BUILD_SLICE"
-                    if arg.func.id == "set":
+                    if _bi == "set":
                         return "BUILD_SET"
-                    if arg.func.id == "dict":
+                    if _bi == "dict":
                         return "BUILD_DICT"
-                    if arg.func.id == "getattr":
+                    if _bi == "getattr":
                         return "LOAD_ATTR"
-                    if arg.func.id == "format":
+                    if _bi == "format":
                         return "FORMAT"
-                    if arg.func.id == "isinstance":
+                    if _bi == "isinstance":
                         return "MATCH_EXC"
                 # MAKE_CLOSURE: `_vmfacs[_ix](*_stack.pop())` -- the func
                 # is a factory-table subscript, never a popped callable
@@ -394,6 +468,33 @@ def _match_a(stmts):
                 return _BINOP[type(arg.op)]
             if isinstance(arg, ast.BoolOp) and type(arg.op) in _BOOLOP:
                 return _BOOLOP[type(arg.op)]
+    for sub in stmts:
+        # Hardening A4 fallback: masked CONST stages `_t = _code[_pc][1]`
+        # (Name target, double-subscript value) before the unmasking
+        # append.  This scan is a FALLBACK only: it runs after the
+        # append analysis because the staging shape alone is not
+        # distinctive -- tag-typed reference operands (7d848bd5) stage
+        # `_nm = _code[_pc][1][1]` in LOAD/STORE/DEL_GLOBAL bodies,
+        # MAKE_CLOSURE stages `_ix = _code[_pc][1]`, FORMAT stages
+        # `_cv = _code[_pc][1]`.  What makes the shape a CONST is the
+        # xor-unmask use of the staged temp (`_t[0] ^ _t[1]`); without
+        # it the staging means something else entirely.
+        if (isinstance(sub, ast.Assign) and len(sub.targets) == 1
+                and isinstance(sub.targets[0], ast.Name)
+                and sub.targets[0].id not in ("_pc", "_m")
+                and isinstance(sub.value, ast.Subscript)
+                and isinstance(sub.value.value, ast.Subscript)):
+            _tname = sub.targets[0].id
+            for node in ast.walk(ast.Module(body=stmts, type_ignores=[])):
+                if (isinstance(node, ast.BinOp)
+                        and isinstance(node.op, ast.BitXor)
+                        and isinstance(node.left, ast.Subscript)
+                        and isinstance(node.right, ast.Subscript)
+                        and isinstance(node.left.value, ast.Name)
+                        and node.left.value.id == _tname
+                        and isinstance(node.right.value, ast.Name)
+                        and node.right.value.id == _tname):
+                    return "CONST"
     blob_stmts = list(stmts)
     for sub in blob_stmts:
         for node in ast.walk(sub):
@@ -488,8 +589,13 @@ def _op_test_number(test):
 
 
 def _code_table_of(func_node):
-    """Emission-number sequence of the function's _code table, or None."""
-    for sub in ast.walk(func_node):
+    """Emission-number sequence of the function's _code table, or None.
+
+    Scanned in the unit's own scope only: nested VM units (`_vmd_N`)
+    carry their own `_code` literal deeper in the tree and must not be
+    merged in.
+    """
+    for sub in _own_scope_nodes(func_node):
         if (isinstance(sub, ast.Assign)
                 and any(isinstance(t, ast.Name) and t.id in ("_code", "_c")
                         for t in sub.targets)
@@ -510,7 +616,7 @@ def _code_table_of(func_node):
 def _parse_a(func_node, source):
     """VM-A function -> (emit_numbers, num2op, unmatched)."""
     branches = []  # (number, body_stmt_list)
-    for sub in ast.walk(func_node):
+    for sub in _own_scope_nodes(func_node):
         if not isinstance(sub, ast.If):
             continue
         num = _op_test_number(sub.test)
@@ -555,12 +661,12 @@ def _lambda_target(elt):
             and isinstance(elt.body, ast.Call)
             and isinstance(elt.body.func, ast.Name)):
         # extended builders: `_h_buildex(st, _c)` with the constructor
-        # as a NAME default (_c=list/tuple/set)
+        # as a default (_c=list/tuple/set) -- bare or carrier spellings
         if elt.body.func.id == "_h_buildex":
             w = elt.args.defaults[0]
             if isinstance(w, ast.Name):
                 return _B_BUILDEX_CTOR.get(w.id)
-            return None
+            return _B_BUILDEX_CTOR.get(_bi_name(w) or "")
         worker = _B_WORKER.get(elt.body.func.id)
         w = elt.args.defaults[0]
         if worker is not None and isinstance(w, ast.Constant):
@@ -569,11 +675,19 @@ def _lambda_target(elt):
 
 
 def _parse_b(func_node, source):
-    """VM-B function -> (emit_numbers, num2op, unmatched)."""
+    """VM-B function -> (emit_numbers, num2op, unmatched).
+
+    Generator units handle YIELD/YIELD_FROM inline in the dispatcher
+    loop (`if _op == N: _st[1].append((yield ...))`), never through the
+    `_handlers` table -- VM-B executes yields in the dispatcher frame
+    itself because handler calls cannot suspend.  Those branches are as
+    readable to an analyst as the handler entries, so they are part of
+    the extracted map.
+    """
     del source
     table = _code_table_of(func_node)
     num2op, unmatched, found = {}, 0, False
-    for sub in ast.walk(func_node):
+    for sub in _own_scope_nodes(func_node):
         if (isinstance(sub, ast.Assign)
                 and any(isinstance(t, ast.Name) and t.id == "_handlers"
                         for t in sub.targets)
@@ -590,6 +704,26 @@ def _parse_b(func_node, source):
                     return None
                 else:
                     num2op[k.value] = op
+    for sub in _own_scope_nodes(func_node):
+        if not isinstance(sub, ast.If):
+            continue
+        num = _op_test_number(sub.test)
+        if num is None:
+            continue
+        op = None
+        for node in ast.walk(ast.Module(body=list(sub.body), type_ignores=[])):
+            if isinstance(node, ast.YieldFrom):
+                op = "YIELD_FROM"
+                break
+            if isinstance(node, ast.Yield):
+                op = "YIELD"
+                break
+        if op is None:
+            continue
+        found = True
+        if num in num2op and num2op[num] != op:
+            return None
+        num2op[num] = op
     if table is None or not found or not num2op:
         return None
     return table, num2op, unmatched
@@ -605,6 +739,42 @@ def detect_family(func_seg):
     return None
 
 
+def _vm_units(tree, source):
+    """All VM dispatcher units in the artifact, as (qualname, node, family).
+
+    Scans recursively: the 7d848bd5 nested-unit architecture emits payload
+    nested defs as real nested dispatchers (`_vmd_N`) INSIDE the outer
+    unit, and class methods virtualize inside their class body.  A human
+    analyst reading the artifact sees every one of them -- extraction
+    that stops at module level silently drops those instruction streams
+    from the measurement.  Qualnames are the artifact-observable dotted
+    path (`outer._vmd_0`): nested impl names repeat across different
+    outer functions, so the bare name is not a unique key.
+    """
+    units = []
+
+    def _scan(node, prefix):
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                qual = ("%s.%s" % (prefix, child.name)) if prefix else child.name
+                try:
+                    seg = ast.get_source_segment(source, child) or ""
+                except Exception:
+                    seg = ""
+                fam = detect_family(seg)
+                if fam is not None:
+                    units.append((qual, child, fam))
+                _scan(child, qual)
+            elif isinstance(child, ast.ClassDef):
+                qual = ("%s.%s" % (prefix, child.name)) if prefix else child.name
+                _scan(child, qual)
+            else:
+                _scan(child, prefix)
+
+    _scan(tree, "")
+    return units
+
+
 def extract(source):
     """Parse all VM functions.
 
@@ -612,7 +782,10 @@ def extract(source):
     from (vm_seed, family, function name), so each virtualized function
     has its own encoding. There is no build-level map; merging maps
     across functions is a category error (caught during development as
-    phantom `cross-func-map-conflict`s).
+    phantom `cross-func-map-conflict`s).  Nested units (`_vmd_N`) share
+    their outermost function's encoding but carry their own `_code`
+    tables, so each is extracted as its own entry keyed by qualified
+    artifact path, with branch scanning pruned to the unit's own scope.
 
     Returns {"ok": True, "functions": {name: {"numbers", "true_ops",
     "map", "family"}}} or {"ok": False, "reason": ...}.
@@ -622,31 +795,22 @@ def extract(source):
     except SyntaxError as e:
         return {"ok": False, "reason": "unparseable: %s" % e}
     funcs = {}
-    for node in tree.body:
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            continue
-        try:
-            seg = ast.get_source_segment(source, node) or ""
-        except Exception:
-            continue
-        fam = detect_family(seg)
-        if fam is None:
-            continue
+    for qual, node, fam in _vm_units(tree, source):
         parsed = _parse_a(node, source) if fam == "a" else _parse_b(
             node, source)
         if parsed is None:
             return {"ok": False,
-                    "reason": "unparseable-vm-func: %s" % node.name}
+                    "reason": "unparseable-vm-func: %s" % qual}
         table, num2op, unmatched = parsed
         true_ops = []
         for num in table:
             if num not in num2op:
                 return {"ok": False,
-                        "reason": "table-op-missing-from-map: %s" % node.name}
+                        "reason": "table-op-missing-from-map: %s" % qual}
             true_ops.append(num2op[num])
-        funcs[node.name] = {"numbers": list(table), "true_ops": true_ops,
-                            "map": dict(num2op), "family": fam,
-                            "unmatched": unmatched}
+        funcs[qual] = {"numbers": list(table), "true_ops": true_ops,
+                       "map": dict(num2op), "family": fam,
+                       "unmatched": unmatched}
     if not funcs:
         return {"ok": False, "reason": "no-vm-functions"}
     # LA-951: unmatched branch bodies were recorded per function but
