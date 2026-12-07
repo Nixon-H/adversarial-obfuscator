@@ -2185,3 +2185,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-909 (high): constant-recovery AST verification -- root-fixed: recovery counting via AST-verified literal values (ast.Constant nodes) replacing raw substring matching. Witnessed: comment/string mentions clean, real numeric/string literals count. Pins: test_linefix_constant_recovery.py.
 
 - LA-914 (high): transfer-matrix drop honesty -- root-fixed: non-ok recoveries surface as explicit entries (T=None, flag=dropped_recovery with reason); targets without self-denominators produce explicit no_self_denominator entries instead of vanishing. Witnessed both axes plus normal entries intact. Pins: test_linefix_transfer_measure.py.
+
+- LA-915 (high): oracle-endpoint honesty -- root-fixed: score_recovery output machine-readably declares attacker_model=oracle_assisted_not_artifact_only with endpoint_caveat explaining evaluator-vector dependence. Witnessed both fields plus endpoint intactness. 4/4 pins green. Pins: test_linefix_transfer_measure.py.

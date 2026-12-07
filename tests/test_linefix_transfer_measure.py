@@ -35,3 +35,12 @@ def test_la914_normal_entries_intact():
     entries = transfer_matrix(recoveries, _GT, [])
     ok_entries = [e for e in entries if e.get("T") is not None]
     assert len(ok_entries) >= 1
+
+
+def test_la915_attacker_model_declared():
+    from scripts.transfer.measure import score_recovery
+    gt = {"functions": [{"name": "f"}], "constants": []}
+    rec = {"status": "ok", "per_func": {"f": {"candidate": "f", "passed": 1, "total": 1}}}
+    out = score_recovery(rec, gt, [])
+    assert out["attacker_model"] == "oracle_assisted_not_artifact_only"
+    assert "oracle" in out["endpoint_caveat"]

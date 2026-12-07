@@ -101,6 +101,15 @@ def score_recovery(recovery, ground_truth, vectors):
     consts = ground_truth.get("constants", [])
     found = recovery.get("constants_found", [])
     return {
+        # LA-915: the primary endpoint counts recovery only when
+        # evaluator-provided test vectors pass -- it measures success
+        # under an ORACLE-ASSISTED attacker model, not artifact-only
+        # reverse-engineering resistance.  Consumers must not read
+        # S_cfg as protection against an analyst who lacks evaluator
+        # oracles; machine-readable so the misreading is detectable.
+        "attacker_model": "oracle_assisted_not_artifact_only",
+        "endpoint_caveat": ("S_cfg uses evaluator-provided vectors; "
+                            "real artifact-only attackers lack these oracles"),
         "S_cfg": rec / n,
         "S_cfg_boundary": bnd / n,
         # LA-913: empty constant ground truth is NOT complete recovery --
