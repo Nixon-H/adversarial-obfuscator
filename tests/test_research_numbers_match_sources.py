@@ -234,9 +234,18 @@ def test_documented_artefact_count_matches_the_gate_record():
         pytest.skip("gate-count.json absent because the artefact gate has not run")
     with open(rec_path, encoding="utf-8") as f:
         rec = json.load(f)
-    actual = rec.get("artefacts")
-    assert isinstance(actual, int) and actual > 0, (
+    variant_total = rec.get("artefacts")
+    variants = rec.get("variants")
+    labels = list(rec.get("import_only_labels") or []) + list(rec.get("property_exercised_labels") or [])
+    assert isinstance(variant_total, int) and variant_total > 0, (
         "gate-count.json is present but malformed; refusing to disable the count guard")
+    assert isinstance(variants, int) and variants > 0 and labels, (
+        "gate-count.json lacks variant/label provenance; refusing to guess artefact units")
+    assert len(labels) == len(set(labels)), "gate-count.json contains duplicate artefact labels"
+    base_total = len(labels)
+    assert base_total * variants == variant_total, (
+        "gate-count.json mixes units: %d unique artefacts x %d variants != %d executions"
+        % (base_total, variants, variant_total))
     wrong = {}
     # Only the two documents that speak for the programme as a whole. Every other
     # document is either historical or about one measurement, and scoping this to
@@ -245,9 +254,12 @@ def test_documented_artefact_count_matches_the_gate_record():
         text = _read(os.path.join(DOCS, fn))
         for m in re.finditer(r"\*{0,2}(\d{1,3})\*{0,2} artefacts", text):
             claimed = int(m.group(1))
-            if claimed == actual:
+            if claimed == base_total:
                 continue
-            snippet = text[max(0, m.start() - 40):m.end() + 20]
+            snippet = text[max(0, m.start() - 120):m.end() + 40]
+            if (claimed == variant_total
+                    and ("variant" in snippet.lower() or "execution" in snippet.lower())):
+                continue
             if "measured at" in snippet or "at the time" in snippet:
                 continue
             # A file whose header declares itself historical is skipped entirely.
@@ -256,7 +268,8 @@ def test_documented_artefact_count_matches_the_gate_record():
             wrong.setdefault("%s: %s" % (fn, m.group(0)), claimed)
     assert not wrong, (
         "documents quote artefact counts the gate does not produce "
-        "(gate-count.json says %d): %r" % (actual, wrong))
+        "(gate-count.json records %d unique artefacts / %d variant executions): %r"
+        % (base_total, variant_total, wrong))
 
 
 def test_readme_fixed_count_matches_the_table():

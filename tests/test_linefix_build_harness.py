@@ -2815,3 +2815,11 @@ def test_la1444_runtime_truth_is_executed_trace_evidence():
     assert "test_assertion_failure_is_runtime_evidence" in tests
     assert "test_real_stage_execution_through_production_wiring" in tests
     assert "monitor.execute_stage_traced" in tests
+
+
+def test_la1480_research_count_guard_unit_provenance():
+    src = open(ROOT + "/tests/test_research_numbers_match_sources.py", encoding="utf-8").read()
+    assert "lacks variant/label provenance" in src
+    assert "base_total * variants == variant_total" in src
+    assert "claimed == base_total" in src
+    assert "claimed == variant_total" in src
