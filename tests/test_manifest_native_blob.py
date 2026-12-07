@@ -75,20 +75,35 @@ def test_the_record_states_which_form_the_hash_covers(tmp_path):
         "the test's packing must differ from the plaintext to be meaningful"
 
 
-def test_record_covers_every_embedded_platform(tmp_path):
-    """One-platform and three-platform builds must not look the same."""
+def test_record_covers_every_embedded_platform(tmp_path, monkeypatch):
+    """Top-level compatibility fields identify the selected platform's blob."""
     win = b"MZ" + b"\x00" * 400
     lin = b"\x7fELF" + b"\x01" * 300
+    monkeypatch.setattr(sys, "platform", "linux")
     rec = _record(tmp_path, native_blobs={
         "windows": base64.b64encode(win).decode("ascii"),
         "linux": base64.b64encode(lin).decode("ascii"),
         "darwin": "",
     })
     assert set(rec["platforms"]) == {"windows", "linux"}, rec
-    # The top-level pair describes the largest blob, so a reader that only
-    # knows the single-blob schema still sees a real size and its digest.
-    assert rec["bytes"] == len(win), rec
-    assert rec["sha256"] == rec["platforms"]["windows"]["sha256"], rec
+    # Windows is deliberately larger.  If the summary still reports it on a
+    # Linux selection, the compatibility schema is misattributing objects.
+    assert rec["bytes"] == len(lin), rec
+    assert rec["sha256"] == rec["platforms"]["linux"]["sha256"], rec
+    assert rec["selected_platform"] == "linux", rec
+
+
+def test_top_level_blob_summary_is_empty_when_current_platform_is_absent(
+        tmp_path, monkeypatch):
+    """No embedded object for this platform means no object, not another OS's."""
+    win = b"MZ" + b"\x00" * 400
+    monkeypatch.setattr(sys, "platform", "linux")
+    rec = _record(tmp_path, native_blobs={
+        "windows": base64.b64encode(win).decode("ascii")})
+    assert rec["platforms"]["windows"]["bytes"] == len(win), rec
+    assert rec["bytes"] == 0, rec
+    assert rec["sha256"] == "", rec
+    assert rec["selected_platform"] == "linux", rec
 
 
 def test_empty_platforms_are_not_recorded_as_blobs(tmp_path):

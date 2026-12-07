@@ -310,6 +310,51 @@ def test_phase_falls_back_to_defaults_when_config_is_unreadable(monkeypatch, cap
         "protection-chain fallback is invisible to the operator")
 
 
+def _write_ollvm_config(root, payload):
+    cfgdir = os.path.join(str(root), "config")
+    os.makedirs(cfgdir)
+    with open(os.path.join(cfgdir, "default.json"), "w", encoding="utf-8") as f:
+        f.write(payload if isinstance(payload, str) else json.dumps(payload))
+
+
+def test_config_parser_reads_the_real_default_json_schema(monkeypatch, tmp_path):
+    """No parser bypass: the exact config file controls the returned passes."""
+    from scripts.stages import stage03_compile as p3
+
+    _write_ollvm_config(tmp_path, {
+        "shadow_compiler": {"llvmgen": {"ollvm_passes": [" BCF ", "replay"]}}
+    })
+    monkeypatch.setattr(p3, "ROOT", str(tmp_path))
+    assert p3._ollvm_passes_from_config() == ["bcf", "replay"]
+
+
+@pytest.mark.parametrize("payload", [
+    {"shadow_compiler": {"llvmgen": {"ollvm_passes": "bcf,replay"}}},
+    {"shadow_compiler": {"llvmgen": {"ollvm_passes": ["bcf", 7]}}},
+    {"shadow_compiler": {"llvmgen": {"ollvm_passes": ["bcf", "not-a-pass"]}}},
+    {"shadow_compiler": {"wrong_key": {"ollvm_passes": ["bcf"]}}},
+])
+def test_config_parser_rejects_wrong_keys_unknowns_and_schema_types(
+        monkeypatch, tmp_path, capsys, payload):
+    from scripts.stages import stage03_compile as p3
+
+    _write_ollvm_config(tmp_path, payload)
+    monkeypatch.setattr(p3, "ROOT", str(tmp_path))
+    assert p3._ollvm_passes_from_config() == list(p3.DEFAULT_OLLVM_PASSES)
+    assert "WARNING" in (capsys.readouterr().out + capsys.readouterr().err)
+
+
+def test_config_parser_malformed_json_falls_back_with_warning(
+        monkeypatch, tmp_path, capsys):
+    from scripts.stages import stage03_compile as p3
+
+    _write_ollvm_config(tmp_path, '{"shadow_compiler": broken')
+    monkeypatch.setattr(p3, "ROOT", str(tmp_path))
+    assert p3._ollvm_passes_from_config() == list(p3.DEFAULT_OLLVM_PASSES)
+    out = capsys.readouterr().out + capsys.readouterr().err
+    assert "WARNING" in out and "unreadable" in out
+
+
 def test_runtime_dependent_passes_are_not_in_the_default_chain():
     """Passes whose helpers have no runtime implementation must stay opt-in."""
     from scripts.stages import stage03_compile as p3

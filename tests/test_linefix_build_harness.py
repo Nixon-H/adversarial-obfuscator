@@ -2492,3 +2492,35 @@ def test_la1439_smt_z3_capability_boundary_is_dependency_independent():
     assert "test_smt_validation_reports_missing_z3_as_a_capability_failure" in src
     assert "missing-z3-explicit" in src and "BlockZ3" in src
     assert "capability-boundary test above" in src
+
+
+def test_la1445_missing_rodata_negative_control_is_deterministic():
+    src = open(ROOT + "/tests/test_rodata_encryption.py", encoding="utf-8").read()
+    assert "_minimal_elf_without_rodata" in src
+    assert "controlled fixture unexpectedly grew .rodata" in src
+    assert "/bin/true has a .rodata section" not in src
+
+
+def test_la1477_ollvm_config_parser_real_schema_controls():
+    src = open(ROOT + "/tests/test_ollvm_pass_assemblability.py", encoding="utf-8").read()
+    assert "test_config_parser_reads_the_real_default_json_schema" in src
+    assert "wrong_keys_unknowns_and_schema_types" in src
+    prod = open(ROOT + "/scripts/stages/stage03_compile.py", encoding="utf-8").read()
+    assert "expected a list of pass-name strings" in prod
+    assert "OLLVM_KNOWN_PASSES" in prod
+
+
+def test_la1487_incident_response_dependency_boundary_separated():
+    src = open(ROOT + "/tests/test_incident_response.py", encoding="utf-8").read()
+    assert "requires_cryptography" in src
+    assert "test_revocation_is_pin_replacement_not_a_list" in src
+    assert "test_the_runbook_still_documents_what_the_code_does" in src
+    assert "pytestmark = pytest.mark.skipif" not in src
+
+
+def test_la1488_manifest_summary_selects_current_platform_blob():
+    src = open(ROOT + "/obfuscator/build_manifest.py", encoding="utf-8").read()
+    assert "selected_platform" in src and "CURRENT platform" in src
+    tsrc = open(ROOT + "/tests/test_manifest_native_blob.py", encoding="utf-8").read()
+    assert "Windows is deliberately larger" in tsrc
+    assert "current_platform_is_absent" in tsrc

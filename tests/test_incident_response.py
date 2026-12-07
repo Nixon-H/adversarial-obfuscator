@@ -35,9 +35,11 @@ from obfuscator.rollback import (  # noqa: E402
 
 RUNBOOK = os.path.join(REPO, "docs", "security", "INCIDENT_RESPONSE.md")
 
-pytestmark = pytest.mark.skipif(
-    __import__("importlib").util.find_spec("cryptography") is None,
-    reason="Ed25519 signing needs the cryptography package")
+CRYPTOGRAPHY_AVAILABLE = (
+    __import__("importlib").util.find_spec("cryptography") is not None)
+requires_cryptography = pytest.mark.skipif(
+    not CRYPTOGRAPHY_AVAILABLE,
+    reason="Ed25519 signing evidence needs the cryptography package")
 
 ARTEFACT_BODY = 'MARKER = "IR-ACCEPT"\n'
 
@@ -59,6 +61,7 @@ def _signed(tmp_path, key, name="payload_protected.py"):
 
 # ── §0 triage: the fingerprint scopes the affected set ───────────────────
 
+@requires_cryptography
 def test_the_fingerprint_scopes_the_affected_set(tmp_path):
     """§0: 'which artefacts did the compromised key sign?' is answerable
     from the artefacts, without a build database.
@@ -87,6 +90,7 @@ def test_the_fingerprint_scopes_the_affected_set(tmp_path):
         "re-attributing the signing key left the manifest valid")
 
 
+@requires_cryptography
 def test_the_signed_fingerprint_cannot_be_re_attributed(tmp_path):
     """REGRESSION (defect found 2026-11-22 while writing this runbook).
 
@@ -130,6 +134,7 @@ def test_the_signed_fingerprint_cannot_be_re_attributed(tmp_path):
 
 # ── §1 revocation: pin replacement is the mechanism ─────────────────────
 
+@requires_cryptography
 def test_a_retired_key_is_refused_under_the_new_pin(tmp_path):
     """§1: rotation retires the old key's future."""
     old_key = _key()
@@ -140,6 +145,7 @@ def test_a_retired_key_is_refused_under_the_new_pin(tmp_path):
     assert verify_manifest(str(art), old_key.public_key()).get("ok") is True
 
 
+@requires_cryptography
 def test_an_unupdated_client_still_accepts_the_old_key(tmp_path):
     """§1: THE OFFLINE LIMIT, asserted rather than claimed away.
 
@@ -173,6 +179,7 @@ def test_a_missing_pin_is_a_refusal_under_release_policy(monkeypatch):
         "what to set: %r" % (reason,))
 
 
+@requires_cryptography
 def test_an_explicit_key_cannot_override_the_pin(monkeypatch):
     """§2: the pin is the authority; an explicit key that disagrees loses."""
     from obfuscator import build_manifest as bm
@@ -201,6 +208,7 @@ def test_an_explicit_key_cannot_override_the_pin(monkeypatch):
 
 # ── §3 manifest-key rotation ────────────────────────────────────────────
 
+@requires_cryptography
 def test_rotating_the_manifest_pin_retires_the_old_manifests(tmp_path,
                                                              monkeypatch):
     """§3: the manifest key rotates independently of the artefact key."""
@@ -223,6 +231,7 @@ def test_rotating_the_manifest_pin_retires_the_old_manifests(tmp_path,
 
 # ── §4 old-artefact retirement ──────────────────────────────────────────
 
+@requires_cryptography
 def test_lowering_the_protection_level_breaks_the_signature(tmp_path):
     """§4: the level is inside the signed body."""
     key = _key()
@@ -240,8 +249,9 @@ def test_lowering_the_protection_level_breaks_the_signature(tmp_path):
 def test_a_forged_high_water_mark_is_not_trusted(tmp_path):
     """§4: read_mark verifies the MAC and returns 0 for anything it cannot
     authenticate, so a downward edit is a fresh install, never a trust."""
-    artefact, manifest = _signed(tmp_path, _key())
-    level = manifest["protection_level"]
+    artefact = tmp_path / "payload_protected.py"
+    artefact.write_text(ARTEFACT_BODY, encoding="utf-8")
+    level = 7
     mac_key = secrets.token_bytes(32)
     mark = tmp_path / MARK_NAME
     assert write_mark(str(mark), mac_key, level + 5, artefact.name) is True
@@ -256,8 +266,9 @@ def test_a_forged_high_water_mark_is_not_trusted(tmp_path):
 
 def test_a_downgrade_is_a_raise_not_a_verdict(tmp_path):
     """§4: check_rollback RAISES, so a caller cannot ignore a boolean."""
-    artefact, manifest = _signed(tmp_path, _key())
-    level = manifest["protection_level"]
+    artefact = tmp_path / "payload_protected.py"
+    artefact.write_text(ARTEFACT_BODY, encoding="utf-8")
+    level = 7
     mac_key = secrets.token_bytes(32)
     mark = tmp_path / MARK_NAME
     write_mark(str(mark), mac_key, level + 1, artefact.name)
@@ -285,7 +296,9 @@ def test_the_lock_digest_distinguishes_dependency_sets(tmp_path):
         "distinguish the affected build from the corrected one")
 
     # And the manifest records that digest for a real build.
-    art, manifest = _signed(tmp_path, _key())
+    art = tmp_path / "payload_protected.py"
+    art.write_text(ARTEFACT_BODY, encoding="utf-8")
+    manifest = build_manifest(str(art), transforms=["data"])
     build = manifest.get("build") or {}
     assert "dependency_lock_digest" in build, (
         "the manifest must record a dependency-lock digest for §5 to key on")

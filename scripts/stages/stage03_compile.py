@@ -174,8 +174,6 @@ def _ollvm_passes_from_config():
     try:
         import json
 
-        from ..common import ROOT
-
         cfg_path = os.path.join(ROOT, "config", "default.json")
         with open(cfg_path, encoding="utf-8") as f:
             cfg = json.load(f)
@@ -184,9 +182,25 @@ def _ollvm_passes_from_config():
             .get("llvmgen", {})
             .get("ollvm_passes", [])
         )
-        cleaned = [str(p).strip().lower() for p in passes if str(p).strip()]
+        if isinstance(passes, list) and all(isinstance(p, str) for p in passes):
+            cleaned = [p.strip().lower() for p in passes if p.strip()]
+        else:
+            cleaned = []
         if cleaned:
-            return cleaned
+            try:
+                from scripts.config_schema import OLLVM_KNOWN_PASSES
+                unknown = sorted(set(cleaned) - set(OLLVM_KNOWN_PASSES))
+            except Exception:
+                unknown = []
+            if not unknown:
+                return cleaned
+            log("LLVMGEN", "  [WARNING] ollvm_passes config names unknown "
+                "passes %s -- the protection chain falls back to defaults "
+                "rather than silently assembling a different chain" % unknown)
+        else:
+            log("LLVMGEN", "  [WARNING] ollvm_passes config has invalid schema "
+                "(expected a list of pass-name strings) or is empty -- the "
+                "protection chain falls back to defaults")
         # LA-1478: a config that parses but names no usable pass fell through
         # here without even the routine log line -- the protection chain
         # changed with zero signal.

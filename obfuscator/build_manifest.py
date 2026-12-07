@@ -125,13 +125,29 @@ def build_manifest(artefact_path, source_path=None, *, transforms=None,
             "sha256": hashlib.sha256(_nb_raw).hexdigest(),
             "bytes": len(_nb_raw),
         }
-        # The top-level fields stay meaningful for an older reader that only
-        # knows one blob: record the largest, so a native build never again
-        # reports bytes: 0.
-        if len(_nb_raw) > _nb_bytes:
-            _nb_bytes = len(_nb_raw)
-            _nb_sha = _nb_platforms[_nb_plat]["sha256"]
         _nb_raw = None
+    # The stable top-level pair must describe the object the CURRENT platform
+    # would select, not merely the largest embedded object.  Reporting the
+    # largest made a Linux consumer read the hash of a larger Windows PE as
+    # if it were the artifact's native object.  When this platform has no
+    # embedded object the honest top-level answer is empty; per-platform
+    # entries still carry the complete inventory.
+    if sys.platform.startswith("linux"):
+        _nb_selected_platform = "linux"
+    elif sys.platform == "darwin":
+        _nb_selected_platform = "darwin"
+    elif sys.platform.startswith(("win32", "cygwin", "msys")):
+        _nb_selected_platform = "windows"
+    else:
+        _nb_selected_platform = sys.platform
+    if _nb_platforms:
+        _nb_selected = _nb_platforms.get(_nb_selected_platform)
+        if _nb_selected is not None:
+            _nb_bytes = _nb_selected["bytes"]
+            _nb_sha = _nb_selected["sha256"]
+        else:
+            _nb_bytes = 0
+            _nb_sha = ""
     manifest = {
         "schema": SCHEMA,
         "artefact": {
@@ -174,6 +190,7 @@ def build_manifest(artefact_path, source_path=None, *, transforms=None,
             # same artefact as one that embedded all three, and that
             # difference used to be invisible everywhere but the loader dict.
             "platforms": _nb_platforms,
+            "selected_platform": _nb_selected_platform,
         },
         "seeds": dict(seed_classes or {}),
         "build": {

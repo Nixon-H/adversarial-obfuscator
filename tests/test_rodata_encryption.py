@@ -172,11 +172,38 @@ def test_plan_accepts_rodata_on_its_own_page():
     assert plan["addr"] == 0x402000
 
 
+def _minimal_elf_without_rodata():
+    """A deterministic ELF64 parse fixture with .text but no .rodata."""
+    import struct
+    shstr = b"\x00.text\x00.shstrtab\x00"
+    text_off = 0x100
+    shstr_off = 0x120
+    shoff = 0x140
+    data = bytearray(shoff + 3 * elfmod.SHDR_SIZE_64)
+    ident = b"\x7fELF" + bytes([
+        elfmod.ELFCLASS64, elfmod.ELFDATA2LSB, 1, 0]) + b"\x00" * 8
+    struct.pack_into(
+        elfmod.EHDR_FMT_64, data, 0, ident, 2, 0x3E, 1,
+        0x401000, 0, shoff, 0, elfmod.EHDR_SIZE_64,
+        elfmod.PHDR_SIZE_64, 0, elfmod.SHDR_SIZE_64, 3, 2)
+    data[text_off:text_off + 4] = b"\x90\x90\xc3\x00"
+    data[shstr_off:shstr_off + len(shstr)] = shstr
+    # null section, then .text, then .shstrtab
+    struct.pack_into(elfmod.SHDR_FMT_64, data,
+                     shoff + elfmod.SHDR_SIZE_64,
+                     1, elfmod.SHT_PROGBITS, 0x6, 0x401000,
+                     text_off, 4, 0, 0, 16, 0)
+    struct.pack_into(elfmod.SHDR_FMT_64, data,
+                     shoff + 2 * elfmod.SHDR_SIZE_64,
+                     7, 3, 0, 0, shstr_off, len(shstr), 0, 0, 1, 0)
+    return bytes(data)
+
+
 def test_plan_skips_a_missing_rodata_section():
-    elf = elfmod.ELFParser(open("/bin/true", "rb").read())
+    elf = elfmod.ELFParser(_minimal_elf_without_rodata())
     idx, sec = elf.get_rodata_section()
-    if sec is not None:
-        pytest.skip("/bin/true has a .rodata section")
+    assert sec is None, "controlled fixture unexpectedly grew .rodata"
+    assert elf.get_text_section()[1]["size"] == 4
     plan = encmod._plan_rodata_encryption(elf, True,
                                           runtime_key=b"\x11" * 32)
     assert plan["size"] == 0
