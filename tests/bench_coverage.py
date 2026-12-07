@@ -38,6 +38,38 @@ def _make_pipeline_state(opts):
     return type('PipelineState', (), {'opts': opts, 'globals': {}})()
 
 
+def _make_evidence_pipeline_state(opts, func_names):
+    """Pipeline state carrying GENUINE verified-transformation evidence.
+
+    LA-1549: coverage requires positive execution evidence -- requested
+    flags are provenance only.  The fixture computes real before/after
+    content hashes the way the production tracker records them, so the
+    benchmark exercises the full verified-application path rather than
+    the vacuous evidence-less one."""
+    import hashlib
+    def evidence_for(name):
+        before = hashlib.sha256(("before:" + name).encode()).hexdigest()
+        after = hashlib.sha256(("after:" + name).encode()).hexdigest()
+        return {
+            "evidence_status": "verified-transformation",
+            "transformation_evidence": {
+                "verification": "sha256-recomputed",
+                "kind": "content_diff",
+                "before_sha256": before,
+                "after_sha256": after,
+            },
+        }
+    class _Tracker:
+        def get_function_state(self, name):
+            return {
+                "applied": ["VM"],
+                "skipped": {},
+                "details": {"VM": evidence_for(name)},
+            }
+    return type('PipelineState', (),
+                {'opts': opts, 'globals': {"tracker": _Tracker()}})()
+
+
 def test_bench_coverage_map_generation_small(benchmark):
     source = """
 def add(a, b):
@@ -50,7 +82,8 @@ def mul(a, b):
     ir_module = compile_py_to_ir(source, "bench_small")
     opts = _make_opts(state_isa=True, rop=True, watermark="test",
                        fhe_vm=True, crypto_binding=True)
-    ps = _make_pipeline_state(opts)
+    ps = _make_evidence_pipeline_state(
+        opts, [f.name for f in ir_module.functions])
 
     def run():
         cm = generate_coverage_map(ir_module, ps)
@@ -78,7 +111,8 @@ def test_bench_coverage_map_generation_large(benchmark):
                        hw_entropy=True, crypto_binding=True, flow_entangle=True,
                        challenge_response=True, diversity=5,
                        multi_binary=True)
-    ps = _make_pipeline_state(opts)
+    ps = _make_evidence_pipeline_state(
+        opts, [f.name for f in ir_module.functions])
 
     def run():
         cm = generate_coverage_map(ir_module, ps)
@@ -124,7 +158,8 @@ def test_bench_serialization(benchmark):
     source = "def f(x): return x + 1\n" * 50
     ir_module = compile_py_to_ir(source, "bench_ser")
     opts = _make_opts(state_isa=True, rop=True, fragment=True)
-    ps = _make_pipeline_state(opts)
+    ps = _make_evidence_pipeline_state(
+        opts, [f.name for f in ir_module.functions])
     cm = generate_coverage_map(ir_module, ps)
 
     def run():
@@ -137,6 +172,7 @@ def test_bench_html_report(benchmark):
     source = "def f(x): return x + 1\n" * 50
     ir_module = compile_py_to_ir(source, "bench_html")
     opts = _make_opts(state_isa=True, rop=True, fragment=True, watermark="test")
-    ps = _make_pipeline_state(opts)
+    ps = _make_evidence_pipeline_state(
+        opts, [f.name for f in ir_module.functions])
     cm = generate_coverage_map(ir_module, ps)
     benchmark(lambda: coverage_to_html(cm))

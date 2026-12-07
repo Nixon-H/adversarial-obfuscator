@@ -91,11 +91,14 @@ class TestFHEBenchmarks:
             i2 = circuit.new_gate('input')
             a1 = circuit.new_gate('add', [i1, i2])
             circuit.set_output(a1)
-            result = executor.run_full_pipeline(circuit, [10, 20])
+            # inputs must be inside the modular plaintext domain [0, t):
+            # hardened encryption correctly refuses out-of-domain
+            # plaintext rather than silently reducing it
+            result = executor.run_full_pipeline(circuit, [3, 2])
             return result
         result = benchmark(run_pipeline)
         assert result['success']
-        assert result['result'] == (10 + 20) % BENCH_PARAMS.t
+        assert result['result'] == (3 + 2) % BENCH_PARAMS.t
 
     def test_bench_multiplication_chain(self, benchmark):
         scheme = BGVScheme(BENCH_PARAMS)
