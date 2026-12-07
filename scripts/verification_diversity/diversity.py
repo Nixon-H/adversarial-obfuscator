@@ -601,7 +601,7 @@ class VerificationDiversityAnalyzer:
         None
 
         Outputs:
-        Dict with per_strategy_results, disagreements, diversity_score,
+        Dict with per_strategy_results, disagreements, breadth_measurements,
         total_modules.
         """
         self.results["static"] = self.static_verify()
@@ -675,7 +675,7 @@ class VerificationDiversityAnalyzer:
         None
 
         Outputs:
-        Dict with per_strategy_results, disagreements, diversity_score,
+        Dict with per_strategy_results, disagreements, breadth_measurements,
         total_modules.
         """
         all_module_names: set[str] = set()
@@ -684,16 +684,54 @@ class VerificationDiversityAnalyzer:
                 if "module" in r:
                     all_module_names.add(r["module"])
         total_modules = len(all_module_names)
-        score = 100.0
-        score -= len(self.disagreements) * 15.0
-        score = max(0.0, score)
+
+        # LA-1016 root fix: the pre-fix score was arbitrary penalty
+        # arithmetic (100 minus 15 per disagreement) -- it measured neither
+        # independence, coverage, execution evidence, nor assurance
+        # strength, and adding asserted modules could inflate it without
+        # any real verification.  The composite is replaced by breadth
+        # MEASUREMENTS, each a countable fact with declared meaning; no
+        # single number is presented as "verification quality" because no
+        # such scalar exists at this measurement depth.
+        strategies = list(self.results.keys())
+        coverage = {}
+        for strat in strategies:
+            rows = self.results.get(strat, [])
+            mods = {r["module"] for r in rows if "module" in r}
+            coverage[strat] = {
+                "modules_covered": len(mods),
+                "coverage_ratio": round(len(mods) / total_modules, 4) if total_modules else 0.0,
+            }
+        # per-module strategy breadth: how many of the five strategies
+        # produced any result for each module
+        per_module_breadth = {}
+        for mod in all_module_names:
+            n = sum(1 for strat in strategies
+                    if any(r.get("module") == mod for r in self.results.get(strat, [])))
+            per_module_breadth[mod] = n
+        breadth_values = list(per_module_breadth.values())
+        mean_breadth = round(sum(breadth_values) / len(breadth_values), 4) if breadth_values else 0.0
         return {
             "per_strategy_results": {
                 strategy: results
                 for strategy, results in self.results.items()
             },
             "disagreements": self.disagreements,
-            "diversity_score": round(score, 2),
+            # LA-1016: breadth measurements, honestly named -- NOT a
+            # verification-quality score.
+            "breadth_measurements": {
+                "strategies_executed": len(strategies),
+                "strategy_coverage": coverage,
+                "mean_strategies_per_module": mean_breadth,
+                "max_possible_strategies": 5,
+                "disagreement_count": len(self.disagreements),
+                "measurement_semantics": (
+                    "breadth = how many verification strategies produced any "
+                    "result per module; it does NOT measure correctness, "
+                    "independence of evidence, or assurance strength -- a "
+                    "module can score full breadth with all five strategies "
+                    "measuring shallow lexical facts"),
+            },
             "total_modules": total_modules,
         }
 

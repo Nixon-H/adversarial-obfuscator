@@ -43,7 +43,7 @@ def stage_verification_diversity(args: Any) -> dict | None:
         args: argparse.Namespace
 
     Returns:
-        dict with diversity_score and disagreements, or None if disabled
+        dict with breadth_measurements and disagreements, or None if disabled
     """
     enabled = getattr(args, "verification_diversity", False)
     if not enabled:
@@ -54,7 +54,8 @@ def stage_verification_diversity(args: Any) -> dict | None:
     os.makedirs(BUILD_DIR, exist_ok=True)
     atomic_write(os.path.join(BUILD_DIR, "verification_diversity.json"), json.dumps(result, indent=2))
     print("\n" + "=" * 60 + "\n  VERIFICATION DIVERSITY\n" + "=" * 60)
-    print(f"  Diversity Score:    {result.get('diversity_score', 0):.1f}/100")
+    breadth = result.get("breadth_measurements", {})
+    print(f"  Mean strategies/module: {breadth.get('mean_strategies_per_module', 0):.2f}/5 (breadth, not quality)")
     print(f"  Total Modules:      {result.get('total_modules', 0)}")
     print(f"  Disagreements:      {len(result.get('disagreements', []))}")
     for strat, res in result.get("per_strategy_results", {}).items():

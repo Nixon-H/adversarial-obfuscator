@@ -36,3 +36,19 @@ def test_la1015_shared_key_namespace():
         for ks in keysets[1:]:
             inter &= ks
         assert len(inter) > 0
+
+
+def test_la1016_no_arbitrary_score():
+    src = open(ROOT + "/scripts/verification_diversity/diversity.py", encoding="utf-8").read()
+    code = "\n".join(ln for ln in src.splitlines() if not ln.strip().startswith("#"))
+    assert "len(self.disagreements) * 15" not in code
+    assert "breadth_measurements" in src
+
+
+def test_la1016_breadth_semantics_declared():
+    from scripts.verification_diversity.diversity import VerificationDiversityAnalyzer
+    res = VerificationDiversityAnalyzer().run_all()
+    bm = res["breadth_measurements"]
+    assert "measurement_semantics" in bm
+    assert "does NOT measure correctness" in bm["measurement_semantics"]
+    assert "diversity_score" not in res

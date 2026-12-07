@@ -204,7 +204,7 @@ class TestTopLevelFunction:
     def test_analyze_returns_dict(self):
         result = analyze_verification_diversity()
         assert isinstance(result, dict)
-        for key in ("per_strategy_results", "disagreements", "diversity_score", "total_modules"):
+        for key in ("per_strategy_results", "disagreements", "breadth_measurements", "total_modules"):
             assert key in result
 
     def test_all_five_strategies_present(self):
