@@ -160,6 +160,19 @@ class ProtectionOptimizer:
         n = len(items)
         overhead_budget = int(max_overhead * 10)
         size_budget = int((max_size - 1.0) * 200)
+        # LA-894: the pre-fix allocated a dense (n+1) x (overhead*10+1)
+        # x (size*200+1) Python object lattice for BOTH dp and choice --
+        # moderate user targets produced hundreds of MB or worse.  The
+        # lattice size is now bounded: targets requiring more cells than
+        # the ceiling are refused honestly rather than allocating
+        # attacker-controlled memory.
+        cells = (n + 1) * (overhead_budget + 1) * (size_budget + 1)
+        MAX_DP_CELLS = 5_000_000  # ~ two dense lattices within tens of MB
+        if cells > MAX_DP_CELLS:
+            raise ValueError(
+                f"knapsack lattice would allocate {cells:,} cells "
+                f"(ceiling {MAX_DP_CELLS:,}); reduce max_overhead/"
+                f"max_size targets or use the greedy/genetic solvers")
         dp = [[[0 for _ in range(size_budget + 1)] for _ in range(overhead_budget + 1)] for _ in range(n + 1)]
         choice = [[[None for _ in range(size_budget + 1)] for _ in range(overhead_budget + 1)] for _ in range(n + 1)]
 
