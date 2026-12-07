@@ -2665,3 +2665,14 @@ def test_la1532_real_windows_executable_evidence():
     assert "test_real_image_signed_bytes_report_authenticode_true" in src
     assert 'shutil.which("x86_64-w64-mingw32-gcc")' in src
     assert "offset >= last_end" in src
+
+
+def test_la1257_payload_error_reporting_executes_verbatim_logic():
+    src = open(ROOT + "/tests/test_payload_error_reporting.py", encoding="utf-8").read()
+    assert "test_midrun_failure_records_payload_error_and_never_reexecutes" in src
+    assert "test_importerror_still_falls_through_all_candidates" in src
+    assert "test_gate_reports_payload_failure_with_real_error" in src
+    assert "test_gate_stays_silent_on_success" in src
+    assert "_extract_retry_loop" in src and "_extract_entrypoint_gate" in src
+    # the executable standard: no bare source-substring pins of behavior
+    assert 'seg = src[i:i+1400]' not in src
