@@ -1621,3 +1621,15 @@ def test_la1349_real_engine_contract():
     assert "test_feedback_weaknesses_drive_feature_enablement" in src
     assert "test_score_below_threshold_triggers_mutation" not in src
     assert "test_score_above_threshold_no_mutation" not in src
+
+
+def test_la1352_negative_index_exact():
+    src = open(ROOT + "/tests/test_v10_regressions.py", encoding="utf-8").read()
+    assert "counts.get(4, 0) == 1" in src
+    assert "must bind 4 exactly once" in src
+
+
+def test_la1353_negation_aware_scan():
+    src = open(ROOT + "/tests/test_review_packages_executable.py", encoding="utf-8").read()
+    assert "negation" in src
+    assert not any(l.strip() == 'assert "independently reviewed" not in lowered, (' for l in src.splitlines())

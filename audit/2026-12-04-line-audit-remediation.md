@@ -2581,3 +2581,7 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1345 (medium) disposition: deferred -- the VM harness has no calling convention at all (interpreter exposes no memory/register preload surface); driving the taken branch needs harness feature work, not a test tweak.
 
 - LA-1338 (high): same-file packaging regression now drives the REAL production stage_package with BUILD_DIR monkeypatched so staging coincides with destination -- the copied-guard replica is gone, production miswiring would fail the test.
+
+- LA-1350 (high): verified already root-fixed in-tree -- the LA-381 reconciliation deduplicates cycle rotations and the test pins the single-cycle emission (19/19 pass).
+- LA-1352 (medium): negative-index regression pins exact binding multiplicity -- each expected value exactly once, no coincidence credit from unrelated namespace constants.
+- LA-1353 (medium): review-package scan is negation-aware now -- affirmative claims fail, accurate negative statements pass; both directions adversarially verified (including a bare-no determiner gap the first regex missed).

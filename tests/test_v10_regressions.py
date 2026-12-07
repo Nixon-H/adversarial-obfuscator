@@ -133,10 +133,20 @@ def test_negative_index_semantics():
     )
     out = _roundtrip(src)
     ns = _exec(out)
-    got = {}
-    for want in (4, 1, "l"):
-        got[want] = got.get(want, 0) + sum(1 for v in ns.values() if v == want)
-    assert got.get(4, 0) >= 1 and got.get(1, 0) >= 1 and got.get("l", 0) >= 1
+    # LA-1352: counting matching values ANYWHERE in the namespace meant
+    # unrelated or duplicated constants could satisfy the pin while the
+    # subscripts computed wrong results. Pin exactly: each expected value
+    # must be bound exactly once (xs[-1]=4, xs[-4]=1, 'hello'[-2]='l'),
+    # and no wrong extras may appear among the scalar results.
+    counts = {}
+    for v in ns.values():
+        if isinstance(v, bool):
+            continue
+        if v in (4, 1, "l") and not isinstance(v, list):
+            counts[v] = counts.get(v, 0) + 1
+    assert counts.get(4, 0) == 1, "xs[-1] must bind 4 exactly once: %r" % counts
+    assert counts.get(1, 0) == 1, "xs[-4] must bind 1 exactly once: %r" % counts
+    assert counts.get("l", 0) == 1, "'hello'[-2] must bind 'l' exactly once: %r" % counts
 
 
 def test_min_max_mixed_types():

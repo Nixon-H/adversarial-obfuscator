@@ -171,12 +171,22 @@ def test_each_package_declares_it_has_not_been_reviewed(path, banner):
 
 
 def test_no_package_claims_an_independent_review_happened():
-    """The specific phrasing that would be a false claim."""
+    """The specific phrasing that would be a false claim.
+
+    LA-1353: the pre-fix scan banned the substrings outright, which also
+    banned ACCURATE negative statements like "not independently reviewed"
+    -- pinning wording rather than the truth condition. The honest gate:
+    the affirmative claim is banned, negated forms are fine."""
+    import re
+    negation = r"(?:not|never|no|without(?:\s+being)?|has\s+not|have\s+not)\s+"
     for path in (CRYPTO, RE_PROTOCOL, MIMOSA):
         lowered = _text(path).lower()
-        assert "independently reviewed" not in lowered, (
-            "%s claims independent review has occurred"
-            % os.path.basename(path))
-        assert "reviewer confirmed" not in lowered, (
-            "%s claims a reviewer confirmed something"
-            % os.path.basename(path))
+        for phrase in ("independently reviewed", "reviewer confirmed"):
+            for m in re.finditer(re.escape(phrase), lowered):
+                prefix = lowered[max(0, m.start() - 40):m.start()]
+                # the claim is false only if no negation immediately
+                # precedes the phrase
+                if not re.search(negation + r"[\w\s,;()\-]*$", prefix):
+                    raise AssertionError(
+                        "%s makes the affirmative claim %r at offset %d"
+                        % (os.path.basename(path), phrase, m.start()))
