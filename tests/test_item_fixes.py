@@ -115,6 +115,41 @@ def test_challenge_response_roundtrip():
     assert cr.verify_response(challenge, response)
 
 
+def test_challenge_response_independent_peers_not_circular():
+    """LA-1438: one instance creating, answering and verifying its own
+    challenge is circular self-verification -- a shared implementation
+    error passes trivially. Two independent instances sharing only the
+    secret must interoperate: challenger creates, responder answers,
+    challenger verifies."""
+    import os
+    from scripts.runtime.challenge_response import ChallengeResponse
+    secret = os.urandom(32)
+    challenger = ChallengeResponse(timeout=5.0, shared_secret=secret)
+    responder = ChallengeResponse(timeout=5.0, shared_secret=secret)
+    challenge = challenger.create_challenge("responder")
+    assert challenge is not None
+    response = responder.respond_to_challenge("responder", challenge)
+    assert response is not None and response.success
+    assert challenger.verify_response(challenge, response), (
+        "independent same-secret peers cannot interoperate -- the protocol "
+        "is circular self-verification")
+
+
+def test_challenge_response_wrong_secret_refused():
+    """The negative direction LA-1438 requires: a responder keyed with a
+    DIFFERENT secret must fail verification -- an always-accept verifier
+    passes the positive test trivially."""
+    import os
+    from scripts.runtime.challenge_response import ChallengeResponse
+    challenger = ChallengeResponse(timeout=5.0, shared_secret=os.urandom(32))
+    attacker = ChallengeResponse(timeout=5.0, shared_secret=os.urandom(32))
+    challenge = challenger.create_challenge("responder")
+    response = attacker.respond_to_challenge("responder", challenge)
+    if response is not None:
+        assert not challenger.verify_response(challenge, response), (
+            "a wrong-key response verified -- the verifier accepts anything")
+
+
 def test_challenge_response_pairwise():
     from scripts.runtime.challenge_response import ChallengeResponse
     cr = ChallengeResponse(timeout=5.0)

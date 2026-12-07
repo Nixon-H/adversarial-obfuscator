@@ -93,10 +93,40 @@ def test_mac_is_bound_to_the_key():
 
 
 def test_corrupt_mark_degrades_to_zero(artefact):
-    """A damaged mark reads as 0 rather than raising: it is a hint, not a key."""
+    """A damaged mark reads as 0 rather than raising: it is a hint, not a key.
+
+    LA-1436: the pre-fix test never corrupted anything -- it wrote a valid
+    mark and read it back. Each corruption mode is now exercised against
+    the measured honest contract."""
+    import json as _json
     mark = rb.check_rollback(artefact, 3, KEY)["mark"]
     rb.write_mark(mark, KEY, 3, "payload_protected.py")
-    assert rb.read_mark(mark) == 3
+    assert rb.read_mark(mark) == 3  # precondition: valid mark reads back
+
+    valid_bytes = open(mark, "rb").read()
+
+    # corruption mode 1: not JSON at all
+    open(mark, "wb").write(b"not json at all")
+    assert rb.read_mark(mark) == 0, "non-JSON mark did not degrade to zero"
+
+    # corruption mode 2: valid JSON, wrong schema
+    open(mark, "w").write(_json.dumps({"level": 3, "mac": "x", "schema": "wrong"}))
+    assert rb.read_mark(mark) == 0, "wrong-schema mark did not degrade to zero"
+
+    # corruption mode 3: MAC tampering -- keyed reads must reject,
+    # because a hand-edited lower level is the rollback-bypass primitive
+    data = _json.loads(valid_bytes.decode())
+    data["level"] = 1  # attacker lowers the high-water mark
+    open(mark, "w").write(_json.dumps(data))
+    keyed = rb.read_mark(mark, key=KEY, artefact_name="payload_protected.py")
+    assert keyed == 0, (
+        "MAC-tampered mark read as %r under the correct key -- "
+        "hand-edited downgrade is obeyed" % (keyed,))
+
+    # control: the untampered mark still verifies under the key
+    open(mark, "wb").write(valid_bytes)
+    assert rb.read_mark(mark, key=KEY,
+                      artefact_name="payload_protected.py") == 3
 
 
 def test_emitted_rollback_snippet_enforces_the_high_water_mark(tmp_path):

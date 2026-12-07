@@ -2658,3 +2658,6 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1442 (critical): verified already root-fixed in-tree -- sealed loading fails closed with RuntimeError on memory-hardening allocation failure; 19/19 green.
 - LA-1430 (high): verified already root-fixed in CI -- NIXON_E2E_NATIVE=1 is set in ci.yml with the audits exact reasoning documented; local skip is the deliberate speed tradeoff.
 - LA-1443 (high): zstd dispatch tests now use a shim API-compatible with pyzstd but backed by the REAL zstd algorithm -- genuine compressed frames round-trip through the dispatch path, and a corruption negative test proves integrity failure is not silent. Host-boundary documented with importorskip scoped to the backend-optional feature.
+
+- LA-1436 (high): corrupt-mark test now actually corrupts in three modes (non-JSON, wrong schema, MAC-tampered level) against the measured honest contract -- keyed reads verify the MAC, tampered downgrade reads as zero, untampered control still verifies.
+- LA-1438 (high): challenge-response now tested with independent same-secret peers (interoperation proves non-circularity) plus a wrong-secret negative case (always-accept verifiers fail).

@@ -1907,3 +1907,16 @@ def test_la1443_real_zstd_backend():
 def test_la1442_fail_closed_pinned():
     src = open(ROOT + "/obfuscator/section_split.py", encoding="utf-8").read()
     assert "memory hardening unavailable" in src
+
+
+def test_la1436_real_corruption():
+    src = open(ROOT + "/tests/test_rollback.py", encoding="utf-8").read()
+    assert "not json at all" in src
+    assert "MAC-tampered mark" in src
+    assert "wrong-schema" in src
+
+
+def test_la1438_independent_peers():
+    src = open(ROOT + "/tests/test_item_fixes.py", encoding="utf-8").read()
+    assert "test_challenge_response_independent_peers_not_circular" in src
+    assert "test_challenge_response_wrong_secret_refused" in src
