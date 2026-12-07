@@ -2119,3 +2119,16 @@ def test_la1519_windows_enum_logic():
     src = open(ROOT + "/tests/test_driver_blocklist.py", encoding="utf-8").read()
     assert "test_enum_windows_logic_against_simulated_psapi" in src
     assert "GetDeviceDriverBaseNameW" in src
+
+
+def test_la1513_farm_behavioral():
+    src = open(ROOT + "/obfuscator/core/pipeline.py", encoding="utf-8").read()
+    assert "def refuse_platform_github_without_token" in src
+    tsrc = open(ROOT + "/tests/test_failure_modes.py", encoding="utf-8").read()
+    assert "test_farm_repo_lock_is_os_held_and_exclusive" in tsrc
+
+
+def test_la1537_1538_scan_coverage():
+    src = open(ROOT + "/tests/test_build_farm_network.py", encoding="utf-8").read()
+    assert "session_names" in src
+    assert "deadline comparison" in src

@@ -88,13 +88,42 @@ def test_every_requests_call_in_the_farm_has_a_timeout():
     import ast
     src = open(os.path.join(ROOT, "obfuscator", "core", "utils.py"),
                encoding="utf-8").read()
+    # LA-1537: the original scan saw only the exact spelling
+    # `requests.get/post/...`. Calls through an import alias
+    # (`import requests as r`), a Session object, or the generic
+    # `.request()` method were invisible -- the invariant did not cover
+    # the actual request surface. Resolve the alias and session bindings
+    # first, then scan every shape.
+    tree = ast.parse(src)
+    aliases = {"requests"}
+    session_names = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                if a.name == "requests":
+                    aliases.add(a.asname or a.name)
+        elif isinstance(node, ast.Assign):
+            # x = requests.Session() / x = requests.session()
+            val = node.value
+            if (isinstance(val, ast.Call)
+                    and isinstance(val.func, ast.Attribute)
+                    and val.func.attr.lower() == "session"
+                    and isinstance(val.func.value, ast.Name)
+                    and val.func.value.id in aliases):
+                for tgt in node.targets:
+                    if isinstance(tgt, ast.Name):
+                        session_names.add(tgt.id)
     offenders = []
-    for node in ast.walk(ast.parse(src)):
-        if (isinstance(node, ast.Call)
+    methods = ("get", "post", "put", "delete", "patch", "head", "options",
+               "request")
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Call)
                 and isinstance(node.func, ast.Attribute)
-                and node.func.attr in ("get", "post", "put", "delete", "patch")
-                and isinstance(node.func.value, ast.Name)
-                and node.func.value.id == "requests"):
+                and node.func.attr in methods
+                and isinstance(node.func.value, ast.Name)):
+            continue
+        receiver = node.func.value.id
+        if receiver in aliases or receiver in session_names:
             if "timeout" not in {k.arg for k in node.keywords}:
                 offenders.append(node.lineno)
     assert not offenders, ("requests calls without a timeout at lines %r"
@@ -112,14 +141,28 @@ def test_both_farm_classes_have_a_deadline():
     src = inspect.getsource(nutils)
     assert src.count("while True:") == 1, (
         "expected exactly one poll loop (the Cython matrix farm)")
-    # Every unbounded loop must be preceded by a deadline check.
-    lines = src.splitlines()
-    for i, line in enumerate(lines):
-        if line.strip() != "while True:":
-            continue
-        window = "\n".join(lines[max(0, i - 8):i + 4])
-        assert "deadline" in window, (
-            "an unbounded poll loop at line %d has no deadline" % (i + 1))
+    # LA-1538: the text-window version accepted the mere WORD "deadline"
+    # nearby -- a comment or ineffective mention satisfied it. Verify
+    # structurally instead: the while-loop BODY must reference a deadline
+    # variable in a comparison or call, i.e. the check is inside the
+    # loop where it can terminate iteration.
+    import ast as _ast
+    tree = _ast.parse(src)
+    loops = [n for n in _ast.walk(tree)
+             if isinstance(n, _ast.While)
+             and isinstance(n.test, _ast.Constant)
+             and n.test.value is True]
+    assert len(loops) == 1, "poll loop count drifted: %d" % len(loops)
+    for loop in loops:
+        refs = [n for n in _ast.walk(loop)
+                if isinstance(n, _ast.Name) and "deadline" in n.id.lower()]
+        compares = [n for n in _ast.walk(loop)
+                    if isinstance(n, (_ast.Compare, _ast.If))]
+        assert refs and compares, (
+            "the poll loop body carries no deadline comparison -- "
+            "the deadline mention may be decorative")
+        # behavioral proof that the deadline actually terminates the loop
+        # lives in test_trigger_and_wait_gives_up_at_the_deadline
 
 
 def test_trigger_and_wait_gives_up_at_the_deadline(monkeypatch):

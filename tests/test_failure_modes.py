@@ -541,14 +541,15 @@ def test_platform_github_without_a_token_refuses_to_build():
     marker = "if _farm_platform == 'github' and not getattr(args, 'skip_cloud', False):"
     assert marker in src, "the farm gate moved; re-check this test"
     body = src[src.find(marker):src.find(marker) + 2200]
-    assert "raise SystemExit(" in body, (
+    # LA-1513: the refusal now lives in a production function the
+    # behavioral test invokes; this wiring pin ensures the no-token
+    # branch still delegates to it.
+    assert "refuse_platform_github_without_token()" in body, (
         "platform=github without a token no longer refuses: a single-OS "
         "artefact could ship as a 3-OS build again")
-    # the message is split across literals, so match the pieces
-    assert "no GitHub token is" in body and "GITHUB_TOKEN, GH_TOKEN" in body
-    assert "single-OS" in body, (
-        "the refusal must say the artefact would be single-OS, or the "
-        "operator cannot tell what they almost shipped")
+    # the message content itself is behaviorally pinned by
+    # test_platform_github_token_refusal_is_behavioral against the real
+    # production function
     # and it must NOT still be a warn-and-continue
     assert "fall back to bytecode (local blob still embedded)" not in body, (
         "the warn-and-continue path is back; that is what shipped a "
@@ -574,6 +575,72 @@ def test_platform_github_farm_failure_refuses_single_os_cloud_artifact():
     assert 'build failed: {_farm_exc}; refusing to ship' in src
     assert 'other OSes fall back to bytecode' not in src[src.find("if _farm_platform == 'github'"):src.find('with UI.Task("Hybrid Loader"')]
 
+
+
+def test_platform_github_token_refusal_is_behavioral():
+    """LA-1513: invoke the PRODUCTION refusal. The pre-fix tests pinned
+    source substrings -- renamed or unreachable code satisfied them while
+    production still shipped single-OS artifacts."""
+    from obfuscator.core.pipeline import refuse_platform_github_without_token
+    with pytest.raises(SystemExit) as excinfo:
+        refuse_platform_github_without_token()
+    msg = str(excinfo.value)
+    assert "single-OS" in msg, \
+        "the refusal must say what the artefact would have been"
+    assert "--skip-cloud" in msg, \
+        "the refusal must name the deliberate local path"
+
+
+def test_farm_repo_lock_is_os_held_and_exclusive(tmp_path):
+    """LA-1513: the pre-fix lock test searched pipeline.py for flock calls.
+    This drives the real lock: a subprocess holds it, and a second
+    acquisition attempt must block -- the race measured 2026-11-26 is
+    only closed if exclusion is real."""
+    import subprocess
+    import sys as _sys
+    holder = "import sys; sys.path.insert(0, '.')\nfrom obfuscator.core.pipeline import _acquire_farm_repo_lock\nfh = _acquire_farm_repo_lock()\nprint('HELD', flush=True)\nimport time; time.sleep(8)\n"
+    holder_file = tmp_path / "holder.py"
+    holder_file.write_text(holder)
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    proc = subprocess.Popen([_sys.executable, str(holder_file)],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            text=True, cwd=root)
+    try:
+        import time as _t
+        import select
+        deadline = _t.time() + 10
+        held = False
+        while _t.time() < deadline:
+            r, _, _ = select.select([proc.stdout], [], [], 0.5)
+            if r:
+                line = proc.stdout.readline()
+                if "HELD" in line:
+                    held = True
+                    break
+            if proc.poll() is not None:
+                break
+        if not held:
+            err = proc.stderr.read() if proc.stderr else ""
+            pytest.skip("lock holder could not start: %s" % err[:120])
+        # second acquisition in-process must BLOCK -- test with a thread
+        # and a timeout rather than hanging forever
+        import threading
+        from obfuscator.core.pipeline import _acquire_farm_repo_lock
+        acquired = []
+
+        def _try():
+            fh = _acquire_farm_repo_lock()
+            acquired.append(fh)
+
+        th = threading.Thread(target=_try, daemon=True)
+        th.start()
+        th.join(timeout=3.0)
+        assert not acquired, \
+            "the farm repo lock is NOT exclusive -- a second builder " \
+            "acquired it while held, so the measured race is still open"
+    finally:
+        proc.kill()
+        proc.wait(timeout=5)
 
 
 def test_platform_github_singleton_repo_uses_os_held_lock():

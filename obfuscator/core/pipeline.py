@@ -6086,13 +6086,11 @@ def build_project(args):
                     # to local-only without consent is a misrepresentation of
                     # the artefact. `--skip-cloud` remains the deliberate
                     # local path.
-                    raise SystemExit(
-                        "platform=github was requested but no GitHub token is "
-                        "available (checked ConfigManager 'github_token', "
-                        "GITHUB_TOKEN, GH_TOKEN). The farm builds the windows "
-                        "and darwin blobs; without it this artefact would be "
-                        "single-OS. Either provide a token, or pass "
-                        "--skip-cloud to build locally on purpose.")
+                    # LA-1513: the refusal is a production function so
+                    # tests invoke the REAL decision instead of pinning
+                    # its source text (renamed/unreachable code satisfied
+                    # the substring pins while production still degraded).
+                    refuse_platform_github_without_token()
                 else:
                     # The farm repository is a single mutable resource. Concurrent
                     # local builds otherwise overwrite payload.py/workflow state while
@@ -8396,6 +8394,22 @@ def _farm_repo_lock_path():
     except Exception:
         base = tempfile.gettempdir()
     return os.path.join(base, "nixon-build-farm-native.lock")
+
+
+def refuse_platform_github_without_token():
+    """Refuse a platform=github build that has no farm token.
+
+    LA-1513: extracted from the inline pipeline branch so the refusal is
+    behaviorally testable. Missing token means the farm cannot build the
+    windows/darwin blobs, so the artefact would be single-OS mislabeled
+    as a 3-OS build (measured 2026-11-20). Always raises SystemExit."""
+    raise SystemExit(
+        "platform=github was requested but no GitHub token is "
+        "available (checked ConfigManager 'github_token', "
+        "GITHUB_TOKEN, GH_TOKEN). The farm builds the windows "
+        "and darwin blobs; without it this artefact would be "
+        "single-OS. Either provide a token, or pass "
+        "--skip-cloud to build locally on purpose.")
 
 
 def _acquire_farm_repo_lock():
