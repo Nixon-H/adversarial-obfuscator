@@ -46,14 +46,36 @@ class IrInstruction:
     REG_BITS: ClassVar[int] = 8
     IMM_BITS: ClassVar[int] = 16
 
+    @staticmethod
+    def _validate_width(value: int, bits: int, field: str) -> int:
+        """LA-581: reject out-of-range fields instead of wrapping them.
+
+        The pre-fix encoding bitwise-masked every field into width, so
+        opcode 0x101 silently became 0x01 ('add'), register 300 became
+        44, and immediate 0x1FFFF became 0xFFFF -- each producing a
+        DIFFERENT instruction than the caller wrote, with no signal.
+        Silent numeric wrap in an instruction encoding is a correctness
+        and security hazard (the emitted bytes are not the program the
+        author specified).  Invalid fields now raise instead.
+        """
+        if not isinstance(value, int):
+            raise TypeError(
+                f"{field} must be an int, got {type(value).__name__}")
+        if value < 0 or value >= (1 << bits):
+            raise ValueError(
+                f"{field}={value} does not fit in {bits} bits "
+                f"[0, {(1 << bits) - 1}]; refusing to silently wrap it "
+                f"into a different instruction (LA-581)")
+        return value
+
     def encode(self) -> bytes:
-        packed = (
-            (self.opcode & 0xFF) << 24
-            | (self.rd & 0xFF) << 16
-            | (self.rs1 & 0xFF) << 8
-            | (self.rs2 & 0xFF)
-        )
-        return struct.pack(">I", packed) + struct.pack(">H", self.imm & 0xFFFF)
+        opcode = self._validate_width(self.opcode, 8, "opcode")
+        rd = self._validate_width(self.rd, self.REG_BITS, "rd")
+        rs1 = self._validate_width(self.rs1, self.REG_BITS, "rs1")
+        rs2 = self._validate_width(self.rs2, self.REG_BITS, "rs2")
+        imm = self._validate_width(self.imm, self.IMM_BITS, "imm")
+        packed = (opcode << 24) | (rd << 16) | (rs1 << 8) | rs2
+        return struct.pack(">I", packed) + struct.pack(">H", imm)
 
     @classmethod
     def decode(cls, data: bytes, offset: int = 0) -> Tuple[IrInstruction, int]:
