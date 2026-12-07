@@ -24,20 +24,44 @@ def probe():
     except Exception as e:return False,type(e).__name__
 
 def matching_runners(variants):
-    needle='--variants '+variants;live=[]
+    live=[]
     try:
         out=subprocess.run(['pgrep','-f','run_profile_matrix.py'],text=True,capture_output=True,timeout=5).stdout.split()
         for x in out:
             try:cmd=Path('/proc/'+x+'/cmdline').read_bytes().replace(b'\0',b' ').decode(errors='replace')
             except Exception:continue
-            if 'run_profile_matrix.py' in cmd and needle in cmd:live.append(int(x))
+            # LA-1156: exact '--variants X' substring matching broke on
+            # reordered arguments or wrapper scripts.  Match the runner
+            # identity plus the variant tokens in ANY order.
+            if 'run_profile_matrix.py' not in cmd:
+                continue
+            toks = [t for t in variants.split(',') if t]
+            if toks and all(t in cmd for t in toks):
+                live.append(int(x))
     except Exception:pass
     return live
 
 def complete(matrix_id):
+    """LA-1155: a stale or corrupt complete:true used to suppress all
+    recovery.  The boolean is now cross-checked against its own job
+    accounting: completion claims with zero completed jobs or inconsistent
+    counters are not trusted."""
     p=Path('/home/nixon/absmax-scratch/profile-matrix-'+matrix_id+'-status.json')
-    try:return bool(json.loads(p.read_text()).get('complete'))
-    except Exception:return False
+    try:
+        st=json.loads(p.read_text())
+    except Exception:
+        return False
+    if not st.get('complete'):
+        return False
+    planned=st.get('jobs_planned') or 0
+    done=st.get('completed') or 0
+    if planned and done < planned:
+        # counters contradict the boolean -- trust the counters
+        return False
+    if not planned and not done:
+        # no accounting at all: unverifiable completion claim
+        return False
+    return True
 
 def start_matrix(matrix_id,variants,cloud=False):
     env=dict(os.environ);env['ABSMAX_PROFILE_MATRIX_ID']=matrix_id
@@ -64,7 +88,19 @@ def main():
         if local_done and cloud_done:return 0
         if ok and not live and not cloud_live:
             if not local_done:
-                subprocess.run([sys.executable,str(ARCHIVER),'--results-dir',str(RESULTS),'--provider-only'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=20)
+                # LA-1155: archiver output used to go to DEVNULL -- a failed
+                # invalid-result cleanup was invisible before the new runner
+                # started on contaminated state.  Failure is now recorded in
+                # the watchdog status where recovery decisions can see it.
+                try:
+                    ap=subprocess.run([sys.executable,str(ARCHIVER),'--results-dir',str(RESULTS),'--provider-only'],capture_output=True,text=True,timeout=20)
+                    state['archiver']={'returncode':ap.returncode,'stdout_tail':(ap.stdout or '')[-200:],'stderr_tail':(ap.stderr or '')[-200:]}
+                    if ap.returncode:
+                        state['archiver_failed']=True
+                except Exception as aexc:
+                    state['archiver']={'error':type(aexc).__name__}
+                    state['archiver_failed']=True
+                STATUS.write_text(json.dumps(state,indent=2))
                 start_matrix('v10',LOCAL_VARIANTS,cloud=False)
             elif not cloud_done:
                 start_matrix('cloud-v11',CLOUD_VARIANTS,cloud=True)

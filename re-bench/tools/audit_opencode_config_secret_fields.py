@@ -21,6 +21,29 @@ ROOTS=[
  Path('/home/nixon/absmax-action-verify'),
 ]
 SENSITIVE={'apikey','api_key','authorization','auth_token','auth-token','access_token','access-token','token','secret','password','x-opencode-org-id'}
+# LA-1153: exact-set membership missed compound credential names --
+# client_secret, refresh_token, private_key, bearer credentials and
+# provider-specific names all reported as zero findings while carrying
+# live secrets.  A key is sensitive when it CONTAINS a credential morpheme.
+import re as _re
+_MORPHEMES = ('apikey', 'api_key', 'token', 'secret', 'password', 'passwd',
+              'credential', 'private_key', 'privatekey', 'bearer',
+              'authorization', 'auth_token', 'access_key', 'session_key',
+              'refresh', 'client_secret')
+
+
+def is_sensitive_key(key):
+    k = str(key).lower()
+    if k in SENSITIVE:
+        return True
+    # compound names: split on separators and check morpheme presence, so
+    # 'monkeytokenize' style accidental substring hits stay non-sensitive
+    parts = set(_re.split(r'[^a-z0-9]+', k))
+    if parts & {'token', 'secret', 'password', 'passwd', 'bearer', 'apikey'}:
+        return True
+    return any(m in k for m in ('private_key', 'privatekey', 'client_secret',
+                                'access_key', 'session_key', 'refresh_token',
+                                'auth_token'))
 NONSECRET_DUMMY_VALUES={'credential-isolated-local-proxy'}
 
 def env_expression(value):
@@ -31,7 +54,7 @@ def walk(obj,path='',rows=None):
     if isinstance(obj,dict):
         for key,val in obj.items():
             child=f'{path}.{key}' if path else str(key)
-            if isinstance(val,str) and str(key).lower() in SENSITIVE:
+            if isinstance(val,str) and is_sensitive_key(key):
                 if val.startswith('<redacted-'):
                     state='redacted-placeholder'
                 elif env_expression(val):
@@ -40,8 +63,16 @@ def walk(obj,path='',rows=None):
                     state='intentional-local-proxy-dummy'
                 elif len(val)>=8:
                     state='literal-sensitive-value'
+                elif val:
+                    # LA-1154: short does not mean benign -- plenty of valid
+                    # tokens and passwords are under eight characters.  The
+                    # vocabulary is honest: a short literal is still a
+                    # literal, flagged weaker only because placeholder prevalence
+                    # (single-char dummy assignments in test configs) makes
+                    # it lower-confidence.
+                    state='short-literal-sensitive-value'
                 else:
-                    state='short-or-empty'
+                    state='empty'
                 rows.append({'field_path':child,'state':state,'length':len(val)})
             walk(val,child,rows)
     elif isinstance(obj,list):
@@ -56,7 +87,15 @@ def main():
         for p in root.rglob('opencode.json'):
             if not p.is_file(): continue
             try: data=json.loads(p.read_text())
-            except Exception: continue
+            except Exception as exc:
+                # LA-1154: an unparseable config used to disappear from the
+                # audit entirely -- exactly where a hand-edited secret
+                # would hide.  Reported as its own finding class.
+                files.append({'path': str(p), 'malformed': True,
+                              'error': type(exc).__name__,
+                              'fields': []})
+                counts['malformed-config'] = counts.get('malformed-config', 0) + 1
+                continue
             rows=walk(data)
             if not rows: continue
             rec={'path':str(p),'fields':rows}

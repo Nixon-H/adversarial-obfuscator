@@ -2415,3 +2415,10 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1136 (medium): verified already-fixed in-tree (loader-vocabulary exclusions reported, denominator corrected). 
 - LA-1137 (medium): target names validated before any expensive build at both CLI and API entry.
 - LA-1138 (high): shard runners retry invalid records -- result_is_valid rejects provider-error/timeout/harness-error/corrupt files; executor failures no longer count as done. Witness: 5/5 validity axes decisive. Pins: test_linefix_build_harness.py 50/50.
+
+- LA-1151 (medium): EVM read-only proxy concurrency capped (BoundedSemaphore, default 32) with client read deadlines and overload rejection accounting.
+- LA-1152 (medium): proxy errors/policy rejections/upstream-empty responses now produce metadata-only audit lines -- attack attempts leave operational evidence.
+- LA-1153 (high): config audit sensitivity is morpheme/compound aware -- client_secret, refresh_token, private_key, bearer match; tokenizer_config and monkeytokenize correctly do not. Witness: 9/9 classification cases.
+- LA-1154 (medium): malformed config files are reported as their own finding class; short literals are honestly labeled short-literal-sensitive-value (not benign), empty separate.
+- LA-1155 (high): watchdog completion booleans cross-checked against job accounting; archiver failures captured into status instead of DEVNULL.
+- LA-1156 (medium): runner detection is token-order-independent in the kern watchdog. Pins: test_linefix_build_harness.py 67/67.

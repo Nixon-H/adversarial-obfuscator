@@ -44,11 +44,23 @@ def runner_alive():
 
 
 def matrix_complete():
+    """LA-1155: a stale or corrupt complete:true used to suppress all
+    recovery.  The boolean is cross-checked against its own job
+    accounting -- contradictory or absent counters are not trusted."""
     p=Path('/home/nixon/absmax-scratch/profile-matrix-'+MATRIX_ID+'-status.json')
     try:
-        return bool(json.loads(p.read_text()).get('complete'))
+        st=json.loads(p.read_text())
     except Exception:
         return False
+    if not st.get('complete'):
+        return False
+    planned=st.get('jobs_planned') or 0
+    done=st.get('completed') or 0
+    if planned and done < planned:
+        return False
+    if not planned and not done:
+        return False
+    return True
 
 
 def start_matrix():

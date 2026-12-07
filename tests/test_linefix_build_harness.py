@@ -441,3 +441,47 @@ def test_la1150_zero_prompt_counted():
     src = open(ROOT + "/re-bench/tools/summarize_opencode_go_cache.py", encoding="utf-8").read()
     assert "zero_prompt_token_successes" in src
     assert "is not None" in src
+
+
+def test_la1151_proxy_bounded():
+    src = open(ROOT + "/re-bench/tools/evm_readonly_unix_proxy.py", encoding="utf-8").read()
+    assert "BoundedSemaphore" in src
+    assert "settimeout" in src
+    assert "overload_rejection" in src
+
+
+def test_la1152_proxy_audit():
+    src = open(ROOT + "/re-bench/tools/evm_readonly_unix_proxy.py", encoding="utf-8").read()
+    assert "_audit(" in src
+    assert "error_type=type(exc).__name__" in src
+
+
+def test_la1153_compound_sensitive_keys():
+    import sys
+    sys.path.insert(0, ROOT + "/re-bench/tools")
+    import audit_opencode_config_secret_fields as au
+    assert au.is_sensitive_key("client_secret") is True
+    assert au.is_sensitive_key("refresh_token") is True
+    assert au.is_sensitive_key("private_key") is True
+    assert au.is_sensitive_key("monkeytokenize") is False
+    assert au.is_sensitive_key("tokenizer_config") is False
+
+
+def test_la1154_malformed_and_short():
+    src = open(ROOT + "/re-bench/tools/audit_opencode_config_secret_fields.py", encoding="utf-8").read()
+    assert "malformed-config" in src
+    assert "short-literal-sensitive-value" in src
+    assert "short-or-empty" not in src
+
+
+def test_la1155_completion_crosschecked():
+    for f in ("resume_profile_matrix_when_kern.py", "resume_profile_matrix_when_opencode_go.py"):
+        src = open(ROOT + "/re-bench/tools/" + f, encoding="utf-8").read()
+        assert "jobs_planned" in src
+    kern = open(ROOT + "/re-bench/tools/resume_profile_matrix_when_kern.py", encoding="utf-8").read()
+    assert "archiver_failed" in kern
+
+
+def test_la1156_token_matching():
+    src = open(ROOT + "/re-bench/tools/resume_profile_matrix_when_kern.py", encoding="utf-8").read()
+    assert "all(t in cmd for t in toks)" in src
