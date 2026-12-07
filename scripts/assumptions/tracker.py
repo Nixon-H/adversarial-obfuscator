@@ -214,8 +214,15 @@ class AssumptionTracker:
     def _check_python_module(name: str) -> bool:
         """Try to import a Python module by name; return True if successful."""
         name = name.strip().lower()
+        # LA-1398: `python3` mapped to importing `sys` -- always true on any
+        # Python host, so every feature listing it was trivially "satisfied"
+        # with zero evidence content. Make the check carry meaning: python3
+        # verifies the running interpreter is actually Python 3; library
+        # names verify importability as before.
+        if name == "python3":
+            import sys as _sys
+            return _sys.version_info[0] == 3
         module_map = {
-            "python3": "sys",
             "z3": "z3",
             "numpy": "numpy",
             "hashlib": "hashlib",

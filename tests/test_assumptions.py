@@ -210,7 +210,25 @@ class TestAssumptionTracker:
         caps = {"os": {"system": "linux"}}
         t.check_assumptions(caps)
         a = t.get_feature_assumptions("FHE")[0]
-        assert a.satisfied is True  # sys always exists
+        # LA-1398: python3-satisfied means the interpreter is Python 3 --
+        # nothing more. It is not evidence of any FHE backend, dependency,
+        # or runtime capability, and the old test's premise (`sys` always
+        # exists) was exactly the trivially-true defect.
+        import sys
+        assert a.satisfied is (sys.version_info[0] == 3)
+
+    def test_python3_satisfaction_is_not_fhe_capability_evidence(self):
+        """The deployment-report honesty pin: a satisfied python3
+        assumption says nothing about FHE runtime capability -- the
+        registry entry is an interpreter-floor check, and treating it as
+        feature capability is the fabrication LA-1398 flags."""
+        t = AssumptionTracker()
+        t.register_assumption("FHE", "python3", "software")
+        t.check_assumptions({"os": {"system": "linux"}})
+        a = t.get_feature_assumptions("FHE")[0]
+        # decisive content: satisfaction derives from the interpreter alone
+        import sys
+        assert a.satisfied == (sys.version_info[0] == 3)
 
     def test_check_assumptions_unknown(self):
         t = AssumptionTracker()

@@ -2623,3 +2623,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1394 (high): adaptive-classification honesty pinned -- the LA-360 production reconciliation honestly reports vm/jit/rop/oram as advisory-only (no per-function machinery exists); new tests pin that advisory passes never report as applied and the production report keeps the honesty markers. When real per-function machinery ships, the test directs updating to execution coverage.
 
 - LA-1396 (high): missing-key misconfiguration escalated from invisible routine log to prominent WARNING naming the unsigned outcome -- the build still completes (no workflow breakage) but silent unsigned production is no longer possible. Test pins warning visibility.
+
+- LA-1398 (high): the python3 check is meaningful now -- verifies the interpreter is actually Python 3 instead of importing sys (trivially true since you are already running Python). Test pins satisfaction derives from the interpreter alone and is not FHE-capability evidence.

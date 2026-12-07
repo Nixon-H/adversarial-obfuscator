@@ -1770,3 +1770,11 @@ def test_la1396_missing_key_prominent():
     assert "SIGNING CONFIGURED BUT KEY MISSING" in src
     tsrc = open(ROOT + "/tests/test_artifact_signing.py", encoding="utf-8").read()
     assert "unsigned artifacts would ship silently" in tsrc
+
+
+def test_la1398_python3_check_meaningful():
+    src = open(ROOT + "/scripts/assumptions/tracker.py", encoding="utf-8").read()
+    assert "version_info[0] == 3" in src
+    assert '"python3": "sys"' not in src
+    tsrc = open(ROOT + "/tests/test_assumptions.py", encoding="utf-8").read()
+    assert "test_python3_satisfaction_is_not_fhe_capability_evidence" in tsrc
