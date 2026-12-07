@@ -63,8 +63,12 @@ class ProvenanceMetrics:
             if caller_func:
                 fake_call_edges.add((caller_func, _decoy_name_of(c)))
 
+        # LA-782: only dead-guarded imports are narrative-injection
+        # markers.  Live crypto/network imports are legitimate
+        # engineering and count as NEITHER misleading nor confusion.
         misleading_imports = [
-            i for i in all_imports if self._is_misleading_import(i)
+            i for i in all_imports
+            if self._is_misleading_import(i) and self._is_dead_guarded(tree, i)
         ]
 
         total_funcs = len(all_funcs)
@@ -79,6 +83,10 @@ class ProvenanceMetrics:
                 (decoy_count / total_funcs * 100) if total_funcs else 0, 1
             ),
             "protocol_parser_count": len(protocol_parser_funcs),
+            # LA-782 honest semantics: these are injected-marker
+            # inventory counts, not measurements of analyst/model
+            # confusion -- no human/LLM/task-based evaluation exists.
+            "measurement_basis": "injected_marker_inventory_not_confusion_measurement",
             "misleading_import_count": len(misleading_imports),
             "total_import_count": len(all_imports),
             "total_function_count": total_funcs,
@@ -96,6 +104,15 @@ class ProvenanceMetrics:
         return None
 
     def _is_misleading_import(self, node: ast.AST) -> bool:
+        """Whether an import is a narrative-injection marker.
+
+        LA-782: the pre-fix classified ANY import of cryptography/ssl/
+        requests/etc as 'misleading' -- legitimate engineering use of
+        completely normal libraries counted as confusion evidence.
+        Honest classification requires provenance: only imports sitting
+        inside the never-executing injection guard count as narrative
+        markers.  Live imports are not confusion evidence at all.
+        """
         misleading_names = [
             "cryptography", "socket", "ssl", "requests",
             "http", "serial", "usb", "bluetooth", "nacl",
@@ -107,6 +124,33 @@ class ProvenanceMetrics:
         elif isinstance(node, ast.ImportFrom):
             if node.module and any(m in node.module for m in misleading_names):
                 return True
+        return False
+
+    def _is_dead_guarded(self, tree: ast.AST, target: ast.AST) -> bool:
+        """Whether target sits inside a never-true injection guard.
+
+        The LA-781 guard shape: an If whose test is a constant-false
+        comparison (e.g. 2 % 2 == 1) wrapping the injected import.
+        """
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.If):
+                continue
+            test = node.test
+            is_never = False
+            if isinstance(test, ast.Constant) and test.value is False:
+                is_never = True
+            elif isinstance(test, ast.Compare):
+                try:
+                    import ast as _a
+                    compiled = compile(_a.Expression(test), "<t>", "eval")
+                    is_never = eval(compiled, {"__builtins__": {}}, {}) is False
+                except Exception:
+                    is_never = False
+            if not is_never:
+                continue
+            for child in ast.walk(node):
+                if child is target:
+                    return True
         return False
 
     def measure_storyline_confusion(self, tree: ast.AST) -> dict:
