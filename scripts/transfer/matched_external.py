@@ -371,9 +371,18 @@ def classify_c(c):
 
 
 def classify_cp(cp):
+    """LA-954: the pre-fix classified every nonpositive c' as "forced",
+    but `c' >= 0 always` is only a modeling ASSUMPTION -- early
+    termination, duplicate aliases probed once but counted twice,
+    candidate-base mismatch, or measurement error can make c'
+    negative.  A negative residual is diagnostic evidence that the
+    candidate-universe model broke, never evidence of forced equality.
+    """
     if cp > 0:
         return "load-bearing"
-    return "forced"
+    if cp == 0:
+        return "forced"
+    return "invalid-negative-residual"
 
 
 def check_profiles(data, group, name, pads, props):
@@ -427,6 +436,23 @@ def aggregate(rows):
         rs = [r for r in rows if r["group"] == group]
         if not rs:
             continue
+        # LA-956: the pre-fix aggregate counted only family A -- residual-
+        # cost behavior specific to families B/C could never affect the
+        # aggregate verdict.  Counts are now per-family, with the
+        # family-A keys retained for comparability.  LA-954: negative
+        # cp residuals are counted as invalid diagnostics, never as
+        # forced evidence.
+        fams = sorted({f for r in rs for f in r["c"]})
+        per_family = {}
+        for fam in fams:
+            per_family[fam] = {
+                "load_bearing_c": sum(1 for r in rs if r["c"].get(fam, 0) > 0),
+                "forced_c": sum(1 for r in rs if r["c"].get(fam) == 0),
+                "undefined_c": sum(1 for r in rs if r["c"].get(fam, 0) < 0),
+                "load_bearing_cp": sum(1 for r in rs if r["cp"].get(fam, 0) > 0),
+                "forced_cp": sum(1 for r in rs if r["cp"].get(fam) == 0),
+                "invalid_cp": sum(1 for r in rs if r["cp"].get(fam, 0) < 0),
+            }
         out[group] = {
             "tasks": len(rs),
             "before": {label: round(statistics.mean(r["before"][label]
@@ -435,12 +461,12 @@ def aggregate(rows):
             "after": {label: round(statistics.mean(r["after"][label]
                                                    for r in rs), 2)
                       for label, _, _ in PAIRINGS},
-            "load_bearing_c": sum(1 for r in rs
-                                  if r["c"]["A"] > 0),
-            "forced_c": sum(1 for r in rs if r["c"]["A"] == 0),
-            "undefined_c": sum(1 for r in rs if r["c"]["A"] < 0),
-            "load_bearing_cp": sum(1 for r in rs if r["cp"]["A"] > 0),
-            "forced_cp": sum(1 for r in rs if r["cp"]["A"] == 0),
+            "load_bearing_c": per_family.get("A", {}).get("load_bearing_c", 0),
+            "forced_c": per_family.get("A", {}).get("forced_c", 0),
+            "undefined_c": per_family.get("A", {}).get("undefined_c", 0),
+            "load_bearing_cp": per_family.get("A", {}).get("load_bearing_cp", 0),
+            "forced_cp": per_family.get("A", {}).get("forced_cp", 0),
+            "per_family": per_family,
         }
     return out
 
