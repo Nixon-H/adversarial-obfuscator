@@ -22,9 +22,18 @@ numpy, .np_obfuscation (MatrixBranchingProgram, randomize_bp),
 
 Security Relevance:
 RESEARCH implementation providing only MEASURED indistinguishability
-metrics — no theoretical security guarantees. The obfuscated output
-achieves computational indistinguishability in practice against
-known attacks on matrix branching programs.
+metrics — no theoretical security guarantees.
+
+LA-633: this module previously asserted the output "achieves
+computational indistinguishability in practice against known attacks"
+immediately after disclaiming theoretical guarantees.  That claim was
+evidence-free: no threat model, attack evaluation, or cryptanalytic
+literature engagement exists in this implementation, and matrix
+branching program obfuscation of this form has no such established
+property.  The honest statement: the metrics here measure statistical
+similarity of matrix distributions under THIS module's own distance
+functions.  They are not evidence of computational
+indistinguishability against any attacker, known or otherwise.
 """
 
 from __future__ import annotations
