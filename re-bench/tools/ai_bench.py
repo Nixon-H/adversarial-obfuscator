@@ -332,8 +332,25 @@ print(json.dumps(res))
   if vp.get('validation_error') and not vp.get('stdout'):
    vr=vp
   else:
-   try: vr=json.loads(vp.get('stdout') or '')
-   except Exception: vr={'validation_error':'unparseable','stdout':(vp.get('stdout') or '')[-300:],'stderr':(vp.get('stderr') or '')[-300:]}
+   # LA-1228: requiring stdout to be exactly one JSON document failed
+   # semantically correct candidates that print at import or during vector
+   # evaluation.  The validator emits its result as the FINAL JSON line;
+   # extract it tolerantly, and record noise honestly when extraction fails.
+   vr=None
+   for line in reversed((vp.get('stdout') or '').splitlines()):
+    line=line.strip()
+    if not line.startswith('{'):
+     continue
+    try:
+     cand=json.loads(line)
+     if isinstance(cand,dict) and 'vectors' in cand:
+      vr=cand
+      break
+    except Exception:
+     continue
+   if vr is None:
+    try: vr=json.loads(vp.get('stdout') or '')
+    except Exception: vr={'validation_error':'unparseable','stdout':(vp.get('stdout') or '')[-300:],'stderr':(vp.get('stderr') or '')[-300:]}
    vr['execution_isolation']=vp.get('execution_isolation')
    vr['validator_returncode']=vp.get('returncode')
   res['independent_solution_validation']=vr
@@ -422,6 +439,16 @@ def sanitize_copied_workspace(raw_ws,variant):
  deliberately documented as such; generated analysis remains useful because
  answer/evidence files should describe rather than embed credentials.
  """
+ # LA-1229: symlinks in copied evidence are agent-created redirection, never
+ # legitimate content.  Remove them before any consumer can follow them.
+ symlink_count=0
+ for sp in sorted(raw_ws.rglob('*')):
+  if sp.is_symlink():
+   try:
+    sp.unlink()
+    symlink_count+=1
+   except Exception:
+    pass
  # LA-1225: redact the secrets the workspace ACTUALLY received -- the
  # configured root prep_workspace copied from, not the compile-time default.
  sec=SECRETS_ROOT/variant/'cipher'
@@ -874,12 +901,18 @@ def one(job):
    result[validation_key]=validation.get(validation_key)
   (OUT/'results').mkdir(parents=True,exist_ok=True)
   rf=OUT/'results'/f"{variant}__{scenario}__{model.replace('/','_').replace(':','_')}__a{attempt}.json"
-  rf.write_text(json.dumps(result,indent=2))
+  # LA-1227: the result JSON is written exactly once, AFTER the sanitized
+  # durable evidence exists -- a record pointing at ephemeral/secret-bearing
+  # live evidence must never be durable even transiently.
   raw_ws=OUT/'workspaces'/variant/scenario/model.replace('/','_').replace(':','_')/f'attempt{attempt}'
   tmp_ws=raw_ws.with_name(raw_ws.name+'.tmp-'+str(os.getpid()))
   if tmp_ws.exists(): shutil.rmtree(tmp_ws)
   raw_ws.parent.mkdir(parents=True,exist_ok=True)
-  shutil.copytree(ws,tmp_ws)
+  # LA-1229: copytree(symlinks=False) copies symlink TARGETS as real files --
+  # the agent can inflate evidence or copy sandbox-visible system trees into
+  # preserved evidence.  Copy symlinks as links; sanitisation then removes
+  # them rather than following them.
+  shutil.copytree(ws,tmp_ws,symlinks=True)
   sanitize_copied_workspace(tmp_ws,variant)
   if raw_ws.exists(): shutil.rmtree(raw_ws)
   shutil.move(str(tmp_ws),str(raw_ws))

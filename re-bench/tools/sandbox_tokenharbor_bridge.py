@@ -27,6 +27,10 @@ EVM_READ_ONLY_METHODS={
 
 
 def relay(a,b):
+    # LA-1232: when one direction ends, only that direction's write side may
+    # close -- shutting BOTH sockets RDWR truncates in-flight reverse traffic
+    # (same half-close defect as the CONNECT relay).  a->b ending shuts down
+    # b's write side only; the reverse relay thread owns the other direction.
     try:
         while True:
             try: data=a.recv(65536)
@@ -35,9 +39,8 @@ def relay(a,b):
             b.sendall(data)
     except Exception:
         pass
-    for s in (a,b):
-        try: s.shutdown(socket.SHUT_RDWR)
-        except Exception: pass
+    try: b.shutdown(socket.SHUT_WR)
+    except Exception: pass
 
 
 def _read_connect_target(conn):
@@ -163,6 +166,10 @@ def _read_http_request(conn):
         if ':' in line:
             k,v=line.split(':',1);headers[k.strip().lower()]=v.strip()
     length=int(headers.get('content-length','0') or '0')
+    # LA-1233: Content-Length was trusted without a maximum -- a sandboxed
+    # process could make each bridge thread allocate arbitrary memory.
+    if length > 4*1024*1024:
+        raise ValueError('request body exceeds 4 MiB bridge maximum')
     body=rest
     while len(body)<length:
         chunk=conn.recv(min(65536,length-len(body)))

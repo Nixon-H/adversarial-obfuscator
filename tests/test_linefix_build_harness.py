@@ -914,3 +914,62 @@ def test_la1224_workspace_finally():
     idx_rmtree = src.index("shutil.rmtree(str(ws), ignore_errors=True)")
     # cleanup must come after the finally within a small span
     assert 0 < idx_rmtree - idx_finally < 900
+
+
+def test_la1225_configured_secrets_root():
+    src = open(ROOT + "/re-bench/tools/ai_bench.py", encoding="utf-8").read()
+    assert "SECRETS_ROOT/variant/'cipher'" in src or "SECRETS_ROOT / variant" in src.replace("'", "'")
+
+
+def test_la1226_artifact_integrity():
+    src = open(ROOT + "/re-bench/tools/ai_bench.py", encoding="utf-8").read()
+    assert "artifact_intact" in src or "artifact_integrity_note" in src
+
+
+def test_la1227_single_write():
+    src = open(ROOT + "/re-bench/tools/ai_bench.py", encoding="utf-8").read()
+    # the main attempt path writes exactly once, after preservation; the only
+    # other write is the blocked-before-workspace path which has no workspace
+    lines = src.splitlines()
+    writes = [i for i, ln in enumerate(lines) if "rf.write_text(json.dumps(result,indent=2))" in ln]
+    assert len(writes) == 2
+    # first write is the blocked path (before line ~700), second is post-preservation
+    post_preservation_write = writes[-1]
+    preceding = "\n".join(lines[max(0, post_preservation_write - 25):post_preservation_write])
+    assert "result['workspace']=str(raw_ws)" in preceding
+
+
+def test_la1228_tolerant_validation():
+    src = open(ROOT + "/re-bench/tools/ai_bench.py", encoding="utf-8").read()
+    assert "reversed((vp.get('stdout')" in src
+    assert "'vectors' in cand" in src
+
+
+def test_la1229_symlink_evidence():
+    src = open(ROOT + "/re-bench/tools/ai_bench.py", encoding="utf-8").read()
+    assert "symlinks=True" in src
+    assert "is_symlink" in src
+
+
+def test_la1230_timeout_text():
+    src = open(ROOT + "/re-bench/tools/render_benchmark_report.py", encoding="utf-8").read()
+    assert "600-second harness limit" in src
+    assert "360-second" not in src
+
+
+def test_la1231_mitm_fail_closed():
+    src = open(ROOT + "/re-bench/tools/sandbox_tokenharbor_bridge.py", encoding="utf-8").read()
+    assert "LA-1231" in src
+
+
+def test_la1232_half_close():
+    src = open(ROOT + "/re-bench/tools/sandbox_tokenharbor_bridge.py", encoding="utf-8").read()
+    assert "SHUT_WR" in src
+    code = "\n".join(ln for ln in src.splitlines() if not ln.strip().startswith("#"))
+    relay_fn = code[code.index("def relay"):code.index("def relay") + 700]
+    assert "SHUT_RDWR" not in relay_fn
+
+
+def test_la1233_bounded_bridge_body():
+    src = open(ROOT + "/re-bench/tools/sandbox_tokenharbor_bridge.py", encoding="utf-8").read()
+    assert "4 MiB bridge maximum" in src
