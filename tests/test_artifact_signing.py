@@ -3,11 +3,13 @@
 Covers ``scripts/artifact_sign.py`` bound sign/verify
 (``hmac-sha256-binding-v1``), legacy bytes-only compatibility, the
 verify-before-extract zip gate, the no-key warning policy, and the
-package-step sidecar. The ``obfuscator.core.utils`` download/upload glue
-is intentionally NOT imported here (module import has log-redirect/UI
-side effects); policy logic is tested at the helper level and the glue
-is ``py_compile`` + review covered (see ADR-0005 residual risk 7).
-"""
+package-step sidecar.
+
+LA-1397: this module previously claimed the ``obfuscator.core.utils``
+download/extract glue could not be imported because of log-redirect side
+effects. That premise went stale -- the import-time redirect was removed
+(the redirect is now explicit ``enable_log_redirect``), and the glue is
+now tested directly below."""
 import json
 import logging
 import os
@@ -286,3 +288,64 @@ def test_package_step_without_key_skips_cleanly(tmp_path, monkeypatch,
         "missing-key misconfiguration produced no prominent warning; "
         "unsigned artifacts would ship silently")
     assert A.BINDING_ALGO == "hmac-sha256-binding-v1"
+
+
+
+KEY32 = bytes.fromhex("ab" * 32)
+
+
+def _make_signed_zip(tmp_path, monkeypatch):
+    """Build a zip whose artifact member carries a verifying in-zip sidecar.
+
+    The production gate verifies ``*.sig.json`` members INSIDE the zip
+    against their sibling members -- sidecars are zip entries, not
+    external files."""
+    import json as _json
+    import zipfile
+    from scripts.artifact_sign import (
+        default_metadata, sign_artifact_auto, zip_sidecar_names,
+    )
+    monkeypatch.setenv("NIXON_SIGN_KEY", KEY32.hex())
+    payload = tmp_path / "artifact.bin"
+    payload.write_bytes(b"farm-built artifact bytes")
+    meta = default_metadata(extra={"artifact": "artifact.bin"})
+    sig = sign_artifact_auto(str(payload), KEY32, meta)
+    assert sig is not None
+    zip_path = tmp_path / "farm.zip"
+    with zipfile.ZipFile(str(zip_path), "w") as zf:
+        zf.write(str(payload), "artifact.bin")
+        zf.writestr("artifact.bin.sig.json", _json.dumps(sig))
+    names = zip_sidecar_names(str(zip_path))
+    assert names, "precondition: in-zip sidecars exist"
+    return zip_path
+
+
+def test_verify_download_zip_accepts_validly_signed(tmp_path, monkeypatch):
+    """LA-1397: the central verify-before-extract glue accepts a zip whose
+    signature sidecars genuinely verify."""
+    from obfuscator.core.utils import _verify_download_zip
+    zip_path = _make_signed_zip(tmp_path, monkeypatch)
+    assert _verify_download_zip(str(zip_path), "farm.zip", KEY32) is True
+
+
+def test_verify_download_zip_refuses_unsigned(tmp_path, monkeypatch):
+    """Missing sidecars are a refusal, not an auditable downgrade."""
+    import zipfile
+    from obfuscator.core.utils import _verify_download_zip
+    zip_path = tmp_path / "bare.zip"
+    with zipfile.ZipFile(str(zip_path), "w") as zf:
+        zf.writestr("artifact.bin", b"unsigned bytes")
+    with pytest.raises(ValueError, match="refusing extract|unsigned|signature"):
+        _verify_download_zip(str(zip_path), "bare.zip", KEY32)
+
+
+def test_verify_download_zip_refuses_tampered(tmp_path, monkeypatch):
+    """A zip modified after signing must fail the gate."""
+    from obfuscator.core.utils import _verify_download_zip
+    zip_path = _make_signed_zip(tmp_path, monkeypatch)
+    # tamper: replace the signed sibling member's bytes after signing
+    import zipfile as _zf2
+    with _zf2.ZipFile(str(zip_path), "a") as zf:
+        zf.writestr("artifact.bin", b"attacker-controlled replacement")
+    with pytest.raises(ValueError):
+        _verify_download_zip(str(zip_path), "farm.zip", KEY32)

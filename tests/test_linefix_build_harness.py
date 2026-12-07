@@ -1778,3 +1778,11 @@ def test_la1398_python3_check_meaningful():
     assert '"python3": "sys"' not in src
     tsrc = open(ROOT + "/tests/test_assumptions.py", encoding="utf-8").read()
     assert "test_python3_satisfaction_is_not_fhe_capability_evidence" in tsrc
+
+
+def test_la1397_glue_directly_tested():
+    src = open(ROOT + "/tests/test_artifact_signing.py", encoding="utf-8").read()
+    assert "test_verify_download_zip_accepts_validly_signed" in src
+    assert "test_verify_download_zip_refuses_unsigned" in src
+    assert "test_verify_download_zip_refuses_tampered" in src
+    assert "intentionally NOT imported" not in src

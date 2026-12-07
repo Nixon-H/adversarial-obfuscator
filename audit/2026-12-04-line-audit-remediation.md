@@ -2625,3 +2625,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1396 (high): missing-key misconfiguration escalated from invisible routine log to prominent WARNING naming the unsigned outcome -- the build still completes (no workflow breakage) but silent unsigned production is no longer possible. Test pins warning visibility.
 
 - LA-1398 (high): the python3 check is meaningful now -- verifies the interpreter is actually Python 3 instead of importing sys (trivially true since you are already running Python). Test pins satisfaction derives from the interpreter alone and is not FHE-capability evidence.
+
+- LA-1397 (high): the untested-glue premise was stale -- the import-time log redirect had already been removed. The central verify-before-extract gate (_verify_download_zip) is now directly tested in all three directions: validly-signed accepts, unsigned refuses, tampered-sibling refuses. Diagnostic: sidecars are IN-ZIP members, not external files.
