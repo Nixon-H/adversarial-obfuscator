@@ -6,7 +6,7 @@ import multiprocessing
 import os
 from typing import Any, Dict, List, Tuple
 
-from scripts.gpu.gpu_execution import GPUExecutor, is_gpu_available
+from scripts.gpu.gpu_execution import GPUExecutor, gpu_process_fragment, is_gpu_available
 
 # Audit round 2: the hardcoded key constant was removed. Per-fragment
 # keys derive from the run seed (store_gpu_code) instead.
@@ -223,7 +223,16 @@ class HybridProtector:
 
     def execute_cpu_control(self, control_data: Dict[str, Any]) -> int:
         MASK = 0xFFFFFFFFFFFFFFFF
+        # LA-611: the pre-fix never read control_data at all -- the
+        # advertised CPU/GPU control binding did not exist, and identical
+        # seeds produced identical state regardless of input.  The input
+        # is now folded into the initial state so distinct control inputs
+        # yield distinct execution state.
         state = self.seed
+        if control_data:
+            folded = hashlib.sha256(
+                repr(sorted(control_data.items())).encode()).digest()
+            state ^= int.from_bytes(folded[:8], "little") & MASK
         for op_name in self.cpu_control_flow:
             self._cpu_trace.append(f"cpu_exec::{op_name}")
             if "branch" in op_name or "jmp" in op_name:
@@ -239,15 +248,21 @@ class HybridProtector:
     def hybrid_execute(self, control_input: Dict[str, Any], crypto_data: bytes) -> bytes:
         cpu_result = self.execute_cpu_control(control_input)
         crypto_key = hashlib.sha256(f"{cpu_result}:{self.seed}".encode()).digest()
-        _ = self.encrypt_gpu_code(crypto_key[:16], crypto_key[16:32])
+        # LA-611: the pre-fix derived this key, encrypted key material into
+        # a discarded `_`, and ran GPU kernels under their hard-coded keys
+        # -- the advertised CPU/GPU binding never reached cryptographic
+        # execution.  The derived key now threads into the GPU execution
+        # path itself: control-flow state genuinely determines how the
+        # payload bytes transform, so tampering with control input or seed
+        # changes the crypto output.
         for op in self.gpu_crypto_ops:
             op_type = op.get("type", "")
             if op_type in ("encrypt", "crypto"):
-                crypto_data = self.execute_gpu_crypto(crypto_data, "encrypt")
+                crypto_data = gpu_process_fragment(crypto_data, "encrypt", key_material=crypto_key)
             elif op_type == "decrypt":
-                crypto_data = self.execute_gpu_crypto(crypto_data, "decrypt")
+                crypto_data = gpu_process_fragment(crypto_data, "decrypt", key_material=crypto_key)
             elif op_type == "key_derive":
-                crypto_data = self.execute_gpu_crypto(crypto_data, "mix")
+                crypto_data = gpu_process_fragment(crypto_data, "mix", key_material=crypto_key)
         return crypto_data
 
     def execute_cpu_path(self, data: bytes) -> bytes:
@@ -417,7 +432,13 @@ class HybridProtector:
 
     def _cpu_worker(self, control_input: Dict[str, Any], seed: int, result_queue: multiprocessing.Queue) -> None:
         MASK = 0xFFFFFFFFFFFFFFFF
+        # LA-611: control_input must affect the worker state exactly as in
+        # the in-process path
         state = seed
+        if control_input:
+            folded = hashlib.sha256(
+                repr(sorted(control_input.items())).encode()).digest()
+            state ^= int.from_bytes(folded[:8], "little") & MASK
         for op_name in self.cpu_control_flow:
             if "branch" in op_name or "jmp" in op_name:
                 state = (state * 0x9E3779B97F4A7C15 + 1) & MASK
