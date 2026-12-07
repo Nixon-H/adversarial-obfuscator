@@ -84,6 +84,36 @@ def _props_are_vacuous(props) -> bool:
 EXERCISE_TIMEOUT_S = 20.0
 
 
+def _verdict_vectors(funcs, props):
+    """Per-callable verdict vectors over the property set.
+
+    One letter per property: 'P' pass (not False), 'F' explicit False,
+    'T' TypeError (shape mismatch — non-applicable evidence), 'X:<type>'
+    any other exception.  Letters are exception-TYPE normalised, never
+    message text: messages legitimately embed identifiers the renamer
+    rewrites, so the type alone is the behaviorally stable signal.
+    """
+    vecs = []
+    for fn in funcs:
+        vec = []
+        for prop in props:
+            try:
+                r = prop(fn)
+                vec.append("P" if r is not False else "F")
+            except TypeError:
+                vec.append("T")
+            except Exception as exc:
+                vec.append("X:%s" % type(exc).__name__)
+        vecs.append((getattr(fn, "__name__", "?"), tuple(vec)))
+    return vecs
+
+
+def _defined_funcs(mod):
+    return [v for v in vars(mod).values()
+            if callable(v) and not isinstance(v, type)
+            and getattr(v, "__module__", None) == mod.__name__]
+
+
 def exercise_artefact_worker(label: str, artefact_path: str) -> None:
     """Child-process exercise harness for LA-904 isolation.
 
@@ -93,42 +123,97 @@ def exercise_artefact_worker(label: str, artefact_path: str) -> None:
     one JSON verdict per line on stdout.  Props are re-resolved from
     the module-level task tables by label -- they cannot cross process
     boundaries, but the tables are importable constants.
+
+    BEHAVIORAL-EQUIVALENCE semantics (root fix 2026-12-07).  The pre-fix
+    loop required EVERY artefact-defined callable to satisfy ALL target
+    properties — incoherent for the multi-function modules this gate
+    actually checks: synthetic sibling functions violate the target
+    properties BY DESIGN, the ChaCha20 decoder stub is infrastructure
+    (ciphertext in, plaintext out — feeding it plaintext raises 'bad
+    string seal' exactly as it should), and corpus non-targets crash on
+    target-shaped inputs IDENTICALLY in the original module (rle_decode
+    of 'aaa', islice given a list bound).  Measured consequence: 63 of
+    69 failure records were artefacts of the harness, not the pipeline —
+    including misleading ones ('fails at import: JSONDecodeError' was
+    the gate failing to parse its own verdict stream after a non-target
+    `_demo` printed 'unknown op' into the protocol channel).
+
+    The correct semantic criterion: the artefact must reproduce the
+    original module's behaviour, not satisfy the target spec with every
+    function.  Implemented as multiset inclusion over verdict vectors —
+    every original function's verdict vector must appear in the artefact
+    with at least the same multiplicity.  This is strictly stronger than
+    the honest core (some callable satisfies all props — the target
+    survives): sibling corruption, crash-behaviour drift and missing
+    module functions are all detected, while injected infrastructure
+    (decoder stubs, VM helpers) is additive and ignored.  Stdout noise
+    from exercised code is swallowed inside the child so the JSON
+    verdict channel cannot be corrupted.
     """
     import importlib.util
+    import io
     import json
+    from contextlib import redirect_stdout
+    src = None
     props = None
-    for lbl, _src, p in _modules():
+    for lbl, s, p in _modules():
         if lbl == label:
-            props = p
+            src, props = s, p
             break
     if props is None:
         props = STRESS_PROPS
-    spec = importlib.util.spec_from_file_location("gate_worker_mod", artefact_path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)  # module-level code runs HERE, in the child
-    funcs = [v for v in vars(mod).values()
-             if callable(v) and not isinstance(v, type)
-             and getattr(v, "__module__", None) == mod.__name__]
+    # The exercise phase is behavioural evidence-gathering, not a demo:
+    # module-level and function-level prints must never reach the
+    # protocol channel.
+    _noise = io.StringIO()
+    with redirect_stdout(_noise):
+        spec = importlib.util.spec_from_file_location("gate_worker_mod", artefact_path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)  # module-level code runs HERE, in the child
+        art_funcs = _defined_funcs(mod)
+        # Original-module control vectors: the behavioural reference the
+        # artefact must reproduce.  Computed in the same child so nothing
+        # about the comparison depends on the gate process.
+        orig_funcs = []
+        if src is not None:
+            ctrl = importlib.util.module_from_spec(
+                importlib.util.spec_from_loader("gate_ctrl_mod", loader=None))
+            ctrl.__dict__["__name__"] = "gate_ctrl_mod"
+            exec(compile(src, "<control %s>" % label, "exec"), ctrl.__dict__)
+            orig_funcs = _defined_funcs(ctrl)
+    with redirect_stdout(_noise):
+        art_vecs = _verdict_vectors(art_funcs, props) if art_funcs else []
+        if orig_funcs:
+            orig_vecs = _verdict_vectors(orig_funcs, props)
     out = []
-    if not funcs:
+    if not art_funcs:
         out.append({"fail": "no artefact-defined callables survived"})
-    for fn in funcs:
-        for prop in props:
-            try:
-                prop_result = prop(fn)
-                if prop_result is False:
-                    out.append({"fail": "property returned False"})
-                    break
-            except NameError as exc:
-                out.append({"fail": "NameError when exercising: %s" % exc})
-                break
-            except TypeError:
-                continue  # shape mismatch: non-applicable evidence
-            except Exception as exc:
-                out.append({"fail": "property raised %s: %s" % (type(exc).__name__, exc)})
-                break
-        if out:
-            break
+    else:
+        if not orig_funcs:
+            # No importable original (should not happen for gate modules):
+            # fall back to the honest core — some callable must satisfy
+            # every property.
+            if not any(all(ch == "P" for ch in vec) for _, vec in art_vecs):
+                out.append({"fail": "no callable satisfies all properties"})
+        else:
+            from collections import Counter
+            art_counter = Counter(vec for _, vec in art_vecs)
+            missing = []
+            for vec, cnt in Counter(vec for _, vec in orig_vecs).items():
+                shortfall = cnt - art_counter.get(vec, 0)
+                if shortfall > 0:
+                    missing.append((vec, shortfall))
+            if missing:
+                vec, shortfall = missing[0]
+                allpass = all(ch == "P" for ch in vec)
+                out.append({
+                    "fail": ("target-corruption: no artefact callable reproduces "
+                             "the all-pass verdict vector" if allpass else
+                             "behavioural divergence: %d artefact function(s) missing "
+                             "the original verdict vector %s" % (shortfall, "".join(vec))),
+                    "missing_vector": "".join(vec),
+                    "shortfall": shortfall,
+                })
     for item in (out or [{}]):
         print(json.dumps(item))
 
@@ -231,7 +316,21 @@ def check_one(label, code, props, k, workdir, seed=4242):
                 tail = (proc.stderr.strip().splitlines() or ["unknown"])[-1][:200]
                 return fails + ["%s seed=%d k=%d: fails at import/exercise: %s"
                                 % (label, seed, k, tail)]
-            verdicts = [json.loads(line) for line in proc.stdout.strip().splitlines() if line.strip()]
+            verdict_lines = [line for line in proc.stdout.strip().splitlines() if line.strip()]
+            try:
+                verdicts = [json.loads(line) for line in verdict_lines]
+            except json.JSONDecodeError:
+                # Protocol corruption: something in the artefact wrote to
+                # the verdict channel.  The worker redirects stdout during
+                # import and exercise, so reaching here means the noise
+                # bypassed Python-level redirection (os.write, C-level
+                # output).  Report it as what it is — never as a misleading
+                # import failure (the pre-2026-12-07 misdiagnosis of the
+                # priority_pick `_demo` prints).
+                bad = next((line for line in verdict_lines
+                            if not line.startswith("{")), verdict_lines[0])
+                return fails + ["%s seed=%d k=%d: verdict protocol corrupted by "
+                                "artefact stdout noise: %.120r" % (label, seed, k, bad)]
             for v in verdicts:
                 if v.get("fail"):
                     fails.append("%s seed=%d k=%d: %s" % (label, seed, k, v["fail"]))
