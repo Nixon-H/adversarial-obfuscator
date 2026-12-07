@@ -117,11 +117,30 @@ def test_the_decoy_call_graph_does_not_terminate_at_a_leaf():
     tree = ast.parse(src)
     names = [n.name for n in tree.body if isinstance(n, ast.FunctionDef)]
     assert len(names) == 6
-    text = ast.unparse(tree)
-    # every decoy references at least one other decoy
+    # LA-1526: the unparsed-text version was tautological -- every decoy
+    # name appears in the text as its own DEFINITION even when no body
+    # references another decoy, so six isolated leaf functions passed.
+    # Walk each function body for actual call/name edges instead.
+    def _referenced(fn):
+        found = set()
+        for node in ast.walk(fn):
+            if isinstance(node, ast.Name):
+                found.add(node.id)
+            elif isinstance(node, ast.Attribute):
+                found.add(node.attr)
+        return found
+    fns = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+    disconnected = []
     for name in names:
-        others = [n for n in names if n != name]
-        assert any(o in text for o in others)
+        others = {n for n in names if n != name}
+        refs = _referenced(fns[name])
+        # exclude self-reference noise: the definition must CALL or use
+        # at least one other decoy inside its body
+        if not (others & refs):
+            disconnected.append(name)
+    assert not disconnected, (
+        "decoy call graph has isolated leaves -- an analyzer reaches a "
+        "dead end immediately: %s" % (disconnected,))
 
 
 def test_opaque_predicate_is_false_for_the_seed_variables_it_uses():

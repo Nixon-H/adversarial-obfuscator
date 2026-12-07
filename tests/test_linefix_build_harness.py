@@ -2084,3 +2084,9 @@ def test_la1522_23_29_30():
     bsrc = open(ROOT + "/scripts/artifacts/builder.py", encoding="utf-8").read()
     assert "never happened" in bsrc
     assert "empty build" in bsrc
+
+
+def test_la1526_connectivity():
+    src = open(ROOT + "/tests/test_anti_rea.py", encoding="utf-8").read()
+    assert "isolated leaves" in src
+    assert "_referenced" in src
