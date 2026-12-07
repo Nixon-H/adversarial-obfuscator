@@ -382,6 +382,29 @@ class ReachabilityAnalyzer:
         """
         if not module_name:
             return []
+
+        # LA-785: importlib.util.find_spec() executes parent-package
+        # import machinery -- resolving scripts.x.y imports scripts and
+        # scripts.x, running their import-time side effects merely to
+        # ANALYZE them.  Repo-internal modules are resolved statically
+        # on the filesystem instead: dotted name -> path probe, no
+        # import machinery ever runs.  Non-repo modules fall back to
+        # find_spec with the side-effect scope honestly reported.
+        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+        def _static_origin(dotted: str):
+            """Resolve a dotted module to a filesystem path without
+            executing any import machinery.  Returns (origin, error)."""
+            parts = dotted.split(".")
+            candidates = [
+                os.path.join(repo_root, *parts) + ".py",
+                os.path.join(repo_root, *parts, "__init__.py"),
+            ]
+            for cand in candidates:
+                if os.path.isfile(cand):
+                    return cand, None
+            return None, "not found in repo"
+
         chain = []
         seen = set()
         queue = [module_name]
@@ -391,16 +414,19 @@ class ReachabilityAnalyzer:
             if name in seen:
                 continue
             seen.add(name)
-            try:
-                spec = importlib.util.find_spec(name)
-            except Exception as exc:
-                chain.append(f"{name} -> ERROR: {exc}")
-                continue
-            if spec is None:
-                chain.append(f"{name} -> NOT FOUND")
-                continue
+            origin, static_err = _static_origin(name)
+            spec = None
+            if origin is None:
+                try:
+                    spec = importlib.util.find_spec(name)
+                except Exception as exc:
+                    chain.append(f"{name} -> ERROR: {exc}")
+                    continue
+                if spec is None:
+                    chain.append(f"{name} -> NOT FOUND")
+                    continue
+                origin = spec.origin
 
-            origin = spec.origin
             origin_str = origin if origin is not None else "(namespace)"
             chain.append(f"{name} -> {origin_str}")
             if origin is None or not os.path.isfile(origin):
@@ -413,7 +439,14 @@ class ReachabilityAnalyzer:
             except Exception:
                 continue
 
-            package_context = name if spec.submodule_search_locations else name.rpartition(".")[0]
+            # LA-785: statically-resolved modules have no spec -- package
+            # context derives from the origin shape instead: __init__.py
+            # origins are packages, plain module files are not.
+            if spec is not None:
+                is_package = bool(spec.submodule_search_locations)
+            else:
+                is_package = bool(origin and origin.endswith("__init__.py"))
+            package_context = name if is_package else name.rpartition(".")[0]
             for node in ast.walk(tree):
                 if isinstance(node, ast.Import):
                     for alias in node.names:
@@ -448,12 +481,29 @@ class ReachabilityAnalyzer:
             if os.path.exists(rpath):
                 paths.append(rpath)
         else:
+            # LA-786: the pre-fix matched filename substrings only -- a
+            # file named similarly to the feature counted as runtime
+            # evidence without any inspection of whether it implements
+            # the feature.  Filename-similar candidates now count only
+            # when their CONTENT references the feature name (function
+            # names, constants, or comments naming it); pure filename
+            # similarity alone is no evidence and is dropped.
             feature_slug = feature_name.replace("_", "")
             for fname in os.listdir(self._runtime_dir):
                 if fname.endswith(".rs"):
                     base = fname.replace(".rs", "").replace("_", "").replace("-", "")
                     if feature_slug in base or base in feature_slug:
-                        paths.append(os.path.join(self._runtime_dir, fname))
+                        fpath = os.path.join(self._runtime_dir, fname)
+                        try:
+                            with open(fpath, encoding="utf-8", errors="replace") as fh:
+                                content = fh.read()
+                        except OSError:
+                            continue
+                        # content evidence: the feature's snake_case or
+                        # squashed spelling appears in the implementation
+                        if (feature_name in content
+                                or feature_slug in content.replace("_", "").lower()):
+                            paths.append(fpath)
         return paths
 
     def find_test_files(self, feature_name: str) -> List[str]:
@@ -476,7 +526,29 @@ class ReachabilityAnalyzer:
                 if fname.endswith(".py") and fname.startswith("test_"):
                     base = fname.replace("test_", "").replace(".py", "").replace("_", "").lower()
                     if feature_slug in base or base in feature_slug:
-                        test_files.append(os.path.join(self._tests_dir, fname))
+                        # LA-786: filename similarity is not test
+                        # evidence.  A candidate counts only when it
+                        # actually contains test functions whose bodies
+                        # reference the feature name -- presence of a
+                        # file proves nothing about whether tests exist,
+                        # pass, or exercise the feature.
+                        tpath = os.path.join(self._tests_dir, fname)
+                        try:
+                            with open(tpath, encoding="utf-8", errors="replace") as fh:
+                                tcontent = fh.read()
+                            ttree = ast.parse(tcontent)
+                        except (OSError, SyntaxError):
+                            continue
+                        has_real_test = False
+                        for tnode in ast.walk(ttree):
+                            if isinstance(tnode, (ast.FunctionDef, ast.AsyncFunctionDef)) \
+                                    and tnode.name.startswith("test_"):
+                                body_src = ast.unparse(tnode) if hasattr(ast, "unparse") else ""
+                                if feature_name in body_src or feature_slug in body_src.replace("_", "").lower():
+                                    has_real_test = True
+                                    break
+                        if has_real_test:
+                            test_files.append(tpath)
         return test_files
 
     def analyze_feature(
@@ -581,8 +653,15 @@ class ReachabilityAnalyzer:
         else:
             status = ReachabilityStatus.UNREACHABLE
 
-        if len(missing_links) >= 3:
-            status = ReachabilityStatus.UNREACHABLE
+        # LA-787: the pre-fix forced UNREACHABLE whenever three or more
+        # links were missing -- even when the CORE reachability evidence
+        # (CLI flag, stage wiring, implementation module) was all found
+        # and only optional runtime/test metadata was absent.  Raw
+        # missing-link COUNT is not a consistent lattice: dimensions
+        # differ in kind.  The override is removed; the lattice above
+        # already classifies by what was found among declared
+        # dimensions, and missing optional metadata surfaces in
+        # missing_links for honest reporting without corrupting status.
 
         if not cli_flag and not stage_name and not implementation_module and not feature_info.get("runtime_file"):
             status = ReachabilityStatus.UNREACHABLE

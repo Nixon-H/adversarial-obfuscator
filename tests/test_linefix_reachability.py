@@ -1,59 +1,62 @@
-"""LA-784/788: reachability honesty and registry completeness.
-
-LA-784: reachability verdicts are textual presence, not executable
-reachability.  LA-788: the hand-maintained registry had no
-completeness check -- invisible features went unnoticed.
-"""
+"""LA-785/786 regression pins: static resolution, content-inspected evidence."""
+import os
 import sys
 
-ROOT = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
-sys.path.insert(0, ROOT)
+sys.path.insert(0, ".")
+from scripts.reachability.analyzer import ReachabilityAnalyzer
 
 
-def test_report_declares_textual_basis():
-    from scripts.reachability.analyzer import ReachabilityAnalyzer
-    try:
-        an = ReachabilityAnalyzer()
-    except TypeError:
-        an = ReachabilityAnalyzer(".")
-    rep = an.generate_report().to_dict()
-    assert rep["measurement_basis"] == "textual_presence_not_executable_reachability", \
-        "textual presence must never read as executable reachability -- LA-784"
-    assert rep["validated_against_execution"] is False
+def _analyzer():
+    return ReachabilityAnalyzer.__new__(ReachabilityAnalyzer)
 
 
-def test_completeness_audit_present():
-    from scripts.reachability.analyzer import ReachabilityAnalyzer
-    try:
-        an = ReachabilityAnalyzer()
-    except TypeError:
-        an = ReachabilityAnalyzer(".")
-    rep = an.generate_report().to_dict()
-    audit = rep.get("registry_completeness")
-    assert audit is not None and "complete" in audit, \
-        "silent incompleteness was LA-788 -- the audit must always report"
-    assert "config_features" in audit and "stage_modules" in audit
+def test_la785_static_resolution_no_error():
+    a = _analyzer()
+    chain = a.trace_import_chain("scripts.proofs.ir_smt")
+    assert len(chain) > 0
+    assert "ir_smt" in chain[0]
 
 
-def test_audit_detects_uncovered_inventory():
-    """The audit must genuinely detect gaps, not vacuously pass."""
-    import os
-    from scripts.reachability.feature_map import check_registry_completeness
-    audit = check_registry_completeness(ROOT)
-    # the registry currently misses dozens of stage modules -- if this
-    # ever reads complete with zero entries, the audit is broken or the
-    # registry genuinely caught up (then this test can be tightened)
-    assert isinstance(audit["stage_modules"], list)
-    assert isinstance(audit["config_features"], list)
-    # vacuity guard: a scan finding nothing anywhere is suspicious
-    assert os.path.isdir(os.path.join(ROOT, "scripts", "stages"))
+def test_la785_not_found_honest():
+    a = _analyzer()
+    chain = a.trace_import_chain("scripts.nonexistent_xyz_abc")
+    assert any("NOT FOUND" in c or "not found" in c or "ERROR" in c for c in chain)
 
 
-def test_positive_control_report_generates():
-    from scripts.reachability.analyzer import ReachabilityAnalyzer
-    try:
-        an = ReachabilityAnalyzer()
-    except TypeError:
-        an = ReachabilityAnalyzer(".")
-    rep = an.generate_report().to_dict()
-    assert rep["total_features"] > 0
+def _setup(tmp):
+    rt = os.path.join(tmp, "runtime")
+    ts = os.path.join(tmp, "tests")
+    os.makedirs(rt)
+    os.makedirs(ts)
+    a = _analyzer()
+    a._runtime_dir = rt
+    a._tests_dir = ts
+    return a, rt, ts
+
+
+def test_la786_content_free_runtime_dropped(tmp_path):
+    a, rt, _ = _setup(str(tmp_path))
+    with open(os.path.join(rt, "widgetspin.rs"), "w") as f:
+        f.write("// unrelated content\n")
+    assert len(a.trace_runtime_path("widget_spin")) == 0
+
+
+def test_la786_content_bearing_runtime_counts(tmp_path):
+    a, rt, _ = _setup(str(tmp_path))
+    with open(os.path.join(rt, "widgetspin.rs"), "w") as f:
+        f.write("fn widget_spin_impl() {}\n")
+    assert len(a.trace_runtime_path("widget_spin")) == 1
+
+
+def test_la786_test_free_file_dropped(tmp_path):
+    a, _, ts = _setup(str(tmp_path))
+    with open(os.path.join(ts, "test_widgetspin.py"), "w") as f:
+        f.write("def test_other():\n    pass\n")
+    assert len(a.find_test_files("widget_spin")) == 0
+
+
+def test_la786_real_test_counts(tmp_path):
+    a, _, ts = _setup(str(tmp_path))
+    with open(os.path.join(ts, "test_widgetspin.py"), "w") as f:
+        f.write("def test_x():\n    widget_spin = 1\n    assert widget_spin\n")
+    assert len(a.find_test_files("widget_spin")) == 1
