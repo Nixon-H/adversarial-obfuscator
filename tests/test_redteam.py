@@ -79,8 +79,20 @@ class TestSymbolicRunner:
             assert isinstance(result, dict)
             assert "constraints_solved" in result
             assert "path_count" in result
-            assert result["status"] in ("completed", "failed")
-            assert os.path.exists(os.path.join(out_dir, "symbolic_results.json"))
+            # LA-1602: this lane is an honestly labeled z3 self-test, not
+            # target-derived symbolic execution evidence.  Do not accept a
+            # vague completed/failed outcome as attack coverage.
+            assert result.get("synthetic_self_test") is True
+            import importlib.util
+            if importlib.util.find_spec("z3") is not None:
+                assert result["status"] == "completed"
+                assert result["constraints_solved"] == 4
+                assert result["path_count"] > 0
+            else:
+                assert result["status"] == "unavailable"
+                assert result.get("reason") == "tool-missing"
+            persisted = json.load(open(os.path.join(out_dir, "symbolic_results.json")))
+            assert persisted.get("synthetic_self_test") is True
         finally:
             os.unlink(bin_path)
             import shutil
