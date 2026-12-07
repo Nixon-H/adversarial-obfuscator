@@ -119,7 +119,10 @@ class TestGuidedDiversity:
         assert os.path.exists(os.path.join(tmpdir, "history.json"))
         with open(os.path.join(tmpdir, "history.json")) as f:
             data = json.load(f)
-        assert len(data) >= 1
+        # LA-450: the history file is an object pairing the generation log
+        # with the offspring failure register.
+        assert len(data["generations"]) >= 1
+        assert "offspring_failures" in data
 
     def test_rank_variants_by_scores(self):
         gen = DiversityGenerator()

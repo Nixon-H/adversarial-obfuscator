@@ -22,6 +22,37 @@ import java.util.List;
 
 public class DecompileProbe extends GhidraScript {
 
+    // LA-603: hand-built JSON was interpolated with incomplete escaping --
+    // quotes, backslashes and control characters in function/symbol names,
+    // needles, or string-hit samples corrupt the report into invalid JSON.
+    // Every string that reaches the report passes through this escaper:
+    // the two escapable specials, the five named control escapes, and
+    // backslash-u00XX form for everything outside printable ASCII.
+    static String esc(String s) {
+        if (s == null) return "";
+        StringBuilder out = new StringBuilder(s.length() + 16);
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            switch (ch) {
+                case '"':  out.append("\\\""); break;
+                case '\\': out.append("\\\\"); break;
+                case '\n': out.append("\\n"); break;
+                case '\r': out.append("\\r"); break;
+                case '\t': out.append("\\t"); break;
+                case '\b': out.append("\\b"); break;
+                case '\f': out.append("\\f"); break;
+                default:
+                    if (ch < 32 || ch > 126) {
+                        out.append(String.format("\\u%04x", (int) ch));
+                    } else {
+                        out.append(ch);
+                    }
+            }
+        }
+        return out.toString();
+    }
+
+
     @Override
     public void run() throws Exception {
         String[] args = getScriptArgs();
@@ -74,15 +105,15 @@ public class DecompileProbe extends GhidraScript {
         sb.append("  \"exported_symbols\": [");
         for (int i = 0; i < exported.size(); i++) {
             if (i > 0) sb.append(", ");
-            sb.append("\"").append(exported.get(i)).append("\"");
+            sb.append("\"").append(esc(exported.get(i))).append("\"");
         }
         sb.append("],\n");
 
         if (fn == null) {
-            sb.append("  \"target\": \"").append(target).append("\",\n");
+            sb.append("  \"target\": \"").append(esc(target)).append("\",\n");
             sb.append("  \"found\": false\n");
         } else {
-            sb.append("  \"target\": \"").append(fn.getName()).append("\",\n");
+            sb.append("  \"target\": \"").append(esc(fn.getName())).append("\",\n");
             sb.append("  \"found\": true,\n");
             sb.append("  \"match_kind\": \"").append(matchKind).append("\",\n");
             sb.append("  \"entry\": \"").append(fn.getEntryPoint()).append("\",\n");
@@ -120,7 +151,7 @@ public class DecompileProbe extends GhidraScript {
                     callNames.append(cf.getName());
                     first = false;
                 }
-                sb.append("  \"called_functions\": \"").append(callNames).append("\",\n");
+                sb.append("  \"called_functions\": \"").append(esc(callNames.toString())).append("\",\n");
                 sb.append("  \"called_syscall_primitives\": {");
                 String[] syscallNames = {"prctl", "rlimit", "setrlimit", "getrlimit",
                                           "sigaction", "signal", "exit", "syscall"};
@@ -137,12 +168,10 @@ public class DecompileProbe extends GhidraScript {
                 }
                 sb.append("},\n");
                 sb.append("  \"probe_evidence_note\": \"lexical probes are textual-occurrence only; called_syscall_primitives are call-graph evidence\",\n");
-                String escaped = code.replace("\\", "\\\\")
-                                     .replace("\"", "\\\"")
-                                     .replace("\n", "\\n")
-                                     .replace("\r", "")
-                                     .replace("\t", "\\t");
-                sb.append("  \"decompiled\": \"").append(escaped).append("\"\n");
+                // LA-603: the ad-hoc replace chain dropped carriage
+                // returns entirely (data loss in the evidence) and left
+                // other control characters raw, which is invalid JSON.
+                sb.append("  \"decompiled\": \"").append(esc(code)).append("\"\n");
             } else {
                 sb.append("  \"decompile_failed\": true\n");
             }

@@ -332,21 +332,68 @@ class MicroarchitecturalDiversityGenerator:
             counters["branch_density"] = counters["branch_count"] / counters["total_nodes"]
         return counters
 
+    # LA-459: the pre-fix estimators counted raw substrings anywhere in the
+    # source text -- "[" inside string literals, "=" inside "==", "for"
+    # inside "format", "4096" inside 14096, comments included.  They are
+    # now syntax-aware AST measurements of the same intended quantities.
+    # They remain heuristic proxies (no dynamic measurement), but they
+    # measure the construct, not the alphabet.
+
+    def _parse(self, source: str):
+        try:
+            return ast.parse(source)
+        except (SyntaxError, ValueError):
+            return None
+
     def _estimate_cache_density(self, source: str) -> float:
-        count = source.count("[")
-        assign = source.count("=")
-        if assign == 0:
+        """Subscript memory-access operations per assignment statement."""
+        tree = self._parse(source)
+        if tree is None:
             return 0.0
-        return min(1.0, count / assign)
+        subscripts = 0
+        assigns = 0
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Subscript):
+                subscripts += 1
+            elif isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+                assigns += 1
+        if assigns == 0:
+            return 0.0 if subscripts == 0 else 1.0
+        return min(1.0, subscripts / assigns)
 
     def _estimate_tlb_pressure(self, source: str) -> float:
-        bytearray_count = source.count("bytearray")
-        page_refs = source.count("page_size") + source.count("4096")
-        return min(1.0, (bytearray_count + page_refs) / 10.0)
+        """Large-buffer allocations and page-size references."""
+        tree = self._parse(source)
+        if tree is None:
+            return 0.0
+        pressure = 0
+        for node in ast.walk(tree):
+            # bytearray(...) / bytes(...) allocations
+            if isinstance(node, ast.Call):
+                func = node.func
+                if isinstance(func, ast.Name) and func.id in ("bytearray", "bytes"):
+                    pressure += 1
+            # references to a page-size quantity: the identifier
+            # page_size or the integer constant 4096 exactly
+            elif isinstance(node, ast.Name) and node.id == "page_size":
+                pressure += 1
+            elif isinstance(node, ast.Constant) and node.value == 4096:
+                pressure += 1
+        return min(1.0, pressure / 10.0)
 
     def _estimate_simd_usage(self, source: str) -> float:
-        simd_keywords = ["for", "range", "//", ">>", "<<"]
-        count = sum(source.count(kw) for kw in simd_keywords)
+        """Vectorizable arithmetic shape: counted loops plus integer
+        shift/floor-division operations over uniform sequences."""
+        tree = self._parse(source)
+        if tree is None:
+            return 0.0
+        count = 0
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.For, ast.AsyncFor)):
+                count += 1
+            elif isinstance(node, ast.BinOp) and isinstance(
+                    node.op, (ast.LShift, ast.RShift, ast.FloorDiv)):
+                count += 1
         return min(1.0, count / 100.0)
 
     def uarch_aware_distance(self, variant_a: str, variant_b: str) -> float:

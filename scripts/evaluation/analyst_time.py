@@ -99,7 +99,11 @@ class AnalystTimeEstimator:
         skill_factors = {"junior": 2.5, "mid": 1.0, "senior": 0.6}
 
         if skill_level not in hourly_rates:
-            skill_level = "mid"
+            # LA-488: a typo or unsupported level must not silently produce
+            # authoritative-looking numbers for the wrong skill assumption.
+            raise ValueError(
+                "unknown analyst skill level %r; choose from %s"
+                % (skill_level, sorted(hourly_rates)))
 
         base = self.estimate(original_source, protected_source)
         skill_factor = skill_factors[skill_level]

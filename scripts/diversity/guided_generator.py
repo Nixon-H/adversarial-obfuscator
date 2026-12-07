@@ -69,6 +69,12 @@ class GuidedDiversityGenerator:
         )
         self._history: list[dict[str, Any]] = []
         self._base_generator = DiversityGenerator()
+        # LA-450: offspring creation failures used to vanish into a bare
+        # `except Exception: return None` -- the population was silently
+        # backfilled or shrunk with no record of why evolution failed.
+        # Every failure is now registered here with its exception text and
+        # surfaced in the generation history.
+        self.offspring_failures: list[dict[str, Any]] = []
 
     def evolve(self, source_path: str, output_dir: str) -> list[str]:
         os.makedirs(output_dir, exist_ok=True)
@@ -241,7 +247,13 @@ class GuidedDiversityGenerator:
             with open(child_path, "w") as f:
                 f.write(child_code)
             return child_path
-        except Exception:
+        except Exception as exc:
+            self.offspring_failures.append({
+                "offspring_index": index,
+                "output_dir": output_dir,
+                "error_type": type(exc).__name__,
+                "error": str(exc)[:400],
+            })
             return None
 
     def _evolve_pass_set(self, code: str, seed: int) -> list[str]:
@@ -272,12 +284,18 @@ class GuidedDiversityGenerator:
             "mean_score": round(
                 sum(scores) / max(len(scores), 1), 4
             ),
+            "offspring_failures": len(self.offspring_failures),
         })
 
     def _save_history(self):
         os.makedirs(os.path.dirname(self.evolution_history_path), exist_ok=True)
+        # The failure register persists with the generation log: a shrunk or
+        # backfilled population is explainable from the file alone.
         with open(self.evolution_history_path, "w") as f:
-            json.dump(self._history, f, indent=2)
+            json.dump({
+                "generations": self._history,
+                "offspring_failures": self.offspring_failures,
+            }, f, indent=2)
 
     def get_history(self) -> list[dict[str, Any]]:
         return list(self._history)

@@ -25,6 +25,37 @@ import java.util.List;
 
 public class BigFnSurvey extends GhidraScript {
 
+    // LA-603: hand-built JSON was interpolated with incomplete escaping --
+    // quotes, backslashes and control characters in function/symbol names,
+    // needles, or string-hit samples corrupt the report into invalid JSON.
+    // Every string that reaches the report passes through this escaper:
+    // the two escapable specials, the five named control escapes, and
+    // backslash-u00XX form for everything outside printable ASCII.
+    static String esc(String s) {
+        if (s == null) return "";
+        StringBuilder out = new StringBuilder(s.length() + 16);
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            switch (ch) {
+                case '"':  out.append("\\\""); break;
+                case '\\': out.append("\\\\"); break;
+                case '\n': out.append("\\n"); break;
+                case '\r': out.append("\\r"); break;
+                case '\t': out.append("\\t"); break;
+                case '\b': out.append("\\b"); break;
+                case '\f': out.append("\\f"); break;
+                default:
+                    if (ch < 32 || ch > 126) {
+                        out.append(String.format("\\u%04x", (int) ch));
+                    } else {
+                        out.append(ch);
+                    }
+            }
+        }
+        return out.toString();
+    }
+
+
     @Override
     public void run() throws Exception {
         String[] args = getScriptArgs();
@@ -67,7 +98,7 @@ public class BigFnSurvey extends GhidraScript {
             coveredBytes += sz;
             String c = r.getDecompiledFunction().getC();
             if (done > 0) sb.append(",");
-            sb.append("\n    {\"name\": \"").append(f.getName())
+            sb.append("\n    {\"name\": \"").append(esc(f.getName()))
               .append("\", \"bytes\": ").append(sz)
               .append(", \"chars\": ").append(c.length());
             // SEMANTIC EVIDENCE (review register, P1): the earlier survey
@@ -80,21 +111,10 @@ public class BigFnSurvey extends GhidraScript {
             if (done < 3) {
                 String capped = c;
                 if (capped.length() > 20000) capped = capped.substring(0, 20000);
-                StringBuilder esc = new StringBuilder();
-                for (int ci = 0; ci < capped.length(); ci++) {
-                    char ch = capped.charAt(ci);
-                    if (ch == '"') esc.append("\\\"");
-                    else if (ch == '\\') esc.append("\\\\");
-                    else if (ch == '\n') esc.append("\\n");
-                    else if (ch == '\r') esc.append("\\r");
-                    else if (ch == '\t') esc.append("\\t");
-                    else if (ch < 32 || ch > 126) {
-                        esc.append(String.format("\\u%04x", (int) ch));
-                    } else {
-                        esc.append(ch);
-                    }
-                }
-                sb.append(", \"c_code\": \"").append(esc).append("\"");
+                // LA-603: the inline escaping duplicated here is the shared
+                // esc() now (identical rules); the local variable was also
+                // named `esc`, shadowing the method inside this block.
+                sb.append(", \"c_code\": \"").append(esc(capped)).append("\"");
             }
             boolean hit = false;
             if (needlesArg != null && needlesArg.length() > 0) {
@@ -118,7 +138,7 @@ public class BigFnSurvey extends GhidraScript {
         sb.append("  \"bytes_covered_pct\": ").append(totalBytes == 0 ? 100.0 : (100.0 * coveredBytes / totalBytes)).append(",\n");
         sb.append("  \"top_n\": ").append(done).append(",\n");
         sb.append("  \"with_payload_needle\": ").append(withNeedle).append(",\n");
-        sb.append("  \"needles_hit\": \"").append(hits.toString()).append("\",\n");
+        sb.append("  \"needles_hit\": \"").append(esc(hits.toString())).append("\",\n");
 
         int stringHits = 0;
         StringBuilder sh = new StringBuilder();
@@ -138,7 +158,7 @@ public class BigFnSurvey extends GhidraScript {
         }
         sb.append("  \"string_needle_hits\": ").append(stringHits).append(",\n");
         sb.append("  \"string_hits_sample\": \"")
-          .append(sh.toString().replace("\\", "\\\\").replace("\"", "\\\""))
+          .append(esc(sh.toString()))
           .append("\"\n");
         sb.append("}\n");
 

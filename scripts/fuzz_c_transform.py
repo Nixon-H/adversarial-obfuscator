@@ -88,7 +88,14 @@ def compile_errors(c_path, work):
     if r.returncode == 0:
         return []
     errs = [ln for ln in r.stderr.splitlines() if "error:" in ln]
-    return errs or [r.stderr.splitlines()[-1]]
+    if errs:
+        return errs
+    lines = r.stderr.splitlines()
+    if lines:
+        return [lines[-1]]
+    # LA-590: a gcc failure with empty stderr used to raise IndexError
+    # here, masking the compiler result and aborting the sweep.
+    return ["gcc exited %d with no stderr output" % r.returncode]
 
 
 def main():
@@ -138,7 +145,15 @@ def main():
             return 0
         print("%d distinct failure signature(s):\n" % len(fails))
         for sig, hits in sorted(fails.items(), key=lambda kv: -len(kv[1])):
-            print("  [%d seeds] %s" % (len(hits), sig if isinstance(sig, str) else sig[0]))
+            # LA-591: transform failures group under ("transform-raise",
+            # message) / ("transform-timeout", message) tuples -- printing
+            # element zero alone discarded the diagnostic that tells one
+            # failure cause from another.
+            if isinstance(sig, tuple):
+                label = "%s: %s" % (sig[0], sig[1])
+            else:
+                label = sig
+            print("  [%d seeds] %s" % (len(hits), label))
             print("      first: %r" % (hits[0],))
         return 1
 

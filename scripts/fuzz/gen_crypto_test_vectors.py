@@ -79,8 +79,12 @@ def build():
         add("plaintext_i  = " + _hex(part))
         add("tag          = " + _hex(tag))
         add("tag_matches  = %s" % (tag == expected_tag,))
-        add("ciphertext   = " + sec["data"][:64] +
-            ("..." if len(sec["data"]) > 64 else ""))
+        # LA-587: truncating the ciphertext at 64 hex chars with an
+        # ellipsis made independent verification impossible -- a reviewer
+        # cannot compare complete emitted bytes against a truncated vector.
+        # The full ciphertext prints on one line exactly like every other
+        # vector field, however wide.
+        add("ciphertext   = " + sec["data"])
         if not (tag == expected_tag):
             raise RuntimeError("self-check failed for section %d" % (i,))
         if not (sec["salt"] == hashlib.sha256(
