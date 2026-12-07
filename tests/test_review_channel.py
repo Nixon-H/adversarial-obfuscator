@@ -55,9 +55,18 @@ def test_security_md_names_a_channel_or_says_there_is_none():
     assert has_route, (
         "SECURITY.md must name the intake route (GitHub private vulnerability "
         "reporting) so a reporter knows where to go")
-    assert "NOT ENABLED" in text or "ENABLED" in text, (
-        "SECURITY.md must state the CURRENT state of the channel, dated, or a "
-        "reader cannot tell whether the route works")
+    # LA-1377: `or "ENABLED" in text` could never distinguish the states
+    # (NOT ENABLED itself contains ENABLED) and any unrelated ENABLED
+    # satisfied it. Pin the real contract: a dated current-state
+    # declaration in the documented shape.
+    import re as _re
+    m = _re.search(
+        r"current state:\s*\*?\*?(NOT ENABLED|ENABLED)\*?\*?\s*"
+        r"\(verified\s+(\d{4}-\d{2}-\d{2})\)", text, _re.IGNORECASE)
+    assert m, (
+        "SECURITY.md must carry a dated current-state declaration of the "
+        "form 'Current state: ENABLED (verified YYYY-MM-DD)' -- the "
+        "substring scan could not tell the states apart")
 
 
 def test_security_md_gives_the_reporting_url_while_enabled():

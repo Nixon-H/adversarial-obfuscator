@@ -194,7 +194,12 @@ if (7 * 7) % 2 == 1:
         orig_ast = ast.parse(orig_src)
         prot_ast = ast.parse(prot_src)
         result = compute_cfg_entropy(orig_ast, prot_ast)
-        assert result["entropy_ratio"] == 1.0
+        # LA-1372: 1.0 here is the no-data default, NOT evidence of parity
+        # -- two empty programs have no control flow to compare. Pin the
+        # honest contract: the metric must SAY there is no data.
+        assert result["entropy_defined"] is False, (
+            "empty programs must not produce a defined entropy measurement")
+        assert result["entropy_ratio"] == 1.0  # stability of the default
 
 
 

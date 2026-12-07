@@ -2602,3 +2602,8 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 - LA-1370 (high): REAL METRIC DISCONNECT root-fixed -- the honey-function detector anchored on bare decoy_ prefixes while the injector emits _nx_decoy_*; measured 5 injected decoys, 0 counted. Metric now strips the namespace leader (5/5 counted). Added pipeline-grounded test class measuring real build_pipeline output: honey visibility and output complexity growth. Toy fixtures retained as metric-mechanics pins but no longer the only evidence.
 - LA-1371 (medium): dead-code increase pin strict-positive -- the toy fixture carries real dead functions so zero increase means vacuity.
+
+- LA-1372 (medium): cfg-entropy metric now exposes entropy_defined -- the no-data 1.0 default can no longer masquerade as parity evidence; consumers keep the stable float. Both directions verified (undefined for empty, defined for real control flow).
+- LA-1377 (medium): security-channel pin requires the exact dated current-state declaration shape, replacing the states-indistinguishable substring disjunct.
+- LA-1378 (medium): decoy never-called check is AST-semantic -- direct Call nodes counted, definition sites/strings/comments no longer conflate; zero-caller proof per decoy.
+- LA-1379 (critical): verified already root-fixed in-tree -- both C and Python-path tests pin integer/modular plaintext addition with LA-232 reconciliation; 7/7 pass.

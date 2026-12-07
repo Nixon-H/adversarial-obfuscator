@@ -1706,3 +1706,22 @@ def test_la1370_pipeline_grounded_metrics():
 def test_la1371_dead_code_strictly_increases():
     src = open(ROOT + "/tests/test_metrics.py", encoding="utf-8").read()
     assert not any(l.strip() == 'assert result["dead_code_increase_pct"] >= 0' for l in src.splitlines())
+
+
+def test_la1372_entropy_defined_honesty():
+    src = open(ROOT + "/scripts/metrics/resilience.py", encoding="utf-8").read()
+    assert "entropy_defined" in src
+    tsrc = open(ROOT + "/tests/test_metrics.py", encoding="utf-8").read()
+    assert 'result["entropy_defined"] is False' in tsrc
+
+
+def test_la1377_dated_state_declaration():
+    src = open(ROOT + "/tests/test_review_channel.py", encoding="utf-8").read()
+    assert "verified" in src and "current state:" in src.lower() or "Current state" in src
+    assert not any(l.strip() == 'assert "NOT ENABLED" in text or "ENABLED" in text, (' for l in src.splitlines())
+
+
+def test_la1378_decoy_calls_ast_semantic():
+    src = open(ROOT + "/tests/test_decoy_apis.py", encoding="utf-8").read()
+    assert "isinstance(n, ast.Call)" in src
+    assert "call_count" not in src

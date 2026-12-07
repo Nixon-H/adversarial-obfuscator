@@ -63,14 +63,25 @@ class TestSemanticDecoyApiInjector:
         injector = SemanticDecoyApiInjector(count=5)
         tree = ast.parse(SIMPLE_SCRIPT)
         tree = injector.inject(tree)
-        code = ast.unparse(tree)
-        decoy_funcs = [
+        decoy_funcs = {
             n.name for n in ast.walk(tree)
             if isinstance(n, ast.FunctionDef) and n.name.startswith("_nx_decoy_")
-        ]
+        }
+        assert decoy_funcs, "no decoys injected -- nothing to verify"
+        # LA-1378: counting `name + "("` in unparsed source conflated the
+        # definition site, string/comment occurrences, and real calls, and
+        # missed aliased invocations. Count actual Call nodes in the AST --
+        # a decoy with any direct caller is reachable.
         for func_name in decoy_funcs:
-            call_count = code.count(func_name + "(")
-            assert call_count <= 1, f"{func_name} has {call_count} references (should be 0 actual calls)"
+            calls = [
+                n for n in ast.walk(tree)
+                if isinstance(n, ast.Call)
+                and isinstance(n.func, ast.Name)
+                and n.func.id == func_name
+            ]
+            assert not calls, (
+                f"{func_name} has {len(calls)} direct call sites -- the "
+                "decoy is reachable and its side effects are live")
 
     def test_decoy_apis_compile(self):
         injector = SemanticDecoyApiInjector(count=5)

@@ -220,10 +220,16 @@ def compute_cfg_entropy(original_ast, protected_ast):
     orig_entropy = _edge_entropy(orig_edge_types)
     prot_entropy = _edge_entropy(prot_edge_types)
     ratio = prot_entropy / orig_entropy if orig_entropy > 0 else 1.0
+    # LA-1372: when neither program has control flow the ratio is 1.0 by
+    # default, indistinguishable from genuine parity. Expose whether the
+    # measurement carries data at all so consumers and tests cannot treat
+    # the no-data default as evidence.
+    entropy_defined = orig_entropy > 0 or prot_entropy > 0
     return {
         "original_entropy": round(orig_entropy, 4),
         "protected_entropy": round(prot_entropy, 4),
         "entropy_ratio": round(ratio, 4),
+        "entropy_defined": entropy_defined,
         "original_blocks": orig_blocks,
         "protected_blocks": prot_blocks,
         "original_edge_types": dict(orig_edge_types),
