@@ -1062,15 +1062,20 @@ def substitute_constants_mba(source: str, seed: bytes,
     original constant -- but the optimiser cannot see the slot as a constant,
     so the expression survives to the binary.
 
-    MEASURED 2026-11-19 — and this is the part the docstring used to imply
-    otherwise. Surviving the COMPILER is not surviving an ANALYST. sympy's
-    generic ``simplify`` recovered the constant from a 2,073-character,
-    5-round expression in **0.0037 s**: a symbolic solver reads the arithmetic,
-    which contains no secret, and the ``volatile`` slots are invisible to it.
-    So the accurate claim is "defeats constant folding at -O3", NOT "is
-    computationally hard". Re-measure with
-    ``pydeobsbench/transform_solvers.py``; numbers in
-    docs/research/pydeobsbench-2026-11-18.md §5k.
+    MEASURED 2026-11-19, corrected end-to-end on 2026-12-07 (LA-1592) — and
+    this is the part the docstring used to imply otherwise. Surviving the
+    COMPILER is not surviving an ANALYST. With the slots left free, z3 shows
+    the expression is genuinely slot-dependent; that narrow fact only means
+    it is not a constant expression. The emitted artifact, however, initializes
+    every slot in plaintext. In the unstripped ELF produced by the adversarial
+    harness those initializers are recoverable from the symbolized data
+    section, and substituting them lets z3 collapse the concrete expression to
+    the original constant in roughly 0.07 s. So the accurate claim remains
+    narrow: this can defeat constant folding at -O3, but it is NOT
+    computationally hard and is not artifact-resistance evidence. Extraction
+    evidence is itself bounded to the measured unstripped ELF shape; stripped
+    or packed binaries are outside that channel, not proof of protection.
+    Re-measure with ``pydeobsbench/transform_solvers.py``.
     """
     # STRUCTURAL guard (audit 2026-11-18): a per-line `static` test is
     # fragile -- it has to re-derive "am I inside a declaration" from the

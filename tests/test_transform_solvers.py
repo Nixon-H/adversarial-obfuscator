@@ -9,14 +9,17 @@ These tests pin the MEASURED results, including the ones that refute our own
 documentation. That is deliberate: a benchmark whose assertions can only say
 "the protection held" is not measuring anything.
 
-Measured 2026-11-19 on this host (CPython 3.13, gcc 14, sympy 1.14):
+Measured on this host (CPython 3.13, gcc 14, sympy/z3 present).  The exact
+numbers are recomputed by the tests; the current end-to-end facts are:
 
-    subset-sum   n=8, search space 256, DP table 4096 entries
-                 200/200 instances solved, worst 0.000114 s  -> NOT A PROTECTION
-    MBA          max 2073 chars, 5 rounds
-                 sympy recovered the constant in 0.0037 s    -> WHOLLY INEFFECTIVE
-    opaque pred  -O0: 3 conditional branches, -O3: 0
-                 gcc folded the fixed-even predicate away   -> FOLDED AWAY
+    subset-sum   plaintext set/target make the answer true by inspection
+                 -> NOT A PROTECTION
+    MBA          free slots are genuinely slot-dependent, but initialized slot
+                 values are recovered from the emitted unstripped ELF and z3
+                 collapses the concrete expression in roughly 0.07 s
+                 -> WHOLLY INEFFECTIVE end-to-end (extraction bound documented)
+    opaque pred  real transform output retains volatile opaque operands in
+                 gcc -O3 machine code -> survives the narrow compiler-fold test
 
 Every number below is recomputed. The compiler probe needs gcc and objdump;
 their absence is an explicit test-environment failure rather than a pass or a
@@ -422,33 +425,51 @@ def test_summarise_marks_the_subset_sum_claim_as_not_holding():
     assert summary["holds"] == 0
 
 
-def test_summarise_reports_a_full_audit_honestly():
-    """The corrected headline: of the three challenged claims, TWO hold.
+def test_summarise_reports_a_full_audit_honestly(tmp_path):
+    """The full audit summary is computed by real solver/compiler measurements.
 
-    This assertion has moved twice, and both moves were corrections of my own
-    measurement error rather than changes to the transforms:
+    LA-1592: this test previously supplied a simplifier that was hard-coded to
+    return ``None`` for every slot-carrying MBA expression and a compiler
+    double that always reported survival, so the 2/3 headline was predetermined
+    before any measurement ran.  The summary below uses the production z3 and
+    gcc/objdump measurement paths.  Its current measured outcome is 1/3:
 
-      0/3  original — opaque predicate compiled from a hand-written fixture,
-                      MBA sampled from the slot-free emitter;
-      1/3  after fixing the opaque fixture (the emitted form survives -O3);
-      2/3  after fixing the MBA sampler (the shipped form carries volatile
-           slots, so it cannot fold to a constant).
+      * subset-sum does not hold because its answer is plaintext by inspection;
+      * MBA does not hold end-to-end because the initialized runtime slots are
+        recovered from the unstripped ELF this harness emits and z3 then
+        collapses the concrete expression (free-slot non-constancy alone is
+        not protection against that artifact attacker);
+      * the opaque predicate holds in the narrow compiler-fold sense because
+        its volatile operands survive the real gcc -O3 output.
 
-    Only subset-sum fails, and it fails structurally: its answer is a
-    compile-time constant, so no width helps and the pass is off by default.
+    The binary-slot evidence is honestly bounded to the unstripped ELF measured
+    here; a stripped or packed artifact is outside that channel, not proof of
+    protection.
     """
-    results = [
-        _probe(50),
-        ts.probe_mba(ts.sample_mba_expressions(12345, (1, 5)), 12345,
-                     simplifier=_fixture_simplifier),
-        ts.probe_opaque_predicate(lambda _e: (True, "volatile in asm"), ["x"]),
-    ]
+    from scripts.c_transform import insert_opaque_predicates
+    import random
+
+    mba_result = ts.probe_mba_emitted_artifact(
+        12345, rounds=5, workdir=str(tmp_path / "mba"))
+    transformed, count = insert_opaque_predicates(
+        ts.FOLD_PROBE_SOURCE, b"summary-real-gcc", random.Random(1), rate=1.0)
+    assert count >= 1
+    opaque_result = ts.probe_opaque_predicate(
+        lambda source: ts.gcc_opaque_compiler(source, str(tmp_path / "opaque")),
+        [transformed])
+    results = [_probe(50), mba_result, opaque_result]
     summary = ts.summarise(results)
     assert summary["total"] == 3
-    assert summary["holds"] == 2, (
-        "expected subset-sum to fail and the other two to hold: %r"
+    assert summary["holds"] == 1, (
+        "expected only the narrow opaque-compiler measurement to hold: %r"
         % (summary["claims"],))
     by_name = {row["claim"]: row["status"] for row in summary["claims"]}
     assert by_name["subset_sum"] == "DOES NOT HOLD"
-    assert by_name["mba"] == "HOLDS"
+    assert by_name["mba"] == "DOES NOT HOLD"
     assert by_name["opaque_predicate"] == "HOLDS"
+    evidence = {row["claim"]: row["evidence"] for row in summary["claims"]}
+    assert "emitted-binary slot extraction" in evidence["mba"]
+    assert "gcc -O3" in opaque_result["rows"][0]["detail"]
+    assert mba_result["slot_extraction"]["measured"] is True
+    assert mba_result["constant_recovered_without_slots"] is False
+    assert mba_result["constant_recovered_with_extracted_slots"] is True

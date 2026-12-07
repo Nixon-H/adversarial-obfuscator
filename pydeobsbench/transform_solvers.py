@@ -26,6 +26,7 @@ report success is not a benchmark.
 from __future__ import annotations
 
 import ast
+import hashlib
 import itertools
 import os
 import re
@@ -377,6 +378,364 @@ def probe_mba(expressions, expected_value, simplifier=None):
     }
 
 
+# ── real MBA solver and emitted-binary measurements ─────────────────────
+
+MBA_PROBE_SOURCE = """\
+static int dummy = 0;
+int helper(int x)
+{
+    int value = 12345;
+    if (x > 0) {
+        return value + x;
+    }
+    return x;
+}
+int main(void) { return helper(dummy); }
+"""
+
+MBA_Z3_TIMEOUT_MS = 5000
+MBA_Z3_RLIMIT = 1_000_000
+MBA_Z3_MAX_MEMORY = 512
+
+
+def _mba_slot_names(expression):
+    """Runtime-slot names in an emitted MBA expression, in numeric order."""
+    return sorted(set(re.findall(r"__nx_mba_\d+", expression)),
+                  key=lambda name: int(name.rsplit("_", 1)[1]))
+
+
+def _z3_mba_bitvec(expression, z3, suffix=""):
+    """Translate emitted MBA arithmetic to 32-bit Z3 bit-vector arithmetic.
+
+    Honest bounds: this translator covers the emitter's arithmetic grammar
+    (integer literals, ``+ - * & | ^`` and unary sign).  Division is rejected
+    rather than silently given the wrong zero/overflow semantics, and literals
+    outside signed 32-bit C ``int`` range are rejected rather than truncated.
+    """
+    tree = _check_expression_budget(expression)
+    names = _mba_slot_names(expression)
+    symbols = {name: z3.BitVec(name + suffix, 32) for name in names}
+    binops = {
+        ast.Add: lambda a, b: a + b,
+        ast.Sub: lambda a, b: a - b,
+        ast.Mult: lambda a, b: a * b,
+        ast.BitXor: lambda a, b: a ^ b,
+        ast.BitAnd: lambda a, b: a & b,
+        ast.BitOr: lambda a, b: a | b,
+    }
+
+    def walk(node):
+        literal = _integer_literal_value(node, expression)
+        if literal is not None:
+            if not (-(1 << 31) <= literal <= (1 << 31) - 1):
+                raise ValueError("literal outside signed 32-bit C int range")
+            return z3.BitVecVal(literal & 0xffffffff, 32)
+        if isinstance(node, ast.Expression):
+            return walk(node.body)
+        if isinstance(node, ast.Name):
+            symbol = symbols.get(node.id)
+            if symbol is None:
+                raise ValueError("disallowed name %r" % node.id)
+            return symbol
+        if isinstance(node, ast.BinOp):
+            if type(node.op) not in binops:
+                raise ValueError(
+                    "operator %s is outside the measured MBA bit-vector grammar"
+                    % type(node.op).__name__)
+            return binops[type(node.op)](walk(node.left), walk(node.right))
+        if isinstance(node, ast.UnaryOp):
+            if isinstance(node.op, ast.USub):
+                return -walk(node.operand)
+            if isinstance(node.op, ast.UAdd):
+                return walk(node.operand)
+            raise ValueError(
+                "unary operator %s is outside the measured MBA grammar"
+                % type(node.op).__name__)
+        raise ValueError("disallowed node %s" % type(node).__name__)
+
+    return walk(tree), symbols
+
+
+def z3_mba_simplifier(expression, slot_values=None, timeout_ms=MBA_Z3_TIMEOUT_MS):
+    """Measure whether Z3 can reduce an emitted MBA expression to a constant.
+
+    With ``slot_values=None`` the slots are free variables: the solver asks
+    whether two assignments can make the expression differ.  With extracted
+    slot values it measures the stronger artifact attack: substitute the values
+    recovered from the emitted binary and reduce the now-concrete expression.
+
+    The return shape is the ``probe_mba`` simplifier contract,
+    ``(recovered_value_or_None, seconds)``.  Solver timeouts, missing values,
+    translation failures, and absence of z3 raise instead of masquerading as
+    a measured "constant not recovered" outcome.
+    """
+    started = time.perf_counter()
+    try:
+        import z3
+    except ImportError as exc:
+        raise RuntimeError("z3 is required for the MBA solver measurement") from exc
+
+    expression_z3, symbols = _z3_mba_bitvec(expression, z3)
+
+    if slot_values is not None:
+        normalized = {}
+        for key, value in slot_values.items():
+            name = str(key)
+            if re.fullmatch(r"\d+", name):
+                name = "__nx_mba_" + name
+            normalized[name] = int(value)
+        missing = [name for name in _mba_slot_names(expression)
+                   if name not in normalized]
+        if missing:
+            raise ValueError("runtime slot values missing: " + ",".join(missing))
+        substitutions = []
+        for name, symbol in symbols.items():
+            value = normalized[name]
+            if not (-(1 << 31) <= value <= (1 << 31) - 1):
+                raise ValueError("slot value outside signed 32-bit C int range")
+            substitutions.append((symbol, z3.BitVecVal(value & 0xffffffff, 32)))
+        reduced = z3.simplify(z3.substitute(expression_z3, *substitutions))
+        if not z3.is_bv_value(reduced):
+            raise RuntimeError("z3 did not reduce a concrete MBA expression to a literal")
+        return reduced.as_signed_long(), time.perf_counter() - started
+
+    # Free-slot measurement: the expression is constant only if no pair of
+    # slot assignments can make it differ.  This is a real solver query, not
+    # the former textual "__nx_mba_ present => None" shortcut.
+    other, _other_symbols = _z3_mba_bitvec(expression, z3, suffix="__alternate")
+    solver = z3.Solver()
+    solver.set(timeout=timeout_ms, rlimit=MBA_Z3_RLIMIT,
+               max_memory=MBA_Z3_MAX_MEMORY)
+    solver.add(expression_z3 != other)
+    outcome = solver.check()
+    if outcome == z3.unknown:
+        raise RuntimeError("z3 could not decide MBA slot variability within budget")
+    if outcome == z3.sat:
+        return None, time.perf_counter() - started
+
+    zero_substitutions = [
+        (symbol, z3.BitVecVal(0, 32)) for symbol in symbols.values()
+    ]
+    reduced = z3.simplify(z3.substitute(expression_z3, *zero_substitutions))
+    if not z3.is_bv_value(reduced):
+        raise RuntimeError("z3 proved constancy but did not recover the constant")
+    return reduced.as_signed_long(), time.perf_counter() - started
+
+
+def extract_mba_slot_values_from_binary(binary_path):
+    """Extract initialized ``__nx_mba_N`` values from an unstripped ELF binary.
+
+    The measurement uses objdump's symbol table to locate each slot object and
+    the section header/file offset to read its initialized four bytes.  This is
+    deliberately bounded evidence: stripped binaries, non-ELF artifacts, packed
+    images, and relocations that hide the symbols are reported as extraction
+    failures rather than as protection.  It answers the exact question needed
+    here for the compiler-emitted artifact this harness just produced.
+    """
+    objdump = shutil.which("objdump")
+    if objdump is None:
+        raise RuntimeError("objdump is required for emitted-binary slot extraction")
+    with open(binary_path, "rb") as handle:
+        ident = handle.read(6)
+    if not ident.startswith(b"\x7fELF"):
+        raise RuntimeError("MBA slot extraction is implemented for ELF artifacts only")
+    if ident[5] == 1:
+        endian = "little"
+    elif ident[5] == 2:
+        endian = "big"
+    else:
+        raise RuntimeError("ELF artifact has unknown data encoding")
+
+    symbols_proc = subprocess.run(
+        [objdump, "-t", binary_path], capture_output=True, text=True, timeout=30)
+    if symbols_proc.returncode != 0:
+        raise RuntimeError("objdump symbol extraction failed: %s"
+                           % symbols_proc.stderr[-300:])
+    headers_proc = subprocess.run(
+        [objdump, "-h", binary_path], capture_output=True, text=True, timeout=30)
+    if headers_proc.returncode != 0:
+        raise RuntimeError("objdump section extraction failed: %s"
+                           % headers_proc.stderr[-300:])
+
+    sections = {}
+    header_re = re.compile(
+        r"^\s*\d+\s+(\S+)\s+([0-9a-fA-F]+)\s+([0-9a-fA-F]+)\s+"
+        r"([0-9a-fA-F]+)\s+([0-9a-fA-F]+)\s+")
+    for line in headers_proc.stdout.splitlines():
+        match = header_re.match(line)
+        if not match:
+            continue
+        name, size, vma, _lma, file_offset = match.groups()
+        sections[name] = {
+            "size": int(size, 16),
+            "vma": int(vma, 16),
+            "file_offset": int(file_offset, 16),
+        }
+
+    symbols = {}
+    for line in symbols_proc.stdout.splitlines():
+        parts = line.strip().split()
+        if len(parts) < 5:
+            continue
+        name = parts[-1]
+        if re.fullmatch(r"__nx_mba_\d+", name) is None:
+            continue
+        if re.fullmatch(r"[0-9a-fA-F]+", parts[0]) is None:
+            continue
+        if re.fullmatch(r"[0-9a-fA-F]+", parts[-2]) is None:
+            continue
+        if "O" not in parts[1:-3]:
+            continue  # not an object symbol
+        symbols[name] = {
+            "address": int(parts[0], 16),
+            "section": parts[-3],
+            "size": int(parts[-2], 16),
+        }
+    if not symbols:
+        raise RuntimeError(
+            "no __nx_mba object symbols found; stripped or symbol-hiding "
+            "artifacts are outside this extraction measurement")
+
+    values = {}
+    with open(binary_path, "rb") as handle:
+        for name, symbol in sorted(symbols.items()):
+            if symbol["size"] < 4:
+                raise RuntimeError("MBA slot %s has unexpected object size %d"
+                                   % (name, symbol["size"]))
+            section = sections.get(symbol["section"])
+            if section is None:
+                raise RuntimeError("MBA slot %s is in unknown section %s"
+                                   % (name, symbol["section"]))
+            delta = symbol["address"] - section["vma"]
+            if delta < 0 or delta + 4 > section["size"]:
+                raise RuntimeError("MBA slot %s lies outside its section" % name)
+            handle.seek(section["file_offset"] + delta)
+            raw = handle.read(4)
+            if len(raw) != 4:
+                raise RuntimeError("MBA slot %s is truncated in the artifact" % name)
+            values[name] = int.from_bytes(raw, endian, signed=True)
+    return values
+
+
+def extract_mba_assignment_expression(source_text, variable="value"):
+    """Extract the canonical integer assignment expression from probe C source."""
+    pattern = re.compile(
+        r"\bint\s+" + re.escape(variable) + r"\s*=\s*(.*?)\s*;\s*(?:\n|$)",
+        re.DOTALL)
+    match = pattern.search(source_text)
+    if match is None:
+        raise RuntimeError("canonical MBA probe assignment not found in emitted source")
+    return match.group(1).strip()
+
+
+def probe_mba_emitted_artifact(expected_value=12345, rounds=5, workdir=None,
+                               seed=b"nx-mba-emitted-artifact"):
+    """Measure the MBA transform end-to-end on the artifact it actually emits.
+
+    Unlike the old summary path, nothing in this result is a test double: the
+    real C transform runs, the output is compiled with gcc, initialized slot
+    values are read back from the emitted ELF binary, and z3 measures both the
+    free-slot expression and the concrete expression after extraction.
+
+    Honest bounds: binary-slot extraction covers unstripped ELF artifacts with
+    symbol tables, which is the artifact this harness compiles.  A stripped or
+    packed binary is outside that evidence channel and must not be interpreted
+    as proof of protection.  The solver model is 32-bit two's-complement C
+    ``int`` arithmetic for the emitter's bitwise/arithmetic grammar.
+    """
+    def _measure(directory):
+        import random as _fixture
+
+        from scripts.c_transform import substitute_constants_mba
+
+        rng = _fixture.Random(int.from_bytes(bytes(seed), "big") ^ rounds)
+        transformed, count = substitute_constants_mba(
+            MBA_PROBE_SOURCE, bytes(seed), rng, rounds=rounds, rate=1.0)
+        if count != 1:
+            raise RuntimeError(
+                "canonical MBA probe was not transformed exactly once (count=%d)"
+                % count)
+        expression = extract_mba_assignment_expression(transformed)
+        binary = _compile_c_source(transformed, directory, "mba_probe", "-O3",
+                                   "MBA probe")
+        slot_values = extract_mba_slot_values_from_binary(binary)
+        free_result = probe_mba([expression], expected_value,
+                                simplifier=z3_mba_simplifier)
+
+        def extracted_slot_simplifier(text):
+            return z3_mba_simplifier(text, slot_values=slot_values)
+
+        extracted_result = probe_mba([expression], expected_value,
+                                     simplifier=extracted_slot_simplifier)
+        free_recovered = bool(free_result.get("constant_recovered"))
+        extracted_recovered = bool(extracted_result.get("constant_recovered"))
+        effective_recovered = free_recovered or extracted_recovered
+        if free_recovered:
+            channel = "free-slot z3 simplification"
+        elif extracted_recovered:
+            channel = "emitted-binary slot extraction plus z3 simplification"
+        else:
+            channel = "none"
+        seconds = [row.get("simplify_seconds", 0.0)
+                   for result in (free_result, extracted_result)
+                   for row in result.get("rows", []) if row.get("measured")]
+        worst = max(seconds) if seconds else 0.0
+        rows = []
+        for channel_name, result in (
+                ("free_slot_z3", free_result),
+                ("extracted_slot_z3", extracted_result)):
+            for row in result.get("rows", []):
+                row_copy = dict(row)
+                row_copy["attack_channel"] = channel_name
+                rows.append(row_copy)
+        with open(binary, "rb") as handle:
+            binary_sha256 = hashlib.sha256(handle.read()).hexdigest()
+        verdict = (
+            "WHOLLY INEFFECTIVE: constant recovered through %s in %.3fs"
+            % (channel, worst)
+            if effective_recovered else
+            "constant not recovered by free-slot z3 or measured binary-slot extraction")
+        return {
+            "probe": "mba",
+            "applicable": True,
+            "measured": True,
+            "expressions": 1,
+            "rounds": rounds,
+            "max_length": len(expression),
+            "constant_recovered": effective_recovered,
+            "constant_recovered_without_slots": free_recovered,
+            "constant_recovered_with_extracted_slots": extracted_recovered,
+            "constant_recovery_channel": channel,
+            "sampled_form": "volatile-slots" if "__nx_mba_" in expression else "bare-constants",
+            "simplify_seconds_max": round(worst, 6),
+            "slot_extraction": {
+                "measured": True,
+                "slot_count": len(slot_values),
+                "slot_names": sorted(
+                    slot_values,
+                    key=lambda name: int(name.rsplit("_", 1)[1])),
+                "binary_sha256": binary_sha256,
+                "evidence_bound": (
+                    "unstripped ELF output produced by this probe; stripped, "
+                    "packed, symbol-hiding, or non-ELF artifacts are outside "
+                    "this extraction channel and are not evidence of protection"),
+            },
+            "verdict": verdict,
+            "note": (
+                "z3 measures the emitted 32-bit bit-vector arithmetic in two "
+                "adversary positions: slots free, then slots recovered from "
+                "the emitted binary.  Slot extraction evidence is bounded to "
+                "the unstripped ELF artifact measured here; absence of "
+                "extraction evidence elsewhere is not a protection claim."),
+            "rows": rows,
+        }
+
+    if workdir is not None:
+        return _measure(str(workdir))
+    with tempfile.TemporaryDirectory() as directory:
+        return _measure(directory)
+
+
 # ── claim 1: the opaque predicate under constant folding ──────────────────
 
 def count_function_branches(disassembly, function_name):
@@ -408,14 +767,14 @@ def count_main_branches(disassembly):
     return count_function_branches(disassembly, "main")
 
 
-def _compile_and_disassemble(source_text, workdir, opt):
-    """Compile one C probe at ``opt`` and return its objdump disassembly."""
+def _compile_c_source(source_text, workdir, stem, opt, label):
+    """Compile one C probe and return the executable path."""
     gcc = shutil.which("gcc")
-    objdump = shutil.which("objdump")
-    if gcc is None or objdump is None:
-        raise RuntimeError("no C compiler available: gcc and objdump are required")
-    src = os.path.join(workdir, "opaque_probe.c")
-    exe = os.path.join(workdir, "opaque_probe" + (".exe" if os.name == "nt" else ""))
+    if gcc is None:
+        raise RuntimeError("no C compiler available: gcc is required")
+    os.makedirs(workdir, exist_ok=True)
+    src = os.path.join(workdir, stem + ".c")
+    exe = os.path.join(workdir, stem + (".exe" if os.name == "nt" else ""))
     with open(src, "w", encoding="utf-8") as handle:
         handle.write(source_text)
     compile_proc = subprocess.run(
@@ -424,10 +783,20 @@ def _compile_and_disassemble(source_text, workdir, opt):
     )
     if compile_proc.returncode != 0:
         raise RuntimeError(
-            "opaque probe does not compile at %s: %s"
-            % (opt, compile_proc.stderr[-500:]))
+            "%s does not compile at %s: %s"
+            % (label, opt, compile_proc.stderr[-500:]))
+    return exe
+
+
+def _compile_and_disassemble(source_text, workdir, opt):
+    """Compile one C probe at ``opt`` and return its objdump disassembly."""
+    if shutil.which("gcc") is None or shutil.which("objdump") is None:
+        raise RuntimeError("no C compiler available: gcc and objdump are required")
+    exe = _compile_c_source(source_text, workdir, "opaque_probe", opt,
+                            "opaque probe")
     objdump_proc = subprocess.run(
-        [objdump, "-d", exe], capture_output=True, text=True, timeout=30,
+        [shutil.which("objdump"), "-d", exe],
+        capture_output=True, text=True, timeout=30,
     )
     if objdump_proc.returncode != 0:
         raise RuntimeError(
