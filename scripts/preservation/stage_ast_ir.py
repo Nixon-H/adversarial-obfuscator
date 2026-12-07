@@ -18,7 +18,9 @@ def check_ast_ir(
 
     start = time.time()
     input_hash = hashlib.sha256(ast.dump(ast_tree).encode()).hexdigest()
-    output_hash = hashlib.sha256(str(ir_module).encode()).hexdigest()
+    # LA-719: canonical serialization, not object str()
+    from scripts.preservation.canonical import canonical_hash
+    output_hash = canonical_hash(ir_module)
 
     try:
         orig_translator = ASTToSMT()

@@ -206,7 +206,9 @@ def check_ir_llvm(
     timeout_ms: int = 30000,
 ) -> StageResult:
     start = time.time()
-    input_hash = hashlib.sha256(str(ir_module).encode()).hexdigest()
+    # LA-719: canonical serialization, not object str()
+    from scripts.preservation.canonical import canonical_hash
+    input_hash = canonical_hash(ir_module)
     output_hash = hashlib.sha256(llvm_ir.encode("utf-8")).hexdigest()
 
     try:

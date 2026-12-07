@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import logging
 import time
 from typing import Any, Callable, Dict, List
@@ -16,8 +15,10 @@ class PreservationEngine:
         self.checker = EquivalenceChecker(timeout_ms=30000)
 
     def _hash(self, data: Any) -> str:
-        raw = str(data)
-        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+        # LA-719: canonical deterministic serialization -- str(obj)
+        # hashed object identity and formatting accidents, not semantics
+        from scripts.preservation.canonical import canonical_hash
+        return canonical_hash(data)
 
     def check_stage(
         self,
