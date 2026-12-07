@@ -55,7 +55,15 @@ def acquire_build_root_lock(build_root):
 def write_secret(path,data,overwrite=False):
     path.parent.mkdir(parents=True,exist_ok=True)
     flags=os.O_WRONLY|os.O_CREAT|(os.O_TRUNC if overwrite else os.O_EXCL)
-    fd=os.open(str(path),flags,0o600)
+    # LA-1197: a raw FileExistsError from a partial rebuild told the operator
+    # nothing about why or how to continue.  Diagnose honestly.
+    try:
+        fd=os.open(str(path),flags,0o600)
+    except FileExistsError:
+        raise SystemExit(
+            "secret file already exists at %s -- a prior build partially "
+            "completed here.  Re-run with --overwrite to rebuild cleanly, "
+            "or remove the workspace manually." % path)
     try: os.write(fd,data if isinstance(data,bytes) else data.encode())
     finally: os.close(fd)
 
@@ -224,8 +232,28 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
     if variant=='maximum-packed' and packed_sidecar.exists():
         candidates.insert(0,str(packed_sidecar))
     smoke=None
+    selection_ambiguity=None
     if p.returncode==0 and candidates:
-        artifact=sorted(candidates,key=lambda x:os.path.getmtime(x))[-1]
+        # LA-1195: newest-mtime selection let timestamp ordering pick a
+        # weaker artifact than the profile intends.  Selection is now
+        # deterministic (packed sidecar first, then single candidate),
+        # and multiple remaining candidates are an honest ambiguity event
+        # recorded in the manifest rather than silently resolved.
+        artifact=None
+        nonpacked=[c for c in candidates if c!=str(packed_sidecar)]
+        if candidates and candidates[0]==str(packed_sidecar) and os.path.exists(str(packed_sidecar)):
+            artifact=str(packed_sidecar)
+        elif len(nonpacked)==1:
+            artifact=nonpacked[0]
+        elif len(nonpacked)>1:
+            # deterministic fallback (shortest path = shallowest, canonical)
+            # with full disclosure -- the ambiguity is visible downstream
+            artifact=sorted(nonpacked, key=lambda x:(len(x),x))[0]
+            selection_ambiguity={'candidates':sorted(nonpacked),
+                                 'selected':artifact,
+                                 'note':'multiple protected outputs; deterministic shallowest-canonical choice, NOT a pipeline contract'}
+        else:
+            artifact=None
         shutil.copy2(artifact,outdir/'artifact.py')
         # LA-1196: a successful compile says nothing about whether the
         # artifact executes.  Smoke-run it bounded; the outcome is evidence
@@ -242,7 +270,7 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
             smoke={'ran':False,'reason':'smoke executor error: '+type(exc).__name__}
     manifest={
         'variant':variant,'target':target,'returncode':p.returncode,'elapsed_seconds':elapsed,
-        'artifact_source_path':artifact,'artifact_copy':str(outdir/'artifact.py') if artifact else None,'artifact_selected_form':('recursive-packed-sidecar' if artifact==str(packed_sidecar) else 'dist-universal'),
+        'artifact_source_path':artifact,'artifact_selection_ambiguity':selection_ambiguity,'artifact_copy':str(outdir/'artifact.py') if artifact else None,'artifact_selected_form':('recursive-packed-sidecar' if artifact==str(packed_sidecar) else 'dist-universal'),
         'runtime_smoke':smoke,
         'artifact_sha256':sha256_file(outdir/'artifact.py') if artifact else None,
         'artifact_size':os.path.getsize(outdir/'artifact.py') if artifact else None,

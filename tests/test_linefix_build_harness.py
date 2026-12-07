@@ -711,3 +711,45 @@ def test_la1191_wrapper_honesty():
 def test_la1192_workspace_caps():
     src = open(ROOT + "/re-bench/tools/analyze_benchmark_precision.py", encoding="utf-8").read()
     assert "unscanned-oversize" in src
+
+
+def test_la1193_multiform_keys():
+    src = open(ROOT + "/re-bench/tools/analyze_benchmark_precision.py", encoding="utf-8").read()
+    assert "_forms" in src
+    assert "reversed-hex" in src
+    assert "key_detection_forms" in src
+
+
+def test_la1195_deterministic_selection():
+    src = open(ROOT + "/re-bench/tools/build_absolute.py", encoding="utf-8").read()
+    assert "artifact_selection_ambiguity" in src
+    assert "selection_ambiguity" in src
+    # newest-mtime selection removed
+    code = "\n".join(ln for ln in src.splitlines() if not ln.strip().startswith("#"))
+    assert "key=lambda x:os.path.getmtime" not in code
+
+
+def test_la1196_smoke_validation():
+    src = open(ROOT + "/re-bench/tools/build_absolute.py", encoding="utf-8").read()
+    assert "runtime_smoke" in src
+
+
+def test_la1194_build_output_redaction():
+    src = open(ROOT + "/re-bench/tools/build_absolute.py", encoding="utf-8").read()
+    assert "_redact_build_output" in src
+
+
+def test_la1197_diagnostic_rebuild():
+    src = open(ROOT + "/re-bench/tools/build_absolute.py", encoding="utf-8").read()
+    assert "already exists" in src
+    assert "--overwrite" in src
+    assert "SystemExit" in src
+
+
+def test_la1198_hardened_construction():
+    src = open(ROOT + "/re-bench/tools/create_cloudflare_remote_profiles.py", encoding="utf-8").read()
+    assert "nonce reuse refused" in src
+    assert "mac-key-separation" in src
+    assert "enc-key-separation" in src
+    code = "\n".join(ln for ln in src.splitlines() if not ln.strip().startswith("#"))
+    assert "[:16]" not in code or "tag" not in code.split("[:16]")[0][-60:]

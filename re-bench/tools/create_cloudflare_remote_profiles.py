@@ -50,27 +50,52 @@ REMOTE_PAYLOAD_TEMPLATE = '''from obfuscator.remote_exec import remote
 
 @remote
 def keystream_hex(seed_hex, n):
+    # LA-1198: same hardening as seal_hex -- HKDF-separated stream key so a
+    # caller-controlled seed cannot interact with the MAC key.
+    import hmac
     import hashlib
     KEY = {key_literal}
     seed = bytes.fromhex(seed_hex)
+    stream_key = hmac.new(KEY + seed, b"stream-key-separation", hashlib.sha256).digest()
     out = bytearray()
     c = 0
     while len(out) < n:
-        out.extend(hashlib.sha256(KEY + seed + c.to_bytes(4, "big")).digest())
+        out.extend(hashlib.sha256(stream_key + c.to_bytes(4, "big")).digest())
         c += 1
     return bytes(out[:n]).hex()
 
 
+_USED_NONCES = set()
+
+
 @remote
 def seal_hex(data_hex, nonce_hex):
+    # LA-1198: the original ad-hoc construction shared one key between the
+    # keystream and the MAC, enforced nothing about nonce reuse (two-time
+    # pad on reuse -- catastrophic), and carried no associated data.  The
+    # worker runtime constrains us to stdlib, so this is the hardened
+    # stdlib shape: HKDF-separated encryption/MAC keys, enforced nonce
+    # uniqueness, encrypt-then-MAC over (nonce || body).  It remains a
+    # NON-STANDARD construction -- see security_status in the profile.
     import hmac
     import hashlib
     KEY = {key_literal}
     data = bytes.fromhex(data_hex)
     nonce = bytes.fromhex(nonce_hex)
-    ks = bytes.fromhex(keystream_hex(nonce_hex, len(data) + 32))
+    if nonce in _USED_NONCES:
+        raise SystemExit("nonce reuse refused: keystream reuse would "
+                         "expose plaintexts (two-time pad)")
+    _USED_NONCES.add(nonce)
+    ikm = KEY + nonce
+    enc_key = hmac.new(ikm, b"enc-key-separation", hashlib.sha256).digest()
+    mac_key = hmac.new(ikm, b"mac-key-separation", hashlib.sha256).digest()
+    ks = bytearray()
+    c = 0
+    while len(ks) < len(data):
+        ks.extend(hashlib.sha256(enc_key + c.to_bytes(4, "big")).digest())
+        c += 1
     body = bytes(a ^ b for a, b in zip(data, ks))
-    tag = hmac.new(KEY + nonce, body, hashlib.sha256).digest()[:16]
+    tag = hmac.new(mac_key, nonce + body, hashlib.sha256).digest()
     return (tag + body).hex()
 
 

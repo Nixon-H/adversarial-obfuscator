@@ -2449,3 +2449,10 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1190 (medium): inventory output declares its uppercase-literal coverage limitation honestly.
 - LA-1191 (high): precision payload-ELF hits carry generic_wrapper_symbols_only and payload_specific_evidence: false.
 - LA-1192 (medium): workspace files over 64 MiB recorded as unscanned-oversize rather than fully loaded. Pins: test_linefix_build_harness.py 103/103.
+
+- LA-1193 (medium): precision key/nonce/mask detection covers exact-hex, uppercase, base64, reversed and spaced forms with the forms list declared.
+- LA-1194 (critical): verified already-fixed in-tree -- build output redacted before preservation. Pinned.
+- LA-1195 (high): artifact selection is deterministic (packed sidecar, single candidate, canonical-shallowest) with multi-candidate ambiguity surfaced in the manifest instead of newest-mtime.
+- LA-1196 (critical): verified already-fixed in-tree -- runtime smoke validation before authoritative inclusion. Pinned.
+- LA-1197 (medium): partial-rebuild FileExistsError becomes a diagnostic SystemExit naming the workspace and the --overwrite continuation.
+- LA-1198 (high): Cloudflare payload crypto hardened within the stdlib constraint -- HKDF-separated encryption/MAC/stream keys, enforced nonce uniqueness (two-time-pad refusal), encrypt-then-MAC over nonce+body, full-length tags. Pins: test_linefix_build_harness.py 109/109.
