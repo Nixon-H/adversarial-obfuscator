@@ -32,3 +32,44 @@ def test_positive_control_pad_additivity_exact():
     src = open(here, encoding="utf-8").read()
     assert "deviations" in src and "pads" in src, \
         "pad additivity verification must exist for the subtraction to be exact"
+
+
+
+def test_la959_tempdir_guaranteed_cleanup():
+    src = open(ROOT + "/scripts/transfer/matched_families.py", encoding="utf-8").read()
+    # no bare mkdtemp in the probe path -- context-managed only
+    assert "tempfile.mkdtemp(prefix=\"nxk_matched_\")" not in src
+    assert "tempfile.TemporaryDirectory" in src  # context-managed cleanup
+
+
+def test_la960_bias_checks_gate_verdict():
+    src = open(ROOT + "/scripts/transfer/matched_families.py", encoding="utf-8").read()
+    assert "degraded_bias_checks_failed" in src
+    assert "valid_bias_checks_passed" in src
+    assert "bias_check_failures" in src
+    assert "VERDICT VALIDITY" in src
+
+
+def test_la961_subprocess_isolation():
+    src = open(ROOT + "/scripts/transfer/matched_families.py", encoding="utf-8").read()
+    assert "_run_isolated" in src
+    assert "--child" in src
+    assert "subprocess.run(cmd" in src
+
+
+def test_la961_identity_required():
+    from scripts.transfer.matched_families import probes
+    import pytest
+    with pytest.raises(TypeError):
+        probes("def f():\n    return 1\n", [], kind=None, name=None)
+
+
+def test_la961_no_inprocess_exec_in_parent_paths():
+    # the exec must exist ONLY in the child-side inprocess core
+    src = open(ROOT + "/scripts/transfer/matched_families.py", encoding="utf-8").read()
+    exec_count = src.count("exec(compile(")
+    assert exec_count == 1  # only _survival_profile_inprocess
+    assert "_survival_profile_inprocess" in src
+    # parent-facing probes() must route through _run_isolated
+    probes_body = src.split("def probes")[1].split("\ndef ")[0]
+    assert "_run_isolated" in probes_body

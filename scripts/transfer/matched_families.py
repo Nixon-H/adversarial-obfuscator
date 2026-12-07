@@ -78,6 +78,7 @@ import io
 import json
 import os
 import statistics
+import subprocess
 import sys
 import tempfile
 import types
@@ -160,18 +161,75 @@ def generate(src, family, seed):
                                 {"master_seed": seed, "pass_sets": [family]})
 
 
-def probes(code, props):
-    """Run the accumulating attacker on one artefact and return its probes."""
-    td = tempfile.mkdtemp(prefix="nxk_matched_")
-    path = os.path.join(td, "b.py")
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(code)
-    # Some real-task sources carry a `_demo` helper that is itself a candidate
-    # callable; properties call it and it prints.  Silencing property
-    # side-effects cannot change the probe count, but it keeps the report
-    # clean.  The same silencing applies to every family and both conditions.
-    with contextlib.redirect_stdout(io.StringIO()):
-        return AccumulatingAttack().apply(path, props)["probes"]
+def _task_props(kind, name):
+    """Rebuild the property set for a task inside any process.
+
+    Properties are lambdas and cannot cross a process boundary; the
+    isolated child re-imports the task definitions instead.
+    """
+    table = SYNTH if kind == "synth" else REAL
+    return table[name]["props"]
+
+
+def _child_main(argv):
+    """Isolated measurement child: never importable as a library path.
+
+    LA-961: artefact code executes HERE, in a short-lived subprocess,
+    so hostile or broken artefacts cannot contaminate, hang, or crash
+    the parent measurement process.
+    """
+    mode, kind, name, artefact_path = argv[1], argv[2], argv[3], argv[4]
+    props = _task_props(kind, name)
+    with open(artefact_path, encoding="utf-8") as f:
+        code = f.read()
+    if mode == "attack":
+        ns_result = AccumulatingAttack().apply(artefact_path, props)
+        print(json.dumps({"probes": ns_result["probes"]}))
+    elif mode == "survival":
+        prof = _survival_profile_inprocess(code, props)
+        print(json.dumps({"profile": list(prof)}))
+    else:
+        raise SystemExit("unknown child mode: %s" % mode)
+
+
+def _run_isolated(mode, kind, name, code, timeout=120):
+    """Run one measurement in a subprocess; return parsed JSON result."""
+    with tempfile.TemporaryDirectory(prefix="nxk_iso_") as td:
+        path = os.path.join(td, "artefact.py")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(code)
+        cmd = [sys.executable, os.path.abspath(__file__),
+               "--child", mode, kind, name, path]
+        proc = subprocess.run(cmd, capture_output=True, text=True,
+                              timeout=timeout)
+        if proc.returncode != 0:
+            raise RuntimeError(
+                "isolated measurement failed for %s/%s (%s): %s"
+                % (kind, name, mode, proc.stderr.strip()[:200]))
+        return json.loads(proc.stdout.strip())
+
+
+def probes(code, props, kind=None, name=None):
+    """Run the accumulating attacker on one artefact and return its probes.
+
+    LA-959: the pre-fix called ``tempfile.mkdtemp()`` per probe and never
+    cleaned it -- every measurement leaked a persistent directory into
+    ``/tmp`` on a host with documented capacity problems.  The directory
+    is now a context-managed TemporaryDirectory with guaranteed cleanup.
+
+    LA-961: measurement runs in an isolated subprocess.  ``kind``/``name``
+    identify the task so the child can rebuild the (unpicklable lambda)
+    property set; they are required unless the caller passes importable
+    task identity -- in-process execution no longer exists here.
+    """
+    if kind is None or name is None:
+        raise TypeError(
+            "probes() requires task identity (kind, name) for isolated "
+            "measurement -- in-process artefact execution was removed "
+            "under LA-961 because hostile artefacts contaminated the "
+            "measurement process")
+    out = _run_isolated("attack", kind, name, code)
+    return out["probes"]
 
 
 def diff_from(cells, f1, f2):
@@ -230,7 +288,7 @@ def probe_table(data, pads):
     raw, real = {}, {}
     for (name, fam, seed), rec in data.items():
         padded = add_pads(rec["code"], pads[(name, fam, seed)])
-        total = probes(padded, rec["props"])
+        total = probes(padded, rec["props"], kind=rec["kind"], name=name)
         raw[(name, fam, seed)] = total
         real[(name, fam, seed)] = total - pads[(name, fam, seed)]
     return raw, real
@@ -267,9 +325,10 @@ def check_additivity(data, max_pads=3):
     """Does each appended pad cost exactly one probe, for every cell?"""
     deviations = []
     for (name, fam, seed), rec in data.items():
-        base = probes(rec["code"], rec["props"])
+        base = probes(rec["code"], rec["props"], kind=rec["kind"], name=name)
         for k in range(1, max_pads + 1):
-            got = probes(add_pads(rec["code"], k), rec["props"])
+            got = probes(add_pads(rec["code"], k), rec["props"],
+                         kind=rec["kind"], name=name)
             if got != base + k:
                 deviations.append({"task": name, "family": fam, "seed": seed,
                                    "pads": k, "base": base, "got": got,
@@ -277,13 +336,12 @@ def check_additivity(data, max_pads=3):
     return deviations
 
 
-def survival_profile(code, props):
-    """Per-property count of surviving candidates, mirroring apply().
+def _survival_profile_inprocess(code, props):
+    """Per-property count of surviving candidates -- child-side only.
 
-    `AccumulatingAttack.apply()` starts each fresh attack with no learned
-    ordering, so properties run in list order.  The returned tuple is the
-    number of candidates probed at each property; a pad appears once, in the
-    first entry, and is then eliminated.
+    LA-961: this function executes artefact code in-process and exists
+    ONLY as the implementation the isolated child runs.  Parents must
+    call survival_profile(), which subprocess-isolates it.
     """
     ns = {}
     with contextlib.redirect_stdout(io.StringIO()):
@@ -307,6 +365,21 @@ def survival_profile(code, props):
     return tuple(profile)
 
 
+def survival_profile(code, props, kind=None, name=None):
+    """Isolated per-property survival profile (LA-961).
+
+    Executes in a subprocess; ``kind``/``name`` rebuild the property set
+    inside the child.  ``props`` is accepted for signature compatibility
+    and ignored -- the child always uses the canonical task properties.
+    """
+    if kind is None or name is None:
+        raise TypeError(
+            "survival_profile() requires task identity (kind, name) for "
+            "isolated measurement (LA-961)")
+    out = _run_isolated("survival", kind, name, code)
+    return tuple(out["profile"])
+
+
 def check_profiles(data, pads):
     """Compare the full survival trajectory across families, counts matched."""
     mismatches = []
@@ -316,8 +389,9 @@ def check_profiles(data, pads):
             for fam, _ in FAMILIES:
                 code = add_pads(data[(name, fam, seed)]["code"],
                                 pads[(name, fam, seed)])
-                profiles[fam] = survival_profile(code,
-                                                 data[(name, fam, seed)]["props"])
+                profiles[fam] = survival_profile(
+                    code, data[(name, fam, seed)]["props"],
+                    kind=data[(name, fam, seed)]["kind"], name=name)
             if len(set(profiles.values())) != 1:
                 mismatches.append({"task": name, "seed": seed,
                                    "profiles": {k: list(v) for k, v in
@@ -341,7 +415,8 @@ def check_prepad(data, n=2):
                      "base_count": rec["count"],
                      "pre_count": callable_count(code),
                      "base_probes": rec["probes"],
-                     "pre_probes": probes(code, rec["props"]),
+                     "pre_probes": probes(code, rec["props"],
+                                          kind=rec["kind"], name=name),
                      "post_count": rec["count"] + n,
                      "post_probes": rec["probes"] + n})
     return rows
@@ -491,6 +566,11 @@ def render(data, pads, rows, deviations, prepad_rows, slack_result,
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    # LA-961: isolated measurement child entry -- not a public CLI.
+    if argv and argv[0] == "--child":
+        _child_main(argv)
+        return
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--json", metavar="PATH",
                     help="also write the raw tables to PATH as JSON")
@@ -498,7 +578,8 @@ def main(argv=None):
 
     data = measure()
     for key, rec in data.items():
-        rec["probes"] = probes(rec["code"], rec["props"])
+        rec["probes"] = probes(rec["code"], rec["props"],
+                               kind=rec["kind"], name=key[0])
 
     pads = equalise(data)
     # LA-958: inference runs on the real-candidate residual; the raw
@@ -513,10 +594,41 @@ def main(argv=None):
 
     report, agg_b, agg_a = render(data, pads, rows, deviations, prepad_rows,
                                   slack_result, profile_mismatches)
+
+    # LA-960: the pre-fix PRINTED the bias checks and then ignored them --
+    # deviations from one-probe-per-pad, source-side padding reactions,
+    # and survival-trajectory mismatches never invalidated the matched
+    # table, so the checks were decorative.  They now gate interpretation:
+    # any failure degrades the verdict machine-readably, because a biased
+    # equalisation means the matching did not isolate the diversity
+    # variable the table claims to measure.
+    prepad_reactive = [r for r in prepad_rows
+                       if r["pre_count"] != r["post_count"]
+                       or r["pre_probes"] != r["post_probes"]]
+    bias_failures = {
+        "pad_additivity_deviations": len(deviations),
+        "source_side_padding_reactions": len(prepad_reactive),
+        "survival_trajectory_mismatches": len(profile_mismatches),
+    }
+    n_failed = sum(1 for v in bias_failures.values() if v)
+    if n_failed:
+        validity = ("degraded_bias_checks_failed: equalisation neutrality "
+                    "not established; matched-table diffs are not evidence "
+                    "of the diversity variable in isolation")
+    else:
+        validity = "valid_bias_checks_passed"
+    verdict = {
+        "aggregate_before": agg_b,
+        "aggregate_after": agg_a,
+        "bias_check_failures": bias_failures,
+        "validity": validity,
+    }
     print(report)
     print()
     print("VERDICT INPUTS: before %s -> after %s"
           % (json.dumps(agg_b), json.dumps(agg_a)))
+    print("VERDICT VALIDITY: %s (failures: %s)"
+          % (validity, json.dumps(bias_failures)))
 
     if args.json:
         cells = [{"task": name, "family": fam, "seed": seed,
@@ -527,6 +639,8 @@ def main(argv=None):
                  for (name, fam, seed), rec in sorted(data.items())]
         with open(args.json, "w", encoding="utf-8") as f:
             json.dump({"aggregate_before": agg_b, "aggregate_after": agg_a,
+                       "validity": verdict["validity"],
+                       "bias_check_failures": bias_failures,
                        "rows": rows, "cells": cells,
                        "pad_deviations": deviations, "prepad": prepad_rows,
                        "profile_mismatches": profile_mismatches,
