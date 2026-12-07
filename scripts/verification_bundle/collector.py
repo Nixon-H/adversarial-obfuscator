@@ -45,6 +45,30 @@ PROOF_GLOBS = {"proofs/**/*.json", "certificates/**/*.json", "ledger*.json", "ev
 ATTACK_GLOBS = {"redteam/**/*.json", "attacks/**/*.json", "adversarial_bench_report.json"}
 
 
+def sensitivity_classification(fpath: str, category: str) -> str:
+    """Coarse sensitivity label for external-auditor bundle entries.
+
+    LA-1011: size and directory exclusions bound bulk collection, but an
+    external-auditor artifact also needs machine-readable sensitivity
+    classification.  The label is deliberately conservative and does not
+    claim content secrecy proof: credential-shaped filenames are restricted,
+    repository source is public implementation context, and other build
+    products are operational evidence requiring recipient-appropriate handling.
+    """
+    name = os.path.basename(fpath).lower()
+    credential_names = {
+        "runtime.licence", "nx_seal_shard.hex", "nx_table_shard.hex",
+        "honey.secret.hex", "provenance.private.hex",
+    }
+    credential_exts = {".key", ".pem", ".licence", ".license", ".secret"}
+    if (name in credential_names or os.path.splitext(name)[1] in credential_exts
+            or "credential" in name or "private_key" in name):
+        return "restricted-credential-shaped"
+    if category == "source":
+        return "public-source"
+    return "operational-evidence"
+
+
 class ArtifactCollector:
     """Discovers and hashes build artefacts for verification bundle inclusion.
 
@@ -169,12 +193,14 @@ class ArtifactCollector:
                             entry = build_manifest_entry(fpath, f"sources/{rel}")
                             entry["archive_rel"] = f"sources/{rel}"
                             entry["category"] = "source"
+                            entry["sensitivity"] = sensitivity_classification(fpath, "source")
                             self._source_refs.append(entry)
                             self._entries.append(entry)
         if self.payload_path and os.path.isfile(self.payload_path):
             entry = build_manifest_entry(self.payload_path, f"sources/{os.path.basename(self.payload_path)}")
             entry["archive_rel"] = f"sources/{os.path.basename(self.payload_path)}"
             entry["category"] = "source"
+            entry["sensitivity"] = sensitivity_classification(self.payload_path, "source")
             self._source_refs.append(entry)
             self._entries.append(entry)
 
@@ -185,6 +211,7 @@ class ArtifactCollector:
             entry = build_manifest_entry(fpath, arcname)
             entry["archive_rel"] = arcname
             entry["category"] = "benchmark"
+            entry["sensitivity"] = sensitivity_classification(fpath, "benchmark")
             self._benchmarks.append(entry)
             self._entries.append(entry)
 
@@ -195,6 +222,7 @@ class ArtifactCollector:
             entry = build_manifest_entry(fpath, arcname)
             entry["archive_rel"] = arcname
             entry["category"] = "trace"
+            entry["sensitivity"] = sensitivity_classification(fpath, "trace")
             self._traces.append(entry)
             self._entries.append(entry)
 
@@ -205,6 +233,7 @@ class ArtifactCollector:
             entry = build_manifest_entry(fpath, arcname)
             entry["archive_rel"] = arcname
             entry["category"] = "proof"
+            entry["sensitivity"] = sensitivity_classification(fpath, "proof")
             self._proof_artifacts.append(entry)
             self._entries.append(entry)
 
@@ -215,6 +244,7 @@ class ArtifactCollector:
             entry = build_manifest_entry(fpath, arcname)
             entry["archive_rel"] = arcname
             entry["category"] = "attack"
+            entry["sensitivity"] = sensitivity_classification(fpath, "attack")
             self._attack_artifacts.append(entry)
             self._entries.append(entry)
 
@@ -231,6 +261,10 @@ class ArtifactCollector:
                 "excluded_dir_components": sorted(EXCLUDED_DIR_COMPONENTS),
             },
             "excluded_files": list(self._excluded_files),
+            "sensitivity_counts": {
+                label: sum(1 for entry in self._entries if entry.get("sensitivity") == label)
+                for label in sorted({entry.get("sensitivity", "unclassified") for entry in self._entries})
+            },
             "source_references": len(self._source_refs),
             "benchmarks": len(self._benchmarks),
             "traces": len(self._traces),

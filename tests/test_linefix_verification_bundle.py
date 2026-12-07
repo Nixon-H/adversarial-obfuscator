@@ -32,6 +32,22 @@ def test_la1011_summary_surfaces_exclusions():
     assert "exclusion_policy" in src
 
 
+def test_la1011_entries_carry_sensitivity_classification(tmp_path):
+    """External-auditor bundles must distinguish public source from sensitive-shaped evidence."""
+    from scripts.verification_bundle.collector import ArtifactCollector, sensitivity_classification
+    assert sensitivity_classification("repo/scripts/build.py", "source") == "public-source"
+    assert sensitivity_classification("run/runtime.licence", "proof") == "restricted-credential-shaped"
+    assert sensitivity_classification("run/benchmark.json", "benchmark") == "operational-evidence"
+
+    (tmp_path / "proofs").mkdir()
+    (tmp_path / "proofs" / "credential-report.json").write_text("{}")
+    collector = ArtifactCollector(str(tmp_path), None)
+    summary = collector.collect_all()
+    proofs = summary["proofs_list"]
+    assert proofs and proofs[0]["sensitivity"] == "restricted-credential-shaped"
+    assert summary["sensitivity_counts"]["restricted-credential-shaped"] == 1
+
+
 def test_la1012_manifest_certifies_archived_bytes():
     src = open(ROOT + "/scripts/verification_bundle/bundler.py", encoding="utf-8").read()
     code = "\n".join(ln for ln in src.splitlines() if not ln.strip().startswith("#"))
