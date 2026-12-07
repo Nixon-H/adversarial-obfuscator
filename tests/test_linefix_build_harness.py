@@ -1449,3 +1449,36 @@ def test_la1311_entropy_flatten_strict_improvement():
     assert "entropy_spread(orig_map) + 1.0" not in src
     assert "entropy_spread(flat_map) < entropy_spread(orig_map)" in src
     assert "test_chaff_block_entropy_honest_coherent_contract" in src
+
+
+def test_la1312_excepthook_restored():
+    src = open(ROOT + "/tests/test_traceback_suppression.py", encoding="utf-8").read()
+    assert "saved_hook = sys.excepthook" in src
+    assert "sys.excepthook = saved_hook" in src
+
+
+def test_la1313_sbom_dynamic_import_scan():
+    src = open(ROOT + "/tests/test_sbom.py", encoding="utf-8").read()
+    assert "import_module" in src
+    assert "__import__" in src
+
+
+def test_la1314_walrus_counts_honestly():
+    src = open(ROOT + "/tests/fixtures/portable/constructs_source.py", encoding="utf-8").read()
+    assert "n += len(chunk)" in src
+    assert "n += 2" not in src
+    gate = open(ROOT + "/tests/test_artefact_gate.py", encoding="utf-8").read()
+    assert "walrus_count([1, 2, 3, 4, 5]) == 5" in gate
+
+
+def test_la1315_ast_consumption_scan():
+    src = open(ROOT + "/tests/test_cli_flags.py", encoding="utf-8").read()
+    assert "_ast_consumed_dests" in src
+    assert "ast.Attribute" in src
+
+
+def test_la1316_bench_echoes_host_independent():
+    src = open(ROOT + "/tests/test_name_echo_leak.py", encoding="utf-8").read()
+    assert "pytest.skip(\"bench payload not present" not in src
+    assert "os.path.exists(payload)" not in src
+    assert "bench_echoes" in src

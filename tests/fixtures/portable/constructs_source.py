@@ -70,9 +70,13 @@ def classify(point):
 
 
 def walrus_count(values):
+    # LA-1314: this used to advance by whole two-item chunks and return 6
+    # for five input values -- a semantic miscount the artefact test then
+    # pinned, hiding corruption rather than exposing it. Count honestly;
+    # the walrus construct under test is unchanged.
     n = 0
     while (chunk := values[n:n + 2]) != []:
-        n += 2
+        n += len(chunk)
     return n
 
 

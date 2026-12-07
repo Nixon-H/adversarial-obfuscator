@@ -81,12 +81,31 @@ def test_no_network_usage():
         "smtplib",
     }
     imported = set()
+    dynamic = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             imported.update(a.name.split(".")[0] for a in node.names)
         elif isinstance(node, ast.ImportFrom) and node.module:
             imported.add(node.module.split(".")[0])
+        elif isinstance(node, ast.Call) and node.args:
+            # LA-1313: dynamic loading must not evade the ban. Catch
+            # __import__("socket") and importlib.import_module("socket")
+            # with literal module names.
+            target = None
+            if isinstance(node.func, ast.Name) and node.func.id == "__import__":
+                target = "__import__"
+            elif (isinstance(node.func, ast.Attribute)
+                  and node.func.attr == "import_module"):
+                target = "import_module"
+            if target and isinstance(node.args[0], ast.Constant) \
+                    and isinstance(node.args[0].value, str):
+                mod = node.args[0].value.split(".")[0]
+                if mod in banned:
+                    dynamic.add("%s(%r)" % (target, node.args[0].value))
     assert not (imported & banned), imported & banned
+    assert not dynamic, (
+        "dynamic import of network-capable modules evades the syntactic "
+        "ban: %r" % sorted(dynamic))
 
 
 def test_deterministic_modulo_timestamp(tmp_path):

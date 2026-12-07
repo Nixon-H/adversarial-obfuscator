@@ -95,13 +95,31 @@ def test_a_name_inside_a_longer_word_is_not_an_exact_hit():
 
 
 def test_the_bench_payload_is_flagged():
-    """The payload this finding came from must trip the detector."""
-    payload = "/tmp/rea-run-rea/payload.py"
-    if not os.path.exists(payload):
-        import pytest
-        pytest.skip("bench payload not present on this host")
-    with open(payload, encoding="utf-8") as fh:
-        kinds = _kinds(fh.read())
+    """The echo patterns the bench payload carried must trip the detector.
+
+    LA-1316: this used to read /tmp/rea-run-rea/payload.py and skip on
+    every host except the one machine where the bench ran -- the exact
+    payload regression was tested nowhere. The detector contract the
+    bench payload exercised is reconstructible exactly: an exact-name
+    echo (evens), and stem echoes of Descriptor and walrus_count. Pin
+    those patterns inline so the regression runs on every host.
+    """
+    bench_echoes = (
+        "def evens(limit):\n"
+        "    return [n for n in range(limit) if n % 2 == 0]\n"
+        "\n"
+        "class Descriptor:\n"
+        "    pass\n"
+        "\n"
+        "def walrus_count(values):\n"
+        "    return len(values)\n"
+        "\n"
+        "def main():\n"
+        "    print('evens:', evens(9))\n"      # exact-name echo
+        "    print('Descrip:', Descriptor())\n"  # stem echo of Descriptor
+        "    print('walrus:', walrus_count([1, 2]))\n"  # stem echo
+    )
+    kinds = _kinds(bench_echoes)
     assert ("evens", "exact") in kinds
     assert ("Descriptor", "stem") in kinds
     assert ("walrus_count", "stem") in kinds

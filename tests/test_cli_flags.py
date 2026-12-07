@@ -13,6 +13,7 @@ in the help text, and did nothing.
 These tests close that class structurally, so it cannot reopen.
 """
 import argparse
+import ast
 import inspect
 import os
 import re
@@ -50,19 +51,49 @@ def test_main_does_not_rebuild_the_namespace():
         "becomes a silently ignored flag")
 
 
+def _ast_consumed_dests(module_source):
+    """Dests read off a variable named ``args`` anywhere in REAL syntax.
+
+    LA-1315: the regex version of this scan counted text inside comments,
+    docstrings, dead code and unrelated command paths -- a flag could be
+    advertised and unwired while a comment mentioning it satisfied the
+    check. The AST never contains comments or docstring text, so every
+    hit here is at least a real attribute load or getattr call on an
+    object literally named ``args``.
+    """
+    tree = ast.parse(module_source)
+    consumed = set()
+    for node in ast.walk(tree):
+        # args.<dest> attribute loads
+        if (isinstance(node, ast.Attribute)
+                and isinstance(node.value, ast.Name)
+                and node.value.id == "args"):
+            consumed.add(node.attr)
+        # getattr(args, "<dest>") calls
+        if (isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "getattr"
+                and len(node.args) >= 2
+                and isinstance(node.args[0], ast.Name)
+                and node.args[0].id == "args"
+                and isinstance(node.args[1], ast.Constant)
+                and isinstance(node.args[1].value, str)):
+            consumed.add(node.args[1].value)
+    return consumed
+
+
 def test_every_build_flag_is_consumed():
     """Every flag the build subcommand advertises must be read."""
     parser = _build_parser()
     build = parser._subparsers._group_actions[0].choices["build"]
     module_source = inspect.getsource(sys.modules["obfuscator.core.pipeline"])
 
+    consumed = _ast_consumed_dests(module_source)
     unread = []
     for action in build._actions:
         if not action.option_strings or action.dest in ("help", argparse.SUPPRESS):
             continue
-        patterns = [r"\bargs\.%s\b" % re.escape(action.dest),
-                    r"getattr\(\s*args\s*,\s*['\"]%s['\"]" % re.escape(action.dest)]
-        if not any(re.search(p, module_source) for p in patterns):
+        if action.dest not in consumed:
             unread.append("%s (dest=%s)" % (action.option_strings[0],
                                             action.dest))
     assert not unread, ("flags that are declared but never read: %r"

@@ -91,13 +91,28 @@ def _cut_at_statement_boundary(template, limit=2600):
 def test_suppression_installed_first():
     frag = _head_frag()
     ns = {"__name__": "tb_head"}
+    # LA-1312: the fragment installs process-global state (tracebacklimit
+    # AND a quiet excepthook); restoring only one of them leaked the
+    # loader-specific suppression hook into every subsequent test in the
+    # pytest session. Save and restore BOTH.
+    # tracebacklimit is a LAZY attribute: it does not exist until first
+    # assignment, so correct restoration means deleting it again when it
+    # was absent, not inventing a value (the old restore-to-1000 silently
+    # created state the interpreter never had).
+    saved_limit = getattr(sys, "tracebacklimit", None)
+    had_limit = hasattr(sys, "tracebacklimit")
+    saved_hook = sys.excepthook
     exec(compile(frag, "<frag>", "exec"), ns)
     try:
         assert sys.tracebacklimit == 0, sys.tracebacklimit
         assert getattr(sys.excepthook, "__name__", "") == \
             "_nx_quiet_excepthook", sys.excepthook
     finally:
-        sys.tracebacklimit = 1000
+        if had_limit:
+            sys.tracebacklimit = saved_limit
+        elif hasattr(sys, "tracebacklimit"):
+            del sys.tracebacklimit
+        sys.excepthook = saved_hook
 
 
 def test_loader_failure_is_silent_by_default():
