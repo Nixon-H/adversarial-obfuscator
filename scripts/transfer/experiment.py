@@ -203,6 +203,25 @@ def run_program(prog_entry, out_dir, n_per_arm, attack_arms=("static",),
         }
     rep["elapsed_s"] = round(time.monotonic() - t0, 1)
     rep["artifact_write_failures"] = artifact_write_failures
+    # LA-918: semantic-gate exclusions create SURVIVOR-BIASED transfer
+    # distributions -- scores describe only variants the obfuscator
+    # happened to generate correctly, not the intended build
+    # distribution.  Exclusion rates per arm are now machine-readable
+    # inference evidence, and the survivor-bias caveat is declared on
+    # the report itself rather than left implicit.
+    total_builds = len(builds) + len(excluded)
+    per_arm_excl: dict = {}
+    for ex in excluded:
+        per_arm_excl[ex.get("arm", "?")] = per_arm_excl.get(ex.get("arm", "?"), 0) + 1
+    rep["exclusion_analysis"] = {
+        "total_builds": total_builds,
+        "excluded_count": len(excluded),
+        "exclusion_rate": round(len(excluded) / max(total_builds, 1), 4),
+        "per_arm_excluded": per_arm_excl,
+        "survivor_bias_note": (
+            "transfer scores describe only semantic-gate survivors; "
+            "excluded variants are not represented in inference"),
+    }
     with open(os.path.join(out_dir, "experiment.json"), "w",
               encoding="utf-8") as f:
         json.dump(rep, f, indent=2, sort_keys=True)
