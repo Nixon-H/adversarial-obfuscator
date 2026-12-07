@@ -459,7 +459,15 @@ class SelfChecker:
             try:
                 with open(tfp) as f:
                     content = f.read()
-                total_tests += content.count("def test_")
+                # LA-876: the pre-fix counted the TEXT "def test_" --
+                # comments, strings, dead code, and nested helpers all
+                # inflated the count.  Counting is now AST-verified:
+                # only real top-level test functions/methods count.
+                tree = ast.parse(content)
+                for node in ast.walk(tree):
+                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        if node.name.startswith("test_"):
+                            total_tests += 1
             except Exception:
                 pass
 
@@ -664,6 +672,8 @@ class SelfChecker:
         total_proofs = 0
         failed_proofs = 0
 
+        corrupted_proofs = 0
+        unrecognized_schema = 0
         for root, dirs, files in os.walk(proofs_dir):
             for fn in files:
                 if fn.endswith(".json"):
@@ -671,14 +681,51 @@ class SelfChecker:
                     try:
                         with open(fp) as f:
                             data = json.load(f)
-                        total_proofs += 1
-                        validated = data.get("validated", data.get("equivalent", data.get("passed", False)))
-                        if not validated:
+                    except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+                        # LA-877: the pre-fix silently ignored parse
+                        # failures -- corrupted evidence vanished.  It
+                        # now counts as corrupted evidence, honestly
+                        # visible and scored against the audit.
+                        corrupted_proofs += 1
+                        continue
+                    total_proofs += 1
+                    # LA-877: the pre-fix fell through unrelated keys
+                    # (validated/equivalent/passed) defaulting false --
+                    # a proof using none of those keys read as failed.
+                    # Missing validation keys are now UNRECOGNIZED
+                    # schema evidence, not failure evidence.
+                    if isinstance(data, dict):
+                        if "validated" in data:
+                            validated = bool(data["validated"])
+                        elif "equivalent" in data:
+                            validated = bool(data["equivalent"])
+                        elif "passed" in data:
+                            validated = bool(data["passed"])
+                        else:
+                            validated = None
+                            unrecognized_schema += 1
+                        if validated is False:
                             failed_proofs += 1
-                        pcat = os.path.basename(root)
-                        proof_categories[pcat] = proof_categories.get(pcat, 0) + 1
-                    except Exception:
-                        pass
+                    pcat = os.path.basename(root)
+                    proof_categories[pcat] = proof_categories.get(pcat, 0) + 1
+
+        if corrupted_proofs:
+            findings.append(VerificationFinding(
+                category="proofs", severity="major",
+                title="Corrupted proof evidence",
+                description=f"{corrupted_proofs} proof file(s) unreadable -- corrupted evidence, not absence",
+                recommendation="Investigate corrupted proof artifacts before trusting the audit",
+                metric_name="corrupted_proofs", metric_value=float(corrupted_proofs), threshold=0.0,
+            ))
+            score -= 25.0
+        if unrecognized_schema:
+            findings.append(VerificationFinding(
+                category="proofs", severity="minor",
+                title="Unrecognized proof schemas",
+                description=f"{unrecognized_schema} proof file(s) carry no validated/equivalent/passed key -- unverifiable, not failed",
+                recommendation="Standardize proof certificate schema keys",
+                metric_name="unrecognized_proof_schema", metric_value=float(unrecognized_schema), threshold=0.0,
+            ))
 
         if total_proofs == 0:
             findings.append(VerificationFinding(

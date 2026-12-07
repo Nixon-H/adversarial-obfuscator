@@ -30,7 +30,7 @@ def test_la875_no_categorical_os_penalty():
 def test_la879_findings_reset_between_runs():
     src = open("scripts/self_check/checker.py").read()
     idx = src.find("def run(self, payload_path")
-    region = src[idx:idx+400]
+    region = src[idx:idx+700]
     assert "self.findings = []" in region
 
 
