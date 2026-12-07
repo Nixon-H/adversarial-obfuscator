@@ -19,6 +19,8 @@ that survives in a document, and a document that contradicts its own tables.
 
 import os
 import re
+import subprocess
+import sys
 
 import pytest
 
@@ -182,6 +184,18 @@ def test_reproduce_script_exists_and_is_runnable():
     for table in ("table_singleton", "table_module_size", "table_diversity",
                   "table_fixed_build", "table_fault_control", "table_authoring"):
         assert "def %s(" % table in src, "reproduce.py lost %s" % table
+
+    # The invocation must exercise the real CLI, regeneration, verification,
+    # machine-readable verdict, and process exit contract.  `authoring` is the
+    # deterministic cheap lane suitable for mandatory regression coverage; the
+    # expensive measurement lanes remain available through the same CLI.
+    run = subprocess.run(
+        [sys.executable, path, "--tables", "authoring"],
+        capture_output=True, text=True, timeout=30, cwd=ROOT)
+    assert run.returncode == 0, run.stdout[-500:] + run.stderr[-500:]
+    assert "authoring" in run.stdout
+    assert "verification: 1 match, 0 drift" in run.stdout
+    assert '"measurement": "authoring"' in run.stdout
 
 
 def test_paper_defect_count_matches_the_table():

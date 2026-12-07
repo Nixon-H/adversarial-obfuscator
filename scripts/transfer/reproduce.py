@@ -235,7 +235,7 @@ def table_fault_control():
 def table_authoring():
     """Documents claim 33 properties across the synthetic tasks, 1-2 essential."""
     total = sum(len(t["props"]) for t in SYNTH.values())
-    return "authoring", {"properties": total}, None, "38 properties across 9 tasks"
+    return "authoring", {"properties": total, "tasks": len(SYNTH)}, None, "38 properties across 9 tasks"
 
 
 
@@ -380,11 +380,32 @@ def verify_rows(rows, rtol=0.05):
     return verdicts
 
 
-def main():
-    rows = [table_singleton(), table_module_size(), table_diversity(),
-            table_fixed_build(), table_fault_control(), table_authoring(),
-            table_calibration(), table_sibling_substitution(),
-            table_diversity_sd(), table_blind_baseline()]
+def main(argv=None):
+    import argparse
+    parser = argparse.ArgumentParser(
+        description="regenerate the research-document measurements")
+    parser.add_argument(
+        "--tables", default="all",
+        help="comma-separated table names to regenerate, or 'all' (default)")
+    args = parser.parse_args(argv)
+    producers = {
+        "singleton": table_singleton,
+        "module-size": table_module_size,
+        "diversity": table_diversity,
+        "fixed-build": table_fixed_build,
+        "fault-control": table_fault_control,
+        "authoring": table_authoring,
+        "calibration": table_calibration,
+        "sibling-substitution": table_sibling_substitution,
+        "diversity-sd": table_diversity_sd,
+        "blind-baseline": table_blind_baseline,
+    }
+    names = list(producers) if args.tables == "all" else [
+        part.strip() for part in args.tables.split(",") if part.strip()]
+    unknown = [name for name in names if name not in producers]
+    if unknown:
+        parser.error("unknown table(s): " + ", ".join(unknown))
+    rows = [producers[name]() for name in names]
     width = max(len(r[0]) for r in rows)
     print("%-*s | %-58s | documents claim" % (width, "measurement", "regenerated"))
     print("-" * (width + 62 + 40))

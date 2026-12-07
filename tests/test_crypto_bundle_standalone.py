@@ -15,6 +15,7 @@ size. Assertions are read from the implementation, not restated.
 This module asserts NOTHING about cryptographic soundness. A green suite here
 means the description is accurate, not that the design is good.
 """
+import copy
 import hashlib
 import os
 import sys
@@ -127,15 +128,27 @@ def test_the_bundle_keystream_formula_reproduces_the_implementation():
 
 
 def test_the_bundle_ordering_claim_holds():
-    """§6 claims verification precedes plaintext use."""
-    import inspect
-    src = inspect.getsource(ss.stream_join)
-    lines = [ln.strip() for ln in src.splitlines()]
-    verify_at = next(i for i, ln in enumerate(lines) if "compare_digest" in ln)
-    extend_at = next(i for i, ln in enumerate(lines) if "joined.extend" in ln)
-    assert verify_at < extend_at, (
-        "§6 tells the reviewer that no plaintext is used before its tag "
-        "verifies; stream_join now does the opposite")
+    """Malformed ciphertext must fail closed rather than expose plaintext."""
+    plaintext = b"SECTION-PLAINTEXT-CANARY" * 11
+    key = b"K" * 32
+    pack = ss.split_sealed(plaintext, sections=3, key=key, nonce_seed=b"order")
+    assert bytes(ss.stream_join(pack, key)) == plaintext
+
+    for corrupt_section in range(3):
+        for byte_index in (0, -1):
+            malformed = copy.deepcopy(pack)
+            raw = bytearray(bytes.fromhex(
+                malformed["sections"][corrupt_section]["data"]))
+            raw[byte_index] ^= 1
+            malformed["sections"][corrupt_section]["data"] = bytes(raw).hex()
+            try:
+                ss.stream_join(malformed, key)
+            except ValueError as exc:
+                assert "integrity failure" in str(exc) or "truncated" in str(exc)
+            else:
+                raise AssertionError(
+                    "corrupt section %d byte %d produced plaintext instead of "
+                    "failing authentication" % (corrupt_section, byte_index))
 
 
 def test_the_bundle_tag_length_is_the_implementation():

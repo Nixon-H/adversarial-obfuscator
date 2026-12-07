@@ -141,13 +141,63 @@ class TestNativeCorpus:
         )
 
     def test_kept_sources_are_referenced_by_the_build(self):
-        text = "\n".join(
-            (ROOT / rel).read_text(errors="replace")
-            for rel in BUILD_REFERERS
-            if (ROOT / rel).exists()
-        )
-        for name in KEPT_NATIVE:
-            assert name in text, f"native/{name} is kept but no build file references it"
+        """Require compilation-consumption structure, not prose substrings."""
+        import ast
+
+        # The C-core builder's actual source tuple is the input list passed
+        # to the compiler; importing it tests the same object production uses.
+        from obfuscator.core import c_core_build
+        assert "native/core.cpp" in c_core_build.SOURCES
+        assert "native/whitebox_feistel.cpp" in c_core_build.SOURCES
+
+        # Makefile evidence must come from active recipe command lines, not
+        # comments, target names, or documentation elsewhere in the file.
+        def recipe_lines(target):
+            lines = (ROOT / "Makefile").read_text().splitlines()
+            collecting = False
+            recipes = []
+            for line in lines:
+                if line.startswith(target + ":"):
+                    collecting = True
+                    continue
+                if collecting and line and not line.startswith(("\t", " ")) \
+                        and ":" in line:
+                    break
+                if collecting and line.startswith("\t"):
+                    recipes.append(line.split("#", 1)[0])
+            return "\n".join(recipes)
+
+        assert "native/simd_vm.c" in recipe_lines("simd-vm-c")
+        assert "native/simd_vm_test.c" in recipe_lines("simd-vm-c")
+        assert "native/core_abi_test.cpp" in recipe_lines("abi-test")
+
+        # pe_load_config.c is consumed by the farm driver's Extension sources;
+        # the exact tuple entry is production data, not a prose mention.
+        from obfuscator.core import utils as core_utils
+        assert ("pe_load_config.c", "native/pe_load_config.c") in \
+            core_utils.FARM_DRIVER_DATA
+
+        # enforcement.c must occur inside the generated setup.py Extension
+        # source list.  Extract the `setup_content` template AST node and
+        # inspect its constant fragments: this is emitted compile code, not
+        # comments, docstrings, dead branches, or prose.
+        tree = ast.parse((ROOT / "obfuscator/core/pipeline.py").read_text())
+        setup_templates = []
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Assign):
+                continue
+            if not any(isinstance(target, ast.Name) and target.id == "setup_content"
+                       for target in node.targets):
+                continue
+            values = node.value.values if isinstance(node.value, ast.JoinedStr) else [node.value]
+            setup_templates.append("".join(
+                part.value for part in values
+                if isinstance(part, ast.Constant) and isinstance(part.value, str)))
+        assert setup_templates, "pipeline no longer emits a setup_content template"
+        enforcement_found = any(
+            '"enforcement.c"],' in template for template in setup_templates)
+        assert enforcement_found, (
+            "native/enforcement.c is not in the emitted Extension compile-input list")
 
     def test_archived_sources_are_not_in_the_tree(self):
         present = [n for n in ARCHIVED_NATIVE if (ROOT / "native" / n).exists()]

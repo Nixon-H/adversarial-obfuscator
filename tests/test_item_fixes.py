@@ -1,6 +1,7 @@
 """Tests for Item 13, 16, 31, 40, 45, 46, 60, 64, 67, 68, 70, 72, 74 fixes."""
 
 import os
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -78,8 +79,37 @@ def test_adaptive_classifier_loop_exists():
 
 
 # ── Item 60: SMT validation ───────────────────────────────────────────
+
+
+def test_smt_validation_reports_missing_z3_as_a_capability_failure():
+    """Dependency-independent boundary: absence is explicit, never silent."""
+    probe = r'''
+import sys
+class BlockZ3:
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname == "z3" or fullname.startswith("z3."):
+            raise ImportError("blocked for capability-boundary test")
+        return None
+sys.meta_path.insert(0, BlockZ3())
+from scripts.z3_optional import z3
+assert not z3
+try:
+    z3.Solver()
+except RuntimeError as exc:
+    assert "z3-solver is required" in str(exc)
+else:
+    raise AssertionError("missing z3 did not fail explicitly")
+print("missing-z3-explicit")
+'''
+    run = subprocess.run([sys.executable, "-c", probe], cwd=os.getcwd(),
+                         capture_output=True, text=True, timeout=15)
+    assert run.returncode == 0, run.stderr
+    assert "missing-z3-explicit" in run.stdout
+
+
 def test_smt_validator_real_z3():
-    # z3 is an optional dependency; without it the proof cannot run at all.
+    # z3-backed proof evidence is isolated from the dependency-independent
+    # capability-boundary test above.
     import pytest
     pytest.importorskip("z3")
     from scripts.validation.smt_validator import SMTValidator

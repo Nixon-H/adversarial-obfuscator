@@ -2463,3 +2463,32 @@ def test_la1387_leakage_benchmark_uses_dissimilar_workload():
     assert "BENCH_SRC_VARIANT" in src and "bench_ir_dissimilar" in src
     assert "test_comparison_workload_is_genuinely_dissimilar" in src
     assert "matched_functions" in src and "avg_ms < 50.0" in src
+
+
+def test_la1407_crypto_ordering_is_executed_authentication_evidence():
+    src = open(ROOT + "/tests/test_crypto_bundle_standalone.py", encoding="utf-8").read()
+    assert "Malformed ciphertext must fail closed" in src
+    assert "copy.deepcopy(pack)" in src and "ss.stream_join(malformed, key)" in src
+    assert "inspect.getsource(ss.stream_join)" not in src
+
+
+def test_la1416_native_build_references_are_compile_consumption_structure():
+    src = open(ROOT + "/tests/test_no_dead_code.py", encoding="utf-8").read()
+    assert "compilation-consumption structure" in src
+    assert "c_core_build.SOURCES" in src and "recipe_lines" in src
+    assert "setup_content" in src and "FARM_DRIVER_DATA" in src
+
+
+def test_la1421_reproduction_cli_executes_and_verifies_authoring_lane():
+    src = open(ROOT + "/tests/test_research_docs_consistency.py", encoding="utf-8").read()
+    assert "subprocess.run(" in src and '"--tables", "authoring"' in src
+    assert "verification: 1 match, 0 drift" in src
+    repro = open(ROOT + "/scripts/transfer/reproduce.py", encoding="utf-8").read()
+    assert "argparse.ArgumentParser" in repro and '"tasks": len(SYNTH)' in repro
+
+
+def test_la1439_smt_z3_capability_boundary_is_dependency_independent():
+    src = open(ROOT + "/tests/test_item_fixes.py", encoding="utf-8").read()
+    assert "test_smt_validation_reports_missing_z3_as_a_capability_failure" in src
+    assert "missing-z3-explicit" in src and "BlockZ3" in src
+    assert "capability-boundary test above" in src
