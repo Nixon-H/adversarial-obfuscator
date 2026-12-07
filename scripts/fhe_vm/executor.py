@@ -170,11 +170,44 @@ def verify_equivalence(original_ir, fhe_circuit: FHECircuit,
     fhe_path_failures = 0
     fhe_path_tested = 0
 
+    malformed = 0
     for inp in test_inputs:
-        padded = inp[:num_inputs]
-        while len(padded) < num_inputs:
-            padded.append(0)
-        expected = _evaluate_ir_plain(original_ir, padded, modulo=params.t)
+        # LA-538: short inputs used to be silently zero-padded, hiding
+        # arity errors in the caller's test set, and out-of-range values
+        # (>= plaintext modulus) were never validated.  Malformed inputs
+        # are verification errors counted as failures -- never silent
+        # participants in an equivalence verdict.
+        if len(inp) != num_inputs or any(
+                not isinstance(v, int) or v < 0 or v >= params.t for v in inp):
+            malformed += 1
+            total += 1
+            failures += 1
+            details.append({
+                'inputs': list(inp),
+                'expected': None,
+                'circuit_result': None,
+                'equivalent': False,
+                'input_error': 'malformed: wrong arity or out of plaintext-modulus range',
+            })
+            continue
+        padded = list(inp)
+        try:
+            expected = _evaluate_ir_plain(original_ir, padded, modulo=params.t)
+        except Exception as oracle_exc:
+            # LA-537: an oracle that cannot interpret the reference
+            # function (calls, phi nodes, unimplemented semantics) makes
+            # the function UNVERIFIABLE -- the verdict must say so rather
+            # than crash or fabricate either direction.
+            total += 1
+            failures += 1
+            details.append({
+                'inputs': list(inp),
+                'expected': None,
+                'circuit_result': None,
+                'equivalent': False,
+                'oracle_error': str(oracle_exc)[:200],
+            })
+            continue
 
         # LA-536: the pre-fix compared plaintext circuit evaluation
         # against the plaintext IR interpreter and never ran the FHE
@@ -214,11 +247,24 @@ def verify_equivalence(original_ir, fhe_circuit: FHECircuit,
             'equivalent': equivalent,
         })
 
-    covered_inputs = {
-        tuple((inp[:num_inputs] + [0] * max(0, num_inputs - len(inp))))
-        for inp in test_inputs
-    }
-    coverage_complete = len(covered_inputs) >= input_space_size
+    # LA-538: coverage_complete used to count unique (padded!) caller
+    # inputs against the input-space size -- sampled or malformed sets
+    # could be mislabeled complete.  Coverage is complete only when the
+    # tested valid inputs ARE the full Cartesian domain.
+    import itertools as _it
+    if input_space_size <= exhaustive_limit:
+        full_domain = {
+            tuple(values)
+            for values in _it.product(range(params.t), repeat=num_inputs)
+        }
+        tested_valid = {
+            tuple(inp) for inp in test_inputs
+            if len(inp) == num_inputs and all(
+                isinstance(v, int) and 0 <= v < params.t for v in inp)
+        }
+        coverage_complete = tested_valid >= full_domain
+    else:
+        coverage_complete = False
 
     return {
         'total': total,
@@ -230,6 +276,7 @@ def verify_equivalence(original_ir, fhe_circuit: FHECircuit,
         'equivalent': failures == 0 and coverage_complete,
         'sample_equivalent': failures == 0,
         'coverage_complete': coverage_complete,
+        'oracle_unverifiable': any('oracle_error' in d for d in details),
         'input_space_size': input_space_size,
         # LA-536: verdict provenance -- the positive proof now means the
         # ENCRYPTED pipeline was executed and matched, not plaintext-only
@@ -242,57 +289,195 @@ def verify_equivalence(original_ir, fhe_circuit: FHECircuit,
 
 
 def _evaluate_ir_plain(function, inputs: list[int], modulo: Optional[int] = None) -> int:
-    """Evaluate an IrFunction on plain integer inputs."""
-    from irgen.compile import IrValue  # noqa: F401 (this line binds a name used by an embedded template)
-    values: dict[int, int] = {}
+    """Evaluate an IrFunction on plain integer inputs.
+
+    LA-537: the pre-fix interpreted only blocks[0], ignored control flow
+    and calls, zero-substituted missing parameters and unresolved values,
+    and fell back to abs(last_val) when no return was interpreted -- an
+    oracle that could certify wrong functions or reject correct ones.
+    This oracle now:
+      * rejects arity mismatch loudly (never zero-padding parameters),
+      * executes multi-block control flow by following terminators
+        (br/cbr) with a step budget,
+      * raises OracleUnsupported for calls, phi nodes, or opcodes whose
+        semantics it does not implement -- equivalence verdicts for such
+        functions cannot be issued rather than being fabricated,
+      * raises OracleUnresolvable for values that resolve to nothing --
+        zero is never invented,
+      * requires a real interpreted return; there is no last-val fallback.
+    """
+    from irgen.compile import IrValue  # noqa: F401 (embedded template binding)
+
+    class OracleUnsupported(Exception):
+        pass
+
+    class OracleUnresolvable(Exception):
+        pass
+
+    if len(inputs) < len(function.params):
+        raise ValueError(
+            "_evaluate_ir_plain: arity mismatch -- function expects "
+            f"{len(function.params)} inputs, got {len(inputs)}")
+
     param_map: dict[str, int] = {}
     for i, (pname, _) in enumerate(function.params):
-        param_map[pname] = inputs[i] if i < len(inputs) else 0
-    block = function.blocks[0]
-    last_val = 0
-    for inst in block.instructions:
-        op = inst.opcode
-        if op == 'alloca':
-            if inst.result:
-                values[inst.result.id] = 0
-        elif op == 'store':
-            val = _resolve_ir_value(inst.operands[0], values, param_map)
-            if inst.operands[1] and hasattr(inst.operands[1], 'id'):
-                values[inst.operands[1].id] = val
-        elif op == 'load':
-            ptr = inst.operands[0]
-            if inst.result and hasattr(ptr, 'id'):
-                values[inst.result.id] = values.get(ptr.id, 0)
-                last_val = values[inst.result.id]
-        elif op == 'add':
-            l = _resolve_ir_value(inst.operands[0], values, param_map)
-            r = _resolve_ir_value(inst.operands[1], values, param_map)
-            if inst.result:
-                res = l + r
-                values[inst.result.id] = res % modulo if modulo else res
-                last_val = values[inst.result.id]
-        elif op == 'sub':
-            l = _resolve_ir_value(inst.operands[0], values, param_map)
-            r = _resolve_ir_value(inst.operands[1], values, param_map)
-            if inst.result:
-                res = l - r
-                values[inst.result.id] = res % modulo if modulo else res
-                last_val = values[inst.result.id]
-        elif op == 'mul':
-            l = _resolve_ir_value(inst.operands[0], values, param_map)
-            r = _resolve_ir_value(inst.operands[1], values, param_map)
-            if inst.result:
-                res = l * r
-                values[inst.result.id] = res % modulo if modulo else res
-                last_val = values[inst.result.id]
-        elif op == 'ret':
-            if inst.operands and len(inst.operands) >= 2:
-                return _resolve_ir_value(inst.operands[1], values, param_map)
-    if block.terminator and block.terminator.opcode == 'ret':
-        term_op = block.terminator
-        if len(term_op.operands) >= 2:
-            return _resolve_ir_value(term_op.operands[1], values, param_map)
-    return abs(last_val) % modulo if modulo else abs(last_val)
+        param_map[pname] = inputs[i]
+
+    def resolve(val, values) -> int:
+        resolved = _resolve_ir_value_strict(val, values, param_map)
+        if resolved is None:
+            raise OracleUnresolvable(f"unresolvable value: {val!r}")
+        return resolved
+
+    mod = lambda x: (x % modulo) if modulo else x  # noqa: E731
+    values: dict[int, int] = {}
+    blocks = {i: b for i, b in enumerate(function.blocks)}
+    if not blocks:
+        raise OracleUnsupported("function has no blocks")
+    # locate entry block: first in order
+    block_order = list(function.blocks)
+    current = block_order[0]
+    steps = 0
+    step_budget = 10000
+    ret_value = None
+
+    while current is not None:
+        steps += 1
+        if steps > step_budget:
+            raise OracleUnsupported("step budget exhausted (possible infinite loop)")
+        advance = None
+        for inst in current.instructions:
+            op = inst.opcode
+            if op == 'alloca':
+                if inst.result:
+                    values[inst.result.id] = 0
+            elif op == 'store':
+                val = resolve(inst.operands[0], values)
+                if inst.operands[1] and hasattr(inst.operands[1], 'id'):
+                    values[inst.operands[1].id] = val
+            elif op == 'load':
+                ptr = inst.operands[0]
+                if inst.result and hasattr(ptr, 'id'):
+                    if ptr.id not in values:
+                        raise OracleUnresolvable(f"load from never-stored slot {ptr.id}")
+                    values[inst.result.id] = values[ptr.id]
+            elif op in ('add', 'sub', 'mul'):
+                l = resolve(inst.operands[0], values)
+                r = resolve(inst.operands[1], values)
+                if inst.result:
+                    if op == 'add':
+                        values[inst.result.id] = mod(l + r)
+                    elif op == 'sub':
+                        values[inst.result.id] = mod(l - r)
+                    else:
+                        values[inst.result.id] = mod(l * r)
+            elif op in ('icmp', 'cmp'):
+                # comparisons resolve to 0/1 for branch decisions
+                l = resolve(inst.operands[0], values)
+                r = resolve(inst.operands[1], values)
+                pred = None
+                for o in inst.operands[2:]:
+                    if isinstance(o, str):
+                        pred = o
+                    elif hasattr(o, 'value') and isinstance(getattr(o, 'value'), str):
+                        pred = o.value
+                if pred is None and hasattr(inst, 'predicate'):
+                    pred = inst.predicate
+                if inst.result:
+                    if pred in (None, 'eq', 'eql', '=='):
+                        values[inst.result.id] = int(l == r)
+                    elif pred in ('ne', 'neq', '!='):
+                        values[inst.result.id] = int(l != r)
+                    elif pred in ('lt', 'slt', '<'):
+                        values[inst.result.id] = int(l < r)
+                    elif pred in ('le', 'sle', '<='):
+                        values[inst.result.id] = int(l <= r)
+                    elif pred in ('gt', 'sgt', '>'):
+                        values[inst.result.id] = int(l > r)
+                    elif pred in ('ge', 'sge', '>='):
+                        values[inst.result.id] = int(l >= r)
+                    else:
+                        raise OracleUnsupported(f"comparison predicate {pred!r}")
+            elif op == 'ret':
+                if inst.operands and len(inst.operands) >= 2:
+                    ret_value = resolve(inst.operands[1], values)
+                    return ret_value
+                raise OracleUnsupported("ret without value operand")
+            elif op in ('br', 'cbr', 'jmp', 'call', 'phi'):
+                # control flow handled at the terminator level; a mid-block
+                # instance of these is non-canonical
+                if op in ('call', 'phi'):
+                    raise OracleUnsupported(f"opcode {op!r} not interpretable")
+            else:
+                raise OracleUnsupported(f"opcode {op!r} not interpretable")
+        # follow terminator
+        term = getattr(current, 'terminator', None)
+        if term is None:
+            raise OracleUnsupported("block without terminator and no ret")
+        top = term.opcode
+        if top == 'ret':
+            if len(term.operands) >= 2:
+                return resolve(term.operands[1], values)
+            raise OracleUnsupported("ret terminator without value")
+        if top in ('br', 'jmp'):
+            target = term.operands[0] if term.operands else None
+            advance = _resolve_block_target(target, function)
+        elif top == 'cbr':
+            if len(term.operands) < 3:
+                raise OracleUnsupported("cbr missing operands")
+            cond = resolve(term.operands[0], values)
+            target = term.operands[1] if cond else term.operands[2]
+            advance = _resolve_block_target(target, function)
+        else:
+            raise OracleUnsupported(f"terminator {top!r} not interpretable")
+        if advance is None:
+            raise OracleUnresolvable("branch target did not resolve to a block")
+        current = advance
+
+    raise OracleUnsupported("no interpreted return -- evaluation fell off all blocks")
+
+
+def _resolve_block_target(target, function):
+    """Resolve a branch operand to a block object by index, label, or identity."""
+    if target is None:
+        return None
+    blocks = list(function.blocks)
+    if isinstance(target, int) and 0 <= target < len(blocks):
+        return blocks[target]
+    for b in blocks:
+        if target is b:
+            return b
+        if hasattr(target, 'id') and hasattr(b, 'id') and target.id == b.id:
+            return b
+        tname = getattr(target, 'name', None) or (target if isinstance(target, str) else None)
+        bname = getattr(b, 'name', None)
+        if tname is not None and bname is not None and tname == bname:
+            return b
+        if isinstance(tname, str) and bname is not None and tname.lstrip('%') == str(bname).lstrip('%'):
+            return b
+    return None
+
+
+def _resolve_ir_value_strict(val, values: dict[int, int], param_map: dict[str, int]):
+    """Strict resolution: returns None when nothing resolution exists --
+    the caller decides, zero is never invented."""
+    if isinstance(val, IrValue):
+        if val.id in values:
+            return values[val.id]
+        name = val.name or ''
+        if name in param_map:
+            return param_map[name]
+        stripped = name.lstrip('%')
+        if stripped != name and stripped in param_map:
+            return param_map[stripped]
+        try:
+            return int(name)
+        except (ValueError, TypeError):
+            return None
+    try:
+        return int(val)
+    except (ValueError, TypeError):
+        return None
 
 
 def _resolve_ir_value(val, values: dict[int, int],

@@ -110,10 +110,30 @@ class CircuitEvaluator:
         self.scheme = scheme
 
     def evaluate_plain(self, circuit: FHECircuit, inputs: list[int]) -> int:
+        """Reference evaluation in the FHE plaintext domain.
+
+        LA-533: missing inputs used to be silently substituted with zero,
+        producing valid-looking results for inputs the caller never
+        supplied and hiding semantic miscompilation.  Arity mismatch is
+        now a loud error.
+
+        LA-534: arithmetic here is modular (mod plaintext modulus t) BY
+        CONSTRUCTION -- that IS the FHE plaintext semantics, and the
+        encrypted evaluation computes exactly this.  Equivalence against
+        unwrapped Python integer functions holds only when the true
+        integer computation never exceeds the modulus; consumers needing
+        integer equivalence must validate range separately (or use a
+        modulus that provably contains the result).
+        """
+        if len(inputs) < len(circuit.input_gates):
+            raise ValueError(
+                "evaluate_plain: arity mismatch -- circuit expects "
+                f"{len(circuit.input_gates)} inputs, got {len(inputs)}; "
+                "missing inputs are never silently zero-substituted")
         values: dict[int, int] = {}
         for gid in circuit.input_gates:
             idx = circuit.input_gates.index(gid)
-            values[gid] = inputs[idx] if idx < len(inputs) else 0
+            values[gid] = inputs[idx]
         topological_order = self._topological_sort(circuit)
         for gid in topological_order:
             gate = circuit.gates[gid]
@@ -135,10 +155,15 @@ class CircuitEvaluator:
 
     def evaluate_encrypted(self, circuit: FHECircuit,
                            encrypted_inputs: list) -> tuple:
+        if len(encrypted_inputs) < len(circuit.input_gates):
+            raise ValueError(
+                "evaluate_encrypted: arity mismatch -- circuit expects "
+                f"{len(circuit.input_gates)} inputs, got {len(encrypted_inputs)}; "
+                "missing inputs are never silently zero-substituted")
         ct_values: dict[int, Any] = {}
         for gid in circuit.input_gates:
             idx = circuit.input_gates.index(gid)
-            ct_values[gid] = encrypted_inputs[idx] if idx < len(encrypted_inputs) else self.scheme.encrypt(0)
+            ct_values[gid] = encrypted_inputs[idx]
         topological_order = self._topological_sort(circuit)
         for gid in topological_order:
             gate = circuit.gates[gid]

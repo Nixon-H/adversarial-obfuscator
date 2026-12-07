@@ -90,6 +90,30 @@ RESISTANCE_BENCHMARK_PATTERNS = [
 ]
 
 
+def _filename_mentions_feature(fname: str, feature_name: str) -> bool:
+    """LA-528: association was unscoped substring matching -- a feature
+    named 'mem' or 'test' matched half the suite, and differently named
+    real tests were missed.  The feature name must appear as a TOKEN in
+    the filename: delimited by underscores, hyphens, dots, or the string
+    edges.  Names shorter than 4 characters are too ambiguous for
+    filename association at all and never match.
+    """
+    base = feature_name.replace("stage_", "")
+    candidates = {feature_name, base}
+    for cand in candidates:
+        if len(cand) < 4:
+            continue
+        idx = fname.find(cand)
+        while idx != -1:
+            left_ok = idx == 0 or fname[idx - 1] in "_-."
+            right = idx + len(cand)
+            right_ok = right >= len(fname) or fname[right] in "_-."
+            if left_ok and right_ok:
+                return True
+            idx = fname.find(cand, idx + 1)
+    return False
+
+
 class FeatureEffectivenessScorer:
     """
     FeatureEffectivenessScorer
@@ -187,27 +211,37 @@ class FeatureEffectivenessScorer:
         List of dicts with feature_name, package, file_path, docstring_purpose.
         """
         features: list[dict[str, Any]] = []
-        seen_names: set[str] = set()
+        # LA-527: discovery was nonrecursive and keyed uniqueness by file
+        # BASENAME -- `detector.py` in different packages collided and all
+        # but the first were silently dropped; nested submodules below one
+        # level were never discovered at all.  Discovery now walks the
+        # full tree and keys uniqueness by the package-qualified path.
+        seen_keys: set[str] = set()
 
-        # Discover from scripts subdirectories (feature packages)
+        # Discover from scripts subdirectories (feature packages), recursively
         for name in os.listdir(self.scripts_dir):
             pkg_dir = os.path.join(self.scripts_dir, name)
             if not os.path.isdir(pkg_dir) or name.startswith("__") or name in ("stages", "build.py"):
                 continue
-            for fname in os.listdir(pkg_dir):
-                if not fname.endswith(".py") or fname.startswith("__"):
-                    continue
-                fpath = os.path.join(pkg_dir, fname)
-                purpose = self._extract_purpose(fpath)
-                fname_clean = fname.replace(".py", "")
-                if fname_clean not in seen_names:
-                    seen_names.add(fname_clean)
-                    features.append({
-                        "feature_name": fname_clean,
-                        "package": name,
-                        "file_path": fpath,
-                        "docstring_purpose": purpose,
-                    })
+            for dirpath, dirnames, filenames in os.walk(pkg_dir):
+                dirnames[:] = [d for d in dirnames if not d.startswith("__")]
+                for fname in filenames:
+                    if not fname.endswith(".py") or fname.startswith("__"):
+                        continue
+                    fpath = os.path.join(dirpath, fname)
+                    purpose = self._extract_purpose(fpath)
+                    fname_clean = fname.replace(".py", "")
+                    rel = os.path.relpath(fpath, self.scripts_dir)
+                    unique_key = rel.replace(os.sep, ".").replace(".py", "")
+                    if unique_key not in seen_keys:
+                        seen_keys.add(unique_key)
+                        features.append({
+                            "feature_name": fname_clean,
+                            "package": name,
+                            "qualified_name": unique_key,
+                            "file_path": fpath,
+                            "docstring_purpose": purpose,
+                        })
 
         # Also discover phase files
         stages_dir = os.path.join(self.scripts_dir, "stages")
@@ -218,11 +252,14 @@ class FeatureEffectivenessScorer:
                 fpath = os.path.join(stages_dir, fname)
                 purpose = self._extract_purpose(fpath)
                 fname_clean = fname.replace(".py", "")
-                if fname_clean not in seen_names:
-                    seen_names.add(fname_clean)
+                rel = os.path.relpath(fpath, self.scripts_dir)
+                unique_key = rel.replace(os.sep, ".").replace(".py", "")
+                if unique_key not in seen_keys:
+                    seen_keys.add(unique_key)
                     features.append({
                         "feature_name": fname_clean,
                         "package": "stages",
+                        "qualified_name": unique_key,
                         "file_path": fpath,
                         "docstring_purpose": purpose,
                     })
@@ -339,12 +376,13 @@ class FeatureEffectivenessScorer:
         tests: list[str] = []
         if not os.path.isdir(self.tests_dir):
             return tests
-        for fname in os.listdir(self.tests_dir):
-            if not fname.endswith(".py"):
-                continue
-            if feature_name.replace("stage_", "") in fname or feature_name in fname:
-                if fname.startswith("test_"):
-                    tests.append(os.path.join(self.tests_dir, fname))
+        for dirpath, _dirnames, filenames in os.walk(self.tests_dir):
+            for fname in filenames:
+                if not fname.endswith(".py"):
+                    continue
+                if _filename_mentions_feature(fname, feature_name):
+                    if fname.startswith("test_"):
+                        tests.append(os.path.join(dirpath, fname))
         return tests
 
     def _find_benchmarks(self, feature_name: str) -> list[str]:
@@ -363,12 +401,13 @@ class FeatureEffectivenessScorer:
         benches: list[str] = []
         if not os.path.isdir(self.tests_dir):
             return benches
-        for fname in os.listdir(self.tests_dir):
-            if not fname.endswith(".py"):
-                continue
-            if feature_name.replace("stage_", "") in fname or feature_name in fname:
-                if fname.startswith("bench_"):
-                    benches.append(os.path.join(self.tests_dir, fname))
+        for dirpath, _dirnames, filenames in os.walk(self.tests_dir):
+            for fname in filenames:
+                if not fname.endswith(".py"):
+                    continue
+                if _filename_mentions_feature(fname, feature_name):
+                    if fname.startswith("bench_"):
+                        benches.append(os.path.join(dirpath, fname))
         return benches
 
     def _read_file(self, path: str) -> str:
