@@ -2236,3 +2236,9 @@ def test_la1588_evidence_count():
     assert "build_evidence_entries" in src
     tsrc = open(ROOT + "/tests/test_verification_bundle.py", encoding="utf-8").read()
     assert "empty build fabricated evidence-bearing entries" in tsrc
+
+
+def test_la1585_decision_pins():
+    src = open(ROOT + "/tests/test_proof_soundness.py", encoding="utf-8").read()
+    assert "genuinely different programs not detected" in src
+    assert "identity transform rejected" in src

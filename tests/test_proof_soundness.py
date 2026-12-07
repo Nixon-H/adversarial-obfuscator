@@ -151,7 +151,13 @@ class TestProofMutationEngine:
         source = "def f(x):\n    return x + 1\n"
         mutated = engine.mutate_ast(source)
         assert isinstance(mutated, str)
-        assert mutated != "" or mutated is None
+        # LA-1585: `mutated != "" or mutated is None` is satisfied by
+        # EVERY string except "" and even then trivially -- a no-op
+        # mutation returning the input verbatim passed. The mutation
+        # must actually change the program.
+        assert mutated != source, \
+            "mutation returned the input verbatim -- no mutation occurred"
+        assert len(mutated) > 0
 
     def test_mutate_add_to_sub(self):
         engine = ProofMutationEngine(seed=42)
@@ -300,7 +306,14 @@ class TestTransformationOracle:
         src1 = "def f(x):\n    return x + 1\n"
         src2 = "def f(x):\n    return x * 2\n"
         result = oracle.is_truly_different(src1, src2)
-        assert isinstance(result, bool)
+        # LA-1585: a boolean type is not a correct decision -- a harness
+        # that always answers True or always False satisfies isinstance.
+        # Pin the correct answer in both directions.
+        assert result is True, \
+            "genuinely different programs not detected as different"
+        same = oracle.is_truly_different(src1, src1)
+        assert same is False, \
+            "identical programs misclassified as different"
 
     def test_classify_difference(self):
         oracle = TransformationOracle(random_inputs=10)
@@ -317,8 +330,13 @@ class TestTransformationOracle:
         src1 = "def f(x):\n    return x + 1\n"
         src2 = "def f(x):\n    return 42\n"
         result = oracle.classify_difference(src1, src2)
-        assert "difference_type" in result
-        assert "is_different" in result
+        # LA-1585: key presence is not a correct soundness decision --
+        # divergence must actually be detected and classified
+        assert result["is_different"] is True, \
+            "constant-return mutation not detected as divergent"
+        assert result["difference_type"] in (
+            "completely_different", "mostly_different", "partially_different"), \
+            result["difference_type"]
 
     def test_no_function(self):
         oracle = TransformationOracle(random_inputs=5)
@@ -344,8 +362,13 @@ class TestHarnessRun:
             expected_to_reject=True,
         )
         result = harness.run_test(test)
-        assert result.actual_rejected is not None
-        assert result.passed is not None
+        # LA-1585: not-None is satisfied by a harness that always or never
+        # rejects. A subtract-for-add mutation expected to be rejected
+        # must actually be rejected, and the test must pass.
+        assert result.actual_rejected is True, \
+            "incorrect transform not rejected -- harness never rejects?"
+        assert result.passed is True, \
+            "correct rejection scored as test failure"
 
     def test_run_test_semantic_preservation(self):
         harness = ProofSoundnessHarness()
@@ -360,7 +383,12 @@ class TestHarnessRun:
             expected_to_reject=False,
         )
         result = harness.run_test(test)
-        assert result.actual_rejected is not None
+        # LA-1585: identity input expected NOT to be rejected must
+        # actually survive -- a reject-everything harness passes the
+        # not-None assertion while breaking every valid transform
+        assert result.actual_rejected is False, \
+            "identity transform rejected -- harness rejects everything?"
+        assert result.passed is True
 
     def test_run_all_generates_report(self):
         harness = ProofSoundnessHarness()
