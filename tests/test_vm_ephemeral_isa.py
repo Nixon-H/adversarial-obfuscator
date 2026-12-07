@@ -325,6 +325,9 @@ def test_dispatch_mode_selection_random():
         mode = select_dispatch_mode(s, 0)
         assert mode in DISPATCH_MODES, f"Invalid dispatch mode: {mode}"
         modes.add(mode)
+    # Ten independent seeds cover every dispatch mode; merely recording a
+    # nonempty set would pass even if selection were constant.
+    assert modes == set(DISPATCH_MODES)
 
 
 def test_dispatch_mode_all_valid():
@@ -340,7 +343,8 @@ def test_dispatch_mode_differs_per_instance():
     for i in range(5):
         vm = VMInterpreter(bc, dynamic_isa=True, entropy_seed=_seed_for_test(i + 20))
         modes_seen.add(vm.dispatch_mode)
-    assert len(modes_seen) >= 1
+    assert len(modes_seen) > 1, \
+        f"instances must select diverse dispatch modes, got {modes_seen}"
 
 
 def test_dispatch_mode_differs_per_epoch():
@@ -394,6 +398,7 @@ def test_encoding_mode_selection_random():
         mode = select_encoding_mode(s, 0)
         assert mode in ENCODING_MODES, f"Invalid encoding mode: {mode}"
         modes.add(mode)
+    assert modes == set(ENCODING_MODES)
 
 
 def test_encoding_mode_all_valid():
@@ -409,7 +414,8 @@ def test_encoding_mode_differs_per_instance():
     for i in range(5):
         vm = VMInterpreter(bc, dynamic_isa=True, entropy_seed=_seed_for_test(i + 80))
         modes_seen.add(vm.encoding_mode)
-    assert len(modes_seen) >= 1
+    assert len(modes_seen) > 1, \
+        f"instances must select diverse encoding modes, got {modes_seen}"
 
 
 def test_encode_instruction_fixed():
@@ -566,7 +572,8 @@ def test_different_instances_different_encoding():
     for i in range(10):
         vm = VMInterpreter(bc, dynamic_isa=True, entropy_seed=_seed_for_test(400 + i))
         encodings.add(vm.encoding_mode)
-    assert len(encodings) >= 1
+    assert len(encodings) > 1, \
+        f"different instances must use diverse encodings, got {encodings}"
 
 
 def test_different_instances_different_dispatch():
@@ -575,7 +582,8 @@ def test_different_instances_different_dispatch():
     for i in range(10):
         vm = VMInterpreter(bc, dynamic_isa=True, entropy_seed=_seed_for_test(500 + i))
         dispatches.add(vm.dispatch_mode)
-    assert len(dispatches) >= 1
+    assert len(dispatches) > 1, \
+        f"different instances must use diverse dispatch modes, got {dispatches}"
 
 
 # ── Semantic Preservation Tests ──────────────────────────────────────
@@ -599,80 +607,73 @@ def _build_mul_test_bc(vm):
     return bytes(bc)
 
 
+def _assert_every_seed_semantics(base, build_bc, check, count=20):
+    """Every sampled ISA instance must preserve semantics.
+
+    The pre-fix tests returned after the first passing seed, silently
+    discarding any number of broken instances.  This helper records all
+    failures and only passes when every sampled instance halts correctly.
+    """
+    failures = []
+    for i in range(count):
+        seed = _seed_for_test(base + i)
+        template = VMInterpreter(b"", dynamic_isa=True, entropy_seed=seed)
+        bc = build_bc(template)
+        vm = VMInterpreter(bc, dynamic_isa=True, entropy_seed=seed)
+        state = vm.run(max_steps=100)
+        if not state.get("halted", False) or not check(state):
+            failures.append((i, list(state["regs"][:8]),
+                             state.get("halted", False)))
+    assert failures == []
+
+
 def test_semantic_preservation_add():
-    for i in range(20):
-        seed = _seed_for_test(600 + i)
-        vm = VMInterpreter(b"", dynamic_isa=True, entropy_seed=seed)
-        bc = _build_semantic_test_bc(vm)
-        vm2 = VMInterpreter(bc, dynamic_isa=True, entropy_seed=seed)
-        state = vm2.run(max_steps=100)
-        if state["regs"][0] == 30:
-            return
-    pytest.fail("All instances failed")
+    _assert_every_seed_semantics(
+        600, _build_semantic_test_bc,
+        lambda state: state["regs"][0] == 30)
 
 
 def test_semantic_preservation_mov():
-    for i in range(20):
-        seed = _seed_for_test(700 + i)
-        vm = VMInterpreter(b"", dynamic_isa=True, entropy_seed=seed)
-        bc = bytearray()
-        bc.extend(_encode_for_vm(vm, [(14, bytes([3, 42, 0]))]))
-        bc.extend(make_jmp_bytecode(vm, 99))
-        vm2 = VMInterpreter(bytes(bc), dynamic_isa=True, entropy_seed=seed)
-        state = vm2.run(max_steps=100)
-        if state["regs"][3] == 42:
-            return
-    pytest.fail("All instances failed")
+    _assert_every_seed_semantics(
+        700,
+        lambda vm: (_encode_for_vm(vm, [(14, bytes([3, 42, 0]))])
+                    + make_jmp_bytecode(vm, 99)),
+        lambda state: state["regs"][3] == 42)
 
 
 def test_semantic_preservation_sub():
-    for i in range(20):
-        seed = _seed_for_test(800 + i)
-        vm = VMInterpreter(b"", dynamic_isa=True, entropy_seed=seed)
-        bc = bytearray()
-        bc.extend(make_mov_bytecode(vm, 0, 100))
-        bc.extend(make_mov_bytecode(vm, 1, 30))
-        bc.extend(make_sub_bytecode(vm, 0, 1))
-        bc.extend(make_jmp_bytecode(vm, 99))
-        vm2 = VMInterpreter(bytes(bc), dynamic_isa=True, entropy_seed=seed)
-        state = vm2.run(max_steps=100)
-        if state["regs"][0] == 70:
-            return
-    pytest.fail("All instances failed")
+    def build(vm):
+        return (make_mov_bytecode(vm, 0, 100)
+                + make_mov_bytecode(vm, 1, 30)
+                + make_sub_bytecode(vm, 0, 1)
+                + make_jmp_bytecode(vm, 99))
+
+    _assert_every_seed_semantics(
+        800, build, lambda state: state["regs"][0] == 70)
 
 
 def test_semantic_preservation_mul():
-    for i in range(20):
-        seed = _seed_for_test(900 + i)
-        vm = VMInterpreter(b"", dynamic_isa=True, entropy_seed=seed)
-        bc = _build_mul_test_bc(vm)
-        vm2 = VMInterpreter(bc, dynamic_isa=True, entropy_seed=seed)
-        state = vm2.run(max_steps=100)
-        if state["regs"][0] == 42:
-            return
-    pytest.fail("All instances failed")
+    _assert_every_seed_semantics(
+        900, _build_mul_test_bc,
+        lambda state: state["regs"][0] == 42)
 
 
 def test_semantic_preservation_multiple_ops():
-    for i in range(20):
-        seed = _seed_for_test(1000 + i)
-        vm = VMInterpreter(b"", dynamic_isa=True, entropy_seed=seed)
-        bc = bytearray()
-        bc.extend(make_mov_bytecode(vm, 0, 5))
-        bc.extend(make_mov_bytecode(vm, 1, 3))
-        bc.extend(make_add_bytecode(vm, 0, 1))
-        bc.extend(make_mov_bytecode(vm, 2, 8))
-        bc.extend(make_mul_bytecode(vm, 0, 2))
-        bc.extend(make_mov_bytecode(vm, 3, 10))
-        bc.extend(make_sub_bytecode(vm, 0, 3))
-        bc.extend(make_jmp_bytecode(vm, 99))
-        vm2 = VMInterpreter(bytes(bc), dynamic_isa=True, entropy_seed=seed)
-        state = vm2.run(max_steps=100)
-        expected = (5 + 3) * (5 + 3) - 10
-        if state["regs"][0] == expected:
-            assert state["regs"][1] == 3
-            return
-    pytest.fail("All instances failed")
+    def build(vm):
+        return (make_mov_bytecode(vm, 0, 5)
+                + make_mov_bytecode(vm, 1, 3)
+                + make_add_bytecode(vm, 0, 1)
+                + make_mov_bytecode(vm, 2, 8)
+                + make_mul_bytecode(vm, 0, 2)
+                + make_mov_bytecode(vm, 3, 10)
+                + make_sub_bytecode(vm, 0, 3)
+                + make_jmp_bytecode(vm, 99))
+
+    expected = (5 + 3) * (5 + 3) - 10
+    _assert_every_seed_semantics(
+        1000, build,
+        lambda state: (state["regs"][0] == expected
+                       and state["regs"][1] == 3))
 
 
 # ── REKEY with Dispatch Rotation Tests ──────────────────────────────
@@ -775,68 +776,57 @@ def test_multiple_rekeys():
 
 # ── Field Shuffle Tests ──────────────────────────────────────────────
 
-def test_field_shuffle_produces_valid_execution():
-    for test_idx in range(30):
-        seed = _seed_for_test(1500 + test_idx)
-        vm = VMInterpreter(b"", dynamic_isa=True, entropy_seed=seed)
-        if vm.encoding_mode != ENCODING_FIELD_SHUFFLE:
+def _assert_encoding_mode_semantics(encoding_mode, base, count=30):
+    """Every sampled instance using ``encoding_mode`` must execute 7+3=10."""
+    matching = []
+    failures = []
+    for test_idx in range(count):
+        seed = _seed_for_test(base + test_idx)
+        template = VMInterpreter(b"", dynamic_isa=True, entropy_seed=seed)
+        if template.encoding_mode != encoding_mode:
             continue
-        bc = bytearray()
-        bc.extend(make_mov_bytecode(vm, 0, 7))
-        bc.extend(make_mov_bytecode(vm, 1, 3))
-        bc.extend(make_add_bytecode(vm, 0, 1))
-        bc.extend(make_jmp_bytecode(vm, 99))
-        vm2 = VMInterpreter(bytes(bc), dynamic_isa=True, entropy_seed=seed)
-        state = vm2.run(max_steps=100)
-        if state["regs"][0] == 10:
-            return
-    pytest.fail("No instance with field_shuffle encoding produced correct result")
+        matching.append(test_idx)
+        bc = (make_mov_bytecode(template, 0, 7)
+              + make_mov_bytecode(template, 1, 3)
+              + make_add_bytecode(template, 0, 1)
+              + make_jmp_bytecode(template, 99))
+        vm = VMInterpreter(bc, dynamic_isa=True, entropy_seed=seed)
+        state = vm.run(max_steps=100)
+        if not state.get("halted", False) or state["regs"][0] != 10:
+            failures.append((test_idx, state["regs"][0],
+                             state.get("halted", False)))
+    assert matching, f"no sampled instance used encoding mode {encoding_mode}"
+    assert failures == []
+
+
+def test_field_shuffle_produces_valid_execution():
+    _assert_encoding_mode_semantics(ENCODING_FIELD_SHUFFLE, 1500)
 
 
 def test_variable_encoding_produces_valid_execution():
-    for test_idx in range(30):
-        seed = _seed_for_test(1600 + test_idx)
-        vm = VMInterpreter(b"", dynamic_isa=True, entropy_seed=seed)
-        if vm.encoding_mode != ENCODING_VARIABLE:
-            continue
-        bc = bytearray()
-        bc.extend(make_mov_bytecode(vm, 0, 7))
-        bc.extend(make_mov_bytecode(vm, 1, 3))
-        bc.extend(make_add_bytecode(vm, 0, 1))
-        bc.extend(make_jmp_bytecode(vm, 99))
-        vm2 = VMInterpreter(bytes(bc), dynamic_isa=True, entropy_seed=seed)
-        state = vm2.run(max_steps=100)
-        if state["regs"][0] == 10:
-            return
-    pytest.fail("No instance with variable encoding produced correct result")
+    _assert_encoding_mode_semantics(ENCODING_VARIABLE, 1600)
 
 
 # ── Cross-Instance Result Consistency ────────────────────────────────
 
 def test_all_instances_produce_same_regs():
-    """All VM instances should converge to same register state."""
-    results = []
+    """Every sampled VM instance must converge to the same registers."""
+    failures = []
     for i in range(15):
         seed = _seed_for_test(1700 + i)
-        vm = VMInterpreter(b"", dynamic_isa=True, entropy_seed=seed)
-        bc = bytearray()
-        bc.extend(make_mov_bytecode(vm, 0, 42))
-        bc.extend(make_mov_bytecode(vm, 1, 58))
-        bc.extend(make_add_bytecode(vm, 0, 1))
-        bc.extend(make_jmp_bytecode(vm, 99))
-        vm2 = VMInterpreter(bytes(bc), dynamic_isa=True, entropy_seed=seed)
-        state = vm2.run(max_steps=100)
-        if state["regs"][0] == 100:
-            results.append((i, state["regs"][0], state["regs"][1]))
-
-    if results:
-        reg0_vals = set(r[1] for r in results)
-        assert len(reg0_vals) == 1, \
-            f"All working instances should compute same reg[0]: {reg0_vals}"
-        assert list(reg0_vals)[0] == 100, \
-            f"Expected reg[0]=100, got {reg0_vals}"
-    else:
-        pytest.fail("No instances completed successfully")
+        template = VMInterpreter(b"", dynamic_isa=True, entropy_seed=seed)
+        bc = (make_mov_bytecode(template, 0, 42)
+              + make_mov_bytecode(template, 1, 58)
+              + make_add_bytecode(template, 0, 1)
+              + make_jmp_bytecode(template, 99))
+        vm = VMInterpreter(bc, dynamic_isa=True, entropy_seed=seed)
+        state = vm.run(max_steps=100)
+        if (not state.get("halted", False)
+                or state["regs"][0] != 100
+                or state["regs"][1] != 58):
+            failures.append((i, state["regs"][0], state["regs"][1],
+                             state.get("halted", False)))
+    assert failures == []
 
 
 # ── Self-Mutating ISA C-API Tests ────────────────────────────────────
