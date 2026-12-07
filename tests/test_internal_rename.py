@@ -192,6 +192,18 @@ def test_staticmethod_internal_still_renames():
     assert ("Worker", "fmt") in find_internal_methods(tree)
     out = _obfuscate(src, rename_internal=True)
     assert "def fmt(" not in out
+    # LA-1450: the rename is only proven if the transformed module still
+    # EXECUTES correctly -- a def/use mismatch or broken staticmethod
+    # descriptor passes the disappearance assertion undetected.
+    import io
+    import contextlib
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        exec(compile(out, "<renamed>", "exec"), {})
+    assert buf.getvalue().strip() == "2", (
+        "renamed module does not execute correctly: w.run(1) produced "
+        "%r instead of 2 -- the rename broke def/use coherence"
+        % (buf.getvalue().strip(),))
 
 
 def test_default_off_renames_nothing_beyond_current_behavior():

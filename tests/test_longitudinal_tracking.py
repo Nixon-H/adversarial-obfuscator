@@ -211,6 +211,12 @@ class TestLongitudinalTrackerNegative:
         result = tracker.track_longitudinal_security()
         assert result["baseline"]["test_count"] == 0
         assert result["baseline"]["cli_flags"] == 0
+        # LA-1448: a missing baseline must be distinguishable from a real
+        # zero-test baseline -- the numeric zeros are placeholders, not
+        # measurements, and consumers can only know that through the
+        # presence signal.
+        assert result.get("baseline_present") is False, (
+            "absent baseline is indistinguishable from measured zeros")
 
     def test_baseline_empty_json(self, tmpdir):
         _make_file(tmpdir, "baseline_report.json", "{}")
@@ -223,6 +229,20 @@ class TestLongitudinalTrackerNegative:
         tracker = LongitudinalTracker(config_dir=str(tmpdir))
         result = tracker.track_longitudinal_security()
         assert result["baseline"]["test_count"] == 0
+        assert result.get("baseline_present") is False, (
+            "corrupt baseline is indistinguishable from measured zeros")
+
+    def test_valid_baseline_reports_present(self, tmpdir):
+        """The positive direction: a real baseline carries present=True,
+        so its zeros are measurements rather than placeholders."""
+        import json as _json
+        data = {"test_pass_rate": 1.0, "test_count": 10, "test_passed": 10,
+                "test_failed": 0, "build_success": True, "cli_flags": 5}
+        _make_file(tmpdir, "baseline_report.json", _json.dumps(data))
+        tracker = LongitudinalTracker(config_dir=str(tmpdir))
+        result = tracker.track_longitudinal_security()
+        assert result.get("baseline_present") is True
+        assert result["baseline"]["test_count"] == 10
 
     def test_no_historical_dir(self, tmpdir):
         baseline = {"test_pass_rate": 1.0, "test_count": 10,

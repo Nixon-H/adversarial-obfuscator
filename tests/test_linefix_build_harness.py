@@ -1920,3 +1920,15 @@ def test_la1438_independent_peers():
     src = open(ROOT + "/tests/test_item_fixes.py", encoding="utf-8").read()
     assert "test_challenge_response_independent_peers_not_circular" in src
     assert "test_challenge_response_wrong_secret_refused" in src
+
+
+def test_la1448_baseline_present_signal():
+    src = open(ROOT + "/tests/test_longitudinal_tracking.py", encoding="utf-8").read()
+    assert "baseline_present" in src
+    assert "test_valid_baseline_reports_present" in src
+
+
+def test_la1450_execution_pinned():
+    src = open(ROOT + "/tests/test_internal_rename.py", encoding="utf-8").read()
+    assert "exec(compile(out" in src
+    assert "def/use coherence" in src

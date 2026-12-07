@@ -2661,3 +2661,6 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 - LA-1436 (high): corrupt-mark test now actually corrupts in three modes (non-JSON, wrong schema, MAC-tampered level) against the measured honest contract -- keyed reads verify the MAC, tampered downgrade reads as zero, untampered control still verifies.
 - LA-1438 (high): challenge-response now tested with independent same-secret peers (interoperation proves non-circularity) plus a wrong-secret negative case (always-accept verifiers fail).
+
+- LA-1448 (high): baseline presence signal pinned in all three states -- missing and corrupt baselines report baseline_present False (LA-673 fail-closed zeros are distinguishable placeholders); valid baselines report True. Positive direction pinned.
+- LA-1450 (medium): staticmethod rename regression now executes the transformed module and pins w.run(1) == 2 -- def/use coherence proven, not just disappearance.
