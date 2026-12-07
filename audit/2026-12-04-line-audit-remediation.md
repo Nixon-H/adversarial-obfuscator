@@ -2691,3 +2691,7 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 - LA-1466 (high, REAL PRODUCT FIX): Ghidra discovery never searched PATH -- hosts with PATH-visible installations (this one included: ghidraRun at /usr/local/bin/ghidra) reported ghidra-not-found and skipped all real analysis. Discovery now resolves analyzeHeadless directly and via ghidra/ghidraRun launcher symlinks. New integration test runs the REAL pipeline: gcc-compiled trivial shared object analyzed by actual headless Ghidra (measured 13s, nonzero function count). Honest conditional skip only when toolchain halves are genuinely absent.
 - LA-1463 (medium): anti-REA wiring guards now inspect runtime dictionary structure via AST unpacking analysis instead of indentation-dependent source slicing -- reformat-proof and false-pass-proof.
+
+- LA-1472 (critical): verified already root-fixed by LA-302 -- fabrication removed, samples == {} pinned with anti-regression assertion.
+- LA-1467 (critical): verified already root-fixed in hidden interval -- specific-exception insecure downgrades flagged, positive control for non-downgrade flows, 46/46 pass.
+- LA-1473 (high): watermark oracle now fails loudly on uncovered opcodes instead of silent continue, plus generator-drift coverage pin. Measured the generator currently emits only eq/ne/and/or across 120 predicates -- coverage exact today, rot now impossible.

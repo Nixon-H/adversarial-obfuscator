@@ -293,15 +293,28 @@ def test_watermark_opaque_predicates_have_correct_truth_values():
             elif inst.opcode == "and":
                 value = int(bool(args[0]) and bool(args[1]))
             else:
-                continue
+                # LA-1473: the silent `continue` meant any new opcode the
+                # generator ever emits would pass unevaluated -- correct-
+                # looking truth values with the determining operations
+                # never executed. Uncovered opcodes must fail loudly.
+                raise AssertionError(
+                    "oracle gap: opcode %r is emitted by the predicate "
+                    "generator but not evaluated here -- the correctness "
+                    "proof would be vacuous for it" % (inst.opcode,))
             env[inst.result.name] = value
         return env[predicate.result.name]
 
+    covered = {"eq", "ne", "or", "and"}
     for seed in range(8):
         false_block = IrBlock("f")
         false_pred = _make_opaque_predicate(false_block, False, random.Random(seed))
         true_block = IrBlock("t")
         true_pred = _make_opaque_predicate(true_block, True, random.Random(seed))
+        # coverage pin: every emitted opcode is evaluated above, and the
+        # suite genuinely exercises all four families over the seed range
+        emitted = {i.opcode for b in (false_block, true_block) for i in b.instructions}
+        assert emitted <= covered, (
+            "generator drifted beyond oracle coverage: %r" % (emitted - covered,))
         assert evaluate(false_block, false_pred) == 0
         assert evaluate(true_block, true_pred) == 1
 

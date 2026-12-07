@@ -2033,3 +2033,9 @@ def test_la1466_path_discovery():
 def test_la1463_ast_dict_inspection():
     src = open(ROOT + "/tests/test_cli_flag_wiring.py", encoding="utf-8").read()
     assert "dict_unpackings" in src
+
+
+def test_la1473_oracle_fail_loud():
+    src = open(ROOT + "/tests/test_compiler_correctness.py", encoding="utf-8").read()
+    assert "oracle gap" in src
+    assert "generator drifted beyond oracle coverage" in src
