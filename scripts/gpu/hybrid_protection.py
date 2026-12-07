@@ -269,12 +269,21 @@ class HybridProtector:
         return cpu_obfuscation_pass(data, self.seed)
 
     def execute_gpu_path(self, data: bytes) -> bytes:
-        original_use_gpu = self.gpu_executor.use_gpu
-        self.gpu_executor.use_gpu = False
-        ints = [int(b) for b in data]
-        result = gpu_parallel_transform(ints, self.seed)
-        self.gpu_executor.use_gpu = original_use_gpu
-        return bytes(b & 0xFF for b in result)
+        """GPU-path byte transformation.
+
+        LA-612: the pre-fix widened bytes to 64-bit ints, mixed them, then
+        reduced with `b & 0xFF` -- discarding 56 of every 64 transformed
+        bits, a nonlinearly mutilating one-way corruption rather than a
+        reversible protected representation.  The path now uses the same
+        keyed invertible transform as gpu_process_fragment (key derived
+        from the instance seed), so every output byte is accounted for and
+        the transformation is invertible under the key.  HONEST BOUNDARY:
+        this remains a software-modeled GPU lane on this host regardless
+        of use_gpu -- backend provenance is recorded per LA-606.
+        """
+        key_material = hashlib.sha256(
+            b"hybrid-gpu-path:" + self.seed.to_bytes(8, "little")).digest()
+        return gpu_process_fragment(data, "encrypt", key_material=key_material)
 
     def verify_memory_isolation(self) -> Dict[str, Any]:
         """Measure the memory-isolation boundary this harness can honestly
