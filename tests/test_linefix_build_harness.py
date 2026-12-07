@@ -1836,3 +1836,16 @@ def test_la1415_full_function_scan():
     src = open(ROOT + "/tests/test_string_key_env.py", encoding="utf-8").read()
     assert "driver_start + 12000" not in src
     assert "end_lineno" in src
+
+
+def test_la1419_logical_line_scan():
+    src = open(ROOT + "/tests/test_dependency_locking.py", encoding="utf-8").read()
+    assert "_logical_lines" in src
+    yml = open(ROOT + "/.github/workflows/build.yml", encoding="utf-8").read()
+    assert "--require-hashes -r requirements.lock" in yml
+
+
+def test_la1420_per_package_hashes():
+    src = open(ROOT + "/tests/test_dependency_locking.py", encoding="utf-8").read()
+    assert "unhashed" in src
+    assert "len(packages) * 4" not in src

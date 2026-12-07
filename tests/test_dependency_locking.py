@@ -33,23 +33,46 @@ WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
 #: Adding to this list should be a deliberate act with a stated justification.
 ALLOWED_UNHASHED = (
     "ruff",             # lint tool, pinned by version in the lock now anyway
+    "--upgrade pip",    # pip cannot hash-lock its own self-upgrade
 )
+
+
+def _logical_lines(text):
+    """Join shell line continuations so a command split across physical
+    lines is scanned as one logical command.
+
+    LA-1419: scanning physical lines let an install omit --require-hashes
+    from the line carrying `pip install` by moving the packages -- or the
+    flag -- onto continuation lines."""
+    out = []
+    buf = ""
+    start_no = 0
+    for no, line in enumerate(text.splitlines(), 1):
+        if not buf:
+            start_no = no
+        if line.rstrip().endswith("\\"):
+            buf += line.rstrip()[:-1] + " "
+            continue
+        buf += line
+        out.append((start_no, buf))
+        buf = ""
+    if buf:
+        out.append((start_no, buf))
+    return out
 
 
 def _install_lines():
     """Yield (workflow_file, line_no, line) for every real pip install."""
     for path in sorted(glob.glob(os.path.join(WORKFLOWS, "*.yml"))):
         with open(path, encoding="utf-8") as fh:
-            for no, line in enumerate(fh, 1):
-                stripped = line.strip()
-                if stripped.startswith("#"):
-                    continue
-                if "pip install" not in line:
-                    continue
-                # Skip prose in comments that merely mentions pip install.
-                if line.lstrip().startswith("#"):
-                    continue
-                yield os.path.basename(path), no, line.rstrip()
+            text = fh.read()
+        for no, line in _logical_lines(text):
+            stripped = line.strip()
+            if stripped.startswith("#"):
+                continue
+            if "pip install" not in line:
+                continue
+            yield os.path.basename(path), no, line.rstrip()
 
 
 def test_every_build_install_is_hash_locked():
@@ -75,13 +98,28 @@ def test_the_main_lock_covers_the_build_tools():
 
 
 def test_the_lock_carries_hashes_for_every_package():
+    """LA-1420: per-package verification, not an aggregate heuristic.
+
+    The old `hashes >= packages * 4` count let a package carry ZERO hashes
+    while unrelated packages' extra wheels satisfied the total. Parse the
+    lock into package blocks and require every package to carry at least
+    one sha256 hash -- without one, --require-hashes cannot verify it."""
     text = open(os.path.join(ROOT, "requirements.lock"), encoding="utf-8").read()
-    packages = re.findall(r"^([A-Za-z0-9_.-]+)==", text, re.M)
-    assert packages, "no pinned packages found in the lock"
-    hashes = len(re.findall(r"^ *--hash=sha256:", text, re.M))
-    assert hashes >= len(packages) * 4, (
-        "only %d hashes for %d packages; a universal lock should carry several "
-        "wheels per package" % (hashes, len(packages)))
+    blocks = re.split(r"\n(?=[A-Za-z0-9_.-]+==)", text)
+    per_package = {}
+    for b in blocks:
+        m = re.match(r"^([A-Za-z0-9_.-]+)==", b)
+        if not m:
+            continue
+        per_package[m.group(1)] = len(re.findall(r"--hash=sha256:", b))
+    assert per_package, "no pinned packages found in the lock"
+    unhashed = [p for p, h in per_package.items() if h == 0]
+    assert not unhashed, (
+        "packages with NO hash in the lock -- --require-hashes cannot "
+        "verify these at all: " + ", ".join(sorted(unhashed)))
+    # measured floor: every current package carries at least 2 hashes
+    assert min(per_package.values()) >= 2, (
+        "per-package hash coverage regressed below the measured floor")
 
 
 def test_the_dev_lock_exists_and_is_hashed():

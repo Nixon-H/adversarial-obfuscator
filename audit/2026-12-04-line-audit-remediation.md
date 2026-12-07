@@ -2639,3 +2639,7 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1411 (high): verified already root-fixed by LA-315/LA-808 reconciliations -- empty attack severity fails closed at 0.0, missing regression evidence is 0.0 not a neutral 0.5.
 - LA-1414 (medium): shard env var restored after transform via try/finally -- no more process-global leakage into later tests.
 - LA-1415 (medium): farm-workflow shard scan parses the complete function via AST -- measured proof the old 12,000-char window missed 78%% of the 56,697-byte function body.
+
+- LA-1419 (high): dependency-lock scan now joins shell continuations into logical lines -- multi-line installs can no longer evade the hash-lock guard. Tightening exposed a REAL pre-existing red-on-master defect: build.yml:182 was the lone lock install missing --require-hashes in an otherwise hardened file; hardened. pip self-upgrade documented as the one legitimate unhashable exception.
+- LA-1420 (high): lock hash coverage is per-package verified (measured floor >= 2 hashes per package, zero-hash packages fail) replacing the aggregate count heuristic.
+- LA-1426 (high): verified already root-fixed by LA-165 -- missing files yield the report-only vacuous verdict, never silent ok.

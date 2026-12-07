@@ -179,7 +179,7 @@ jobs:
           # the preceding test job do not exist here.  scripts/build.py
           # imports non-stdlib components (z3 etc.), so the lane failed
           # for infrastructure reasons without this install.
-          python3 -m pip install -r requirements.lock
+          python3 -m pip install --require-hashes -r requirements.lock
       - name: Install Python deps
         run: |
           # LA-1058: the builder runs on a fresh runner -- without this
