@@ -31,6 +31,37 @@ def gpu_parallel_transform(data: List[int], seed: int) -> List[int]:
     ]
 
 
+def _process_memory_probe_worker(canary: bytes, shared_name: str,
+                                 result_queue) -> None:
+    """Probe memory visibility from a separate process.
+
+    The positive control reads a shared-memory segment that was explicitly
+    exported to the child.  The measurement then checks whether an executor
+    created in that child can observe the parent executor's canary without
+    such an export.  This is evidence only about process-local software
+    memory — never about GPU device memory.
+    """
+    try:
+        from multiprocessing import shared_memory
+
+        executor = GPUExecutor(use_gpu=False)
+        object_visible = (bytes(executor.global_mem[:len(canary)]) == canary)
+        shm = shared_memory.SharedMemory(name=shared_name)
+        try:
+            control_visible = bytes(shm.buf[:len(canary)]) == canary
+        finally:
+            shm.close()
+        result_queue.put({
+            "object_visible": object_visible,
+            "shared_control_visible": control_visible,
+        })
+    except BaseException as exc:  # child must report, never die silently
+        try:
+            result_queue.put({"error": "%s: %s" % (type(exc).__name__, exc)})
+        except BaseException:
+            pass
+
+
 class HybridProtector:
     def __init__(self, seed: int = 0xDEADBEEF, secret: bytes = b""):
         self.seed = seed
@@ -45,7 +76,16 @@ class HybridProtector:
         self.gpu_crypto_ops: List[Dict[str, Any]] = []
         self.gpu_code_store: Dict[int, bytes] = {}
         self.gpu_key_store: Dict[str, bytes] = {}
-        self.gpu_memory_isolation = True
+        # Legacy summary key, fail-closed by construction: no device-memory
+        # adversarial probe exists in this harness, so GPU memory isolation
+        # is never claimed merely because two Python bytearrays differ.
+        self.gpu_memory_isolation = False
+        self.memory_isolation_evidence: Dict[str, Any] = {
+            "measured": False,
+            "isolated": False,
+            "scope": "unmeasured",
+            "detail": "call verify_memory_isolation() to run the explicit probe",
+        }
         self._cpu_trace: List[str] = []
         self._gpu_trace: List[str] = []
 
@@ -169,31 +209,120 @@ class HybridProtector:
         self.gpu_executor.use_gpu = original_use_gpu
         return bytes(b & 0xFF for b in result)
 
-    def verify_gpu_memory_isolation(self) -> bool:
-        """Non-destructive isolation check.
+    def verify_memory_isolation(self) -> Dict[str, Any]:
+        """Measure the memory-isolation boundary this harness can honestly
+        measure, and label that boundary precisely.
 
-        Writes a random canary into this executor's memory, verifies
-        the readback matches (the write took effect), and verifies a
-        freshly created executor does not observe the canary (memory
-        is per-instance, not shared state). The original bytes are
-        restored afterwards. The previous version zeroed the first 64
-        bytes permanently and returned False whenever memory already
-        was zero — it both destroyed guest data and false-failed on
-        every fresh executor.
+        In software-fallback mode the executor memory is ordinary process
+        memory.  The probe therefore uses a separate process plus an
+        explicitly exported shared-memory positive control: the control must
+        be visible across the process boundary, while the unexported
+        executor canary must not be.  That is evidence about process-local
+        software memory only.  It is not, and is never reported as, GPU
+        device-memory isolation.  Real device isolation depends on the GPU
+        driver, context, virtual memory mapping, and hardware; comparing
+        Python bytearrays cannot measure it, so device mode fails closed as
+        unmeasured instead of inheriting software evidence.
         """
+        if self.gpu_executor.use_gpu:
+            evidence = {
+                "measured": False,
+                "isolated": False,
+                "scope": "gpu_device_memory",
+                "gpu_device_tested": False,
+                "detail": ("device-memory isolation is unmeasured: this "
+                           "harness has no cross-context GPU adversarial probe"),
+            }
+            self.memory_isolation_evidence = dict(evidence)
+            return dict(evidence)
+
         import os
+        import queue
+        from multiprocessing import shared_memory
+
         canary = os.urandom(64)
+        if canary == b"\x00" * len(canary):
+            # Astronomically unlikely, but an all-zero canary would be
+            # indistinguishable from a freshly zeroed executor buffer.
+            canary = bytes([1]) + canary[1:]
+
         original = bytes(self.gpu_executor.global_mem[:64])
+        result: Dict[str, Any] = {}
+        probe_error = None
+        local_readback = False
+        restored = False
+        shm = None
+        proc = None
         try:
             self.gpu_executor.global_mem[:64] = canary
-            if bytes(self.gpu_executor.global_mem[:64]) != canary:
-                return False
-            other = GPUExecutor(use_gpu=self.gpu_executor.use_gpu)
-            if bytes(other.global_mem[:64]) == canary:
-                return False
-            return True
+            local_readback = bytes(self.gpu_executor.global_mem[:64]) == canary
+
+            shm = shared_memory.SharedMemory(create=True, size=len(canary))
+            shm.buf[:len(canary)] = canary
+            ctx = multiprocessing.get_context("spawn")
+            result_queue = ctx.Queue()
+            proc = ctx.Process(
+                target=_process_memory_probe_worker,
+                args=(canary, shm.name, result_queue),
+            )
+            proc.start()
+            try:
+                result = result_queue.get(timeout=10)
+            except queue.Empty:
+                probe_error = "probe process produced no result within 10s"
+            proc.join(timeout=2)
+            if proc.is_alive():
+                proc.terminate()
+                proc.join(timeout=2)
+                probe_error = probe_error or "probe process hung and was terminated"
+        except Exception as exc:
+            probe_error = "%s: %s" % (type(exc).__name__, exc)
         finally:
             self.gpu_executor.global_mem[:64] = original
+            restored = bytes(self.gpu_executor.global_mem[:64]) == original
+            if shm is not None:
+                try:
+                    shm.close()
+                    shm.unlink()
+                except Exception:
+                    pass
+
+        if probe_error is None:
+            probe_error = result.get("error")
+        control_visible = bool(result.get("shared_control_visible"))
+        object_visible = bool(result.get("object_visible"))
+        measured = bool(local_readback and control_visible and restored
+                        and probe_error is None)
+        evidence = {
+            "measured": measured,
+            "isolated": bool(measured and not object_visible),
+            "scope": "software_fallback_process_memory",
+            "gpu_device_tested": False,
+            "process_boundary_tested": True,
+            "positive_control_shared_memory_visible": control_visible,
+            "cross_process_executor_canary_visible": object_visible,
+            "local_readback": local_readback,
+            "restored": restored,
+            "security_boundary": ("process-local software fallback memory "
+                                  "only; no GPU device-memory claim"),
+        }
+        if probe_error is not None:
+            evidence["error"] = probe_error
+        self.memory_isolation_evidence = dict(evidence)
+        return dict(evidence)
+
+    def verify_gpu_memory_isolation(self) -> bool:
+        """Legacy boolean summary, fail-closed.
+
+        Returns True only for measured GPU-device isolation.  Software
+        fallback process isolation is useful evidence about that narrower
+        boundary, but it is not GPU evidence and therefore cannot satisfy
+        this legacy GPU claim.
+        """
+        evidence = self.verify_memory_isolation()
+        return bool(evidence.get("scope") == "gpu_device_memory"
+                    and evidence.get("measured")
+                    and evidence.get("isolated"))
 
     def _mprotect_segment(self, addr: int, size: int, prot: int) -> bool:
         try:
@@ -300,6 +429,7 @@ class HybridProtector:
             "cpu_control_ops": len(self.cpu_control_flow),
             "gpu_code_fragments": len(self.gpu_code_store),
             "gpu_memory_isolation": self.gpu_memory_isolation,
+            "memory_isolation": dict(self.memory_isolation_evidence),
             "gpu_available": is_gpu_available(),
             "encrypted_gpu_code": all(
                 k in self.gpu_key_store for k in [f"frag_{f}" for f in self.gpu_code_store]

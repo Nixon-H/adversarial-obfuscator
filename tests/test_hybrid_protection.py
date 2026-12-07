@@ -62,11 +62,17 @@ class TestHybridProtector:
         loaded = hp.load_gpu_code(0)
         assert loaded == b"my gpu code"
 
-    def test_verify_gpu_memory_isolation(self):
+    def test_verify_memory_isolation(self):
         from scripts.gpu.hybrid_protection import HybridProtector
         hp = HybridProtector(seed=42)
+        hp.gpu_executor.use_gpu = False
         hp.gpu_executor.global_mem[:64] = b"\x01" * 64
-        assert hp.verify_gpu_memory_isolation() is True
+        evidence = hp.verify_memory_isolation()
+        assert evidence["measured"] is True, evidence
+        assert evidence["isolated"] is True, evidence
+        assert evidence["process_boundary_tested"] is True
+        assert evidence["positive_control_shared_memory_visible"] is True
+        assert bytes(hp.gpu_executor.global_mem[:64]) == b"\x01" * 64
 
     def test_protection_plan(self):
         from scripts.gpu.hybrid_protection import HybridProtector

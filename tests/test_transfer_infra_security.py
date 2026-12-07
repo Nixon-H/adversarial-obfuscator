@@ -369,20 +369,31 @@ def test_disperse_refuses_to_corrupt_close_entries():
 
 # ── hybrid_protection: honest isolation check, no queue deadlock ──
 
-def test_gpu_memory_isolation_passes_on_zeroed_memory_and_restores():
+def test_software_memory_isolation_measured_across_process_boundary():
     from scripts.gpu.hybrid_protection import HybridProtector
     hp = HybridProtector()
+    hp.gpu_executor.use_gpu = False
     before = bytes(hp.gpu_executor.global_mem[:64])
     assert before == b"\x00" * 64  # fresh executor: previously false-failed
-    assert hp.verify_gpu_memory_isolation() is True
+    evidence = hp.verify_memory_isolation()
+    assert evidence["measured"] is True, evidence
+    assert evidence["isolated"] is True, evidence
+    assert evidence["scope"] == "software_fallback_process_memory"
+    assert evidence["process_boundary_tested"] is True
+    assert evidence["positive_control_shared_memory_visible"] is True
+    assert evidence["cross_process_executor_canary_visible"] is False
     assert bytes(hp.gpu_executor.global_mem[:64]) == before
 
 
-def test_gpu_memory_isolation_preserves_existing_data():
+def test_software_memory_isolation_preserves_existing_data():
     from scripts.gpu.hybrid_protection import HybridProtector
     hp = HybridProtector()
+    hp.gpu_executor.use_gpu = False
     hp.gpu_executor.global_mem[:64] = b"\xAB" * 64
-    assert hp.verify_gpu_memory_isolation() is True
+    evidence = hp.verify_memory_isolation()
+    assert evidence["measured"] is True, evidence
+    assert evidence["isolated"] is True, evidence
+    assert evidence["restored"] is True
     assert bytes(hp.gpu_executor.global_mem[:64]) == b"\xAB" * 64
 
 
