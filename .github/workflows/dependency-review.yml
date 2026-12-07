@@ -16,6 +16,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v4 immutable pin
+      # On push events the action cannot infer a comparison range and
+      # hard-fails ("Both a base ref and head ref must be provided"), so
+      # diff the pushed range explicitly; PR/merge_group events infer it.
       - uses: actions/dependency-review-action@3b139cfc5fae8b618d3eae3675e383bb1769c019  # v4 immutable pin
+        if: github.event_name == 'push'
+        with:
+          fail-on-severity: high
+          base-ref: ${{ github.event.before }}
+          head-ref: ${{ github.sha }}
+      - uses: actions/dependency-review-action@3b139cfc5fae8b618d3eae3675e383bb1769c019  # v4 immutable pin
+        if: github.event_name != 'push'
         with:
           fail-on-severity: high
