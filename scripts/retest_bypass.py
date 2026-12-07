@@ -14,7 +14,6 @@ still let the payload run:
 Run: python3 -I retest_bypass.py <artefact> [marker]
 """
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -30,19 +29,111 @@ def _validated(path):
     return full
 
 
+# LA-834: the pre-fix variants regex-patched raw text -- matching inside
+# string literals/comments, breaking on formatting variance, and the
+# constant_time_compare variant's broad re.S match could rewrite across
+# UNRELATED code.  Variants are now AST transformations: the parse tree
+# locates real nodes of the intended shape, transforms them
+# structurally, and unparses -- strings/comments can never match and
+# every formatting the parser accepts is handled.
+import ast as _ast
+
+
+def _transform(src_text, transformer_cls):
+    """Apply an AST transformer; (patched_source, applied) or (src, False)."""
+    try:
+        tree = _ast.parse(src_text)
+    except SyntaxError:
+        return src_text, False
+    xf = transformer_cls()
+    new_tree = xf.visit(tree)
+    if not getattr(xf, "applied", False):
+        return src_text, False
+    _ast.fix_missing_locations(new_tree)
+    return _ast.unparse(new_tree), True
+
+
+class _UnboundSelfCheck(_ast.NodeTransformer):
+    """A-unbound: remove the _nx_self_check() call assignment."""
+    def __init__(self):
+        self.applied = False
+
+    def visit_Assign(self, node):
+        if (isinstance(node.value, _ast.Call)
+                and isinstance(node.value.func, _ast.Name)
+                and node.value.func.id == "_nx_self_check"
+                and not self.applied):
+            self.applied = True
+            return _ast.Expr(value=_ast.Constant(value=None))
+        return self.generic_visit(node)
+
+
+class _FabricatedSelfCheck(_ast.NodeTransformer):
+    """B-fabricated: replace the call with a fabricated zero string."""
+    def __init__(self):
+        self.applied = False
+
+    def visit_Assign(self, node):
+        if (isinstance(node.value, _ast.Call)
+                and isinstance(node.value.func, _ast.Name)
+                and node.value.func.id == "_nx_self_check"
+                and not self.applied):
+            self.applied = True
+            node.value = _ast.Constant(value="0" * 64)
+            return node
+        return self.generic_visit(node)
+
+
+class _CompareNeutered(_ast.NodeTransformer):
+    """C-compare-neutered: negate the constant_time_compare guard."""
+    def __init__(self):
+        self.applied = False
+
+    def visit_If(self, node):
+        test = node.test
+        is_compare_guard = (
+            isinstance(test, _ast.UnaryOp)
+            and isinstance(test.op, _ast.Not)
+            and isinstance(test.operand, _ast.Call)
+            and isinstance(test.operand.func, _ast.Name)
+            and test.operand.func.id == "constant_time_compare"
+        ) or (
+            isinstance(test, _ast.Call)
+            and isinstance(test.func, _ast.Name)
+            and test.func.id == "constant_time_compare"
+        )
+        if is_compare_guard and not self.applied:
+            self.applied = True
+            node.test = _ast.Constant(value=False)
+            return node
+        return self.generic_visit(node)
+
+
+class _FailHandlerNeutered(_ast.NodeTransformer):
+    """D-failhandler-neutered: replace _nx_self_fail calls with a no-op."""
+    def __init__(self):
+        self.applied = False
+
+    def visit_Call(self, node):
+        if (isinstance(node.func, _ast.Name)
+                and node.func.id == "_nx_self_fail"
+                and not self.applied):
+            self.applied = True
+            return _ast.Lambda(
+                args=_ast.arguments(
+                    posonlyargs=[], args=[], vararg=_ast.arg(arg="a"),
+                    kwonlyargs=[], kw_defaults=[], kwarg=_ast.arg(arg="k"),
+                    defaults=[]),
+                body=_ast.Constant(value=None),
+            )
+        return self.generic_visit(node)
+
+
 VARIANTS = (
-    ("A-unbound",
-     re.compile(r"^([ \t]*)_NX_SELF_OK = _nx_self_check\(\)[ \t]*$", re.M),
-     r"\1pass  # call removed"),
-    ("B-fabricated",
-     re.compile(r"^([ \t]*)_NX_SELF_OK = _nx_self_check\(\)[ \t]*$", re.M),
-     r"\1_NX_SELF_OK = '0' * 64"),
-    ("C-compare-neutered",
-     re.compile(r"if\s+not\s+constant_time_compare\(.*?\)\s*:", re.S),
-     "if False:"),
-    ("D-failhandler-neutered",
-     re.compile(r"^([ \t]*)_nx_self_fail\(", re.M),
-     r"\1(lambda *a, **k: None)("),
+    ("A-unbound", _UnboundSelfCheck),
+    ("B-fabricated", _FabricatedSelfCheck),
+    ("C-compare-neutered", _CompareNeutered),
+    ("D-failhandler-neutered", _FailHandlerNeutered),
 )
 
 
@@ -55,13 +146,22 @@ def main():
         base = fh.read()
 
     workdir = tempfile.mkdtemp(prefix="retest-")
+    import atexit as _atexit
+    _atexit.register(lambda: shutil.rmtree(workdir, ignore_errors=True))
     control = os.path.join(workdir, "control.py")
     shutil.copyfile(art, control)
 
     def run(path):
+        # LA-833: minimal scrubbed environment -- never the inherited
+        # credential-bearing one (see reproduce_bypass.py).
+        scrubbed = {
+            k: v for k, v in os.environ.items()
+            if k in ("PATH", "HOME", "LANG", "LC_ALL", "PYTHONPATH", "SYSTEMROOT", "TEMP", "TMP")
+        }
+        scrubbed["NIXON_LOG_REDIRECT"] = "0"
         p = subprocess.run([sys.executable, path], cwd=workdir,
                            capture_output=True, text=True, timeout=120,
-                           env=dict(os.environ, NIXON_LOG_REDIRECT="0"),
+                           env=scrubbed,
                            shell=False)
         out = (p.stdout or "") + (p.stderr or "")
         ok = p.returncode == 0 and (marker is None or marker in out)
@@ -73,13 +173,10 @@ def main():
         raise SystemExit("control did not run; results would be meaningless")
 
     bypasses = []
-    for name, pattern, repl in VARIANTS:
-        if not pattern.search(base):
-            print("%-24s pattern absent (shape changed)" % (name,))
-            continue
-        patched = pattern.sub(repl, base, count=1)
-        if patched == base:
-            print("%-24s no change" % (name,))
+    for name, transformer_cls in VARIANTS:
+        patched, applied = _transform(base, transformer_cls)
+        if not applied:
+            print("%-24s shape absent (no matching AST node)" % (name,))
             continue
         path = os.path.join(workdir, name + ".py")
         with open(path, "w", encoding="utf-8",
