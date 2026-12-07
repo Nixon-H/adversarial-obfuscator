@@ -112,6 +112,10 @@ class ProtectionROIEngine:
             total_cost = avg_runtime + avg_complexity + avg_maintenance
             overall_roi = round(
                 (avg_security / max(total_cost, 1)) * 100, 2
+                # LA-776 NOTE: max(total_cost, 1) prevents division by
+                # zero but means near-zero-cost features report extreme
+                # ROI; this is a heuristic index artifact, declared in
+                # roi_semantics above
             ) if total_cost > 0 else 0.0
         else:
             overall_roi = 0.0
@@ -160,6 +164,23 @@ class ProtectionROIEngine:
             ],
             "overall_roi": overall_roi,
             "total_features": len(results),
+            # LA-776: the ROI figures are uncalibrated heuristic indices,
+            # not measurements.  The net-negative cutoff (ROI < 50),
+            # score weights, cost caps, and the maintenance formula are
+            # hard-coded without empirical calibration; near-zero costs
+            # produce extreme ROI through the max(total_cost, 1) guard;
+            # overall ROI averages heterogeneous pseudo-scores rather
+            # than measuring portfolio value.  Consumers must not read
+            # these as evidence of protection value.
+            # LA-775: feature discovery is a name-component heuristic
+            # over scripts/ -- implementations outside scripts/ or with
+            # nonmatching names are invisible, and the residual
+            # precision gap is declared rather than silently exact.
+            "discovery_basis": "filename_component_heuristic_over_scripts_tree_not_semantic",
+            "discovery_cap": None,
+            "roi_semantics": "uncalibrated_heuristic_index_not_a_measurement",
+            "calibration_evidence": None,
+            "aggregation_basis": "unweighted_mean_of_heterogeneous_pseudo_scores",
         }
 
     def _discover_protection_features(self) -> list[dict[str, Any]]:
@@ -198,8 +219,26 @@ class ProtectionROIEngine:
                     continue
                 fpath = os.path.join(root, fname)
                 name = fname.replace(".py", "")
+                # LA-775: the pre-fix used SUBSTRING matching, so
+                # unrelated modules containing a feature substring
+                # (e.g. `remove_watermark` matching `watermark`, or
+                # test/utility modules) were treated as protection
+                # implementations.  Require the feature name to be a
+                # whole `_`-separated component of the module name, and
+                # exclude test/tooling modules that merely mention
+                # features.
+                if name.startswith(("test_", "verify_", "check_")):
+                    continue
+                # negation/removal tooling is not a protection
+                # implementation -- it merely mentions the feature
+                if name.split("_")[0] in (
+                        "remove", "disable", "strip", "stripper", "clean",
+                        "cleaner", "unprotect", "defeat", "bypass"):
+                    continue
+                components = name.split("_")
                 for feat_name in feature_names:
-                    if feat_name in name and name not in seen:
+                    feat_parts = feat_name.split("_")
+                    if all(fp in components for fp in feat_parts) and name not in seen:
                         seen.add(name)
                         features.append({
                             "feature_name": name,
@@ -221,7 +260,12 @@ class ProtectionROIEngine:
                             "file_path": fpath,
                         })
 
-        return features[:100]
+        # LA-775: the pre-fix truncated discovery at 100 files -- an
+        # arbitrary cap that silently made ROI coverage incomplete while
+        # claiming whole-portfolio measurement.  Discovery is now
+        # complete; the count is declared in the report so consumers see
+        # the true coverage basis.
+        return features
 
     def _compute_single_roi(self, feature: dict[str, Any]) -> ProtectionROI:
         """
