@@ -42,7 +42,12 @@ typedef struct {
 
 /* Only GlobalFlagsSet and GuardFlags are ours. The guard table fields stay
  * zero because lld-link refuses to fill a caller-defined structure -- see
- * the boundary document for the four measured probes behind that. */
+ * the boundary document for the four measured probes behind that.
+ *
+ * LA-1273 adjudication: this is deliberately parser/toolchain evidence, not
+ * evidence that the host CPU or Windows OS enforces CET.  Consumers must use
+ * it only to distinguish emitted flag bytes/parser behavior; the runtime
+ * policy probe is separate and non-Windows runs report not-applicable. */
 __declspec(selectany) NX_LC _load_config_used = {
     sizeof(NX_LC), 0, 0, 0,
     0,

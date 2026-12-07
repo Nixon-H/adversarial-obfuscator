@@ -99,11 +99,21 @@ def test_no_vm_source_excluded():
 
 
 def test_committed_calc_builds_pass_gate():
+    """LA-1326: validate the evidence inventory through its experiment
+    manifest rather than a magical hard-coded count of 18 files."""
     import glob
+    import json
     base = os.path.join(os.path.dirname(__file__), "..", "docs",
                         "research", "h0h5-results", "calc")
+    manifest = json.load(open(os.path.join(base, "experiment.json"), encoding="utf-8"))
+    per_arm = manifest["n_per_arm"]
+    expected = {
+        "h%d_%d.py" % (arm, replicate)
+        for arm in (3, 4, 5) for replicate in range(per_arm)
+    }
     files = sorted(glob.glob(os.path.join(base, "h[345]_*.py")))
-    assert len(files) == 18
+    assert {os.path.basename(f) for f in files} == expected
+    assert files, "no hardened calc evidence artifacts are present"
     for f in files:
         src = open(f, encoding="utf-8").read()
         s, npos, ntot, reason = V.self_score(src)

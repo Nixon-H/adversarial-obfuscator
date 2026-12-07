@@ -1,18 +1,33 @@
 """The Cloudflare worker must never downgrade AES-GCM failures to XOR."""
+import shutil
 import subprocess
+from pathlib import Path
 
 from obfuscator.core.pipeline import PHANTOM_NODE_JS
 
 
+def _node_executable():
+    """Return a usable Node.js runtime or fail the environment explicitly.
+
+    LA-1327: silently skipping this test removes the strongest authentication
+    regression on minimal hosts.  Node is therefore a declared requirement of
+    this security test, not an optional convenience.  The operator's nvm
+    installation is accepted when PATH is not configured.
+    """
+    candidates = [shutil.which("node"),
+                  "/home/nixon/.config/nvm/versions/node/v22.23.2/bin/node"]
+    for candidate in candidates:
+        if candidate and Path(candidate).is_file():
+            probe = subprocess.run([candidate, "--version"], capture_output=True, text=True)
+            if probe.returncode == 0:
+                return candidate
+    raise AssertionError(
+        "Node.js is required for the AES-GCM worker authentication regression; "
+        "install it or fix PATH instead of losing this security coverage")
+
+
 def test_gcm_authentication_failure_cannot_use_fallback(tmp_path):
-    try:
-        node_missing = subprocess.run(
-            ["node", "--version"], capture_output=True).returncode != 0
-    except FileNotFoundError:
-        node_missing = True
-    if node_missing:
-        import pytest
-        pytest.skip("node is not installed")
+    node = _node_executable()
     worker = tmp_path / "worker.mjs"
     worker.write_text(PHANTOM_NODE_JS, encoding="utf-8")
     probe = tmp_path / "probe.mjs"
@@ -58,7 +73,7 @@ const response = await worker.fetch(new Request("https://worker.test", {
 console.log(response.status);
 if (response.status !== 403) process.exit(1);
 ''', encoding="utf-8")
-    result = subprocess.run(["node", str(probe)], cwd=tmp_path,
+    result = subprocess.run([node, str(probe)], cwd=tmp_path,
                             capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, (result.stdout, result.stderr)
     assert result.stdout.strip() == "403", (result.stdout, result.stderr)
