@@ -2669,3 +2669,6 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - pre-existing red-on-master fixed: misleading-imports generator emitted LIVE try/except imports (runtime cost + correctly invisible to the honest metric). Root-fixed to dead-guarded emission matching the deception design. INVERSION CAUGHT in verification: b %% 2 comparator made even-operand guards constant-TRUE so dead imports executed -- fixed to nonzero comparators, adversarially verified across 50 seeds.
 
 - LA-1451 (high): fake-call-graph circularity now proven structurally -- AST edge extraction covering both direct calls and globals() indirection, plus a cycle detector adversarially verified against seven shapes including the diamond-DAG false-positive trap. Measured real cycle: report->verify->validate->check->report.
+
+- LA-1456 (medium): GraphML export now parsed as XML with semantic node/edge validation, not just substring presence.
+- LA-1462 (high): no-download regression now pins BOTH loader directions offline -- the tokenizer half was unpinned, letting downloads happen through it.

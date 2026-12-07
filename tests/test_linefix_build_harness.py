@@ -1952,3 +1952,14 @@ def test_la1451_structural_circularity():
     assert "_decoy_call_edges" in src
     assert "_has_cycle" in src
     assert "no circular dependency" in src
+
+
+def test_la1456_xml_parsed():
+    src = open(ROOT + "/tests/test_knowledge_graph.py", encoding="utf-8").read()
+    assert "ET.parse" in src
+    assert "parsed node set" in src
+
+
+def test_la1462_tokenizer_offline():
+    src = open(ROOT + "/tests/test_misc_security.py", encoding="utf-8").read()
+    assert "TokenizerLoader.calls[0][1][" in src

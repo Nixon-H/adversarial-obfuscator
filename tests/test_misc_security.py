@@ -134,7 +134,12 @@ def test_hub_model_loading_cannot_download_when_download_flag_is_false(monkeypat
     loaded = ai_obfuscator._load_llm(model_name="fake-model", download_if_missing=False)
 
     assert loaded is not None
+    # LA-1462: both loader directions must be offline -- inspecting only
+    # the model loader let the tokenizer download anyway.
     assert ModelLoader.calls[0][1]["local_files_only"] is True
+    assert TokenizerLoader.calls[0][1]["local_files_only"] is True, (
+        "the tokenizer loader is not pinned offline -- a download can "
+        "still happen through that half")
 
 
 class _FakeTensor:

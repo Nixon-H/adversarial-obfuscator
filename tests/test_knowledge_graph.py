@@ -192,6 +192,24 @@ class TestKnowledgeGraph:
             assert 'graphml' in content
             assert 'n1' in content
             assert 'n2' in content
+            # LA-1456: substring presence passes for malformed XML carrying
+            # the four needles -- parse the output as XML and validate the
+            # graph structure semantically.
+            import xml.etree.ElementTree as ET
+            tree = ET.parse(tmp_path)  # raises on malformed XML
+            root = tree.getroot()
+            ns = {"g": "http://graphml.graphdrawing.org/xmlns"}
+            prefix = "g:" if root.tag.endswith("graphml") and root.tag.startswith("{") else ""
+            nodes = root.findall(f".//{prefix}node", ns) if prefix else root.findall(".//node")
+            edges = root.findall(f".//{prefix}edge", ns) if prefix else root.findall(".//edge")
+            if not nodes:  # namespace-insensitive fallback
+                nodes = [e for e in root.iter() if e.tag.endswith("node")]
+                edges = [e for e in root.iter() if e.tag.endswith("edge")]
+            node_ids = {n.get("id") for n in nodes}
+            assert node_ids == {"n1", "n2"}, (
+                "parsed node set %r does not match the fixture" % (node_ids,))
+            assert len(edges) == 1, "expected exactly one edge"
+            assert edges[0].get("source") == "n1" and edges[0].get("target") == "n2"
         finally:
             if os.path.exists(tmp_path):
                 os.unlink(tmp_path)
