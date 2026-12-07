@@ -95,21 +95,42 @@ class VmProof:
     timestamp: str = ""
     proof_hash: str = ""
     hmac_tag: str = ""
+    authentication_level: str = ""
 
     def __post_init__(self):
         if not self.timestamp:
             self.timestamp = datetime.now(timezone.utc).isoformat()
-        raw = f"{self.pass_name}:{self.opcode}:{self.equivalent}:{self.solver_time_ms}"
+        # LA-765: the authenticated content now binds the semantic proof
+        # material -- pass, opcode, verdict, state model, and
+        # counterexample -- not merely the verdict string plus wall time
+        # (which also made tags unstable across identical reruns).  Wall
+        # time is excluded from both hash and tag.
+        import json as _json
+        canonical = _json.dumps({
+            "pass_name": self.pass_name,
+            "opcode": self.opcode,
+            "equivalent": bool(self.equivalent),
+            "model": self.model,
+            "counterexample": {str(k): str(v) for k, v in sorted((self.counterexample or {}).items())},
+        }, sort_keys=True)
         if not self.proof_hash:
-            self.proof_hash = hashlib.sha256(raw.encode()).hexdigest()[:16]
-        # Tamper-evidence: keyed with NIXON_PROOF_HMAC_KEY when set, so
-        # flipping `equivalent` in a serialized certificate is detected.
+            self.proof_hash = hashlib.sha256(canonical.encode()).hexdigest()
+        # LA-766 honest authentication levels: keyed mode (HMAC with
+        # NIXON_PROOF_HMAC_KEY) is genuine tamper-evidence but
+        # ENVIRONMENT-DEPENDENT -- portability requires the verifier to
+        # share the key.  Unkeyed mode is a plain checksum anyone can
+        # recompute after editing: it detects corruption, NOT tampering.
+        # The level is declared machine-readably so consumers never
+        # read unkeyed checksums as authentication.
         import hmac as _hm
         import os as _os
         key = _os.environ.get("NIXON_PROOF_HMAC_KEY", "").encode()
-        self.hmac_tag = (_hm.new(key, raw.encode(), hashlib.sha256).hexdigest()
-                         if key else
-                         hashlib.sha256(raw.encode()).hexdigest())
+        if key:
+            self.hmac_tag = _hm.new(key, canonical.encode(), hashlib.sha256).hexdigest()
+            self.authentication_level = "hmac_keyed_environment_dependent"
+        else:
+            self.hmac_tag = hashlib.sha256(canonical.encode()).hexdigest()
+            self.authentication_level = "unkeyed_checksum_not_tamper_evidence"
 
     def to_certificate_dict(self) -> dict:
         return {
@@ -129,6 +150,12 @@ class VmProof:
             # Tamper-evidence over the decision fields.  The verifier
             # recomputes this from the dict; flipping `equivalent` fails.
             "hmac_tag": self.hmac_tag,
+            # LA-765/766: honest scope -- this tag authenticates content
+            # integrity at the declared level; it is NOT re-verification
+            # of the proof itself, which would require re-running the
+            # solver query.
+            "authentication_level": self.authentication_level,
+            "authentication_is_not_proof_reverification": True,
         }
 
 
@@ -141,21 +168,27 @@ def verify_certificate_dict(cert: dict, key: bytes | None = None) -> bool:
     it is not tamper-evidence against an attacker who can edit the JSON.
     """
     import hmac as _hm
+    import json as _json
     import os as _os
     try:
-        raw = "%s:%s:%s:%s" % (
-            cert["pass_name"],
-            cert["opcode"],
-            cert["equivalence_proof"]["equivalent"],
-            cert["equivalence_proof"]["solver_time_ms"],
-        )
+        # LA-765: recompute over the same canonical semantic content the
+        # prover signs -- pass, opcode, verdict, model, counterexample --
+        # never wall time.
+        proof = cert["equivalence_proof"]
+        canonical = _json.dumps({
+            "pass_name": cert["pass_name"],
+            "opcode": cert["opcode"],
+            "equivalent": bool(proof["equivalent"]),
+            "model": proof.get("model"),
+            "counterexample": {str(k): str(v) for k, v in sorted((proof.get("counterexample") or {}).items())},
+        }, sort_keys=True)
         tag = cert.get("hmac_tag", "")
     except (KeyError, TypeError):
         return False
     if key is None:
         key = _os.environ.get("NIXON_PROOF_HMAC_KEY", "").encode()
-    expected = (_hm.new(key, raw.encode(), hashlib.sha256).hexdigest()
-                if key else hashlib.sha256(raw.encode()).hexdigest())
+    expected = (_hm.new(key, canonical.encode(), hashlib.sha256).hexdigest()
+                if key else hashlib.sha256(canonical.encode()).hexdigest())
     if not _hm.compare_digest(tag, expected):
         return False
     # Integrity alone is not validity: an authentic certificate that records

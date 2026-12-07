@@ -148,6 +148,12 @@ class WatermarkSurvivabilityProver:
         self.proofs: list[WatermarkProof] = []
 
     def _encode_watermark_in_state(self, watermark: str) -> dict:
+        # LA-769 honest encoding scope: wm_value carries only the low 64
+        # bits of the SHA-256 digest (fixed-width BitVec limitation), and
+        # the block/byte chunks derive more of the digest but still not
+        # all 256 bits.  BitVec-channel preservation is therefore proof
+        # over a TRUNCATED fingerprint; the exact string channel added in
+        # the preservation check is the untruncated evidence.
         h = int(hashlib.sha256(watermark.encode()).hexdigest(), 16)
         wm_val = h & ((1 << BITWIDTH) - 1)
         state: dict[str, Any] = {}
@@ -186,6 +192,21 @@ class WatermarkSurvivabilityProver:
             if (k.startswith("wm_") or k.startswith("wm_renamed_")) and isinstance(v, z3.BitVecRef)
         }
 
+        # LA-769: the string channel is exact evidence, not solver
+        # business -- wm_str is a concrete value, so direct comparison
+        # decides.  A transformation that deletes or corrupts the string
+        # field previously passed while every BitVec key survived.
+        before_str = before.get("wm_str")
+        after_str_keys = [k for k in after if k in ("wm_str", "wm_renamed_str")]
+        if before_str is not None:
+            if not after_str_keys:
+                return False, {"missing_keys": ["str"],
+                               "channel": "string_exact_comparison"}
+            after_str = after[after_str_keys[0]]
+            if after_str != before_str:
+                return False, {"error": "watermark string channel corrupted",
+                               "channel": "string_exact_comparison"}
+
         missing_keys = sorted(set(before_wm.keys()) - set(after_wm.keys()))
         if missing_keys:
             return False, {"missing_keys": missing_keys}
@@ -215,7 +236,39 @@ class WatermarkSurvivabilityProver:
 
         before = self._encode_watermark_in_state(watermark)
         before_snapshot = dict(before)
-        after = transformation.fn(before)
+        # LA-770: transformation exceptions, None returns, and malformed
+        # state were unguarded -- they propagated as crashes instead of
+        # fail-closed proof results tied to the offending pass.  A pass
+        # that cannot even execute is the strongest possible evidence of
+        # non-survival.
+        try:
+            after = transformation.fn(before)
+        except Exception as exc:
+            elapsed = (time.time() - start) * 1000
+            proof = WatermarkProof(
+                pass_name="watermark_survivability",
+                watermark=watermark,
+                transformation=transformation.name,
+                survived=False,
+                solver_time_ms=elapsed,
+                counterexample={"error": "transformation raised: %s: %s"
+                                % (type(exc).__name__, exc)},
+            )
+            self.proofs.append(proof)
+            return proof
+        if not isinstance(after, dict):
+            elapsed = (time.time() - start) * 1000
+            proof = WatermarkProof(
+                pass_name="watermark_survivability",
+                watermark=watermark,
+                transformation=transformation.name,
+                survived=False,
+                solver_time_ms=elapsed,
+                counterexample={"error": "transformation returned non-dict state: %s"
+                                % type(after).__name__},
+            )
+            self.proofs.append(proof)
+            return proof
 
         survived, ce = self._check_watermark_preserved(before_snapshot, after, watermark)
         elapsed = (time.time() - start) * 1000
