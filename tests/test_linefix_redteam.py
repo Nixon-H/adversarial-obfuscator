@@ -51,3 +51,16 @@ def test_la802_timeout_result_honest():
     r = _timeout_result("angr", 300)
     assert r["failure_reason"] == "timeout"
     assert r["status"] == "failed"
+
+
+def test_la805_angr_strings_hashed_not_plaintext():
+    """LA-805: angr runner string evidence is hashed, never plaintext."""
+    src = open("scripts/redteam/angr_runner.py").read()
+    assert "sha256" in src
+    assert "strings_evidence_form" in src
+
+
+def test_la805_bninja_strings_hashed_not_plaintext():
+    src = open("scripts/redteam/bninja_runner.py").read()
+    assert "sha256" in src
+    assert "strings_evidence_form" in src

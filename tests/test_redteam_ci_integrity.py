@@ -412,7 +412,15 @@ def test_angr_string_extraction_logic_works_on_str_sections(tmp_path, monkeypatc
     result = ar.run_angr_attack("fake-binary", str(tmp_path))
 
     assert result["status"] == "completed"
-    assert result["strings_recovered"] == ["hello world", "aaaa"]
+    # LA-805: plaintext strings must never appear in reports -- evidence
+    # is truncated sha256 digests preserving count/uniqueness/matching.
+    import hashlib as _hl
+    expected_hashes = [
+        _hl.sha256(s.encode()).hexdigest()[:16]
+        for s in ["hello world", "aaaa"]
+    ]
+    assert result["strings_recovered"] == expected_hashes
+    assert not any("hello" in str(x) for x in result["strings_recovered"])
     assert result["cfg_recovered"] is True
     assert result["num_functions_found"] == 1
     assert result["symbolic_paths"] == 1

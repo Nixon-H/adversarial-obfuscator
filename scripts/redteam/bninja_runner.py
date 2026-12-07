@@ -95,7 +95,14 @@ def run_binaryninja_attack(binary_path, output_dir):
             except Exception:
                 pass
         result["string_count"] = len(strings)
-        result["strings_recovered"] = strings[:100]
+        # LA-805: hashed evidence, never plaintext -- see angr_runner.
+        import hashlib as _hl
+        result["strings_recovered"] = [
+            _hl.sha256(s.encode("utf-8", errors="replace")).hexdigest()[:16]
+            for s in strings[:100]
+        ]
+        result["strings_recovered_count"] = len(strings[:100])
+        result["strings_evidence_form"] = "sha256_truncated_no_plaintext"
 
         result["status"] = "completed"
 

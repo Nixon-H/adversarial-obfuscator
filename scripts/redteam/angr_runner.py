@@ -117,9 +117,23 @@ def run_angr_attack(binary_path, output_dir):
                             pass
                         i = end + 1
                     strings.extend(decoded)
-            result["strings_recovered"] = strings[:100]
+            # LA-805: recovered artifact strings were copied into the
+            # JSON report verbatim -- when the artifact embeds licence
+            # material, keys, or credentials the red-team output becomes
+            # a plaintext disclosure surface.  Evidence is now hashed:
+            # sha256 digests preserve exactly what the analysis needs
+            # (count, uniqueness, cross-report matching) without
+            # disclosing plaintext.
+            import hashlib as _hl
+            result["strings_recovered"] = [
+                _hl.sha256(s.encode("utf-8", errors="replace")).hexdigest()[:16]
+                for s in strings[:100]
+            ]
+            result["strings_recovered_count"] = len(strings[:100])
+            result["strings_evidence_form"] = "sha256_truncated_no_plaintext"
         except Exception:
             result["strings_recovered"] = []
+            result["strings_recovered_count"] = 0
 
         try:
             start_addr = proj.entry
