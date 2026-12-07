@@ -1945,3 +1945,10 @@ def test_provenance_dead_guarded_imports():
     src = open(ROOT + "/scripts/provenance/poisoner.py", encoding="utf-8").read()
     assert "_never_true" in src
     assert "constant-TRUE" in src  # inversion documentation
+
+
+def test_la1451_structural_circularity():
+    src = open(ROOT + "/tests/test_provenance.py", encoding="utf-8").read()
+    assert "_decoy_call_edges" in src
+    assert "_has_cycle" in src
+    assert "no circular dependency" in src

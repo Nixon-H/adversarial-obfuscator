@@ -2667,3 +2667,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 - LA-1452 (high): production level-to-categories mapping implemented as ProvenancePoisoner.categories_for_level; test invokes it instead of hand-rebuilding.
 - pre-existing red-on-master fixed: misleading-imports generator emitted LIVE try/except imports (runtime cost + correctly invisible to the honest metric). Root-fixed to dead-guarded emission matching the deception design. INVERSION CAUGHT in verification: b %% 2 comparator made even-operand guards constant-TRUE so dead imports executed -- fixed to nonzero comparators, adversarially verified across 50 seeds.
+
+- LA-1451 (high): fake-call-graph circularity now proven structurally -- AST edge extraction covering both direct calls and globals() indirection, plus a cycle detector adversarially verified against seven shapes including the diamond-DAG false-positive trap. Measured real cycle: report->verify->validate->check->report.

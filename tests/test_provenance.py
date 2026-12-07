@@ -44,14 +44,63 @@ def test_fake_call_graph_creates_functions():
     _execute(code)
 
 
+def _decoy_call_edges(tree):
+    """AST-structural caller->callee edges among decoy functions, covering
+    both direct calls and the globals()['name'] indirection the generator
+    uses."""
+    edges = {}
+    for fn in [n for n in ast.walk(tree)
+               if isinstance(n, ast.FunctionDef) and n.name.startswith("_nx_decoy_")]:
+        callees = set()
+        for node in ast.walk(fn):
+            if isinstance(node, ast.Call):
+                f = node.func
+                if isinstance(f, ast.Name) and f.id.startswith("_nx_decoy_"):
+                    callees.add(f.id)
+                if isinstance(f, ast.Subscript):
+                    sl = f.slice
+                    if (isinstance(sl, ast.Constant) and isinstance(sl.value, str)
+                            and sl.value.startswith("_nx_decoy_")):
+                        callees.add(sl.value)
+        edges[fn.name] = callees
+    return edges
+
+
+def _has_cycle(edges):
+    color = {}
+
+    def visit(n):
+        color[n] = 1
+        for m in edges.get(n, ()):
+            if m not in color or color.get(m) == 0:
+                if m in edges and visit(m):
+                    return True
+            elif color.get(m) == 1:
+                return True
+        color[n] = 2
+        return False
+
+    for n in edges:
+        if n not in color:
+            color[n] = 0
+    return any(visit(n) for n in list(edges) if color.get(n) in (None, 0))
+
+
 def test_fake_call_graph_circular_dependency():
+    """LA-1451: circularity must be proven structurally -- the pre-fix
+    fallback assertion was satisfied by any output merely CONTAINING a
+    decoy name, so isolated non-circular decoys passed."""
     tree = _parse(SIMPLE_SCRIPT)
     poisoner = ProvenancePoisoner(seed=42)
     tree = poisoner.poison(tree, {"categories": ["fake_call_graphs"]})
     code = ast.unparse(tree)
-    assert "call _nx_decoy_check_integrity" in code.replace("\n", " ").replace(" ", "") or \
-           "_nx_decoy_check_integrity" in code
     assert "_nx_decoy_verify_signature" in code
+    edges = _decoy_call_edges(tree)
+    assert len(edges) >= 3, "too few decoys for a meaningful graph"
+    assert any(edges.values()), "no decoy calls another decoy at all"
+    assert _has_cycle(edges), (
+        "the fake call graph has no circular dependency -- the deception "
+        "narrative is a tree, not a cycle")
     _execute(code)
 
 
