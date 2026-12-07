@@ -11,7 +11,7 @@ Covers:
   >= 251 (the GF(251) lossy edge, bridged via ASCII-hex encoding).
 - k-1 shares fail closed (ValueError).
 - emitted snippet compile()s + parses under 3.10 grammar.
-- fragments are non-adjacent in the emitted stub (positions spread).
+- fragment literal placement is emitted in separate assignment groups (layout mechanics, explicitly not extraction-resistance evidence).
 - post-reconstruction wipe (fragment vars deleted from the namespace).
 - tampered share fails closed (both build-time recover and the runtime
   _nx_sb_combine path).
@@ -162,14 +162,22 @@ def test_snippet_markers_contract():
         assert retired not in src, retired
 
 
-# --- 4. fragments non-adjacent ----------------------------------------------
+# --- 4. fragment placement: mechanical layout only -------------------------------
 
-def test_fragments_spread_positions():
+def test_fragment_spread_positions_are_layout_noise_not_security_evidence():
+    """Pin the emitter's mechanical layout, not an extraction-resistance claim.
+
+    Eight filler lines are cosmetic spacing inside one artifact. They do not
+    model an analyst and do not provide meaningful spatial separation: the
+    LA-1579 extraction pin shows one regex pass can collect every assignment
+    from the same loader. This test remains only so a refactor cannot silently
+    collapse the distinct marker groups the decoder contract refers to.
+    """
     out = split_bootstrap_key(_RAW_KEY)
     src = emit_bootstrap_snippet(out["fragments"], out["k"], "bid-spread")
     spread = fragments_spread(src)
     assert spread["gap"] >= 8, spread
-    # full ordering: HEAD ... TRAIL ... SALT group all separated
+    # full ordering: HEAD ... TRAIL ... SALT group all separated as layout
     lines = src.split("\n")
     head = next(i for i, l in enumerate(lines) if l.startswith("_NX_SB_HEAD ="))
     trail = next(i for i, l in enumerate(lines) if l.startswith("_NX_SB_TRAIL ="))
@@ -178,7 +186,8 @@ def test_fragments_spread_positions():
     assert trail - head >= 8
     assert salt - trail >= 8
     assert third > salt  # third travels WITH the salt group, not HEAD
-    # raw key hex never contiguous in the snippet
+    # The achievable property is non-contiguity of key material, not spacing
+    # as a barrier: raw key hex never appears contiguously in the snippet.
     assert _RAW_KEY.hex() not in src
 
 

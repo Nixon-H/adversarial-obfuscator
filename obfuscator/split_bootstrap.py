@@ -20,10 +20,16 @@ rather than a single embedded key.
    useless), and tampering either representation is fatal at derivation
    or decrypt time (proven by execution in
    ``tests/test_split_bootstrap.py``). What the mechanism provides:
-   the key never appears contiguously, reconstruction requires TWO
-   independent extraction passes across non-adjacent filler-separated
-   representations plus understanding the pre-mask combination, and
-   the fragment holders are wiped after the single combine. True
+   the key never appears contiguously, decryption depends on two
+   independent representations (neither the XOR-share half nor the
+   Shamir-carried mask alone is key material), the decode path is split
+   across cooperating functions, and the fragment holders are deleted
+   after the single combine. The line spreading itself is cosmetic
+   layout spacing, not an extraction barrier: every assignment ships in
+   the same artifact, and a single regex pass can collect all five
+   literals (measured in ``tests/test_linefix_split_bootstrap_spread.py``),
+   so it provides no meaningful spatial separation against a static
+   analyst. True
    threshold secrecy still requires externalizing at least one share
    (license server, operator-supplied key file, hardware token) — a
    deployment-architecture decision outside this module's scope.
@@ -84,7 +90,7 @@ full decode path:
    fragments -- or the fragments without the shares -- produces bytes
    that cannot decrypt the payload.
 
-Fragment placement (genuine fragmentation, not one string cut in 3 lines):
+Fragment placement (layout fragmentation, not a security boundary):
 
 1. ``_NX_SB_HEAD`` — emitted with the loader head (key-material section).
 2. ``_NX_SB_TRAIL`` — emitted with the section trailer (far from #1).
@@ -107,8 +113,10 @@ a full byte mid-share (reliably non-hex) for the deterministic raise
 case.
 
 Between the three literal groups the emitter injects ≥ 8 filler comment
-lines each, so the fragments are non-adjacent in the emitted stub.
-:func:`fragments_spread` asserts/measures that spread.
+lines each, so the fragments are non-adjacent in the emitted stub. That is
+cosmetic layout spacing only: it preserves distinct assignment groups and
+avoids contiguous key-shaped material, but it is not analyst extraction
+resistance. :func:`fragments_spread` measures the layout invariant.
 
 Post-reconstruction wipe (del-only): after ``_nx_sb_raw_combine()``
 reconstructs the mask it ``del``-etes the fragment holder
@@ -266,7 +274,8 @@ def emit_bootstrap_snippet(fragments, k: int,
 
     - HEAD group (loader head): the first fragment literal.
     - TRAIL group (section trailer): the second fragment literal, ≥8 pad
-      lines after HEAD so the two literals are non-adjacent.
+      lines after HEAD so the two literals are non-adjacent as a layout
+      invariant (cosmetic spacing, not extraction resistance).
     - SALT group: the third fragment literal under the SALT marker,
       again ≥8 pad lines after TRAIL. The group keeps its historical
       marker name; the ``_NX_SB_SALT`` literal is retired (LA-1577).
@@ -379,12 +388,15 @@ def emit_bootstrap_snippet(fragments, k: int,
 
 
 def fragments_spread(snippet: str) -> dict:
-    """Measure fragment non-adjacency in an emitted snippet.
+    """Measure fragment non-adjacency as a cosmetic layout invariant.
 
-    Returns ``{"head_line", "trail_line", "third_line", "salt_line",
-    "gap", "gap_head_trail", "gap_trail_third"}`` (0-based line numbers
-    of the three share literals + SALT marker, and the line gaps between
-    them). ``gap`` is kept as the legacy HEAD→TRAIL alias.
+    This metric is deliberately not a security claim: all assignments live in
+    one artifact and can be collected in one static pass. It exists only to
+    pin the emitter's distinct marker-group layout. Returns
+    ``{"head_line", "trail_line", "third_line", "salt_line", "gap",
+    "gap_head_trail", "gap_trail_third"}`` (0-based line numbers of the
+    three share literals + SALT marker, and the line gaps between them).
+    ``gap`` is kept as the legacy HEAD→TRAIL alias.
     """
     lines = snippet.split("\n")
     head = trail = third = salt = None

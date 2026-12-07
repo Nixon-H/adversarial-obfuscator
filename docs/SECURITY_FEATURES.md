@@ -412,26 +412,33 @@ artefact records only the public binding fact; lengths are encoded in the
 transcript so concatenated shards cannot collide). With neither shard set at
 build time the derivation is the identity, preserving unbound builds.
 
-The bootstrap key itself is split at build time
-(`obfuscator/split_bootstrap.py`, on by default; (removed: the Shamir split bootstrap is unconditional)
-opts out): Shamir `n=3, k=2` reusing the existing implementation in
-`scripts/dispersal/payload_dispersal.py`. Because that implementation works
-over GF(251) — where key bytes >= 251 do not roundtrip — the raw key is
-first mapped to its 64-char ASCII-hex encoding and the *hex bytes* are what
-get split (lossless for any key; documented in the module, not hidden). At
-runtime the decoder is fragmented so no single function contains the full
-decode path: `_nx_sb_collect()` knows where the shares live (three distant
-emission sites: loader head, section trailer, salt group), never the math;
+The bootstrap key path uses a split random mask at build time
+(`obfuscator/split_bootstrap.py`, unconditional): Shamir `n=3, k=2` reusing
+the implementation in `scripts/dispersal/payload_dispersal.py`. Because that
+implementation works over GF(251) — where key bytes >= 251 do not roundtrip —
+the mask is first mapped to its ASCII-hex encoding and the *hex bytes* are
+what get split (lossless for any mask). The Shamir fragments reconstruct a
+random mask `R`, never payload-key material; the separate XOR-share literals
+embed `xor(raw_key, R)`. Neither representation alone yields the raw or
+effective key, and the loader combines them inside one derivation path before
+the public build-id salt and any customer/operator masks.
+
+At runtime the decoder is fragmented so no single function contains the full
+decode path: `_nx_sb_collect()` knows where the shares live, never the math;
 `_nx_sb_combine()` knows the Lagrange interpolation, never the locations;
-`_nx_sb_activate()` is the lazy first-use entry that combines, applies the
-build-id salt — the same derivation as `derive_effective_key`, so both
-paths yield the same effective key — caches, and wipes the fragment
-holders. Honesty note carried from the implementation: a corrupted share
-does not always raise (~6% of single-bit tail flips land back inside the
-hex alphabet and combine to a wrong-but-valid key); the residual wrong key
-then fails downstream at the authenticated-decrypt step, which is the real
-backstop. Fail-closed means malformed shares always raise and wrong keys
-never decrypt — not that corruption always raises at combine time.
+`_nx_sb_raw_combine()` sequences collection, combination, and holder deletion
+for the loader's key-combine hook. This control-flow fragmentation and the
+non-contiguity of key material are real, but the literal line spacing is only
+cosmetic layout noise. All assignments ship in the same artifact, and a single
+regex pass can collect all five literals, so there is no meaningful spatial
+separation or cryptographic threshold secrecy against a static analyst. True
+threshold secrecy would require externalizing at least one share. Honesty note
+carried from the implementation: a corrupted share does not always raise (~6%
+of single-bit tail flips land back inside the hex alphabet and combine to a
+wrong-but-valid mask); the residual wrong key then fails downstream at the
+authenticated-decrypt step, which is the real backstop. Fail-closed means
+malformed shares always raise and wrong keys never decrypt — not that
+corruption always raises at combine time.
 
 **Evidence.** Execution verified (default, sectioned, licence-bound). The
 sealed-section tag was changed from an unkeyed digest to HMAC after an audit
