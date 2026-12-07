@@ -90,6 +90,17 @@ class RedTeamReport:
     # treat None as "no evidence" (see attacks_run).
     combined_security_score: Optional[float] = None
     attacks_run: int = 0
+    # LA-806: this score averages fixed-denominator, arbitrary-weight,
+    # shallow lane heuristics.  No ground-truth comparison, exploit
+    # validation, statistical confidence, or target-specific baseline
+    # establishes the mapping to actual attack success.  The basis is
+    # machine-readably declared so no downstream consumer can read the
+    # number as measured attack resistance.
+    score_basis: str = "uncalibrated_weighted_heuristic_not_measured_attack_resistance"
+    score_interpretation: str = (
+        "relative comparison across builds of the same artifact only; "
+        "absolute values have no calibrated meaning"
+    )
     # Honest lane-availability rollup: {lane_name: reason} for every lane
     # that was attempted but could not measure (tool-missing,
     # network-unreachable, target-missing). An unavailable lane is NOT

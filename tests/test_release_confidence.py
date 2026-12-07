@@ -70,7 +70,9 @@ class TestReleaseConfidenceScorer:
                 json.dump(data, f)
             scorer = ReleaseConfidenceScorer(td)
             score = scorer.score_attack_results()
-            assert score == pytest.approx(0.6)
+            # LA-809: worst-severity-driven, non-diluting -- one live
+            # critical defines the risk regardless of surrounding lows.
+            assert score == pytest.approx(0.0)
 
     def test_score_attack_results_from_markdown(self):
         from scripts.release_confidence.scorer import ReleaseConfidenceScorer

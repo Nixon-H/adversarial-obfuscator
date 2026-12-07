@@ -174,13 +174,37 @@ class ReleaseConfidenceScorer:
                 # resistance cannot be claimed without resistance
                 # evidence.  Fail closed.
                 return 0.0
-            weighted = (
-                dist.get("critical", 0) * 1.0
-                + dist.get("high", 0) * 0.7
-                + dist.get("medium", 0) * 0.4
-                + dist.get("low", 0) * 0.1
-            )
-            return max(0.0, 1.0 - weighted / (total * 1.0))
+            # LA-809: the pre-fix count-weighted average DILUTED
+            # criticals -- adding many low-severity findings normalized
+            # away critical ones, and nothing distinguished open/fixed
+            # or exploit success.  Severity risk is not an average: one
+            # unmitigated critical defines the risk regardless of how
+            # many trivial findings surround it.  Scoring is now
+            # worst-severity-driven with a bounded count sensitivity:
+            # the worst present severity dominates, additional findings
+            # at that severity deepen the penalty slightly, and the
+            # distribution itself is surfaced for consumers.  Resolution
+            # state is honored when the corpus carries it: fixed/resolved
+            # findings are excluded rather than counted as live risk.
+            live = {}
+            for sev in ("critical", "high", "medium", "low"):
+                count = dist.get(sev, 0)
+                resolved = dist.get(f"{sev}_resolved", 0)
+                live[sev] = max(0, count - resolved)
+            severity_weight = {"critical": 1.0, "high": 0.7, "medium": 0.4, "low": 0.1}
+            worst = 0.0
+            worst_count = 0
+            for sev in ("critical", "high", "medium", "low"):
+                if live.get(sev, 0) > 0:
+                    worst = severity_weight[sev]
+                    worst_count = live[sev]
+                    break
+            if worst == 0.0:
+                return 1.0 if total > 0 else 0.0
+            # bounded deepening: each additional same-severity finding
+            # adds at most 20% more penalty total, never diluting
+            depth = min((worst_count - 1) * 0.05, 0.2)
+            return max(0.0, 1.0 - min(worst + depth, 1.0))
         alt = os.path.join(self.build_dir, "attack_report.md")
         if os.path.isfile(alt):
             with open(alt) as f:
@@ -319,13 +343,22 @@ class ReleaseConfidenceScorer:
             (raw_scores[k] - total) ** 2 for k in raw_scores
         ) / max(len(raw_scores), 1)
         std = math.sqrt(variance) * 100
-        interval = f"{confidence} ± {std:.1f}"
+        # LA-810: this dispersion across five heuristic factor scores is
+        # NOT a statistical confidence interval -- no sampled measurement
+        # distribution or uncertainty propagation produced it.  Report it
+        # as what it is: cross-factor dispersion, a rough signal of how
+        # uneven the evidence base is.  The ± presentation that implied
+        # inferential rigor around a go/no-go decision is removed.
+        dispersion_note = (
+            f"cross-factor dispersion {std:.1f} (heuristic evidence "
+            "unevenness, not a statistical confidence interval)"
+        )
 
         grade = self._grade(confidence)
 
         return ConfidenceResult(
             confidence_score=confidence,
-            confidence_interval=interval,
+            confidence_interval=dispersion_note,
             per_factor_scores=self.factors,
             confidence_grade=grade,
             timestamp=time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()),
