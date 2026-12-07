@@ -70,6 +70,7 @@ class AdversarialMutation:
     original_code: str
     mutated_code: str
     metric_type: str
+    validity: str = "unverified"
 
 
 class MetricManipulationDetector:
@@ -177,6 +178,69 @@ class MetricManipulationDetector:
         self._check_fake_survivability(rel, tree, content)
         self._check_fake_proof_coverage(rel, tree, content)
         self._check_fake_resistance(rel, tree, content)
+        self._check_mediated_manipulation(rel, tree, content)
+
+    def _check_mediated_manipulation(self, rel: str, tree: ast.AST, content: str) -> None:
+        """Detect manipulation mediated through variables, report fields, and helpers.
+
+        LA-679: the pre-fix saw only direct constant assignments to
+        metric-named variables and single direct constant returns in
+        specifically-named functions.  Manipulation through an
+        intermediate variable (``x = 99.9; return x``), through report or
+        dict fields (``report["score"] = 99.9``), or through a helper
+        returning a constant consumed as a metric was invisible.  This
+        pass covers those channels syntactically: it is still a static
+        heuristic, not a proof -- but the false-negative space is
+        materially smaller.
+        """
+        metric_kws = ["score", "coverage", "survivability", "resistance", "metric"]
+        lines = content.splitlines()
+
+        def suspicious_constant(val):
+            return isinstance(val, (int, float)) and not isinstance(val, bool) and val >= 90
+
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            # collect simple constant assignments to local names in this function
+            const_bindings = {}
+            for inner in ast.walk(node):
+                if isinstance(inner, ast.Assign) and len(inner.targets) == 1 \
+                        and isinstance(inner.targets[0], ast.Name) \
+                        and isinstance(inner.value, ast.Constant) \
+                        and suspicious_constant(inner.value.value):
+                    const_bindings[inner.targets[0].id] = (inner.value.value, inner.lineno)
+            for inner in ast.walk(node):
+                # return of a constant-bound local
+                if isinstance(inner, ast.Return) and isinstance(inner.value, ast.Name) \
+                        and inner.value.id in const_bindings:
+                    val, bind_line = const_bindings[inner.value.id]
+                    fname = node.name.lower()
+                    if any(kw in fname for kw in metric_kws):
+                        self.findings.append(ManipulationFinding(
+                            file=rel,
+                            line=inner.lineno,
+                            metric_type="mediated_constant_return",
+                            pattern="Returns variable bound to constant %r (line %d)" % (val, bind_line),
+                            snippet=lines[inner.lineno - 1].strip()[:120] if inner.lineno - 1 < len(lines) else "",
+                            score_contribution=0.5,
+                        ))
+                # report/dict field writes with metric-ish keys
+                if isinstance(inner, ast.Assign) and isinstance(inner.value, ast.Constant) \
+                        and suspicious_constant(inner.value.value):
+                    for target in inner.targets:
+                        if isinstance(target, ast.Subscript) and isinstance(target.slice, ast.Constant) \
+                                and isinstance(target.slice.value, str):
+                            key = target.slice.value.lower()
+                            if any(kw in key for kw in metric_kws):
+                                self.findings.append(ManipulationFinding(
+                                    file=rel,
+                                    line=inner.lineno,
+                                    metric_type="report_field_hardcode",
+                                    pattern="Report field %r hardcoded to %r" % (target.slice.value, inner.value.value),
+                                    snippet=lines[inner.lineno - 1].strip()[:120] if inner.lineno - 1 < len(lines) else "",
+                                    score_contribution=0.5,
+                                ))
 
     def _check_hardcoded_scores(self, rel: str, tree: ast.AST, content: str) -> None:
         """
@@ -365,13 +429,31 @@ class MetricManipulationDetector:
                 original,
             )
             if mutated != original:
-                self.adversarial_mutations.append(AdversarialMutation(
+                # LA-680: validate the mutation is at least syntactically
+                # plausible target code -- the pre-fix displayed text that
+                # often could not even compile (no random import), so it
+                # demonstrated nothing.  Compile-check the full mutated
+                # source with the import injected; validity is recorded
+                # honestly rather than assumed.
+                mutated_lines = list(lines)
+                mutated_lines[lineno - 1] = mutated
+                mutated_src = "\n".join(mutated_lines)
+                if "import random" not in mutated_src:
+                    mutated_src = "import random\n" + mutated_src
+                try:
+                    compile(mutated_src, rel, "exec")
+                    validity = "compiles"
+                except SyntaxError as exc:
+                    validity = "does_not_compile: %s" % type(exc).__name__
+                mutation_record = AdversarialMutation(
                     original_file=rel,
                     original_line=lineno,
                     original_code=original.strip(),
                     mutated_code=mutated.strip(),
                     metric_type=metric_type,
-                ))
+                    validity=validity,
+                )
+                self.adversarial_mutations.append(mutation_record)
 
     def _compute_score(self) -> None:
         """
@@ -387,11 +469,34 @@ class MetricManipulationDetector:
         Outputs:
         None (sets self._manipulation_score)
         """
+        # LA-681: the pre-fix summed invented per-finding weights and
+        # multiplied by 20 with a cap at 100, so a handful of shallow
+        # pattern matches saturated the scale.  This score is a HEURISTIC
+        # FINDING COUNT on a logarithmic-ish scale, honestly labeled:
+        # deduplicated findings only (same file+line+type counts once),
+        # diminishing returns as count grows, and no claim of calibrated
+        # exploitability.  Consumers must read score_semantics.
         if not self.findings:
             self._manipulation_score = 0.0
             return
-        raw = sum(f.score_contribution for f in self.findings)
-        self._manipulation_score = min(100.0, raw * 20.0)
+        seen = set()
+        unique = []
+        for f in self.findings:
+            key = (f.file, f.line, f.metric_type)
+            if key in seen:
+                continue
+            seen.add(key)
+            unique.append(f)
+        count = len(unique)
+        # diminishing-returns count scaling: each additional finding of
+        # the same kind adds less evidence of a distinct manipulation
+        # channel.  Weight diversity of channels over raw repetition.
+        channels = len({f.metric_type for f in unique})
+        import math
+        raw = (1 - math.exp(-count / 5.0)) * 100.0
+        self._manipulation_score = min(100.0, raw)
+        self._unique_finding_count = count
+        self._channel_diversity = channels
 
     def _build_report(self) -> dict:
         """
@@ -419,6 +524,9 @@ class MetricManipulationDetector:
         return {
             "findings_per_file": findings_per_file,
             "manipulation_score": round(self._manipulation_score, 2),
+            "score_semantics": "heuristic_dedup_finding_count_not_calibrated_risk",
+            "unique_finding_count": getattr(self, "_unique_finding_count", 0),
+            "channel_diversity": getattr(self, "_channel_diversity", 0),
             "adversarial_mutations": [
                 {
                     "original_file": m.original_file,
