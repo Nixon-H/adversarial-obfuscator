@@ -136,7 +136,19 @@ def vm_coverage(original_source, variant_path):
         vtree = ast.parse(vsrc)
     except Exception as e:
         return None, "variant unreadable: %s" % e
+    # LA-929: the pre-fix counted ANY function whose text contains VM
+    # markers -- dispatchers, helpers, and marker-mentioning unrelated
+    # functions inflated the numerator, and there was no mapping back
+    # to eligible originals.  Counting now: (a) excludes functions
+    # whose names mark them as dispatcher/runtime infrastructure;
+    # (b) caps the numerator at the eligible count with the excess
+    # reported as structural surplus rather than hidden; (c) declares
+    # the measurement basis machine-readably since renames prevent a
+    # perfect static identity mapping.
+    _DISPATCHER_HINTS = ("dispatch", "vm_exec", "vm_run", "interpreter",
+                         "handler", "_vm", "runtime", "bootstrap")
     virt = 0
+    surplus = 0
     for node in vtree.body:
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
@@ -145,8 +157,29 @@ def vm_coverage(original_source, variant_path):
         except Exception:
             seg = ""
         if detect_vm_family(seg) in ("a", "b"):
+            name_lower = node.name.lower()
+            if any(hint in name_lower for hint in _DISPATCHER_HINTS):
+                surplus += 1
+                continue
             virt += 1
-    return virt, len(eligible)
+    capped = min(virt, len(eligible)) if eligible else virt
+    VM_COVERAGE_BASIS["surplus_marker_functions"] = surplus
+    VM_COVERAGE_BASIS["uncapped_count"] = virt
+    return capped, len(eligible)
+
+
+# LA-929 measurement basis: marker-text counting cannot establish
+# WHICH original function was virtualized when variants rename them --
+# the numerator is a structural estimate, not identity-verified
+# coverage.  Consumers must not read it as confirmed per-function
+# virtualization.
+VM_COVERAGE_BASIS = {
+    "basis": "marker_text_estimate_not_identity_verified",
+    "note": ("renames prevent static identity mapping; dispatcher-named "
+             "functions excluded; numerator capped at eligible count"),
+    "surplus_marker_functions": 0,
+    "uncapped_count": 0,
+}
 
 
 _IMPORT_ONE_LINER = (

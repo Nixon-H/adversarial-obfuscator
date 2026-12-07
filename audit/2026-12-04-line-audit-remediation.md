@@ -2195,3 +2195,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-918 (high): survivor-bias visibility -- root-fixed: report carries exclusion_analysis with per-arm exclusion counts, overall exclusion_rate, and machine-readable survivor_bias_note so transfer inference cannot be read as covering the intended build distribution. Pins: test_linefix_exclusion_analysis.py.
 
 - LA-931 (high): perf-probe honest statistics -- root-fixed: all repeat timings retained with dt_best/dt_worst/dt_mean spread plus failure_count and repeat_count; intermittent failures visible instead of hidden by best-only timings and last-rc-only reporting. Witnessed all axes. Pins: test_linefix_perf_probe.py.
+
+- LA-929 (high): VM coverage honesty -- root-fixed: dispatcher/runtime-infrastructure-named functions excluded from the virtualized numerator (counted as surplus_marker_functions), numerator capped at eligible count, measurement basis machine-readable as marker_text_estimate_not_identity_verified. Witnessed: dispatcher excluded, worker counted, basis declared. Pins: test_linefix_vm_coverage.py.
