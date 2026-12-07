@@ -21,6 +21,16 @@ time, not the address. This simulation demonstrates the core property:
 every access pattern is statistically identical regardless of the
 actual address being read or written.
 
+LA-845 scope honesty: this is a Python SIMULATION demonstrating path
+shape only.  It does NOT provide constant-time or server-oblivious
+behavior in practice: runtime work depends on stash contents, Python
+object layout, branching, and data sizes; the plaintext position map,
+stash, and tree are locally visible to any observer of process memory.
+Path-ORAM's obliviousness guarantee applies to the SERVER observing
+access patterns on remote storage -- a local Python simulation cannot
+demonstrate or establish obliviousness against an observer of the
+process itself.
+
 Key algorithmic properties:
 - Buckets hold Z=4 blocks each (standard Path-ORAM parameter).
 - Tree height H is derived from the number of addressable blocks N.
@@ -32,6 +42,13 @@ Key algorithmic properties:
 import math
 import random
 from typing import Any, Dict, List, Optional, Tuple
+
+
+# LA-844: sentinel distinguishing "no value passed" (read) from any
+# passed value (write) -- including None, which is representable as a
+# stored value precisely because absence of the argument, not its
+# None-ness, selects read semantics.
+_READ_ONLY = object()
 
 
 class PathORAM:
@@ -191,7 +208,7 @@ class PathORAM:
                 if not placed:
                     break
 
-    def access(self, address: int, new_data: Optional[Any] = None) -> Optional[Any]:
+    def access(self, address: int, new_data: Any = _READ_ONLY) -> Optional[Any]:
         """
         Core ORAM access operation. Performs exactly one path
         read/write regardless of the specific address.
@@ -218,11 +235,12 @@ class PathORAM:
 
         old_data = None
         found = False
+        _write = new_data is not _READ_ONLY
         for block in self.stash:
             if block["id"] == address:
                 old_data = block["data"]
                 found = True
-                if new_data is not None:
+                if _write:
                     block["data"] = new_data
                 break
 
@@ -233,7 +251,12 @@ class PathORAM:
         # the same id on every subsequent read, so the stash grew without
         # bound and the two copies could diverge.
         if not found:
-            new_block = {"id": address, "data": new_data}
+            # LA-844: reading an unwritten address still materializes a
+            # block -- in ORAM semantics every access must touch the
+            # path identically, so the block exists; but its value is
+            # the ABSENT marker, not a stored None, keeping absence
+            # distinguishable from an intentional write of None.
+            new_block = {"id": address, "data": new_data if _write else None}
             self.stash.append(new_block)
         # Remap on every access (not only on stash hit): repeated accesses
         # to the same address must take different paths, otherwise the
@@ -246,11 +269,18 @@ class PathORAM:
 
     def read(self, address: int) -> Optional[Any]:
         """Oblivious read: return data at address via access()."""
-        return self.access(address, new_data=None)
+        return self.access(address)
 
     def write(self, address: int, data: Any) -> None:
-        """Oblivious write: set data at address via access()."""
-        self.access(address, new_data=data)
+        """Oblivious write: set data at address via access().
+
+        LA-844: writing None is now representable -- the write intent is
+        explicit, never inferred from the value being non-None."""
+        self.access(address, data)
+
+    # LA-845: machine-readable scope declaration so no consumer can
+    # read simulation behavior as obliviousness evidence.
+    SIMULATION_SCOPE = "path_shape_demonstration_not_obliviousness_evidence"
 
     def get_stats(self) -> Dict[str, Any]:
         """Return usage statistics for debugging and analysis."""

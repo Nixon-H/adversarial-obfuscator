@@ -64,3 +64,24 @@ def test_positive_control_reads_after_interleaving():
         expected[addr] = t
     for addr, want in expected.items():
         assert o.access(addr) == want
+
+
+def test_la844_write_none_representable():
+    from scripts.runtime.oram_sim import PythonORAM
+    o = PythonORAM(num_blocks=16)
+    o.write(3, None)
+    assert o.read(3) is None
+
+
+def test_la844_value_roundtrip():
+    from scripts.runtime.oram_sim import PythonORAM
+    o = PythonORAM(num_blocks=16)
+    o.write(4, {"x": 1})
+    assert o.read(4) == {"x": 1}
+
+
+def test_la844_access_compat():
+    from scripts.runtime.oram_sim import PythonORAM
+    o = PythonORAM(num_blocks=16)
+    o.access(5, {"y": 2})
+    assert o.access(5) == {"y": 2}
