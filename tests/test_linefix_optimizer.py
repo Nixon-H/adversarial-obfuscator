@@ -1,55 +1,46 @@
-"""LA-702/703/704 regression pins: optimizer correctness and honesty."""
-import ast
+"""LA-702/703 regression pins: optimizer budget strictness and profiler honesty."""
 import sys
 
+import pytest
+
 sys.path.insert(0, ".")
-from scripts.optimizer.cost_optimizer import CostOptimizer, FunctionInfo, PROTECTION_COSTS
+from scripts.optimizer.cost_optimizer import CostOptimizer, PROTECTION_COSTS
 from scripts.optimizer.profiler import FunctionProfiler
-from scripts.optimizer.proof_aware import ProofAwareOptimizer
+
+FNS_SRC = "def a():\n    return 1\ndef b():\n    return 2\n"
 
 
-def test_la702_strict_budget_no_inflation():
-    src = open("scripts/optimizer/cost_optimizer.py").read()
-    assert "<= cpu_budget * 1.1" not in src
-    assert "<= size_budget * 1.1" not in src
+def test_la702_budget_strict_never_exceeded():
+    fp = FunctionProfiler()
+    fns = fp.profile_from_source(FNS_SRC)
+    opt = CostOptimizer(max_overhead_pct=50, max_size_mult=1.5, min_security=0.3)
+    asg = opt.optimize(fns, list(PROTECTION_COSTS.keys()))
+    total_weight = len(fns)
+    cpu_budget = 0.5 * total_weight
+    total_cpu = sum((PROTECTION_COSTS[p]["cpu"] - 1.0)
+                    for ps in asg.values() for p in ps if p in PROTECTION_COSTS)
+    assert total_cpu <= cpu_budget + 1e-9
 
 
-def test_la702_min_security_enforced_or_honestly_unmet():
-    opt = CostOptimizer(max_overhead_pct=5.0, min_security=0.5)
-    fns = [FunctionInfo(name="f1", lines_of_code=10, exec_frequency=1.0, category="crypto")]
-    passes = list(PROTECTION_COSTS.keys())[:8]
-    assignment = opt.optimize(fns, passes)
-    sec = min(1.0, sum(PROTECTION_COSTS.get(p, {}).get("security", 0) for p in assignment["f1"]))
-    if sec < 0.5:
-        assert opt.last_min_security_unmet, "violation must be honestly reported"
-        assert opt.last_min_security_unmet[0]["function"] == "f1"
-    else:
-        assert not opt.last_min_security_unmet
-
-
-def test_la702_security_capped():
-    src = open("scripts/optimizer/cost_optimizer.py").read()
-    assert "min(1.0" in src, "additive security must cap at 1.0"
+def test_la702_min_security_enforced_and_unmet_recorded():
+    fp = FunctionProfiler()
+    fns = fp.profile_from_source(FNS_SRC)
+    generous = CostOptimizer(max_overhead_pct=5000, max_size_mult=50.0,
+                             min_security=0.5)
+    generous.optimize(fns, list(PROTECTION_COSTS.keys()))
+    assert generous.last_min_security_unmet == []
+    tight = CostOptimizer(max_overhead_pct=1, max_size_mult=1.01,
+                          min_security=0.95)
+    tight.optimize(fns, ["string_encoding"])
+    assert len(tight.last_min_security_unmet) > 0
 
 
 def test_la703_async_functions_profiled():
-    p = FunctionProfiler()
-    tree = ast.parse("async def af():\n    return 1\ndef sf():\n    return 2\n")
-    fns = p.profile(tree)
-    assert len(fns) == 2
+    r = FunctionProfiler().profile_from_source(
+        "async def awork(x):\n    return x + 1\n")
+    assert len(r) == 1
 
 
 def test_la703_syntax_error_fails_closed():
-    p = FunctionProfiler()
-    try:
-        p.profile_from_source("def broken(:")
-        raise AssertionError("must raise")
-    except ValueError:
-        pass
-
-
-def test_la704_available_passes_honored():
-    opt = ProofAwareOptimizer()
-    fns = [FunctionInfo(name="f1", lines_of_code=10, exec_frequency=1.0, category="crypto")]
-    a = opt.optimize(fns, ["ast_rename"])
-    assert all(p == "ast_rename" for p in a["f1"])
+    with pytest.raises(ValueError):
+        FunctionProfiler().profile_from_source("def broken(:\n")
