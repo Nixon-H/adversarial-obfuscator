@@ -185,12 +185,51 @@ def _check_memfd() -> bool:
 
 
 def _check_mlock() -> bool:
-    """Check if mlockall is available."""
+    """Check if mlock actually works for this process.
+
+    LA-637: the pre-fix body was `try: return True` -- mlock was reported
+    available whenever libc loaded, regardless of kernel support, cgroup
+    policy, or RLIMIT_MEMLOCK.  The probe now performs a real non-destructive
+    lock/unlock cycle on a small anonymous page: mmap one page, mlock it,
+    munlock it, munmap it.  True means mlock genuinely succeeded.  HONEST
+    BOUNDARY: this measures lock capability for small pages under current
+    limits -- large-memory pinning may still fail at scale; it is evidence
+    of mechanism availability, not unlimited capacity.
+    """
     if not LIBC:
         return False
     try:
-        return True
-    except AttributeError:
+        if not hasattr(LIBC, "mlock") or not hasattr(LIBC, "munlock"):
+            return False
+        page_size = os.sysconf("SC_PAGE_SIZE") if hasattr(os, "sysconf") else 4096
+        # mmap one anonymous private page
+        mmap_fn = LIBC.mmap
+        mmap_fn.restype = ctypes.c_void_p
+        mmap_fn.argtypes = (ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int,
+                            ctypes.c_int, ctypes.c_int, ctypes.c_long)
+        PROT_READ_WRITE = 0x1 | 0x2
+        MAP_PRIVATE_ANON = 0x2 | 0x20
+        addr = mmap_fn(None, page_size, PROT_READ_WRITE, MAP_PRIVATE_ANON, -1, 0)
+        if addr in (None, ctypes.c_void_p(-1).value):
+            return False
+        try:
+            mlock_fn = LIBC.mlock
+            mlock_fn.restype = ctypes.c_int
+            mlock_fn.argtypes = (ctypes.c_void_p, ctypes.c_size_t)
+            ret = mlock_fn(ctypes.c_void_p(addr), page_size)
+            if ret != 0:
+                return False
+            munlock_fn = LIBC.munlock
+            munlock_fn.restype = ctypes.c_int
+            munlock_fn.argtypes = (ctypes.c_void_p, ctypes.c_size_t)
+            munlock_fn(ctypes.c_void_p(addr), page_size)
+            return True
+        finally:
+            munmap_fn = LIBC.munmap
+            munmap_fn.restype = ctypes.c_int
+            munmap_fn.argtypes = (ctypes.c_void_p, ctypes.c_size_t)
+            munmap_fn(ctypes.c_void_p(addr), page_size)
+    except Exception:
         return False
 
 

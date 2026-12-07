@@ -2009,3 +2009,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 - LA-631 (high): equivalence inputs narrow and signedness destroyed -- root-fixed: two-complement encoding replaces abs() (sign distinguished, invertible); sampling widened to full 16-bit range plus deterministic edge values (0, +/-1, +/-100, +/-32767/32768). Witnessed sign distinction and encoding correctness. Pins: tests/test_linefix_io_equivalence2.py.
 - LA-632 (high): random-sample equivalence treated as validation gate -- root-fixed: verdict carries mismatch_rate_bound_95pct (rule of three), seed for reproducibility, explicit validation_semantics field stating MUST-NOT-be-validation-gate; UNKNOWN verdicts distinct from passes. Pins: tests/test_linefix_io_equivalence2.py.
+
+- LA-637-mlock (completion): the joint LA-637/638 fix missed the mlock arm -- _check_mlock was still try:return-True whenever libc loaded. Now performs real non-destructive mmap/mlock/munlock/munmap probe; true means lock genuinely succeeded, honest small-page boundary documented. Pins: tests/test_linefix_kernel_mlock.py (3).
