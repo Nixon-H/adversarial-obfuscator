@@ -98,3 +98,124 @@ def test_matrix_chain_status_write_is_durable_json(tmp_path):
 
     assert json.loads(status.read_text()) == {"complete": False, "phase": "local"}
     assert not (tmp_path / "status.json.tmp").exists()
+
+
+def test_artifact_repair_exit_status_distinguishes_success_from_errors(tmp_path, monkeypatch):
+    """LA-1148 positive and negative controls for the evidence-integrity gate."""
+    repair = _load("repair_copied_artifacts_la1148", "re-bench/tools/repair_copied_artifacts.py")
+    import hashlib
+
+    repo = tmp_path / "repo"
+    raw = repo / "re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS"
+    source = raw / "builds/absolute/cipher/artifact.py"
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b"authoritative artifact bytes")
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    bench = raw / "ai_benchmark"
+    result_dir = bench / "results"
+    result_dir.mkdir(parents=True)
+    workspace = bench / "workspaces/absolute/crypto-construction/test_model/attempt1"
+    workspace.mkdir(parents=True)
+    (workspace / "artifact.py").write_bytes(b"redacted copy")
+    record = {
+        "variant": "absolute", "scenario": "crypto-construction",
+        "model": "test/model", "attempt": 1, "artifact_sha256": digest,
+    }
+    (result_dir / "good.json").write_text(json.dumps(record))
+    monkeypatch.setattr(repair, "ROOT", repo)
+    monkeypatch.setattr(repair, "RAW", raw)
+
+    assert repair.main() == 0
+    assert (workspace / "artifact.py").read_bytes() == source.read_bytes()
+
+    bad = dict(record, artifact_sha256="0" * 64, attempt=2)
+    (result_dir / "bad.json").write_text(json.dumps(bad))
+    assert repair.main() == 2, "missing artifact source must fail the gate"
+    report = json.loads((raw / "copied_artifact_repair_report.json").read_text())
+    assert sum(len(r["errors"]) for r in report["reports"]) == 1
+
+
+def _exercise_prefix_orchestrator(tmp_path, monkeypatch, runner_codes):
+    orch = _load("prefix_comparison_orchestrator_la1149", "re-bench/tools/run_prefix_comparison_after_post.py")
+    repo = tmp_path / "repo"
+    raw = repo / "re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS"
+    ai = raw / "ai_benchmark"
+    pre = raw / "ai_benchmark_prefix_xor_comparison"
+    ai.mkdir(parents=True)
+    (ai / "final_completion_report.json").write_text("{}")
+    for variant in ("absolute-native-only", "absolute"):
+        artifact = raw / "builds" / variant / "cipher/pre_fix/artifact.py"
+        artifact.parent.mkdir(parents=True)
+        artifact.write_text("fixture artifact " + variant)
+    monkeypatch.setattr(orch, "ROOT", repo)
+    monkeypatch.setattr(orch, "AI", ai)
+    monkeypatch.setattr(orch, "PRE", pre)
+    monkeypatch.setattr(orch, "LOG", ai / "orchestrator/prefix_comparison.log")
+    monkeypatch.setattr(orch, "STATE", ai / "orchestrator/prefix_comparison_state.json")
+    monkeypatch.setattr(orch.time, "sleep", lambda _seconds: None)
+
+    codes = list(runner_codes)
+
+    class FakePopen:
+        def __init__(self, *args, **kwargs):
+            self.code = codes.pop(0)
+
+        def wait(self):
+            return self.code
+
+    def fake_run(cmd, **kwargs):
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(orch.subprocess, "Popen", FakePopen)
+    monkeypatch.setattr(orch.subprocess, "run", fake_run)
+    rc = orch.main()
+    state = json.loads((ai / "orchestrator/prefix_comparison_state.json").read_text())
+    return rc, state
+
+
+def test_prefix_orchestrator_failed_child_is_incomplete_and_nonzero(tmp_path, monkeypatch, capsys):
+    """LA-1149 negative control: child failure cannot read as completion."""
+    rc, state = _exercise_prefix_orchestrator(tmp_path, monkeypatch, [0, 1])
+    out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+
+    assert rc == 2
+    assert state["complete"] is False
+    assert state["failed_steps"]
+    assert out["prefix_comparison_complete"] is False
+
+
+def test_prefix_orchestrator_clean_children_complete_with_zero(tmp_path, monkeypatch, capsys):
+    """LA-1149 positive control: all-zero children remain a valid completion."""
+    rc, state = _exercise_prefix_orchestrator(tmp_path, monkeypatch, [0, 0])
+    out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+
+    assert rc == 0
+    assert state["complete"] is True
+    assert out["prefix_comparison_complete"] is True
+
+
+def test_zero_prompt_token_cache_successes_are_counted(tmp_path):
+    """LA-1150: fully cached status-200 responses are successful requests."""
+    cache = _load("opencode_go_cache_la1150", "re-bench/tools/summarize_opencode_go_cache.py")
+    log = tmp_path / "cache.jsonl"
+    rows = [
+        {"ts": 1, "status": 200, "usage": {"prompt_tokens": 0, "completion_tokens": 4, "cost": 0.0},
+         "cache": {"prompt_cache_hit_tokens": 128}},
+        {"ts": 2, "status": 200, "usage": {"prompt_tokens": 100, "completion_tokens": 4, "cost": 0.1},
+         "cache": {"prompt_cache_hit_tokens": 50}},
+        {"ts": 3, "status": 500, "usage": {"prompt_tokens": 1000, "completion_tokens": 0},
+         "cache": {"prompt_cache_hit_tokens": 1000}},
+        # Negative control: absent token telemetry is unknown, not a free
+        # zero-prompt success merely because the transport status was 200.
+        {"ts": 4, "status": 200, "usage": {"completion_tokens": 99},
+         "cache": {"prompt_cache_hit_tokens": 999}},
+    ]
+    log.write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+    summary = cache.summarize(cache.rows_for(log))
+
+    assert summary["successful_model_requests"] == 2
+    assert summary["zero_prompt_token_successes"] == 1
+    assert summary["output_tokens"] == 8
+    assert summary["prompt_tokens"] == 100
+    assert summary["cache_read_tokens"] == 178

@@ -23,6 +23,17 @@ def run(cmd,env=None):
     return {'cmd':cmd,'returncode':p.returncode,'stdout':p.stdout[-2000:],'stderr':p.stderr[-2000:]}
 
 
+def failed_comparison_steps(steps):
+    """Return machine-readable child failures for the comparison pipeline."""
+    failed=[]
+    for st in steps:
+        rc=st.get('runner_returncode',st.get('returncode',0))
+        if rc:
+            failed.append({'step':st.get('variant',st.get('cmd','?')[:60]),
+                           'returncode':rc})
+    return failed
+
+
 def main():
     while not (AI/'final_completion_report.json').exists():
         time.sleep(30)
@@ -55,17 +66,18 @@ def main():
     # LA-1149: completion used to be unconditional -- runner, scorer and
     # comparison return codes were recorded but never checked, so a failed
     # comparison read as valid finished evidence.
-    failed = []
-    for st in steps:
-        rc = st.get('runner_returncode', st.get('returncode', 0))
-        if rc:
-            failed.append({'step': st.get('variant', st.get('cmd', '?')[:60]),
-                           'returncode': rc})
+    failed = failed_comparison_steps(steps)
     complete = not failed
     state={'finished':time.time(),'steps':steps,'complete':complete,
            'failed_steps':failed}
     STATE.write_text(json.dumps(state,indent=2))
     log({'prefix_comparison_complete':complete,'ts':time.time(),'steps':steps,
          'failed_steps':failed})
-    print(json.dumps({'prefix_comparison_complete':True,'steps':len(steps)}),flush=True)
-if __name__=='__main__':main()
+    # LA-1149: stdout and exit status are part of orchestration evidence too.
+    # A failed runner/scorer/comparison is not a completed comparison merely
+    # because the state JSON happens to carry nested return codes.
+    print(json.dumps({'prefix_comparison_complete':complete,'steps':len(steps),
+                      'failed_steps':failed}),flush=True)
+    return 0 if complete else 2
+if __name__=='__main__':
+    raise SystemExit(main())
