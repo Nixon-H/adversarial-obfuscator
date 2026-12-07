@@ -157,16 +157,23 @@ def loader_snippet_fragment():
     scope -- the vm_score loader snippet already provides it. Signature
     ``_nx_has_clock_bias(_samples=2000, _timer=None, _deltas=None)``:
     ``_deltas`` is a deterministic test hook (verdict over explicit
-    deltas, no sampling); ``_timer`` injects a fake clock. Any exception
-    (or degenerate timer) yields ``False`` -- never crash the loader.
+    deltas, no sampling); ``_timer`` injects a fake clock. Never raises.
+    LA-1545 tri-state contract: True = measured bias, False = measured
+    clean, None = measurement failed/impossible (timer exception,
+    malformed deltas, empty or degenerate samples). Consumers treating
+    the result as a boolean flag get identical numeric behavior (None is
+    falsy, contributing no weight) but failures are no longer invisible
+    as measured-clean verdicts.
     """
     src = (
         "def _nx_has_clock_bias(_samples=2000, _timer=None, _deltas=None):\n"
         "    # Clock-interrupt-bias side-channel check (V10 REAL signal):\n"
         "    # tight perf_counter_ns loop, flag iff p99/median > 50x AND\n"
         "    # tail (>10x median) fraction > 0.5%. Both conditions required\n"
-        "    # (one-off noise cannot flag). Conservative: False on any\n"
-        "    # error/degenerate timer. Report-tier signal (Monitor default).\n"
+        "    # (one-off noise cannot flag). LA-1545: measurement failure\n"
+        "    # returns None (explicit unknown) -- never False, which would\n"
+        "    # read as a measured-clean verdict and silently disable the\n"
+        "    # signal. Report-tier signal (Monitor default).\n"
         "    try:\n"
         "        _n = int(_samples) if _samples else 2000\n"
         "    except Exception:\n"
@@ -188,7 +195,7 @@ def loader_snippet_fragment():
         "                    _ds.append(0)\n"
         "                _prev = _now\n"
         "        if not _ds:\n"
-        "            return False\n"
+        "            return None\n"
         "        _s = sorted(_ds)\n"
         "        _m = len(_s)\n"
         "        if _m % 2 == 1:\n"
@@ -196,7 +203,7 @@ def loader_snippet_fragment():
         "        else:\n"
         "            _med = (_s[_m // 2 - 1] + _s[_m // 2]) // 2\n"
         "        if _med <= 0:\n"
-        "            return False\n"
+        "            return None\n"
         "        _rank = (_m * 99 + 99) // 100 - 1\n"
         "        if _rank < 0:\n"
         "            _rank = 0\n"
@@ -212,7 +219,7 @@ def loader_snippet_fragment():
         "        _frac = _tail / _m\n"
         "        return bool(_ratio > 50.0 and _frac > 0.005)\n"
         "    except Exception:\n"
-        "        return False\n"
+        "        return None\n"
     )
     compile(src, "<nx_clock_bias>", "exec")
     return src

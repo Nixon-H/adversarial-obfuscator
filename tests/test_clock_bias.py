@@ -168,8 +168,11 @@ def test_loader_fragment_parses_310_and_verdicts():
     d = _clean()
     d[5] = 5_000_000
     assert f(_deltas=d) is False
-    assert f(_deltas=[]) is False
-    assert f(_deltas=[0] * 32) is False
+    # LA-1545: empty input is no measurement -- unknown, not clean
+    assert f(_deltas=[]) is None
+    # LA-1545: a frozen/degenerate timer yields no valid measurement --
+    # unknown, not clean
+    assert f(_deltas=[0] * 32) is None
     assert isinstance(f(_deltas=None, _samples=8), bool)  # live path: no crash
 
 
@@ -182,8 +185,13 @@ def test_loader_fragment_never_raises():
     def boom():
         raise OSError("no clock")
 
-    assert f(_timer=boom, _samples=16) is False
-    assert f(_deltas="not-a-list") is False
+    # LA-1545: measurement failure is explicit unknown (None), never a
+    # measured-clean False -- the old contract silently disabled the
+    # signal exactly when measurement was impossible.
+    assert f(_timer=boom, _samples=16) is None
+    assert f(_deltas="not-a-list") is None
+    # measured-clean remains False and distinct from unknown
+    assert f(_deltas=[100] * 50) is False
 
 
 def test_vm_score_wiring_clock_bias_additive():
@@ -405,8 +413,10 @@ def test_malformed_entries_documented():
     ns = {"_time": __import__("time")}
     exec(compile(src, "<t>", "exec"), ns)
     f = ns["_nx_has_clock_bias"]
-    assert f(_deltas=[100, None, 200]) is False
-    assert f(_deltas="not-a-list") is False
+    # LA-1545: malformed entries make the measurement impossible --
+    # unknown, not a clean verdict
+    assert f(_deltas=[100, None, 200]) is None
+    assert f(_deltas="not-a-list") is None  # LA-1545: unknown, not clean
 
 
 def test_replayed_vector_deterministic():

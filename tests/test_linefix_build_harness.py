@@ -2147,3 +2147,9 @@ def test_la1541_1548():
     assert "test_embedding_preserves_host_reachability_structure" in csrc
     ssrc = open(ROOT + "/scripts/config_schema.py", encoding="utf-8").read()
     assert "protection namespace" in ssrc
+
+
+def test_la1545_clock_tri_state():
+    src = open(ROOT + "/obfuscator/clock_bias.py", encoding="utf-8").read()
+    assert "return None" in src
+    assert "LA-1545" in src
