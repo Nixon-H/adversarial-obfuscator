@@ -99,6 +99,47 @@ def _blocks(code):
             pass  # return/raise: no outgoing edge
         elif nxt is not None:
             edges.append((i, i + 1))
+    # LA-943: the pre-fix inferred edges only from jump instructions and
+    # fallthrough -- Python exception tables (try/except/finally/with
+    # cleanup) were never modeled, so the CFG omitted real control-flow
+    # edges exactly where obfuscation uses exception flow heavily.
+    # Every block overlapping a protected range now gains an edge to
+    # the range's handler block, per the bytecode exception table.
+    try:
+        entries = dis.Bytecode(code).exception_entries
+    except Exception:
+        entries = []
+    for ent in entries:
+        if ent.target not in off2idx:
+            continue
+        handler_block = starts.get(off2idx[ent.target])
+        if handler_block is None:
+            # handler target is mid-block: treat the containing block as
+            # the handler (conservative over-approximation)
+            tgt_off = ent.target
+            containing = None
+            for bi, b in enumerate(bounds):
+                e = bounds[bi + 1] if bi + 1 < len(bounds) else len(insns)
+                offs = [insns[x].offset for x in range(b, min(e, len(insns)))]
+                if offs and offs[0] <= tgt_off <= offs[-1]:
+                    containing = bi
+                    break
+            handler_block = containing
+        if handler_block is None:
+            continue
+        for bi, (start_off, last) in enumerate(bens):
+            # block instruction offset range
+            e_idx = bounds[bi + 1] if bi + 1 < len(bounds) else len(insns)
+            b_idx = bounds[bi]
+            offs = [insns[x].offset for x in range(b_idx, min(e_idx, len(insns)))]
+            if not offs:
+                continue
+            # overlap with protected range [ent.start, ent.end] (offsets)
+            if any(ent.start <= o <= ent.end for o in offs) or \
+               (offs[0] <= ent.start <= offs[-1]):
+                edge = (bi, handler_block)
+                if edge not in edges and bi != handler_block:
+                    edges.append(edge)
     return blocks, edges
 
 
