@@ -49,18 +49,53 @@ from .lane_status import unavailable_result, REASON_TOOL_MISSING
 log = logging.getLogger(__name__)
 
 
+# LA-800: Ghidra -postScript executes classes extending
+# ghidra.app.script.GhidraScript with a run() entrypoint -- the
+# pre-fix plain class with a static method was never a valid Ghidra
+# script and could not execute even when correctly passed as a file.
+# decompilation_quality is now measured from actual decompiler OUTPUT
+# (fraction of functions producing non-empty decompilation), not from
+# whether the decompiler interface object opened.
 GHIDRA_HEADLESS_SCRIPT = """// @category: NixonRedTeam
+import ghidra.app.script.GhidraScript;
 import ghidra.app.decompiler.DecompInterface;
-import ghidra.util.task.ConsoleTaskMonitor;
+import ghidra.app.decompiler.DecompileResults;
+import ghidra.program.model.listing.Function;
+import ghidra.program.model.listing.FunctionManager;
 
-public class NixonRedTeamAnalysis {
-    public static void analyze() {
+public class NixonRedTeamAnalysis extends GhidraScript {
+    @Override
+    public void run() throws Exception {
+        FunctionManager fm = currentProgram.getFunctionManager();
+        int functionCount = fm.getFunctionCount();
         DecompInterface decomplib = new DecompInterface();
         decomplib.openProgram(currentProgram);
+        int decompiledOk = 0;
+        int attempted = 0;
+        for (Function fn : fm.getFunctions(true)) {
+            if (attempted >= 200) {
+                break;
+            }
+            if (fn.isThunk() || fn.isExternal()) {
+                continue;
+            }
+            attempted++;
+            DecompileResults res = decomplib.decompileFunction(fn, 30, monitor);
+            if (res != null && res.decompileCompleted()
+                    && res.getDecompiledFunction() != null
+                    && res.getDecompiledFunction().getC() != null
+                    && !res.getDecompiledFunction().getC().isEmpty()) {
+                decompiledOk++;
+            }
+        }
+        decomplib.dispose();
+        double quality = attempted > 0 ? ((double) decompiledOk / (double) attempted) : 0.0;
         String results = "{";
-        results += "\"functions_recovered\": " + currentProgram.getFunctionManager().getFunctionCount() + ",";
+        results += "\"functions_recovered\": " + functionCount + ",";
         results += "\"strings_recovered\": " + currentProgram.getListing().getDefinedDataCount(true) + ",";
-        results += "\"decompilation_quality\": " + (decomplib.isOpen() ? 1.0 : 0.5) + "";
+        results += "\"decompilation_quality\": " + quality + ",";
+        results += "\"decompilation_attempted\": " + attempted + ",";
+        results += "\"decompilation_measurement\": \"output_fraction\"";
         results += "}";
         println(results);
     }

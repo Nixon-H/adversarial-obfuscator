@@ -144,6 +144,57 @@ def _collect_unavailable_lanes(report):
     return lanes
 
 
+class AttackTimeoutError(Exception):
+    """Raised when a red-team attack exceeds its configured timeout."""
+
+
+def _run_attack_with_timeout(fn, timeout_seconds, *args):
+    """Run ``fn`` bounded by ``timeout_seconds`` where the platform
+    permits enforcement.
+
+    LA-802: the pre-fix stored ``timeout_per_attack`` in the config but
+    never enforced it -- a hanging angr/symbolic analysis stalled the
+    entire build despite the configured bound.  Enforcement uses
+    SIGALRM on Unix (the only mechanism that interrupts arbitrary
+    in-process Python work); the result honestly reports
+    ``timeout_enforced: False`` on platforms without it rather than
+    pretending the bound exists.
+    """
+    import signal as _signal
+
+    if not hasattr(_signal, "SIGALRM"):
+        result = fn(*args)
+        if isinstance(result, dict):
+            result["timeout_enforced"] = False
+            result["timeout_note"] = "platform lacks SIGALRM; configured timeout unenforceable in-process"
+        return result
+
+    def _handler(signum, frame):
+        raise AttackTimeoutError(f"attack exceeded configured timeout of {timeout_seconds}s")
+
+    previous = _signal.signal(_signal.SIGALRM, _handler)
+    _signal.alarm(max(1, int(timeout_seconds)))
+    try:
+        result = fn(*args)
+        if isinstance(result, dict):
+            result["timeout_enforced"] = True
+        return result
+    finally:
+        _signal.alarm(0)
+        _signal.signal(_signal.SIGALRM, previous)
+
+
+def _timeout_result(attack_name: str, timeout_seconds):
+    """The honest result for an attack killed by its timeout."""
+    return {
+        "attack": attack_name,
+        "status": "failed",
+        "failure_reason": "timeout",
+        "timeout_seconds": timeout_seconds,
+        "timeout_enforced": True,
+    }
+
+
 def run_redteam_attack(args):
     """
     Run the full red-team attack pipeline.
@@ -173,7 +224,10 @@ def run_redteam_attack(args):
     if "angr" in cfg.attacks_to_run:
         pipeline_log("REDTEAM", "Running angr analysis...")
         t0 = time.time()
-        report.angr_result = run_angr_attack(binary_path, cfg.output_dir)
+        try:
+            report.angr_result = _run_attack_with_timeout(run_angr_attack, cfg.timeout_per_attack, binary_path, cfg.output_dir)
+        except AttackTimeoutError:
+            report.angr_result = _timeout_result("angr", cfg.timeout_per_attack)
         attack_times["angr"] = (time.time() - t0) * 1000
         if _is_completed(report.angr_result):
             pipeline_log("REDTEAM", f"  angr: cfg={report.angr_result.get('cfg_recovered')}, "
@@ -185,7 +239,10 @@ def run_redteam_attack(args):
     if "ghidra" in cfg.attacks_to_run:
         pipeline_log("REDTEAM", "Running Ghidra analysis...")
         t0 = time.time()
-        report.ghidra_result = run_ghidra_attack(binary_path, cfg.output_dir)
+        try:
+            report.ghidra_result = _run_attack_with_timeout(run_ghidra_attack, cfg.timeout_per_attack, binary_path, cfg.output_dir)
+        except AttackTimeoutError:
+            report.ghidra_result = _timeout_result("ghidra", cfg.timeout_per_attack)
         attack_times["ghidra"] = (time.time() - t0) * 1000
         if _is_completed(report.ghidra_result):
             pipeline_log("REDTEAM", f"  Ghidra: decomp={report.ghidra_result.get('decompilation_quality')}, "
@@ -196,7 +253,10 @@ def run_redteam_attack(args):
     if "bninja" in cfg.attacks_to_run:
         pipeline_log("REDTEAM", "Running Binary Ninja analysis...")
         t0 = time.time()
-        report.bninja_result = run_binaryninja_attack(binary_path, cfg.output_dir)
+        try:
+            report.bninja_result = _run_attack_with_timeout(run_binaryninja_attack, cfg.timeout_per_attack, binary_path, cfg.output_dir)
+        except AttackTimeoutError:
+            report.bninja_result = _timeout_result("bninja", cfg.timeout_per_attack)
         attack_times["bninja"] = (time.time() - t0) * 1000
         if _is_completed(report.bninja_result):
             pipeline_log("REDTEAM", f"  Binary Ninja: functions={report.bninja_result.get('function_count')}, "
@@ -208,7 +268,10 @@ def run_redteam_attack(args):
         pipeline_log("REDTEAM", "Running LLM analysis...")
         source_path = cfg.source_path
         t0 = time.time()
-        report.llm_result = run_llm_attack(source_path, cfg.output_dir)
+        try:
+            report.llm_result = _run_attack_with_timeout(run_llm_attack, cfg.timeout_per_attack, source_path, cfg.output_dir)
+        except AttackTimeoutError:
+            report.llm_result = _timeout_result("llm", cfg.timeout_per_attack)
         attack_times["llm"] = (time.time() - t0) * 1000
         if _is_completed(report.llm_result):
             pipeline_log("REDTEAM", f"  LLM: intent_recovered={report.llm_result.get('intent_recovered')}, "
@@ -220,7 +283,10 @@ def run_redteam_attack(args):
     if "symbolic" in cfg.attacks_to_run:
         pipeline_log("REDTEAM", "Running symbolic analysis...")
         t0 = time.time()
-        report.symbolic_result = run_symbolic_attack(binary_path, cfg.output_dir)
+        try:
+            report.symbolic_result = _run_attack_with_timeout(run_symbolic_attack, cfg.timeout_per_attack, binary_path, cfg.output_dir)
+        except AttackTimeoutError:
+            report.symbolic_result = _timeout_result("symbolic", cfg.timeout_per_attack)
         attack_times["symbolic"] = (time.time() - t0) * 1000
         if _is_completed(report.symbolic_result):
             pipeline_log("REDTEAM", f"  Symbolic: constraints_solved={report.symbolic_result.get('constraints_solved')}, "
