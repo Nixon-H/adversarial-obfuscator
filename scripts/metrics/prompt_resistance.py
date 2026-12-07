@@ -136,17 +136,40 @@ class PromptResistanceMetrics:
         """
         tree = ast.parse(code)
 
+        # LA-691: the pre-fix counted every Name USE as a naming event --
+        # one meaningful function referenced forty times scored forty
+        # meaningful names -- and treated ANY len>=3 non-underscore
+        # identifier as meaningful, so generated filler like xqz or abc
+        # read as intent-revealing.  Definition sites are the honest unit
+        # (a name is chosen once, at definition), and meaningfulness
+        # requires alphabetic word structure: purely consonant/letter-
+        # scrambled short names do not reveal intent.  This remains a
+        # heuristic proxy, not a semantic-recoverability measurement.
+        def looks_meaningful(name):
+            if len(name) < 3 or name.startswith("_"):
+                return False
+            # vowel-less or single-letter-repeat scrambles are not words
+            letters = [c for c in name.lower() if c.isalpha()]
+            if not letters:
+                return False
+            vowels = sum(1 for c in letters if c in "aeiou")
+            if len(letters) >= 3 and vowels == 0:
+                return False
+            return True
+
         meaningful_names = 0
         total_names = 0
         for node in ast.walk(tree):
-            if isinstance(node, ast.Name):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 total_names += 1
-                if len(node.id) >= 3 and not node.id.startswith("_"):
+                if looks_meaningful(node.name):
                     meaningful_names += 1
-            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                total_names += 1
-                if len(node.name) >= 3 and not node.name.startswith("_"):
-                    meaningful_names += 1
+            elif isinstance(node, ast.Assign):
+                for target in node.targets:
+                    if isinstance(target, ast.Name):
+                        total_names += 1
+                        if looks_meaningful(target.id):
+                            meaningful_names += 1
 
         name_clarity = meaningful_names / max(total_names, 1)
 
@@ -157,9 +180,12 @@ class PromptResistanceMetrics:
                     if isinstance(node.body[0].value.value, str):
                         docstrings += 1
 
+        # LA-692: the numerator counts ClassDef docstrings too, so the
+        # denominator must as well -- the pre-fix divided by function
+        # definitions only, and a class-heavy module scored ratio > 1.
         total_defs = sum(
             1 for n in ast.walk(tree)
-            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
         )
         doc_ratio = docstrings / max(total_defs, 1)
 
