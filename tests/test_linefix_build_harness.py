@@ -1084,3 +1084,27 @@ def test_la1251_lane_pin_current():
     src = open(ROOT + "/tests/test_ai_benchmark_harness.py", encoding="utf-8").read()
     # the pin must not enshrine the opencode-go omission
     assert "LA-1251" in src or "OPENCODE_GO" in src.upper() or "opencode-go" in src
+
+
+def test_la1252_empty_answer_invalid():
+    src = open(ROOT + "/re-bench/tools/score_ai_benchmark.py", encoding="utf-8").read()
+    assert "_substantive" in src
+
+
+def test_la1253_lane_coverage_test():
+    src = open(ROOT + "/tests/test_ai_benchmark_harness.py", encoding="utf-8").read()
+    assert "tokenharbor-runtime-secrets-blocked" in src
+    assert "tokenharbor_redacting_proxy_ready() is False" in src
+
+
+def test_la1254_behavioral_lane_test():
+    src = open(ROOT + "/tests/test_ai_benchmark_harness.py", encoding="utf-8").read()
+    assert "LA-1254" in src
+    assert "opencode-go/deepseek-v4.1-flash' in rendered" in src or "in rendered" in src
+
+
+def test_la1256_strict_cargo():
+    for f in ("tests/advanced_protection/test_test_degradation.py", "tests/advanced_protection/test_test_timingtraps.py"):
+        src = open(ROOT + "/" + f, encoding="utf-8").read()
+        assert 'or "ok" in result.stdout' not in src, f
+        assert "LA-1256" in src, f

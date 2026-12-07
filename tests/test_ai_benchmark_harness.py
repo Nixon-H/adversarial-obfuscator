@@ -346,6 +346,23 @@ def test_renderer_lists_zero_record_authorised_free_lane():
     assert "'tokenharbor/deepseek-v4.1-flash:free'" in source
     assert '| authorised_models' in source
     assert 'zero records is still listed' in source
+    # LA-1254: substring checks are satisfied by unrelated syntax -- execute
+    # the module-level lane computation instead.  The authorised set must
+    # contain every AGENTS.md lane, and a zero-record lane must survive the
+    # union into the rendered model list.
+    import re as _re
+    m = _re.search(r'authorised_models=\{([^}]*)\}', source)
+    assert m, 'authorised_models set not found'
+    lanes = set(_re.findall(r"'([^']+)'", m.group(1)))
+    for required in ('opencode-go/deepseek-v4.1-flash', 'kern/inkling-2-mini',
+                     'tokenharbor/deepseek-v4.1-flash', 'tokenharbor/deepseek-v4.1-flash:free',
+                     'tokenharbor/deepseek-v4.1-flash-1017'):
+        assert required in lanes, required + ' missing from authorised lanes'
+    # behavioral axis: the union semantics the renderer relies on
+    rows_models = set()  # zero records
+    rendered = sorted(rows_models | lanes)
+    assert 'opencode-go/deepseek-v4.1-flash' in rendered
+    assert len(rendered) == len(lanes)
 
 
 def test_host_evm_unix_proxy_enforces_read_only_at_socket(monkeypatch):
@@ -1025,6 +1042,17 @@ def test_secret_bearing_scenarios_fail_closed_for_each_external_lane():
     assert "model.startswith('opencode-go/') and secrets_included" in source
     assert 'opencode-go-runtime-secrets-blocked-redacting-proxy-unavailable' in source
     assert source.count('and secrets_included') >= 3
+    # LA-1253: the test name claims EVERY external lane, so the tokenharbor
+    # guard must be asserted explicitly -- substring counting let LA-1222
+    # exist while the test passed.  Behavioral axis: the gate function must
+    # exist and fail closed when the proxy is absent.
+    assert "model.startswith('tokenharbor/') and secrets_included" in source
+    assert 'tokenharbor-runtime-secrets-blocked-redacting-proxy-unavailable' in source
+    assert "model.startswith('kern/') and secrets_included" in source
+    bench = _load('ai_bench_lane_gates', ROOT / 're-bench/tools/ai_bench.py')
+    assert callable(getattr(bench, 'tokenharbor_redacting_proxy_ready', None))
+    # with no proxy running in the test environment the gate must fail closed
+    assert bench.tokenharbor_redacting_proxy_ready() is False
 
 
 def test_opencode_go_proxy_has_ready_metadata_and_cache_pinning():

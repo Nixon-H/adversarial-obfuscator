@@ -10,7 +10,14 @@ class TestTimingTraps:
             cwd=os.path.join(os.path.dirname(__file__), "..", "..", "runtime"),
             capture_output=True, text=True, timeout=60,
         )
-        assert result.returncode == 0 or "ok" in result.stdout, result.stderr
+        # LA-1256: `or "ok" in stdout` passed whenever ANY cargo line
+        # succeeded -- cargo prints per-test ok lines even when sibling
+        # tests or other units fail.  The return code is the only honest
+        # signal; cargo unavailability skips rather than fabricates.
+        if result.returncode != 0 and "error: no such command" in result.stderr:
+            import pytest
+            pytest.skip("cargo unavailable in this environment")
+        assert result.returncode == 0, result.stderr
 
     def test_rust_timing_traps_summary(self):
         import subprocess
