@@ -45,6 +45,14 @@ class IRComparison:
     counterexample: Optional[dict[str, int | str]] = None
     solver_result: str = ""
     error: Optional[str] = None
+    # LA-752: the observable-output contract of each compared program.
+    # "return" is an explicit runtime contract; "final_definition" is an
+    # INFERRED compatibility fallback -- verdicts conditioned on inferred
+    # contracts are weaker evidence and must say so.
+    original_output_kind: str = ""
+    mutated_output_kind: str = ""
+    output_contract_inferred: bool = False
+    output_contract_mismatch: bool = False
 
 
 _TOKEN_RE = re.compile(
@@ -151,6 +159,25 @@ class _RHSParser:
 
     @staticmethod
     def _apply(op: str, left: z3.BitVecRef, right: z3.BitVecRef) -> z3.BitVecRef:
+        """Encode a Python-level arithmetic operator in signed BitVec semantics.
+
+        LA-751: the pre-fix encoded `/` and `//` as z3.UDiv, `%` as URem,
+        and `>>` as logical shift -- UNSIGNED machine operations.  For any
+        negative operand (every BitVec input with the high bit set) these
+        verify different semantics than Python execution: Python floor-
+        divides toward -inf, its modulo follows the divisor's sign, and
+        right shift is arithmetic.  Equivalence proofs over unsigned
+        encodings certify behavior the runtime never exhibits.
+
+        The encoding now uses the signed interpretation matching Python:
+        - division truncates via SDiv then corrects toward -inf when the
+          operands' signs differ and the division is inexact (floor);
+        - modulo is a - floor(a/b)*b, matching Python exactly;
+        - right shift is arithmetic (sign-preserving).
+        Division-by-zero inputs remain outside the modeled contract:
+        Python raises there, so equivalence is conditional on defined
+        behavior, declared in ARITHMETIC_SEMANTICS.
+        """
         if op == "+":
             return left + right
         if op == "-":
@@ -158,9 +185,21 @@ class _RHSParser:
         if op == "*":
             return left * right
         if op in ("/", "//"):
-            return z3.UDiv(left, right)
+            # Python floor division: truncating SDiv corrected toward -inf
+            # when signs differ and the division is inexact.
+            q = left / right  # z3 `/` on BitVec is signed SDiv
+            rem = left % right  # signed remainder, sign of dividend
+            signs_differ = (left < 0) != (right < 0)
+            inexact = rem != 0
+            return z3.If(z3.And(signs_differ, inexact), q - 1, q)
         if op == "%":
-            return z3.URem(left, right)
+            # Python modulo: a - floor(a/b) * b -- sign follows the divisor.
+            q = left / right
+            rem = left % right
+            signs_differ = (left < 0) != (right < 0)
+            inexact = rem != 0
+            floor_q = z3.If(z3.And(signs_differ, inexact), q - 1, q)
+            return left - floor_q * right
         if op == "^":
             return left ^ right
         if op == "&":
@@ -170,8 +209,18 @@ class _RHSParser:
         if op == "<<":
             return left << right
         if op == ">>":
-            return z3.LShR(left, right)
+            # arithmetic shift: sign-preserving, matching Python.
+            return left >> right  # z3 `>>` on BitVec is arithmetic
         raise IRParseError(f"unknown operator {op!r}")
+
+
+# LA-751: the arithmetic-semantics contract this prover certifies.
+# Equivalence verdicts are valid only within it.
+ARITHMETIC_SEMANTICS = (
+    "signed_bitvec64_python_floor_division_modulo_arithmetic_shift; "
+    "division_by_zero_inputs_outside_model_python_raises; "
+    "wraparound_at_64_bits_differs_from_python_arbitrary_precision"
+)
 
 
 def parse_rhs(rhs: str, resolve_var: Callable[[str], z3.BitVecRef]) -> z3.BitVecRef:
@@ -286,6 +335,23 @@ def compare_ir_programs(original: str, mutated: str, timeout_ms: int) -> IRCompa
             + ",".join(sorted(capture))
         )
 
+    # LA-752: honestly surface the output-contract provenance.  An
+    # inferred final-definition contract is NOT the runtime's observable
+    # contract -- dead or intermediate SSA state can be promoted to
+    # "output" by the fallback, so equivalence under inference is weaker
+    # evidence.  A KIND MISMATCH (one explicit return vs one inferred)
+    # means the programs' observable channels are structurally different
+    # and the verdict is conditioned on compatibility reinterpretation.
+    contract_kwargs = {
+        "original_output_kind": orig.output_kind,
+        "mutated_output_kind": mut.output_kind,
+        "output_contract_inferred": (
+            orig.output_kind == "final_definition"
+            or mut.output_kind == "final_definition"
+        ),
+        "output_contract_mismatch": orig.output_kind != mut.output_kind,
+    }
+
     solver = z3.Solver()
     solver.set("timeout", timeout_ms)
     solver.add(orig.formula)
@@ -294,7 +360,7 @@ def compare_ir_programs(original: str, mutated: str, timeout_ms: int) -> IRCompa
     result = solver.check()
 
     if result == z3.unsat:
-        return IRComparison(equivalent=True, solver_result=str(result))
+        return IRComparison(equivalent=True, solver_result=str(result), **contract_kwargs)
     if result == z3.sat:
         model = solver.model()
         counterexample: dict[str, int | str] = {}
@@ -316,6 +382,7 @@ def compare_ir_programs(original: str, mutated: str, timeout_ms: int) -> IRCompa
         return IRComparison(
             equivalent=False,
             counterexample=counterexample,
+            **contract_kwargs,
             solver_result=str(result),
         )
     return IRComparison(
@@ -323,4 +390,5 @@ def compare_ir_programs(original: str, mutated: str, timeout_ms: int) -> IRCompa
         counterexample={"error": "solver unknown"},
         solver_result=str(result),
         error="solver unknown",
+        **contract_kwargs,
     )

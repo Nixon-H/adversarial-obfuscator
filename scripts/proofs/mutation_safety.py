@@ -63,8 +63,19 @@ class MutationProof:
         if not self.timestamp:
             self.timestamp = datetime.now(timezone.utc).isoformat()
         if not self.proof_hash:
-            raw = f"{self.pass_name}:{self.original_hash}:{self.mutated_hash}:{self.equivalent}:{self.solver_time_ms}"
-            self.proof_hash = hashlib.sha256(raw.encode()).hexdigest()[:16]
+            # LA-753: the pre-fix included solver WALL TIME (unstable
+            # across identical reruns) and truncated to 64 bits
+            # (collision-weak).  Canonical full-length content binding:
+            # pass, both input hashes, verdict, and counterexample.
+            import json as _json
+            canonical = _json.dumps({
+                "pass_name": self.pass_name,
+                "original_hash": self.original_hash,
+                "mutated_hash": self.mutated_hash,
+                "equivalent": bool(self.equivalent),
+                "counterexample": {str(k): str(v) for k, v in sorted((self.counterexample or {}).items())},
+            }, sort_keys=True)
+            self.proof_hash = hashlib.sha256(canonical.encode()).hexdigest()
 
     def to_certificate_dict(self) -> dict:
         return {
@@ -129,8 +140,8 @@ class MutationSafetyProver:
         """
 
         start = time.time()
-        orig_hash = hashlib.sha256(original.encode()).hexdigest()[:16]
-        mut_hash = hashlib.sha256(mutated.encode()).hexdigest()[:16]
+        orig_hash = hashlib.sha256(original.encode()).hexdigest()
+        mut_hash = hashlib.sha256(mutated.encode()).hexdigest()
 
         try:
             comparison = compare_ir_programs(original, mutated, self.timeout_ms)
@@ -180,7 +191,7 @@ class MutationSafetyProver:
             # Vacuous truth: zero mutations = zero semantic change.
             # equivalent=True with identical hashes (fail-open would hide
             # nothing here — there is literally nothing to verify).
-            orig_hash = hashlib.sha256(original.encode()).hexdigest()[:16]
+            orig_hash = hashlib.sha256(original.encode()).hexdigest()
             return MutationProof(
                 pass_name="mutation_sequence",
                 original_hash=orig_hash,
@@ -194,10 +205,10 @@ class MutationSafetyProver:
         for mutation in mutations:
             proof = self.prove_mutation(current, mutation)
             if not proof.equivalent:
-                mut_hash = hashlib.sha256(mutation.encode()).hexdigest()[:16]
+                mut_hash = hashlib.sha256(mutation.encode()).hexdigest()
                 return MutationProof(
                     pass_name="mutation_sequence",
-                    original_hash=hashlib.sha256(original.encode()).hexdigest()[:16],
+                    original_hash=hashlib.sha256(original.encode()).hexdigest(),
                     mutated_hash=mut_hash,
                     equivalent=False,
                     solver_time_ms=proof.solver_time_ms,
@@ -205,8 +216,8 @@ class MutationSafetyProver:
                 )
             current = mutation
 
-        orig_hash = hashlib.sha256(original.encode()).hexdigest()[:16]
-        final_hash = hashlib.sha256(mutations[-1].encode()).hexdigest()[:16]
+        orig_hash = hashlib.sha256(original.encode()).hexdigest()
+        final_hash = hashlib.sha256(mutations[-1].encode()).hexdigest()
         total_time = sum(p.solver_time_ms for p in self.proofs[-len(mutations):])
         return MutationProof(
             pass_name="mutation_sequence",
