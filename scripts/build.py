@@ -5258,9 +5258,7 @@ in config/default.json.
                 log("SIGN", f"Final artifact re-signed: {_sidecar2}")
     except Exception as _rs_err:
         log("WARN", f"final re-signing failed (non-fatal): {_rs_err}")
-    if _scripts_common.ERROR_COUNT:
-        log("ERROR", f"Pipeline incomplete: {_scripts_common.ERROR_COUNT} phase error(s); refusing successful exit")
-        sys.exit(1)
+    _scripts_common.refuse_success_after_phase_errors()
     log("DONE", "Pipeline complete")
     log("DONE", f"Build artifacts: {BUILD_DIR}/")
     log("DONE", "Run: build/orbital-relay --help")

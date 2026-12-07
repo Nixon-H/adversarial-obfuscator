@@ -112,6 +112,19 @@ def atomic_write(path, data, mode="w"):
 ERROR_COUNT = 0
 
 
+def refuse_success_after_phase_errors():
+    """Fail the build driver when any guarded phase logged an error.
+
+    This is executable behaviour rather than a textual end-of-main idiom: a
+    phase can print ERROR and still otherwise reach the completion path, so
+    the success/failure decision must be made in one narrow helper that tests
+    can exercise directly with both polarities.
+    """
+    if ERROR_COUNT:
+        log("ERROR", f"Pipeline incomplete: {ERROR_COUNT} phase error(s); refusing successful exit")
+        raise SystemExit(1)
+
+
 def log(phase, msg):
     """
     log
