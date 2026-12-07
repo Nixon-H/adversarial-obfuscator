@@ -165,6 +165,27 @@ def probe_ai(target, artefact_text, max_chars=60000):
     """
     surface = artefact_text[:max_chars]
     truncated = len(artefact_text) > max_chars
+    # LA-1091: provider-boundary redaction.  This probe transmits artifact
+    # text to an external provider.  The artifact's EMBEDDED test secrets
+    # are measurement targets (redacting them would void the probe), but
+    # LIVE operational credentials must never leave the boundary: tokens
+    # matching live-credential shapes (AWS/GitHub/OpenAI-style keys,
+    # PEM private-key blocks) are replaced before transmission, and the
+    # redaction count is machine-readable in the result.  Storage of the
+    # raw response is deliberate per the reproducibility contract above;
+    # the response itself is provider output, not credential material.
+    import re as _re
+    _LIVE_PATTERNS = [
+        (r"AKIA[0-9A-Z]{16}", "aws-access-key"),
+        (r"ghp_[A-Za-z0-9]{36,}", "github-pat"),
+        (r"github_pat_[A-Za-z0-9_]{22,}", "github-fine-grained-pat"),
+        (r"sk-[A-Za-z0-9]{32,}", "openai-style-key"),
+        (r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----", "pem-private-key"),
+    ]
+    redactions = 0
+    for pat, _name in _LIVE_PATTERNS:
+        surface, n = _re.subn(pat, "<REDACTED-LIVE-CREDENTIAL>", surface)
+        redactions += n
     full_prompt = PROMPT + "\n\n--- ARTEFACT%s ---\n" % (
         " (truncated)" if truncated else "") + surface
     r = call(full_prompt)
@@ -289,6 +310,7 @@ def probe_ai(target, artefact_text, max_chars=60000):
         "probe": "ai",
         "model": MODEL,
         "truncated": truncated,
+        "live_credential_redactions": redactions,
         "algorithm_correct": algorithm_correct,
         "judge": judge,
         "names_recovered": len(names_hit),

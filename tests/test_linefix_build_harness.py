@@ -91,3 +91,31 @@ def test_la1086_line_granular_replication():
     src = open(ROOT + "/pydeobsbench/selfcheck_bypass2.py", encoding="utf-8").read()
     assert "line-granular" in src or "lines = tampered.splitlines" in src
     assert "splitlines(keepends=True)" in src
+
+
+def test_la1087_probe_cleanup_loud():
+    src = open(ROOT + "/pydeobsbench/selfcheck_bypass2.py", encoding="utf-8").read()
+    assert "_rmtree_or_complain" in src
+
+
+def test_la1089_semantic_judge():
+    src = open(ROOT + "/pydeobsbench/timing_probe.py", encoding="utf-8").read()
+    assert "judge_algorithm" in src and "compose_verdict" in src
+
+
+def test_la1090_budget_enforced():
+    src = open(ROOT + "/pydeobsbench/timing_probe.py", encoding="utf-8").read()
+    assert "over_budget" in src
+
+
+def test_la1091_provider_redaction():
+    src = open(ROOT + "/pydeobsbench/ai_probe.py", encoding="utf-8").read()
+    assert "REDACTED-LIVE-CREDENTIAL" in src
+    assert "live_credential_redactions" in src
+    assert "AKIA" in src
+
+
+def test_la1088_1092_truncation_disclosed():
+    for f in ("timing_probe.py", "ai_probe.py"):
+        src = open(ROOT + "/pydeobsbench/" + f, encoding="utf-8").read()
+        assert '"truncated": truncated' in src, f

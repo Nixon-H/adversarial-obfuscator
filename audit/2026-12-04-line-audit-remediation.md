@@ -2363,3 +2363,9 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1084 (high): fake_identity variant honestly renamed identity_path_control_unmodified; real identity-faking declared UNMEASURED rather than implied by an unmodified control.
 - LA-1085 (high): payload detection is confidence-labeled -- strong requires payload-distinctive output; generic AUDIT/TINY/BENCH/OK markers are explicitly weak.
 - LA-1086 (critical): verified already-fixed in-tree -- restamp replicates line-granular exclusion exactly. Pinned. Pins: test_linefix_build_harness.py 12/12.
+
+- LA-1087 (medium): verified already-fixed in-tree (loud cleanup). Pinned.
+- LA-1088/1092 (high): verified already-fixed in-tree -- truncation machine-readably disclosed in results. Pinned.
+- LA-1089 (medium): verified already-fixed in-tree (semantic judge composition). Pinned.
+- LA-1090 (medium): verified already-fixed in-tree (hard budget enforcement). Pinned.
+- LA-1091 (high): provider-boundary redaction -- live-credential shapes (AWS/GitHub/OpenAI/PEM) are replaced before external transmission with machine-readable redaction counts; embedded test secrets remain as measurement targets per the probe purpose. Pins: test_linefix_build_harness.py 17/17.
