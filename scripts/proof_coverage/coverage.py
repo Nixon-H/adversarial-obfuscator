@@ -55,12 +55,18 @@ class ProofCoverage:
     evidence_basis: str = ""
 
     def __post_init__(self):
-        if not self.last_validated:
+        # LA-720: the pre-fix stamped last_validated with NOW whenever the
+        # caller supplied nothing -- a validation timestamp fabricated at
+        # object-construction time for a validation that never ran.  The
+        # timestamp is now set ONLY when validation actually occurred
+        # (proof_validated True); otherwise the field honestly stays
+        # empty.  Likewise, an unspecified proof type is no longer
+        # upgraded to "structural" -- a proof whose type the caller
+        # cannot name is evidence of nothing in particular.
+        if self.proof_validated and not self.last_validated:
             self.last_validated = datetime.now(timezone.utc).isoformat()
         if self.functions_total > 0 and self.coverage_percent == 0.0:
             self.coverage_percent = (self.functions_covered / self.functions_total) * 100.0
-        if self.has_proof and self.proof_type == "none":
-            self.proof_type = "structural"
 
     def to_dict(self) -> dict:
         return {

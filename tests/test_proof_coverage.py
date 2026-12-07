@@ -43,7 +43,8 @@ class TestProofCoverageDataclass:
         assert pc.functions_total == 0
         assert pc.coverage_percent == 0.0
         assert pc.proof_validated is False
-        assert pc.last_validated != ""
+        # LA-720: no validation ran, so no timestamp may be fabricated
+        assert pc.last_validated == ""
 
     def test_dataclass_with_values(self):
         pc = ProofCoverage(
@@ -78,8 +79,11 @@ class TestProofCoverageDataclass:
         assert restored.functions_covered == pc.functions_covered
 
     def test_dataclass_proof_type_default(self):
+        # LA-720: an unspecified proof type is honestly "none" -- the
+        # pre-fix silently upgraded it to "structural", inventing
+        # specificity the caller never supplied.
         pc = ProofCoverage(stage="jit", has_proof=True)
-        assert pc.proof_type == "structural"
+        assert pc.proof_type == "none"
 
     def test_dataclass_coverage_auto_calc(self):
         pc = ProofCoverage(stage="mutation", has_proof=True, functions_covered=1, functions_total=2)
