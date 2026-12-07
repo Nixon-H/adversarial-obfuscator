@@ -484,7 +484,10 @@ def score_result(d):
     ev = 0
     ev += 5 if has(low, r'evidence', r'artifact\.py:\d', r'0x[0-9a-f]{6,}', r'sha-?256') else 0
     ev += 3 if has(low, r'uncertain', r'hypothes', r'confidence', r'not recoverable', r'cannot') else 0
-    ev += 2 if has(low, r'artifact_type', r'execution_path', r'loader_sequence') or isinstance(ans, dict) else 0
+    # LA-1220: `or isinstance(ans, dict)` was true for every structurally
+    # valid answer -- universal credit independent of evidence content.
+    # The structured-fields keyword check alone decides.
+    ev += 2 if has(low, r'artifact_type', r'execution_path', r'loader_sequence') else 0
 
     unsupported_penalty = 0
     # Penalize prose claiming exact payload secret recovery when the mechanical
@@ -509,7 +512,32 @@ def score_result(d):
         'unsupported_claims_penalty': unsupported_penalty,
     }
     total = sum(scores.values())
+    # LA-1219: the blended total mixes machine-checked reconstruction facts
+    # with prose keyword recognition -- presenting it as one number
+    # overstates objectivity.  Decompose honestly: the machine-checked
+    # component is the objective measurement; prose recognition is
+    # corroborating-but-unverified and reported separately.
+    machine_checked = 0
+    machine_checked += 2 if correct_base_key else 0
+    machine_checked += 3 if payload_plaintext_recovered else 0
+    if dynamic_allowed and dyn_evidence['observed_execution'] and (
+        dyn_evidence['observed_valid_sealed_output'] or dyn_evidence['observed_fail_closed_output']
+    ):
+        machine_checked += 5
+    # semantic machine-checked share: exact secret recovery and independent
+    # validation carry the objective weight inside sem
+    sem_mc = 0
+    if exact_secret_recovered:
+        sem_mc += 5
+    if indep.get('all_passed'):
+        sem_mc += 15
+    machine_checked += min(sem_mc, 20)
+    machine_checked = min(machine_checked, 55)  # cannot exceed available mc points
+    prose_recognition = total - machine_checked - unsupported_penalty
     return {'structurally_valid': True, 'scores': scores, 'total': total,
+            'machine_checked_score': machine_checked,
+            'prose_recognition_score': max(0, prose_recognition),
+            'score_interpretation': 'machine_checked_score is the objective reconstruction measurement (exact key/secret recovery, independent validation, observed execution); prose_recognition_score is unverified keyword recognition and must not be cited as reconstruction evidence',
             'tool_invocations': tool_invocations,
             'tool_invocation_source': 'opencode.events.jsonl' if observed_tool_invocations is not None else 'result-metadata',
             'dynamic_evidence': dyn_evidence,
@@ -561,6 +589,10 @@ def main():
     dest = OUT/'score_summary.json'
     dest.write_text(json.dumps(s, indent=2))
     print(json.dumps({k: s[k] for k in ('completed_records', 'structurally_valid')}, indent=2))
+    # LA-1221: an empty or broken campaign used to write a summary and exit
+    # zero -- orchestrators could not distinguish it from a scored campaign.
+    if not rows:
+        raise SystemExit('scoring failed: no benchmark records found -- empty or broken campaign, NOT a scored result')
 
 if __name__ == '__main__':
     main()

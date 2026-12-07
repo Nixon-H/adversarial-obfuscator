@@ -106,10 +106,16 @@ def ensure_sandbox_endpoint_links(model):
         unexpected=sorted(x.name for x in endpoint_dir.iterdir() if x.name not in expected)
         if unexpected:
             raise RuntimeError('sandbox endpoint directory contains unexpected entries: '+','.join(unexpected))
+        missing=[]
         for name in files:
             src=ENDPOINT_SOURCE/name
             dst=endpoint_dir/name
             if not src.exists():
+                # LA-1223: missing endpoint sockets were silently skipped --
+                # the attempt then failed inside the sandbox and was
+                # misclassified as provider/model behavior.  Track and
+                # surface the harness-infrastructure gap.
+                missing.append(name)
                 continue
             ss=src.stat()
             if dst.exists():
@@ -123,7 +129,14 @@ def ensure_sandbox_endpoint_links(model):
                 ds=dst.stat()
                 if (ds.st_dev,ds.st_ino)!=(ss.st_dev,ss.st_ino):
                     raise RuntimeError('sandbox endpoint link raced and does not match required socket: '+name)
+    if missing:
+        MISSING_ENDPOINTS[str(model)] = sorted(missing)
     return endpoint_dir
+
+
+# LA-1223: endpoints absent at sandbox-setup time, keyed by model lane.
+# Consumers read this to classify failures as harness-infrastructure.
+MISSING_ENDPOINTS = {}
 
 
 def artifact_for(variant):
@@ -851,6 +864,7 @@ def one(job):
    'response_text_sha256':hashlib.sha256(ev['text'].encode()).hexdigest(),'response_chars':len(ev['text']),
    'tool_event_count':ev['tool_event_count'],'workspace_violations':ev.get('workspace_violations') or [],'provider_error':ev.get('error'),'provider_retry_errors':ev.get('retry_errors') or [],'tokens':ev.get('tokens') or {},
    'harness_error':harness_error,
+   'harness_missing_endpoints':MISSING_ENDPOINTS.get(str(model)),
    'validation':validation,
   }
   # Preserve the machine-readable answer/secret materialisation fields both

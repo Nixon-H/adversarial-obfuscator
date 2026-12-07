@@ -874,3 +874,43 @@ def test_la1218_execution_detection():
     assert mod.executes_artifact('sh -c "python3 artifact.py"')
     assert not mod.executes_artifact("cat artifact.py")
     assert not mod.executes_artifact("python3 analyze.py artifact.py")
+
+
+def test_la1219_score_decomposition():
+    src = open(ROOT + "/re-bench/tools/score_ai_benchmark.py", encoding="utf-8").read()
+    assert "machine_checked_score" in src
+    assert "prose_recognition_score" in src
+    assert "score_interpretation" in src
+
+
+def test_la1220_no_universal_dict_credit():
+    src = open(ROOT + "/re-bench/tools/score_ai_benchmark.py", encoding="utf-8").read()
+    code = "\n".join(ln for ln in src.splitlines() if not ln.strip().startswith("#"))
+    assert "or isinstance(ans, dict)" not in code
+
+
+def test_la1221_empty_campaign_exit():
+    src = open(ROOT + "/re-bench/tools/score_ai_benchmark.py", encoding="utf-8").read()
+    assert "no benchmark records found" in src
+    assert "SystemExit" in src
+
+
+def test_la1222_tokenharbor_gate():
+    src = open(ROOT + "/re-bench/tools/ai_bench.py", encoding="utf-8").read()
+    assert "tokenharbor_redacting_proxy_ready" in src
+    assert "tokenharbor-runtime-secrets-blocked" in src
+
+
+def test_la1223_endpoint_visibility():
+    src = open(ROOT + "/re-bench/tools/ai_bench.py", encoding="utf-8").read()
+    assert "MISSING_ENDPOINTS" in src
+    assert "harness_missing_endpoints" in src
+
+
+def test_la1224_workspace_finally():
+    src = open(ROOT + "/re-bench/tools/ai_bench.py", encoding="utf-8").read()
+    assert "finally:" in src
+    idx_finally = src.index("finally:")
+    idx_rmtree = src.index("shutil.rmtree(str(ws), ignore_errors=True)")
+    # cleanup must come after the finally within a small span
+    assert 0 < idx_rmtree - idx_finally < 900
