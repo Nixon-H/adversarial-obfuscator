@@ -2506,3 +2506,7 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1261 (medium): determinism tests restore prior RNG state.
 - LA-1262 (medium): assert scan expanded to all first-party scripts/ and obfuscator/ modules; ALL 30 first-party bare asserts converted to explicit raise checks (security self-checks no longer vanish under python -O). Pipeline blast 42/42 green.
 - LA-1263 (high): verified already-fixed in-tree -- build failure raises. Pinned. Pins: test_linefix_build_harness.py 170/170.
+
+- LA-1266 (medium): chaff-circuit test verifies compilable non-empty-module output.
+- LA-1267 (high): vacuous or-True assertion replaced with real emission-level proof (no payload mass in native-only loaders).
+- LA-1268 (high): missing pytoc input is an operator-error verdict distinct from toolchain skips. Pins: test_linefix_build_harness.py 173/173.

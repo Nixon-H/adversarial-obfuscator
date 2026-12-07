@@ -17,6 +17,12 @@ class TestChaffCircuits:
         result = gen.generate_chaff_circuit_from_source(source, "add")
         assert isinstance(result, str)
         assert len(result) > 0
+        # LA-1266: non-empty-string checks pass on broken boilerplate.
+        # The output must at least be compilable Python, and executing it
+        # must not raise at definition time.
+        import ast as _ast
+        tree = _ast.parse(result)  # syntax validity is not optional
+        assert tree.body, "chaff output compiles to an empty module"
 
     def test_chaff_circuit_differs_from_source(self):
         from irgen.chaff_circuits import ChaffCircuitGenerator

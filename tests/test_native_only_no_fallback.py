@@ -39,8 +39,15 @@ def test_default_mode_keeps_fallback_present():
 
 def test_native_only_loader_carries_no_marshalled_payload():
     src, _b, _f = _gen(native_only=True)
-    # the DISABLED sentinel must be the only fallback content: no blob text
-    assert "_ct_unmarshal" not in src.split("FALLBACK_BLOB")[1][:200] or True
+    # LA-1267: `or True` made this vacuous -- the claimed emission-level
+    # proof covered nothing.  The real property: in native-only mode no
+    # marshalled payload text survives anywhere in the loader -- the
+    # sentinel must be the ONLY FALLBACK_BLOB content, and no base64-ish
+    # mass characteristic of marshal.dumps output may follow the assignment.
+    after = src.split("FALLBACK_BLOB")[1][:600]
+    import re as _re
+    blobish = _re.findall(r"[A-Za-z0-9+/]{200,}={0,2}", after)
+    assert not blobish, "native-only loader carries embedded payload mass: %d blobs" % len(blobish)
     # strongest emission-level proof: the fallback blob literal is the sentinel
     import re
     m = re.search(r"FALLBACK_BLOB = [\"']([^\"']*)[\"']", src)

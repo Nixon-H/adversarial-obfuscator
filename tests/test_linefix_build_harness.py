@@ -1149,3 +1149,20 @@ def test_la1262_full_scan_coverage():
 def test_la1263_build_failure_raises():
     src = open(ROOT + "/tests/test_obfuscated_payload.py", encoding="utf-8").read()
     assert "product defect, not an environment" in src
+
+
+def test_la1266_executable_chaff():
+    src = open(ROOT + "/tests/advanced_protection/test_test_chaffcircuits.py", encoding="utf-8").read()
+    assert "_ast.parse(result)" in src
+
+
+def test_la1267_no_vacuous_assertion():
+    src = open(ROOT + "/tests/test_native_only_no_fallback.py", encoding="utf-8").read()
+    code = "\n".join(ln for ln in src.splitlines() if not ln.strip().startswith("#"))
+    assert "or True" not in code
+    assert "blobish" in src
+
+
+def test_la1268_missing_input_error():
+    src = open(ROOT + "/scripts/stages/stage_pytoc.py", encoding="utf-8").read()
+    assert "pytoc error: source not found" in src

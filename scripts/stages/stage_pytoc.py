@@ -32,7 +32,10 @@ def cythonize_obfuscated(source_path: str, out_path: str) -> tuple[str | None, s
     (missing toolchain) — the caller must log the message and continue.
     """
     if not os.path.isfile(source_path):
-        return None, f"pytoc skip: source not found: {source_path}"
+        # LA-1268: a missing source is an OPERATOR error (the artifact is
+        # lost), not toolchain degradation.  The verdict must not read as a
+        # benign skip -- downstream evidence treats "error" distinctly.
+        return None, f"pytoc error: source not found: {source_path}"
     try:
         import Cython  # noqa: F401
     except Exception as e:
