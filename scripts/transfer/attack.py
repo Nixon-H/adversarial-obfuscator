@@ -403,11 +403,25 @@ class StaticRecoveryAttack:
                               "passed": sum(1 for g in got if g),
                               "total": len(fv)}
         consts = list(artifact.get("frozen_constants", []))
+        # LA-909: the pre-fix counted a constant "recovered" when its
+        # string or repr() occurred ANYWHERE in the raw source --
+        # comments, unrelated data, substrings of larger tokens, and
+        # dead code all counted, while encoded/concatenated constants
+        # were missed.  Recovery is now AST-verified: only constants
+        # present as real literal values in the parsed code count.
+        try:
+            tree = ast.parse(src)
+        except (SyntaxError, ValueError):
+            tree = None
+        literal_values = set()
+        if tree is not None:
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Constant):
+                    literal_values.add(node.value)
+                    literal_values.add(repr(node.value))
         found = []
         for c in consts:
-            if isinstance(c, str) and c in src:
-                found.append(c)
-            elif repr(c) in src:
+            if c in literal_values or repr(c) in literal_values:
                 found.append(c)
         return {"status": "ok",
                 "mapping": {k: v["candidate"] for k, v in per_func.items()},
