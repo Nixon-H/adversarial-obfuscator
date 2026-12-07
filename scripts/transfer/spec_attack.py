@@ -8,10 +8,28 @@ information that can separate `total += v` from `total += v * 2`.
 
 The spec here is executable: a set of properties the correct function must
 satisfy, written from the task description, with inputs the attacker chooses.
-It contains no reference outputs and no ground-truth labels -- properties,
-not answers. The attacker runs each candidate against them and keeps the ones
-that pass.
+The attacker runs each candidate against them and keeps the ones that pass.
+
+LA-976 honesty correction: the earlier text claimed "no reference outputs and
+no ground-truth labels -- properties, not answers".  That claim was FALSE.
+Properties like ``f([1, 2, 3], 0, 10) == 6`` encode the expected return value
+for a chosen input -- operationally they ARE oracle input-output vectors,
+whatever their provenance.  Being specification-derived does not change what
+they ARE: the attacker model is oracle-assisted, strictly stronger than
+artifact-only reverse engineering, because the analyst is assumed to evaluate
+candidates against known input-output behavior.  Results from this attacker
+must be read with that model, never as artifact-only evidence.
 """
+
+ATTACKER_MODEL = {
+    "model": "oracle_assisted_spec_derived",
+    "properties_encode_expected_outputs": True,
+    "stronger_than_artifact_only": True,
+    "interpretation_boundary": (
+        "results measure resistance to an attacker who knows input-output "
+        "pairs from the specification -- not resistance to artifact-only "
+        "reverse engineering"),
+}
 
 import importlib.util
 import os
@@ -51,7 +69,10 @@ PROPS = {
 
 
 def spec_rank(path, props, ns):
-    """Rank candidates: spec-passing first, then by the shape heuristic."""
+    """Rank candidates: spec-passing first, then by the shape heuristic.
+
+    LA-976: the ranking evidence is oracle-assisted -- see ATTACKER_MODEL.
+    """
     mod = _load(path, ns)
     names = [n for n in dir(mod) if not n.startswith("__")]
     passing, failing = [], []
