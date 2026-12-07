@@ -38,7 +38,10 @@ def record(stage, ok, **kw):
 
 
 def main():
-    work = tempfile.mkdtemp(prefix="e2e-protected-", dir="/home/nixon/absmax-tmp")
+    # LA-353: no operator-specific path baked in.  tempfile honours TMPDIR,
+    # which is exactly how the repository guidance says to select a
+    # writable scratch root on this host; other machines use their own.
+    work = tempfile.mkdtemp(prefix="e2e-protected-")
     app_src = os.path.join(work, "myapp.py")
     shutil.copyfile(os.path.join(REPO, "scripts/ci/reference_payload.py"), app_src)
     src_digest = hashlib.sha256(open(app_src, "rb").read()).hexdigest()

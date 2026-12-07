@@ -169,13 +169,21 @@ def main():
     import re as _re
     _prefixes = set()
     for _src in ("obfuscator/core/sources.py", "obfuscator/core/pipeline.py"):
+        # LA-352: anchored at ROOT, not the process cwd.  Run from any other
+        # directory, both opens used to fail and the empty _prefixes set
+        # silently accepted every unsubstituted placeholder.
         try:
             for _n in _re.findall(r"\{([A-Z][A-Z0-9_]{2,})\}",
-                                  open(_src, encoding="utf-8").read()):
+                                  open(os.path.join(ROOT, _src), encoding="utf-8").read()):
                 if "_" in _n:
                     _prefixes.add(_n.split("_")[0])
         except OSError:
             pass
+    if not _prefixes:
+        # Fail closed: an empty prefix set means the scan never ran, so a
+        # placeholder-survival verdict from it would be vacuous.
+        print("FAIL: placeholder prefix scan read no sources (cwd-independent check broken)")
+        return 1
     leftovers = sorted(
         n for n in set(_re.findall(r"\{([A-Z][A-Z0-9_]{2,})\}", text))
         if "_" in n and n.split("_")[0] in _prefixes)

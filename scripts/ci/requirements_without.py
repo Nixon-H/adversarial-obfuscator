@@ -18,7 +18,13 @@ LOCK = os.path.join(ROOT, "requirements.lock")
 
 def main():
     drop = sys.argv[1].lower() if len(sys.argv) > 1 else "numpy"
-    out = sys.argv[2] if len(sys.argv) > 2 else os.path.join("/tmp", "requirements-no-%s.txt" % drop)
+    # LA-349: the default output belongs in the system temporary
+    # directory selected by the platform/runtime (TMPDIR-aware), not a
+    # hard-coded "/tmp" that collides across concurrent jobs and breaks
+    # on hosts where /tmp is full or absent (Windows).
+    import tempfile
+    out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(
+        tempfile.gettempdir(), "requirements-no-%s.txt" % drop)
     with open(LOCK, encoding="utf-8") as fh:
         lines = fh.read().splitlines(keepends=True)
 
