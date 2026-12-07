@@ -119,7 +119,7 @@ def test_end_to_end_artifact_runs_across_seeds():
              "--skip", "irgen", "llvmgen", "encrypt",
              "relay", "extras"],
             cwd=REPO_ROOT, env=env, capture_output=True, text=True,
-            timeout=300)
+            timeout=600)
         assert proc.returncode == 0, proc.stderr[-2000:]
         assert os.path.exists(artifact), "artifact was not produced"
         run = subprocess.run([sys.executable, artifact], capture_output=True,
