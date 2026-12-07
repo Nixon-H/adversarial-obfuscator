@@ -2222,3 +2222,10 @@ def test_la1567_import_fixture():
     src = open(ROOT + "/tests/test_native_harden.py", encoding="utf-8").read()
     assert "_pe_with_import_table" in src
     assert "/tmp/nx_imp.dll" not in src
+
+
+def test_la1563_structural_evidence():
+    src = open(ROOT + "/scripts/security_regression/metrics_collector.py", encoding="utf-8").read()
+    assert "LA-1563" in src
+    tsrc = open(ROOT + "/tests/test_evidence_confidence_integrity.py", encoding="utf-8").read()
+    assert "test_bare_number_report_is_not_accepted_as_measured" in tsrc

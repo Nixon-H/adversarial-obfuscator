@@ -253,12 +253,55 @@ class MetricsCollector:
                 self._metrics["semantic_leakage"] = 1.0 - (_v / 100.0)
 
     def _extract_proof_coverage(self, data: Dict[str, Any]) -> None:
-        if isinstance(data, dict):
-            overall = data.get("overall_coverage", data.get("overall_score"))
-            if overall is not None:
-                _v = self._safe_float(overall, "proof_coverage")
-            if _v is not None:
-                self._metrics["proof_coverage"] = _v / 100.0
+        if not isinstance(data, dict):
+            return
+        overall = data.get("overall_coverage", data.get("overall_score"))
+        if overall is None:
+            return
+        _v = self._safe_float(overall, "proof_coverage")
+        if _v is None:
+            return
+        # LA-1563: a bare number is not measurement. The real scanner
+        # writes per-stage evidence (stage_scores with per-stage coverage
+        # entries); a hand-written or planted file carrying only the
+        # overall figure is indistinguishable from fabrication. Require
+        # the structural evidence a genuine scan produces, consistent
+        # with the claimed overall:
+        #  - nonzero coverage requires nonempty stage_scores whose mean
+        #    is consistent with the overall figure;
+        #  - stages listed as uncovered must not carry high coverage.
+        stages = data.get("stage_scores")
+        if _v > 0.0:
+            if not isinstance(stages, dict) or not stages:
+                # no per-stage evidence behind a positive claim: treat as
+                # unmeasured rather than trusting an unverifiable number
+                return
+            coverages = []
+            for _name, _entry in stages.items():
+                if isinstance(_entry, dict):
+                    _c = self._safe_float(
+                        _entry.get("coverage_percent", 0.0), "proof_stage")
+                    if _c is not None:
+                        coverages.append(_c)
+            if not coverages:
+                return
+            mean_cov = sum(coverages) / len(coverages)
+            # the overall is a weighted composition; allow generous
+            # tolerance but catch a bare invented figure wildly
+            # inconsistent with its own stage evidence
+            if abs(mean_cov - _v) > 35.0:
+                return
+            uncovered = data.get("uncovered_stages") or []
+            for _u in uncovered:
+                _e = stages.get(_u)
+                if isinstance(_e, dict):
+                    _c = self._safe_float(
+                        _e.get("coverage_percent", 0.0), "proof_stage")
+                    if _c is not None and _c > 50.0:
+                        # internally contradictory evidence: listed as
+                        # uncovered yet scored high -- planted or corrupt
+                        return
+        self._metrics["proof_coverage"] = _v / 100.0
 
     def _extract_benchmark(self, data: Dict[str, Any]) -> None:
         if isinstance(data, dict):

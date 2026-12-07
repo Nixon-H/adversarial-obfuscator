@@ -84,7 +84,35 @@ class TestMetricsCollectorNoFabrication:
 
     def test_measured_metrics_are_not_marked_missing(self, tmp_path):
         """A metric backed by a real report file is measured, not fabricated:
-        the strict path must not raise for it."""
+        the strict path must not raise for it.
+
+        LA-1563: measurement requires structural evidence, not a bare
+        number -- the report must carry the per-stage breakdown a real
+        scan produces, consistent with the overall claim."""
+        from scripts.security_regression.metrics_collector import MetricsCollector
+        proof_dir = tmp_path / "proof_coverage"
+        proof_dir.mkdir()
+        (proof_dir / "proof_coverage_report.json").write_text(
+            json.dumps({
+                "overall_coverage": 95.0,
+                "stage_scores": {
+                    "ast_ir": {"coverage_percent": 95.0, "has_proof": True},
+                    "ir_llvm": {"coverage_percent": 95.0, "has_proof": True},
+                },
+                "uncovered_stages": [],
+                "generated_at": "2026-12-05T00:00:00+00:00",
+            })
+        )
+        collector = MetricsCollector(build_dir=str(tmp_path))
+        metrics = collector.collect_all_metrics()
+        assert metrics["proof_coverage"] == pytest.approx(0.95)
+        assert "proof_coverage" not in collector._fabricated
+        assert "cfg_entropy" in collector._fabricated
+
+    def test_bare_number_report_is_not_accepted_as_measured(self, tmp_path):
+        """LA-1563: a hand-written overall figure without per-stage
+        evidence is indistinguishable from fabrication and must not
+        count as measured."""
         from scripts.security_regression.metrics_collector import MetricsCollector
         proof_dir = tmp_path / "proof_coverage"
         proof_dir.mkdir()
@@ -93,9 +121,29 @@ class TestMetricsCollectorNoFabrication:
         )
         collector = MetricsCollector(build_dir=str(tmp_path))
         metrics = collector.collect_all_metrics()
-        assert metrics["proof_coverage"] == pytest.approx(0.95)
-        assert "proof_coverage" not in collector._fabricated
-        assert "cfg_entropy" in collector._fabricated
+        assert metrics["proof_coverage"] == pytest.approx(0.0), \
+            "bare unverified number trusted as measurement"
+        assert "proof_coverage" in collector._fabricated
+
+    def test_internally_contradictory_report_is_not_accepted(self, tmp_path):
+        """LA-1563: a report whose stage evidence contradicts its overall
+        claim (uncovered stage scored high) is planted or corrupt."""
+        from scripts.security_regression.metrics_collector import MetricsCollector
+        proof_dir = tmp_path / "proof_coverage"
+        proof_dir.mkdir()
+        (proof_dir / "proof_coverage_report.json").write_text(
+            json.dumps({
+                "overall_coverage": 95.0,
+                "stage_scores": {
+                    "ast_ir": {"coverage_percent": 96.0, "has_proof": True},
+                },
+                "uncovered_stages": ["ast_ir"],
+            })
+        )
+        collector = MetricsCollector(build_dir=str(tmp_path))
+        metrics = collector.collect_all_metrics()
+        assert metrics["proof_coverage"] == pytest.approx(0.0), \
+            "internally contradictory evidence trusted as measurement"
 
 
 # ---------------------------------------------------------------------------
