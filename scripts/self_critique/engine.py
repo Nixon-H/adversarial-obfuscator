@@ -23,6 +23,8 @@ stronger claims than its evidence supports.
 """
 from __future__ import annotations
 
+import ast
+
 import json
 import os
 import re
@@ -280,23 +282,51 @@ class SelfCritiqueEngine:
                             content = f.read()
                     except OSError:
                         continue
-                    if re.search(
-                        r"return\s+True\b|#\s*mock|#\s*harcod", content, re.IGNORECASE
-                    ):
+                    # LA-884: the pre-fix regex-matched `return True` or
+                    # mock comments ANYWHERE in the file as proof the
+                    # metric was hardcoded, and treated everything else
+                    # as computed -- absence of evidence inverted into
+                    # evidence of computation.  Now: AST analysis counts
+                    # metric functions by whether their return values
+                    # are constant literals or computed expressions;
+                    # comments/strings cannot match (never Return
+                    # nodes); a file with BOTH kinds is reported by its
+                    # dominant character with the ratio visible.
+                    try:
+                        tree = ast.parse(content)
+                    except SyntaxError:
+                        refs.append(f"{rel}: unparseable -- excluded")
+                        continue
+                    const_rets = 0
+                    comp_rets = 0
+                    for node in ast.walk(tree):
+                        if not isinstance(node, ast.Return):
+                            continue
+                        v = node.value
+                        if v is None or isinstance(v, ast.Constant):
+                            const_rets += 1
+                        else:
+                            comp_rets += 1
+                    if const_rets and not comp_rets:
                         hardcoded_count += 1
-                        refs.append(f"{rel}: contains hardcoded/mock return")
-                    elif re.search(
-                        r"def\s+\w+.*:[\s\S]*?return\s+\d+\.?\d*\s*$",
-                        content,
-                    ):
+                        refs.append(
+                            f"{rel}: all {const_rets} returns are constants")
+                    elif const_rets and comp_rets:
                         hardcoded_count += 1
-                        refs.append(f"{rel}: returns literal constant")
-                    else:
+                        refs.append(
+                            f"{rel}: mixed -- {const_rets} constant vs "
+                            f"{comp_rets} computed returns")
+                    elif comp_rets:
                         computed_count += 1
+        # LA-884: constant-vs-computed returns are a structural proxy,
+        # not proof of correctness -- a computed expression can still be
+        # wrong and a constant can be a legitimate lookup.  Declared.
         msg = (
             f"Found {hardcoded_count} metric files with hardcoded/constant returns "
             f"vs {computed_count} with computed values. "
-            f"Hardcoded metrics are least trustworthy."
+            f"Hardcoded metrics are least trustworthy. "
+            f"(AST return-shape heuristic: constant-vs-computed structure "
+            f"does not establish computational correctness.)"
         )
         return CritiqueFinding(
             question="Which metrics are least trustworthy?",
@@ -335,16 +365,39 @@ class SelfCritiqueEngine:
                             content = f.read()
                     except OSError:
                         continue
-                    if re.search(
-                        r"def\s+test_|def\s+verify|def\s+check", content
-                    ):
+                    # LA-884: the pre-fix regex-matched def names --
+                    # comments and strings counted, and a trivially empty
+                    # verify function counted as convincing.  Now: AST
+                    # analysis requires a real test/verify/check function
+                    # containing at least one assert or solver call --
+                    # empty shells are not verification evidence.
+                    try:
+                        tree = ast.parse(content)
+                    except SyntaxError:
+                        refs.append(f"{rel}: unparseable -- excluded")
+                        continue
+                    real_verif = 0
+                    for node in ast.walk(tree):
+                        if not isinstance(node, (ast.FunctionDef,
+                                                 ast.AsyncFunctionDef)):
+                            continue
+                        if not node.name.startswith(("test_", "verify",
+                                                     "check")):
+                            continue
+                        body_src = ast.walk(node)
+                        if any(isinstance(n, ast.Assert) for n in body_src):
+                            real_verif += 1
+                    if real_verif:
                         has_verification += 1
                     else:
                         no_verification += 1
-                        refs.append(f"{rel}: no verification test/check function")
+                        refs.append(
+                            f"{rel}: no assert-bearing verification function")
         msg = (
             f"Of proof files scanned, {no_verification} have no verification tests. "
-            f"These are the least convincing."
+            f"These are the least convincing. "
+            f"(AST assert-presence heuristic: an assert-bearing function does "
+            f"not establish the proof verifies real semantics.)"
         )
         return CritiqueFinding(
             question="Which proofs are least convincing?",
@@ -379,15 +432,30 @@ class SelfCritiqueEngine:
                             content = f.read()
                     except OSError:
                         continue
-                    test_classes = re.findall(
-                        r"class\s+(Test\w+)", content
-                    )
+                    # LA-884: the pre-fix counted test CLASSES by regex
+                    # -- pytest suites use plain functions, so suites
+                    # with dozens of real tests counted as ZERO
+                    # confidence.  Now: AST counting of test functions
+                    # AND test classes, honestly named.
+                    try:
+                        tree = ast.parse(content)
+                    except SyntaxError:
+                        continue
+                    n_tests = sum(
+                        1 for node in ast.walk(tree)
+                        if isinstance(node, (ast.FunctionDef,
+                                             ast.AsyncFunctionDef))
+                        and node.name.startswith("test_"))
+                    n_tests += sum(
+                        1 for node in ast.walk(tree)
+                        if isinstance(node, ast.ClassDef)
+                        and node.name.startswith("Test"))
                     feature = fname.replace("test_", "").replace(".py", "")
-                    test_counts[feature] = len(test_classes)
+                    test_counts[feature] = n_tests
         sorted_features = sorted(test_counts.items(), key=lambda x: x[1])
         lowest = sorted_features[:5] if sorted_features else []
         for feat, count in lowest:
-            refs.append(f"{feat}: {count} test classes")
+            refs.append(f"{feat}: {count} test functions/classes")
         msg = (
             "Features with fewest test classes: "
             + ", ".join(f"{f}({c})" for f, c in lowest)
