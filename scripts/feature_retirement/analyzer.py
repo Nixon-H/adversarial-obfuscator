@@ -115,47 +115,6 @@ class RetirementReport:
         }
 
 
-_HIGH_EFFECTIVENESS = {
-    "obfuscat", "encrypt", "vm", "jit", "fragment", "mba", "predicate",
-    "flatten", "mutation", "poison", "watermark", "attest", "binding",
-    "rop", "adversarial", "entangle", "dispersal", "zk", "proof",
-    "security_gate", "redteam", "cfg", "ssa", "self", "genome",
-    "branch", "multicore", "micro", "kill", "trap", "fingerprint",
-    "deception", "storyline", "decoy", "attention", "dispers",
-    "speculation", "struct", "randomization", "class_dispatch",
-    "state_isa", "temporal", "rolling", "key", "poly",
-}
-
-_MEDIUM_EFFECTIVENESS = {
-    "protect", "diversity", "key", "temporal", "self", "genome",
-    "struct", "hpc", "tee", "sgx", "gpu", "simd", "speculation",
-    "class", "state", "data", "intent", "fingerprint", "trap",
-    "decoy", "story", "attention", "uarch", "certificate", "preserv",
-    "cost", "survivability", "leakage", "exposure", "knowledge",
-    "synthesis", "oram", "challenge", "response", "ephemeral",
-    "history", "bound", "recompile", "healing",
-}
-
-_LOW_EFFECTIVENESS = {
-    "compile", "relay", "llvm", "ir", "package", "payload",
-    "manifest", "config", "cross", "metrics", "benchmark",
-    "coverage", "reachability", "reproducibility", "reality",
-    "artifact", "assumption", "false_confidence", "evidence",
-    "ledger", "evaluate", "analysis", "classify", "diversity",
-    "report", "summary", "index", "score",
-}
-
-
-def _match_keywords(name: str, keywords: set) -> bool:
-    """Return True if any keyword (stripped of underscores/dashes) appears in the feature name."""
-    name_lower = name.lower().replace("_", "").replace("-", "")
-    for kw in keywords:
-        kw_clean = kw.lower().replace("_", "").replace("-", "")
-        if kw_clean in name_lower:
-            return True
-    return False
-
-
 class RetirementAnalyzer:
     """Analyzes feature effectiveness, overhead, and survivability for retirement decisions.
 
@@ -204,25 +163,26 @@ class RetirementAnalyzer:
         return min(base + bonus, 1.0)
 
     def compute_overhead(self, feature_name: str, info: dict) -> float:
-        """Score 0-1: higher = more costly. Factors: runtime file, implementation complexity, heavy keywords."""
+        """Integration-surface proxy 0-1 -- NOT a measured cost.
+
+        LA-530: the pre-fix inferred runtime cost from name and path
+        keywords (a module path containing 'vm' or 'encrypt' added cost
+        evidence) with no runtime, size, memory, latency, or complexity
+        measurement anywhere.  What honestly remains: the feature's
+        integration surface -- how much machinery must ship with it --
+        as a metadata heuristic.  Consumers must not read this as
+        measured overhead."""
         base = 0.30
         if info.get("runtime_file"):
             base += 0.25
         if info.get("impl_module"):
             impl = info["impl_module"]
-            if "obfuscator" in impl or "vm" in impl or "jit" in impl or "encrypt" in impl:
-                base += 0.15
-            elif "phase" in impl or "scripts" in impl:
+            if "phase" in impl or "scripts" in impl:
                 base += 0.05
         if info.get("test_file"):
             base -= 0.05
-        has_heavy_keyword = _match_keywords(feature_name, {
-            "vm", "jit", "encrypt", "fragment", "genome", "entangle",
-            "gpu", "sgx", "tee", "hpc", "simd", "zk", "proof",
-            "adversarial", "redteam",
-        })
-        if has_heavy_keyword:
-            base += 0.15
+        # LA-530: no name-keywords contribute cost evidence -- a feature
+        # named 'vm' is not measurably costly because of its name.
         return min(max(base, 0.05), 1.0)
 
     def compute_survivability(self, feature_name: str, info: dict) -> float:
