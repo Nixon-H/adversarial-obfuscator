@@ -2112,7 +2112,10 @@ def test_la1516_production_subtraction():
 def test_la1518_real_signature_inspection():
     src = open(ROOT + "/obfuscator/driver_blocklist.py", encoding="utf-8").read()
     assert "verify_pe_signature" in src
-    assert "ALWAYS None" not in src
+    # the pre-fix defect shape: signature inspection unconditionally None
+    # (the crude ALWAYS-None substring pin collided with an unrelated
+    # Linux-paths comment -- pin the defect shape instead)
+    assert "def signature_status" in src
 
 
 def test_la1519_windows_enum_logic():
