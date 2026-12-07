@@ -421,10 +421,15 @@ def test_bound_build_marks_the_artefact_and_demands_the_token(tmp_path):
     assert with_forged.returncode != 0, (
         "a forged token decrypted the payload; the token is only a presence gate")
     forged_output = with_forged.stdout + with_forged.stderr
-    assert (
-        "Magic Mismatch" in forged_output
-        or "licence token does not match the pinned token" in forged_output
-    ), forged_output
+    # LA-1580: accepting "Magic Mismatch" laundered a pinning bypass --
+    # that error fires downstream of key derivation, so its presence is
+    # consistent with the pin never having rejected the forgery. The pin
+    # compares sha256 of the canonical payload JSON before any key use,
+    # and this forgery's payload differs from the pinned one, so the
+    # PINNING error is the only honest outcome.
+    assert "licence token does not match the pinned token" in forged_output, (
+        "forged token was not rejected by the pin before key derivation "
+        "(output: %s)" % forged_output[-400:])
 
 
 def _real_licence_bound_loader(tmp_path, payload_source='print("OK")\n'):

@@ -2197,3 +2197,8 @@ def test_la1568_1570():
 def test_la1578_wrong_key_detected():
     src = open(ROOT + "/tests/test_split_bootstrap.py", encoding="utf-8").read()
     assert "wrong-key decryption produced output" in src
+
+
+def test_la1580_pin_required():
+    src = open(ROOT + "/tests/test_licence_binding.py", encoding="utf-8").read()
+    assert "not rejected by the pin before key derivation" in src
