@@ -181,10 +181,12 @@ def test_wrong_type_cosmetic_field_defaults_with_warning():
     assert clean[SC]["version"] == "2.0.0"
     assert any("version" in w for w in warnings)
 
-    clean, warnings = validate_config(
-        _mut([SC, "irgen", "optimization_level"], "high"))
-    assert clean[SC]["irgen"]["optimization_level"] == 2
-    assert any("optimization_level" in w for w in warnings)
+    # LA-1547: optimization_level selects generated-code posture -- wrong
+    # type now fails closed (security-critical), never silently reverts.
+    import pytest as _pytest
+    from scripts.config_schema import ConfigError as _CE
+    with _pytest.raises(_CE):
+        validate_config(_mut([SC, "irgen", "optimization_level"], "high"))
 
 
 def test_cosmetic_bool_for_int_rejected_as_type_error():
