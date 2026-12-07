@@ -34,6 +34,7 @@ import sys
 import tempfile
 import time
 from collections import Counter
+from contextlib import contextmanager
 
 from scripts.z3_optional import z3
 
@@ -657,6 +658,27 @@ def _loop_bound_estimate(tree):
     return total_bound
 
 
+@contextmanager
+def _temporary_python_source(source_text):
+    """Yield a private temporary .py file and unlink it on every exit path.
+
+    LA-699: NamedTemporaryFile(delete=False) only reached os.unlink on the
+    successful tool path; write/setup failures could leave source copies in
+    the shared temp directory.  The file is closed before subprocess use and
+    cleanup is unconditional.  A failure to unlink is re-raised as OSError so
+    callers cannot mistake a leaked artifact for clean measurement.
+    """
+    fd, tmp_path = tempfile.mkstemp(suffix=".py", prefix="resilience-")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(source_text)
+        yield tmp_path
+    finally:
+        try:
+            os.unlink(tmp_path)
+        except FileNotFoundError:
+            pass
+
 def _z3_solver_time(tree, timeout_ms=5000):
     """
     _z3_solver_time
@@ -827,10 +849,7 @@ def compute_static_confusion(original_ast, protected_ast):
     def count_tool_warnings(tool, source_text):
         """Run *tool* over *source_text*; return warning count or None."""
         try:
-            with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:
-                f.write(source_text)
-                tmp_path = f.name
-            try:
+            with _temporary_python_source(source_text) as tmp_path:
                 if tool == "pyflakes":
                     result = subprocess.run(
                         [sys.executable, "-m", "pyflakes", tmp_path],
@@ -852,8 +871,6 @@ def compute_static_confusion(original_ast, protected_ast):
                         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
                     )
                     return sum(1 for line in result.stdout.split("\n") if "error" in line.lower())
-            finally:
-                os.unlink(tmp_path)
         except (subprocess.TimeoutExpired, FileNotFoundError, OSError) as e:
             logging.warning(f"Static analysis tool {tool} failed: {e}")
             return None
@@ -1008,10 +1025,15 @@ class ResilienceMetrics:
         Outputs:
         - str: JSON representation of metrics
         """
+        payload = json.dumps(self.metrics, indent=2)
         if path:
-            with open(path, "w") as f:
-                json.dump(self.metrics, f, indent=2)
-        return json.dumps(self.metrics, indent=2)
+            # LA-699: readers must see the previous complete report or the
+            # new complete report, never a partially written JSON object.
+            # scripts.common.atomic_write uses a private sibling temporary
+            # file, os.replace, and temp cleanup on failure.
+            from scripts.common import atomic_write
+            atomic_write(path, payload)
+        return payload
 
     def print_summary(self):
         """

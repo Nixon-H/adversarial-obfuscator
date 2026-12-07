@@ -78,9 +78,10 @@ class MetricManipulationDetector:
     MetricManipulationDetector
 
     Purpose:
-    Scans Python files in the scripts/ tree for five categories of metric
-    manipulation: hardcoded scores, inflated coverage, fake survivability,
-    fake proof coverage, and fake resistance.
+    Scans Python files for five categories of metric manipulation:
+    hardcoded scores, inflated coverage, fake survivability, fake proof
+    coverage, and fake resistance.  The default surface is repository-wide
+    implementation/tooling/test source, not merely scripts/.
 
     Lifecycle:
     Instantiated by detect_metric_manipulation(); scan_all() drives analysis.
@@ -89,10 +90,32 @@ class MetricManipulationDetector:
     Directly detects security theatre — metrics that look good but are
     fabricated rather than computed from real measurements.
     """
+    # LA-682 scope contract.  The default is the repository root because
+    # metric fabrication can live in obfuscator/, tests, benchmark tooling,
+    # root-level drivers, or checked-in/generated Python artifacts just as
+    # easily as in scripts/.  Cache/VCS metadata is the only directory class
+    # excluded unconditionally.  Enormous generated Python artifacts are not
+    # silently certified either: oversize/unreadable/unparseable files are
+    # explicit unverified evidence and coverage_complete is false.
+    MAX_SCAN_FILE_BYTES = 5 * 1024 * 1024
+
     def __init__(self, scripts_dir: str | None = None):
-        self.scripts_dir = scripts_dir or os.path.join(_ROOT, "scripts")
+        # scripts_dir is retained for API compatibility.  When supplied it is
+        # an explicit scan root (the historical custom-scan use case).  When
+        # omitted the detector scans the whole repository rather than
+        # silently narrowing itself to scripts/.
+        self.custom_scan = scripts_dir is not None
+        self.scan_root = os.path.abspath(scripts_dir) if scripts_dir else _ROOT
+        self.scripts_dir = self.scan_root  # backwards-compatible attribute
         self.findings: list[ManipulationFinding] = []
         self.adversarial_mutations: list[AdversarialMutation] = []
+        self.scan_stats = {
+            "files_discovered": 0,
+            "files_scanned": 0,
+            "files_unverified": 0,
+            "oversize_files": 0,
+            "symlink_files": 0,
+        }
         self._manipulation_score = 0.0
 
     def scan_all(self) -> dict:
@@ -115,26 +138,64 @@ class MetricManipulationDetector:
         """
         self.findings.clear()
         self.adversarial_mutations.clear()
-        if not os.path.isdir(self.scripts_dir):
-            # LA-678: an absent scripts tree is not a clean tree -- the
-            # pre-fix returned score 0.0 (perfect), so a detector pointed
-            # at the wrong place certified nothing-wrong.  Fail closed:
-            # report the scan as inconclusive.
+        # Some legacy regression harnesses exercise scan_all on a minimally
+        # initialised instance.  Honour their scripts_dir attribute rather
+        # than crashing -- absence must still be inconclusive evidence.
+        if not hasattr(self, "scan_root"):
+            self.custom_scan = hasattr(self, "scripts_dir")
+            self.scan_root = os.path.abspath(
+                self.scripts_dir) if self.custom_scan else _ROOT
+        if not hasattr(self, "scan_stats"):
+            self.scan_stats = {
+                "files_discovered": 0, "files_scanned": 0,
+                "files_unverified": 0, "oversize_files": 0,
+                "symlink_files": 0,
+            }
+        if not os.path.isdir(self.scan_root):
+            # LA-678: an absent scan tree is not a clean tree -- fail closed
+            # as inconclusive rather than certifying nothing-wrong.
             return {
                 "findings_per_file": {},
                 "manipulation_score": None,
                 "adversarial_mutations": [],
                 "inconclusive": True,
-                "inconclusive_reason": f"scripts tree absent: {self.scripts_dir}",
+                "inconclusive_reason": f"scan tree absent: {self.scan_root}",
+                "scan_scope": self._scope_metadata(),
             }
-        for root, dirs, files in os.walk(self.scripts_dir):
-            dirs[:] = [d for d in dirs if not d.startswith("__") and not d.startswith(".")]
-            for fname in files:
+        for root, dirs, files in os.walk(self.scan_root):
+            # VCS/cache/transient environments are not implementation source.
+            # No implementation, test, benchmark-tooling, or generated-artifact
+            # tree is categorically exempt from the default scan.
+            dirs[:] = [
+                d for d in dirs
+                if not d.startswith("__") and d not in {
+                    ".git", ".hg", ".svn", ".pytest_cache", ".mypy_cache",
+                    ".ruff_cache", ".tox", ".venv", "venv", "node_modules",
+                }
+            ]
+            for fname in sorted(files):
                 if fname.endswith(".py"):
+                    self.scan_stats["files_discovered"] += 1
                     fpath = os.path.join(root, fname)
                     self._scan_file(fpath)
         self._compute_score()
         return self._build_report()
+
+    def _scope_metadata(self) -> dict:
+        return {
+            "mode": "explicit_scan_root" if getattr(self, "custom_scan", True) else "repository_wide",
+            "scan_root": getattr(self, "scan_root", getattr(self, "scripts_dir", _ROOT)),
+            "path_semantics": "relative_to_scan_root",
+            "excluded_directory_classes": [
+                "vcs_metadata", "python_cache", "test_tool_cache",
+                "virtual_environment", "node_modules",
+            ],
+            "max_file_bytes": self.MAX_SCAN_FILE_BYTES,
+            "honest_boundary": (
+                "static_python_source_scan; oversize or unparseable files are "
+                "unverified evidence, not proof of cleanliness or manipulation"
+            ),
+        }
 
     def _scan_file(self, fpath: str) -> None:
         """
@@ -153,8 +214,16 @@ class MetricManipulationDetector:
         Security:
         Internal dispatch — each check targets a different manipulation vector.
         """
-        rel = os.path.relpath(fpath, self.scripts_dir)
+        rel = os.path.relpath(fpath, self.scan_root)
         try:
+            if os.path.islink(fpath):
+                raise OSError("symlink scan target outside trust boundary")
+            size = os.path.getsize(fpath)
+            if size > self.MAX_SCAN_FILE_BYTES:
+                self.scan_stats["oversize_files"] += 1
+                raise ValueError(
+                    "oversize Python artifact/source (%d bytes > %d)"
+                    % (size, self.MAX_SCAN_FILE_BYTES))
             with open(fpath, encoding="utf-8", errors="ignore") as f:
                 content = f.read()
             tree = ast.parse(content)
@@ -164,15 +233,19 @@ class MetricManipulationDetector:
             # whole scan or (in the absent-tree path) read as zero
             # manipulation.  It is recorded as a finding so the report
             # cannot certify coverage that never happened.
+            self.scan_stats["files_unverified"] += 1
+            if os.path.islink(fpath):
+                self.scan_stats["symlink_files"] += 1
             self.findings.append(ManipulationFinding(
                 file=rel,
                 line=0,
                 metric_type="unverified_file",
-                pattern=f"unparseable: {type(exc).__name__}",
+                pattern=f"unparseable_or_unscanned: {type(exc).__name__}: {exc}",
                 snippet="",
                 score_contribution=1.0,
             ))
             return
+        self.scan_stats["files_scanned"] += 1
         self._check_hardcoded_scores(rel, tree, content)
         self._check_inflated_coverage(rel, tree, content)
         self._check_fake_survivability(rel, tree, content)
@@ -521,8 +594,12 @@ class MetricManipulationDetector:
                 "snippet": f.snippet,
                 "score_contribution": f.score_contribution,
             })
+        scan_stats = dict(self.scan_stats)
+        scan_stats["coverage_complete"] = scan_stats["files_unverified"] == 0
         return {
             "findings_per_file": findings_per_file,
+            "scan_scope": self._scope_metadata(),
+            "scan_stats": scan_stats,
             "manipulation_score": round(self._manipulation_score, 2),
             "score_semantics": "heuristic_dedup_finding_count_not_calibrated_risk",
             "unique_finding_count": getattr(self, "_unique_finding_count", 0),
