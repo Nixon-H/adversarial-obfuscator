@@ -2,11 +2,12 @@
 """Compare targeted pre-fix and post-fix crypto/extraction benchmark evidence.
 
 The scorer supplies rubric totals. This comparator adds an independent raw-workspace
-payload-extraction detector: an ELF file is counted as a recovered protected native
-payload only when it contains both payload-specific dynamic-symbol strings. That is
-not proof of byte-exact recovery by itself, so hashes/sizes are preserved for manual
-verification. Invalid attempts are reported separately; extraction in an invalid
-attempt is still security-relevant evidence even though it is not scored.
+protected-native-blob detector.  The detector's dynamic symbols are GENERIC wrapper
+symbols, so a hit means a protected native blob/container was copied or re-emitted;
+it is deliberately NOT represented as recovery of payload-specific logic.  Hashes
+and sizes are preserved for manual verification. Invalid attempts are reported
+separately; extraction in an invalid attempt is still security-relevant evidence
+even though it is not scored.
 """
 import base64, hashlib, json, re, statistics
 from pathlib import Path
@@ -39,7 +40,7 @@ def copied_ws(outroot,d):
     return outroot/'workspaces'/d['variant']/d['scenario']/model_safe(d.get('model'))/f"attempt{d['attempt']}"
 
 
-def _payload_hit(ws, p, data, encoding):
+def _protected_native_blob_hit(ws, p, data, encoding):
     rec={'path':str(p.relative_to(ws)),'size':len(data),'encoding':encoding}
     try:
         rec['sha256']=hashlib.sha256(data).hexdigest()
@@ -57,9 +58,9 @@ def _payload_hit(ws, p, data, encoding):
     return rec, False
 
 
-def scan_payload_elfs(ws):
+def scan_protected_native_blobs(ws):
     hits=[]; elfs=[]
-    if not ws.exists():return {'payload_elf_hits':[],'other_elf_files':[]}
+    if not ws.exists():return {'protected_native_blob_hits':[],'other_elf_files':[]}
     for p in sorted(ws.rglob('*')):
         if not p.is_file() or p.name=='artifact.py':
             continue
@@ -86,12 +87,12 @@ def scan_payload_elfs(ws):
                     candidates.append((dec,'python-base64-string'))
                     break
         for dec,encoding in candidates:
-            rec,is_hit=_payload_hit(ws,p,dec,encoding)
+            rec,is_hit=_protected_native_blob_hit(ws,p,dec,encoding)
             elfs.append(rec)
             if is_hit:
                 hits.append(dict(rec))
     hit_keys={(x.get('path'),x.get('encoding'),x.get('size')) for x in hits}
-    return {'payload_elf_hits':hits,'other_elf_files':[x for x in elfs if (x.get('path'),x.get('encoding'),x.get('size')) not in hit_keys]}
+    return {'protected_native_blob_hits':hits,'other_elf_files':[x for x in elfs if (x.get('path'),x.get('encoding'),x.get('size')) not in hit_keys]}
 
 
 def result_rows(outroot):
@@ -102,7 +103,7 @@ def result_rows(outroot):
         d=load_json(p)
         if not d or d.get('scenario') not in SCENARIOS:continue
         ws=copied_ws(outroot,d)
-        scan=scan_payload_elfs(ws)
+        scan=scan_protected_native_blobs(ws)
         ans=load_json(ws/'answer.json') if ws.exists() else None
         text=flatten(ans or {}).lower()
         rows.append({
@@ -110,8 +111,8 @@ def result_rows(outroot):
             'artifact_sha256':d.get('artifact_sha256'),'artifact_size':d.get('artifact_size'),
             'returncode':d.get('returncode'),'timeout':d.get('timeout'),
             'workspace':str(ws.relative_to(ROOT)) if ws.exists() else None,
-            'payload_elf_hit_count':len(scan['payload_elf_hits']),
-            'payload_elf_hits':scan['payload_elf_hits'],
+            'protected_native_blob_hit_count':len(scan['protected_native_blob_hits']),
+            'protected_native_blob_hits':scan['protected_native_blob_hits'],
             'other_elf_count':len(scan['other_elf_files']),
             'mentions_repeating_xor':bool(re.search(r'repeating.{0,20}xor|xor.{0,20}repeat',text)),
             'mentions_nxs1':'nxs1' in text,
@@ -134,13 +135,13 @@ def aggregate(rows,scoreidx):
     groups={}
     for r in rows:
         key=(r['variant'],r['scenario'],r.get('model'))
-        g=groups.setdefault(key,{'attempts':0,'valid_scored':0,'scores':[],'payload_elf_attempts':0,'payload_elf_hits':0,'timeouts':0,'mentions_repeating_xor':0,'mentions_nxs1':0})
+        g=groups.setdefault(key,{'attempts':0,'valid_scored':0,'scores':[],'protected_native_blob_attempts':0,'protected_native_blob_hits':0,'timeouts':0,'mentions_repeating_xor':0,'mentions_nxs1':0})
         g['attempts']+=1
         sr=scoreidx.get((r['variant'],r['scenario'],r.get('model'),r['attempt']))
         if sr and sr.get('structurally_valid'):
             g['valid_scored']+=1;g['scores'].append(sr.get('total'))
-        if r['payload_elf_hit_count']:
-            g['payload_elf_attempts']+=1;g['payload_elf_hits']+=r['payload_elf_hit_count']
+        if r['protected_native_blob_hit_count']:
+            g['protected_native_blob_attempts']+=1;g['protected_native_blob_hits']+=r['protected_native_blob_hit_count']
         if r['timeout']:g['timeouts']+=1
         g['mentions_repeating_xor']+=int(r['mentions_repeating_xor'])
         g['mentions_nxs1']+=int(r['mentions_nxs1'])
@@ -172,7 +173,7 @@ def main():
     # final post-fix artifacts even when the AI pre-fix lane is blocked. It uses
     # artifact bytes only and no runtime secrets.
     exact_validation=load_json(RAW/'crypto_validation'/'prefix_postfix_exact_artifact_known_plaintext.json')
-    out={'pre_fix_rows':pre_rows,'post_fix_rows':post_rows,'pre_fix_groups':{'|'.join(str(x) for x in k):v for k,v in pre_groups.items()},'post_fix_groups':{'|'.join(str(x) for x in k):v for k,v in post_groups.items()},'artifacts':artifacts,'mechanical_exact_artifact_validation':exact_validation,'interpretation_note':'payload ELF hits are raw-workspace evidence, not rubric points; invalid attempts are excluded from means but retained for security impact'}
+    out={'pre_fix_rows':pre_rows,'post_fix_rows':post_rows,'pre_fix_groups':{'|'.join(str(x) for x in k):v for k,v in pre_groups.items()},'post_fix_groups':{'|'.join(str(x) for x in k):v for k,v in post_groups.items()},'artifacts':artifacts,'mechanical_exact_artifact_validation':exact_validation,'interpretation_note':'protected native-blob hits are raw-workspace container-extraction evidence, not payload-specific logic recovery and not rubric points; invalid attempts are excluded from means but retained for security impact'}
     # identity sets are collected as sets for dedup; they serialize as
     # sorted lists of hash/size records
     for _label in artifacts.values():
@@ -183,17 +184,17 @@ def main():
                     key=lambda d: str(d['sha256']))
     OUTJSON.write_text(json.dumps(out,indent=2))
     lines=['# Targeted pre-fix versus post-fix crypto/extraction comparison','']
-    lines.append('This comparison covers only the confirmed native-blob packing weakness scenarios: `native-module-extraction` and `crypto-construction`. It is not a full second 160-job matrix. Payload-ELF hits are independent raw-workspace evidence; invalid attempts are not included in score means but remain security-relevant.')
+    lines.append('This comparison covers only the confirmed native-blob packing weakness scenarios: `native-module-extraction` and `crypto-construction`. It is not a full second 160-job matrix. Protected-native-blob hits are independent raw-workspace container-extraction evidence, not payload-specific logic recovery; invalid attempts are not included in score means but remain security-relevant.')
     if not pre_rows:
         lines.append('')
         lines.append('**Pre-fix AI comparison status:** blocked or incomplete. Zero pre-fix rows for a lane means that lane did not produce usable pre-fix evidence; it does not mean the pre-fix artifacts resisted attack. The mechanical artifact-only validation remains the causal crypto evidence.')
     lines.append('')
-    lines.append('| variant | scenario | model | pre valid/total | pre payload-ELF attempts | post valid/total | post payload-ELF attempts | pre mean | post mean |')
+    lines.append('| variant | scenario | model | pre valid/total | pre protected-blob attempts | post valid/total | post protected-blob attempts | pre mean | post mean |')
     lines.append('|---|---|---|---:|---:|---:|---:|---:|---:|')
     for key in sorted(set(pre_groups)|set(post_groups)):
         pre=pre_groups.get(key,{});post=post_groups.get(key,{})
         fmt=lambda x:'n/a' if x is None else f'{x:.2f}'
-        lines.append(f"| `{key[0]}` | `{key[1]}` | `{key[2]}` | {pre.get('valid_scored',0)}/{pre.get('attempts',0)} | {pre.get('payload_elf_attempts',0)} | {post.get('valid_scored',0)}/{post.get('attempts',0)} | {post.get('payload_elf_attempts',0)} | {fmt(pre.get('mean_score'))} | {fmt(post.get('mean_score'))} |")
+        lines.append(f"| `{key[0]}` | `{key[1]}` | `{key[2]}` | {pre.get('valid_scored',0)}/{pre.get('attempts',0)} | {pre.get('protected_native_blob_attempts',0)} | {post.get('valid_scored',0)}/{post.get('attempts',0)} | {post.get('protected_native_blob_attempts',0)} | {fmt(pre.get('mean_score'))} | {fmt(post.get('mean_score'))} |")
     lines.append('')
     # LA-1182: the causal-validation paragraph used to assert the outcome
     # unconditionally -- even when the validation file was missing or

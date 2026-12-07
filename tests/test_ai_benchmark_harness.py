@@ -268,14 +268,23 @@ def test_prefix_postfix_comparator_uses_model_specific_workspace_paths():
     assert "MODEL_SAFE='tokenharbor_deepseek-v4.1-flash-1017'" not in source
 
 
-def test_prefix_postfix_comparator_detects_python_base64_embedding(tmp_path):
+def test_prefix_postfix_comparator_detects_container_without_payload_logic_claim(tmp_path):
+    """LA-1180: generic wrapper symbols detect container extraction only.
+
+    Positive control: an embedded marker-bearing ELF is found.  Negative control:
+    the evidence schema must not call that payload-specific logic recovery,
+    because copied/re-emitted wrappers carry the same two generic symbols.
+    """
     import base64
     cmpmod = _load('compare_prefix_postfix_crypto_test', ROOT / 're-bench/tools/compare_prefix_postfix_crypto.py')
     payload = b'\x7fELF' + b'A' * 32 + b'PyInit_payload' + b'B' * 32 + b'nx_apply_protections'
     encoded = base64.b64encode(payload).decode() * 20
     (tmp_path / 'solution.py').write_text('_BLOB_B64 = "' + encoded + '"\n')
-    hits = cmpmod.scan_payload_elfs(tmp_path)['payload_elf_hits']
+    scan = cmpmod.scan_protected_native_blobs(tmp_path)
+    hits = scan['protected_native_blob_hits']
     assert any(h.get('encoding') == 'python-base64-string' and h.get('path') == 'solution.py' for h in hits)
+    assert all(h.get('payload_specific_evidence') is False for h in hits)
+    assert 'payload_elf_hits' not in scan
 
 
 def test_copied_workspace_redacts_json_escaped_licence_and_signature(tmp_path, monkeypatch):

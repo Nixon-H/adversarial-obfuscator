@@ -39,19 +39,24 @@ EXTRA_EVIDENCE_ROOTS=[
  Path('/home/nixon/absmax-opencode-state-profile-matrix-deepseek-cloud-v13'),
 ]
 
-def discover_evidence_roots():
-    """LA-1179: the hard-coded root list meant a NEW benchmark generation
-    was invisible until someone manually added it -- the scan could report
-    credential_hits=0 while omitting the active evidence tree.  Roots are
-    now discovered by naming pattern, so any absmax evidence/workspace/state
-    directory is covered automatically; the static list remains as a floor
-    for roots outside the convention."""
+def discover_evidence_roots(home='/home/nixon'):
+    """LA-1179: discover current evidence roots instead of pinning history.
+
+    The hard-coded root list meant a NEW benchmark generation was invisible
+    until someone manually added it -- the scan could report credential_hits=0
+    while omitting the active evidence tree.  Roots are discovered by naming
+    pattern, so any absmax evidence/workspace/state directory is covered
+    automatically; the static list remains as a floor for roots outside the
+    convention.  ``home`` is injectable so the behavior is executable under
+    regression test rather than pinned by source inspection.
+    """
     import glob as _glob
     found = []
-    patterns = ('/home/nixon/absmax-ai-workspaces*',
-                '/home/nixon/absmax-opencode-state*',
-                '/home/nixon/absmax-ai-smoke*',
-                '/home/nixon/absmax-ai-standalone*')
+    prefix = str(home).rstrip('/') + '/'
+    patterns = (prefix+'absmax-ai-workspaces*',
+                prefix+'absmax-opencode-state*',
+                prefix+'absmax-ai-smoke*',
+                prefix+'absmax-ai-standalone*')
     for pat in patterns:
         for p in sorted(_glob.glob(pat)):
             if os.path.isdir(p):

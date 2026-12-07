@@ -70,6 +70,25 @@ def run_jobs(jobs):
     return outcomes
 
 
+def pid_is_live_shard(pid):
+    """LA-1172: liveness plus shard-command identity for PID-file waits.
+
+    ``os.kill(pid, 0)`` alone is vulnerable to PID recycling.  When /proc is
+    readable, require the process command line to name one of the benchmark
+    shard runners.  When /proc is not readable, fail closed toward waiting:
+    a slow finalizer is less harmful than declaring evidence complete early.
+    """
+    try:
+        os.kill(pid,0)
+    except OSError:
+        return False
+    try:
+        cmd=open('/proc/%d/cmdline' % pid,'rb').read().replace(b'\0',b' ').decode(errors='replace')
+    except Exception:
+        return True
+    return 'run_ai_shard' in cmd or 'run_prefix_targeted_shard' in cmd
+
+
 def main():
     pidfiles=[OUT/'shard_native_only_p3.pid',OUT/'shard_absolute_p3.pid']
     while True:
@@ -77,25 +96,8 @@ def main():
         for pf in pidfiles:
             try: pid=int(pf.read_text().strip())
             except Exception: continue
-            try:
-                os.kill(pid,0)
-                # LA-1172: a live PID is not evidence the SHARD is alive --
-                # PIDs recycle, and an unrelated process at the same number
-                # used to block the finalizer forever.  Verify the process
-                # identity against the shard runner before treating it as
-                # running.  Fail-closed note: if /proc is unreadable we
-                # still count the PID as running, because a false finish is
-                # worse than a slow one.
-                identity_ok = True
-                try:
-                    cmd = open('/proc/%d/cmdline' % pid, 'rb').read().replace(b'\0', b' ').decode(errors='replace')
-                    identity_ok = 'run_ai_shard' in cmd or 'run_prefix_targeted_shard' in cmd
-                except Exception:
-                    identity_ok = True
-                if identity_ok:
-                    running.append(pid)
-            except OSError:
-                pass
+            if pid_is_live_shard(pid):
+                running.append(pid)
         if not running:
             break
         print(json.dumps({'waiting_for_initial_shards':running}),flush=True)

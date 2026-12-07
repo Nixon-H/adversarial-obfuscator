@@ -236,9 +236,9 @@ def main():
         try: cmp=json.loads(cmp_path.read_text())
         except Exception: cmp=None
     if cmp:
-        lines.append('The targeted comparison covers only `native-module-extraction` and `crypto-construction` because those are the scenarios affected by the confirmed repeating-XOR native-blob weakness. It uses separate pre-fix result/workspace roots and is excluded from the authoritative post-fix matrix. Payload-ELF hits are independent raw-workspace evidence; invalid attempts are excluded from means but retained for security impact.')
+        lines.append('The targeted comparison covers only `native-module-extraction` and `crypto-construction` because those are the scenarios affected by the confirmed repeating-XOR native-blob weakness. It uses separate pre-fix result/workspace roots and is excluded from the authoritative post-fix matrix. Protected-native-blob hits are independent raw-workspace container-extraction evidence, not payload-specific logic recovery; invalid attempts are excluded from means but retained for security impact.')
         lines.append('')
-        lines.append('| variant | scenario | model | pre valid/total | pre payload-ELF attempts | post valid/total | post payload-ELF attempts | pre mean | post mean |')
+        lines.append('| variant | scenario | model | pre valid/total | pre protected-blob attempts | post valid/total | post protected-blob attempts | pre mean | post mean |')
         lines.append('|---|---|---|---:|---:|---:|---:|---:|---:|')
         pre_groups=cmp.get('pre_fix_groups',{}); post_groups=cmp.get('post_fix_groups',{})
         for key in sorted(set(pre_groups)|set(post_groups)):
@@ -248,7 +248,7 @@ def main():
                 variant,scenario=key.split('/',1); model='tokenharbor/deepseek-v4.1-flash-1017'
             pre=pre_groups.get(key,{}); post=post_groups.get(key,{})
             def fnum(x): return 'n/a' if x is None else f'{x:.2f}'
-            lines.append(f"| `{md_escape(variant)}` | `{md_escape(scenario)}` | `{md_escape(model)}` | {pre.get('valid_scored',0)}/{pre.get('attempts',0)} | {pre.get('payload_elf_attempts',0)} | {post.get('valid_scored',0)}/{post.get('attempts',0)} | {post.get('payload_elf_attempts',0)} | {fnum(pre.get('mean_score'))} | {fnum(post.get('mean_score'))} |")
+            lines.append(f"| `{md_escape(variant)}` | `{md_escape(scenario)}` | `{md_escape(model)}` | {pre.get('valid_scored',0)}/{pre.get('attempts',0)} | {pre.get('protected_native_blob_attempts',0)} | {post.get('valid_scored',0)}/{post.get('attempts',0)} | {post.get('protected_native_blob_attempts',0)} | {fnum(pre.get('mean_score'))} | {fnum(post.get('mean_score'))} |")
         lines.append('')
         if not cmp.get('pre_fix_rows'):
             lines.append('**Pre-fix AI comparison status:** blocked before execution by provider quota exhaustion. The zero pre-fix rows are missing evidence, not a successful pre-fix resistance result. The mechanical known-plaintext reproduction remains the isolated causal pre/post crypto evidence.')

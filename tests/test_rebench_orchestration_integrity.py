@@ -219,3 +219,47 @@ def test_zero_prompt_token_cache_successes_are_counted(tmp_path):
     assert summary["output_tokens"] == 8
     assert summary["prompt_tokens"] == 100
     assert summary["cache_read_tokens"] == 178
+
+
+def test_finalizer_rejects_live_non_shard_pid_and_accepts_shard_identity(tmp_path):
+    """LA-1172 positive/negative control against recycled stale shard PIDs."""
+    import os
+    import subprocess
+    import sys
+
+    finalizer = _load("finalize_ai_benchmark_la1172", "re-bench/tools/finalize_ai_benchmark.py")
+    assert finalizer.pid_is_live_shard(os.getpid()) is False, (
+        "a live but unrelated process must not satisfy the shard wait")
+
+    script = tmp_path / "run_ai_shard_fixture.py"
+    script.write_text("import time\ntime.sleep(30)\n")
+    proc = subprocess.Popen([sys.executable, str(script)])
+    try:
+        import time
+        deadline = time.monotonic() + 2.0
+        while not finalizer.pid_is_live_shard(proc.pid) and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert finalizer.pid_is_live_shard(proc.pid) is True
+    finally:
+        proc.kill()
+        proc.wait()
+    assert finalizer.pid_is_live_shard(proc.pid) is False
+
+
+def test_redaction_root_discovery_includes_new_evidence_generations(tmp_path):
+    """LA-1179: new convention-named evidence roots are discovered automatically."""
+    scan = _load("scan_secret_redaction_la1179", "re-bench/tools/scan_secret_redaction.py")
+    new_workspace = tmp_path / "absmax-ai-workspaces-generation-next"
+    new_state = tmp_path / "absmax-opencode-state-generation-next"
+    unrelated = tmp_path / "unrelated-evidence"
+    for path in (new_workspace, new_state, unrelated):
+        path.mkdir()
+    pattern_file = tmp_path / "absmax-ai-workspaces-file-not-dir"
+    pattern_file.write_text("not a directory")
+
+    found = set(scan.discover_evidence_roots(home=tmp_path))
+
+    assert new_workspace in found
+    assert new_state in found
+    assert unrelated not in found
+    assert pattern_file not in found
