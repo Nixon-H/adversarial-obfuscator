@@ -44,3 +44,18 @@ def test_la841_monotonic_deadline():
     now = time.monotonic()
     assert ch.deadline > now
     assert ch.deadline < now + 100
+
+
+def test_la842_pairwise_cross_instance():
+    cr = ChallengeResponse(timeout=30.0, shared_secret=b"shared-key")
+    res = cr.run_pairwise(["a", "b", "c"])
+    assert all(res.values())
+    assert len(res) == 3
+
+
+def test_la842_mismatched_secrets_fail():
+    ch_a = ChallengeResponse(timeout=30.0, shared_secret=b"key-one")
+    r_b = ChallengeResponse(timeout=30.0, shared_secret=b"key-two")
+    ch = ch_a.create_challenge("b")
+    resp = r_b.respond_to_challenge("b", ch)
+    assert ch_a.verify_response(ch, resp) is False

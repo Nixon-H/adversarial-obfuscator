@@ -293,18 +293,37 @@ class ChallengeResponse:
         Each pair (a, b) is tested with a acting as challenger and b
         as responder. Returns a dict of (a_id, b_id) -> verified bool.
         """
+        # LA-842: the pre-fix ran challenger, responder, and verifier on
+        # THIS one instance -- an object talking to itself proves nothing
+        # about independent parties.  Each pair now exercises genuinely
+        # separate instances sharing the pre-shared key: one creates and
+        # verifies, the other responds.  This validates cross-instance
+        # secret synchronization and wire-format compatibility of the
+        # challenge/response objects; it still does not exercise network
+        # serialization, which is honestly out of scope for an in-process
+        # simulation.
         results = {}
         for i, a in enumerate(peer_ids):
             for b in peer_ids[i + 1:]:
-                challenge = self.create_challenge(b)
+                challenger = ChallengeResponse(
+                    timeout=self.timeout,
+                    max_failures=self.max_failures,
+                    shared_secret=self._shared_secret,
+                )
+                responder = ChallengeResponse(
+                    timeout=self.timeout,
+                    max_failures=self.max_failures,
+                    shared_secret=self._shared_secret,
+                )
+                challenge = challenger.create_challenge(b)
                 if challenge is None:
                     results[(a, b)] = False
                     continue
-                response = self.respond_to_challenge(b, challenge)
+                response = responder.respond_to_challenge(b, challenge)
                 if response is None:
                     results[(a, b)] = False
                     continue
-                verified = self.verify_response(challenge, response)
+                verified = challenger.verify_response(challenge, response)
                 results[(a, b)] = verified
         return results
 
