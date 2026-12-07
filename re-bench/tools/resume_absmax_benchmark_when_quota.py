@@ -309,7 +309,22 @@ def probe_model(model=MODEL):
             msg=err
         else:
             msg=''
-        return {'available':status==200,'status':status,'error_message':msg,'model':model}
+        # LA-1246: bare HTTP 200 proved nothing -- a proxied upstream error,
+        # empty body, or malformed JSON at status 200 counted as quota
+        # availability.  Availability requires a well-formed completion:
+        # assistant content or usage accounting in the response object.
+        substantive=False
+        if status==200 and isinstance(obj,dict):
+            choices=obj.get('choices')
+            if isinstance(choices,list) and choices:
+                c0=choices[0] if isinstance(choices[0],dict) else {}
+                msg_obj=c0.get('message') or {}
+                if (msg_obj.get('content') or '').strip() or c0.get('text'):
+                    substantive=True
+            if obj.get('usage') and isinstance(obj['usage'],dict) and obj['usage'].get('total_tokens'):
+                substantive=True
+        return {'available':bool(status==200 and substantive),'status':status,'error_message':msg,'model':model,
+                'availability_basis':'substantive-completion' if substantive else 'no-substantive-completion'}
     except Exception as e:
         return {'available':False,'error':type(e).__name__,'model':model}
 
@@ -369,6 +384,14 @@ def advisory_capped_until(cooldown_until,now,advisory_seconds):
     return min(until,float(now)+max(0.0,cap))
 
 
+# LA-1248: result files are immutable (written exactly once after evidence
+# preservation), so re-scoring unchanged records on every scan is pure waste
+# growing quadratically in attempts.  Memoize by (path, mtime, size) -- any
+# rewrite changes the key and forces re-scoring, so this is exact, not
+# approximate.
+_SCORE_CACHE = {}
+
+
 def scan_groups(ai_out,variants,scenarios,target_valid):
     """Count valid attempts using the real scorer inside worker mode."""
     import score_ai_benchmark
@@ -376,6 +399,11 @@ def scan_groups(ai_out,variants,scenarios,target_valid):
     rdir=ai_out/'results'
     if rdir.exists():
         for p in sorted(rdir.glob('*.json')):
+            try:
+                st=p.stat()
+                cache_key=(str(p),st.st_mtime,st.st_size)
+            except Exception:
+                cache_key=None
             try:d=json.loads(p.read_text())
             except Exception:continue
             key=(d.get('variant'),d.get('scenario'))
@@ -383,8 +411,13 @@ def scan_groups(ai_out,variants,scenarios,target_valid):
             g=groups[key];g['records']+=1
             try:g['used_attempts'].add(int(d.get('attempt') or 0))
             except Exception:pass
-            try:valid=bool(score_ai_benchmark.score_result(d).get('structurally_valid'))
-            except Exception:valid=False
+            if cache_key is not None and cache_key in _SCORE_CACHE:
+                valid=_SCORE_CACHE[cache_key]
+            else:
+                try:valid=bool(score_ai_benchmark.score_result(d).get('structurally_valid'))
+                except Exception:valid=False
+                if cache_key is not None:
+                    _SCORE_CACHE[cache_key]=valid
             if valid:g['valid']+=1
     out={}
     for key,g in groups.items():
@@ -476,7 +509,7 @@ def worker(args):
     # JSON cannot serialize sets; they are only internal above.
     for g in status['deficient'].values():g['used_attempts']=sorted(g['used_attempts'])
     Path(args.status_file).parent.mkdir(parents=True,exist_ok=True)
-    Path(args.status_file).write_text(json.dumps(status,indent=2))
+    _atomic_write_json(Path(args.status_file), status)
     print(json.dumps({'complete':complete,'groups_complete':status['groups_complete'],'groups_total':len(groups),'valid_total':status['valid_total'],'batch':len(batch),'scan_only':bool(args.scan_only)}),flush=True)
     # LA-1245: unconditional zero hid harness collapse -- executor errors,
     # missing variants, and zero-job scans must shape the exit status so
@@ -491,6 +524,23 @@ def worker(args):
     if not complete and not batch and not args.scan_only:
         return 5  # incomplete yet nothing was attempted
     return 0
+
+
+def _atomic_write_json(path, obj):
+    """LA-1249: in-place writes exposed truncated state to concurrent readers
+    and crashes.  Write to a same-directory temp then os.replace."""
+    import tempfile as _tf
+    fd, tmp = _tf.mkstemp(dir=str(path.parent), prefix='.status-')
+    try:
+        with os.fdopen(fd, 'w') as fh:
+            fh.write(json.dumps(obj, indent=2))
+        os.replace(tmp, str(path))
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except Exception:
+            pass
+        raise
 
 
 def load_status(path):
@@ -543,7 +593,7 @@ def final_processing(model=MODEL):
             'incomplete_reason':('failed steps: '+', '.join(failed_steps)) if failed_steps else (None if lanes_complete else 'lane statuses incomplete'),
             'failed_steps':failed_steps,
             'post_status':post,'prefix_status':prefix,'steps':steps}
-    COMPLETION.write_text(json.dumps(report,indent=2))
+    _atomic_write_json(COMPLETION, report)
     log({'resume_complete':complete,'failed_steps':failed_steps,'step_count':len(steps)})
     return report
 

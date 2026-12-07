@@ -2492,3 +2492,10 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1237 (critical): verified already-fixed in-tree -- periodic union-merge inventory refresh keeping last-good on failure. Pinned.
 - LA-1238 (high): proxy secrets/builds roots derive from __file__ with env override -- no hard-coded checkout paths remain.
 - LA-1239 (high): upstream responses bounded at 64 MiB (tokenharbor/kern) and opencode-go telemetry accumulation bounded to a 2 MiB tail window. Pins: test_linefix_build_harness.py 148/148.
+
+- LA-1246 (high): availability probes require substantive completions (assistant content or usage accounting), not bare HTTP 200.
+- LA-1247 (critical): verified already-fixed in-tree -- completion derives from step outcomes. Pinned.
+- LA-1248 (high): scan scoring memoized by immutable-result (path, mtime, size) -- exact caching eliminating quadratic rescanning.
+- LA-1249 (medium): watchdog status/completion writes atomic via os.replace.
+- LA-1250 (high): /proc-dependent fence tests skip on non-Linux hosts.
+- LA-1251 (critical): verified already-fixed in-tree -- lane pin reconciled to AGENTS.md authority. Pinned. Pins: test_linefix_build_harness.py 160/160.

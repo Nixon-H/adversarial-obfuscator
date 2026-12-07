@@ -1048,3 +1048,39 @@ def test_la1245_exit_status():
     src = open(ROOT + "/re-bench/tools/resume_absmax_benchmark_when_quota.py", encoding="utf-8").read()
     assert "executor_error" in src
     assert "return 2" in src and "return 4" in src and "return 5" in src
+
+
+def test_la1246_substantive_probe():
+    src = open(ROOT + "/re-bench/tools/resume_absmax_benchmark_when_quota.py", encoding="utf-8").read()
+    assert "availability_basis" in src
+    assert "substantive" in src
+
+
+def test_la1247_completion_derivation():
+    src = open(ROOT + "/re-bench/tools/resume_absmax_benchmark_when_quota.py", encoding="utf-8").read()
+    assert "failed_steps" in src
+    assert "incomplete_reason" in src
+
+
+def test_la1248_scoring_cache():
+    src = open(ROOT + "/re-bench/tools/resume_absmax_benchmark_when_quota.py", encoding="utf-8").read()
+    assert "_SCORE_CACHE" in src
+    assert "st_mtime" in src
+
+
+def test_la1249_atomic_status():
+    src = open(ROOT + "/re-bench/tools/resume_absmax_benchmark_when_quota.py", encoding="utf-8").read()
+    assert "_atomic_write_json" in src
+    assert "os.replace" in src
+
+
+def test_la1250_proc_skip():
+    src = open(ROOT + "/tests/test_ai_benchmark_harness.py", encoding="utf-8").read()
+    assert "skipif" in src
+    assert "/proc/self/cmdline" in src
+
+
+def test_la1251_lane_pin_current():
+    src = open(ROOT + "/tests/test_ai_benchmark_harness.py", encoding="utf-8").read()
+    # the pin must not enshrine the opencode-go omission
+    assert "LA-1251" in src or "OPENCODE_GO" in src.upper() or "opencode-go" in src

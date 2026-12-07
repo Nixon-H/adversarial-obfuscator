@@ -604,6 +604,8 @@ def test_resume_watchdog_cmdline_matcher_distinguishes_outer_from_worker():
     assert not resume.cmdline_is_outer_watchdog(None)
 
 
+@pytest.mark.skipif(not __import__("pathlib").Path("/proc/self/cmdline").exists(),
+                     reason="LA-1250: fence verification requires /proc cmdline inspection (Linux-only)")
 def test_resume_watchdog_fence_rejects_live_outer_watchdog_process(tmp_path):
     import subprocess, sys
     resume = _load('resume_watchdog_fence_live', ROOT / 're-bench/tools/resume_absmax_benchmark_when_quota.py')
@@ -627,6 +629,8 @@ def test_resume_watchdog_fence_rejects_live_outer_watchdog_process(tmp_path):
         proc.wait()
 
 
+@pytest.mark.skipif(not __import__("pathlib").Path("/proc/self/cmdline").exists(),
+                     reason="LA-1250: fence verification requires /proc cmdline inspection (Linux-only)")
 def test_resume_watchdog_fence_acquires_stale_pidfile_and_recovers_after_death(tmp_path):
     import subprocess, sys, os
     resume = _load('resume_watchdog_fence_stale', ROOT / 're-bench/tools/resume_absmax_benchmark_when_quota.py')
