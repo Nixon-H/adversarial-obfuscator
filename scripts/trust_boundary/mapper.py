@@ -134,6 +134,24 @@ class TrustBoundaryMapper:
     def __init__(self, root_dir: str | None = None):
         self.root_dir = root_dir or _ROOT
         self.report = BoundaryReport()
+        # LA-1001: scan failures are evidence, not silence.  Every file or
+        # directory the inventory could not read/parse is recorded here and
+        # exported in the report, so a broken security-boundary module is
+        # visibly unanalysed instead of simply absent from the inventory.
+        self.scan_errors: list[dict[str, str]] = []
+
+    def _record_scan_error(self, file_path: str, error: BaseException, operation: str) -> None:
+        """Record one inventory-visibility failure with enough context to audit it."""
+        try:
+            rel_path = os.path.relpath(file_path, self.root_dir)
+        except ValueError:
+            rel_path = file_path
+        self.scan_errors.append({
+            "file_path": rel_path,
+            "operation": operation,
+            "error_type": type(error).__name__,
+            "error": str(error),
+        })
 
     def _find_python_files(self, directory: str) -> list[str]:
         """
@@ -152,7 +170,11 @@ class TrustBoundaryMapper:
         if not os.path.isdir(full_path):
             return []
         result = []
-        for root, _dirs, files in os.walk(full_path):
+
+        def _walk_error(error: OSError) -> None:
+            self._record_scan_error(error.filename or full_path, error, "walk")
+
+        for root, _dirs, files in os.walk(full_path, onerror=_walk_error):
             for f in files:
                 if f.endswith(".py"):
                     result.append(os.path.join(root, f))
@@ -173,15 +195,25 @@ class TrustBoundaryMapper:
         List of (name, lineno, source_segment) tuples.
         """
         functions = []
+        # LA-1001: strict decoding is deliberate.  The pre-fix errors="ignore"
+        # silently discarded undecodable bytes, while the broad parse failure
+        # handler dropped the file with no report record.  Read/parse failures
+        # are now surfaced as scan_errors; only successfully parsed functions
+        # enter the boundary inventory.
         try:
-            with open(file_path, encoding="utf-8", errors="ignore") as f:
+            with open(file_path, encoding="utf-8") as f:
                 source = f.read()
-            tree = ast.parse(source)
-            for node in ast.walk(tree):
-                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    functions.append((node.name, node.lineno, ast.get_source_segment(source, node) or ""))
-        except (SyntaxError, UnicodeDecodeError):
-            pass
+        except (OSError, UnicodeDecodeError) as exc:
+            self._record_scan_error(file_path, exc, "read")
+            return functions
+        try:
+            tree = ast.parse(source, filename=file_path)
+        except (SyntaxError, ValueError) as exc:
+            self._record_scan_error(file_path, exc, "parse")
+            return functions
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                functions.append((node.name, node.lineno, ast.get_source_segment(source, node) or ""))
         return functions
 
     @staticmethod
@@ -414,8 +446,12 @@ class TrustBoundaryMapper:
 
         Outputs:
         Dict with boundary_entries, trust_assumptions, enforcement_status,
-        trust_graph.
+        trust_graph, and scan_errors.
         """
+        # A report is one scan snapshot: repeated invocations must not merge
+        # stale entries or hide a file that was repaired between scans.
+        self.report = BoundaryReport()
+        self.scan_errors = []
         for domain, domain_info in TRUST_DOMAINS.items():
             entries = self.map_domain(domain, domain_info)
             self.report.boundary_entries[domain] = entries
@@ -486,4 +522,7 @@ class TrustBoundaryMapper:
             # carries honest counts and the indeterminate-proxy declaration.
             "enforcement_status": dict(self.report.enforcement_status),
             "trust_graph": self.report.trust_graph,
+            # LA-1001: consumers can distinguish a clean empty inventory from
+            # an inventory blinded by malformed or unreadable modules.
+            "scan_errors": list(self.scan_errors),
         }

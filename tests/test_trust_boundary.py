@@ -301,3 +301,52 @@ def test_controlled_validation_keyword_counting_is_real(tmp_path):
         "keywordless file counted as validated -- coverage numbers are "
         "fabricated")
     assert status["validation_keyword_coverage"] == 0.0
+
+
+def test_la1001_malformed_boundary_file_is_reported_not_invisible(tmp_path):
+    """LA-1001 positive/negative control: a syntax-broken boundary module is
+    absent from entry inventory but present as structured scan evidence."""
+    from scripts.trust_boundary.mapper import TrustBoundaryMapper
+    binding = tmp_path / "scripts" / "binding"
+    binding.mkdir(parents=True)
+    broken = binding / "compile_broken.py"
+    broken.write_text("def compile_broken(:\n    pass\n", encoding="utf-8")
+    valid = binding / "compile_valid.py"
+    valid.write_text("def compile_valid(data):\n    return data\n", encoding="utf-8")
+
+    mapper = TrustBoundaryMapper(root_dir=str(tmp_path))
+    result = mapper.map_trust_boundaries()
+
+    errors = result["scan_errors"]
+    assert any(
+        err["file_path"] == "scripts/binding/compile_broken.py"
+        and err["operation"] == "parse"
+        and err["error_type"] == "SyntaxError"
+        for err in errors
+    ), errors
+    assert not any(
+        err["file_path"] == "scripts/binding/compile_valid.py" for err in errors
+    ), "the valid control file must not be reported as a scan failure"
+    compiler_entries = result["boundary_entries"]["compiler"]
+    assert any(entry["function_name"] == "compile_valid" for entry in compiler_entries)
+    assert not any(entry["function_name"] == "compile_broken" for entry in compiler_entries)
+
+
+def test_la1001_undecodable_boundary_file_is_reported_not_invisible(tmp_path):
+    """LA-1001: invalid UTF-8 must surface as a read failure rather than
+    being silently truncated by errors='ignore'."""
+    from scripts.trust_boundary.mapper import TrustBoundaryMapper
+    binding = tmp_path / "scripts" / "binding"
+    binding.mkdir(parents=True)
+    bad = binding / "compile_encoding.py"
+    bad.write_bytes(b"\xff\xfe\x00def compile_encoding():\n    pass\n")
+
+    mapper = TrustBoundaryMapper(root_dir=str(tmp_path))
+    result = mapper.map_trust_boundaries()
+
+    assert any(
+        err["file_path"] == "scripts/binding/compile_encoding.py"
+        and err["operation"] == "read"
+        and err["error_type"] == "UnicodeDecodeError"
+        for err in result["scan_errors"]
+    ), result["scan_errors"]

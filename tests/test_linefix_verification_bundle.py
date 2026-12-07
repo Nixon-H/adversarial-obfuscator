@@ -57,3 +57,56 @@ def test_la1012_roundtrip_verifies(tmp_path):
     man = b.build_bundle()
     ok, errs = b.verify_bundle(man["bundle_path"])
     assert ok, errs
+
+
+def test_la1013_vanished_file_is_counted_and_valid_control_is_archived(tmp_path, monkeypatch):
+    """LA-1013 execution control: disappearance after manifest inputs are
+    prepared is surfaced as a count discrepancy, while an intact file still
+    archives and verifies.  The pre-fix `continue` made both outcomes look
+    like a smaller clean bundle."""
+    import hashlib
+    import tarfile
+    from scripts.verification_bundle.bundler import VerificationBundler
+
+    build_dir = tmp_path / "build"
+    output_dir = tmp_path / "out"
+    build_dir.mkdir()
+    output_dir.mkdir()
+    present = build_dir / "present.json"
+    present.write_bytes(b"{}")
+    missing = build_dir / "missing.json"
+    present_digest = hashlib.sha256(b"{}").hexdigest()
+
+    entries = [
+        {
+            "local_path": str(present),
+            "archive_rel": "benchmarks/present.json",
+            "sha256": present_digest,
+            "size_bytes": 2,
+            "category": "benchmark",
+        },
+        {
+            "local_path": str(missing),
+            "archive_rel": "benchmarks/missing.json",
+            "sha256": "0" * 64,
+            "size_bytes": 2,
+            "category": "benchmark",
+        },
+    ]
+    bundler = VerificationBundler(str(build_dir), str(output_dir), None)
+
+    def prepared_inputs():
+        return {"entries": entries, "total_entries": 2, "build_evidence_entries": 1}
+
+    monkeypatch.setattr(bundler.collector, "collect_all", prepared_inputs)
+    manifest = bundler.build_bundle()
+
+    assert manifest["missing_at_archive_time"] == [str(missing)]
+    assert manifest["archived_file_count"] == 1
+    assert manifest["total_files"] == 2
+    with tarfile.open(manifest["bundle_path"], "r:gz") as archive:
+        names = set(archive.getnames())
+    assert "benchmarks/present.json" in names
+    assert "benchmarks/missing.json" not in names
+    ok, errors = bundler.verify_bundle(manifest["bundle_path"])
+    assert ok, errors
