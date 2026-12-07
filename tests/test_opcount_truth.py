@@ -87,6 +87,28 @@ def test_shim_kernel_parity():
     assert len(shim_names) == 140
 
 
+def test_truth_lock_executes_every_kernel_op():
+    """LA-1422: the count lock itself executes the 139 callable ops.
+
+    Hard-coded counts cannot distinguish a real kernel registry from a list
+    of names.  This lock runs the shared behavioral checker for every parity
+    case in-process; ``fuse`` is dispatch machinery rather than a callable
+    builtin op and its routing is covered by the same parity module's token
+    assertions.  Any broken helper, missing case, or semantic mismatch fails
+    here even if all counts remain perfectly stable.
+    """
+    import pytest
+    from tests.test_lowering_parity_141 import CASES, CASE_OPS, check_op_parity
+
+    assert set(CASE_OPS) == set(NATIVE_OPS) - {"fuse"}
+    for op, setup, expr in CASES:
+        patcher = pytest.MonkeyPatch()
+        try:
+            check_op_parity(op, setup, expr, patcher)
+        finally:
+            patcher.undo()
+
+
 def test_design_doc_states_verified_140():
     path = os.path.join(REPO_ROOT, "obfuscator", "lowering_DESIGN.md")
     with open(path, encoding="utf-8") as f:

@@ -375,9 +375,15 @@ CASES = [
 CASE_OPS = [op for op, _, _ in CASES]
 
 
-@pytest.mark.parametrize("op,setup,expr", CASES, ids=CASE_OPS)
-def test_op_parity(op, setup, expr, monkeypatch):
-    """Lowered call through the kernel == the same plain call."""
+def check_op_parity(op, setup, expr, monkeypatch):
+    """Executable kernel-parity check shared by the truth lock.
+
+    This is deliberately a helper rather than duplicated logic: LA-1422
+    requires the op-count truth lock itself to execute the operations, while
+    this module keeps the per-op parametrized regression matrix.  Both entry
+    points must exercise exactly the same implementation or the count lock
+    can drift away from the behavioral evidence again.
+    """
     family = _family_of(op)
     if op == "input":
         import builtins as _bi
@@ -447,6 +453,12 @@ def test_op_parity(op, setup, expr, monkeypatch):
         assert "_nxk_" + op in lowered, (op, lowered)
         return
     _assert_case_parity(op, setup, expr, family)
+
+
+@pytest.mark.parametrize("op,setup,expr", CASES, ids=CASE_OPS)
+def test_op_parity(op, setup, expr, monkeypatch):
+    """Lowered call through the kernel == the same plain call."""
+    check_op_parity(op, setup, expr, monkeypatch)
 
 
 def test_every_kernel_op_has_parity_case():

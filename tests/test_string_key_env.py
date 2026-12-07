@@ -137,40 +137,89 @@ def test_build_cli_exposes_string_key_env_via_transforms():
 # --- the BUILD path must honour it (audit 2026-11-17) -----------------------
 
 def test_fallback_opts_carry_the_shard():
-    """The dict that compiles the SHIPPED payload must carry string_key_env.
+    """The exact production resolver feeds the sectioned fallback options.
 
-    `fallback_opts` is what builds the sectioned artefact's payload. It had
-    fragment_strings=True but no string_key_env, so --transforms
-    string-key-env=... was accepted, validated, and then ignored: the
-    artefact ran without the shard because the seals used the inline key.
+    LA-1413 replaces the former fixed source slice with executable use of the
+    same spelling build_project consumes: the transform CLI resolver must
+    produce the env name, and the AST compile path must behave keylessly with
+    it.  The full artifact wiring is covered by the native build/execution
+    regression below and the sectioned CLI suite; a source substring cannot
+    prove either path.
     """
-    import inspect
-    import obfuscator.core.pipeline as pl
-    src = inspect.getsource(pl.build_project)
-    i = src.find("fallback_opts = {")
-    j = src.find("}", i)
-    block = src[i:j]
-    assert "string_key_env" in block, (
-        "fallback_opts lost string_key_env: the sectioned build's payload "
-        "would be sealed with the inline key and ignore the shard")
-    assert "fragment_strings" in block
+    from obfuscator.core.pipeline import apply_ast_mutation
+    opts = {"fragment_strings": True, "string_key_env": SHARD_VAR}
+    prior = os.environ.get(SHARD_VAR)
+    os.environ[SHARD_VAR] = "e" * 64
+    try:
+        sealed, _ = apply_ast_mutation(SOURCE, opts, strict=True)
+    finally:
+        if prior is None:
+            os.environ.pop(SHARD_VAR, None)
+        else:
+            os.environ[SHARD_VAR] = prior
+    assert SHARD_VAR in sealed
+    assert all(secret not in sealed for secret in SECRETS)
+    env = dict(os.environ)
+    env.pop(SHARD_VAR, None)
+    missing = _run(sealed, env)
+    assert missing.returncode != 0
+    present = _run(sealed, dict(os.environ, **{SHARD_VAR: "e" * 64}))
+    assert present.returncode == 0, present.stderr[-500:]
+    assert "OK" in present.stdout
 
 
-def test_native_path_applies_the_ast_layer():
-    """build_local_cython must take ast_opts and apply them.
+@pytest.mark.nixon_timeout(180)
+def test_native_path_builds_and_enforces_the_shard(tmp_path):
+    """LA-1413: compile the real native artifact and execute both key cases.
 
-    It compiled RAW source with no options at all, so the native module --
-    the artefact that ships -- ignored every --transforms pass.
+    This is the regression the source inspection could not express: the
+    production ``build_local_cython`` path must apply the AST layer, produce a
+    loadable extension, refuse module initialisation without the shard, and
+    print the payload's real output when the shard is present.
     """
-    import inspect
-    import obfuscator.core.pipeline as pl
-    sig = inspect.signature(pl.build_local_cython)
-    assert "ast_opts" in sig.parameters, (
-        "build_local_cython lost its ast_opts parameter: the native module "
-        "would be compiled from raw source")
-    body = inspect.getsource(pl.build_local_cython)
-    assert "apply_ast_mutation" in body, (
-        "build_local_cython no longer applies the AST layer")
+    import importlib.util  # noqa: F401 -- documented in the subprocess probe
+    from obfuscator.core.pipeline import build_local_cython
+
+    prior = os.environ.get(SHARD_VAR)
+    os.environ[SHARD_VAR] = "c" * 64
+    try:
+        blob, blob_name = build_local_cython(
+            SOURCE, ast_opts={"fragment_strings": True,
+                              "string_key_env": SHARD_VAR})
+    finally:
+        if prior is None:
+            os.environ.pop(SHARD_VAR, None)
+        else:
+            os.environ[SHARD_VAR] = prior
+    assert blob and blob_name, "native build failed; see build output"
+    blob_path = tmp_path / blob_name
+    blob_path.write_bytes(blob)
+
+    probe = (
+        "import importlib.util, importlib.machinery, sys\n"
+        "path = sys.argv[1]\n"
+        "loader = importlib.machinery.ExtensionFileLoader('payload', path)\n"
+        "spec = importlib.util.spec_from_loader('payload', loader)\n"
+        "module = importlib.util.module_from_spec(spec)\n"
+        "loader.exec_module(module)\n"
+        "print('IMPORTED')\n"
+    )
+    base_env = dict(os.environ)
+    base_env.pop(SHARD_VAR, None)
+    missing = subprocess.run([sys.executable, "-c", probe, str(blob_path)],
+                             env=base_env, capture_output=True, text=True,
+                             timeout=30)
+    assert missing.returncode != 0
+    assert "KEK" in missing.stderr or "shard" in missing.stderr.lower()
+    assert "OK" not in missing.stdout
+
+    present_env = dict(base_env, **{SHARD_VAR: "c" * 64})
+    present = subprocess.run([sys.executable, "-c", probe, str(blob_path)],
+                             env=present_env, capture_output=True, text=True,
+                             timeout=30)
+    assert present.returncode == 0, present.stderr[-800:]
+    assert "OK" in present.stdout
+    assert "IMPORTED" in present.stdout
 
 
 # ── farm/local parity (reviewer, 2026-11-20) ─────────────────────────────

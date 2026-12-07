@@ -2567,3 +2567,27 @@ def test_la1542_phi_test_uses_valid_reachable_control_flow():
     assert "valid, reachable host control flow" in src
     assert "compile_py_to_ir(" in src and "phi i32 [10, label bb0], [20, label bb2]" in src
     assert "the original entry body is abandoned" not in src
+
+
+def test_la1422_truth_lock_executes_operations():
+    src = open(ROOT + "/tests/test_opcount_truth.py", encoding="utf-8").read()
+    assert "test_truth_lock_executes_every_kernel_op" in src
+    assert "check_op_parity(op, setup, expr, patcher)" in src
+
+
+def test_la1437_item_fixes_are_behavioral():
+    src = open(ROOT + "/tests/test_item_fixes.py", encoding="utf-8").read()
+    assert "test_relay_attestation_behavior_executes_in_rust" in src
+    assert "test_attention_poison_options_change_behavioral_output" in src
+    assert "test_decoy_api_options_forwarded" in src
+    assert "len(decoys) == 3" in src
+    assert "test_adaptive_rewriting_no_mock" in src
+    assert "after.stdout == before.stdout" in src
+
+
+def test_la1413_native_keyless_execution_evidence():
+    src = open(ROOT + "/tests/test_string_key_env.py", encoding="utf-8").read()
+    assert "test_native_path_builds_and_enforces_the_shard" in src
+    assert "ExtensionFileLoader" in src
+    assert "missing.returncode != 0" in src
+    assert "present.returncode == 0" in src
