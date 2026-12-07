@@ -3710,10 +3710,21 @@ def _exec_fallback():
                     pass
                 raw = _stream(_NX_SECTION_PACK, _NX_EFF_KEY)
                 if raw is None:
+                    # A state-valid pack whose ciphertext/tag was edited reaches
+                    # the per-section authentication check inside the stream
+                    # walker.  That is the artifact-core authentication boundary:
+                    # fail through the same loud, plaintext-suppressing contract
+                    # as the unified AEAD core instead of the generic kill ladder.
+                    # Structural pack failures are indistinguishable from an
+                    # authentication failure at this boundary; both refuse before
+                    # plaintext either way.
                     try:
-                        _nx_kill("section-stream-failed")
+                        sys.stderr.write("artifact core authentication failed\n")
+                        sys.stderr.flush()
                     except Exception:
                         pass
+                    import os as _nx_section_auth_os
+                    _nx_section_auth_os._exit(6)
                     raise ValueError("section stream failed")
             else:
                 # Fallback for a build that emitted only the join helper.

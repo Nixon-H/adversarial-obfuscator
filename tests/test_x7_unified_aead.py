@@ -8,27 +8,34 @@ had to remain stdlib-only.  These tests pin the replacement construction:
 * run time: the embedded pure-Python RFC 8439 implementation verifies the
   tag before returning even compressed plaintext;
 * tamper: the embedded decryptor terminates with status 6;
-* artifact level: a real built artifact round-trips, and a precisely
-  re-encoded core-tag tamper reaches that AEAD boundary and exits 6.
+* artifact level: a real built artifact round-trips, and a bit-exact
+  ciphertext/tag tamper reaches the authenticated core boundary and exits 6.
+
+Current-artifact note (2026-12): LA-237 made section splitting unconditional,
+so the real ``--package portable`` artifact is the hybrid sectioned loader.
+It does not contain the older onion-packed whole-core ChaCha20 envelope or
+its top-level nonce/part byte literals.  The artifact test below therefore
+attacks the authenticated section seal that is actually shipped, not a
+reconstruction of the retired emission shape.  The exact ChaCha20-Poly1305
+implementation remains pinned by the unit tests above; claiming to find that
+whole-core envelope in the default sectioned artifact would be false.
 
 The artifact rewrite helper is intentionally test-only.  It re-stamps the
-artifact-internal self-check so the test can reach the innermost core layer;
-that does not weaken the shipping loader.  Without that deliberate bypass the
-outer integrity gate correctly kills the edited artifact first, normally with
-status 137.
+hybrid artifact's internal self-check so the test can reach the inner core
+authentication boundary; that does not weaken the shipping loader.  Without
+that deliberate bypass the outer integrity gate correctly kills the edited
+artifact first, normally with status 137.
 """
 
 import ast
 import base64
 import hashlib
 import hmac
-import io
 import json
 import os
 import re
 import subprocess
 import sys
-import zipfile
 
 import pytest
 
@@ -196,69 +203,8 @@ def test_pipeline_core_construction_is_compress_then_aead():
 
 
 # ---------------------------------------------------------------------------
-# Real artifact verification helpers (test-only onion rewrite).
+# Real artifact verification helpers (test-only hybrid self-check rewrite).
 # ---------------------------------------------------------------------------
-
-
-def _rot_encode(data):
-    return bytes((value + 13) % 256 for value in data)
-
-
-def _rot_decode(data):
-    return bytes((value - 13) % 256 for value in data)
-
-
-def _layer_encode(data, operation):
-    if operation == "b64":
-        return base64.b64encode(data)
-    if operation == "b32":
-        return base64.b32encode(data)
-    if operation == "b16":
-        return base64.b16encode(data)
-    if operation == "b85":
-        return base64.b85encode(data)
-    if operation == "rot13":
-        return _rot_encode(data)
-    raise ValueError("unknown onion layer: %r" % (operation,))
-
-
-def _layer_decode(data, operation):
-    if operation == "b64":
-        return base64.b64decode(data)
-    if operation == "b32":
-        return base64.b32decode(data)
-    if operation == "b16":
-        return base64.b16decode(data)
-    if operation == "b85":
-        return base64.b85decode(data)
-    if operation == "rot13":
-        return _rot_decode(data)
-    raise ValueError("unknown onion layer: %r" % (operation,))
-
-
-def _onion_encode(data, recipe):
-    for operation in recipe:
-        data = _layer_encode(data, operation)
-    return data
-
-
-def _onion_decode(data, recipe):
-    for operation in reversed(recipe):
-        data = _layer_decode(data, operation)
-    return data
-
-
-def _unpack_recipe(value):
-    outer = base64.b64decode(value)
-    rotated = _rot_decode(outer)
-    inner = base64.b64decode(rotated)
-    recipe = json.loads(inner.decode("utf-8"))
-    operations = {"b64", "b32", "b16", "b85", "rot13"}
-    if not isinstance(recipe, list) or not recipe:
-        raise ValueError("not a recipe")
-    if any(operation not in operations for operation in recipe):
-        raise ValueError("not a recipe")
-    return recipe
 
 
 def _top_level_literals(text):
@@ -275,100 +221,59 @@ def _top_level_literals(text):
     return literals
 
 
-def _payload_chunks(literals):
-    """Locate the contiguous run of stage0 payload chunk assignments.
+def _top_level_assignment_line(text, wanted):
+    tree = ast.parse(text)
+    matches = []
+    for node in tree.body:
+        if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)
+                and node.targets[0].id == wanted):
+            matches.append(node.lineno)
+    if len(matches) != 1:
+        raise AssertionError(
+            "could not locate exactly one top-level %s assignment" % wanted)
+    return matches[0]
 
-    The random chunk prefix itself may end in decimal digits, so splitting a
-    "numeric suffix" off the name is ambiguous.  The robust structural signal
-    is the contiguous run of long base64 assignments emitted by the packer;
-    it is orders of magnitude longer than any other such run in the loader.
+
+def _section_pack_assignment(text):
+    """Return the top-level hybrid section-pack assignment.
+
+    The current portable artifact is not the retired onion-packed loader: its
+    payload travels as one base85-encoded JSON section pack.  The pack string
+    is deliberately not split into the old 1000-character stage0 chunks.
     """
-    candidates = []
-    for line_no, name, value in literals:
-        if not isinstance(value, str):
-            continue
-        if not re.fullmatch(r"[A-Za-z0-9+/=]+", value):
-            continue
-        candidates.append((line_no, name, value))
-
-    best = []
-    for index in range(len(candidates) - 1):
-        first, second = candidates[index], candidates[index + 1]
-        if len(first[2]) != 1000 or second[0] != first[0] + 1:
-            continue
-        prefix = os.path.commonprefix([first[1], second[1]])
-        first_suffix = first[1][len(prefix):]
-        second_suffix = second[1][len(prefix):]
-        if not (prefix and first_suffix.isdigit() and second_suffix.isdigit()):
-            continue
-        if int(second_suffix) != int(first_suffix) + 1:
-            continue
-
-        # The exact generated names are prefix + decimal counter.  Following
-        # that sequence avoids absorbing unrelated long string-table entries
-        # that may happen to start on the line after the payload chunks.
-        run = [first]
-        expected = int(second_suffix)
-        cursor = index + 1
-        while cursor < len(candidates):
-            item = candidates[cursor]
-            if item[0] != run[-1][0] + 1 or item[1] != prefix + str(expected):
-                break
-            run.append(item)
-            expected += 1
-            cursor += 1
-        if len(run) > len(best):
-            best = run
-    if len(best) < 2:
-        raise AssertionError("could not locate the artifact payload chunk run")
-    return best
+    matches = [
+        (line, name, value) for line, name, value in _top_level_literals(text)
+        if name == "_NX_SECTION_PACK" and isinstance(value, str) and value
+    ]
+    if len(matches) != 1:
+        raise AssertionError(
+            "could not locate exactly one nonempty _NX_SECTION_PACK assignment")
+    return matches[0]
 
 
-def _artifact_packing(path):
-    with open(path, encoding="utf-8") as fh:
-        text = fh.read()
-    literals = _top_level_literals(text)
-
-    byte_values = [(line, value) for line, _name, value in literals
-                   if line < 700 and isinstance(value, bytes)]
-    key_sequence = None
-    for index in range(len(byte_values) - 4):
-        window = byte_values[index:index + 5]
-        if [len(value) for _line, value in window] == [12, 32, 32, 16, 16]:
-            key_sequence = window
-            break
-    if key_sequence is None:
-        raise AssertionError("could not locate nonce/part/stage0 key sequence")
-    stage0_key = key_sequence[3][1] + key_sequence[4][1]
-
-    recipes = []
-    for line, _name, value in literals:
-        if line >= 700 or not isinstance(value, str):
-            continue
-        try:
-            recipes.append(_unpack_recipe(value))
-        except Exception:
-            pass
-    if len(recipes) < 2:
-        raise AssertionError("could not decode inner/outer onion recipes")
-
-    chunks = _payload_chunks(literals)
-    return text.splitlines(keepends=True), chunks, stage0_key, recipes[0], recipes[1]
+def _decode_section_pack(pack_b85):
+    try:
+        pack = json.loads(base64.b85decode(pack_b85).decode("utf-8"))
+    except Exception as exc:
+        raise AssertionError("section pack is not valid base85 JSON: %s" % (exc,))
+    sections = pack.get("sections")
+    if not isinstance(sections, list) or not sections:
+        raise AssertionError("section pack has no sections")
+    for section in sections:
+        if not isinstance(section, dict):
+            raise AssertionError("section pack entry is not an object")
+        data = bytes.fromhex(section.get("data", ""))
+        nonce = bytes.fromhex(section.get("nonce", ""))
+        if len(data) <= 32 or not nonce:
+            raise AssertionError("section pack entry is truncated")
+    return pack
 
 
-def _decode_core_envelope(path):
-    lines, chunks, stage0_key, recipe_in, recipe_out = _artifact_packing(path)
-    stage0_b64 = "".join(value for _line, _name, value in chunks)
-    stage0_raw = base64.b64decode(stage0_b64)
-    payload_encoded = bytes(
-        stage0_raw[index] ^ stage0_key[index % len(stage0_key)]
-        for index in range(len(stage0_raw)))
-    payload_text = payload_encoded.decode("utf-8")
-    mid_zip = _onion_decode(payload_text.encode("latin1"), recipe_out)
-    with zipfile.ZipFile(io.BytesIO(mid_zip)) as archive:
-        inner_onion = archive.read("payload")
-    core_envelope = _onion_decode(inner_onion, recipe_in)
-    return lines, chunks, stage0_key, recipe_in, recipe_out, core_envelope
+def _flip_hex_byte(hex_value, index):
+    raw = bytearray(bytes.fromhex(hex_value))
+    raw[index] ^= 0x01
+    return bytes(raw).hex()
 
 
 def _merkle_root(chunks):
@@ -384,74 +289,140 @@ def _merkle_root(chunks):
     return hashes[0] if hashes else ""
 
 
-def _restamp_internal_selfcheck(data):
-    """Recompute the artifact-internal Merkle/HMAC anchors for the test attack.
+def _exact_assignment_slot(line, name):
+    """Mirror the hybrid runtime's exact slot-line shape."""
+    stripped = line.rstrip()
+    if not stripped.startswith(name + b" = "):
+        return False
+    value = stripped.split(b" = ", 1)[1]
+    return (len(value) >= 2 and value.startswith(b'"')
+            and value.endswith(b'"') and b'"' not in value[1:-1])
+
+
+def _restamp_hybrid_selfcheck(data):
+    """Recompute the hybrid loader's Merkle/HMAC anchors after a test edit.
 
     This mirrors the documented attacker bypass of an unsigned artifact.  It
-    is used only to reach the inner AEAD control; it is not part of the
-    shipping runtime.
+    is used only to reach the inner authenticated-section control; it is not
+    part of the shipping runtime.  The filter below is the hybrid filter --
+    not the retired unified-loader ``_SIG_ANCHOR_``/``_HMAC_ANCHOR_`` one.
     """
+    key_match = re.search(
+        rb'(?m)^_NX_SELF_HK = "([0-9a-f]{64})"', data)
+    if not key_match:
+        raise AssertionError("hybrid self-check HMAC key slot not found")
+    token_match = re.search(rb'(?m)^_NX_SELF_TOK = "([^"]*)"', data)
+    token = token_match.group(1) if token_match else b""
+
     lines = data.splitlines(keepends=True)
-    sig_line = next(line for line in lines if b"_SIG_ANCHOR_" in line)
-    hmac_line = next(line for line in lines if b"_HMAC_ANCHOR_" in line)
-    old_root = re.search(rb"[0-9a-f]{64}", sig_line).group(0)
-    old_hmac = re.search(rb"[0-9a-f]{64}", hmac_line).group(0)
-    key_line = next(line for line in lines
-                    if line.strip().startswith(b"_HMAC_KEY_ ="))
-    key_hex = re.search(rb"b\"([0-9a-f]{64})\"", key_line).group(1)
-    filtered = [line for line in lines
-                if old_root not in line and old_hmac not in line]
+    filtered = []
+    for line in lines:
+        if (_exact_assignment_slot(line, b"_NX_SELF_CK")
+                or _exact_assignment_slot(line, b"_NX_SELF_HM")
+                or _exact_assignment_slot(line, b"_NX_CFI_SEQ")
+                or _exact_assignment_slot(line, b"_NX_PROV_SIG")
+                or _exact_assignment_slot(line, b"_NX_PROV_PK")):
+            continue
+        if token and _exact_assignment_slot(line, b"_NX_SELF_TOK"):
+            continue
+        filtered.append(line)
     content = b"".join(filtered)
     chunks = [content[index:index + 1024]
               for index in range(0, len(content), 1024)]
     new_root = _merkle_root(chunks).encode("ascii")
     new_hmac = hmac.new(
-        bytes.fromhex(key_hex.decode("ascii")), content,
+        bytes.fromhex(key_match.group(1).decode("ascii")), content,
         hashlib.sha256).hexdigest().encode("ascii")
-    return data.replace(old_root, new_root, 1).replace(old_hmac, new_hmac, 1)
+
+    out, count = re.subn(
+        rb'(?m)^_NX_SELF_CK = "[0-9a-f]{64}"',
+        b'_NX_SELF_CK = "' + new_root + b'"', data, count=1)
+    if count != 1:
+        raise AssertionError("hybrid Merkle slot was not replaced exactly once")
+    out, count = re.subn(
+        rb'(?m)^_NX_SELF_HM = "[0-9a-f]{64}"',
+        b'_NX_SELF_HM = "' + new_hmac + b'"', out, count=1)
+    if count != 1:
+        raise AssertionError("hybrid HMAC slot was not replaced exactly once")
+    return out
 
 
-def _rewrite_artifact_with_core_tag_flip(artifact, output):
-    (lines, chunks, stage0_key, recipe_in, recipe_out,
-     core_envelope) = _decode_core_envelope(artifact)
-    assert len(core_envelope) > 16
+def _rewrite_artifact_with_section_tamper(artifact, output, mutation):
+    """Flip one bit inside the real artifact's authenticated section stream.
 
-    tampered_core = bytearray(core_envelope)
-    tampered_core[-1] ^= 1  # final Poly1305 tag bit flip
-    inner_onion = _onion_encode(bytes(tampered_core), recipe_in)
-    mid_buffer = io.BytesIO()
-    with zipfile.ZipFile(mid_buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr("payload", inner_onion)
-    payload_text = _onion_encode(mid_buffer.getvalue(), recipe_out).decode("utf-8")
-    stage0_raw = bytes(
-        ord(char) ^ stage0_key[index % len(stage0_key)]
-        for index, char in enumerate(payload_text))
-    stage0_b64 = base64.b64encode(stage0_raw).decode("ascii")
+    No key recovery is needed: the structural state digest intentionally binds
+    counts, indexes, salts and ciphertext lengths, not ciphertext contents.
+    A same-length bit flip therefore passes every framing check and reaches
+    the per-section authentication verification itself.  ``wrong-nonce`` is
+    the wrong-chain control: the ciphertext bytes are untouched, but the
+    nonce used for both decryption and tag context no longer matches the
+    builder's authenticated state.
+    """
+    with open(artifact, encoding="utf-8") as fh:
+        text = fh.read()
+    lines = text.splitlines(keepends=True)
+    line_no, name, pack_b85 = _section_pack_assignment(text)
+    native_line = _top_level_assignment_line(text, "NATIVE_BLOBS")
+    pack = _decode_section_pack(pack_b85)
+    section = pack["sections"][0]
 
-    # Keep the original chunk count and names.  Per-chunk lengths are not a
-    # semantic boundary (the loader concatenates them), so any length drift
-    # from recompression is carried by the final chunk.
-    pieces = []
-    position = 0
-    for _line, _name, old_value in chunks:
-        pieces.append(stage0_b64[position:position + len(old_value)])
-        position += len(old_value)
-    if position < len(stage0_b64):
-        pieces[-1] += stage0_b64[position:]
-    for (line_no, name, _old_value), piece in zip(chunks, pieces):
-        lines[line_no - 1] = '%s = "%s"\n' % (name, piece)
+    if mutation == "authentication-tag":
+        # The first 32 plaintext bytes of every v3 section are its encrypted
+        # authentication tag.  Flipping the first ciphertext byte flips a tag
+        # bit after stream decryption, so verification must fail before use.
+        section["data"] = _flip_hex_byte(section["data"], 0)
+    elif mutation == "ciphertext":
+        # The final byte is payload ciphertext, not framing.  Its plaintext
+        # bit is covered by the same tag even though the tag bytes were not
+        # themselves edited.
+        section["data"] = _flip_hex_byte(
+            section["data"], len(bytes.fromhex(section["data"])) - 1)
+    elif mutation == "wrong-nonce":
+        # Correct ciphertext under the wrong chain/context state.  The pack
+        # state digest does not cover the nonce (the MAC context does), so
+        # this control reaches authentication rather than the framing gate.
+        section["nonce"] = _flip_hex_byte(section["nonce"], 0)
+    else:
+        raise ValueError("unknown section tamper: %r" % (mutation,))
 
+    packed_json = json.dumps(pack, sort_keys=True).encode("utf-8")
+    encoded = base64.b85encode(packed_json).decode("ascii")
+    lines[line_no - 1] = "%s = %r\n" % (name, encoded)
+    # On this host the best-effort native lane succeeds, so the unmodified
+    # artifact never exercises its Python/section core at all.  Route this
+    # test copy through the embedded fallback by emptying the native table.
+    # That is part of the explicit test-only rewrite (like the self-check
+    # restamp), and the positive control below proves the section-stream
+    # lane with the runtime path marker before any tamper is applied.
+    lines[native_line - 1] = (
+        "NATIVE_BLOBS = {'windows': '', 'linux': '', 'darwin': ''}\n")
     rewritten = "".join(lines).encode("utf-8")
-    rewritten = _restamp_internal_selfcheck(rewritten)
+    rewritten = _restamp_hybrid_selfcheck(rewritten)
     with open(output, "wb") as fh:
         fh.write(rewritten)
-    return len(core_envelope)
+    return len(bytes.fromhex(pack["sections"][0]["data"]))
 
 
-def _run_artifact(path, timeout=90):
+def _write_section_fallback_copy(artifact, output):
+    """Write an untampered copy forced onto the embedded section lane."""
+    with open(artifact, encoding="utf-8") as fh:
+        text = fh.read()
+    lines = text.splitlines(keepends=True)
+    native_line = _top_level_assignment_line(text, "NATIVE_BLOBS")
+    lines[native_line - 1] = (
+        "NATIVE_BLOBS = {'windows': '', 'linux': '', 'darwin': ''}\n")
+    rewritten = "".join(lines).encode("utf-8")
+    rewritten = _restamp_hybrid_selfcheck(rewritten)
+    with open(output, "wb") as fh:
+        fh.write(rewritten)
+
+
+def _run_artifact(path, timeout=90, extra_env=None):
     env = dict(os.environ)
     env["NIXON_LOG_REDIRECT"] = "0"
     env["PYTHONPATH"] = REPO_ROOT + os.pathsep + env.get("PYTHONPATH", "")
+    if extra_env:
+        env.update(extra_env)
     from tests._artifact_run import run_artifact
     return run_artifact(str(path), timeout=timeout, env=env)
 
@@ -486,22 +457,54 @@ def x7_artifact(tmp_path_factory):
 
 
 @pytest.mark.nixon_timeout(1300)
-def test_real_artifact_roundtrip(x7_artifact):
+def test_real_artifact_roundtrip(x7_artifact, tmp_path):
+    # Native lane first: the artifact as built must run.  On hosts with a
+    # working compiler this lane can succeed without touching the section
+    # pack, so it is not sufficient evidence for the authenticated core.
     proc = _run_artifact(x7_artifact)
     assert proc.returncode == 0, proc.stdout[-1000:] + proc.stderr[-2000:]
     assert _MARKER in proc.stdout
+
+    # Positive control for the lane under attack: an untampered copy routed
+    # through the embedded fallback must run, and the runtime marker must
+    # prove that the moving section stream -- not the native lane -- ran.
+    routed = os.path.join(str(tmp_path), "section_lane_roundtrip.py")
+    _write_section_fallback_copy(x7_artifact, routed)
+    marker_file = os.path.join(str(tmp_path), "section-path-marker")
+    proc = _run_artifact(
+        routed, extra_env={"NIXON_PATH_MARKER": marker_file})
+    assert proc.returncode == 0, proc.stdout[-1000:] + proc.stderr[-2000:]
+    assert _MARKER in proc.stdout
+    with open(marker_file, encoding="utf-8") as fh:
+        assert "section-stream" in fh.read()
 
 
 @pytest.mark.nixon_timeout(1300)
 def test_real_artifact_core_tag_tamper_reaches_aead_and_exits_6(
         x7_artifact, tmp_path):
-    tampered = os.path.join(str(tmp_path), "core_tag_tampered.py")
-    core_size = _rewrite_artifact_with_core_tag_flip(x7_artifact, tampered)
-    assert core_size > 16
-    proc = _run_artifact(tampered)
-    assert proc.returncode == 6, (
-        "core tag tamper must reach the AEAD boundary and exit 6; "
-        "rc=%r stdout=%r stderr=%r" % (
-            proc.returncode, proc.stdout[-1000:], proc.stderr[-2000:]))
-    assert "artifact core authentication failed" in proc.stderr
-    assert _MARKER not in proc.stdout
+    """End-to-end tamper evidence for the artifact core that actually ships.
+
+    The test name retains the original X7 node, but the structure is the
+    current one documented at the top of this file: LA-237 made the sectioned
+    hybrid artifact unconditional, so there is no onion-wrapped whole-core
+    envelope to decode.  These attacks are stronger, not weaker, than a
+    source check: they execute real edited artifacts after re-stamping only
+    the outer unsigned self-check.  Because each edit is same-length and
+    state-consistent, framing cannot reject them; rejection must come from
+    the per-section authentication verification.  Plaintext release is an
+    explicit negative assertion in every case.
+    """
+    for mutation in ("authentication-tag", "ciphertext", "wrong-nonce"):
+        tampered = os.path.join(
+            str(tmp_path), "core_%s_tampered.py" % mutation.replace("-", "_"))
+        core_size = _rewrite_artifact_with_section_tamper(
+            x7_artifact, tampered, mutation)
+        assert core_size > 32
+        proc = _run_artifact(tampered)
+        assert proc.returncode == 6, (
+            "%s tamper must reach the authenticated core boundary and exit 6; "
+            "rc=%r stdout=%r stderr=%r" % (
+                mutation, proc.returncode, proc.stdout[-1000:],
+                proc.stderr[-2000:]))
+        assert "artifact core authentication failed" in proc.stderr
+        assert _MARKER not in proc.stdout
