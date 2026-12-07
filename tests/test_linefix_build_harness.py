@@ -2095,3 +2095,9 @@ def test_la1526_connectivity():
 def test_la1525_head_sampling():
     src = open(ROOT + "/scripts/evidence_completeness/scorer.py", encoding="utf-8").read()
     assert "head-SAMPLED" in src or "_MAX_SCAN_FILE_BYTES).splitlines" in src
+
+
+def test_la1511_exact_guard_coverage():
+    src = open(ROOT + "/tests/test_failure_modes.py", encoding="utf-8").read()
+    assert "_is_prose" in src
+    assert "len(live) - 1" not in src

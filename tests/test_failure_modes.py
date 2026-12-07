@@ -433,10 +433,18 @@ def test_failed_native_import_has_no_python_path_left():
     assert calls, "expected the loader to retain its fallback function"
     guarded = [pos for pos in calls
                if "_nx_ci_bypass_ok()" in body[max(0, pos - 200):pos]]
-    # the definition's own name and any comment references are not calls
-    live = [pos for pos in calls
-            if not body[max(0, pos - 12):pos].rstrip().endswith("#")]
-    assert len(guarded) >= len(live) - 1, (
+    # LA-1511: the `- 1` tolerance existed because comment lines merely
+    # MENTION `_exec_fallback()` in prose, and the endswith("#") heuristic
+    # could not tell prose from code -- so exactly one real unguarded call
+    # would have passed silently. Exclude matches inside comments
+    # precisely: a match is prose when a `#` precedes it on its own line.
+    def _is_prose(pos):
+        line_start = body.rfind("\n", 0, pos) + 1
+        line = body[line_start:pos]
+        return "#" in line
+    live = [pos for pos in calls if not _is_prose(pos)]
+    assert live, "no live call sites found -- the scan itself is broken"
+    assert len(guarded) == len(live), (
         "a _exec_fallback call site is not gated by _nx_ci_bypass_ok: "
         "%d guarded of %d call sites" % (len(guarded), len(calls)))
     helper = loader.split("def _nx_ci_bypass_ok():", 1)[1][:300]
