@@ -1,6 +1,9 @@
 import ast
+import base64
+import ctypes
 import inspect
 import re
+import zlib
 
 import pytest
 
@@ -96,12 +99,107 @@ def test_selfcheck_token_pin_cannot_mark_injected_lines_unhashed(tmp_path):
         ns["_nx_self_check"]()
 
 
+def _loader_function_namespace(src, names):
+    """Execute exactly the requested generated-loader function definitions.
+
+    This is deliberately not an in-process exec of the whole loader: the loader
+    bootstrap contains the fork guard and payload entrypoint.  The AST extraction
+    preserves the production function bodies verbatim while letting the test
+    control only their external inputs (blob, key, compression primitive).
+    """
+    tree = ast.parse(src)
+    parts = []
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name in names:
+            parts.append(ast.get_source_segment(src, node))
+    assert len(parts) == len(names), (names, len(parts))
+    ns = {}
+    exec("\n\n".join(parts), ns)
+    return ns
+
+
+def _corrupt_compressed_fallback_case():
+    """A validly framed fallback blob whose decrypted bytes are not compressed."""
+    key = bytes(range(1, 33))
+    compressed_plaintext = b"this is deliberately not a zlib stream"
+    encrypted = bytes(
+        byte ^ key[i % len(key)] for i, byte in enumerate(compressed_plaintext))
+    return key, compressed_plaintext, encrypted, base64.b85encode(encrypted).decode("ascii")
+
+
+def _fallback_error_namespace(zlib_module=None):
+    src = _hybrid_loader(self_check=False)
+    ns = _loader_function_namespace(src, {"_nx_wipe", "_xor_decrypt", "_exec_fallback"})
+    key, compressed_plaintext, encrypted, blob = _corrupt_compressed_fallback_case()
+    ns.update({
+        "_ct_loader": ctypes,
+        "base64": base64,
+        "zlib": zlib_module if zlib_module is not None else zlib,
+        "sys": __import__("sys"),
+        "FALLBACK_BLOB": blob,
+        "_NX_EFF_KEY": key,
+        "_NX_SECTION_PACK": None,
+        "_NX_HWID_LOCK": "DISABLED",
+    })
+    real_wipe = ns["_nx_wipe"]
+    wipe_log = []
+
+    def recording_wipe(obj):
+        snapshot = bytes(obj) if isinstance(obj, bytearray) else obj
+        wipe_log.append((snapshot, obj))
+        return real_wipe(obj)
+
+    ns["_nx_wipe"] = recording_wipe
+    return ns, wipe_log, compressed_plaintext, encrypted
+
+
+def _assert_error_path_wipes_live_buffers(wipe_log, compressed_plaintext, encrypted):
+    buffer_entries = [(snapshot, obj) for snapshot, obj in wipe_log
+                      if isinstance(obj, bytearray)]
+    assert len(buffer_entries) >= 2, (
+        "the exception path did not wipe the encrypted and compressed buffers")
+    # The production order is encrypted then compressed.  Snapshots identify
+    # which live object each call received; object identity cannot be inferred
+    # after the frame is gone without this boundary observation.
+    assert buffer_entries[0][0] == encrypted
+    assert buffer_entries[1][0] == compressed_plaintext
+    for snapshot, obj in buffer_entries[:2]:
+        assert any(snapshot), "the test input itself was already zero"
+        assert bytes(obj) == b"\x00" * len(snapshot), (
+            "the live buffer reached the exception path unwiped")
+
+
 def test_hybrid_loader_error_path_wipes_live_buffers_and_preserves_interrupts():
     src = _hybrid_loader(self_check=False)
     assert "_nx_wipe(bytearray(encrypted))" not in src
     assert "_nx_wipe(bytearray(compressed))" not in src
     assert "_nx_wipe(bytearray(raw))" not in src
     assert "isinstance(e, (SystemExit, KeyboardInterrupt))" in src
+
+    # Wrong-key/corrupt input reaches zlib with bytes that are not a valid
+    # compressed stream.  The generated production fallback body must wipe the
+    # live encrypted and compressed buffers before converting the failure to
+    # exit(1); merely containing the three wipe strings would not prove this.
+    ns, wipe_log, compressed_plaintext, encrypted = _fallback_error_namespace()
+    with pytest.raises(SystemExit) as caught:
+        ns["_exec_fallback"]()
+    assert caught.value.code == 1
+    _assert_error_path_wipes_live_buffers(
+        wipe_log, compressed_plaintext, encrypted)
+
+    # A keyboard interrupt is control flow, not payload failure.  It must be
+    # re-raised after the same wipe rather than laundered into exit(1).
+    class InterruptingZlib:
+        @staticmethod
+        def decompress(_data):
+            raise KeyboardInterrupt()
+
+    ns, wipe_log, compressed_plaintext, encrypted = _fallback_error_namespace(
+        zlib_module=InterruptingZlib)
+    with pytest.raises(KeyboardInterrupt):
+        ns["_exec_fallback"]()
+    _assert_error_path_wipes_live_buffers(
+        wipe_log, compressed_plaintext, encrypted)
 
 
 def test_hybrid_loader_has_no_unsafe_object_address_mprotect():

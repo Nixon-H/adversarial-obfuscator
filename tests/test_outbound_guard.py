@@ -135,22 +135,30 @@ class _FakeConnection:
         self.closed = True
 
 
-def _patch_transport(monkeypatch, addresses, status=200):
+def _patch_transport(monkeypatch, addresses, status=200, resolution_rounds=None):
     from obfuscator.core import pipeline
 
-    # The destination policy is tested separately; here we exercise what the
-    # transport does with the addresses it is given.
-    monkeypatch.setattr(pipeline, "checked_url", lambda url, **kw: url)
-    monkeypatch.setattr("socket.getaddrinfo",
-                        lambda *a, **kw: [(2, 1, 6, "", (addr, 443)) for addr in addresses])
+    # Keep checked_url itself in the path.  The transport contract is precisely
+    # the composition of policy validation plus a second pinned resolution;
+    # replacing the policy with a pass-through would test only the inner half.
+    rounds = resolution_rounds or [list(addresses), list(addresses)]
+    lookups = []
+
+    def fake_getaddrinfo(host, port, *args, **kwargs):
+        round_index = min(len(lookups), len(rounds) - 1)
+        lookups.append((host, port, round_index))
+        return [(2, 1, 6, "", (addr, port))
+                for addr in rounds[round_index]]
+
+    monkeypatch.setattr("socket.getaddrinfo", fake_getaddrinfo)
     conn = _FakeConnection(status)
     monkeypatch.setattr(pipeline, "_pinned_https_connection",
                         lambda ip, host, port, timeout, ctx: conn)
-    return pipeline, conn
+    return pipeline, conn, lookups
 
 
 def test_transport_uses_pinned_ip_and_host_header(monkeypatch):
-    pipeline, conn = _patch_transport(monkeypatch, ["93.184.216.34"])
+    pipeline, conn, lookups = _patch_transport(monkeypatch, ["93.184.216.34"])
     calls = []
     monkeypatch.setattr(
         pipeline, "_pinned_https_connection",
@@ -164,20 +172,72 @@ def test_transport_uses_pinned_ip_and_host_header(monkeypatch):
     assert conn.args[1] == "/api?q=1"
     assert conn.args[3]["Host"] == "example.com"
     assert conn.args[3]["X-Test"] == "1"
+    # One lookup validates the destination policy; the second is the pinned
+    # connection resolution that closes the DNS-rebinding window.
+    assert len(lookups) == 2
 
 
 def test_transport_refuses_a_rebound_private_answer(monkeypatch):
-    pipeline, _ = _patch_transport(monkeypatch, ["169.254.169.254"])
+    pipeline, _conn, lookups = _patch_transport(
+        monkeypatch,
+        [],
+        resolution_rounds=[["93.184.216.34"], ["169.254.169.254"]],
+    )
     try:
         pipeline.checked_urlopen("https://example.com/api")
     except ValueError as exc:
         assert "reserved" in str(exc)
     else:
         raise AssertionError("a private DNS answer was accepted")
+    # The first public answer passed validation; only the second, rebound
+    # answer was private.  This proves the transport re-checks the answer it
+    # is about to connect to instead of trusting the earlier validation.
+    assert len(lookups) == 2
+
+
+def test_checked_url_refuses_hostile_literal_destinations(monkeypatch):
+    from obfuscator.core import pipeline
+
+    def unexpected_resolution(*args, **kwargs):
+        raise AssertionError("literal/scheme refusal must not need DNS")
+
+    monkeypatch.setattr("socket.getaddrinfo", unexpected_resolution)
+    for url in (
+        "http://example.com/public",
+        "https://127.0.0.1/admin",
+        "https://169.254.169.254/latest/meta-data",
+        "https://[::1]/admin",
+    ):
+        try:
+            pipeline.checked_url(url)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("hostile destination accepted: %s" % url)
+
+
+def test_checked_url_host_resolution_and_allowlist_are_executable(monkeypatch):
+    from obfuscator.core import pipeline
+    monkeypatch.setattr(
+        "socket.getaddrinfo",
+        lambda host, port, *a, **kw: [(2, 1, 6, "", ("93.184.216.34", port))])
+    assert pipeline.checked_url(
+        "https://api.cloudflare.com/client/v4/x",
+        allowed_hosts={"api.cloudflare.com"},
+    ).endswith("/client/v4/x")
+    for host in ("example.com", "api.cloudflare.com.evil.example"):
+        try:
+            pipeline.checked_url(
+                "https://" + host + "/client/v4/x",
+                allowed_hosts={"api.cloudflare.com"})
+        except ValueError as exc:
+            assert "allowlist" in str(exc)
+        else:
+            raise AssertionError("non-allowlisted host accepted: " + host)
 
 
 def test_transport_refuses_redirects(monkeypatch):
-    pipeline, conn = _patch_transport(monkeypatch, ["93.184.216.34"], status=302)
+    pipeline, conn, _lookups = _patch_transport(monkeypatch, ["93.184.216.34"], status=302)
     try:
         pipeline.checked_urlopen("https://example.com/api")
     except ValueError as exc:
