@@ -2514,3 +2514,8 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1279 (high): workflow flag harvester walks parsed YAML structure under any key name and inside run blocks only; dual-oracle validation (matrix/env against the union, inline invocations against the consuming binary parser); comment-prose false positives eliminated.
 - LA-1281 (high): tautological provenance assertion replaced with the real two-sided contract (original message gone, code reference present).
 - LA-1283 (high): summary-report tests now pin the honesty contract for nonexistent artifacts -- unmeasured labels, low measured evidence weight, user-facing disclosure. Pins: test_linefix_build_harness.py 184/184.
+
+- LA-1280 (medium): prompt-resistance exact pins converted to security-ordering properties; survivability tests rewritten against post-LA-509/510/511 structural semantics -- both files were RED on master pinning pre-fix fabrication, now green with meaningful pins. Economic-model constants are green arithmetic-composition drift detectors.
+- LA-1282 (medium): rustfmt formatting oracle replaced with cargo check compile validity; both skip honestly when the toolchain is absent.
+- LA-1284 (high): behavioral subprocess regression test for the string-KEK load gate -- import refuses without shard (rc=1, names failure) and succeeds with valid shard (rc=0), decisive both directions.
+- LA-1285 (medium): watermark positive detection retried with bounded repetition -- noise cannot fabricate exact message bits so any positive is genuine, retry absorbs noise-induced false negatives. Pins: test_linefix_build_harness.py 188/188.

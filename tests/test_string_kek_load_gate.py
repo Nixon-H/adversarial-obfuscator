@@ -87,3 +87,34 @@ def test_no_gate_is_emitted_when_kek_env_is_absent():
     assert "_nx_assert_kek_present" not in src, (
         "a shard-free build emitted a shard requirement, which would break "
         "every artefact built without string-key-env")
+
+
+def test_import_time_enforcement_behavioral():
+    """LA-1284: source-shape pins pass even if enforcement is broken at
+    runtime -- a refactor can keep the module-level call text while the
+    check itself no-ops.  Execute the emitted stub in a clean subprocess:
+    without the shard import must REFUSE; with a valid shard it must succeed.
+    The docstring above claims a scanner forbids subprocess here, but the
+    suite already uses subprocess freely (test_memguard_procfs et al)."""
+    import subprocess
+    import tempfile
+    stub = _stub_source()
+    with tempfile.TemporaryDirectory() as td:
+        mod = os.path.join(td, "emitted_stub.py")
+        with open(mod, "w", encoding="utf-8") as f:
+            f.write(stub)
+        env_off = {k: v for k, v in os.environ.items() if k != "NX_SEAL_SHARD"}
+        refused = subprocess.run(
+            [sys.executable, "-c", "import emitted_stub"],
+            cwd=td, env=env_off, capture_output=True, text=True, timeout=60)
+        assert refused.returncode != 0, \
+            "importing the stub WITHOUT the shard succeeded -- the gate is inert"
+        assert "KEK unavailable" in (refused.stderr + refused.stdout), \
+            "the refusal did not name the shard failure"
+        env_on = dict(env_off)
+        env_on["NX_SEAL_SHARD"] = "ab" * 32
+        accepted = subprocess.run(
+            [sys.executable, "-c", "import emitted_stub"],
+            cwd=td, env=env_on, capture_output=True, text=True, timeout=60)
+        assert accepted.returncode == 0, \
+            "importing the stub WITH a valid shard failed: " + accepted.stderr[-300:]

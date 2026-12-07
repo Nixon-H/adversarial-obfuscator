@@ -1237,3 +1237,30 @@ def test_la1283_honesty_contract_pinned():
     src = open(ROOT + "/tests/test_summary_report.py", encoding="utf-8").read()
     assert "test_nonexistent_artifact_carries_honest_measurement_labels" in src
     assert "unmeasured" in src
+
+
+def test_la1280_property_pins_not_constants():
+    src = open(ROOT + "/tests/test_prompt_resistance.py", encoding="utf-8").read()
+    assert "score > identity" in src
+    assert "== 25.33" not in src
+    s2 = open(ROOT + "/tests/test_survivability_index.py", encoding="utf-8").read()
+    assert "static_table" in s2 and "computed" in s2
+    assert "== 0.6" not in s2
+
+
+def test_la1282_cargo_real_oracle():
+    src = open(ROOT + "/tests/advanced_protection/test_test_speculative.py", encoding="utf-8").read()
+    assert "cargo" in src and "check" in src
+    assert "compile validity unmeasurable" in src
+
+
+def test_la1284_behavioral_gate():
+    src = open(ROOT + "/tests/test_string_kek_load_gate.py", encoding="utf-8").read()
+    assert "test_import_time_enforcement_behavioral" in src
+    assert "subprocess" in src
+
+
+def test_la1285_statistically_robust():
+    src = open(ROOT + "/tests/test_uarch_watermark.py", encoding="utf-8").read()
+    assert "noise cannot fabricate" in src or "false NEGATIVES" in src
+    assert "range(5)" in src
