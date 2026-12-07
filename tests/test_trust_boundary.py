@@ -137,13 +137,21 @@ class TestTrustBoundaryMapper:
             assert domain in result["enforcement_status"]
 
     def test_enforcement_status_structure(self):
+        # LA-1000: the pre-fix contract pinned an "enforced" boolean derived
+        # from an arbitrary 50% lexical-keyword threshold -- exactly the
+        # dishonest verdict the finding documents.  The honest structure is
+        # a declared lexical proxy with no enforcement verdict at any
+        # threshold.
         mapper = TrustBoundaryMapper()
         result = mapper.map_trust_boundaries()
         for domain, status in result["enforcement_status"].items():
-            assert "enforced" in status
-            assert "total_entries" in status
-            assert "enforced_entries" in status
-            assert isinstance(status["enforced"], bool)
+            assert "validation_keyword_coverage" in status
+            assert "entries_total" in status
+            assert "entries_with_validation_keywords" in status
+            assert status["enforcement_verdict"] == "indeterminate_lexical_proxy_only"
+            assert isinstance(status["validation_keyword_coverage"], float)
+            # the dishonest boolean must not come back
+            assert "enforced" not in status
 
     def test_trust_graph_is_dict(self):
         mapper = TrustBoundaryMapper()
@@ -246,7 +254,12 @@ class TestTrustBoundaryIntegration:
         assert result["boundary_entries"]["runtime"] is not None
 
     def test_enforcement_some_false(self):
+        # LA-1000: the pre-fix test collected the dishonest "enforced"
+        # boolean; the honest structure carries coverage ratios and the
+        # indeterminate-proxy verdict instead.
         mapper = TrustBoundaryMapper()
         result = mapper.map_trust_boundaries()
-        enforced_list = [v["enforced"] for v in result["enforcement_status"].values()]
-        assert isinstance(enforced_list, list)
+        verdicts = [v["enforcement_verdict"] for v in result["enforcement_status"].values()]
+        assert isinstance(verdicts, list)
+        assert all(v == "indeterminate_lexical_proxy_only" for v in verdicts)
+        assert all("enforced" not in v for v in result["enforcement_status"].values())

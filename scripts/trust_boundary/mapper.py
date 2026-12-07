@@ -35,7 +35,10 @@ TRUST_DOMAINS = {
         "entry_patterns": ["compile", "build", "generate", "transform"],
     },
     "ir": {
-        "directories": ["relay/"],
+        # LA-997: relay/ is the Rust crate (no Python); the Python IR
+        # pipeline lives in irgen/.  Both are listed -- the mapper scans
+        # Python sources, so irgen/ is what yields inventory.
+        "directories": ["irgen/", "relay/"],
         "entry_patterns": ["compile_py_to_ir", "lower", "translate"],
     },
     "vm": {
@@ -47,7 +50,11 @@ TRUST_DOMAINS = {
         "entry_patterns": ["initialize", "start", "run", "execute", "loop"],
     },
     "attestation": {
+        # LA-997: no dedicated first-party attestation module exists in this
+        # repository.  The empty directory list is therefore an HONEST empty
+        # inventory, declared as such -- not a broken lookup.
         "directories": [],
+        "no_dedicated_first_party_module": True,
         "entry_patterns": ["attest", "verify", "validate", "enclave"],
     },
     "fhe": {
@@ -177,6 +184,46 @@ class TrustBoundaryMapper:
             pass
         return functions
 
+    @staticmethod
+    def _code_only_lines(body: str) -> list[str]:
+        """LA-999: yield only lines carrying real code tokens.
+
+        The pre-fix extractors matched keywords against raw source text, so
+        comments, docstrings, and string-literal contents all counted as
+        trust assumptions / data flows / validation evidence.  This filter
+        tokenizes the body and keeps only lines that contain at least one
+        NAME/OP/NUMBER token -- comments (COMMENT), string contents
+        (STRING), and blank/indent lines are excluded.  Keyword matching
+        against the surviving lines is still a lexical proxy (a declared
+        limitation), but it can no longer be satisfied by prose.
+        """
+        import io
+        import tokenize
+        try:
+            tokens = list(tokenize.generate_tokens(io.StringIO(body).readline))
+        except (tokenize.TokenError, IndentationError, SyntaxError):
+            # unparseable fragment: fall back to non-comment non-blank lines
+            return [ln.strip() for ln in body.split("\n")
+                    if ln.strip() and not ln.strip().startswith("#")]
+        # Rebuild each line from its tokens with STRING CONTENTS blanked:
+        # a line like `msg = "raise ValueError"` is real code but the string
+        # text must not count as validation/flow/assumption evidence.
+        # Without this, keyword matching still reads string literals.
+        lines: dict[int, list[str]] = {}
+        for tok in tokens:
+            if tok.type in (tokenize.COMMENT, tokenize.NL, tokenize.NEWLINE,
+                            tokenize.INDENT, tokenize.DEDENT, tokenize.ENDMARKER):
+                continue
+            row = tok.start[0]
+            text = '""' if tok.type == tokenize.STRING else tok.string
+            lines.setdefault(row, []).append(text)
+        out = []
+        for row in sorted(lines):
+            joined = " ".join(lines[row])
+            if joined.strip():
+                out.append(joined)
+        return out
+
     def _detect_entry_points(self, functions: list[tuple[str, int, str]], domain_info: dict) -> list[tuple[str, int, str]]:
         """
         _detect_entry_points
@@ -217,11 +264,10 @@ class TrustBoundaryMapper:
         assumptions = []
         trust_keywords = ["trust", "assume", "assumption", "presume", "rely", "external", "input"]
         for _name, _lineno, body in functions:
-            body_lower = body.lower()
+            code_lines = self._code_only_lines(body)
             for kw in trust_keywords:
-                if kw in body_lower:
-                    for line in body.split("\n"):
-                        if kw in line.lower():
+                for line in code_lines:
+                    if kw in line.lower():
                             stripped = line.strip()
                             if stripped and stripped not in assumptions:
                                 assumptions.append(stripped[:120])
@@ -244,11 +290,10 @@ class TrustBoundaryMapper:
         flows = []
         flow_keywords = ["param", "argument", "input", "receive", "return", "yield", "call", "invoke"]
         for _name, _lineno, body in functions:
-            body_lower = body.lower()
+            code_lines = self._code_only_lines(body)
             for kw in flow_keywords:
-                if kw in body_lower:
-                    for line in body.split("\n"):
-                        if kw in line.lower():
+                for line in code_lines:
+                    if kw in line.lower():
                             stripped = line.strip()
                             if stripped and stripped not in flows:
                                 flows.append(stripped[:120])
@@ -271,11 +316,10 @@ class TrustBoundaryMapper:
         validation_keywords = ["assert", "raise", "verify", "validate", "check", "if not", "ensure", "require"]
         details = []
         for _name, _lineno, body in functions:
-            body_lower = body.lower()
+            code_lines = self._code_only_lines(body)
             for kw in validation_keywords:
-                if kw in body_lower:
-                    for line in body.split("\n"):
-                        if kw in line.lower():
+                for line in code_lines:
+                    if kw in line.lower():
                             stripped = line.strip()
                             if stripped and stripped not in details:
                                 details.append(stripped[:120])
@@ -380,7 +424,26 @@ class TrustBoundaryMapper:
                 all_assumptions.extend(e.trust_assumptions)
             self.report.trust_assumptions[domain] = list(set(all_assumptions))
             enforced_count = sum(1 for e in entries if e.has_validation)
-            self.report.enforcement_status[domain] = enforced_count >= len(entries) / 2 if entries else False
+            # LA-1000 root fix: the pre-fix verdict was a bare boolean at an
+            # arbitrary 50% keyword threshold -- it neither required
+            # validation on untrusted inputs nor distinguished cosmetic
+            # checks from security enforcement.  The verdict is now a
+            # structured honest proxy: the coverage ratio is reported with
+            # its measurement semantics declared, and no boolean "enforced"
+            # claim is made at any threshold because lexical validation
+            # keywords cannot establish enforcement.
+            coverage = (enforced_count / len(entries)) if entries else 0.0
+            self.report.enforcement_status[domain] = {
+                "validation_keyword_coverage": round(coverage, 4),
+                "entries_with_validation_keywords": enforced_count,
+                "entries_total": len(entries),
+                "measurement_semantics": (
+                    "lexical validation-keyword presence in entry-function "
+                    "code -- a proxy that cannot distinguish input-validation "
+                    "enforcement from cosmetic checks; no enforcement verdict "
+                    "is derivable at any threshold of this measure"),
+                "enforcement_verdict": "indeterminate_lexical_proxy_only",
+            }
 
         self.report.trust_graph = self._build_trust_graph()
 
@@ -418,15 +481,9 @@ class TrustBoundaryMapper:
                 for domain, entries in self.report.boundary_entries.items()
             },
             "trust_assumptions": self.report.trust_assumptions,
-            "enforcement_status": {
-                domain: {
-                    "enforced": status,
-                    "total_entries": len(self.report.boundary_entries.get(domain, [])),
-                    "enforced_entries": sum(
-                        1 for e in self.report.boundary_entries.get(domain, []) if e.has_validation
-                    ),
-                }
-                for domain, status in self.report.enforcement_status.items()
-            },
+            # LA-1000: the serializer must not reintroduce an "enforced"
+            # key at the output boundary -- the structured verdict already
+            # carries honest counts and the indeterminate-proxy declaration.
+            "enforcement_status": dict(self.report.enforcement_status),
             "trust_graph": self.report.trust_graph,
         }

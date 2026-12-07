@@ -119,6 +119,11 @@ class IRToSMT:
         self._memory_origins = {}
         self._alloca_count = 0
         self._param_reg_ids = set()
+        # LA-1008: inputs are per-function.  Without this reset, every
+        # earlier function's parameters accumulated into later functions'
+        # input sets in multi-function modules, contaminating the proof
+        # inputs with irrelevant variables.
+        self._func_inputs = []
 
         param_name_to_var = {}
         for idx, (pname, ptype) in enumerate(func.params):
@@ -324,20 +329,19 @@ class IRToSMT:
                     self.z3_registers[rid] = result_bv
                     return z3.BoolVal(True)
         elif inst.opcode == 'phi':
-            if inst.result is not None and len(inst.operands) >= 2:
-                rid = inst.result.id
-                candidates = []
-                for i in range(0, len(inst.operands) - 1, 2):
-                    val_operand = inst.operands[i]
-                    val = self._get_ir_value(val_operand)
-                    candidates.append(val)
-                if candidates:
-                    result = candidates[0]
-                    for i, c in enumerate(candidates[1:], start=1):
-                        block_guard = z3.BoolVal(f"_phi_guard_{rid}_{i}")
-                        result = z3.If(block_guard, c, result)
-                    self.z3_registers[rid] = result
-                    return z3.BoolVal(True)
+            # LA-1006 root fix: the pre-fix encoding selected phi operands
+            # through fresh unconstrained `_phi_guard_*` variables unrelated
+            # to predecessor-edge conditions -- the solver could choose ANY
+            # incoming value independent of the CFG path, making phi-bearing
+            # proofs unsound.  Phi semantics are path-dependent by
+            # definition; this encoding already declines multi-block control
+            # flow, and a phi in a single-block function has no honest
+            # predecessor-edge semantics to encode.  DECLINE rather than
+            # invent unconstrained guards.
+            raise _SmtUnsupported(
+                "phi nodes encode predecessor-edge control flow, which this "
+                "single-block encoding does not model -- declining rather "
+                "than inventing unconstrained guard variables")
         elif inst.opcode == 'zext':
             if inst.operands and inst.result is not None:
                 val = self._get_ir_value(inst.operands[0])

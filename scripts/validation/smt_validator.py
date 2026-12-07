@@ -58,6 +58,10 @@ class ValidationResult:
     equivalent: bool | None
     check_result: CheckResult | None = None
     error: str | None = None
+    # LA-1007: "unsupported_construct" (honest decline) vs
+    # "infrastructure_bug" (broken proof machinery) vs
+    # "solver_or_unexpected_error".  None when no error occurred.
+    error_kind: str | None = None
     duration_ms: float = 0.0
 
 
@@ -147,10 +151,29 @@ class SMTValidator:
             # which is the tell that nothing was actually refuted.  Report
             # uncertainty instead, so the caller can distinguish "proved
             # different" from "could not prove the same".
+            #
+            # LA-1007 error taxonomy: not every exception is a legitimate
+            # modelling limit.  _SmtUnsupported and parse errors are honest
+            # declines; AttributeError/TypeError/NameError and z3 API misuse
+            # are INFRASTRUCTURE BUGS in the proof machinery itself, and
+            # treating them as routine declines hides a broken validator
+            # behind the same surface as a hard program.  The caller can now
+            # distinguish the two machine-readably.
+            from scripts.validation.ir_to_smt import _SmtUnsupported
+            if isinstance(e, _SmtUnsupported):
+                error_kind = "unsupported_construct"
+            elif isinstance(e, (SyntaxError, UnicodeDecodeError)):
+                error_kind = "unsupported_construct"
+            elif isinstance(e, (AttributeError, TypeError, NameError,
+                                KeyError, IndexError)):
+                error_kind = "infrastructure_bug"
+            else:
+                error_kind = "solver_or_unexpected_error"
             return ValidationResult(
                 function_name=function_name or "<module>",
                 equivalent=None,
                 error=str(e),
+                error_kind=error_kind,
                 duration_ms=duration_ms,
             )
 
