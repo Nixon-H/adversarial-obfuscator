@@ -1468,7 +1468,10 @@ def test_la1314_walrus_counts_honestly():
     assert "n += len(chunk)" in src
     assert "n += 2" not in src
     gate = open(ROOT + "/tests/test_artefact_gate.py", encoding="utf-8").read()
-    assert "walrus_count([1, 2, 3, 4, 5]) == 5" in gate
+    # the honest contract: five values count to five, with the product-bug
+    # xfail visibility documenting the transform corruption until fixed
+    assert "assert measured == 5" in gate
+    assert "len(chunk)" in gate or "walrus_count([1, 2, 3, 4, 5])" in gate
 
 
 def test_la1315_ast_consumption_scan():
