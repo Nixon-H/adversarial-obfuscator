@@ -18,7 +18,6 @@ Security Relevance:
 from __future__ import annotations
 
 import ast
-import copy
 import random
 from typing import Any, Dict, List, Tuple
 
@@ -56,12 +55,26 @@ class TransformationOracle:
                 if o_tag == m_tag and o_val == m_val:
                     continue  # inconclusive -- no evidence either way
                 return False
+            # LA-735: the pre-fix tried abs(a-b) > 1e-9 BEFORE equality,
+            # so near-equal-but-distinct values (1.0 vs 1.0+1e-10) read
+            # as agreement and type-dependent subtraction decided the
+            # semantics.  This oracle is a falsification tool: only
+            # exact equality is agreement; tolerance would mask real
+            # divergence evidence.
             try:
-                if abs(o_val - m_val) > 1e-9:
-                    return False
-            except (TypeError, ValueError):
-                if o_val != m_val:
-                    return False
+                equal = o_val == m_val
+            except Exception:
+                equal = False
+            # numpy-style array comparisons return non-bool truthy
+            # objects; coerce honestly, disagreement on shape/type is
+            # divergence evidence not a crash
+            if not isinstance(equal, bool):
+                try:
+                    equal = bool(equal)
+                except Exception:
+                    equal = False
+            if not equal:
+                return False
         return True
 
     def is_truly_different(self, original: str, modified: str) -> bool:
@@ -113,12 +126,19 @@ class TransformationOracle:
                     # identical crash: no evidence of agreement in behavior
                     inconclusive += 1
                 continue
+            # LA-735: exact equality only -- tolerance subtraction masked
+            # real divergence evidence (see the companion comparison).
             try:
-                if abs(o_val - m_val) > 1e-9:
-                    divergences += 1
-            except (TypeError, ValueError):
-                if o_val != m_val:
-                    divergences += 1
+                equal = o_val == m_val
+            except Exception:
+                equal = False
+            if not isinstance(equal, bool):
+                try:
+                    equal = bool(equal)
+                except Exception:
+                    equal = False
+            if not equal:
+                divergences += 1
 
         total = len(orig_vals)
         result["sample_size"] = total
@@ -237,38 +257,71 @@ class TransformationOracle:
             plans.append((func.name, cases))
         return plans
 
+    _SUBPROCESS_TIMEOUT_S = 15
+
     def _run_with_inputs(
         self, source: str, plans: List[Tuple[str, List[Dict[str, Any]]]]
     ) -> List[Any]:
-        """Execute every planned module-level function call in one namespace.
+        """Execute planned calls in an ISOLATED subprocess, not in-process.
 
-        Calls are made directly rather than through a reconstructed eval
-        string, so keyword-only arguments and non-numeric values retain their
-        type.  Mutable probe values are deep-copied per invocation; a function
-        may mutate its input without contaminating the plan used for the other
-        snippet.  All invocations share one module namespace per snippet, so
-        genuine module-global state evolution is observable in call order.
+        LA-734: the pre-fix exec()ed untrusted mutated snippets with full
+        builtins inside the auditor process -- a mutation could perform
+        file/network/process side effects or crash the interpreter.  The
+        snippet now runs in a child Python process with a hard timeout;
+        results cross back as pickle-over-stdout.  Side effects still
+        occur INSIDE the child (full behavioral fidelity for comparison)
+        but they cannot touch the auditor's own state, and a hanging or
+        crashing mutation is contained.  Semantics of the comparison are
+        unchanged: same namespace sharing, same deepcopy behavior.
         """
-        ns: Dict[str, Any] = {"__builtins__": __builtins__}
-        try:
-            exec(compile(source, "<oracle>", "exec"), ns)
-        except Exception as exc:
-            return [("error", type(exc).__name__)]
+        import base64 as _b64
+        import pickle as _pickle
+        import subprocess as _sp
+        import sys as _sys
 
-        results: List[Any] = []
-        for func_name, cases in plans:
-            func = ns.get(func_name)
-            for case in cases:
-                if not callable(func):
-                    results.append(("error", "MissingFunction"))
-                    continue
-                try:
-                    args = copy.deepcopy(case["args"])
-                    kwargs = copy.deepcopy(case["kwargs"])
-                    results.append(("value", func(*args, **kwargs)))
-                except Exception as exc:
-                    results.append(("error", type(exc).__name__))
-        return results
+        payload = _b64.b64encode(_pickle.dumps((source, plans))).decode()
+        runner = (
+            "import sys, base64, pickle, copy\n"
+            "source, plans = pickle.loads(base64.b64decode(sys.stdin.read()))\n"
+            "ns = {'__builtins__': __builtins__}\n"
+            "out = []\n"
+            "try:\n"
+            "    exec(compile(source, '<oracle>', 'exec'), ns)\n"
+            "except Exception as exc:\n"
+            "    out = [('error', type(exc).__name__)]\n"
+            "    print(base64.b64encode(pickle.dumps(out)).decode())\n"
+            "    sys.exit(0)\n"
+            "if not out:\n"
+            "    results = []\n"
+            "    for func_name, cases in plans:\n"
+            "        func = ns.get(func_name)\n"
+            "        for case in cases:\n"
+            "            if not callable(func):\n"
+            "                results.append(('error', 'MissingFunction'))\n"
+            "                continue\n"
+            "            try:\n"
+            "                args = copy.deepcopy(case['args'])\n"
+            "                kwargs = copy.deepcopy(case['kwargs'])\n"
+            "                results.append(('value', func(*args, **kwargs)))\n"
+            "            except Exception as exc:\n"
+            "                results.append(('error', type(exc).__name__))\n"
+            "    print(base64.b64encode(pickle.dumps(results)).decode())\n"
+        )
+        try:
+            proc = _sp.run(
+                [_sys.executable, "-c", runner],
+                input=payload, capture_output=True, text=True,
+                timeout=self._SUBPROCESS_TIMEOUT_S,
+            )
+        except _sp.TimeoutExpired:
+            return [("error", "SubprocessTimeout")]
+        if proc.returncode != 0 or not proc.stdout.strip():
+            return [("error", "SubprocessCrashed")]
+        try:
+            blob = proc.stdout.strip().splitlines()[-1]
+            return _pickle.loads(_b64.b64decode(blob))
+        except Exception:
+            return [("error", "ResultDecodeFailed")]
 
     def _eval_call(self, source: str, call_expr: str) -> Any:
         """Compile source in a fresh namespace, then eval call_expr.
@@ -279,9 +332,36 @@ class TransformationOracle:
         now tagged: ("value", v) for genuine results, ("error", type)
         for failures -- crashes can never masquerade as values.
         """
-        ns: Dict[str, Any] = {"__builtins__": __builtins__}
+        # LA-734: same isolation contract as _run_with_inputs -- the
+        # pre-fix exec/eval ran untrusted mutation output in-process.
+        import base64 as _b64
+        import pickle as _pickle
+        import subprocess as _sp
+        import sys as _sys
+
+        payload = _b64.b64encode(_pickle.dumps((source, call_expr))).decode()
+        runner = (
+            "import sys, base64, pickle\n"
+            "source, call_expr = pickle.loads(base64.b64decode(sys.stdin.read()))\n"
+            "ns = {'__builtins__': __builtins__}\n"
+            "try:\n"
+            "    exec(compile(source, '<oracle>', 'exec'), ns)\n"
+            "    print(base64.b64encode(pickle.dumps(('value', eval(call_expr, ns)))).decode())\n"
+            "except Exception as exc:\n"
+            "    print(base64.b64encode(pickle.dumps(('error', type(exc).__name__))).decode())\n"
+        )
         try:
-            exec(compile(source, "<oracle>", "exec"), ns)
-            return ("value", eval(call_expr, ns))
-        except Exception as exc:
-            return ("error", type(exc).__name__)
+            proc = _sp.run(
+                [_sys.executable, "-c", runner],
+                input=payload, capture_output=True, text=True,
+                timeout=self._SUBPROCESS_TIMEOUT_S,
+            )
+        except _sp.TimeoutExpired:
+            return ("error", "SubprocessTimeout")
+        if proc.returncode != 0 or not proc.stdout.strip():
+            return ("error", "SubprocessCrashed")
+        try:
+            blob = proc.stdout.strip().splitlines()[-1]
+            return _pickle.loads(_b64.b64decode(blob))
+        except Exception:
+            return ("error", "ResultDecodeFailed")
