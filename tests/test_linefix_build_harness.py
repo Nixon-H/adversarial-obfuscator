@@ -1725,3 +1725,14 @@ def test_la1378_decoy_calls_ast_semantic():
     src = open(ROOT + "/tests/test_decoy_apis.py", encoding="utf-8").read()
     assert "isinstance(n, ast.Call)" in src
     assert "call_count" not in src
+
+
+def test_la1373_roi_measurement_honesty():
+    src = open(ROOT + "/tests/test_protection_roi.py", encoding="utf-8").read()
+    assert "validated_against_measurement" in src
+
+
+def test_la1375_adversarial_linkage_asserted():
+    src = open(ROOT + "/tests/test_protection_roi.py", encoding="utf-8").read()
+    assert "has_adversarial_benchmarks" in src
+    assert "the adversarial linkage" in src

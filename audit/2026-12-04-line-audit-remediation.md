@@ -2607,3 +2607,6 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1377 (medium): security-channel pin requires the exact dated current-state declaration shape, replacing the states-indistinguishable substring disjunct.
 - LA-1378 (medium): decoy never-called check is AST-semantic -- direct Call nodes counted, definition sites/strings/comments no longer conflate; zero-caller proof per decoy.
 - LA-1379 (critical): verified already root-fixed in-tree -- both C and Python-path tests pin integer/modular plaintext addition with LA-232 reconciliation; 7/7 pass.
+
+- LA-1373 (high): protection-ROI test now pins the measurement-honesty contract -- validated_against_measurement must be False for unmeasured scores, so ROI numbers cannot silently read as evidence.
+- LA-1375 (medium): adversarial-benchmark linkage now asserted in the ROI test (linkage fires for the fixture but was never pinned). The feature_effectiveness half is stale -- that file already asserts real linkage outcomes against the shipped repository.

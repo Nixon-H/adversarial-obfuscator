@@ -135,6 +135,20 @@ class TestProtectionROIEnginePositive:
         engine = ProtectionROIEngine(scripts_dir=str(tmpdir), tests_dir=str(tests_dir))
         result = engine.compute_protection_roi()
         assert result["total_features"] >= 1
+        # LA-1375: the bench file existed but the test never asserted the
+        # linkage it is named for -- total_features counts features, not
+        # adversarial evidence. Pin the linkage itself.
+        entries = result["per_feature_roi"]
+        anti = [e for e in entries if e.get("feature_name") == "anti_tamper"]
+        assert anti, "anti_tamper feature missing from ROI entries"
+        assert anti[0]["has_adversarial_benchmarks"] is True, (
+            "bench_anti_tamper.py present but the adversarial linkage "
+            "did not fire")
+        # LA-1373 honesty: with a pass-only bench and no real measurement,
+        # the engine must not claim measurement validation.
+        assert result["validated_against_measurement"] is False, (
+            "the engine claims measurement validation for unmeasured "
+            "scores -- the ROI numbers would read as evidence they are not")
 
 
 class TestProtectionROIEngineNegative:
