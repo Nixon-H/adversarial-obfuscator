@@ -2554,3 +2554,9 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1316 (medium): bench-payload regression is host-independent -- the echo patterns (exact evens, stem Descriptor, stem walrus_count) reconstructed inline; runs everywhere instead of skipping on all but one machine.
 
 - LA-1317 (medium): ephemeral dispatch test now exercises the production shape (seed=build_seed[0]) and pins cross-seed table diversity, replacing the default-42 pin of a path production never uses.
+
+- LA-1318 (high): artifact-tamper harness timeout raised to 2800 so the outer leash exceeds the 2400s build plus artifact runtime -- mid-build kills now report the real budget.
+- LA-1320 (high): detect_vm_family is parsed-structure now (AST) -- comments/strings/dead shapes no longer count, unparseable pseudo-python yields no detection; binding forms cover the real def-based _h_cmp emission. Fixtures updated to valid dispatch shapes; realistic emissions verified detected.
+- LA-1321 (medium): guided-evolution floor tightened 0.5 -> 0.9 on measured behavior (ratio consistently 1.005-1.035 across 6 trials).
+- LA-1323 (high): transient-exec transformed IR now assembled with the real llvm-as toolchain across all three fixture modules -- malformed IR, invalid blockaddress and type breakage can no longer pass as text patterns. 10/10 file green.
+- LA-1325 (high): VM correctness aggregate is directional -- proven baseline must never shrink, unproven must carry the capability-gap witness, improvement no longer fails the suite.

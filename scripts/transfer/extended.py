@@ -32,10 +32,55 @@ _VM_A_MARKERS = ("while _pc", "elif _op")
 _VM_B_MARKERS = ("_handlers", "_h_cmp")
 
 
+def _name_in(node, name):
+    return any(isinstance(n, ast.Name) and n.id == name for n in ast.walk(node))
+
+
 def detect_vm_family(source):
-    """Return 'a', 'b', 'both', or None. Syntactic marker detection."""
-    has_a = all(m in source for m in _VM_A_MARKERS)
-    has_b = all(m in source for m in _VM_B_MARKERS)
+    """Return 'a', 'b', 'both', or None. PARSED-structure marker detection.
+
+    LA-1320: the substring version of this detector counted markers inside
+    comments, docstrings, string literals and dead code as VM families,
+    which invalidates any experiment measurement built on it. Detection
+    now requires the markers in executable syntax: a `while` loop whose
+    test references `_pc` plus a branch whose test references `_op`
+    (family a), or real assignments binding `_handlers` / `_h_cmp`
+    (family b). Unparseable source yields no detection.
+    """
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return None
+    has_a_loop = False
+    has_a_branch = False
+    has_b_handlers = False
+    has_b_cmp = False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.While) and _name_in(node.test, "_pc"):
+            has_a_loop = True
+        elif isinstance(node, ast.If) and _name_in(node.test, "_op"):
+            has_a_branch = True
+        elif isinstance(node, ast.Assign):
+            for t in node.targets:
+                if isinstance(t, ast.Name) and t.id == "_handlers":
+                    has_b_handlers = True
+                elif isinstance(t, ast.Name) and t.id == "_h_cmp":
+                    has_b_cmp = True
+        elif isinstance(node, ast.AnnAssign):
+            if isinstance(node.target, ast.Name):
+                if node.target.id == "_handlers":
+                    has_b_handlers = True
+                elif node.target.id == "_h_cmp":
+                    has_b_cmp = True
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            # real VM-B emission binds _h_cmp as a nested handler function
+            # (def _h_cmp(st, _w): ...), not an assignment
+            if node.name == "_h_cmp":
+                has_b_cmp = True
+            elif node.name == "_handlers":
+                has_b_handlers = True
+    has_a = has_a_loop and has_a_branch
+    has_b = has_b_handlers and has_b_cmp
     if has_a and has_b:
         return "both"
     if has_a:

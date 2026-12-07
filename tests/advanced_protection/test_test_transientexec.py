@@ -43,6 +43,29 @@ small:
 }
 """
 
+    def test_transient_transformed_ir_assembles(self):
+        """LA-1323: the text-pattern pins above cannot catch malformed IR,
+        invalid blockaddress use, or type breakage. The decisive validation
+        is assembling the transformed IR with the real toolchain.
+        """
+        import shutil
+        import subprocess
+        llvm_as = shutil.which("llvm-as")
+        if llvm_as is None:
+            import pytest
+            pytest.skip("llvm-as not available on this host")
+        from llvmgen.passes import apply_transient_execution
+        for label, ir in (("MULTI_BLOCK_IR", self.MULTI_BLOCK_IR),
+                          ("THREE_BLOCK_IR", self.THREE_BLOCK_IR),
+                          ("SAMPLE_IR", self.SAMPLE_IR)):
+            result = apply_transient_execution(ir, {})
+            proc = subprocess.run(
+                [llvm_as, "-o", "/dev/null", "-"], input=result,
+                capture_output=True, text=True, timeout=30)
+            assert proc.returncode == 0, (
+                "%s transformed by the transient pass does not assemble: "
+                "%s" % (label, proc.stderr[-600:]))
+
     def test_transient_pass_adds_declare(self):
         from llvmgen.passes import apply_transient_execution
         result = apply_transient_execution(self.MULTI_BLOCK_IR, {})

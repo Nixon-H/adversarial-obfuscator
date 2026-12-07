@@ -76,14 +76,32 @@ def test_locked_config_loads():
 
 
 def test_detect_vm_family():
+    # LA-1320: detection is parsed-structure now -- the fixtures must be
+    # valid Python resembling real emitted dispatchers, and marker text
+    # in comments/strings/dead shapes must NOT count.
     assert ext_mod.detect_vm_family("x = 1") is None
+    # a while-_pc loop alone is not family a without the _op dispatch
     assert ext_mod.detect_vm_family("while _pc:\n    pass\n") is None
-    assert ext_mod.detect_vm_family("if x:\n    elif _op:\n    pass\n") is None
-    full_a = "while _pc:\n    elif _op == 1:\n        pass\n"
+    # an _op branch alone is not enough either
+    assert ext_mod.detect_vm_family("if _op:\n    pass\n") is None
+    # the real dispatch shape: while-_pc loop with an if/elif _op chain
+    full_a = ("while _pc:\n"
+              "    if _op == 1:\n"
+              "        pass\n"
+              "    elif _op == 2:\n"
+              "        pass\n")
     assert ext_mod.detect_vm_family(full_a) == "a"
     full_b = "_handlers = {}\n_h_cmp = 1\n"
     assert ext_mod.detect_vm_family(full_b) == "b"
     assert ext_mod.detect_vm_family(full_a + full_b) == "both"
+    # marker text in comments and string literals must NOT be detected
+    assert ext_mod.detect_vm_family(
+        "# while _pc:\n# elif _op\nx = 1\n") is None
+    assert ext_mod.detect_vm_family(
+        'doc = "while _pc: elif _op"\n') is None
+    # syntactically invalid pseudo-python yields no detection at all
+    assert ext_mod.detect_vm_family(
+        "while _pc:\n    elif _op == 1:\n        pass\n") is None
 
 
 def test_vm_distance_cases(tmp_path):
@@ -92,15 +110,20 @@ def test_vm_distance_cases(tmp_path):
     a.write_text("x = 1\n")
     b.write_text("y = 2\n")
     assert ext_mod.vm_distance(str(a), str(b)) == 0.0
-    a.write_text("while _pc:\n    elif _op:\n        pass\n")
+    # valid dispatch shape: while-_pc loop with an if/elif _op chain
+    a.write_text("while _pc:\n"
+                 "    if _op == 1:\n"
+                 "        pass\n"
+                 "    elif _op == 2:\n"
+                 "        pass\n")
     assert ext_mod.vm_distance(str(a), str(b)) == 1.0
     assert ext_mod.vm_distance(str(a), "/nonexistent.py") is None
 
 
 def test_vm_distance_same_family(tmp_path):
     body = ("    _code = ((1, 0), (2, 1))\n"
-            "    while _pc:\n        _pc = _pc\n"
-            "    if True:\n        x = 1\n    elif _op:\n        x = 2\n")
+            "    while _pc:\n        if _op == 1:\n            x = 1\n"
+            "        elif _op == 2:\n            x = 2\n")
     src = "def f():\n" + body
     a = tmp_path / "a.py"
     b = tmp_path / "b.py"

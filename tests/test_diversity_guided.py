@@ -86,7 +86,12 @@ class TestGuidedDiversity:
         # guarantee; it is a regression fence against score collapse.
         gen0_mean = history[0].get("mean_score", 0)
         gen1_mean = history[1].get("mean_score", 0)
-        assert gen1_mean >= gen0_mean * 0.5, (gen0_mean, gen1_mean)
+        # LA-1321: the 0.5 floor tolerated a 50% collapse. Measured real
+        # behaviour across repeated trials: ratio is consistently
+        # 1.005-1.035 -- guidance slightly IMPROVES mean score. The fence
+        # is tightened to 0.9, which keeps ample stochastic margin while
+        # actually catching a collapse regression.
+        assert gen1_mean >= gen0_mean * 0.9, (gen0_mean, gen1_mean)
 
     def test_each_variant_valid_python(self, tmpdir):
         src = _write_source(tmpdir)

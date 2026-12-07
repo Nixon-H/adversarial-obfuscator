@@ -67,13 +67,33 @@ def test_prove_nop_instruction():
 
 
 def test_prove_all_instructions():
+    """LA-1325: the exact-count version FROZE majority-unproven as the
+    passing state -- implementing a proof for a 15th opcode would have
+    failed this test, punishing the improvement it exists to want. The
+    honest contract is directional: the proven set must never shrink
+    (regression fence), the unproven remainder must be documented
+    capability gaps (not silent breakage), and improvement is free.
+    """
     prover = VMCorrectnessProver(timeout_ms=30000)
     results = prover.prove_all_instructions()
     assert len(results) == 24
-    proven_count = sum(1 for r in results if r.equivalent)
-    assert proven_count == 10, f"Expected 10 proven, got {proven_count}"
-    unproven_count = sum(1 for r in results if not r.equivalent)
-    assert unproven_count == 14, f"Expected 14 unproven, got {unproven_count}"
+    proven = {r.opcode for r in results if r.equivalent}
+    # The proven baseline: every one of these must stay proven forever.
+    baseline_proven = {"ADD", "SUB", "MUL", "XOR", "AND", "OR",
+                       "MOV", "CMP", "JMP", "NOP"}
+    missing = baseline_proven - proven
+    assert not missing, (
+        "proven-instruction regression: %r no longer proven" % sorted(missing))
+    # The unproven remainder must be capability gaps, not silent failure:
+    # every unproven opcode carries the not-implemented witness.
+    for r in results:
+        if not r.equivalent:
+            assert "not yet implemented" in str(r.counterexample), (
+                "%s is unproven WITHOUT the capability-gap witness -- "
+                "this is silent breakage, not a documented gap: %r"
+                % (r.opcode, r.counterexample))
+    # Sanity floor: at least the baseline is proven (improvement welcome).
+    assert len(proven) >= len(baseline_proven)
     assert len(prover.proofs) == 24
 
 

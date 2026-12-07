@@ -1491,3 +1491,37 @@ def test_la1317_ephemeral_dispatch_seed_diversity():
     src = open(ROOT + "/tests/advanced_protection/test_test_ephemeralvm.py", encoding="utf-8").read()
     assert "seed=seed_int" in src
     assert "table_other != table_seeded" in src
+
+
+def test_la1318_tamper_timeout_coherent():
+    src = open(ROOT + "/tests/test_artifact_tamper.py", encoding="utf-8").read()
+    assert "nixon_timeout(1200)" not in src
+    assert "nixon_timeout(2800)" in src
+
+
+def test_la1320_vm_detection_is_ast():
+    src = open(ROOT + "/scripts/transfer/extended.py", encoding="utf-8").read()
+    assert "ast.parse" in src
+    assert "ast.While" in src
+    assert "_VM_A_MARKERS)" not in src or "all(m in source" not in src
+    tst = open(ROOT + "/tests/test_experiment_h0h5.py", encoding="utf-8").read()
+    assert "if _op == 1:" in tst
+
+
+def test_la1321_evolution_bound_tightened():
+    src = open(ROOT + "/tests/test_diversity_guided.py", encoding="utf-8").read()
+    assert "gen0_mean * 0.5" not in src
+    assert "gen0_mean * 0.9" in src
+
+
+def test_la1323_transient_ir_assembles():
+    src = open(ROOT + "/tests/advanced_protection/test_test_transientexec.py", encoding="utf-8").read()
+    assert "test_transient_transformed_ir_assembles" in src
+    assert "llvm-as" in src
+
+
+def test_la1325_vm_proofs_directional():
+    src = open(ROOT + "/tests/test_vm_correctness.py", encoding="utf-8").read()
+    assert "proven_count == 10" not in src
+    assert "baseline_proven" in src
+    assert "not yet implemented" in src
