@@ -1752,6 +1752,19 @@ def test_all_responses_carry_security_headers(tmp_path, monkeypatch):
     assert "form-action 'none'" in csp
     assert headers.get("Cache-Control") == "no-store"
 
+    class _GetServiceWorker:
+        method = "GET"
+        url = "https://x.workers.dev/sw.js"
+
+    sw_response = asyncio.run(worker.fetch(_GetServiceWorker()))
+    sw_headers = getattr(sw_response, "headers", {})
+    assert sw_headers.get("Content-Type", "").startswith("application/javascript")
+    assert sw_headers.get("X-Frame-Options") == "DENY"
+    assert sw_headers.get("X-Content-Type-Options") == "nosniff"
+    assert sw_headers.get("Referrer-Policy") == "no-referrer"
+    assert "frame-ancestors 'none'" in sw_headers.get("Content-Security-Policy", "")
+    assert sw_headers.get("Cache-Control") == "no-store"
+
 
 def _enrolled_phone(worker, module, monkeypatch):
     _install_real_verify(module, monkeypatch)

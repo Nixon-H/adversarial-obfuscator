@@ -1036,14 +1036,13 @@ def check(object_report, platform_name, toolchain=None):
             inert.append("cfg_not_instrumented")
         if not object_report.get("cfg_function_table"):
             partial.append("cfg_no_function_table")
-    # CET COMPAT IS A DllCharacteristics BIT (measured 2026-11-21 with
-    # llvm-readobj over the farm .pyd: DllCharacteristics 0x4160 = GUARD_CF
-    # set, CET compat ABSENT, while GuardFlags carried export-suppression and
-    # longjump bits that this module used to mislabel as CET). The image
-    # declares CET compatibility only when 0x8000 is set in DllCharacteristics;
-    # the GuardFlags word has no CET bits at all. When the image claims CFG
-    # without CET compat, that is a recorded `partial` — a request (/CETCOMPAT)
-    # is not a result.
+    # CET COMPAT IS A DEBUG-DIRECTORY TYPE-20 CHARACTERISTIC (corrected
+    # 2026-11-21 against llvm-readobj): IMAGE_DEBUG_TYPE_EX_DLLCHARACTERISTICS
+    # carries IMAGE_DLL_CHARACTERISTICS_EX_CET_COMPAT in its payload. The
+    # optional-header DllCharacteristics 0x8000 bit is TERMINAL_SERVER_AWARE,
+    # not CET, and the GuardFlags word has no CET bits at all. When the image
+    # claims CFG without CET compat, that is a recorded `partial` — a request
+    # (/CETCOMPAT) is not a result.
     if object_report.get("cfg") and not object_report.get("cet_compat"):
         partial.append("cet_not_instrumented")
     return {"ok": (not missing and not wrong and not inert
