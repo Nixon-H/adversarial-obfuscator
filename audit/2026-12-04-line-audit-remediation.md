@@ -2422,3 +2422,16 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1154 (medium): malformed config files are reported as their own finding class; short literals are honestly labeled short-literal-sensitive-value (not benign), empty separate.
 - LA-1155 (high): watchdog completion booleans cross-checked against job accounting; archiver failures captured into status instead of DEVNULL.
 - LA-1156 (medium): runner detection is token-order-independent in the kern watchdog. Pins: test_linefix_build_harness.py 67/67.
+
+- LA-1157 (high): env audit direct reads are context-weighted -- test/docs/artifact-only reads classify as nonproduction-context-read-only instead of actual-env-read.
+- LA-1158 (high): example lines redact assignment values for credential-morpheme keys before entering evidence. Witness: plain/start-morpheme/quoted masked; non-sensitive and short values untouched.
+- LA-1159 (high): redaction covers hex/base64/json-escaped forms; secret_values_logged now derives from post-redaction residual scanning instead of a hard-coded false. Witness: exact/hex forms redacted with fired detection.
+- LA-1160 (medium): runtime probe emits per-case expected/observed verdicts and a gate_passed aggregate.
+- LA-1161 (critical): verified already-fixed in-tree -- summary surfaces the measured disclosure boolean. Pinned.
+- LA-1162 (high): validation vectors drawn per-run from os.urandom-seeded randomness.
+- LA-1163 (medium): scrub covers base64/reversed/spaced/colon/json-escaped forms. Witness: all forms detected, clean stays clean.
+- LA-1164 (high): NXS1 wrapper renamed to what it measures (cross_platform_wrapper_present) with native-content proof delegated to runtime execution -- garbage in a well-formed envelope no longer satisfies native-presence claims.
+- LA-1165 (medium): cloud validation control executions use context-managed tempdirs.
+- LA-1166 (critical): verified already-fixed in-tree -- unknown pipeline flags default to unverified. Pinned.
+- LA-1167 (high): inventory rows carry evidence_class (manual-assertion vs scan-derived) and scan_contradicts_assertion flags with summary counters.
+- LA-1168 (high): completion orchestrator verifies the chain completion verdict before post-processing; incomplete chains refuse with exit 3. Pins: test_linefix_build_harness.py 73/73.

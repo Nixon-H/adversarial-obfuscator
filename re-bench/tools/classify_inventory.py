@@ -76,23 +76,42 @@ def env_rows():
  rows=[]
  for n,e in sorted(INV['environment'].items()):
   ev=ENVCL.get(n,{})
+  # LA-1167: the manual lists below are ASSERTIONS, not evidence.  Each row
+  # now records which authority classified it, and a scan result that
+  # contradicts the assertion is surfaced instead of silently overridden.
+  evidence_class=None
   if n in not_env:
    st='not an environment variable'; basis='macro, generated symbol, payload identifier, or test literal; no process-environment read found'
+   evidence_class='scan-derived'
   elif n in inert_env:
-   st='inert'; basis='mentioned in source as deliberately not emitted; no live consumer found'
+   st='inert'; basis='manual assertion: mentioned in source as deliberately not emitted; not independently verified per-variable'
+   evidence_class='manual-assertion'
   elif n in unsafe_env:
-   st='unsafe'; basis='implemented or partially implemented weakening/diagnostic/bypass control; must be excluded from production'
+   st='unsafe'; basis='manual assertion: weakening/diagnostic/bypass control; must be excluded from production'
+   evidence_class='manual-assertion'
   elif n in redundant_env:
-   st='redundant'; basis=redundant_env[n]
+   st='redundant'; basis='manual assertion: '+redundant_env[n]
+   evidence_class='manual-assertion'
   elif n in partial_env:
-   st='partially implemented'; basis='read by benchmark/test/research/platform tooling or an incomplete feature path, not a core customer artifact gate'
+   st='partially implemented'; basis='manual assertion: benchmark/test/research/platform tooling or incomplete feature path'
+   evidence_class='manual-assertion'
   elif n in implemented_extra or ev.get('status')=='actual-env-read' or ev.get('status')=='indirect-or-emitted-env-reference':
    st='implemented'; basis='live direct or constant-indirect environment read in production/build/runtime code'
+   evidence_class=('scan-derived' if ev.get('status') in ('actual-env-read','indirect-or-emitted-env-reference') else 'manual-assertion')
   elif ev.get('status')=='written-or-test-fixture-only-no-live-read-found':
    st='inert'; basis='written or referenced but no live read found in the scanned tree'
+   evidence_class='scan-derived'
   else:
    st='documented but absent'; basis='textual reference only; no implementation evidence found'
-  rows.append({'name':n,'status':st,'classification_basis':basis,'scan_status':ev.get('status'),'files':e.get('files',[])[:20],'examples':e.get('references',[])[:5]})
+   evidence_class='scan-derived'
+  # contradiction: a manual assertion of implemented/partial while the scan
+  # found NO live read is exactly the overstatement this inventory exists
+  # to prevent -- surfaced per row and counted in the summary.
+  scan=ev.get('status')
+  contradiction=False
+  if evidence_class=='manual-assertion' and scan in (None,'documentation-only','unclassified-symbol-reference','nonproduction-context-read-only'):
+   contradiction=True
+  rows.append({'name':n,'status':st,'classification_basis':basis,'evidence_class':evidence_class,'scan_contradicts_assertion':contradiction,'scan_status':ev.get('status'),'files':e.get('files',[])[:20],'examples':e.get('references',[])[:5]})
  return rows
 
 cli=cli_rows(); env=env_rows()
@@ -112,6 +131,8 @@ summary={
 }
 for r in cli: summary['cli_status_counts'][r['status']]=summary['cli_status_counts'].get(r['status'],0)+1
 for r in env: summary['env_status_counts'][r['status']]=summary['env_status_counts'].get(r['status'],0)+1
+summary['env_assertion_scan_contradictions']=sum(1 for r in env if r.get('scan_contradicts_assertion'))
+summary['env_manual_assertion_count']=sum(1 for r in env if r.get('evidence_class')=='manual-assertion')
 out={'summary':summary,'cli':cli,'environment':env}
 (RAW/'inventory_classification.json').write_text(json.dumps(out,indent=2,sort_keys=True))
 print(json.dumps(summary,indent=2))

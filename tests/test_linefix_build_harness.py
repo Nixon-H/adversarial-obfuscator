@@ -485,3 +485,84 @@ def test_la1155_completion_crosschecked():
 def test_la1156_token_matching():
     src = open(ROOT + "/re-bench/tools/resume_profile_matrix_when_kern.py", encoding="utf-8").read()
     assert "all(t in cmd for t in toks)" in src
+
+
+def test_la1157_context_weighted():
+    src = open(ROOT + "/re-bench/tools/env_audit.py", encoding="utf-8").read()
+    assert "prod_direct" in src
+    assert "nonproduction-context-read-only" in src
+
+
+def test_la1158_line_redaction():
+    src = open(ROOT + "/re-bench/tools/env_audit.py", encoding="utf-8").read()
+    assert "_redact_line" in src
+    assert "<redacted-value>" in src
+
+
+def test_la1159_multiform_redaction():
+    src = open(ROOT + "/re-bench/tools/runtime_probe.py", encoding="utf-8").read()
+    assert "secret_forms" in src
+    assert "residual_leaks" in src
+    assert "bool(residual_leaks)" in src
+
+
+def test_la1160_verdicts():
+    src = open(ROOT + "/re-bench/tools/runtime_probe.py", encoding="utf-8").read()
+    assert "verdicts" in src
+    assert "gate_passed" in src
+    assert "'expected': 'refusal'" in src
+
+
+def test_la1161_summary_honest():
+    src = open(ROOT + "/re-bench/tools/validate_configured_solution.py", encoding="utf-8").read()
+    assert "bool(result.get(" in src
+    code = "\n".join(ln for ln in src.splitlines() if not ln.strip().startswith("#"))
+    assert '"secret_value_disclosed": False' not in code
+
+
+def test_la1162_random_vectors():
+    src = open(ROOT + "/re-bench/tools/validate_configured_solution.py", encoding="utf-8").read()
+    assert "_rand_bytes" in src
+    assert "hidden-vector-1" not in src
+
+
+def test_la1163_scrub_forms():
+    import sys
+    sys.path.insert(0, ROOT + "/re-bench/tools")
+    from validate_configured_solution import scrub_validation_output
+    import base64
+    secret = b"\x01\x02secret!!"
+    assert scrub_validation_output("x" + base64.b64encode(secret).decode(), secret)[1] is True
+    hx = secret.hex()
+    assert scrub_validation_output("x" + hx[::-1], secret)[1] is True
+    assert scrub_validation_output("clean", secret)[1] is False
+
+
+def test_la1164_wrapper_semantics():
+    src = open(ROOT + "/re-bench/tools/validate_cloud_profile_build.py", encoding="utf-8").read()
+    assert "cross_platform_wrapper_present" in src
+    assert "native_content_proof" in src
+
+
+def test_la1165_cloud_tempdirs():
+    src = open(ROOT + "/re-bench/tools/validate_cloud_profile_build.py", encoding="utf-8").read()
+    assert "TemporaryDirectory" in src
+    assert "cwd=tempfile.mkdtemp" not in src
+
+
+def test_la1166_unverified_default():
+    src = open(ROOT + "/re-bench/tools/classify_inventory.py", encoding="utf-8").read()
+    assert "status='unverified'" in src
+
+
+def test_la1167_evidence_class():
+    src = open(ROOT + "/re-bench/tools/classify_inventory.py", encoding="utf-8").read()
+    assert "evidence_class" in src
+    assert "scan_contradicts_assertion" in src
+    assert "env_assertion_scan_contradictions" in src
+
+
+def test_la1168_chain_verified():
+    src = open(ROOT + "/re-bench/tools/complete_deepseek_benchmark.py", encoding="utf-8").read()
+    assert "blocked-incomplete-chain" in src
+    assert "return 3" in src

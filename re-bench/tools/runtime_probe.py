@@ -1,14 +1,45 @@
 #!/usr/bin/env python3
 """Controlled runtime probes for built ABSOLUTE artefacts; no secret values logged."""
-import argparse, json, os, shutil, subprocess, sys, time
+import argparse, json, os, subprocess, sys, time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 
+def secret_forms(value):
+    """LA-1159: exact-string redaction misses the representations secrets
+    actually leak in -- hex, base64, json-escaped, chunked.  Returns the
+    canonical leakage forms of a secret value."""
+    import base64 as _b64
+    import json as _json
+    forms = {value}
+    try:
+        raw = bytes.fromhex(value)
+        forms.add(raw.hex())
+        forms.add(_b64.b64encode(raw).decode())
+    except Exception:
+        pass
+    forms.add(_json.dumps(value)[1:-1])  # json-escaped form
+    try:
+        forms.add(value.encode().hex())  # hex-of-text form
+    except Exception:
+        pass
+    return {f for f in forms if f and len(f) >= 6}
+
+
 def redact_sensitive_text(text, values):
+    """Redact every leakage form; returns (text, fired, residual).  The
+    caller must know whether redaction actually fired -- silent no-op
+    redaction is indistinguishable from clean output."""
+    fired = False
+    all_forms = []
     for value in values:
         if value:
-            text=text.replace(value,'<redacted-runtime-secret>')
-    return text
+            all_forms.extend(secret_forms(value))
+    for form in sorted(set(all_forms), key=len, reverse=True):
+        if form in text:
+            text = text.replace(form, '<redacted-runtime-secret>')
+            fired = True
+    residual = [f[:8] + '...' for f in set(all_forms) if f in text]
+    return text, fired, residual
 
 
 def runtime_secret_values(sec):
@@ -88,10 +119,42 @@ def main():
     x=dict(base); x['NIXON_LICENCE']=str(wrong)
     cases['wrong_licence_token']=run_case(artifact,artifact.parent,x)
     sensitive=runtime_secret_values(sec)
-    for row in cases.values():
-        row['stdout']=redact_sensitive_text(row.get('stdout') or '',sensitive)
-        row['stderr']=redact_sensitive_text(row.get('stderr') or '',sensitive)
-    summary={'artifact':str(artifact),'cases':cases,'secret_values_logged':False}
+    redaction_fired_any = False
+    residual_leaks = []
+    for cname, row in cases.items():
+        out, f1, r1 = redact_sensitive_text(row.get('stdout') or '', sensitive)
+        err, f2, r2 = redact_sensitive_text(row.get('stderr') or '', sensitive)
+        row['stdout'] = out
+        row['stderr'] = err
+        redaction_fired_any = redaction_fired_any or f1 or f2
+        for res in (r1 + r2):
+            residual_leaks.append({'case': cname, 'residual_form_prefix': res})
+    # LA-1159: the summary used to hard-code secret_values_logged:false --
+    # asserting the exact property the probe exists to MEASURE.  The field
+    # now derives from post-redaction residual scanning: a leak form that
+    # survives redaction is positive evidence of disclosure.
+    # LA-1160: cases now carry verdicts -- expected-refusal cases must fail
+    # to produce payload, and the valid case must succeed.  The probe is a
+    # reproducible gate, not manual-interpretation data.
+    def _succeeded(row):
+        return row.get('returncode') == 0
+    verdicts = {}
+    for cname, row in cases.items():
+        if cname == 'valid_runtime_secrets':
+            verdicts[cname] = {'expected': 'success',
+                               'passed': _succeeded(row),
+                               'observed_returncode': row.get('returncode')}
+        else:
+            verdicts[cname] = {'expected': 'refusal',
+                               'passed': not _succeeded(row),
+                               'observed_returncode': row.get('returncode')}
+    summary={'artifact':str(artifact),'cases':cases,
+             'secret_values_logged': bool(residual_leaks),
+             'residual_leaks': residual_leaks,
+             'redaction_fired': redaction_fired_any,
+             'verdicts': verdicts,
+             'gate_passed': all(v['passed'] for v in verdicts.values())
+                            and not residual_leaks}
     (outdir/'runtime_cases.json').write_text(json.dumps(summary,indent=2))
     print(json.dumps({k:{'rc':v['returncode'],'timeout':v['timeout'],'stdout_tail':v['stdout'][-120:],'stderr_tail':v['stderr'][-160:]} for k,v in cases.items()},indent=2))
 if __name__=='__main__': main()

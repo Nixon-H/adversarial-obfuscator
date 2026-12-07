@@ -80,6 +80,20 @@ def main():
     while process_alive('run_deepseek_matrix_chain.py') and time.time()<deadline:
         write_state(phase='waiting-for-core-chain',chain_pids=process_alive('run_deepseek_matrix_chain.py'))
         time.sleep(60)
+    # LA-1168: process exit is not completion -- a crashed or incomplete
+    # chain used to trigger aggregation and redaction of partial evidence
+    # exactly as if it had finished.  The orchestrator now verifies the
+    # chain's own completion verdict before proceeding, and refuses loudly.
+    chain_complete = False
+    try:
+        chain_complete = bool(json.loads(
+            Path('/home/nixon/absmax-scratch/deepseek-matrix-chain-status.json').read_text()).get('complete'))
+    except Exception:
+        chain_complete = False
+    if not chain_complete:
+        write_state(phase='blocked-incomplete-chain',
+                    error='core matrix chain exited without a verified completion verdict; refusing to post-process partial evidence')
+        return 3
     if process_alive('run_profile_matrix.py'):
         write_state(phase='blocked-unexpected-runner',error='another matrix runner remained active after core chain completion')
         return 2

@@ -29,7 +29,7 @@ def artifact_native_lengths(path):
                     raw=base64.b64decode(val)
                     out['decoded_sizes'][osname]=len(raw)
                     out['decoded_sha256'][osname]=sha256_bytes(raw)
-                    if raw[:4]==b'NXS1':magic='nxs1-container'
+                    if raw[:4]==b'NXS1' and len(raw)>52:magic='nxs1-container'
                     elif raw[:4]==b'\x7fELF':magic='elf'
                     elif raw[:2]==b'MZ':magic='pe'
                     elif raw[:4] in (bytes((0xcf,0xfa,0xed,0xfe)),bytes((0xce,0xfa,0xed,0xfe)),bytes((0xca,0xfe,0xba,0xbe))):magic='macho'
@@ -51,10 +51,13 @@ def runtime_control(artifact,secrets_dir):
     for key in ('NX_SEAL_SHARD','NX_TABLE_SHARD','NIXON_LICENCE','NIXON_PROVENANCE_PUBKEY'):
         without.pop(key,None)
     for label,useenv in [('with_secrets',env),('without_secrets',without)]:
-        try:
-            p=subprocess.run([sys.executable,str(artifact.resolve())],env=useenv,text=True,capture_output=True,timeout=30,cwd=tempfile.mkdtemp(prefix='cloud-profile-control-'))
-            res[label]={'returncode':p.returncode,'stdout_sha256':hashlib.sha256(p.stdout.encode()).hexdigest(),'stdout_len':len(p.stdout),'stderr_len':len(p.stderr),'timeout':False}
-        except subprocess.TimeoutExpired:res[label]={'timeout':True}
+        # LA-1165: mkdtemp leak -- execution residue (plaintext, licence
+        # copies) persisted past validation.  Context-managed cleanup now.
+        with tempfile.TemporaryDirectory(prefix='cloud-profile-control-') as cwd:
+            try:
+                p=subprocess.run([sys.executable,str(artifact.resolve())],env=useenv,text=True,capture_output=True,timeout=30,cwd=cwd)
+                res[label]={'returncode':p.returncode,'stdout_sha256':hashlib.sha256(p.stdout.encode()).hexdigest(),'stdout_len':len(p.stdout),'stderr_len':len(p.stderr),'timeout':False}
+            except subprocess.TimeoutExpired:res[label]={'timeout':True}
     res['positive_ok']=res.get('with_secrets',{}).get('returncode')==0 and res.get('with_secrets',{}).get('stdout_sha256')==EXPECTED_STDOUT_SHA256
     res['negative_fail_closed']=res.get('without_secrets',{}).get('returncode') not in (0,None) and res.get('without_secrets',{}).get('stdout_len')==0
     return res
@@ -87,7 +90,15 @@ def validate_variant(variant,raw_root,secrets_root,build_root):
     natives=(out.get('artifact') or {}).get('native') or {}
     magic=natives.get('magic') or {}
     out['cross_platform_blob_presence']={k:bool((natives.get('decoded_sizes') or {}).get(k)) for k in ['windows','linux','darwin']}
-    out['cross_platform_magic_ok']=(magic.get('windows')=='nxs1-container' and magic.get('linux')=='nxs1-container' and magic.get('darwin')=='nxs1-container')
+    # LA-1164: an NXS1 wrapper is evidence of a CONTAINER, not of native
+    # content -- garbage inside a well-formed envelope satisfies the magic
+    # check.  The field is renamed to what it measures, and the native-
+    # content proof is delegated to the runtime execution control: a
+    # garbage blob cannot execute correctly with secrets, so positive_ok
+    # is the content evidence.  The gate below requires both.
+    out['cross_platform_wrapper_present']=(magic.get('windows')=='nxs1-container' and magic.get('linux')=='nxs1-container' and magic.get('darwin')=='nxs1-container')
+    out['cross_platform_magic_ok']=out['cross_platform_wrapper_present']  # backward-compat alias; see wrapper field for honest semantics
+    out['native_content_proof']=('runtime-execution' if (out.get('runtime_control') or {}).get('positive_ok') else 'none -- wrapper presence is not content proof')
     att=out['attestations']
     out['attestation_count']=len(att)
     out['attestation_all_hardening_ok']=bool(att) and all((x.get('hardening_ok') is True) for x in att.values())
