@@ -1951,3 +1951,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 - LA-575 (high): diversity fitness self-comparison dilution -- root-fixed: per-individual comparison pool excludes the genome being scored. Pins: tests/test_linefix_evolution.py.
 - LA-576 (high): tournament_size unused, no elitism -- root-fixed: real k-way tournament selection honoring tournament_size plus elitism carrying best genome unchanged into next generation. Pins: tests/test_linefix_evolution.py.
+
+- LA-1550 (medium): coverage accepted protection bookkeeping as transformation truth -- root-fixed: PipelineTracker now rejects bare/identical/hash-mismatched application records as unverified skips, recomputes SHA-256 before/after evidence from supplied content or bounded artifact snapshots, serializes the evidence contract, and coverage accepts only verified transformation records while exposing tampered or evidence-free recordings as uncovered. Existing call sites and tests were reconciled to supply real before/after evidence. Pins: tests/test_linefix_coverage_evidence.py.

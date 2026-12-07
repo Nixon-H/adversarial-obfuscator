@@ -166,6 +166,23 @@ def _check_protection_requested(opts, protection_name: str, func_name: str, pipe
     return checker()
 
 
+def _verified_recorded_application(details) -> bool:
+    """True only for tracker details carrying recomputed before/after evidence."""
+    if not isinstance(details, dict):
+        return False
+    evidence = details.get("transformation_evidence")
+    if not isinstance(evidence, dict):
+        return False
+    before = evidence.get("before_sha256")
+    after = evidence.get("after_sha256")
+    hex64 = lambda value: (isinstance(value, str) and len(value) == 64
+                           and all(ch in "0123456789abcdef" for ch in value))
+    return (details.get("evidence_status") == "verified-transformation"
+            and evidence.get("verification") == "sha256-recomputed"
+            and evidence.get("kind") in {"content_diff", "artifact_diff"}
+            and hex64(before) and hex64(after) and before != after)
+
+
 def generate_coverage_map(ir_module, pipeline_state=None):
     """
     Build a CoverageMap from an IR module and optional pipeline state.
@@ -213,9 +230,14 @@ def generate_coverage_map(ir_module, pipeline_state=None):
                 applied_list = fn_tracker_state.get("applied", [])
                 skipped_map = fn_tracker_state.get("skipped", {})
                 for pname in PROTECTION_NAMES:
-                    if pname in applied_list:
+                    recorded_details = fn_tracker_state.get("details", {}).get(pname, {})
+                    if pname in applied_list and _verified_recorded_application(recorded_details):
                         fn_cov.protections[pname] = True
-                        fn_cov.protection_details[pname] = fn_tracker_state.get("details", {}).get(pname, {})
+                        fn_cov.protection_details[pname] = recorded_details
+                    elif pname in applied_list:
+                        fn_cov.protections[pname] = False
+                        fn_cov.uncovered_paths.append(
+                            f"{pname}: recorded application lacked verified transformation evidence")
                     elif pname in skipped_map:
                         # A recorded skip is measured evidence that the
                         # protection pass did NOT transform this function.

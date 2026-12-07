@@ -30,6 +30,10 @@ from irgen.compile import IrModule, compile_py_to_ir
 # Positive Tests
 # =========================================================================
 
+def _transformation_evidence(tag="x"):
+    return {"before": "def f():\n    return 1\n",
+            "after": "def f():\n    return 1  # transformed-%s\n" % tag}
+
 
 def test_function_coverage_dataclass():
     fc = FunctionCoverage(
@@ -159,7 +163,7 @@ def test_merge_coverage_maps_multiple_functions():
 
 def test_pipeline_tracker_record():
     tracker = PipelineTracker()
-    tracker.record_protection("func_a", "VM", {"type": "state_isa", "opcodes": 128})
+    tracker.record_protection("func_a", "VM", {"type": "state_isa", "opcodes": 128}, evidence=_transformation_evidence("a"))
     state = tracker.get_function_state("func_a")
     assert "VM" in state["applied"]
     assert state["details"]["VM"]["type"] == "state_isa"
@@ -174,9 +178,9 @@ def test_pipeline_tracker_skip():
 
 def test_pipeline_tracker_summary():
     tracker = PipelineTracker()
-    tracker.record_protection("f1", "VM")
-    tracker.record_protection("f1", "ROP")
-    tracker.record_protection("f2", "VM")
+    tracker.record_protection("f1", "VM", evidence=_transformation_evidence("vm1"))
+    tracker.record_protection("f1", "ROP", evidence=_transformation_evidence("rop1"))
+    tracker.record_protection("f2", "VM", evidence=_transformation_evidence("vm2"))
     summary = tracker.get_summary()
     assert summary["total_functions"] == 2
     assert "VM" in summary["protections_applied"]
@@ -186,7 +190,7 @@ def test_pipeline_tracker_summary():
 
 def test_pipeline_tracker_to_dict():
     tracker = PipelineTracker()
-    tracker.record_protection("f1", "VM", {"key": "val"})
+    tracker.record_protection("f1", "VM", {"key": "val"}, evidence=_transformation_evidence("dict"))
     tracker.record_skip("f1", "ROP", "skip reason")
     d = tracker.to_dict()
     assert "f1" in d["functions"]
@@ -197,9 +201,9 @@ def test_pipeline_tracker_to_dict():
 
 def test_pipeline_tracker_multiple_functions():
     tracker = PipelineTracker()
-    tracker.record_protection("f1", "VM")
-    tracker.record_protection("f2", "ROP")
-    tracker.record_protection("f3", "FHE")
+    tracker.record_protection("f1", "VM", evidence=_transformation_evidence("vm1"))
+    tracker.record_protection("f2", "ROP", evidence=_transformation_evidence("rop2"))
+    tracker.record_protection("f3", "FHE", evidence=_transformation_evidence("fhe3"))
     summary = tracker.get_summary()
     assert summary["total_functions"] == 3
     assert summary["total_recordings"] == 3
@@ -271,7 +275,7 @@ def test_coverage_requires_positive_evidence_not_flags():
     # yields coverage for exactly the recorded protection.
     from scripts.coverage.pipeline_tracker import PipelineTracker
     tracker = PipelineTracker()
-    tracker.record_protection("f", "VM", {"detail": "compiled"})
+    tracker.record_protection("f", "VM", {"detail": "compiled"}, evidence=_transformation_evidence("compiled"))
     tracker.record_skip("f", "ROP", "no gadgets")
     state2 = type('PipelineState', (), {
         'opts': opts, 'globals': {"tracker": tracker}})()

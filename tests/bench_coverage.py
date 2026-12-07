@@ -94,7 +94,7 @@ def test_bench_pipeline_tracker_overhead(benchmark):
         tracker = PipelineTracker()
         for i in range(100):
             for p in PROTECTION_NAMES[:5]:
-                tracker.record_protection(f"func_{i}", p, {"key": i})
+                tracker.record_protection(f"func_{i}", p, {"key": i}, evidence={"before": str(i), "after": str(i) + p})
             if i % 5 == 0:
                 tracker.record_skip(f"func_{i}", "ROP", "bench skip")
         _ = tracker.get_summary()

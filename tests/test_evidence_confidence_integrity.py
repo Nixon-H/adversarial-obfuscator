@@ -273,7 +273,7 @@ class TestCoverageMapSkipEvidence:
 
         tracker = PipelineTracker()
         tracker.record_skip("small_fn", "ROP", "function too small for gadget chain")
-        tracker.record_protection("big_fn", "ROP", source="test", evidence_hash="ab" * 32)
+        tracker.record_protection("big_fn", "ROP", source="test", evidence={"before": "plain-ir", "after": "protected-ir"})
         State.globals = {"tracker": tracker}
         module = _FakeModule(["small_fn", "big_fn"])
         return generate_coverage_map(module, State())

@@ -61,7 +61,7 @@ def test_tracker_evidence_still_counts():
     from scripts.coverage.coverage_map import generate_coverage_map
     from scripts.coverage.pipeline_tracker import PipelineTracker
     tracker = PipelineTracker()
-    tracker.record_protection("trivial", "ROP", {"detail": "test"})
+    tracker.record_protection("trivial", "ROP", {"detail": "test"}, evidence={"before": "x", "after": "y"})
 
     class Opts:
         rop = True
