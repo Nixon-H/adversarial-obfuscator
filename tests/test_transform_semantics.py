@@ -377,7 +377,7 @@ def test_retry_after_accepts_http_date():
 def test_github_nested_timestamp_parser_returns_epoch_seconds():
     module = ast.parse(open(core_utils.__file__, encoding="utf-8").read())
     cls = next(n for n in module.body if isinstance(n, ast.ClassDef) and n.name == "GitHubBuildFarm")
-    trigger = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == "trigger_and_wait")
+    trigger = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == "_wait_on_jobs")
     parse_ts = next(
         n for n in ast.walk(trigger)
         if isinstance(n, ast.FunctionDef) and n.name == "parse_ts")

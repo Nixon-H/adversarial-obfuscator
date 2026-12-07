@@ -152,8 +152,12 @@ def test_migrate_multiprocess_missing_target_variant_rolls_back():
     fm = FragmentMigrator(mode="multiprocess")
     fragment = fm.create_fragment(0, {Platform.X86: b"\x90"})
     result = fm.atomic_migrate(fragment, Platform.ARM)
-    assert result.current_platform == Platform.X86
-    assert result.migration_count == 0
+    # LA-418 honest contract: failure is None, never a truthy rollback
+    # copy callers could mistake for success.  Rollback semantics means
+    # the ORIGINAL fragment object is never mutated by the failed attempt.
+    assert result is None
+    assert fragment.current_platform == Platform.X86
+    assert fragment.migration_count == 0
 
 
 def test_migrate_multiprocess_corrupted_target_checksum_rolls_back():
@@ -166,8 +170,12 @@ def test_migrate_multiprocess_corrupted_target_checksum_rolls_back():
         if v.platform == Platform.ARM:
             v.checksum = b"\x00" * 32  # no longer matches the code
     result = fm.atomic_migrate(fragment, Platform.ARM)
-    assert result.current_platform == Platform.X86
-    assert result.migration_count == 0
+    # LA-418 honest contract: failure is None, never a truthy rollback
+    # copy callers could mistake for success.  Rollback semantics means
+    # the ORIGINAL fragment object is never mutated by the failed attempt.
+    assert result is None
+    assert fragment.current_platform == Platform.X86
+    assert fragment.migration_count == 0
 
 
 # ── dist_attestation: worker lifetime must span idle gaps ──
@@ -182,22 +190,32 @@ def test_attest_node_worker_survives_idle_gap_beyond_timeout():
     ctx = multiprocessing.get_context("spawn")
     in_q, out_q = ctx.Queue(), ctx.Queue()
     challenge_timeout = 0.2
-    secret = os.urandom(32)
+    # Production key material (LA-423): the worker derives pair secrets
+    # locally from its own private key and the challenger's public key --
+    # it is never handed pair secrets.  The test must do the same.
+    from scripts.distributed.dist_attestation import (
+        _derive_pair_secret_distributed, _x25519_public)
+    worker_secret = os.urandom(32)
+    challenger_secret = os.urandom(32)
+    challenger_pub = _x25519_public(challenger_secret)
+    pubkeys = {0: challenger_pub, 1: _x25519_public(worker_secret)}
     proc = ctx.Process(
         target=_attest_node,
-        args=(1, secret, in_q, out_q, challenge_timeout, 3))
+        args=(1, worker_secret, pubkeys, in_q, out_q, challenge_timeout, 3))
     proc.start()
     try:
         # Stay idle well beyond the old challenge_timeout + 1 suicide
         # window, then deliver a valid challenge.
         time.sleep(challenge_timeout + 1.4)
-        pair_secret = os.urandom(32)
+        pair_secret = _derive_pair_secret_distributed(
+            challenger_secret, 0, _x25519_public(worker_secret), 1)
         data = struct.pack(">II", 0, 1) + b"\x00" * 16
-        sig = hashlib.sha256(pair_secret + data).digest()
+        import hmac as _hmac
+        sig = _hmac.new(pair_secret, data, hashlib.sha256).digest()
         challenge = AttestationChallenge(
             challenger_id=0, challenge_data=data + sig,
             timestamp=time.time(), deadline=time.time() + 30)
-        in_q.put((challenge, 1, pair_secret))
+        in_q.put((challenge, 1, 0))
         response = out_q.get(timeout=10)
         assert response.success is True
     finally:

@@ -237,7 +237,14 @@ def test_native_blob_probe_decodes_current_nxs1_counter_mode(tmp_path):
 
 def test_runtime_probe_redacts_exact_runtime_secret_values():
     mod = load_module('audit_d2_runtime_probe', 're-bench/tools/runtime_probe.py')
-    assert mod.redact_sensitive_text('abc shard123456 abc', ['shard123456']) == 'abc <redacted-runtime-secret> abc'
+    # The honest contract returns (text, fired, residual): a redaction
+    # that silently no-ops is indistinguishable from clean output, so the
+    # fired channel is load-bearing evidence, and residual leaks must be
+    # empty when redaction genuinely covered every form.
+    text, fired, residual = mod.redact_sensitive_text('abc shard123456 abc', ['shard123456'])
+    assert text == 'abc <redacted-runtime-secret> abc'
+    assert fired is True
+    assert residual == []
 
 
 def test_configured_solution_output_scrubber_detects_and_redacts_secret():

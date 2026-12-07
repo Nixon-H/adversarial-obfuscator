@@ -161,6 +161,38 @@ class _BindingRenamer(ast.NodeTransformer):
         return self.mapping.get(key, name)
 
     # -- visitors -----------------------------------------------------------
+    def visit_Call(self, node):
+        # Keyword arguments name the CALLEE's parameters, so they belong to
+        # the callee's scope namespace, not the caller's: renaming the
+        # parameter at the def without the keyword here produces
+        # "unexpected keyword argument" at runtime.  Resolve the callee the
+        # same way _maybe_rename does and rewrite each explicit keyword
+        # through the callee scope's mapping.  Attribute calls (methods)
+        # and unresolvable callees are left untouched -- conservative
+        # identity is the only safe answer when the callee namespace is
+        # not statically known.
+        func = node.func
+        if isinstance(func, ast.Name):
+            # The keyword names a parameter of the callee, whose mapping is
+            # keyed on the callee's OWN def node -- not the scope where the
+            # function name happens to bind.  Index every def once, keyed
+            # by (binding scope, original name), then resolve the callee's
+            # def node exactly the way _maybe_rename resolves the name.
+            binding = self._resolve(func.id)
+            if binding == "module":
+                name_scope = self._module_node
+            else:
+                name_scope = getattr(binding, "node", None)
+            defnode = self._def_index.get((id(name_scope), func.id)) if name_scope is not None else None
+            if defnode is not None:
+                for kw in node.keywords:
+                    if kw.arg is not None:
+                        key = (id(defnode), kw.arg)
+                        if key in self.mapping:
+                            kw.arg = self.mapping[key]
+        self.generic_visit(node)
+        return node
+
     def visit_Name(self, node):
         node.id = self._maybe_rename(node.id)
         return node
@@ -305,6 +337,17 @@ class _BindingRenamer(ast.NodeTransformer):
 
     def rename_module(self, tree, mapping):
         self._module_node = tree
+        # The def index must be built BEFORE any renaming mutates names in
+        # place: keyword lookup resolves callees by their original names.
+        self._def_index = {}
+        def index_defs(scope, container):
+            for child in ast.iter_child_nodes(container):
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    self._def_index[(id(scope), child.name)] = child
+                    index_defs(child, child)
+                elif isinstance(child, ast.stmt):
+                    index_defs(scope, child)
+        index_defs(tree, tree)
         self._push(tree)
         for stmt in tree.body:
             self.visit(stmt)
