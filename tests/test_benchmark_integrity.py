@@ -214,6 +214,12 @@ class TestIntegrityScore:
         verifier.detect_modification()
         score = verifier.compute_integrity_score()
         assert score == 100.0
+        # LA-1402: the perfect score on a first run is a baseline-
+        # establishment artifact, NOT verified integrity -- the honest
+        # signal must expose that no comparison ever happened.
+        assert verifier.baseline_compared is False, (
+            "first-run perfect score must be distinguishable from "
+            "comparison-verified integrity")
 
     def test_score_reduced_by_tampering(self, tmpdir):
         _make_bench(tmpdir, "bench_x.py", "original")
@@ -276,3 +282,14 @@ class TestNegativeCases:
         fp = verifier.finger_print_environment()
         modify = verifier.detect_modification(previous_fingerprint=fp)
         assert any(m["status"] == "intact" for m in modify)
+
+
+def test_comparison_run_reports_baseline_compared(tmpdir):
+    """The positive direction: when a real comparison baseline is supplied,
+    the verifier honestly reports that comparison occurred."""
+    _make_bench(tmpdir, "bench_c.py", "def bench_c():\n    assert 1\n")
+    verifier = BenchmarkIntegrityVerifier(root_dir=tmpdir)
+    verifier.tests_dir = tmpdir
+    baseline = verifier.hash_benchmark_files()
+    verifier.detect_tampering(previous_hashes=baseline)
+    assert verifier.baseline_compared is True

@@ -115,8 +115,17 @@ class AttackCaptureStore:
     ) -> AttackCapture:
         attack_id = str(uuid.uuid4())
         capture_time = datetime.now(timezone.utc).isoformat()
-        binary_hash = _sha256_file(binary_path) if os.path.exists(binary_path) else ""
-        source_hash = _sha256_file(source_path) if os.path.exists(source_path) else ""
+        # LA-1400: an explicitly-provided path that does not exist is
+        # invalid evidence -- the provenance record would claim attack
+        # results against an artifact that never existed. Empty string is
+        # the legitimate "no artifact" shape; anything else must exist.
+        for label, p in (("binary_path", binary_path), ("source_path", source_path)):
+            if p and not os.path.exists(p):
+                raise ValueError(
+                    "%s %r does not exist -- refusing to record attack "
+                    "evidence against a nonexistent artifact" % (label, p))
+        binary_hash = _sha256_file(binary_path) if binary_path else ""
+        source_hash = _sha256_file(source_path) if source_path else ""
         build_id = build_id or f"build_{int(time.time())}"
 
         cap = AttackCapture(

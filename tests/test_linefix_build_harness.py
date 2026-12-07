@@ -1786,3 +1786,29 @@ def test_la1397_glue_directly_tested():
     assert "test_verify_download_zip_refuses_unsigned" in src
     assert "test_verify_download_zip_refuses_tampered" in src
     assert "intentionally NOT imported" not in src
+
+
+def test_la1400_nonexistent_capture_refused():
+    src = open(ROOT + "/scripts/attack_replay/capture.py", encoding="utf-8").read()
+    assert "refusing to record attack" in src
+    tsrc = open(ROOT + "/tests/test_attack_replay.py", encoding="utf-8").read()
+    assert 'binary_path="/nonexistent"' in tsrc and "does not exist" in tsrc
+
+
+def test_la1402_baseline_compared_signal():
+    src = open(ROOT + "/scripts/benchmark_integrity/integrity.py", encoding="utf-8").read()
+    assert "baseline_compared" in src
+    tsrc = open(ROOT + "/tests/test_benchmark_integrity.py", encoding="utf-8").read()
+    assert "test_comparison_run_reports_baseline_compared" in tsrc
+
+
+def test_la1403_empty_registry_fails():
+    src = open(ROOT + "/tests/test_build_phases_security.py", encoding="utf-8").read()
+    assert 'pytest.skip("ATTACK_VECTORS registry unavailable")' not in src
+    assert "ATTACK_VECTORS registry is empty" in src
+
+
+def test_la1408_redundant_anchors_pin():
+    src = open(ROOT + "/tests/test_replay_rollback_rows.py", encoding="utf-8").read()
+    assert "test_row7_deleting_one_anchor_no_longer_erases_the_mark" in src
+    assert "compromise_evidence" in src

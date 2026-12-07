@@ -276,14 +276,25 @@ class TestReplay:
             assert store.count() == 0
 
     def test_capture_no_files(self):
+        """LA-1400: empty paths are the legitimate no-artifact shape;
+        nonexistent paths are invalid evidence and must be refused."""
+        import pytest as _pytest
         from scripts.attack_replay.capture import AttackCaptureStore
         with tempfile.TemporaryDirectory() as tmp:
             store = AttackCaptureStore(tmp)
             cap = store.capture(
                 attack_type="angr",
                 results={"status": "completed"},
-                binary_path="/nonexistent",
-                source_path="/nonexistent",
+                binary_path="",
+                source_path="",
             )
             assert cap.binary_hash == ""
             assert cap.source_hash == ""
+            # the decisive direction: nonexistent is not empty
+            with _pytest.raises(ValueError, match="does not exist"):
+                store.capture(
+                    attack_type="angr",
+                    results={"status": "completed"},
+                    binary_path="/nonexistent",
+                    source_path="/nonexistent",
+                )

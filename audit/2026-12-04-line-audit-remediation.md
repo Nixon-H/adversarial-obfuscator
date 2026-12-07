@@ -2627,3 +2627,8 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1398 (high): the python3 check is meaningful now -- verifies the interpreter is actually Python 3 instead of importing sys (trivially true since you are already running Python). Test pins satisfaction derives from the interpreter alone and is not FHE-capability evidence.
 
 - LA-1397 (high): the untested-glue premise was stale -- the import-time log redirect had already been removed. The central verify-before-extract gate (_verify_download_zip) is now directly tested in all three directions: validly-signed accepts, unsigned refuses, tampered-sibling refuses. Diagnostic: sidecars are IN-ZIP members, not external files.
+
+- LA-1400 (high): attack capture refuses nonexistent binary/source paths as invalid evidence; empty string remains the legitimate no-artifact shape. Both directions pinned.
+- LA-1402 (high): first-run baseline establishment is honestly distinguishable from verified integrity via baseline_compared; positive direction pinned (comparison runs report True).
+- LA-1403 (medium): knowledge-graph integration test fails instead of skipping when the static in-repo registry is empty.
+- LA-1408 (critical): verified already root-fixed in-tree -- redundant anchors, downgrade refusal after partial deletion, compromise evidence surfacing all pinned.

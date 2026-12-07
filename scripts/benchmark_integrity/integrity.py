@@ -49,6 +49,7 @@ class BenchmarkIntegrityVerifier:
         self.file_hashes: dict[str, str] = {}
         self.env_fingerprint: dict = {}
         self.tamper_detection: list[dict] = []
+        self.baseline_compared = False
         self.replay_detection: list[dict] = []
         self.modification_detection: list[dict] = []
 
@@ -147,6 +148,10 @@ class BenchmarkIntegrityVerifier:
         self.tamper_detection = []
         current = self.hash_benchmark_files()
         if previous_hashes is None:
+            # LA-1402: recording a baseline is NOT a comparison -- no tamper
+            # verdict exists yet, so downstream scoring must not read this
+            # as verified-clean integrity.
+            self.baseline_compared = False
             for fname, h in current.items():
                 self.tamper_detection.append({
                     "file": fname,
@@ -154,6 +159,7 @@ class BenchmarkIntegrityVerifier:
                     "status": "baseline_set",
                 })
             return self.tamper_detection
+        self.baseline_compared = True
         all_files = set(current.keys()) | set(previous_hashes.keys())
         for fname in sorted(all_files):
             entry: dict = {"file": fname}

@@ -298,8 +298,12 @@ def test_default_knowledge_graph_feeds_attack_surface_diagram(tmp_path):
     from scripts.artifacts.diagram_generator import generate_attack_surface_diagram
 
     kg = knowledge_graph_data()
-    if not kg["attack_vectors"]:
-        pytest.skip("ATTACK_VECTORS registry unavailable")
+    # LA-1403: the registry is static in-repo data -- empty means broken,
+    # not unavailable. Skipping removed exactly the integration evidence
+    # this test exists to provide.
+    assert kg["attack_vectors"], (
+        "ATTACK_VECTORS registry is empty -- the integration this test "
+        "verifies has no input")
     out = generate_attack_surface_diagram(kg, str(tmp_path / "attack.mmd"))
     assert "attack_0" in out
     assert os.path.exists(tmp_path / "attack.mmd")
