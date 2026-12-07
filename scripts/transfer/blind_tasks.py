@@ -32,7 +32,24 @@ to do with the spec.
 Nothing in this file was tuned against obfuscated output. The properties are
 transcriptions of the docstrings' own examples plus the general rule the
 docstring states.
+LA-988 honesty declaration: docstring-derived authorship controls
+self-consistency bias only.  The properties still encode exact input-output
+examples as executable checks -- oracle vectors -- so this suite's attacker
+is oracle-assisted, not specification-only, and passing candidates are
+pointwise-consistent rather than functionally equivalent.  The independence
+control and the oracle strength are separate axes; this module controls the
+first and inherits the second.
+
 """
+
+# Machine-readable declaration (LA-988).
+ATTACKER_MODEL = {
+    "model": "oracle_assisted",
+    "properties_encode_expected_outputs": True,
+    "independent_authorship_removes_oracle_strength": False,
+    "passing_implies_functional_equivalence": False,
+}
+
 
 import os
 import types

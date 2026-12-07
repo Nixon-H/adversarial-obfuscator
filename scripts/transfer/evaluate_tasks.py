@@ -114,15 +114,36 @@ def evaluate(task_name, k, seed):
             if ok:
                 passing.append(name)
 
-        # 3. comparison
-        hit = bool(set(passing) & set(truth))
+        # 3. comparison -- LA-991 root fix: overlap-hit alone rewards
+        # keeping every candidate (it hits whenever the target survives),
+        # measuring neither unique identification nor precision.  The
+        # comparison now reports the full confusion structure:
+        inter = set(passing) & set(truth)
+        hit = bool(inter)
+        false_positives = sorted(set(passing) - set(truth))
+        precision = (len(inter) / len(passing)) if passing else 0.0
+        # unique_identification: exactly one candidate passes AND it is the
+        # truth -- the only reading of "the attacker identified the target"
+        # that cannot be gamed by keeping everything.
+        unique_identification = (
+            len(passing) == 1 and passing[0] in truth)
+        # exact_match: the passing set is exactly the truth set.
+        exact_match = set(passing) == set(truth) and bool(truth)
         return {
             "task": task_name, "k": k, "seed": seed,
             "n_functions": len(funcs),
             "truth": len(truth),
             "passing": len(passing),
+            # retained for continuity, no longer the headline metric:
             "attacker_hit": hit,
+            "overlap_hit_is_identification": False,
             "unique": len(truth) == 1,
+            # LA-991 identification-quality metrics:
+            "unique_identification": unique_identification,
+            "exact_match": exact_match,
+            "precision": round(precision, 4),
+            "false_positive_count": len(false_positives),
+            "false_positives": false_positives,
         }
 
 

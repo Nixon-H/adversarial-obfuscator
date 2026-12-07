@@ -8,7 +8,22 @@ licence retained in the file.
 The functions are value-returning helpers with doctested contracts, which is why
 this module yielded 49 documented candidates where `six.py` yielded none. The
 siblings are the library's own other functions.
+
+LA-988 honesty declaration: independent authorship of this task set reduces
+self-consistency bias but does NOT change the attacker model.  The executable
+properties still encode exact input-output examples -- oracle vectors -- so
+the attacker remains oracle-assisted rather than specification-only, and
+passing candidates are pointwise-consistent, not established as functionally
+equivalent.  Results here must be read under that model.
 """
+
+# Machine-readable declaration (LA-988).
+ATTACKER_MODEL = {
+    "model": "oracle_assisted",
+    "properties_encode_expected_outputs": True,
+    "independent_authorship_removes_oracle_strength": False,
+    "passing_implies_functional_equivalence": False,
+}
 
 import os
 import types
