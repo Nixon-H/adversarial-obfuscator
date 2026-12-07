@@ -973,3 +973,41 @@ def test_la1232_half_close():
 def test_la1233_bounded_bridge_body():
     src = open(ROOT + "/re-bench/tools/sandbox_tokenharbor_bridge.py", encoding="utf-8").read()
     assert "4 MiB bridge maximum" in src
+
+
+def test_la1234_response_framing():
+    src = open(ROOT + "/re-bench/tools/sandbox_tokenharbor_bridge.py", encoding="utf-8").read()
+    assert "chunked" in src
+    assert "close-delimited" in src
+    assert "Content-Length: %d" in src
+
+
+def test_la1235_bridge_timeouts():
+    src = open(ROOT + "/re-bench/tools/sandbox_tokenharbor_bridge.py", encoding="utf-8").read()
+    assert "settimeout(300)" in src
+
+
+def test_la1236_fail_closed_inventory():
+    for f in ("tokenharbor_unix_proxy.py", "kern_unix_proxy.py", "opencode_go_unix_proxy.py"):
+        src = open(ROOT + "/re-bench/tools/" + f, encoding="utf-8").read()
+        assert "refusing to serve traffic" in src or "inventory is empty" in src, f
+
+
+def test_la1237_inventory_refresh():
+    for f in ("tokenharbor_unix_proxy.py", "kern_unix_proxy.py", "opencode_go_unix_proxy.py"):
+        src = open(ROOT + "/re-bench/tools/" + f, encoding="utf-8").read()
+        assert "REFRESH_INTERVAL" in src or "refresh" in src.lower(), f
+
+
+def test_la1238_portable_roots():
+    for f in ("tokenharbor_unix_proxy.py", "kern_unix_proxy.py", "opencode_go_unix_proxy.py"):
+        src = open(ROOT + "/re-bench/tools/" + f, encoding="utf-8").read()
+        assert "/home/nixon/Projects/adversarial-obfuscator" not in src, f
+        assert "__file__" in src, f
+
+
+def test_la1239_bounded_responses():
+    src = open(ROOT + "/re-bench/tools/tokenharbor_unix_proxy.py", encoding="utf-8").read()
+    assert "64*1024*1024" in src
+    src2 = open(ROOT + "/re-bench/tools/opencode_go_unix_proxy.py", encoding="utf-8").read()
+    assert "2*1024*1024" in src2

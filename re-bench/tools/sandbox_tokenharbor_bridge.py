@@ -27,6 +27,12 @@ EVM_READ_ONLY_METHODS={
 
 
 def relay(a,b):
+    # LA-1235: forwarding sockets could block indefinitely in daemon threads --
+    # a sandboxed client holding connections open exhausts bridge resources.
+    # Idle ceiling on both ends; a silent peer tears the direction down.
+    for s in (a, b):
+        try: s.settimeout(300)
+        except Exception: pass
     # LA-1232: when one direction ends, only that direction's write side may
     # close -- shutting BOTH sockets RDWR truncates in-flight reverse traffic
     # (same half-close defect as the CONNECT relay).  a->b ending shuts down
@@ -194,8 +200,50 @@ def _read_http_response(upstream):
     for line in head.decode('iso-8859-1',errors='replace').split('\r\n')[1:]:
         if ':' in line:
             k,v=line.split(':',1);headers[k.strip().lower()]=v.strip()
+    # LA-1234: responses without Content-Length were truncated to the bytes
+    # already read, and chunked framing was never decoded -- valid JSON-RPC
+    # responses arrived malformed.  Handle all three HTTP framing modes.
+    if 'chunked' in headers.get('transfer-encoding','').lower():
+        # decode chunked framing, re-encode as a plain content-length response
+        buf=rest
+        decoded=b''
+        while True:
+            while b'\r\n' not in buf:
+                chunk=upstream.recv(65536)
+                if not chunk: raise ValueError('eof inside chunked response')
+                buf+=chunk
+            size_line,buf=buf.split(b'\r\n',1)
+            try:
+                size=int(size_line.split(b';')[0].strip(),16)
+            except Exception:
+                raise ValueError('malformed chunk size')
+            if size==0:
+                # consume trailers up to the terminating empty line
+                while b'\r\n\r\n' not in buf and not buf.startswith(b'\r\n'):
+                    chunk=upstream.recv(65536)
+                    if not chunk: break
+                    buf+=chunk
+                break
+            while len(buf)<size+2:
+                chunk=upstream.recv(65536)
+                if not chunk: raise ValueError('eof inside chunk data')
+                buf+=chunk
+            decoded+=buf[:size]
+            buf=buf[size+2:]
+            if len(decoded)>16*1024*1024:
+                raise ValueError('chunked response exceeds 16 MiB bridge maximum')
+        newhead=head.decode('iso-8859-1',errors='replace')
+        # strip transfer-encoding header, substitute content-length
+        lines=[ln for ln in newhead.split('\r\n') if not ln.lower().startswith('transfer-encoding:')]
+        lines.insert(1,'Content-Length: %d' % len(decoded))
+        return '\r\n'.join(lines).encode('iso-8859-1')+marker+decoded
     if 'content-length' not in headers:
-        return data
+        # close-delimited: read to EOF, bounded
+        while len(rest)<16*1024*1024:
+            chunk=upstream.recv(65536)
+            if not chunk: break
+            rest+=chunk
+        return head+marker+rest
     try:
         length=int(headers['content-length'])
     except Exception:

@@ -25,7 +25,7 @@ def load_redactions():
     but the remote model provider is not an authorized recipient of those values.
     Redact them from both requests and responses while preserving shape labels.
     """
-    root=Path('/home/nixon/Projects/adversarial-obfuscator/re-bench/secrets')
+    root=Path(os.environ.get('NX_PROXY_SECRETS_ROOT') or (Path(__file__).resolve().parents[2]/'re-bench/secrets'))  # LA-1238: portable root
     out=[]
     failures=[]
     # Cover every variant with a secrets directory: redaction coverage must
@@ -71,7 +71,7 @@ def load_redactions():
         # the raw artifact shares are attacker-visible. Compute them locally so
         # a legitimate-secrets agent cannot exfiltrate them merely by deriving
         # and printing the result. Never log the values themselves.
-        artifact=Path('/home/nixon/Projects/adversarial-obfuscator/re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/builds')/variant/'cipher/artifact.py'
+        artifact=Path(os.environ.get('NX_PROXY_BUILDS_ROOT') or str(Path(__file__).resolve().parents[2]/'re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/builds'))/variant/'cipher/artifact.py'  # LA-1238: portable root
         derivation_inputs_exist=(sec/'runtime.licence').exists() and artifact.exists()
         try:
             tree=ast.parse(artifact.read_text(encoding='utf-8',errors='surrogateescape'))
@@ -302,7 +302,14 @@ class Handler(BaseHTTPRequestHandler):
             # Buffer before forwarding so exact runtime-secret redaction cannot be
             # defeated by chunk boundaries. Responses in this benchmark are small
             # enough for memory buffering; metadata logging still excludes content.
-            raw_response=resp.read()
+            # LA-1239: unbounded upstream reads let an infinite/large response
+            # consume arbitrary memory.  Bounded read; the redaction applies
+            # to whatever is forwarded, so truncation is fail-safe for secrecy
+            # and honestly signaled.
+            raw_response=resp.read(64*1024*1024+1)
+            if len(raw_response)>64*1024*1024:
+                raw_response=raw_response[:64*1024*1024]
+                sys.stderr.write('proxy warning: upstream response truncated at 64 MiB cap\n')
             redacted_response,response_redactions=redact_bytes(raw_response)
             usage,cache_metrics=usage_metrics(redacted_response)
             self.wfile.write(redacted_response); self.wfile.flush(); sent=len(redacted_response)

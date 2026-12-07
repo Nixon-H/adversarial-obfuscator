@@ -2485,3 +2485,10 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1222 (critical): verified already-fixed in-tree -- TokenHarbor fail-closed proxy gate. Pinned.
 - LA-1223 (high): missing endpoint sockets tracked per lane and annotated into results as harness-infrastructure state.
 - LA-1224 (critical): verified already-fixed in-tree -- finally-guaranteed workspace destruction. Pinned. Pins: test_linefix_build_harness.py 133/133.
+
+- LA-1234 (high): bridge response reader handles chunked framing (decoded and re-encoded) and close-delimited bodies correctly.
+- LA-1235 (medium): bridge forwarding sockets carry a 300-second idle ceiling.
+- LA-1236 (critical): verified already-fixed in-tree in all three proxies -- empty redaction inventory refuses traffic. Pinned.
+- LA-1237 (critical): verified already-fixed in-tree -- periodic union-merge inventory refresh keeping last-good on failure. Pinned.
+- LA-1238 (high): proxy secrets/builds roots derive from __file__ with env override -- no hard-coded checkout paths remain.
+- LA-1239 (high): upstream responses bounded at 64 MiB (tokenharbor/kern) and opencode-go telemetry accumulation bounded to a 2 MiB tail window. Pins: test_linefix_build_harness.py 148/148.

@@ -33,7 +33,7 @@ def load_redactions(root=None):
     ``root`` is injectable for tests; production uses the hardcoded secrets tree.
     """
     if root is None:
-        root=os.environ.get('NX_PROXY_SECRETS_ROOT') or '/home/nixon/Projects/adversarial-obfuscator/re-bench/secrets'
+        root=os.environ.get('NX_PROXY_SECRETS_ROOT') or str(Path(__file__).resolve().parents[2]/'re-bench/secrets')  # LA-1238: portable root
     root=Path(root)
     out=[]
     failures=[]
@@ -66,7 +66,7 @@ def load_redactions(root=None):
         # exist, derivation failure means licence-derived values are exfiltratable
         # but unredacted — fatal. If the artifact does not exist, the derived values
         # do not exist either, so there is nothing to leak and skipping is correct.
-        artifact=Path('/home/nixon/Projects/adversarial-obfuscator/re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/builds')/variant/'cipher/artifact.py'
+        artifact=Path(os.environ.get('NX_PROXY_BUILDS_ROOT') or str(Path(__file__).resolve().parents[2]/'re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/builds'))/variant/'cipher/artifact.py'  # LA-1238: portable root
         derivation_inputs_exist=lic_path.exists() and artifact.exists()
         # Audit R1: prefer the pre-generated derivation manifest when present.
         # Packed variants bury the blob constants under ~25 encode/exec layers
@@ -362,7 +362,11 @@ class Handler(BaseHTTPRequestHandler):
             pending=b''; raw_response=b''; sent=0
             def emit(data,final=False):
                 nonlocal pending,raw_response,sent,response_redactions
-                raw_response+=data
+                # LA-1239: raw_response accumulated the entire upstream stream
+                # unboundedly for end-of-stream usage extraction.  The usage
+                # object arrives in the final SSE chunks, so a bounded tail
+                # window preserves metrics while capping memory.
+                raw_response=(raw_response+data)[-2*1024*1024:]
                 pending+=data
                 if final:
                     out=pending;pending=b''
