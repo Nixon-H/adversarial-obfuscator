@@ -287,14 +287,48 @@ class SelfChecker:
                 ))
                 score -= 5.0
 
-            imports = [n.names[0].name if hasattr(n, 'names') and n.names and hasattr(n.names[0], 'name') else ''
-                       for n in ast.walk(tree) if isinstance(n, ast.Import)]
-            unsafe = [i for i in imports if i in ('pickle', 'marshal', 'shelve', 'subprocess', 'os', 'eval', 'exec', '__import__')]
+            # LA-875: the pre-fix inspected only bare `import x` nodes --
+            # `from pickle import loads`, dynamic __import__, importlib
+            # usage, and direct eval/exec CALLS all escaped detection,
+            # while ordinary os/subprocess imports were categorically
+            # penalized without use context.  Detection is now
+            # construct-aware: dangerous deserialization modules in any
+            # import form, dynamic-import machinery, and eval/exec call
+            # sites; os/subprocess alone no longer penalize since their
+            # legitimate use dominates this codebase.
+            dangerous_modules = ('pickle', 'marshal', 'shelve')
+            unsafe: list[str] = []
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        root = alias.name.split(".")[0]
+                        if root in dangerous_modules:
+                            unsafe.append(alias.name)
+                elif isinstance(node, ast.ImportFrom):
+                    if node.module and node.module.split(".")[0] in dangerous_modules:
+                        unsafe.append(f"from {node.module}")
+                elif isinstance(node, ast.Call):
+                    func = node.func
+                    dotted = ""
+                    parts = []
+                    while isinstance(func, ast.Attribute):
+                        parts.append(func.attr)
+                        func = func.value
+                    if isinstance(func, ast.Name):
+                        parts.append(func.id)
+                    dotted = ".".join(reversed(parts))
+                    if dotted in ("eval", "exec", "__import__"):
+                        unsafe.append(f"{dotted}() call")
+                    elif dotted in ("importlib.import_module", "importlib.__import__"):
+                        unsafe.append(f"{dotted}() dynamic import")
+                    elif dotted.endswith(".loads") and any(
+                            m in dotted for m in dangerous_modules):
+                        unsafe.append(f"{dotted}() deserialization")
             if unsafe:
                 findings.append(VerificationFinding(
                     category="source", severity="major",
-                    title="Potentially unsafe imports",
-                    description=f"Source imports: {', '.join(unsafe)}",
+                    title="Potentially unsafe constructs",
+                    description=f"Dangerous constructs in source: {', '.join(sorted(set(unsafe))[:8])}",
                     recommendation="Consider sandboxing or replacing unsafe modules",
                     file=payload_path,
                 ))
@@ -1180,6 +1214,10 @@ class SelfChecker:
     # ------------------------------------------------------------------ #
     def run(self, payload_path: Optional[str] = None) -> VerificationReport:
         """Run all ten audit categories and produce a composite VerificationReport with overall score and grade."""
+        # LA-879: the pre-fix never reset self.findings -- calling run()
+        # twice on one SelfChecker duplicated findings and inflated
+        # severity counts.  Each run now starts from a clean slate.
+        self.findings = []
         categories: Dict[str, VerificationCategory] = {}
         categories["source"] = self.scan_source(payload_path)
         categories["tests"] = self.scan_tests()

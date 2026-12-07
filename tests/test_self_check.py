@@ -286,13 +286,32 @@ class TestSelfCheckerSource:
             os.unlink(path)
 
     def test_check_source_unsafe_imports(self):
+        # LA-875 reconciliation: the pre-fix categorically penalized
+        # ordinary os/subprocess imports with no use context -- the
+        # audit finding itself classifies that as a defect.  Detection
+        # now targets genuinely dangerous constructs: dangerous
+        # deserialization modules (any import form), eval/exec calls,
+        # and dynamic-import machinery.
         with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:
-            f.write("import os\nimport subprocess\ndef run():\n    return 1\n")
+            f.write("from pickle import loads\ndef run():\n    return 1\n")
             path = f.name
         try:
             auditor = SelfChecker()
             cat = auditor.scan_source(path)
             assert any("unsafe" in f.title.lower() for f in cat.findings)
+        finally:
+            os.unlink(path)
+
+    def test_check_source_plain_os_not_flagged(self):
+        # LA-875: ordinary os/subprocess use without dangerous
+        # constructs must NOT be flagged as unsafe.
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:
+            f.write("import os\ndef run():\n    return os.getcwd()\n")
+            path = f.name
+        try:
+            auditor = SelfChecker()
+            cat = auditor.scan_source(path)
+            assert not any("unsafe" in f.title.lower() for f in cat.findings)
         finally:
             os.unlink(path)
 
