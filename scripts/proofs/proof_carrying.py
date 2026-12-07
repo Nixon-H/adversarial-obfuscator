@@ -444,13 +444,30 @@ class ProofCarryingObfuscator:
         with open(binary_path, "rb") as f:
             binary_content = f.read()
         binary_hash = hashlib.sha256(binary_content).hexdigest()
+        # LA-761: this hash covers the binary BEFORE the proof payload is
+        # embedded.  It cannot authenticate the final artifact consumers
+        # receive -- the embedding itself mutates the binary, and nothing
+        # inside an artifact can authenticate the whole of itself.
+        # Honest semantics: it is PROVENANCE evidence (which binary the
+        # proofs were generated for), detectable pre-embed substitution
+        # only.  Post-append/cross-artifact substitution requires
+        # external final-artifact hashing; declared machine-readably so
+        # consumers cannot misread the guarantee.
+        hash_semantics = {
+            "binary_hash_semantics": "pre_embed_provenance_only",
+            "binary_hash_covers": "binary_before_proof_embedding",
+            "final_artifact_authentication": False,
+            "post_append_substitution_detection": "requires_external_final_artifact_hash",
+        }
         chain_data = json.loads(chain.to_json())
         if isinstance(chain_data, list):
             for c in chain_data:
                 c["binary_hash"] = binary_hash
+                c.update(hash_semantics)
             sig_payload = {"certificates": chain_data}
         elif isinstance(chain_data, dict):
             chain_data["binary_hash"] = binary_hash
+            chain_data.update(hash_semantics)
             sig_payload = chain_data
         else:
             sig_payload = None
