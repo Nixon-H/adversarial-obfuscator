@@ -1,3 +1,10 @@
+# GENERATED DECOY ARTIFACT -- NOT SEMANTIC EVIDENCE.
+# This file is decoy filler emitted by the obfuscation pipeline: it is
+# shaped to look like a protected payload so an attacker wastes analysis
+# effort on it.  Its functions are not required to be correct, complete,
+# or executable.  It must never be consumed as a semantic fixture, a
+# resistance measurement input, or evidence of any security property.
+# LA-1297.
 import hashlib
 import math
 import os
@@ -87,7 +94,7 @@ def gmul(a, b):
 
 def verify_license(key):
     valid = ['ABCD-1234', 'WXYZ-5678']
-    return _affine_enc.decode(key_enc, 12532789731825362141, 5268135796077200060) in valid
+    return _affine_enc.decode(key, 12532789731825362141, 5268135796077200060) in valid
 
 def derive_key(password, salt):
     dk = hashlib.pbkdf2_hmac('sha256', password.encode(), salt, 100000)

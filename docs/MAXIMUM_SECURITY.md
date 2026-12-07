@@ -295,6 +295,9 @@ export NIXON_DEPLOY_CHAIN=polygon                 # or base, arbitrum, ethereum
 export NIXON_DEPLOY_RPC=https://polygon-rpc.com   # optional; the preset RPC is the default
 export NIXON_DEPLOY_KEY=<Trust Wallet private key>
 export NIXON_DEPLOY_OWNER=<Trust Wallet address>
+# optional: set NIXON_DEPLOY_ALLOW_CHAIN_MISMATCH=1 to proceed when the RPC
+# reports a different chain id than the preset expects -- without it the
+# deploy aborts rather than spend real gas on the wrong network
 python3 scripts/deploy_erc721_licence.py
 ```
 

@@ -40,7 +40,10 @@ def _cli_flags():
     """Every add_argument flag in pipeline.py, across all subcommands."""
     with open(PIPELINE, encoding="utf-8") as fh:
         src = fh.read()
-    return sorted(set(re.findall(r"add_argument\('(--[a-z0-9-]+)'", src)))
+    # LA-1293: the single-quote-only regex silently dropped every
+    # double-quoted add_argument flag before parametrization -- those flags
+    # could be undocumented while the completeness test passed.
+    return sorted(set(re.findall(r"add_argument\(['\"](--[a-z0-9-]+)['\"]", src)))
 
 
 def _env_vars():

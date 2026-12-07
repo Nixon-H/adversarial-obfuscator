@@ -2528,3 +2528,8 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1287 (medium): artifact-only oracle guard strengthened to dataflow-aware alias detection plus interface-contract pins (develop/apply must not accept oracle parameters).
 - LA-1288 (medium): bench files wired with smoke-test wrappers -- 18 benchmarks now genuinely execute in routine validation (35s bounded).
 - LA-1291 (medium): microjit rewrites pinned to exact architectural semantics (mov rcx,rbx encoding, displacement arithmetic) instead of byte-difference only. Pins: test_linefix_build_harness.py 195/195.
+
+- LA-1293 (high): flag inventory regex now quote-agnostic; latent erosion closed (no currently-missed flags). Also fixed the preexisting red: NIXON_DEPLOY_ALLOW_CHAIN_MISMATCH documented in MAXIMUM_SECURITY.md.
+- LA-1295 (high): verified already-fixed in-tree -- cross-process memory-isolation probe with shared-memory positive control, honest scoping, device-mode fails closed unmeasured. Pinned.
+- LA-1296 (high): GPU test suite honestly relabeled as CPU-simulator coverage with coverage-limitation declaration.
+- LA-1297 (high): decoy fixture labeled as non-evidentiary generated filler -- consumption as semantic evidence forbidden by declaration. Pins: test_linefix_build_harness.py 199/199.

@@ -1320,3 +1320,29 @@ def test_la1291_exact_architectural_pins():
     src = open(ROOT + "/tests/advanced_protection/test_test_microjit.py", encoding="utf-8").read()
     assert "0x48, 0x89, 0xd9" in src
     assert "0x48, 0x89, 0x45, 0x08" in src
+
+
+def test_la1293_quote_agnostic_flags():
+    src = open(ROOT + "/tests/test_maximum_doc_completeness.py", encoding="utf-8").read()
+    assert "LA-1293" in src
+    assert "double-quoted" in src
+
+
+def test_la1295_adversarial_controls():
+    src = open(ROOT + "/tests/test_hybrid_protection.py", encoding="utf-8").read()
+    assert "positive_control_shared_memory_visible" in src
+    assert "process_boundary_tested" in src
+
+
+def test_la1296_simulator_labeling():
+    src = open(ROOT + "/tests/test_gpu_execution.py", encoding="utf-8").read()
+    assert "SIMULATOR" in src
+    assert "TestGPUExecutorSimulator" in src
+    assert "GPU execution coverage" in src
+    assert "use_gpu=False" in src
+
+
+def test_la1297_decoy_labeled():
+    src = open(ROOT + "/tests/test_data/test_multi_func.py.decoy.py", encoding="utf-8").read()
+    assert src.startswith("# GENERATED DECOY ARTIFACT")
+    assert "never be consumed as a semantic fixture" in src

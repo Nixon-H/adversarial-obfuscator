@@ -1,3 +1,13 @@
+"""GPU-executor SIMULATOR tests.
+
+LA-1296: every executor below is constructed with use_gpu=False -- this
+suite exercises the CPU software-fallback path only.  It never reaches a
+real GPU backend, device-memory model, or driver failure mode, and must
+not be cited as GPU execution coverage.  The class/test names are scoped
+accordingly.  Device-mode measurement fails closed as unmeasured in the
+product (see hybrid_protection.verify_memory_isolation); real GPU coverage
+requires hardware this CI does not have.
+"""
 import os
 import sys
 import pytest
@@ -5,12 +15,8 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 
-class TestGPUExecutor:
-    """
-    TestGPUExecutor
-    
-    Positive test cases for gpuexecutor.
-    """
+class TestGPUExecutorSimulator:
+    """CPU software-fallback behavior of the GPU executor API surface."""
     def test_gpu_available_check(self):
         from scripts.gpu.gpu_execution import is_gpu_available
         result = is_gpu_available()
