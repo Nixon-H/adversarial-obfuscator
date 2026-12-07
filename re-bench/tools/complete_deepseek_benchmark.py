@@ -71,6 +71,7 @@ def chain_finished():
 
 
 def main():
+    globals()['_RUN_STARTED'] = time.time()
     import fcntl
     fh=open(LOCK,'a+')
     try:fcntl.flock(fh.fileno(),fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -130,7 +131,12 @@ def main():
     write_state(phase='aggregate',retry_notes=retry_notes)
     step_rcs = {}
     step_rcs['aggregate'] = run([sys.executable,ROOT/'re-bench/tools/summarize_deepseek_benchmark.py'],logname='deepseek-aggregate')
-    step_rcs['cache_summary'] = run([sys.executable,ROOT/'re-bench/tools/summarize_opencode_go_cache.py','--since','1795705047','--out',str(RAW/'opencode_go_cache_summary.json')],logname='deepseek-cache-summary')
+    # LA-1170: the hard-coded 1795705047 cutoff silently mixed unrelated
+    # runs into the aggregate and excluded earlier telemetry with no
+    # explanation.  The window is now scoped to THIS orchestration's start
+    # time, which is the run the summary accompanies.
+    since_ts = str(int(globals().get('_RUN_STARTED') or 0))
+    step_rcs['cache_summary'] = run([sys.executable,ROOT/'re-bench/tools/summarize_opencode_go_cache.py','--since',since_ts,'--out',str(RAW/'opencode_go_cache_summary.json')],logname='deepseek-cache-summary')
 
     # Redact only after all benchmark jobs have stopped; otherwise legitimate
     # live workspaces intentionally contain runtime secrets.

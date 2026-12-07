@@ -78,7 +78,22 @@ def main():
             try: pid=int(pf.read_text().strip())
             except Exception: continue
             try:
-                os.kill(pid,0); running.append(pid)
+                os.kill(pid,0)
+                # LA-1172: a live PID is not evidence the SHARD is alive --
+                # PIDs recycle, and an unrelated process at the same number
+                # used to block the finalizer forever.  Verify the process
+                # identity against the shard runner before treating it as
+                # running.  Fail-closed note: if /proc is unreadable we
+                # still count the PID as running, because a false finish is
+                # worse than a slow one.
+                identity_ok = True
+                try:
+                    cmd = open('/proc/%d/cmdline' % pid, 'rb').read().replace(b'\0', b' ').decode(errors='replace')
+                    identity_ok = 'run_ai_shard' in cmd or 'run_prefix_targeted_shard' in cmd
+                except Exception:
+                    identity_ok = True
+                if identity_ok:
+                    running.append(pid)
             except OSError:
                 pass
         if not running:

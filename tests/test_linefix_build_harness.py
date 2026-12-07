@@ -566,3 +566,40 @@ def test_la1168_chain_verified():
     src = open(ROOT + "/re-bench/tools/complete_deepseek_benchmark.py", encoding="utf-8").read()
     assert "blocked-incomplete-chain" in src
     assert "return 3" in src
+
+
+def test_la1169_completion_derived():
+    src = open(ROOT + "/re-bench/tools/complete_deepseek_benchmark.py", encoding="utf-8").read()
+    assert "failures = {k: v for k, v in step_rcs.items()" in src
+    assert "complete=not failures" in src
+
+
+def test_la1170_run_scoped_window():
+    src = open(ROOT + "/re-bench/tools/complete_deepseek_benchmark.py", encoding="utf-8").read()
+    code = "\n".join(ln for ln in src.splitlines() if not ln.strip().startswith("#"))
+    assert "1795705047" not in code
+    assert "_RUN_STARTED" in src
+
+
+def test_la1171_finalizer_honest():
+    src = open(ROOT + "/re-bench/tools/finalize_ai_benchmark.py", encoding="utf-8").read()
+    assert "failures" in src
+    assert "scorer" in src
+
+
+def test_la1172_pid_identity():
+    src = open(ROOT + "/re-bench/tools/finalize_ai_benchmark.py", encoding="utf-8").read()
+    assert "cmdline" in src
+    assert "run_ai_shard" in src
+
+
+def test_la1173_mitm_fail_closed():
+    src = open(ROOT + "/re-bench/tools/opencode_mitm_addon.py", encoding="utf-8").read()
+    assert "zero redaction coverage" in src
+    assert "SystemExit" in src
+
+
+def test_la1174_inventory_refresh():
+    src = open(ROOT + "/re-bench/tools/opencode_mitm_addon.py", encoding="utf-8").read()
+    assert "_maybe_refresh" in src
+    assert "_last_refresh" in src
