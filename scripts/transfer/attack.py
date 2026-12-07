@@ -534,6 +534,24 @@ class GhidraAttack:
             ah = os.path.join(c, "support", "analyzeHeadless")
             if os.path.isfile(ah):
                 return ah
+        # LA-1466: installations visible on PATH were invisible to the
+        # arm -- a host with a perfectly good Ghidra (e.g. ghidraRun on
+        # PATH, or analyzeHeadless directly) reported "ghidra-not-found"
+        # and the arm skipped on real analysis-capable machines. Resolve
+        # both the analyzeHeadless script and the ghidra/ghidraRun
+        # launchers through PATH before declaring absence.
+        import shutil
+        direct = shutil.which("analyzeHeadless")
+        if direct and os.path.isfile(direct):
+            return direct
+        for launcher in ("ghidra", "ghidraRun"):
+            run = shutil.which(launcher)
+            if not run:
+                continue
+            real = os.path.realpath(run)
+            ah = os.path.join(os.path.dirname(real), "support", "analyzeHeadless")
+            if os.path.isfile(ah):
+                return ah
         return None
 
     @staticmethod

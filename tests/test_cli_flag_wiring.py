@@ -222,19 +222,36 @@ def test_both_bytecode_mutation_dicts_merge_the_shared_resolver():
     bait).  Pin both halves so the decision cannot drift silently in
     either direction.
     """
+    # LA-1463: the pre-fix test sliced source text using hard-coded
+    # closing-brace indentation -- a reformat false-fails and a merge moved
+    # outside the slice false-passes. Inspect the runtime dictionaries
+    # structurally instead: parse pipeline.py and check the `**` unpacking
+    # entries of each dict literal, which is exact regardless of layout.
+    import ast as _ast
     src = open(PIPELINE_SRC, encoding="utf-8").read()
-    fallback_at = src.index("fallback_opts = {")
-    ast_at = src.index("ast_options = {")
-    native_at = src.index("_native_ast_opts = {")
-    native_end = src.index("\n            }", native_at)
-    fallback_end = src.index("\n            }", fallback_at)
-    ast_end = src.index("\n    }", ast_at)
-    assert "**_anti_rea_ast_config(args)," in src[fallback_at:fallback_end], (
+    tree = _ast.parse(src)
+
+    def dict_unpackings(target_name):
+        found = []
+        for node in _ast.walk(tree):
+            if not (isinstance(node, _ast.Assign)
+                    and isinstance(node.value, _ast.Dict)):
+                continue
+            names = [t.id for t in node.targets if isinstance(t, _ast.Name)]
+            if target_name not in names:
+                continue
+            for key, val in zip(node.value.keys, node.value.values):
+                if key is None and isinstance(val, _ast.Call) \
+                        and isinstance(val.func, _ast.Name):
+                    found.append(val.func.id)
+        return found
+
+    assert "_anti_rea_ast_config" in dict_unpackings("fallback_opts"), (
         "fallback_opts lost the anti-REA merge -- the flags are dead again "
         "on the default sectioned path")
-    assert "**_anti_rea_ast_config(args)," in src[ast_at:ast_end], (
+    assert "_anti_rea_ast_config" in dict_unpackings("ast_options"), (
         "ast_options lost the anti-REA merge")
-    assert "**_anti_rea_ast_config(args)," not in src[native_at:native_end], (
+    assert "_anti_rea_ast_config" not in dict_unpackings("_native_ast_opts"), (
         "native path bait regression: measured 45x compile-time cost -- "
         "see the comment in _native_ast_opts")
 

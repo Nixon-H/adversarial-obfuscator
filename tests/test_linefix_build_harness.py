@@ -2021,3 +2021,15 @@ def test_la1464_random_metric_rule():
     assert "_check_random_metric_returns" in src
     tsrc = open(ROOT + "/tests/test_manipulation_detector.py", encoding="utf-8").read()
     assert "test_own_mutation_is_still_detected" in tsrc
+
+
+def test_la1466_path_discovery():
+    src = open(ROOT + "/scripts/transfer/attack.py", encoding="utf-8").read()
+    assert "shutil.which" in src
+    tsrc = open(ROOT + "/tests/test_transfer.py", encoding="utf-8").read()
+    assert "test_ghidra_real_analysis_runs_when_toolchain_present" in tsrc
+
+
+def test_la1463_ast_dict_inspection():
+    src = open(ROOT + "/tests/test_cli_flag_wiring.py", encoding="utf-8").read()
+    assert "dict_unpackings" in src

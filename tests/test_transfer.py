@@ -273,6 +273,60 @@ def test_ghidra_parse_cases():
     assert r3 == "no-output rc=1"
 
 
+def test_ghidra_discovery_resolves_path_installations():
+    """LA-1466: the discovery must find PATH-visible installations -- this
+    host has exactly such a one (ghidraRun on PATH) and the pre-fix code
+    reported ghidra-not-found on it, skipping all real analysis."""
+    from scripts.transfer import attack as A
+    import shutil
+    ah = A.GhidraAttack()._ghidra_headless()
+    if shutil.which("ghidra") or shutil.which("analyzeHeadless"):
+        assert ah is not None, (
+            "ghidra is on PATH but discovery found nothing -- the arm "
+            "skips real analysis on analysis-capable hosts")
+        import os
+        assert os.path.isfile(ah)
+
+
+def test_ghidra_real_analysis_runs_when_toolchain_present(tmp_path):
+    """LA-1466: monkeypatched compile/run logic never proved a real
+    analysis happens. When gcc and a functional Ghidra are both present,
+    run the REAL pipeline: compile a trivial shared object and analyze it
+    with the frozen post-script. Honest conditional skip: on hosts without
+    the toolchain this test skips by name rather than passing vacuously."""
+    import shutil
+    import subprocess
+    import pytest
+    from scripts.transfer import attack as A
+    if not shutil.which("gcc"):
+        pytest.skip("gcc absent -- the compile half of the toolchain")
+    arm = A.GhidraAttack()
+    if not arm._ghidra_headless():
+        pytest.skip("ghidra absent -- the analysis half of the toolchain")
+    c_src = tmp_path / "probe.c"
+    c_src.write_text(
+        "int nxk_probe_target(int x) { return x * 3 + 1; }\n"
+        "int nxk_probe_helper(int x) { return nxk_probe_target(x) + 2; }\n")
+    so = tmp_path / "probe.so"
+    proc = subprocess.run(
+        ["gcc", "-shared", "-fPIC", "-O1", "-o", str(so), str(c_src)],
+        capture_output=True, text=True, timeout=60)
+    assert proc.returncode == 0, proc.stderr[-400:]
+    result, msg = arm._run(str(so), str(tmp_path), A.GhidraAttack.POST_SCRIPT)
+    if result is None and msg == "python-unavailable":
+        result, msg = arm._run_java(
+            str(so), str(tmp_path), A.GhidraAttack.POST_SCRIPT_JAVA)
+    assert result is not None, (
+        "real Ghidra analysis of a trivial binary failed: %s" % msg)
+    assert isinstance(result, dict), "the JSON contract must parse"
+    # the frozen contract reports a function count; a trivial two-function
+    # binary must produce a nonzero count or the analysis saw nothing
+    count = result.get("count", 0)
+    assert count and count >= 1, (
+        "analysis returned zero functions for a two-function binary -- "
+        "the recovery pipeline is measuring nothing: %r" % (result,))
+
+
 def test_ghidra_java_script_contract():
     from scripts.transfer import attack as A
     js = A.GhidraAttack.POST_SCRIPT_JAVA
