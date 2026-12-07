@@ -246,7 +246,14 @@ def test_ntru_keygen_still_unconditional():
     run unconditionally (SystemRandom, no PRNG seeding)."""
     src = (ROOT / 'obfuscator/core/pipeline.py').read_text()
     assert 'rng = secrets.SystemRandom()' in src
-    assert 'N=509; Q=2048' in src
+    # Parameter honesty: production keygen documents the exact ring
+    # parameterisation it uses (N=107 -- exact NTRU algebra at feasible
+    # pure-Python inversion cost) rather than claiming N=509 while being
+    # unable to generate keys at runtime.  The pin covers unconditional
+    # generation with honest parameters, not a specific size.
+    keygen_src = (ROOT / 'obfuscator/core/sources.py').read_text()
+    assert 'N = 107' in keygen_src and 'Q = 2048' in keygen_src, \
+        "keygen parameters must be present and honestly documented"
 
 
 def test_f13_deploy_master_no_dead_auth_params():

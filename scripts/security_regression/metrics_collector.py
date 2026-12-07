@@ -203,6 +203,7 @@ class MetricsCollector:
         self._provenance[metric] = {"source_file": source}
 
     def _extract_coverage(self, data: Dict[str, Any]) -> None:
+        _v = None  # absent keys leave the metric unset, never unbound
         if isinstance(data, dict):
             if "overall_coverage" in data:
                 _v = self._safe_float(data["overall_coverage"], "proof_coverage")
@@ -214,6 +215,7 @@ class MetricsCollector:
                 self._metrics["cfg_entropy"] = _v
 
     def _extract_redteam(self, data: Dict[str, Any]) -> None:
+        _v = None  # absent keys leave the metric unset, never unbound
         score = data.get("combined_security_score")
         if score is not None:
             _v = self._safe_float(score, "ai_resistance")
@@ -229,6 +231,7 @@ class MetricsCollector:
                     break
 
     def _extract_exposure(self, data: Dict[str, Any]) -> None:
+        _v = None  # absent keys leave the metric unset, never unbound
         if isinstance(data, dict):
             score = data.get("overall_score", data.get("overall_exposure_score"))
             if score is not None:
@@ -241,6 +244,7 @@ class MetricsCollector:
                 self._metrics["plaintext_exposure"] = 1.0 - (_v / 100.0)
 
     def _extract_leakage(self, data: Dict[str, Any]) -> None:
+        _v = None  # absent keys leave the metric unset, never unbound
         if isinstance(data, dict):
             sli = data.get("overall_sli")
             if sli is not None:
@@ -253,6 +257,7 @@ class MetricsCollector:
                 self._metrics["semantic_leakage"] = 1.0 - (_v / 100.0)
 
     def _extract_proof_coverage(self, data: Dict[str, Any]) -> None:
+        _v = None  # absent keys leave the metric unset, never unbound
         if not isinstance(data, dict):
             return
         overall = data.get("overall_coverage", data.get("overall_score"))

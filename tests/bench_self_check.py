@@ -15,6 +15,34 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 
+
+def _write_attested_claims_fixture(tmpdir):
+    """Build a structurally consistent claims report + backing ledger.
+
+    LA-1563 hardened check_claims to reject bare aggregate JSON: genuine
+    provenance requires the evidence_ledger.json witness rows, real artifact
+    files whose sha256 matches the rows, and internally consistent counts.
+    """
+    import hashlib
+    artifact = os.path.join(tmpdir, "witness_artifact.bin")
+    payload = b"attested witness payload"
+    with open(artifact, "wb") as fh:
+        fh.write(payload)
+    digest = hashlib.sha256(payload).hexdigest()
+    claims = {"claim-vm-dispatch": {"text": "vm dispatch active"}}
+    evidence = {"claim-vm-dispatch": [
+        {"evidence_path": artifact, "evidence_hash": digest, "verified": True},
+    ]}
+    with open(os.path.join(tmpdir, "evidence_ledger.json"), "w") as f:
+        json.dump({"claims": claims, "evidence": evidence}, f)
+    return {
+        "total_claims": 1,
+        "total_evidence": 1,
+        "verified_evidence": 1,
+        "coverage_pct": 100.0,
+        "unverified_claims": [],
+    }
+
 class TestSelfCheckBenchmarks:
     @pytest.fixture
     def auditor(self):
@@ -99,13 +127,7 @@ class TestSelfCheckBenchmarks:
     def test_bench_claims_audit(self, benchmark, auditor):
         with tempfile.TemporaryDirectory() as tmpdir:
             with open(os.path.join(tmpdir, "evidence_report.json"), "w") as f:
-                json.dump({
-                    "total_claims": 50,
-                    "total_evidence": 120,
-                    "verified_evidence": 110,
-                    "coverage_pct": 91.7,
-                    "unverified_claims": [],
-                }, f)
+                json.dump(_write_attested_claims_fixture(tmpdir), f)
             auditor.build_dir = tmpdir
             cat = benchmark(auditor.check_claims)
             assert cat.score > 70
@@ -118,6 +140,17 @@ class TestSelfCheckBenchmarks:
         with tempfile.TemporaryDirectory() as tmpdir:
             with open(os.path.join(tmpdir, "assumption_report.json"), "w") as f:
                 json.dump({
+                    "assumptions": (
+                        [{"feature": "vm", "assumption": "dispatch active",
+                          "assumption_type": "runtime", "checked_at_runtime": True,
+                          "satisfied": True, "evidence": "witness", "required": True}
+                         for _ in range(48)]
+                        + [{"feature": "cfg", "assumption": "flattened",
+                            "assumption_type": "runtime", "checked_at_runtime": True,
+                            "satisfied": False, "evidence": "witness", "required": False}]
+                        + [{"feature": "tee", "assumption": "probe",
+                            "assumption_type": "runtime", "checked_at_runtime": True,
+                            "satisfied": None, "evidence": "witness", "required": False}]),
                     "total_count": 50,
                     "satisfied_count": 48,
                     "unsatisfied_count": 1,
@@ -135,6 +168,14 @@ class TestSelfCheckBenchmarks:
                     "overall_reality_score": 88.0,
                     "grade": "B",
                     "critical_gaps": [],
+                    "feature_scores": {
+                        "vm_dispatch": {
+                            "implemented_score": 90.0, "reachability_score": 88.0,
+                            "runtime_execution_score": 86.0, "attack_impact_score": 88.0,
+                            "reality_score": 88.0, "evidence_count": 4,
+                            "missing_evidence": [],
+                        },
+                    },
                 }, f)
             auditor.build_dir = tmpdir
             cat = benchmark(auditor.check_reality)

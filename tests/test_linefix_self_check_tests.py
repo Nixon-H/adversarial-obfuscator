@@ -45,6 +45,10 @@ def _isolated_scanner(monkeypatch, tmp_path):
     import importlib
     checker_mod = importlib.import_module("scripts.self_check.checker")
     monkeypatch.setattr(checker_mod, "_ROOT", str(tmp_path))
+    # Standalone simulation: the production guard correctly skips nested
+    # probes inside a real pytest run; these tests exercise the standalone
+    # probe path itself, so the pytest-run marker must not apply.
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
     tests_dir = tmp_path / "tests"
     tests_dir.mkdir()
     return tests_dir

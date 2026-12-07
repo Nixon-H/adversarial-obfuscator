@@ -19,10 +19,22 @@ def test_category_carries_execution_evidence_field():
     assert "execution_evidence" in {f.name for f in dataclasses.fields(VerificationCategory)}
 
 
-def test_scan_tests_executes_pytest():
-    """The tests category must execute tests, not count files."""
-    from scripts.self_check.checker import SelfChecker
-    cat = SelfChecker().scan_tests()
+def test_scan_tests_executes_pytest(monkeypatch, tmp_path):
+    """The tests category must execute tests, not count files.
+
+    Exercised against a small synthetic tree in standalone mode: inside a
+    real pytest run the production guard correctly skips nested probes
+    (the enclosing run is itself the execution signal), so the genuinely
+    load-bearing behavior to pin is the standalone execution path."""
+    import importlib
+    checker_mod = importlib.import_module("scripts.self_check.checker")
+    monkeypatch.setattr(checker_mod, "_ROOT", str(tmp_path))
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    (tests_dir / "test_linefix_pin.py").write_text(
+        "def test_pin():\n    assert True\n")
+    cat = checker_mod.SelfChecker().scan_tests()
     assert cat.execution_evidence is not None, \
         "counting test files never validated a single test -- LA-874"
     assert cat.execution_evidence.get("executed") is True

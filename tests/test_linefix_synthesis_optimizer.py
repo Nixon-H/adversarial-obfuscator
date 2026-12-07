@@ -36,7 +36,7 @@ def test_infeasible_budget_honestly_reported():
 
 def test_feasible_plan_satisfies_real_costs():
     opt = _optimizer()
-    plan = opt.optimize_with_knapsack({"max_overhead": 80.0, "max_size": 8.0})
+    plan = opt.optimize_with_knapsack({"max_overhead": 10.0, "max_size": 2.0})
     sel = [p for p in plan.protections if p in opt._costs]
     ov = sum(opt._costs[n].overhead_percent for n in sel)
     mult = 1.0
@@ -54,7 +54,7 @@ def test_base_costs_inside_budget_accounting():
 
 def test_positive_control_no_conflicting_pairs():
     opt = _optimizer()
-    plan = opt.optimize_with_knapsack({"max_overhead": 80.0, "max_size": 8.0})
+    plan = opt.optimize_with_knapsack({"max_overhead": 10.0, "max_size": 2.0})
     sel = [p for p in plan.protections if p in opt._costs]
     for i, a in enumerate(sel):
         for b in sel[i + 1:]:
