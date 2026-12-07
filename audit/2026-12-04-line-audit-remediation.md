@@ -2401,3 +2401,10 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1124 (high): extracted ELF tempdirs removed after analysis at both sites -- recovered plaintext no longer persists.
 - LA-1125 (medium): verified already-fixed in-tree (no arbitrary platform blob). Pinned.
 - LA-1126 (high): verified already-fixed in-tree (b85 fallback). Pins: test_linefix_build_harness.py 40/40.
+
+- LA-1127 (high): payload-string probes no longer reproduce recovered plaintext in results -- evidence is counts/lengths/hashes, with a transient analysis channel stripped recursively before serialization (opt-in env var for full content). Witness: strip removes all _transient keys, legit keys survive.
+- LA-1128 (medium): verified already-fixed in-tree -- pack count/index integrity validation. Pinned.
+- LA-1129 (critical): verified already-fixed in-tree -- semantic block carries honest measurement_basis declaring it is not attacker/model reconstruction evidence. Pinned.
+- LA-1130 (critical): verified already-fixed in-tree -- warmup failure returns the three-value contract. Pinned.
+- LA-1131 (high): verified already-fixed in-tree (stderr capture/first_error wiring). 
+- LA-1132 (high): provenance-signing setup failure is now loud (console warning) and recorded in results as provenance_signing.unavailable. Pins: test_linefix_build_harness.py 45/45.

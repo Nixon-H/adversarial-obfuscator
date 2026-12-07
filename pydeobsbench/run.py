@@ -354,7 +354,10 @@ def score(target, probes, target_name=None):
     tm = probes.get("time_to_recovery", {})
     perf = probes.get("performance_overhead", {})
 
-    joined = pstr.get("joined_text", "") or ""
+    # LA-1127 reconciliation: analysis runs on the transient string channel;
+    # the content itself is stripped before results serialize (below), so the
+    # benchmark output never becomes a secondary plaintext artifact.
+    joined = "\n".join(pstr.get("_transient_strings") or [])
 
     # Payload-text matching must be EXACT and loader-aware. Measured
     # 2026-11-18: a naive `n in joined` reported `seal` (matched the loader's
@@ -537,11 +540,20 @@ def run(targets, profile, do_ai, out_path):
         Ed25519PrivateKey)
     prov_key = Ed25519PrivateKey.generate().private_bytes_raw().hex()
     prov_pub = None
+    signing_status = {"signing": "active", "detail": None}
     try:
         from obfuscator.licensing import private_key_from_hex, public_key_hex
         prov_pub = public_key_hex(private_key_from_hex(prov_key))
-    except Exception:
+    except Exception as _sign_exc:
+        # LA-1132: a silent None here used to produce unsigned artifacts
+        # indistinguishable from signed runs.  The degradation is now a
+        # loud, recorded event -- both on the console and in the results.
         prov_key = None
+        signing_status = {"signing": "unavailable",
+                          "detail": "%s: %s" % (type(_sign_exc).__name__,
+                                                str(_sign_exc)[:120])}
+        print("  WARNING: provenance signing unavailable (%s) -- artifacts "
+              "will be unsigned" % type(_sign_exc).__name__, flush=True)
     _saved_env = {k: os.environ.get(k) for k in
                   ("NIXON_LICENCE", "NIXON_PROVENANCE_PUBKEY",
                    "NIXON_VM_DISPATCH")}
@@ -635,9 +647,26 @@ def run(targets, profile, do_ai, out_path):
                 os.environ[_k] = _v
         pass  # keep artefacts for inspection
 
+    # LA-1127: strip transient analysis channels recursively before
+    # serialization -- benchmark output must never reproduce recovered
+    # plaintext, or it becomes a secondary exposure artifact itself.
+    def _strip_transient(obj):
+        if isinstance(obj, dict):
+            for key in list(obj):
+                if key.startswith("_transient"):
+                    del obj[key]
+                else:
+                    _strip_transient(obj[key])
+        elif isinstance(obj, list):
+            for item in obj:
+                _strip_transient(item)
+
+    _strip_transient(results)
+
     os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
     with open(out_path, "w", encoding="utf-8") as fh:
         json.dump({"profile": profile, "work_root": work_root,
+                   "provenance_signing": signing_status,
                    "results": results}, fh, indent=2)
     print("\nwrote %s" % out_path)
     return results

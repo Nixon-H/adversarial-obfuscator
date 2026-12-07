@@ -651,6 +651,30 @@ def probe_payload_strings(artefact_path):
     if not strings:
         strings = [inner.decode("utf-8", "replace")[:4000]]
 
+    # LA-1127: reporting the extracted text itself makes benchmark output a
+    # SECONDARY plaintext artifact -- any secret the probe recovers is then
+    # sitting in results files, needing the same protection as the original.
+    # The measurement is whether extraction is POSSIBLE, which counts,
+    # lengths and hashes answer without reproducing content.  Full text is
+    # available only under explicit operator opt-in.
     blob = "\n".join(strings)
-    return {"probe": "payload_strings", "applicable": True, "derived": True,
-            "payload_strings": strings[:40], "joined_text": blob[:8000]}
+    import hashlib as _hl
+    evidence = {
+        "string_count": len(strings),
+        "total_bytes": len(blob),
+        "longest_string": max((len(s) for s in strings), default=0),
+        "content_sha256": _hl.sha256(blob.encode("utf-8", "replace")).hexdigest(),
+    }
+    result = {"probe": "payload_strings", "applicable": True, "derived": True,
+              "extraction_evidence": evidence,
+              "content_reproduced": False,
+              # transient analysis channel: consumers may read this for
+              # needle-hit measurement but MUST strip it before serializing
+              # results (run.py does).  It never belongs in output artifacts.
+              "_transient_strings": strings}
+    import os as _os
+    if _os.environ.get("NX_PROBE_REPRODUCE_CONTENT") == "1":
+        result["payload_strings"] = strings[:40]
+        result["joined_text"] = blob[:8000]
+        result["content_reproduced"] = True
+    return result

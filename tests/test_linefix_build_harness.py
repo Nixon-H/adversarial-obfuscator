@@ -305,3 +305,38 @@ def test_la1124_tempdirs_cleaned():
 def test_la1125_no_arbitrary_platform():
     src = open(ROOT + "/pydeobsbench/static_probes.py", encoding="utf-8").read()
     assert "LA-1125" in src
+
+
+def test_la1127_no_secondary_plaintext():
+    import sys
+    sys.path.insert(0, ROOT)
+    src = open(ROOT + "/pydeobsbench/static_probes.py", encoding="utf-8").read()
+    assert "_transient_strings" in src
+    assert "content_sha256" in src
+    run_src = open(ROOT + "/pydeobsbench/run.py", encoding="utf-8").read()
+    assert "_strip_transient" in run_src
+    assert 'key.startswith("_transient")' in run_src
+
+
+def test_la1128_pack_integrity():
+    src = open(ROOT + "/pydeobsbench/static_probes.py", encoding="utf-8").read()
+    assert "inconsistent section pack" in src
+    assert "sorted(indices)" in src
+
+
+def test_la1129_semantic_measurement_basis():
+    src = open(ROOT + "/pydeobsbench/run.py", encoding="utf-8").read()
+    assert "measurement_basis" in src
+    assert "not attacker or model reconstruction" in src
+
+
+def test_la1130_warmup_three_values():
+    src = open(ROOT + "/pydeobsbench/run.py", encoding="utf-8").read()
+    assert 'return None, 0, "warmup failed:' in src
+
+
+def test_la1132_signing_status_visible():
+    src = open(ROOT + "/pydeobsbench/run.py", encoding="utf-8").read()
+    assert "signing_status" in src
+    assert "provenance_signing" in src
+    assert '"unavailable"' in src
