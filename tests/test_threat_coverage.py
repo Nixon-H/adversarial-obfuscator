@@ -42,7 +42,9 @@ class TestThreatCoverageMapper:
             os.makedirs(sdir)
             fpath = os.path.join(sdir, "entropy.py")
             with open(fpath, "w") as f:
-                f.write("# entropy metric\n")
+                # LA-899: comment-only keyword evidence no longer counts;
+                # real code identifiers are required.
+                f.write("def entropy_metric():\n    return 0.0\n")
             mapper = ThreatCoverageMapper(td)
             mapper.scan_for_metrics()
             metrics = mapper._metrics_cache.get("reverse_engineering", set())
@@ -55,7 +57,9 @@ class TestThreatCoverageMapper:
             os.makedirs(tdir)
             fpath = os.path.join(tdir, "test_redteam.py")
             with open(fpath, "w") as f:
-                f.write("# test for angr analysis\n")
+                # LA-900: verification evidence requires a real test
+                # function, not keyword mentions in comments.
+                f.write("def test_angr_analysis():\n    assert True\n")
             mapper = ThreatCoverageMapper(td)
             mapper.scan_for_verifications()
             verifs = mapper._verifications_cache.get("reverse_engineering", set())
@@ -168,7 +172,9 @@ class TestThreatCoverageNegative:
             sdir = os.path.join(td, "scripts")
             os.makedirs(sdir)
             with open(os.path.join(sdir, "obfuscator.py"), "w") as f:
-                f.write("# obfuscation\n")
+                # LA-899: comment-only evidence no longer counts; use a
+                # real code identifier.
+                f.write("def obfuscate_control_flow():\n    pass\n")
             mapper = ThreatCoverageMapper(td)
             mapper.build_coverage()
             re_entry = [e for e in mapper.coverage if e.threat == "reverse_engineering"]

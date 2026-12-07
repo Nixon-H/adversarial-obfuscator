@@ -16,6 +16,7 @@ Uncovered threats represent blind spots where the system offers no protection.
 """
 from __future__ import annotations
 
+import ast
 import os
 import re
 from dataclasses import dataclass, field, asdict
@@ -237,8 +238,27 @@ def _scan_tree_for_keywords(root: str, dirname: str,
                     content = fh.read()
             except OSError:
                 continue
+            # LA-899: the pre-fix regex-matched raw file text --
+            # comments, docstrings, string literals, and dead code all
+            # counted as coverage evidence.  Evidence now comes from
+            # CODE tokens only: comments and string contents are stripped
+            # via tokenize before keyword matching, so a file merely
+            # mentioning `encrypt` in prose cannot count as a feature.
+            try:
+                import io as _io
+                import tokenize as _tk
+                code_tokens: list[str] = []
+                for tok in _tk.generate_tokens(_io.StringIO(content).readline):
+                    if tok.type in (_tk.COMMENT, _tk.STRING):
+                        continue
+                    code_tokens.append(tok.string)
+                code_text = "\n".join(code_tokens)
+            except Exception:
+                # tokenize failure: fall back to no evidence rather than
+                # trusting raw text.
+                continue
             for key, patterns in compiled.items():
-                if any(pattern.search(content) for pattern in patterns):
+                if any(pattern.search(code_text) for pattern in patterns):
                     results[key].add(rel)
     return results
 
@@ -317,6 +337,30 @@ class ThreatCoverageMapper:
         """
         self._verifications_cache = _scan_tree_for_keywords(
             self.root, "tests", VERIFICATION_KEYWORDS, test_files_only=True)
+        # LA-900: the pre-fix counted any keyword-mentioning test file as
+        # verification -- skipped, dead, or keyword-only files all passed.
+        # Verification evidence now requires at least one real test
+        # function in the file (AST-verified).  Files with keywords but
+        # zero test functions are dropped from the verdict; whether the
+        # tests PASS is execution evidence this static scan cannot
+        # provide -- the measurement basis already declares that.
+        for key in list(self._verifications_cache):
+            survivors = set()
+            for rel in self._verifications_cache[key]:
+                # rel already carries the dirname prefix from the scan
+                fpath = os.path.join(self.root, rel)
+                try:
+                    with open(fpath, "r", errors="ignore") as fh:
+                        tree = ast.parse(fh.read())
+                except (OSError, SyntaxError):
+                    continue
+                has_test = any(
+                    isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+                    and n.name.startswith("test_")
+                    for n in ast.walk(tree))
+                if has_test:
+                    survivors.add(rel)
+            self._verifications_cache[key] = survivors
 
     def build_coverage(self) -> list[CoverageEntry]:
         """

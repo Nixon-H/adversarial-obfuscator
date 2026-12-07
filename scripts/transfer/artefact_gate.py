@@ -52,7 +52,33 @@ ITERUTILS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "corpus", "
 # Properties for the stress module: the constructs it exercises have no
 # task-level specification, so the gate only requires that the artefact
 # compiles and imports.
+# LA-903: these properties are VACUOUS -- `lambda f: True` cannot fail,
+# so "exercising" these artefacts produces no correctness evidence.
+# The gate now labels such modules machine-readably as import-checked-
+# only rather than letting a uniform "checked" count imply exercise.
 STRESS_PROPS = [lambda f: True]
+STRESS_PROPS_VACUOUS = True
+
+
+def _props_are_vacuous(props) -> bool:
+    """LA-903: a property list is vacuous when every entry is a trivially-
+    true lambda -- exercise cannot fail, so no correctness evidence
+    exists beyond compile+import."""
+    if not props:
+        return True
+    import dis
+    for prop in props:
+        try:
+            instrs = list(dis.get_instructions(prop))
+            ops = [i.opname for i in instrs]
+            # Python 3.12+: constant-returning lambdas compile to
+            # RETURN_CONST; older versions use LOAD_CONST+RETURN_VALUE.
+            if ops == ["RESUME", "RETURN_CONST"] or                ops == ["RETURN_CONST"] or                ops == ["RESUME", "LOAD_CONST", "RETURN_VALUE"] or                ops == ["LOAD_CONST", "RETURN_VALUE"]:
+                continue
+            return False
+        except (TypeError, ValueError):
+            return False
+    return True
 
 
 def _modules():
@@ -204,6 +230,14 @@ def main():
             print("  ", msg)
         print()
 
+    import_only_labels: set = set()
+    property_exercised_labels: set = set()
+    for label, _src, props in modules:
+        if _props_are_vacuous(props):
+            import_only_labels.add(label)
+        else:
+            property_exercised_labels.add(label)
+
     with tempfile.TemporaryDirectory(prefix="nxk_gate_") as workdir:
         for label, src, props in modules:
             for seed in seeds:
@@ -227,6 +261,9 @@ def main():
                             "..", "..", "docs", "research", "gate-count.json")
         with open(os.path.normpath(_out), "w", encoding="utf-8") as _f:
             json.dump({"artefacts": checked, "failures": len(failures),
+                       "import_only_labels": sorted(import_only_labels),
+                       "property_exercised_labels": sorted(property_exercised_labels),
+                       "evidence_note": "import_only labels have vacuous properties (LA-903): compile+import evidence only, no correctness exercise",
                        "variants": args.variants,
                        "seeds": [int(x) for x in args.seeds.split(",") if x.strip()]},
                       _f, indent=2)
