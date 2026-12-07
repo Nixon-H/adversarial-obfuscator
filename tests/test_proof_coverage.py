@@ -163,6 +163,38 @@ class TestCoverageScanner:
         assert isinstance(pc, ProofCoverage)
         assert pc.stage == "jit"
 
+    def test_invalid_proofs_propagate_to_zero_coverage(self, monkeypatch):
+        """LA-1479: shape-only scanning never proved invalidity propagates.
+        When proof validation fails, coverage must collapse to zero --
+        otherwise high coverage numbers coexist with proofs that establish
+        nothing. Fixture the failure at the validation boundary and demand
+        the collapse at the scanner output."""
+        import scripts.proof_coverage.scanner as scan_mod
+        monkeypatch.setattr(scan_mod, "check_proof_validity",
+                            lambda *a, **k: False)
+        scanner = ProofCoverageScanner()
+        if not scanner.z3_ok:
+            import pytest as _pytest
+            _pytest.skip("z3 absent -- validation boundary unreached")
+        pc = scanner.check_ast_ir_proof()
+        assert pc.proof_validated is False, (
+            "validation failure did not propagate to the record")
+        assert pc.functions_covered == 0, (
+            "an unsound validator still yielded coverage=%d -- inflated "
+            "proof coverage" % (pc.functions_covered,))
+
+    def test_validation_passage_yields_nonzero_coverage(self):
+        """Positive control: when validation genuinely passes the same
+        machinery must report nonzero coverage -- the zero above is not
+        structural."""
+        scanner = ProofCoverageScanner()
+        if not scanner.z3_ok:
+            import pytest as _pytest
+            _pytest.skip("z3 absent -- validation boundary unreached")
+        pc = scanner.check_ast_ir_proof()
+        if pc.proof_validated:
+            assert pc.functions_covered > 0
+
 
 class TestAggregation:
     """

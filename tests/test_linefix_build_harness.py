@@ -2051,3 +2051,8 @@ def test_la1476_fail_closed_passes():
 def test_la1478_prominent_fallback_warning():
     src = open(ROOT + "/scripts/stages/stage03_compile.py", encoding="utf-8").read()
     assert "protection chain silently falls back" in src
+
+
+def test_la1479_invalidity_propagates():
+    src = open(ROOT + "/tests/test_proof_coverage.py", encoding="utf-8").read()
+    assert "test_invalid_proofs_propagate_to_zero_coverage" in src
