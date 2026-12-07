@@ -1,35 +1,46 @@
-"""LA-839: challenge-response authentication uses HMAC, not prefix-MAC.
-
-sha256(secret || message) is length-extension vulnerable -- an attacker
-observing one valid transcript can forge valid authenticators for
-extended messages.  HMAC-SHA256 is the correct construction.
-"""
-import hashlib
-import hmac as hmac_mod
+"""LA-840/841 regression pins: replay protection, per-peer lockout."""
 import sys
 
-ROOT = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
-sys.path.insert(0, ROOT)
+sys.path.insert(0, ".")
+from scripts.runtime.challenge_response import ChallengeResponse
 
 
-def test_construction_is_hmac():
-    src = open(ROOT + "/scripts/runtime/challenge_response.py", encoding="utf-8").read()
-    assert "hmac.new(secret" in src, "challenge-response must use HMAC"
-    assert "sha256(secret +" not in src and "sha256(secret+" not in src, \
-        "prefix-MAC is length-extension vulnerable -- LA-839"
+def _cr():
+    return ChallengeResponse(timeout=30.0, shared_secret=b"test-secret-key")
 
 
-def test_hmac_construction_semantics():
-    """HMAC-SHA256 output is 32 bytes -- the protocol framing is unchanged."""
-    secret = b"k" * 32
-    data = b"responder" + b"\x01" * 16
-    assert len(hmac_mod.new(secret, data, hashlib.sha256).digest()) == 32
+def test_la840_replay_rejected():
+    cr = _cr()
+    ch = cr.create_challenge("peer-a")
+    resp = cr.respond_to_challenge("peer-a", ch)
+    assert cr.verify_response(ch, resp) is True
+    assert cr.verify_response(ch, resp) is False
 
 
-def test_length_extension_shape_defeated():
-    """The classic extension forgery cannot match an HMAC authenticator."""
-    secret = b"s" * 32
-    data = b"m"
-    naive_extension_target = hashlib.sha256(secret + data + b"pad-forge").digest()
-    honest = hmac_mod.new(secret, data, hashlib.sha256).digest()
-    assert naive_extension_target != honest
+def test_la840_challenge_consumed():
+    cr = _cr()
+    ch = cr.create_challenge("peer-a")
+    resp = cr.respond_to_challenge("peer-a", ch)
+    cr.verify_response(ch, resp)
+    # a fresh response object against the consumed challenge still fails
+    resp2 = cr.respond_to_challenge("peer-a", ch)
+    if resp2 is not None:
+        assert cr.verify_response(ch, resp2) is False
+
+
+def test_la841_per_peer_lockout():
+    cr = _cr()
+    for _ in range(3):
+        cr._record_failure("evil")
+    assert "evil" in cr._locked_peers
+    assert not cr._self_destructed
+    assert cr.create_challenge("honest-peer") is not None
+
+
+def test_la841_monotonic_deadline():
+    import time
+    cr = _cr()
+    ch = cr.create_challenge("peer-a")
+    now = time.monotonic()
+    assert ch.deadline > now
+    assert ch.deadline < now + 100

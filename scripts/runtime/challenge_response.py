@@ -100,6 +100,17 @@ class ChallengeResponse:
         self._secrets: dict[str, bytes] = {}
         self._failed_attestations: dict[str, int] = {}
         self._self_destructed = False
+        # LA-840: replay protection state.  A valid response must not be
+        # replayable against the same still-open challenge: consumed
+        # response signatures are remembered and rejected, and a
+        # successfully verified challenge is invalidated so it cannot
+        # service a second response.
+        self._consumed_response_sigs: set = set()
+        self._consumed_challenges: set = set()
+        # LA-841: failures lock the FAILING PEER, not the whole
+        # instance -- a peer submitting malformed/forged challenges must
+        # not deny service to every other peer.
+        self._locked_peers: set = set()
 
     def _get_secret(self, peer_id: str) -> bytes:
         """
@@ -133,11 +144,20 @@ class ChallengeResponse:
         count = self._failed_attestations.get(responder_id, 0) + 1
         self._failed_attestations[responder_id] = count
         if count >= self.max_failures:
-            self._self_destructed = True
+            # LA-841: lock the failing peer only.  The pre-fix global
+            # self-destruct made the instance a trivial remote DoS
+            # target: anyone able to submit forged failures locked every
+            # peer.  Global destruct survives only as an explicit
+            # operator-invoked action, never as an attacker-reachable
+            # failure consequence.
+            self._locked_peers.add(responder_id)
 
     def create_challenge(self, responder_id: str) -> Optional[Challenge]:
         """
         Create a fresh authentication challenge for a responder.
+
+        Returns None when the peer is failure-locked or the instance is
+        operator-destructed.
 
         The challenge contains:
         - responder_id || 16-byte nonce (challenge data)
@@ -146,7 +166,7 @@ class ChallengeResponse:
         A random jitter is added to the deadline to prevent an attacker
         from using response timing to infer secret properties.
         """
-        if self._self_destructed:
+        if self._self_destructed or responder_id in self._locked_peers:
             return None
 
         secret = self._get_secret(responder_id)
@@ -158,7 +178,9 @@ class ChallengeResponse:
         full_challenge = challenge_data + challenge_sig
 
         jitter = random.uniform(0, max(0.001, self.timeout * 0.1))
-        deadline = time.time() + self.timeout + jitter
+        # LA-841: monotonic deadlines -- wall-clock time.time() can be
+        # adjusted, extending or invalidating authentication windows.
+        deadline = time.monotonic() + self.timeout + jitter
 
         return Challenge(
             challenger_id="local",
@@ -189,7 +211,7 @@ class ChallengeResponse:
 
         secret = self._get_secret(responder_id)
 
-        if time.time() > challenge.deadline:
+        if time.monotonic() > challenge.deadline:
             self._record_failure(responder_id)
             return Response(responder_id, b"", time.time(), False)
 
@@ -229,7 +251,7 @@ class ChallengeResponse:
 
         # The response must arrive before the CHALLENGE deadline, not a
         # deadline the responder can restamp in its own response object.
-        if time.time() > challenge.deadline:
+        if time.monotonic() > challenge.deadline:
             return False
 
         if not response.success:
@@ -246,9 +268,23 @@ class ChallengeResponse:
                                    challenge_data):
             return False
 
+        # LA-840: replay protection -- a signature already consumed is
+        # rejected even within the deadline window, and the challenge is
+        # one-time: a successful verification consumes it.
+        if response_sig in self._consumed_response_sigs:
+            return False
+        if challenge.challenge_data in self._consumed_challenges:
+            return False
+
         secret = self._get_secret(response.responder_id)
         expected_sig = hmac.new(secret, response_data + b"OK", hashlib.sha256).digest()  # LA-839
-        return hmac.compare_digest(response_sig, expected_sig)
+        if not hmac.compare_digest(response_sig, expected_sig):
+            return False
+        # successful verification consumes both the response and the
+        # challenge -- neither can service a replay.
+        self._consumed_response_sigs.add(response_sig)
+        self._consumed_challenges.add(challenge.challenge_data)
+        return True
 
     def run_pairwise(self, peer_ids: list[str]) -> dict[tuple[str, str], bool]:
         """
