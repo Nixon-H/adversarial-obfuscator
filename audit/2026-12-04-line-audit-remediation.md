@@ -2201,3 +2201,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-930 (high): opcode-permutation pairing honesty -- root-fixed: tables paired by greedy minimum-distance matching instead of positional zip (order-independent); measurement basis declared structural_heuristic_not_identity_verified. Witnessed: swapped-order tables zero distance, real differences detected. Pins: test_linefix_vm_distance.py.
 
 - LA-935 (high): arm-size validation in transfer inference -- root-fixed: per-arm build counts validated against protocol.MIN_BUILDS_PER_ARM; undersized arms machine-readably degrade inference_validity to exploratory-only with undersized_arms detail instead of producing bootstrap CIs/falsification as if the sample supported inference. Pins: test_linefix_transfer_report.py.
+
+- LA-934 (high): durable attack-artifact provenance -- root-fixed: attack artifacts embedded in the report (sha256 digest + JSON content where parseable) instead of vanishing with the deleted temp work directory; per-build timing recorded in build_timing. Pins: test_linefix_transfer_report.py.

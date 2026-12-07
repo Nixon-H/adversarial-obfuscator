@@ -14,3 +14,14 @@ def test_la935_undersized_arms_tracked():
     src = open("scripts/transfer/report.py").read()
     assert "undersized_arms" in src
     assert "MIN_BUILDS_PER_ARM" in src
+
+
+def test_la934_artifacts_embedded():
+    src = open("scripts/transfer/report.py").read()
+    assert "attack_artifacts" in src
+    assert "sha256" in src
+
+
+def test_la934_build_timing_recorded():
+    src = open("scripts/transfer/report.py").read()
+    assert "build_timing" in src

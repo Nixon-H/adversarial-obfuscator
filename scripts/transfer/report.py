@@ -150,6 +150,40 @@ def run_experiment(prog_entry, out_root, n_hetero=3, n_seed=3,
                 "sanity_unprotected": sanity,
             }
         report["elapsed_s"] = round(time.monotonic() - t0, 1)
+        # LA-934: the pre-fix wrote frozen attack artifacts inside the
+        # temporary work directory that is DELETED before return, and
+        # never embedded them in the report -- post-hoc attack-
+        # provenance inspection was impossible and the promised timing/
+        # overhead evidence was absent.  Artifact provenance is now
+        # embedded in the report (digest + content for JSON-able
+        # artifacts), and per-build timing is recorded durably.
+        import hashlib as _hl
+        embedded = {}
+        for arm_name in attack_arms:
+            art_dir = os.path.join(work, "artifacts_" + arm_name)
+            if os.path.isdir(art_dir):
+                for fn in sorted(os.listdir(art_dir)):
+                    fp = os.path.join(art_dir, fn)
+                    try:
+                        with open(fp, "rb") as fh:
+                            content = fh.read()
+                        entry = {"sha256": _hl.sha256(content).hexdigest()[:16],
+                                 "size_bytes": len(content)}
+                        try:
+                            entry["content"] = json.loads(content)
+                        except (json.JSONDecodeError, UnicodeDecodeError):
+                            entry["content_note"] = "non-json artifact; digest only"
+                        embedded["%s/%s" % (arm_name, fn)] = entry
+                    except OSError:
+                        embedded["%s/%s" % (arm_name, fn)] = {"error": "unreadable"}
+        report["attack_artifacts"] = embedded
+        # build timing: aggregate from build_matrix costs where present
+        build_timing = {}
+        for rec in matrix.get("variants", []):
+            key = "%s:%s" % (rec.get("arm"), os.path.basename(rec.get("path", "")))
+            if "build_time_s" in rec:
+                build_timing[key] = rec["build_time_s"]
+        report["build_timing"] = build_timing
         sizes = {}
         for k, b in builds.items():
             try:
