@@ -137,6 +137,12 @@ class VerificationBundler:
         self._manifest_data["bundle_path"] = bundle_path
         self._manifest_data["bundle_sha256"] = file_sha256(bundle_path)
         self._manifest_data["total_files"] = collection["total_entries"]
+        # LA-1588: evidence sufficiency is a separate question from
+        # structural integrity. Source inventory is context, not evidence
+        # that a build was verified -- surface the evidence-bearing count
+        # so consumers never read total_files as build evidence.
+        self._manifest_data["build_evidence_entries"] = collection.get(
+            "build_evidence_entries", 0)
         # LA-1009: genuine authentication, not just hashing.  SHA-256
         # alone is tamper-evident only against accidental corruption --
         # an adversary re-hashes after modification.  Sign with the

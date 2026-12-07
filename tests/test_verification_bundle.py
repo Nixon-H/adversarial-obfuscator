@@ -239,6 +239,12 @@ def test_collector_empty_build_dir():
         # the build dir is empty -- never the trivially-true >= 0
         assert summary["total_entries"] > 0
         assert "entries" in summary
+        # LA-1588: but source inventory is context, not build evidence --
+        # an empty build must report ZERO evidence-bearing entries, so
+        # missing build evidence can never launder into apparently
+        # complete verification evidence
+        assert summary["build_evidence_entries"] == 0, \
+            "empty build fabricated evidence-bearing entries"
 
 
 def test_collector_with_source_files():
@@ -392,6 +398,11 @@ def test_bundler_no_build_artifacts():
         assert os.path.isfile(manifest["bundle_path"])
         ok, errors = bundler.verify_bundle()
         assert ok is True
+        # LA-1588: structural integrity (verify_bundle) is honestly True
+        # -- the bundle IS internally consistent. What must never be
+        # hidden is that it carries no build evidence:
+        assert manifest["build_evidence_entries"] == 0, \
+            "empty build presented evidence-bearing entries"
 
 
 def test_bundler_verify_no_bundle():

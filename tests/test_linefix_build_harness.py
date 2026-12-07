@@ -2229,3 +2229,10 @@ def test_la1563_structural_evidence():
     assert "LA-1563" in src
     tsrc = open(ROOT + "/tests/test_evidence_confidence_integrity.py", encoding="utf-8").read()
     assert "test_bare_number_report_is_not_accepted_as_measured" in tsrc
+
+
+def test_la1588_evidence_count():
+    src = open(ROOT + "/scripts/verification_bundle/collector.py", encoding="utf-8").read()
+    assert "build_evidence_entries" in src
+    tsrc = open(ROOT + "/tests/test_verification_bundle.py", encoding="utf-8").read()
+    assert "empty build fabricated evidence-bearing entries" in tsrc

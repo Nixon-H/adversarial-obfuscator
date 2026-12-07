@@ -236,6 +236,16 @@ class ArtifactCollector:
             "traces": len(self._traces),
             "proof_artifacts": len(self._proof_artifacts),
             "attack_artifacts": len(self._attack_artifacts),
+            # LA-1588: evidence-bearing entries are the build-produced
+            # artifacts ONLY. The repository source inventory is context
+            # (what code produced the artifact), never evidence that a
+            # build happened or was verified -- an empty build directory
+            # otherwise yields an apparently complete bundle. Consumers
+            # deciding whether build verification occurred must read this
+            # count, never total_entries.
+            "build_evidence_entries": (
+                len(self._benchmarks) + len(self._traces)
+                + len(self._proof_artifacts) + len(self._attack_artifacts)),
             "entries": self._entries,
             "source_refs": self._source_refs,
             "benchmarks_list": self._benchmarks,
