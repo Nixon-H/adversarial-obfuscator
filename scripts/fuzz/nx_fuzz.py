@@ -30,6 +30,7 @@ import base64
 import json
 import os
 import sys
+import shutil
 import tempfile
 
 # scripts/fuzz/nx_fuzz.py -> fuzz -> scripts -> repository root. The first
@@ -297,12 +298,76 @@ def fuzz_state(data):
         return
     if not isinstance(doc, dict):
         return
+    sections = doc.get("sections")
+    if not isinstance(sections, list):
+        return
+    # only well-shaped section entries reach the oracle -- malformed ones
+    # exercising the type-error path carry no canonicalization evidence
+    if not all(isinstance(s, dict) and "i" in s for s in sections):
+        return
     try:
-        digest = state_digest(doc.get("sections") or [], doc.get("count", 0),
-                              doc.get("total", 0))
+        count = int(doc.get("count", 0))
+        total = int(doc.get("total", 0))
     except Exception:
         return
+    try:
+        digest = state_digest(sections, count, total)
+    except Exception:
+        return
+    # LA-584: the pre-fix oracle was `digest is None` -- vacuous, because
+    # the function returns a hex string for arbitrary input and no trusted
+    # value was ever compared.  The oracle now verifies the SECURITY
+    # PROPERTIES the digest exists to provide:
     _refuse_if_accepted(digest is None, "state_digest returned None")
+    # 1. determinism: identical input must re-digest identically
+    try:
+        digest2 = state_digest([dict(s) for s in sections], count, total)
+    except Exception:
+        return
+    _refuse_if_accepted(
+        digest != digest2,
+        "state_digest is non-deterministic -- two runs over identical "
+        "input disagree")
+    # 2. canonicalization: section ORDER must not affect the digest
+    #    (the function sorts by index); permuted input re-digesting
+    #    differently means ordering leaks into the canonical form
+    # (constrained to distinct indices: Python's stable sort preserves
+    # input order among equal keys, so duplicate-index input legitimately
+    # digests order-sensitively -- the canonical form is only defined
+    # over distinct indices)
+    idxs = [int(s["i"]) for s in sections]
+    if len(sections) >= 2 and len(set(idxs)) == len(idxs):
+        permuted = list(reversed(sections))
+        try:
+            digest_perm = state_digest(permuted, count, total)
+        except Exception:
+            digest_perm = digest
+        _refuse_if_accepted(
+            digest_perm != digest,
+            "state_digest depends on section ordering -- canonicalization "
+            "is broken, so reordering a pack changes its structural digest")
+    # 3. sensitivity: the digest must cover count, total, and section
+    #    content -- a digest blind to any of them cannot detect the
+    #    structural tampering it exists to detect
+    d_count = state_digest(sections, count + 1, total)
+    _refuse_if_accepted(
+        d_count == digest,
+        "state_digest is insensitive to the count field -- tampered "
+        "section counts digest identically")
+    d_total = state_digest(sections, count, total + 1)
+    _refuse_if_accepted(
+        d_total == digest,
+        "state_digest is insensitive to the total field -- tampered "
+        "totals digest identically")
+    if sections:
+        mutated = [dict(s) for s in sections]
+        mutated[0] = dict(mutated[0])
+        mutated[0]["salt"] = str(mutated[0].get("salt", "")) + "X"
+        d_mut = state_digest(mutated, count, total)
+        _refuse_if_accepted(
+            d_mut == digest,
+            "state_digest is insensitive to section salt content -- "
+            "tampered sections digest identically")
 
 
 BODIES = {
@@ -405,20 +470,47 @@ def main(argv):
         return 3
     seconds = int(os.environ.get("NX_FUZZ_SECONDS", "60"))
     _load_parsers()
+
+    # LA-585: strict resource limits the module documentation always
+    # claimed.  The pre-fix bounded only input length and pack-section
+    # count -- a length-field-driven allocation inside a parser could
+    # still exhaust memory, and there was no RSS ceiling at all.
+    try:
+        import resource
+        rss_cap = int(os.environ.get("NX_FUZZ_RSS_MB", "1024")) * 1024 * 1024
+        resource.setrlimit(resource.RLIMIT_AS, (rss_cap, rss_cap))
+    except (ImportError, ValueError, OSError) as e:
+        print("warning: could not apply RSS limit: %s" % e)
+
+    # LA-585: crash artifacts are retained as regression fixtures in a
+    # dedicated directory instead of scattering into the caller's cwd or
+    # vanishing.  libFuzzer writes crash-* files under this prefix.
+    crash_dir = os.environ.get(
+        "NX_FUZZ_CRASH_DIR",
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "crash_fixtures"))
+    os.makedirs(crash_dir, exist_ok=True)
+
     corpus = _write_seed_corpus(target)
     # libFuzzer's own time budget. Passed through argv because Atheris forwards
     # unknown libFuzzer flags verbatim; the first campaign passed an int where
     # a flag list was expected and libFuzzer aborted before fuzzing.
     sys.argv = [sys.argv[0], "-max_total_time=%d" % seconds,
-                "-max_len=%d" % MAX_INPUT, "-print_final_stats=1"]
+                "-max_len=%d" % MAX_INPUT, "-print_final_stats=1",
+                "-artifact_prefix=%s%s" % (crash_dir, os.sep)]
     if corpus is not None:
         sys.argv.append(corpus)
 
     def _one(data):
         body(data)
 
-    atheris.Setup(sys.argv, _one, enable_python_coverage=True)
-    atheris.Fuzz()
+    try:
+        atheris.Setup(sys.argv, _one, enable_python_coverage=True)
+        atheris.Fuzz()
+    finally:
+        # LA-585: the seed-corpus tempdir was previously left behind after
+        # every run, leaking one directory per campaign
+        if corpus is not None and os.path.isdir(corpus):
+            shutil.rmtree(corpus, ignore_errors=True)
     return 0
 
 

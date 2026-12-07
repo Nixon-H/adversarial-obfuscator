@@ -1963,3 +1963,7 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 - LA-579 (high): IR decode silently dropped trailing partial instructions -- root-fixed: non-multiple-of-instruction-size input fails closed with ValueError. Pins: tests/test_linefix_ir_genome.py.
 - LA-580 (high): IR crossover truncated children when parent lengths differ -- root-fixed: proportional cut points in each parent coordinate space so both parents always contribute. Pins: tests/test_linefix_ir_genome.py.
+
+- LA-583 (high): manifest fuzz oracle could not distinguish valid acceptance -- verified fixed in-tree (LA-582-era): known-good digest baseline populated from builder seeds, legitimate acceptance not reported, corrupted plaintext refused. Pins: tests/test_linefix_fuzz_harness.py.
+- LA-584 (high): state-digest fuzz oracle vacuous -- root-fixed: oracle now verifies determinism, canonicalization (order-independence over distinct indices), and sensitivity to count/total/salt tampering. Pins: tests/test_linefix_fuzz_harness.py.
+- LA-585 (high): fuzz harness lacked strict resource limits and crash retention -- root-fixed: RSS ceiling via RLIMIT_AS, crash artifacts retained under crash_fixtures/ with artifact prefix, seed corpus tempdir cleaned in finally. Pins: tests/test_linefix_fuzz_harness.py.
