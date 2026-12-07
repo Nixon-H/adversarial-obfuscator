@@ -506,6 +506,7 @@ class SecurityInvariantEngine:
             passed=True,
         )
 
+        try_blocks_inspected = 0
         for file_path in self._find_py_files():
             rel = os.path.relpath(file_path, self.root_dir)
             source = self._read_source(file_path)
@@ -521,13 +522,24 @@ class SecurityInvariantEngine:
                         is_bare = handler.type is None or (isinstance(handler.type, ast.Name) and handler.type.id in ("BaseException", "Exception"))
                         if not is_bare:
                             continue
+                        try_blocks_inspected += 1
+                        # LA-623: reporting includes raise statements
+                        # (re-raise or new exception), logging/printing/
+                        # error calls, and exit-style termination -- the
+                        # pre-fix recognized only four exact call names and
+                        # misclassified correct re-raising handlers as silent
                         has_reporting = False
                         for inner_node in ast.walk(handler):
-                            if isinstance(inner_node, ast.Expr) and isinstance(inner_node.value, ast.Call):
+                            if isinstance(inner_node, ast.Raise):
+                                has_reporting = True
+                            elif isinstance(inner_node, ast.Expr) and isinstance(inner_node.value, ast.Call):
                                 call = inner_node.value
-                                if isinstance(call.func, ast.Attribute) and call.func.attr in ("log", "warn", "error", "print"):
-                                    has_reporting = True
-                                elif isinstance(call.func, ast.Name) and call.func.id in ("log", "warn", "error", "print"):
+                                name = ""
+                                if isinstance(call.func, ast.Attribute):
+                                    name = call.func.attr
+                                elif isinstance(call.func, ast.Name):
+                                    name = call.func.id
+                                if any(tok in name.lower() for tok in ("log", "warn", "error", "print", "exception", "exit", "raise")):
                                     has_reporting = True
                         if not has_reporting:
                             hlineno = node.lineno if hasattr(node, "lineno") else 0
@@ -537,11 +549,14 @@ class SecurityInvariantEngine:
                                 severity="HIGH",
                                 file_path=rel,
                                 line_number=hlineno,
-                                description="try/except block without visible fallback reporting (log/print/error)",
+                                description="broad-exception handler with no re-raise, logging, or error propagation — silent fallback",
                                 code_snippet=lines[hlineno - 1][:120] if 0 < hlineno <= len(lines) else "",
                             ))
 
-        result.checks_performed = len(result.violations)
+        # LA-623: coverage is the number of broad-exception handlers
+        # actually inspected, not the violation count -- the pre-fix
+        # reported violations as coverage, making the metric false
+        result.checks_performed = try_blocks_inspected
         return result
 
     def _check_no_undocumented_assumptions(self) -> InvariantResult:
@@ -549,9 +564,17 @@ class SecurityInvariantEngine:
         _check_no_undocumented_assumptions
 
         Purpose:
-        Checks that every function and class definition has at least one line
-        mentioning "assume" in its opening docstring or first lines, or an
-        inline comment containing "assume".
+        Documentation-coverage heuristic: flags public API functions with no
+        docstring at all (not merely missing the literal word 'assume').
+
+        HONEST BOUNDARY (LA-624): the pre-fix expected the literal word
+        'assume' in every function regardless of whether the function has
+        assumptions -- structurally meaningless noise that dominated the
+        invariant score.  Static analysis cannot determine which functions
+        carry unstated assumptions; this check now measures only whether
+        public-facing functions carry ANY documentation, severity LOW, and
+        is labeled heuristic documentation coverage rather than a security
+        invariant.
 
         Inputs:
         None
@@ -577,39 +600,27 @@ class SecurityInvariantEngine:
 
             for node in ast.walk(tree):
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                    func_name = node.name
-                    for stmt in node.body:
-                        if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str):
-                            break
-                        if isinstance(stmt, ast.FunctionDef) or isinstance(stmt, ast.AsyncFunctionDef):
-                            continue
-                        break
-
-                    first_line = node.lineno
-                    docstring_lines = source.split("\n")[first_line:first_line + 3]
-                    has_assumption_doc = any("assume" in line.lower() for line in docstring_lines)
-
-                    func_body = source.split("\n")[first_line - 1:first_line + 10]
-                    body_text = "\n".join(func_body)
-                    has_assumption_comment = "assume" in body_text.lower() or "# assume" in body_text.lower()
-
-                    if not has_assumption_doc and not has_assumption_comment:
-                        for stmt in node.body[:3]:
-                            if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str):
-                                if "assume" in stmt.value.value.lower():
-                                    has_assumption_doc = True
-                                    break
-
-                    if not has_assumption_doc and not has_assumption_comment:
-                        result.passed = False
-                        result.violations.append(InvariantViolation(
-                            invariant_name="no_undocumented_assumptions",
-                            severity="LOW",
-                            file_path=rel,
-                            line_number=first_line,
-                            description=f"Function '{func_name}' has no documented assumptions",
-                            code_snippet=source.split("\n")[first_line - 1][:120] if first_line <= len(source.split("\n")) else "",
-                        ))
+                    # LA-624: documentation-coverage heuristic -- public
+                    # API functions with NO docstring at all.  Private
+                    # helpers (leading underscore) are out of scope; the
+                    # literal-word-'assume' test is gone.
+                    if node.name.startswith("_"):
+                        continue
+                    docstring = ast.get_docstring(node)
+                    if docstring is not None:
+                        continue
+                    result.passed = False
+                    result.violations.append(InvariantViolation(
+                        invariant_name="no_undocumented_assumptions",
+                        severity="LOW",
+                        file_path=rel,
+                        line_number=node.lineno,
+                        description=(
+                            "public '%s' carries no docstring (documentation-coverage "
+                            "heuristic, not a security invariant)" % node.name
+                        ),
+                        code_snippet="",
+                    ))
 
         result.checks_performed = len(result.violations)
         return result
@@ -653,7 +664,17 @@ class SecurityInvariantEngine:
         if total_violations == 0:
             self.report.invariant_score = 100.0
         else:
-            score = max(0, 100 - (total_violations * 5))
+            # LA-624: the pre-fix subtracted a flat 5 points per violation
+            # regardless of severity, so a CRITICAL tautological proof and
+            # a LOW documentation-wording finding cost identically -- the
+            # aggregate score measured documentation coverage, not
+            # security.  Scoring is now severity-weighted.
+            SEVERITY_WEIGHTS = {"CRITICAL": 25, "HIGH": 10, "MEDIUM": 5, "LOW": 1}
+            penalty = 0
+            for r in self.report.invariant_results.values():
+                for v in r.violations:
+                    penalty += SEVERITY_WEIGHTS.get(getattr(v, "severity", "MEDIUM").upper(), 5)
+            score = max(0, 100 - penalty)
             self.report.invariant_score = float(score)
 
         return self._to_dict()
