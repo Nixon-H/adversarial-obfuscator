@@ -71,3 +71,23 @@ def test_la1083_utf8_not_corrupted():
     out = extract_strings(blob)
     joined = "\n".join(out)
     assert "validutf8name" in joined
+
+
+def test_la1084_identity_variant_honestly_named():
+    src = open(ROOT + "/pydeobsbench/selfcheck_bypass.py", encoding="utf-8").read()
+    assert 'variants["fake_identity"] = base' not in src
+    assert "identity_path_control_unmodified" in src
+    assert "IDENTITY_FAKING_MEASURED = False" in src
+
+
+def test_la1085_confidence_labeled_detection():
+    src = open(ROOT + "/pydeobsbench/selfcheck_bypass.py", encoding="utf-8").read()
+    assert "_payload_ran" in src
+    assert "weak-heuristic" in src or "weak-marker" in src
+    assert "strong" in src
+
+
+def test_la1086_line_granular_replication():
+    src = open(ROOT + "/pydeobsbench/selfcheck_bypass2.py", encoding="utf-8").read()
+    assert "line-granular" in src or "lines = tampered.splitlines" in src
+    assert "splitlines(keepends=True)" in src

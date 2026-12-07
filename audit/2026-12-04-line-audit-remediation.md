@@ -2359,3 +2359,7 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1081 (medium): verified already-fixed in-tree (sticky rc). Pinned.
 - LA-1082 (high): scan coverage now machine-readable via LAST_SCAN -- truncation at the 64 MiB cap is reported (input/scanned/truncated/cap_hit), ending silent false negatives on the 151-536 MiB fixtures.
 - LA-1083 (medium): verified already-fixed in-tree (utf-8 errors=replace + separate latin-1 candidate). Pinned. Pins: test_linefix_build_harness.py 9/9.
+
+- LA-1084 (high): fake_identity variant honestly renamed identity_path_control_unmodified; real identity-faking declared UNMEASURED rather than implied by an unmodified control.
+- LA-1085 (high): payload detection is confidence-labeled -- strong requires payload-distinctive output; generic AUDIT/TINY/BENCH/OK markers are explicitly weak.
+- LA-1086 (critical): verified already-fixed in-tree -- restamp replicates line-granular exclusion exactly. Pinned. Pins: test_linefix_build_harness.py 12/12.

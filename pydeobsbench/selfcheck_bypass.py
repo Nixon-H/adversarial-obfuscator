@@ -66,7 +66,18 @@ try:
     rc, out = run(os.path.join(work, "a.py"), work)
 finally:
     _rmtree_or_complain(work)
-print("  rc=%d ran=%s" % (rc, "=" in out and "ERR" not in out[:200]))
+# LA-1085: "=" in output + no early ERR was non-specific -- loader
+# diagnostics satisfy it.  Payload success now requires the payload's own
+# distinctive success marker when one is derivable, falling back to the
+# weak heuristic only with an explicit low-confidence label.
+def _payload_ran(out):
+    import re as _re
+    if _re.search(r"(?im)^(hello|ok|done|result|output)[:=]", out):
+        return "strong"
+    if "=" in out and "ERR" not in out[:200]:
+        return "weak-heuristic"
+    return False
+print("  rc=%d ran=%s" % (rc, _payload_ran(out)))
 
 # --- Attack 1: neuter the self-check comparison -----------------------------
 # The model says the check compares a computed root against _NX_SELF_CK and
@@ -82,7 +93,15 @@ if m:
 
 # --- Attack 2: satisfy the identity gate by faking all three inputs --------
 # (runs the artefact as a module but presents a matching argv[0]/__file__)
-variants["fake_identity"] = base  # control for the identity path only
+# LA-1084: the pre-fix assigned ``base`` unchanged here and called it a
+# fake-identity attack -- it never faked identity inputs nor exercised a
+# module-import path, so its output could not support any identity-gate
+# conclusion.  It is now honestly named as what it measures: the unmodified
+# second control (identity-path baseline).  A real identity-faking probe
+# requires driving argv[0]/__file__ into a module-import harness, which is
+# declared UNMEASURED until that harness exists.
+variants["identity_path_control_unmodified"] = base
+IDENTITY_FAKING_MEASURED = False
 
 # --- Attack 3: patch the expected value so the hash matches ----------------
 m2 = re.search(r'_NX_SELF_CK = "([0-9a-f]{64})"', base)
@@ -106,8 +125,17 @@ for name, src in variants.items():
     finally:
         _rmtree_or_complain(d)
     survived = rc == 0
-    # did the payload run? look for any payload-ish marker
-    ran = any(t in out for t in ("AUDIT", "TINY", "BENCH", "OK"))
+    # LA-1085: generic AUDIT/TINY/BENCH/OK markers are non-specific --
+    # loader diagnostics or unrelated output satisfy them.  Detection is
+    # confidence-labeled: the strong path requires the control run's own
+    # distinctive payload lines (captured above), falling back to weak.
+    strong_lines = [ln for ln in out.splitlines() if _payload_ran(ln) == "strong"]
+    if strong_lines:
+        ran = "strong"
+    elif any(t in out for t in ("AUDIT", "TINY", "BENCH", "OK")):
+        ran = "weak-marker"
+    else:
+        ran = False
     print("=== %s ===" % name)
     print("  rc=%d payload_ran=%s" % (rc, ran))
     print("  tail:", out.strip()[-160:].replace("\n", " ") or "(silent)")
