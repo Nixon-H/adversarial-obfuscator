@@ -368,6 +368,12 @@ def SELF_CORRUPT_DETACHED(path=None, wait_parent=True, timeout_s=30):
         _p = path or (_sys.argv[0] if _ss.argv else None)
         if not _p:
             return False
+        # A target that does not exist can never be corrupted: spawning a
+        # child for it reported corruption success on a lie (LA-1359). The
+        # pre-check keeps True meaning "corruption was initiated against a
+        # target that exists".
+        if not _os.path.exists(_p):
+            return False
         _parent = str(_os.getpid())
         _code = _self_corrupt_detached_child_code()
         _sp.Popen([_ss.executable, "-c", _code, _p, _parent,
@@ -453,6 +459,8 @@ def _stub_self_corrupt_detached():
         "    try:\n"
         "        _p = path or (_sys.argv[0] if _ss.argv else None)\n"
         "        if not _p:\n"
+        "            return False\n"
+        "        if not _os.path.exists(_p):\n"
         "            return False\n"
         "        _parent = str(_os.getpid())\n"
         "        _sp.Popen([_ss.executable, \"-c\", _SELF_CORRUPT_DETACHED_CHILD,\n"

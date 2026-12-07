@@ -35,6 +35,31 @@ class TestThreatCoverageMapper:
             feats = mapper._features_cache.get("reverse_engineering", set())
             assert len(feats) >= 1
 
+    def test_comment_only_evidence_is_rejected(self):
+        """LA-1357: the positive tests pin that real code identifiers count,
+        but nothing pinned the REJECTION direction -- a regression to
+        substring/comment matching would keep every positive test green
+        while coverage fabrication returned. Measured discrimination:
+        comment-only fixture yields 0 metrics, real identifier yields 1."""
+        from scripts.threat_coverage.mapper import ThreatCoverageMapper
+        with tempfile.TemporaryDirectory() as td:
+            sdir = os.path.join(td, "scripts")
+            tdir = os.path.join(td, "tests")
+            os.makedirs(sdir)
+            os.makedirs(tdir)
+            with open(os.path.join(sdir, "entropy.py"), "w") as f:
+                f.write("# entropy metric\n")
+            with open(os.path.join(tdir, "test_redteam.py"), "w") as f:
+                f.write("# angr test\n")
+            mapper = ThreatCoverageMapper(td)
+            mapper.scan_for_metrics()
+            mapper.scan_for_verifications()
+            assert len(mapper._metrics_cache.get("reverse_engineering", set())) == 0, (
+                "comment-only keyword text counted as metric evidence -- "
+                "the fabrication gate regressed")
+            assert len(mapper._verifications_cache.get("reverse_engineering", set())) == 0, (
+                "comment-only keyword text counted as verification evidence")
+
     def test_scan_for_metrics(self):
         from scripts.threat_coverage.mapper import ThreatCoverageMapper
         with tempfile.TemporaryDirectory() as td:

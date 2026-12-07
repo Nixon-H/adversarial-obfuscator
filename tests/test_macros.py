@@ -70,10 +70,12 @@ def test_self_corrupt_detached_macro():
     while os.path.exists(path) and time.time() < deadline:
         time.sleep(0.05)
     assert not os.path.exists(path)
-    # Bad path -> child still spawns (corruption happens async inside
-    # the child, which fails silently); API never raises.
+    # LA-1359: a nonexistent target can never be corrupted -- the API
+    # now refuses it in the parent instead of spawning a child that
+    # silently fails. True means "corruption was initiated against a
+    # target that exists".
     assert ns2["SELF_CORRUPT_DETACHED"]("/nonexistent_nixon_detached_xyz",
-                                        wait_parent=False) is True
+                                        wait_parent=False) is False
 
 
 def test_collect_finds_each_macro():

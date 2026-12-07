@@ -2588,3 +2588,6 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 - LA-1355 (medium): documented-flag extraction is position-aware -- only mentions the word retired introduces are exempt; a live flag sharing the line with retirement prose is checked again.
 - LA-1356 (high): remote-attestation replay reality pinned honestly -- verify_response is stateless BY DESIGN (no nonce store exists in the API); new tests pin both the stateless re-verification semantics and the skew-window refusal that is the actual mitigation, replacing the misleading never-replay-shaped coverage.
+
+- LA-1357 (high): the mapper already discriminated (LA-899/900 product fixes real); added the missing REJECTION-direction pins -- comment-only fixtures must yield zero metric/verification evidence, so a regression to substring matching now fails the suite.
+- LA-1359 (high): root-fixed the product API -- SELF_CORRUPT_DETACHED pre-verifies target existence and refuses nonexistent paths with False in both the live definition AND the emittable string mirror; True now honestly means corruption initiated against an existing target. Test pins the honest contract; end-to-end corruption on real files still verified.

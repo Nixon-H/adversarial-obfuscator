@@ -1645,3 +1645,16 @@ def test_la1356_stateless_replay_honesty():
     src = open(ROOT + "/tests/test_remote_attest.py", encoding="utf-8").read()
     assert "test_same_response_reverification_is_stateless_by_design" in src
     assert "test_the_skew_window_is_the_replay_mitigation" in src
+
+
+def test_la1357_comment_only_rejection_pinned():
+    src = open(ROOT + "/tests/test_threat_coverage.py", encoding="utf-8").read()
+    assert "test_comment_only_evidence_is_rejected" in src
+    assert "the fabrication gate regressed" in src
+
+
+def test_la1359_corrupt_success_is_honest():
+    src = open(ROOT + "/obfuscator/macros.py", encoding="utf-8").read()
+    assert "if not _os.path.exists(_p):" in src
+    tsrc = open(ROOT + "/tests/test_macros.py", encoding="utf-8").read()
+    assert "wait_parent=False) is False" in tsrc
