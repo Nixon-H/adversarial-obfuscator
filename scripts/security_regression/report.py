@@ -105,7 +105,10 @@ def compute_gate_verdict(results: List[GateResult]) -> bool:
 
 
 def generate_gate_report(results: List[GateResult], build_dir: str) -> GateReport:
-    blockers = [r for r in results if r.severity == GateSeverity.BLOCKER]
+    # LA-1504: a PASSED gate is never a blocker, whatever its severity.
+    # blocker severity describes what failure would mean; listing a passing
+    # gate as a blocker made clean runs report phantom release blockers.
+    blockers = [r for r in results if r.severity == GateSeverity.BLOCKER and not r.passed]
     warnings = [r for r in results if r.severity == GateSeverity.WARNING]
     all_passed = compute_gate_verdict(results)
     total = len(results)

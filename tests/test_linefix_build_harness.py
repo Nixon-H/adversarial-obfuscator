@@ -2062,3 +2062,10 @@ def test_la1486_kernel_proofs():
     src = open(ROOT + "/tests/test_kernel_assist.py", encoding="utf-8").read()
     assert "test_mlock_genuinely_locks_future_pages" in src
     assert "test_protect_region_denies_writes_in_a_subprocess" in src
+
+
+def test_la1504_1505_gate_reporting():
+    src = open(ROOT + "/scripts/security_regression/report.py", encoding="utf-8").read()
+    assert "and not r.passed" in src
+    gsrc = open(ROOT + "/scripts/security_regression/gate.py", encoding="utf-8").read()
+    assert "__post_init__" in gsrc and "no-op gate" in gsrc

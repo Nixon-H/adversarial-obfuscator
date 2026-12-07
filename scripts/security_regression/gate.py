@@ -79,6 +79,18 @@ class SecurityGate:
     threshold_ratio: float
     severity: GateSeverity
     enabled: bool = True
+
+    def __post_init__(self):
+        # LA-1505: a zero/negative threshold makes `ratio >= threshold`
+        # vacuously true for every measurement including a total collapse
+        # to zero -- the gate is a no-op indistinguishable from a
+        # misconfiguration, yet reports PASS. Refuse to construct one.
+        if self.threshold_ratio <= 0.0:
+            raise ValueError(
+                f"SecurityGate '{self.name}': threshold_ratio "
+                f"{self.threshold_ratio} is a no-op gate -- every measurement "
+                "passes. A security gate must demand a positive fraction of "
+                "its baseline or not exist.")
     # LA-868: the pre-fix enforced only ratio-to-baseline -- a weak
     # baseline made future weak measurements pass ("not much worse than
     # baseline").  absolute_minimum floors the CURRENT value itself:

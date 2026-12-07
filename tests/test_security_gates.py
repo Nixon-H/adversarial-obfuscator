@@ -364,8 +364,19 @@ class TestGateReport:
         report = generate_gate_report(results, tempfile.mkdtemp())
         assert len(report.gates) == 1
         assert report.all_passed is True
-        assert len(report.blockers) == 1
+        # LA-1504: a passing gate is not a blocker -- the old design listed
+        # every blocker-severity gate regardless of outcome, so clean runs
+        # reported phantom blockers.
+        assert len(report.blockers) == 0, \
+            "a PASSED gate must never be reported as a blocker"
         assert len(report.warnings) == 0
+        # the failed direction: a blocker-severity failure must appear
+        results_fail = [
+            GateResult("G1", "m1", 0.5, 0.95, -0.45, 0.9, False, GateSeverity.BLOCKER, ""),
+        ]
+        report_fail = generate_gate_report(results_fail, tempfile.mkdtemp())
+        assert len(report_fail.blockers) == 1
+        assert report_fail.all_passed is False
 
     def test_format_report_text(self):
         from scripts.security_regression.report import GateReport, format_report_text
@@ -537,11 +548,18 @@ class TestNegative:
         path = _write_baseline({"test_metric": 1.0})
         try:
             checker = RegressionChecker(path)
-            gate = SecurityGate("Test", "test_metric", 0.0, GateSeverity.BLOCKER)
-            # A zero threshold is a degenerate no-op gate — any current
-            # value meets it — but evaluation still requires a real baseline.
-            result = checker.check_gate(gate, 0.0)
-            assert result.passed is True
+            # LA-1505: a zero threshold is a degenerate no-op gate that
+            # reports PASS on total collapse. Construction is now refused
+            # outright -- a misconfiguration must be loud, not a silent PASS.
+            import pytest as _pytest
+            with _pytest.raises(ValueError, match="no-op"):
+                SecurityGate("Test", "test_metric", 0.0, GateSeverity.BLOCKER)
+            with _pytest.raises(ValueError, match="no-op"):
+                SecurityGate("Test", "test_metric", -0.5, GateSeverity.WARNING)
+            # a positive threshold still constructs and evaluates normally
+            gate = SecurityGate("Test", "test_metric", 0.5, GateSeverity.BLOCKER)
+            assert checker.check_gate(gate, 1.0).passed is True
+            assert checker.check_gate(gate, 0.0).passed is False
         finally:
             os.unlink(path)
 
