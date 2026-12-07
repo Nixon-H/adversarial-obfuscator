@@ -2570,3 +2570,8 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1336 (high): speculation-barrier pin is structural now -- strictly more conditionals than the input (measured 1 -> 14), replacing the vacuous >= 1 the bare input satisfied.
 - LA-1337 (medium): UPX test archives plant in a monkeypatched tmp tools dir via extracted _upx_tools_dir() helper -- no more writes into the source checkout.
 - LA-1329 (medium) disposition: deferred -- the zero-rdtsc semantics are entangled with the LA-034 hard-exit reconciliation (the zero stub is load-bearing for the corrected trap semantics); realistic-delta coverage needs a semantic redesign of the harness, not a constant swap.
+
+- LA-1339 (high): float-negation pin is exact type-consistency now -- fptosi truncation contract plus i32-operand subtraction, replacing the any-substring acceptance.
+- LA-1341 (medium): dead-code filter pin strict -- outputs must differ, dropping the vacuous hashlib disjunct (measured filter genuinely selects).
+- LA-1342 (high): class-diversity pins strict -- measured 4/4 distinct in both NOP counts and register allocations, replacing the trivially-true >= 1 pins.
+- LA-1344 (high): affine regression pin is semantic -- encoder helper emission plus runtime value preservation (y == 43) verified by executing the transformed module.

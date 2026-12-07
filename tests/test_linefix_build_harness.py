@@ -1565,3 +1565,28 @@ def test_la1337_upx_tools_confined():
     assert "tempfile.mkdtemp" in src
     prod = open(ROOT + "/obfuscator/core/utils.py", encoding="utf-8").read()
     assert "def _upx_tools_dir():" in prod
+
+
+def test_la1339_negation_type_consistency():
+    src = open(ROOT + "/tests/test_irgen_value_validity.py", encoding="utf-8").read()
+    assert not any(l.strip().endswith('or "sub" in out') for l in src.splitlines())
+    assert "fptosi double" in src
+
+
+def test_la1341_dead_code_filter_strict():
+    src = open(ROOT + "/tests/advanced_protection/test_test_adversarial.py", encoding="utf-8").read()
+    assert 'r_all != r_hash or "hashlib" in r_all' not in src
+    assert "dead_code_types filter changed nothing" in src
+
+
+def test_la1342_class_diversity_strict():
+    src = open(ROOT + "/tests/test_class_dispatch.py", encoding="utf-8").read()
+    assert not any(l.strip() == "assert len(set(nop_counts)) >= 1" for l in src.splitlines())
+    assert not any(l.strip() == "assert len(set(dst_regs)) >= 1" for l in src.splitlines())
+    assert "len(set(nop_counts)) == len(variants)" in src
+
+
+def test_la1344_affine_semantic_verification():
+    src = open(ROOT + "/tests/advanced_protection/test_test_dataflow.py", encoding="utf-8").read()
+    assert not any(l.strip().endswith("or result is not None") for l in src.splitlines())
+    assert 'ns.get("y") == 43' in src

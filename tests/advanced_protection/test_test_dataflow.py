@@ -66,7 +66,20 @@ class TestDataflow:
         monkeypatch.setattr("obfuscator.dataflow._advanced_protection_enabled", lambda: True)
         result = encode_variables_affine(sample_ast, ["x"], b"seed")
         dumped = ast.dump(result)
-        assert "_affine_enc" in dumped or "_enc" in dumped or result is not None
+        # LA-1344: `or result is not None` made the assertion vacuous --
+        # the transform always returns a module object, so it passed even
+        # when no encoding was emitted at all. Pin the real contract:
+        # the encoder helper is emitted AND the transformed module
+        # executes with preserved semantics.
+        assert "_affine_enc" in dumped or "AffineEncoder" in dumped or \
+            "_enc" in dumped, (
+            "no encoding helper emitted into the transformed module")
+        # semantic preservation: the encoded module must compute the same
+        # values as the original (x = 42, y = x + 1 = 43)
+        ns = {}
+        exec(compile(result, "<affine>", "exec"), ns)
+        assert ns.get("y") == 43, (
+            "affine-encoded module diverges: y = %r, want 43" % ns.get("y"))
 
     def test_split_value(self, monkeypatch):
         from obfuscator.dataflow import split_value

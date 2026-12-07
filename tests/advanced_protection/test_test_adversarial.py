@@ -105,9 +105,12 @@ def add(a, b):
             "seed": 42, "level": 3, "dead_code_types": ["hashlib"],
         })
         assert "hashlib" in r_hash
-        assert r_all != r_hash or "hashlib" in r_all, (
-            "Filtered output should differ or already contain hashlib"
-        )
+        # LA-1341: the `or "hashlib" in r_all` disjunct passed even when
+        # the filter was ignored entirely. Measured: the filter genuinely
+        # selects (outputs differ, hashlib present only in the filtered
+        # run). Pin the strict contract.
+        assert r_all != r_hash, (
+            "dead_code_types filter changed nothing -- it is being ignored")
 
     def test_prompt_injection_can_be_disabled(self):
         from obfuscator.adversarial import inject_adversarial_code

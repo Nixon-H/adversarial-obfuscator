@@ -151,6 +151,18 @@ def test_unary_minus_float_uses_float_type():
 
 def test_float_var_negation_assembles_type_consistently():
     out = _ir('a = 1.5\nx = -a\n')
-    assert "sub i32 0," in out or "sub double" in out or "fsub" in out or "sub" in out
-    # the constant case is the one that was invalid; variable negation
-    # just must not crash
+    # LA-1339: the trailing `or "sub" in out` accepted ANY output
+    # containing the substring -- including invalidly-typed IR. Measured
+    # real emission: the float is truncated at store time (fptosi), the
+    # negation subtracts the i32-typed load. Pin that type-consistency
+    # contract exactly: no float constant in integer subtraction, and the
+    # negation operand must be the integer load.
+    assert "sub i32 0, 0.0" not in out, (
+        "float constant in integer subtraction -- invalid IR")
+    assert "fptosi double" in out, (
+        "the integer compilation model truncates floats at store time; "
+        "a missing conversion means the type discipline changed")
+    import re as _re
+    m = _re.search(r"sub i32 0, (%\d+)", out)
+    assert m, "variable negation must subtract an i32 operand, got: " + \
+        "\n".join(l for l in out.splitlines() if "sub" in l)

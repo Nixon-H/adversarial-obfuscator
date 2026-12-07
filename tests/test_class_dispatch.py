@@ -77,8 +77,11 @@ class TestClassSpecializer:
                     if getattr(instr, 'opcode', '') == 'nop':
                         count += 1
             nop_counts.append(count)
-        # Different class IDs should have different NOP counts
-        assert len(set(nop_counts)) >= 1
+        # LA-1342: `len(set(nop_counts)) >= 1` is true for ANY nonempty
+        # variant list -- including four identical ones. Measured real
+        # diversity: counts [1, 2, 3, 4], all distinct. Pin that.
+        assert len(set(nop_counts)) == len(variants), (
+            "class variants are not NOP-diverse: counts %r" % (nop_counts,))
 
     def test_semantic_equivalence(self):
         fn = make_test_function()
@@ -152,8 +155,10 @@ class TestClassSpecializer:
                     if hasattr(instr, 'dst'):
                         regs.append(instr.dst)
             dst_regs.append(tuple(regs))
-        # At least some should differ
-        assert len(set(dst_regs)) >= 1
+        # LA-1342: same tautology -- `>= 1` holds even when all variants
+        # are identical. Measured: 4 of 4 register allocations distinct.
+        assert len(set(dst_regs)) == len(variants), (
+            "register allocations do not diverge across class variants")
 
 
 if __name__ == "__main__":
