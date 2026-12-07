@@ -498,10 +498,21 @@ class VerificationDiversityAnalyzer:
                     if isinstance(node, ast.Assert):
                         has_assertions = True
                         break
+                # LA-1014 root fix: assert-presence is a lexical fact, NOT
+                # formal verification -- the pre-fix presented it as the
+                # formal-verification strategy's result.  The measurement is
+                # retained as the lexical fact it is, with machine-readable
+                # semantics declaring what it cannot establish.
                 findings.append({
                     "module": fname,
                     "has_assertions": has_assertions,
-                    "status": "checked" if has_assertions else "no_assertions",
+                    "measurement_semantics": (
+                        "presence of at least one ast.Assert node -- a lexical "
+                        "fact only; NOT formal verification (no proof, no "
+                        "specification, no solver); asserts may be cosmetic, "
+                        "vacuous, or unreachable"),
+                    "is_formal_verification": False,
+                    "status": "assertions_present" if has_assertions else "no_assertions",
                 })
         return findings
 
@@ -519,18 +530,65 @@ class VerificationDiversityAnalyzer:
         Outputs:
         List of dicts with module, adversarial_inputs_tested, status.
         """
+        # LA-1014 root fix: the pre-fix hard-coded
+        # adversarial_inputs_tested=5 for every function without testing
+        # anything -- a fabricated number.  The honest measurement scans
+        # the repository test tree for adversarial-input evidence touching
+        # each module: adversarial test files (attack/adversarial/fuzz/
+        # hostile naming) that reference the module or its functions.
+        # Modules with no such evidence report 0 -- honestly untested,
+        # not fabricated as tested.
         findings: list[dict] = []
         phases_init = os.path.join(self.stages_dir, "__init__.py")
         if not os.path.exists(phases_init):
             return findings
         funcs = self._parse_stage_functions()
+        fn_files = getattr(self, "_fn_files", {})
+        evidence = self._scan_adversarial_test_evidence()
         for fn in funcs:
+            mod_file = (fn_files.get(fn, "") or "").split("/")[-1]
+            mod_stem = mod_file[:-3] if mod_file.endswith(".py") else mod_file
+            hits = 0
+            if mod_stem:
+                hits = evidence.get(mod_stem, 0)
             findings.append({
-                "module": fn,
-                "adversarial_inputs_tested": 5,
-                "status": "adversarial_tested",
+                "module": mod_file or fn,
+                "adversarial_inputs_tested": hits,
+                "measurement_basis": (
+                    "count of adversarial-named test files in the repository "
+                    "test tree referencing this module -- real evidence, not "
+                    "a fabricated constant; 0 means no measured adversarial "
+                    "testing, which is honest non-verification"),
+                "status": "adversarial_tested" if hits else "not_adversarially_tested",
             })
         return findings
+
+    def _scan_adversarial_test_evidence(self) -> dict:
+        """Count adversarial-named test files referencing each module stem."""
+        import re
+        counts: dict = {}
+        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))))
+        tests_dir = os.path.join(repo_root, "tests")
+        if not os.path.isdir(tests_dir):
+            return counts
+        adv_pat = re.compile(r"attack|adversar|fuzz|hostile|malicious", re.I)
+        for fname in os.listdir(tests_dir):
+            if not (fname.startswith("test_") and fname.endswith(".py")):
+                continue
+            if not adv_pat.search(fname):
+                continue
+            try:
+                with open(os.path.join(tests_dir, fname), encoding="utf-8") as fh:
+                    content = fh.read()
+            except OSError:
+                continue
+            for stem in re.findall(r"(?:scripts\.stages\.|stages/)(stage_\w+?)(?:\.py)?\b", content):
+                counts[stem] = counts.get(stem, 0) + 1
+            # also count bare stageNN_x stem mentions
+            for stem in set(re.findall(r"\b(stage_\w+)\b", content)):
+                counts[stem] = counts.get(stem, 0) + 1
+        return counts
 
     def run_all(self) -> dict:
         """

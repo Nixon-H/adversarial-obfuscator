@@ -150,11 +150,17 @@ class TestAdversarialVerify:
     Positive test cases for adversarialverify.
     """
     def test_adversarial_verify_tests_inputs(self):
+        # LA-1014: the pre-fix test asserted >= 4 because the implementation
+        # hard-coded a fabricated 5 for every module.  The honest measurement
+        # counts real adversarial-test evidence in the test tree; the
+        # contract is now integrity of the measurement, not the fabrication.
         analyzer = VerificationDiversityAnalyzer()
         results = analyzer.adversarial_verify()
         assert isinstance(results, list)
         assert results, "adversarial_verify returned no records on the real tree"
-        assert results[0]["adversarial_inputs_tested"] >= 4
+        assert all(isinstance(r["adversarial_inputs_tested"], int) for r in results)
+        assert all(r["adversarial_inputs_tested"] >= 0 for r in results)
+        assert all("measurement_basis" in r for r in results)
 
 
 class TestDisagreements:
