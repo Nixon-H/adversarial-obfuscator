@@ -501,6 +501,47 @@ def _cases():
 CASES = _cases()
 
 
+# LA-336: native build directories under the system temp root used to be
+# abandoned wholesale, so every benchmark run leaked a cython build tree.
+# They are tracked here and removed once the module is loaded (POSIX can
+# unlink a dlopen'ed shared object) with an atexit sweep as the fallback
+# for platforms where a mapped DLL cannot be deleted early.
+_NATIVE_BUILD_DIRS = []  # type: list
+_NATIVE_ATEXIT_REGISTERED = False
+
+
+def _sweep_native_build_dirs():
+    import shutil as _sh
+    while _NATIVE_BUILD_DIRS:
+        _d = _NATIVE_BUILD_DIRS.pop()
+        try:
+            _sh.rmtree(_d, ignore_errors=True)
+        except Exception:
+            pass
+
+
+def _track_native_build_dir(path):
+    # type: (str) -> None
+    global _NATIVE_ATEXIT_REGISTERED
+    import atexit as _ax
+    _NATIVE_BUILD_DIRS.append(path)
+    if not _NATIVE_ATEXIT_REGISTERED:
+        _ax.register(_sweep_native_build_dirs)
+        _NATIVE_ATEXIT_REGISTERED = True
+
+
+def _release_native_build_dir(path):
+    # type: (str) -> None
+    """Remove a tracked build directory now if the platform allows it."""
+    import shutil as _sh
+    try:
+        _sh.rmtree(path)
+    except OSError:
+        return  # still mapped (Windows); the atexit sweep retries.
+    if path in _NATIVE_BUILD_DIRS:
+        _NATIVE_BUILD_DIRS.remove(path)
+
+
 def _load_native_module(spec):
     # type: (str) -> Any
     """Build or load a native kernel module for the --native arm.
@@ -525,27 +566,33 @@ def _load_native_module(spec):
             _seed = _sec.token_bytes(16)
             _text, _mod, _omap = _kr(_seed)
             _d = _tf.mkdtemp(prefix="nxknative_")
+            _track_native_build_dir(_d)
             _pyx = os.path.join(_d, _mod + ".pyx")
             with open(_pyx, "w", encoding="utf-8") as _f:
                 _f.write(_text)
             _so, _msg = _kc(_pyx, _d)
             if _so is None:
                 sys.stderr.write("native arm skipped: %s\n" % (_msg,))
+                _release_native_build_dir(_d)
                 return None
             _spec = _ilu.spec_from_file_location(_mod, _so)
             _m = _ilu.module_from_spec(_spec)
             _spec.loader.exec_module(_m)
+            _release_native_build_dir(_d)
             return _m
         if spec.endswith(".pyx") and os.path.isfile(spec):
             _base = os.path.splitext(os.path.basename(spec))[0]
             _d = _tf.mkdtemp(prefix="nxknative_")
+            _track_native_build_dir(_d)
             _so, _msg = _kc(spec, _d)
             if _so is None:
                 sys.stderr.write("native arm skipped: %s\n" % (_msg,))
+                _release_native_build_dir(_d)
                 return None
             _spec = _ilu.spec_from_file_location(_base, _so)
             _m = _ilu.module_from_spec(_spec)
             _spec.loader.exec_module(_m)
+            _release_native_build_dir(_d)
             return _m
         if (spec.endswith(".so") or spec.endswith(".pyd")) and \
                 os.path.isfile(spec):

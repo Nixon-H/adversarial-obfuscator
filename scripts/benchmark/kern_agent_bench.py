@@ -324,9 +324,48 @@ class ReadOnlyWorkspace:
         if not query:
             raise ToolError("query must not be empty")
         target = self._path(path)
+        # LA-333: the tool schema advertises `path` as optional, but a
+        # missing path used to resolve to the workspace ROOT DIRECTORY and
+        # then fail with "not a file", making the optional argument
+        # effectively mandatory.  A directory target now searches every
+        # file beneath it (bounded), so omitting `path` searches the whole
+        # sandbox exactly as the schema implies.
+        max_results = max(1, min(int(max_results), 100))
+        if target.is_dir():
+            files = sorted(
+                item for item in target.rglob("*") if item.is_file())
+            if not files:
+                raise ToolError(f"no files beneath: {target.name}")
+            needle = query if case_sensitive else query.lower()
+            hits = []
+            files_searched = 0
+            for item in files[:200]:
+                try:
+                    lines = item.read_text(
+                        encoding="utf-8", errors="replace").splitlines()
+                except OSError:
+                    continue
+                files_searched += 1
+                rel = item.relative_to(self.root)
+                for i, line in enumerate(lines):
+                    hay = line if case_sensitive else line.lower()
+                    if needle in hay:
+                        excerpt = line.strip()
+                        if len(excerpt) > 220:
+                            excerpt = excerpt[:220] + "..."
+                        hits.append(f"{rel}:{i + 1}: {excerpt}")
+                        if len(hits) >= max_results:
+                            break
+                if len(hits) >= max_results:
+                    break
+            if not hits:
+                return (f"no literal matches for {query!r} in "
+                        f"{files_searched} file(s) beneath "
+                        f"{target.relative_to(self.root) if target != self.root else '/work'}")
+            return (f"{len(hits)} match(es) for {query!r}:\n"
+                    + "\n".join(hits))[:self.max_output]
         if not target.is_file():
             raise ToolError(f"not a file: {target.name}")
-        max_results = max(1, min(int(max_results), 100))
         needle = query if case_sensitive else query.lower()
         lines = target.read_text(encoding="utf-8", errors="replace").splitlines()
         hits = []

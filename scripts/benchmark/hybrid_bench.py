@@ -118,7 +118,11 @@ class HybridBenchmark:
             'ai_only': {
                 'time_estimate': round(ai_only_time, 2),
                 'success_probability': round(ai_only_success, 4),
-                'cost_estimate': round(ai_only_time * AI_TOOL_COST_PER_RUN, 2),
+                # LA-322: AI_TOOL_COST_PER_RUN is a per-RUN fee, not a
+                # per-hour rate.  Multiplying it by the elapsed hours
+                # charged a four-hour analysis four run fees; one AI-only
+                # analysis is one run regardless of how long it takes.
+                'cost_estimate': round(AI_TOOL_COST_PER_RUN, 2),
             },
         }
 

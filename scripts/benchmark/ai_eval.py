@@ -178,6 +178,11 @@ def measure_static_analysis_resistance(protected_source: str) -> dict:
         if not tool_which:
             tool_results[tool] = {"available": False, "warnings": 0}
             continue
+        # LA-326: the probe file must be unlinked on EVERY exit path.
+        # Timeouts and compile/tool errors used to bypass the success-path
+        # os.unlink, accumulating probe files in the system temp directory
+        # across repeated benchmark runs.
+        tmp_path = None
         try:
             with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:
                 f.write(protected_source)
@@ -222,9 +227,14 @@ def measure_static_analysis_resistance(protected_source: str) -> dict:
 
             warnings += count
             tool_results[tool] = {"available": True, "warnings": count}
-            os.unlink(tmp_path)
         except (subprocess.TimeoutExpired, FileNotFoundError, OSError):
             tool_results[tool] = {"available": False, "warnings": 0, "error": str(sys.exc_info()[1])}
+        finally:
+            if tmp_path is not None:
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
 
     score = min(1.0, warnings / 30.0)
     return {
@@ -289,6 +299,11 @@ def measure_decompilation_resistance(protected_source: str) -> dict:
     for decompiler in ("uncompyle6", "decompyle3"):
         if _shutil_which(decompiler):
             decompiler_available = True
+            # LA-326: both probe paths are unlinked in the finally block so
+            # compile errors, timeouts, and decompiler crashes cannot leak
+            # the temporary .py/.pyc pair.
+            _src_path = None
+            pyc_path = None
             try:
                 # The decompiler check needs a .pyc of the protected
                 # source.  `tempfile_name` never existed: the NameError
@@ -307,10 +322,15 @@ def measure_decompilation_resistance(protected_source: str) -> dict:
                     capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
                 )
                 decompiler_success = result.returncode == 0
-                os.unlink(pyc_path)
-                os.unlink(_src_path)
             except Exception:
                 pass
+            finally:
+                for _probe in (_src_path, pyc_path):
+                    if _probe is not None:
+                        try:
+                            os.unlink(_probe)
+                        except OSError:
+                            pass
             break
 
     if decompiler_success:
