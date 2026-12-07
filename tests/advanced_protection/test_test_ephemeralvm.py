@@ -122,8 +122,22 @@ class TestEphemeralVM:
         assert isinstance(table, bytes)
         assert len(table) == 256
 
-        key = 42  # default XOR key when no seed kwarg
+        # LA-1317: production callers pass seed=build_seed[0]; the old pin
+        # exercised the default-42 fallback production never uses,
+        # confirming nothing about seed-derived diversity. Pin the
+        # production shape: the key byte derives from the seed argument.
+        seed_int = seed[0]
+        table_seeded = generate_interpreter_dispatch_table(omap, seed, seed=seed_int)
+        key = seed_int & 0xFF
         for logical, physical in omap.items():
-            assert table[physical] == ((logical ^ key) & 0xFF)
+            assert table_seeded[physical] == ((logical ^ key) & 0xFF)
 
-        assert len(set(table)) == 256  # all logical values appear
+        # seed diversity: a different seed byte must change the encoding
+        other_seed_int = (seed_int + 1) & 0xFF
+        table_other = generate_interpreter_dispatch_table(
+            omap, seed, seed=other_seed_int)
+        assert table_other != table_seeded, (
+            "distinct dispatch seeds produced identical tables -- the "
+            "ephemeral encoding does not depend on the seed")
+
+        assert len(set(table_seeded)) == 256  # all logical values appear

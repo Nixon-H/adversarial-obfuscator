@@ -1482,3 +1482,9 @@ def test_la1316_bench_echoes_host_independent():
     assert "pytest.skip(\"bench payload not present" not in src
     assert "os.path.exists(payload)" not in src
     assert "bench_echoes" in src
+
+
+def test_la1317_ephemeral_dispatch_seed_diversity():
+    src = open(ROOT + "/tests/advanced_protection/test_test_ephemeralvm.py", encoding="utf-8").read()
+    assert "seed=seed_int" in src
+    assert "table_other != table_seeded" in src
