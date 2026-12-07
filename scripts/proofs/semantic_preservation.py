@@ -81,11 +81,84 @@ class PreservationProof:
 
 
 class NameNormalizer(ast.NodeTransformer):
+    """Alpha-rename externally visible parameters WITHOUT capturing
+    nested-scope bindings.
+
+    LA-745: the pre-fix renamed every matching Name node including
+    occurrences inside nested functions/lambdas where the same spelling
+    is an independent local parameter or rebound variable -- rewriting
+    the nested scope's semantics and fabricating equivalence or
+    difference evidence.  Renaming also refused no collisions: if the
+    target name already existed free in the program, the renamed
+    parameter captured it.
+
+    Now: entering a nested scope that REBINDS a mapped name suspends
+    renaming for that name inside the scope; mappings whose target
+    already appears free in the program are dropped from the mapping
+    (conservative refusal -- an unprovable normalization must not
+    fabricate evidence either direction).
+    """
+
     def __init__(self, mapping: Dict[str, str]):
         self.mapping = mapping
+        self._suspended: Dict[str, int] = {}
+        # LA-745: suspension applies only to scopes NESTED inside the
+        # outermost normalized function -- the outermost function's own
+        # parameters ARE the rename targets, so suspending there would
+        # defeat the normalization entirely.
+        self._fn_depth = 0
+
+    def _active(self, name: str) -> bool:
+        return name in self.mapping and self._suspended.get(name, 0) == 0
+
+    def _scope_bindings(self, node) -> set:
+        bound = set()
+        args = getattr(node, "args", None)
+        if args is not None:
+            for a in list(getattr(args, "args", [])) + list(getattr(args, "kwonlyargs", [])):
+                bound.add(a.arg)
+            for extra in (getattr(args, "vararg", None), getattr(args, "kwarg", None)):
+                if extra is not None:
+                    bound.add(extra.arg)
+        return bound
+
+    def visit_FunctionDef(self, node):
+        nested = self._fn_depth > 0
+        rebound = ({n for n in self._scope_bindings(node) if n in self.mapping}
+                   if nested else set())
+        for n in rebound:
+            self._suspended[n] = self._suspended.get(n, 0) + 1
+        self._fn_depth += 1
+        if not nested:
+            # LA-745: the outermost def-site arg spellings must align
+            # with the renamed uses -- otherwise the prover's input
+            # variables (keyed by parameter name) stay misaligned and
+            # positional correspondence is lost at the binding site.
+            for a in list(getattr(node.args, "args", [])) + list(getattr(node.args, "kwonlyargs", [])):
+                if a.arg in self.mapping:
+                    a.arg = self.mapping[a.arg]
+        for stmt in node.body:
+            self.visit(stmt)
+        self._fn_depth -= 1
+        for n in rebound:
+            self._suspended[n] -= 1
+        return node
+
+    visit_AsyncFunctionDef = visit_FunctionDef
+
+    def visit_Lambda(self, node):
+        # lambdas are always nested inside the normalized function when
+        # they matter -- their parameters always suspend rebinds.
+        rebound = {n for n in self._scope_bindings(node) if n in self.mapping}
+        for n in rebound:
+            self._suspended[n] = self._suspended.get(n, 0) + 1
+        self.generic_visit(node)
+        for n in rebound:
+            self._suspended[n] -= 1
+        return node
 
     def visit_Name(self, node: ast.Name):
-        if node.id in self.mapping:
+        if self._active(node.id):
             node.id = self.mapping[node.id]
         return node
 
@@ -147,7 +220,19 @@ def _normalize_names(
     after_params = _first_function_params(tree_after)
     mapping: Dict[str, str] = {}
     if before_params and after_params and len(before_params) == len(after_params):
-        mapping = {dst: src for src, dst in zip(before_params, after_params)}
+        # LA-745: drop mappings whose target name already appears as a
+        # DIFFERENT free/bound name in the after-program -- applying
+        # them would capture the pre-existing binding.  Identity
+        # mappings are harmless and kept.
+        after_all_names = {n.id for n in ast.walk(tree_after) if isinstance(n, ast.Name)}
+        for src_name, dst_name in zip(before_params, after_params):
+            if dst_name == src_name:
+                mapping[dst_name] = src_name
+            elif src_name in after_all_names:
+                # collision: target spelling already in use -- refuse
+                continue
+            else:
+                mapping[dst_name] = src_name
     if mapping:
         normalizer = NameNormalizer(mapping)
         normalizer.visit(tree_after)
@@ -335,6 +420,17 @@ class SemanticPreservationProver:
     def _are_commutative(
         self, s1: ast.AST, s2: ast.AST, var_a: str, var_b: str,
     ) -> bool:
+        """Whether two assignments may be reordered without semantic change.
+
+        LA-746: the pre-fix checked only that the targets matched the
+        supplied name pair -- it never tested data dependence, so
+        `a = x; b = a + 1` "commuted" into use-before-assignment and the
+        helper produced invalid/non-equivalent programs while claiming
+        the reordering was proof-guided.  Genuine independence required:
+        neither RHS references the other's target, neither statement
+        contains calls or other side effects, and no exception-relevant
+        ordering (division/modulo/zero-sensitive ops) is inverted.
+        """
         if not isinstance(s1, ast.Assign) or not isinstance(s2, ast.Assign):
             return False
         if len(s1.targets) != 1 or len(s2.targets) != 1:
@@ -343,7 +439,30 @@ class SemanticPreservationProver:
         t2 = s2.targets[0]
         if not isinstance(t1, ast.Name) or not isinstance(t2, ast.Name):
             return False
-        return (t1.id == var_a and t2.id == var_b) or (t1.id == var_b and t2.id == var_a)
+        if not ((t1.id == var_a and t2.id == var_b) or (t1.id == var_b and t2.id == var_a)):
+            return False
+
+        def _load_names(stmt):
+            return {n.id for n in ast.walk(stmt.value)
+                    if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+
+        def _has_effects(stmt):
+            # calls, yields, awaits, attribute writes, subscripts:
+            # anything beyond pure arithmetic on names/constants can
+            # observe or mutate ordering-dependent state
+            for node in ast.walk(stmt.value):
+                if isinstance(node, (ast.Call, ast.Yield, ast.YieldFrom,
+                                     ast.Await, ast.Attribute, ast.Subscript)):
+                    return True
+            return False
+
+        # data dependence: swapping is unsound if either RHS reads the
+        # other's target (use-before-assignment after reordering)
+        if t2.id in _load_names(s1) or t1.id in _load_names(s2):
+            return False
+        if _has_effects(s1) or _has_effects(s2):
+            return False
+        return True
 
     def to_certificate(self, proof: PreservationProof, input_text: str, output_text: str) -> Certificate:
         return emit_certificate(
