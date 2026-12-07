@@ -61,18 +61,19 @@ from obfuscator.rollback import (  # noqa: E402
     MARK_NAME, check_rollback, read_mark, write_mark,
 )
 
-# LA-1433 note: this payload deliberately avoids a module-level constant
-# referenced from inside a function -- building THAT shape through the real
-# CLI produces a shipped artifact that crashes at runtime with
-# ``NameError: name '_nx_fd62a3' is not defined`` (exit 79, measured
-# 2026-12-08), a genuine obfuscator renaming defect the executable
-# acceptance evidence exists to catch.  It is recorded in the LA-1433
-# disposition and the continuation state as a separate product defect; the
-# acceptance rows here target replay/rollback semantics on a working
-# shipped artifact, not the renamer.
+# LA-1433 note: this payload deliberately uses a module-level constant
+# referenced from inside a function.  That shape exposed the 2026-12-08
+# native VM globals defect (``NameError: name '_nx_fd62a3' is not
+# defined``, exit 79); the root fix is pinned end-to-end in
+# tests/test_vm_native_global_resolution.py.  Keeping the shape here also
+# exercises it in the packaged layers=2 artifact format this module signs,
+# while the acceptance rows themselves target replay/rollback semantics.
 PAYLOAD = '''\
+MARKER = "RC-ACCEPT-MARKER-7f3a"
+
+
 def report():
-    return "RC-ACCEPT-MARKER-7f3a"
+    return MARKER
 
 
 if __name__ == "__main__":

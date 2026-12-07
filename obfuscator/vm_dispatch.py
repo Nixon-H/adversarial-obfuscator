@@ -398,10 +398,11 @@ class _Compiler:
                 else:
                     self.emit("LOAD", self.slot(node.id))
             else:
-                # module-global or builtin: resolved at runtime through the
-                # wrapper's own module globals (correct-by-construction —
-                # the emitted dispatcher IS a module-level function, so
-                # globals() is exactly the namespace CPython would use).
+                # module-global or builtin: resolved at runtime by the
+                # handler through the module-scope namespace capture.  The
+                # capture is the live dict the emitted dispatcher's module
+                # uses; indirect builtins.globals() is not reliable inside
+                # the Cython-compiled artifact.
                 self.emit("LOAD_GLOBAL", node.id)
         elif isinstance(node, ast.Call):
             # Strict-consumer genexp conversion: for consumers that iterate
@@ -1300,17 +1301,21 @@ class _Compiler:
             # the leaf module with the names importable; attribute reads
             # bind them, matching IMPORT_FROM's getattr semantics.
             # Relative imports (level>0) are exact through the same call
-            # with the caller's module globals and level: the emitted
-            # dispatcher is a module-level function in the SAME namespace
-            # the original ran in, so globals() resolves the anchor
-            # package (__package__/__name__/__path__) exactly as CPython's
-            # IMPORT_NAME does.
+            # with the caller's module globals and level.  The VM uses its
+            # module-scope namespace capture rather than a runtime
+            # builtins.globals() call: that indirect builtin form is not
+            # frame-correct inside the Cython blob, while the capture is
+            # the same live dict CPython's IMPORT_NAME protocol expects.
             for alias in node.names:
                 self.emit("LOAD_GLOBAL", "__import__")
                 self.emit("CONST", node.module or "")
                 if node.level:
-                    self.emit("LOAD_GLOBAL", "globals")
-                    self.emit("CALL", 0)
+                    capture = getattr(self, "_module_globals_capture", None)
+                    if capture:
+                        self.emit("LOAD_GLOBAL", capture)
+                    else:
+                        self.emit("LOAD_GLOBAL", "globals")
+                        self.emit("CALL", 0)
                     self.emit("CONST", None)
                     self.emit("CONST", (alias.name,))
                     self.emit("CONST", node.level)
@@ -2410,7 +2415,8 @@ def _hoist_genexps(func):
 
 
 def compile_function(func, encoding, mask_rng=None, module_binds=frozenset(),
-                     extra_leading=(), cell_caps=(), frame_names=()):
+                     extra_leading=(), cell_caps=(), frame_names=(),
+                     module_globals_capture=None):
     """Compile one FunctionDef -> (slots, code, params, defaults, n_posonly,
     sig_extra, nested). extra_leading: capture names prepended as leading
     positional params (closure-conversion copies — write-once fragment).
@@ -2428,6 +2434,7 @@ def compile_function(func, encoding, mask_rng=None, module_binds=frozenset(),
         pass  # hoist failure leaves the genexp for conservative refusal
     comp = _Compiler(encoding, mask_rng)
     comp.module_binds = frozenset(module_binds)
+    comp._module_globals_capture = module_globals_capture
     comp._func_tree = func
     params = list(extra_leading) + [a.arg for a in list(func.args.posonlyargs) + list(func.args.args)]
     # extended parameter forms: emitted dispatchers are real Python
@@ -2636,7 +2643,8 @@ def compile_function(func, encoding, mask_rng=None, module_binds=frozenset(),
     for _nd, _caps in nested_units:
         nested_out.append((_nd.name, _caps) + tuple(compile_function(
             _nd, encoding, mask_rng, module_binds, extra_leading=_caps,
-            cell_caps=tuple(c for c in _caps if c in comp._cell_names))))
+            cell_caps=tuple(c for c in _caps if c in comp._cell_names),
+            module_globals_capture=module_globals_capture)))
     for _ln, _caps in lambda_units:
         _syn = ast.FunctionDef(
             name="_lam", args=_ln.args,
@@ -2644,7 +2652,8 @@ def compile_function(func, encoding, mask_rng=None, module_binds=frozenset(),
             decorator_list=[])
         nested_out.append(("_lam", _caps) + tuple(compile_function(
             _syn, encoding, mask_rng, module_binds, extra_leading=_caps,
-            cell_caps=tuple(c for c in _caps if c in comp._cell_names))))
+            cell_caps=tuple(c for c in _caps if c in comp._cell_names),
+            module_globals_capture=module_globals_capture)))
     return comp.slots, comp.code, params, defaults, n_posonly, sig_extra, nested_out
 
 
@@ -3608,11 +3617,36 @@ class _BuiltinCarrierRewrite(ast.NodeTransformer):
     * PROTECTED: the init-line Name nodes `_slots[i] = <param>` — the
       single position where support code legitimately reads a payload
       parameter binding.
+    * NATIVE-GLOBALS EXCEPTION: exact zero-argument `globals()` calls in
+      support code become reads of the module-scope namespace capture.
+      They are not payload expressions (payload bodies are instruction
+      tables), and the indirect carrier form resolves the wrong frame in
+      the Cython blob.
     """
 
-    def __init__(self, alias, protected):
+    def __init__(self, alias, protected, globals_namespace=None):
         self.alias = alias
         self.protected = protected
+        self.globals_namespace = globals_namespace
+
+    def visit_Call(self, node):
+        # `globals()` is frame magic, not an ordinary builtin call, in the
+        # native compilation model that ships the artifact: Cython compiles
+        # the direct spelling against the module namespace, but calling the
+        # same builtin through a carrier object resolves it like a normal
+        # function and can observe the importing frame's globals instead
+        # (measured: importlib._bootstrap).  VM global handlers therefore
+        # read a module-scope capture of the payload namespace.  Only the
+        # exact zero-argument call is module-namespace resolution; a bare
+        # `globals` object remains builtin-carrier hygiene below.
+        is_globals_call = (isinstance(node.func, ast.Name)
+                           and node.func.id == "globals"
+                           and not node.args and not node.keywords)
+        node = self.generic_visit(node)
+        if is_globals_call and self.globals_namespace:
+            return ast.copy_location(
+                ast.Name(id=self.globals_namespace, ctx=ast.Load()), node)
+        return node
 
     def visit_Name(self, node):
         if (isinstance(node.ctx, ast.Load)
@@ -3659,12 +3693,14 @@ def _init_line_protection(tree):
     return protected
 
 
-def _shadowproof_emitted(tree):
+def _shadowproof_emitted(tree, globals_namespace=None):
     """Hygiene-protect one emitted dispatcher tree; raise _Unsupported on
     a parameter/support-name collision (pass-through is the exact outcome).
 
-    Mutates *tree* in place: inserts the builtins-carrier import and
-    rewrites every free builtin reference to the carrier attribute form.
+    Mutates *tree* in place: inserts the builtins-carrier import, rewrites
+    ordinary free builtin references to the carrier attribute form, and
+    routes the VM's internal zero-argument ``globals()`` namespace reads to
+    the module-captured namespace named by ``globals_namespace``.
     """
     collision = _emitted_frame_collisions(tree)
     if collision:
@@ -3690,7 +3726,9 @@ def _shadowproof_emitted(tree):
             break
     if alias is None:  # 65 colliding spellings — pathological; exact refusal
         raise _Unsupported("no collision-free builtins carrier alias")
-    tree = _BuiltinCarrierRewrite(alias, _init_line_protection(tree)).visit(tree)
+    tree = _BuiltinCarrierRewrite(
+        alias, _init_line_protection(tree),
+        globals_namespace=globals_namespace).visit(tree)
     # Insert the carrier import as the first non-docstring statement of the
     # dispatcher body: before any support code can run, after the docstring
     # that must stay the leading statement for doc semantics.
@@ -3835,6 +3873,23 @@ class VMDispatchTransformer(ast.NodeTransformer):
         # data constant cannot be rewritten positionlessly, so the
         # pipeline keeps such overlaps reserved (correct-safe).
         self.referenced_const_strings = set()
+        # Module-namespace capture used by the emitted VM global handlers.
+        # Chosen per module in visit_Module so it cannot collide with any
+        # payload identifier; no capture is emitted unless virtualization
+        # actually engages.
+        self._module_globals_capture = None
+
+    @staticmethod
+    def _module_insert_index(body):
+        idx = 0
+        if (body and isinstance(body[0], ast.Expr)
+                and isinstance(body[0].value, ast.Constant)
+                and isinstance(body[0].value.value, str)):
+            idx = 1
+        while (idx < len(body) and isinstance(body[idx], ast.ImportFrom)
+               and body[idx].module == "__future__"):
+            idx += 1
+        return idx
 
     def visit_Module(self, node):
         # Compute every name bound anywhere in the module BEFORE visiting:
@@ -3844,17 +3899,60 @@ class VMDispatchTransformer(ast.NodeTransformer):
         # function) disables the conversion module-wide. Conservative —
         # never unsound; real payloads do not rebind builtins.
         binds = set()
+        used = set()
         for _n in ast.walk(node):
-            if isinstance(_n, ast.Name) and isinstance(
-                    _n.ctx, (ast.Store, ast.Del)):
-                binds.add(_n.id)
+            if isinstance(_n, ast.Name):
+                used.add(_n.id)
+                if isinstance(_n.ctx, (ast.Store, ast.Del)):
+                    binds.add(_n.id)
+            elif isinstance(_n, ast.arg):
+                used.add(_n.arg)
+            elif isinstance(_n, ast.Attribute):
+                used.add(_n.attr)
             elif isinstance(_n, (ast.Import, ast.ImportFrom)):
                 for _a in _n.names:
                     binds.add((_a.asname or _a.name).split('.')[0])
+                    used.add((_a.asname or _a.name).split('.')[0])
             elif isinstance(_n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 binds.add(_n.name)
+                used.add(_n.name)
+            elif isinstance(_n, (ast.Global, ast.Nonlocal)):
+                used.update(_n.names)
         self._module_binds = frozenset(binds)
+        capture = None
+        for candidate in (("_nx_vm_module_globals",)
+                          + tuple("_nx_vm_module_globals_%d" % i
+                                  for i in range(128))):
+            if candidate not in used:
+                capture = candidate
+                break
+        self._module_globals_capture = capture
+        before = self.stats["virtualized"]
         self.generic_visit(node)
+        if self.stats["virtualized"] > before and capture:
+            # Capture the LIVE module dictionary once, before any payload
+            # statement executes.  The object identity is the exact
+            # namespace later populated by the module; reads through it see
+            # bindings created after this line.  This is required for the
+            # native blob: Cython implements a direct module-scope
+            # globals() correctly, while an indirect builtins.globals()
+            # call inside a compiled function can observe the importing
+            # frame (measured as importlib._bootstrap).  Insertion after
+            # the docstring/future prefix preserves both module contracts;
+            # executing one pure binding before user code has no payload
+            # control-flow effect.
+            assign = ast.Assign(
+                targets=[ast.Name(id=capture, ctx=ast.Store())],
+                value=ast.Call(
+                    func=ast.Name(id="globals", ctx=ast.Load()),
+                    args=[], keywords=[]))
+            insert_at = self._module_insert_index(node.body)
+            loc_source = (node.body[insert_at] if insert_at < len(node.body)
+                          else (node.body[0] if node.body else None))
+            if loc_source is not None:
+                assign = ast.copy_location(assign, loc_source)
+            ast.fix_missing_locations(assign)
+            node.body.insert(insert_at, assign)
         return node
 
     def visit_ClassDef(self, node):
@@ -3942,10 +4040,14 @@ class VMDispatchTransformer(ast.NodeTransformer):
         mask_rng = random.Random(int.from_bytes(
             _hl.sha256(("%s:constmask" % enc_seed).encode()).digest()[:8],
             "little"))
+        capture = getattr(self, "_module_globals_capture", None)
+        if not capture:
+            raise _Unsupported("no collision-free module-globals capture")
         slots, code, params, defaults, n_posonly, sig_extra, nested_out = compile_function(
             node, encoding, mask_rng,
             module_binds=getattr(self, '_module_binds', frozenset()),
-            frame_names=tuple(prologue_names))
+            frame_names=tuple(prologue_names),
+            module_globals_capture=capture)
         _global_ops = {encoding[_opn] for _opn in (
             "LOAD_GLOBAL", "STORE_GLOBAL", "DEL_GLOBAL")}
         _attr_ops = {encoding[_opn] for _opn in ("LOAD_ATTR", "STORE_ATTR")}
@@ -4022,10 +4124,14 @@ class VMDispatchTransformer(ast.NodeTransformer):
         # Python local namespace between payload parameters and runtime
         # support code.  Builtin shadowing by payload parameters silently
         # corrupts or crashes the interpreter loop (measured on attrs
-        # 2026-12-07) — rewrite every free builtin reference to a carrier
-        # attribute access; collide-with-internals parameter names raise
-        # _Unsupported here, which the caller treats as pass-through.
-        new_tree = _shadowproof_emitted(new_tree)
+        # 2026-12-07) — rewrite ordinary free builtin references to a
+        # carrier attribute access; collide-with-internals parameter names
+        # raise _Unsupported here, which the caller treats as pass-through.
+        # Internal module-global resolution uses the module-scope capture:
+        # unlike an indirect builtins.globals() call, that object is the
+        # payload module namespace in both CPython and the Cython blob.
+        new_tree = _shadowproof_emitted(
+            new_tree, globals_namespace=capture)
         ast.fix_missing_locations(new_tree)
         self.stats["virtualized"] += 1
         return new_tree.body[0]

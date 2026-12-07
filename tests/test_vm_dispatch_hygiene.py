@@ -117,18 +117,36 @@ def test_no_bare_builtin_refs_in_support_code():
     """Static pin: after hygiene rewriting, no bare builtin call survives
     in the emitted dispatcher body outside the protected init lines.
     This is the regression net against template drift reintroducing a
-    shadowable reference."""
+    shadowable reference.
+
+    The single permitted ``globals()`` call is the module-level namespace
+    capture itself.  It is outside every dispatcher frame (so payload
+    parameters cannot shadow it) and is deliberately direct because Cython
+    gives only that spelling the module-namespace semantics the VM needs.
+    """
     import ast as _ast
     src = _shadow_src()
     for family in ("a", "b"):
         _, stats, code = _vm_exec(src, family=family)
         assert stats["virtualized"] >= 1
         tree = _ast.parse(code)
+        module_capture_calls = set()
+        for stmt in tree.body:
+            if (isinstance(stmt, _ast.Assign)
+                    and any(isinstance(t, _ast.Name)
+                            and t.id.startswith("_nx_vm_module_globals")
+                            for t in stmt.targets)
+                    and isinstance(stmt.value, _ast.Call)
+                    and isinstance(stmt.value.func, _ast.Name)
+                    and stmt.value.func.id == "globals"):
+                module_capture_calls.add(id(stmt.value))
         # collect bare Name calls to shadowed builtins anywhere in the
         # emitted dispatcher bodies
         bad = []
         for node in _ast.walk(tree):
             if isinstance(node, _ast.Call) and isinstance(node.func, _ast.Name):
+                if node.func.id == "globals" and id(node) in module_capture_calls:
+                    continue
                 if node.func.id in ("type", "len", "range", "zip", "isinstance",
                                     "getattr", "setattr", "hasattr", "tuple",
                                     "list", "dict", "set", "iter", "next",
@@ -136,6 +154,8 @@ def test_no_bare_builtin_refs_in_support_code():
                                     "slice", "globals", "isinstance"):
                     bad.append(node.func.id)
         assert not bad, (family, sorted(set(bad)))
+        assert module_capture_calls, (
+            family, "module-globals capture missing; handlers cannot be native-exact")
 
 
 def test_support_name_collision_passes_through_exactly():
