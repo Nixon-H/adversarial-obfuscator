@@ -124,72 +124,64 @@ class TestCrossProcessIntegration:
     Positive test cases for crossprocessintegration.
     """
     def test_multiprocess_binding(self):
-        from multiprocessing.shared_memory import SharedMemory
-        import struct
-
         cpb = CrossProcessBinder()
-        fragment_data = b"cross_process_test_data"
-        pid_val = os.getpid()
-        entropy = cpb._process_entropy()
-        expected_key = cpb._derive_process_key(pid_val, entropy, 0)
-
         import hashlib
-        key = hashlib.sha256(
-            cpb.shared_secret + struct.pack(">IQQ", pid_val, entropy, 0)
-        ).digest()
-        assert key == expected_key
+        import struct
+        # LA-1557: the previous test hand-rolled its own shared-memory
+        # concatenation child -- it never invoked bind_and_execute, so the
+        # production orchestration (chain assignment, worker spawning, XOR
+        # entanglement, result collection) could regress invisibly. Drive
+        # the production path; capture only the chain assignment for
+        # observability, then verify byte-exact against an independently
+        # recomputed stream oracle.
+        fragment_data = [b"cross_process_test_data_A" * 3, b"frag2" * 20]
+        captured = {}
+        # class-level patch: the spawn children pickle the binder instance,
+        # so an instance-attribute closure would break pickling. The chain
+        # is produced in the parent before spawning, so class-level
+        # observability captures everything the test needs.
+        real_bind = CrossProcessBinder.bind_across_processes
 
-        # The "spawn" start method, not the platform default: forking a
-        # multi-threaded process is deprecated (and may deadlock in the
-        # child), and Python 3.14 changes the default on Linux.
-        ctx = multiprocessing.get_context("spawn")
-        result_queue = ctx.Queue()
-        p = None
-        shm = None
-        result_shm = None
-        shm_name = cpb._shm_name("integration_test")
+        def observant_bind(self, frags):
+            chain = real_bind(self, frags)
+            captured["chain"] = chain
+            return chain
+
+        CrossProcessBinder.bind_across_processes = observant_bind
         try:
-            data_size = len(fragment_data) + 8
-            shm = SharedMemory(name=shm_name, create=True, size=data_size)
-            struct.pack_into(">Q", shm.buf, 0, len(fragment_data))
-            shm.buf[8:8 + len(fragment_data)] = fragment_data
-            shm.close()
-            shm = None
-
-            p = ctx.Process(
-                target=_fragment_holder_process,
-                args=(shm_name, 0, fragment_data, pid_val, cpb.shared_secret, result_queue),
-            )
-            p.start()
-            result = result_queue.get(timeout=30)
-            assert result is True
-            p.join(timeout=10)
-            assert not p.is_alive(), "child did not exit after publishing its result"
-            assert p.exitcode == 0, f"child exited {p.exitcode}"
-
-            result_shm = SharedMemory(name=f"{shm_name}_result")
-            stored_len = struct.unpack(">Q", result_shm.buf[:8])[0]
-            combined = bytes(result_shm.buf[8:8 + stored_len])
-            assert len(combined) == len(fragment_data) * 2
+            results = cpb.bind_and_execute(
+                [(fragment_data[0], 0), (fragment_data[1], 1)])
         finally:
-            if p is not None and p.is_alive():
-                p.terminate()
-                p.join(timeout=5)
-            if p is not None and p.is_alive():
-                p.kill()
-                p.join(timeout=5)
-            result_queue.close()
-            result_queue.join_thread()
-            for segment in (result_shm, shm):
-                if segment is not None:
-                    segment.close()
-            for name in (f"{shm_name}_result", shm_name):
-                try:
-                    segment = SharedMemory(name=name)
-                    segment.close()
-                    segment.unlink()
-                except FileNotFoundError:
-                    pass
+            CrossProcessBinder.bind_across_processes = real_bind
+
+        chain = captured.get("chain")
+        assert chain is not None, "production chain assignment never ran"
+        assert len(results) == 2
+
+        # independent oracle: recompute the entanglement stream from first
+        # principles (sha256 expansion, counter-suffixed blocks)
+        for idx, fs in enumerate(chain.fragments):
+            key = hashlib.sha256(
+                cpb.shared_secret + struct.pack(
+                    ">IQQ", fs.process_id, fs.process_entropy, fs.fragment_id)
+            ).digest()
+            stream = bytearray()
+            counter = 0
+            while len(stream) < len(fs.data):
+                stream.extend(hashlib.sha256(key + struct.pack(">I", counter)).digest())
+                counter += 1
+            expected = bytes(a ^ b for a, b in zip(fs.data, stream))
+            assert results[idx] == expected, \
+                "fragment %d output diverges from the entanglement semantics" % idx
+            # length preserved end-to-end (LA-391 regression shape) and
+            # entanglement genuinely applied -- output is never plaintext
+            assert len(results[idx]) == len(fs.data)
+            assert results[idx] != fs.data
+
+        # negative control: different fragment content must yield different
+        # output -- a fixed-output fake passes the positive check otherwise
+        results2 = cpb.bind_and_execute([(b"DIFFERENT-content", 0), (fragment_data[1], 1)])
+        assert results2[0] != results[0]
 
 
 # ===========================================================================

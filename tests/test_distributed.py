@@ -523,6 +523,30 @@ class TestDistributedAttestation:
         assert response.success is True
         assert da.verify_response(0, response) is True
 
+    def test_forged_successful_transcript_rejected(self):
+        """LA-1558: positive circularity -- only self-produced success values
+        were ever verified. A forgery that CLAIMS success must fail:
+        garbage response data, and a bit-flipped genuine transcript, both
+        rejected while the genuine transcript passes."""
+        da = DistributedAttestation(num_nodes=3)
+        challenge = da.create_challenge(0, 1)
+        assert challenge is not None
+        genuine = da.respond_to_challenge(1, challenge)
+        assert genuine is not None and genuine.success is True
+        assert da.verify_response(0, genuine) is True  # positive control
+        forged = AttestationResponse(
+            responder_id=1, response_data=b"forged-claiming-success",
+            timestamp=time.time(), success=True)
+        assert da.verify_response(0, forged) is False, \
+            "a forgery claiming success must not verify"
+        flipped = bytearray(genuine.response_data)
+        flipped[0] ^= 1
+        tampered = AttestationResponse(
+            responder_id=1, response_data=bytes(flipped),
+            timestamp=genuine.timestamp, success=True)
+        assert da.verify_response(0, tampered) is False, \
+            "one flipped bit in a genuine transcript must fail verification"
+
     def test_wrong_responder_fails(self):
         da = DistributedAttestation(num_nodes=3)
         da.create_challenge(0, 1)
@@ -706,9 +730,40 @@ class TestDiversityPool:
             dp.distribute_variants()
 
     def test_inequivalent_variants_detected(self):
+        """LA-1559: the audit test generated valid variants and asserted the
+        same positive result as the valid case -- detection was never
+        exercised.  Corrupt one variant into a genuinely different program
+        and require verification to FAIL; then prove execution-level
+        agreement for genuine variants."""
         dp = DistributedDiversityPool()
-        dp.generate_variants("def f():\n    x = 1\n    return x\n", 2)
+        dp.generate_variants("def f():\n    x = 1\n    return x\n", 3)
+        assert dp.verify_semantic_equivalence() is True  # valid baseline
+        # introduce real inequivalence: x = 2 is a different program
+        victim = sorted(dp._variants)[-1]
+        dp._variants[victim].code = "def f():\n    x = 2\n    return x\n"
+        assert dp.verify_semantic_equivalence() is False, \
+            "an x=2 variant inside an x=1 pool must fail equivalence"
+
+    def test_variants_execute_equivalently_on_inputs(self):
+        """LA-1559: semantic equivalence was nominal -- no variant was ever
+        executed.  Execute every variant's f on inputs and require identical
+        behavior with the base program, not just static normalization."""
+        base_src = "def f(n):\n    x = n + 1\n    return x * 2\n"
+        dp = DistributedDiversityPool()
+        dp.generate_variants(base_src, 3)
         assert dp.verify_semantic_equivalence() is True
+
+        def _run(src, arg):
+            ns = {}
+            exec(compile(src, "<variant>", "exec"), ns)
+            return ns["f"](arg)
+
+        for arg in (0, 7, -3):
+            expected = _run(base_src, arg)
+            for vid in sorted(dp._variants):
+                got = _run(dp._variants[vid].code, arg)
+                assert got == expected, \
+                    "variant %d diverges at input %d: %r != %r" % (vid, arg, got, expected)
 
     def test_multiprocess_distribution(self):
         dp = DistributedDiversityPool(mode="multiprocess")

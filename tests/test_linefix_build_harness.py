@@ -2252,3 +2252,10 @@ def test_la1615_tls_positive():
 def test_la1581_chain_transport():
     src = open(ROOT + "/tests/test_linefix_chain_transport.py", encoding="utf-8").read()
     assert "eth_chainId" in src and "6352211e" in src and "127.evil.com" in src
+
+
+def test_la1557_1559_distributed():
+    src = open(ROOT + "/tests/test_distributed_integration.py", encoding="utf-8").read()
+    assert "observant_bind" in src and "independent oracle" in src
+    src2 = open(ROOT + "/tests/test_distributed.py", encoding="utf-8").read()
+    assert "test_variants_execute_equivalently_on_inputs" in src2
