@@ -1675,3 +1675,21 @@ def test_la1363_budget_invariant_enforced():
     src = open(ROOT + "/tests/test_proof_optimizer.py", encoding="utf-8").read()
     assert "cpu_pct <= 1.0 + 1e-9" in src
     assert not any(l.strip() == 'assert cpu_pct <= 2.0, f"CPU overhead {cpu_pct:.1f}% should be within budget"' for l in src.splitlines())
+
+
+def test_la1364_vacuous_test_not_evidence():
+    src = open(ROOT + "/scripts/claim_verifier/verifier.py", encoding="utf-8").read()
+    assert "_has_substantive_assertion" in src
+    tsrc = open(ROOT + "/tests/test_claim_verifier.py", encoding="utf-8").read()
+    assert "test_vacuous_assert_true_is_not_evidence" in tsrc
+
+
+def test_la1365_tag_comparison_token_scan():
+    src = open(ROOT + "/tests/test_crypto_review_package.py", encoding="utf-8").read()
+    assert "_tag_operands_bare_eq" in src
+    assert not any(l.strip() == 'assert "tag ==" not in src and "== tag" not in src' for l in src.splitlines())
+
+
+def test_la1369_critique_content_strict():
+    src = open(ROOT + "/tests/test_self_critique.py", encoding="utf-8").read()
+    assert not any(l.strip() == 'assert "What assumptions" in md or "What" in md' for l in src.splitlines())

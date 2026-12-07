@@ -134,7 +134,10 @@ class TestSelfCritiqueEngine:
         md = engine.generate_markdown()
         assert "# Self-Critique Report" in md
         assert "Honesty Score" in md
-        assert "What assumptions" in md or "What" in md
+        # LA-1369: the trailing disjunct was satisfied by the generic word
+        # "What" anywhere -- pin the specific critique content only.
+        assert "What assumptions" in md, (
+            "the critique-specific assumptions section is missing")
 
     def test_generate_self_critique_function(self):
         from scripts.self_critique.engine import generate_self_critique

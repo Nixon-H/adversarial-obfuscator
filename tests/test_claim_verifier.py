@@ -108,12 +108,33 @@ def test_check_evidence_finds_tests():
 
         test_path = os.path.join(tmpdir, "test_secure.py")
         with open(test_path, "w") as f:
-            f.write("def test_secure():\n    assert True\n")
+            # substantive assertion: compares real values
+            f.write("def test_secure():\n    assert secure_hash(b'x') == EXPECTED\n")
 
         result = scan_for_claims(tmpdir)
         assert len(result.matches) > 0
         ev = check_evidence(result.matches[0], tmpdir)
         assert ev["has_test"] is True
+
+
+def test_vacuous_assert_true_is_not_evidence():
+    """LA-1364: a test whose entire body is `assert True` verifies
+    nothing -- it must not count as evidence for any claim."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        src_path = os.path.join(tmpdir, "source.py")
+        with open(src_path, "w") as f:
+            f.write("# this is secure\n")
+
+        test_path = os.path.join(tmpdir, "test_secure.py")
+        with open(test_path, "w") as f:
+            f.write("def test_secure():\n    assert True\n")
+
+        result = scan_for_claims(tmpdir)
+        assert len(result.matches) > 0
+        ev = check_evidence(result.matches[0], tmpdir)
+        assert ev["has_test"] is False, (
+            "assert-True-only test counted as claim evidence -- the "
+            "fabrication gate regressed")
 
 
 def test_check_evidence_no_false_positive():

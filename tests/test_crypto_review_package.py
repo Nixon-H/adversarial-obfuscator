@@ -113,8 +113,30 @@ def test_every_tag_comparison_is_constant_time():
     assert src.count("compare_digest") == 4, (
         "expected four tag comparisons (in-process join + three emitted "
         "loader templates); update the package if this legitimately changed")
-    # And no tag comparison uses bare ==.
-    assert "tag ==" not in src and "== tag" not in src
+    # LA-1365: the literal substrings `tag ==` / `== tag` missed every
+    # differently-named variable, generated-code variant, and spacing
+    # shape. Scan variable-agnostically instead: any == comparison whose
+    # either operand name contains "tag" is forbidden, in any order, with
+    # any spacing -- this also reaches comparisons embedded in the loader
+    # template strings, which AST analysis cannot see.
+    import re as _re
+    def _tag_operands_bare_eq(line):
+        """True when line has a bare == comparison where either operand
+        identifier carries 'tag' as a real name component -- tag, tag1,
+        section_tag, expectedTag -- but not coincidental substrings like
+        'stage' (adversarially verified: the naive substring scan false-
+        positives on it)."""
+        for m in _re.finditer(r"([A-Za-z_]\w*)\s*==\s*([A-Za-z_]\w*)", line):
+            for operand in m.groups():
+                parts = [p.lower() for p in
+                         _re.split(r"[_\d]+|(?<=[a-z])(?=[A-Z])", operand) if p]
+                if "tag" in parts:
+                    return True
+        return False
+    offenders = [ln.strip()[:100] for ln in src.splitlines()
+                 if _tag_operands_bare_eq(ln) and "compare_digest" not in ln]
+    assert not offenders, (
+        "bare == tag comparisons outside compare_digest: %r" % offenders[:3])
 
 
 # ── §5.3 key_hint: the documented weakness is real, not hypothetical ────

@@ -2594,3 +2594,8 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 - LA-1362 (high): REAL PRODUCT FABRICATION root-fixed -- production build.py itself credited four independent passes from one generic obfuscation certificate. Certificates now record passes_covered at emission; consumption credits exactly those; legacy certificates without the field fail closed. The scanning logic is extracted into scripts/proofs/artifact_loader.py (single implementation shared by production and tests), and the test invokes it with dual-direction pins (covered pass credited, uncovered not).
 - LA-1363 (medium): budget regression pin tightened to the actual configured budget (1.0% + float epsilon) -- measured real overhead 0.0%, the 2x tolerance was pure slack.
+
+- LA-1364 (high): root-fixed in the verifier -- claim evidence now requires a SUBSTANTIVE assertion via AST analysis (non-trivial assert or unittest-style assertion call); assert-True-only tests no longer count. Negative pin added; adversarially verified.
+- LA-1365 (medium): tag-comparison scan is token-aware now -- variable-agnostic, both comparison orders, reaches string-embedded generated code; adversarial verification caught and fixed a stage/tag substring false positive and a camelCase-split ordering bug.
+- LA-1367 (critical): verified already root-fixed in-tree -- the reference oracle uses the exact-assignment exclusion model (4901e8e6 narrowing) matching the shipped filter; 17/17 pass.
+- LA-1369 (medium): critique markdown pin strict -- specific assumptions-section content only, the vacuous generic-word disjunct removed.

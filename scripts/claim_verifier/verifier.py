@@ -28,6 +28,37 @@ from typing import Dict, List
 from .detector import ClaimDetector, ClaimVerificationResult, ClaimMatch
 
 
+def _has_substantive_assertion(content: str) -> bool:
+    """A test file whose every assertion is `assert True`/`assert 1`
+    verifies nothing -- it cannot be evidence for a claim (LA-1364).
+    Parse and require at least one non-trivial assert."""
+    import ast as _ast
+    try:
+        tree = _ast.parse(content)
+    except (SyntaxError, ValueError):
+        # unparseable: fall back to the lexical signal
+        return "assert" in content
+    for node in _ast.walk(tree):
+        if isinstance(node, _ast.Assert):
+            t = node.test
+            if isinstance(t, _ast.Constant) and t.value in (True, 1):
+                continue
+            return True
+        # unittest-style assertions (self.assertEqual(...), etc.) carry
+        # real comparison machinery -- they are substantive even though
+        # they are not `assert` statements. Bare assertTrue(True) is not.
+        if isinstance(node, _ast.Call):
+            func = node.func
+            name = getattr(func, "attr", None) or getattr(func, "id", None)
+            if isinstance(name, str) and name.startswith("assert"):
+                if name in ("assertTrue", "assertIs") and node.args:
+                    first = node.args[0]
+                    if isinstance(first, _ast.Constant) and first.value in (True, 1):
+                        continue
+                return True
+    return False
+
+
 def check_evidence(match: ClaimMatch, scan_root: str) -> Dict[str, bool]:
     """Search scan_root for files that could serve as evidence for a given claim match.
 
@@ -90,8 +121,11 @@ def check_evidence(match: ClaimMatch, scan_root: str) -> Dict[str, bool]:
             if not (name_matches or references_claim):
                 continue
             if "assert" in low or "def test" in low or references_claim:
+                # LA-1364: a test file counts only when it carries a
+                # substantive assertion -- `assert True` verifies nothing.
+                substantive = (not is_code) or _has_substantive_assertion(content)
                 evidence["has_test"] = evidence["has_test"] or (
-                    is_code and "test_" in fname)
+                    is_code and "test_" in fname and substantive)
                 evidence["has_benchmark"] = evidence["has_benchmark"] or (
                     is_code and "bench_" in fname)
                 evidence["has_implementation"] = evidence["has_implementation"] or (
