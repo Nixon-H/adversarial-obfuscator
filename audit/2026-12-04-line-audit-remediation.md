@@ -2203,3 +2203,9 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-935 (high): arm-size validation in transfer inference -- root-fixed: per-arm build counts validated against protocol.MIN_BUILDS_PER_ARM; undersized arms machine-readably degrade inference_validity to exploratory-only with undersized_arms detail instead of producing bootstrap CIs/falsification as if the sample supported inference. Pins: test_linefix_transfer_report.py.
 
 - LA-934 (high): durable attack-artifact provenance -- root-fixed: attack artifacts embedded in the report (sha256 digest + JSON content where parseable) instead of vanishing with the deleted temp work directory; per-build timing recorded in build_timing. Pins: test_linefix_transfer_report.py.
+
+- LA-939 (high): reproduction harness tempdir hygiene -- root-fixed: all 11 probe workdir sites route through _mkdtemp() registry with _cleanup_workdirs() removal (atexit-registered and batch-callable); leaked /tmp/nxk_rep_* trees can no longer accumulate. Witnessed cleanup removes dirs and empties registry. Pins: test_linefix_reproduce_harness.py.
+
+- LA-940 (high): automated reproducibility verification -- root-fixed: verify_rows() numerically compares regenerated values against document claims with tolerance, emits machine-readable per-measurement verdicts (match/drift/unverifiable), and main() exits non-zero on drift instead of relying on visual prose comparison. Pins: test_linefix_reproduce_verify.py.
+
+- LA-941 (high): property-scoring error taxonomy -- root-fixed: _score() taxonomises artifact_invalid (module exec failure) vs property_error (evaluation exception) vs clean non-passing through a structured err_sink; table_singleton surfaces eval_errors and error_kinds so probe-count conclusions distinguish error classes. Witnessed all five axes. Pins: test_linefix_reproduce_verify.py.

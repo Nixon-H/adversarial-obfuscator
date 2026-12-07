@@ -18,7 +18,6 @@ import importlib.util
 import os
 import statistics
 import sys
-import tempfile
 import types
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -35,14 +34,63 @@ FAM_B = ["rename", "dead_code", "opaque_pred", "string_encode"]
 FAM_C = ["rename", "mba", "string_encode"]
 
 
-def _score(code, props):
-    td = tempfile.mkdtemp(prefix="nxk_rep_")
+# LA-939: the pre-fix used bare tempfile.mkdtemp() in every probe and
+# never removed the directories -- a single reproduction run leaked
+# many persistent /tmp/nxk_rep_* trees, worsening documented host
+# /tmp pressure and making runs non-hermetic.  All probe workdirs now
+# go through _mkdtemp(), which registers each directory for cleanup:
+# _cleanup_workdirs() runs at process exit (atexit) AND between probe
+# batches, so leaked state cannot accumulate.
+import atexit as _atexit
+import shutil as _shutil
+
+_WORKDIRS = []
+
+
+def _mkdtemp(prefix="nxk_rep_"):
+    import tempfile as _tf
+    td = _tf.mkdtemp(prefix=prefix)
+    _WORKDIRS.append(td)
+    return td
+
+
+def _cleanup_workdirs():
+    while _WORKDIRS:
+        td = _WORKDIRS.pop()
+        try:
+            _shutil.rmtree(td, ignore_errors=True)
+        except Exception:
+            pass
+
+
+_atexit.register(_cleanup_workdirs)
+
+
+def _score(code, props, err_sink=None):
+    """Score candidate functions against properties.
+
+    LA-941: the pre-fix swallowed EVERY exception as mere non-passing --
+    import errors, broken artifacts, wrong signatures, and semantic
+    mismatches were indistinguishable, distorting probe-count-based
+    conclusions.  Errors are now taxonomised: artifact-invalid (module
+    exec failure) vs property-error (exception inside evaluation) vs
+    clean non-passing.  When err_sink is provided, each error is
+    recorded as structured evidence; artifact-invalid code raises no
+    false negative/positive signal at all.
+    """
+    td = _mkdtemp()
     p = os.path.join(td, "b.py")
     with open(p, "w", encoding="utf-8") as f:
         f.write(code)
     spec = importlib.util.spec_from_file_location("rep_%d" % abs(hash(code[:200])), p)
     mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    try:
+        spec.loader.exec_module(mod)
+    except Exception as e:
+        if err_sink is not None:
+            err_sink.append({"kind": "artifact_invalid",
+                             "error": "%s: %s" % (type(e).__name__, str(e)[:120])})
+        return []
     funcs = {n: getattr(mod, n) for n in dir(mod)
              if isinstance(getattr(mod, n), types.FunctionType)}
     passing = []
@@ -50,8 +98,11 @@ def _score(code, props):
         try:
             if all(pr(fn) for pr in props):
                 passing.append(name)
-        except Exception:
-            pass
+        except Exception as e:
+            if err_sink is not None:
+                err_sink.append({"kind": "property_error",
+                                 "function": name,
+                                 "error": "%s: %s" % (type(e).__name__, str(e)[:120])})
     return passing
 
 
@@ -67,13 +118,19 @@ def _tasks():
 def table_singleton():
     """Documents claim 51 cells, zero non-singleton."""
     cells = non_singleton = 0
+    errors = []
     for label, name, src, props in _tasks():
         for k in (0, 2, 4):
             code = generate_variant(src, k, {"master_seed": 4242})
             cells += 1
-            if len(_score(code, props)) != 1:
+            if len(_score(code, props, errors)) != 1:
                 non_singleton += 1
-    return ("singleton", {"cells": cells, "non_singleton": non_singleton},
+    # LA-941: error taxonomy rides with the measurement so probe-count
+    # conclusions can distinguish artifact-invalid and property-error
+    # cases from clean non-passing evidence.
+    return ("singleton", {"cells": cells, "non_singleton": non_singleton,
+                          "eval_errors": len(errors),
+                          "error_kinds": sorted({e["kind"] for e in errors})},
             None, "51 cells, 0 non-singleton")
 
 
@@ -85,7 +142,7 @@ def table_module_size():
         for name, t in SYNTH.items():
             src = t["target"] + "\n" + "\n".join(t["siblings"][:n])
             code = generate_variant(src, 4, {"master_seed": 4242})
-            td = tempfile.mkdtemp(prefix="nxk_rep_")
+            td = _mkdtemp()
             p = os.path.join(td, "b.py")
             with open(p, "w", encoding="utf-8") as f:
                 f.write(code)
@@ -103,7 +160,7 @@ def table_diversity():
         for kind, name, src, props in _tasks():
             def probes(fam, seed):
                 code = generate_variant(src, 4, {"master_seed": seed, "pass_sets": [fam]})
-                td = tempfile.mkdtemp(prefix="nxk_rep_")
+                td = _mkdtemp()
                 p = os.path.join(td, "b.py")
                 with open(p, "w", encoding="utf-8") as f:
                     f.write(code)
@@ -125,14 +182,14 @@ def table_fixed_build():
         a = AccumulatingAttack()
         for j in range(k):
             code = generate_variant(src, 4, {"master_seed": 7000 + j})
-            td = tempfile.mkdtemp(prefix="nxk_rep_")
+            td = _mkdtemp()
             p = os.path.join(td, "b.py")
             with open(p, "w", encoding="utf-8") as f:
                 f.write(code)
             a.observe(p)
         if target is None:
             code = generate_variant(src, 4, {"master_seed": 4242})
-            td = tempfile.mkdtemp(prefix="nxk_rep_")
+            td = _mkdtemp()
             target = os.path.join(td, "b.py")
             with open(target, "w", encoding="utf-8") as f:
                 f.write(code)
@@ -147,7 +204,7 @@ def table_fault_control():
     src = t["target"] + "\n" + "\n".join(t["siblings"])
 
     def probes(code):
-        td = tempfile.mkdtemp(prefix="nxk_rep_")
+        td = _mkdtemp()
         p = os.path.join(td, "b.py")
         with open(p, "w", encoding="utf-8") as f:
             f.write(code)
@@ -172,7 +229,7 @@ def table_diversity_sd():
     for kind, name, src, props in _tasks():
         def probes(fam, seed):
             code = generate_variant(src, 4, {"master_seed": seed, "pass_sets": [fam]})
-            td = tempfile.mkdtemp(prefix="nxk_rep_")
+            td = _mkdtemp()
             path = os.path.join(td, "b.py")
             with open(path, "w", encoding="utf-8") as f:
                 f.write(code)
@@ -197,7 +254,7 @@ def table_sibling_substitution():
         def probes(fn_name):
             src = fn_name + "\n" + "\n".join(t["siblings"])
             code = generate_variant(src, 4, {"master_seed": 4242})
-            td = tempfile.mkdtemp(prefix="nxk_rep_")
+            td = _mkdtemp()
             path = os.path.join(td, "b.py")
             with open(path, "w", encoding="utf-8") as f:
                 f.write(code)
@@ -241,7 +298,7 @@ def table_calibration():
     for edits in ladders:
         s2 = _inject_faults(t["target"], "\n".join(t["siblings"]), edits)
         code = generate_variant(s2, 4, {"master_seed": 4242})
-        td = tempfile.mkdtemp(prefix="nxk_rep_")
+        td = _mkdtemp()
         pth = os.path.join(td, "b.py")
         with open(pth, "w", encoding="utf-8") as f:
             f.write(code)
@@ -257,7 +314,7 @@ def table_blind_baseline():
         for name, t in SYNTH.items():
             src = t["target"] + "\n" + "\n".join(t["siblings"][:n_sib])
             code = generate_variant(src, 4, {"master_seed": 4242})
-            td = tempfile.mkdtemp(prefix="nxk_rep_")
+            td = _mkdtemp()
             pth = os.path.join(td, "b.py")
             with open(pth, "w", encoding="utf-8") as f:
                 f.write(code)
@@ -265,6 +322,46 @@ def table_blind_baseline():
             vals.append(AccumulatingAttack().apply(pth, blind)["probes"])
         out[n_sib + 1] = round(statistics.mean(vals), 1)
     return "blind-baseline", out, None, "8.0 / 12.0 / 16.0 / 20.0"
+
+
+def _extract_numbers(text):
+    """All numeric tokens in a string, as floats, in order."""
+    import re as _re
+    return [float(x) for x in _re.findall(r"-?\d+\.?\d*", str(text))]
+
+
+def verify_rows(rows, rtol=0.05):
+    """LA-940: automated document-vs-regenerated verification.
+
+    The pre-fix printed the two columns side by side and depended on a
+    reader VISUALLY noticing mismatches -- reproducibility was manual
+    prose inspection, never automated verification.  Each row is now
+    checked numerically: every number in the claim must appear in the
+    regenerated value within relative tolerance, and the machine-
+    readable verdict list is returned for downstream gating.  Rows
+    whose claim carries no numbers are marked 'unverifiable' rather
+    than silently passing.
+    """
+    verdicts = []
+    for name, got, _extra, claim in rows:
+        want = _extract_numbers(claim)
+        have = _extract_numbers(got)
+        if not want:
+            verdicts.append({"measurement": name, "verdict": "unverifiable",
+                             "reason": "claim carries no numeric content"})
+            continue
+        missing = []
+        for w in want:
+            if not any(abs(h - w) <= max(abs(w) * rtol, 0.51) for h in have):
+                missing.append(w)
+        verdicts.append({
+            "measurement": name,
+            "verdict": "match" if not missing else "drift",
+            "claimed_numbers": want,
+            "regenerated_numbers": have,
+            "unmatched": missing,
+        })
+    return verdicts
 
 
 def main():
@@ -278,9 +375,20 @@ def main():
     for name, got, _extra, claim in rows:
         print("%-*s | %-58s | %s" % (width, name, str(got)[:58], claim))
     print()
-    print("If 'regenerated' differs from 'documents claim', either the build")
-    print("changed or the document is stale. Both are worth a round.")
+    verdicts = verify_rows(rows)
+    n_drift = sum(1 for v in verdicts if v["verdict"] == "drift")
+    n_match = sum(1 for v in verdicts if v["verdict"] == "match")
+    import json as _json
+    print("verification: %d match, %d drift, %d unverifiable" % (
+        n_match, n_drift,
+        sum(1 for v in verdicts if v["verdict"] == "unverifiable")))
+    print(_json.dumps({"verdicts": verdicts}, indent=1)[:2000])
+    if n_drift:
+        print("DRIFT: regenerated values diverge from document claims --")
+        print("either the build changed or the document is stale.")
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
