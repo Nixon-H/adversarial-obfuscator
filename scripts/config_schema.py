@@ -146,7 +146,10 @@ SCHEMA = {
     # --- IR generation ---------------------------------------------------
     # optimization_level has no verified in-tree consumer (grep finds no
     # reader): cosmetic. Range 0-3 follows clang -O convention.
-    "shadow_compiler.irgen.optimization_level": _F("int", 2, False,
+    # LA-1547: although historically labelled cosmetic, this knob selects
+    # generated-code posture.  Malformed input must not silently become a
+    # different build; range violations fail closed.
+    "shadow_compiler.irgen.optimization_level": _F("int", 2, True,
                                                    min=0, max=3),
     "shadow_compiler.irgen.variant_pool": _BOOL_SEC(True),
     "shadow_compiler.irgen.semantic_fragmentation": _BOOL_SEC(False),
@@ -242,7 +245,10 @@ SCHEMA = {
                                                   min=1, max=32),
     "shadow_compiler.runtime.oram.block_size": _F("int", 64, False,
                                                   min=1, max=65536),
-    "shadow_compiler.runtime.scratch_buffer_size": _F("int", 4096, False,
+    # LA-1547: this allocates runtime memory in protected artefacts.  A
+    # negative or oversized value is a malformed runtime posture, not a
+    # cosmetic preference; reject rather than clamp.
+    "shadow_compiler.runtime.scratch_buffer_size": _F("int", 4096, True,
                                                       min=1, max=1048576),
 }
 

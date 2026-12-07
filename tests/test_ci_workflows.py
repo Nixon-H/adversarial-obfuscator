@@ -79,14 +79,16 @@ def test_the_audit_fails_on_a_broken_artefact(tmp_path):
     """An audit that cannot fail proves nothing.
 
     Runs the real checker against a file that prints the wrong thing and
-    requires every check to report failure.
+    requires every check to report failure.  The helper is bounded to two
+    minutes (LA-1404): a regression test must expose pathological verifier
+    hangs rather than consume half an hour.
     """
     broken = tmp_path / "broken.py"
     broken.write_text('print("not the right output")\n', encoding="utf-8")
     env = dict(os.environ, AUDIT_ARTEFACT=str(broken))
     proc = subprocess.run(
         [sys.executable, os.path.join(ROOT, "scripts", "ci", "verify_artefact.py")],
-        cwd=ROOT, capture_output=True, timeout=1800, env=env)
+        cwd=ROOT, capture_output=True, timeout=120, env=env)
     out = proc.stdout.decode("utf-8", "replace")
     assert proc.returncode != 0, "the audit exited 0 against a broken artefact"
     assert "12 checks, 12 failed" in out, (

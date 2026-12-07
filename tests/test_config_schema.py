@@ -219,16 +219,13 @@ def test_out_of_range_security_field_raises(path, value):
         validate_config(_mut(path, value))
 
 
-def test_out_of_range_cosmetic_clamps_with_warning():
-    clean, warnings = validate_config(
-        _mut([SC, "irgen", "optimization_level"], 99))
-    assert clean[SC]["irgen"]["optimization_level"] == 3
-    assert any("optimization_level" in w for w in warnings)
-
-    clean, warnings = validate_config(
-        _mut([SC, "runtime", "scratch_buffer_size"], -1))
-    assert clean[SC]["runtime"]["scratch_buffer_size"] == 1
-    assert any("scratch_buffer_size" in w for w in warnings)
+def test_out_of_range_posture_fields_fail_closed():
+    """LA-1547: malformed knobs that alter generated code or runtime memory
+    are rejected rather than silently clamped into a different posture."""
+    with pytest.raises(ConfigError):
+        validate_config(_mut([SC, "irgen", "optimization_level"], 99))
+    with pytest.raises(ConfigError):
+        validate_config(_mut([SC, "runtime", "scratch_buffer_size"], -1))
 
 
 def test_non_finite_threshold_rejected():

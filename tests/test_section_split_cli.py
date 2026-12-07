@@ -19,6 +19,12 @@ import sys
 
 import pytest
 
+# LA-1322: the byte-comparison test performs two builds inside a 1200 s
+# outer budget.  A 30-minute subprocess timeout made the outer bound a lie.
+# 420 s leaves margin for artifact execution and diagnostics even in the
+# serial worst case while still allowing legitimate layer=2 builds.
+BUILD_TIMEOUT_SECONDS = 420
+
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 PAYLOAD = '''\
@@ -44,7 +50,7 @@ def _build(source, cwd, extra=(), env_extra=None):
     return subprocess.run(
         [sys.executable, "-m", "obfuscator.core.pipeline", "build", source,
          "--in-place", "--package", "layers=2"] + list(extra),
-        cwd=cwd, env=env, capture_output=True, text=True, timeout=1800)
+        cwd=cwd, env=env, capture_output=True, text=True, timeout=BUILD_TIMEOUT_SECONDS)
 
 
 def _prepare(tmp_path, name):

@@ -8,7 +8,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from encrypt.aes import (
-    aes256_ctr_encrypt, aes256_ctr_decrypt, generate_encryption_seed,
+    aes256_encrypt_block, aes256_ctr_encrypt, aes256_ctr_decrypt, generate_encryption_seed,
     derive_block_key, expand_key_to_keystream,
 )
 from encrypt.elf import ELFParser
@@ -30,6 +30,27 @@ class TestAES:
         ct = aes256_ctr_encrypt(plaintext, key, nonce)
         pt2 = aes256_ctr_decrypt(ct, key, nonce)
         assert plaintext == pt2
+
+
+    def test_fips197_aes256_known_answer_vector(self):
+        """LA-1483 independent oracle: the block primitive must match FIPS-197,
+        not merely roundtrip against itself."""
+        key = bytes.fromhex(
+            "603deb1015ca71be2b73aef0857d7781"
+            "1f352c073b6108d72d9810a30914dff4")
+        plaintext = bytes.fromhex("6bc1bee22e409f96e93d7e117393172a")
+        expected = bytes.fromhex("f3eed1bdb5d2a03c064b5a7e3db181f8")
+        assert aes256_encrypt_block(plaintext, key) == expected
+
+    def test_ctr_wrong_key_and_tampered_ciphertext_do_not_recover_plaintext(self):
+        key = generate_encryption_seed()
+        wrong_key = generate_encryption_seed()
+        nonce = b"\x00" * 8
+        plaintext = b"independent negative control" * 3
+        ciphertext = aes256_ctr_encrypt(plaintext, key, nonce)
+        assert aes256_ctr_decrypt(ciphertext, wrong_key, nonce) != plaintext
+        tampered = bytes([ciphertext[0] ^ 1]) + ciphertext[1:]
+        assert aes256_ctr_decrypt(tampered, key, nonce) != plaintext
 
     def test_different_keys_different_ciphertext(self):
         pt = b"A" * 64

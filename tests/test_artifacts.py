@@ -253,7 +253,8 @@ def test_verification_report():
     try:
         result = generate_verification_report(vdata, out)
         assert "Verification Report" in result
-        assert "Passed: 9" in result or "SOME FAILED" in result
+        assert "**Passed:** 9" in result
+        assert "**Status:** NOT ALL PASSED" in result
         assert "test_fail" in result
         assert "entropy" in result
         assert "<!DOCTYPE html>" in result
@@ -271,7 +272,8 @@ def test_regression_report():
     try:
         result = generate_regression_report(baseline, current, gate_results, out)
         assert "Regression Report" in result
-        assert "REGRESSED" in result or "Regressions" in result
+        assert "REGRESSED" in result
+        assert "Regressions" in result
         assert "Quality Gates" in result
         assert "<!DOCTYPE html>" in result
         assert os.path.isfile(out)
