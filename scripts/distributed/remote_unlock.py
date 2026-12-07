@@ -128,6 +128,17 @@ class RemoteUnlockServer:
         self._server_socket: Optional[socket.socket] = None
         self._running = False
         self._port: int = 0
+        # LA-403: every accepted connection used to receive a thread that
+        # blocked on recv() with no read timeout until the peer spoke or
+        # closed, so a client holding many half-open connections exhausted
+        # threads/memory.  Connections now carry a hard read timeout and
+        # the server caps concurrent handlers: connections beyond the cap
+        # are closed at accept time instead of spawning unbounded work.
+        self.connection_timeout = float(os.environ.get(
+            "NIXON_REMOTE_UNLOCK_CONN_TIMEOUT", "15"))
+        self.max_connections = int(os.environ.get(
+            "NIXON_REMOTE_UNLOCK_MAX_CONN", "64"))
+        self._conn_slots = threading.BoundedSemaphore(self.max_connections)
 
     def register_client(self, client_id: bytes, client_secret: bytes):
         with self._lock:
@@ -170,6 +181,9 @@ class RemoteUnlockServer:
 
     def _handle_client(self, conn: socket.socket):
         try:
+            # A client that never finishes its request must not pin a
+            # handler thread forever.
+            conn.settimeout(self.connection_timeout)
             data = b""
             while True:
                 chunk = conn.recv(4096)
@@ -210,7 +224,10 @@ class RemoteUnlockServer:
         except Exception:
             pass
         finally:
-            conn.close()
+            try:
+                conn.close()
+            finally:
+                self._conn_slots.release()
 
     def start(self, host: str = "127.0.0.1", port: int = 0) -> int:
         self._server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -225,6 +242,15 @@ class RemoteUnlockServer:
             while self._running:
                 try:
                     conn, addr = self._server_socket.accept()
+                    if not self._conn_slots.acquire(blocking=False):
+                        # At capacity: refuse the connection rather than
+                        # spawn unbounded thread-per-connection work.  The
+                        # slot is released by the handler's finally block.
+                        try:
+                            conn.close()
+                        except OSError:
+                            pass
+                        continue
                     t = threading.Thread(target=self._handle_client, args=(conn,), daemon=True)
                     t.start()
                 except socket.timeout:

@@ -186,14 +186,24 @@ class CrossProcessBinder:
         processes = []
         shm_names = []
         result_names = []
+        # LA-393: segment names were deterministic per secret/fragment/process
+        # tuple and created with create=True, so a crashed or concurrent prior
+        # run left the segment allocated and every later execution failed at
+        # creation before any binding happened.  A per-execution random
+        # generation makes collision between runs cryptographically
+        # negligible; the generation is mixed into the derived name, so the
+        # secret-keyed nature of the name is unchanged.
+        run_generation = os.urandom(8).hex()
 
         for fs in chain.fragments:
-            shm_name = self._shm_name(f"frag_{fs.fragment_id}_{fs.process_id}")
+            shm_name = self._shm_name(
+                f"{run_generation}_frag_{fs.fragment_id}_{fs.process_id}")
             shm_names.append(shm_name)
             shm = self._write_shm(shm_name, fs.data)
             shm.close()
 
-            result_name = self._shm_name(f"result_{fs.fragment_id}_{fs.process_id}")
+            result_name = self._shm_name(
+                f"{run_generation}_result_{fs.fragment_id}_{fs.process_id}")
             result_names.append(result_name)
 
             p = process_context().Process(
@@ -207,27 +217,33 @@ class CrossProcessBinder:
             p.start()
             processes.append(p)
 
-        for p in processes:
-            p.join()
+        try:
+            for p in processes:
+                p.join()
 
-        results = []
-        for i, fs in enumerate(chain.fragments):
-            data = self._read_shm(result_names[i])
-            if data is None:
-                raise RuntimeError(f"failed to read result for fragment {fs.fragment_id}")
-            stored_len = struct.unpack(">Q", data[:8])[0]
-            xored_start = 8 + stored_len
-            results.append(data[xored_start:])
-            try:
-                shm = SharedMemory(name=result_names[i])
-                self._close_shm(result_names[i], shm)
-            except FileNotFoundError:
-                pass
-            try:
-                shm2 = SharedMemory(name=shm_names[i])
-                self._close_shm(shm_names[i], shm2)
-            except FileNotFoundError:
-                pass
+            results = []
+            for i, fs in enumerate(chain.fragments):
+                data = self._read_shm(result_names[i])
+                if data is None:
+                    raise RuntimeError(f"failed to read result for fragment {fs.fragment_id}")
+                stored_len = struct.unpack(">Q", data[:8])[0]
+                xored_start = 8 + stored_len
+                results.append(data[xored_start:])
+        finally:
+            # Every segment this execution allocated is unlinked on ALL exit
+            # paths -- success, worker failure, or a result-read error.
+            # Leaked segments from a killed process no longer matter to
+            # later runs (the generation makes names unique), but they still
+            # cost kernel memory until reclaimed.
+            for name in result_names + shm_names:
+                try:
+                    stale = SharedMemory(name=name, create=False)
+                    stale.close()
+                    stale.unlink()
+                except FileNotFoundError:
+                    pass
+                except Exception:
+                    pass
 
         return results
 

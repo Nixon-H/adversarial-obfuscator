@@ -534,7 +534,11 @@ class MultiBinaryDistributor:
         if not hasattr(self, '_distributed_files') or not self._distributed_files:
             raise ValueError("no prior distribute_multiprocess() call")
         selected = sorted(self._distributed_files)[:num_binaries]
-        with mp.Pool(min(len(selected), mp.cpu_count())) as pool:
+        # LA-398: the pool must come from the module's spawn context, not
+        # the platform default.  On pre-3.14 Linux the default is fork,
+        # reintroducing the inherited-state/deadlock hazard this module
+        # documents spawn as avoiding.
+        with _ctx().Pool(min(len(selected), mp.cpu_count())) as pool:
             binaries = pool.map(_read_binary_file, selected)
         result = self.reconstruct(binaries, threshold)
         for path in self._distributed_files:

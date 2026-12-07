@@ -10,3 +10,10 @@ Package init for the Dependency Graph Validation feature (F188).
 Security Relevance:
 Circular dependencies can mask security boundary violations.
 """
+
+from scripts.dependency_graph.validator import (  # noqa: F401
+    DependencyGraphValidator,
+    DependencyReport,
+)
+
+__all__ = ["DependencyGraphValidator", "DependencyReport"]

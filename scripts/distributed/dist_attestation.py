@@ -186,6 +186,26 @@ class DistributedAttestation:
         return _derive_pair_secret_distributed(
             secret_a.secret, node_a, _x25519_public(node_b.secret), node_b)
 
+    def _prune_pending(self, now: float) -> None:
+        """Drop expired challenges from the pending map (LA-425).
+
+        Entries were removed only when a valid response verified, so every
+        unanswered, malformed, expired, or node-failure challenge stayed in
+        memory for the lifetime of the object -- unbounded growth under
+        repeated challenge creation.  An expired challenge can never verify
+        (verify_response requires time <= deadline), so pruning it loses
+        nothing.  Called with the lock held.
+        """
+        empty_keys = []
+        for key, entries in self._pending.items():
+            live = [c for c in entries if now <= c.deadline]
+            if live:
+                self._pending[key] = live
+            else:
+                empty_keys.append(key)
+        for key in empty_keys:
+            del self._pending[key]
+
     def create_challenge(self, challenger_id: int, responder_id: int) -> Optional[AttestationChallenge]:
         if self._self_destructed:
             return None
@@ -216,6 +236,7 @@ class DistributedAttestation:
                 timestamp=time.time(),
                 deadline=deadline,
             )
+            self._prune_pending(time.time())
             self._pending.setdefault((challenger_id, responder_id), []).append(challenge)
             return challenge
 
@@ -308,6 +329,7 @@ class DistributedAttestation:
             # prove the response belongs to the current challenge, so a
             # captured response would otherwise replay until the timeout.
             challenge = None
+            self._prune_pending(time.time())
             pending = self._pending.get((challenger_id, response.responder_id), [])
             for candidate in reversed(pending):
                 try:

@@ -1,14 +1,18 @@
 """Item 69: Payload dispersal execution model.
 
 Splits the payload into N shares using Shamir's Secret Sharing. Each share
-is independently decryptable with a partial key. Shares are scattered across
-multiple memory regions using mmap with randomized base addresses.
-Reconstruction requires a quorum of shares (threshold-based).
+is independently decryptable with a partial key. Each share's ciphertext
+lives in its OWN anonymous operating-system memory mapping (one mmap per
+share, at the ASLR-assigned base address the kernel chooses) rather than
+in the Python object heap; the recorded mmap_addr is the real address of
+the live mapping, read back through ctypes.  Reconstruction requires a
+quorum of shares (threshold-based).
 """
 
+import ctypes
 import hashlib
+import mmap
 import os
-import random
 import secrets as _secrets
 import struct
 from typing import Any, Dict, List, Optional, Tuple
@@ -108,14 +112,50 @@ class ShamirSharing:
 
 
 class PayloadShare:
-    __slots__ = ("index", "data", "partial_key", "mmap_addr")
+    """One dispersed share whose ciphertext occupies its own OS memory
+    mapping (LA-390).
+
+    Pre-fix, "mmap placement" never created any mapping: the share bytes
+    were ordinary Python byte strings and mmap_addr was arithmetic noise.
+    Now the ciphertext is written into a dedicated anonymous mmap at
+    construction time and mmap_addr is the real base address of that live
+    mapping.  ``data`` reads through to the mapping, so wiping/destroying
+    the region invalidates the share content rather than a detached copy.
+    """
+
+    __slots__ = ("index", "partial_key", "mmap_addr", "_region", "_size")
 
     def __init__(self, index: int, data: bytes,
                  partial_key: bytes, mmap_addr: Optional[int] = None):
         self.index = index
-        self.data = data
         self.partial_key = partial_key
-        self.mmap_addr = mmap_addr
+        # Anonymous private mapping: kernel-selected (ASLR-randomized in
+        # practice) base address, one per share, outside the Python heap.
+        # Length zero is not a legal mapping size anywhere.
+        self._size = len(data)
+        self._region = mmap.mmap(-1, max(1, len(data)))
+        if data:
+            self._region[0:len(data)] = data
+        self.mmap_addr = ctypes.addressof(
+            ctypes.c_char.from_buffer(self._region))
+
+    @property
+    def data(self) -> bytes:
+        if self._region is None:
+            raise ValueError(
+                "share %r memory has been destroyed" % (self.index,))
+        return bytes(self._region[0:self._size])
+
+    def destroy(self) -> None:
+        """Zero the mapping and release it; the share is unusable after."""
+        if self._region is not None:
+            try:
+                if self._size:
+                    self._region[0:self._size] = b"\x00" * self._size
+            finally:
+                self._region.close()
+                self._region = None
+                self.mmap_addr = None
 
 
 class PayloadDispersal:
@@ -126,7 +166,7 @@ class PayloadDispersal:
         self.seed = seed or int.from_bytes(os.urandom(4), "big")
         self.shares: List[PayloadShare] = []
         self.threshold: int = 0
-        self._rng = random.Random(self.seed)
+        # (the old layout-jitter PRNG died with the fake mmap addresses)
 
     def disperse(self, payload: bytes, num_shares: int = 5,
                  threshold: Optional[int] = None) -> List[PayloadShare]:
@@ -156,9 +196,8 @@ class PayloadDispersal:
             # metadata.
             partial_key = os.urandom(16)
             encrypted = self._xor_encrypt(share_data, partial_key)
-            mmap_addr = self._random_mmap_address(idx)
             self.shares.append(
-                PayloadShare(idx, encrypted, partial_key, mmap_addr)
+                PayloadShare(idx, encrypted, partial_key)
             )
         return self.shares
 
@@ -171,11 +210,6 @@ class PayloadDispersal:
             counter += 1
         keystream = keystream[:len(data)]
         return bytes(p ^ k for p, k in zip(data, keystream))
-
-    def _random_mmap_address(self, idx: int) -> int:
-        base = 0x7f000000000 + (idx * 0x100000)
-        offset = self._rng.randint(0, 0xFFFFF) * 0x1000
-        return base + offset
 
     def reconstruct(self, shares: Optional[List[PayloadShare]] = None,
                     threshold: Optional[int] = None) -> bytes:
