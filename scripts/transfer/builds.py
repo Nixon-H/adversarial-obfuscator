@@ -45,17 +45,34 @@ def semantic_gate(original_path, variant_path, prog_name):
 
     Returns (passed: bool, detail: str). Any crash, timeout, rc or
     stdout mismatch fails the variant (excluded + reported).
+
+    LA-922 measurement-scope honesty: this gate compares FIXED demo
+    argv stdout/rc/stderr only.  Branch coverage, state persistence,
+    edge cases, exceptions, timing, and non-demo inputs are unchecked
+    -- a pass establishes SMOKE-TEST SIMILARITY, not semantic
+    equivalence.  The detail string and the gate_passed consumers must
+    not read it as equivalence proof.
     """
     for argv in DEMO_ARGV.get(prog_name, []):
-        rc0, out0, _ = run_script(original_path, argv)
+        rc0, out0, err0 = run_script(original_path, argv)
         rc1, out1, err1 = run_script(variant_path, argv)
         if rc0 != 0:
-            return False, "original nonzero rc on %r" % (argv,)
+            # LA-923: a broken ORIGINAL invalidates the experiment
+            # fixture -- it is not evidence the variant failed.  The
+            # pre-fix excluded the variant as gate-failed, confounding
+            # obfuscator correctness with corpus health.
+            return False, "FIXTURE INVALID: original nonzero rc on %r" % (argv,)
         if rc1 is None:
             return False, "variant timeout on %r" % (argv,)
         if rc1 != rc0 or out1 != out0:
             return False, "mismatch on %r rc=%r err=%s" % (argv, rc1, err1[-200:])
-    return True, "ok"
+        # LA-923: stderr differences were ignored whenever stdout/rc
+        # matched -- a variant spewing warnings or partial tracebacks
+        # passed as 'identical'.  stderr is now compared too.
+        if err1 != err0:
+            return False, "stderr mismatch on %r: %s vs %s" % (
+                argv, err0[-120:], err1[-120:])
+    return True, "ok (smoke-similarity only: fixed demo argv stdout/rc/stderr; not semantic equivalence proof)"
 
 
 def build_matrix(prog_entry, out_root, n_hetero=3, n_seed=3):
