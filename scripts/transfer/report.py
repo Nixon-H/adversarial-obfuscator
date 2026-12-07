@@ -108,9 +108,36 @@ def run_experiment(prog_entry, out_root, n_hetero=3, n_seed=3,
                 except Exception as e:
                     sanity[dk] = {"S_cfg": 0.0, "status": "failed",
                                   "reason": str(e)[:120]}
+            # LA-935: survivor matrices can degenerate -- semantic-gate
+            # exclusions may leave an arm with fewer builds than
+            # protocol.MIN_BUILDS_PER_ARM, yet bootstrap CIs and
+            # falsification verdicts were produced as if the sample
+            # supported inference.  Arm sizes are now validated and
+            # undersized arms are machine-readably DEGRADED: their
+            # inference output is marked exploratory-only rather than
+            # falsification evidence.
+            n_hetero_builds = len({k for k in builds
+                                   if k.startswith(protocol.ARM_HETERO)})
+            n_seed_builds = len({k for k in builds
+                                 if k.startswith(protocol.ARM_SEED_ONLY)})
+            min_arm = getattr(protocol, "MIN_BUILDS_PER_ARM", 2)
+            undersized = []
+            if n_hetero_builds < min_arm:
+                undersized.append({"arm": protocol.ARM_HETERO,
+                                   "builds": n_hetero_builds,
+                                   "minimum": min_arm})
+            if n_seed_builds < min_arm:
+                undersized.append({"arm": protocol.ARM_SEED_ONLY,
+                                   "builds": n_seed_builds,
+                                   "minimum": min_arm})
+            inference_degraded = bool(undersized)
             report["arms"][arm_name] = {
                 "entries": entries,
                 "T_hetero": h_t, "T_seed": s_t,
+                "inference_validity": (
+                    "degraded_small_sample_exploratory_only"
+                    if inference_degraded else "adequate"),
+                "undersized_arms": undersized,
                 "T_hetero_ci": list(measure_mod.bootstrap_ci(h_t, seed=seed)),
                 "T_seed_ci": list(measure_mod.bootstrap_ci(s_t, seed=seed + 1)),
                 "falsification": verdict,
