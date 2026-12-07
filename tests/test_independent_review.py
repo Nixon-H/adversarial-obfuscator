@@ -29,11 +29,32 @@ class TestIndependentReviewReachability:
     
     Positive test cases for independentauditreachability.
     """
-    def test_reachability_returns_nonempty(self):
+    def test_reachability_live_scan_returns_structured_rows(self):
+        """The live-tree smoke check must not require a dirty repository."""
         reviewer = IndependentReviewer()
         findings = reviewer.check_reachability()
         assert isinstance(findings, list)
-        assert len(findings) > 0
+        assert all("phase" in f or "issue" in f for f in findings)
+
+    def test_reachability_controlled_positive_and_negative(self, tmpdir):
+        """LA-1474: detection is proven on controlled wiring, not live dirt."""
+        scripts_dir = os.path.join(tmpdir, "scripts")
+        stage_dir = os.path.join(scripts_dir, "stages")
+        os.makedirs(stage_dir)
+        with open(os.path.join(scripts_dir, "build.py"), "w") as f:
+            f.write(
+                "from scripts.stages.stage01_real import stage_real\n"
+                "stage_real()\n"
+            )
+        with open(os.path.join(stage_dir, "stage01_real.py"), "w") as f:
+            f.write("def stage_real():\n    return 1\n")
+        with open(os.path.join(stage_dir, "stage02_orphan.py"), "w") as f:
+            f.write("def stage_orphan():\n    return 2\n")
+        reviewer = IndependentReviewer(root_dir=tmpdir)
+        reviewer.scripts_dir = scripts_dir
+        rows = {row["phase"]: row for row in reviewer.check_reachability()}
+        assert rows["stage01_real"]["reachable"] is True
+        assert rows["stage02_orphan"]["reachable"] is False
 
     def test_reachability_returns_list(self):
         reviewer = IndependentReviewer()

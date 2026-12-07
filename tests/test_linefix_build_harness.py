@@ -2323,3 +2323,27 @@ def test_la1406_cache_hit_dynamic_correctness():
     assert "test_aead_cache_hit_preserves_distinct_dynamic_inputs" in src
     assert "cross.returncode == 6" in src
     assert "run1.returncode == 0" in src and "run2.returncode == 0" in src
+
+
+def test_la1423_verification_diversity_honest_semantics_controls():
+    src = open(ROOT + "/tests/test_verification_diversity.py", encoding="utf-8").read()
+    assert "test_la1423_symbolic_result_is_control_flow_analysis_not_if_count" in src
+    assert "test_la1423_formal_strategy_is_not_mislabeled_as_formal_verification" in src
+    assert "test_la1423_adversarial_counts_come_from_controlled_evidence" in src
+    assert '"not_adversarially_tested"' in src
+
+
+def test_la1435_invariant_engine_controlled_bidirectional_fixtures():
+    src = open(ROOT + "/tests/test_invariant_engine.py", encoding="utf-8").read()
+    assert "test_la1435_feature_reachability_controlled_positive_and_negative" in src
+    assert "test_la1435_tautological_proof_controlled_both_directions" in src
+    assert "test_la1435_hardcoded_metric_controlled_both_directions" in src
+    assert "test_la1435_undocumented_public_api_controlled_both_directions" in src
+
+
+def test_la1474_independent_reachability_controlled_wiring():
+    src = open(ROOT + "/tests/test_independent_review.py", encoding="utf-8").read()
+    assert "test_reachability_controlled_positive_and_negative" in src
+    assert '"stage01_real"]["reachable"] is True' in src
+    assert '"stage02_orphan"]["reachable"] is False' in src
+    assert "len(findings) > 0\n" not in src

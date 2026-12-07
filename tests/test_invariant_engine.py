@@ -249,3 +249,74 @@ class TestInvariantEngineIntegration:
             len(r["violations"]) for r in result["invariant_results"].values()
         )
         assert result["violations_found"] == total_violations
+
+
+def test_la1435_feature_reachability_controlled_positive_and_negative(tmp_path):
+    scripts = tmp_path / "scripts"
+    stages = scripts / "stages"
+    stages.mkdir(parents=True)
+    (scripts / "build.py").write_text("def main():\n    stage_reachable()\n")
+    (stages / "__init__.py").write_text(
+        "from .stage01_a import stage_reachable, stage_orphan\n")
+    engine = SecurityInvariantEngine(root_dir=str(tmp_path))
+    result = engine._check_no_feature_unreachable()
+    assert result.passed is False
+    assert [v.description for v in result.violations] == [
+        "Stage function 'stage_orphan' is NOT called from build.py"]
+
+    (stages / "__init__.py").write_text(
+        "from .stage01_a import stage_reachable\n")
+    engine = SecurityInvariantEngine(root_dir=str(tmp_path))
+    result = engine._check_no_feature_unreachable()
+    assert result.passed is True
+    assert result.violations == []
+    assert result.checks_performed == 1
+
+
+def test_la1435_tautological_proof_controlled_both_directions(tmp_path):
+    (tmp_path / "proofs.py").write_text(
+        "def verify_always(input_proof):\n"
+        "    return True\n"
+        "def verify_actual(input_proof):\n"
+        "    return bool(input_proof)\n",
+        encoding="utf-8",
+    )
+    engine = SecurityInvariantEngine(root_dir=str(tmp_path))
+    result = engine._check_no_tautological_proof()
+    assert result.passed is False
+    assert len(result.violations) == 1
+    assert "verify_always" in result.violations[0].code_snippet or \
+        "verify_always" in result.violations[0].description
+
+
+def test_la1435_hardcoded_metric_controlled_both_directions(tmp_path):
+    (tmp_path / "metrics.py").write_text(
+        "def measured(events):\n"
+        "    fabricated = {'security_score': 0.95}\n"
+        "    computed = {'security_score': len(events) / 10.0}\n"
+        "    return fabricated, computed\n",
+        encoding="utf-8",
+    )
+    engine = SecurityInvariantEngine(root_dir=str(tmp_path))
+    result = engine._check_no_hardcoded_metrics()
+    assert result.passed is False
+    assert len(result.violations) == 1
+    assert "0.95" in result.violations[0].description
+
+
+def test_la1435_undocumented_public_api_controlled_both_directions(tmp_path):
+    (tmp_path / "docs.py").write_text(
+        "def undocumented_public(x):\n"
+        "    return x\n"
+        "def documented_public(x):\n"
+        "    '''Documents behavior and boundary conditions.'''\n"
+        "    return x\n"
+        "def _private_helper(x):\n"
+        "    return x\n",
+        encoding="utf-8",
+    )
+    engine = SecurityInvariantEngine(root_dir=str(tmp_path))
+    result = engine._check_no_undocumented_assumptions()
+    assert result.passed is False
+    assert len(result.violations) == 1
+    assert "undocumented_public" in result.violations[0].description

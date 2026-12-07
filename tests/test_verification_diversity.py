@@ -241,3 +241,59 @@ class TestNegativeCases:
         static = analyzer.static_verify()
         assert len(static) >= 1
         assert static[0].get("status") in ("missing_init", "cannot_load")
+
+
+def test_la1423_symbolic_result_is_control_flow_analysis_not_if_count(tmp_path):
+    """A loop and exceptional branch must change the honest path analysis."""
+    (tmp_path / "stage_controlled.py").write_text(
+        "def stage_controlled(args):\n"
+        "    total = 0\n"
+        "    while args:\n"
+        "        try:\n"
+        "            total += 1 if args and len(args) > 1 else 2\n"
+        "        except ValueError:\n"
+        "            total -= 1\n"
+        "        args = args[1:]\n"
+        "    return total\n",
+        encoding="utf-8",
+    )
+    analyzer = VerificationDiversityAnalyzer()
+    analyzer.stages_dir = str(tmp_path)
+    entry = analyzer.symbolic_verify()[0]
+    assert entry["decision_breakdown"]["if_branches"] == 1
+    assert entry["decision_breakdown"]["bool_shortcircuits"] >= 1
+    assert entry["decision_breakdown"]["exception_handlers"] == 1
+    assert entry["decision_breakdown"]["for_while_loops"] == 1
+    assert entry["paths_input_dependent"] is True
+    assert "zero_one_iteration" in entry["measurement_basis"]
+
+
+def test_la1423_formal_strategy_is_not_mislabeled_as_formal_verification(tmp_path):
+    (tmp_path / "stage_asserting.py").write_text(
+        "def stage_asserting(args):\n    assert args is not None\n",
+        encoding="utf-8",
+    )
+    analyzer = VerificationDiversityAnalyzer()
+    analyzer.stages_dir = str(tmp_path)
+    entry = analyzer.formal_verify()[0]
+    assert entry["has_assertions"] is True
+    assert entry["is_formal_verification"] is False
+    assert "NOT formal verification" in entry["measurement_semantics"]
+
+
+def test_la1423_adversarial_counts_come_from_controlled_evidence(tmp_path, monkeypatch):
+    (tmp_path / "__init__.py").write_text(
+        "from .stage_hit import stage_hit\nfrom .stage_miss import stage_miss\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "stage_hit.py").write_text("def stage_hit(args):\n    return 1\n")
+    (tmp_path / "stage_miss.py").write_text("def stage_miss(args):\n    return 2\n")
+    analyzer = VerificationDiversityAnalyzer()
+    analyzer.stages_dir = str(tmp_path)
+    monkeypatch.setattr(analyzer, "_scan_adversarial_test_evidence",
+                        lambda: {"stage_hit": 2, "stage_miss": 0})
+    rows = {row["module"]: row for row in analyzer.adversarial_verify()}
+    assert rows["stage_hit.py"]["adversarial_inputs_tested"] == 2
+    assert rows["stage_hit.py"]["status"] == "adversarial_tested"
+    assert rows["stage_miss.py"]["adversarial_inputs_tested"] == 0
+    assert rows["stage_miss.py"]["status"] == "not_adversarially_tested"
