@@ -68,12 +68,29 @@ class JITProof:
         if not self.timestamp:
             self.timestamp = datetime.now(timezone.utc).isoformat()
         if not self.proof_hash:
-            raw = f"{self.pass_name}:{self.fragment_ir_hash}:{self.jit_code_hash}:{self.equivalent}:{self.solver_time_ms}"
-            self.proof_hash = hashlib.sha256(raw.encode()).hexdigest()[:16]
+            # LA-756: wall-time-free canonical full-length binding,
+            # same contract as the mutation/fragment proof systems.
+            import json as _json
+            canonical = _json.dumps({
+                "pass_name": self.pass_name,
+                "fragment_ir_hash": self.fragment_ir_hash,
+                "jit_code_hash": self.jit_code_hash,
+                "equivalent": bool(self.equivalent),
+                "counterexample": {str(k): str(v) for k, v in sorted((self.counterexample or {}).items())},
+            }, sort_keys=True)
+            self.proof_hash = hashlib.sha256(canonical.encode()).hexdigest()
 
     def to_certificate_dict(self) -> dict:
         return {
             "pass_name": self.pass_name,
+            # LA-755: the verdict's evidence scope, so no consumer reads
+            # textual-IR equivalence as JIT-artifact correctness.
+            "proof_scope": (
+                "textual_straightline_ir_concatenation_only; "
+                "fragment_boundaries_runtime_loading_jumps_relocation_"
+                "native_codegen_memory_error_paths_all_outside_proof"
+            ),
+            "jit_artifact_correctness_evidence": False,
             "input_hash": self.fragment_ir_hash,
             "output_hash": self.jit_code_hash,
             "equivalence_proof": {
@@ -135,8 +152,8 @@ class JITReassemblyProver:
         """
 
         start = time.time()
-        ir_hash = hashlib.sha256(fragment_ir.encode()).hexdigest()[:16]
-        jit_hash = hashlib.sha256(jit_code.encode()).hexdigest()[:16]
+        ir_hash = hashlib.sha256(fragment_ir.encode()).hexdigest()
+        jit_hash = hashlib.sha256(jit_code.encode()).hexdigest()
 
         try:
             comparison = compare_ir_programs(fragment_ir, jit_code, self.timeout_ms)
@@ -167,17 +184,21 @@ class JITReassemblyProver:
 
     def prove_reassembly(self, fragments: list[str], original_ir: str) -> JITProof:
         """
-        Prove that reassembling fragment IRs yields output equivalent to the
-        original IR.
+        Compare concatenated fragment IR against the original straight-line IR.
 
-        Fragments are concatenated in the supplied order and compared as one
-        straight-line program.  Observable outputs (or the final definition in
-        legacy ret-less snippets) are compared over shared free inputs.
+        LA-755 honest scope: this verifies TEXTUAL IR equivalence of the
+        newline-joined fragments.  It does not establish correctness of
+        any actual JIT/native reassembly: fragment boundaries, runtime
+        loading, jumps, ordering beyond concatenation, relocation, native
+        code generation, memory behavior, and error paths are all outside
+        the proof.  A passing verdict is evidence only that the textual
+        IR composition is semantics-preserving -- the certificate carries
+        proof_scope declaring exactly that.
         """
 
         start = time.time()
-        combined_frag_hash = hashlib.sha256("|".join(fragments).encode()).hexdigest()[:16]
-        orig_hash = hashlib.sha256(original_ir.encode()).hexdigest()[:16]
+        combined_frag_hash = hashlib.sha256("|".join(fragments).encode()).hexdigest()
+        orig_hash = hashlib.sha256(original_ir.encode()).hexdigest()
 
         try:
             frag_combined = "\n".join(fragments)
