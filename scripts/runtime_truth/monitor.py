@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import ast
 import os
-import re
 import sys
 from dataclasses import dataclass, field
 from typing import Any
@@ -437,11 +436,33 @@ class RuntimeTruthMonitor:
                 for n in ast.walk(tree)
                 if isinstance(n, ast.FunctionDef)
             ]
+            # LA-853: the pre-fix regex-matched raw SOURCE -- comments,
+            # docstrings, string literals, and dead code all counted as
+            # validation evidence.  Validation constructs are now
+            # AST-verified: only real raise/exit/return-False/error-log
+            # nodes in the execution structure count.
             found_keywords: list[str] = []
-            for pattern in VALIDATION_PATTERNS:
-                matches = re.findall(pattern, source, re.MULTILINE)
-                if matches:
-                    found_keywords.append(pattern)
+            for vnode in ast.walk(tree):
+                if isinstance(vnode, ast.Raise):
+                    found_keywords.append("raise")
+                elif isinstance(vnode, ast.Call):
+                    vfunc = vnode.func
+                    vdotted = ""
+                    vparts = []
+                    while isinstance(vfunc, ast.Attribute):
+                        vparts.append(vfunc.attr)
+                        vfunc = vfunc.value
+                    if isinstance(vfunc, ast.Name):
+                        vparts.append(vfunc.id)
+                    vdotted = ".".join(reversed(vparts))
+                    if vdotted == "sys.exit":
+                        found_keywords.append("sys.exit")
+                    elif vdotted.endswith((".error", ".warning", ".critical")):
+                        found_keywords.append("error-log")
+                elif isinstance(vnode, ast.Return):
+                    if isinstance(vnode.value, ast.Constant) and vnode.value.value is False:
+                        found_keywords.append("return-false")
+            found_keywords = sorted(set(found_keywords))
 
             assertions = [
                 n for n in ast.walk(tree)
@@ -540,10 +561,15 @@ class RuntimeTruthMonitor:
         phases_with_evidence = sum(
             1 for i in intended if i.stage_name in actual_map
         )
+        # LA-852: the pre-fix counted only has_assertions while ignoring
+        # the has_validations evidence the scanner collects -- phases
+        # validating through raises/exits/error-returns scored as
+        # unvalidated.  The ratio now reflects EITHER validation channel.
         phases_with_validation = sum(
             1 for i in intended
             if i.stage_name in actual_map
-            and actual_map[i.stage_name].has_assertions
+            and (actual_map[i.stage_name].has_assertions
+                 or actual_map[i.stage_name].has_validations)
         )
         phases_with_gaps = len(gaps)
 
