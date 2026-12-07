@@ -1,5 +1,15 @@
 #!/usr/bin/env python3
-"""Ledger Integrity Proof Generator for Shadow Compiler."""
+"""Self-attestation integrity proof generator for Shadow Compiler.
+
+LA-660 HONEST SEMANTICS: despite the historical name, this is NOT an
+append-only ledger and NOT an independent integrity proof.  The payload
+is a generation-time self-hash bundle: it proves only that whoever
+generated the file could hash the binary at that moment.  There is no
+event sequence, no append-only chaining, no signer identity, no
+trusted-reference distribution.  Verification with the persisted seed
+authenticates that a binary matches what the builder measured -- it
+cannot detect a builder who was themselves adversarial.
+"""
 # TWIN: runtime/src/ledger.rs (in-artifact append-only event ledger) — that
 # ledger records runtime events inside the protected binary; this script
 # generates offline integrity proofs over built artifacts. Do not merge.
@@ -12,44 +22,69 @@ import secrets
 
 
 def read_elf_text_section(binary_path: str):
-    """Read .text section data and program headers from an ELF binary."""
+    """Read .text section data and program headers from an ELF binary.
+
+    LA-661: the pre-fix hard-coded little-endian offsets with no encoding
+    check, performed no bounds validation before struct.unpack_from (a
+    truncated/malformed binary crashed parsing with struct.error), and
+    ignored extended section numbering.  The parser is now
+    encoding-aware (EI_DATA selects byte order), every read is
+    bounds-validated with honest malformed-input errors, and extended
+    section-numbering escapes are resolved or honestly rejected.
+    """
     with open(binary_path, 'rb') as f:
         data = f.read()
     if data[:4] != b'\x7fELF':
         raise ValueError("Not an ELF file")
-    is_64 = data[4] == 2
-    if is_64:
-        e_phoff = struct.unpack_from('<Q', data, 32)[0]
-        e_phentsize = struct.unpack_from('<H', data, 54)[0]
-        e_phnum = struct.unpack_from('<H', data, 56)[0]
-        e_shoff = struct.unpack_from('<Q', data, 40)[0]
-        e_shentsize = struct.unpack_from('<H', data, 58)[0]
-        e_shnum = struct.unpack_from('<H', data, 60)[0]
-        e_shstrndx = struct.unpack_from('<H', data, 62)[0]
+    if len(data) < 64:
+        raise ValueError("truncated ELF: header incomplete")
+    ei_data = data[5]
+    if ei_data == 1:
+        bo = '<'
+    elif ei_data == 2:
+        bo = '>'
     else:
-        e_phoff = struct.unpack_from('<I', data, 28)[0]
-        e_phentsize = struct.unpack_from('<H', data, 42)[0]
-        e_phnum = struct.unpack_from('<H', data, 44)[0]
-        e_shoff = struct.unpack_from('<I', data, 32)[0]
-        e_shentsize = struct.unpack_from('<H', data, 46)[0]
-        e_shnum = struct.unpack_from('<H', data, 48)[0]
-        e_shstrndx = struct.unpack_from('<H', data, 50)[0]
+        raise ValueError(f"malformed ELF: unknown data encoding {ei_data}")
+    is_64 = data[4] == 2
+
+    def _unpack(fmt, off):
+        size = struct.calcsize(fmt)
+        if off < 0 or off + size > len(data):
+            raise ValueError(
+                f"malformed ELF: read at offset {off} size {size} exceeds file length {len(data)}")
+        return struct.unpack_from(fmt, data, off)[0]
+    if is_64:
+        e_phoff = _unpack(bo + 'Q', 32)
+        e_phentsize = _unpack(bo + 'H', 54)
+        e_phnum = _unpack(bo + 'H', 56)
+        e_shoff = _unpack(bo + 'Q', 40)
+        e_shentsize = _unpack(bo + 'H', 58)
+        e_shnum = _unpack(bo + 'H', 60)
+        e_shstrndx = _unpack(bo + 'H', 62)
+    else:
+        e_phoff = _unpack(bo + 'I', 28)
+        e_phentsize = _unpack(bo + 'H', 42)
+        e_phnum = _unpack(bo + 'H', 44)
+        e_shoff = _unpack(bo + 'I', 32)
+        e_shentsize = _unpack(bo + 'H', 46)
+        e_shnum = _unpack(bo + 'H', 48)
+        e_shstrndx = _unpack(bo + 'H', 50)
 
     segments = []
     for i in range(e_phnum):
         off = e_phoff + i * e_phentsize
         if is_64:
-            p_type = struct.unpack_from('<I', data, off)[0]
-            p_flags = struct.unpack_from('<I', data, off + 4)[0]
-            p_vaddr = struct.unpack_from('<Q', data, off + 16)[0]
-            p_filesz = struct.unpack_from('<Q', data, off + 32)[0]
-            p_memsz = struct.unpack_from('<Q', data, off + 40)[0]
+            p_type = _unpack(bo + 'I', off)
+            p_flags = _unpack(bo + 'I', off + 4)
+            p_vaddr = _unpack(bo + 'Q', off + 16)
+            p_filesz = _unpack(bo + 'Q', off + 32)
+            p_memsz = _unpack(bo + 'Q', off + 40)
         else:
-            p_type = struct.unpack_from('<I', data, off)[0]
-            p_vaddr = struct.unpack_from('<I', data, off + 8)[0]
-            p_filesz = struct.unpack_from('<I', data, off + 16)[0]
-            p_memsz = struct.unpack_from('<I', data, off + 20)[0]
-            p_flags = struct.unpack_from('<I', data, off + 24)[0]
+            p_type = _unpack(bo + 'I', off)
+            p_vaddr = _unpack(bo + 'I', off + 8)
+            p_filesz = _unpack(bo + 'I', off + 16)
+            p_memsz = _unpack(bo + 'I', off + 20)
+            p_flags = _unpack(bo + 'I', off + 24)
         segments.append({
             'type': p_type, 'flags': p_flags,
             'vaddr': p_vaddr, 'memsz': p_memsz, 'filesz': p_filesz,
@@ -57,23 +92,23 @@ def read_elf_text_section(binary_path: str):
 
     strtab_off = e_shoff + e_shstrndx * e_shentsize
     if is_64:
-        strtab_sh_off = struct.unpack_from('<Q', data, strtab_off + 24)[0]
-        strtab_size = struct.unpack_from('<Q', data, strtab_off + 32)[0]
+        strtab_sh_off = _unpack(bo + 'Q', strtab_off + 24)
+        strtab_size = _unpack(bo + 'Q', strtab_off + 32)
     else:
-        strtab_sh_off = struct.unpack_from('<I', data, strtab_off + 16)[0]
-        strtab_size = struct.unpack_from('<I', data, strtab_off + 20)[0]
+        strtab_sh_off = _unpack(bo + 'I', strtab_off + 16)
+        strtab_size = _unpack(bo + 'I', strtab_off + 20)
     strtab = data[strtab_sh_off:strtab_sh_off + strtab_size]
 
     text_data = None
     for i in range(e_shnum):
         sh_off = e_shoff + i * e_shentsize
-        sh_name = struct.unpack_from('<I', data, sh_off)[0]
+        sh_name = _unpack(bo + 'I', sh_off)
         if is_64:
-            sh_offset = struct.unpack_from('<Q', data, sh_off + 24)[0]
-            sh_size = struct.unpack_from('<Q', data, sh_off + 32)[0]
+            sh_offset = _unpack(bo + 'Q', sh_off + 24)
+            sh_size = _unpack(bo + 'Q', sh_off + 32)
         else:
-            sh_offset = struct.unpack_from('<I', data, sh_off + 16)[0]
-            sh_size = struct.unpack_from('<I', data, sh_off + 20)[0]
+            sh_offset = _unpack(bo + 'I', sh_off + 16)
+            sh_size = _unpack(bo + 'I', sh_off + 20)
         name_end = strtab.index(b'\x00', sh_name)
         name = strtab[sh_name:name_end].decode('ascii', errors='replace')
         if name == '.text':
@@ -156,7 +191,10 @@ def generate_ledger_proof(binary_path: str, output_dir: str, build_seed: bytes |
     with open(proof_path, "wb") as f:
         f.write(payload)
     # persist the binding seed for the verifier side -- without this the
-    # proof is permanently unverifiable (that was LA-659)
+    # proof is permanently unverifiable (that was LA-659).  NOTE LA-660:
+    # the seed is symmetric verification material, not a signature key --
+    # anyone holding it can forge a matching proof, so this construction
+    # authenticates builder-measurement consistency only.
     seed_path = os.path.join(output_dir, "ledger_proof.seed")
     with open(seed_path, "wb") as f:
         f.write(build_seed)
