@@ -305,6 +305,7 @@ class TestDistributedVM:
         assert vm2.state.registers["r0"] == 42
 
     def test_multiprocess_execution(self):
+        import os as _os
         vm = DistributedVMExecutor(mode="multiprocess")
         instructions = [
             {"op": "loadi", "rd": "r0", "val": 10},
@@ -314,6 +315,13 @@ class TestDistributedVM:
         vm.load_program(instructions)
         state = vm.run()
         assert state.registers["r2"] == 30
+        # LA-1556: a register-value assertion passes identically under
+        # simulation -- it is not multiprocess evidence. Require genuine
+        # process isolation: real worker PIDs, all distinct from the test
+        # process, observed through the result protocol.
+        assert vm._worker_pids, "no worker PIDs observed -- nothing proves processes ran"
+        assert _os.getpid() not in vm._worker_pids, \
+            "execution happened in the test process itself -- simulation, not multiprocess"
 
 
 # ===========================================================================

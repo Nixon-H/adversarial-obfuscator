@@ -2259,3 +2259,8 @@ def test_la1557_1559_distributed():
     assert "observant_bind" in src and "independent oracle" in src
     src2 = open(ROOT + "/tests/test_distributed.py", encoding="utf-8").read()
     assert "test_variants_execute_equivalently_on_inputs" in src2
+
+
+def test_la1556_multiprocess_isolation():
+    src = open(ROOT + "/scripts/distributed/vm_cluster.py", encoding="utf-8").read()
+    assert "_worker_pids" in src and "os.getpid()" in src

@@ -2761,3 +2761,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1574/1579/1581/1582/1555 verified already-fixed in-tree (root-resolution, honest layout framing, real transport tests added for 1581, production-path licence harness, service-worker header assertions).
 
 - LA-1558 (high): attestation tests only verified self-produced success values. Added forged-successful-transcript rejection coverage: garbage-data forgery claiming success and a bit-flipped genuine transcript both fail verification while the genuine passes (implementation measured discriminating; tests never exercised it).
+
+- LA-1556 (high): register-value assertions pass identically under simulation. The worker result protocol now carries the worker PID (observability enhancement in vm_cluster.py); the multiprocess execution test requires real worker PIDs distinct from the test process -- genuine isolation evidence. Measured: three distinct worker PIDs, correct r2=30 semantics.

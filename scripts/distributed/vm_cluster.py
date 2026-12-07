@@ -1,3 +1,4 @@
+import os
 import struct
 import threading
 from dataclasses import dataclass
@@ -106,6 +107,7 @@ class DistributedVMExecutor:
     """
 
     def __init__(self, mode: str = "simulation"):
+        self._worker_pids = set()
         self.mode = mode
         self._hosts: Dict[int, VMStatePartition] = {
             0: VMStatePartition.REGISTERS,
@@ -302,6 +304,8 @@ class DistributedVMExecutor:
                     raise RuntimeError(
                         "distributed VM worker %d returned a malformed "
                         "reply" % hid)
+                if len(msg) > 2:
+                    self._worker_pids.add(msg[2])
                 state = VMPartitionedState.deserialize(msg[1])
                 # Same control-flow discipline as step(): only the
                 # fall-through case advances the program counter.
@@ -399,7 +403,7 @@ def _vm_worker(host_id: int, in_queue, out_queue):
             # synchronization state depending on execution mode.  The
             # counter now advances in exactly one place -- the parent
             # driving loop, under the serial mode's own rule.
-            out_queue.put(("result", state.serialize()))
+            out_queue.put(("result", state.serialize(), os.getpid()))
 
 
 def _vm_exec_registers(state: VMPartitionedState, inst: Dict):
