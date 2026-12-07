@@ -86,6 +86,62 @@ class TestSelfCritiqueEngine:
             assert "proof" in finding.question.lower()
             assert len(finding.references) >= 1
 
+    def test_question3_metric_classification_is_ast_behavior_not_keywords(self):
+        """LA-1368: comments/strings must not count as hardcoded evidence.
+
+        The positive control is a real constant-only metric implementation
+        (structurally hardcoded whether or not it says ``mock``); the negative
+        controls separate lexical noise from genuinely computed returns.
+        """
+        from scripts.self_critique.engine import SelfCritiqueEngine
+        with tempfile.TemporaryDirectory() as td:
+            mdir = os.path.join(td, "scripts", "metrics")
+            os.makedirs(mdir)
+            with open(os.path.join(mdir, "constant_metric.py"), "w") as f:
+                f.write("def compute_security_score(events):\n    return True\n")
+            with open(os.path.join(mdir, "lexical_noise.py"), "w") as f:
+                f.write(
+                    "# mock return True\n"
+                    "DOC = 'return True  # mock'\n"
+                    "def compute_security_score(events):\n"
+                    "    return len(events) / max(1, len(events) + 1)\n"
+                )
+            engine = SelfCritiqueEngine(td)
+            finding = engine.question3_least_trustworthy_metrics()
+            refs = "\n".join(finding.references)
+            assert "constant_metric.py" in refs
+            assert "lexical_noise.py" not in refs
+            assert "1 metric files" in finding.answer
+
+    def test_question4_proof_classification_requires_executable_assertion_shape(self):
+        """LA-1368: prove/assertion text and empty shells are not verification."""
+        from scripts.self_critique.engine import SelfCritiqueEngine
+        with tempfile.TemporaryDirectory() as td:
+            pdir = os.path.join(td, "scripts", "proofs")
+            os.makedirs(pdir)
+            with open(os.path.join(pdir, "empty_verify_shell.py"), "w") as f:
+                f.write("def verify_proof():\n    return True\n")
+            with open(os.path.join(pdir, "lexical_noise.py"), "w") as f:
+                f.write(
+                    "# def verify_proof(): assert sound\n"
+                    "DOC = 'def check_proof(): assert sound'\n"
+                    "def helper():\n"
+                    "    return 1\n"
+                )
+            with open(os.path.join(pdir, "real_shape.py"), "w") as f:
+                f.write(
+                    "def verify_proof(proof):\n"
+                    "    assert proof['valid'] is True\n"
+                    "    return proof['valid']\n"
+                )
+            engine = SelfCritiqueEngine(td)
+            finding = engine.question4_least_convincing_proofs()
+            refs = "\n".join(finding.references)
+            assert "empty_verify_shell.py" in refs
+            assert "lexical_noise.py" in refs
+            assert "real_shape.py" not in refs
+            assert "2 have no verification tests" in finding.answer
+
     def test_question5_lowest_confidence_features(self):
         from scripts.self_critique.engine import SelfCritiqueEngine
         with tempfile.TemporaryDirectory() as td:

@@ -187,6 +187,100 @@ class TestAttackSurfaceEnumerator:
             assert level in result["risk_summary"]
 
 
+class TestAttackSurfaceControlledFixtures:
+    """LA-1380: extraction must find known dangerous entries, not merely shapes."""
+
+    def _fixture_root(self, tmp_path):
+        (tmp_path / "scripts" / "vm").mkdir(parents=True)
+        (tmp_path / "scripts" / "proof").mkdir(parents=True)
+        (tmp_path / "cli_input.py").write_text(
+            "import argparse\n"
+            "parser = argparse.ArgumentParser()\n"
+            "parser.add_argument('--payload')\n"
+            "typed = input('payload?')\n",
+            encoding="utf-8",
+        )
+        (tmp_path / "runtime_sinks.py").write_text(
+            "import subprocess\n"
+            "def run(payload):\n"
+            "    eval(payload)\n"
+            "    subprocess.run(['cat'], input=b'x')\n",
+            encoding="utf-8",
+        )
+        (tmp_path / "scripts" / "vm" / "engine.py").write_text(
+            "def execute(program):\n    return program\n",
+            encoding="utf-8",
+        )
+        (tmp_path / "scripts" / "proof" / "verifier.py").write_text(
+            "def verify_proof(proof):\n    return bool(proof)\n",
+            encoding="utf-8",
+        )
+        (tmp_path / "attestation_logic.py").write_text(
+            "def remote_attest(enclave_measurement):\n    return enclave_measurement\n",
+            encoding="utf-8",
+        )
+        (tmp_path / "network_sink.py").write_text(
+            "import socket\n"
+            "def connect():\n"
+            "    return socket.socket()\n",
+            encoding="utf-8",
+        )
+        (tmp_path / "filesystem_sink.py").write_text(
+            "def read_secret():\n"
+            "    return open('/secret', 'rb').read()\n",
+            encoding="utf-8",
+        )
+        return str(tmp_path)
+
+    def test_controlled_dangerous_entries_are_discovered_exactly(self, tmp_path):
+        root = self._fixture_root(tmp_path)
+        enum = AttackSurfaceEnumerator(root_dir=root)
+
+        cli = enum._enumerate_cli_attack_surface()
+        assert {(e.file_path, e.line_number, e.entry_type, e.risk_level)
+                for e in cli} == {
+            ("cli_input.py", 3, "cli_argument", "HIGH"),
+            ("cli_input.py", 4, "user_input", "CRITICAL"),
+        }
+
+        runtime = enum._enumerate_runtime_attack_surface()
+        assert ("runtime_sinks.py", 3, "CRITICAL") in {
+            (e.file_path, e.line_number, e.risk_level) for e in runtime}
+        assert ("runtime_sinks.py", 4, "HIGH") in {
+            (e.file_path, e.line_number, e.risk_level) for e in runtime}
+
+        vm = enum._enumerate_vm_attack_surface()
+        assert [(e.file_path, e.line_number, e.entry_type) for e in vm] == [
+            ("scripts/vm/engine.py", 1, "vm_entry_point")]
+
+        proof = enum._enumerate_proof_attack_surface()
+        assert [(e.file_path, e.line_number, e.entry_type) for e in proof] == [
+            ("scripts/proof/verifier.py", 1, "proof_verification")]
+
+        attestation = enum._enumerate_attestation_attack_surface()
+        assert any(e.file_path == "attestation_logic.py"
+                   and e.line_number == 1
+                   and e.entry_type == "attestation_entry"
+                   for e in attestation)
+
+        network = enum._enumerate_network_attack_surface()
+        assert [(e.file_path, e.line_number, e.entry_type) for e in network] == [
+            ("network_sink.py", 3, "network_call")]
+
+        filesystem = enum._enumerate_filesystem_attack_surface()
+        assert [(e.file_path, e.line_number, e.entry_type) for e in filesystem] == [
+            ("filesystem_sink.py", 2, "filesystem_call")]
+
+    def test_controlled_clean_fixture_produces_no_entries(self, tmp_path):
+        (tmp_path / "clean.py").write_text(
+            "def add(a, b):\n    return a + b\n", encoding="utf-8")
+        enum = AttackSurfaceEnumerator(root_dir=str(tmp_path))
+        result = enum.enumerate_attack_surfaces()
+        assert result["total_entry_points"] == 0
+        assert all(entries == []
+                   for entries in result["per_category_results"].values())
+
+
 class TestAttackSurfaceIntegration:
     """
     Integration tests for full attack surface enumeration.

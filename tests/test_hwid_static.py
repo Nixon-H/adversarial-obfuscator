@@ -38,14 +38,40 @@ _SALT = bytes.fromhex("00" * 16)
 
 
 def _extract_unlock(loader_src):
-    marker = "def _nx_hwid_unlock(blob_bytes):"
-    assert marker in loader_src, "inline unlock missing from loader"
-    start = loader_src.find("_NX_HWID_LOCK =")
-    assert start != -1
-    tail = loader_src[start:]
+    """Execute exactly the emitted HWID helper slice, not the loader tail.
+
+    LA-1334: executing everything after ``_NX_HWID_LOCK`` also executed the
+    payload bootstrap and every gate that happened to be emitted later.  The
+    helper is small and self-contained, so extract its exact emitted AST nodes
+    plus the two HWID constants and the two fingerprint helpers it can call.
+    Nothing else from the loader enters this process.
+    """
+    tree = ast.parse(loader_src, filename="<hwid_static_loader>")
+    wanted_assigns = {"_NX_HWID_LOCK", "_NX_HWID_STATIC"}
+    wanted_funcs = {"_nx_hwid_mac", "_nx_hwid_dynamic", "_nx_hwid_unlock"}
+    selected = []
+    seen_assigns = set()
+    seen_funcs = set()
+    for node in tree.body:
+        if isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            names = {t.id for t in targets if isinstance(t, ast.Name)}
+            if names & wanted_assigns:
+                selected.append(node)
+                seen_assigns |= names & wanted_assigns
+        elif isinstance(node, ast.FunctionDef) and node.name in wanted_funcs:
+            selected.append(node)
+            seen_funcs.add(node.name)
+    assert seen_assigns == wanted_assigns, seen_assigns
+    assert seen_funcs == wanted_funcs, seen_funcs
+    assert len(selected) == len(wanted_assigns) + len(wanted_funcs), (
+        "the narrow HWID extraction pulled unexpected loader nodes")
+    module = ast.Module(body=selected, type_ignores=[])
+    ast.fix_missing_locations(module)
     ns = {"__name__": "hwid_static_test"}
-    exec(compile((tail).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<hwid_static_unlock>", "exec"), ns)
+    exec(compile(module, "<hwid_static_unlock>", "exec"), ns)
     assert callable(ns["_nx_hwid_unlock"])
+    assert "_nx_fork_guard" not in ns
     return ns["_nx_hwid_unlock"]
 
 

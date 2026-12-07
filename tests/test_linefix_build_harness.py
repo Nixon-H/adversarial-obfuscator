@@ -2274,3 +2274,36 @@ def test_la1573_response_auth():
     assert "verify_response(raw_secret, nonce, doc)" in src
     w = open(ROOT + "/obfuscator/cloudflare_remote.py", encoding="utf-8").read()
     assert "_response_auth" in w and "_sign_response_doc" in w
+
+
+def test_la1334_1374_loader_extraction_is_narrow_and_emitted():
+    src = open(ROOT + "/tests/test_hwid_static.py", encoding="utf-8").read()
+    assert "ast.Module(body=selected" in src
+    assert "len(selected) == len(wanted_assigns) + len(wanted_funcs)" in src
+    isrc = open(ROOT + "/tests/test_hwid_lock_integration.py", encoding="utf-8").read()
+    assert "_extract_xor_decrypt" in isrc
+    assert "exact emitted loader decrypt function" in isrc
+    assert "sha256(bytes(eff) + nonce" not in isrc
+
+
+def test_la1368_self_critique_controls_are_structural():
+    src = open(ROOT + "/tests/test_self_critique.py", encoding="utf-8").read()
+    assert "test_question3_metric_classification_is_ast_behavior_not_keywords" in src
+    assert "test_question4_proof_classification_requires_executable_assertion_shape" in src
+    assert "lexical_noise.py" in src
+
+
+def test_la1380_controlled_attack_surface_positive():
+    src = open(ROOT + "/tests/test_attack_surface.py", encoding="utf-8").read()
+    assert "test_controlled_dangerous_entries_are_discovered_exactly" in src
+    assert "test_controlled_clean_fixture_produces_no_entries" in src
+    assert "filesystem_sink.py" in src and "proof_verification" in src
+
+
+def test_la1382_no_brittle_prose_line_citations():
+    src = open(ROOT + "/tests/test_mimosa_review_package.py", encoding="utf-8").read()
+    assert "test_the_package_has_no_bare_live_line_citations_for_prose_examples" in src
+    doc = open(ROOT + "/docs/security/MIMOSA_REVIEW_PACKAGE.md", encoding="utf-8").read()
+    assert "DynamicCodeGenerator.visit_FunctionDef" in doc
+    assert "transforms.py:2972" not in doc
+    assert "section_split.py:30" not in doc

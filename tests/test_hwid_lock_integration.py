@@ -20,17 +20,58 @@ from obfuscator.core.pipeline import generate_hybrid_loader_script
 from obfuscator.hwid_lock import lock_payload
 
 
-def _extract_unlock(loader_src):
-    """Exec the tail of the loader far enough to get _nx_hwid_unlock."""
-    marker = "def _nx_hwid_unlock(blob_bytes):"
-    assert marker in loader_src, "inline unlock missing from loader"
-    start = loader_src.find("_NX_HWID_LOCK =")
-    assert start != -1
-    tail = loader_src[start:]
+def _extract_emitted_nodes(loader_src, assign_names, func_names, filename):
+    """Execute exactly selected emitted AST nodes and nothing else.
+
+    LA-1334/LA-1374: loader-tail execution was not a narrow extraction -- it
+    ran gates, payload bootstrap and process-global side effects unrelated to
+    the function under test.  AST extraction preserves the emitted function
+    text's semantics while keeping the test process isolated.
+    """
+    import ast
+    tree = ast.parse(loader_src, filename=filename)
+    selected = []
+    seen_assigns = set()
+    seen_funcs = set()
+    for node in tree.body:
+        if isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            names = {t.id for t in targets if isinstance(t, ast.Name)}
+            if names & assign_names:
+                selected.append(node)
+                seen_assigns |= names & assign_names
+        elif isinstance(node, ast.FunctionDef) and node.name in func_names:
+            selected.append(node)
+            seen_funcs.add(node.name)
+    assert seen_assigns == set(assign_names), seen_assigns
+    assert seen_funcs == set(func_names), seen_funcs
+    assert len(selected) == len(assign_names) + len(func_names), (
+        "narrow loader extraction pulled unexpected nodes")
+    module = ast.Module(body=selected, type_ignores=[])
+    ast.fix_missing_locations(module)
     ns = {"__name__": "hwid_unlock_test"}
-    exec(compile((tail).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<hwid_unlock>", "exec"), ns)
+    exec(compile(module, filename, "exec"), ns)
+    assert "_nx_fork_guard" not in ns
+    return ns
+
+
+def _extract_unlock(loader_src):
+    ns = _extract_emitted_nodes(
+        loader_src,
+        {"_NX_HWID_LOCK", "_NX_HWID_STATIC"},
+        {"_nx_hwid_mac", "_nx_hwid_dynamic", "_nx_hwid_unlock"},
+        "<hwid_unlock>",
+    )
     assert callable(ns["_nx_hwid_unlock"])
     return ns["_nx_hwid_unlock"]
+
+
+def _extract_xor_decrypt(loader_src):
+    ns = _extract_emitted_nodes(
+        loader_src, set(), {"_xor_decrypt"}, "<nxs1_xor_decrypt>",
+    )
+    assert callable(ns["_xor_decrypt"])
+    return ns["_xor_decrypt"]
 
 
 def _hwid():
@@ -113,22 +154,21 @@ def test_inline_unlock_matches_reference_unlock():
     assert unlock(blob) == unlock_payload(pack, hwid) == payload
 
 
-def _decrypt_emitted_blob(packed_b64, key_hex, build_id="testbuild01"):
-    """Mirror the loader's NXS1 envelope decryption for a packed native blob."""
+def _decrypt_emitted_blob(packed_b64, key_hex, loader_src, build_id="testbuild01"):
+    """Open a packed blob with the exact emitted loader decrypt function.
+
+    LA-1374: the old helper was a hand-written mirror of NXS1.  Agreement with
+    that copy proved nothing when either the build-time packing or the shipped
+    loader drifted.  The key derivation remains the production build-time API;
+    the envelope opening below is the loader's own emitted ``_xor_decrypt``.
+    """
     import base64 as _b64
-    import hashlib as _hl
     from obfuscator.key_emit import derive_effective_key
     raw_key = bytes.fromhex(key_hex)
     eff = derive_effective_key(raw_key, build_id, "")
     data = _b64.b64decode(packed_b64, validate=True)
     assert data[:4] == b"NXS1", "packed blob is not the NXS1 envelope"
-    nonce, ct = data[4:20], data[20:]
-    out = bytearray()
-    ctr = 0
-    while len(out) < len(ct):
-        out.extend(_hl.sha256(bytes(eff) + nonce + ctr.to_bytes(8, "big")).digest())
-        ctr += 1
-    return bytes(c ^ k for c, k in zip(ct, bytes(out[:len(ct)])))
+    return _extract_xor_decrypt(loader_src)(data, eff)
 
 
 def test_native_blob_hwid_wrapped_when_lock_enabled():
@@ -144,7 +184,7 @@ def test_native_blob_hwid_wrapped_when_lock_enabled():
         blobs, b"", key_hex, hwid=hwid, hwid_lock=True, build_id="testbuild01",
     )
     assert packed["linux"], "native blob missing from packed output"
-    inner = _decrypt_emitted_blob(packed["linux"], key_hex)
+    inner = _decrypt_emitted_blob(packed["linux"], key_hex, loader_src)
     # The decrypted content must NOT be the raw module image: it is a hwid
     # lock pack that only the matching fingerprint opens.
     assert not inner.startswith(b"\x7fELF"), "native blob shipped unwrapped"
@@ -162,7 +202,7 @@ def test_native_blob_unlock_fails_for_wrong_host():
     loader_src, packed, _fb = generate_hybrid_loader_script(
         blobs, b"", key_hex, hwid=hwid, hwid_lock=True, build_id="testbuild01",
     )
-    inner = _decrypt_emitted_blob(packed["linux"], key_hex)
+    inner = _decrypt_emitted_blob(packed["linux"], key_hex, loader_src)
     loader_unlock = _extract_unlock(loader_src)
     pack = json.loads(inner.decode("utf-8"))
     # The pack itself is well-formed, but the wrong fingerprint cannot open it.
@@ -181,7 +221,7 @@ def test_native_blob_unwrapped_when_lock_disabled():
     _loader_src, packed, _fb = generate_hybrid_loader_script(
         blobs, b"", key_hex, hwid_lock=False, build_id="testbuild01",
     )
-    inner = _decrypt_emitted_blob(packed["linux"], key_hex)
+    inner = _decrypt_emitted_blob(packed["linux"], key_hex, _loader_src)
     assert inner == elf, "disabled path must remain byte-identical"
 
 

@@ -71,9 +71,11 @@ Listed so the review starts past them rather than rediscovering them.
 perform — and that trace was performed by the author of the containment
 function. Not independent of the thing being checked.
 
-**4.2 Rule counts include prose.** The 2026-11-21 self-sampling found
-`section_split.py:30` flagged as code injection because a **docstring**
-contains the word "exec". At least one high finding is a false positive on a
+**4.2 Rule counts include prose.** The 2026-11-21 self-sampling found the
+module docstring of `obfuscator/section_split.py` flagged as code injection
+because that prose contains the word "exec" (rendered as line 30 in the scan
+of fixed target commit `bf9bcee`; the line number is historical scan output,
+not a live citation). At least one high finding is a false positive on a
 comment. Nobody has measured how many others are.
 
 **4.3 A FOURTH high class exists that the baseline never mentions.** Found
@@ -85,8 +87,10 @@ core/transforms.py (67)
 ```
 
 i.e. *command allowlist policy violation* — a class absent from the
-baseline's three-class enumeration. Reading the line shows it is also a
-**comment** (`#   exec("x = 5") in the enclosing scope ...`), so it is the same
+baseline's three-class enumeration. The current stable citation for the prose
+is `obfuscator/core/transforms.py::DynamicCodeGenerator.visit_FunctionDef`;
+the scan-reported line was a comment there
+(`#   exec("x = 5") in the enclosing scope ...`), so it is the same
 prose false-positive class as 4.2. But the baseline's own reproduction rule
 says "a new high-severity class that is not one of the three above is a
 regression", and by that rule this scan should have been flagged. It was not,
@@ -149,9 +153,11 @@ baseline says so in those words.
 5. For code injection: is "the product executes its own output" sufficient, or
    are there sites where "own output" could be influenced by the payload's
    **input** rather than its source?
-6. How many of the 916 high findings are prose false positives like
-   `section_split.py:30` and `transforms.py:2972`? A sample-based estimate is
-   enough to say whether the bucket is directionally right or badly inflated.
+6. How many of the 916 high findings are prose false positives like the
+   `obfuscator/section_split.py` module docstring and
+   `obfuscator/core/transforms.py::DynamicCodeGenerator.visit_FunctionDef`?
+   A sample-based estimate is enough to say whether the bucket is
+   directionally right or badly inflated.
 7. Is the medium `marshal.loads` item reachable under any threat model the
    product actually claims? The maintainers say only if an attacker can write
    the build scratch directory — is that dismissal correct?

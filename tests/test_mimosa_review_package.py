@@ -71,30 +71,47 @@ def _line(path, number):
 # ── §4.2/§4.3 the prose false positives the package names ──────────────
 
 def test_the_package_names_a_real_prose_false_positive_in_transforms():
-    """§4.3 claims transforms.py:2715 is a comment, not code.
-
-    If that line ever becomes executable, the package's example of a prose
-    false positive becomes an example of a real finding, and the reviewer
-    would be told the opposite of the truth.
-    """
-    text = _line(TRANSFORMS, 2972).strip()
-    assert text, "transforms.py:2972 no longer exists"
-    assert text.startswith("#"), (
-        "§4.3 cites transforms.py:2972 as a comment false positive, but the "
-        "line is now code: %r" % (text,))
-    assert "exec" in text, (
-        "the cited line should be the comment containing 'exec': %r" % (text,))
-    assert "transforms.py" in _package() and "2972" in _package()
+    """§4.3's stable citation still identifies prose, not executable code."""
+    source = _read(TRANSFORMS)
+    tree = ast.parse(source)
+    cls = next(
+        node for node in tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "DynamicCodeGenerator"
+    )
+    fn = next(
+        node for node in cls.body
+        if isinstance(node, ast.FunctionDef)
+        and node.name == "visit_FunctionDef"
+    )
+    lines = source.splitlines()[fn.lineno - 1:fn.end_lineno]
+    prose = [ln.strip() for ln in lines
+             if ln.strip().startswith("#") and 'exec("x = 5")' in ln]
+    assert prose, (
+        "DynamicCodeGenerator.visit_FunctionDef no longer contains the "
+        "documented exec-example comment")
+    citation = (
+        "obfuscator/core/transforms.py::"
+        "DynamicCodeGenerator.visit_FunctionDef"
+    )
+    assert citation in _package()
 
 
 def test_the_package_names_a_real_prose_false_positive_in_section_split():
-    """§4.2 cites section_split.py:30 as a docstring false positive."""
+    """§4.2 cites the module docstring semantically, not a rotting line."""
     path = os.path.join(REPO, "obfuscator", "section_split.py")
-    text = _line(path, 30)
-    assert text.strip(), "section_split.py:30 no longer exists"
-    assert "exec" in text, (
-        "the cited docstring line should contain 'exec': %r" % (text,))
-    assert "section_split.py:30" in _package()
+    docstring = ast.get_docstring(ast.parse(_read(path)))
+    assert docstring and "exec" in docstring, (
+        "the section_split module docstring no longer contains the "
+        "documented exec prose")
+    assert "obfuscator/section_split.py` module docstring" in _package()
+
+
+def test_the_package_has_no_bare_live_line_citations_for_prose_examples():
+    """LA-1382: historical scan coordinates may be mentioned only as such."""
+    import re
+    text = _package()
+    assert not re.search(r"(?:section_split|transforms)\.py:\d+", text), (
+        "the package uses brittle bare file.py:line citations for live code")
 
 
 # ── §4.4 the distinction the package draws between two files ───────────
