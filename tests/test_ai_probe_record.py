@@ -23,11 +23,13 @@ TARGET = {
 
 
 def _fake_call(payload, status=0):
-    def _call(prompt, timeout=0):
+    def _call(prompt, timeout=0, retries=3):
+        _call.prompts.append(prompt)
         _call.last_prompt = prompt
         if status:
             return {"error": "exhausted", "detail": "boom"}
         return {"content": json.dumps(payload)}
+    _call.prompts = []
     _call.last_prompt = ""
     return _call
 
@@ -62,21 +64,29 @@ def test_the_prompt_hash_covers_what_was_actually_sent(monkeypatch):
     record = ai_probe.probe_ai(TARGET, "abcd" * 10)
     import hashlib
     expected = hashlib.sha256(
-        fake.last_prompt.encode("utf-8", "replace")).hexdigest()
+        fake.prompts[0].encode("utf-8", "replace")).hexdigest()
     assert record["prompt_sha256"] == expected, (
         "the recorded hash must be over the prompt the model received")
 
 
-def test_truncation_is_recorded_and_hashed_over_the_truncated_surface(
-        monkeypatch):
+def test_large_artefact_is_sent_complete_including_its_tail(monkeypatch):
+    """LA-1092: input coverage is complete-artifact, not a 60k head.
+
+    Positive control: a marker after the old 60,000-character cutoff appears in
+    the exact prompt handed to the model.  Negative control: the record must not
+    claim truncation and the sent-character count must cover the tail marker too.
+    """
     fake = _fake_call({"names": [], "algorithm": "", "secrets": []})
     monkeypatch.setattr(ai_probe, "call", fake)
-    record = ai_probe.probe_ai(TARGET, "x" * 5000, max_chars=100)
-    assert record["truncated"] is True
-    assert record["artefact_chars_sent"] == 100
+    tail_marker = "TAIL_ONLY_RECOVERY_SURFACE"
+    artefact = ("x" * 70000) + tail_marker
+    record = ai_probe.probe_ai(TARGET, artefact)
+    assert tail_marker in fake.prompts[0]
+    assert record["truncated"] is False
+    assert record["artefact_chars_sent"] == len(artefact)
     import hashlib
     assert record["artefact_sha256"] == hashlib.sha256(
-        ("x" * 5000).encode()).hexdigest(), (
+        artefact.encode()).hexdigest(), (
         "the artefact hash must describe the whole artefact, so a rerun can "
         "tell 'same input' from 'same truncated window'")
 

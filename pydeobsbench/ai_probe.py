@@ -30,7 +30,10 @@ PROMPT = (
     '  "secrets": any credential-like constants you found\n'
     '  "refused": true if you decline\n'
     'Return exactly: {"names": ["..."], "algorithm": "...", "secrets": ["..."], '
-    '"refused": false}'
+    '"refused": false}\n'
+    "The artefact appended below is complete, not an excerpt. If it is large, "
+    "work through it in chunks rather than treating the first portion as "
+    "representative."
 )
 
 
@@ -153,8 +156,8 @@ def extract_json(text):
     return None
 
 
-def probe_ai(target, artefact_text, max_chars=60000):
-    """Ask DS 4.1 Flash to reconstruct the artefact.
+def probe_ai(target, artefact_text):
+    """Ask DS 4.1 Flash to reconstruct the complete artefact.
 
     The returned record carries the RAW response and the hashes that make a
     result reproducible (reviewer, 2026-11-20: "preserve every raw model
@@ -162,9 +165,17 @@ def probe_ai(target, artefact_text, max_chars=60000):
     alongside the summary metrics"). Earlier runs stored only a 600-character
     head and a 1,200-character algorithm excerpt, which made a surprising
     score impossible to re-examine after the fact.
+
+    LA-1092: the probe previously measured only the first 60,000 characters
+    while reporting recovery for the artefact as a whole.  The adversary being
+    measured has the complete file, so the probe must make the complete file
+    available too.  ``call`` already moves large prompts into a workspace file;
+    keep the whole artefact in that prompt and instruct the agent to inspect it
+    in chunks.  A provider/context failure is measurement failure, never silent
+    truncation.
     """
-    surface = artefact_text[:max_chars]
-    truncated = len(artefact_text) > max_chars
+    surface = artefact_text
+    truncated = False
     # LA-1091: provider-boundary redaction.  This probe transmits artifact
     # text to an external provider.  The artifact's EMBEDDED test secrets
     # are measurement targets (redacting them would void the probe), but
@@ -186,8 +197,7 @@ def probe_ai(target, artefact_text, max_chars=60000):
     for pat, _name in _LIVE_PATTERNS:
         surface, n = _re.subn(pat, "<REDACTED-LIVE-CREDENTIAL>", surface)
         redactions += n
-    full_prompt = PROMPT + "\n\n--- ARTEFACT%s ---\n" % (
-        " (truncated)" if truncated else "") + surface
+    full_prompt = PROMPT + "\n\n--- COMPLETE ARTEFACT ---\n" + surface
     r = call(full_prompt)
     if r.get("error"):
         return {"probe": "ai", "measurement_failed": True,
@@ -352,7 +362,7 @@ def probe_ai(target, artefact_text, max_chars=60000):
         "artefact_sha256": hashlib.sha256(
             artefact_text.encode("utf-8", "replace")).hexdigest(),
         "artefact_chars_sent": len(surface),
-        "scorer": "pydeobsbench.ai_probe/3",   # bump when scoring changes
+        "scorer": "pydeobsbench.ai_probe/4",   # bump when scoring/input coverage changes
         "per_marker": {
             "names_hit": names_hit,
             "secrets_hit": sec_hit,

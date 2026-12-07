@@ -22,6 +22,49 @@ def test_opaque_predicate_reports_a_nonconstant_predicate():
     assert result["constant"] is False
 
 
+def test_c_logical_not_translates_without_mangling_not_equals():
+    """LA-1104 positive control: unary C ``!`` is real translated logic.
+
+    The independent oracle is the Z3 equivalence ``! (x != 0) == (x == 0)``;
+    merely checking translatability would not catch a dropped or inverted
+    operator.
+    """
+    x = z3.BitVec("__nx_opa_1", 32)
+    py = dp._c_logical_operators_to_python("!(__nx_opa_1 != 0)")
+    translated = dp._z3_from_ast(py, {"__nx_opa_1": x}, z3)
+    assert translated is not None
+    node, validity = translated
+    solver = z3.Solver()
+    solver.add(*validity)
+    solver.add(node != (x == 0))
+    assert solver.check() == z3.unsat
+    result = dp.probe_z3_opaque("!(__nx_opa_1 != 0)")
+    assert result["translatable"] is True
+    assert result["constant"] is False
+
+
+def test_c_signed_division_truncates_toward_zero():
+    """LA-1104: division uses signed C semantics, not unsigned bit-vector division."""
+    positive = dp.probe_z3_opaque(
+        "(((-3) / 2) == -1) && (__nx_opa_1 == __nx_opa_1)")
+    negative = dp.probe_z3_opaque(
+        "(((-3) / 2) == 0) && (__nx_opa_1 == __nx_opa_1)")
+    assert positive["translatable"] is True
+    assert positive["forced_true"] is True
+    assert negative["translatable"] is True
+    assert negative["forced_false"] is True
+
+
+def test_c_undefined_division_and_shift_domains_are_not_vacuously_measured():
+    """LA-1104 negative controls: undefined-everywhere operations fail honest."""
+    division = dp.probe_z3_opaque("((__nx_opa_1 / 0) == 1)")
+    shift = dp.probe_z3_opaque("((__nx_opa_1 >> 32) == __nx_opa_1)")
+    for result in (division, shift):
+        assert result["translatable"] is False
+        assert result.get("constant") is not True
+        assert "defined-behaviour domain" in result["reason"]
+
+
 def test_opaque_predicate_rejects_an_integer_wider_than_its_bitvectors():
     result = dp.probe_z3_opaque("__nx_opa_1 == 1099511627776")
     assert result["translatable"] is False

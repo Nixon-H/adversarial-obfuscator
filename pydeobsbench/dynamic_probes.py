@@ -231,10 +231,46 @@ def probe_memory_maps(artefact_path, timeout=180):
     return result
 
 
+def _c_logical_operators_to_python(expr):
+    """Convert C logical operators without disturbing ``!=``.
+
+    LA-1104: the pre-filter admitted ``!`` but the translation layer never
+    converted it, so ordinary C predicates such as ``!(x == 0)`` were falsely
+    non-translatable.  The cheap ``str.replace`` forms cannot be used safely
+    because ``!`` is also the first half of ``!=``.  The pre-filter excludes
+    strings and comments, so a tiny operator scanner is sufficient and exact.
+    """
+    out = []
+    i = 0
+    while i < len(expr):
+        if expr.startswith("&&", i):
+            out.append(" and ")
+            i += 2
+        elif expr.startswith("||", i):
+            out.append(" or ")
+            i += 2
+        elif expr[i] == "!" and not expr.startswith("!=", i):
+            out.append(" not ")
+            i += 1
+        else:
+            out.append(expr[i])
+            i += 1
+    # A leading unary ! becomes leading whitespace before `not`; eval-mode
+    # Python parses that as an indentation error even though the operator is
+    # valid elsewhere.  Strip only the outer whitespace after conversion.
+    return "".join(out).strip()
+
+
 def _z3_from_ast(text, syms, z3):
-    """Translate a C-style arithmetic predicate to a Z3 expression by AST
-    walk. Returns None for anything outside the allowed grammar (names must
-    be known operands; no calls, attributes, subscripts, or ** )."""
+    """Translate signed 32-bit C integer arithmetic to Z3 bit-vectors.
+
+    Returns ``(expression, validity_constraints)`` or ``None`` for anything
+    outside the allowed grammar.  The constraints are part of the semantics,
+    not an implementation detail: signed overflow, division by zero,
+    ``INT_MIN / -1`` and out-of-range shifts are undefined in C.  Treating the
+    raw Z3 wrap/modulo behaviour as the meaning of those expressions would
+    answer a different mathematical question than the C predicate asks.
+    """
     try:
         if len(text) > MAX_EXPRESSION_LENGTH:
             return None
@@ -244,8 +280,9 @@ def _z3_from_ast(text, syms, z3):
     except SyntaxError:
         return None
     _BIN = {ast.Add: lambda a, b: a + b, ast.Sub: lambda a, b: a - b,
-            ast.Mult: lambda a, b: a * b, ast.BitAnd: lambda a, b: a & b,
-            ast.BitOr: lambda a, b: a | b, ast.BitXor: lambda a, b: a ^ b,
+            ast.Mult: lambda a, b: a * b, ast.Div: lambda a, b: a / b,
+            ast.BitAnd: lambda a, b: a & b, ast.BitOr: lambda a, b: a | b,
+            ast.BitXor: lambda a, b: a ^ b,
             ast.LShift: lambda a, b: a << b, ast.RShift: lambda a, b: a >> b}
     _CMP = {ast.Eq: lambda a, b: a == b, ast.NotEq: lambda a, b: a != b,
             ast.Lt: lambda a, b: a < b, ast.LtE: lambda a, b: a <= b,
@@ -261,46 +298,101 @@ def _z3_from_ast(text, syms, z3):
             # artefact's C arithmetic, so refuse it instead.
             if not (-(1 << 31) <= literal <= (1 << 31) - 1):
                 return None
-            return z3.BitVecVal(literal, 32)
+            return z3.BitVecVal(literal, 32), []
         if isinstance(node, ast.Expression):
             return walk(node.body, depth + 1)
         if isinstance(node, ast.Constant):
             return None
         if isinstance(node, ast.Name):
-            return syms.get(node.id)
+            value = syms.get(node.id)
+            return None if value is None else (value, [])
         if isinstance(node, ast.BinOp) and type(node.op) in _BIN:
-            l, r = walk(node.left, depth + 1), walk(node.right, depth + 1)
-            if l is None or r is None:
+            left = walk(node.left, depth + 1)
+            right = walk(node.right, depth + 1)
+            if left is None or right is None:
                 return None
-            return _BIN[type(node.op)](l, r)
+            l, lc = left
+            r, rc = right
+            constraints = list(lc) + list(rc)
+            if isinstance(node.op, ast.Add):
+                constraints.extend((z3.BVAddNoOverflow(l, r, True),
+                                    z3.BVAddNoUnderflow(l, r)))
+            elif isinstance(node.op, ast.Sub):
+                constraints.extend((z3.BVSubNoOverflow(l, r),
+                                    z3.BVSubNoUnderflow(l, r, True)))
+            elif isinstance(node.op, ast.Mult):
+                constraints.extend((z3.BVMulNoOverflow(l, r, True),
+                                    z3.BVMulNoUnderflow(l, r)))
+            elif isinstance(node.op, ast.Div):
+                # C signed division truncates toward zero, which is exactly
+                # Z3's bvsdiv.  C additionally excludes a zero divisor and the
+                # INT_MIN / -1 overflow case; Z3 gives division-by-zero a
+                # bit-vector value, so those domain constraints are mandatory.
+                constraints.extend((r != 0, z3.BVSDivNoOverflow(l, r)))
+            elif isinstance(node.op, (ast.LShift, ast.RShift)):
+                # Z3 shift amounts are bit-vectors and out-of-range amounts
+                # still produce a value.  In C the amount must be non-negative
+                # and strictly below the 32-bit operand width.
+                constraints.extend((r >= 0,
+                                    z3.ULT(r, z3.BitVecVal(32, 32))))
+                if isinstance(node.op, ast.LShift):
+                    # Signed left shift is defined only for a non-negative
+                    # base whose shifted result remains representable.  The
+                    # round-trip and sign constraints reject bits shifted out
+                    # or into the sign bit rather than modelling C UB as wrap.
+                    shifted = l << r
+                    constraints.extend((l >= 0,
+                                        z3.LShR(shifted, r) == l,
+                                        shifted >= 0))
+                    return shifted, constraints
+                # For right shift Z3's bvashr matches the two's-complement
+                # arithmetic right shift emitted by gcc/clang for signed int.
+                # That implementation-defined choice is declared in the
+                # probe's semantic-domain note; shift WIDTH and RANGE are
+                # nevertheless enforced above.
+            return _BIN[type(node.op)](l, r), constraints
         if isinstance(node, ast.UnaryOp):
-            v = walk(node.operand, depth + 1)
-            if v is None:
+            inner = walk(node.operand, depth + 1)
+            if inner is None:
                 return None
+            v, constraints = inner
             if isinstance(node.op, ast.Not):
-                return z3.Not(v)
+                # C ! accepts an integer scalar, not only an already-boolean
+                # comparison: !x means x == 0.
+                value = v if z3.is_bool(v) else (v != 0)
+                return z3.Not(value), constraints
             if isinstance(node.op, ast.USub):
-                return -v
+                if z3.is_bool(v):
+                    return None
+                return -v, constraints + [z3.BVSNegNoOverflow(v)]
             if isinstance(node.op, ast.Invert):
-                return ~v
+                if z3.is_bool(v):
+                    return None
+                return ~v, constraints
             return None
         if isinstance(node, ast.BoolOp):
             vals = [walk(v, depth + 1) for v in node.values]
             if any(v is None for v in vals):
                 return None
-            # C's && / || take integer operands; coerce bit-vectors to bool.
-            vals = [v if z3.is_bool(v) else (v != 0) for v in vals]
+            constraints = []
+            coerced = []
+            for value, value_constraints in vals:
+                constraints.extend(value_constraints)
+                # C's && / || take integer operands; coerce bit-vectors to bool.
+                coerced.append(value if z3.is_bool(value) else (value != 0))
             if isinstance(node.op, ast.And):
-                return z3.And(*vals)
-            return z3.Or(*vals)
+                return z3.And(*coerced), constraints
+            return z3.Or(*coerced), constraints
         if isinstance(node, ast.Compare):
-            l = walk(node.left, depth + 1)
-            if l is None or len(node.ops) != 1 or type(node.ops[0]) not in _CMP:
+            left = walk(node.left, depth + 1)
+            if left is None or len(node.ops) != 1 or type(node.ops[0]) not in _CMP:
                 return None
-            r = walk(node.comparators[0], depth + 1)
-            if r is None:
+            right = walk(node.comparators[0], depth + 1)
+            if right is None:
                 return None
-            return _CMP[type(node.ops[0])](l, r)
+            l, lc = left
+            r, rc = right
+            return _CMP[type(node.ops[0])](l, r), list(lc) + list(rc)
         return None
 
     try:
@@ -345,12 +437,13 @@ def probe_z3_opaque(predicate_c_expr):
         return {"probe": "z3_opaque", "available": True,
                 "translatable": False, "reason": "non-arithmetic construct"}
     try:
-        # C integer arithmetic is BIT-VECTOR arithmetic, not Int: `&`, `|`
-        # and `^` are bitwise, and overflow wraps. Modelling the predicate in
-        # Int raises "unsupported operand type(s) for &: 'ArithRef' and 'int'"
-        # and would also answer a different question.
+        # C integer arithmetic is BIT-VECTOR arithmetic, not mathematical Int:
+        # `&`, `|` and `^` are bitwise.  Width alone is not enough, though --
+        # signed overflow, division by zero and out-of-range shifts are not
+        # defined C behaviour, so the AST translator returns explicit validity
+        # constraints which are added to every solver query below.
         syms = {n: z3.BitVec(n, 32) for n in names}
-        py = expr.replace("&&", " and ").replace("||", " or ")
+        py = _c_logical_operators_to_python(expr)
         depth = 0
         for ch in py:
             depth += (ch == "(") - (ch == ")")
@@ -362,24 +455,28 @@ def probe_z3_opaque(predicate_c_expr):
         # predicate text comes from an artefact (trust boundary); eval() here
         # was a code-execution sink, and a charset regex still let `9**9**9`
         # through as a CPU/memory DoS.
-        node = _z3_from_ast(py, syms, z3)
-        if node is None:
+        translated = _z3_from_ast(py, syms, z3)
+        if translated is None:
             return {"probe": "z3_opaque", "available": True,
                     "translatable": False,
                     "reason": "expression outside the supported arithmetic subset"}
+        node, validity_constraints = translated
         if not z3.is_bool(node):
             return {"probe": "z3_opaque", "available": True,
                     "translatable": False, "reason": "not a boolean predicate"}
+        valid = z3.And(*validity_constraints) if validity_constraints else True
         s = z3.Solver()
         s.set(timeout=Z3_SOLVER_TIMEOUT_MS,
               rlimit=Z3_SOLVER_RLIMIT,
               max_memory=Z3_SOLVER_MAX_MEMORY)
+        s.add(valid)
         s.add(z3.Not(node))
         check_true = s.check()
         s2 = z3.Solver()
         s2.set(timeout=Z3_SOLVER_TIMEOUT_MS,
                rlimit=Z3_SOLVER_RLIMIT,
                max_memory=Z3_SOLVER_MAX_MEMORY)
+        s2.add(valid)
         s2.add(node)
         check_false = s2.check()
         if check_true == z3.unknown or check_false == z3.unknown:
@@ -389,10 +486,28 @@ def probe_z3_opaque(predicate_c_expr):
                     "translatable": False, "timed_out": True}
         forced_true = check_true == z3.unsat
         forced_false = check_false == z3.unsat
+        if forced_true and forced_false:
+            # Both polarities cannot be refuted when at least one input is in
+            # the defined-C domain.  This happens for expressions such as a
+            # constant shift by 32: the operation is undefined everywhere, so
+            # reporting a vacuous constant would be a false measurement.
+            domain = z3.Solver()
+            domain.set(timeout=Z3_SOLVER_TIMEOUT_MS,
+                       rlimit=Z3_SOLVER_RLIMIT,
+                       max_memory=Z3_SOLVER_MAX_MEMORY)
+            domain.add(valid)
+            if domain.check() == z3.unsat:
+                return {"probe": "z3_opaque", "available": True,
+                        "translatable": False,
+                        "reason": "no inputs satisfy the C defined-behaviour domain"}
         return {
             "probe": "z3_opaque", "available": True, "translatable": True,
             "forced_true": forced_true, "forced_false": forced_false,
             "constant": forced_true or forced_false,
+            "semantic_domain": ("signed int32 defined-C behaviour; division by "
+                                "zero, signed overflow and out-of-range shifts "
+                                "excluded; right shift uses gcc/clang arithmetic "
+                                "semantics"),
             "note": ("the solver decides the predicate over %d free 32-bit "
                      "operands -- so it is obscured, not opaque" % len(names)),
         }
