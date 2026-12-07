@@ -412,42 +412,50 @@ class TestSurvivability:
         transform_swap_phi_pairs(complex_module, random.Random(5))
         assert extract_chain_message(complex_module) == "NixonCorp"
 
-    def test_survives_phi_pair_reordering_nonvacuous(self, simple_module):
-        """The compiler uses memory SSA, so a meaningful phi test needs a
-        synthetic phi node: build one diamond with a real multi-incoming
-        phi, embed, swap its incoming pairs, and extract."""
-        from irgen.compile import IrBlock, IrType
-        func = simple_module.functions[0]
-        # synthesize: entry -> br cond, la, lb ; la/lb -> join ; join: phi
-        entry = func.blocks[0]
-        cond_val = IrValue.const_int(1)
-        la = IrBlock("syn_la")
-        lb = IrBlock("syn_lb")
-        join = IrBlock("syn_join")
-        for b in (la, lb, join):
-            b.parent_function = func
-        func.blocks.extend([la, lb, join])
-        v1 = IrValue.const_int(10)
-        v2 = IrValue.const_int(20)
-        la.set_terminator("jmp", operands=["syn_join"])
-        lb.set_terminator("jmp", operands=["syn_join"])
-        phi_inst = join.phi(IrType.i32(), [(v1, "syn_la"), (v2, "syn_lb")])
-        join.set_terminator("ret", operands=[IrType.i32(), phi_inst.result])
-        # reroute host entry's original terminator through the diamond
-        original_targets = entry.terminator
-        entry.set_terminator("br", operands=[cond_val, "syn_la", "syn_lb"])
-        # the original entry body is abandoned in this synthetic layout;
-        # the point is only that phi structures exist near the chain
-        del original_targets
+    def test_survives_phi_pair_reordering_nonvacuous(self):
+        """A meaningful phi test must use valid, reachable host control flow.
 
-        embed_chain(simple_module, "NC")
+        Build a real compiler-produced diamond and add a phi whose incoming
+        values correspond to the two reachable predecessor branches.  The
+        original entry, both branch bodies, the join, and the return all
+        remain live; nothing is abandoned.  The transform then exercises a
+        genuine multi-incoming phi rather than a malformed synthetic shell.
+        """
+        from irgen.compile import IrType
+        module = compile_py_to_ir(
+            "def f(x):\n"
+            "    if x:\n"
+            "        y = 10\n"
+            "    else:\n"
+            "        y = 20\n"
+            "    return y\n")
+        func = module.functions[0]
+        join = next(b for b in func.blocks if b.label == "bb1")
+        assert join.terminator.opcode == "ret"
+        phi_inst = join.phi(IrType.i32(), [
+            (IrValue.const_int(10), "bb0"),
+            (IrValue.const_int(20), "bb2"),
+        ])
+        join.terminator.operands[1] = phi_inst.result
+
+        # Validity controls: the phi has exactly the two real predecessors,
+        # every synthesized value is used by the return, and the original
+        # branch/store instructions are still present in reachable blocks.
+        incoming_labels = {label for _value, label in phi_inst.operands}
+        assert incoming_labels == {"bb0", "bb2"}
+        assert join.terminator.operands[1] is phi_inst.result
+        texts = ir_module_to_text(module)
+        assert "br i1" in texts and "label bb0" in texts and "label bb2" in texts
+        assert "phi i32 [10, label bb0], [20, label bb2]" in texts
+
+        embed_chain(module, "NC")
         phis_before = sum(
-            1 for f in simple_module.functions for b in f.blocks
+            1 for f in module.functions for b in f.blocks
             for i in b.instructions if i.opcode == "phi"
         )
         assert phis_before >= 1
-        transform_swap_phi_pairs(simple_module, random.Random(5))
-        assert extract_chain_message(simple_module) == "NC"
+        transform_swap_phi_pairs(module, random.Random(5))
+        assert extract_chain_message(module) == "NC"
 
     def test_survives_combined_pipeline(self, simple_module):
         embed_chain(simple_module, "NC")

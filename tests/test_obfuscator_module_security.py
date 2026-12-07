@@ -11,6 +11,28 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 
+def test_authenticode_malformed_pe_inputs_are_rejected_without_a_backend():
+    """Input validation and fail-closed semantics do not depend on OpenSSL."""
+    from obfuscator import authenticode as ac
+
+    malformed = [
+        b"",
+        b"not-a-pe",
+        b"MZ" + b"\x00" * 100,
+    ]
+    for blob in malformed:
+        with pytest.raises(ac.AuthenticodeError):
+            ac.pe_digest(blob)
+
+
+def test_authenticode_missing_openssl_is_an_explicit_capability_refusal(monkeypatch):
+    from obfuscator import authenticode as ac
+
+    monkeypatch.setattr(ac.shutil, "which", lambda _name: None)
+    assert ac._openssl_path() is None
+    assert ac.available() is False
+
+
 def test_authenticode_signs_pe_whose_length_needs_alignment(tmp_path):
     pytest.importorskip("cryptography")
     from obfuscator import authenticode as ac

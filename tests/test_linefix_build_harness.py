@@ -2537,3 +2537,33 @@ def test_la1306_loader_gate_session_override_removed_and_subprocesses_stamped():
     assert "stamp_loader_for_subprocess(src)" in trial
     inproc = open(ROOT + "/tests/test_fallback_path_integrity.py", encoding="utf-8").read()
     assert 'kwargs.setdefault("identity_gate", False)' in inproc
+
+
+def test_la1446_authenticode_dependency_boundary_controls():
+    src = open(ROOT + "/tests/test_obfuscator_module_security.py", encoding="utf-8").read()
+    assert "test_authenticode_malformed_pe_inputs_are_rejected_without_a_backend" in src
+    assert "test_authenticode_missing_openssl_is_an_explicit_capability_refusal" in src
+    assert "malformed = [" in src
+
+
+def test_la1501_real_evm_dependency_boundary_separated():
+    src = open(ROOT + "/tests/test_chain_real_evm.py", encoding="utf-8").read()
+    assert "requires_evm" in src and "EVM_DEPS_AVAILABLE" in src
+    assert "test_rpc_transport_policy_is_enforced_without_evm_dependencies" in src
+    assert "test_emitted_loader_helper_is_available_without_evm_dependencies" in src
+    assert "pytest.importorskip" not in src
+
+
+def test_la1531_artifact_content_correctness_controls():
+    src = open(ROOT + "/tests/test_artifacts.py", encoding="utf-8").read()
+    assert "test_architecture_diagram_edges_and_classes_are_exact" in src
+    assert "test_comparison_table_computes_exact_rows_and_verdicts" in src
+    assert "test_verification_report_content_is_exact_and_html_is_escaped" in src
+    assert "test_&lt;script&gt;" in src
+
+
+def test_la1542_phi_test_uses_valid_reachable_control_flow():
+    src = open(ROOT + "/tests/test_cfg_chain_watermark.py", encoding="utf-8").read()
+    assert "valid, reachable host control flow" in src
+    assert "compile_py_to_ir(" in src and "phi i32 [10, label bb0], [20, label bb2]" in src
+    assert "the original entry body is abandoned" not in src

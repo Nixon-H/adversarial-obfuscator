@@ -20,9 +20,19 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-eth_tester_mod = pytest.importorskip("eth_tester", reason="install requirements-evm.txt")
-solcx = pytest.importorskip("solcx", reason="install requirements-evm.txt")
-from eth_utils import keccak  # noqa: E402
+try:
+    import eth_tester as eth_tester_mod
+    import solcx
+    from eth_utils import keccak
+    EVM_DEPS_AVAILABLE = True
+except ImportError:  # optional py-evm lane; transport/contracts below still run
+    eth_tester_mod = None
+    solcx = None
+    keccak = None
+    EVM_DEPS_AVAILABLE = False
+
+requires_evm = pytest.mark.skipif(
+    not EVM_DEPS_AVAILABLE, reason="install requirements-evm.txt")
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -106,6 +116,26 @@ class _EVMRPCHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body.encode("utf-8"))
+
+
+def test_rpc_transport_policy_is_enforced_without_evm_dependencies():
+    """Dependency-independent fail-closed coverage for the chain client."""
+    contract = "0x" + "11" * 20
+    for bad_url in ("http://example.com", "ftp://127.0.0.1", "http://localhost"):
+        with pytest.raises(ValueError, match="licence chain RPC"):
+            chain_owner_of(bad_url, contract, 1)
+    with pytest.raises(ValueError, match="20-byte hex address"):
+        chain_owner_of("https://rpc.example", "not-an-address", 1)
+
+
+def test_emitted_loader_helper_is_available_without_evm_dependencies():
+    """The artifact-side verifier source remains inspectable when py-evm is absent."""
+    src = _licence_runtime_helpers("ab" * 32, True, True)
+    assert "chain_owner_of" in src
+    assert "expires_at" in src
+    ns = {"_nixon_ハッシュ해시": hashlib}
+    exec(compile(src, "<loader-helper-boundary>", "exec"), ns)
+    assert callable(ns["_nx_licence_payload"])
 
 
 @pytest.fixture(scope="module")
@@ -203,6 +233,7 @@ def _run_loader(tmp_path, monkeypatch, payload):
     return ns["_nx_licence_payload"]()
 
 
+@requires_evm
 def test_real_evm_contract_owner_accepted_by_emitted_loader(local_evm, tmp_path,
                                                             monkeypatch):
     payload = _payload(local_evm)
@@ -212,6 +243,7 @@ def test_real_evm_contract_owner_accepted_by_emitted_loader(local_evm, tmp_path,
     assert _run_loader(tmp_path, monkeypatch, payload) == payload
 
 
+@requires_evm
 def test_real_evm_transfer_invalidates_original_owner(local_evm, tmp_path,
                                                       monkeypatch, capsys):
     state = local_evm
@@ -242,6 +274,7 @@ def test_real_evm_transfer_invalidates_original_owner(local_evm, tmp_path,
     assert "licence chain verification failed" in capsys.readouterr().err
 
 
+@requires_evm
 def test_real_evm_wrong_chain_and_expiry_fail_closed(local_evm, tmp_path,
                                                      monkeypatch, capsys):
     wrong_chain_payload = _payload(local_evm)
@@ -257,6 +290,7 @@ def test_real_evm_wrong_chain_and_expiry_fail_closed(local_evm, tmp_path,
 
 
 @pytest.mark.nixon_timeout(1900)
+@requires_evm
 def test_real_evm_full_artifact_loader_transfer_enforcement(local_evm, tmp_path):
     """Build and run the real emitted artifact against the real local EVM.
 
@@ -347,6 +381,7 @@ def test_real_evm_full_artifact_loader_transfer_enforcement(local_evm, tmp_path)
     assert "licence chain owner mismatch" in (second.stdout + second.stderr)
 
 
+@requires_evm
 def test_real_evm_rpc_response_manipulation_fails_closed(local_evm):
     server = local_evm["server"]
     try:

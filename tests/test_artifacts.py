@@ -521,3 +521,62 @@ def test_bundle_integrity_fail():
         assert "integrity" in error or "mismatch" in error or "sha256" in error
     finally:
         shutil.rmtree(tmpdir)
+
+
+# =========================================================================
+# LA-1531 content-correctness controls: structure, calculation, markup
+# =========================================================================
+
+def test_architecture_diagram_edges_and_classes_are_exact():
+    modules = [
+        {"name": "parse", "label": "AST Parse", "category": "analysis"},
+        {"name": "obfuscate", "label": "Obfuscation", "category": "obfuscation"},
+        {"name": "prove", "label": "Proof Check", "category": "proof"},
+    ]
+    result = generate_architecture_diagram(modules)
+    lines = result.splitlines()
+    assert "    input_payload --> stage1_parse" in lines
+    assert "    stage1_parse --> stage2_obfuscate" in lines
+    assert "    stage2_obfuscate --> stage3_prove" in lines
+    assert "    stage3_prove --> output_artifact" in lines
+    assert "    class stage1_parse analysis" in lines
+    assert "    class stage2_obfuscate obfuscation" in lines
+    assert "    class stage3_prove proof" in lines
+    assert sum(1 for line in lines if " --> " in line) == 4
+    assert lines[0] == "graph TD"
+
+
+def test_comparison_table_computes_exact_rows_and_verdicts():
+    result = generate_comparison_table(
+        {"entropy": 0.2, "execution_time": 100.0, "binary_size": 1024},
+        {"entropy": 0.8, "execution_time": 90.0, "binary_size": 2048})
+    assert "| binary_size | 1024 | 2048 | +1024.0000 | ✗ |" in result
+    assert "| entropy | 0.2 | 0.8 | +0.6000 | ✓ |" in result
+    assert "| execution_time | 100.0 | 90.0 | -10.0000 | ✓ |" in result
+    # The HTML table must carry the same computed content rather than a
+    # parallel hand-written approximation.
+    assert "<tr><td>binary_size</td><td>1024</td><td>2048</td><td>+1024.0000</td><td>✗</td></tr>" in result
+
+
+def test_verification_report_content_is_exact_and_html_is_escaped():
+    vdata = {
+        "test_results": {"total": 10, "passed": 9, "failed": 1, "skipped": 0,
+                         "failed_tests": [{"name": "test_<script>", "error": "assert <b>failed</b>"}]},
+        "benchmark_results": {"bench1": {"mean": 0.5, "min": 0.3, "max": 0.7}},
+        "metrics": {"entropy": 0.85, "resilience": 0.92},
+        "passed": False,
+    }
+    result = generate_verification_report(vdata)
+    markdown, html = result.split("\n-----\n", 1)
+    assert "- **Total:** 10" in markdown
+    assert "- **Passed:** 9" in markdown
+    assert "- **Failed:** 1" in markdown
+    assert "| bench1 | 0.5 | 0.3 | 0.7 |" in markdown
+    assert "| entropy | 0.85 |" in markdown
+    assert "| resilience | 0.92 |" in markdown
+    assert "<p>Total: 10 | Passed: <span class='pass'>9</span> | Failed: <span class='fail'>1</span> | Skipped: 0</p>" in html
+    assert "test_&lt;script&gt;" in html
+    assert "assert &lt;b&gt;failed&lt;/b&gt;" in html
+    assert "test_<script>" not in html
+    assert html.lstrip().startswith("<!DOCTYPE html>")
+    assert html.rstrip().endswith("</html>")
