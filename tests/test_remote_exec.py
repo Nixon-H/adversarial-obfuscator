@@ -308,8 +308,14 @@ def test_registry_verifies_and_dispatches_kwargs():
     assert "signature" in out.get("error", "")
 
 
-def test_bundle_main_invokes_impl_with_kwargs(tmp_path):
-    """The operator bundle's __main__ must pass kwargs to the implementation."""
+def test_bundle_main_invokes_impl_with_kwargs(tmp_path, monkeypatch):
+    """The operator bundle's __main__ must pass kwargs to the implementation.
+
+    The subprocess imports the project through the repository root derived
+    from this file, never pytest's invocation directory. Deliberately run the
+    bundle from an unrelated cwd so a regression to PYTHONPATH=os.getcwd()
+    fails instead of depending on where the operator happened to run pytest.
+    """
     import json as _json
     import subprocess as _sp
     import sys as _sys
@@ -323,7 +329,10 @@ def test_bundle_main_invokes_impl_with_kwargs(tmp_path):
     _client, funcs = split_module(src)
     bundle = tmp_path / "bundle.py"
     write_remote_bundle(funcs, str(bundle))
-    env = dict(os.environ, PYTHONPATH=os.getcwd(), **{SECRET_ENV: SECRET.hex()})
+    unrelated_cwd = tmp_path / "pytest-invocation-cwd"
+    unrelated_cwd.mkdir()
+    monkeypatch.chdir(unrelated_cwd)
+    env = dict(os.environ, PYTHONPATH=ROOT, **{SECRET_ENV: SECRET.hex()})
     req = {
         "version": 1,
         "function": "add_tax",

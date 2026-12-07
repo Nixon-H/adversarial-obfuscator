@@ -275,13 +275,13 @@ def test_simd_vm_upstream_test_binary_passes(tmp_path):
 # 4. encrypt/stub_aead_template.c — key wiping and end-to-end behavior.
 # ---------------------------------------------------------------------------
 
-def test_template_wipes_key_material():
-    """The template must wipe caller- and helper-owned key material.
+def test_template_emits_canonical_wipe_calls_before_handoff():
+    """Structural invariant only: the wipe calls exist in the intended order.
 
-    The original empty asm barrier zeroed nothing.  The migrated template uses
-    volatile byte wipes for the sidecar key and Poly1305 key block before the
-    payload, and also wipes helper-frame ChaCha state/keystream objects where
-    raw key material would otherwise survive below the payload's stack frame.
+    This source scan cannot prove that memory is absent after handoff and is
+    deliberately not the security evidence for the wipe. The decisive runtime
+    measurement is the encrypted-payload memory probe in
+    ``tests/test_linefix_native_key_wipe.py``.
     """
     with open(os.path.join(ENCRYPT, "stub_aead_template.c"), encoding="utf-8") as f:
         src = f.read()

@@ -1937,3 +1937,6 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-565 (high): hash verification presented as evidence validation -- root-fixed: verify_evidence documented integrity-only (post-registration immutability), report emits integrity_verified_pct plus evidence_validation_executed=False. Pins: tests/test_linefix_evidence_verification.py (3).
 
 - LA-566 (high): hard-coded mappings misassigned tests/stale runtime paths -- verified fixed in-tree: test_fragment_safety maps to fragment isolation, test_rop to ROP, stale runtime/native paths gone from live code.
+
+- LA-1574 (medium): remote-bundle subprocess coverage depended on pytest working directory -- root-fixed: the bundle test derives PYTHONPATH from the test file's repository root and deliberately executes from an unrelated cwd; behavioral pins prove repo-root import succeeds there while the old cwd-only shape fails with ModuleNotFoundError. Pins: tests/test_linefix_remote_bundle_pythonpath.py.
+- LA-1572 (medium): native key-wiping evidence was source-substring ordering -- root-fixed: a real AEAD-encrypted payload probe now scans writable memory after payload handoff for the exact sidecar key, with a deliberately contaminated encrypted build as scanner positive control; the source scan is explicitly reframed as structure-only. Pins: tests/test_linefix_native_key_wipe.py.
