@@ -104,7 +104,8 @@ class TestAttackCorpus:
             corpus.scan_attack_report(report_path)
             assert len(corpus.entries) >= 1
 
-    def test_classify_entries(self):
+    def test_keyword_mentions_are_not_attack_categories(self):
+        """LA-1391: lexical comments cannot become Bypass/Replay evidence."""
         from scripts.attack_corpus.corpus import AttackCorpus
         with tempfile.TemporaryDirectory() as td:
             fpath = os.path.join(td, "bypass.py")
@@ -115,9 +116,35 @@ class TestAttackCorpus:
                 f.write("# replay\n")
             corpus = AttackCorpus()
             corpus.scan_codebase(td)
+            assert len(corpus.entries) == 2
+            assert {e.evidence_kind for e in corpus.entries} == {"keyword_mention"}
+            assert {e.severity for e in corpus.entries} == {"informational"}
+            assert corpus.classify_entries() == {}
+            assert corpus.severity_distribution() == {}
+            assert corpus.to_dict()["total_attacks"] == 0
+            assert corpus.to_dict()["keyword_mentions"] == 2
+
+    def test_classify_entries_requires_documented_analysis(self):
+        """The attack categories are reserved for documented attack analysis."""
+        from scripts.attack_corpus.corpus import AttackCorpus
+        with tempfile.TemporaryDirectory() as td:
+            report_path = os.path.join(td, "attack_report.md")
+            with open(report_path, "w") as f:
+                f.write(
+                    "## F167: Reality Score\n\n"
+                    "| **BYPASS** | Result | **HIGH** |\n"
+                    "| **TAMPER** | Result | **MEDIUM** |\n"
+                )
+            corpus = AttackCorpus()
+            corpus.scan_attack_report(report_path)
             cats = corpus.classify_entries()
-            assert "Bypass" in cats
-            assert "Replay Attack" in cats
+            assert sorted(cats) == ["Bypass Attack", "Tamper Attack"]
+            assert all(
+                entry.evidence_kind == "documented_analysis"
+                for entries in cats.values() for entry in entries
+            )
+            assert corpus.severity_distribution() == {"high": 1, "medium": 1}
+            assert corpus.to_dict()["total_attacks"] == 2
 
     def test_severity_distribution(self):
         from scripts.attack_corpus.corpus import AttackCorpus

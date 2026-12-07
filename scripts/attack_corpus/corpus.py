@@ -319,6 +319,12 @@ class AttackCorpus:
         """
         categories: dict[str, list[CorpusEntry]] = {}
         for e in self.entries:
+            # LA-1391: keyword mentions are an informational census, not
+            # attack-corpus entries.  Counting them as Bypass/Replay/etc.
+            # categories made release evidence a lexical keyword-density
+            # measurement even after their severity was relabeled.
+            if getattr(e, "evidence_kind", "keyword_mention") == "keyword_mention":
+                continue
             categories.setdefault(e.category, []).append(e)
         return categories
 
@@ -358,8 +364,13 @@ class AttackCorpus:
         Outputs:
         Dict with total_attacks, categories, severity_distribution, entries.
         """
+        documented = [
+            e for e in self.entries
+            if getattr(e, "evidence_kind", "keyword_mention") != "keyword_mention"
+        ]
         return {
-            "total_attacks": len(self.entries),
+            "total_attacks": len(documented),
+            "keyword_mentions": len(self.entries) - len(documented),
             "categories": {k: len(v) for k, v in self.classify_entries().items()},
             "severity_distribution": self.severity_distribution(),
             "entries": [e.to_dict() for e in self.entries],

@@ -2307,3 +2307,19 @@ def test_la1382_no_brittle_prose_line_citations():
     assert "DynamicCodeGenerator.visit_FunctionDef" in doc
     assert "transforms.py:2972" not in doc
     assert "section_split.py:30" not in doc
+
+
+def test_la1391_keyword_mentions_not_attack_evidence():
+    src = open(ROOT + "/scripts/attack_corpus/corpus.py", encoding="utf-8").read()
+    assert "keyword mentions are an informational census" in src
+    assert '"total_attacks": len(documented)' in src
+    tsrc = open(ROOT + "/tests/test_attack_corpus.py", encoding="utf-8").read()
+    assert "test_keyword_mentions_are_not_attack_categories" in tsrc
+    assert "test_classify_entries_requires_documented_analysis" in tsrc
+
+
+def test_la1406_cache_hit_dynamic_correctness():
+    src = open(ROOT + "/tests/test_crypto_chacha20poly1305.py", encoding="utf-8").read()
+    assert "test_aead_cache_hit_preserves_distinct_dynamic_inputs" in src
+    assert "cross.returncode == 6" in src
+    assert "run1.returncode == 0" in src and "run2.returncode == 0" in src

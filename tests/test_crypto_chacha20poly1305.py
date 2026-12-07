@@ -73,7 +73,7 @@ def test_aead_rejects_tampering(part):
         aead_open(key, nonce, ciphertext, tag, aad)
 
 
-def _stub_material(tmp_path, text, rodata=b"", key=KEY, nonce=NONCE):
+def _stub_material(tmp_path, text, rodata=b"", key=KEY, nonce=NONCE, block_index=3):
     from encrypt import chacha20poly1305
     from encrypt import stub
 
@@ -89,7 +89,7 @@ def _stub_material(tmp_path, text, rodata=b"", key=KEY, nonce=NONCE):
     ro_delta = ro_offset - stub_offset - 6 if rodata else 0
     header = stub.make_aead_header(
         len(text), 0, nonce, text_base_delta=text_delta,
-        rodata_size=len(rodata), rodata_base_delta=ro_delta, block_index=3,
+        rodata_size=len(rodata), rodata_base_delta=ro_delta, block_index=block_index,
     )
     ciphertext, tag = chacha20poly1305.seal(
         key, nonce, text + rodata, header
@@ -99,7 +99,7 @@ def _stub_material(tmp_path, text, rodata=b"", key=KEY, nonce=NONCE):
     built = stub.make_stub_aead(
         len(text), 0, str(key_path), nonce, tag,
         text_base_delta=text_delta, rodata_size=len(rodata),
-        rodata_base_delta=ro_delta, block_index=3,
+        rodata_base_delta=ro_delta, block_index=block_index,
     )
     header_offset = stub.aead_header_offset(built, path_len)
     assert built[header_offset:header_offset + 64] == header
@@ -237,6 +237,41 @@ def test_aead_compilation_is_cached_per_structural_layout(tmp_path):
     info = stub._compile_aead_template.cache_info()
     assert info.misses == 1
     assert info.hits == 1
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux") or os.uname().machine != "x86_64",
+    reason="native stub is Linux x86-64",
+)
+def test_aead_cache_hit_preserves_distinct_dynamic_inputs(tmp_path):
+    """LA-1406: a structural-template cache hit must not reuse stale fields."""
+    from encrypt import stub
+
+    stub._compile_aead_template.cache_clear()
+    text = _text()
+    nonce1 = b"\x01" * 12
+    nonce2 = b"\x02" * 12
+    text_ct1, built1, _, _, _, _ = _stub_material(
+        tmp_path, text, nonce=nonce1, block_index=3)
+    text_ct2, built2, _, _, _, _ = _stub_material(
+        tmp_path, text, nonce=nonce2, block_index=9)
+    info = stub._compile_aead_template.cache_info()
+    # Each materialization queries the structural template twice (size and
+    # construction); after the first compile all three remaining lookups hit.
+    assert (info.misses, info.hits) == (1, 3)
+    assert built1 != built2
+
+    # Each artifact must execute correctly with its own dynamic metadata.
+    run1 = _run_stub(text_ct1, built1)
+    run2 = _run_stub(text_ct2, built2)
+    assert run1.returncode == 0, run1.stderr[-500:]
+    assert run2.returncode == 0, run2.stderr[-500:]
+
+    # The discrimination control: metadata from the first artifact must not
+    # authenticate/decrypt the second artifact's ciphertext.  Exit 6 is the
+    # stub's explicit authentication failure, not a harness crash.
+    cross = _run_stub(text_ct2, built1)
+    assert cross.returncode == 6, (cross.returncode, cross.stderr[-500:])
 
 
 def test_authenticated_header_has_fixed_canonical_layout():
