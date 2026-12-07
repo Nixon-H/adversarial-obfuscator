@@ -13,6 +13,8 @@ import platform
 import sys
 import tempfile
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from scripts.reproducibility.environment import (
@@ -367,3 +369,218 @@ def test_compute_reproducibility_nonreproducible_list():
             assert len(report.non_reproducible_artifacts) > 0
         else:
             assert len(report.non_reproducible_artifacts) == 0
+
+
+# ── LA-1498: measured reproduction through re-execution and rebuild ──────
+#
+# The tests above pin the heuristic triage machinery (honestly labelled as
+# indirect by LA-813/LA-821).  Everything below is MEASURED reproducibility:
+# artifacts are genuinely rebuilt or re-executed -- some twice by the
+# compiler, some by scripts in controlled environments -- and the outputs
+# are compared bitwise.  Reproducibility here is a measurement outcome,
+# never a label.
+
+import shutil
+import subprocess
+import sys
+
+from scripts.reproducibility.checker import verify_rebuild_equivalence
+
+GCC = shutil.which("gcc")
+requires_gcc = pytest.mark.skipif(GCC is None, reason="gcc not available")
+
+_TINY_C = "int main(void) { return 42; }\n"
+
+_DET_GENERATOR = (
+    "import json,sys\n"
+    "json.dump({'result': 42, 'values': [1, 2, 3]}, open(sys.argv[1], 'w'))\n"
+)
+
+_TIME_GENERATOR = (
+    "import json,sys,time\n"
+    "json.dump({'result': 42, 'timestamp': time.time()}, open(sys.argv[1], 'w'))\n"
+)
+
+
+def _compile_tiny(out_path):
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        src = os.path.join(td, "tiny.c")
+        with open(src, "w") as fh:
+            fh.write(_TINY_C)
+        subprocess.run([GCC, "-O1", "-o", out_path, src],
+                       check=True, capture_output=True)
+
+
+def _run_generator(code, out_path, cwd=None, env_extra=None):
+    import tempfile
+    env = dict(os.environ)
+    if env_extra:
+        env.update(env_extra)
+    with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False) as fh:
+        fh.write(code)
+        script = fh.name
+    try:
+        subprocess.run([sys.executable, script, out_path],
+                       check=True, capture_output=True, cwd=cwd, env=env)
+    finally:
+        os.unlink(script)
+
+
+@requires_gcc
+def test_independent_rebuilds_of_compiled_artifact_measure_reproducible(tmp_path):
+    """A genuine rebuild measurement: the same source compiled by two
+    independent compiler invocations into separate directories.  Both
+    artifacts are real; reproducibility is the measured bitwise outcome."""
+    out_a = str(tmp_path / "build_a" / "tiny.bin")
+    out_b = str(tmp_path / "build_b" / "tiny.bin")
+    os.makedirs(os.path.dirname(out_a))
+    os.makedirs(os.path.dirname(out_b))
+    _compile_tiny(out_a)
+    _compile_tiny(out_b)
+    # positive control on the fixture itself: two REAL artifacts exist and
+    # are non-trivial -- otherwise the comparison below measures nothing
+    assert os.path.getsize(out_a) > 1000
+    assert os.path.getsize(out_b) > 1000
+    assert open(out_a, "rb").read(4) == b"\x7fELF"
+
+    verdict = verify_rebuild_equivalence(out_a, out_b)
+    assert verdict["basis"] == "two_build_comparison"
+    assert verdict["reproducible"] is True, (
+        "two independent gcc invocations of identical source must produce "
+        "bitwise-identical outputs; divergence here is real non-reproducibility "
+        "evidence: %r" % verdict)
+    assert "hash" in verdict
+
+
+def test_nondeterministic_reexecution_is_measured_nonreproducible(tmp_path):
+    """Re-execution measurement: a generator embedding time.time() produces
+    divergent outputs across runs -- measured, with byte-level diff evidence,
+    not inferred from the presence of the string 'time' in the source."""
+    out_a = str(tmp_path / "run_a.json")
+    out_b = str(tmp_path / "run_b.json")
+    _run_generator(_TIME_GENERATOR, out_a)
+    import time as _t
+    _t.sleep(1.1)  # cross at least one time.time() second boundary
+    _run_generator(_TIME_GENERATOR, out_b)
+
+    verdict = verify_rebuild_equivalence(out_a, out_b)
+    assert verdict["reproducible"] is False
+    assert verdict["hash_a"] != verdict["hash_b"]
+    assert verdict["first_diff_offset"] is not None, (
+        "byte-level diff position is the diagnostic evidence of WHERE the "
+        "runs diverged")
+    assert verdict["basis"] == "two_build_comparison"
+
+
+def test_deterministic_reexecution_is_measured_reproducible(tmp_path):
+    """Positive control discriminating the negative test above: a
+    deterministic generator re-executed produces byte-identical output, so
+    the divergence measured there is caused by the embedded nondeterminism,
+    not by the measurement itself."""
+    out_a = str(tmp_path / "run_a.json")
+    out_b = str(tmp_path / "run_b.json")
+    _run_generator(_DET_GENERATOR, out_a)
+    _run_generator(_DET_GENERATOR, out_b)
+
+    verdict = verify_rebuild_equivalence(out_a, out_b)
+    assert verdict["reproducible"] is True
+    assert "hash" in verdict
+
+
+def test_reproduction_measured_across_controlled_environment_difference(tmp_path):
+    """'Across controlled environments' is the finding's wording and it is
+    measurable: run the same deterministic generator in two different
+    working directories with a different irrelevant environment variable.
+    Byte-identical output is measured environment-invariance."""
+    dir_a = tmp_path / "env_a"
+    dir_b = tmp_path / "env_b"
+    dir_a.mkdir()
+    dir_b.mkdir()
+    out_a = str(dir_a / "out.json")
+    out_b = str(dir_b / "out.json")
+    _run_generator(_DET_GENERATOR, out_a, cwd=str(dir_a),
+                   env_extra={"NX_CONTROL_VAR": "alpha"})
+    _run_generator(_DET_GENERATOR, out_b, cwd=str(dir_b),
+                   env_extra={"NX_CONTROL_VAR": "beta"})
+
+    verdict = verify_rebuild_equivalence(out_a, out_b)
+    assert verdict["reproducible"] is True, (
+        "deterministic generation must be invariant across working "
+        "directory and irrelevant environment variation")
+
+
+def test_environment_sensitive_generation_is_measured_sensitive(tmp_path):
+    """Negative control for the environment-invariance measurement: a
+    generator that READS an environment variable must produce measurably
+    different output when that variable differs -- otherwise the invariance
+    test above could pass against an environment-blind measurement."""
+    code = (
+        "import json,os,sys\n"
+        "json.dump({'result': 42, 'control': os.environ.get('NX_CONTROL_VAR')},"
+        " open(sys.argv[1], 'w'))\n"
+    )
+    out_a = str(tmp_path / "out_a.json")
+    out_b = str(tmp_path / "out_b.json")
+    _run_generator(code, out_a, env_extra={"NX_CONTROL_VAR": "alpha"})
+    _run_generator(code, out_b, env_extra={"NX_CONTROL_VAR": "beta"})
+
+    verdict = verify_rebuild_equivalence(out_a, out_b)
+    assert verdict["reproducible"] is False
+
+
+def test_seeded_benchmark_reexecution_reproduces_exactly(tmp_path):
+    """Benchmark lane: re-executing a seeded benchmark produces identical
+    bytes -- the seed is what makes replay deterministic, and that is
+    verified by execution, not by spotting 'seed' in the JSON."""
+    code = (
+        "import json,random,sys\n"
+        "random.seed(1337)\n"
+        "json.dump({'seed': 1337, 'samples': [random.random() for _ in range(5)]},"
+        " open(sys.argv[1], 'w'))\n"
+    )
+    out_a = str(tmp_path / "bench_a.json")
+    out_b = str(tmp_path / "bench_b.json")
+    _run_generator(code, out_a)
+    _run_generator(code, out_b)
+
+    verdict = verify_rebuild_equivalence(out_a, out_b)
+    assert verdict["reproducible"] is True
+
+
+def test_unseeded_benchmark_reexecution_diverges(tmp_path):
+    """Negative control for the seeded lane: the same sampling without a
+    seed diverges across re-execution -- measured."""
+    code = (
+        "import json,random,sys\n"
+        "json.dump({'samples': [random.random() for _ in range(5)]},"
+        " open(sys.argv[1], 'w'))\n"
+    )
+    out_a = str(tmp_path / "bench_a.json")
+    out_b = str(tmp_path / "bench_b.json")
+    _run_generator(code, out_a)
+    _run_generator(code, out_b)
+
+    verdict = verify_rebuild_equivalence(out_a, out_b)
+    assert verdict["reproducible"] is False
+
+
+def test_verify_rebuild_equivalence_missing_artifact_is_honest(tmp_path):
+    """A comparison that cannot run says so -- it does not report either
+    reproducible or non-reproducible."""
+    verdict = verify_rebuild_equivalence(
+        str(tmp_path / "missing_a"), str(tmp_path / "missing_b"))
+    assert verdict["reproducible"] is None
+    assert "error" in verdict
+
+
+def test_verify_rebuild_equivalence_locates_first_difference(tmp_path):
+    """Byte-level diagnostic precision: a single flipped byte is located
+    exactly, which is what makes the evidence actionable."""
+    out_a = tmp_path / "a.bin"
+    out_b = tmp_path / "b.bin"
+    out_a.write_bytes(b"x" * 200)
+    out_b.write_bytes(b"x" * 137 + b"Z" + b"x" * 62)
+    verdict = verify_rebuild_equivalence(str(out_a), str(out_b))
+    assert verdict["reproducible"] is False
+    assert verdict["first_diff_offset"] == 137

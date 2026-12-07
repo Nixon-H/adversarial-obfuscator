@@ -2676,3 +2676,14 @@ def test_la1257_payload_error_reporting_executes_verbatim_logic():
     assert "_extract_retry_loop" in src and "_extract_entrypoint_gate" in src
     # the executable standard: no bare source-substring pins of behavior
     assert 'seg = src[i:i+1400]' not in src
+
+
+def test_la1498_measured_reproduction_evidence():
+    src = open(ROOT + "/tests/test_reproducibility.py", encoding="utf-8").read()
+    assert "test_independent_rebuilds_of_compiled_artifact_measure_reproducible" in src
+    assert "test_nondeterministic_reexecution_is_measured_nonreproducible" in src
+    assert "test_deterministic_reexecution_is_measured_reproducible" in src
+    assert "test_reproduction_measured_across_controlled_environment_difference" in src
+    assert "test_seeded_benchmark_reexecution_reproduces_exactly" in src
+    assert "verify_rebuild_equivalence" in src
+    assert '"basis"] == "two_build_comparison"' in src
