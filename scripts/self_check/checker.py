@@ -50,6 +50,176 @@ class SelfChecker:
         self.findings: List[VerificationFinding] = []
         self.source_path: Optional[str] = None
 
+    @staticmethod
+    def _sha256_file(path: str) -> str | None:
+        try:
+            h = hashlib.sha256()
+            with open(path, "rb") as f:
+                for chunk in iter(lambda: f.read(65536), b""):
+                    h.update(chunk)
+            return h.hexdigest()
+        except (OSError, TypeError):
+            return None
+
+    def _reject_unattested(self, cat: VerificationCategory,
+                           findings: List[VerificationFinding],
+                           category: str, reason: str) -> VerificationCategory:
+        """Fail closed when a JSON summary lacks checkable provenance.
+
+        Local unsigned reports are not cryptographic proof; the audit can
+        nevertheless require the detailed artifact/witness rows and internal
+        consistency that the real pipeline emits.  Bare aggregate JSON is
+        self-assertion, not security evidence.
+        """
+        findings.append(VerificationFinding(
+            category=category, severity="critical",
+            title=f"Unattested {category} summary",
+            description=reason,
+            recommendation=("Use the pipeline-generated detailed report and "
+                            "retain the underlying artifacts/witness rows"),
+        ))
+        cat.max_score = 40
+        cat.score = 0.0
+        cat.findings = findings
+        self.findings.extend(findings)
+        return cat
+
+    def _benchmark_provenance_error(self, report: dict) -> str | None:
+        try:
+            from scripts.benchmark.ai_eval import AIBenchmark, compute_protection_score
+        except Exception as exc:
+            return f"benchmark scorer unavailable for independent recomputation: {exc}"
+        missing = []
+        for metric in AIBenchmark.METRICS:
+            value = report.get(metric)
+            if (not isinstance(value, dict) or "score" not in value
+                    or len(value) < 2):
+                missing.append(metric)
+        if missing:
+            return ("benchmark report lacks detailed metric evidence for: "
+                    + ", ".join(missing))
+        for key in ("_original_path", "_protected_path"):
+            path = report.get(key)
+            if not isinstance(path, str) or not os.path.isfile(path):
+                return f"benchmark artifact correlation missing or unreadable: {key}"
+        try:
+            overall = float(report.get("overall", report.get("overall_score", 0)))
+            recomputed = float(compute_protection_score(report))
+        except (TypeError, ValueError):
+            return "benchmark overall score is not numeric"
+        if abs(overall - recomputed) > 0.02:
+            return (f"benchmark overall {overall} does not match recomputed "
+                    f"metric evidence {recomputed}")
+        return None
+
+    def _claims_provenance_error(self, summary: dict) -> str | None:
+        ledger_path = os.path.join(self.build_dir, "evidence_ledger.json")
+        if not os.path.isfile(ledger_path):
+            return "evidence_ledger.json backing ledger is missing"
+        try:
+            with open(ledger_path, encoding="utf-8") as f:
+                ledger = json.load(f)
+        except (json.JSONDecodeError, OSError) as exc:
+            return f"evidence ledger is unreadable: {exc}"
+        claims = ledger.get("claims")
+        evidence = ledger.get("evidence")
+        if not isinstance(claims, dict) or not claims:
+            return "backing ledger contains no claim witness rows"
+        if not isinstance(evidence, dict):
+            return "backing ledger contains no evidence rows"
+        total_evidence = 0
+        verified_evidence = 0
+        for claim, rows in evidence.items():
+            if claim not in claims or not isinstance(rows, list):
+                return "backing ledger evidence rows do not correspond to claims"
+            for row in rows:
+                if not isinstance(row, dict):
+                    return "backing ledger contains a malformed evidence row"
+                total_evidence += 1
+                path = row.get("evidence_path")
+                digest = row.get("evidence_hash")
+                if not isinstance(path, str) or not isinstance(digest, str):
+                    return "evidence row lacks artifact path/hash provenance"
+                actual = self._sha256_file(path)
+                if actual is None or actual != digest:
+                    return f"evidence artifact hash mismatch or missing: {path}"
+                if row.get("verified") is True:
+                    verified_evidence += 1
+        checks = (
+            ("total_claims", len(claims)),
+            ("total_evidence", total_evidence),
+            ("verified_evidence", verified_evidence),
+        )
+        for key, expected in checks:
+            if summary.get(key) != expected:
+                return (f"evidence summary {key}={summary.get(key)!r} does not "
+                        f"match backing ledger value {expected}")
+        expected_coverage = round((verified_evidence / max(total_evidence, 1)) * 100, 2)
+        try:
+            reported_coverage = float(summary.get("coverage_pct", -1))
+        except (TypeError, ValueError):
+            return "evidence coverage percentage is not numeric"
+        if abs(reported_coverage - expected_coverage) > 0.02:
+            return "evidence coverage percentage does not match backing ledger"
+        return None
+
+    @staticmethod
+    def _assumptions_provenance_error(report: dict) -> str | None:
+        rows = report.get("assumptions")
+        if not isinstance(rows, list) or not rows:
+            return "assumption report lacks per-assumption runtime witness rows"
+        required_keys = {"feature", "assumption", "assumption_type",
+                         "checked_at_runtime", "satisfied", "evidence"}
+        for row in rows:
+            if not isinstance(row, dict) or not required_keys.issubset(row):
+                return "assumption witness row lacks required provenance fields"
+        counts = {
+            "total_count": len(rows),
+            "satisfied_count": sum(1 for r in rows if r.get("satisfied") is True),
+            "unsatisfied_count": sum(1 for r in rows if r.get("satisfied") is False),
+            "unknown_count": sum(1 for r in rows if r.get("satisfied") is None),
+        }
+        for key, expected in counts.items():
+            if report.get(key) != expected:
+                return (f"assumption summary {key}={report.get(key)!r} does not "
+                        f"match witness rows value {expected}")
+        critical_rows = [r for r in rows if r.get("required") and r.get("satisfied") is False]
+        critical_summary = report.get("critical_unsatisfied", [])
+        if not isinstance(critical_summary, list):
+            return "critical_unsatisfied is not detailed witness rows"
+        if len(critical_summary) != len(critical_rows):
+            return "critical_unsatisfied summary does not match witness rows"
+        return None
+
+    @staticmethod
+    def _reality_provenance_error(report: dict) -> str | None:
+        features = report.get("feature_scores")
+        if not isinstance(features, dict) or not features:
+            return "reality report lacks per-feature analysis rows"
+        required = {"implemented_score", "reachability_score",
+                    "runtime_execution_score", "attack_impact_score",
+                    "reality_score", "evidence_count", "missing_evidence"}
+        values = []
+        for name, row in features.items():
+            if not isinstance(row, dict) or not required.issubset(row):
+                return f"reality feature row lacks provenance fields: {name}"
+            try:
+                values.append(float(row["reality_score"]))
+            except (TypeError, ValueError):
+                return f"reality feature score is not numeric: {name}"
+        try:
+            overall = float(report.get("overall_reality_score"))
+        except (TypeError, ValueError):
+            return "overall reality score is not numeric"
+        if abs(overall - (sum(values) / len(values))) > 0.05:
+            return "overall reality score does not match feature analysis rows"
+        expected_gaps = {name for name, row in features.items()
+                         if float(row["reality_score"]) < 25.0}
+        gaps = report.get("critical_gaps", [])
+        if isinstance(gaps, list) and set(gaps) != expected_gaps:
+            return "critical reality gaps do not match feature analysis rows"
+        return None
+
     # ------------------------------------------------------------------ #
     # Source audit
     # ------------------------------------------------------------------ #
@@ -546,6 +716,11 @@ class SelfChecker:
             cat.findings = findings
             return cat
 
+        provenance_error = self._benchmark_provenance_error(benchmark_report)
+        if provenance_error is not None:
+            return self._reject_unattested(
+                cat, findings, "benchmarks", provenance_error)
+
         cat.max_score = 100
         overall = benchmark_report.get("overall", benchmark_report.get("overall_score", 0))
         if isinstance(overall, str):
@@ -621,6 +796,11 @@ class SelfChecker:
             cat.score = 0.0
             cat.findings = findings
             return cat
+
+        provenance_error = self._claims_provenance_error(evidence_report)
+        if provenance_error is not None:
+            return self._reject_unattested(
+                cat, findings, "claims", provenance_error)
 
         cat.max_score = 100
 
@@ -864,6 +1044,11 @@ class SelfChecker:
             cat.findings = findings
             return cat
 
+        provenance_error = self._assumptions_provenance_error(assumption_report)
+        if provenance_error is not None:
+            return self._reject_unattested(
+                cat, findings, "assumptions", provenance_error)
+
         cat.max_score = 100
 
         unsatisfied = assumption_report.get("unsatisfied_count", assumption_report.get("unsatisfied", 0))
@@ -941,6 +1126,11 @@ class SelfChecker:
             cat.score = 0.0
             cat.findings = findings
             return cat
+
+        provenance_error = self._reality_provenance_error(reality_report)
+        if provenance_error is not None:
+            return self._reject_unattested(
+                cat, findings, "reality", provenance_error)
 
         cat.max_score = 100
 

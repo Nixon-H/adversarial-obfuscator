@@ -8,6 +8,7 @@ Test coverage:
   claims, metrics, debt, assumptions, reality, and full run
 - Negative tests verify missing files, syntax errors, empty directories
 """
+import hashlib
 import json
 import os
 import sys
@@ -18,6 +19,109 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from scripts.self_check import VerificationFinding, VerificationCategory, VerificationReport, score_to_grade
 from scripts.self_check.checker import SelfChecker
+
+
+def _write_attested_benchmark_report(tmpdir):
+    """Write a benchmark report with the detailed metric/artifact evidence
+    the real AIBenchmark emits."""
+    original = os.path.join(tmpdir, "original.py")
+    protected = os.path.join(tmpdir, "protected.py")
+    with open(original, "w") as f:
+        f.write("def f():\n    return 1\n")
+    with open(protected, "w") as f:
+        f.write("def x():\n    return 1\n")
+    metrics = {
+        key: {"score": 0.8, "measurement": f"{key} witness"}
+        for key in (
+            "naming_recovery", "semantic_leakage", "static_confusion",
+            "decompilation_resistance", "complexity_impact", "entropy",
+        )
+    }
+    report = dict(metrics)
+    report.update({
+        "overall": 0.8,
+        "subscores": {"naming": {"score": 0.8}},
+        "_original_path": original,
+        "_protected_path": protected,
+    })
+    with open(os.path.join(tmpdir, "benchmark_report.json"), "w") as f:
+        json.dump(report, f)
+
+
+def _write_attested_evidence_reports(tmpdir):
+    """Write an evidence summary plus hash-correlated backing ledger."""
+    artifact = os.path.join(tmpdir, "stage_result.json")
+    with open(artifact, "w") as f:
+        json.dump({"ran": True}, f)
+    digest = hashlib.sha256(open(artifact, "rb").read()).hexdigest()
+    claim = "ROP chain integrity"
+    ledger = {
+        "claims": {
+            claim: {
+                "claim": claim,
+                "feature": "rop",
+                "claim_type": "security",
+                "confidence": "estimated",
+                "evidence_basis": "file_existence",
+                "execution_passed": None,
+            }
+        },
+        "evidence": {
+            claim: [{
+                "claim": claim,
+                "evidence_type": "build_artifact",
+                "evidence_path": artifact,
+                "evidence_hash": digest,
+                "verified": True,
+                "verified_at": "2026-01-01T00:00:00+00:00",
+            }]
+        },
+        "unverified_claims": [],
+        "claims_without_runtime": [claim],
+    }
+    summary = {
+        "total_claims": 1,
+        "total_evidence": 1,
+        "verified_evidence": 1,
+        "coverage_pct": 100.0,
+        "unverified_claims": [],
+    }
+    with open(os.path.join(tmpdir, "evidence_ledger.json"), "w") as f:
+        json.dump(ledger, f)
+    with open(os.path.join(tmpdir, "evidence_report.json"), "w") as f:
+        json.dump(summary, f)
+
+
+def _assumption_witness_rows(count, satisfied=True):
+    return [{
+        "feature": f"feature-{i}",
+        "assumption": f"capability-{i}",
+        "assumption_type": "runtime",
+        "required": True,
+        "checked_at_runtime": True,
+        "satisfied": satisfied,
+        "evidence": "probe-witness",
+    } for i in range(count)]
+
+
+def _write_attested_reality_report(tmpdir):
+    row = {
+        "implemented_score": 85.0,
+        "reachability_score": 85.0,
+        "runtime_execution_score": 85.0,
+        "attack_impact_score": 85.0,
+        "reality_score": 85.0,
+        "evidence_count": 4,
+        "missing_evidence": [],
+    }
+    report = {
+        "overall_reality_score": 85.0,
+        "grade": "B",
+        "critical_gaps": [],
+        "feature_scores": {"ROP Compilation": dict(row)},
+    }
+    with open(os.path.join(tmpdir, "reality_report.json"), "w") as f:
+        json.dump(report, f)
 
 
 # =========================================================================
@@ -382,8 +486,7 @@ class TestSelfCheckerBenchmarks:
 
     def test_check_benchmarks_with_report(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            with open(os.path.join(tmpdir, "benchmark_report.json"), "w") as f:
-                json.dump({"overall": 0.95, "subscores": {"naming": {"score": 0.8}}}, f)
+            _write_attested_benchmark_report(tmpdir)
             auditor = SelfChecker(build_dir=tmpdir)
             cat = auditor.scan_benchmarks()
             assert cat.score > 50
@@ -402,14 +505,7 @@ class TestSelfCheckerClaims:
 
     def test_check_claims_with_report(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            with open(os.path.join(tmpdir, "evidence_report.json"), "w") as f:
-                json.dump({
-                    "total_claims": 10,
-                    "total_evidence": 20,
-                    "verified_evidence": 18,
-                    "coverage_pct": 90.0,
-                    "unverified_claims": [],
-                }, f)
+            _write_attested_evidence_reports(tmpdir)
             auditor = SelfChecker(build_dir=tmpdir)
             cat = auditor.check_claims()
             assert cat.score > 70
@@ -488,6 +584,7 @@ class TestSelfCheckerAssumptions:
 
     def test_check_assumptions_clean(self):
         with tempfile.TemporaryDirectory() as tmpdir:
+            rows = _assumption_witness_rows(20, satisfied=True)
             with open(os.path.join(tmpdir, "assumption_report.json"), "w") as f:
                 json.dump({
                     "total_count": 20,
@@ -495,6 +592,7 @@ class TestSelfCheckerAssumptions:
                     "unsatisfied_count": 0,
                     "unknown_count": 0,
                     "critical_unsatisfied": [],
+                    "assumptions": rows,
                 }, f)
             auditor = SelfChecker(build_dir=tmpdir)
             cat = auditor.check_assumptions()
@@ -502,17 +600,32 @@ class TestSelfCheckerAssumptions:
 
     def test_check_assumptions_critical(self):
         with tempfile.TemporaryDirectory() as tmpdir:
+            rows = []
+            for i in range(20):
+                satisfied = True if i < 10 else (False if i < 15 else None)
+                rows.append({
+                    "feature": f"feature-{i}",
+                    "assumption": f"capability-{i}",
+                    "assumption_type": "runtime",
+                    "required": True,
+                    "checked_at_runtime": satisfied is not None,
+                    "satisfied": satisfied,
+                    "evidence": "probe-witness" if satisfied is not None else None,
+                })
+            critical_rows = [r for r in rows if r["satisfied"] is False]
             with open(os.path.join(tmpdir, "assumption_report.json"), "w") as f:
                 json.dump({
                     "total_count": 20,
                     "satisfied_count": 10,
                     "unsatisfied_count": 5,
                     "unknown_count": 5,
-                    "critical_unsatisfied": ["z3 missing"],
+                    "critical_unsatisfied": critical_rows,
+                    "assumptions": rows,
                 }, f)
             auditor = SelfChecker(build_dir=tmpdir)
             cat = auditor.check_assumptions()
-            assert any(f.severity == "critical" for f in cat.findings)
+            assert any(f.severity == "critical" and "unsatisfied" in f.title
+                       for f in cat.findings)
             assert cat.score < 60
 
 
@@ -529,27 +642,38 @@ class TestSelfCheckerReality:
 
     def test_check_reality_good(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            with open(os.path.join(tmpdir, "reality_report.json"), "w") as f:
-                json.dump({
-                    "overall_reality_score": 85.0,
-                    "grade": "B",
-                    "critical_gaps": [],
-                }, f)
+            _write_attested_reality_report(tmpdir)
             auditor = SelfChecker(build_dir=tmpdir)
             cat = auditor.check_reality()
             assert cat.score > 70
 
     def test_check_reality_poor(self):
         with tempfile.TemporaryDirectory() as tmpdir:
+            def row(score):
+                return {
+                    "implemented_score": score,
+                    "reachability_score": score,
+                    "runtime_execution_score": score,
+                    "attack_impact_score": score,
+                    "reality_score": score,
+                    "evidence_count": 1,
+                    "missing_evidence": ["runtime_trace"],
+                }
             with open(os.path.join(tmpdir, "reality_report.json"), "w") as f:
                 json.dump({
                     "overall_reality_score": 30.0,
                     "grade": "F",
                     "critical_gaps": ["CFG Flattening", "MBA Substitution"],
+                    "feature_scores": {
+                        "CFG Flattening": row(20.0),
+                        "MBA Substitution": row(20.0),
+                        "ROP Compilation": row(50.0),
+                    },
                 }, f)
             auditor = SelfChecker(build_dir=tmpdir)
             cat = auditor.check_reality()
-            assert any(f.severity == "critical" for f in cat.findings)
+            assert any(f.severity == "critical" and "reality" in f.title.lower()
+                       for f in cat.findings)
             assert cat.score < 60
 
 
