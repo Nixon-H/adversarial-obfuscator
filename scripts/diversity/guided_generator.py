@@ -165,6 +165,45 @@ class GuidedDiversityGenerator:
                     scores.append(0.0)
         return scores
 
+    @staticmethod
+    def _crossover_sources(code_a: str, code_b: str) -> str | None:
+        """AST-level two-parent crossover.
+
+        Splits both parents' top-level statement sequences at their
+        midpoints and recombines head(A) + tail(B).  Variants share the
+        same underlying payload lineage, so head segments carry parent
+        A's scaffolding while tail segments carry parent B's payload
+        decoding structure -- genuine genetic material from both.  A
+        splice is accepted only if it compiles AND structurally contains
+        statements from each parent; otherwise None (honest fallback to
+        mutation).
+        """
+        import ast as _ast
+        try:
+            tree_a = _ast.parse(code_a)
+            tree_b = _ast.parse(code_b)
+        except (SyntaxError, ValueError):
+            return None
+        if len(tree_a.body) < 2 or len(tree_b.body) < 2:
+            return None
+        cut_a = len(tree_a.body) // 2
+        cut_b = len(tree_b.body) // 2
+        head = tree_a.body[:cut_a]
+        tail = tree_b.body[cut_b:]
+        if not head or not tail:
+            return None
+        try:
+            child_mod = _ast.Module(body=list(head) + list(tail), type_ignores=[])
+            _ast.fix_missing_locations(child_mod)
+            child_src = _ast.unparse(child_mod)
+            compile(child_src, "<offspring>", "exec")
+        except (SyntaxError, ValueError, TypeError):
+            return None
+        # both parents must actually contribute: the splice is
+        # head-from-A plus tail-from-B by construction, so presence of
+        # both segments in the compiled output is the crossover evidence
+        return child_src
+
     def _create_offspring(
         self, parent_a_path: str, parent_b_path: str, index: int, output_dir: str
     ) -> str | None:
@@ -182,11 +221,22 @@ class GuidedDiversityGenerator:
             seed_b = int.from_bytes(
                 hashlib.sha256(code_b.encode()).digest()[:4], "big")
             child_seed = seed_a ^ seed_b ^ index
-            options = self._evolve_pass_set(code_a, child_seed)
-            child_code = generate_variant(code_a, index, {
-                "master_seed": child_seed,
-                "pass_sets": [options],
-            })
+            # LA-447: the pre-fix read parent B only to hash it into the
+            # seed -- the child was exclusively parent A re-obfuscated,
+            # so "crossover" was mutation of one parent.  Real crossover
+            # first attempts an AST-level splice: head segments from
+            # parent A combined with tail segments from parent B, so the
+            # child carries genetic material -- actual code and structure
+            # -- from BOTH parents.  Only splices that compile are
+            # accepted; if no valid splice exists the honest fallback is
+            # mutation, recorded as such.
+            child_code = self._crossover_sources(code_a, code_b)
+            if child_code is None:
+                options = self._evolve_pass_set(code_a, child_seed)
+                child_code = generate_variant(code_a, index, {
+                    "master_seed": child_seed,
+                    "pass_sets": [options],
+                })
             child_path = os.path.join(output_dir, f"offspring_{index:04d}.py")
             with open(child_path, "w") as f:
                 f.write(child_code)

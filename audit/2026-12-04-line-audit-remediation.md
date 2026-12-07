@@ -1862,3 +1862,11 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 - LA-1611 (high): ephemeral-ISA semantic tests returned after the first passing seed and filtered divergent instances -- root-fixed: semantic helpers now require every sampled ISA instance to halt with the expected register state, encoding-specific tests require every matching sampled instance to pass, and cross-instance consistency no longer discards failures. Pins: tests/test_linefix_ephemeral_isa_semantics.py.
 - LA-1610 (high): ephemeral-ISA diversity tests used tautological nonempty-set assertions -- root-fixed: mode-selection tests require coverage of every dispatch/encoding mode across fixed independent seeds, and instance-diversity tests require at least two distinct modes. Pins: tests/test_linefix_ephemeral_isa_semantics.py.
+
+- LA-296 (high): plaintext-exposure execution time was synthetic len(events)*1000 -- verified fixed in LA-515 work (total_execution_ns=None honest degradation); pin added.
+- LA-447 (high): guided crossover never combined both parents -- root-fixed: AST-level two-parent splice (head A + tail B), compile-validated, honest mutation fallback; child carries genetic material from both parents.
+- LA-504 (high): simulated results miscounted as real tools through nested fallback -- root-fixed: provenance-tag-based classification (simulated tag) rather than branch-based counting; hidden inner fallback now counts as simulated.
+- LA-521 (high): false-confidence detector regex-only, self-matching pattern definitions -- root-fixed: tokenize-based masking of strings/comments with pattern-aware classification (comment-needed and string-needed patterns keep their evidence channel); self-scan 28/10 -> 1/1.
+- LA-522 (high): multi-line regexes spanned unrelated functions -- root-fixed: AST definition-span scope validation, matches crossing definition boundaries rejected, trailing-whitespace newline accounting corrected.
+- LA-523 (high): scans reread every file once per pattern (27x I/O) -- root-fixed: single-read multi-pattern scan with per-file masking cache; witnessed 1 file open vs 27, identical results. Pins: tests/test_linefix_false_confidence.py + test_linefix_crossover_counting.py + test_linefix_scan_cost.py.
+

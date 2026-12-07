@@ -42,7 +42,14 @@ class MultiToolEvaluator:
             try:
                 scores['angr'] = self._run_angr(artifact_path)
                 tools_tested.append('angr')
-                tools_found += 1
+                # LA-504: the runner itself falls back to simulation on
+                # failure -- classify by the result's provenance tag, not
+                # by which branch executed, so hidden fallback can no
+                # longer miscount simulated output as a real tool run.
+                if scores['angr'].get('simulated'):
+                    tools_simulated += 1
+                else:
+                    tools_found += 1
             except Exception:
                 scores['angr'] = self.simulator.simulate(metrics, 'angr')
                 tools_tested.append('angr')
@@ -56,7 +63,10 @@ class MultiToolEvaluator:
             try:
                 scores['rizin'] = self._run_rizin(artifact_path)
                 tools_tested.append('rizin')
-                tools_found += 1
+                if scores['rizin'].get('simulated'):
+                    tools_simulated += 1
+                else:
+                    tools_found += 1
             except Exception:
                 scores['rizin'] = self.simulator.simulate(metrics, 'rizin')
                 tools_tested.append('rizin')
@@ -70,7 +80,10 @@ class MultiToolEvaluator:
             try:
                 scores['readelf'] = self._run_readelf(artifact_path)
                 tools_tested.append('readelf')
-                tools_found += 1
+                if scores['readelf'].get('simulated'):
+                    tools_simulated += 1
+                else:
+                    tools_found += 1
             except Exception:
                 scores['readelf'] = self.simulator.simulate(metrics, 'readelf')
                 tools_tested.append('readelf')
@@ -79,7 +92,10 @@ class MultiToolEvaluator:
             try:
                 scores['objdump'] = self._run_objdump(artifact_path)
                 tools_tested.append('objdump')
-                tools_found += 1
+                if scores['objdump'].get('simulated'):
+                    tools_simulated += 1
+                else:
+                    tools_found += 1
             except Exception:
                 scores['objdump'] = self.simulator.simulate(metrics, 'objdump')
                 tools_tested.append('objdump')
