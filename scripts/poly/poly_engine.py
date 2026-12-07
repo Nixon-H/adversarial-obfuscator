@@ -60,14 +60,21 @@ class PolyEngine:
         return sorted(set(features))
 
     def probe_environment_variables(self) -> Dict[str, str]:
+        """Record WHICH environment variables are set, never their values.
+
+        LA-712: the pre-fix embedded PATH/HOME/USER/SHELL/LD_LIBRARY_PATH
+        prefixes inside the encryption result -- host account names and
+        filesystem layout leaking into distributed artifacts and logs.
+        Presence/absence is all a portability fingerprint needs; values
+        are never retained.
+        """
         relevant_keys = ["PATH", "HOME", "USER", "SHELL", "TMPDIR", "LANG",
                          "LD_LIBRARY_PATH", "PYTHONPATH", "DISPLAY"]
         result = {}
         for key in relevant_keys:
             val = os.environ.get(key)
             if val is not None:
-                short = val[:64]
-                result[key] = short
+                result[key] = "set"
         return result
 
     def probe_filesystem_layout(self) -> Dict[str, bool]:
@@ -79,16 +86,38 @@ class PolyEngine:
         return result
 
     def probe_available_libraries(self) -> Dict[str, str]:
+        """Discover library availability WITHOUT importing anything.
+
+        LA-712: the pre-fix executed every third-party package's import
+        side effects merely to read a version string -- slow, stateful,
+        potentially crash-inducing code running inside the obfuscator.
+        importlib.util.find_spec locates the module without executing it;
+        importlib.metadata reads the installed distribution version from
+        package metadata, no execution involved.  Availability (present
+        or not) is all the fingerprint needs.
+        """
+        import importlib.metadata
+        import importlib.util
         modules = {}
         for name in ("cryptography", "numpy", "z3", "requests",
                       "llvmlite", "Cython", "psutil", "capstone",
                       "cv2", "PIL", "lxml", "yaml", "cffi"):
             try:
-                mod = __import__(name)
-                ver = getattr(mod, "__version__", "")
-                modules[name] = ver
-            except ImportError:
+                present = importlib.util.find_spec(name) is not None
+            except (ImportError, ValueError, ModuleNotFoundError):
+                present = False
+            if not present:
                 modules[name] = ""
+                continue
+            try:
+                # distribution names occasionally differ from import
+                # names (yaml->PyYAML, cv2->opencv-python, PIL->Pillow)
+                dist_names = {"yaml": "PyYAML", "cv2": "opencv-python",
+                              "PIL": "Pillow", "z3": "z3-solver"}
+                modules[name] = importlib.metadata.version(
+                    dist_names.get(name, name))
+            except importlib.metadata.PackageNotFoundError:
+                modules[name] = "present-version-unknown"
         return modules
 
     def get_environment_profile(self) -> Dict[str, Any]:
@@ -104,6 +133,32 @@ class PolyEngine:
         }
 
     def _compute_fingerprint(self) -> str:
+        """Stable environment identity -- no instance seed.
+
+        LA-713: the pre-fix folded self.seed (random per instance) into
+        the fingerprint, so two PolyEngine instances on the SAME machine
+        produced different "environment" fingerprints -- the value was an
+        instance binding masquerading as an environment identity.  The
+        environment identity is now exactly that: stable across instances
+        on one host.  Per-build binding remains available separately via
+        _compute_instance_binding() for callers that want it.
+        """
+        parts = [
+            self.probe_python_version(),
+            self.probe_os(),
+            self.probe_architecture(),
+            str(sorted(self.probe_cpu_features())),
+        ]
+        raw = "|".join(parts)
+        return hashlib.sha256(raw.encode()).hexdigest()[:32]
+
+    def _compute_instance_binding(self) -> str:
+        """Per-instance binding value -- environment plus the instance seed.
+
+        Honestly named: this is NOT an environment identity; it binds one
+        PolyEngine instance's output to the seed that instance was built
+        with.
+        """
         parts = [
             self.probe_python_version(),
             self.probe_os(),
@@ -159,12 +214,14 @@ def __probe_cpu_features():
     return sorted(set(features))
 
 __seed = {seed_pyrepr}
+# LA-713 consistency: the environment fingerprint is the UNSEEDED stable
+# identity of this host -- matching the encrypt side.  Per-build binding
+# is preserved because the instance seed is mixed into the key itself.
 __parts = [
     str(sys.version_info.major) + '.' + str(sys.version_info.minor) + '.' + str(sys.version_info.micro),
     platform.system().lower(),
     platform.machine().lower(),
     str(__probe_cpu_features()),
-    str(__seed),
 ]
 __fp = hashlib.sha256('|'.join(__parts).encode()).hexdigest()[:32]
 __key = hashlib.sha256(str(__seed).encode() + __fp.encode()).digest()

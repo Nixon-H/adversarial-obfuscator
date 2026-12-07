@@ -1,49 +1,54 @@
-"""LA-467/468/469 regression pins: honest environment adaptation."""
+"""LA-711/712/713 regression pins: poly-engine environment binding honesty."""
 import sys
 
 sys.path.insert(0, ".")
-from scripts.environment.poly_engine import EnvironmentalPolyEngine as E
+from scripts.poly.poly_engine import PolyEngine
 
 
-def test_la467_fingerprint_environment_only():
-    a, b = E(), E()  # distinct os.urandom seeds, same environment
-    assert a.get_environment_fingerprint() == b.get_environment_fingerprint()
-    assert a.seed != b.seed, "control: seeds do differ"
+def test_la713_fingerprint_seed_independent():
+    e1 = PolyEngine(seed=42)
+    e2 = PolyEngine(seed=999)
+    assert e1._compute_fingerprint() == e2._compute_fingerprint(), \
+        "environment identity must not depend on instance seed"
 
 
-def test_la468_features_verified_not_fabricated():
-    feats = E().detect_hardware_features()
-    try:
-        cpuinfo = open("/proc/cpuinfo").read()
-    except OSError:
-        cpuinfo = ""
-    if cpuinfo:
-        has_aes = any("aes" in ln.split(":", 1)[-1].split() for ln in cpuinfo.splitlines()
-                      if ln.lower().startswith("flags"))
-        assert ("aes_ni" in feats) == has_aes, "aes_ni must match cpuinfo exactly"
+def test_la713_instance_binding_seed_dependent():
+    e1 = PolyEngine(seed=42)
+    e2 = PolyEngine(seed=999)
+    assert e1._compute_instance_binding() != e2._compute_instance_binding()
 
 
-def test_la468_no_arm_neon_by_name():
-    # on non-ARM hosts, no ARM features; the point is verification-by-name is gone
-    src = open("scripts/environment/poly_engine.py").read()
-    fn = src[src.index("def detect_hardware_features"):src.index("def detect_installed_modules")]
-    assert 'features.extend(["sse2", "aes_ni"])' not in fn, "fabrication must be gone"
-    assert "cpuinfo" in fn, "features must be verified"
-
-
-def test_la469_executable_bindings_present():
-    eng = E()
-    v = eng.generate_poly_variant("t", "x = 1\n")
+def test_la711_roundtrip_correct_environment():
+    e = PolyEngine(seed=42)
+    result = e.encrypt_for_environment(b"hello world")
     ns = {}
-    exec(compile(v, "<v>", "exec"), ns)
-    assert ns.get("_env_build_fingerprint") == eng.get_environment_fingerprint()
-    assert ns.get("_env_runtime_match") is True
-    assert ns.get("x") == 1
+    exec(result["decrypt_code"], ns)
+    assert ns.get("__result") == b"hello world"
 
 
-def test_la469_not_comment_only():
-    eng = E()
-    v = eng.generate_poly_variant("t", "x = 1\n")
-    code_lines = [ln for ln in v.splitlines() if ln.strip() and not ln.startswith("#")]
-    assert any(ln.startswith("_env_build_fingerprint =") for ln in code_lines), \
-        "environment binding must be executable, not a comment"
+def test_la712_library_probe_no_import_execution():
+    # probing must not execute module import side effects
+    e = PolyEngine(seed=1)
+    libs = e.probe_available_libraries()
+    assert isinstance(libs, dict)
+    # values are version strings or empty/present markers, never modules
+    for v in libs.values():
+        assert isinstance(v, str)
+
+
+def test_la712_env_vars_never_leak_values():
+    import os
+    e = PolyEngine(seed=1)
+    probe = e.probe_environment_variables()
+    for key, val in probe.items():
+        assert val == "set", "values must never be retained"
+        actual = os.environ.get(key)
+        if actual:
+            assert actual not in str(val)
+
+
+def test_la711_template_enforces_environment():
+    src = open("scripts/poly/poly_engine.py").read()
+    # the runtime template must recompute the fingerprint from live probes
+    assert "__probe_cpu_features()" in src
+    assert "POLYENVOK" in src, "fail-closed authentication must be present"

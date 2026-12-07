@@ -193,7 +193,11 @@ class PayloadDisperser:
         self.merge_points = []
         if len(self.slices) < 2:
             return self.merge_points
-        for i in range(0, len(self.slices) - 1, 2):
+        # LA-707: the pre-fix paired only (0,1), (2,3), ... so the
+        # dependency edges 1->2, 3->4, ... were never modeled -- a
+        # sequential chain of slices cannot be reconstructed from
+        # disjoint pairings.  Merge points now chain every adjacent pair.
+        for i in range(len(self.slices) - 1):
             pair = [self.slices[i], self.slices[i + 1]]
             output_map: Dict[str, str] = {}
             for s in pair:
@@ -215,11 +219,38 @@ class PayloadDisperser:
         return merge_strategy(slice_results)
 
     def _default_merge(self, slice_results: Dict[int, Dict[str, Any]]) -> Dict[str, Any]:
+        """Reconstruct final state, detecting rather than hiding conflicts.
+
+        LA-707: the pre-fix overwrote keys in numeric slice order with no
+        disjointness validation -- a variable produced differently by two
+        slices silently resolved to whichever slice ran later numerically,
+        with no evidence the merged state equals normal execution.
+        Conflicting writes now fail closed; agreement is the only silent
+        merge.  Slice-order overwrite remains the documented resolution
+        for keys only one slice produces.
+        """
         merged: Dict[str, Any] = {}
+        provenance: Dict[str, int] = {}
+        conflicts = []
         for idx in sorted(slice_results.keys()):
             result = slice_results[idx]
             for k, v in result.items():
-                merged[k] = v
+                if k in merged and merged[k] != v:
+                    conflicts.append({
+                        "key": k,
+                        "slice_a": provenance[k],
+                        "slice_b": idx,
+                        "value_a": repr(merged[k])[:60],
+                        "value_b": repr(v)[:60],
+                    })
+                else:
+                    merged[k] = v
+                    provenance[k] = idx
+        if conflicts:
+            raise ValueError(
+                "dispersal merge conflict: %d key(s) produced differently "
+                "by multiple slices -- merged state cannot equal normal "
+                "execution: %s" % (len(conflicts), conflicts[:3]))
         return merged
 
     def get_dispersal_summary(self) -> dict:
