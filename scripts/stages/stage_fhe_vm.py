@@ -80,6 +80,18 @@ def stage_fhe_vm(args, ir_module=None):
     manifest = {
         'enabled': True,
         'security_assessment': security,
+        # Machine-readable honest boundary (LA-1590): compiling a circuit in
+        # a side manifest is not artifact protection.  No function body is
+        # replaced, no runtime dispatch exists, and this output must not be
+        # consumed as protection evidence.  The stage is compile-feasibility
+        # measurement only unless a future integration layer proves dispatch.
+        'artifact_modified': False,
+        'runtime_dispatch': False,
+        'protection_evidence': False,
+        'evidence_scope': (
+            'compile-feasibility measurement only; the payload IR/artifact '
+            'is unmodified and no encrypted execution path is integrated'
+        ),
         'functions': {},
         'summary': {
             'total_functions': len(ir_module.functions),

@@ -44,10 +44,21 @@ class TestBGVScheme:
     encrypt/decrypt roundtrips, and homomorphic addition/multiplication/subtraction.
     """
     def test_parameters_defaults(self):
+        """Parameters are a measurement configuration, never protection evidence.
+
+        LA-1589: this test used to pin the exact n=8/t=7/q~2^30 values as
+        the expected contract.  That froze a trivially enumerable keyspace
+        into the suite.  The durable contract is consistency instead: the
+        security assessment must derive from the actual parameters and say
+        DEMONSTRATION/INSECURE whenever they are below production scale.
+        """
         params = BGVParameters()
-        assert params.n == 8
-        assert params.t == 7
-        assert params.q == 1073741827
+        assessment = params.security_assessment()
+        production_shape = params.n >= 4096 and params.q >= 2 ** 120
+        assert assessment["production_grade"] is production_shape
+        assert assessment["demonstration_only"] is not production_shape
+        if not production_shape:
+            assert "trivially insecure" in assessment["verdict"]
 
     def test_key_generation(self):
         scheme = BGVScheme()
@@ -67,12 +78,24 @@ class TestBGVScheme:
         assert pt == 5
 
     def test_encrypt_decrypt_many_values(self):
+        """Strict plaintext domain is the default; modular loss is explicit.
+
+        LA-1589: pre-reducing 7/8/-1/-2 modulo t made silent information
+        loss look like correct encryption.  In-range residues round-trip as
+        the positive control; out-of-domain integers must be rejected unless
+        the caller opts into modular-residue semantics by name.
+        """
         scheme = BGVScheme()
         scheme.keygen()
-        for v in [0, 1, 7, 8, -1, -2]:
-            ct = scheme.encrypt(v % scheme.params.t)
+        for v in range(scheme.params.t):
+            ct = scheme.encrypt(v)
             pt = scheme.decrypt(ct)
-            assert pt == v % scheme.params.t, f"Failed for value {v}"
+            assert pt == v, f"Failed for in-domain value {v}"
+        for v in [scheme.params.t, scheme.params.t + 1, -1, -2]:
+            with pytest.raises(ValueError, match="outside plaintext domain"):
+                scheme.encrypt(v)
+        explicit_residue = scheme.encrypt(10, strict_range=False)
+        assert scheme.decrypt(explicit_residue) == 10 % scheme.params.t
 
     def test_encrypt_decrypt_array(self):
         scheme = BGVScheme()
@@ -748,10 +771,15 @@ def add(a, b):
     return a + b
 """
         ir_module = compile_py_to_ir(source)
+        ir_before = str(ir_module)
         result = stage_fhe_vm(args, ir_module)
         assert result is not None
         assert 'functions' in result
         assert 'add' in result['functions']
+        # LA-1590: inspect the object the stage actually received.  Circuit
+        # compilation must not silently rewrite the IR that downstream
+        # artifact generation consumes.
+        assert str(ir_module) == ir_before
 
     def test_phase_manifest_structure(self):
         from scripts.stages.stage_fhe_vm import stage_fhe_vm
@@ -769,6 +797,19 @@ def mul(a, b):
     return a * b
 """
         ir_module = compile_py_to_ir(source)
+        ir_before = str(ir_module)
         result = stage_fhe_vm(args, ir_module)
         assert 'summary' in result
         assert result['summary']['total_functions'] >= 2
+        # LA-1590: a circuit manifest is compile-feasibility evidence only.
+        # The manifest must say so machine-readably, every function must be
+        # non-integrated, and the IR handed onward to artifact generation must
+        # remain byte-for-byte identical in its serialized form.
+        assert result['artifact_modified'] is False
+        assert result['runtime_dispatch'] is False
+        assert result['protection_evidence'] is False
+        assert 'compile-feasibility' in result['evidence_scope']
+        assert result['security_assessment']['demonstration_only'] is True
+        assert all(entry.get('integrated') is not True
+                   for entry in result['functions'].values())
+        assert str(ir_module) == ir_before
