@@ -200,11 +200,21 @@ class EvidenceCompletenessScorer:
         List of (line_number, text) tuples for each match.
         """
         matches = []
-        if _is_too_large(file_path):
-            return matches
+        # LA-1525: oversized files are head-SAMPLED, not skipped. The old
+        # total skip made large generated artifacts -- the files most
+        # relevant to evidence validation -- invisible to the scanner.
+        # Claims concentrate in header comments and docstrings, so the
+        # first cap-bytes carry the evidence; the partial scan is exact
+        # for the lines it does cover and strictly better than nothing.
+        capped = _is_too_large(file_path)
         try:
             with open(file_path, encoding="utf-8", errors="ignore") as f:
-                for i, line in enumerate(f, 1):
+                if capped:
+                    head = f.read(_MAX_SCAN_FILE_BYTES).splitlines()
+                    lines_iter = enumerate(head, 1)
+                else:
+                    lines_iter = enumerate(f, 1)
+                for i, line in lines_iter:
                     line_lower = line.lower()
                     for rx in _CLAIM_REGEXES:
                         m = rx.search(line_lower)

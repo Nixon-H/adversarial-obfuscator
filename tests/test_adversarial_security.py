@@ -474,8 +474,10 @@ def test_string_crypto_10mb_bounded():
 
 
 def test_evidence_scorer_5mb_cap(tmp_path):
-    """[unit][adversarial] Files over the 5MB cap are SKIPPED (return no
-    matches); small files with claims are still found."""
+    """[unit][adversarial] LA-1525: files over the 5MB cap are HEAD-SAMPLED
+    -- claims in the first cap-bytes are found, so large generated
+    artifacts are no longer invisible. The total skip made the files most
+    relevant to evidence validation return no matches."""
     from scripts.evidence_completeness.scorer import (
         EvidenceCompletenessScorer,
         _MAX_SCAN_FILE_BYTES,
@@ -486,10 +488,20 @@ def test_evidence_scorer_5mb_cap(tmp_path):
                    "x = 1\n" * ((5 * 1024 * 1024) // 6 + 100))
     assert os.path.getsize(str(big)) > _MAX_SCAN_FILE_BYTES
     scorer = EvidenceCompletenessScorer(root_dir=str(tmp_path))
-    assert scorer._scan_file_for_claims(str(big)) == []
+    head_matches = scorer._scan_file_for_claims(str(big))
+    assert head_matches != [], \
+        "a claim in the head of an oversized file must still be found"
     small = tmp_path / "small.py"
     small.write_text("x = 'secure vault'\n")
     assert scorer._scan_file_for_claims(str(small)) != []
+    # boundary honesty: a claim ONLY in the tail beyond the cap is not
+    # claimed as coverage -- partial scan means partial
+    tail_only = tmp_path / "tail.py"
+    filler = "y = 2\n" * ((5 * 1024 * 1024) // 6 + 200)
+    tail_only.write_text(filler + "# secure unbreakable claim\n")
+    assert scorer._scan_file_for_claims(str(tail_only)) == [] or all(
+        ln * 6 <= _MAX_SCAN_FILE_BYTES + 64
+        for ln, _ in scorer._scan_file_for_claims(str(tail_only)))
 
 
 # ---------------------------------------------------------------------------

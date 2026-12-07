@@ -2090,3 +2090,8 @@ def test_la1526_connectivity():
     src = open(ROOT + "/tests/test_anti_rea.py", encoding="utf-8").read()
     assert "isolated leaves" in src
     assert "_referenced" in src
+
+
+def test_la1525_head_sampling():
+    src = open(ROOT + "/scripts/evidence_completeness/scorer.py", encoding="utf-8").read()
+    assert "head-SAMPLED" in src or "_MAX_SCAN_FILE_BYTES).splitlines" in src
