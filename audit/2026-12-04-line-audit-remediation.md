@@ -2442,3 +2442,10 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1184 (critical): verified mostly-fixed in-tree; residual hard-coded print and exit status now derive from the genuine verdict.
 - LA-1185 (high): precision-analysis failures captured into state.
 - LA-1186 (high): CONNECT relay half-close semantics -- reverse-direction bytes no longer truncated. Pins: test_linefix_build_harness.py 97/97.
+
+- LA-1187 (medium): CONNECT relay forwarding sockets get idle ceilings (default 300s) and connections are capped (default 64) -- local clients can no longer idle-exhaust relay resources.
+- LA-1188 (high): inventory scan skips tests/fixtures and files over 8 MiB -- hundred-megabyte generated artifacts no longer make inventory generation infeasible.
+- LA-1189 (high): inventory reference lines redact assignment values on credential-morpheme lines before entering live_inventory.json.
+- LA-1190 (medium): inventory output declares its uppercase-literal coverage limitation honestly.
+- LA-1191 (high): precision payload-ELF hits carry generic_wrapper_symbols_only and payload_specific_evidence: false.
+- LA-1192 (medium): workspace files over 64 MiB recorded as unscanned-oversize rather than fully loaded. Pins: test_linefix_build_harness.py 103/103.

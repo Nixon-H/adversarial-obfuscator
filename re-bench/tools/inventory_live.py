@@ -81,6 +81,22 @@ def parse_dict_assignment(path, name):
     return None
 
 
+def _redact_reference_line(line):
+    """LA-1189: reference lines copied verbatim into live_inventory.json
+    carried whatever assignment values sat on them -- fallback keys, licence
+    material, local credentials.  Values after assignment operators on
+    credential-morpheme lines are masked; structure stays visible."""
+    import re as _re
+    upper = line.upper()
+    if not any(mp in upper for mp in ("KEY", "TOKEN", "SECRET", "PASSWORD", "PASS", "SHARD")):
+        return line
+    def _mask(m):
+        return m.group(1) + "<redacted-value>"
+    quotes = chr(34) + chr(39)
+    return _re.sub(r"(\s*[=:]\s*[" + quotes + r"]?)[^\s" + quotes + r",)]{8,}",
+                   _mask, line, count=1)
+
+
 def scan_env():
     entries = {}
     for dirpath, dirnames, filenames in os.walk(ROOT):
@@ -91,6 +107,17 @@ def scan_env():
             ext = path.suffix.lower()
             if ext not in CODE_EXTS and fn not in {"Dockerfile", "Makefile"}:
                 continue
+            # LA-1188: generated fixtures (hundred-megabyte Python artifacts)
+            # were read whole, twice, making inventory generation infeasible.
+            # They carry no hand-written env consumption; cap file size and
+            # skip the fixture tree.
+            if "tests/fixtures" in rel or rel.startswith("tests/fixtures"):
+                continue
+            try:
+                if path.stat().st_size > 8 * 1024 * 1024:
+                    continue
+            except Exception:
+                continue
             try:
                 text = path.read_text(encoding="utf-8", errors="replace")
             except Exception:
@@ -99,7 +126,7 @@ def scan_env():
                 names = ENV_RE.findall(line)
                 if not names:
                     continue
-                stripped = line.strip()
+                stripped = _redact_reference_line(line.strip())
                 for name in names:
                     ent = entries.setdefault(name, {"name": name, "references": [], "files": set(), "code_refs": 0, "doc_refs": 0})
                     kind = "code" if ext in {".py", ".rs", ".c", ".cpp", ".h", ".hpp", ".sh", ".ps1"} or fn in {"Dockerfile", "Makefile"} else "doc/config"
@@ -160,6 +187,15 @@ def main():
     # Textual usage counts for env names (including docs/config). This is not proof of execution;
     # it is a reachability triage input.
     inventory["environment_reference_counts"] = reference_counts(list(inventory["environment"]))
+    # LA-1190: the env matcher recognizes uppercase literal NIXON_/NX_ names
+    # only.  Lowercase, mixed-case, dynamically concatenated, non-ASCII or
+    # platform-specific variables are ABSENT from this inventory even when
+    # production code reads them -- consumers must not treat absence here
+    # as evidence a variable is unused.
+    inventory["environment_coverage_limitations"] = (
+        "uppercase literal NIXON_/NX_ names only; lowercase, mixed-case, "
+        "dynamically concatenated, non-ASCII, and platform-specific "
+        "environment variables are invisible to this inventory")
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(inventory, indent=2, sort_keys=True), encoding="utf-8")
     print(json.dumps({

@@ -37,8 +37,32 @@ def log(obj):
 class Server(socketserver.ThreadingMixIn,socketserver.UnixStreamServer):
     daemon_threads=True
 
+
+# LA-1187: after the 20-second setup timeout, forwarding sockets could idle
+# forever and every connection consumed a thread -- a local client could
+# exhaust relay resources.  Forwarding sockets get an idle ceiling and
+# concurrent connections are capped.
+import threading as _threading
+IDLE_TIMEOUT_S = float(os.environ.get('ABSMAX_RELAY_IDLE_TIMEOUT', '300'))
+MAX_CONNECTIONS = int(os.environ.get('ABSMAX_RELAY_MAX_CONN', '64'))
+_conn_sem = _threading.BoundedSemaphore(MAX_CONNECTIONS)
+
 class Handler(socketserver.BaseRequestHandler):
     def handle(self):
+        # LA-1187: refuse connections beyond the cap instead of spawning
+        # unbounded threads
+        if not _conn_sem.acquire(blocking=False):
+            try:
+                self.request.close()
+            except Exception:
+                pass
+            return
+        try:
+            self._handle_capped()
+        finally:
+            _conn_sem.release()
+
+    def _handle_capped(self):
         target=None
         try:
             self.request.settimeout(20)
@@ -70,6 +94,10 @@ class Handler(socketserver.BaseRequestHandler):
                 raise ConnectionError('mitmproxy CONNECT rejected: '+status_line.decode('ascii','replace'))
             self.request.sendall(b'OK\n')
             log({'host':host,'port':port,'status':'connected-via-redacting-mitm'})
+            # LA-1187: forwarding phase gets the idle ceiling -- a connection
+            # silent for the ceiling tears down instead of idling forever.
+            self.request.settimeout(IDLE_TIMEOUT_S)
+            out.settimeout(IDLE_TIMEOUT_S)
             t=threading.Thread(target=pipe,args=(self.request,out),daemon=True);t.start()
             pipe(out,self.request);t.join(timeout=5)
         except Exception as e:

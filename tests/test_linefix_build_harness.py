@@ -676,3 +676,38 @@ def test_la1186_half_close():
     src = open(ROOT + "/re-bench/tools/opencode_connect_relay.py", encoding="utf-8").read()
     assert "SHUT_WR" in src
     assert "SHUT_RDWR" not in src
+
+
+def test_la1187_relay_bounded():
+    src = open(ROOT + "/re-bench/tools/opencode_connect_relay.py", encoding="utf-8").read()
+    assert "IDLE_TIMEOUT_S" in src
+    assert "_conn_sem" in src
+    assert "MAX_CONNECTIONS" in src
+
+
+def test_la1188_inventory_capped():
+    src = open(ROOT + "/re-bench/tools/inventory_live.py", encoding="utf-8").read()
+    assert "tests/fixtures" in src
+    assert "8 * 1024 * 1024" in src
+
+
+def test_la1189_reference_redaction():
+    src = open(ROOT + "/re-bench/tools/inventory_live.py", encoding="utf-8").read()
+    assert "_redact_reference_line" in src
+    assert "<redacted-value>" in src
+
+
+def test_la1190_coverage_declared():
+    src = open(ROOT + "/re-bench/tools/inventory_live.py", encoding="utf-8").read()
+    assert "environment_coverage_limitations" in src
+
+
+def test_la1191_wrapper_honesty():
+    src = open(ROOT + "/re-bench/tools/analyze_benchmark_precision.py", encoding="utf-8").read()
+    assert "generic_wrapper_symbols_only" in src
+    assert "payload_specific_evidence" in src
+
+
+def test_la1192_workspace_caps():
+    src = open(ROOT + "/re-bench/tools/analyze_benchmark_precision.py", encoding="utf-8").read()
+    assert "unscanned-oversize" in src

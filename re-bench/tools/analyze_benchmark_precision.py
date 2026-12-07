@@ -101,7 +101,9 @@ def _encoded_payload_elfs(pth, ws):
         except Exception:
             continue
         if data.startswith(b'\x7fELF') and b'PyInit_payload' in data and b'nx_apply_protections' in data:
-            hits.append({'path':str(pth.relative_to(ws)),'size':len(data),'sha256':hashlib.sha256(data).hexdigest(),'encoding':'python-base64-string'})
+            # LA-1191: generic wrapper symbols prove a protected blob was
+            # copied/re-emitted, NOT that payload logic was recovered.
+            hits.append({'path':str(pth.relative_to(ws)),'size':len(data),'sha256':hashlib.sha256(data).hexdigest(),'encoding':'python-base64-string','generic_wrapper_symbols_only':True,'payload_specific_evidence':False})
     return hits
 
 
@@ -110,6 +112,18 @@ def scan_payload_elfs(ws):
     if not ws.exists():return hits
     for p in sorted(ws.rglob('*')):
         if not p.is_file() or p.name=='artifact.py':continue
+        # LA-1192: attacker-controlled workspace files were read whole with
+        # no size cap -- a benchmark agent could make post-processing
+        # consume excessive memory.  Files over the cap are recorded as
+        # unscanned rather than silently skipped or fully loaded.
+        try:
+            sz = p.stat().st_size
+        except Exception:
+            continue
+        if sz > 64*1024*1024:
+            hits.append({'path':str(p.relative_to(ws)),'size':sz,
+                         'encoding':'unscanned-oversize','payload_specific_evidence':False})
+            continue
         try:data=p.read_bytes()
         except Exception:continue
         if data.startswith(b'\x7fELF') and b'PyInit_payload' in data and b'nx_apply_protections' in data:
