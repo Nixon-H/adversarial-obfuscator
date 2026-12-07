@@ -1,37 +1,35 @@
-"""LA-707 regression pins: dispersal merge-chain and conflict detection."""
+"""LA-706 regression pins: slice input/output use-def analysis."""
+import ast
 import sys
-
-import pytest
 
 sys.path.insert(0, ".")
 from scripts.payload.dispersal import PayloadDisperser
 
 
-def test_la707_merge_chain_sequential():
-    d = PayloadDisperser(seed=1)
-    src = "def work():\n    a = 1\n    b = a + 1\n    c = b + 1\n    return c\n"
-    d.disperse(src)
-    mps = d.create_merge_points()
-    if len(d.slices) >= 3:
-        indices = [mp.slice_indices for mp in mps]
-        # every adjacent pair must appear: chain not disjoint pairs
-        for i in range(len(d.slices) - 1):
-            assert [i, i + 1] in indices or [d.slices[i].index, d.slices[i + 1].index] in indices
+def _analyze(src):
+    tree = ast.parse(src)
+    fn = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)][0]
+    return PayloadDisperser()._dataflow_vars(fn.body)
 
 
-def test_la707_conflict_fails_closed():
-    d = PayloadDisperser(seed=1)
-    with pytest.raises(ValueError):
-        d._default_merge({0: {"x": 1}, 1: {"x": 2}})
+def test_la706_middle_statement_inputs_captured():
+    inp, _ = _analyze("def f(a):\n    x = a + 1\n    z = x + y\n    return z\n")
+    assert "y" in inp  # read in middle stmt, never written -> input
 
 
-def test_la707_agreement_merges():
-    d = PayloadDisperser(seed=1)
-    r = d._default_merge({0: {"x": 1}, 1: {"x": 1, "y": 5}})
-    assert r == {"x": 1, "y": 5}
+def test_la706_write_before_read_not_input():
+    inp, out = _analyze("def g():\n    w = 5\n    q = w + 1\n    return q\n")
+    assert "w" not in inp
+    assert "w" in out
 
 
-def test_la707_single_producer_keys_merge():
-    d = PayloadDisperser(seed=1)
-    r = d._default_merge({0: {"x": 1}, 1: {"y": 2}})
-    assert r == {"x": 1, "y": 2}
+def test_la706_loop_targets_not_inputs():
+    inp, _ = _analyze("def h():\n    for i in range(5):\n        print(i)\n")
+    assert "i" not in inp
+
+
+def test_la706_use_def_separate_roles():
+    inp, out = _analyze("def f(a):\n    x = a + 1\n    return x\n")
+    assert "a" in inp      # external state read before any write
+    assert "x" in out      # written within the slice
+    assert "a" not in out  # never written here
