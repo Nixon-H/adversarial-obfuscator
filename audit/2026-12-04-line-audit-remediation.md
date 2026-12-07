@@ -2579,3 +2579,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1340 (medium): path-confinement tests now save/restore the pristine global RNG state -- no more leaked test-controlled randomness into the rest of the session.
 - LA-1343 (medium): ruff gate now classifies nonzero exits -- syntax errors fail, UP-rule noise and summary lines pass, anything else (tool failure, bad invocation) fails the gate instead of silently passing.
 - LA-1345 (medium) disposition: deferred -- the VM harness has no calling convention at all (interpreter exposes no memory/register preload surface); driving the taken branch needs harness feature work, not a test tweak.
+
+- LA-1338 (high): same-file packaging regression now drives the REAL production stage_package with BUILD_DIR monkeypatched so staging coincides with destination -- the copied-guard replica is gone, production miswiring would fail the test.

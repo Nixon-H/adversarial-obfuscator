@@ -1602,3 +1602,10 @@ def test_la1343_ruff_gate_honest():
     src = open(ROOT + "/tests/test_python310_compat.py", encoding="utf-8").read()
     assert "the checker itself failed" in src
     assert 'if proc.returncode != 0 and "SyntaxError"' not in src
+
+
+def test_la1338_production_packaging_invoked():
+    src = open(ROOT + "/tests/test_build_correctness_batch.py", encoding="utf-8").read()
+    assert "stage_package(" in src
+    assert "monkeypatch.setattr(pkg_mod" in src
+    assert "replicate the fixed guard" not in src

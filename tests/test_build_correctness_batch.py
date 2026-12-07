@@ -70,18 +70,38 @@ def test_coverage_output_none_falls_back():
     assert 'getattr(args, "coverage_output", None) or os.path.join' in src
 
 
-def test_package_samefile_no_crash(tmp_path):
+def test_package_samefile_no_crash(tmp_path, monkeypatch):
     """-o build/<name>_obfuscated.py makes staging and destination the same
-    file; copy2 onto itself used to raise SameFileError mid-build."""
-    import shutil
-    staging = tmp_path / "build" / "x_obfuscated.py"
-    staging.parent.mkdir()
-    staging.write_text("print(1)\n")
-    dst = os.path.join(str(staging.parent), "x_obfuscated.py")
-    # replicate the fixed guard
-    if os.path.abspath(str(staging)) != os.path.abspath(dst):
-        shutil.copy2(str(staging), dst)
-    assert staging.read_text() == "print(1)\n"
+    file; copy2 onto itself used to raise SameFileError mid-build.
+
+    LA-1338: the pre-fix test copied the guard into the test body and
+    proved the copy worked -- production packaging was never invoked, so
+    the real guard could be deleted or miswired while the regression
+    stayed green. This now drives scripts.stages.stage06_package itself
+    with staging == destination, the exact crash shape."""
+    import argparse
+    import scripts.stages.stage06_package as pkg_mod
+    # BUILD_DIR is a module constant imported into stage06 -- chdir does
+    # not redirect it. Monkeypatch it so destination and staging coincide
+    # inside tmp_path, reproducing the exact -o build/<name> crash shape.
+    build_dir = str(tmp_path / "build")
+    monkeypatch.setattr(pkg_mod, "BUILD_DIR", build_dir)
+    os.makedirs(build_dir, exist_ok=True)
+    staging = os.path.join(build_dir, "x_obfuscated.py")
+    with open(staging, "w") as f:
+        f.write("print(1)\n")
+    from scripts.stages.stage06_package import stage_package
+    opts = argparse.Namespace(
+        include_original=False, sign_key_env="", ed25519_key_env="",
+        timing_traps=False, silent_degradation=False, ledger=False,
+        attestation=False, hpc_entangle=False, replay_poison=False,
+        oram=False, proof_sections=False,
+    )
+    # staging IS the destination: any copy2-onto-self crashes the stage.
+    stage_package("x_payload.py", staging, "x_obfuscated.py", opts)
+    with open(staging) as f:
+        assert f.read() == "print(1)\n", (
+            "same-file staging was corrupted or deleted by packaging")
 
 
 def test_final_resign_after_all_mutation_points():
