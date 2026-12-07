@@ -2357,10 +2357,13 @@ def _hoist_genexps(func):
 
 
 def compile_function(func, encoding, mask_rng=None, module_binds=frozenset(),
-                     extra_leading=(), cell_caps=()):
+                     extra_leading=(), cell_caps=(), frame_names=()):
     """Compile one FunctionDef -> (slots, code, params, defaults, n_posonly,
     sig_extra, nested). extra_leading: capture names prepended as leading
-    positional params (closure-conversion copies — write-once fragment)."""
+    positional params (closure-conversion copies — write-once fragment).
+    frame_names: additional frame-local names (`__class__` for the zero-arg
+    super rewrite) that compile to slot loads like ordinary locals but are
+    initialised by the emitted prologue, never by payload stores."""
     # genexp hoisting mutates the AST before any analysis: the prescan,
     # closure fragment analysis, and statement compile all see the
     # desugared shape. Synthetic defs inject as ordinary nested defs, so
@@ -2510,9 +2513,15 @@ def compile_function(func, encoding, mask_rng=None, module_binds=frozenset(),
     # this frame itself declares them nonlocal — read-only captures of a
     # cell-shared name must indirect exactly like writes.
     comp._cell_names |= set(cell_caps)
-    comp.local_names = set((_locals | set(bind_extra)) - comp._global_names)
+    comp.local_names = set((_locals | set(bind_extra)
+                            | set(frame_names)) - comp._global_names)
     for p in params + bind_extra:
         comp.slot(p)
+    for _fn2 in frame_names:
+        # prologue-initialised frame names (`__class__` from the zero-arg
+        # super rewrite): allocate the slot eagerly so the emitted init
+        # line can address it even when no payload load compiled first.
+        comp.slot(_fn2)
     # closure conversion: analyze nested defs, compile each inner unit
     # recursively with captures as leading positional params.
     comp._nested_map = {}
@@ -2758,7 +2767,8 @@ def _emit_nested_block(nested_out, encoding, seed, family):
 
 
 def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
-              encoding, seed, doc=None, sig_extra=None, has_yield=False):
+              encoding, seed, doc=None, sig_extra=None, has_yield=False,
+              prologue_names=()):
     """VM-A: switch/table dispatcher (if/elif opcode chain).
 
     Elif-branch order shuffled per seed (handler-layout diversification).
@@ -2774,7 +2784,13 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         bind_params.extend(n for n, _ in sig_extra[1])
         if sig_extra[2]:
             bind_params.append(sig_extra[2])
-    inits = "\n".join("    _slots[%d] = %s" % (slots[p], p) for p in bind_params if p in slots)
+    inits = "\n".join(
+        ["    _slots[%d] = %s" % (slots[p], p) for p in bind_params if p in slots]
+        # prologue-initialised frame names (the zero-arg super `__class__`
+        # cell): a free reference here is what makes the compiler create
+        # the closure cell in class bodies — exact by construction.
+        + ["    _slots[%d] = %s" % (slots[pn], pn)
+           for pn in prologue_names if pn in slots])
     branches = [
         ("ADD", "_b=_stack.pop();_a=_stack.pop();_stack.append(_a+_b)"),
         ("SUB", "_b=_stack.pop();_a=_stack.pop();_stack.append(_a-_b)"),
@@ -3047,7 +3063,8 @@ def _gen_loop_b(encoding):
 
 
 def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
-              encoding, seed, doc=None, sig_extra=None, has_yield=False):
+              encoding, seed, doc=None, sig_extra=None, has_yield=False,
+              prologue_names=()):
     """VM-B: threaded/indirect dispatcher (handler table + shared workers).
 
     Handlers are closures invoked as handlers[op](st); definition and
@@ -3066,7 +3083,13 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         bind_params.extend(n for n, _ in sig_extra[1])
         if sig_extra[2]:
             bind_params.append(sig_extra[2])
-    inits = "\n".join("    _slots[%d] = %s" % (slots[p], p) for p in bind_params if p in slots)
+    inits = "\n".join(
+        ["    _slots[%d] = %s" % (slots[p], p) for p in bind_params if p in slots]
+        # prologue-initialised frame names (the zero-arg super `__class__`
+        # cell): a free reference here is what makes the compiler create
+        # the closure cell in class bodies — exact by construction.
+        + ["    _slots[%d] = %s" % (slots[pn], pn)
+           for pn in prologue_names if pn in slots])
     defs = [
         "    def _h_const(st):\n        _s,_k,_c,_p,_r=st\n"
         "        _t=_c[_p][1]\n"
@@ -3420,6 +3443,309 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
 
 
 # ---------------------------------------------------------------------------
+# Emitted-dispatcher hygiene (namespace exactness)
+#
+# The emitted dispatcher is a real Python function whose PARAMETERS are the
+# payload's own parameter names — signature fidelity is the correctness
+# contract.  Those parameters share one Python local namespace with the
+# interpreter's runtime-support code, so a payload parameter named after a
+# builtin (`type`, `len`, `hash` — attrs uses exactly these) shadows the
+# builtin for the WHOLE dispatcher frame, support code included: the
+# constant-unmasking `type(_t) is tuple` then calls the payload value and
+# the artifact crashes or — worse, when the shadowing value is callable —
+# silently computes wrong semantics (measured on attrs' Attribute.__init__
+# 2026-12-07: TypeError 'NoneType' object is not callable at import).
+#
+# Two exactness rules follow:
+#
+#   1. NO bare builtin reference may survive in emitted support code.
+#      Every one is rewritten to an attribute access on the builtins
+#      module, imported inside the dispatcher under a collision-checked
+#      alias.  Semantics are unchanged: a bare builtin reference resolves
+#      through the same builtins-module attribute at runtime, so even
+#      monkeypatching observes identical behaviour.
+#   2. Payload parameter names that collide with emitter-internal locals
+#      (`_slots`, `_pc`, ...) refuse virtualization — never miscompile.
+#      These are pathological names; correctness is pass-through-exact.
+# ---------------------------------------------------------------------------
+
+_BUILTIN_NAMES = frozenset(dir(__import__("builtins")))
+
+
+def _frame_params(func):
+    """Every parameter name of one function frame (all forms)."""
+    out = set()
+    args = func.args
+    for a in (list(args.posonlyargs) + list(args.args) + list(args.kwonlyargs)):
+        out.add(a.arg)
+    if args.vararg:
+        out.add(args.vararg.arg)
+    if args.kwarg:
+        out.add(args.kwarg.arg)
+    return out
+
+
+def _frame_bindings(func):
+    """Non-parameter bindings of one function frame, nested def/lambda/
+    class interiors pruned (those are separate frames).  The nested
+    def/class statement binds its NAME in this frame.  Comprehension
+    targets bind in their own scope but are counted anyway:
+    over-conservative refusal is exact, under-conservative is not.
+    """
+    bound = set()
+
+    def walk(n, at_boundary):
+        # at_boundary: n itself starts a nested frame — record the binding
+        # it creates in THIS frame (def/class statements bind their name),
+        # but never descend into the nested interior.
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            bound.add(n.name)
+            return
+        if isinstance(n, ast.Lambda):
+            return
+        if isinstance(n, ast.Name) and isinstance(n.ctx, (ast.Store, ast.Del)):
+            bound.add(n.id)
+        elif isinstance(n, (ast.Import, ast.ImportFrom)):
+            for _a in n.names:
+                bound.add((_a.asname or _a.name).split(".")[0])
+        elif isinstance(n, ast.ExceptHandler) and n.name:
+            bound.add(n.name)
+        for child in ast.iter_child_nodes(n):
+            walk(child, True)
+
+    for stmt in func.body:
+        walk(stmt, False)
+    return bound
+
+
+def _emitted_frame_collisions(tree):
+    """Payload-exposed parameter names colliding with non-parameter
+    bindings in the SAME frame, for every frame in the emitted tree.
+
+    Scope-exactness: a collision inside one frame corrupts because Python
+    function scope is frame-wide — the support binding overwrites (or is
+    overwritten before) the parameter copy.  Names in sibling/nested
+    frames never interact, so per-frame analysis is the precise rule;
+    the only over-counting left is comprehension targets (conservative).
+    """
+    collisions = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            collisions |= (_frame_params(node) & _frame_bindings(node))
+    return collisions
+
+
+class _BuiltinCarrierRewrite(ast.NodeTransformer):
+    """Rewrite bare builtin loads in emitted support code to carrier
+    attribute accesses.
+
+    Exactness boundary — what may and may not be rewritten:
+
+    * REWRITTEN: every builtin-named Load inside function BODIES of the
+      emitted tree.  Those bodies are pure runtime-support code; the only
+      payload identifiers in them are the prologue init lines, protected
+      by id below.  Scoping cannot distinguish the two — a payload
+      parameter named `type` shadows support `type(...)` in exactly the
+      same namespace — so the distinction is positional, not scope-based.
+    * NEVER VISITED: argument defaults, annotations, decorator
+      expressions and returns.  Those are payload-derived source
+      fragments re-evaluated at def time in the ENCLOSING scope (module
+      or class body) — they must resolve exactly as the original did,
+      and the carrier alias does not even exist out there.
+    * PROTECTED: the init-line Name nodes `_slots[i] = <param>` — the
+      single position where support code legitimately reads a payload
+      parameter binding.
+    """
+
+    def __init__(self, alias, protected):
+        self.alias = alias
+        self.protected = protected
+
+    def visit_Name(self, node):
+        if (isinstance(node.ctx, ast.Load)
+                and node.id in _BUILTIN_NAMES
+                and node.id != self.alias
+                and id(node) not in self.protected):
+            return ast.copy_location(
+                ast.Attribute(
+                    value=ast.Name(id=self.alias, ctx=ast.Load()),
+                    attr=node.id, ctx=ast.Load()),
+                node)
+        return node
+
+    def _visit_body_only(self, node):
+        # descend into the body alone: defaults/annotations/decorators are
+        # enclosing-scope payload fragments (see class docstring).
+        node.body = [self.visit(s) for s in node.body]
+        return node
+
+    visit_FunctionDef = _visit_body_only
+    visit_AsyncFunctionDef = _visit_body_only
+    visit_ClassDef = _visit_body_only
+
+    def visit_Lambda(self, node):
+        node.body = self.visit(node.body)
+        return node
+
+
+def _init_line_protection(tree):
+    """id()s of the Name nodes in prologue init lines `_slots[i] = x`.
+
+    The init lines copy payload parameters into VM slots; the copy must
+    read the parameter even when its spelling is a builtin's.
+    """
+    protected = set()
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and isinstance(node.value, ast.Name)):
+            t = node.targets[0]
+            if (isinstance(t, ast.Subscript)
+                    and isinstance(t.value, ast.Name)
+                    and t.value.id == "_slots"):
+                protected.add(id(node.value))
+    return protected
+
+
+def _shadowproof_emitted(tree):
+    """Hygiene-protect one emitted dispatcher tree; raise _Unsupported on
+    a parameter/support-name collision (pass-through is the exact outcome).
+
+    Mutates *tree* in place: inserts the builtins-carrier import and
+    rewrites every free builtin reference to the carrier attribute form.
+    """
+    collision = _emitted_frame_collisions(tree)
+    if collision:
+        raise _Unsupported(
+            "payload parameter collides with dispatcher internals: %s"
+            % sorted(collision)[0])
+    # Collision-free carrier alias: avoid every parameter, every binding
+    # and every pre-existing identifier use in the tree.
+    used = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            used.add(node.id)
+        elif isinstance(node, ast.arg):
+            used.add(node.arg)
+        elif isinstance(node, ast.Attribute):
+            used.add(node.attr)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            used.add(node.name)
+    alias = None
+    for candidate in ("_nxv_bi",) + tuple("_nxv_bi_%d" % i for i in range(64)):
+        if candidate not in used:
+            alias = candidate
+            break
+    if alias is None:  # 65 colliding spellings — pathological; exact refusal
+        raise _Unsupported("no collision-free builtins carrier alias")
+    tree = _BuiltinCarrierRewrite(alias, _init_line_protection(tree)).visit(tree)
+    # Insert the carrier import as the first non-docstring statement of the
+    # dispatcher body: before any support code can run, after the docstring
+    # that must stay the leading statement for doc semantics.
+    func = tree if isinstance(tree, ast.FunctionDef) else tree.body[0]
+    insert_at = 0
+    if (func.body and isinstance(func.body[0], ast.Expr)
+            and isinstance(func.body[0].value, ast.Constant)
+            and isinstance(func.body[0].value.value, str)):
+        insert_at = 1
+    func.body.insert(insert_at, ast.Import(
+        names=[ast.alias(name="builtins", asname=alias)]))
+    return tree
+
+
+# ---------------------------------------------------------------------------
+# Zero-argument super() exactness
+#
+# Zero-arg super() is compiler magic: CPython adds an implicit `__class__`
+# closure cell to any method whose body mentions `super` or `__class__`,
+# and type.__new__ fills it with the class being created.  The VM executes
+# the body as data-driven bytecode — no compiler pass ever sees the method
+# body — so a virtualized `super()` loaded the bare builtin and crashed at
+# runtime with "super(): __class__ cell not found" (measured on
+# bulk/iterutils 2026-12-07).
+#
+# The exact fix rewrites `super()` -> `super(__class__, <firstposparam>)`
+# before compilation — CPython's own de-sugaring — and initialises the
+# `__class__` VM slot from a REAL free reference in the emitted dispatcher
+# prologue.  Because the dispatcher is defined in the same class body the
+# original method was, the compiler creates the cell and type.__new__
+# fills it: identical object under rebinding, metaclasses and inheritance,
+# read lazily at call time exactly like the original.
+# ---------------------------------------------------------------------------
+
+
+def _zeroarg_super_scan(func):
+    """(own_sites, nested_sites) zero-arg super() Call nodes in func.
+
+    own: directly in func's frame (nested def/lambda/class interiors
+    pruned).  nested: inside a nested boundary — the closure-conversion
+    units cannot carry the cell, so those refuse conservatively.
+    """
+    own = []
+    nested = []
+
+    def is_zas(node):
+        return (isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "super"
+                and not node.args and not node.keywords)
+
+    def walk(n, in_nested):
+        if n is not func and isinstance(
+                n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda,
+                    ast.ClassDef)):
+            in_nested = True
+        if is_zas(n):
+            (nested if in_nested else own).append(n)
+        for child in ast.iter_child_nodes(n):
+            walk(child, in_nested)
+
+    for stmt in func.body:
+        walk(stmt, False)
+    return own, nested
+
+
+def _class_cell_applicable(func, own_sites):
+    """True when zero-arg super in func's own frame can compile exactly.
+
+    The first positional parameter is CPython's implicit-instance channel;
+    a function without one raises RuntimeError deterministically in the
+    original and passes through instead.  `__class__` already bound in the
+    payload (parameter, assignment, import, global/nonlocal declaration)
+    conflates with the cell reference — pathological, refused exactly.
+    """
+    posparams = list(func.args.posonlyargs) + list(func.args.args)
+    if not posparams:
+        return False
+    for node in ast.walk(func):
+        if isinstance(node, ast.Name) and node.id == "__class__" and isinstance(
+                node.ctx, (ast.Store, ast.Del)):
+            return False
+        if isinstance(node, ast.arg) and node.arg == "__class__":
+            return False
+        if isinstance(node, (ast.Global, ast.Nonlocal)) and "__class__" in node.names:
+            return False
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            for _a in node.names:
+                if (_a.asname or _a.name.split(".")[0]) == "__class__":
+                    return False
+    return True
+
+
+def _rewrite_zeroarg_super(func, own_sites):
+    """Rewrite each own-frame zero-arg super() to the explicit two-arg
+    form.  Exact under the standard compilation as well: `__class__` in
+    the method body is precisely what triggers the cell in CPython, and
+    the first positional parameter is read live at the same point."""
+    first = (list(func.args.posonlyargs) + list(func.args.args))[0].arg
+    for call in own_sites:
+        call.args = [
+            ast.copy_location(ast.Name(id="__class__", ctx=ast.Load()), call),
+            ast.copy_location(ast.Name(id=first, ctx=ast.Load()), call),
+        ]
+    return func
+
+
+# ---------------------------------------------------------------------------
 # Transformer (selective, opt-in, default OFF)
 # ---------------------------------------------------------------------------
 
@@ -3478,6 +3804,18 @@ class VMDispatchTransformer(ast.NodeTransformer):
         self.generic_visit(node)
         return node
 
+    def visit_ClassDef(self, node):
+        # Track direct class-body context: zero-arg super() exactness needs
+        # it (module-level functions using super() pass through; methods
+        # rewrite to the explicit form — see _zeroarg_super_scan).
+        prev = getattr(self, "_in_class", False)
+        self._in_class = True
+        try:
+            self.generic_visit(node)
+        finally:
+            self._in_class = prev
+        return node
+
     def visit_FunctionDef(self, node):
         # Module-level only: nested defs are skipped by eligibility
         # (closure cells unsupported), and generic_visit still descends
@@ -3497,8 +3835,29 @@ class VMDispatchTransformer(ast.NodeTransformer):
         if self.rng.random() > self.probability:
             self.stats["skipped"] += 1
             return node
+        # Zero-arg super() exactness: the VM executes the body as data, so
+        # the compiler magic that fills the `__class__` cell never fires.
+        # Methods with an applicable shape rewrite to the explicit two-arg
+        # form BEFORE compile — the rewrite itself is semantics-exact even
+        # unvirtualized (CPython de-sugars zero-arg super to precisely
+        # this), so the mutation is safe whatever compile decides.
+        # Everything else (module-level functions, no-positional-param
+        # shapes, nested super sites, `__class__` binding conflation)
+        # passes through unmodified: the original behaviour — including
+        # the deterministic RuntimeError — is preserved by construction.
+        needs_class_cell = False
+        own_zas, nested_zas = _zeroarg_super_scan(node)
+        if own_zas or nested_zas:
+            in_class = getattr(self, "_in_class", False)
+            if (not in_class) or nested_zas or (
+                    not _class_cell_applicable(node, own_zas)):
+                self.stats["skipped"] += 1
+                return node
+            _rewrite_zeroarg_super(node, own_zas)
+            needs_class_cell = True
         try:
-            rewritten = self._rewrite(node)
+            rewritten = self._rewrite(
+                node, prologue_names=("__class__",) if needs_class_cell else ())
             if node.decorator_list:
                 # decorator application happens at runtime against the
                 # real emitted function — correct by construction.
@@ -3523,7 +3882,7 @@ class VMDispatchTransformer(ast.NodeTransformer):
             self._in_func = prev
         return node
 
-    def _rewrite(self, node):
+    def _rewrite(self, node, prologue_names=()):
         import hashlib as _hl
         enc_seed = "%s:%s:%s" % (self.seed, self.family, node.name)
         encoding = _encoding(enc_seed, self.family)
@@ -3532,7 +3891,8 @@ class VMDispatchTransformer(ast.NodeTransformer):
             "little"))
         slots, code, params, defaults, n_posonly, sig_extra, nested_out = compile_function(
             node, encoding, mask_rng,
-            module_binds=getattr(self, '_module_binds', frozenset()))
+            module_binds=getattr(self, '_module_binds', frozenset()),
+            frame_names=tuple(prologue_names))
         _lg = encoding["LOAD_GLOBAL"]
         _la = encoding["LOAD_ATTR"]
         _co = encoding.get("CONST")
@@ -3568,11 +3928,11 @@ class VMDispatchTransformer(ast.NodeTransformer):
             # in the dispatcher frame, everything else stays threaded.
             src = emit_vm_b(node.name, params, defaults, n_posonly,
                             slots, code, encoding, enc_seed, doc, sig_extra,
-                            has_yield=has_yield)
+                            has_yield=has_yield, prologue_names=prologue_names)
         else:
             src = emit_vm_a(node.name, params, defaults, n_posonly,
                             slots, code, encoding, enc_seed, doc, sig_extra,
-                            has_yield=has_yield)
+                            has_yield=has_yield, prologue_names=prologue_names)
         if nested_out:
             # uniform closure-factory injection for both families: real nested
             # defs inside the dispatcher, bound per payload def-statement.
@@ -3587,6 +3947,14 @@ class VMDispatchTransformer(ast.NodeTransformer):
                           lambda _m: _blk + "\n    _stack = []", src, count=1)
 
         new_tree = ast.parse(src)
+        # Namespace hygiene (exactness): the dispatcher frame shares one
+        # Python local namespace between payload parameters and runtime
+        # support code.  Builtin shadowing by payload parameters silently
+        # corrupts or crashes the interpreter loop (measured on attrs
+        # 2026-12-07) — rewrite every free builtin reference to a carrier
+        # attribute access; collide-with-internals parameter names raise
+        # _Unsupported here, which the caller treats as pass-through.
+        new_tree = _shadowproof_emitted(new_tree)
         ast.fix_missing_locations(new_tree)
         self.stats["virtualized"] += 1
         return new_tree.body[0]
