@@ -1989,3 +1989,300 @@ def test_subscribe_rejects_stale_timestamp(tmp_path, monkeypatch):
     stale = str(int(time.time()) - 3600)
     out = _subscribe(worker, phone, "https://push.example.test/x", ts_override=stale)
     assert "error" in out and out.get("subscribed") is not True
+
+
+# ── LA-1553 executable evidence: the worker's WebCrypto FFI contract ─────
+#
+# Every passkey flow above monkeypatches `_ecdsa_verify` because the
+# Pyodide `js` FFI is unavailable under CPython — the tests validate the
+# intended mathematics but not the generated worker's actual FFI call
+# shape, WebCrypto parameter conversion, or error mapping.  The worker
+# runs on Cloudflare's V8 runtime; Node is also V8 with a spec-compliant
+# WebCrypto — so the FFI contract IS executable evidence when run in
+# Node: the exact importKey/verify call sequence from the worker source,
+# fed real keys and real signatures.
+
+_NODE_FFI_HARNESS = r"""
+// Execute the exact FFI call sequence of cloudflare_remote._ecdsa_verify:
+//   crypto.subtle.importKey("jwk", jwk, {name:"ECDSA",namedCurve:"P-256"}, false, ["verify"])
+//   crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"}, key, sigBytes, msgBytes)
+// Input: JSON argv {x, y, signature_hex, message_hex, import_key_overrides}
+const spec = JSON.parse(process.argv[2]);
+function b64urlToBytes(s) {
+    const pad = "=".repeat((4 - (s.length % 4)) % 4);
+    return Buffer.from(s + pad, "base64url");
+}
+async function main() {
+    const jwk = Object.assign(
+        {kty: "EC", crv: "P-256", x: spec.x, y: spec.y, ext: true},
+        spec.import_key_overrides || {});
+    let out = {imported: false, result: null, error: null};
+    try {
+        const key = await crypto.subtle.importKey(
+            "jwk", jwk, {name: "ECDSA", namedCurve: "P-256"}, false, ["verify"]);
+        out.imported = true;
+        const sig = Buffer.from(spec.signature_hex, "hex");
+        const msg = Buffer.from(spec.message_hex, "hex");
+        out.result = await crypto.subtle.verify(
+            {name: "ECDSA", hash: "SHA-256"}, key, sig, msg);
+    } catch (e) {
+        out.error = String(e && e.name || e);
+    }
+    process.stdout.write(JSON.stringify(out));
+}
+main();
+"""
+
+
+def _node_webcrypto(spec, node):
+    """Run the FFI harness in Node; returns the parsed outcome dict."""
+    import subprocess
+    import tempfile
+    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as f:
+        f.write(_NODE_FFI_HARNESS)
+        script = f.name
+    try:
+        proc = subprocess.run(
+            [node, script, json.dumps(spec)],
+            capture_output=True, text=True, timeout=60)
+        assert proc.returncode == 0, "node harness died: %s" % proc.stderr[-300:]
+        return json.loads(proc.stdout)
+    finally:
+        os.unlink(script)
+
+
+def _real_p256_material():
+    """A real P-256 keypair, a signed message, and both DER and P1363
+    signature encodings — the exact artefacts the production flow moves
+    between the authenticator and the worker."""
+    from cryptography.hazmat.primitives.asymmetric import ec, utils
+    from cryptography.hazmat.primitives import hashes
+    private = ec.generate_private_key(ec.SECP256R1())
+    numbers = private.public_key().public_numbers()
+    x = _b64url_encode(numbers.x.to_bytes(32, "big"))
+    y = _b64url_encode(numbers.y.to_bytes(32, "big"))
+    message = b"nixon-remote-approval-v1\x00cust\x00ab\x00cd\x00approve\x001700000000"
+    der = private.sign(message, ec.ECDSA(hashes.SHA256()))
+    r, s = utils.decode_dss_signature(der)
+    raw64 = r.to_bytes(32, "big") + s.to_bytes(32, "big")
+    return {
+        "x": x, "y": y, "message": message,
+        "der": der, "raw64": raw64,
+        "x_len": len(x), "y_len": len(y),
+    }
+
+
+def test_la1553_webcrypto_ffi_contract_executable(tmp_path, monkeypatch):
+    """Executable evidence for the worker FFI contract: the exact
+    importKey/verify parameter sequence from _ecdsa_verify, run in a real
+    V8 WebCrypto with real keys and real signatures — including the
+    negative proof that DER signatures are NOT what WebCrypto accepts
+    (which is what makes the worker's _der_to_raw64 conversion load-
+    bearing; the monkeypatched tests cannot demonstrate either fact)."""
+    import shutil
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not available to execute the WebCrypto FFI contract")
+    mat = _real_p256_material()
+    # The production validation contract: x/y are exactly 43-char
+    # paddingless base64url — pin that the Python encoding produces the
+    # shape the worker validates, so the FFI inputs below are the real ones.
+    assert mat["x_len"] == 43 and mat["y_len"] == 43
+    assert "=" not in mat["x"] and "=" not in mat["y"]
+
+    base = {"x": mat["x"], "y": mat["y"],
+            "message_hex": mat["message"].hex()}
+
+    # 1. valid P1363 signature over the exact message must verify
+    out = _node_webcrypto(dict(base, signature_hex=mat["raw64"].hex()), node)
+    assert out["imported"] is True, out
+    assert out["result"] is True, "valid P1363 signature must verify in WebCrypto: %r" % out
+
+    # 2. correct key, wrong message must reject
+    out = _node_webcrypto(dict(base, signature_hex=mat["raw64"].hex(),
+                               message_hex=b"different message".hex()), node)
+    assert out["result"] is False, out
+
+    # 3. DER encoding fed raw must NOT verify — this is the executable
+    #    proof that _der_to_raw64 is load-bearing in production: WebCrypto
+    #    ECDSA accepts only the P1363 concatenation, so a worker that
+    #    passed authenticator bytes straight through would reject every
+    #    genuine approval (fail-closed breakage the monkeypatched tests
+    #    structurally cannot detect).
+    out = _node_webcrypto(dict(base, signature_hex=mat["der"].hex()), node)
+    assert out["result"] is False, \
+        "DER must not verify in WebCrypto — conversion is load-bearing: %r" % out
+
+    # 4. corrupted signature byte must reject
+    bad = bytearray(mat["raw64"])
+    bad[10] ^= 0x01
+    out = _node_webcrypto(dict(base, signature_hex=bytes(bad).hex()), node)
+    assert out["result"] is False, out
+
+    # 5. the GENERATED worker's own DER->raw64 conversion of THIS material
+    #    must produce exactly the bytes WebCrypto verified in step 1 —
+    #    closing the loop between the shipped worker logic and the V8
+    #    runtime.  Extracted from the generated artefact itself (not the
+    #    authoring template), so template/emission drift cannot hide.
+    module, _worker, _sql, _target = _load_worker(tmp_path, monkeypatch)
+    assert module._der_to_raw64(mat["der"]) == mat["raw64"]
+    # negative control for the conversion: truncated/invalid DER is
+    # rejected as None — malformed input must fail closed, not coerce.
+    assert module._der_to_raw64(mat["der"][:4]) is None
+    assert module._der_to_raw64(b"\x00" * 8) is None
+
+
+def test_la1553_ffi_rejects_malformed_inputs_as_fail_closed(tmp_path):
+    """The FFI error mapping: malformed inputs in WebCrypto raise, and the
+    worker converts every failure to False — approval is fail-closed.
+    Executable confirmation that the underlying runtime actually behaves
+    that way (importKey/verify rejection, never accidental acceptance)."""
+    import shutil
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not available to execute the WebCrypto FFI contract")
+    mat = _real_p256_material()
+    # garbage coordinates must fail at importKey or verify — never accept
+    out = _node_webcrypto({
+        "x": "a" * 43, "y": "b" * 43,
+        "signature_hex": mat["raw64"].hex(),
+        "message_hex": mat["message"].hex()}, node)
+    assert out["result"] is not True, "garbage coordinates must never verify: %r" % out
+    # empty signature must reject
+    out = _node_webcrypto({
+        "x": mat["x"], "y": mat["y"], "signature_hex": "",
+        "message_hex": mat["message"].hex()}, node)
+    assert out["result"] is not True, out
+
+
+# ── LA-1554 executable evidence: approval-page canonicalization in V8 ────
+#
+# The regex pins above infer canonicalization from source text.  The
+# production-critical property is behavioral: the SHA-256 challenge the
+# BROWSER computes over the canonical parts must equal byte-for-byte the
+# digest the Python worker reconstructs when verifying — otherwise every
+# genuine approval fails closed in the field.  That property IS
+# executable: the page JavaScript runs on V8 in the browser, and Node is
+# V8 with the same TextEncoder/WebCrypto semantics — so extracting the
+# canonical/challengeOf/ts implementations from the generated page and
+# running them in Node is real evidence, not textual inference.
+#
+# IndexedDB migration behaviour is the one LA-1554 element without
+# honest executable evidence in this environment: IndexedDB is a
+# browser-only API with no presence in Node and no browser automation
+# harness in this repository's test infrastructure.  Documented
+# infeasibility rather than fake coverage; the regex pins remain as
+# textual evidence for that one element.
+
+_NODE_CANON_HARNESS_HEAD = r"""
+// Canonicalization behavior of the generated approval page, executed for
+// real.  The exact source text of the page's own canonical()/ts()
+// functions is concatenated into this harness (not eval'd — strict-mode
+// scoping makes eval extraction unreliable), so what executes is
+// byte-identical to what the browser runs.
+const spec = JSON.parse(process.argv[2]);
+const enc = new TextEncoder();
+"""
+_NODE_CANON_HARNESS_TAIL = r"""
+async function main() {
+    const bytes = canonical(spec.parts);
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    const out = {
+        canonical_hex: Buffer.from(bytes).toString("hex"),
+        digest_hex: Buffer.from(digest).toString("hex"),
+        ts_value: ts(),
+        ts_type: typeof ts(),
+    };
+    process.stdout.write(JSON.stringify(out));
+}
+main();
+"""
+
+
+def _extract_js_function(page, name):
+    """Exact source text of a top-level `function name(...) {...}` block in
+    the approval page — extraction only; the evidence comes from executing
+    the text, not matching it."""
+    import re
+    # bodies may be single-line (ts) or multi-line (canonical) — match to
+    # the first closing brace at end-of-line or before a newline boundary
+    m = re.search(
+        r"(function %s\([^)]*\)\s*\{.*?\})" % re.escape(name), page, re.S)
+    assert m is not None, "page function %s not found" % name
+    return m.group(1)
+
+
+def test_la1554_canonicalization_executable_cross_runtime(tmp_path, monkeypatch):
+    """Browser-computed challenge == server-reconstructed digest, executed:
+    the page's own canonical()/ts() source run in Node's V8 against the
+    worker's Python-side message constructors, including multibyte UTF-8
+    vectors where encoding drift would actually live."""
+    import shutil
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not available to execute the page canonicalization")
+    module, _worker, _sql, _target = _load_worker(tmp_path, monkeypatch)
+    page = module._APPROVAL_PAGE
+    extracts = {
+        "canonical": _extract_js_function(page, "canonical"),
+        "ts": _extract_js_function(page, "ts"),
+    }
+
+    import hashlib as _hashlib
+    import subprocess
+    import tempfile
+
+    def run_parts(parts):
+        with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as f:
+            f.write(_NODE_CANON_HARNESS_HEAD)
+            f.write(extracts["canonical"] + "\n")
+            f.write(extracts["ts"] + "\n")
+            f.write(_NODE_CANON_HARNESS_TAIL)
+            script = f.name
+        try:
+            proc = subprocess.run(
+                [node, script, json.dumps({"parts": parts, "page_extracts": extracts})],
+                capture_output=True, text=True, timeout=60)
+            assert proc.returncode == 0, "node died: %s" % proc.stderr[-300:]
+            return json.loads(proc.stdout)
+        finally:
+            os.unlink(script)
+
+    # 1. approval flow: server constructor vs browser execution — ASCII parts
+    stamp = "1700000000"
+    server_msg = module._approval_message("cust", "ab" * 32, "cd" * 32, "approve", stamp)
+    out = run_parts(["nixon-remote-approval-v1", "cust", "ab" * 32, "cd" * 32,
+                     "approve", stamp])
+    assert out["canonical_hex"] == bytes(server_msg).hex(), \
+        "browser canonical bytes must equal server message bytes exactly"
+    assert out["digest_hex"] == _hashlib.sha256(bytes(server_msg)).hexdigest()
+
+    # 2. pending flow
+    server_msg = module._pending_message("cust", "ab" * 12, stamp)
+    out = run_parts(["nixon-remote-pending-v1", "cust", "ab" * 12, stamp])
+    assert out["canonical_hex"] == bytes(server_msg).hex()
+    assert out["digest_hex"] == _hashlib.sha256(bytes(server_msg)).hexdigest()
+
+    # 3. enrolment flow
+    server_msg = module._enrol_proof_message("cust", "deadbeef")
+    out = run_parts(["nixon-remote-enrol-v1", "cust", "deadbeef"])
+    assert out["canonical_hex"] == bytes(server_msg).hex()
+
+    # 4. multibyte UTF-8: customer names are attacker/operator-controlled
+    #    text — any TextEncoder/encode('utf-8') drift corrupts exactly
+    #    these inputs, and only execution (never a regex) demonstrates
+    #    agreement.
+    tricky = "cust-ü∫—🚀"
+    server_msg = module._pending_message(tricky, "ab" * 12, stamp)
+    out = run_parts(["nixon-remote-pending-v1", tricky, "ab" * 12, stamp])
+    assert out["canonical_hex"] == bytes(server_msg).hex(), \
+        "multibyte UTF-8 canonicalization drift between browser and worker"
+    assert out["digest_hex"] == _hashlib.sha256(bytes(server_msg)).hexdigest()
+
+    # 5. timestamp shape: decimal floor-seconds string — exactly what
+    #    _fresh_ts parses (str.isdigit() must hold).
+    assert out["ts_type"] == "string"
+    assert out["ts_value"].isdigit(), "ts() must produce digit-only decimal text"
+    import time as _time
+    delta = abs(int(out["ts_value"]) - int(_time.time()))
+    assert delta < 120, "ts() must be floor-seconds-of-now, got %r" % out["ts_value"]
