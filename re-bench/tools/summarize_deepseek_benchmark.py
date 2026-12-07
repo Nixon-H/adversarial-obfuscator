@@ -19,6 +19,52 @@ def iter_rows():
             sc=score_ai_benchmark.score_result(d)
             yield {'root':root.name,'file':str(f.relative_to(ROOT)),'variant':d.get('variant'),'scenario':d.get('scenario'),'model':d.get('model'),'attempt':d.get('attempt'),'result':d,'score':sc}
 
+PLANNED_ATTEMPTS_PER_PAIR=5
+
+
+def attempt_aware_coverage(rows,valid,planned):
+    """Measure completion as valid independent attempts, not pair presence.
+
+    LA-1144: one valid attempt plus four provider/malformed/failed attempts is
+    partial coverage.  Counts are capped at the planned five per pair so a
+    duplicate/extra record cannot make coverage exceed 100%.
+    """
+    pair_total={}
+    pair_valid={}
+    for r in rows:
+        key=(r.get('variant'),r.get('scenario'))
+        pair_total[key]=pair_total.get(key,0)+1
+    for r in valid:
+        key=(r.get('variant'),r.get('scenario'))
+        pair_valid[key]=pair_valid.get(key,0)+1
+    detail=[]
+    capped_valid_total=0
+    fully=0
+    present=0
+    partial=0
+    for v,sc in sorted(planned):
+        key=(v,sc)
+        raw_valid=pair_valid.get(key,0)
+        capped=min(raw_valid,PLANNED_ATTEMPTS_PER_PAIR)
+        capped_valid_total+=capped
+        if capped:
+            present+=1
+        if capped>=PLANNED_ATTEMPTS_PER_PAIR:
+            fully+=1
+        elif capped:
+            partial+=1
+        detail.append({'variant':v,'scenario':sc,
+                       'valid_attempts':capped,
+                       'raw_valid_records':raw_valid,
+                       'recorded_attempts':pair_total.get(key,0),
+                       'planned_attempts':PLANNED_ATTEMPTS_PER_PAIR})
+    denominator=len(planned)*PLANNED_ATTEMPTS_PER_PAIR
+    return {'fully_attempted_pairs':fully,
+            'partially_attempted_pairs':partial,
+            'valid_attempt_ratio':round(capped_valid_total/denominator,6) if denominator else 0,
+            'pair_presence_ratio':round(present/len(planned),6) if planned else 0,
+            'pair_detail':detail}
+
 def main():
     rows=list(iter_rows())
     valid=[r for r in rows if r['score'].get('structurally_valid')]
@@ -45,29 +91,10 @@ def main():
         scenarios=sorted({s for v,s in combos})
     planned=[(v,s) for v in variants for s in scenarios]
     valid_covered=combos
-    # LA-1144: pair-level coverage hid attempt instability -- one valid
-    # attempt counted the same as five.  Coverage is now attempt-aware:
-    # every planned pair reports its valid-attempt count.
-    PLANNED_ATTEMPTS_PER_PAIR=5
-    pair_valid={}
-    pair_total={}
-    for r in rows:
-     key=(r['variant'],r['scenario'])
-     pair_total[key]=pair_total.get(key,0)+1
-    for r in valid:
-     key=(r['variant'],r['scenario'])
-     pair_valid[key]=pair_valid.get(key,0)+1
-    pair_detail=[{'variant':v,'scenario':s,
-                  'valid_attempts':pair_valid.get((v,s),0),
-                  'recorded_attempts':pair_total.get((v,s),0),
-                  'planned_attempts':PLANNED_ATTEMPTS_PER_PAIR}
-                 for v,s in sorted(planned)]
-    fully_covered=sum(1 for v,s in planned if pair_valid.get((v,s),0)>=PLANNED_ATTEMPTS_PER_PAIR)
-    attempt_cov={'fully_attempted_pairs':fully_covered,
-                 'partially_attempted_pairs':len(valid_covered)-fully_covered,
-                 'valid_attempt_ratio':round(sum(pair_valid.values())/(len(planned)*PLANNED_ATTEMPTS_PER_PAIR),6) if planned else 0,
-                 'pair_detail':pair_detail}
-    out={'generated':time.time(),'model':'opencode-go/deepseek-v4.1-flash','roots':['ai_benchmark'+x for x in CORE_SUFFIXES],'records':len(rows),'valid_records':len(valid),'invalid_records':len(invalid),'valid_scenario_variant_pairs':len(valid_covered),'planned_pairs':len(planned),'coverage_ratio':round(len(valid_covered)/len(planned),6) if planned else 0,'attempt_aware_coverage':attempt_cov,'markers':markers,'fix_requiring_markers':[m for m in markers if m['requires_product_fix']],'invalid_by_category':{},'scores':[{'variant':r['variant'],'scenario':r['scenario'],'root':r['root'],'total':r['score'].get('total'),'valid':r['score'].get('structurally_valid'),'failure_category':r['score'].get('failure_category'),'secret_recovered':r['score'].get('secret_recovered'),'independent_solution_all_passed':r['score'].get('independent_solution_all_passed'),'payload_plaintext_recovered':r['score'].get('payload_plaintext_recovered')} for r in rows]}
+    # LA-1144: coverage is attempt-aware; pair presence is reported only as
+    # a separate diagnostic and must never be read as matrix completion.
+    attempt_cov=attempt_aware_coverage(rows,valid,planned)
+    out={'generated':time.time(),'model':'opencode-go/deepseek-v4.1-flash','roots':['ai_benchmark'+x for x in CORE_SUFFIXES],'records':len(rows),'valid_records':len(valid),'invalid_records':len(invalid),'valid_scenario_variant_pairs':len(valid_covered),'planned_pairs':len(planned),'coverage_ratio':attempt_cov['valid_attempt_ratio'],'pair_presence_ratio':attempt_cov['pair_presence_ratio'],'attempt_aware_coverage':attempt_cov,'markers':markers,'fix_requiring_markers':[m for m in markers if m['requires_product_fix']],'invalid_by_category':{},'scores':[{'variant':r['variant'],'scenario':r['scenario'],'root':r['root'],'total':r['score'].get('total'),'valid':r['score'].get('structurally_valid'),'failure_category':r['score'].get('failure_category'),'secret_recovered':r['score'].get('secret_recovered'),'independent_solution_all_passed':r['score'].get('independent_solution_all_passed'),'payload_plaintext_recovered':r['score'].get('payload_plaintext_recovered')} for r in rows]}
     for r in invalid:
         cat=r['score'].get('failure_category') or 'unknown';out['invalid_by_category'][cat]=out['invalid_by_category'].get(cat,0)+1
     path=RAW/'deepseek_benchmark_aggregate.json'

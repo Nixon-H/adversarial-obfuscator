@@ -12,7 +12,9 @@ STATUS=Path('/home/nixon/absmax-scratch/deepseek-matrix-chain-status.json')
 LOCK=Path('/home/nixon/absmax-scratch/deepseek-matrix-chain.lock')
 
 
-def run_one_matrix(matrix_id,variants,cloud=False,max_provider_retries=2):
+def run_one_matrix(matrix_id,variants,cloud=False,max_provider_retries=2,
+                   log_root=Path('/home/nixon/absmax-scratch'),
+                   status_root=Path('/home/nixon/absmax-scratch')):
     env=dict(os.environ)
     env['ABSMAX_PROFILE_MATRIX_ID']=matrix_id
     if cloud:
@@ -21,7 +23,7 @@ def run_one_matrix(matrix_id,variants,cloud=False,max_provider_retries=2):
     results_dir=ROOT/'re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS'/('ai_benchmark_profile_matrix_'+matrix_id)/'results'
     passes=[]
     for pass_no in range(max_provider_retries+1):
-        logbase=Path('/home/nixon/absmax-scratch/profile-matrix-'+matrix_id+'-pass'+str(pass_no+1))
+        logbase=Path(log_root)/('profile-matrix-'+matrix_id+'-pass'+str(pass_no+1))
         with open(str(logbase)+'.out','ab') as out, open(str(logbase)+'.err','ab') as err:
             cp=subprocess.run([sys.executable,str(RUNNER),'--variants',variants,'--scenarios',SCENARIOS,'--attempts','1','--model',MODEL],cwd=str(ROOT),env=env,stdout=out,stderr=err)
         archived=0
@@ -34,7 +36,7 @@ def run_one_matrix(matrix_id,variants,cloud=False,max_provider_retries=2):
             # clean pass: runner succeeded and nothing provider-invalid
             # remained -- further retries would only repeat cost
             break
-    status_path=Path('/home/nixon/absmax-scratch/profile-matrix-'+matrix_id+'-status.json')
+    status_path=Path(status_root)/('profile-matrix-'+matrix_id+'-status.json')
     try: status=json.loads(status_path.read_text())
     except Exception: status={}
     return {'matrix_id':matrix_id,'variants':variants,'cloud':cloud,'passes':passes,'status_path':str(status_path),'complete':bool(status.get('complete')),'jobs_planned':status.get('jobs_planned'),'jobs_completed':status.get('completed')}
