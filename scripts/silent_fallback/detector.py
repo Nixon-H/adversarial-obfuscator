@@ -28,7 +28,8 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _ROOT)
 
 # Functions considered as logging/reporting calls for fallback classification.
-LOG_FUNCTIONS = {"log", "logging", "warn", "warning", "print", "info", "error", "critical", "debug"}
+LOG_FUNCTIONS = {"log", "logging", "warn", "warning", "info", "error", "critical", "debug"}
+# LA-1468: bare print() is unstructured stdout, not operator-grade logging.
 
 
 class Classification(Enum):
@@ -82,6 +83,8 @@ class SilentFallbackDetector:
     def __init__(self, scan_root: str):
         self.scan_root = scan_root
         self.findings: list[SilentFallbackFinding] = []
+        # LA-1471: parse/read failures are unverified coverage, not silence.
+        self.scan_errors: list[dict[str, str]] = []
 
     def detect_silent_fallbacks(self) -> dict[str, Any]:
         """
@@ -105,6 +108,7 @@ class SilentFallbackDetector:
             for f in files
             if f.endswith(".py")
         )
+        self.scan_errors = []
         for file_path in py_files:
             findings.extend(self._scan_file(file_path))
 
@@ -132,6 +136,7 @@ class SilentFallbackDetector:
             "total_silent": total_silent,
             "total_findings": total,
             "silent_fallback_score": silent_fallback_score,
+            "scan_errors": list(self.scan_errors),
         }
 
     def _scan_file(self, file_path: str) -> list[SilentFallbackFinding]:
@@ -152,7 +157,12 @@ class SilentFallbackDetector:
             with open(file_path, encoding="utf-8", errors="replace") as f:
                 source = f.read()
             tree = ast.parse(source, filename=file_path)
-        except (SyntaxError, UnicodeDecodeError, OSError):
+        except (SyntaxError, UnicodeDecodeError, OSError) as exc:
+            self.scan_errors.append({
+                "file_path": file_path,
+                "error_type": type(exc).__name__,
+                "error": str(exc)[:200],
+            })
             return findings
 
         for node in ast.walk(tree):

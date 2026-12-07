@@ -120,7 +120,9 @@ def test_a_v3_pack_without_its_nonce_is_refused_not_downgraded():
 # ── v2 stays loadable, and v2 still carries the weakness ──────────────
 
 def test_a_v2_pack_is_refused_by_default():
-    """LA-1388: the spliceable v2 format is refused unless the operator
+    """LA-1388/LA-1389: this is an explicitly malformed hybrid downgrade
+    control, not a claim that it is a genuine v2 artifact; genuine legacy
+    compatibility is opt-in and separately constrained.  The spliceable v2 format is refused unless the operator
     explicitly accepts the exposure for a genuine legacy artifact."""
     pack = ss.split_sealed(b"legacy-compat" * 20, sections=4, key=KEY,
                            nonce_seed=b"lc")

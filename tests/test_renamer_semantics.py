@@ -309,9 +309,19 @@ def test_module_order_preserved():
     code = generate_variant(src, 0, {"master_seed": 7, "pass_sets": [PASSES]})
     ns2 = {}
     exec(compile(code, "<variant>", "exec"), ns2)  # NameError here = reorder bug
-    result_bindings = [(name, value) for name, value in ns2.items() if value == 55]
-    assert len(result_bindings) == 1
-    assert result_bindings[0][0] != "RESULT", "the module result binding was not renamed"
+    # LA-1496: identify the transformed binding by source position, not by
+    # the collision-prone value 55.  The original module has exactly one
+    # top-level assignment; the variant must preserve that positional binding.
+    import ast as _ast
+    orig_targets = [n.targets[0].id for n in _ast.parse(src).body
+                    if isinstance(n, _ast.Assign) and isinstance(n.targets[0], _ast.Name)]
+    variant_targets = [n.targets[0].id for n in _ast.parse(code).body
+                       if isinstance(n, _ast.Assign) and isinstance(n.targets[0], _ast.Name)]
+    assert orig_targets == ["RESULT"]
+    assert len(variant_targets) >= 1
+    renamed = variant_targets[-1]
+    assert renamed != "RESULT", "the module result binding was not renamed"
+    assert ns2[renamed] == 55
 
 
 def test_module_binding_use_agreement():

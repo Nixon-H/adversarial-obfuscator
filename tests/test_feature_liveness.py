@@ -85,10 +85,27 @@ class TestCallGraphIsNotANameMatch:
             "transient manager must be forgotten, not dropped at block end"
 
     def test_init_runtime_actually_parsed(self):
+        """LA-1346: parser correctness is checked on exact synthetic
+        positive/negative controls; production extraction then only has to
+        prove the expected entry wiring, not an arbitrary source length."""
         from scripts.reachability import rust_callgraph as cg
-        body = cg.init_runtime_body()
-        assert len(body) > 1000, "failed to extract init_runtime body"
-        assert "selfdestruct" in body
+        synthetic = (
+            "pub fn init_runtime() {\n"
+            "    // a brace in a comment } must not end extraction\n"
+            "    let s = \"} not a boundary\";\n"
+            "    selfdestruct::arm();\n"
+            "}\n"
+            "pub fn unrelated() { unreachable!() }\n"
+        )
+        body = cg.init_runtime_body(synthetic)
+        assert "selfdestruct::arm();" in body
+        assert "unrelated" not in body
+        assert body.count("unreachable!()") == 0
+        negative = cg.init_runtime_body("pub fn other() { selfdestruct::arm(); }")
+        assert negative == ""
+
+        production = cg.init_runtime_body()
+        assert "selfdestruct" in production, "failed to extract init_runtime body"
 
 
 class TestFlagState:

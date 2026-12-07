@@ -143,7 +143,9 @@ class TestSilentFallbackDetectorPositive:
         _make_file(tmpdir, "test_printed.py", code)
         detector = SilentFallbackDetector(str(tmpdir))
         result = detector.detect_silent_fallbacks()
-        assert result["classification_stats"].get("logged", 0) >= 1
+        # LA-1468: print() is unstructured stdout, not logging/reporting.
+        assert result["classification_stats"].get("logged", 0) == 0
+        assert result["total_silent"] >= 1
 
     def test_multiple_files(self, tmpdir):
         code1 = (
@@ -260,6 +262,11 @@ class TestSilentFallbackDetectorNegative:
         detector = SilentFallbackDetector(str(tmpdir))
         result = detector.detect_silent_fallbacks()
         assert result["total_findings"] == 0
+        # LA-1471: malformed input is explicitly unverified coverage, never
+        # indistinguishable from a clean scan.
+        assert len(result["scan_errors"]) == 1
+        assert result["scan_errors"][0]["error_type"] == "SyntaxError"
+        assert result["scan_errors"][0]["file_path"].endswith("bad.py")
 
     def test_multiple_exception_tuple_downgrade_is_flagged(self, tmpdir):
         # LA-1467: tuple handlers do not excuse the downgrade either.
