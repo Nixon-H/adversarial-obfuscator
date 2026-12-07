@@ -158,6 +158,42 @@ def test_enum_windows_guarded(monkeypatch):
     assert mod.enum_loaded_drivers() == []
 
 
+def test_enum_windows_logic_against_simulated_psapi(monkeypatch):
+    """LA-1519: the pre-fix coverage proved only that failure returns [] --
+    the enumeration LOGIC (count arithmetic, capping, basename extraction)
+    was unvalidated anywhere. Real Windows APIs cannot run on this host,
+    but the parsing logic can be driven against a faithful psapi.dll
+    simulation returning realistic shapes."""
+    import ctypes as _ct
+    import obfuscator.driver_blocklist as mod
+    monkeypatch.setattr(mod.platform, "system", lambda: "Windows")
+
+    DRIVER_NAMES = ["ntoskrnl.exe", "RTCore64.sys", "win32k.sys"]
+
+    # ctypes.byref needs real memory -- patch at the WinDLL boundary with
+    # a version whose EnumDeviceDrivers writes through the real pointer
+    class _FakePsapi:
+        def EnumDeviceDrivers(self, arr, size, needed_ptr):
+            for i in range(len(DRIVER_NAMES)):
+                arr[i] = 0xFFFFF80000000000 + i * 0x1000
+            addr = _ct.cast(needed_ptr, _ct.c_void_p).value
+            _ct.c_ulong.from_address(addr).value = \
+                len(DRIVER_NAMES) * _ct.sizeof(_ct.c_void_p)
+            return 1
+
+        def GetDeviceDriverBaseNameW(self, ptr, buf, size):
+            idx = (ptr - 0xFFFFF80000000000) // 0x1000
+            if 0 <= idx < len(DRIVER_NAMES):
+                buf.value = DRIVER_NAMES[idx]
+                return len(DRIVER_NAMES[idx])
+            return 0
+
+    monkeypatch.setattr(_ct, "WinDLL", lambda name: _FakePsapi(), raising=False)
+    got = mod.enum_loaded_drivers()
+    assert got == DRIVER_NAMES, \
+        "simulated Windows enumeration logic broken: %r" % (got,)
+
+
 def test_is_armed_defaults_off(monkeypatch):
     monkeypatch.delenv(ARM_VAR, raising=False)
     assert is_armed() is False

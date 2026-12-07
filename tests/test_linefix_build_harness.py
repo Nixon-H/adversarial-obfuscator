@@ -2113,3 +2113,9 @@ def test_la1518_real_signature_inspection():
     src = open(ROOT + "/obfuscator/driver_blocklist.py", encoding="utf-8").read()
     assert "verify_pe_signature" in src
     assert "ALWAYS None" not in src
+
+
+def test_la1519_windows_enum_logic():
+    src = open(ROOT + "/tests/test_driver_blocklist.py", encoding="utf-8").read()
+    assert "test_enum_windows_logic_against_simulated_psapi" in src
+    assert "GetDeviceDriverBaseNameW" in src
