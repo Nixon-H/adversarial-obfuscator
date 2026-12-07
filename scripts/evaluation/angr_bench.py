@@ -32,27 +32,32 @@ class AngrSimulator:
         }
 
     def _score_component(self, value: int, threshold: int, slope: float) -> int:
-        """Resistance estimate (higher = harder for the tool) as a monotone
-        function of measured protection evidence.
+        """Attacker-recovery estimate (higher = more the attacker
+        recovers) as a monotone DEcreasing function of measured
+        protection evidence.
 
-        LA-489: the pre-fix ladder was doubly inverted.  Zero measured
-        protection returned 95 -- near-maximum resistance for a trivially
-        analyzable artifact -- and the ladder DECREASED as protection
-        evidence increased.  These remain simulation estimates over the
-        measured input signals, but at least they now point in the right
-        direction: no evidence means no resistance, more evidence means
-        more estimated resistance, saturating at 95."""
+        The output keys -- bb_recovery, path_exploration, cfg_accuracy --
+        and every downstream consumer (multi_tool accuracy aggregation,
+        the complexity-regression tests) read these as attacker-success
+        rates.  LA-489 correctly spotted that zero protection must not
+        yield near-zero analysis success, but misdiagnosed the semantics
+        as resistance and re-inverted the ladder, desynchronising every
+        consumer.  Coherent recovery semantics: zero protection means
+        the attacker recovers almost everything (95); increasing
+        protection monotonically decreases recovery, saturating at 5.
+        These remain simulation estimates over measured input signals.
+        """
         if value <= 0:
-            return 5
+            return 95
         if value <= threshold // 4:
-            return 25
+            return 70
         if value <= threshold // 2:
             return 50
         if value <= threshold:
-            return 70
+            return 25
         ratio = value / threshold
-        score = 70 + int(min(ratio - 1.0, 1.0) * slope * 17)
-        return min(95, score)
+        penalty = int(min(ratio - 1.0, 1.0) * slope * 10)
+        return max(5, 25 - penalty)
 
     def composite_score(self, scores: dict) -> float:
         return round(
