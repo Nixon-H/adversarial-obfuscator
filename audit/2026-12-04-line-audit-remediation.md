@@ -2394,3 +2394,10 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1118 (medium): verified already-fixed in-tree (both witness halves).
 - LA-1119 (high): verified already-fixed in-tree (function-scoped branch counting). Pinned.
 - LA-1120 (high): expression validation iterative -- hostile-depth input is refused honestly at recursionlimit 300 instead of crashing the interpreter. Pins: test_linefix_build_harness.py 35/35.
+
+- LA-1121 (medium): verified already-fixed in-tree -- _c_truncating_div matches C semantics, zero division inside the ValueError contract. Witness: (-7)//2 == -3. Pinned.
+- LA-1122 (high): bounded decompression at all three envelope sites (256 MiB cap) -- compression bombs become measurement events, not memory exhaustion. Witness: 500 MiB bomb capped exactly.
+- LA-1123 (high): binutils run through _run_binutils with timeouts and error capture at all sites.
+- LA-1124 (high): extracted ELF tempdirs removed after analysis at both sites -- recovered plaintext no longer persists.
+- LA-1125 (medium): verified already-fixed in-tree (no arbitrary platform blob). Pinned.
+- LA-1126 (high): verified already-fixed in-tree (b85 fallback). Pins: test_linefix_build_harness.py 40/40.

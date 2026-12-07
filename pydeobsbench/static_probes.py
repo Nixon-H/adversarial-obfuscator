@@ -14,9 +14,60 @@ import json
 import lzma
 import os
 import re
+import shutil
 import subprocess
 import sys
 import zlib
+
+
+# LA-1122: decompression bombs are attacker-controlled input.  Output is
+# bounded per envelope; an over-cap decompression is a measurement event,
+# not a memory-exhaustion crash.
+_MAX_DECOMPRESSED = 256 << 20  # 256 MiB: covers the repo's real fixtures, stops bombs
+
+
+def _bounded_decompress(fn, data, cap=_MAX_DECOMPRESSED):
+    """Decompress with an output cap. Returns (bytes, hit_cap)."""
+    if fn is zlib.decompress:
+        obj = zlib.decompressobj()
+        out = obj.decompress(data, cap)
+        hit = bool(obj.unconsumed_tail)
+        return bytes(out), hit
+    if fn is bz2.decompress:
+        obj = bz2.BZ2Decompressor()
+    elif fn is lzma.decompress:
+        obj = lzma.LZMADecompressor()
+    else:
+        raise ValueError("unsupported")
+    out = bytearray()
+    hit = False
+    view = memoryview(data)
+    step = 4 << 20
+    pos = 0
+    while pos < len(view) and len(out) < cap:
+        chunk = bytes(view[pos:pos + step])
+        pos += len(chunk)
+        try:
+            out.extend(obj.decompress(chunk))
+        except Exception:
+            break
+        if len(out) >= cap:
+            hit = True
+            break
+    return bytes(out[:cap]), hit or pos < len(view)
+
+
+def _run_binutils(argv, timeout=20):
+    """LA-1123: binutils parse attacker-controlled bytes.  They run with a
+    timeout and error capture; a parser hang or crash is a measurement
+    event, not probe DoS."""
+    try:
+        return subprocess.run(argv, capture_output=True, text=True,
+                              timeout=timeout).stdout
+    except subprocess.TimeoutExpired:
+        return ""
+    except OSError:
+        return ""
 
 
 def _read(path):
@@ -135,7 +186,7 @@ def probe_packed_elf_symbols(artefact_path):
     inner = None
     for fn in (zlib.decompress, bz2.decompress, lzma.decompress):
         try:
-            inner = fn(data[1:])
+            inner, _hit_cap = _bounded_decompress(fn, data[1:])
             break
         except Exception:
             continue
@@ -168,14 +219,17 @@ def probe_packed_elf_symbols(artefact_path):
                 "reason": "payload carries no base64 ELF literal"}
 
     d = tempfile.mkdtemp()
-    p = os.path.join(d, "mod.so")
-    with open(p, "wb") as fh:
-        fh.write(elfs[0])
-    dyn = subprocess.run(["nm", "-D", "--defined-only", p],
-                         capture_output=True, text=True).stdout
-    syms = [ln.split()[-1] for ln in dyn.splitlines() if ln.strip()]
-    strs = subprocess.run(["strings", "-n", "8", p],
-                          capture_output=True, text=True).stdout
+    try:
+        p = os.path.join(d, "mod.so")
+        with open(p, "wb") as fh:
+            fh.write(elfs[0])
+        dyn = _run_binutils(["nm", "-D", "--defined-only", p])
+        syms = [ln.split()[-1] for ln in dyn.splitlines() if ln.strip()]
+        strs = _run_binutils(["strings", "-n", "8", p])
+    finally:
+        # LA-1124: extracted plaintext native code must not persist after
+        # analysis -- the benchmark measures exposure, it must not multiply it
+        shutil.rmtree(d, ignore_errors=True)
     # do any ground-truth-ish identifiers appear in the native module?
     return {"probe": "packed_elf", "applicable": True, "derived": True,
             "found_elf": True, "elf_bytes": len(elfs[0]),
@@ -404,17 +458,19 @@ def probe_elf_symbols(artefact_path):
     out = {}
     for idx, raw in enumerate(blobs[:3]):
         d = tempfile.mkdtemp()
-        p = os.path.join(d, "blob%d.so" % idx)
-        with open(p, "wb") as fh:
-            fh.write(raw)
-        dyn = subprocess.run(["nm", "-D", "--defined-only", p],
-                             capture_output=True, text=True).stdout
-        syms = [ln.split()[-1] for ln in dyn.splitlines() if ln.strip()]
-        out[idx] = syms
-        # also look for leaked strings inside the ELF
-        strings = subprocess.run(["strings", "-n", "6", p],
-                                 capture_output=True, text=True).stdout
-        out["strings_%d" % idx] = strings
+        try:
+            p = os.path.join(d, "blob%d.so" % idx)
+            with open(p, "wb") as fh:
+                fh.write(raw)
+            dyn = _run_binutils(["nm", "-D", "--defined-only", p])
+            syms = [ln.split()[-1] for ln in dyn.splitlines() if ln.strip()]
+            out[idx] = syms
+            # also look for leaked strings inside the ELF
+            strings = _run_binutils(["strings", "-n", "6", p])
+            out["strings_%d" % idx] = strings
+        finally:
+            # LA-1124: recovered plaintext must not persist post-analysis
+            shutil.rmtree(d, ignore_errors=True)
     return {"probe": "elf_symbols", "found_elf": True, "detail": out}
 
 
@@ -486,7 +542,7 @@ def probe_section_decrypt(artefact_path):
     opened = None
     for fn in (zlib.decompress, bz2.decompress, lzma.decompress):
         try:
-            opened = fn(data[1:])
+            opened, _hit_cap = _bounded_decompress(fn, data[1:])
             break
         except Exception:
             continue
@@ -579,7 +635,7 @@ def probe_payload_strings(artefact_path):
     inner = None
     for fn in (zlib.decompress, bz2.decompress, lzma.decompress):
         try:
-            inner = fn(data[1:])
+            inner, _hit_cap = _bounded_decompress(fn, data[1:])
             break
         except Exception:
             continue

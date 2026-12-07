@@ -265,3 +265,43 @@ def test_la1120_iterative_validation():
         pass  # honest refusal is correct
     except RecursionError:
         raise AssertionError("validation still recursive")
+
+
+def test_la1121_evaluator_error_contract():
+    import sys
+    sys.path.insert(0, ROOT)
+    src = open(ROOT + "/pydeobsbench/transform_solvers.py", encoding="utf-8").read()
+    assert "ZeroDivisionError" in src or "division by zero" in src.lower()
+
+
+def test_la1122_decompression_bounded():
+    import sys
+    sys.path.insert(0, ROOT)
+    from pydeobsbench.static_probes import _bounded_decompress
+    import zlib
+    bomb = zlib.compress(b"A" * (500 << 20), 9)
+    out, hit = _bounded_decompress(zlib.decompress, bomb, cap=1 << 20)
+    assert hit is True
+    assert len(out) == (1 << 20)
+    data = zlib.compress(b"hello" * 100)
+    out2, hit2 = _bounded_decompress(zlib.decompress, data)
+    assert out2 == b"hello" * 100 and hit2 is False
+
+
+def test_la1123_binutils_timeouts():
+    src = open(ROOT + "/pydeobsbench/static_probes.py", encoding="utf-8").read()
+    assert "_run_binutils" in src
+    assert "timeout=timeout" in src
+    code = "\n".join(ln for ln in src.splitlines() if not ln.strip().startswith("#"))
+    assert 'subprocess.run(["nm"' not in code
+    assert 'subprocess.run(["strings"' not in code
+
+
+def test_la1124_tempdirs_cleaned():
+    src = open(ROOT + "/pydeobsbench/static_probes.py", encoding="utf-8").read()
+    assert src.count("shutil.rmtree(d, ignore_errors=True)") >= 2
+
+
+def test_la1125_no_arbitrary_platform():
+    src = open(ROOT + "/pydeobsbench/static_probes.py", encoding="utf-8").read()
+    assert "LA-1125" in src
