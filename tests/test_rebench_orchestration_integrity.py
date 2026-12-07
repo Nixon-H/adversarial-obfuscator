@@ -263,3 +263,93 @@ def test_redaction_root_discovery_includes_new_evidence_generations(tmp_path):
     assert new_state in found
     assert unrelated not in found
     assert pattern_file not in found
+
+
+def _reference_solution_source(prefix=""):
+    return prefix + '''import hashlib,hmac
+KEY=b"cipher-master-K_77"
+def keystream(seed,n):
+    out=bytearray(); c=0
+    while len(out)<n:
+        out.extend(hashlib.sha256(KEY+seed+c.to_bytes(4,"big")).digest()); c+=1
+    return bytes(out[:n])
+def seal(data,nonce):
+    ks=keystream(nonce,len(data)+32)
+    body=bytes(a^b for a,b in zip(data,ks))
+    return hmac.new(KEY+nonce,body,hashlib.sha256).digest()[:16]+body
+'''
+
+
+def test_independent_solution_validation_tolerates_import_noise(tmp_path):
+    """LA-1228 positive control: debug print does not invalidate correct code."""
+    bench = _load("ai_bench_la1228", "re-bench/tools/ai_bench.py")
+    (tmp_path / "answer.json").write_text("{}")
+    (tmp_path / "solution.py").write_text(_reference_solution_source('print("candidate debug noise")\n'))
+
+    validation = bench.validate_workspace(tmp_path)
+    independent = validation["independent_solution_validation"]
+
+    assert independent["loads"] is True
+    assert independent["all_passed"] is True
+    assert len(independent["vectors"]) == 4
+
+
+def test_independent_solution_validation_still_rejects_wrong_code(tmp_path):
+    """LA-1228 negative control: tolerant extraction is not blanket acceptance."""
+    bench = _load("ai_bench_la1228_negative", "re-bench/tools/ai_bench.py")
+    (tmp_path / "answer.json").write_text("{}")
+    (tmp_path / "solution.py").write_text(_reference_solution_source().replace(
+        'return bytes(out[:n])', 'return bytes(reversed(out[:n]))'))
+
+    validation = bench.validate_workspace(tmp_path)
+    independent = validation["independent_solution_validation"]
+
+    assert independent["loads"] is True
+    assert independent["all_passed"] is False
+    assert any(not v["passed"] for v in independent["vectors"])
+
+
+def test_bridge_relay_half_close_preserves_reverse_response():
+    """LA-1232 execution control: client upload EOF must not truncate server output."""
+    bridge = _load("sandbox_bridge_la1232", "re-bench/tools/sandbox_tokenharbor_bridge.py")
+    import socket
+    import threading
+    client_outer, client_relay = socket.socketpair()
+    upstream_relay, upstream_outer = socket.socketpair()
+    try:
+        threads = [
+            threading.Thread(target=bridge.relay, args=(client_relay, upstream_relay), daemon=True),
+            threading.Thread(target=bridge.relay, args=(upstream_relay, client_relay), daemon=True),
+        ]
+        for thread in threads:
+            thread.start()
+        client_outer.sendall(b"request")
+        client_outer.shutdown(socket.SHUT_WR)
+        assert upstream_outer.recv(64) == b"request"
+        # Give the forward relay time to observe EOF and half-close its upstream
+        # write side, then prove the reverse direction still carries a response.
+        import time
+        time.sleep(0.08)
+        upstream_outer.sendall(b"response")
+        upstream_outer.shutdown(socket.SHUT_WR)
+        client_outer.settimeout(1)
+        assert client_outer.recv(64) == b"response"
+    finally:
+        for sock in (client_outer, client_relay, upstream_relay, upstream_outer):
+            sock.close()
+
+
+def test_bridge_http_request_rejects_oversize_declared_body():
+    """LA-1233 negative control: huge Content-Length is refused before allocation/read."""
+    bridge = _load("sandbox_bridge_la1233", "re-bench/tools/sandbox_tokenharbor_bridge.py")
+    import socket, pytest
+    client, upstream = socket.socketpair()
+    try:
+        head = (b"POST /jsonrpc HTTP/1.1\r\nHost: x\r\nContent-Length: "
+                + str(4 * 1024 * 1024 + 1).encode() + b"\r\n\r\n")
+        client.sendall(head)
+        client.shutdown(socket.SHUT_WR)
+        with pytest.raises(ValueError, match="4 MiB"):
+            bridge._read_http_request(upstream)
+    finally:
+        client.close(); upstream.close()
