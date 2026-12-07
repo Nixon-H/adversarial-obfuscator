@@ -30,9 +30,165 @@ from __future__ import annotations
 
 import ast
 import os
+import re
 
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+# LA-619: claim scanning is single-pass per line and exact-token based.  The
+# pre-fix loop scanned every line once for every keyword and emitted one
+# overlapping row per keyword; substring matching also treated "provenance"
+# as "proven" and ordinary prose containing never/always as an absolute claim.
+# A master trigger keeps file scanning O(file bytes), while the bounded token
+# classifier below discards non-claim grammar before a row is emitted.
+_CLAIM_TRIGGER_RE = re.compile(
+    r"(?:\b(?:secure|unbreakable|tamper-proof|perfect|guaranteed|impossible|never|always|proven)\b|100%)",
+    re.IGNORECASE,
+)
+_TOKEN_RE = re.compile(r"\d+(?:\.\d+)?%|[A-Za-z0-9]+(?:[-_'][A-Za-z0-9]+)*")
+
+_SECRET_ASSETS = frozenset({
+    "key", "keys", "secret", "secrets", "plaintext", "plaintexts",
+    "ciphertext", "ciphertexts", "memory", "payload", "payloads",
+    "artifact", "artifacts", "artefact", "artefacts", "proof", "proofs",
+    "signature", "signatures", "seed", "seeds", "token", "tokens",
+    "credential", "credentials", "password", "passwords", "enclave",
+    "nonce", "nonces", "sensitive",
+})
+_ADVERSARIES = frozenset({"attack", "attacks", "attacker", "attackers", "adversary", "adversaries"})
+_COMPROMISE_ACTIONS = frozenset({
+    "leak", "leaks", "leaked", "expose", "exposes", "exposed",
+    "reveal", "reveals", "revealed", "decrypt", "decrypts", "decrypted",
+    "recover", "recovers", "recovered", "extract", "extracts", "extracted",
+    "bypass", "bypasses", "bypassed", "tamper", "tampers", "tampered",
+    "forge", "forges", "forged", "break", "breaks", "broken",
+    "reverse", "reverses", "reversed", "compromise", "compromises",
+    "compromised", "steal", "steals", "stolen",
+})
+_PROTECTIVE_MARKERS = frozenset({
+    "encrypt", "encrypts", "encrypted", "authenticate", "authenticates",
+    "authenticated", "sign", "signs", "signed", "zeroize", "zeroizes",
+    "zeroized", "wipe", "wipes", "wiped", "protect", "protects",
+    "protected", "verify", "verifies", "verified", "validate", "validates",
+    "validated", "inaccessible", "unreadable", "immutable", "secure", "safe",
+})
+_SECURE_NOUNS = frozenset({
+    "encryption", "security", "protection", "artifact", "artefact",
+    "payload", "system", "channel", "memory", "enclave", "boot",
+    "storage", "boundary",
+})
+_CLAIM_CONTEXT_TOKENS = _SECRET_ASSETS | _SECURE_NOUNS | _ADVERSARIES | frozenset({
+    "correctness", "soundness", "attack", "secure", "security", "protection",
+})
+_MODAL_OR_COPULA = frozenset({
+    "can", "could", "will", "would", "must", "shall", "is", "are",
+    "be", "becomes", "become", "remains", "remain", "stays", "stay",
+})
+_NEGATORS = frozenset({
+    "not", "no", "cannot", "can't", "cant", "isn't", "isnt",
+    "aren't", "arent", "doesn't", "doesnt", "don't", "dont",
+    "without", "hardly", "never",
+})
+_CLAIM_META_TOKENS = frozenset({
+    # Rows discussing the detector, a remediation, or a disclaimed historical
+    # claim are analytical prose, not assertions made by the software.
+    "claim", "claims", "claimed", "claim_text", "claim_patterns",
+    "overclaim", "overclaimed", "misleading", "false", "honest",
+    "honestly", "audit", "scanner", "keyword", "keywords",
+    "noise", "prose", "regression", "pin", "pins", "pre-fix",
+    "disclaimer", "disclaimers", "pattern", "patterns", "pattern_regex",
+    "example", "examples", "counted", "treated", "presented", "inconclusive",
+})
+
+
+def _near_token(tokens: list[str], index: int, needles: frozenset, radius: int) -> bool:
+    """True when any needle occurs within a bounded token window."""
+    return any(t in needles for t in tokens[max(0, index - radius):index + radius + 1])
+
+
+def _negated_claim(tokens: list[str], index: int) -> bool:
+    """True when a negator immediately qualifies the candidate claim token."""
+    return any(t in _NEGATORS for t in tokens[max(0, index - 4):index])
+
+
+def _classify_claim_line(line: str) -> list[str]:
+    """Classify exact claim tokens in one already-scanned line.
+
+    This is intentionally conservative: bare broad words are not enough.
+    ``secure`` must appear in predicative/absolute grammar, formal terms must
+    bind to a security property, and never/always must be modal assertions
+    about compromise or protection of a security asset.  The result is still a
+    lexical heuristic (not a semantic proof), but ordinary operational prose
+    no longer becomes a claim merely because it contains a broad keyword.
+    """
+    tokens = [m.group(0).lower() for m in _TOKEN_RE.finditer(line)]
+    if not tokens:
+        return []
+    if "e.g." in line.lower() or any(t in _CLAIM_META_TOKENS or t.startswith("la-") for t in tokens):
+        return []
+
+    hits: list[str] = []
+    has_context = any(t in _CLAIM_CONTEXT_TOKENS for t in tokens)
+    for index, token in enumerate(tokens):
+        prev_tok = tokens[index - 1] if index else ""
+        next_tok = tokens[index + 1] if index + 1 < len(tokens) else ""
+        hit = False
+
+        if token == "100%":
+            hit = next_tok in {
+                "protection", "secure", "safe", "coverage", "guaranteed",
+                "effective", "effectiveness", "complete", "correct",
+            }
+        elif token == "secure":
+            hit = (
+                prev_tok in _MODAL_OR_COPULA
+                or prev_tok in {"fully", "completely", "totally", "absolutely", "perfectly",
+                                "provably", "cryptographically", "mathematically", "formally",
+                                "unconditionally", "100%"}
+                or next_tok in {"against", "forever"}
+                or (next_tok == "by" and index + 2 < len(tokens) and tokens[index + 2] == "design")
+            )
+        elif token in {"unbreakable", "tamper-proof"}:
+            hit = (
+                any(t in _MODAL_OR_COPULA for t in tokens[max(0, index - 4):index])
+                or next_tok in _SECURE_NOUNS
+                or prev_tok in _SECURE_NOUNS
+            )
+        elif token == "perfect":
+            hit = next_tok in {"secrecy", "security", "protection", "encryption", "forward", "correctness"}
+        elif token == "guaranteed":
+            hit = has_context and (
+                prev_tok in _MODAL_OR_COPULA
+                or next_tok == "to"
+                or next_tok in {"protection", "security", "safety", "correctness", "prevention", "detection"}
+            )
+        elif token == "impossible":
+            hit = (
+                (next_tok == "to" and any(t in _COMPROMISE_ACTIONS for t in tokens[index + 2:index + 7]))
+                or (next_tok == "for" and any(t in _ADVERSARIES for t in tokens[index + 2:index + 6]))
+                or prev_tok in {"cryptographically", "mathematically", "computationally"}
+            )
+        elif token == "proven":
+            hit = (
+                prev_tok in {"cryptographically", "mathematically", "formally", "provably"}
+                or next_tok in {"secure", "security", "correct", "correctness", "sound", "soundness", "protection"}
+            )
+        elif token in {"never", "always"}:
+            modal_assertion = any(t in _MODAL_OR_COPULA for t in tokens[max(0, index - 3):index])
+            asset_or_adversary = (
+                _near_token(tokens, index, _SECRET_ASSETS, 8)
+                or any(t in _ADVERSARIES for t in tokens)
+            )
+            if token == "never":
+                hit = (modal_assertion and asset_or_adversary
+                       and any(t in _COMPROMISE_ACTIONS for t in tokens[index + 1:index + 5]))
+            else:
+                hit = (modal_assertion and asset_or_adversary
+                       and any(t in _PROTECTIVE_MARKERS for t in tokens[index + 1:index + 5]))
+
+        if hit and not _negated_claim(tokens, index):
+            hits.append(token)
+    return list(dict.fromkeys(hits))
 
 
 class IndependentReviewer:
@@ -255,40 +411,47 @@ class IndependentReviewer:
         check_claims
 
         Purpose:
-        Walks the entire scripts/ tree and flags lines containing exaggerated
-        security claims (secure, unbreakable, tamper-proof, 100%, perfect, etc.).
+        Walks the scripts/ tree once and flags lines that look like exaggerated
+        security claims.  Matching is exact-token and context-sensitive rather
+        than substring based; each line emits at most one consolidated finding.
 
         Inputs:
         None
 
         Outputs:
-        List of dicts with file path, line number, keyword, and context.
+        List of dicts with file path, line number, primary keyword, all matched
+        keywords, and context.  These remain lexical candidates for human or
+        evidence-backed review, not semantic proof that an overclaim exists.
 
         Security:
         Inflated language in source code may mislead auditors and reviewers
         about the true security posture.
         """
         findings: list[dict] = []
-        claim_keywords = [
-            "secure", "unbreakable", "tamper-proof", "100%", "perfect",
-            "guaranteed", "impossible", "never", "always", "proven",
-        ]
         for root_dir, dirs, files in os.walk(self.scripts_dir):
-            dirs[:] = [d for d in dirs if not d.startswith("__") and not d.startswith(".")]
-            for fname in files:
-                if fname.endswith(".py"):
-                    fpath = os.path.join(root_dir, fname)
-                    with open(fpath, encoding="utf-8", errors="ignore") as f:
-                        content = f.read()
-                    for kw in claim_keywords:
-                        for lineno, line in enumerate(content.splitlines(), 1):
-                            if kw.lower() in line.lower():
-                                findings.append({
-                                    "file": fpath,
-                                    "line": lineno,
-                                    "keyword": kw,
-                                    "context": line.strip()[:120],
-                                })
+            dirs[:] = sorted(d for d in dirs if not d.startswith("__") and not d.startswith("."))
+            for fname in sorted(files):
+                if not fname.endswith(".py"):
+                    continue
+                fpath = os.path.join(root_dir, fname)
+                with open(fpath, encoding="utf-8", errors="ignore") as f:
+                    content = f.read()
+                for lineno, line in enumerate(content.splitlines(), 1):
+                    if not _CLAIM_TRIGGER_RE.search(line):
+                        continue
+                    keywords = _classify_claim_line(line)
+                    if not keywords:
+                        continue
+                    findings.append({
+                        "file": fpath,
+                        "line": lineno,
+                        # Backward-compatible primary keyword; consumers that
+                        # need the complete non-duplicated set use "keywords".
+                        "keyword": keywords[0],
+                        "keywords": keywords,
+                        "context": line.strip()[:120],
+                        "match_basis": "single_pass_exact_token_lexical_heuristic",
+                    })
         return findings
 
 
