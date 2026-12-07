@@ -28,3 +28,44 @@ def test_positive_control_failures_carry_reasons():
     src = open(ROOT + "/scripts/transfer/run_const_split.py", encoding="utf-8").read()
     assert '"reason": "extraction_not_ok:' in src or "extraction_not_ok: %s" in src, \
         "exclusions must carry the extraction failure reason"
+
+
+
+def test_la964_gates_invalidate_endpoint():
+    src = open(ROOT + "/scripts/transfer/run_const_split.py", encoding="utf-8").read()
+    assert "INVALID ENDPOINT" in src
+    assert "endpoint_valid" in src
+    assert "gate_failures" in src
+    assert "ungated_verdict_diagnostic_only" in src
+
+
+def test_la965_string_gate_not_vacuous():
+    src = open(ROOT + "/scripts/transfer/run_const_split.py", encoding="utf-8").read()
+    assert "string_measured = bool(string_vals)" in src
+
+
+def test_la966_full_grid_explicit():
+    src = open(ROOT + "/scripts/transfer/run_const_split.py", encoding="utf-8").read()
+    assert "full_grid" in src
+    assert "unmeasured_reason" in src
+    assert "absent is not zero" in src
+
+
+def test_const_split_coverage_key_hashable():
+    # pre-existing bug: coverage[list(key)] was unhashable
+    src = open(ROOT + "/scripts/transfer/run_const_split.py", encoding="utf-8").read()
+    assert "coverage[list(key)]" not in src
+    assert "coverage['%s,%s' % key]" in src
+
+
+def test_la964965966_behavioral(tmp_path):
+    from scripts.transfer.run_const_split import run, ARM_ORDER
+    rep = run(str(tmp_path), max_programs=1)
+    assert "endpoint_valid" in rep
+    assert isinstance(rep["gate_failures"], list)
+    assert isinstance(rep["unmeasured_cells"], list)
+    full = ["%s>%s" % (a, b) for a in ARM_ORDER for b in ARM_ORDER]
+    assert all(k in rep["aggregate"] for k in full)
+    if rep["gate_failures"]:
+        assert "INVALID ENDPOINT" in rep["verdict"]
+        assert rep["endpoint_valid"] is False

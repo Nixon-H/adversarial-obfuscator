@@ -153,8 +153,8 @@ def score_program(built, flatten=True):
     coverage = {}
     for key, prof in profiles.items():
         s, total, hits = const_attack.score(prof, prof)
-        coverage[list(key)] = {"positions": total,
-                               "self_score_definitional": s}
+        coverage['%s,%s' % key] = {"positions": total,
+                                   "self_score_definitional": s}
     for ef in extraction_failed:
         denom_fail.append({"build": ef["build"], "S_self": None,
                            "n": 0, "hits": 0,
@@ -395,12 +395,36 @@ def run(out_dir, max_programs=None):
 
     aggregate = _aggregate(agg_cells)
     aggregate_pre = _aggregate(agg_pre)
+    # LA-966: the pre-fix silently omitted cells whose pairs never
+    # survived -- the aggregate could appear complete while covering a
+    # sparse survivor subset.  Every arm pair in the registered grid now
+    # exists EXPLICITLY: measured or declared unmeasured with the reason.
+    full_grid = ["%s>%s" % (a, b) for a in ARM_ORDER for b in ARM_ORDER]
+    unmeasured_cells = []
+    for key in full_grid:
+        if key not in aggregate:
+            aggregate[key] = {
+                "S": None, "T": None, "S_int": None, "T_int": None,
+                "S_str": None, "S_control": None, "delta": None,
+                "n_int": None, "n_pairs": 0,
+                "unmeasured": True,
+                "unmeasured_reason": ("no surviving build pairs for this "
+                                      "cell -- absent is not zero"),
+            }
+            unmeasured_cells.append(key)
+        elif aggregate[key].get("S") is None and key.split(">")[0] != key.split(">")[1]:
+            unmeasured_cells.append(key)
     verdict, max_delta, max_loss = _verdict(aggregate)
     verdict_pre, max_delta_pre, max_loss_pre = _verdict(aggregate_pre)
 
     string_vals = [c["S_str"] for c in aggregate.values()
                    if c.get("S_str") is not None]
-    string_ok = all(abs(v - 1.0) <= STR_GATE_TOL for v in string_vals)
+    # LA-965: all() over an empty string_vals is vacuously true -- the
+    # gate 'passed' when the string control was never measured.  The
+    # measurement must EXIST before it can pass.
+    string_measured = bool(string_vals)
+    string_ok = string_measured and all(
+        abs(v - 1.0) <= STR_GATE_TOL for v in string_vals)
     control = (aggregate.get("C0>C0") or {}).get("S")
 
     notes = []
@@ -450,6 +474,39 @@ def run(out_dir, max_programs=None):
                      "verdict (worst delta %s vs %s corrected)."
                      % (_fmt(max_delta_pre), _fmt(max_delta)))
 
+    # LA-964: registered gates were rendered but never enforced -- the
+    # experiment emitted substantive verdicts over failed controls.
+    # Now gate failure INVALIDATES the endpoint machine-readably: the
+    # verdict is replaced with an invalid-endpoint declaration and the
+    # substantive verdict is preserved only as diagnostic context.
+    gate_failures = []
+    if not string_measured:
+        gate_failures.append("string control unmeasured: no S_str values "
+                             "exist, so specificity was never established")
+    elif not string_ok:
+        gate_failures.append("string control failed: S_str deviates from "
+                             "1.00 beyond tolerance %.3f" % STR_GATE_TOL)
+    if control is None:
+        gate_failures.append("C0>C0 control unmeasured: the same-arm "
+                             "denominator does not exist")
+    elif control < 1.0 - STR_GATE_TOL:
+        gate_failures.append("C0>C0 control below 1.00 (%.3f): the "
+                             "instrument cannot recover its own arm" % control)
+    if unmeasured_cells:
+        cross_unmeasured = [k for k in unmeasured_cells
+                            if k.split(">")[0] != k.split(">")[1]]
+        if cross_unmeasured:
+            gate_failures.append("cross-arm cells unmeasured: %s"
+                                 % ", ".join(sorted(cross_unmeasured)))
+    if gate_failures:
+        substantive_verdict = verdict
+        verdict = ("INVALID ENDPOINT: registered gate(s) failed -- %s. "
+                   "No substantive transfer conclusion is licensed. "
+                   "(Diagnostic-only ungated verdict was: %s)"
+                   % ("; ".join(gate_failures), substantive_verdict))
+    else:
+        substantive_verdict = None
+
     report = {
         "freeze_hash": freeze_hash(True),
         "freeze_hash_pre": freeze_hash(False),
@@ -460,6 +517,11 @@ def run(out_dir, max_programs=None):
         "denom_fail_all": all_denom_fail,
         "control_c0c0": control,
         "string_control_ok": string_ok,
+        "string_control_measured": string_measured,
+        "gate_failures": gate_failures,
+        "endpoint_valid": not gate_failures,
+        "unmeasured_cells": sorted(unmeasured_cells),
+        "ungated_verdict_diagnostic_only": substantive_verdict,
         "verdict": verdict,
         "verdict_pre": verdict_pre,
         "notes": notes,
