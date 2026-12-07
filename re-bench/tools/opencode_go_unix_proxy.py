@@ -196,6 +196,35 @@ def redact_bytes(data):
 
 class ThreadingUnixServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
     daemon_threads=True
+    # LA-1242: unbounded thread-per-connection with 32 MiB request bodies let
+    # a local sandbox client exhaust the host-side proxy.  Concurrency is
+    # bounded; excess connections wait in the backlog rather than spawning
+    # unbounded threads.
+    max_concurrency = int(os.environ.get('NX_PROXY_MAX_CONCURRENCY', '32'))
+
+    def process_request(self, request, client_address):
+        if not self._conc_sem.acquire(blocking=False):
+            try:
+                request.close()
+            except Exception:
+                pass
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self._conc_sem.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._conc_sem.release()
+
+    def server_bind(self):
+        import threading as _th
+        self._conc_sem = _th.BoundedSemaphore(self.max_concurrency)
+        super().server_bind()
     allow_reuse_address=True
 
 def _numeric_usage(value):
@@ -333,9 +362,14 @@ class Handler(BaseHTTPRequestHandler):
         req=urllib.request.Request(UPSTREAM+'/chat/completions',data=body,method='POST')
         req.add_header('Authorization','Bearer '+KEY)
         # OpenCode Go uses these headers for client identification and cache-aware
-        # routing. Preserve a client-supplied conversation session; otherwise use
-        # a stable benchmark-session label. This is metadata, not a credential.
-        session=(self.headers.get('x-opencode-session') or os.environ.get('OPENCODE_GO_SESSION') or 'absmax-benchmark-deepseek-v1')
+        # routing. LA-1241: a sandbox agent could supply x-opencode-session and
+        # thereby reshape cache routing/session identity -- the client value is
+        # untrusted and dropped.  The session is pinned server-side; the shared
+        # benchmark cache domain is a deliberate operator-authorised design
+        # (cache-aware continuation) and measured, not hidden.
+        if self.headers.get('x-opencode-session'):
+            sys.stderr.write('proxy note: client-supplied x-opencode-session dropped (untrusted)\n')
+        session=(os.environ.get('OPENCODE_GO_SESSION') or 'absmax-benchmark-deepseek-v1')
         req.add_header('x-opencode-session',session)
         req.add_header('x-opencode-client','absmax-benchmark/1.0')
         req.add_header('Content-Type',self.headers.get('Content-Type','application/json'))

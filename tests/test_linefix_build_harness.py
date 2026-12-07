@@ -1011,3 +1011,40 @@ def test_la1239_bounded_responses():
     assert "64*1024*1024" in src
     src2 = open(ROOT + "/re-bench/tools/opencode_go_unix_proxy.py", encoding="utf-8").read()
     assert "2*1024*1024" in src2
+
+
+def test_la1240_tokenharbor_ready():
+    src = open(ROOT + "/re-bench/tools/tokenharbor_unix_proxy.py", encoding="utf-8").read()
+    assert "tokenharbor-proxy.ready" in src
+    assert "redaction_count" in src
+
+
+def test_la1241_session_pinned():
+    src = open(ROOT + "/re-bench/tools/opencode_go_unix_proxy.py", encoding="utf-8").read()
+    assert "client-supplied x-opencode-session dropped" in src
+    code = "\n".join(ln for ln in src.splitlines() if not ln.strip().startswith("#"))
+    assert "self.headers.get('x-opencode-session') or os.environ" not in code
+
+
+def test_la1242_bounded_concurrency():
+    for f in ("tokenharbor_unix_proxy.py", "kern_unix_proxy.py", "opencode_go_unix_proxy.py"):
+        src = open(ROOT + "/re-bench/tools/" + f, encoding="utf-8").read()
+        assert "max_concurrency" in src, f
+        assert "_conc_sem" in src, f
+
+
+def test_la1243_primary_lane():
+    src = open(ROOT + "/re-bench/tools/resume_absmax_benchmark_when_quota.py", encoding="utf-8").read()
+    assert "opencode-go/deepseek-v4.1-flash" in src
+    assert "LANES=[OPENCODE_GO_MODEL" in src
+
+
+def test_la1244_completion_honesty():
+    src = open(ROOT + "/re-bench/tools/resume_absmax_benchmark_when_quota.py", encoding="utf-8").read()
+    assert "bool(groups) and all" in src
+
+
+def test_la1245_exit_status():
+    src = open(ROOT + "/re-bench/tools/resume_absmax_benchmark_when_quota.py", encoding="utf-8").read()
+    assert "executor_error" in src
+    assert "return 2" in src and "return 4" in src and "return 5" in src

@@ -478,6 +478,18 @@ def worker(args):
     Path(args.status_file).parent.mkdir(parents=True,exist_ok=True)
     Path(args.status_file).write_text(json.dumps(status,indent=2))
     print(json.dumps({'complete':complete,'groups_complete':status['groups_complete'],'groups_total':len(groups),'valid_total':status['valid_total'],'batch':len(batch),'scan_only':bool(args.scan_only)}),flush=True)
+    # LA-1245: unconditional zero hid harness collapse -- executor errors,
+    # missing variants, and zero-job scans must shape the exit status so
+    # outer orchestration can tell productive batches from failures.
+    executor_errors=sum(1 for b in batch if 'executor_error' in b)
+    if not groups:
+        return 2  # no evidence groups exist at all
+    if missing_variants:
+        return 3  # requested artifacts absent
+    if executor_errors:
+        return 4  # jobs crashed in the executor
+    if not complete and not batch and not args.scan_only:
+        return 5  # incomplete yet nothing was attempted
     return 0
 
 
