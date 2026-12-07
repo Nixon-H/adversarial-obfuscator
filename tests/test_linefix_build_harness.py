@@ -2039,3 +2039,10 @@ def test_la1473_oracle_fail_loud():
     src = open(ROOT + "/tests/test_compiler_correctness.py", encoding="utf-8").read()
     assert "oracle gap" in src
     assert "generator drifted beyond oracle coverage" in src
+
+
+def test_la1476_fail_closed_passes():
+    src = open(ROOT + "/llvmgen/passes.py", encoding="utf-8").read()
+    assert "unknown OLLVM pass" in src
+    tsrc = open(ROOT + "/tests/test_ollvm_pass_assemblability.py", encoding="utf-8").read()
+    assert "test_unknown_pass_fails_closed" in tsrc

@@ -230,8 +230,18 @@ def test_speculative_declares_expect_once(lowered):
     assert out.count("declare i64 @llvm.expect.i64") == 1
 
 
-def test_unknown_pass_is_ignored(lowered):
-    assert P.apply_all(lowered, ["not_a_pass"]) == lowered
+def test_unknown_pass_fails_closed(lowered):
+    """LA-1476: silent ignore meant a misspelled protection pass vanished
+    while operators believed it ran. Unknown names now raise."""
+    import pytest as _pytest
+    with _pytest.raises(ValueError, match="unknown OLLVM pass"):
+        P.apply_all(lowered, ["not_a_pass"])
+    # whitespace/case normalization still applies before validation
+    with _pytest.raises(ValueError):
+        P.apply_all(lowered, ["NOT_A_PASS  "])
+    # every vocabulary spelling still applies cleanly
+    out = P.apply_all(lowered, list(PASS_VOCABULARY))
+    assert "define" in out
 
 
 def test_codegen_accepts_every_pass_in_the_vocabulary():

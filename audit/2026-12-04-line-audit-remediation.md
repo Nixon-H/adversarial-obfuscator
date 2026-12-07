@@ -2695,3 +2695,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1472 (critical): verified already root-fixed by LA-302 -- fabrication removed, samples == {} pinned with anti-regression assertion.
 - LA-1467 (critical): verified already root-fixed in hidden interval -- specific-exception insecure downgrades flagged, positive control for non-downgrade flows, 46/46 pass.
 - LA-1473 (high): watermark oracle now fails loudly on uncovered opcodes instead of silent continue, plus generator-drift coverage pin. Measured the generator currently emits only eq/ne/and/or across 120 predicates -- coverage exact today, rot now impossible.
+
+- LA-1476 (high, REAL PRODUCT FIX): apply_all silently ignored unknown OLLVM pass names -- a misspelled protection vanished while operators believed it ran. Config schema validated only the input boundary; apply_all now fails closed with ValueError naming the known vocabulary (defense-in-depth root fix). Test inverted: unknown names raise, whitespace/case normalization verified, full vocabulary still applies. 44/44 + 21/21 consumers green.

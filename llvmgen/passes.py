@@ -1028,4 +1028,16 @@ def apply_all(llvm_ir: str, passes: list[str]) -> str:
             result = apply_crypto_checkpointing(result)
         elif p in ("speculative", "spec_traps"):
             result = apply_speculative_traps(result)
+        else:
+            # LA-1476: unknown pass names were silently ignored -- a
+            # misspelled or renamed protection pass disappeared while the
+            # operator believed it ran. The config schema validates at the
+            # input boundary, but apply_all is also a direct API surface;
+            # failing closed here is the defense-in-depth root fix.
+            raise ValueError(
+                "unknown OLLVM pass %r -- refusing to silently skip a "
+                "protection the caller asked for (known: bcf/bogus, "
+                "fla/flatten, sub/substitute, replay/replay_poison, "
+                "transient, crypto_cfg/crypto_checkpoint, "
+                "speculative/spec_traps)" % (p,))
     return result
