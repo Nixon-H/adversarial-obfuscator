@@ -67,6 +67,27 @@ class MetricsCollector:
         # consumers can audit what evidence each number came from.
         self._provenance: Dict[str, Dict[str, Any]] = {}
         self._rejected_reports: list = []
+        # LA-867: malformed numeric fields are tracked as failed
+        # evidence rather than aborting collection -- a crash here
+        # would prevent the gate report from being written at all,
+        # hiding exactly the failure mode that must stay visible.
+        self._malformed_fields: list = []
+
+    def _safe_float(self, value: Any, metric: str) -> Optional[float]:
+        """float() that converts malformed input into tracked failure.
+
+        LA-867: the pre-fix called float() bare in every extractor --
+        one malformed report value aborted the entire collection.  Now
+        malformed values are recorded in _malformed_fields and the
+        metric is simply not set (unmeasured = failed evidence via the
+        documented zero-fill doctrine), never a crash.
+        """
+        try:
+            return float(value)
+        except (ValueError, TypeError):
+            self._malformed_fields.append(
+                {"metric": metric, "value_repr": repr(value)[:80]})
+            return None
 
     def _validated_read(self, path: str) -> Optional[Dict[str, Any]]:
         """Read a report JSON with freshness validation.
@@ -184,42 +205,60 @@ class MetricsCollector:
     def _extract_coverage(self, data: Dict[str, Any]) -> None:
         if isinstance(data, dict):
             if "overall_coverage" in data:
-                self._metrics["proof_coverage"] = float(data["overall_coverage"]) / 100.0
+                _v = self._safe_float(data["overall_coverage"], "proof_coverage")
+            if _v is not None:
+                self._metrics["proof_coverage"] = _v / 100.0
             if "cfg_entropy" in data:
-                self._metrics["cfg_entropy"] = float(data["cfg_entropy"])
+                _v = self._safe_float(data["cfg_entropy"], "cfg_entropy")
+            if _v is not None:
+                self._metrics["cfg_entropy"] = _v
 
     def _extract_redteam(self, data: Dict[str, Any]) -> None:
         score = data.get("combined_security_score")
         if score is not None:
-            self._metrics["ai_resistance"] = float(score) / 100.0
+            _v = self._safe_float(score, "ai_resistance")
+        if _v is not None:
+            self._metrics["ai_resistance"] = _v / 100.0
         if score is None:
             for key in ("security_score", "overall_score", "composite_score"):
                 val = data.get(key)
                 if val is not None:
-                    self._metrics["ai_resistance"] = float(val) / 100.0
+                    _v = self._safe_float(val, "ai_resistance")
+                if _v is not None:
+                    self._metrics["ai_resistance"] = _v / 100.0
                     break
 
     def _extract_exposure(self, data: Dict[str, Any]) -> None:
         if isinstance(data, dict):
             score = data.get("overall_score", data.get("overall_exposure_score"))
             if score is not None:
-                self._metrics["plaintext_exposure"] = 1.0 - (float(score) / 100.0)
+                _v = self._safe_float(score, "plaintext_exposure")
+            if _v is not None:
+                self._metrics["plaintext_exposure"] = 1.0 - (_v / 100.0)
             elif "exposure_score" in data:
-                self._metrics["plaintext_exposure"] = 1.0 - (float(data["exposure_score"]) / 100.0)
+                _v = self._safe_float(data["exposure_score"], "plaintext_exposure")
+            if _v is not None:
+                self._metrics["plaintext_exposure"] = 1.0 - (_v / 100.0)
 
     def _extract_leakage(self, data: Dict[str, Any]) -> None:
         if isinstance(data, dict):
             sli = data.get("overall_sli")
             if sli is not None:
-                self._metrics["semantic_leakage"] = 1.0 - (float(sli) / 100.0)
+                _v = self._safe_float(sli, "semantic_leakage")
+            if _v is not None:
+                self._metrics["semantic_leakage"] = 1.0 - (_v / 100.0)
             elif "sli" in data:
-                self._metrics["semantic_leakage"] = 1.0 - (float(data["sli"]) / 100.0)
+                _v = self._safe_float(data["sli"], "semantic_leakage")
+            if _v is not None:
+                self._metrics["semantic_leakage"] = 1.0 - (_v / 100.0)
 
     def _extract_proof_coverage(self, data: Dict[str, Any]) -> None:
         if isinstance(data, dict):
             overall = data.get("overall_coverage", data.get("overall_score"))
             if overall is not None:
-                self._metrics["proof_coverage"] = float(overall) / 100.0
+                _v = self._safe_float(overall, "proof_coverage")
+            if _v is not None:
+                self._metrics["proof_coverage"] = _v / 100.0
 
     def _extract_benchmark(self, data: Dict[str, Any]) -> None:
         if isinstance(data, dict):
