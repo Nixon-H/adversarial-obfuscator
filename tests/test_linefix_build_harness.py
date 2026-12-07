@@ -2185,3 +2185,10 @@ def test_la1565_macho_structural():
     assert "structural" in src and "sizeofcmds" in src
     tsrc = open(ROOT + "/tests/test_native_harden.py", encoding="utf-8").read()
     assert "corrupt superblob magic claimed as a signature" in tsrc
+
+
+def test_la1568_1570():
+    src = open(ROOT + "/tests/test_native_lowering.py", encoding="utf-8").read()
+    assert "_needs_llc" in src
+    nsrc = open(ROOT + "/tests/test_native_security.py", encoding="utf-8").read()
+    assert "jump failed to transfer control" in nsrc

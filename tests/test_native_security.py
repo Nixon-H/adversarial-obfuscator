@@ -181,6 +181,12 @@ static int compare(const uint8_t *prog, size_t n, const char *name) {
     simd_vm_init(&a);
     simd_vm_init(&b);
     for (int i = 0; i < 16; i++) { a.regs[i] = 3 + i; b.regs[i] = 3 + i; }
+    /* LA-1570: r14 is the jump-target channel -- the dispatch loop guard
+     * reads regs[14] < num_opcodes EVERY iteration. Initializing it to
+     * 17 makes any program shorter than 17 bytes execute zero
+     * instructions in both dispatchers: vacuous agreement. Reset it so
+     * the comparison is real execution. */
+    a.regs[14] = 0; b.regs[14] = 0;
     int ra = simd_dispatch_scalar(&a, prog, n);
     int rb = simd_dispatch(&b, prog, n);  /* SSE path when available */
     if (ra != rb || a.pc != b.pc || a.halted != b.halted
@@ -236,6 +242,54 @@ int main(void) {
     /* Truncated operand run at the buffer end. */
     uint8_t trunc[] = {1, 0, 1, 9, 1};
     fails += compare(trunc, sizeof(trunc), "truncated-operands");
+
+    /* LA-1570: implementation AGREEMENT is not correctness -- both
+     * dispatchers can share the same control-flow defect. Ground-truth
+     * jump semantics against hand-computed expectations:
+     *
+     *   pc=0: jmp 8          bytes 9,8,0,0,0  (transfer to byte 8)
+     *   pc=5: add r0,r1      bytes 1,0,1      MUST BE SKIPPED
+     *   pc=8: xor r2,r3      bytes 4,2,3      executes
+     *
+     * Initial regs[i] = 3+i. Correct execution: r0 stays 3 (the add is
+     * jumped over); r2 = 5^6 = 3. If jumps fall through (the LA-064
+     * defect shape), r0 becomes 3+4 = 7 -- detectable even when both
+     * dispatchers share the bug. */
+    {
+        uint8_t jprog[11] = {9, 8, 0, 0, 0, 1, 0, 1, 4, 2, 3};
+        const char *who[2] = {"scalar", "simd"};
+        for (int d = 0; d < 2; d++) {
+            SimdVmState s;
+            simd_vm_init(&s);
+            for (int i = 0; i < 16; i++) s.regs[i] = 3 + i;
+            s.regs[14] = 0;  /* jump channel must start in-bounds */
+            if (d == 0) simd_dispatch_scalar(&s, jprog, sizeof(jprog));
+            else        simd_dispatch(&s, jprog, sizeof(jprog));
+            if (s.regs[0] != 3) {
+                printf("%s: jump failed to transfer control "
+                       "(r0=%llu, want 3 -- the skipped add executed)\n",
+                       who[d], (unsigned long long)s.regs[0]);
+                fails++;
+            }
+            if (s.regs[2] != 3) {
+                printf("%s: post-jump instruction did not execute "
+                       "(r2=%llu, want 5^6=3)\n",
+                       who[d], (unsigned long long)s.regs[2]);
+                fails++;
+            }
+        }
+        /* out-of-bounds target must HALT, never wrap or clamp */
+        uint8_t oob[5] = {9, 0xff, 0xff, 0x7f, 0};
+        SimdVmState h;
+        simd_vm_init(&h);
+        for (int i = 0; i < 16; i++) h.regs[i] = 3 + i;
+        h.regs[14] = 0;
+        simd_dispatch_scalar(&h, oob, sizeof(oob));
+        if (!h.halted) {
+            printf("scalar: out-of-bounds jump did not halt\n");
+            fails++;
+        }
+    }
 
     if (fails) { printf("%d divergence(s)\n", fails); return 1; }
     printf("scalar/SIMD equivalence holds (simd_available=%d)\n", simd_available());

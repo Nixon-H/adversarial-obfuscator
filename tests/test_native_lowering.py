@@ -34,7 +34,10 @@ import ast  # noqa: E402
 from irgen.compile import IrCompiler, compile_py_to_ir  # noqa: E402
 from llvmgen.lower import lower_ir_to_llvm  # noqa: E402
 
-pytestmark = pytest.mark.skipif(
+# LA-1568: the pre-fix module-level skip removed ALL coverage when llc
+# was missing -- including the 18 IR-generation and lowering regressions
+# that never invoke LLVM. Only the end-to-end assemble tests need llc.
+_needs_llc = pytest.mark.skipif(
     shutil.which("llc") is None, reason="llc (LLVM) is not installed")
 
 
@@ -306,6 +309,7 @@ def test_strict_mode_reports_a_name_the_ir_cannot_represent():
 # End to end: the object file must assemble
 # --------------------------------------------------------------------------
 
+@_needs_llc
 def test_llvm_output_assembles(tmp_path):
     """The lowered IR must pass llc and produce an object file."""
     source = (
@@ -336,6 +340,7 @@ def test_llvm_output_assembles(tmp_path):
         assert f.read(4) == b"\x7fELF"
 
 
+@_needs_llc
 def test_ollvm_passes_produce_a_verifiable_module(tmp_path):
     """The OLLVM passes must not break the module.
 
