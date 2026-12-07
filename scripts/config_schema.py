@@ -719,6 +719,15 @@ def check_conflicts(clean):
         out.append("caution: adversarial_loop.history_file is absolute "
                    "(%r) -- evolution history writes outside the build "
                    "tree" % hf)
+    elif isinstance(hf, str) and hf != "":
+        # LA-368: relative traversal escapes the build tree exactly like an
+        # absolute path does.  Pure normed-inside-build relatives are the
+        # intended shape; anything resolving outside build/ must warn.
+        _norm = os.path.normpath(hf)
+        if _norm.startswith("..") or os.path.isabs(_norm):
+            out.append("caution: adversarial_loop.history_file traverses "
+                       "outside the build tree (%r) -- evolution history "
+                       "writes outside the build tree" % hf)
 
     # 8. Every stage off: degenerate empty build.
     if stages and all(v is False for v in stages.values()

@@ -81,6 +81,7 @@ class ConflictGraph:
         return [c for _, c in self._adj.get(flag, [])]
 
     def is_compatible(self, flags_list: List[str]) -> bool:
+        present = set(flags_list)
         for i in range(len(flags_list)):
             for j in range(i + 1, len(flags_list)):
                 a, b = flags_list[i], flags_list[j]
@@ -88,6 +89,15 @@ class ConflictGraph:
                     if neighbor == b:
                         if conflict.conflict_type == ConflictType.INCOMPATIBLE:
                             return False
+        # LA-369: REQUIRES is directional (flag_a requires flag_b, matching
+        # ConflictDetector.check_flags).  A selection that enables the
+        # dependent flag without its prerequisite is not compatible even
+        # though no INCOMPATIBLE pair is present -- e.g. ["skip_irgen"]
+        # alone, which leaves the LLVM stage without IR.
+        for a, b, conflict in self._edges:
+            if conflict.conflict_type == ConflictType.REQUIRES:
+                if a in present and b not in present:
+                    return False
         return True
 
     def to_dict(self) -> Dict[str, Any]:

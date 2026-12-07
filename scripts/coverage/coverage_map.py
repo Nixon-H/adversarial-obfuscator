@@ -37,6 +37,7 @@ Maintenance Notes:
 
 from __future__ import annotations
 import datetime
+import html as _html
 import logging
 
 from dataclasses import dataclass, field
@@ -428,18 +429,22 @@ def coverage_to_html(coverage_map: CoverageMap) -> str:
             symbol = "&#10003;" if applied else "&#10007;"
             heat_cells += f'<td style="background:{cell_color};color:white;text-align:center">{symbol}</td>'
         uncovered = "; ".join(fc.uncovered_paths) if fc.uncovered_paths else "None"
+        # LA-372: function names, module names, and uncovered-path strings
+        # are payload-controlled text; interpolating them raw renders
+        # attacker markup as HTML when the report is opened.
         rows.append(f"""<tr>
-            <td>{fname}</td>
+            <td>{_html.escape(str(fname))}</td>
             <td>{fc.ir_block_count}</td>
             <td>{fc.coverage_count()}/{len(PROTECTION_NAMES)}</td>
             <td style="background:{color};color:white">{pct:.1f}%</td>
             {heat_cells}
-            <td>{uncovered}</td>
+            <td>{_html.escape(uncovered)}</td>
         </tr>""")
 
-    prot_headers = "".join(f"<th>{p}</th>" for p in PROTECTION_NAMES)
+    prot_headers = "".join(f"<th>{_html.escape(p)}</th>" for p in PROTECTION_NAMES)
+    _module_title = _html.escape(str(coverage_map.module_name))
     html = f"""<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>Protection Coverage Map - {coverage_map.module_name}</title>
+<html><head><meta charset="utf-8"><title>Protection Coverage Map - {_module_title}</title>
 <style>
 body {{ font-family: 'Segoe UI', sans-serif; margin: 20px; background: #1e1e1e; color: #d4d4d4; }}
 h1 {{ color: #569cd6; }}
@@ -453,7 +458,7 @@ tr:hover {{ background: #2a2d2e; }}
 .label {{ color: #888; }}
 .value {{ font-size: 1.4em; font-weight: bold; }}
 </style></head><body>
-<h1>Protection Coverage Map: {coverage_map.module_name}</h1>
+<h1>Protection Coverage Map: {_module_title}</h1>
 <div class="summary">
 <div class="stat"><span class="label">Total Functions</span><br><span class="value">{coverage_map.total_functions}</span></div>
 <div class="stat"><span class="label">Covered</span><br><span class="value">{coverage_map.covered_functions}</span></div>
@@ -464,7 +469,7 @@ tr:hover {{ background: #2a2d2e; }}
 <table><tr><th>Protection</th><th>Functions Covered</th><th>Coverage Ratio</th></tr>"""
     for pname in PROTECTION_NAMES:
         stats = coverage_map.per_protection_stats.get(pname, {})
-        html += f"<tr><td>{pname}</td><td>{stats.get('functions_covered', 0)}/{stats.get('total_functions', 0)}</td><td>{stats.get('coverage_ratio', 0):.1%}</td></tr>"
+        html += f"<tr><td>{_html.escape(pname)}</td><td>{stats.get('functions_covered', 0)}/{stats.get('total_functions', 0)}</td><td>{stats.get('coverage_ratio', 0):.1%}</td></tr>"
     html += "</table><h2>Per-Function Heatmap</h2>"
     html += f"""<table><thead><tr><th>Function</th><th>Blocks</th><th>Covered</th><th>%</th>{prot_headers}<th>Uncovered</th></tr></thead><tbody>"""
     html += "\n".join(rows)

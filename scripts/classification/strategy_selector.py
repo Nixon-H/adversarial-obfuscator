@@ -143,7 +143,12 @@ class StrategySelector:
         mba_subs, cfg_flatten, etc. that control pass behaviour.
         """
         entry = STRATEGY_MAP.get(category, STRATEGY_MAP['simple_helper'])
-        return dict(entry['config'])
+        # LA-363: a shallow dict() copy still shared the nested per-pass
+        # policy dictionaries with the module-global STRATEGY_MAP, so a
+        # caller mutating config['ast_obfuscate'] quietly rewrote the
+        # policy every later classification observes.
+        import copy as _copy
+        return _copy.deepcopy(entry['config'])
 
     def get_description(self, category: str) -> str:
         """
