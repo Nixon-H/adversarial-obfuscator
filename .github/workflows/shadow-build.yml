@@ -37,7 +37,7 @@ jobs:
       - name: Print Build Info
         run: |
           echo "Build ID: $(date +%s)-$(git rev-parse --short HEAD)"
-          echo "Seed: ${{ github.event.inputs.seed || 'random' }}"
+          echo "Seed: ${{ github.event.inputs.seed || 'NONE -- build is nondeterministic; no reproducibility control was applied' }}"  # LA-1062
           echo "Stages: obfuscate → irgen → llvmgen → encrypt → relay → runtime"
       
       - name: Stage 1 - Obfuscate
@@ -48,6 +48,12 @@ jobs:
         # irgen/llvmgen/encrypt MUST be skipped here: the lane re-runs them
         # manually in later steps, and a second encrypt hits the key sidecar's
         # O_EXCL write (FileExistsError: build/encrypted.o.key) -- measured.
+        # LA-1062: the workflow `seed` input now actually controls the build.
+        # scripts/build.py reads NX_BUILD_SEED at import time (before any
+        # entropy consumption); without a seed the build is honestly
+        # nondeterministic and the manifest says so below.
+        env:
+          NX_BUILD_SEED: ${{ github.event.inputs.seed || '' }}
         run: python3 scripts/build.py --payload examples/hello.py --skip irgen llvmgen encrypt relay extras
 
       - name: Stage 2 - IR Compile

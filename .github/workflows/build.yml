@@ -106,6 +106,20 @@ jobs:
           cargo +nightly fuzz run config_parse -- -max_total_time=60 2>&1 | tail -5 || true
           cargo +nightly fuzz run fuzz_target_1 -- -max_total_time=60 2>&1 | tail -5 || true
         working-directory: relay/fuzz
+      - name: Fail on fuzz crash artifacts
+        # LA-1060: continue-on-error fuzzing with artifact upload but no
+        # failure signal is structurally green -- crashes provide no
+        # regression signal.  Any libFuzzer crash/leak/timeout artifact
+        # now fails the lane honestly.
+        if: always()
+        run: |
+          shopt -s nullglob globstar 2>/dev/null || true
+          artifacts=$(ls crash-* leak-* timeout-* oom-* **/crash-* **/leak-* 2>/dev/null || true)
+          if [ -n "$artifacts" ]; then
+            echo "libFuzzer found crashes -- lane must be red (LA-1060):"
+            echo "$artifacts"
+            exit 1
+          fi
       - name: Upload fuzz crashers
         # always(): the smoke step above ends 0 by design
         # (continue-on-error + `|| true`), so `if: failure()` would never
@@ -158,6 +172,14 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # pinned immutable; original actions/setup-python@v7
         with:
           python-version: "3.13"
+      - name: Install Python dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          # LA-1058: build-linux runs on a fresh runner; deps installed in
+          # the preceding test job do not exist here.  scripts/build.py
+          # imports non-stdlib components (z3 etc.), so the lane failed
+          # for infrastructure reasons without this install.
+          python3 -m pip install -r requirements.lock
       - name: Install Python deps
         run: |
           # LA-1058: the builder runs on a fresh runner -- without this
@@ -202,6 +224,17 @@ jobs:
       - name: Cross-compile for Windows
         continue-on-error: true
         run: make relay-win
+      - name: Verify cross-compiled artifact exists
+        # LA-1059: the pre-fix lane could stay green with NO cross-compiled
+        # artifact -- installation and compilation were continue-on-error
+        # and the upload merely warned.  Best-effort lanes that produce
+        # nothing provide no signal; the lane now honestly fails when the
+        # artifact is absent.
+        run: |
+          if ! ls build/*windows* build/**/*.exe relay/**/*windows* 2>/dev/null | grep -q .; then
+            echo "cross-compile lane produced no artifact -- failing honestly (LA-1059)"
+            exit 1
+          fi
       - name: Upload Windows artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # pinned immutable; original actions/upload-artifact@v7
         with:

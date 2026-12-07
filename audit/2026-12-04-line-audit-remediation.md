@@ -2328,3 +2328,10 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1052 (high): replay-protection scope honesty -- machine-readable REPLAY_PROTECTION_SCOPE (memory-only nonces, no restart survival, 300s timestamp freshness enforced) replacing implied active protection; timestamp freshness now actually enforced in verify_transition.
 - LA-1053 (high): 2048-bit group defaults in state_machine/prover/verifier match the documented sigma security baseline (was 1024).
 - LA-1054 (high): sigma verify_state gains expected_public_key binding; proofs carrying attacker-generated keys fail when a trusted key is pinned. Pins: test_linefix_zk_state.py 10/10.
+
+- LA-1057 (high): acceptance report path corrected -- replace now matches payload_probe_protected.py; the report no longer overwrites the protected artefact.
+- LA-1058 (critical): build-linux installs requirements.lock before running scripts/build.py (fresh-runner dependency absence was an infrastructure-fail lane).
+- LA-1059 (high): cross-compile lane now fails honestly when no artifact is produced (was continue-on-error + warn-only upload = silent green).
+- LA-1060 (high): fuzz lanes fail on crash/leak/timeout artifacts -- libFuzzer findings are now a hard regression signal.
+- LA-1061 (critical): verified already-fixed in-tree -- key sidecar excluded from artifact upload (!build/*.key). Pinned.
+- LA-1062 (high): shadow-build seed input wired to NX_BUILD_SEED; unseeded builds honestly declare nondeterminism instead of implying reproducibility control. Pins: test_linefix_ci_workflows.py 6/6.

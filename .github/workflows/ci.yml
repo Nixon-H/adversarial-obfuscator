@@ -331,7 +331,7 @@ jobs:
               bool((manifest.get("build") or {}).get("dependency_lock_digest")))
 
           verdict = "PASS" if all(r["ok"] for r in results) else "FAIL"
-          out = art.replace("payload_protected.py", "acceptance_report.json")
+          out = art.replace("payload_probe_protected.py", "acceptance_report.json")  # LA-1057: art is payload_probe_protected.py; the bare payload_protected.py substring never matched, so the report overwrote the protected artefact
           with open(out, "w", encoding="utf-8") as fh:
               json.dump(dict(schema="nx-release-acceptance/v1", checks=results,
                              verdict=verdict), fh, indent=2, sort_keys=True)
