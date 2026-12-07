@@ -219,6 +219,35 @@ def _code_of(obj, hint):
         return None
 
 
+def _builtin_discriminator(obj):
+    # type: (object) -> str
+    """LA-1427: stable tamper discriminator for C/builtin callables.
+
+    Bytecode comparison is impossible for C functions, so the realistic
+    monkeypatch shapes are detected structurally instead: substitution
+    with a Python-level callable (type differs), rebinding to a builtin
+    from another module or with another name (module/qualname differ).
+    Honest residue: replacement by an identically-named builtin of the
+    same module is undetectable -- but that requires rebuilding the C
+    module itself, outside the monkeypatch threat this gate covers.
+    """
+    try:
+        tname = type(obj).__name__
+    except Exception:
+        tname = ""
+    try:
+        mod = str(getattr(obj, "__module__", "") or "")
+    except Exception:
+        mod = ""
+    try:
+        qual = str(getattr(obj, "__qualname__", "") or getattr(obj, "__name__", "") or "")
+    except Exception:
+        qual = ""
+    return hashlib.sha256(
+        ("nx-builtin-disc:%s|%s|%s" % (tname, mod, qual)).encode("utf-8")
+    ).hexdigest()
+
+
 def fingerprint_of(path, hint="func"):
     # type: (str, str) -> dict
     """Build-time fingerprint for one qualified name.
@@ -260,7 +289,8 @@ def fingerprint_of(path, hint="func"):
     try:
         if isinstance(obj, type):
             return {"kind": "unavailable", "sha256": "", "co_sha256": ""}
-        return {"kind": "identity", "sha256": "", "co_sha256": ""}
+        return {"kind": "identity", "sha256": "", "co_sha256": "",
+                "disc": _builtin_discriminator(obj)}
     except Exception:
         return {"kind": "unavailable", "sha256": "", "co_sha256": ""}
 
@@ -277,6 +307,7 @@ def build_audit_context(functions=None):
     specs = list(functions) if functions else list(CRITICAL_FUNCTIONS)
     funcs = {}
     runtime = {}
+    runtime_identity = {}
     for spec in specs:
         try:
             if isinstance(spec, (tuple, list)):
@@ -291,18 +322,30 @@ def build_audit_context(functions=None):
             fp = {"kind": "unavailable", "sha256": "", "co_sha256": ""}
         funcs[path] = {"kind": fp.get("kind", "unavailable"),
                        "sha256": fp.get("sha256", ""),
-                       "co_sha256": fp.get("co_sha256", "")}
+                       "co_sha256": fp.get("co_sha256", ""),
+                       "disc": fp.get("disc", "")}
         try:
             co_hex = fp.get("co_sha256", "")
         except Exception:
             co_hex = ""
         if co_hex:
             runtime[path] = co_hex
-    return {"tag": build_tag(), "funcs": funcs, "runtime": runtime}
+        # LA-1427: C/builtin entries join the runtime contract through
+        # their discriminator -- monkeypatch substitution is no longer
+        # invisible merely because there is no bytecode to compare.
+        try:
+            disc = fp.get("disc", "")
+        except Exception:
+            disc = ""
+        if disc:
+            runtime_identity[path] = disc
+    return {"tag": build_tag(), "funcs": funcs, "runtime": runtime,
+            "runtime_identity": runtime_identity}
 
 
-def verify_audit(runtime_table, expected_tag, runtime_tag=None):
-    # type: (dict, str, str) -> str
+def verify_audit(runtime_table, expected_tag, runtime_tag=None,
+                 identity_table=None):
+    # type: (dict, str, str, dict) -> str
     """Pure version-bound verdict over the runtime subset.
 
     ``runtime_table``: ``{qname: expected_co_code_sha256}``. Resolves
@@ -349,11 +392,33 @@ def verify_audit(runtime_table, expected_tag, runtime_tag=None):
             continue
         if got != str(want):
             return GATE_MISMATCH
+    # LA-1427: builtin/C entries are enforced through their discriminator.
+    # A monkeypatch substituting a Python-level callable -- or rebinding
+    # to a different builtin -- flips the discriminator and is caught;
+    # the previous contract skipped these entries entirely.
+    try:
+        ident_items = sorted((identity_table or {}).items())
+    except Exception:
+        ident_items = []
+    for path, want in ident_items:
+        try:
+            obj = _resolve(str(path))
+        except Exception:
+            continue
+        if obj is None:
+            continue
+        try:
+            got = _builtin_discriminator(obj)
+        except Exception:
+            continue
+        if got != str(want):
+            return GATE_MISMATCH
     return GATE_OK
 
 
-def emit_audit_snippet(runtime_table, expected_tag, func_name="_nx_stdlib_gate"):
-    # type: (dict, str, str) -> str
+def emit_audit_snippet(runtime_table, expected_tag, func_name="_nx_stdlib_gate",
+                       identity_table=None):
+    # type: (dict, str, str, dict) -> str
     """Return the emittable runtime gate snippet. Must compile().
 
     The snippet defines ``<func_name>()`` returning ``"ok"`` /
@@ -398,6 +463,24 @@ def emit_audit_snippet(runtime_table, expected_tag, func_name="_nx_stdlib_gate")
         if "." not in p:
             continue
         clean.append((p, w))
+    clean_ident = []
+    try:
+        ident_items = sorted((identity_table or {}).items())
+    except Exception:
+        ident_items = []
+    for path, want in ident_items:
+        try:
+            p = str(path)
+            w = str(want)
+        except Exception:
+            continue
+        if not p or not w or len(w) != 64 or "." not in p:
+            continue
+        try:
+            bytes.fromhex(w)
+        except Exception:
+            continue
+        clean_ident.append((p, w))
     src = (
         # LA-175: the gate's own module dependencies are imported ONCE at
         # snippet module level — captured when the loader execs the snippet,
@@ -410,6 +493,7 @@ def emit_audit_snippet(runtime_table, expected_tag, func_name="_nx_stdlib_gate")
         + "def %s():\n" % (func_name,)
         + "    _sa_tag = %r\n" % (tag,)
         + "    _sa_funcs = %r\n" % ([(p, w) for (p, w) in clean],)
+        + "    _sa_ident = %r\n" % ([(p, w) for (p, w) in clean_ident],)
         + "    try:\n"
         + "        _sa_off = str(_sa_os.environ.get(%r, '')) in %r\n" % (OPT_OUT_VAR, tuple(_OPT_OUT_TRUE))
         + "    except Exception:\n"
@@ -462,6 +546,37 @@ def emit_audit_snippet(runtime_table, expected_tag, func_name="_nx_stdlib_gate")
         + "            continue\n"
         + "        try:\n"
         + "            _sa_got = _nx_semantic_code_digest(_sa_co, _sa_hashlib)\n"
+        + "        except Exception:\n"
+        + "            continue\n"
+        + "        if _sa_got != _sa_want:\n"
+        + "            return \"mismatch\"\n"
+        + "    for (_sa_path, _sa_want) in _sa_ident:\n"
+        + "        try:\n"
+        + "            _sa_parts = str(_sa_path).split(\".\")\n"
+        + "            _sa_obj = _sa_sys.modules.get(_sa_parts[0])\n"
+        + "            if _sa_obj is None:\n"
+        + "                _sa_il = _sa_sys.modules.get(\"importlib\")\n"
+        + "                if _sa_il is None:\n"
+        + "                    continue\n"
+        + "                _sa_obj = _sa_il.import_module(_sa_parts[0])\n"
+        + "            for _sa_part in _sa_parts[1:]:\n"
+        + "                _sa_obj = getattr(_sa_obj, _sa_part)\n"
+        + "        except Exception:\n"
+        + "            continue\n"
+        + "        try:\n"
+        + "            _sa_tn = type(_sa_obj).__name__\n"
+        + "        except Exception:\n"
+        + "            _sa_tn = \"\"\n"
+        + "        try:\n"
+        + "            _sa_md = str(getattr(_sa_obj, \"__module__\", \"\") or \"\")\n"
+        + "        except Exception:\n"
+        + "            _sa_md = \"\"\n"
+        + "        try:\n"
+        + "            _sa_qn = str(getattr(_sa_obj, \"__qualname__\", \"\") or getattr(_sa_obj, \"__name__\", \"\") or \"\")\n"
+        + "        except Exception:\n"
+        + "            _sa_qn = \"\"\n"
+        + "        try:\n"
+        + "            _sa_got = _sa_hashlib.sha256((\"nx-builtin-disc:%s|%s|%s\" % (_sa_tn, _sa_md, _sa_qn)).encode(\"utf-8\")).hexdigest()\n"
         + "        except Exception:\n"
         + "            continue\n"
         + "        if _sa_got != _sa_want:\n"

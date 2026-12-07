@@ -1862,3 +1862,13 @@ def test_la1429_zeroing_verified():
     assert "test_internal_buffers_are_zeroed_after_the_walk" in src
     assert "walker internal buffers retain plaintext" in src
     assert "the tracker saw no buffers" in src  # anti-vacuity
+
+
+def test_la1427_builtin_discriminator_enforced():
+    src = open(ROOT + "/obfuscator/stdlib_verify.py", encoding="utf-8").read()
+    assert "_builtin_discriminator" in src
+    assert "runtime_identity" in src
+    assert "identity_table" in src
+    tsrc = open(ROOT + "/tests/test_stdlib_verify.py", encoding="utf-8").read()
+    assert "test_builtin_substitution_is_detected_live" in tsrc
+    assert "test_builtin_substitution_detected_in_emitted_snippet" in tsrc

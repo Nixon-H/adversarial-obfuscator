@@ -240,3 +240,76 @@ def test_gate_names_survive_rename_passes():
                  "_NX_STDLIB_TAG", "_NX_STDLIB_FUNCS",
                  "_nx_snapshot_gate", "_NX_SNAPSHOT_GATE"):
         assert name in out, name
+
+
+
+def test_builtin_entries_carry_discriminators():
+    """LA-1427: identity-kind entries must carry the discriminator that
+    makes monkeypatch substitution detectable -- an empty enforcement
+    surface was the original defect."""
+    import obfuscator.stdlib_verify as sv
+    fp = sv.fingerprint_of("os.urandom", "func")
+    assert fp["kind"] == "identity"
+    assert fp["co_sha256"] == ""  # still no bytecode -- honest
+    assert len(fp.get("disc", "")) == 64, (
+        "identity entries without discriminators are unenforceable")
+    ctx = sv.build_audit_context()
+    assert ctx["runtime_identity"], (
+        "no builtin entries reached the runtime enforcement contract")
+
+
+def test_builtin_substitution_is_detected_live():
+    """The decisive direction: replacing a builtin with a Python callable
+    must flip the verdict to mismatch -- before LA-1427 the entry was
+    skipped entirely and substitution was invisible."""
+    import os
+    import obfuscator.stdlib_verify as sv
+    ctx = sv.build_audit_context()
+    assert sv.verify_audit(ctx["runtime"], ctx["tag"],
+                           identity_table=ctx["runtime_identity"]) == "ok"
+    real = os.urandom
+    try:
+        os.urandom = lambda n: b"\x00" * n  # noqa: E731
+        verdict = sv.verify_audit(ctx["runtime"], ctx["tag"],
+                                  identity_table=ctx["runtime_identity"])
+    finally:
+        os.urandom = real
+    assert verdict == "mismatch", (
+        "builtin monkeypatch substitution is still invisible")
+    # restoration recovers the clean verdict
+    assert sv.verify_audit(ctx["runtime"], ctx["tag"],
+                           identity_table=ctx["runtime_identity"]) == "ok"
+
+
+def test_builtin_substitution_detected_in_emitted_snippet():
+    """The artifact-side copy must enforce identically -- the live module
+    fixing it while shipped artifacts skip builtins is the classic
+    multi-copy drift this audit keeps finding."""
+    import os
+    import obfuscator.stdlib_verify as sv
+    ctx = sv.build_audit_context()
+    src = sv.emit_audit_snippet(ctx["runtime"], ctx["tag"],
+                                identity_table=ctx["runtime_identity"])
+    ns = {}
+    exec(compile(src, "<t>", "exec"), ns)
+    gate = ns["_nx_stdlib_gate"]
+    assert gate() == "ok"
+    real = os.urandom
+    try:
+        os.urandom = lambda n: b"\x00" * n  # noqa: E731
+        verdict = gate()
+    finally:
+        os.urandom = real
+    assert verdict == "mismatch"
+    assert gate() == "ok"
+
+
+def test_pipeline_passes_identity_table_to_emission():
+    """The wiring pin: the pipeline emission must forward the identity
+    table or shipped artifacts silently lose builtin enforcement."""
+    import inspect
+    import obfuscator.core.pipeline as pl
+    body = inspect.getsource(pl)
+    assert "identity_table" in body, (
+        "pipeline emission does not forward runtime_identity -- shipped "
+        "artifacts skip builtin enforcement")

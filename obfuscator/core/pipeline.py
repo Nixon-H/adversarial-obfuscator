@@ -2940,7 +2940,9 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
             _phase4_suffix += ("_NX_STDLIB_TAG = %r\n" % (_sa_tag,))
             _phase4_suffix += ("_NX_STDLIB_FUNCS = %r\n" % (_sa_runtime,))
             if _sa_runtime and _sa_tag:
-                _phase4_suffix += _sa_emit(_sa_runtime, _sa_tag) + "\n"
+                _sa_ident = dict(_sa_build.get("runtime_identity", {}))
+                _phase4_suffix += _sa_emit(_sa_runtime, _sa_tag,
+                                           identity_table=_sa_ident) + "\n"
                 _phase4_suffix += (
                     "_NX_STDLIB_GATE = _nx_stdlib_gate()\n"
                     "if _NX_STDLIB_GATE == \"mismatch\":\n"
