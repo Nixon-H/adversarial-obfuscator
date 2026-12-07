@@ -120,6 +120,7 @@ def run_program(prog_entry, out_dir, n_per_arm, attack_arms=("static",),
                     builds[a]["path"], builds[b]["path"])
     rep["d_vm"] = dvm
 
+    artifact_write_failures: list = []
     for arm_name in attack_arms:
         arm = (attack_mod.StaticRecoveryAttack()
                if arm_name == protocol.ATTACK_STATIC else
@@ -142,8 +143,14 @@ def run_program(prog_entry, out_dir, n_per_arm, attack_arms=("static",),
             try:
                 with open(ap, "w", encoding="utf-8") as f:
                     json.dump(art, f, indent=2, sort_keys=True)
-            except Exception:
-                pass
+            except Exception as wexc:
+                # LA-920: the pre-fix swallowed write failures with bare
+                # except-pass -- the experiment proceeded without the
+                # provenance artifact and no warning.  Failures are now
+                # recorded in the report as provenance gaps.
+                artifact_write_failures.append(
+                    {"key": dk, "path": ap,
+                     "error": "%s: %s" % (type(wexc).__name__, str(wexc)[:120])})
         for dk in bkeys:
             for tk in bkeys:
                 try:
@@ -195,9 +202,17 @@ def run_program(prog_entry, out_dir, n_per_arm, attack_arms=("static",),
                           if r.get("status") == "failed"),
         }
     rep["elapsed_s"] = round(time.monotonic() - t0, 1)
+    rep["artifact_write_failures"] = artifact_write_failures
     with open(os.path.join(out_dir, "experiment.json"), "w",
               encoding="utf-8") as f:
         json.dump(rep, f, indent=2, sort_keys=True)
+    # LA-919: the docstring advertises experiment.json AND the .md
+    # human-readable report, but the pre-fix never invoked
+    # render_experiment_markdown -- the advertised artifact was absent.
+    md = render_experiment_markdown(rep)
+    with open(os.path.join(out_dir, "experiment.md"), "w",
+              encoding="utf-8") as f:
+        f.write(md)
     return rep
 
 
