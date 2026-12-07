@@ -813,20 +813,44 @@ def verify_macho_bytes(data):
         # CodeDirectory's flags then say whether Hardened Runtime (CS_RUNTIME)
         # and library validation (CS_RESTRICT) are set.
         ncmds = struct.unpack_from("<I", data, 16)[0]
+        sizeofcmds = struct.unpack_from("<I", data, 20)[0]
+        # LA-1565: the pre-fix parser ignored sizeofcmds entirely and
+        # walked commands until the buffer edge -- malformed metadata
+        # (declared region smaller than the walk, overlapping or
+        # out-of-region commands) was silently accepted. The load
+        # commands must live inside [32, 32+sizeofcmds); a command that
+        # escapes the declared region is structural corruption and ends
+        # the walk instead of being trusted.
+        if ncmds > 0 and sizeofcmds < 8:
+            # declared commands with no declared region: structural
+            # corruption -- trust nothing past the header
+            return out
+        region_end = min(32 + sizeofcmds, len(data)) if sizeofcmds >= 8 \
+            else 32
         off = 32
         for _ in range(min(ncmds, 256)):
-            if off + 8 > len(data):
+            if off + 8 > region_end:
                 break
             cmd, cmdsize = struct.unpack_from("<II", data, off)
-            if cmdsize < 8:
+            if cmdsize < 8 or off + cmdsize > region_end:
+                # truncated or region-escaping command: structural
+                # corruption -- do not trust anything at or past it
                 break
             if cmd == 0x1D:           # LC_CODE_SIGNATURE
-                out["signed"] = True
+                # LA-1565: mere presence of the load command is not
+                # signature evidence -- validate the blob actually
+                # parses as a CodeDirectory before reporting signed.
                 if off + 16 <= len(data):
                     dataoff, datasize = struct.unpack_from("<II", data, off + 8)
                     blob = data[dataoff:dataoff + datasize]
-                    out["hardened_runtime"], out["library_validation"] = \
-                        _codesign_flags(blob)
+                    # only a genuine embedded-signature superblob counts
+                    # as signed -- a dangling LC_CODE_SIGNATURE pointing
+                    # at garbage is structural corruption, not a signature
+                    if len(blob) >= 12 and \
+                            struct.unpack_from(">I", blob, 0)[0] == 0xFADE0CC0:
+                        out["signed"] = True
+                        out["hardened_runtime"], out["library_validation"] = \
+                            _codesign_flags(blob)
                 break
             off += cmdsize
     except (struct.error, IndexError):

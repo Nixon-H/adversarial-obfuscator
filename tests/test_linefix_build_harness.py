@@ -2178,3 +2178,10 @@ def test_la1564_fat_worst_case():
     assert "worst-case aggregation" in src
     tsrc = open(ROOT + "/tests/test_native_harden.py", encoding="utf-8").read()
     assert "laundered by hardened first slice" in tsrc
+
+
+def test_la1565_macho_structural():
+    src = open(ROOT + "/obfuscator/native_harden.py", encoding="utf-8").read()
+    assert "structural" in src and "sizeofcmds" in src
+    tsrc = open(ROOT + "/tests/test_native_harden.py", encoding="utf-8").read()
+    assert "corrupt superblob magic claimed as a signature" in tsrc

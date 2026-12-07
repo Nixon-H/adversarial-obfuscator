@@ -85,6 +85,10 @@ def _macho(flags, signature=None):
 
     sig_off = 32 + 16
     cmd = struct.pack("<IIII", 0x1D, 16, sig_off, len(signature))
+    # LA-1565: the fixture must be structurally honest -- declare the
+    # command region it actually carries, or the tests cannot catch
+    # malformed-region traversal
+    struct.pack_into("<I", header, 20, 16)          # sizeofcmds
     body = bytearray(header) + cmd
     body.extend(b"\0" * (sig_off - len(body)))
     body.extend(signature)
@@ -329,12 +333,21 @@ def test_a_non_macho_blob_is_not_reported_as_hardened():
 
 
 def test_a_corrupt_code_signature_does_not_raise_or_claim_hardening():
+    """LA-1565: the pre-fix contract counted ANY LC_CODE_SIGNATURE load
+    command as signed -- a dangling pointer at garbage passed as a
+    signed binary. Only a genuine embedded-signature superblob counts
+    now."""
     sig = bytearray(_codesign(runtime=True))
     sig[0:4] = b"\x00\x00\x00\x00"       # wrong superblob magic
     blob = _macho(nh.MH_PIE | nh.MH_NO_HEAP_EXECUTION, signature=bytes(sig))
     report = nh.verify_macho_bytes(blob)
-    assert report["signed"] is True
+    assert report["signed"] is False, \
+        "corrupt superblob magic claimed as a signature"
     assert report["hardened_runtime"] is False
+    # contrast: a genuine superblob is still detected
+    good = nh.verify_macho_bytes(_macho(
+        nh.MH_PIE | nh.MH_NO_HEAP_EXECUTION, signature=_codesign(runtime=True)))
+    assert good["signed"] is True
 
 
 # ── check(): the missing-vs-wrong distinction ────────────────────────────
