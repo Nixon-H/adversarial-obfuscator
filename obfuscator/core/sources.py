@@ -785,6 +785,19 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
             _alias_preamble = _aliaser.get_preamble()
         else:
             _alias_preamble = ""
+        # Namespace metadata for the typed VM-table rewrite below.  It is
+        # computed BEFORE either renaming stage, while keys still have their
+        # original spellings.  Python comprehensions have their own scope:
+        # their targets are deliberately not module bindings (the attrs
+        # `_make` collision was exactly a comprehension-local `name`).
+        _vm_table_module_globals = _module_namespace_bindings(tree)
+        _vm_table_globals = set(options.get('_vm_referenced_globals', set()))
+        _vm_table_attrs = set(options.get('_vm_referenced_attrs', set()))
+        _last_symbol_mapping = {}
+
+        def _remap_name_set(names, mapping):
+            return {((mapping or {}).get(n, n)) for n in (names or ())}
+
         if options.get('symbol_rename'):
             renamer = SymbolRenamer(ascii_ids=_nx_ascii_ids)
             renamer.reserved.update({'NATIVE_BLOBS', 'FALLBACK_BLOB', 'BLOB_KEY'})
@@ -909,16 +922,29 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
             # apply_ast_mutation's broad except swallowed it, and every caller
             # received the ORIGINAL source back with no error. Reverting a change
             # must include its call sites.
-            # W1 fix (2026-12-04): rewrite VM-table global-reference strings
-            # consistently with the renamer mapping. This is NOT a renamer
-            # repair pass (those were reverted rounds 123-125): it rewrites
-            # string DATA inside `_code` literals the renamer never sees, and
-            # only strings proven to be pure global references (never data
-            # constants — overlaps stay reserved upstream).
+            # Typed VM-table reference rewrite: symbolic operands carry
+            # namespace tags emitted by the VM compiler.  Globals rewrite
+            # only when the spelling is a real module-namespace binding that
+            # this stage renamed; attributes rewrite only through the
+            # opt-in internal-attribute channel.  Payload CONST strings are
+            # data and are never candidates, regardless of spelling overlap.
+            _last_symbol_mapping = dict(getattr(renamer, 'mapping', {}) or {})
             tree = _rewrite_vm_table_names(
-                getattr(renamer, 'mapping', {}),
-                options.get('_vm_referenced_globals', set()),
-                options.get('_vm_referenced_attrs', set())).visit(tree)
+                _last_symbol_mapping,
+                _vm_table_globals,
+                _vm_table_attrs,
+                module_globals=_vm_table_module_globals,
+                attr_names=getattr(renamer, 'allow_internal_rename', set())).visit(tree)
+            # A second renaming stage (unicode encoding) consumes the tree in
+            # these post-symbol-rename spellings.  Carry the namespace sets
+            # forward through exactly the same mapping so chained table
+            # rewrites remain namespace-accurate.
+            _vm_table_module_globals = _remap_name_set(
+                _vm_table_module_globals, _last_symbol_mapping)
+            _vm_table_globals = _remap_name_set(
+                _vm_table_globals, _last_symbol_mapping)
+            _vm_table_attrs = _remap_name_set(
+                _vm_table_attrs, _last_symbol_mapping)
             if options.get('log_file'):
                 renamer.save_rename_log(options['log_file'])
         if options.get('unicode_ids'):
@@ -976,7 +1002,8 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
             # internal methods (defs + attribute uses stay in sync).
             if options.get('rename_internal'):
                 try:
-                    _names_u = list(options.get('_internal_rename_names') or [])
+                    _names_u = [_last_symbol_mapping.get(n, n)
+                                for n in list(options.get('_internal_rename_names') or [])]
                     if not _names_u and '_internal_rename_names' not in options:
                         from obfuscator.internal_rename import find_internal_methods as _fim3
                         _names_u = sorted({m for _, m in _fim3(tree, _all_names)})
@@ -997,8 +1024,10 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
             # corrupted exactly as the pre-W1 reservation design predicted).
             tree = _rewrite_vm_table_names(
                 getattr(encoder, 'encoded_map', {}),
-                options.get('_vm_referenced_globals', set()),
-                options.get('_vm_referenced_attrs', set())).visit(tree)
+                _vm_table_globals,
+                _vm_table_attrs,
+                module_globals=_vm_table_module_globals,
+                attr_names=getattr(encoder, 'allow_internal_rename', set())).visit(tree)
         # W2 (2026-12-04): blind module-level numeric constant assignments —
         # key-material values were plaintext-scannable at module scope even
         # after renaming stripped their names. Seeded per build.
@@ -8274,27 +8303,134 @@ class _blind_module_constants(ast.NodeTransformer):
         return node
 
 
-class _rewrite_vm_table_names(ast.NodeTransformer):
-    """Rewrite VM-table string operands consistently with the rename map.
+def _module_namespace_bindings(tree):
+    """Names bound in the module namespace, with comprehension scope exact.
 
-    W1 fix (2026-12-04): names referenced from inside virtualized bodies
-    become string data in the `_code` opcode tables — invisible to the
-    AST renamer. Without this pass the pipeline either preserved the
-    binding names entirely (the old `_vm_referenced_globals` reservation,
-    measured taxonomy exposure) or corrupted the artifact. The rewrite is
-    conservative: only strings that are (a) in the rename mapping, (b)
-    tracked as referenced globals, and (c) NOT tracked as data constants
-    are rewritten — overlap uses stay reserved upstream so they never
-    appear in the mapping at all.
+    The VM-table rewrite needs the answer to a namespace question, not a
+    spelling question: "is this global-reference operand a module binding
+    the renamer may have renamed?"  Comprehension targets are NOT module
+    bindings in Python 3 even when the comprehension is textually at module
+    level (attrs `_make` binds `for name in ...` only inside the
+    comprehension).  Function/class bodies and lambda bodies are separate
+    scopes too; their boundary expressions (decorators, defaults, bases)
+    still evaluate in the enclosing module scope and are visited.
+
+    Names in `global` declarations are module-namespace names wherever the
+    declaration appears, so they are included by a separate whole-tree scan.
+    """
+    comp_target_ids = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp,
+                             ast.GeneratorExp)):
+            for gen in node.generators:
+                for sub in ast.walk(gen.target):
+                    if isinstance(sub, ast.Name):
+                        comp_target_ids.add(id(sub))
+
+    names = set()
+
+    class _Collector(ast.NodeVisitor):
+        def visit_FunctionDef(self, node):
+            names.add(node.name)
+            for dec in node.decorator_list:
+                self.visit(dec)
+            for default in list(node.args.defaults) + [
+                    d for d in node.args.kw_defaults if d is not None]:
+                self.visit(default)
+            # Body and parameters are function scope: do not descend.
+
+        visit_AsyncFunctionDef = visit_FunctionDef
+
+        def visit_ClassDef(self, node):
+            names.add(node.name)
+            for dec in node.decorator_list:
+                self.visit(dec)
+            for base in node.bases:
+                self.visit(base)
+            for keyword in node.keywords:
+                self.visit(keyword)
+            # Class bodies are class scope, not module scope.
+
+        def visit_Lambda(self, node):
+            for default in list(node.args.defaults) + [
+                    d for d in node.args.kw_defaults if d is not None]:
+                self.visit(default)
+            # The lambda body is a separate scope.
+
+        def visit_Import(self, node):
+            for alias in node.names:
+                names.add(alias.asname or alias.name.split(".")[0])
+
+        def visit_ImportFrom(self, node):
+            for alias in node.names:
+                if alias.name != "*":
+                    names.add(alias.asname or alias.name)
+
+        def visit_Name(self, node):
+            if (isinstance(node.ctx, (ast.Store, ast.Del))
+                    and id(node) not in comp_target_ids):
+                names.add(node.id)
+
+        def visit_ExceptHandler(self, node):
+            if node.name:
+                names.add(node.name)
+            self.generic_visit(node)
+
+        def visit_MatchAs(self, node):
+            if node.name:
+                names.add(node.name)
+            self.generic_visit(node)
+
+        def visit_MatchStar(self, node):
+            if node.name:
+                names.add(node.name)
+            self.generic_visit(node)
+
+        def visit_MatchMapping(self, node):
+            if node.rest:
+                names.add(node.rest)
+            self.generic_visit(node)
+
+    _Collector().visit(tree)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Global):
+            names.update(node.names)
+    return names
+
+
+class _rewrite_vm_table_names(ast.NodeTransformer):
+    """Rewrite typed VM-table reference operands namespace-consistently.
+
+    VM symbolic operands are emitted as ``('g', name)`` (module-global
+    reference) or ``('a', name)`` (attribute reference).  Payload CONST
+    strings are untagged data and are never rewritten.  The two symbolic
+    namespaces are disjoint as well:
+
+    * globals follow the ordinary rename mapping ONLY when the spelling is
+      a real module-namespace binding (comprehension/locals of the same
+      spelling do not count);
+    * attributes follow ONLY the opt-in internal-rename mapping, because
+      ordinary variable renames say nothing about attribute names.
+
+    This is the root invariant violated by the attrs `_make` failure: a
+    comprehension-local rename of `name` was applied positionlessly to the
+    payload data string passed to bound setattr, producing a write to a
+    non-existent slots attribute at import.
     """
 
-    def __init__(self, mapping, referenced_globals, referenced_attrs=()):
-        self.mapping = dict(mapping or {})
+    def __init__(self, mapping, referenced_globals, referenced_attrs=(),
+                 module_globals=(), attr_names=()):
+        mapping = dict(mapping or {})
         self.referenced_globals = set(referenced_globals or ())
-        # attr-reference strings (LOAD_ATTR operands) get the same treatment
-        # for the internal-rename mapping: methods called inside virtualized
-        # bodies are string operands invisible to the renamer otherwise.
-        self.referenced_names = self.referenced_globals | set(referenced_attrs or ())
+        self.referenced_attrs = set(referenced_attrs or ())
+        self.global_mapping = {
+            name: mapping[name] for name in set(module_globals or ())
+            if name in mapping
+        }
+        self.attr_mapping = {
+            name: mapping[name] for name in set(attr_names or ())
+            if name in mapping
+        }
 
     def visit_Assign(self, node):
         self.generic_visit(node)
@@ -8305,12 +8441,30 @@ class _rewrite_vm_table_names(ast.NodeTransformer):
                 and isinstance(node.value, ast.Tuple)):
             return node
         for elt in node.value.elts:
-            if (isinstance(elt, ast.Tuple) and len(elt.elts) == 2
-                    and isinstance(elt.elts[1], ast.Constant)
-                    and isinstance(elt.elts[1].value, str)):
-                cur = elt.elts[1].value
-                if (cur in self.mapping and cur in self.referenced_names):
-                    elt.elts[1] = ast.Constant(value=self.mapping[cur])
+            if not (isinstance(elt, ast.Tuple) and len(elt.elts) == 2):
+                continue
+            operand = elt.elts[1]
+            if not (isinstance(operand, ast.Tuple) and len(operand.elts) == 2
+                    and isinstance(operand.elts[0], ast.Constant)
+                    and isinstance(operand.elts[0].value, str)
+                    and isinstance(operand.elts[1], ast.Constant)
+                    and isinstance(operand.elts[1].value, str)):
+                continue
+            kind = operand.elts[0].value
+            cur = operand.elts[1].value
+            if kind == 'g':
+                if cur not in self.referenced_globals:
+                    continue
+                new = self.global_mapping.get(cur)
+            elif kind == 'a':
+                if cur not in self.referenced_attrs:
+                    continue
+                new = self.attr_mapping.get(cur)
+            else:
+                continue
+            if new is not None and new != cur:
+                operand.elts[1] = ast.copy_location(
+                    ast.Constant(value=new), operand.elts[1])
         return node
 
 

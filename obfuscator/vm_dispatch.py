@@ -99,6 +99,37 @@ OPS = ("CONST", "LOAD", "STORE", "ADD", "SUB", "MUL", "DIV", "MOD",
        "MAKE_CELL", "LOAD_CELL", "STORE_CELL", "DEL_CELL")
 
 
+# Symbolic-reference operand typing.  Instruction-table operands carry two
+# disjoint kinds of strings: payload DATA (a CONST string is just a value)
+# and symbolic references resolved at runtime (LOAD_GLOBAL / LOAD_ATTR and
+# their store/delete counterparts).  They must never share one rewrite
+# channel: a local variable, a module global and an attribute of the same
+# spelling are three different namespaces.  The compiler therefore tags
+# every symbolic operand as ("g", name) or ("a", name); CONST data stays a
+# bare string.  The rename-consistency pass downstream rewrites only the
+# tagged namespace it can prove was renamed.  One-letter tags deliberately
+# stay below the string-sealer length floor so the tag shape itself is
+# stable through the pipeline.
+_REF_TAG_GLOBAL = "g"
+_REF_TAG_ATTR = "a"
+_REF_OPERAND_KINDS = {
+    "LOAD_GLOBAL": _REF_TAG_GLOBAL,
+    "STORE_GLOBAL": _REF_TAG_GLOBAL,
+    "DEL_GLOBAL": _REF_TAG_GLOBAL,
+    "LOAD_ATTR": _REF_TAG_ATTR,
+    "STORE_ATTR": _REF_TAG_ATTR,
+}
+
+
+def _ref_operand_parts(arg):
+    """(kind, name) for a tagged symbolic operand, otherwise (None, None)."""
+    if (isinstance(arg, tuple) and len(arg) == 2
+            and arg[0] in (_REF_TAG_GLOBAL, _REF_TAG_ATTR)
+            and isinstance(arg[1], str)):
+        return arg[0], arg[1]
+    return None, None
+
+
 class _Unsupported(Exception):
     pass
 
@@ -304,6 +335,11 @@ class _Compiler:
         return self.slots[name]
 
     def emit(self, op, arg=None):
+        # Symbolic references are typed operands, never bare strings: the
+        # downstream rename pass must not confuse them with payload string
+        # data of the same spelling (the attrs `_make` miscompile).
+        if op in _REF_OPERAND_KINDS and isinstance(arg, str):
+            arg = (_REF_OPERAND_KINDS[op], arg)
         self.code.append((self.enc[op], arg))
         return len(self.code) - 1
 
@@ -2032,6 +2068,23 @@ def _nested_fragment(func, capture_params=()):
         if isinstance(node.args, ast.arguments):
             for d in list(node.args.defaults) + [d for d in node.args.kw_defaults if d is not None]:
                 pass  # default exprs compile in outer scope — handled below
+        # Default expressions are evaluated EAGERLY in the enclosing frame
+        # at the payload def statement.  The nested-dispatcher architecture
+        # defines its implementation once at outer-frame entry, so an outer
+        # local referenced from a default (`for i ...: def f(x=i)`) is not
+        # merely a cell capture: it is a per-construction value the hoisted
+        # Python signature cannot express.  Compiling it as a bare name
+        # produced NameError inside attrs `_make_attr_tuple_class`.  The
+        # exact outcome is refusal/pass-through for this shape; global and
+        # builtin references remain eligible because the hoisted def resolves
+        # them in the same module namespace.
+        for _d in list(node.args.defaults) + [
+                d for d in node.args.kw_defaults if d is not None]:
+            for _dn in ast.walk(_d):
+                if (isinstance(_dn, ast.Name)
+                        and isinstance(_dn.ctx, ast.Load)
+                        and (_dn.id in outer_params or _sites.get(_dn.id))):
+                    raise _Unsupported("nested default captures outer local")
         # transitive capture requirements: own frame-scoped free variables
         # plus anything the inner's own nested defs need that the inner
         # does not itself bind — the inner must re-export them for the
@@ -2889,7 +2942,7 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         "            _stack.extend(_t);_pc+=1",
         "        elif _op == %d: _m=_code[_pc][1];_vs=[_stack.pop() for _ in range(_m)];_vs.reverse();_stack.append(list(_vs));_pc+=1  # BUILD_LIST" % encoding["BUILD_LIST"],
         "        elif _op == %d:\n"
-        "            _nm=_code[_pc][1]\n"
+        "            _nm=_code[_pc][1][1]\n"
         "            _g=globals()\n"
         "            if _nm in _g: _stack.append(_g[_nm])\n"
         "            else:\n"
@@ -2897,18 +2950,18 @@ def emit_vm_a(func_name, params, defaults, n_posonly, slots, code,
         "                except AttributeError: raise NameError('name %%r is not defined' %% _nm)\n"
         "            _pc+=1" % encoding["LOAD_GLOBAL"],
         "        elif _op == %d:\n"
-        "            _nm=_code[_pc][1]\n"
+        "            _nm=_code[_pc][1][1]\n"
         "            _v=_stack.pop()\n"
         "            globals()[_nm]=_v\n"
         "            _pc+=1" % encoding["STORE_GLOBAL"],
         "        elif _op == %d:\n"
-        "            _nm=_code[_pc][1]\n"
+        "            _nm=_code[_pc][1][1]\n"
         "            _g=globals()\n"
         "            if _nm in _g: del _g[_nm]\n"
         "            else: raise NameError('name %%r is not defined' %% _nm)\n"
         "            _pc+=1" % encoding["DEL_GLOBAL"],
-        "        elif _op == %d: _o=_stack.pop();_stack.append(getattr(_o,_code[_pc][1]));_pc+=1  # LOAD_ATTR" % encoding["LOAD_ATTR"],
-        "        elif _op == %d: _o=_stack.pop();_v=_stack.pop();setattr(_o,_code[_pc][1],_v);_pc+=1  # STORE_ATTR" % encoding["STORE_ATTR"],
+        "        elif _op == %d: _o=_stack.pop();_stack.append(getattr(_o,_code[_pc][1][1]));_pc+=1  # LOAD_ATTR" % encoding["LOAD_ATTR"],
+        "        elif _op == %d: _o=_stack.pop();_v=_stack.pop();setattr(_o,_code[_pc][1][1],_v);_pc+=1  # STORE_ATTR" % encoding["STORE_ATTR"],
         "        elif _op == %d: _i=_stack.pop();_o=_stack.pop();_stack.append(_o[_i]);_pc+=1  # LOAD_SUBSCR" % encoding["LOAD_SUBSCR"],
         "        elif _op == %d: _i=_stack.pop();_o=_stack.pop();_v=_stack.pop();_o[_i]=_v;_pc+=1  # STORE_SUBSCR" % encoding["STORE_SUBSCR"],
         "        elif _op == %d:\n"
@@ -3191,7 +3244,7 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "        _vs=[_k.pop() for _ in range(_n)];_vs.reverse()\n"
         "        _k.append(list(_vs))\n        return _p+1",
         "    def _h_loadglobal(st):\n        _s,_k,_c,_p,_r=st\n"
-        "        _nm=_c[_p][1]\n"
+        "        _nm=_c[_p][1][1]\n"
         "        _g=globals()\n"
         "        if _nm in _g: _k.append(_g[_nm])\n"
         "        else:\n"
@@ -3199,7 +3252,7 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "            except AttributeError: raise NameError('name %r is not defined' % _nm)\n"
         "        return _p+1",
         "    def _h_storeglobal(st):\n        _s,_k,_c,_p,_r=st\n"
-        "        globals()[_c[_p][1]]=_k.pop()\n        return _p+1",
+        "        globals()[_c[_p][1][1]]=_k.pop()\n        return _p+1",
         "    def _h_makecell(st):\n        _s,_k,_c,_p,_r=st\n"
         "        _s[_c[_p][1]]=[]\n        return _p+1",
         "    def _h_loadcell(st):\n        _s,_k,_c,_p,_r=st\n"
@@ -3212,14 +3265,14 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "        if not _s[_c[_p][1]]: raise UnboundLocalError(_unbound(_slotnames[_c[_p][1]]))\n"
         "        _s[_c[_p][1]][:]=[]\n        return _p+1",
         "    def _h_delglobal(st):\n        _s,_k,_c,_p,_r=st\n"
-        "        _nm=_c[_p][1]\n"
+        "        _nm=_c[_p][1][1]\n"
         "        _g=globals()\n"
         "        if _nm in _g: del _g[_nm]\n"
         "        else: raise NameError('name %r is not defined' % _nm)\n"
         "        return _p+1",
         "    def _h_loadattr(st):\n        _s,_k,_c,_p,_r=st\n"
         "        _o=_k.pop()\n"
-        "        _k.append(getattr(_o,_c[_p][1]))\n        return _p+1",
+        "        _k.append(getattr(_o,_c[_p][1][1]))\n        return _p+1",
         "    def _h_call(st):\n        _s,_k,_c,_p,_r=st\n"
         "        _m=_c[_p][1]\n"
         "        _as=[_k.pop() for _ in range(_m)];_as.reverse()\n"
@@ -3290,7 +3343,7 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "        _k.append(iter(_k.pop()))\n        return _p+1",
         "    def _h_storeattr(st):\n        _s,_k,_c,_p,_r=st\n"
         "        _o=_k.pop();_v=_k.pop()\n"
-        "        setattr(_o,_c[_p][1],_v)\n        return _p+1",
+        "        setattr(_o,_c[_p][1][1],_v)\n        return _p+1",
         "    def _h_slice(st):\n        _s,_k,_c,_p,_r=st\n"
         "        _st=_k.pop();_up=_k.pop();_lo=_k.pop()\n"
         "        _k.append(slice(_lo,_up,_st))\n        return _p+1",
@@ -3893,19 +3946,37 @@ class VMDispatchTransformer(ast.NodeTransformer):
             node, encoding, mask_rng,
             module_binds=getattr(self, '_module_binds', frozenset()),
             frame_names=tuple(prologue_names))
-        _lg = encoding["LOAD_GLOBAL"]
-        _la = encoding["LOAD_ATTR"]
+        _global_ops = {encoding[_opn] for _opn in (
+            "LOAD_GLOBAL", "STORE_GLOBAL", "DEL_GLOBAL")}
+        _attr_ops = {encoding[_opn] for _opn in ("LOAD_ATTR", "STORE_ATTR")}
         _co = encoding.get("CONST")
-        for _ins in code:
-            if _ins[0] == _lg and isinstance(_ins[1], str):
-                self.referenced_globals.add(_ins[1])
-            elif _ins[0] == _co and isinstance(_ins[1], str):
-                self.referenced_const_strings.add(_ins[1])
-            elif _ins[0] == _la and isinstance(_ins[1], str):
-                # method/attribute names are invisible to rename_internal
-                # for the same reason — the internal-renamer proof rewrites
-                # plaintext attribute uses but cannot see table strings.
-                self.referenced_attrs.add(_ins[1])
+
+        def _record_refs(unit_code):
+            for _ins in unit_code:
+                _kind, _refname = _ref_operand_parts(_ins[1])
+                if _ins[0] in _global_ops:
+                    if _kind != _REF_TAG_GLOBAL:
+                        raise _Unsupported("untagged global-reference operand")
+                    self.referenced_globals.add(_refname)
+                elif _ins[0] in _attr_ops:
+                    if _kind != _REF_TAG_ATTR:
+                        raise _Unsupported("untagged attribute-reference operand")
+                    # method/attribute names are invisible to rename_internal
+                    # for the same reason — the internal-renamer proof rewrites
+                    # plaintext attribute uses but cannot see table strings.
+                    self.referenced_attrs.add(_refname)
+                elif _ins[0] == _co and isinstance(_ins[1], str):
+                    self.referenced_const_strings.add(_ins[1])
+
+        def _record_nested(units):
+            for _unit in units or ():
+                # (name, captures, slots, code, params, defaults, n_posonly,
+                #  sig_extra, deeper_nested) — indices 3 and 8 respectively.
+                _record_refs(_unit[3])
+                _record_nested(_unit[8])
+
+        _record_refs(code)
+        _record_nested(nested_out)
         doc = ast.get_docstring(node)
         # yield detection must not descend into nested function boundaries:
         # a yield inside a nested def (or a hoisted genexp synthetic def)
