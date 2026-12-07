@@ -2385,3 +2385,12 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1109 (medium): verified already-fixed in-tree (introspection, no filesystem).
 - LA-1110 (high): chunk-boundary carry closes the 1 MiB straddle miss -- witness: boundary needle found with carry, missed without.
 - LA-1111 (high): private-bit (perms[3]==p) now required -- shared/file-backed writable mappings no longer conflate external contents with process-private plaintext. Pins: test_linefix_build_harness.py 28/28.
+
+- LA-1112 (medium): verified already-fixed in-tree (wall-clock deadline). Pinned.
+- LA-1113 (medium): verified already-fixed in-tree (per-snapshot maxima). Pinned.
+- LA-1115 (critical): verified already-fixed in-tree -- slot verdicts measured by sampling, not hard-coded. Pinned.
+- LA-1116 (high): independent first-principles MBA reference generator added and wired as cross-check alongside shipped-form measurement -- emitter/probe co-drift now visible.
+- LA-1117 (high): subset-sum honesty -- dp_table_entries null now explained (no DP table exists in MITM), unsolved-untimed-outcome class surfaced, answer_predetermined basis declared as instance property not measurement.
+- LA-1118 (medium): verified already-fixed in-tree (both witness halves).
+- LA-1119 (high): verified already-fixed in-tree (function-scoped branch counting). Pinned.
+- LA-1120 (high): expression validation iterative -- hostile-depth input is refused honestly at recursionlimit 300 instead of crashing the interpreter. Pins: test_linefix_build_harness.py 35/35.

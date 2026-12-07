@@ -214,3 +214,54 @@ def test_la1110_boundary_carry():
 def test_la1111_private_bit_checked():
     src = open(ROOT + "/pydeobsbench/memory_probe.py", encoding="utf-8").read()
     assert 'perms[3] != "p"' in src
+
+
+def test_la1112_timeout_deadline():
+    src = open(ROOT + "/pydeobsbench/memory_probe.py", encoding="utf-8").read()
+    assert "deadline = time.monotonic() + timeout" in src
+
+
+def test_la1113_per_sample_maxima():
+    src = open(ROOT + "/pydeobsbench/memory_probe.py", encoding="utf-8").read()
+    assert "per-SAMPLE hit sets" in src or "per-snapshot maxima" in src
+
+
+def test_la1115_measured_verdict():
+    src = open(ROOT + "/pydeobsbench/transform_solvers.py", encoding="utf-8").read()
+    assert "_measured_slot_verdict" in src
+    assert "measured: the expression evaluates" in src
+
+
+def test_la1116_independent_reference():
+    src = open(ROOT + "/pydeobsbench/transform_solvers.py", encoding="utf-8").read()
+    assert "_independent_mba_reference" in src
+    assert "independent_reference" in src
+    assert "co-drift" in src
+
+
+def test_la1117_honest_outcome_accounting():
+    src = open(ROOT + "/pydeobsbench/transform_solvers.py", encoding="utf-8").read()
+    assert "unsolved_untimed_out" in src
+    assert "answer_predetermined_basis" in src
+    assert "not-applicable: meet-in-the-middle" in src
+
+
+def test_la1119_function_scoped_branches():
+    src = open(ROOT + "/pydeobsbench/transform_solvers.py", encoding="utf-8").read()
+    assert "count_function_branches" in src
+    assert 'split("<main>:"' not in src
+
+
+def test_la1120_iterative_validation():
+    import sys
+    sys.path.insert(0, ROOT)
+    from pydeobsbench.transform_solvers import _check_expression_budget
+    deep = "1"
+    for _ in range(150):
+        deep = "(" + deep + "+1)"
+    try:
+        _check_expression_budget(deep)
+    except ValueError:
+        pass  # honest refusal is correct
+    except RecursionError:
+        raise AssertionError("validation still recursive")

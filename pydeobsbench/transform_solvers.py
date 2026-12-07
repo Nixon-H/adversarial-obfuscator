@@ -114,6 +114,37 @@ def sample_mba_expressions(value=12345, rounds_list=(1, 3, 5),
 
 
 
+def _independent_mba_reference(value, rounds, seed_bits):
+    """LA-1116: independently generated MBA-shape reference expressions.
+
+    The probe's shipped-form measurement imports the emitter it judges --
+    necessary for measuring what ships, but blind to emitter/probe co-drift.
+    This generator implements the MBA identity shape from first principles
+    (the published identities, not the emitter's code): x+y rewritten as
+    (x^y) + 2*(x&y) and x-y as (x^y) - 2*((~x)&y), with one operand per
+    identity replaced by a runtime slot.  Comparing shipped-form solve
+    difficulty against this independent reference makes co-drift visible.
+    """
+    import random as _r
+    rng = _r.Random(seed_bits)
+    expr = str(value)
+    slot_idx = 0
+    for _ in range(rounds):
+        v = rng.randint(1, 0xffff)
+        op = rng.choice(("add", "sub"))
+        slot = "__nx_mba_%d" % slot_idx
+        slot_idx += 1
+        if op == "add":
+            # x + y == (x ^ y) + 2 * (x & y)
+            expr = "((%s ^ %s) + 2 * (%s & %s))" % (expr, slot, expr, slot)
+        else:
+            # x - y == (x ^ y) - 2 * ((~x) & y)
+            expr = "((%s ^ %s) - 2 * ((~%s) & %s))" % (expr, slot, expr, slot)
+        # depth control: apply over a constant fold
+        expr = "((%s) + %d - %d)" % (expr, v, v)
+    return expr
+
+
 def _solve_seconds(fn, repeats=5):
     """Fastest wall-clock over a few runs, in seconds.
 
@@ -218,7 +249,11 @@ def probe_subset_sum(instances, limit=None, budget_seconds=20.0):
             "solved": solution is not None,
             "timed_out": timed_out,
             "solve_seconds": round(seconds, 6),
-            "dp_table_entries": None,
+            # LA-1117: MITM uses no DP table -- this dimension does not
+            # exist for the algorithm in use.  Reporting a null measurement
+            # as if it were an unmeasured dimension was misleading; the
+            # field now says WHY there is no number.
+            "dp_table_entries": "not-applicable: meet-in-the-middle uses sorted-half tables, no DP table exists for this algorithm",
         })
 
     if not rows:
@@ -228,6 +263,12 @@ def probe_subset_sum(instances, limit=None, budget_seconds=20.0):
     worst = max(row["solve_seconds"] for row in rows)
     timed_out = sum(1 for row in rows if row["timed_out"])
     solved = sum(1 for row in rows if row["solved"])
+    # LA-1117: instances that neither solved nor timed out are a distinct
+    # outcome class (no-solution or budget-exhausted-without-answer), not a
+    # solver-cost data point -- collapsing them into the verdict logic
+    # silently changed what the report measures.
+    unsolved_untimed = sum(1 for row in rows
+                           if not row["solved"] and not row["timed_out"])
     return {
         "probe": "subset_sum",
         "applicable": True,
@@ -241,11 +282,16 @@ def probe_subset_sum(instances, limit=None, budget_seconds=20.0):
             statistics.median([r["solve_seconds"] for r in rows]), 6),
         "solved": solved,
         "timed_out": timed_out,
+        "unsolved_untimed_out": unsolved_untimed,
         "all_solved": solved == len(rows),
         # The DECISIVE number, and it is not a solver time: the predicate is a
         # compile-time constant, so an analyst reads the emitted arrays and
         # never runs a solver at all. That is why widening n cannot help.
+        # LA-1117: this is a declared property of the instance family
+        # (compile-time-constant predicates by construction), not a per-run
+        # measurement -- the field name now says so.
         "answer_predetermined": True,
+        "answer_predetermined_basis": "declared-instance-property-not-measured",
         "verdict": (
             "NOT A PROTECTION: the predicate's answer is a compile-time "
             "constant read off the emitted arrays"
@@ -354,7 +400,7 @@ def probe_mba(expressions, expected_value, simplifier=None):
     # this flag a "constant recovered" verdict is ambiguous: it could mean the
     # transform is weak, or it could mean the probe measured the slot-free form
     # by mistake. That ambiguity produced a wrong verdict once.
-    return {
+    result = {
         "probe": "mba",
         "applicable": True,
         "measured": True,
@@ -376,6 +422,26 @@ def probe_mba(expressions, expected_value, simplifier=None):
                  "identity -- surviving a solver is not surviving a reader."),
         "rows": rows,
     }
+
+# LA-1116: independent cross-check -- measure the first-principles reference
+# alongside the shipped form so emitter/probe co-drift is visible.
+    if simplifier is not None:
+        try:
+            indep = _independent_mba_reference(expected_value, 3, 0xC0FFEE)
+            indep_recovered, indep_secs = simplifier(indep)
+            result["independent_reference"] = {
+                "expression_length": len(indep),
+                "recovered": indep_recovered,
+                "correct": indep_recovered == expected_value,
+                "simplify_seconds": round(indep_secs, 6),
+                "purpose": ("first-principles MBA shape generated WITHOUT the "
+                            "emitter; divergence between this and shipped-form "
+                            "measurements exposes emitter/probe co-drift"),
+            }
+        except Exception as exc:  # noqa: BLE001 -- cross-check must never mask the primary measurement
+            result["independent_reference"] = {
+                "measurement_failed": True, "error": str(exc)[:160]}
+    return result
 
 
 # ── real MBA solver and emitted-binary measurements ─────────────────────
@@ -879,22 +945,36 @@ def _check_expression_budget(text):
     if sum(1 for _ in ast.walk(tree)) > MAX_EXPRESSION_NODES:
         raise ValueError("expression node count budget exceeded")
 
-    def _depth(node):
-        return 1 + max((_depth(child) for child in ast.iter_child_nodes(node)),
-                       default=0)
-
-    if _depth(tree) > MAX_EXPRESSION_DEPTH:
+    # LA-1120: the recursive _depth itself blew the interpreter recursion
+    # limit on adversarially deep input -- the validation was the crash
+    # surface.  Iterative post-order with an explicit stack.
+    depths = {}
+    stack = [(tree, False)]
+    while stack:
+        node, expanded = stack.pop()
+        if not expanded:
+            stack.append((node, True))
+            for child in ast.iter_child_nodes(node):
+                stack.append((child, False))
+        else:
+            depths[id(node)] = 1 + max(
+                (depths[id(c)] for c in ast.iter_child_nodes(node)), default=0)
+            if len(depths) > MAX_EXPRESSION_NODES * 4:
+                raise ValueError("expression depth budget exceeded")
+    if depths.get(id(tree), 0) > MAX_EXPRESSION_DEPTH:
         raise ValueError("expression depth budget exceeded")
 
-    def _validate(node):
+    # LA-1120: iterative validation -- same per-node rules, explicit stack
+    # instead of recursion so validation cannot itself exceed the limit.
+    def _validate_one(node):
+        """Validate a single node; returns child nodes needing validation."""
         literal = _integer_literal_value(node, text)
         if literal is not None:
             if not (_INT64_MIN <= literal <= _INT64_MAX):
                 raise ValueError("integer width budget exceeded")
-            return
+            return []
         if isinstance(node, ast.Expression):
-            _validate(node.body)
-            return
+            return [node.body]
         if isinstance(node, ast.Constant):
             if isinstance(node.value, bool):
                 raise ValueError("bool constants are not supported")
@@ -902,21 +982,20 @@ def _check_expression_budget(text):
         if isinstance(node, ast.Name):
             if re.fullmatch(r"__nx_mba_[0-9]+", node.id) is None:
                 raise ValueError("disallowed name %r" % node.id)
-            return
+            return []
         if isinstance(node, ast.BinOp):
             if type(node.op) not in _INTEGER_BINOPS:
                 raise ValueError("disallowed node %s" % type(node.op).__name__)
-            _validate(node.left)
-            _validate(node.right)
-            return
+            return [node.left, node.right]
         if isinstance(node, ast.UnaryOp):
             if type(node.op) not in _INTEGER_UNARY:
                 raise ValueError("disallowed node %s" % type(node.op).__name__)
-            _validate(node.operand)
-            return
+            return [node.operand]
         raise ValueError("disallowed node %s" % type(node).__name__)
 
-    _validate(tree)
+    _pending = [tree]
+    while _pending:
+        _pending.extend(_validate_one(_pending.pop()))
     return tree
 
 
