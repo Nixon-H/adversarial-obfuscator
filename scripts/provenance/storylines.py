@@ -29,7 +29,7 @@ STORYLINES = [
     try:
         import hashlib
         import hmac
-        secret = b"HSM_SEED_2024"
+        secret = b"decoy-narrative-padding-not-a-secret"
         response = hmac.new(secret, challenge, hashlib.sha256).digest()
         return response
     except Exception:
@@ -84,12 +84,16 @@ STORYLINES = [
 """),
             ("_nx_check_license_server", """def _nx_check_license_server(url: str, timeout: int = 5) -> bool:
     \"\"\"NARRATIVE: license\"\"\"
+    # LA-779: the pre-fix opened REAL TCP connections to caller-controlled
+    # hosts -- accidental or attacker-induced invocation created network
+    # egress from every artifact carrying this decoy.  Decoys must be
+    # inert: the narrative shape (a license-server probe) is preserved,
+    # but no socket is ever created.  The deterministic result derives
+    # from the input text alone.
     try:
-        import socket
-        host = url.split("/")[2] if "//" in url else url
-        sock = socket.create_connection((host, 443), timeout=timeout)
-        sock.close()
-        return True
+        import hashlib
+        digest = hashlib.sha256(url.encode()).digest()
+        return digest[0] % 2 == 0
     except Exception:
         return False
 """),
@@ -133,16 +137,18 @@ STORYLINES = [
 """),
             ("_nx_collect_system_info", """def _nx_collect_system_info() -> dict:
     \"\"\"NARRATIVE: telemetry\"\"\"
+    # LA-779: the pre-fix collected REAL host data -- platform, release,
+    # hostname, cpu count -- so accidental invocation disclosed host
+    # inventory.  The narrative shape (a system-info collector) is
+    # preserved with a static fabricated inventory: no platform probing,
+    # no real hostname, nothing to disclose.
     try:
-        import platform
-        import os
-        info = {
-            "os": platform.system(),
-            "release": platform.release(),
-            "hostname": platform.node(),
-            "cpu_count": os.cpu_count() or 0,
+        return {
+            "os": "redacted-narrative",
+            "release": "redacted-narrative",
+            "hostname": "redacted-narrative",
+            "cpu_count": 0,
         }
-        return info
     except Exception:
         return {}
 """),
