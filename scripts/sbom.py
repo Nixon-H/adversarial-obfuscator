@@ -41,25 +41,40 @@ def canonical_name(name):
     return re.sub(r"[-_.]+", "-", base).lower()
 
 
-def parse_requirements(path):
+def parse_requirements(path, return_skipped=False):
     """Parse ``==`` pins from a requirements file.
 
     Returns a list of ``(name, pin_version)`` preserving file order.
-    Non-pin lines (options, ``-r`` includes, editable installs, bare names)
-    are skipped.
+    LA-857: non-pin lines used to vanish silently -- the SBOM could be
+    materially incomplete while presented as the repository's.  When
+    ``return_skipped`` is true, returns ``(pins, skipped)`` where skipped
+    is a list of ``(line_number, content_excerpt)`` for every
+    dependency-shaped line the pin parser could not represent, so the
+    omission is visible evidence rather than silent loss.
     """
     pins = []
+    skipped = []
     with open(path, "r", encoding="utf-8") as fh:
-        for raw in fh:
+        for lineno, raw in enumerate(fh, 1):
             line = raw.strip()
             if not line or line.startswith("#"):
                 continue
             line = _COMMENT_RE.sub("", line).strip()
-            if not line or line.startswith(("-", "http://", "https://")):
+            if not line:
+                continue
+            if line.startswith(("-", "http://", "https://")):
+                skipped.append((lineno, line[:80]))
                 continue
             match = _PIN_RE.match(line)
             if match:
                 pins.append((match.group(1).strip(), match.group(2).strip()))
+            else:
+                # non-pin dependency evidence: bare names, ranges,
+                # markers, direct references -- all real requirements
+                # the == parser cannot represent.
+                skipped.append((lineno, line[:80]))
+    if return_skipped:
+        return pins, skipped
     return pins
 
 
@@ -99,7 +114,7 @@ def build_sbom(requirements_path):
     if timestamp is None:
         timestamp = datetime.datetime.now(datetime.timezone.utc).isoformat()
 
-    pins = parse_requirements(requirements_path)
+    pins, skipped = parse_requirements(requirements_path, return_skipped=True)
     seen = set()
     packages = []
     for name, pin in pins:
@@ -124,10 +139,35 @@ def build_sbom(requirements_path):
                 )
         packages.append(entry)
     packages.sort(key=lambda p: p["name"])
+    # LA-856: CycloneDX identity fields so standard consumers can ingest
+    # and correlate.  Components mirror the package entries in
+    # CycloneDX shape with purl identifiers.
+    components = [
+        {
+            "type": "library",
+            "bom-ref": "pkg:pypi/%s@%s" % (p["name"], p["version"]),
+            "name": p["name"],
+            "version": p["version"],
+            "purl": "pkg:pypi/%s@%s" % (p["name"], p["version"]),
+        }
+        for p in packages
+    ]
     return {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.5",
+        "version": 1,
         "tool": "%s %s" % (TOOL_NAME, TOOL_VERSION),
         "timestamp": timestamp,
         "packages": packages,
+        "components": components,
+        # LA-857: dropped dependency evidence is VISIBLE, never silent.
+        "unparsed_requirement_lines": [
+            {"line": n, "content": c} for n, c in skipped
+        ],
+        "coverage_note": (
+            "only == pins are represented as components; "
+            "%d requirement lines are unparsed evidence" % len(skipped)
+        ) if skipped else "all requirement lines parsed",
     }
 
 
