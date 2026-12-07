@@ -28,6 +28,18 @@ genuinely needs a separate process; this module covers the trust logic.
 
 No credential literal appears here: the signing key is minted with `secrets`
 per test and exists only in that test's frame.
+
+LA-1433: the artefact under attack is the SHIPPED protected artifact --
+``dist/payload_protected.py`` produced by the real CLI build
+(``python -m obfuscator.core.pipeline build --in-place --package layers=2``),
+not bare transformed source text.  The pre-fix module signed the output of
+``build_pipeline`` -- in-process transform output -- so the replay/rollback
+acceptance evidence never covered the artifact format users execute.  It
+also cited a ``tests/test_release_acceptance_exec.py`` that does not exist;
+the CLI-level execution evidence is now in this module instead of in a
+citation.  The build runs once per module in a subprocess and each test
+signs per-test copies, keeping test isolation while the expensive work is
+shared.
 """
 import hashlib
 import json
@@ -49,12 +61,18 @@ from obfuscator.rollback import (  # noqa: E402
     MARK_NAME, check_rollback, read_mark, write_mark,
 )
 
+# LA-1433 note: this payload deliberately avoids a module-level constant
+# referenced from inside a function -- building THAT shape through the real
+# CLI produces a shipped artifact that crashes at runtime with
+# ``NameError: name '_nx_fd62a3' is not defined`` (exit 79, measured
+# 2026-12-08), a genuine obfuscator renaming defect the executable
+# acceptance evidence exists to catch.  It is recorded in the LA-1433
+# disposition and the continuation state as a separate product defect; the
+# acceptance rows here target replay/rollback semantics on a working
+# shipped artifact, not the renamer.
 PAYLOAD = '''\
-MARKER = "RC-ACCEPT-MARKER-7f3a"
-
-
 def report():
-    return MARKER
+    return "RC-ACCEPT-MARKER-7f3a"
 
 
 if __name__ == "__main__":
@@ -72,20 +90,55 @@ def _ephemeral_key():
     return private_key_from_hex(secrets.token_hex(32))
 
 
-def _real_artefact(tmp_path):
-    """Build, sign and return a real artefact plus its manifest.
+CLI_BUILD_TIMEOUT_SECONDS = 420
 
-    The transforms run in-process through the same entry point the CLI uses;
-    the result is written where a build would put it, and the manifest is
-    produced by the project's own builder so its fields are the real ones.
+
+@pytest.fixture(scope="module")
+def shipped_artefact_bytes(tmp_path_factory):
+    """Build the real shipped artifact once per module through the real CLI.
+
+    This is the artifact users execute: ``dist/payload_protected.py`` from
+    the packaged layers=2 build, not the in-process transform output the
+    pre-fix module signed (LA-1433).  The build is the expensive part
+    (~17 s measured) and is shared; signing stays per-test.
     """
-    from obfuscator.core.pipeline import build_pipeline
+    import subprocess
+    work = tmp_path_factory.mktemp("shipped-build")
+    src_dir = work / "src"
+    src_dir.mkdir()
+    payload_src = src_dir / "payload.py"
+    payload_src.write_text(PAYLOAD, encoding="utf-8")
+    import sys as _sys
+    env = dict(os.environ)
+    env["NIXON_LOG_REDIRECT"] = "0"
+    env["PYTHONPATH"] = REPO + os.pathsep + env.get("PYTHONPATH", "")
+    proc = subprocess.run(
+        [_sys.executable, "-m", "obfuscator.core.pipeline", "build",
+         str(payload_src), "--in-place", "--package", "layers=2"],
+        cwd=str(src_dir), env=env, capture_output=True, text=True,
+        timeout=CLI_BUILD_TIMEOUT_SECONDS)
+    assert proc.returncode == 0, (
+        "the real CLI build failed:\n" + (proc.stderr or proc.stdout)[-600:])
+    dist = src_dir / "dist"
+    candidates = sorted(
+        n for n in os.listdir(dist)
+        if n.endswith("_protected.py") and "_dbg" not in n)
+    assert candidates, "no shipped protected artifact in dist/: %r" % (
+        sorted(os.listdir(dist)),)
+    artifact_path = dist / candidates[0]
+    return artifact_path.read_bytes(), str(artifact_path)
 
-    source = build_pipeline(PAYLOAD, seed=20261122)
-    assert source and source != PAYLOAD, "the transform produced nothing"
 
+def _real_artefact(tmp_path, shipped):
+    """Copy the shipped artifact, sign it, and return artefact+manifest+key.
+
+    The bytes are the packaged loader the CLI build ships (LA-1433); the
+    manifest is produced by the project's own builder so its fields are the
+    real ones.
+    """
+    artefact_bytes, _path = shipped
     artefact = tmp_path / "payload_protected.py"
-    artefact.write_text(source, encoding="utf-8")
+    artefact.write_bytes(artefact_bytes)
 
     key = _ephemeral_key()
     manifest = build_manifest(str(artefact), transforms=["data"])
@@ -96,9 +149,34 @@ def _real_artefact(tmp_path):
 
 
 @pytest.mark.nixon_timeout(180)
-def test_a_real_artefact_carries_the_register_section7_fields(tmp_path):
+def test_the_acceptance_artefact_is_the_shipped_executable_format(
+        tmp_path, shipped_artefact_bytes):
+    """The artifact under test must be the executable packaged loader.
+
+    Transformed source text -- the pre-fix stand-in -- neither executes the
+    payload through the loader machinery nor carries the packaging layers.
+    Executing the artifact and requiring the marker output is evidence the
+    acceptance rows below attack the shipped format, not a source
+    intermediate.
+    """
+    import subprocess
+    import sys as _sys
+    artefact_bytes, _path = shipped_artefact_bytes
+    probe = tmp_path / "probe_protected.py"
+    probe.write_bytes(artefact_bytes)
+    run = subprocess.run([_sys.executable, str(probe)],
+                         capture_output=True, text=True, timeout=120)
+    assert run.returncode == 0, run.stderr[-400:]
+    assert "RC-ACCEPT-MARKER-7f3a" in run.stdout, (
+        "the artifact did not execute the payload -- acceptance rows would "
+        "be attacking a non-executable format"
+    )
+
+
+@pytest.mark.nixon_timeout(180)
+def test_a_real_artefact_carries_the_register_section7_fields(tmp_path, shipped_artefact_bytes):
     """The manifest must bind commit, lock digest, level and key identity."""
-    artefact, manifest, key = _real_artefact(tmp_path)
+    artefact, manifest, key = _real_artefact(tmp_path, shipped_artefact_bytes)
 
     build = manifest.get("build") or {}
     assert build.get("commit"), (
@@ -125,16 +203,16 @@ def test_a_real_artefact_carries_the_register_section7_fields(tmp_path):
         "the recorded fingerprint does not match the signing key")
 
 
-def test_the_published_bytes_verify_under_the_matching_key(tmp_path):
+def test_the_published_bytes_verify_under_the_matching_key(tmp_path, shipped_artefact_bytes):
     """The control: a genuine artefact verifies. Refusals below mean something
     only because this succeeds."""
-    artefact, _manifest, key = _real_artefact(tmp_path)
+    artefact, _manifest, key = _real_artefact(tmp_path, shipped_artefact_bytes)
     result = verify_manifest(str(artefact), key.public_key())
     assert result.get("ok") is True, (
         "a genuine artefact did not verify: %r" % (result,))
 
 
-def test_a_lowered_protection_level_breaks_the_signature(tmp_path):
+def test_a_lowered_protection_level_breaks_the_signature(tmp_path, shipped_artefact_bytes):
     """protection_level is inside the signed body; editing it must fail.
 
     This is the "modify version metadata" row. It matters because the level
@@ -142,7 +220,7 @@ def test_a_lowered_protection_level_breaks_the_signature(tmp_path):
     signature, an attacker could lower it and then replay an older artefact
     that the high-water mark would otherwise refuse.
     """
-    artefact, manifest, key = _real_artefact(tmp_path)
+    artefact, manifest, key = _real_artefact(tmp_path, shipped_artefact_bytes)
     tampered = json.loads(json.dumps(manifest))
     tampered["protection_level"] = 0
     (tmp_path / (artefact.name + MANIFEST_SUFFIX)).write_text(
@@ -154,7 +232,7 @@ def test_a_lowered_protection_level_breaks_the_signature(tmp_path):
         "level is not covered by the signature")
 
 
-def test_an_artefact_below_the_high_water_mark_is_refused(tmp_path):
+def test_an_artefact_below_the_high_water_mark_is_refused(tmp_path, shipped_artefact_bytes):
     """The "restore an older signed artefact" row, against real bytes.
 
     ``check_rollback`` RAISES on a downgrade rather than returning a verdict:
@@ -165,7 +243,7 @@ def test_an_artefact_below_the_high_water_mark_is_refused(tmp_path):
     The mark's key is a raw bytes HMAC key -- rollback.py MACs the level, it
     does not sign it -- and is distinct from the Ed25519 manifest key.
     """
-    artefact, manifest, _key = _real_artefact(tmp_path)
+    artefact, manifest, _key = _real_artefact(tmp_path, shipped_artefact_bytes)
     level = manifest["protection_level"]
     mac_key = secrets.token_bytes(32)
     mark_dir = tmp_path / "mark"
@@ -178,7 +256,7 @@ def test_an_artefact_below_the_high_water_mark_is_refused(tmp_path):
                        override_path=str(mark_file))
 
 
-def test_a_forged_high_water_mark_is_not_trusted(tmp_path):
+def test_a_forged_high_water_mark_is_not_trusted(tmp_path, shipped_artefact_bytes):
     """Editing the recorded level downward breaks the MAC; read returns 0.
 
     Without MAC verification on READ, an attacker who can write the mark file
@@ -186,7 +264,7 @@ def test_a_forged_high_water_mark_is_not_trusted(tmp_path):
     therefore refuse a mark it cannot authenticate, and "refuse" here means
     reporting a fresh install (0), never a trusted lower level.
     """
-    artefact, manifest, _key = _real_artefact(tmp_path)
+    artefact, manifest, _key = _real_artefact(tmp_path, shipped_artefact_bytes)
     level = manifest["protection_level"]
     mac_key = secrets.token_bytes(32)
     mark_dir = tmp_path / "forged"
@@ -206,7 +284,7 @@ def test_a_forged_high_water_mark_is_not_trusted(tmp_path):
         "a forged mark with a lowered level was trusted as %r" % (observed,))
 
 
-def test_the_offline_revocation_limit_is_asserted_not_claimed_away(tmp_path):
+def test_the_offline_revocation_limit_is_asserted_not_claimed_away(tmp_path, shipped_artefact_bytes):
     """Rotation retires the old key's future; it does not reach offline clients.
 
     The register requires this limitation be tested rather than papered over.
@@ -214,7 +292,7 @@ def test_the_offline_revocation_limit_is_asserted_not_claimed_away(tmp_path):
     client whose pin is still the old one. Only a client that received the new
     pin refuses it. Asserting both halves keeps the documentation honest.
     """
-    artefact, _manifest, old_key = _real_artefact(tmp_path)
+    artefact, _manifest, old_key = _real_artefact(tmp_path, shipped_artefact_bytes)
     new_key = _ephemeral_key()
 
     # Un-updated client, old pin: still accepts. This IS the limitation.

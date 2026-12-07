@@ -2646,3 +2646,13 @@ def test_la1485_farm_attestation_gate_executes():
     assert "require_hardening=True" in gate
     pipe = open(ROOT + "/obfuscator/core/pipeline.py", encoding="utf-8").read()
     assert "_ra_collect(_blob_dir, _farm_upload_sha)" in pipe
+
+
+def test_la1433_acceptance_attacks_shipped_artifact():
+    src = open(ROOT + "/tests/test_release_acceptance.py", encoding="utf-8").read()
+    assert "shipped_artefact_bytes" in src
+    assert '"--package", "layers=2"' in src
+    assert "test_the_acceptance_artefact_is_the_shipped_executable_format" in src
+    assert '"RC-ACCEPT-MARKER-7f3a" in run.stdout' in src
+    assert "build_pipeline" not in src.split("_real_artefact")[1].split("def test_")[0], \
+        "the acceptance artefact must not be bare build_pipeline output"
