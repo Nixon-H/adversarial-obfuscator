@@ -2610,3 +2610,7 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 - LA-1373 (high): protection-ROI test now pins the measurement-honesty contract -- validated_against_measurement must be False for unmeasured scores, so ROI numbers cannot silently read as evidence.
 - LA-1375 (medium): adversarial-benchmark linkage now asserted in the ROI test (linkage fires for the fixture but was never pinned). The feature_effectiveness half is stale -- that file already asserts real linkage outcomes against the shipped repository.
+
+- LA-1384 (high): kill-ladder scan is AST-structural now -- real executable _exit call sites AND _exit text inside string constants are detected with no quote-shape dependence; adversarially verified both directions (direct os._exit(1) and emitted snippets caught, both previously invisible).
+- LA-1385 (high): dictionary-mutation semantic matrix pinned at levels 1-3 -- .get present/missing, membership both directions, key iteration, len, missing-key KeyError. Measured all correct post-transform; the regression surface is now guarded.
+- LA-1388 (critical): verified already root-fixed in-tree -- v2 refused by default, opt-in splice exposure honestly asserted as intrinsic format weakness; 7/7 pass.

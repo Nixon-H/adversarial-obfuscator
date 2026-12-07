@@ -1736,3 +1736,16 @@ def test_la1375_adversarial_linkage_asserted():
     src = open(ROOT + "/tests/test_protection_roi.py", encoding="utf-8").read()
     assert "has_adversarial_benchmarks" in src
     assert "the adversarial linkage" in src
+
+
+def test_la1384_ast_exit_scan():
+    src = open(ROOT + "/tests/test_kill_ladder.py", encoding="utf-8").read()
+    assert "exec:%d:%s" in src or "exec:%d" in src
+    assert "emit:%d:%s" in src or "emit:%d" in src
+    assert not any(l.strip() == 'if "_exit(" in ln and (\'"\' in ln or "\'"\' in ln):' for l in src.splitlines())
+
+
+def test_la1385_dict_semantic_matrix():
+    src = open(ROOT + "/tests/test_data_obfuscation.py", encoding="utf-8").read()
+    assert "test_dict_mutation_preserves_full_semantic_surface" in src
+    assert "membership(absent) broke" in src

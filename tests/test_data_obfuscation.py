@@ -81,6 +81,43 @@ def foo():
         "encoded dictionary keys must round-trip at runtime, not merely look encoded")
 
 
+def test_dict_mutation_preserves_full_semantic_surface():
+    """LA-1385: the pre-existing tests exercised only successful subscript
+    reads. LA-373 showed structure mutation can change the semantics of
+    membership, .get(), iteration, and missing-key behavior -- the most
+    important regression surface. Measured post-transform behavior: all
+    correct. Pin the full matrix."""
+    source = """
+def probe():
+    user = {"name": "Alice", "age": 30}
+    out = []
+    out.append(user.get("name"))           # present-key .get
+    out.append(user.get("missing", "dflt"))# missing-key .get with default
+    out.append("name" in user)             # membership, present
+    out.append("missing" in user)          # membership, absent
+    out.append(sorted(user.keys()))        # key iteration
+    out.append(len(user))                  # cardinality
+    try:
+        user["missing"]
+        out.append("no-KeyError")
+    except KeyError:
+        out.append("KeyError")             # missing-key subscript behavior
+    return out
+"""
+    for level in (1, 2, 3):
+        result = _run(source, level=level)
+        ns = {}
+        exec(compile(ast.parse(result), "<protected-matrix>", "exec"), ns)
+        r = ns["probe"]()
+        assert r[0] == "Alice", f"level {level}: .get(present) broke: {r[0]!r}"
+        assert r[1] == "dflt", f"level {level}: .get(missing) broke: {r[1]!r}"
+        assert r[2] is True, f"level {level}: membership(present) broke"
+        assert r[3] is False, f"level {level}: membership(absent) broke"
+        assert r[4] == ["age", "name"], f"level {level}: key iteration broke: {r[4]!r}"
+        assert r[5] == 2, f"level {level}: len broke: {r[5]!r}"
+        assert r[6] == "KeyError", f"level {level}: missing-key behavior broke: {r[6]!r}"
+
+
 def test_storage_virtualization():
     source = """
 def foo():

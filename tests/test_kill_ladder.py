@@ -121,24 +121,38 @@ def _no_direct_exit(path, extra_allowed=()):
         "CRASH", "NANOMITE", "tracer child", "tracer-child",
         "child fast-exit", "child done", "allowlist",
     }
+    # LA-1384: the quote-dependent scan reported a violation only when
+    # the line ALSO carried a quote -- a direct executable os._exit(1)
+    # has no quote and was ignored, so the central invariant could regress
+    # silently. Scan AST-structurally: real _exit call sites in code AND
+    # _exit text inside string constants (emitted snippets), with no
+    # quote-shape dependence.
+    import ast as _ast
     violations = []
-    in_docstring = False
-    for ln in src.splitlines():
-        s = ln.strip()
-        if s.startswith('"""') or s.startswith("'''"):
-            if s.count('"""') == 2 or s.count("'''") == 2:
-                continue
-            in_docstring = not in_docstring
-            continue
-        if in_docstring or s.startswith("#"):
-            continue
-        if "_nx_kill" in ln or "kill_ladder" in ln or "kill ladder" in ln.lower():
-            continue
-        if any(a in ln for a in _allow):
-            continue
-        # Emitted-snippet string lines look like: + "    _os._exit(1)\n"
-        if "_exit(" in ln and ('"' in ln or "'" in ln):
-            violations.append(ln.strip()[:100])
+    lines = src.splitlines()
+    try:
+        tree = _ast.parse(src)
+    except SyntaxError:
+        tree = None
+    if tree is not None:
+        # 1. real executable _exit call sites
+        for node in _ast.walk(tree):
+            if isinstance(node, _ast.Call):
+                func = node.func
+                attr = getattr(func, "attr", None) or getattr(func, "id", None)
+                if attr == "_exit":
+                    ln = lines[node.lineno - 1] if node.lineno <= len(lines) else ""
+                    if any(a in ln for a in _allow):
+                        continue
+                    violations.append("exec:%d:%s" % (node.lineno, ln.strip()[:80]))
+        # 2. _exit text inside string constants (emitted snippets)
+        for node in _ast.walk(tree):
+            if isinstance(node, _ast.Constant) and isinstance(node.value, str):
+                if "_exit(" in node.value and "_nx_kill" not in node.value:
+                    frag = [l for l in node.value.splitlines() if "_exit(" in l]
+                    if not any(any(a in f for a in _allow) for f in frag):
+                        violations.append(
+                            "emit:%d:%s" % (node.lineno, (frag[0] if frag else "")[:80]))
     assert not violations, (path, violations)
 
 
