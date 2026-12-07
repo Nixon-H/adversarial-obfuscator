@@ -23,6 +23,118 @@ import random
 from typing import List, Optional
 
 
+class _AstOperatorSwap(ast.NodeTransformer):
+    """LA-737: swap Add<->Sub at the AST level -- never inside strings
+    or comments, since only real operator nodes are touched."""
+
+    def __init__(self, rng):
+        self.rng = rng
+        self.swapped = False
+
+    def visit_BinOp(self, node):
+        self.generic_visit(node)
+        if not self.swapped and isinstance(node.op, ast.Add):
+            node.op = ast.Sub()
+            self.swapped = True
+        elif not self.swapped and isinstance(node.op, ast.Sub):
+            node.op = ast.Add()
+            self.swapped = True
+        return node
+
+
+class _AstComparisonFlip(ast.NodeTransformer):
+    """LA-737: flip the first comparison operator node structurally."""
+
+    _FLIP = {ast.LtE: ast.GtE, ast.GtE: ast.LtE, ast.Lt: ast.Gt,
+             ast.Gt: ast.Lt, ast.Eq: ast.NotEq, ast.NotEq: ast.Eq}
+
+    def __init__(self, rng):
+        self.rng = rng
+        self.flipped = False
+
+    def visit_Compare(self, node):
+        self.generic_visit(node)
+        if not self.flipped and node.ops:
+            for op_type, replacement in self._FLIP.items():
+                if isinstance(node.ops[0], op_type):
+                    node.ops[0] = replacement()
+                    self.flipped = True
+                    break
+        return node
+
+
+class _AstLiteralBump(ast.NodeTransformer):
+    """LA-737: change the first nonzero numeric constant node -- digits
+    inside string literals are never scanned because constants are typed."""
+
+    def __init__(self, rng):
+        self.rng = rng
+        self.changed = False
+
+    def visit_Constant(self, node):
+        self.generic_visit(node)
+        if (not self.changed and isinstance(node.value, (int, float))
+                and not isinstance(node.value, bool) and node.value != 0):
+            delta = self.rng.choice([1, -1, 2, -2, 10, -10])
+            node.value = node.value + delta
+            self.changed = True
+        return node
+
+
+class _AstStatementDrop(ast.NodeTransformer):
+    """LA-737: remove one non-essential body statement structurally.
+    Syntax validity is guaranteed by construction; lines are never cut."""
+
+    def __init__(self, rng):
+        self.rng = rng
+        self.dropped = False
+
+    def _drop_from(self, body):
+        if self.dropped:
+            return body
+        candidates = [i for i, stmt in enumerate(body)
+                      if not isinstance(stmt, (ast.FunctionDef, ast.ClassDef, ast.Return))]
+        if len(body) > 1 and candidates:
+            idx = self.rng.choice(candidates)
+            del body[idx]
+            self.dropped = True
+        return body
+
+    def visit_FunctionDef(self, node):
+        self.generic_visit(node)
+        node.body = self._drop_from(node.body)
+        return node
+
+    def visit_Module(self, node):
+        self.generic_visit(node)
+        node.body = self._drop_from(node.body)
+        return node
+
+
+def _ast_mutation(source, transformer_cls, rng):
+    """Apply an AST transformer and unparse.  Returns None when the
+    transformer found no applicable node, so callers can fall through
+    instead of emitting an unchanged 'mutation'.
+
+    LA-737: firing is decided by the transformer's own completion flag,
+    NOT by textual inequality -- ast.unparse normalizes formatting, so
+    text-difference alone would report unmutated reformats as mutations
+    (semantics-preserving false evidence)."""
+    try:
+        tree = ast.parse(source, mode="exec")
+    except SyntaxError:
+        return None
+    transformer = transformer_cls(rng)
+    mutated = transformer.visit(tree)
+    fired = any(getattr(transformer, flag, False)
+                for flag in ("swapped", "flipped", "changed", "dropped"))
+    if not fired:
+        return None
+    ast.fix_missing_locations(mutated)
+    result = ast.unparse(mutated)
+    return result if result != source else None
+
+
 class ProofMutationEngine:
     """Applies AST-level and IR-level mutations to generate semantically incorrect variants.
 
@@ -184,57 +296,48 @@ class ProofMutationEngine:
         return mutations[:count]
 
     def _mutate_swap_add_sub(self, source: str) -> str:
-        """Swap the first '+' with '-' and vice versa to create a semantic change."""
-        result = source.replace("+", "-")
-        result = result.replace("-", "+", 1)
-        result = result.replace("+", "-", 1)
-        return result
+        """Swap one Add/Sub operator at the AST level.
+
+        LA-737: the pre-fix ran source.replace("+", "-") -- rewriting
+        plus signs inside string literals, comments, and exponent
+        notation, corrupting syntax or mutating non-code text.  Only
+        real operator nodes are touched now.
+        """
+        result = _ast_mutation(source, _AstOperatorSwap, self.rng)
+        return result if result is not None else source
 
     def _mutate_flip_comparison(self, source: str) -> str:
-        """Flip a comparison operator (<= → >=, < → >, == → !=, etc.) or negate the if condition."""
-        result = source
-        for old, new in [("<=", ">="), (">=", "<="), ("<", ">"), (">", "<"),
-                         ("==", "!="), ("!=", "==")]:
-            if old in result:
-                result = result.replace(old, new, 1)
-                break
-        # LA-738: the string fallback appended the closing paren at the
-        # END OF THE ENTIRE SOURCE, producing malformed or semantically
-        # unrelated text.  No string-level fallback can parenthesize
-        # correctly; comparison-free sources simply cannot be flipped by
-        # this strategy.
-        return result
+        """Flip one comparison operator at the AST level.
+
+        LA-737: the pre-fix text-replaced operator strings -- matches
+        inside string literals and comments corrupted non-code text,
+        and multi-line expressions could split.  Only real Compare
+        nodes are rewritten now.
+        """
+        result = _ast_mutation(source, _AstComparisonFlip, self.rng)
+        return result if result is not None else source
 
     def _mutate_remove_statement(self, source: str) -> str:
-        """Remove a random non-def, non-class, non-import, non-pass, non-return statement."""
-        lines = source.split("\n")
-        body_lines = [i for i, l in enumerate(lines) if l.strip() and not l.strip().startswith("def ") and not l.strip().startswith("class ") and not l.strip().startswith("import ") and not l.strip().startswith("from ")]
-        removable = [i for i in body_lines if lines[i].strip() not in ("pass", "return")]
-        if removable:
-            idx = self.rng.choice(removable)
-            lines.pop(idx)
-        return "\n".join(lines)
+        """Remove one non-essential statement at the AST level.
+
+        LA-737: the pre-fix popped lines by text heuristics -- indented
+        continuation lines, multiline statements, and dependent lines
+        were corrupted into invalid syntax.  Structural removal keeps
+        the output parseable by construction.
+        """
+        result = _ast_mutation(source, _AstStatementDrop, self.rng)
+        return result if result is not None else source
 
     def _mutate_change_literal(self, source: str) -> str:
-        """Change the first numeric literal by adding a random delta."""
-        result = list(source)
-        found = False
-        for idx, ch in enumerate(source):
-            if ch.isdigit() and not found:
-                start = idx
-                while idx < len(source) and source[idx].isdigit():
-                    idx += 1
-                val = int(source[start:idx])
-                if val != 0:
-                    delta = self.rng.choice([1, -1, 2, -2, 10, -10])
-                    new_val = max(0, val + delta)
-                    if new_val != val:
-                        result[start:idx] = str(new_val)
-                        found = True
-                        break
-            else:
-                idx += 1
-        return "".join(result)
+        """Change one nonzero numeric constant at the AST level.
+
+        LA-737: the pre-fix scanned source characters for digits --
+        digits inside string literals were rewritten, producing
+        mutations of data rather than semantics.  Only typed numeric
+        Constant nodes are touched now.
+        """
+        result = _ast_mutation(source, _AstLiteralBump, self.rng)
+        return result if result is not None else source
 
     def _mutate_swap_binary_operands(self, source: str) -> str:
         """Swap left and right operands of a binary operation using _BinaryOperandSwapper."""
