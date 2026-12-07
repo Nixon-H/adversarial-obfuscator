@@ -91,7 +91,13 @@ def stage_package(payload, obfuscated_output, obfuscated_name, opts):
                 except Exception as _se:
                     log("PACKAGE", f"  Signing failed (non-fatal): {_se}")
             elif _sign_env:
-                log("PACKAGE", f"  Sign key env {_sign_env!r} empty/unset (skipping signing)")
+                # LA-1396: the operator configured signing but the key is
+                # absent -- the artifact ships unsigned. A routine PACKAGE
+                # line is invisible in build noise; this is a trust-relevant
+                # misconfiguration and must be unmissable.
+                log("WARNING", f"  *** SIGNING CONFIGURED BUT KEY MISSING: "
+                    f"env {_sign_env!r} is empty/unset -- artifact ships "
+                    f"UNSIGNED. Set the key or drop --sign-key-env. ***")
         except Exception as _sign_outer:
             log("PACKAGE", f"  Signing sidecar skipped (non-fatal): {_sign_outer}")
 

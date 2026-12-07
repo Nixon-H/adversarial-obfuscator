@@ -2621,3 +2621,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1392/LA-1393 (critical): verified already root-fixed in-tree -- substantive benchmark fixtures (LA-1252 reconciliation), silent acceptance recorded as failure.
 
 - LA-1394 (high): adaptive-classification honesty pinned -- the LA-360 production reconciliation honestly reports vm/jit/rop/oram as advisory-only (no per-function machinery exists); new tests pin that advisory passes never report as applied and the production report keeps the honesty markers. When real per-function machinery ships, the test directs updating to execution coverage.
+
+- LA-1396 (high): missing-key misconfiguration escalated from invisible routine log to prominent WARNING naming the unsigned outcome -- the build still completes (no workflow breakage) but silent unsigned production is no longer possible. Test pins warning visibility.

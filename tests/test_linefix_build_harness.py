@@ -1763,3 +1763,10 @@ def test_la1394_advisory_honesty_pinned():
     src = open(ROOT + "/tests/test_adaptive_classifier.py", encoding="utf-8").read()
     assert "test_advisory_passes_never_report_as_applied" in src
     assert "test_production_report_distinguishes_applied_from_advisory" in src
+
+
+def test_la1396_missing_key_prominent():
+    src = open(ROOT + "/scripts/stages/stage06_package.py", encoding="utf-8").read()
+    assert "SIGNING CONFIGURED BUT KEY MISSING" in src
+    tsrc = open(ROOT + "/tests/test_artifact_signing.py", encoding="utf-8").read()
+    assert "unsigned artifacts would ship silently" in tsrc

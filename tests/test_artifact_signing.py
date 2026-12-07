@@ -277,4 +277,12 @@ def test_package_step_without_key_skips_cleanly(tmp_path, monkeypatch,
     pkg.stage_package(payload, staged, "app_obfuscated.py", opts)  # no raise
     assert not (build_dir / "app_obfuscated.py.sig.json").exists()
     assert (build_dir / "app_obfuscated.py").exists()
+    # LA-1396: the unsigned outcome is legitimate when the operator never
+    # asked for signing, but here signing WAS configured and the key is
+    # missing -- that misconfiguration must be prominently visible, not a
+    # routine log line buried in build noise.
+    out = capsys.readouterr().out
+    assert "WARNING" in out and "UNSIGNED" in out, (
+        "missing-key misconfiguration produced no prominent warning; "
+        "unsigned artifacts would ship silently")
     assert A.BINDING_ALGO == "hmac-sha256-binding-v1"
