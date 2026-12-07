@@ -61,14 +61,20 @@ class TestSsaMutation:
         expected = signatures(ir)
         for v in variants:
             assert len(v["instructions"]) == len(ir)
-            assert signatures(v["instructions"]) == expected, \
-                "variant must contain exactly the original instructions, operands original-or-swapped"
-            # non-commutative instructions must keep exact operands
-            for inst in v["instructions"]:
-                if inst["opcode"] not in commutative:
-                    original = next(o for o in ir if o["opcode"] == inst["opcode"]
-                                    and o["operands"] == inst["operands"])
-                    assert inst["operands"] == original["operands"]
+            # LA-1308: the exact-tuple keys for non-commutative opcodes in
+            # signatures() are what enforce operand-order preservation: a
+            # reordered non-commutative operand list changes the signature
+            # and fails this multiset comparison. The old per-instruction
+            # loop was self-proving -- its next() filter required operand
+            # equality before asserting it (a tautology when found, a
+            # StopIteration crash rather than a diagnosis when not).
+            got = signatures(v["instructions"])
+            assert got == expected, (
+                "variant must contain exactly the original instructions, "
+                "operands original-or-swapped; divergent entries: %s"
+                % [g for g, e in zip(sorted(got, key=repr),
+                                     sorted(expected, key=repr)) if g != e]
+                or [g for g in got if g not in expected])
 
     def test_deterministic_given_same_name(self):
         from irgen.ssa_mutation import generate_ssa_variants

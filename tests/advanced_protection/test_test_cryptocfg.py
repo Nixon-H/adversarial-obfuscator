@@ -2,6 +2,21 @@ import os
 import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 
+def _assert_cargo_selected_tests(result):
+    """LA-1309: cargo exits 0 even when the filter matches ZERO tests, so a
+    renamed or deleted Rust test would leave this wrapper green forever.
+    Parse the summary line and require that at least one test actually ran.
+    """
+    import re as _re
+    m = _re.search(r"test result: \w+\. (\d+) passed", result.stdout)
+    assert m is not None, (
+        "cargo output carries no test-result summary; the harness shape "
+        "changed:\n%s" % result.stdout[-500:])
+    assert int(m.group(1)) >= 1, (
+        "cargo filter matched ZERO tests -- the Rust test this wrapper "
+        "exists to run was renamed or deleted:\n%s" % result.stdout[-500:])
+
+
 class TestCryptoCFG:
 
     def test_state_chain_initializes_correctly(self):
@@ -12,6 +27,7 @@ class TestCryptoCFG:
             capture_output=True, text=True, timeout=60,
         )
         assert result.returncode == 0, f"State chain init test failed:\n{result.stderr}"
+        _assert_cargo_selected_tests(result)
 
     def test_advance_deterministic_sequence(self):
         import subprocess, os
@@ -21,6 +37,7 @@ class TestCryptoCFG:
             capture_output=True, text=True, timeout=60,
         )
         assert result.returncode == 0, f"Deterministic advance test failed:\n{result.stderr}"
+        _assert_cargo_selected_tests(result)
 
     def test_verify_transition_valid(self):
         import subprocess, os
@@ -30,6 +47,7 @@ class TestCryptoCFG:
             capture_output=True, text=True, timeout=60,
         )
         assert result.returncode == 0, f"Valid transition test failed:\n{result.stderr}"
+        _assert_cargo_selected_tests(result)
 
     def test_verify_transition_invalid_token(self):
         import subprocess, os
@@ -39,6 +57,7 @@ class TestCryptoCFG:
             capture_output=True, text=True, timeout=60,
         )
         assert result.returncode == 0, f"Invalid token test failed:\n{result.stderr}"
+        _assert_cargo_selected_tests(result)
 
     def test_block_key_unique_per_block(self):
         import subprocess, os
@@ -48,6 +67,7 @@ class TestCryptoCFG:
             capture_output=True, text=True, timeout=60,
         )
         assert result.returncode == 0, f"Unique block key test failed:\n{result.stderr}"
+        _assert_cargo_selected_tests(result)
 
     def test_llvm_pass_inserts_checkpoint_calls(self):
         from llvmgen.passes import apply_crypto_checkpointing
@@ -72,6 +92,7 @@ entry:
             capture_output=True, text=True, timeout=60,
         )
         assert result.returncode == 0, f"Invalid token decryption test failed:\n{result.stderr}"
+        _assert_cargo_selected_tests(result)
 
     def test_llvm_pass_adds_verify_blocks(self):
         from llvmgen.passes import apply_crypto_checkpointing
@@ -101,6 +122,7 @@ neg:
             capture_output=True, text=True, timeout=120,
         )
         assert result.returncode == 0, f"Some crypto_cfg tests failed:\n{result.stderr}"
+        _assert_cargo_selected_tests(result)
         pass_count = 0
         fail_count = 0
         for line in result.stdout.splitlines():

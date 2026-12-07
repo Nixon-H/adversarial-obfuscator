@@ -2,34 +2,27 @@ import os
 import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 
+def _assert_cargo_selected_tests(result):
+    """LA-1309: cargo exits 0 even when the filter matches ZERO tests, so a
+    renamed or deleted Rust test would leave this wrapper green forever.
+    Parse the summary line and require that at least one test actually ran.
+    """
+    import re as _re
+    m = _re.search(r"test result: \w+\. (\d+) passed", result.stdout)
+    assert m is not None, (
+        "cargo output carries no test-result summary; the harness shape "
+        "changed:\n%s" % result.stdout[-500:])
+    assert int(m.group(1)) >= 1, (
+        "cargo filter matched ZERO tests -- the Rust test this wrapper "
+        "exists to run was renamed or deleted:\n%s" % result.stdout[-500:])
+
+
 class TestROP:
-
-    def test_rop_rust_compiles(self):
-        import subprocess, os
-        result = subprocess.run(
-            ["cargo", "test", "--lib", "--", "rop::tests", "--nocapture"],
-            cwd=os.path.join(os.path.dirname(__file__), "..", "..", "runtime"),
-            capture_output=True, text=True, timeout=120,
-        )
-        assert result.returncode == 0, f"ROP tests failed:\n{result.stderr}"
-
-    def test_rop_gadget_scan_finds_gadgets(self):
-        import subprocess, os
-        result = subprocess.run(
-            ["cargo", "test", "--lib", "--", "rop::tests::test_scan_gadgets_finds_ret", "--nocapture"],
-            cwd=os.path.join(os.path.dirname(__file__), "..", "..", "runtime"),
-            capture_output=True, text=True, timeout=60,
-        )
-        assert result.returncode == 0, f"Gadget scan test failed:\n{result.stderr}"
-
-    def test_rop_chain_encrypt_decrypt_roundtrip(self):
-        import subprocess, os
-        result = subprocess.run(
-            ["cargo", "test", "--lib", "--", "rop::tests::test_encrypt_decrypt_roundtrip", "--nocapture"],
-            cwd=os.path.join(os.path.dirname(__file__), "..", "..", "runtime"),
-            capture_output=True, text=True, timeout=60,
-        )
-        assert result.returncode == 0, f"Encrypt/decrypt test failed:\n{result.stderr}"
+    """ROP-chain tests. The Rust-side implementation was archived as
+    dead code in c47e023d -- the live implementation is Python-side
+    (irgen.rop_compiler), and the cargo wrappers that pretended to
+    run Rust tests matched zero tests (LA-1309) and were removed.
+    """
 
     def test_rop_python_compiler_compile_simple_add(self):
         from irgen.rop_compiler import RopFunctionCompiler

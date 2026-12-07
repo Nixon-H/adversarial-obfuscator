@@ -5654,6 +5654,121 @@ def _anti_rea_ast_config(args):
     }
 
 
+def native_ast_options(args):
+    """The ast_options subset the native blob compilation reads.
+
+    Extracted to module level so tests pin the PRODUCTION dict
+    instead of a hand-copied drift-prone duplicate (LA-1307).
+    """
+    _native_ast_opts = {
+        'fragment_strings': True,
+        'string_key_env': (str(getattr(args, 'tx_string_key_env', '') or '') or None),
+        'string_crypto': getattr(args, 'string_crypto', None),
+        'symbol_rename': True,
+        # METHOD NAMES ARE PART OF THE SYMBOL SURFACE (audit
+        # 2026-11-18).  `symbol_rename` deliberately leaves methods
+        # alone (zero-arg super(), override dispatch), so the native
+        # blob shipped `payload._nx_b4b307.fetch_ledger` and
+        # `payload._nx_b4b307.reconcile` as readable qualname strings
+        # plus `__pyx_pf_..._4reconcile` C symbols -- the class was
+        # renamed and every method inside it was not.  The benchmark
+        # caught it: names 0/5 through the bytecode path, 2/5 through
+        # the native blob (fetch_ledger, reconcile).
+        # `rename_internal` runs a whole-module proof first
+        # (obfuscator/internal_rename.py) and renames ONLY methods
+        # whose every use resolves inside the same class body, with
+        # no getattr/setattr/hasattr/delattr string reference, no
+        # __all__ export and no external-contract decorator.  Anything
+        # it cannot prove stays preserved, so this cannot break
+        # external API dispatch -- it only removes names that were
+        # already unreachable from outside.
+        'rename_internal': True,
+        # UNICODE IDENTIFIERS ARE DISABLED FOR NATIVE BUILDS
+        # (measured 2026-11-20, farm runners). They were already a
+        # liability twice over before this change:
+        #   * clang/MSVC reject most non-ASCII characters inside C
+        #     identifiers, which is why the babel pool was narrowed to
+        #     the C-legal set earlier today;
+        #   * a 150-character non-ASCII payload then failed on the
+        #     farm runners with
+        #       UnicodeEncodeError: 'latin-1' codec can't encode
+        #       characters in position 110308-110313
+        #     while the same payload compiled locally. Cython 3.0.12
+        #     on Python 3.11 (the runner image) writes an intermediate
+        #     stream as latin-1 when the source carries non-ASCII
+        #     identifiers; PYTHONUTF8/PYTHONIOENCODING on the step did
+        #     not change it because the encoding is chosen inside
+        #     Cython, not by the interpreter's stdio.
+        #
+        # The protection value of unicode_ids on a NATIVE build is
+        # close to nil: Cython transliterates the identifiers into
+        # ASCII C symbols anyway (measured: 0 non-ASCII bytes in the
+        # generated C), so the analyst never sees the unicode form in
+        # the blob. Keeping it only bought a build that fails on two
+        # of three farm runner images. It stays ON for the pure-Python
+        # path, where it does reach the shipped source.
+        'unicode_ids': False,
+        'strip_meta': True,
+        'cfg_flatten': True,
+        'opaque_predicates': True,
+        'bogus_exceptions': True,
+        'mba_subs': True,
+        'split_vars': True,
+        'unfold_constants': True,
+        'enhanced_junk': True,
+        'break_decompiler': True,
+        'code_checksums': True,
+        'obf_calls': True,
+        'exception_flow': True,
+        'residue_random': True,
+        # §9 FUNCTION-LEVEL VIRTUALISATION (audit 2026-11-19). The VM
+        # transformer existed, was tested (12 tests), and was wired in
+        # sources.py — but NO caller ever set options['vm_dispatch'],
+        # so it was unreachable in every real build. Gated on
+        # NIXON_VM_DISPATCH because the conservative allowlist only
+        # virtualises simple numeric functions: an operator turns it
+        # on per artefact, and 'alternate' picks the dispatcher family
+        # from the build id so successive releases do not share one.
+        # An unknown value fails closed below rather than silently
+        # shipping an unvirtualised blob.
+        # Default ON at 'alternate' (operator decision 2026-12:
+        # coherent default-on protection over flag plumbing).
+        # NO OPT-OUT (operator decision 2026-12-12): 'off' is no
+        # longer a value — protection is non-negotiable in every
+        # build. a|b pin one family (still full protection, not an
+        # opt-out), alternate derives it from the build seed.
+        # 'off' now falls into the fail-closed branch below like
+        # any other unknown value.
+        'vm_dispatch': (str(os.environ.get('NIXON_VM_DISPATCH', '')).strip().lower()
+                        or 'alternate'),
+        # --lowering must reach the native blob too. The general
+        # bytecode option map already carried it, but this native
+        # subset omitted it, so native-only artifacts silently dropped
+        # the requested lowering families even when the parser accepted
+        # them. apply_ast_mutation inline-packs the shim, keeping the
+        # extension self-contained.
+        'lowering': str(getattr(args, 'lowering', '') or ''),
+        'hwid': str(getattr(args, 'hwid', '') or ''),
+        'trial_seconds': None,
+        # Counter-REA bait is deliberately NOT injected on this path
+        # (measured 2026-11-29): compiling the injected payload
+        # through Cython + the C transform cost 117.6 s and a 2.3 MB
+        # blob for a one-line payload, against 2.6 s and 122 KB
+        # unbaited -- the C-transform/gcc pipeline is superlinear on
+        # the inert decoy corpus, and the bait needs no protection
+        # because it IS the poison.  A 45x build-time regression is
+        # not a price a default-on feature may charge, so the native
+        # blob stays unbaited until the injection can bypass the
+        # heavy pipeline.  The flags lose nothing by it: an
+        # exclusion switch over a layer that is not emitted here is
+        # already satisfied, and the bytecode payloads (sectioned
+        # fallback and non-sectioned) -- the paths an analyst
+        # actually reaches plaintext on -- DO carry the bait, wired
+        # through the same resolver.
+    }
+    return _native_ast_opts
+
+
 def build_project(args):
     source = args.source
     if bool(getattr(args, 'hwid_lock', False)) and not str(
@@ -5831,112 +5946,7 @@ def build_project(args):
             # this the native module -- the artefact that ships -- was
             # compiled from RAW source and ignored every --transforms pass,
             # including string-key-env (measured 2026-11-17).
-            _native_ast_opts = {
-                'fragment_strings': True,
-                'string_key_env': (str(getattr(args, 'tx_string_key_env', '') or '') or None),
-                'string_crypto': getattr(args, 'string_crypto', None),
-                'symbol_rename': True,
-                # METHOD NAMES ARE PART OF THE SYMBOL SURFACE (audit
-                # 2026-11-18).  `symbol_rename` deliberately leaves methods
-                # alone (zero-arg super(), override dispatch), so the native
-                # blob shipped `payload._nx_b4b307.fetch_ledger` and
-                # `payload._nx_b4b307.reconcile` as readable qualname strings
-                # plus `__pyx_pf_..._4reconcile` C symbols -- the class was
-                # renamed and every method inside it was not.  The benchmark
-                # caught it: names 0/5 through the bytecode path, 2/5 through
-                # the native blob (fetch_ledger, reconcile).
-                # `rename_internal` runs a whole-module proof first
-                # (obfuscator/internal_rename.py) and renames ONLY methods
-                # whose every use resolves inside the same class body, with
-                # no getattr/setattr/hasattr/delattr string reference, no
-                # __all__ export and no external-contract decorator.  Anything
-                # it cannot prove stays preserved, so this cannot break
-                # external API dispatch -- it only removes names that were
-                # already unreachable from outside.
-                'rename_internal': True,
-                # UNICODE IDENTIFIERS ARE DISABLED FOR NATIVE BUILDS
-                # (measured 2026-11-20, farm runners). They were already a
-                # liability twice over before this change:
-                #   * clang/MSVC reject most non-ASCII characters inside C
-                #     identifiers, which is why the babel pool was narrowed to
-                #     the C-legal set earlier today;
-                #   * a 150-character non-ASCII payload then failed on the
-                #     farm runners with
-                #       UnicodeEncodeError: 'latin-1' codec can't encode
-                #       characters in position 110308-110313
-                #     while the same payload compiled locally. Cython 3.0.12
-                #     on Python 3.11 (the runner image) writes an intermediate
-                #     stream as latin-1 when the source carries non-ASCII
-                #     identifiers; PYTHONUTF8/PYTHONIOENCODING on the step did
-                #     not change it because the encoding is chosen inside
-                #     Cython, not by the interpreter's stdio.
-                #
-                # The protection value of unicode_ids on a NATIVE build is
-                # close to nil: Cython transliterates the identifiers into
-                # ASCII C symbols anyway (measured: 0 non-ASCII bytes in the
-                # generated C), so the analyst never sees the unicode form in
-                # the blob. Keeping it only bought a build that fails on two
-                # of three farm runner images. It stays ON for the pure-Python
-                # path, where it does reach the shipped source.
-                'unicode_ids': False,
-                'strip_meta': True,
-                'cfg_flatten': True,
-                'opaque_predicates': True,
-                'bogus_exceptions': True,
-                'mba_subs': True,
-                'split_vars': True,
-                'unfold_constants': True,
-                'enhanced_junk': True,
-                'break_decompiler': True,
-                'code_checksums': True,
-                'obf_calls': True,
-                'exception_flow': True,
-                'residue_random': True,
-                # §9 FUNCTION-LEVEL VIRTUALISATION (audit 2026-11-19). The VM
-                # transformer existed, was tested (12 tests), and was wired in
-                # sources.py — but NO caller ever set options['vm_dispatch'],
-                # so it was unreachable in every real build. Gated on
-                # NIXON_VM_DISPATCH because the conservative allowlist only
-                # virtualises simple numeric functions: an operator turns it
-                # on per artefact, and 'alternate' picks the dispatcher family
-                # from the build id so successive releases do not share one.
-                # An unknown value fails closed below rather than silently
-                # shipping an unvirtualised blob.
-                # Default ON at 'alternate' (operator decision 2026-12:
-                # coherent default-on protection over flag plumbing).
-                # NO OPT-OUT (operator decision 2026-12-12): 'off' is no
-                # longer a value — protection is non-negotiable in every
-                # build. a|b pin one family (still full protection, not an
-                # opt-out), alternate derives it from the build seed.
-                # 'off' now falls into the fail-closed branch below like
-                # any other unknown value.
-                'vm_dispatch': (str(os.environ.get('NIXON_VM_DISPATCH', '')).strip().lower()
-                                or 'alternate'),
-                # --lowering must reach the native blob too. The general
-                # bytecode option map already carried it, but this native
-                # subset omitted it, so native-only artifacts silently dropped
-                # the requested lowering families even when the parser accepted
-                # them. apply_ast_mutation inline-packs the shim, keeping the
-                # extension self-contained.
-                'lowering': str(getattr(args, 'lowering', '') or ''),
-                'hwid': str(getattr(args, 'hwid', '') or ''),
-                'trial_seconds': None,
-                # Counter-REA bait is deliberately NOT injected on this path
-                # (measured 2026-11-29): compiling the injected payload
-                # through Cython + the C transform cost 117.6 s and a 2.3 MB
-                # blob for a one-line payload, against 2.6 s and 122 KB
-                # unbaited -- the C-transform/gcc pipeline is superlinear on
-                # the inert decoy corpus, and the bait needs no protection
-                # because it IS the poison.  A 45x build-time regression is
-                # not a price a default-on feature may charge, so the native
-                # blob stays unbaited until the injection can bypass the
-                # heavy pipeline.  The flags lose nothing by it: an
-                # exclusion switch over a layer that is not emitted here is
-                # already satisfied, and the bytecode payloads (sectioned
-                # fallback and non-sectioned) -- the paths an analyst
-                # actually reaches plaintext on -- DO carry the bait, wired
-                # through the same resolver.
-            }
+            _native_ast_opts = native_ast_options(args)
             if _native_ast_opts.get('vm_dispatch') not in (None, 'a', 'b', 'alternate'):
                 raise SystemExit(
                     "NIXON_VM_DISPATCH=%r is not one of a|b|alternate; "

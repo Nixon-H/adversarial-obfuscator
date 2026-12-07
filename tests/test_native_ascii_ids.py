@@ -31,16 +31,31 @@ from obfuscator.core.sources import apply_ast_mutation  # noqa: E402
 #: (NIXON_VM_DISPATCH unset). Keep in sync with that dict: if the native build
 #: gains an option, add it here too — the whole point of this file is that the
 #: friendly subset is what hid the leak.
-NATIVE_AST_OPTS = {
-    "fragment_strings": True, "string_key_env": None,
-    "string_crypto": None, "symbol_rename": True, "rename_internal": True,
-    "unicode_ids": False, "strip_meta": True, "cfg_flatten": True,
-    "opaque_predicates": True, "bogus_exceptions": True, "mba_subs": True,
-    "split_vars": True, "unfold_constants": True, "enhanced_junk": True,
-    "break_decompiler": True, "code_checksums": True, "obf_calls": True,
-    "exception_flow": True, "residue_random": True, "vm_dispatch": None,
-    "hwid": "", "trial_seconds": None,
-}
+def _farm_args():
+    """The args shape the measured farm run used (LA-1307)."""
+    class _A:
+        tx_string_key_env = ""
+        string_crypto = None
+        lowering = ""
+        hwid = ""
+    return _A()
+
+
+def _native_ast_opts():
+    """LA-1307: the test's whole point is pinning the PRODUCTION native
+    options -- the friendly subset is what hid the leak. The hand-copied
+    duplicate this replaces had already silently drifted (production
+    gained `lowering` and the `vm_dispatch` default moved to 'alternate'
+    while the copy still said None). Import the production factory so the
+    pin cannot drift again.
+    """
+    import os as _os
+    _os.environ.pop("NIXON_VM_DISPATCH", None)  # the farm shape: unset
+    from obfuscator.core.pipeline import native_ast_options
+    return native_ast_options(_farm_args())
+
+
+NATIVE_AST_OPTS = _native_ast_opts()
 
 PAYLOAD = '''
 def mix(values, scale):

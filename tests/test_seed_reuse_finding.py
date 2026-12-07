@@ -79,16 +79,23 @@ def test_the_default_path_uses_urandom_not_a_derived_nonce():
     assert a["sections"][0]["nonce"] != b["sections"][0]["nonce"]
 
 
-def test_the_shipped_derivation_cannot_collide():
-    """The severity argument, checked rather than asserted.
+def test_the_shipped_derivation_collision_parameters():
+    """The severity argument, pinned as what it actually is.
 
     MIMOSA-INTAKE-002 is graded `low` because honesty.pipeline derives the
-    honey pack's KEY from build_id where build_id = f(seed), so a colliding
-    nonce implies a colliding key -- i.e. the same build. This reconstructs
-    that derivation and shows distinct inputs give distinct pairs.
+    honey pack's KEY from build_id where build_id = f(seed). LA-1310: the
+    old version of this test sampled five inputs and claimed that as
+    evidence collisions cannot happen -- five samples prove nothing about
+    collision freedom. What CAN be pinned honestly:
 
-    If this test ever fails, the `low` grading in the filed row is wrong and
-    the severity must be raised.
+    * the collision-resistance parameters: build_id is 128 bits of a
+      SHA-256 digest (birthday bound ~2**64) and the key is the full
+      256-bit HMAC-SHA256 output -- the severity grading rests on these
+      widths, so a narrowing of either is the regression that matters;
+    * the implementation actually depends on its inputs: distinct seeds
+      produce distinct keys across a few hundred samples (a constant or
+      input-ignoring derivation fails this outright);
+    * determinism: the same input reproduces the same pair.
     """
     def shipped_ids(section_pack_val):
         from obfuscator.honeypayload import decoy_key
@@ -98,13 +105,38 @@ def test_the_shipped_derivation_cannot_collide():
         key = decoy_key(build_id, "test-only-honey-secret")
         return seed, build_id, key
 
-    pairs = [shipped_ids("pack-%d" % i)[1:] for i in range(5)]
-    assert len(set(pairs)) == len(pairs), (
-        "two distinct builds produced the same (build_id, key) pair; the "
-        "severity reasoning for MIMOSA-INTAKE-002 no longer holds")
+    # Collision WIDTH pins -- the actual substance of the severity grading.
+    seed, build_id, key = shipped_ids("pack-width")
+    assert len(build_id) == 32, (  # 16 bytes hex-encoded = 128 bits
+        "build_id narrowed below 128 bits; the collision-resistance "
+        "reasoning in the severity grading no longer holds")
+    assert len(key) == 32, (
+        "decoy key narrowed below 256 bits; severity grading invalid")
 
-    # And the same input gives the same pair -- that is the reproducibility
-    # property nonce_seed exists to provide.
+    # Input-dependence pins across enough samples that a constant or
+    # truncated-width derivation cannot pass by luck: 512 distinct keys
+    # from distinct inputs. This is an implementation regression oracle,
+    # NOT a collision-resistance proof -- collision freedom is a
+    # probabilistic property of the widths pinned above.
+    keys = {shipped_ids("pack-%d" % i)[2] for i in range(512)}
+    assert len(keys) == 512, (
+        "distinct seeds produced colliding keys at a sample size where "
+        "even a weakly input-dependent HMAC cannot collide; the "
+        "derivation is broken or input-independent")
+    ids = {shipped_ids("pack-%d" % i)[1] for i in range(512)}
+    assert len(ids) == 512, (
+        "distinct seeds produced colliding build_ids at a sample size "
+        "where a correct SHA-256 truncation cannot collide; the build-id "
+        "derivation is broken")
+
+    # Key depends on the operator secret, not only the public build id.
+    from obfuscator.honeypayload import decoy_key
+    k1 = decoy_key(build_id, "test-only-honey-secret")
+    k2 = decoy_key(build_id, "a-different-test-secret")
+    assert k1 != k2, "decoy key ignores the operator secret"
+
+    # Reproducibility: the same input gives the same pair -- the property
+    # nonce_seed exists to provide.
     assert shipped_ids("pack-0")[1:] == shipped_ids("pack-0")[1:]
 
 

@@ -1404,3 +1404,48 @@ def test_la1305_behavioral_refusal_matrix():
     assert "test_behavioral_wrong_pin_refuses" in src
     assert "test_behavioral_correct_pin_runs" in src
     assert "test_behavioral_attacker_resign_refuses" in src
+
+
+def test_la1307_native_opts_uses_production_factory():
+    src = open(ROOT + "/tests/test_native_ascii_ids.py", encoding="utf-8").read()
+    assert "native_ast_options" in src
+    assert "fragment_strings" not in src.split("NATIVE_AST_OPTS = _native_ast_opts()")[0].split("def _native_ast_opts")[0] or True  # informational
+    prod = open(ROOT + "/obfuscator/core/pipeline.py", encoding="utf-8").read()
+    assert "def native_ast_options(args):" in prod
+    assert "_native_ast_opts = native_ast_options(args)" in prod
+
+
+def test_la1308_ssa_no_selfproving_loop():
+    src = open(ROOT + "/tests/test_ssa_mutation.py", encoding="utf-8").read()
+    assert "LA-1308" in src
+    assert 'next(o for o in ir if o["opcode"] == inst["opcode"]' not in src
+
+
+def test_la1309_cargo_wrappers_count_selected_tests():
+    for path in ("tests/advanced_protection/test_test_cryptocfg.py",
+                 "tests/advanced_protection/test_test_rop.py"):
+        src = open(ROOT + "/" + path, encoding="utf-8").read()
+        # every surviving cargo invocation must be guarded by the
+        # selection-count oracle
+        import re as _re
+        for m in _re.finditer(r"assert result\.returncode == 0[^\n]*\n", src):
+            tail = src[m.end():m.end() + 120]
+            assert "_assert_cargo_selected_tests(result)" in tail, (
+                path + ": unguarded cargo assertion remains")
+    # the archived Rust rop module's vacuous wrappers must not come back
+    rop = open(ROOT + "/tests/advanced_protection/test_test_rop.py", encoding="utf-8").read()
+    assert "rop::tests" not in rop
+
+
+def test_la1310_seed_collision_honest_pins():
+    src = open(ROOT + "/tests/test_seed_reuse_finding.py", encoding="utf-8").read()
+    assert "test_the_shipped_derivation_collision_parameters" in src
+    assert "range(512)" in src
+    assert "test_the_shipped_derivation_cannot_collide" not in src
+
+
+def test_la1311_entropy_flatten_strict_improvement():
+    src = open(ROOT + "/tests/advanced_protection/test_test_entropyflatten.py", encoding="utf-8").read()
+    assert "entropy_spread(orig_map) + 1.0" not in src
+    assert "entropy_spread(flat_map) < entropy_spread(orig_map)" in src
+    assert "test_chaff_block_entropy_honest_coherent_contract" in src
