@@ -18,7 +18,10 @@ class FunctionProfiler:
         functions = []
         imports = self._collect_imports(tree)
         for node in ast.walk(tree):
-            if isinstance(node, ast.FunctionDef):
+            # LA-703: async functions were invisible to cost
+            # optimization -- they are functions in every respect that
+            # matters here.
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 info = self._profile_function(node, imports)
                 functions.append(info)
         return functions
@@ -27,7 +30,13 @@ class FunctionProfiler:
         try:
             tree = ast.parse(source)
         except SyntaxError:
-            return []
+            # LA-703: the pre-fix returned an empty profile here, so
+            # downstream optimization treated unparseable source as a
+            # module with no functions -- coverage that never happened
+            # read as nothing-to-do.  Fail closed.
+            raise ValueError(
+                "profile_from_source: source does not parse; an empty "
+                "profile would falsely read as a functionless module")
         return self.profile(tree)
 
     def _collect_imports(self, tree: ast.AST) -> set:

@@ -71,6 +71,7 @@ class ProofAwareOptimizer(CostOptimizer):
         functions: list[FunctionInfo],
         proofs: dict[str, bool],
         budget: Optional[dict[str, float]] = None,
+        available_passes: Optional[list[str]] = None,
     ) -> dict[str, list[str]]:
         if budget:
             self.max_overhead = budget.get("max_cpu_overhead", self.max_overhead * 100) / 100.0
@@ -79,7 +80,11 @@ class ProofAwareOptimizer(CostOptimizer):
 
         self.update_proof_status(proofs)
 
-        valid_passes = [p for p in PROTECTION_COSTS.keys()]
+        if available_passes is not None:
+            # caller-constrained policy: only the passes they offered
+            valid_passes = [p for p in available_passes if p in PROTECTION_COSTS]
+        else:
+            valid_passes = [p for p in PROTECTION_COSTS.keys()]
 
         function_weights = {}
         for fn in functions:
@@ -221,4 +226,9 @@ class ProofAwareOptimizer(CostOptimizer):
         return "\n".join(lines)
 
     def optimize(self, functions: list[FunctionInfo], available_passes: list[str]) -> dict[str, list[str]]:
-        return self.optimize_with_proofs(functions, {}, None)
+        # LA-704: the pre-fix DISCARDED available_passes and invoked the
+        # proof path with empty proofs -- callers using the base-class
+        # interface silently received an unconstrained all-protections
+        # policy different from what they asked for.  The caller's pass
+        # restriction is now honored exactly.
+        return self.optimize_with_proofs(functions, {}, None, available_passes=available_passes)

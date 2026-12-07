@@ -118,8 +118,12 @@ class TestProfiler:
         assert result == []
 
     def test_profiler_invalid_syntax(self, profiler):
-        result = profiler.profile_from_source("def foo(:")
-        assert result == []
+        # LA-703: the pre-fix silently returned [] for unparseable source,
+        # so downstream optimization read invalid input as a functionless
+        # module.  The honest contract fails closed.
+        import pytest
+        with pytest.raises(ValueError):
+            profiler.profile_from_source("def foo(:")
 
 
 class TestCostOptimizer:

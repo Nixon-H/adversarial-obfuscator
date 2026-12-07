@@ -116,8 +116,12 @@ class CostOptimizer:
             fn_weight = weights.get(c['fn'], 1.0)
             inc_cpu = c['cpu_cost'] * fn_weight
             inc_size = c['size_cost'] * fn_weight
-            if (used_cpu + inc_cpu <= cpu_budget * 1.1
-                    and used_size + inc_size <= size_budget * 1.1):
+            # LA-702: the pre-fix permitted budget * 1.1, so the
+            # configured maximum was not a maximum -- every assignment
+            # silently exceeded the operator's budget by up to ten
+            # percent.  The budget is now strict.
+            if (used_cpu + inc_cpu <= cpu_budget
+                    and used_size + inc_size <= size_budget):
                 assignment[c['fn']].append(c['pass'])
                 used_cpu += inc_cpu
                 used_size += inc_size
@@ -125,6 +129,49 @@ class CostOptimizer:
         for fn_name in assignment:
             if 'ast_rename' not in assignment[fn_name]:
                 assignment[fn_name].append('ast_rename')
+
+        # LA-702: min_security was displayed in reports but never
+        # enforced -- assignments could leave protected functions with
+        # near-zero security coverage.  Enforcement: functions whose
+        # aggregate security falls below the threshold receive the
+        # strongest affordable additional pass within the strict budget;
+        # functions that STILL cannot reach the threshold (budget too
+        # tight) are recorded honestly as unmet rather than silently
+        # passed.  Aggregate security is capped at 1.0 -- additive
+        # per-pass values beyond that are not meaningful.
+        self.last_min_security_unmet = []
+        sec_of = {fn.name: min(1.0, sum(PROTECTION_COSTS.get(p, {}).get('security', 0.0)
+                                        for p in assigned))
+                  for fn in functions for assigned in [assignment[fn.name]]}
+        for fn in functions:
+            if sec_of[fn.name] >= self.min_security:
+                continue
+            # try to add the strongest pass not already assigned, in
+            # descending security order, while the strict budget allows
+            options = sorted(
+                (p for p in passes
+                 if p in PROTECTION_COSTS and p not in assignment[fn.name]),
+                key=lambda p: -PROTECTION_COSTS[p]['security'])
+            fn_weight = weights.get(fn.name, 1.0)
+            for p in options:
+                cost = PROTECTION_COSTS[p]
+                inc_cpu = cost['cpu'] * fn_weight
+                inc_size = cost['size'] * fn_weight
+                if (used_cpu + inc_cpu <= cpu_budget
+                        and used_size + inc_size <= size_budget):
+                    assignment[fn.name].append(p)
+                    used_cpu += inc_cpu
+                    used_size += inc_size
+                    sec_of[fn.name] = min(1.0, sec_of[fn.name] + cost['security'])
+                    if sec_of[fn.name] >= self.min_security:
+                        break
+            if sec_of[fn.name] < self.min_security:
+                self.last_min_security_unmet.append({
+                    'function': fn.name,
+                    'achieved_security': round(sec_of[fn.name], 3),
+                    'required': self.min_security,
+                    'reason': 'budget_exhausted_before_threshold',
+                })
 
         return assignment
 
