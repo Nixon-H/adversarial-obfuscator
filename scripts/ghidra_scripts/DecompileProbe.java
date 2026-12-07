@@ -30,10 +30,27 @@ public class DecompileProbe extends GhidraScript {
 
         FunctionManager fm = currentProgram.getFunctionManager();
         Function fn = null;
+        // LA-602: the pre-fix accepted the FIRST function whose name merely
+        // contained the target substring -- a similarly-named helper could
+        // be analyzed instead of the enforcement entrypoint, and the report
+        // carried no signal about which happened.  Exact matches now win;
+        // a substring-only match is still used but reported honestly as
+        // approximate rather than as the entrypoint.
+        String matchKind = "none";
         for (Function f : fm.getFunctions(true)) {
-            if (f.getName().equals(target) || f.getName().contains(target)) {
+            if (f.getName().equals(target)) {
                 fn = f;
+                matchKind = "exact";
                 break;
+            }
+        }
+        if (fn == null) {
+            for (Function f : fm.getFunctions(true)) {
+                if (f.getName().contains(target)) {
+                    fn = f;
+                    matchKind = "substring_approximate";
+                    break;
+                }
             }
         }
 
@@ -67,6 +84,7 @@ public class DecompileProbe extends GhidraScript {
         } else {
             sb.append("  \"target\": \"").append(fn.getName()).append("\",\n");
             sb.append("  \"found\": true,\n");
+            sb.append("  \"match_kind\": \"").append(matchKind).append("\",\n");
             sb.append("  \"entry\": \"").append(fn.getEntryPoint()).append("\",\n");
             sb.append("  \"body_size\": ").append(fn.getBody().getNumAddresses()).append(",\n");
 
@@ -88,6 +106,37 @@ public class DecompileProbe extends GhidraScript {
                       .append(lower.contains(probes[i]));
                 }
                 sb.append("},\n");
+                // LA-602: lexical probes above measure TEXTUAL occurrence
+                // anywhere in the decompiled output (comments, identifiers,
+                // constants) -- not enforcement behavior.  Real evidence is
+                // the call graph: which functions this one actually CALLS.
+                // Both are now reported with honest type labels; consumers
+                // must not read lexical hits as behavioral presence.
+                java.util.Set<Function> called = fn.getCalledFunctions(monitor);
+                StringBuilder callNames = new StringBuilder();
+                boolean first = true;
+                for (Function cf : called) {
+                    if (!first) callNames.append(" ");
+                    callNames.append(cf.getName());
+                    first = false;
+                }
+                sb.append("  \"called_functions\": \"").append(callNames).append("\",\n");
+                sb.append("  \"called_syscall_primitives\": {");
+                String[] syscallNames = {"prctl", "rlimit", "setrlimit", "getrlimit",
+                                          "sigaction", "signal", "exit", "syscall"};
+                for (int i = 0; i < syscallNames.length; i++) {
+                    if (i > 0) sb.append(", ");
+                    boolean present = false;
+                    for (Function cf : called) {
+                        if (cf.getName().toLowerCase().contains(syscallNames[i])) {
+                            present = true;
+                            break;
+                        }
+                    }
+                    sb.append("\"").append(syscallNames[i]).append("\": ").append(present);
+                }
+                sb.append("},\n");
+                sb.append("  \"probe_evidence_note\": \"lexical probes are textual-occurrence only; called_syscall_primitives are call-graph evidence\",\n");
                 String escaped = code.replace("\\", "\\\\")
                                      .replace("\"", "\\\"")
                                      .replace("\n", "\\n")

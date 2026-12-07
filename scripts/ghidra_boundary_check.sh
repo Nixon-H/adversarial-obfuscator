@@ -53,16 +53,23 @@ SCRIPTS="$SCRIPT_DIR/ghidra_scripts"
 
 PROJ="$OUT/proj-enf"
 mkdir -p "$PROJ"
+# LA-600: the pre-fix ended both analyzer invocations with "|| true" and
+# exited 0 regardless -- automation treating exit status as evidence
+# passed boundary checks that never analyzed the blob.  Exit codes:
+#   0 = both reports generated
+#   5 = one or both analyses/report generations failed (fail closed)
+ENF_RC=0
 "$HEADLESS" "$PROJ" enf -import "$BLOB" \
     -postScript DecompileProbe.java "$OUT/enforcement.json" nx_apply_protections \
-    -scriptPath "$SCRIPTS" -deleteProject > "$OUT/enforcement.log" 2>&1 || true
+    -scriptPath "$SCRIPTS" -deleteProject > "$OUT/enforcement.log" 2>&1 || ENF_RC=$?
 
 PROJ2="$OUT/proj-payload"
 mkdir -p "$PROJ2"
 NEEDLES="${NX_PAYLOAD_NEEDLES:-}"
+PAY_RC=0
 "$HEADLESS" "$PROJ2" pay -import "$BLOB" \
     -postScript BigFnSurvey.java "$OUT/payload.json" "$NEEDLES" \
-    -scriptPath "$SCRIPTS" -deleteProject > "$OUT/payload.log" 2>&1 || true
+    -scriptPath "$SCRIPTS" -deleteProject > "$OUT/payload.log" 2>&1 || PAY_RC=$?
 
 echo "outdir: $OUT"
 if [ -f "$OUT/enforcement.json" ]; then
@@ -74,4 +81,12 @@ if [ -f "$OUT/payload.json" ]; then
     echo "payload:     $OUT/payload.json"
 else
     echo "payload report MISSING (see $OUT/payload.log)" >&2
+fi
+
+# LA-600: fail closed -- a missing report or failed analyzer is not
+# evidence of a boundary; it is the absence of any measurement.
+if [ "$ENF_RC" -ne 0 ] || [ "$PAY_RC" -ne 0 ] \
+    || [ ! -f "$OUT/enforcement.json" ] || [ ! -f "$OUT/payload.json" ]; then
+    echo "boundary check INCOMPLETE -- no evidence produced (enf_rc=$ENF_RC pay_rc=$PAY_RC)" >&2
+    exit 5
 fi

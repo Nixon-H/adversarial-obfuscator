@@ -51,12 +51,20 @@ public class BigFnSurvey extends GhidraScript {
         sb.append("  \"decompiled_top\": [");
         int done = 0, withNeedle = 0;
         StringBuilder hits = new StringBuilder();
+        // LA-601: the pre-fix decompiled at most the 8 largest functions
+        // of 200+ addresses -- payload logic split across small functions
+        // was structurally outside the measurement while the report read
+        // as a recoverability survey.  Every function is now decompiled
+        // regardless of size, and the report carries explicit coverage
+        // metrics so the measurement scope is part of the evidence.
+        long totalFns = all.size();
+        long totalBytes = 0, coveredBytes = 0;
+        for (Function f : all) totalBytes += f.getBody().getNumAddresses();
         for (Function f : all) {
-            if (done >= 8) break;
             long sz = f.getBody().getNumAddresses();
-            if (sz < 200) break;
             DecompileResults r = di.decompileFunction(f, 90, monitor);
             if (r == null || !r.decompileCompleted()) continue;
+            coveredBytes += sz;
             String c = r.getDecompiledFunction().getC();
             if (done > 0) sb.append(",");
             sb.append("\n    {\"name\": \"").append(f.getName())
@@ -104,6 +112,10 @@ public class BigFnSurvey extends GhidraScript {
         }
         di.dispose();
         sb.append("\n  ],\n");
+        sb.append("  \"coverage_note\": \"all functions decompiled regardless of size; needle hits are substring matches indicating textual presence, not proof of payload recovery or non-recovery\",\n");
+        sb.append("  \"functions_total\": ").append(totalFns).append(",\n");
+        sb.append("  \"functions_decompiled\": ").append(done).append(",\n");
+        sb.append("  \"bytes_covered_pct\": ").append(totalBytes == 0 ? 100.0 : (100.0 * coveredBytes / totalBytes)).append(",\n");
         sb.append("  \"top_n\": ").append(done).append(",\n");
         sb.append("  \"with_payload_needle\": ").append(withNeedle).append(",\n");
         sb.append("  \"needles_hit\": \"").append(hits.toString()).append("\",\n");
