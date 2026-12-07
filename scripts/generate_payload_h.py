@@ -171,14 +171,18 @@ const uint8_t NIXON_KEY_SALT[16] = {{{salt_hex}}};
 // Word array — each string encodes one byte of the payload.
 // Decoded by DecodeStringArray() via lookup against NIXON_DICT.
 // ============================================================
-const char* NIXON_WORD_ARRAY[{payload_len}] = {{
+const char* NIXON_WORD_ARRAY[{compressed_len}] = {{
 {word_array_body}
 }};
 
 // ============================================================
-// Payload length — number of entries in NIXON_WORD_ARRAY
+// Payload lengths — NIXON_PAYLOAD_LEN counts the COMPRESSED bytes the
+// word array encodes; NIXON_PAYLOAD_ORIGINAL_LEN is the size after
+// zlib decompression.  Decode order: dictionary-decode, XOR-decrypt,
+// then zlib-decompress (LA-596).
 // ============================================================
-constexpr size_t NIXON_PAYLOAD_LEN = {payload_len};
+constexpr size_t NIXON_PAYLOAD_LEN = {compressed_len};
+constexpr size_t NIXON_PAYLOAD_ORIGINAL_LEN = {payload_len};
 
 // ============================================================
 // Dictionary — maps byte value (index) to a unique word string.
@@ -303,23 +307,53 @@ def generate_payload_h(
     key_salt = [secrets.randbits(8) for _ in range(16)]
     salt_hex = ", ".join(f"0x{b:02X}" for b in key_salt)
 
-    # ── 3. Encrypt, then build dictionary & encode payload ──────────
+    # ── 3. Compress, encrypt, then build dictionary & encode ────────
+    # LA-596: the pre-fix encoded RAW payload bytes one-word-per-byte,
+    # inflating every byte to a 4-12 character string plus quoting and
+    # array overhead -- an order-of-magnitude translation-unit blowup
+    # with matching compile-time memory and artifact bloat.  The payload
+    # is now zlib-compressed BEFORE encryption (compressed plaintext is
+    # what the word array encodes; encryption after compression because
+    # ciphertext does not compress).  NIXON_PAYLOAD_LEN counts the
+    # COMPRESSED length and NIXON_PAYLOAD_ORIGINAL_LEN carries the
+    # original; consumers decompress after decrypting, exactly as they
+    # already do for the embedded DLL/Rust zlib streams.
+    compressed_payload = zlib.compress(payload_data, 9)
+    compressed_len = len(compressed_payload)
     # LA-595: encryption BEFORE dictionary encoding -- reversing the
     # embedded dictionary must yield ciphertext, never the payload.
-    keystream = _derive_keystream(obf_key, key_salt, payload_len)
-    encrypted_payload = bytes(p ^ k for p, k in zip(payload_data, keystream))
+    keystream = _derive_keystream(obf_key, key_salt, compressed_len)
+    encrypted_payload = bytes(p ^ k for p, k in zip(compressed_payload, keystream))
 
-    # round-trip validation: the decode spec must recover the payload
-    # byte-exactly, or the artifact is corrupt regardless of encryption.
-    recovered = bytes(c ^ k for c, k in zip(encrypted_payload, keystream))
+    # round-trip validation: the full decode spec (dictionary decode,
+    # decrypt, decompress) must recover the payload byte-exactly, or
+    # the artifact is corrupt regardless of encryption.
+    recovered = zlib.decompress(
+        bytes(c ^ k for c, k in zip(encrypted_payload, keystream)))
     if recovered != payload_data:
         raise RuntimeError(
-            "payload encryption round-trip failed -- refusing to emit "
-            "an artifact that cannot decode")
+            "payload compress/encrypt round-trip failed -- refusing to "
+            "emit an artifact that cannot decode")
     dictionary = generate_dictionary()
     word_array = [dictionary[b] for b in encrypted_payload]
 
     # ── 4. Optional compressed binaries ─────────────────────────────
+    # LA-597: an explicitly supplied binary path that does not exist
+    # must fail closed -- the pre-fix silently emitted a zero-length
+    # placeholder, so pipeline/API callers produced artifacts missing
+    # required runtime components without any error.  A None path (never
+    # requested) legitimately yields the placeholder.
+    if python_dll_path is not None and not os.path.exists(python_dll_path):
+        raise FileNotFoundError(
+            "python DLL path supplied but does not exist: %s -- refusing "
+            "to emit a placeholder in place of a required runtime "
+            "component" % python_dll_path)
+    if rust_exe_path is not None and not os.path.exists(rust_exe_path):
+        raise FileNotFoundError(
+            "rust EXE path supplied but does not exist: %s -- refusing "
+            "to emit a placeholder in place of a required runtime "
+            "component" % rust_exe_path)
+
     dll_data: bytes | None = None
     if python_dll_path and os.path.exists(python_dll_path):
         with open(python_dll_path, "rb") as f:
@@ -350,6 +384,7 @@ def generate_payload_h(
         obf_key=obf_key,
         salt_hex=salt_hex,
         payload_len=payload_len,
+        compressed_len=compressed_len,
         word_array_body=_format_strings(word_array),
         dict_body=_format_strings(dictionary),
         dll_section=dll_section,

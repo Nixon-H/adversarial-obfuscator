@@ -30,8 +30,9 @@ above before `payload.h`.
 |---|--------|----------|---------|-------------|
 | 1 | `NIXON_OBF_KEY` | `constexpr uint8_t` | XOR byte used by `ObfString<N>` for compile-time string obfuscation. | One byte in `[0, 255]`. |
 | 2 | `NIXON_KEY_SALT` | `const uint8_t[16]` | Salt for `DeriveRC4Key()` hardware-bound key derivation. | Exactly **16 bytes**. |
-| 3 | `NIXON_WORD_ARRAY` | `const char* []` | Encoded payload words, each decoded through `NIXON_DICT` into one byte. | Exactly `NIXON_PAYLOAD_LEN` NUL-terminated strings. |
-| 4 | `NIXON_PAYLOAD_LEN` | `constexpr size_t` | Number of payload words and reconstructed payload bytes. | Equals the `NIXON_WORD_ARRAY` element count; generated payloads are non-empty. |
+| 3 | `NIXON_WORD_ARRAY` | `const char* []` | Encoded payload words, each decoded through `NIXON_DICT` into one byte of the COMPRESSED ciphertext. | Exactly `NIXON_PAYLOAD_LEN` NUL-terminated strings. |
+| 4 | `NIXON_PAYLOAD_LEN` | `constexpr size_t` | Number of payload words; equals the compressed-and-encrypted byte count. Decode order is dictionary-decode, XOR-decrypt with the derived keystream, then zlib-decompress. | Equals the `NIXON_WORD_ARRAY` element count; generated payloads are non-empty. |
+| 4a | `NIXON_PAYLOAD_ORIGINAL_LEN` | `constexpr size_t` | Decompressed payload length in bytes. | Equals the original unobfuscated-length payload byte count (LA-596: payload is zlib-compressed before encryption, so consumers inflate after decrypting). |
 | 5 | `NIXON_DICT` | `const char* [256]` | Bijection between byte values `0..255` and obfuscation words. | Exactly **256 unique**, NUL-terminated strings. |
 | 6 | `NIXON_DLL_COMPRESSED_LEN` | `constexpr size_t` | Byte length of the compressed Python DLL stream. | Equals the compressed stream length; zero for the placeholder. |
 | 7 | `NIXON_DLL_ORIGINAL_LEN` | `constexpr size_t` | Expected decompressed Python DLL length. | Equals the original DLL length; zero for the placeholder. |
