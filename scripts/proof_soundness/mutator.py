@@ -244,7 +244,10 @@ class ProofMutationEngine:
             # incorrectness and invert the soundness harness.
             self._mutate_negate_condition,
             self._mutate_swap_assignment_targets,
-            self._mutate_change_function_name,
+            # LA-739: _mutate_change_function_name removed from rotation
+            # -- renaming the definition does not alter the function's
+            # computational behavior, so it is semantics-preserving noise
+            # the oracle correctly cannot falsify at the function level.
             self._mutate_swap_return_value,
         ]
         # LA-736 backstop: a mutation the oracle cannot falsify provides
@@ -373,13 +376,53 @@ class ProofMutationEngine:
         return result if result != source else source
 
     def _mutate_swap_assignment_targets(self, source: str) -> str:
-        """Swap the left-hand sides of two random assignment statements."""
-        lines = source.split("\n")
-        assigns = [i for i, l in enumerate(lines) if "=" in l and l.strip().startswith("    ") and not l.strip().startswith("    if ") and not l.strip().startswith("    for ") and not l.strip().startswith("    while ") and not l.strip().startswith("    def ")]
-        if len(assigns) >= 2:
-            i, j = self.rng.sample(assigns, 2)
-            lines[i], lines[j] = lines[j], lines[i]
-        return "\n".join(lines)
+        """Swap the left-hand-side NAMES of two independent assignments.
+
+        LA-739: the pre-fix swapped whole TEXT lines -- it matched `==`
+        inside if-conditions, reordered dependent assignments into
+        use-before-def corruption, and produced invalid syntax.  Now
+        structural: two simple `name = value` assignments whose target
+        names are not referenced by each other's RHS have their TARGET
+        NAMES exchanged -- a genuine data-flow mutation that stays
+        syntactically valid by construction.
+        """
+        try:
+            tree = ast.parse(source, mode="exec")
+        except SyntaxError:
+            return source
+
+        class _AssignTargetSwap(ast.NodeTransformer):
+            def __init__(self, rng):
+                self.rng = rng
+                self.swapped = False
+
+            def visit_FunctionDef(self, node):
+                self.generic_visit(node)
+                if self.swapped:
+                    return node
+                simple = []
+                for stmt in node.body:
+                    if (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1
+                            and isinstance(stmt.targets[0], ast.Name)):
+                        rhs_names = {n.id for n in ast.walk(stmt.value)
+                                     if isinstance(n, ast.Name)}
+                        simple.append((stmt, stmt.targets[0].id, rhs_names))
+                if len(simple) >= 2:
+                    pair = self.rng.sample(simple, 2)
+                    (s1, n1, r1), (s2, n2, r2) = pair
+                    # independence: neither RHS references the other's target
+                    if n2 not in r1 and n1 not in r2 and n1 != n2:
+                        s1.targets[0].id, s2.targets[0].id = n2, n1
+                        self.swapped = True
+                return node
+
+        transformer = _AssignTargetSwap(self.rng)
+        mutated = transformer.visit(tree)
+        if not transformer.swapped:
+            return source
+        ast.fix_missing_locations(mutated)
+        result = ast.unparse(mutated)
+        return result if result != source else source
 
     def _mutate_change_function_name(self, source: str) -> str:
         """Append '_mutated' to the first function definition's name."""

@@ -48,3 +48,31 @@ def test_la737_digit_scan_removed():
     src = open("scripts/proof_soundness/mutator.py").read()
     region = src.split("def _mutate_change_literal")[1].split("\n    def ")[0]
     assert "ch.isdigit()" not in region
+
+
+def test_la739_assignment_swap_structural():
+    e = ProofMutationEngine(seed=7)
+    src = "def f(x):\n    a = x + 1\n    b = x * 2\n    return a - b\n"
+    mut = e._mutate_swap_assignment_targets(src)
+    ast.parse(mut)
+    assert "b = x + 1" in mut and "a = x * 2" in mut
+
+
+def test_la739_dependent_assignments_untouched():
+    e = ProofMutationEngine(seed=7)
+    dep = "def f(x):\n    a = x + 1\n    b = a * 2\n    return b\n"
+    assert e._mutate_swap_assignment_targets(dep) == dep
+
+
+def test_la739_rename_out_of_rotation():
+    src = open("scripts/proof_soundness/mutator.py").read()
+    rot = src.split("strategies = [")[1].split("]")[0]
+    # strip comment lines -- the removal note mentions the name in prose
+    live = "\n".join(l for l in rot.splitlines() if not l.strip().startswith("#"))
+    assert "self._mutate_change_function_name" not in live
+
+
+def test_la739_no_line_based_swap():
+    src = open("scripts/proof_soundness/mutator.py").read()
+    region = src.split("def _mutate_swap_assignment_targets")[1].split("\n    def ")[0]
+    assert "lines[i], lines[j] = lines[j], lines[i]" not in region
