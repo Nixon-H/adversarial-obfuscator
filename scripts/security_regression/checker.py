@@ -196,14 +196,18 @@ class RegressionChecker:
     def generate_report(self, results: List[GateResult]) -> GateReport:
         blockers = [r for r in results if r.severity == GateSeverity.BLOCKER]
         warnings = [r for r in results if r.severity == GateSeverity.WARNING]
-        all_passed = all(r.passed for r in results if r.severity == GateSeverity.BLOCKER)
+        # LA-870: delegate to the single shared verdict computation --
+        # the pre-fix reimplemented it here and DIVERGED from
+        # generate_gate_report, so release verdicts depended on the
+        # reporting path.
+        from scripts.security_regression.report import compute_gate_verdict
         warning_failures = sum(1 for r in results if r.severity == GateSeverity.WARNING and not r.passed)
         if warning_failures > 2:
             import logging as _lg
             _lg.warning(f"{warning_failures} WARNING gates failed (threshold: >2)")
         total = len(results)
         passed = sum(1 for r in results if r.passed)
-        all_passed = all_passed and warning_failures <= 2
+        all_passed = compute_gate_verdict(results)
         summary = f"Security Gates: {passed}/{total} passed"
         if not all_passed:
             failed_blockers = [r for r in blockers if not r.passed]

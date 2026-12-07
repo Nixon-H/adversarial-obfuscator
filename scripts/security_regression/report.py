@@ -84,10 +84,30 @@ class GateReport:
         }
 
 
+def compute_gate_verdict(results: List[GateResult]) -> bool:
+    """The ONE verdict semantics for security gates.
+
+    LA-870: the pre-fix had two reporting paths computing DIFFERENT
+    verdicts from the same results -- RegressionChecker.generate_report
+    failed overall when more than two warnings failed while
+    generate_gate_report considered only blockers, so the release
+    verdict depended on which path happened to run.  Both paths now
+    delegate to this single computation: all_passed requires every
+    BLOCKER to pass AND no more than two WARNING failures (the
+    documented warning-budget semantics).
+    """
+    blockers_passed = all(
+        r.passed for r in results if r.severity == GateSeverity.BLOCKER)
+    warning_failures = sum(
+        1 for r in results
+        if r.severity == GateSeverity.WARNING and not r.passed)
+    return blockers_passed and warning_failures <= 2
+
+
 def generate_gate_report(results: List[GateResult], build_dir: str) -> GateReport:
     blockers = [r for r in results if r.severity == GateSeverity.BLOCKER]
     warnings = [r for r in results if r.severity == GateSeverity.WARNING]
-    all_passed = all(r.passed for r in results if r.severity == GateSeverity.BLOCKER)
+    all_passed = compute_gate_verdict(results)
     total = len(results)
     passed = sum(1 for r in results if r.passed)
     summary = f"Security Gates: {passed}/{total} passed"

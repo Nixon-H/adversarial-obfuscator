@@ -2159,3 +2159,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-863 (high): security-debt tracker thread safety -- root-fixed: threading.Lock guards all shared-state accesses (record/append, reads, counts, clear) replacing the bare thread-safe claim; concurrent witness shows zero snapshot inconsistencies and exact final counts. 54/54 blast green. Pins: test_linefix_security_debt.py.
 
 - LA-862 (high): security-debt index honesty -- root-fixed: report machine-readably declares index_semantics=uncalibrated_weighted_count_not_risk_evidence with calibration_note explaining arbitrary weights and missing exploitability/reachability/dedup adjustment. Witnessed both fields. 56/56 blast green. Pins: test_linefix_debt_scorer.py.
+
+- LA-870 (high): gate-verdict convergence -- root-fixed: single shared compute_gate_verdict() in report.py; both RegressionChecker.generate_report and generate_gate_report delegate, eliminating the path-dependent release-verdict divergence. Witnessed: 3-warning fails, 2-warning passes, report paths agree. 58/58 blast green. Pins: test_linefix_gate_verdict.py.
