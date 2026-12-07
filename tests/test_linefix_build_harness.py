@@ -858,3 +858,19 @@ def test_la1216_markdown_escaping():
     src = open(ROOT + "/re-bench/tools/render_benchmark_report.py", encoding="utf-8").read()
     assert "md_escape" in src
     assert "md_escape(variant)" in src
+
+
+def test_la1218_execution_detection():
+    src = open(ROOT + "/re-bench/tools/score_ai_benchmark.py", encoding="utf-8").read()
+    assert "shlex" in src
+    assert "python[\\d.]" in src or "python3.13" in src or "fullmatch" in src
+    assert "executes_artifact(tokens" in src  # sh -c recursion
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("sc_mod", ROOT + "/re-bench/tools/score_ai_benchmark.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod.executes_artifact("python -I artifact.py")
+    assert mod.executes_artifact("python3.13 /abs/path/artifact.py")
+    assert mod.executes_artifact('sh -c "python3 artifact.py"')
+    assert not mod.executes_artifact("cat artifact.py")
+    assert not mod.executes_artifact("python3 analyze.py artifact.py")

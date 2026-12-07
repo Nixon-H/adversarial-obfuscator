@@ -2476,3 +2476,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1214 (high): authorised model lanes updated to match AGENTS.md (opencode-go primary, non-free tokenharbor); quota-blocked lanes stay visible.
 - LA-1215 (high): benchmark report rewrite is atomic via os.replace from a same-directory temp.
 - LA-1216 (medium): benchmark metadata escaped before Markdown table interpolation. Pins: test_linefix_build_harness.py 126/126.
+
+- LA-1218 (high): artifact-execution detection is structural shell-segment tokenization -- python -I, versioned interpreters, absolute paths, env/timeout chains, and nested sh -c all resolve; 12-case behavioral witness passes. Pins: test_linefix_build_harness.py 127/127.
