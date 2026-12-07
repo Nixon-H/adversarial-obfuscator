@@ -161,12 +161,21 @@ def _check_source_exists(module_path: str, class_name: Optional[str] = None) -> 
             return False
     if class_name is None:
         return True
+    # LA-798: the pre-fix substring-matched "class X"/"def X" in raw
+    # text -- comments, docstrings, and string literals mentioning the
+    # name counted as implementation evidence.  Definition existence is
+    # now AST-verified: only a real class/function/def node counts.
     try:
         with open(file_path, encoding="utf-8") as f:
             content = f.read()
-        return f"class {class_name}" in content or f"def {class_name}" in content
-    except OSError:
+        tree = ast.parse(content)
+    except (OSError, SyntaxError):
         return False
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            if node.name == class_name:
+                return True
+    return False
 
 
 def _literal_catalogs(build_py_source: str) -> Dict[str, Dict[str, Any]]:
@@ -354,8 +363,39 @@ def _load_security_gate_report(build_dir: str = BUILD_DIR) -> Dict[str, Any]:
     return {}
 
 
+def _file_references_feature(fpath: str, feature_name: str) -> bool:
+    """True when a Python file contains real function/class definitions
+    whose bodies reference the feature name -- not mere filename
+    similarity or textual mention in comments/strings (LA-798)."""
+    try:
+        with open(fpath, encoding="utf-8", errors="replace") as fh:
+            tree = ast.parse(fh.read())
+    except (OSError, SyntaxError):
+        return False
+    slug = feature_name.lower().replace(" ", "_").replace("-", "_").replace("/", "_")
+    squashed = slug.replace("_", "")
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            # the definition's own name referencing the feature is
+            # structural evidence (test_feature_x, FeatureXBench)
+            node_name = node.name.lower().replace("_", "")
+            if squashed and squashed in node_name:
+                return True
+            # body references: any attribute/name/constant in the
+            # definition body mentioning the feature slug
+            for sub in ast.walk(node):
+                if isinstance(sub, ast.Name) and squashed and squashed in sub.id.lower().replace("_", ""):
+                    return True
+                if isinstance(sub, ast.Attribute) and squashed and squashed in sub.attr.lower().replace("_", ""):
+                    return True
+                if isinstance(sub, ast.Constant) and isinstance(sub.value, str) and slug in sub.value.lower():
+                    return True
+    return False
+
+
 def _check_test_exists(feature_name: str) -> bool:
-    """Return True if any test file name loosely matches the feature name."""
+    """True when a filename-matched test file genuinely exercises the
+    feature -- LA-798: filename similarity alone is no evidence."""
     test_name = feature_name.lower().replace(" ", "_").replace("-", "_").replace("/", "_")
     test_dir = os.path.join(_ROOT, "tests")
     if not os.path.isdir(test_dir):
@@ -363,12 +403,14 @@ def _check_test_exists(feature_name: str) -> bool:
     for fname in os.listdir(test_dir):
         if fname.endswith(".py") and fname != "__init__.py":
             if test_name in fname.lower().replace("test_", "").replace("_test", ""):
-                return True
+                if _file_references_feature(os.path.join(test_dir, fname), feature_name):
+                    return True
     return False
 
 
 def _check_benchmark_exists(feature_name: str) -> bool:
-    """Return True if any bench_*.py file name loosely matches the feature name."""
+    """True when a filename-matched benchmark file genuinely exercises
+    the feature -- LA-798: filename similarity alone is no evidence."""
     bench_name = feature_name.lower().replace(" ", "_").replace("-", "_").replace("/", "_")
     test_dir = os.path.join(_ROOT, "tests")
     if not os.path.isdir(test_dir):
@@ -376,7 +418,8 @@ def _check_benchmark_exists(feature_name: str) -> bool:
     for fname in os.listdir(test_dir):
         if fname.startswith("bench_") and fname.endswith(".py"):
             if bench_name in fname.lower():
-                return True
+                if _file_references_feature(os.path.join(test_dir, fname), feature_name):
+                    return True
     return False
 
 
@@ -467,6 +510,48 @@ def compute_feature_reality(feature: Dict[str, Any], pipeline_state: Dict[str, A
     # evidence anywhere.  Files existing is not the feature running;
     # presence already feeds the reachability dimension.  Runtime score
     # is now positive execution evidence or nothing.
+    # LA-799: the benchmark report WAS loaded into pipeline_state but
+    # never read -- benchmark execution evidence had no effect despite
+    # being a documented input.  Feature-linked benchmark entries now
+    # contribute execution evidence: a benchmark result naming this
+    # feature with a completed/passed status is positive execution
+    # evidence, partial credit alongside the manifest dimension.
+    benchmark_report = pipeline_state.get("benchmark_report", {})
+    benchmark_execution = False
+    if isinstance(benchmark_report, dict) and benchmark_report:
+        for key, value in benchmark_report.items():
+            # result entries keyed by benchmark/feature name
+            if feature_name_lower in str(key).lower():
+                if isinstance(value, dict):
+                    status = value.get("status", value.get("result", ""))
+                    if status in ("completed", "passed", "ok", "success", True):
+                        benchmark_execution = True
+                        break
+                    # numeric results are completed measurements
+                    if any(isinstance(v, (int, float)) for v in value.values()):
+                        benchmark_execution = True
+                        break
+                elif isinstance(value, (int, float)):
+                    benchmark_execution = True
+                    break
+        # entries-list shape: [{"name": ..., "status": ...}]
+        entries = benchmark_report.get("results", benchmark_report.get("benchmarks", []))
+        if isinstance(entries, list):
+            for entry in entries:
+                if isinstance(entry, dict) and feature_name_lower in str(entry.get("name", "")).lower():
+                    status = entry.get("status", entry.get("result", "completed"))
+                    if status in ("completed", "passed", "ok", "success", True) or status == "":
+                        benchmark_execution = True
+                        break
+    if benchmark_execution and not in_manifest:
+        # benchmark execution is real but weaker than manifest evidence:
+        # it shows the feature ran in a benchmark harness, not that the
+        # production pipeline executed it.
+        runtime_execution_score += 50.0
+        evidence_count += 1
+    elif benchmark_execution:
+        # both channels agree -- full execution evidence
+        evidence_count += 1
     runtime_execution_score = min(runtime_execution_score, 100.0)
 
     # ---- Attack-impact dimension (red-team, metrics, security gates) ---- #

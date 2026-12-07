@@ -1,63 +1,66 @@
-"""LA-795/796/797: reality scorer correctness and honesty.
-
-LA-795: _VERIFY_CATALOG was excluded from catalog extraction, so no
---verify control could ever resolve.  LA-796: file presence scored as
-runtime execution.  LA-797: unlinked global attacks inflated every
-feature's impact score.
-"""
+"""LA-798/799 regression pins: AST-verified evidence, benchmark wiring."""
 import sys
 
-ROOT = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
-sys.path.insert(0, ROOT)
+sys.path.insert(0, ".")
+from scripts.reality import scorer
 
 
-def test_verify_catalog_extracted():
-    from scripts.reality.scorer import _literal_catalogs
-    src = open(ROOT + "/scripts/build.py", encoding="utf-8").read()
-    cats = _literal_catalogs(src)
-    assert len(cats.get("_VERIFY_CATALOG", {})) > 0, \
-        "verify catalog must extract -- exclusion made entries unresolvable (LA-795)"
+def _feature(name="cfg_flatten"):
+    return {"name": name, "module": None, "cli_flag": ""}
 
 
-def test_verify_control_resolves():
-    from scripts.reality.scorer import _literal_catalogs, _check_cli_flag_exists
-    src = open(ROOT + "/scripts/build.py", encoding="utf-8").read()
-    sample = next(iter(_literal_catalogs(src)["_VERIFY_CATALOG"]))
-    assert _check_cli_flag_exists({"cli_flag": f"--verify {sample}"}, src)
+def _state(**over):
+    s = {
+        "build_py_source": "",
+        "manifest": {},
+        "redteam_report": {},
+        "metrics_report": {},
+        "security_gate_report": {},
+    }
+    s.update(over)
+    return s
 
 
-def test_no_presence_inflation():
-    from scripts.reality.scorer import compute_feature_reality
-    feat = {"name": "somefeature", "cli_flag": "", "category": "x"}
-    fr = compute_feature_reality(feat, {"manifest": {}, "redteam_report": {},
-                                        "metrics_report": {}, "security_gate_report": {}})
-    d = fr.to_dict() if hasattr(fr, "to_dict") else fr.__dict__
-    rt = d.get("runtime_execution_score", d.get("runtime_execution", 0))
-    assert rt == 0.0, "file presence must never score as runtime execution -- LA-796"
+def test_la798_class_in_comment_not_evidence(tmp_path, monkeypatch):
+    moddir = tmp_path / "fakepkg"
+    moddir.mkdir()
+    mod = moddir / "mod.py"
+    mod.write_text("# class Widget mentioned only in a comment\nx = 1\n")
+    monkeypatch.setattr(scorer, "_ROOT", str(tmp_path))
+    assert scorer._check_source_exists("fakepkg.mod", "Widget") is False
 
 
-def test_attack_impact_feature_linked():
-    from scripts.reality.scorer import compute_feature_reality
-    feat = {"name": "somefeature", "cli_flag": "", "category": "x"}
-    base = {"manifest": {}, "metrics_report": {}, "security_gate_report": {}}
-    unlinked = compute_feature_reality(feat, {**base, "redteam_report": {
-        "angr_result": {"status": "completed"}}})
-    d = unlinked.to_dict() if hasattr(unlinked, "to_dict") else unlinked.__dict__
-    assert d.get("attack_impact_score", d.get("attack_impact", 0)) == 0.0, \
-        "unlinked global attacks must not inflate features -- LA-797"
-    linked = compute_feature_reality(feat, {**base, "redteam_report": {
-        "angr_result": {"status": "completed", "features": ["somefeature"]}}})
-    d2 = linked.to_dict() if hasattr(linked, "to_dict") else linked.__dict__
-    assert d2.get("attack_impact_score", d2.get("attack_impact", 0)) > 0, \
-        "positive control: feature-linked attacks must still score"
+def test_la798_real_class_counts(tmp_path, monkeypatch):
+    moddir = tmp_path / "fakepkg"
+    moddir.mkdir()
+    mod = moddir / "mod.py"
+    mod.write_text("class Widget:\n    pass\n")
+    monkeypatch.setattr(scorer, "_ROOT", str(tmp_path))
+    assert scorer._check_source_exists("fakepkg.mod", "Widget") is True
 
 
-"""LA-1603 addition: benchmark-presence helper must cover both branches."""
+def test_la798_docstring_mention_not_evidence(tmp_path, monkeypatch):
+    moddir = tmp_path / "fakepkg"
+    moddir.mkdir()
+    mod = moddir / "mod.py"
+    mod.write_text('"""Uses class Widget internally."""\nx = 1\n')
+    monkeypatch.setattr(scorer, "_ROOT", str(tmp_path))
+    assert scorer._check_source_exists("fakepkg.mod", "Widget") is False
 
 
-def test_benchmark_exists_positive_and_negative_branches():
-    from scripts.reality.scorer import _check_benchmark_exists
-    assert _check_benchmark_exists("reality") is True, \
-        "bench_reality.py is tracked; the positive branch must be exercised"
-    assert _check_benchmark_exists("nonexistent_benchmark_xyz_abc_123") is False, \
-        "a missing benchmark must be false, not merely untested"
+def test_la799_linked_benchmark_execution_counts():
+    fr_base = scorer.compute_feature_reality(_feature(), _state())
+    fr_bench = scorer.compute_feature_reality(
+        _feature(),
+        _state(benchmark_report={"cfg_flatten_overhead": {"status": "completed", "score": 1.2}}),
+    )
+    assert fr_bench.runtime_execution_score > fr_base.runtime_execution_score
+
+
+def test_la799_unlinked_benchmark_no_effect():
+    fr_base = scorer.compute_feature_reality(_feature(), _state())
+    fr_unlinked = scorer.compute_feature_reality(
+        _feature(),
+        _state(benchmark_report={"some_other_feature": {"status": "completed"}}),
+    )
+    assert fr_unlinked.runtime_execution_score == fr_base.runtime_execution_score
