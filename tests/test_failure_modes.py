@@ -655,3 +655,28 @@ def test_platform_github_singleton_repo_uses_os_held_lock():
     assert 'fcntl.flock(fh.fileno(), fcntl.LOCK_EX)' in src
     assert '_release_farm_repo_lock(_farm_repo_lock)' in src
     assert 'two different machines sharing one GitHub account' in src
+
+
+def test_armed_loader_driver_gate_fails_closed_when_enumeration_unavailable(tmp_path):
+    """LA-1510 execution control: an unreadable module enumeration is not a clean bill."""
+    import subprocess, sys
+    from obfuscator.driver_blocklist import emit_driver_snippet
+    snippet = emit_driver_snippet(armed=True).replace('/proc/modules', '/nonexistent-proc-modules')
+    probe = tmp_path / 'driver_gate_probe.py'
+    probe.write_text(snippet, encoding='utf-8')
+    proc = subprocess.run([sys.executable, str(probe)], capture_output=True, text=True, timeout=10)
+    assert proc.returncode == 137
+
+
+def test_disarmed_loader_driver_gate_does_not_kill_when_enumeration_unavailable(tmp_path):
+    """LA-1510 negative control: the fail-closed kill applies only when armed."""
+    import subprocess, sys
+    from obfuscator.driver_blocklist import emit_driver_snippet
+    snippet = emit_driver_snippet(armed=False).replace('/proc/modules', '/nonexistent-proc-modules')
+    probe = tmp_path / 'driver_gate_disarmed.py'
+    probe.write_text(snippet + '\nprint("survived")\n', encoding='utf-8')
+    env = dict(os.environ)
+    env.pop('NIXON_DRIVER_CHECK', None)
+    proc = subprocess.run([sys.executable, str(probe)], capture_output=True, text=True, timeout=10, env=env)
+    assert proc.returncode == 0
+    assert 'survived' in proc.stdout
