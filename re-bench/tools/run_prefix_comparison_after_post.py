@@ -52,8 +52,20 @@ def main():
     steps.append(run([sys.executable,'re-bench/tools/score_ai_benchmark.py'],env=env))
     steps.append(run([sys.executable,'re-bench/tools/analyze_benchmark_precision.py'],env=env))
     steps.append(run([sys.executable,'re-bench/tools/compare_prefix_postfix_crypto.py']))
-    state={'finished':time.time(),'steps':steps}
+    # LA-1149: completion used to be unconditional -- runner, scorer and
+    # comparison return codes were recorded but never checked, so a failed
+    # comparison read as valid finished evidence.
+    failed = []
+    for st in steps:
+        rc = st.get('runner_returncode', st.get('returncode', 0))
+        if rc:
+            failed.append({'step': st.get('variant', st.get('cmd', '?')[:60]),
+                           'returncode': rc})
+    complete = not failed
+    state={'finished':time.time(),'steps':steps,'complete':complete,
+           'failed_steps':failed}
     STATE.write_text(json.dumps(state,indent=2))
-    log({'prefix_comparison_complete':True,'ts':time.time(),'steps':steps})
+    log({'prefix_comparison_complete':complete,'ts':time.time(),'steps':steps,
+         'failed_steps':failed})
     print(json.dumps({'prefix_comparison_complete':True,'steps':len(steps)}),flush=True)
 if __name__=='__main__':main()

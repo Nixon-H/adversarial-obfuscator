@@ -63,5 +63,14 @@ def main():
     out={'generated_at':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),'reports':reports,'note':'artifact.py copies restored to the exact hash recorded in result metadata; non-artifact answer/event files are untouched'}
     dest=RAW/'copied_artifact_repair_report.json'
     dest.write_text(json.dumps(out,indent=2))
-    print(json.dumps({'roots':len(reports),'copies':sum(r['copies'] for r in reports),'changed':sum(r['changed'] for r in reports),'mismatches':sum(len(r['mismatches']) for r in reports),'errors':sum(len(r['errors']) for r in reports),'skipped_no_workspace':sum(len(r.get('skipped_no_workspace',[])) for r in reports)},indent=2))
-if __name__=='__main__':main()
+    summary={'roots':len(reports),'copies':sum(r['copies'] for r in reports),'changed':sum(r['changed'] for r in reports),'mismatches':sum(len(r['mismatches']) for r in reports),'errors':sum(len(r['errors']) for r in reports),'skipped_no_workspace':sum(len(r.get('skipped_no_workspace',[])) for r in reports)}
+    print(json.dumps(summary,indent=2))
+    # LA-1148: mismatches and errors used to return exit 0, so automation
+    # read a failed repair as a passed evidence-integrity gate.  The gate
+    # now means what it says.
+    if summary['mismatches'] or summary['errors']:
+        return 2
+    return 0
+if __name__=='__main__':
+    import sys
+    sys.exit(main())

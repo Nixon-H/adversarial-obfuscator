@@ -30,12 +30,24 @@ def run_one_matrix(matrix_id,variants,cloud=False,max_provider_retries=2):
             try: archived=json.loads(ap.stdout).get('archived',0)
             except Exception: archived=0
         passes.append({'pass':pass_no+1,'runner_returncode':cp.returncode,'provider_invalid_archived':archived})
-        if cp.returncode!=0 or archived==0:
+        if cp.returncode==0 and archived==0:
+            # clean pass: runner succeeded and nothing provider-invalid
+            # remained -- further retries would only repeat cost
             break
     status_path=Path('/home/nixon/absmax-scratch/profile-matrix-'+matrix_id+'-status.json')
     try: status=json.loads(status_path.read_text())
     except Exception: status={}
     return {'matrix_id':matrix_id,'variants':variants,'cloud':cloud,'passes':passes,'status_path':str(status_path),'complete':bool(status.get('complete')),'jobs_planned':status.get('jobs_planned'),'jobs_completed':status.get('completed')}
+
+
+def _atomic_write_json(path, obj):
+    """LA-1146: direct write_text let concurrent readers observe truncated
+    or corrupt state.  Write-then-rename is atomic on POSIX."""
+    import os as _os
+    tmp = str(path) + ".tmp"
+    with open(tmp, "w") as fh:
+        fh.write(json.dumps(obj, indent=2))
+    _os.replace(tmp, str(path))
 
 
 def main():
@@ -46,9 +58,9 @@ def main():
     except BlockingIOError:
         print(json.dumps({'started':False,'reason':'another deepseek matrix chain is active'}));return 0
     state={'started':time.time(),'model':MODEL,'phase':'local','complete':False,'matrices':[]}
-    STATUS.write_text(json.dumps(state,indent=2))
+    _atomic_write_json(STATUS, state)
     local=run_one_matrix('deepseek-local-v12','maximum-packed,maximum-local,absolute,absolute-native-only',cloud=False)
-    state['matrices'].append(local);state['phase']='cloud';STATUS.write_text(json.dumps(state,indent=2))
+    state['matrices'].append(local);state['phase']='cloud';_atomic_write_json(STATUS, state)
     cloud=run_one_matrix('deepseek-cloud-v13','maximum-cloud,absolute-cloud',cloud=True)
     state['matrices'].append(cloud)
     # LA-1145: completion must derive from what the matrices actually did.
@@ -69,7 +81,7 @@ def main():
         state['incomplete_reason'] = (
             'matrices without a clean zero-failure evidence pass: '
             + ','.join(failed))
-    state['finished']=time.time();STATUS.write_text(json.dumps(state,indent=2))
+    state['finished']=time.time();_atomic_write_json(STATUS, state)
     print(json.dumps(state,indent=2))
     return 0
 if __name__=='__main__':raise SystemExit(main())

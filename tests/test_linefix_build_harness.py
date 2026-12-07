@@ -405,3 +405,39 @@ def test_la1144_attempt_aware_coverage():
     assert "attempt_aware_coverage" in src
     assert "PLANNED_ATTEMPTS_PER_PAIR" in src
     assert "valid_attempt_ratio" in src
+
+
+def test_la1145_completion_derived():
+    src = open(ROOT + "/re-bench/tools/run_deepseek_matrix_chain.py", encoding="utf-8").read()
+    assert "_matrix_ok" in src
+    assert "state['complete'] = not failed" in src
+
+
+def test_la1146_atomic_status_and_retry():
+    src = open(ROOT + "/re-bench/tools/run_deepseek_matrix_chain.py", encoding="utf-8").read()
+    assert "_atomic_write_json" in src
+    assert "os.replace" in src or "_os.replace" in src
+    assert "STATUS.write_text" not in src
+
+
+def test_la1147_repair_preserves_evidence():
+    src = open(ROOT + "/re-bench/tools/repair_copied_artifacts.py", encoding="utf-8").read()
+    assert "pre-repair-" in src
+
+
+def test_la1148_repair_exit_status():
+    src = open(ROOT + "/re-bench/tools/repair_copied_artifacts.py", encoding="utf-8").read()
+    assert "return 2" in src
+    assert "sys.exit(main())" in src
+
+
+def test_la1149_completion_checked():
+    src = open(ROOT + "/re-bench/tools/run_prefix_comparison_after_post.py", encoding="utf-8").read()
+    assert "failed_steps" in src
+    assert "'complete':complete" in src
+
+
+def test_la1150_zero_prompt_counted():
+    src = open(ROOT + "/re-bench/tools/summarize_opencode_go_cache.py", encoding="utf-8").read()
+    assert "zero_prompt_token_successes" in src
+    assert "is not None" in src
