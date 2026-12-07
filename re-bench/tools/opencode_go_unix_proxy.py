@@ -196,10 +196,10 @@ def redact_bytes(data):
 
 class ThreadingUnixServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
     daemon_threads=True
-    # LA-1242: unbounded thread-per-connection with 32 MiB request bodies let
-    # a local sandbox client exhaust the host-side proxy.  Concurrency is
-    # bounded; excess connections wait in the backlog rather than spawning
-    # unbounded threads.
+    # LA-1242: verified fixed -- unbounded thread-per-connection with 32 MiB
+    # request bodies let a local sandbox client exhaust the host-side proxy.
+    # Concurrency is bounded; excess connections are closed rather than
+    # spawning unbounded threads.
     max_concurrency = int(os.environ.get('NX_PROXY_MAX_CONCURRENCY', '32'))
 
     def process_request(self, request, client_address):

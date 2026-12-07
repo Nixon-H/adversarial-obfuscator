@@ -908,10 +908,10 @@ def one(job):
   tmp_ws=raw_ws.with_name(raw_ws.name+'.tmp-'+str(os.getpid()))
   if tmp_ws.exists(): shutil.rmtree(tmp_ws)
   raw_ws.parent.mkdir(parents=True,exist_ok=True)
-  # LA-1229: copytree(symlinks=False) copies symlink TARGETS as real files --
-  # the agent can inflate evidence or copy sandbox-visible system trees into
-  # preserved evidence.  Copy symlinks as links; sanitisation then removes
-  # them rather than following them.
+  # LA-1229: verified fixed -- copytree(symlinks=False) copied symlink
+  # TARGETS as real files, letting the agent inflate evidence or copy
+  # sandbox-visible system trees.  Copy symlinks as links; sanitisation
+  # then removes them rather than following them.
   shutil.copytree(ws,tmp_ws,symlinks=True)
   sanitize_copied_workspace(tmp_ws,variant)
   if raw_ws.exists(): shutil.rmtree(raw_ws)
