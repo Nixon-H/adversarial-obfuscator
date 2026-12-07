@@ -1,7 +1,9 @@
 import ctypes
-import ctypes.util
+import errno
 import hashlib
+import mmap
 import multiprocessing
+import os
 from typing import Any, Dict, List, Tuple
 
 from scripts.gpu.gpu_execution import GPUExecutor, is_gpu_available
@@ -11,6 +13,56 @@ from scripts.gpu.gpu_execution import GPUExecutor, is_gpu_available
 
 CPU_OPERATIONS = {"control_flow", "branch", "jmp", "cmp", "loop", "data", "memory", "store", "load"}
 GPU_OPERATIONS = {"crypto", "encrypt", "decrypt", "key_derive", "hash", "sensitive", "parallel"}
+
+try:
+    # CDLL(None) uses the already-loaded C library image.  In particular it
+    # avoids ctypes.util.find_library(), which can spawn a toolchain probe.
+    _libc = ctypes.CDLL(None, use_errno=True)
+except Exception:
+    _libc = None
+
+_mprotect_fn = None
+if _libc is not None:
+    try:
+        _mprotect_fn = _libc.mprotect
+        _mprotect_fn.restype = ctypes.c_int
+        _mprotect_fn.argtypes = (ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int)
+    except Exception:
+        _mprotect_fn = None
+
+
+def _mprotect_page_span(addr: int, size: int, page_size: int) -> Tuple[int, int]:
+    """Return the exact page-granular span covering ``[addr, addr + size)``.
+
+    ``mprotect`` cannot act on a sub-page byte range.  The correct raw span is
+    therefore the smallest whole-page interval containing the request: the
+    start rounds down *and* the end rounds up, so the leading offset is included
+    in the length instead of silently displacing coverage backwards.  Inputs
+    that cannot be represented exactly by the ctypes ABI are programmer errors
+    and are rejected rather than truncated into a different memory range.
+    """
+    for name, value in (("addr", addr), ("size", size), ("page_size", page_size)):
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise TypeError("%s must be an integer, got %r" % (name, value))
+    if addr < 0:
+        raise ValueError("addr must be non-negative")
+    if size <= 0:
+        raise ValueError("size must be positive")
+    if page_size <= 0:
+        raise ValueError("page_size must be positive")
+
+    end = addr + size
+    aligned_addr = (addr // page_size) * page_size
+    aligned_end = ((end + page_size - 1) // page_size) * page_size
+    aligned_size = aligned_end - aligned_addr
+
+    ptr_max = (1 << (ctypes.sizeof(ctypes.c_void_p) * 8)) - 1
+    size_max = (1 << (ctypes.sizeof(ctypes.c_size_t) * 8)) - 1
+    if aligned_addr > ptr_max:
+        raise ValueError("aligned address does not fit in void*: %#x" % aligned_addr)
+    if aligned_size > size_max:
+        raise ValueError("aligned size does not fit in size_t: %#x" % aligned_size)
+    return aligned_addr, aligned_size
 
 
 def cpu_obfuscation_pass(data: bytes, seed: int) -> bytes:
@@ -325,16 +377,43 @@ class HybridProtector:
                     and evidence.get("isolated"))
 
     def _mprotect_segment(self, addr: int, size: int, prot: int) -> bool:
-        try:
-            libc = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
-            page_size = 4096
-            aligned_addr = addr & ~(page_size - 1)
-            result = libc.mprotect(
-                ctypes.c_void_p(aligned_addr), size, prot
-            )
-            return result == 0
-        except Exception:
-            return False
+        """Apply ``mprotect`` to the smallest page span covering the request.
+
+        Returns ``True`` only when the kernel accepts the exact enclosing page
+        range.  All failure classes are loud: malformed ranges raise
+        ``TypeError``/``ValueError``, a missing platform entry point raises
+        ``RuntimeError``, and a kernel rejection raises ``OSError`` carrying
+        the captured errno.  There is no diagnostic-free ``False`` result for
+        a caller to mistake for a controlled fallback.
+
+        The syscall is intrinsically page-granular, so bytes in boundary pages
+        outside ``[addr, addr + size)`` are necessarily included.  Callers must
+        therefore pass memory that owns those pages (for example a dedicated
+        anonymous mapping), never a suballocation inside a shared heap page.
+        """
+        if isinstance(prot, bool) or not isinstance(prot, int):
+            raise TypeError("prot must be an integer, got %r" % (prot,))
+        if prot < 0 or prot > 0x7FFFFFFF:
+            raise ValueError("prot does not fit in a non-negative c_int: %r" % (prot,))
+        if _mprotect_fn is None:
+            raise RuntimeError("mprotect is unavailable on this platform")
+
+        aligned_addr, aligned_size = _mprotect_page_span(addr, size, mmap.PAGESIZE)
+        ctypes.set_errno(0)
+        result = _mprotect_fn(
+            ctypes.c_void_p(aligned_addr),
+            ctypes.c_size_t(aligned_size),
+            ctypes.c_int(prot),
+        )
+        if result == 0:
+            return True
+
+        err = ctypes.get_errno() or errno.EIO
+        raise OSError(
+            err,
+            "mprotect failed for page range [%#x, %#x): %s"
+            % (aligned_addr, aligned_addr + aligned_size, os.strerror(err)),
+        )
 
     def _cpu_worker(self, control_input: Dict[str, Any], seed: int, result_queue: multiprocessing.Queue) -> None:
         MASK = 0xFFFFFFFFFFFFFFFF
