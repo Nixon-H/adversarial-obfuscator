@@ -44,13 +44,13 @@ def _run(code):
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
         exec(compile(code, "<anti-rea>", "exec"), {})
-    return buf.getvalue().strip()
+    return buf.getvalue()
 
 
 def test_the_payload_still_behaves_identically():
     """The added names are never referenced, so behaviour cannot change."""
     out, stats = inject(SOURCE, "balanced", 42)
-    assert _run(out) == _run(SOURCE) == "5"
+    assert _run(out) == _run(SOURCE) == "5\n"
     assert stats["decoy_functions"] > 0
 
 
@@ -196,7 +196,7 @@ def test_decoy_calls_are_woven_into_the_payloads_own_functions():
         _first = ast.unparse(fn.body[0])
         assert _first.startswith("try:") and "_ = " in _first, (
             "%s did not receive a guarded decoy call" % fn.name)
-    assert _run(out) == "5 6"
+    assert _run(out) == "5 6\n"
 
 
 def test_weaving_never_changes_the_result():
@@ -205,7 +205,7 @@ def test_weaving_never_changes_the_result():
     for level in ("stealth", "balanced", "maximum"):
         for seed in range(12):
             out, _ = inject(src, level, seed)
-            assert _run(out) == "5", (level, seed)
+            assert _run(out) == "5\n", (level, seed)
 
 
 def test_url_canaries_exercise_parser_differentials():
@@ -520,7 +520,7 @@ def test_a_payload_docstring_survives_the_woven_call():
     assert ast.get_docstring(fn) == "Keep me."
     _second = ast.unparse(fn.body[1])
     assert _second.startswith("try:") and "_ = " in _second, "the guarded call must follow it"
-    assert _run(out) == "3"
+    assert _run(out) == "3\n"
 
 
 def test_canary_tokens_respects_count_zero():

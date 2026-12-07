@@ -14,6 +14,7 @@ Three defects in the cloud-build path, all recorded in
 These tests drive the real methods with a stubbed ``requests`` module,
 so no network is touched.
 """
+import hashlib
 import io
 import json
 import os
@@ -240,9 +241,22 @@ def test_download_artifacts_preserves_each_matrix_runner_attestation(monkeypatch
             zf.writestr("runner-attestation-" + blob_name + ".json", json.dumps(attestation))
         return buf.getvalue()
 
+    linux_sha = hashlib.sha256(b"linux-blob").hexdigest()
+    windows_sha = hashlib.sha256(b"windows-blob").hexdigest()
+    # payload_sha256 is the hash of the common INPUT payload handed to every
+    # matrix runner (see nx-runner-attestation/v1), so it is legitimately
+    # identical across platforms. The platform-specific OUTPUT bytes are bound
+    # through the per-artifact hashes, which must differ here so a swapped or
+    # copied attestation is detectable.
     blobs = {
-        "blob-payload.so": (b"linux-blob", {"payload_sha256": "a" * 64, "runner": {"os": "Linux"}}),
-        "blob-payload.pyd": (b"windows-blob", {"payload_sha256": "a" * 64, "runner": {"os": "Windows"}}),
+        "blob-payload.so": (b"linux-blob", {
+            "payload_sha256": "a" * 64,
+            "artifacts": {"payload.so": linux_sha},
+            "runner": {"os": "Linux"}}),
+        "blob-payload.pyd": (b"windows-blob", {
+            "payload_sha256": "a" * 64,
+            "artifacts": {"payload.pyd": windows_sha},
+            "runner": {"os": "Windows"}}),
     }
     artifacts = [
         {"name": name, "archive_download_url": "https://example.invalid/" + name}
@@ -277,6 +291,10 @@ def test_download_artifacts_preserves_each_matrix_runner_attestation(monkeypatch
     win_att = json.loads((tmp_path / "runner-attestation-payload.pyd.json").read_text())
     assert linux_att["runner"]["os"] == "Linux"
     assert win_att["runner"]["os"] == "Windows"
+    assert linux_att["payload_sha256"] == win_att["payload_sha256"] == "a" * 64
+    assert linux_att["artifacts"]["payload.so"] == hashlib.sha256(b"linux-blob").hexdigest()
+    assert win_att["artifacts"]["payload.pyd"] == hashlib.sha256(b"windows-blob").hexdigest()
+    assert linux_att["artifacts"]["payload.so"] != win_att["artifacts"]["payload.pyd"]
     assert not (tmp_path / "runner-attestation.json").exists()
 
 
