@@ -8,15 +8,20 @@ nothing in the artefact verifies the Ed25519 signature: the signature
 protects issuance, the material protects decryption.
 """
 
+import hashlib
 import json
+import marshal
 import os
+import zlib
 
 import pytest
 
 from obfuscator.core.pipeline import generate_hybrid_loader_script
+from obfuscator.core.utils import fast_xor_bytes
 from obfuscator.key_emit import derive_effective_key
 from obfuscator.licensing import (
     Licence,
+    canonical,
     issue,
     private_key_from_hex,
     public_key_from_hex,
@@ -422,35 +427,68 @@ def test_bound_build_marks_the_artefact_and_demands_the_token(tmp_path):
     ), forged_output
 
 
+def _real_licence_bound_loader(tmp_path, payload_source='print("OK")\n'):
+    """Build a small loader through the production licence-binding emitter.
+
+    This is deliberately not a hand-written ``os.environ`` mock.  The payload
+    is sealed exactly the way the pipeline seals fallback bytecode, the seal
+    uses the licence token's key material, and the generated loader carries no
+    copy of that material: without a real token it derives the wrong key and
+    fails.  ``seal_salt`` is the build-side secret input; ``customer_salt``
+    stays empty because embedding it would make the licence decorative.
+
+    The self/identity checks are disabled only because direct generator output
+    has not been through the pipeline's post-build stamping pass; the licence
+    helper, token pin, key derivation, decryption path, and harness subprocess
+    interaction under test are the production ones.
+    """
+    token, token_path, _ = _token(tmp_path)
+    payload = json.loads(token)["payload"]
+    material = payload["key_material"]
+    marshalled = marshal.dumps(compile(payload_source, "<licence-harness>", "exec"))
+    raw_sealed = fast_xor_bytes(zlib.compress(marshalled), _KEY)
+    token_hash = hashlib.sha256(canonical(payload)).hexdigest()
+    src, _, _ = generate_hybrid_loader_script(
+        dict(_BLANKS), raw_sealed, _KEY.hex(),
+        build_id="licence-harness-real",
+        customer_salt="", seal_salt=material,
+        licence_token_hash=token_hash,
+        licence_bound=True,
+        self_check=False, identity_gate=False)
+    artefact = tmp_path / "bound_real_loader.py"
+    artefact.write_text(src, encoding="utf-8")
+    return artefact, token_path, token
+
+
 def test_verification_harness_presents_the_token(tmp_path):
     """The variant table must run a bound artefact the way the operator does.
 
-    A bound loader refuses without NIXON_LICENCE, so a harness that omits the
-    token reads every correctly bound build as MISMATCH -- which, since the
-    verification gate now fails the build, meant bound artefacts could never
-    ship. test_protected_file must present the token when given one and still
-    fail the un-tokened run, exactly like the real loader.
+    A generated licence-bound loader refuses without NIXON_LICENCE, so a
+    harness that omits the token reads every correctly bound build as MISMATCH
+    -- which, since the verification gate now fails the build, meant bound
+    artefacts could never ship. test_protected_file must present the token
+    when given one and still fail the un-tokened run, exactly like the real
+    loader.  The artefact here is the emitted licence-bound loader itself,
+    not a hand-written script that happens to inspect the same variable.
     """
     from obfuscator.core.pipeline import test_protected_file
 
     original = tmp_path / "orig.py"
     original.write_text('print("OK")\n', encoding="utf-8")
-    bound = tmp_path / "bound.py"
-    bound.write_text(
-        "import os, sys\n"
-        "if not os.environ.get('NIXON_LICENCE'):\n"
-        "    sys.stderr.write('licence token required\\n'); sys.exit(1)\n"
-        "print('OK')\n",
-        encoding="utf-8")
+    bound, token_path, _ = _real_licence_bound_loader(tmp_path)
 
     harness_fail = test_protected_file(str(bound), str(original))
     assert harness_fail['obfuscated']['status'] == 'FAIL', (
-        "the harness must not silently hand the token to an un-tokened run")
+        "a real licence-bound loader must not verify when the harness omits "
+        "the token")
+    assert "licence token required" in (
+        harness_fail['obfuscated'].get('stderr', '')
+        + harness_fail['obfuscated'].get('stdout', ''))
 
     harness_pass = test_protected_file(
-        str(bound), str(original),
-        licence_path=str(tmp_path / "acme.licence"))
-    assert harness_pass['obfuscated']['status'] == 'PASS'
+        str(bound), str(original), licence_path=str(token_path))
+    assert harness_pass['obfuscated']['status'] == 'PASS', (
+        harness_pass['obfuscated'].get('stderr', '')[-800:])
     assert harness_pass['comparison']['outputs_match'] is True
 
 

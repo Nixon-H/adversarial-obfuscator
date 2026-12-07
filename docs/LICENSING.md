@@ -102,6 +102,11 @@ Every one of these is a test in `tests/test_licensing.py`:
   unreachable RPC or malformed metadata stops it with
   `licence chain verification failed: <cause>` — never the generic
   "licence token required", which is reserved for a missing token.
+  The owner read is evaluated at the signed RPC node's canonical ``latest``
+  block: this makes revocation effective as soon as the node observes the
+  transfer, but it does not prove finality. A short chain reorg can therefore
+  temporarily restore a prior owner on some networks; that is a documented
+  platform residual, not a hidden finality guarantee.
 - **Unified flags: `--licence` and `--web3` (the only interface).**
   `--licence token=acme.licence env-only bootstrap-encrypted chain` is the
   licence gate; `--web3 rpc=… contract=… shards=a,b deploy deploy-rpc=…
