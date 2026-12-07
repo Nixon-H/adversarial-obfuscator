@@ -337,7 +337,14 @@ def test_totp_pair_with_approval_cannot_execute_two_requests(
         "type": "poll", "version": 1, "customer": CUSTOMER,
         "approval_id": second_submission["approval_id"],
     })
-    assert first_poll == {"result": 1012}
+    # LA-1573: worker frames now carry the response-authentication envelope;
+    # require it present and well-formed, then compare application content.
+    # Cryptographic MAC verification itself is covered by the client interop
+    # tests in test_remote_exec.py.
+    assert len(first_poll.get("response_signature", "")) == 64
+    assert first_poll.get("response_nonce")
+    assert {k: v for k, v in first_poll.items()
+            if k not in ("response_signature", "response_nonce")} == {"result": 1012}
     assert "authenticator code replayed" in second_poll.get("error", "")
     assert "result" not in second_poll
 
@@ -520,7 +527,11 @@ def test_reference_registry_does_not_leak_implementation_exception_details():
         "signature": sign_request(secret, "explosive", [], nonce, 1000.0, {}),
     }).encode("utf-8")
     out = json.loads(registry.handle(body, now=1000.0))
-    assert out == {"error": "remote function failed"}
+    # LA-1573: error frames carry the authenticated envelope too -- the error
+    # text itself is authenticated content, not just results
+    assert len(out.get("response_signature", "")) == 64
+    assert {k: v for k, v in out.items()
+            if k not in ("response_signature", "response_nonce")} == {"error": "remote function failed"}
     assert "confidential coefficient" not in json.dumps(out)
     assert "991" not in json.dumps(out)
 
@@ -545,14 +556,22 @@ def test_call_remote_nonfinite_approval_timeout_still_times_out(
     monkeypatch.setenv(remote_exec_module.APPROVAL_TIMEOUT_ENV, bad_timeout)
     now = _fake_clock(monkeypatch)
 
+    from obfuscator.remote_exec import sign_response as _sr
+    _secret = bytes([17]) * 32
+    _state = {}
+
     def pending_opener(_url, body):
         request = json.loads(body.decode("utf-8"))
-        if request.get("type") == "poll":
-            return json.dumps({"approval_status": "pending"}).encode("utf-8")
-        return json.dumps({
-            "approval_pending": True,
-            "approval_id": "a" * 64,
-        }).encode("utf-8")
+        if request.get("nonce"):
+            _state["nonce"] = request["nonce"]
+        # LA-1573: mock servers must authenticate response frames exactly
+        # like real ones -- bound to the exchange nonce
+        frame = ({"approval_status": "pending"} if request.get("type") == "poll"
+                 else {"approval_pending": True, "approval_id": "a" * 64})
+        out = dict(frame)
+        out["response_signature"] = _sr(_secret, _state.get("nonce", ""), frame)
+        out["response_nonce"] = _state.get("nonce", "")
+        return json.dumps(out).encode("utf-8")
 
     with pytest.raises(RemoteError, match="approval was not completed"):
         call_remote(

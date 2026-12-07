@@ -49,7 +49,11 @@ def test_repo_root_pythonpath_works_from_unrelated_cwd(tmp_path, monkeypatch):
     passed = subprocess.run(
         [sys.executable, str(bundle)], input=json.dumps(request),
         capture_output=True, text=True, env=correct, timeout=10)
-    assert json.loads(passed.stdout) == {"result": 150.0}, passed.stderr
+    # LA-1573: the signed envelope is expected; verify shape then content
+    _frame = json.loads(passed.stdout)
+    assert len(_frame.get("response_signature", "")) == 64, passed.stderr
+    assert {k: v for k, v in _frame.items()
+            if k not in ("response_signature", "response_nonce")} == {"result": 150.0}, passed.stderr
 
     regression_shape = dict(
         os.environ, PYTHONPATH=os.getcwd(), **{SECRET_ENV: SECRET.hex()})
