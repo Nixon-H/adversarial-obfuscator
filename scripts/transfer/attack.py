@@ -177,8 +177,23 @@ _WEIGHT_GRID = [
 ]
 
 
-def _greedy_map(candidates, gt_feats, weights):
-    """Deterministic argmax mapping (tie-break by candidate name)."""
+# LA-908: maximum normalized feature distance for a mapping to count
+# as a candidate recovery.  The pre-fix accepted the NEAREST same-arity
+# candidate however distant -- dense generated functions could be
+# mapped by elimination and reported as recovered when the structural
+# similarity was meaningless.  Distances beyond this threshold are
+# honestly UNMAPPED, not falsely recovered.
+MAX_MAP_DISTANCE = 1.5
+
+
+def _greedy_map(candidates, gt_feats, weights, max_distance=MAX_MAP_DISTANCE):
+    """Deterministic argmax mapping (tie-break by candidate name).
+
+    LA-908: mappings whose nearest-candidate distance exceeds
+    ``max_distance`` are omitted -- an unmapped function is honest
+    non-recovery evidence, while a forced poor match was fabricated
+    recovery evidence.
+    """
     mapping = {}
     used = set()
     for gname in sorted(gt_feats):
@@ -189,10 +204,29 @@ def _greedy_map(candidates, gt_feats, weights):
             d = _feat_distance(candidates[cname], gt_feats[gname], weights)
             if d < best_d:
                 best, best_d = cname, d
-        if best is not None and best_d < float("inf"):
+        if best is not None and best_d < float("inf") and best_d <= max_distance:
             mapping[gname] = best
             used.add(best)
     return mapping
+
+
+def unmapped_functions(candidates, gt_feats, weights, max_distance=MAX_MAP_DISTANCE):
+    """LA-908 companion: ground-truth functions whose nearest candidate
+    exceeds the mapping distance threshold -- honest non-recovery
+    evidence with distances, for consumers that need the detail."""
+    mapping = _greedy_map(candidates, gt_feats, weights, max_distance)
+    out = {}
+    for gname in sorted(gt_feats):
+        if gname in mapping:
+            continue
+        best, best_d = None, float("inf")
+        for cname in sorted(candidates):
+            d = _feat_distance(candidates[cname], gt_feats[gname], weights)
+            if d < best_d:
+                best, best_d = cname, d
+        out[gname] = {"nearest": best, "distance": best_d,
+                      "reason": "exceeds_max_map_distance"}
+    return out
 
 
 
