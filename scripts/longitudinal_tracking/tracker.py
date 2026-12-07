@@ -20,6 +20,7 @@ critical.
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
 from dataclasses import dataclass
@@ -99,12 +100,15 @@ class SnapshotEntry:
     SnapshotEntry
 
     Purpose:
-    Represents a single historical data point from config/history/.
+    Represents a single schema-valid historical data point from
+    config/history/.  Malformed files are reported separately rather than
+    silently treated as absent evidence.
     """
     test_count: int
     cli_flags: int
     build_success: bool
     timestamp: float
+    source: str = ""
 
 
 class LongitudinalTracker:
@@ -121,6 +125,7 @@ class LongitudinalTracker:
     def __init__(self, config_dir: str | None = None):
         self._default_config = config_dir is None
         self.config_dir = config_dir or os.path.join(_ROOT, "config")
+        self._snapshot_issues: list[dict[str, str]] = []
 
     # LA-674 measurement semantics: this tracker counts FILES and STRING
     # OCCURRENCES, never executed outcomes.  test_count is the number of
@@ -146,6 +151,7 @@ class LongitudinalTracker:
         """
         baseline = self._load_baseline()
         historical = self._load_historical_snapshots()
+        snapshot_issues = list(self._snapshot_issues)
         current = self._compute_current_metrics()
         deltas = self._compute_deltas(baseline, current)
         trends = self._compute_trend_analysis(current, deltas, historical)
@@ -195,9 +201,21 @@ class LongitudinalTracker:
                     "cli_flags": s.cli_flags,
                     "build_success": s.build_success,
                     "timestamp": s.timestamp,
+                    "source": s.source,
                 }
                 for s in historical
             ],
+            # LA-677: malformed history is explicit inconclusive evidence,
+            # never silently absent.  Valid snapshots are ordered by their
+            # validated timestamps (then filename only as a deterministic
+            # tie-breaker), not by filename lexical order.
+            "historical_ordering": "validated_timestamp_then_filename_tiebreak",
+            "historical_invalid_count": len(snapshot_issues),
+            "historical_invalid_snapshots": snapshot_issues,
+            "build_trend_semantics": (
+                "current_build_health_dominant; history classifies persistence,"
+                " recovery, or intermittency only"
+            ),
         }
 
     def _load_baseline(self) -> BaselineMetrics:
@@ -236,19 +254,40 @@ class LongitudinalTracker:
                 present=False,
             )
 
+    @staticmethod
+    def _snapshot_schema_error(data: Any) -> str | None:
+        """Return None for valid snapshot schema, otherwise a stable reason."""
+        if not isinstance(data, dict):
+            return "top-level value is not an object"
+        timestamp = data.get("timestamp")
+        if isinstance(timestamp, bool) or not isinstance(timestamp, (int, float)):
+            return "timestamp missing or not numeric"
+        if not math.isfinite(float(timestamp)):
+            return "timestamp is not finite"
+        for field in ("test_count", "cli_flags"):
+            value = data.get(field)
+            if isinstance(value, bool) or not isinstance(value, int):
+                return "%s missing or not an integer" % field
+            if value < 0:
+                return "%s is negative" % field
+        if not isinstance(data.get("build_success"), bool):
+            return "build_success missing or not boolean"
+        return None
+
     def _load_historical_snapshots(self) -> list[SnapshotEntry]:
         """
         _load_historical_snapshots
 
         Purpose:
-        Loads historical snapshot files from config/history/ directory.
-
-        Inputs:
-        None
+        Loads schema-valid historical snapshot files from config/history/.
 
         Outputs:
-        List of SnapshotEntry sorted by filename.
+        List of SnapshotEntry sorted by validated timestamp, with filename
+        only as a deterministic tie-breaker.  Invalid/unreadable entries are
+        recorded in self._snapshot_issues and surfaced in the report rather
+        than silently dropped (LA-677).
         """
+        self._snapshot_issues = []
         snapshots: list[SnapshotEntry] = []
         hist_dir = os.path.join(self.config_dir, "history")
         if not os.path.isdir(hist_dir):
@@ -256,17 +295,30 @@ class LongitudinalTracker:
         for fname in sorted(os.listdir(hist_dir)):
             if not fname.endswith(".json"):
                 continue
+            path = os.path.join(hist_dir, fname)
             try:
-                with open(os.path.join(hist_dir, fname), encoding="utf-8") as f:
+                with open(path, encoding="utf-8") as f:
                     data = json.load(f)
-                snapshots.append(SnapshotEntry(
-                    test_count=data.get("test_count", 0),
-                    cli_flags=data.get("cli_flags", 0),
-                    build_success=data.get("build_success", True),
-                    timestamp=data.get("timestamp", 0.0),
-                ))
-            except (json.JSONDecodeError, OSError):
+            except json.JSONDecodeError as exc:
+                self._snapshot_issues.append(
+                    {"file": fname, "error": "invalid JSON: %s" % exc.msg})
                 continue
+            except OSError as exc:
+                self._snapshot_issues.append(
+                    {"file": fname, "error": "unreadable: %s" % exc})
+                continue
+            schema_error = self._snapshot_schema_error(data)
+            if schema_error is not None:
+                self._snapshot_issues.append({"file": fname, "error": schema_error})
+                continue
+            snapshots.append(SnapshotEntry(
+                test_count=data["test_count"],
+                cli_flags=data["cli_flags"],
+                build_success=data["build_success"],
+                timestamp=float(data["timestamp"]),
+                source=fname,
+            ))
+        snapshots.sort(key=lambda entry: (entry.timestamp, entry.source))
         return snapshots
 
     def _compute_current_metrics(self) -> CurrentMetrics:
@@ -490,16 +542,27 @@ class LongitudinalTracker:
         elif deltas.flag_count_delta < 0:
             flag_trend = "declining"
 
+        # LA-677: current build health is the strongest evidence and cannot
+        # be overridden by a majority of arbitrarily old snapshots.  History
+        # is already timestamp-ordered and schema-validated.  It distinguishes
+        # persistent failure from recovery/intermittency using the most recent
+        # bounded window; no severity metadata exists in this boolean schema,
+        # so no stronger severity claim is made.
         build_trend = "stable"
-        if historical:
-            previous_success = [s.build_success for s in historical]
-            recent_failures = previous_success.count(False)
-            if recent_failures > len(previous_success) / 2:
+        outcomes = [s.build_success for s in historical]
+        recent_window = outcomes[-3:]
+        if not current.build_success:
+            if recent_window and recent_window.count(False) > len(recent_window) / 2:
                 build_trend = "failing"
-            elif not current.build_success:
+            else:
                 build_trend = "currently_failing"
-        elif not current.build_success:
-            build_trend = "currently_failing"
+        elif any(not outcome for outcome in outcomes):
+            recent_failures = recent_window.count(False)
+            recent_successes = recent_window.count(True)
+            if recent_failures and recent_successes:
+                build_trend = "unstable"
+            else:
+                build_trend = "recovered"
 
         assessments = []
         if test_trend == "growing":
@@ -516,6 +579,10 @@ class LongitudinalTracker:
             assessments.append("Build stability is degrading")
         elif build_trend == "currently_failing":
             assessments.append("Current build has errors")
+        elif build_trend == "unstable":
+            assessments.append("Build outcomes are intermittent")
+        elif build_trend == "recovered":
+            assessments.append("Build health recovered after historical failures")
 
         if not assessments:
             assessments.append("All security metrics are stable")
