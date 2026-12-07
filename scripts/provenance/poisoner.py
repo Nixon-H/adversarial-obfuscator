@@ -41,30 +41,65 @@ class ProvenancePoisoner:
                         self._injected_func_names.add(func_name)
             except SyntaxError:
                 continue
+        # LA-781: two hazards fixed.  (1) insertion at index 0 preceded
+        # the module docstring, silently changing __doc__/AST metadata --
+        # insertion now follows any docstring.  (2) imports EXECUTED:
+        # packages actually installed (cryptography, requests, telemetry
+        # SDKs) ran real import-time side effects in every artifact
+        # before failure was suppressed.  Narrative imports are now
+        # textually present but never execute: the provably-false
+        # evenness predicate guards them, so no real dependency import
+        # can ever run regardless of what is installed.
+        docstring_offset = 0
+        if (tree.body and isinstance(tree.body[0], ast.Expr)
+                and isinstance(tree.body[0].value, ast.Constant)
+                and isinstance(tree.body[0].value.value, str)):
+            docstring_offset = 1
+        insert_at = docstring_offset
         for imp_stmt in storyline["imports"]:
             try:
                 parsed = ast.parse(imp_stmt)
                 for stmt in parsed.body:
                     if isinstance(stmt, (ast.Import, ast.ImportFrom)):
-                        guarded = ast.Try(
-                            body=[stmt],
-                            handlers=[
-                                ast.ExceptHandler(
-                                    type=ast.Name(id="Exception", ctx=ast.Load()),
-                                    name=None,
-                                    body=[ast.Pass()],
-                                )
-                            ],
-                            orelse=[],
-                            finalbody=[],
+                        never = ast.Compare(
+                            left=ast.BinOp(
+                                left=ast.Constant(value=2),
+                                op=ast.Mod(),
+                                right=ast.Constant(value=2),
+                            ),
+                            ops=[ast.Eq()],
+                            comparators=[ast.Constant(value=1)],
                         )
-                        tree.body.insert(0, guarded)
+                        guarded = ast.If(
+                            test=never,
+                            body=[ast.Try(
+                                body=[stmt],
+                                handlers=[
+                                    ast.ExceptHandler(
+                                        type=ast.Name(id="Exception", ctx=ast.Load()),
+                                        name=None,
+                                        body=[ast.Pass()],
+                                    )
+                                ],
+                                orelse=[],
+                                finalbody=[],
+                            )],
+                            orelse=[],
+                        )
+                        tree.body.insert(insert_at, guarded)
+                        insert_at += 1
             except SyntaxError:
                 continue
         for s in storyline["strings"]:
+            # LA-780: hash() of a str is process-randomized, so the
+            # generated variable names -- and therefore the artifact --
+            # differed across processes even with identical seeds.
+            # sha256-derived names are deterministic everywhere.
+            import hashlib as _hl
+            stable = int(_hl.sha256(s.encode()).hexdigest()[:8], 16)
             tree.body.append(
                 ast.Assign(
-                    targets=[ast.Name(id=f"_nx_str_{hash(s) & 0xFFFFFFFF:08x}", ctx=ast.Store())],
+                    targets=[ast.Name(id=f"_nx_str_{stable:08x}", ctx=ast.Store())],
                     value=ast.Constant(value=s),
                 )
             )
@@ -342,24 +377,31 @@ def _nx_proto_decapsulate(session):
 
             dead_var = "_nx_check_%08x" % self._rng.getrandbits(32)
 
+            # LA-780: the pre-fix compared hash(str(dead_var)) % 2**32
+            # against the salt -- Python string-hash randomization made
+            # the test PROCESS-DEPENDENT, and it had nonzero probability
+            # of being true, so the "dead" path was occasionally live.
+            # Replacement: the classic evenness opaque predicate.  For
+            # every integer x, x*(x+1) is always even, so
+            # (x*(x+1)) % 2 == 1 is false for ALL inputs in ALL
+            # processes -- deterministic, provably dead, and still
+            # nontrivial to pattern-match as a constant.
             opaque_test = ast.Compare(
                 left=ast.BinOp(
-                    left=ast.Call(
-                        func=ast.Name(id="hash", ctx=ast.Load()),
-                        args=[
-                            ast.Call(
-                                func=ast.Name(id="str", ctx=ast.Load()),
-                                args=[ast.Name(id=dead_var, ctx=ast.Load())],
-                                keywords=[],
-                            )
-                        ],
-                        keywords=[],
+                    left=ast.BinOp(
+                        left=ast.Name(id=dead_var, ctx=ast.Load()),
+                        op=ast.Mult(),
+                        right=ast.BinOp(
+                            left=ast.Name(id=dead_var, ctx=ast.Load()),
+                            op=ast.Add(),
+                            right=ast.Constant(value=1),
+                        ),
                     ),
                     op=ast.Mod(),
-                    right=ast.Constant(value=2**32),
+                    right=ast.Constant(value=2),
                 ),
                 ops=[ast.Eq()],
-                comparators=[ast.Name(id=self._salt_var, ctx=ast.Load())],
+                comparators=[ast.Constant(value=1)],
             )
 
             dead_body = [
