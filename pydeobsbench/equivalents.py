@@ -398,14 +398,44 @@ COVERAGE = {
 
 
 def _identifiers(source):
-    """Top-level function/class/constant names a reader would see.
+    """AST-level identifier surface of a source text.
 
-    Deliberately crude: the point is to compare two independently written
-    modules, so the measure only has to be consistent across them, not perfect.
+    LA-1108/§8 independence root fix: the pre-fix extraction was a pair of
+    line-anchored regexes capturing only top-level ``def``/``class`` names
+    and uppercase constants, while the equivalent side of the comparison
+    uses the full AST closure.  The asymmetry made copy detection
+    mathematically impossible: a VERBATIM copy of the equivalent scored
+    Jaccard 0.14 (intersection 1 of union 7) because the target side
+    yielded only the entry-function name -- copies passed as
+    "independent", invalidating the low-similarity evidence the guard
+    exists to protect.  Both sides must measure the same thing, so this
+    extractor now uses the AST like the closure does.  Unparseable source
+    falls back to the token stream so malformed input still yields a
+    comparable surface rather than silently scoring zero.
     """
-    return set(re.findall(r"^(?:def|class)\s+([A-Za-z_]\w*)", source,
-                          re.MULTILINE)) | set(
-        re.findall(r"^([A-Z][A-Z0-9_]*)\s*=", source, re.MULTILINE))
+    import ast
+    import keyword
+    idents = set()
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        tree = None
+    if tree is not None:
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Name):
+                idents.add(node.id)
+            elif isinstance(node, ast.Attribute):
+                idents.add(node.attr)
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                   ast.ClassDef)):
+                idents.add(node.name)
+    else:
+        for tok in re.findall(r"[A-Za-z_]\w*", source):
+            if not keyword.iskeyword(tok):
+                idents.add(tok)
+    idents.discard("self")
+    idents.discard("cls")
+    return idents
 
 
 def _target_entry_functions():

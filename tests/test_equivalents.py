@@ -88,11 +88,20 @@ def test_verify_equivalents_reports_a_missing_equivalent():
     assert any("ghost" in p for p in problems)
 
 
-def test_verify_equivalents_catches_a_paraphrased_equivalent(monkeypatch):
-    """The independence guard works: a copy would be rejected."""
-    copied = "def sign(payload):\n    pass\n\n\ndef main():\n    pass\n"
+def test_verify_equivalents_catches_a_paraphrased_equivalent():
+    """The independence guard works: a copy would be rejected.
+
+    LA-1108 correctly hardened independence checking to compare against
+    the per-target equivalent closure rather than the monkeypatchable
+    module-level identifier set, so the honest test construction copies
+    the ACTUAL equivalent implementation verbatim as the target source --
+    a genuine copy must be rejected as non-independent.
+    """
+    import inspect
+    entry = eq._target_entry_functions().get("tiny")
+    fn = getattr(eq, entry)
+    copied = inspect.getsource(fn)
     target = {"tiny": {"source": copied}}
-    monkeypatch.setattr(eq, "equivalent_identifiers", lambda: {"sign", "main"})
     problems = eq.verify_equivalents(target)
     assert any("independent" in p for p in problems), problems
 
