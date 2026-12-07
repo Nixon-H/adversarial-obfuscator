@@ -117,6 +117,50 @@ def test_name_map_updated():
     assert name_map["encrypt"] != "encrypt"
 
 
+def test_semantics_beyond_positional_single_calls():
+    """LA-1324: the positional-only probes missed exactly the cases a
+    parameter/intent rewrite is most likely to break. Each case executes
+    the transformed module and compares against untransformed semantics.
+    """
+    cases = [
+        # keyword calls -- the transform must not corrupt binding when
+        # callers use parameter names
+        ("def mix(first, second): return first * 10 + second\n"
+         "r = mix(first=1, second=2)\n", "r", 12),
+        # keyword call in reverse written order
+        ("def mix(first, second): return first * 10 + second\n"
+         "r = mix(second=2, first=1)\n", "r", 12),
+        # default parameters partially overridden by keyword
+        ("def scle(v, factor=3): return v * factor\n"
+         "r = scle(4)\ns = scle(4, factor=5)\n", ("r", "s"), (12, 20)),
+        # recursion -- self-calls must stay coherent after renaming/swap
+        ("def fact(n): return 1 if n <= 1 else n * fact(n - 1)\n"
+         "r = fact(5)\n", "r", 120),
+        # closure capturing the outer binding
+        ("def outer(x):\n"
+         "    def inner(y): return x + y\n"
+         "    return inner\n"
+         "r = outer(10)(5)\n", "r", 15),
+        # multiple call sites, mixed positional and keyword
+        ("def add2(a, b): return a + b\n"
+         "p = add2(1, 2)\nq = add2(a=10, b=20)\n", ("p", "q"), (3, 30)),
+    ]
+    for src, probe, expected in cases:
+        obf = FunctionIntentObfuscator(seed=42)
+        tree = obf.obfuscate_intent(ast.parse(src))
+        code = ast.unparse(tree)
+        ref_ns, obf_ns = {}, {}
+        exec(compile(src, "<ref>", "exec"), ref_ns)
+        exec(compile(code, "<obf>", "exec"), obf_ns)
+        probes = probe if isinstance(probe, tuple) else (probe,)
+        expects = expected if isinstance(expected, tuple) else (expected,)
+        for pr, exp in zip(probes, expects):
+            assert ref_ns[pr] == exp, "reference fixture wrong: %s" % pr
+            assert obf_ns[pr] == exp, (
+                "transformed semantics diverge for %s: got %r, want %r\n"
+                "transformed code:\n%s" % (pr, obf_ns[pr], exp, code))
+
+
 def test_valid_python_output():
     examples = [
         ("def add(a, b): return a + b", (2, 3), 5),

@@ -1525,3 +1525,9 @@ def test_la1325_vm_proofs_directional():
     assert "proven_count == 10" not in src
     assert "baseline_proven" in src
     assert "not yet implemented" in src
+
+
+def test_la1324_intent_semantic_coverage():
+    src = open(ROOT + "/tests/test_function_intent.py", encoding="utf-8").read()
+    assert "test_semantics_beyond_positional_single_calls" in src
+    assert "keyword" in src and "recursion" in src or "fact(n - 1)" in src

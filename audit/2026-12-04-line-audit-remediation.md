@@ -2560,3 +2560,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1321 (medium): guided-evolution floor tightened 0.5 -> 0.9 on measured behavior (ratio consistently 1.005-1.035 across 6 trials).
 - LA-1323 (high): transient-exec transformed IR now assembled with the real llvm-as toolchain across all three fixture modules -- malformed IR, invalid blockaddress and type breakage can no longer pass as text patterns. 10/10 file green.
 - LA-1325 (high): VM correctness aggregate is directional -- proven baseline must never shrink, unproven must carry the capability-gap witness, improvement no longer fails the suite.
+
+- LA-1324 (medium): function-intent semantic coverage extended to keyword calls (both orders), defaults, recursion, closures and multiple call sites. The transform handles all six correctly (verified: keyword-aware, conservatively skips swapping when kwargs present, compensates positional call sites otherwise).
