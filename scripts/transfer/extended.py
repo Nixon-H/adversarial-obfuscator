@@ -97,17 +97,51 @@ def vm_distance(path_a, path_b):
     ta, tb = extract_code_tables(sa), extract_code_tables(sb)
     if not ta or not tb or len(ta) != len(tb):
         return None
-    diffs, total = 0, 0
-    for qa, qb in zip(ta, tb):
+    # LA-930: the pre-fix zipped tables by OCCURRENCE ORDER -- when
+    # function ordering or extraction order differed between variants,
+    # unrelated opcode sequences were compared and the resulting
+    # "distance" measured positional accident, not permutation of the
+    # same function.  Tables are now paired by greedy minimum-distance
+    # matching (each table used at most once), and the measurement
+    # basis is declared machine-readably: even best-match pairing is a
+    # structural heuristic, not identity-verified correspondence.
+    def _pairwise_diff(qa, qb):
         n = max(len(qa), len(qb))
         if n == 0:
-            continue
-        diffs += sum(1 for x, y in zip(qa, qb) if x != y)
-        diffs += abs(len(qa) - len(qb))
+            return 0, 0
+        d = sum(1 for x, y in zip(qa, qb) if x != y) + abs(len(qa) - len(qb))
+        return d, n
+
+    remaining = list(tb)
+    diffs, total = 0, 0
+    for qa in ta:
+        if not remaining:
+            break
+        best_idx, best_score = 0, None
+        for idx, qb in enumerate(remaining):
+            d, n = _pairwise_diff(qa, qb)
+            rel = d / max(n, 1)
+            if best_score is None or rel < best_score:
+                best_score = rel
+                best_idx = idx
+        qb = remaining.pop(best_idx)
+        d, n = _pairwise_diff(qa, qb)
+        diffs += d
         total += n
     if total == 0:
         return None
+    VM_DISTANCE_BASIS["pairing"] = "greedy_minimum_distance"
     return diffs / total
+
+
+# LA-930 measurement basis: best-match pairing is a structural
+# heuristic -- tables carry no function identity, so the distance is
+# an estimate of permutation difference, never confirmed per-function
+# correspondence.
+VM_DISTANCE_BASIS = {
+    "basis": "structural_heuristic_not_identity_verified",
+    "pairing": "greedy_minimum_distance",
+}
 
 
 def vm_coverage(original_source, variant_path):
