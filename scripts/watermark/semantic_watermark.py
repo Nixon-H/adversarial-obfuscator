@@ -41,8 +41,19 @@ Security properties:
 """
 
 import hashlib
+import os
 import struct
+import sys
 from typing import Optional
+
+# LA-1032: direct invocation (`python scripts/watermark/semantic_watermark.py`)
+# places the script's own directory on sys.path, not the repository root,
+# so `from irgen...` failed with ModuleNotFoundError unless the caller used
+# module invocation.  Bootstrap the repo root when it is missing so both
+# invocation styles work.
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
 
 from irgen.compile import IrModule, IrFunction, IrBlock, IrInstruction, IrValue, IrType
 from scripts.watermark.cfg_chain import (
@@ -50,6 +61,20 @@ from scripts.watermark.cfg_chain import (
     embed_chain,
     extract_chain_message,
 )
+
+# LA-1035: machine-readable ownership boundary.  DEFAULT_KEY is embedded in
+# this public source tree; anyone can embed the same keyed chain/metadata
+# into unrelated code.  A watermark embedded/verified under the default key
+# therefore CANNOT establish ownership or resist forgery -- it is at best
+# accidental-corruption detection.  Only a watermark under a build-specific
+# secret key (kept outside the public tree) carries forensic ownership
+# semantics, and even then only for parties who can validate key custody.
+KEY_PROVENANCE_SEMANTICS = {
+    "default_key_is_public": True,
+    "default_key_establishes_ownership": False,
+    "default_key_meaning": "accidental-corruption detection only",
+    "ownership_requires": "build-specific secret key with demonstrated custody",
+}
 
 # ---------------------------------------------------------------------------
 # Bit encoding helpers
@@ -643,6 +668,29 @@ def verify_watermark(module: IrModule, expected: str, key=None) -> bool:
     clean_expected = expected.rstrip("\x00")
     clean_extracted = extracted.rstrip("\x00")
     return clean_extracted == clean_expected
+
+
+def verify_watermark_detailed(module: IrModule, expected: str, key=None) -> dict:
+    """LA-1035: verification with key-provenance visibility.
+
+    The bare boolean hides the difference between a default-key match
+    (publicly forgeable, ownership-null) and a secret-key match.  This
+    variant surfaces which key class produced the result and what the
+    match can therefore establish.
+    """
+    matched = verify_watermark(module, expected, key)
+    default_key_used = key is None
+    return {
+        "matched": matched,
+        "default_key_used": default_key_used,
+        "establishes_ownership": bool(matched and not default_key_used),
+        "provenance_semantics": (
+            "default-key match is forgeable by any reader of this public "
+            "tree -- corruption detection only" if default_key_used else
+            "non-default key supplied; ownership semantics depend entirely "
+            "on the key's secrecy and custody, which this function cannot "
+            "measure"),
+    }
 
 
 # ---------------------------------------------------------------------------

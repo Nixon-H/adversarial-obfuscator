@@ -2308,3 +2308,10 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1026 (medium): verified already-fixed in-tree (concurrent subcommand pool replacing [:25] truncation). Ledger-only.
 - LA-1027 (high): inventory traversal prunes generated/evidence trees during the walk (2718 files in <1s vs multi-hundred-MB traversal); pruned areas recorded once each as PRUNED_AREA rows with NOT ENUMERATED status -- honest directory-granularity awareness.
 - LA-1028 (high): inventory status vocabulary honest -- STATICALLY ENUMERATED replaces STATICALLY CHECKED for existence-only rows with the semantics declared in-line. Pins: test_linefix_verify_infra.py.
+
+- LA-1030 (high): dumpable probe root-fixed -- probes whether the embedded secret bytes can actually be READ from /proc/pid/mem (region scan), not merely whether the fd opens; readiness from the child handshake instead of a fixed sleep race; TemporaryDirectory cleanup; child kill in finally; INDETERMINATE honest outcome when memory readable but secret unlocated.
+- LA-1031 (critical): verified already-fixed in-tree -- lossless JSON IR codec (ir_module_to_json/from_json) round-trips what embed writes; CLI embed/extract/verify round-trip witnessed end-to-end rc=0 with message recovery. Ledgered with pin.
+- LA-1032 (high): direct CLI invocation fixed -- repo-root sys.path bootstrap; direct `python3 scripts/watermark/semantic_watermark.py` now rc=0.
+- LA-1033 (critical): verified already-fixed in-tree -- absent-evidence positions cast no vote (no zero-padding bias). Ledgered with pin.
+- LA-1034 (critical): verified already-fixed in-tree -- length+CRC-16 framing validation, unvalidated noise never decodes. Ledgered with pin.
+- LA-1035 (high): watermark key-provenance honesty -- KEY_PROVENANCE_SEMANTICS machine-readable declaration (default key is public, establishes no ownership, corruption-detection only); verify_watermark_detailed surfaces which key class matched and what the match can establish. Pins: test_linefix_watermark_probe.py.
