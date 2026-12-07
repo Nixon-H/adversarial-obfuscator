@@ -76,8 +76,16 @@ class TestSpeculationObfuscator:
         result = obfuscate_with_speculation(source)
         tree = ast.parse(result)
         if_count = sum(1 for n in ast.walk(tree) if isinstance(n, ast.If))
-        # The original if + speculation barriers create more if statements
-        assert if_count >= 1
+        # LA-1336: `if_count >= 1` passed on the ORIGINAL input alone --
+        # the fixture already contains one if, so the assertion was
+        # satisfied even if no barrier was emitted at all. Measured real
+        # behaviour: the barriers raise the count from 1 to 14. Pin the
+        # structural property: strictly more conditionals than the input.
+        original_if_count = sum(
+            1 for n in ast.walk(ast.parse(source)) if isinstance(n, ast.If))
+        assert if_count > original_if_count, (
+            "no speculation barrier conditionals emitted: input has %d "
+            "if statements, output has %d" % (original_if_count, if_count))
 
     def test_array_bounds_gadget_inserted(self):
         from obfuscator.speculation_obfuscation import obfuscate_with_speculation

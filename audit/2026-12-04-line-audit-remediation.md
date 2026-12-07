@@ -2566,3 +2566,7 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1330 (high): double-exec probe removed; the production bootstrap now proven to execute the payload exactly once on the default path (real subprocess, CI-bypass env documented). MAJOR EXPOSURE: the sectioned happy path dies with runtime NameError -- walker helper names unbound despite the documented build-time fail-closed design -- visible as strict xfail with full documentation. New product finding for the campaign.
 - LA-1331 (medium): tautological non-None assertion replaced with honest witness contract; documented that even trivial compiles do not prove preserved (LA-1299 vacuity class).
 - LA-1332 (medium): gadget seeds now crc32-stable across processes, ending per-process coverage nondeterminism.
+
+- LA-1336 (high): speculation-barrier pin is structural now -- strictly more conditionals than the input (measured 1 -> 14), replacing the vacuous >= 1 the bare input satisfied.
+- LA-1337 (medium): UPX test archives plant in a monkeypatched tmp tools dir via extracted _upx_tools_dir() helper -- no more writes into the source checkout.
+- LA-1329 (medium) disposition: deferred -- the zero-rdtsc semantics are entangled with the LA-034 hard-exit reconciliation (the zero stub is load-bearing for the corrected trap semantics); realistic-delta coverage needs a semantic redesign of the harness, not a constant swap.

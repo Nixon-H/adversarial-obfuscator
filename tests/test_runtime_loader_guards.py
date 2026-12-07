@@ -96,7 +96,10 @@ def _plant_upx_archive(monkeypatch, pin):
     # A machine with a system upx would return before ever reaching the
     # download branch; force the branch these tests exist for.
     monkeypatch.setattr(shutil, "which", lambda name, *a, **k: None)
-    tools = os.path.join(os.path.dirname(utils.__file__), ".tools")
+    # LA-1337: plant in a monkeypatched tools dir, not the source checkout
+    import tempfile
+    tools = tempfile.mkdtemp(prefix="upx_tools_")
+    monkeypatch.setattr(utils, "_upx_tools_dir", lambda: tools)
     os.makedirs(tools, exist_ok=True)
     archive = os.path.join(tools, "upx-4.2.2-amd64_linux.tar.xz")
     with open(archive, "wb") as f:

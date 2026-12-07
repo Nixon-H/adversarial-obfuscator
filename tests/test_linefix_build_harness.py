@@ -1551,3 +1551,17 @@ def test_la1332_stable_gadget_seed():
     src = open(ROOT + "/tests/test_gadget_fix.py", encoding="utf-8").read()
     assert "hash(maker)" not in src
     assert "crc32" in src
+
+
+def test_la1336_barrier_count_structural():
+    src = open(ROOT + "/tests/test_speculation.py", encoding="utf-8").read()
+    assert "if_count > original_if_count" in src
+    assert not any(l.strip() == "assert if_count >= 1" for l in src.splitlines())
+
+
+def test_la1337_upx_tools_confined():
+    src = open(ROOT + "/tests/test_runtime_loader_guards.py", encoding="utf-8").read()
+    assert "_upx_tools_dir" in src
+    assert "tempfile.mkdtemp" in src
+    prod = open(ROOT + "/obfuscator/core/utils.py", encoding="utf-8").read()
+    assert "def _upx_tools_dir():" in prod

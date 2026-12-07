@@ -2610,6 +2610,15 @@ jobs:
         url = f"{self.base_url}/repos/{self.username}/{self.repo_name}"
         requests.delete(url, headers=self.headers, proxies=self.proxies, verify=True, timeout=_GITHUB_REQUEST_TIMEOUT)
         UI.dot_item("Cleanup", "Repository Nuked", "SCORCHED")
+def _upx_tools_dir():
+    """Where downloaded UPX archives land.
+
+    Extracted so tests can confine the download tree to tmp_path instead
+    of writing into the source checkout (LA-1337).
+    """
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), ".tools")
+
+
 def ensure_upx_installed():
     import shutil
     import urllib.request
@@ -2656,7 +2665,7 @@ def ensure_upx_installed():
             print(f"    [!] No UPX binary available for platform: {sys.platform}")
             return False
         url = upx_urls[plat_key]
-        local_tools_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".tools")
+        local_tools_dir = _upx_tools_dir()
         os.makedirs(local_tools_dir, exist_ok=True)
         archive_path = os.path.join(local_tools_dir, os.path.basename(url))
         urllib.request.urlretrieve(url, archive_path)
