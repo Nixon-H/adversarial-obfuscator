@@ -434,9 +434,11 @@ mod tests {
         let r1 = e1.handle_challenge(b"same-challenge");
         let r2 = e2.handle_challenge(b"same-challenge");
         assert_ne!(r1, r2, "identical responses over different memory — measurement not bound");
-        // keep regions alive for the duration
-        region_a[0] = region_a[0];
-        region_b[0] = region_b[0];
+        // keep regions alive and materialized for the duration -- the
+        // engine reads them through raw pointers the compiler cannot see,
+        // so an opaque barrier is required instead of a dead self-write
+        std::hint::black_box(&region_a);
+        std::hint::black_box(&region_b);
     }
 
     #[test]
@@ -466,6 +468,9 @@ mod tests {
         }
         assert!(e.verify_integrity());
         region[0] ^= 0xFF;
+        // the mutation is read by the engine through a raw pointer; the
+        // barrier keeps the compiler from treating the write as dead
+        std::hint::black_box(&region);
         assert!(!e.verify_integrity(), "tampered region must fail verification");
     }
 
