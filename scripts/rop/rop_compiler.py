@@ -1297,12 +1297,25 @@ class ChainExecutor:
                     f"(gadget {target:#x})", position=pc, value=target)
             pc += consumed + 1
 
+        # LA-828: reaching the end of the entries array is NOT a function
+        # return boundary.  On silicon the final ret transfers control to
+        # whatever follows the chain on the stack -- the simulation stops
+        # only because the cursor exhausts the array.  Termination is
+        # machine-readably declared unmodeled so no consumer can read
+        # simulation completion as evidence of correct real execution.
         return {
             "registers": dict(regs),
             "memory": dict(mem),
             "flags": dict(flags),
             "events": list(events),
             "steps": steps,
+            "termination": "chain_exhausted_unmodeled",
+            "termination_note": (
+                "simulation ends because the cursor exhausted the chain; "
+                "on silicon the final ret continues into whatever follows "
+                "on the stack -- real execution semantics beyond chain end "
+                "are unmodeled"
+            ),
         }
 
 
@@ -1327,8 +1340,9 @@ class PayloadDisperser:
         placement at different offsets (data placement only; blobs are
         reassembled before execution).
 
-      encrypt_chain — XOR-at-rest encryption composed with the above;
-        the runtime loader decrypts before the pivot.
+      encrypt_chain — XOR-at-rest ENCODING composed with the above;
+        reversible encoding for signature evasion, not confidentiality
+        (LA-829: a key embedded beside the ciphertext yields zero secrecy).
 
       disperse — the legacy re-spacing API.  It cannot re-space a chain
         without corrupting it (entries are position-sensitive) and now
@@ -1549,6 +1563,21 @@ class PayloadDisperser:
         return blobs
 
     def encrypt_chain(self, chain: RopChain, key: bytes | None = None) -> tuple[bytes, bytes]:
+        """XOR-encode the chain at rest, returning (ciphertext, key).
+
+        LA-829: this is repeating-key XOR -- reversible ENCODING, not
+        confidentiality.  The runtime loader needs the key to decrypt,
+        so any deployment embedding both ciphertext and key in one
+        artifact discloses everything needed for recovery; the encoding
+        then serves signature evasion only.  Callers receive both halves
+        precisely so the secrecy question is theirs to answer: a key
+        provisioned OUTSIDE the artifact (license-derived, environment
+        -bound) provides real at-rest obfuscation; a key embedded beside
+        the ciphertext provides none.  Nonce reuse across chains
+        encrypted under one repeating key additionally leaks XOR-of-
+        plaintexts.  The semantic is encoding-at-rest, never encryption
+        in the cryptographic sense.
+        """
         if key is None:
             key = os.urandom(32)
         raw = chain.to_bytes()
@@ -1626,6 +1655,20 @@ uint64_t rop_run_chain(void) {{
  *     ret -> thunk -> gadget.  Gadget addresses never appear in the
  *     chain bytes, at rest or in memory.  Immediates stay inline and are
  *     consumed raw by pop gadgets — exactly as compiled.
+ *
+ * LA-829 CONFIDENTIALITY NOTICE: _rop_key is embedded in this same
+ * artifact beside both ciphertexts.  Repeating-key XOR with the key
+ * co-located is reversible ENCODING -- zero confidentiality.  Real
+ * at-rest secrecy requires provisioning the key OUTSIDE the artifact
+ * and removing it from this emission.
+ *
+ * LA-830 DEPLOYABILITY NOTICE: _ROP_TABLE_BASE is a FIXED address.
+ * This contract assumes decrypt-into-executable-memory at exactly that
+ * address, which is not portable: the region may be occupied or
+ * unmapped, ASLR randomises real layouts, and W^X forbids writable-
+ * executable transitions on hardened systems.  This source is a
+ * design-time simulation contract; compiling it is NOT evidence of a
+ * working runtime loader on any target.
  */
 #include <stdint.h>
 #include <stddef.h>
