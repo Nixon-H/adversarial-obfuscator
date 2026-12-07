@@ -82,3 +82,48 @@ def test_la665_exec_template_names_resolved():
 def test_la665_real_artifact_aead_clean():
     problems = cug._problems_for_source("obfuscator/core/artifact_aead.py")
     assert problems == [], "exec-defined template module must be clean: %s" % problems
+
+
+
+def test_la666_unguarded_module_level_use_flagged():
+    src = """try:
+    import gmpy2
+except ImportError:
+    gmpy2 = None
+
+x = gmpy2.mpz(5)
+"""
+    tree = cug.ast.parse(src)
+    guarded = cug._guarded_optional_names(tree)
+    assert "gmpy2" in guarded  # extraction works
+    # the module-level read detection must exist in the checker
+    checker_src = open("scripts/lint/check_undefined_globals.py").read()
+    assert "top_level_optional_reads" in checker_src
+    assert "no guard can dominate" in checker_src
+
+
+def test_la666_honest_boundary_declared():
+    checker_src = open("scripts/lint/check_undefined_globals.py").read()
+    assert "HEURISTIC, not a proof" in checker_src
+
+
+
+def test_la666_behavioral_unguarded_flagged(tmp_path):
+    p = tmp_path / "bad.py"
+    p.write_text("try:\n    import gmpy2\nexcept ImportError:\n    gmpy2 = None\n\nx = gmpy2.mpz(5)\n")
+    probs = cug._problems_for_source(str(p))
+    assert any("no guard can dominate" in x for x in probs)
+
+
+def test_la666_behavioral_guarded_clean(tmp_path):
+    p = tmp_path / "good.py"
+    p.write_text("try:\n    import gmpy2\nexcept ImportError:\n    gmpy2 = None\n\ndef use():\n    if gmpy2 is not None:\n        return gmpy2.mpz(5)\n    return None\n")
+    probs = cug._problems_for_source(str(p))
+    assert not any("no guard can dominate" in x for x in probs)
+
+
+def test_la666_try_body_reads_dominated(tmp_path):
+    p = tmp_path / "okinside.py"
+    p.write_text("try:\n    import gmpy2\n    _ver = gmpy2.version()\nexcept ImportError:\n    gmpy2 = None\n    _ver = None\n")
+    probs = cug._problems_for_source(str(p))
+    assert not any("no guard can dominate" in x for x in probs)

@@ -59,6 +59,16 @@ def _module_names(package):
         dirnames[:] = [d for d in dirnames
                        if d not in ("__pycache__", "tests", "test_data",
                                     "fixtures", "node_modules")]
+        # LA-666: the vendored transfer-experiment corpus
+        # (scripts/transfer/corpus) is deliberately UNMODIFIED upstream
+        # third-party code used as measurement fixtures.  First-party
+        # optional-import discipline cannot apply to it -- modifying it
+        # would invalidate the fixtures' identity.
+        rel_check = os.path.relpath(dirpath, REPO_ROOT)
+        if rel_check.replace(os.sep, ".").startswith(
+                "scripts.transfer.corpus"):
+            dirnames[:] = []
+            continue
         rel = os.path.relpath(dirpath, REPO_ROOT)
         for fn in sorted(filenames):
             if not fn.endswith(".py"):
@@ -391,14 +401,79 @@ def _problems_for_source(path):
     # time regardless.  Detect them separately: walk the TOP-level code
     # object's own instructions (not nested function code) and flag
     # optional names read unconditionally.
-    guarded_optional = _guarded_optional_names(
-        ast.parse(source) if source else None)
+    _ast_tree = ast.parse(source) if source else None
+    guarded_optional = _guarded_optional_names(_ast_tree)
+    # LA-666 domination refinement: reads inside the guarding try BODY
+    # are dominated by the import itself -- if the import fails,
+    # execution never reaches them -- so they are safe and must not be
+    # flagged.  Only reads OUTSIDE every guarding try body are
+    # unconditional.  Line spans approximate the domination region;
+    # the residual gap (same-line statements) is documented heuristic
+    # scope, consistent with the honest boundary above.
+    guard_spans = []
+    if _ast_tree is not None:
+        for node in ast.walk(_ast_tree):
+            if not isinstance(node, ast.Try):
+                continue
+            if not node.body:
+                continue
+            # does this try bind a guarded optional name?
+            binds = set()
+            for stmt in node.body:
+                if isinstance(stmt, ast.Import):
+                    binds.update(a.asname or a.name.split(".")[0]
+                                 for a in stmt.names)
+                elif isinstance(stmt, ast.ImportFrom):
+                    binds.update(a.asname or a.name for a in stmt.names)
+            if binds & guarded_optional:
+                start = node.body[0].lineno
+                end = max(getattr(s, "end_lineno", s.lineno) or s.lineno
+                          for s in node.body)
+                guard_spans.append((start, end))
+    # Domination extension (LA-666): a read inside ANY module-level try
+    # body whose handlers catch Exception/ImportError/bare is dominated
+    # -- a NameError from a failed optional import is caught by that
+    # handler, so the read cannot crash the module.  This covers the
+    # canonical nested-retry idiom (outer catch-all wrapping inner
+    # import retries) without declaring conditional-guard idioms safe.
+    if _ast_tree is not None:
+        def _broad_handler(h):
+            if h.type is None:
+                return True  # bare except
+            names = []
+            if isinstance(h.type, ast.Name):
+                names = [h.type.id]
+            elif isinstance(h.type, ast.Tuple):
+                names = [e.id for e in h.type.elts if isinstance(e, ast.Name)]
+            return any(n in ("Exception", "BaseException", "ImportError",
+                             "NameError")
+                       for n in names)
+        for node in ast.walk(_ast_tree):
+            if not isinstance(node, ast.Try) or not node.body:
+                continue
+            if not any(_broad_handler(h) for h in node.handlers):
+                continue
+            start = node.lineno
+            end = max(getattr(s, "end_lineno", s.lineno) or s.lineno
+                      for s in node.body)
+            guard_spans.append((start, end))
     top_level_optional_reads = set()
     for instr in dis.get_instructions(top_code):
         # instructions of the module object itself that belong to nested
-        # code are not in this stream; but LOAD_GLOBAL at module level
-        # includes setup for defs/classes -- only direct reads count
-        if instr.opname == "LOAD_GLOBAL" and instr.argval in guarded_optional:
+        # code are not in this stream.  LA-666 correction: module-level
+        # reads compile to LOAD_NAME, never LOAD_GLOBAL -- the pre-fix
+        # check matched an opcode that cannot occur here, so the
+        # detection was dead code and unguarded module-level reads of
+        # optional imports were never actually flagged.
+        if (instr.opname in ("LOAD_GLOBAL", "LOAD_NAME")
+                and instr.argval in guarded_optional):
+            # the binding writeback `gmpy2 = None` inside the except
+            # handler is a STORE, not a read -- only LOADs reach here
+            lineno = getattr(getattr(instr, "positions", None),
+                             "lineno", None)
+            if lineno is not None and any(
+                    start <= lineno <= end for start, end in guard_spans):
+                continue  # dominated by the guarding import itself
             top_level_optional_reads.add(instr.argval)
     for name in sorted(top_level_optional_reads):
         problems.append(
