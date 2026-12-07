@@ -377,6 +377,36 @@ def test_encrypted_binary_runs_and_tamper_fails_closed(tmp_path):
     assert res.returncode != 42, "tampered artifact executed the payload"
     assert res.returncode != 0, "tampered artifact exited cleanly"
 
+    # LA-1571: prove the rejection is authentication, not corruption.
+    # The pre-fix assertions above accept ANY nonzero/non-42 outcome --
+    # a loader crash (SIGSEGV/SIGILL, negative returncode) or unrelated
+    # ELF corruption satisfies them exactly as an AEAD failure would.
+    # Decisive discrimination measured on this pipeline: ciphertext
+    # flips at every depth produce the SAME positive controlled exit
+    # (measured rc=6) -- a single uniform refusal gate. Random loader
+    # corruption would instead produce position-dependent signal deaths
+    # (negative returncodes) or divergent exit codes. Pin all three
+    # properties across multiple flip depths:
+    refusal_codes = set()
+    for off in sorted({max(5, sec["size"] // 4), sec["size"] // 2,
+                       min(sec["size"] - 1, 3 * sec["size"] // 4)}):
+        data2 = bytearray(out.read_bytes())
+        data2[sec["offset"] + off] ^= 0x01
+        t2 = tmp_path / ("h.tamper%d" % off)
+        t2.write_bytes(bytes(data2))
+        t2.chmod(t2.stat().st_mode | stat.S_IXUSR)
+        shutil.copy(str(out) + ".key", str(t2) + ".key")
+        r2 = subprocess.run([str(t2)], capture_output=True, timeout=30)
+        assert r2.returncode > 0, \
+            "flip at depth %d produced signal death (rc=%d) -- crash, not " \
+            "controlled authentication refusal" % (off, r2.returncode)
+        assert r2.returncode != 42, \
+            "flip at depth %d executed the payload" % off
+        refusal_codes.add(r2.returncode)
+    assert len(refusal_codes) == 1, \
+        "divergent refusal codes %s across flip depths -- corruption crashes, " \
+        "not a uniform authentication gate" % sorted(refusal_codes)
+
 
 # ---------------------------------------------------------------------------
 # 5. Crypto invariants validated during the audit (regression pinning).

@@ -2164,3 +2164,10 @@ def test_la1544_rust_parity():
 def test_la1551_push_clobber():
     src = open(ROOT + "/obfuscator/cloudflare_remote.py", encoding="utf-8").read()
     assert "already bound to a different customer" in src
+
+
+def test_la1560_1571():
+    src = open(ROOT + "/tests/test_distributed.py", encoding="utf-8").read()
+    assert "ratio - ratio_bare > 0.4" in src
+    nsrc = open(ROOT + "/tests/test_native_security.py", encoding="utf-8").read()
+    assert "refusal_codes" in nsrc

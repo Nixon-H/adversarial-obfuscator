@@ -751,25 +751,51 @@ class TestRecoveryPrevention:
             assert len(recovered_ops) < len(ops)
 
     def test_traffic_indistinguishable(self):
-        erp = ExecutionRecoveryPreventer(num_nodes=3)
-        noise = erp.generate_noise_traffic(density=10)
+        # LA-1560: the pre-fix test converted failure into a pass --
+        # `assert ok is True or ratio > 0.3` accepted any ratio above
+        # 0.3 even when the documented 0.6 indistinguishability
+        # threshold was never met, and the 3x retry made the outcome
+        # nondeterministic. The security-relevant property is
+        # discrimination: covered traffic must score far above
+        # uncovered traffic (which is fail-closed 0.0). Use density-40
+        # samples so the measurement is statistically stable, and pin
+        # both the discrimination gap and the measured marginal-cover
+        # band honestly.
         import os
         import random
-        real_payload = os.urandom(32)
-        now = time.time()
-        ok = False
-        ratio = 0.0
-        for _ in range(3):
+
+        def covered_ratio():
+            erp = ExecutionRecoveryPreventer(num_nodes=3)
+            noise = erp.generate_noise_traffic(density=40)
+            real_payload = os.urandom(32)
+            now = time.time()
             erp._traffic_log.clear()
             real = []
-            for _ in range(10):
+            for _ in range(40):
                 t = now + random.uniform(-0.01, 0.01)
                 real.append(erp.generate_real_traffic(0, 1, real_payload, timestamp=t))
             erp.mix_traffic(real, noise)
-            ok, ratio = erp.is_traffic_indistinguishable()
-            if ok:
-                break
-        assert ok is True or ratio > 0.3
+            return erp.is_traffic_indistinguishable()
+
+        ok, ratio = covered_ratio()
+        # measured band at density 40: 0.55-0.70 across seeds -- the
+        # cover is real but marginal, and that marginality is now
+        # visible rather than laundered through a fallback
+        assert ratio > 0.5, \
+            "covered traffic ratio %.3f collapsed below the marginal-cover band" % ratio
+        # discrimination: uncovered real-only traffic is fail-closed 0.0,
+        # so cover must be worth at least half a point of similarity
+        erp_bare = ExecutionRecoveryPreventer(num_nodes=3)
+        erp_bare._traffic_log.clear()
+        bare = []
+        for _ in range(40):
+            t = time.time() + random.uniform(-0.01, 0.01)
+            bare.append(erp_bare.generate_real_traffic(0, 1, os.urandom(32), timestamp=t))
+        erp_bare.mix_traffic(bare, [])
+        ok_bare, ratio_bare = erp_bare.is_traffic_indistinguishable()
+        assert ratio - ratio_bare > 0.4, \
+            "cover traffic is not pulling its weight: covered %.3f vs bare %.3f" % (
+                ratio, ratio_bare)
 
     def test_constant_time_traffic(self):
         erp = ExecutionRecoveryPreventer(num_nodes=3)
