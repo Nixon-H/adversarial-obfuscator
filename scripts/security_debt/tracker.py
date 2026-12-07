@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import threading
 import time
 from dataclasses import dataclass
 from enum import Enum
@@ -120,11 +121,18 @@ class SecurityDebtTracker:
     """Thread-safe tracker for security debt items with query and aggregation methods."""
 
     def __init__(self) -> None:
+        # LA-863: the pre-fix claimed thread safety in the class
+        # docstring with no locking -- multi-operation snapshots could
+        # interleave appends/clears with iterating reporters, producing
+        # inconsistent counts and lost or mixed items.  All
+        # shared-state accesses now hold the same lock.
+        self._lock = threading.Lock()
         self._items: list[SecurityDebtItem] = []
 
     def record_item(self, item: SecurityDebtItem) -> SecurityDebtItem:
         """Add a pre-built SecurityDebtItem to the tracker."""
-        self._items.append(item)
+        with self._lock:
+            self._items.append(item)
         return item
 
     def record(
@@ -152,28 +160,35 @@ class SecurityDebtTracker:
 
     def get_items(self) -> list[SecurityDebtItem]:
         """Return a copy of all tracked items."""
-        return list(self._items)
+        with self._lock:
+            return list(self._items)
 
     def get_items_by_severity(self, severity: DebtSeverity) -> list[SecurityDebtItem]:
         """Filter items by severity level."""
-        return [i for i in self._items if i.severity == severity]
+        with self._lock:
+            return [i for i in self._items if i.severity == severity]
 
     def get_items_by_category(self, category: DebtCategory) -> list[SecurityDebtItem]:
         """Filter items by debt category."""
-        return [i for i in self._items if i.category == category]
+        with self._lock:
+            return [i for i in self._items if i.category == category]
 
     def get_items_by_feature(self, feature: str) -> list[SecurityDebtItem]:
         """Filter items related to a specific feature."""
-        return [i for i in self._items if i.feature == feature]
+        with self._lock:
+            return [i for i in self._items if i.feature == feature]
 
     def count(self) -> int:
         """Total number of tracked debt items."""
-        return len(self._items)
+        with self._lock:
+            return len(self._items)
 
     def count_by_severity(self) -> dict[str, int]:
         """Return a dict mapping severity values to item counts."""
         counts: dict[str, int] = {}
-        for item in self._items:
+        with self._lock:
+            snapshot = list(self._items)
+        for item in snapshot:
             key = item.severity.value
             counts[key] = counts.get(key, 0) + 1
         return counts
@@ -181,14 +196,17 @@ class SecurityDebtTracker:
     def count_by_category(self) -> dict[str, int]:
         """Return a dict mapping category values to item counts."""
         counts: dict[str, int] = {}
-        for item in self._items:
+        with self._lock:
+            snapshot = list(self._items)
+        for item in snapshot:
             key = item.category.value
             counts[key] = counts.get(key, 0) + 1
         return counts
 
     def clear(self) -> None:
         """Remove all tracked items."""
-        self._items.clear()
+        with self._lock:
+            self._items.clear()
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize the full tracker state (counts + items) to a dict."""
