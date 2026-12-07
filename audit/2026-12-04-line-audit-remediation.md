@@ -2348,3 +2348,10 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1072 (high): build+audit job now audits the artefact it just built via platform-built handoff + AUDIT_ARTEFACT (was re-auditing the committed fixture).
 - LA-1073 (critical): verified already-fixed in-tree -- matrix values are meaningful (matrix/matrix-ci/alternate). Pinned behaviorally.
 - LA-1074 (medium): verified already-fixed in-tree. Pins: test_linefix_ci_workflows.py 17/17.
+
+- LA-1075 (high): make install-deps now installs the hashed requirements.lock -- local/build environments match CI supply-chain policy.
+- LA-1076 (medium): verified already-fixed in-tree (no error-suppressed strip). Pinned.
+- LA-1077 (high): lock-verify uses a fresh mktemp venv per run with trap cleanup -- stale-state false-pass removed.
+- LA-1078 (medium): verified already-fixed in-tree (MASTER_KEY absent from containers). Pinned.
+- LA-1079 (critical): verified already-fixed in-tree -- platform-key basename validation plus realpath containment, fail-closed. Pinned.
+- LA-1080 (high): auto-created blob tempdirs are removed after analysis; decrypted key material no longer persists in /tmp. Pins: test_linefix_build_harness.py 6/6.

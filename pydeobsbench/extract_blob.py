@@ -57,6 +57,11 @@ def main():
     if len(sys.argv) < 2:
         raise SystemExit(__doc__)
     art = sys.argv[1]
+    auto_outdir = len(sys.argv) <= 2
+    # LA-1080: an auto-created tempdir holds DECRYPTED key-derived blobs --
+    # leaving it in /tmp persists key material beyond the analysis.  When
+    # the tool creates the directory it also removes it in the finally
+    # below; only an explicit user outdir persists.
     outdir = sys.argv[2] if len(sys.argv) > 2 else tempfile.mkdtemp(prefix="nx-blob-")
     got, err = extract(art)
     if err:
@@ -109,6 +114,9 @@ def main():
     # platform on ANY entry fails the run.  Resetting rc = 0 at the loop
     # tail let a later valid platform erase earlier extraction failures,
     # so automation treated malformed artifacts as fully analyzed.
+    if auto_outdir:
+        import shutil
+        shutil.rmtree(outdir, ignore_errors=True)
     return rc
 
 

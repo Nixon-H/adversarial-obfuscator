@@ -186,7 +186,11 @@ install-deps:
 	# --break-system-packages only when the plain install fails, so hosts
 	# without PEP 668 keep working unchanged. --ignore-installed avoids
 	# uninstalling distro-managed packages whose RECORD files are missing.
-	pip3 install -r requirements.txt || pip3 install --break-system-packages --ignore-installed -r requirements.txt
+	# LA-1075: CI supply-chain policy applies locally too -- the lock file
+	# with --require-hashes is the install source.  The pre-fix installed
+	# the unhashed requirements.txt, so local/build environments could
+	# resolve substituted artifacts CI deliberately refuses.
+	pip3 install --require-hashes -r requirements.lock || pip3 install --break-system-packages --ignore-installed --require-hashes -r requirements.lock
 
 lint:
 	ruff check --no-cache .
@@ -212,9 +216,15 @@ lock:
 		--python-version 3.10 -o requirements.lock
 	@echo "Review the diff, then verify: make lock-verify"
 lock-verify:
-	python3 -m venv /tmp/nixon-lock-venv
-	/tmp/nixon-lock-venv/bin/pip install --require-hashes -r requirements.lock
-	@echo "the lock installs cleanly with --require-hashes"
+	# LA-1077: a fixed venv path reuses stale state -- already-installed
+	# distributions can make a broken lock appear installable, and
+	# concurrent verifications share mutable state.  Fresh dir per run,
+	# cleaned up by the shell trap even on failure.
+	@venv_dir=$$(mktemp -d /tmp/nixon-lock-venv.XXXXXX) && \
+	trap "rm -rf $$venv_dir" EXIT && \
+	python3 -m venv $$venv_dir && \
+	$$venv_dir/bin/pip install --require-hashes -r requirements.lock && \
+	echo "the lock installs cleanly with --require-hashes"
 
 # End-to-end: every build must produce an artifact that RUNS.
 # A build that produces a file which dies at import is a failure --
