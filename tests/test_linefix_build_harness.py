@@ -1872,3 +1872,12 @@ def test_la1427_builtin_discriminator_enforced():
     tsrc = open(ROOT + "/tests/test_stdlib_verify.py", encoding="utf-8").read()
     assert "test_builtin_substitution_is_detected_live" in tsrc
     assert "test_builtin_substitution_detected_in_emitted_snippet" in tsrc
+
+
+def test_la1428_key_file_alternative():
+    src = open(ROOT + "/obfuscator/licensing.py", encoding="utf-8").read()
+    assert "--key-file" in src
+    assert "WARNING: --key-hex exposes" in src
+    tsrc = open(ROOT + "/tests/test_licensing.py", encoding="utf-8").read()
+    assert "test_key_hex_still_works_but_warns" in tsrc
+    assert "test_key_file_avoids_command_line_exposure" in tsrc

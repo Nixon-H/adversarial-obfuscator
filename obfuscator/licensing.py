@@ -204,6 +204,40 @@ def resolve_private_key(explicit: Optional[str] = None):
     return private_key_from_hex(raw)
 
 
+def _read_key_file(path: str) -> str:
+    """Read a hex private key from a file (or '-' for stdin).
+
+    LA-1428: the secure alternative to --key-hex, whose argument list is
+    visible in process listings and shell history."""
+    try:
+        if path == "-":
+            data = sys.stdin.read()
+        else:
+            with open(path, "r", encoding="utf-8") as fh:
+                data = fh.read()
+    except OSError as e:
+        raise LicenceError(f"could not read key file {path!r}: {e}")
+    return data.strip()
+
+
+def resolve_private_key_cli(key_hex: Optional[str], key_file: Optional[str] = None):
+    """CLI private-key resolution with the leakage warning.
+
+    --key-hex keeps working (no breakage) but its use is loud: command
+    lines are visible to other local users and land in shell history,
+    so a private signing key must travel by file, stdin, or env var."""
+    if key_file:
+        return private_key_from_hex(_read_key_file(key_file))
+    if key_hex:
+        print(
+            f"WARNING: --key-hex exposes the private signing key in process "
+            f"lists and shell history -- use --key-file, stdin, or "
+            f"${PRIVATE_KEY_ENV} instead",
+            file=sys.stderr,
+        )
+    return resolve_private_key(key_hex)
+
+
 def resolve_public_key(explicit: Optional[str] = None):
     raw = explicit or os.environ.get(PUBLIC_KEY_ENV, "")
     if not raw:
@@ -626,7 +660,8 @@ def main(argv=None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_issue = sub.add_parser("issue", help="sign a licence token")
-    p_issue.add_argument("--key-hex", default=None, help=f"issuer seed (hex); default ${PRIVATE_KEY_ENV}")
+    p_issue.add_argument("--key-hex", default=None, help=f"issuer seed (hex); default ${PRIVATE_KEY_ENV} -- WARNING: visible in process lists")
+    p_issue.add_argument("--key-file", default=None, help="file holding the issuer seed hex ('-' for stdin); the secure alternative to --key-hex")
     p_issue.add_argument("--customer", required=True)
     p_issue.add_argument("--licence-id", default=None, help="default: generated from customer+time")
     p_issue.add_argument("--days", type=float, default=30.0, help="validity in days (default 30)")
@@ -664,12 +699,13 @@ def main(argv=None) -> int:
 
     p_show = sub.add_parser("pubkey", help="print the public key for a seed")
     p_show.add_argument("--key-hex", default=None)
+    p_show.add_argument("--key-file", default=None, help="file holding the seed hex ('-' for stdin)")
 
     opts = parser.parse_args(argv)
 
     try:
         if opts.cmd == "issue":
-            private_key = resolve_private_key(opts.key_hex)
+            private_key = resolve_private_key_cli(opts.key_hex, getattr(opts, "key_file", None))
             now = time.time()
             licence_id = opts.licence_id or f"{opts.customer}-{int(now)}"
             licence = Licence(
@@ -707,7 +743,7 @@ def main(argv=None) -> int:
             return 0
 
         if opts.cmd == "pubkey":
-            print(public_key_hex(resolve_private_key(opts.key_hex)))
+            print(public_key_hex(resolve_private_key_cli(opts.key_hex, getattr(opts, "key_file", None))))
             return 0
     except LicenceError as e:
         print(f"REJECTED: {e}", file=sys.stderr)

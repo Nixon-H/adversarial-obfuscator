@@ -240,3 +240,58 @@ def test_wrong_key_type_names_the_real_defect():
             assert "public_key must be" in str(e),                 f"misleading error for {type(bad).__name__}: {e}"
     # the correct object form still verifies — the check must not over-block
     assert lic.verify(token, private.public_key()).customer == "acme"
+
+
+
+class TestKeyExposureHardening:
+    """LA-1428: private keys must not need to travel on command lines."""
+
+    def _seed_hex(self):
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        private = Ed25519PrivateKey.generate()
+        return private.private_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PrivateFormat.Raw,
+            encryption_algorithm=serialization.NoEncryption(),
+        ).hex()
+
+    def _run(self, *argv):
+        import subprocess
+        import sys
+        return subprocess.run(
+            [sys.executable, "-m", "obfuscator.licensing", *argv],
+            capture_output=True, text=True,
+        )
+
+    def test_key_hex_still_works_but_warns(self):
+        """No breakage: --key-hex keeps functioning, but the exposure is
+        now loud instead of silent."""
+        seed = self._seed_hex()
+        r = self._run("pubkey", "--key-hex", seed)
+        assert r.returncode == 0, r.stderr
+        assert "WARNING" in r.stderr and "process" in r.stderr, (
+            "--key-hex use is silent again -- key exposure invisible")
+
+    def test_key_file_avoids_command_line_exposure(self, tmp_path):
+        seed = self._seed_hex()
+        kf = tmp_path / "seed.key"
+        kf.write_text(seed)
+        r = self._run("pubkey", "--key-file", str(kf))
+        assert r.returncode == 0, r.stderr
+        assert "WARNING" not in r.stderr
+        reference = self._run("pubkey", "--key-hex", seed)
+        assert r.stdout.strip() == reference.stdout.strip()
+
+    def test_key_file_stdin(self):
+        seed = self._seed_hex()
+        import subprocess
+        import sys
+        r = subprocess.run(
+            [sys.executable, "-m", "obfuscator.licensing", "pubkey",
+             "--key-file", "-"],
+            input=seed, capture_output=True, text=True,
+        )
+        assert r.returncode == 0, r.stderr
+        reference = self._run("pubkey", "--key-hex", seed)
+        assert r.stdout.strip() == reference.stdout.strip()
