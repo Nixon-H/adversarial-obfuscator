@@ -1998,3 +1998,9 @@ def test_walrus_stride_honest():
     src = open(ROOT + "/tests/test_artefact_gate.py", encoding="utf-8").read()
     assert "test-authoring error" in src
     assert "measured == 6" in src
+
+
+def test_la1454_transform_toggles_behavioral():
+    src = open(ROOT + "/tests/test_loader_controls_wired.py", encoding="utf-8").read()
+    assert "defcount" in src
+    assert "_anti_rea_ast_config" in src

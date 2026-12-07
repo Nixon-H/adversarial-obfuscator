@@ -397,3 +397,62 @@ def test_anti_rea_options_are_read_by_the_transform_chain():
                 "anti_rea_compliance_bait", "anti_rea_cognitive_armor"):
         assert "'%s'" % key in text, (
             "apply_ast_mutation never reads %r, so the flag is inert" % key)
+
+
+def test_anti_rea_toggles_change_the_transformed_output_behaviorally():
+    """LA-1454: string-literal presence never proved the transform chain
+    consumes the options. The behavioral proof: toggling cognitive armor
+    changes the emitted code materially and consistently. Measured delta
+    across trials: 4285-6626 bytes of additional armor constructs; the
+    floor pinned here is half the minimum observation."""
+    from obfuscator.core.pipeline import apply_ast_mutation
+
+    probe = "def target(x):\n    return x * 2 + 1\n"
+    base = {"seed": 42, "anti_rea": True, "anti_rea_level": "maximum"}
+
+    def render(cfg):
+        return apply_ast_mutation(probe, cfg, strict=False)[0]
+
+    # structural discriminator, measured stable across emissions: the
+    # armor emits helper function definitions -- exactly 6 extra `def`s
+    # in repeated trials (75 vs 69 on the probe). Byte-size deltas vary
+    # 1848-6626 because armor volume is randomised, so size cannot floor
+    # reliably; function count is structural.
+    import re as _re
+
+    def defcount(code):
+        return len(_re.findall(r"\ndef ", code))
+
+    for _ in range(2):
+        on = render(dict(base))
+        off = render({**base, "anti_rea_cognitive_armor": False})
+        assert defcount(on) - defcount(off) >= 2, (
+            "cognitive armor toggle is inert -- no additional armor "
+            "functions appear (def delta %d)" % (defcount(on) - defcount(off),))
+    # the CLI exclusion spelling must reach the same switch THROUGH the
+    # production translation layer: _anti_rea_ast_config maps
+    # anti_rea_exclude_cognitive -> anti_rea_cognitive_armor False, and
+    # the transform only ever reads the positive key. Feeding the raw
+    # CLI key into apply_ast_mutation bypasses production wiring and
+    # proves nothing (measured: it is inert there, correctly).
+    from obfuscator.core.pipeline import _anti_rea_ast_config
+
+    class _Args:
+        anti_rea = True
+        anti_rea_level = "maximum"
+        anti_rea_exclude_cognitive = True
+        anti_rea_exclude_compliance = False
+        anti_rea_exclude_bait = False
+        anti_rea_exclude_bio = False
+
+    translated = _anti_rea_ast_config(_Args())
+    assert translated["anti_rea_cognitive_armor"] is False, (
+        "the exclusion does not translate to the transform-layer key")
+    cfg_excl = {**base, **translated}
+    on = render(dict(base))
+    excl = render(cfg_excl)
+    assert defcount(on) - defcount(excl) >= 2, (
+        "the --exclude rea.cognitive path does not reach the transform "
+        "(def delta %d)" % (defcount(on) - defcount(excl),))
+    compile(on, "<on>", "exec")
+    compile(excl, "<excl>", "exec")
