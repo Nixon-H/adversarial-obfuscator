@@ -132,26 +132,54 @@ def test_unwritable_ledger_fails_closed(tmp_path):
 
 # ── AI-PROTO-008: rollback ignores write_mark() failure ───────────────────
 
-def test_rollback_refuses_when_the_mark_cannot_be_written(tmp_path):
-    """An unarmed anti-rollback mark is a failed check, not a silent pass."""
+def test_rollback_refuses_when_every_anchor_is_unwritable(tmp_path):
+    """An unarmed anti-rollback enforcement is a failed check, not a silent pass.
+
+    Rewrite note: the pre-fix test blocked only the PRIMARY mark path and
+    expected a raise -- but LA-1408 added deliberate redundancy (three
+    independent anchors), so one unwritable anchor does NOT disarm
+    enforcement and must not fail the check. The unarmed case only exists
+    when EVERY anchor is unwritable; override_path mode makes the anchors
+    test-local siblings so all three can be blocked."""
     from obfuscator.rollback import MARK_NAME, check_rollback, write_mark
 
     artefact = tmp_path / "app.py"
     artefact.write_text("print('app')\n", encoding="utf-8")
-    mark = tmp_path / MARK_NAME
-
     key = b"\x77" * 32
-    # A directory occupying the mark pathname makes the final os.replace fail
-    # even when the suite runs as root (where chmod(0555) is still writable).
-    mark.mkdir()
-    assert write_mark(str(mark), key, 5, "app.py") is False, (
-        "precondition: the mark must be unwritable for this test")
-    with pytest.raises(RuntimeError, match="mark could not be written"):
-        check_rollback(str(artefact), 5, key)
 
-    assert mark.is_dir()
-    assert not list(tmp_path.glob(".nx-rb-*")), (
+    # override mode: anchors are primary, primary.anchor2, primary.anchor3
+    override = tmp_path / "state" / MARK_NAME
+    override.parent.mkdir()
+    blocked = [override,
+               override.parent / (MARK_NAME + ".anchor2"),
+               override.parent / (MARK_NAME + ".anchor3")]
+    for b in blocked:
+        b.mkdir()  # a directory occupying the path defeats os.replace
+    assert write_mark(str(override), key, 5, "app.py") is False, (
+        "precondition: the anchor must be unwritable for this test")
+    with pytest.raises(RuntimeError, match="could not be written"):
+        check_rollback(str(artefact), 5, key, override_path=str(override))
+    assert not list(override.parent.glob(".nx-rb-*")), (
         "a failed atomic mark write must not leave temporary mark files behind")
+
+
+def test_one_unwritable_anchor_does_not_disarm_redundant_enforcement(tmp_path):
+    """The redundancy half: blocking ONE anchor must not fail the check --
+    the remaining anchors still carry enforcement. This is the LA-1408
+    design contract the stale pre-fix test contradicted."""
+    from obfuscator.rollback import MARK_NAME, check_rollback
+
+    artefact = tmp_path / "app.py"
+    artefact.write_text("print('app')\n", encoding="utf-8")
+    key = b"\x77" * 32
+    override = tmp_path / "state" / MARK_NAME
+    override.parent.mkdir()
+    # block only the primary; anchor2/anchor3 remain writable
+    override.mkdir()
+    result = check_rollback(str(artefact), 5, key, override_path=str(override))
+    assert result["level"] == 5, (
+        "redundant enforcement failed closed on a single blocked anchor -- "
+        "the redundancy is decorative")
 
 
 # ── AI-PROTO-009: revocation rollback guard must be reachable ─────────────

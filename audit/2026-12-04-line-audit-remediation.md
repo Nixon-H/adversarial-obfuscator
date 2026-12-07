@@ -2616,3 +2616,6 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1388 (critical): verified already root-fixed in-tree -- v2 refused by default, opt-in splice exposure honestly asserted as intrinsic format weakness; 7/7 pass.
 
 - LA-1390 (high): REAL SECURITY FIX -- one-shot deletion no longer refuses symlink invocation wholesale (which voided the guarantee on every symlinked run). Symlinks are now resolved and the token-verified target is destroyed; the per-build random token remains the identity proof so victim files cannot be destroyed. Tests pin all three contract halves: artifact destroyed through symlink, symlink entry survives (is_symlink not exists -- dangling-link subtlety), tokenless victim survives.
+
+- pre-existing red-on-master fixed: test_rollback_refuses_when_the_mark_cannot_be_written contradicted the deliberate LA-1408 redundancy design (three independent anchors -- one blocked anchor does NOT disarm enforcement). Rewritten as two honest tests: full-disarm raises RuntimeError (fail-closed verified), single-block continues enforcement (redundancy verified real). File now 8/8 green.
+- LA-1392/LA-1393 (critical): verified already root-fixed in-tree -- substantive benchmark fixtures (LA-1252 reconciliation), silent acceptance recorded as failure.
