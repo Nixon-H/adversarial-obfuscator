@@ -1960,3 +1960,6 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1527 (medium): anti-REA behavior equivalence stripped leading/trailing output whitespace -- root-fixed: the execution helper now returns stdout byte-for-byte and all expected outputs include exact newlines; regression pins prove whitespace-mutated payloads are distinguishable while injected output still matches exactly. Pins: tests/test_linefix_anti_rea_exact_output.py.
 
 - LA-577 (high): IR evolution rewarded corruption as resistance -- root-fixed: validity gate (encoding must round-trip through decode, corruption scores 0), zero-divergence identical genomes score 0, metric honestly documented as encoded-divergence not semantic-resistance (no IR execution exists to verify equivalence). Pins: tests/test_linefix_ir_evolution.py (4).
+
+- LA-579 (high): IR decode silently dropped trailing partial instructions -- root-fixed: non-multiple-of-instruction-size input fails closed with ValueError. Pins: tests/test_linefix_ir_genome.py.
+- LA-580 (high): IR crossover truncated children when parent lengths differ -- root-fixed: proportional cut points in each parent coordinate space so both parents always contribute. Pins: tests/test_linefix_ir_genome.py.

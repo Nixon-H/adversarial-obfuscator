@@ -114,6 +114,19 @@ class IrGenome:
 
     @classmethod
     def decode(cls, data: bytes) -> IrGenome:
+        """Decode a byte stream into an instruction genome.
+
+        LA-579: the pre-fix looped only while six bytes remained and
+        silently DISCARDED trailing 1-5 bytes -- corrupt or truncated
+        bytecode was accepted as a valid shorter program.  Trailing
+        residue now fails closed: the input must be an exact multiple
+        of the instruction size.
+        """
+        if len(data) % cls.INSTRUCTION_SIZE != 0:
+            raise ValueError(
+                "IR bytecode length %d is not a multiple of the %d-byte "
+                "instruction size -- trailing partial instruction would "
+                "be silently dropped" % (len(data), cls.INSTRUCTION_SIZE))
         instructions: List[IrInstruction] = []
         offset = 0
         while offset + cls.INSTRUCTION_SIZE <= len(data):
@@ -149,5 +162,12 @@ class IrGenome:
             return IrGenome(instructions=self.instructions[:])
         point_a = rng_state % len(self.instructions)
         rng_state = (rng_state * 6364136223846793005 + 1442695040888963407) & 0xFFFFFFFFFFFFFFFF
-        child_instrs = self.instructions[:point_a] + other.instructions[point_a:]
+        # LA-580: the pre-fix reused the same index as the cut in BOTH
+        # parents -- when it exceeded the second parent's length, every
+        # instruction after the cut silently vanished.  The cut is now
+        # proportional: the same FRACTION is applied in each parent's own
+        # coordinate space, so both parents always contribute.
+        point_b = (point_a * len(other.instructions)) // len(self.instructions)
+        point_b = min(point_b, len(other.instructions) - 1)
+        child_instrs = self.instructions[:point_a] + other.instructions[point_b:]
         return IrGenome(instructions=child_instrs)
