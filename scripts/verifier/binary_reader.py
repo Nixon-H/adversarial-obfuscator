@@ -145,15 +145,20 @@ class BinaryReader:
                     "region -- refusing mid-file marker-like content")
             proof_b64 = data[start + len(self.TRAILER_START):end].strip(b" :\n")
             return _strict_b64(proof_b64)
+        # The wrapped BEGIN/END format must be extracted BEFORE the bare
+        # marker: PROOF_MARKER is a byte-prefix of PROOF_START, so the
+        # single-line path otherwise shadow-captures every wrapped proof
+        # as garbage ("BEGIN__:...") and strict validation rejects
+        # well-formed artifacts for the wrong reason.
+        start = data.find(self.PROOF_START)
+        end = data.find(self.PROOF_END)
+        if start >= 0 and end > start:
+            proof_b64 = data[start + len(self.PROOF_START):end].strip(b" :\n")
+            return _strict_b64(proof_b64)
         start = data.find(self.PROOF_MARKER)
         if start >= 0:
             after = data[start + len(self.PROOF_MARKER):]
             proof_b64 = after.split(b"\n")[0].strip()
-            return _strict_b64(proof_b64)
-        start = data.find(self.PROOF_START)
-        end = data.find(self.PROOF_END)
-        if start >= 0 and end > start:
-            proof_b64 = data[start + len(self.PROOF_START):end].strip()
             return _strict_b64(proof_b64)
         try:
             text = data.decode("utf-8", errors="ignore")
