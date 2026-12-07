@@ -267,24 +267,39 @@ class TestRuntimeTruthMonitor:
         assert os.path.isfile(os.path.join(monitor.scripts_dir, "build.py"))
 
     def test_numbered_phase_evidence_not_reported_missing(self, tmp_path):
-        """stage_obfuscate() lives in stage01_obfuscate.py. Evidence lookup
-        by bare filename reported a false missing_phase_file gap; the
-        function->file map must find the implementing module."""
+        """stage_widget() lives in stage07_widget.py. Evidence lookup by
+        bare filename reported a false missing-file gap; the function->file
+        map must find the implementing module.  LA-1444 renamed the gap to
+        missing_stage_file and made runtime execution the evidence: the
+        implemented-but-never-executed stage must be no_runtime_trace, NOT
+        missing_stage_file -- and a genuinely absent implementation must
+        still diagnose as missing (the negative control)."""
         from scripts.runtime_truth.monitor import RuntimeTruthMonitor
         scripts_dir = tmp_path / "scripts"
-        _write(str(scripts_dir / "build.py"), "stage_widget(opts)\n")
+        _write(
+            str(scripts_dir / "build.py"),
+            "def main():\n    stage_widget(opts)\n    stage_ghost(opts)\n",
+        )
         _write(
             str(scripts_dir / "stages" / "stage07_widget.py"),
             "def stage_widget(opts):\n    assert opts is not None\n",
         )
         monitor = RuntimeTruthMonitor(scripts_dir=str(scripts_dir))
         result = monitor.record_runtime_truth()
-        gaps = [g for g in result["gaps"] if g["gap_type"] == "missing_phase_file"]
-        assert not any(g["stage_name"] == "stage_widget" for g in gaps), (
-            "implemented phase falsely reported as missing its file"
+        gap_map = {g["stage_name"]: g["gap_type"] for g in result["gaps"]}
+        assert gap_map.get("stage_widget") != "missing_stage_file", (
+            "implemented stage falsely reported as missing its file"
+        )
+        assert gap_map.get("stage_widget") == "no_runtime_trace", (
+            "implemented but never executed: honest absence of runtime evidence"
+        )
+        assert gap_map.get("stage_ghost") == "missing_stage_file", (
+            "negative control: a stage with no implementing module anywhere "
+            "must still diagnose as missing"
         )
         ev = [a for a in result["actual_evidence"] if a["stage_name"] == "stage_widget"]
-        assert ev, "evidence must be gathered from the implementing file"
+        assert ev, "an evidence entry must exist for the implementing module"
+        assert ev[0]["traced"] is False
 
 
 # ---------------------------------------------------------------------------

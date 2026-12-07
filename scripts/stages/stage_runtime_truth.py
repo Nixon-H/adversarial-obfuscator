@@ -54,17 +54,28 @@ def stage_runtime_truth(args: Any) -> Optional[dict]:
 
     scripts_dir = os.path.join(ROOT, "scripts")
     monitor = RuntimeTruthMonitor(scripts_dir=scripts_dir)
-    result = monitor.record_runtime_truth(build_dir=BUILD_DIR)
+    # LA-1444: the evidence is the executed runtime trace emitted by the
+    # traced pipeline run (build.py installs the tracer when this lane is
+    # enabled).  Without the trace artifact the honest report is zero truth:
+    # static source shape cannot substitute for executed-stage evidence.
+    trace_path = os.path.join(BUILD_DIR, "runtime_truth_trace.jsonl")
+    result = monitor.record_runtime_truth(build_dir=BUILD_DIR, trace_path=trace_path)
 
     print()
     print("=" * 60)
     print("  RUNTIME TRUTH REPORT")
     print("=" * 60)
-    print(f"  Intended phases:              {len(result['intended_execution'])}")
-    print(f"  Actual evidence collected:    {len(result['actual_evidence'])}")
+    print(f"  Intended stages:              {len(result['intended_execution'])}")
+    print(f"  Stages with runtime traces:   {result['trace_source']['stages_traced']}")
+    print(f"  Trace events analyzed:        {result['trace_source']['events']}")
     print(f"  Gaps detected:                {len(result['gaps'])}")
     print(f"  Truth score:                  {result['truth_score']:.2f}/100")
     print()
+    if result["trace_source"]["events"] == 0:
+        print("  NOTE: no runtime trace events found -- truth is measured from")
+        print("        executed-stage traces, not source shape.  The trace artifact")
+        print("        is emitted when the pipeline runs with --verify runtime-truth.")
+        print()
 
     if result["gaps"]:
         print("  Gaps:")

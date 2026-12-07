@@ -1391,6 +1391,26 @@ in config/default.json.
     _apply_build_namespaces(opts)
     _apply_rea_shields(opts)
 
+    # Feature 192 runtime truth (LA-1444): when the verification lane is
+    # enabled, install runtime tracing BEFORE any stage executes so every
+    # stage frame in this run emits runtime-truth events as it executes.
+    # The events stream incrementally to build/runtime_truth_trace.jsonl --
+    # they are the executed-runtime evidence the runtime-truth stage later
+    # analyzes.  This lane is strictly opt-in: without --verify runtime-truth
+    # no tracer exists and execution is uninstrumented by design.
+    if getattr(opts, "runtime_truth", False):
+        try:
+            from scripts.runtime_truth.monitor import StageTracer, TruthTraceRecorder
+            _rt_recorder = TruthTraceRecorder(
+                trace_path=os.path.join(BUILD_DIR, "runtime_truth_trace.jsonl"))
+            _rt_tracer = StageTracer(
+                _rt_recorder, stage_dirs=(os.path.join(ROOT, "scripts", "stages"),))
+            _rt_tracer.install()
+            log("RUNTIME_TRUTH", "runtime tracing enabled -- stage executions emit truth events")
+        except Exception as _rt_err:
+            # Tracing is observational; its failure must never fail the build.
+            log("WARN", f"runtime truth tracing unavailable: {_rt_err}")
+
     # Deterministic builds. Without a seed every run of the same command
     # produced a DIFFERENT artefact (verified: two builds, two md5s), which is
     # why a flag could pass locally and fail in CI with no reproducible cause --
