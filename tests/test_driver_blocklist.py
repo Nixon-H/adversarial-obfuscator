@@ -474,11 +474,84 @@ def test_evidence_signature_invalid_09_via_override():
     assert recs[0]["confidence"] == 0.6  # valid: no boost
 
 
-def test_signature_helper_skipped_gracefully():
-    # Live validation intentionally unimplemented: always unknown, never raises.
+def test_signature_helper_unknown_only_when_genuinely_unknowable():
+    # LA-1518: unreadable/non-PE input is honestly unknown -- but a REAL
+    # PE now gets a real verdict. The pre-fix always-None contract made
+    # signature confidence available only through caller overrides.
     assert signature_status("C:\\Windows\\System32\\drivers\\gdrv.sys") is None
     assert signature_status(None) is None
     assert signature_status("") is None
+
+
+def _minimal_pe():
+    """A minimal unsigned PE, same shape as the authenticode fixtures."""
+    import struct as _st
+    e_lfanew = 0x80
+    head = bytearray(e_lfanew)
+    head[0:2] = b"MZ"
+    _st.pack_into("<I", head, 0x3C, e_lfanew)
+    coff = bytearray(20)
+    _st.pack_into("<H", coff, 0, 0x8664)
+    _st.pack_into("<H", coff, 2, 1)
+    _st.pack_into("<H", coff, 16, 0xF0)
+    opt = bytearray(0xF0)
+    _st.pack_into("<H", opt, 0, 0x20B)
+    _st.pack_into("<I", opt, 56, 0x2000)
+    _st.pack_into("<I", opt, 108, 16)
+    return bytes(head) + b"PE\0\0" + bytes(coff) + bytes(opt) + b"\x00" * 512
+
+
+def test_signature_status_real_inspection_discriminates(tmp_path):
+    """LA-1518 decisive matrix: signed -> valid, tampered -> invalid,
+    unsigned -> unsigned. Real cryptographic inspection, no overrides."""
+    pytest.importorskip("cryptography")
+    import datetime
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.x509.oid import NameOID
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "nx-test-only")])
+    now = datetime.datetime.now(datetime.timezone.utc)
+    cert = (x509.CertificateBuilder()
+            .subject_name(name).issuer_name(name)
+            .public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now)
+            .not_valid_after(now + datetime.timedelta(days=1))
+            .sign(key, hashes.SHA256()))
+    cert_path = tmp_path / "c.pem"
+    key_path = tmp_path / "k.pem"
+    cert_path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    key_path.write_bytes(key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.TraditionalOpenSSL,
+        serialization.NoEncryption()))
+
+    unsigned = _minimal_pe()
+    up = tmp_path / "unsigned.sys"
+    up.write_bytes(unsigned)
+    assert signature_status(str(up)) == "unsigned", \
+        "a PE without a certificate table is factually unsigned"
+
+    from obfuscator.authenticode import sign_pe
+    try:
+        signed = sign_pe(unsigned, str(cert_path), str(key_path))
+    except Exception as exc:
+        pytest.skip("signing backend unavailable: %r" % (exc,))
+    sp = tmp_path / "signed.sys"
+    sp.write_bytes(signed)
+    assert signature_status(str(sp)) == "valid", \
+        "a genuinely signed driver must verify as valid"
+
+    tampered = bytearray(signed)
+    tampered[200] ^= 0xFF
+    tp = tmp_path / "tampered.sys"
+    tp.write_bytes(bytes(tampered))
+    assert signature_status(str(tp)) == "invalid", \
+        "a driver modified after signing must read invalid -- " \
+        "unsigned-tampered drivers are the attack this evidence exists for"
 
 
 def test_get_file_version_failsoft_nonwindows():

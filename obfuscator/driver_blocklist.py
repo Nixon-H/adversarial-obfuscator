@@ -627,19 +627,53 @@ def get_file_version(path):
 
 def signature_status(path):
     # type: (object) -> object
-    """Live signature verdict for ``path``. ALWAYS None (unknown).
+    """Live signature verdict for ``path`` from REAL Authenticode inspection.
 
-    Deliberately unimplemented: a correct cert-chain validator does not
-    fit the trivial-ctypes budget, and mapping any WinVerifyTrust
-    nonzero return to 'invalid' would inflate confidence dishonestly
-    (unsigned-but-legit drivers fail verification routinely). Callers
-    with their own validator may pass verdicts via the ``signatures``
-    override of check_names_evidence(). Never raises.
+    LA-1518: the pre-fix implementation always returned None (unknown), so
+    signature confidence could only come from caller-supplied override
+    maps, never from driver inspection. The repository already carries a
+    full structural Authenticode verifier (authenticode_verify.py) --
+    this wires it in. Verdicts:
+
+    - ``"valid"``   -- embedded signature verifies: structure, PE-digest
+                       equality, signed attributes, openssl signer signature.
+    - ``"unsigned"`` -- the image carries no certificate table at all.
+                       This is a fact about the file, not a confidence
+                       judgement: unsigned-but-legit drivers ARE unsigned.
+    - ``"invalid"`` -- a certificate table exists but verification fails
+                       (tampered-after-signing digest mismatch, malformed
+                       CMS, or signer verification failure).
+    - ``None``      -- unreadable, not a PE, or verification infrastructure
+                       unavailable: genuinely unknown, reported as such.
+
+    Cert-chain trust (CA vs self-signed) is a separate question this does
+    not answer; it establishes cryptographic integrity, not trust-anchor
+    membership. Never raises.
     """
     try:
-        return None
+        with open(path, "rb") as handle:
+            data = handle.read()
     except Exception:
         return None
+    try:
+        from obfuscator.authenticode_verify import verify_pe_signature
+    except Exception:
+        return None
+    try:
+        out = verify_pe_signature(data)
+    except Exception:
+        return None
+    reason = out.get("reason") or ""
+    if out.get("ok"):
+        return "valid"
+    if "no certificate table" in reason:
+        return "unsigned"
+    if out.get("cert_bytes"):
+        # a certificate table exists but verification failed -- real
+        # negative evidence, distinct from unsigned
+        return "invalid"
+    # not a PE / truncated / unparseable: unknown, not fabricated
+    return None
 
 
 def check_names_evidence(names=None, paths=None, versions=None,

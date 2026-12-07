@@ -2107,3 +2107,9 @@ def test_la1516_production_subtraction():
     src = open(ROOT + "/scripts/build.py", encoding="utf-8").read()
     assert "def _subtract_disabled_rea_features" in src
     assert "_subtract_disabled_rea_features(opts, protection_cfg)" in src
+
+
+def test_la1518_real_signature_inspection():
+    src = open(ROOT + "/obfuscator/driver_blocklist.py", encoding="utf-8").read()
+    assert "verify_pe_signature" in src
+    assert "ALWAYS None" not in src
