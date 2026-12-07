@@ -2,30 +2,33 @@
 micro_fragment.py
 
 Purpose:
-Implements micro-fragment execution: code is split into tiny encrypted
-fragments that are decrypted, executed, and wiped one at a time. Each
-fragment is encrypted with a sequence key derived from the fragment
-index and a master secret, ensuring that only the correct fragment can
-be decrypted at the correct position.
+Implements micro-fragment execution: source-level code fragments are
+encrypted, authenticated, decrypted, executed, and wiped one at a time.
+Fragment position, plaintext length, and ciphertext are HMAC-authenticated
+before decryption.
 
 Architectural Role:
 Fine-grained code protection layer within the fragment subsystem.
-While FragmentCompiler (fragment_compiler.py) handles large bytecode
-fragments with cryptographic chain binding, MicroFragmentExecutor
-operates at the individual source-line level with per-fragment
-encryption. Supports both ordered and randomized (oblivious) execution.
+While FragmentCompiler (fragment_compiler.py) handles large uninterpreted
+byte ranges with cryptographic chain binding, MicroFragmentExecutor
+operates at the complete-top-level-statement level. Supports both ordered
+and dependency-respecting randomized execution.
 
 Dependencies:
-hashlib, os, random, struct
+hashlib, hmac, os, random, struct
 
-Security Relevance:
-Implements Item 50: Micro-fragment execution. At any point, only a few
-lines of code exist in plaintext memory. After execution, the decrypted
-state is immediately zeroed. Randomized execution (execute_all_randomized)
-further obfuscates the execution order using commutative reduction.
+Security boundary:
+Keys are independent SHA-256 outputs derived from one persistent master
+key and the fragment index.  This is NOT forward secrecy: compromise of
+the master key (or of the executor object before erasure) decrypts every
+fragment.  HMAC authenticates position/length/ciphertext against tampering,
+but provides no protection once that master key is known.  Python cannot
+honestly erase immutable bytes/str copies or interpreter allocator residue;
+only the mutable staging and encrypted payload buffers are wiped in place.
 """
 
 import hashlib
+import hmac
 import os
 import random
 import struct
@@ -38,12 +41,32 @@ def _derive_sequence_key(master_key: bytes, fragment_index: int) -> bytes:
 
     key = SHA-256(master_key || big-endian fragment_index)
 
-    Each fragment index produces a unique key. The key for fragment N
-    cannot be computed from the key for fragment N+1 (one-way property
-    of SHA-256).
+    Each fragment index produces a distinct independent key.  SHA-256
+    prevents reversing one derived key to the master key, but this is not
+    forward secrecy: anyone holding the persistent master key can derive
+    every fragment key.
     """
     h = hashlib.sha256(master_key)
     h.update(struct.pack(">Q", fragment_index))
+    return h.digest()
+
+
+def _derive_authentication_key(master_key: bytes) -> bytes:
+    """Derive the separated HMAC key for fragment position/ciphertext tags."""
+    return hashlib.sha256(b"micro-fragment-authentication-v1" + master_key).digest()
+
+
+def _fragment_auth_tag(
+    master_key: bytes,
+    fragment_index: int,
+    plaintext_len: int,
+    ciphertext: bytes,
+) -> bytes:
+    """Authenticate fragment position, plaintext length, and ciphertext."""
+    auth_key = _derive_authentication_key(master_key)
+    h = hmac.new(auth_key, digestmod=hashlib.sha256)
+    h.update(struct.pack(">QQ", fragment_index, plaintext_len))
+    h.update(bytes(ciphertext))
     return h.digest()
 
 
@@ -71,15 +94,18 @@ class MicroFragment:
 
     Attributes:
         index: Ordinal position in the fragment sequence.
-        encrypted: AES-CTR encrypted fragment payload.
-        plaintext_len: Length of the original plaintext (used for
-                       integrity verification after decryption).
+        encrypted: Payload encrypted with the custom SHA-256-counter XOR
+                   stream implemented in this module (not AES-CTR).
+        plaintext_len: Length of the original plaintext.  The HMAC tag
+                       authenticates this length and the ciphertext.
+        auth_tag: HMAC-SHA256 over index, plaintext_len, and ciphertext.
         executed: Whether this fragment has been successfully executed.
     """
 
-    __slots__ = ("index", "encrypted", "plaintext_len", "executed")
+    __slots__ = ("index", "encrypted", "plaintext_len", "auth_tag", "executed")
 
-    def __init__(self, index: int, encrypted: bytes, plaintext_len: int):
+    def __init__(self, index: int, encrypted: bytes, plaintext_len: int,
+                 auth_tag: Optional[bytes] = None):
         """
         Initialize a micro-fragment.
 
@@ -87,6 +113,9 @@ class MicroFragment:
             index: Ordinal fragment position.
             encrypted: Encrypted payload bytes.
             plaintext_len: Original plaintext length.
+            auth_tag: HMAC position/ciphertext authentication tag.  Legacy
+                      manually-constructed fragments may omit it, but the
+                      executor fails closed rather than decrypting them.
         """
         self.index = index
         self.plaintext_len = plaintext_len
@@ -94,6 +123,7 @@ class MicroFragment:
         # real in-place zeroization rather than rebinding a name while the
         # immutable ciphertext object keeps its contents until GC.
         self.encrypted = bytearray(encrypted)
+        self.auth_tag = bytearray(auth_tag or b"")
         self.executed = False
 
 
@@ -121,14 +151,19 @@ class MicroFragmentExecutor:
       - IR instruction fragmentation (fragment_ir_instructions): groups
         1-3 IR instructions per fragment with variable sizing.
 
-    Security properties:
-      - Each fragment key is derived from its index (forward secrecy).
+    Security properties and boundaries:
+      - Fragment position, plaintext length, and ciphertext are HMAC-SHA256
+        authenticated before decryption; position substitution and ciphertext
+        tampering fail closed.
+      - Keys are independent index-derived outputs from a persistent master
+        key.  This is not forward secrecy: compromise of the master key
+        decrypts every fragment.
       - The mutable decrypted staging buffer and mutable encrypted payload
         buffers are zeroed after execution.  Python cannot honestly promise
         erasure of immutable bytes/str copies, derived keys, or interpreter
         allocator contents; those are outside the wipe boundary.
-      - Randomized execution order via execute_all_randomized with
-        commutative reduction for order-independent results.
+      - Randomized execution order via execute_all_randomized is a random
+        linear extension of data dependencies, not arbitrary permutation.
     """
 
     def __init__(self, master_key: Optional[bytes] = None,
@@ -144,6 +179,23 @@ class MicroFragmentExecutor:
         self.master_key = master_key or os.urandom(32)
         self.fragment_size = max(16, fragment_size)
         self.fragments: List[MicroFragment] = []
+
+    def _seal_fragment(self, index: int, plaintext: bytes) -> MicroFragment:
+        """Encrypt and authenticate one plaintext fragment."""
+        key = _derive_sequence_key(self.master_key, index)
+        encrypted = _xor_encrypt(plaintext, key)
+        tag = _fragment_auth_tag(self.master_key, index, len(plaintext), encrypted)
+        return MicroFragment(index, encrypted, len(plaintext), auth_tag=tag)
+
+    def verify_fragment(self, fragment: MicroFragment) -> bool:
+        """Verify position/length/ciphertext authentication before use."""
+        if len(fragment.auth_tag) != hashlib.sha256().digest_size:
+            return False
+        if len(fragment.encrypted) != fragment.plaintext_len:
+            return False
+        expected = _fragment_auth_tag(
+            self.master_key, fragment.index, fragment.plaintext_len, fragment.encrypted)
+        return hmac.compare_digest(bytes(fragment.auth_tag), expected)
 
     def fragment_code(self, code: str) -> List[MicroFragment]:
         """
@@ -179,18 +231,16 @@ class MicroFragmentExecutor:
         for stmt in statements:
             stmt_size = len(stmt.encode("utf-8"))
             if current_size + stmt_size > self.fragment_size and current_chunk:
-                enc = _xor_encrypt(current_chunk.encode("utf-8"),
-                                   _derive_sequence_key(self.master_key, index))
-                self.fragments.append(MicroFragment(index, enc, len(current_chunk.encode("utf-8"))))
+                plaintext = current_chunk.encode("utf-8")
+                self.fragments.append(self._seal_fragment(index, plaintext))
                 index += 1
                 current_chunk = ""
                 current_size = 0
             current_chunk += stmt
             current_size += stmt_size
         if current_chunk:
-            enc = _xor_encrypt(current_chunk.encode("utf-8"),
-                               _derive_sequence_key(self.master_key, index))
-            self.fragments.append(MicroFragment(index, enc, len(current_chunk.encode("utf-8"))))
+            plaintext = current_chunk.encode("utf-8")
+            self.fragments.append(self._seal_fragment(index, plaintext))
         return self.fragments
 
     def execute_fragment(self, fragment: MicroFragment,
@@ -199,19 +249,28 @@ class MicroFragmentExecutor:
         Decrypt, execute, and wipe a single fragment.
 
         Steps:
-        1. Derive the fragment key from its index.
-        2. Decrypt using XOR stream cipher.
-        3. Verify plaintext length matches expected.
+        1. Check the plaintext/ciphertext length shape.
+        2. Verify the HMAC over fragment position, length, and ciphertext.
+        3. Derive the fragment key from its index and decrypt.
         4. Execute via exec() in the provided namespaces.
         5. Wipe the mutable plaintext staging buffer (immutable decode
            copies are a documented Python boundary, not claimed erasure).
         6. Set fragment.executed = True on success.
         """
+        if len(fragment.encrypted) != fragment.plaintext_len:
+            # For this stream construction ciphertext length is plaintext
+            # length.  This shape check needs no decryption and preserves a
+            # precise structural error before authentication is even possible.
+            return (False, f"fragment {fragment.index}: expected "
+                           f"{fragment.plaintext_len} bytes, got {len(fragment.encrypted)}")
+        if not self.verify_fragment(fragment):
+            return (False, f"fragment {fragment.index}: authentication failed")
         key = _derive_sequence_key(self.master_key, fragment.index)
         plaintext = bytearray(_xor_encrypt(fragment.encrypted, key))
         if len(plaintext) != fragment.plaintext_len:
-            # An assert here vanished under `python -O`, and a length
-            # mismatch means the key or the fragment is wrong.
+            # Defense in depth: the shape check above already makes this
+            # unreachable for the current stream cipher, but decryption must
+            # never silently truncate or pad if that construction changes.
             return (False, f"fragment {fragment.index}: expected "
                            f"{fragment.plaintext_len} bytes, got {len(plaintext)}")
         try:
@@ -279,9 +338,7 @@ class MicroFragmentExecutor:
             chunk_size = min((i % 3) + 1, len(instructions) - i)
             chunk = "\n".join(instructions[i:i + chunk_size])
             chunk_bytes = chunk.encode("utf-8")
-            key = _derive_sequence_key(self.master_key, index)
-            enc = _xor_encrypt(chunk_bytes, key)
-            self.fragments.append(MicroFragment(index, enc, len(chunk_bytes)))
+            self.fragments.append(self._seal_fragment(index, chunk_bytes))
             index += 1
             i += chunk_size
         return self.fragments
@@ -299,6 +356,8 @@ class MicroFragmentExecutor:
         for frag in self.fragments:
             key = _derive_sequence_key(self.master_key, frag.index)
             try:
+                if not self.verify_fragment(frag):
+                    raise ValueError("fragment authentication failed")
                 plain = _xor_encrypt(frag.encrypted, key).decode("utf-8")
                 tree = _ast.parse(plain)
             except Exception:

@@ -1,18 +1,21 @@
-"""Fragment Compiler — splits bytecode into encrypted fragments with chain binding.
+"""Fragment Compiler — encrypted fragmentation of uninterpreted byte ranges.
 
-Fragment A → decrypt → execute → wipe
-Fragment B → decrypt → execute → wipe
-Fragment C → decrypt → execute → wipe
+This module is a cryptographic fragmentation primitive only.  It splits an
+opaque byte string into ranges and encrypts/decrypts those ranges with
+chain-bound keys.  It does NOT implement an execute-then-wipe lifecycle:
+there is no executor, no register-state transfer, no plaintext lifetime
+management, no wiping of caller-held plaintext/keys, and no validation that
+decrypted ranges are executable.  Those properties are architecturally
+unavailable here because the input is uninterpreted bytes with no ISA or
+runtime contract.
 
-Boundary note: this compiler performs fragmentation, encryption, and
-decryption only.  It does not execute fragments and cannot wipe plaintext
-or keys held by callers.  The execution-time wipe boundary belongs to
-micro_fragment.MicroFragmentExecutor, and even there Python immutable
-bytes/str copies are documented non-erasable residue.
+The separate ``micro_fragment.MicroFragmentExecutor`` implements a narrower
+source-level decrypt/exec/wipe lifecycle for complete Python top-level
+statements, with its own documented immutable-object erasure boundary.
 
-Each fragment key is derived from the *previous fragment's output*, creating
+Each fragment key is derived from the *previous fragment's content digest*, creating
 cryptographic fragment binding: recovering one fragment is insufficient
-because you cannot decrypt the next without the previous fragment's output.
+because you cannot decrypt the next without the previous fragment's content digest.
 
 TWIN: scripts/fragment/micro_fragment.py (per-line fragments, index-derived
 keys, no chaining) and scripts/binding/crypto_binding.py (context-bound
@@ -223,6 +226,25 @@ class FragmentCompiler:
         self.chain_key = chain_key or os.urandom(32)
         self.analyzer = FragmentAnalyzer(min_instructions, max_instructions)
         self.next_key_slot = 0
+
+    @staticmethod
+    def execution_capability_report() -> dict:
+        """Machine-readable honest boundary for execution-related claims."""
+        return {
+            "byte_range_encryption": True,
+            "chain_bound_decryption": True,
+            "fragment_execution": False,
+            "register_state_transfer": False,
+            "plaintext_lifetime_control": False,
+            "plaintext_or_key_wiping": False,
+            "executable_validation": False,
+            "boundary": (
+                "inputs are uninterpreted byte ranges with no ISA/register/runtime "
+                "contract, so execution semantics are architecturally unavailable"),
+            "executable_alternative": (
+                "micro_fragment.MicroFragmentExecutor for complete top-level "
+                "Python statements, subject to its documented Python memory boundary"),
+        }
 
     def compile_all(
         self,

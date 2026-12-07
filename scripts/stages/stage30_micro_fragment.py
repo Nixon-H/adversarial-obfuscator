@@ -56,6 +56,9 @@ def stage_micro_fragment(code: str, opts) -> dict:
         from scripts.fragment.micro_fragment import _derive_sequence_key, _xor_encrypt
         reconstructed = b""
         for frag in executor.fragments:
+            if not executor.verify_fragment(frag):
+                raise RuntimeError(
+                    "micro-fragment authentication failed during build validation")
             key = _derive_sequence_key(executor.master_key, frag.index)
             reconstructed += _xor_encrypt(frag.encrypted, key)
         if reconstructed != code.encode("utf-8"):
@@ -72,6 +75,9 @@ def stage_micro_fragment(code: str, opts) -> dict:
             "fragment_size": fragment_size,
             "total_fragments": len(executor.fragments),
             "roundtrip_validated": True,
+            "fragment_authentication": "HMAC-SHA256 over position/length/ciphertext",
+            "forward_secrecy": False,
+            "key_boundary": "one persistent master key can derive every fragment key",
             "enabled": True,
         }
         mf_config_path = os.path.join(BUILD_DIR, "micro_fragment_config.json")
