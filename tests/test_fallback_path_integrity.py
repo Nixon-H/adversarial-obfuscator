@@ -144,6 +144,97 @@ def test_clean_host_keeps_the_real_join_helper():
     assert "_nx_join_real" not in ns
 
 
+def _extract_guard_block(src):
+    """The hostile-host guard fragment exactly as emitted -- from the
+    negated harden call through the stream wrapper. Extracted rather than
+    patched: editing loader source trips the self-integrity kill-ladder
+    (measured: rc=137), which is the gate working as designed."""
+    # line-based extraction: regex \s matches newlines and once swallowed
+    # the trailing `except: os._exit(137)` kill-ladder into the fragment
+    # (measured rc=137). Walk physical lines instead: the guard line plus
+    # every following line that is more indented than the guard itself.
+    lines = src.splitlines(keepends=True)
+    start = None
+    for i, line in enumerate(lines):
+        if re.match(r"\s*if not [^\n(]+\(\):\s*$", line):
+            following = "".join(lines[i + 1:i + 4])
+            if "_nx_join_real" in following:
+                start = i
+                break
+    assert start is not None, "precondition: the negated hostile-host guard exists"
+    guard_indent = len(lines[start]) - len(lines[start].lstrip())
+    body = [lines[start]]
+    for line in lines[start + 1:]:
+        if line.strip() == "":
+            break
+        indent = len(line) - len(line.lstrip())
+        if indent <= guard_indent:
+            break
+        body.append(line)
+    fragment = "".join(body)
+    assert "_nx_join_real" in fragment, (
+        "the extracted block is not the join-poison wrapper")
+    assert "_exit" not in fragment, (
+        "the extraction swallowed the kill-ladder -- extraction is broken")
+    import textwrap
+    return textwrap.dedent(fragment)
+
+
+def test_hostile_host_poisons_the_join_key_behaviorally():
+    """LA-1458: the guard must be evaluated in controlled hostile/clean
+    states -- regex shape never proved the poisoning happens or works.
+    The emitted fragment is exec'd verbatim against stub join helpers,
+    with the harden probe name bound to a controlled callable."""
+    src, _, _ = _loader(section_split=True, section_count=4)
+    block = _extract_guard_block(src)
+    # bind the probe name to hostile (False) by extracting it from the fragment
+    probe = re.match(r"if not ([^\n(]+)\(\):", block).group(1)
+
+    def stub_join(_p, _k):
+        return b"joined-real"
+
+    def stub_stream(_p, _k):
+        return b"stream-real"
+
+    ns = {probe: lambda: False,  # hostile host
+          "_nx_section_join": stub_join,
+          "_nx_section_stream": stub_stream}
+    exec(compile(block, "<guard>", "exec"), ns)
+    assert "_nx_join_real" in ns, "hostile state did not engage the wrapper"
+    # the wrapper must poison: probe what key it forwards
+    received = []
+
+    def recording_real(_p, _k):
+        received.append(bytes(_k))
+        return b"joined"
+
+    ns["_nx_join_real"] = recording_real
+    probe_key = bytes(range(32))
+    ns["_nx_section_join"]("probe", probe_key)
+    assert received, "the wrapper never reached the real join"
+    expected = bytes(b ^ 0x5A for b in probe_key)
+    assert received[0] == expected, (
+        "the poisoned key is not the 0x5A-masked key -- inverted or "
+        "ineffective poisoning passes the textual shape")
+    assert received[0] != probe_key, "the key passed through unpoisoned"
+
+
+def test_clean_host_join_is_unpoisoned_behaviorally():
+    """The clean direction: probe True means the wrapper never engages."""
+    src, _, _ = _loader(section_split=True, section_count=4)
+    block = _extract_guard_block(src)
+    probe = re.match(r"if not ([^\n(]+)\(\):", block).group(1)
+    sentinel_join = lambda _p, _k: b"clean"  # noqa: E731
+    ns = {probe: lambda: True,  # clean host
+          "_nx_section_join": sentinel_join,
+          "_nx_section_stream": lambda _p, _k: b"cleanstream"}
+    exec(compile(block, "<guard>", "exec"), ns)
+    assert "_nx_join_real" not in ns, (
+        "clean state engaged the wrapper -- every clean host is poisoned")
+    assert ns["_nx_section_join"] is sentinel_join, (
+        "the clean-host join helper was replaced")
+
+
 # --- 3. the data transform must not rewrite external dict keys --------------
 
 def _protect(source, level=3):

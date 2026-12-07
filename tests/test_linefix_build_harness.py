@@ -1970,3 +1970,10 @@ def test_la1455_node_conflict_refused():
     assert "conflicting duplicate node" in src
     tsrc = open(ROOT + "/tests/test_knowledge_graph.py", encoding="utf-8").read()
     assert 'label == "First"' in tsrc  # original survives
+
+
+def test_la1458_behavioral_guard():
+    src = open(ROOT + "/tests/test_fallback_path_integrity.py", encoding="utf-8").read()
+    assert "test_hostile_host_poisons_the_join_key_behaviorally" in src
+    assert "test_clean_host_join_is_unpoisoned_behaviorally" in src
+    assert '"_exit" not in fragment' in src  # extraction safety assert
