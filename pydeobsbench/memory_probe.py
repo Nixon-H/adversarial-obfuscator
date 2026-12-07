@@ -102,6 +102,12 @@ def _readable_private_maps(pid):
         # writable data) -- that is what this probe should measure.
         if path and "w" not in perms:
             continue
+        # LA-1111: the function contracts to yield PRIVATE mappings but the
+        # pre-fix never inspected the p/s bit -- writable SHARED mappings
+        # (including file-backed shared memory) were scanned, conflating
+        # external file contents with process-private plaintext.
+        if len(perms) >= 4 and perms[3] != "p":
+            continue
         yield lo, hi, perms, path
 
 
@@ -286,6 +292,13 @@ def probe_memory_extraction(artefact_path, target=None, timeout=180,
                     distinct.add((lo, path))
                     regions_seen.add(path or "[anon]")
                     off = 0
+                    # LA-1110: chunks were scanned independently, so a needle
+                    # straddling the 1 MiB boundary was invisible though a
+                    # real memory dump contains it contiguously.  Each scan
+                    # now prepends the previous chunk's tail (max needle
+                    # length - 1 bytes), closing the boundary exactly.
+                    max_needle = max((len(n) for n in needles), default=0)
+                    carry = b""
                     while off < size:
                         want = min(_READ_CHUNK, size - off)
                         blob = _dump_region(memfd, lo + off, want)
@@ -293,9 +306,13 @@ def probe_memory_extraction(artefact_path, target=None, timeout=180,
                             read_failures += 1
                             break
                         read_bytes += len(blob)
-                        found = _scan_blob(blob, needles)
+                        window = carry + blob
+                        found = _scan_blob(window, needles)
+                        # boundary-straddling hits count once: dedupe by
+                        # the per-snapshot set semantics already present
                         for f in found:
                             (snap_secret if f in secrets else snap_name).add(f)
+                        carry = blob[-(max_needle - 1):] if max_needle > 1 else b""
                         off += len(blob)
                 sample_secret_hits.append(snap_secret)
                 sample_name_hits.append(snap_name)

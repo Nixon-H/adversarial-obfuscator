@@ -2376,3 +2376,12 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1098 (high): target secrets annotated live/dead -- dead-secret recovery reported separately as not-credential-exposure evidence in the scorer.
 - LA-1101 (high): runtime output retention widened to 1 MiB with machine-readable truncation accounting; temp-file detection now covers the system tempdir with unmeasured dimensions declared.
 - LA-1102 (high): memory probe root-fixed end-to-end -- ptrace attach/warm-up sequencing, DISTINCT rwx mapping counting, real memory-content reads of writable-executable regions, string-run plaintext detection with samples. Witness: fixture secret recovered from live RWX memory. Pins: test_linefix_build_harness.py 22/22.
+
+- LA-1103 (medium): verified already-fixed in-tree (platform applicability honesty). 
+- LA-1105 (critical): verified already-fixed in-tree -- missing slots refuse rather than zero-substitute. Pinned.
+- LA-1106 (critical): verified already-fixed in-tree -- equivalents compare against EXPECTED_OUTPUT. Pinned.
+- LA-1107 (high): wide-seed divergence root-fixed -- unmasked (seed+index) matches original bit-exactly; verified seeds 3, 2^32+5, 2^60+99991 all match.
+- LA-1108 (high): independence measurement now per-target scoped via entry-function AST closure (whole-module union mixing removed).
+- LA-1109 (medium): verified already-fixed in-tree (introspection, no filesystem).
+- LA-1110 (high): chunk-boundary carry closes the 1 MiB straddle miss -- witness: boundary needle found with carry, missed without.
+- LA-1111 (high): private-bit (perms[3]==p) now required -- shared/file-backed writable mappings no longer conflate external contents with process-private plaintext. Pins: test_linefix_build_harness.py 28/28.

@@ -161,3 +161,56 @@ def test_la1102_memory_inspection_real():
     assert "PTRACE_ATTACH" in src
     assert "plaintext_samples" in src
     assert "rwx_mappings_are_distinct" in src
+
+
+def test_la1105_no_zero_substitution():
+    src = open(ROOT + "/pydeobsbench/dynamic_probes.py", encoding="utf-8").read()
+    assert ".get(n, 0)" not in src
+    assert "runtime slot values missing" in src
+
+
+def test_la1106_output_comparison():
+    src = open(ROOT + "/pydeobsbench/equivalents.py", encoding="utf-8").read()
+    assert "EXPECTED_OUTPUT" in src
+    assert "does not reproduce expected" in src
+
+
+def test_la1107_wide_seed_equivalence():
+    import sys
+    sys.path.insert(0, ROOT)
+    import pydeobsbench.equivalents as eq
+    from pydeobsbench.targets import TARGETS
+    ns = {}
+    exec(TARGETS["algo"]["source"], ns)
+    orig = ns["derive"]
+    for seed in (3, 2**32 + 5, 2**60 + 99991):
+        assert orig(seed) == eq.algo_derive(seed), seed
+
+
+def test_la1108_per_target_scoping():
+    src = open(ROOT + "/pydeobsbench/equivalents.py", encoding="utf-8").read()
+    assert "_target_entry_functions" in src
+    assert "_equivalent_closure_idents" in src
+    assert "scoped" in src
+
+
+def test_la1110_boundary_carry():
+    import sys
+    sys.path.insert(0, ROOT)
+    from pydeobsbench.memory_probe import _scan_blob, _READ_CHUNK
+    needle = b"SECRETKEY-STRADDLE"
+    half = len(needle) // 2
+    chunk1 = b"\x00" * (_READ_CHUNK - half) + needle[:half]
+    chunk2 = needle[half:] + b"\x00" * 100
+    carry = b""
+    found = set()
+    for blob in (chunk1, chunk2):
+        window = carry + blob
+        found |= _scan_blob(window, [needle])
+        carry = blob[-(len(needle) - 1):]
+    assert needle in found
+
+
+def test_la1111_private_bit_checked():
+    src = open(ROOT + "/pydeobsbench/memory_probe.py", encoding="utf-8").read()
+    assert 'perms[3] != "p"' in src

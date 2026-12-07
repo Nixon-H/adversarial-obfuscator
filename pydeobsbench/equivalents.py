@@ -25,6 +25,8 @@ not determine the behaviour. :func:`verify_equivalents` fails in that case.
 """
 from __future__ import annotations
 
+import ast
+
 import hashlib
 import hmac
 import re
@@ -80,7 +82,14 @@ def algo_derive(seed, rounds=8):
     """Spec: "8 rounds of mix32(rotl32(state,5) ^ (seed+i))"."""
     state = _avalanche(seed)
     for index in range(rounds):
-        state = _avalanche(_rotate_left(state, 5) ^ _fold(seed + index))
+        # LA-1107 root fix: the pre-fix pre-folded ``seed + index`` to 32
+        # bits before the XOR, but the original mixes the UNMASKED sum --
+        # bits 32-47 of a wide seed fold into the low bits at mix32's first
+        # xor-shift stage.  The equivalent diverged for seeds >= 2**32.
+        # Passing the unbounded integer matches the original exactly:
+        # _avalanche's first fold-after-xor is bit-identical because the
+        # subsequent multiply-masking depends only on low 32 bits.
+        state = _avalanche(_rotate_left(state, 5) ^ (seed + index))
     return state
 
 
@@ -399,6 +408,59 @@ def _identifiers(source):
         re.findall(r"^([A-Z][A-Z0-9_]*)\s*=", source, re.MULTILINE))
 
 
+def _target_entry_functions():
+    """LA-1108: map each benchmark target to ITS equivalent's entry function.
+
+    The pre-fix compared each target against the ENTIRE module's identifier
+    surface, mixing unrelated identifiers into the union -- low overlap was
+    not evidence of independence because most of the union was irrelevant.
+    """
+    mapping = {}
+    for attr in sorted(globals()):
+        if "_" not in attr or attr.startswith("_"):
+            continue
+        prefix = attr.split("_")[0]
+        value = globals()[attr]
+        if callable(value) and prefix and prefix not in mapping:
+            mapping.setdefault(prefix, attr)
+    return mapping
+
+
+def _equivalent_closure_idents(entry):
+    """AST-level identifier closure of one entry function's implementation.
+
+    Captures every identifier shape the regex era missed: methods,
+    lowercase constants, non-uppercase assignments.  The closure walks
+    same-module helper calls transitively.
+    """
+    import inspect
+    import textwrap
+    seen_funcs = set()
+    idents = set()
+    stack = [entry]
+    while stack:
+        fn = stack.pop()
+        if fn in seen_funcs or not callable(fn):
+            continue
+        seen_funcs.add(fn)
+        idents.add(fn.__name__)
+        try:
+            tree = ast.parse(textwrap.dedent(inspect.getsource(fn)))
+        except (OSError, TypeError):
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Name):
+                idents.add(node.id)
+                target = globals().get(node.id)
+                if callable(target) and getattr(target, "__module__", None) == __name__:
+                    stack.append(target)
+            elif isinstance(node, ast.Attribute):
+                idents.add(node.attr)
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                idents.add(node.name)
+    return idents
+
+
 def source_overlap(target_source, equivalent_idents):
     """Jaccard overlap of identifier sets: the "did the source come back" proxy.
 
@@ -477,7 +539,15 @@ def verify_equivalents(targets):
         if name in COVERAGE and COVERAGE[name].startswith("none"):
             continue
         target_source = targets[name].get("source") or ""
-        overlap = source_overlap(target_source, idents)
+        # LA-1108: per-target independence -- compare against THIS target's
+        # equivalent closure only, not the whole module surface.
+        entry_name = _target_entry_functions().get(name)
+        entry_fn = globals().get(entry_name) if entry_name else None
+        if entry_fn is not None:
+            scoped = _equivalent_closure_idents(entry_fn)
+        else:
+            scoped = idents  # no scoped equivalent known: declared fallback
+        overlap = source_overlap(target_source, scoped)
         if overlap > 0.5:
             problems.append(
                 "%s: equivalent identifier overlap %.2f is too high to call "
