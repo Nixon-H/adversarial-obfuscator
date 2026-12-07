@@ -20,8 +20,13 @@ def compute_program_distance(bp1: MatrixBranchingProgram, bp2: MatrixBranchingPr
         a = m1[i] if i < len(m1) else np.zeros_like(m1[0]) if m1 else np.zeros((1, 1))
         b = m2[i] if i < len(m2) else np.zeros_like(m2[0]) if m2 else np.zeros((1, 1))
         if a.shape != b.shape:
-            a = _pad_to(a, max(a.shape[0], b.shape[0]))
-            b = _pad_to(b, max(a.shape[0], b.shape[0]))
+            # LA-628: the pre-fix padded a first, then computed b's target
+            # from the ALREADY-MUTATED a.shape -- the two matrices could
+            # end up padded to different sizes and the subtraction either
+            # broadcast wrongly or raised.  Compute the shared target first.
+            target = max(a.shape[0], b.shape[0])
+            a = _pad_to(a, target)
+            b = _pad_to(b, target)
         total += float(np.linalg.norm(a - b, ord='fro'))
     return total / max(max_len, 1)
 
@@ -31,9 +36,11 @@ def compute_entropy(bp: MatrixBranchingProgram) -> float:
 
     NOTE: MEASURED metric — higher values indicate more randomness in coefficients.
     """
+    # LA-628: bit-1 branch coefficients now included
     all_coeffs = []
-    for m0, _m1 in bp.matrices:
+    for m0, m1 in bp.matrices:
         all_coeffs.extend(m0.flatten().tolist())
+        all_coeffs.extend(m1.flatten().tolist())
     if not all_coeffs:
         return 0.0
 
@@ -41,8 +48,17 @@ def compute_entropy(bp: MatrixBranchingProgram) -> float:
     if all_coeffs.std() < 1e-10:
         return 0.0
 
-    normalized = (all_coeffs - all_coeffs.mean()) / (all_coeffs.std() + 1e-10)
-    counts, _ = np.histogram(normalized, bins=20, range=(-3, 3))
+    # LA-628: the pre-fix z-score normalized before histogramming, which
+    # forces EVERY coefficient set into the same mean-0/std-1 shape --
+    # the histogram then measured the normalization, not the randomness,
+    # and constant-scaled programs became indistinguishable.  Entropy is
+    # now computed on the raw coefficient distribution over a fixed
+    # data-derived bin range, preserving genuine distributional differences.
+    lo = float(all_coeffs.min())
+    hi = float(all_coeffs.max())
+    if hi - lo < 1e-12:
+        return 0.0
+    counts, _ = np.histogram(all_coeffs, bins=20, range=(lo, hi))
     total = float(counts.sum())
     if total == 0:
         return 0.0
@@ -81,9 +97,17 @@ def indistinguishability_score(
 
 
 def _flatten_matrices(bp: MatrixBranchingProgram) -> list[np.ndarray]:
+    """Flatten the program's matrices for measurement.
+
+    LA-628: the pre-fix dropped every m1 -- HALF the branching program
+    (the entire bit-1 branch) was invisible to both the distance metric
+    and the entropy measure, so two programs differing only in their
+    bit-1 behavior measured as identical.  Both branches now interleave.
+    """
     result = []
-    for m0, _m1 in bp.matrices:
+    for m0, m1 in bp.matrices:
         result.append(m0)
+        result.append(m1)
     return result
 
 

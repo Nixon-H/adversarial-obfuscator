@@ -78,7 +78,11 @@ def randomize_bp(matrices: list[np.ndarray]) -> list[np.ndarray]:
         return list(matrices)
 
     d = matrices[0].shape[0]
-    rng = np.random.default_rng()
+    # LA-627: seed from 256 bits of secrets entropy -- PCG64 is not a
+    # CSPRNG and state recovery predicts all output; this is
+    # research-grade obfuscation math, not production cryptography.
+    import secrets as _secrets
+    rng = np.random.default_rng(_secrets.randbits(256))
 
     rand_mats = [_random_invertible(d, rng) for _ in range(n - 1)]
 
@@ -116,7 +120,11 @@ def randomize_bp_pairs(pairs: list) -> list:
         return list(pairs)
 
     d = pairs[0][0].shape[0]
-    rng = np.random.default_rng()
+    # LA-627: seed from 256 bits of secrets entropy -- PCG64 is not a
+    # CSPRNG and state recovery predicts all output; this is
+    # research-grade obfuscation math, not production cryptography.
+    import secrets as _secrets
+    rng = np.random.default_rng(_secrets.randbits(256))
     rand_mats = [_random_invertible(d, rng) for _ in range(n - 1)]
 
     result = []
@@ -134,16 +142,36 @@ def randomize_bp_pairs(pairs: list) -> list:
     return result
 
 
-def _random_invertible(d: int, rng: np.random.Generator) -> np.ndarray:
-    for _attempt in range(100):
+def _random_invertible(d: int, rng: np.random.Generator,
+                       max_condition: float = 1e6) -> np.ndarray:
+    """Sample a random invertible matrix with bounded condition number.
+
+    LA-627: the pre-fix used an m @ m.T + cI construction that (a) biased
+    the distribution toward symmetric positive-definite matrices -- the
+    conjugating matrices of Kilian randomization are supposed to be
+    indistinguishable from random invertible matrices, and an SPD-only
+    distribution is a distinguisher -- and (b) silently fell back to the
+    IDENTITY matrix after 100 failed attempts, producing non-random
+    output exactly where randomness was the security parameter.  Entries
+    are now uniform Gaussian with rejection on ill-conditioned or
+    singular samples; failure to sample raises rather than degrading.
+    """
+    for _attempt in range(1000):
         m = rng.standard_normal((d, d))
-        m = m @ m.T + np.eye(d) * 0.1
+        try:
+            cond = np.linalg.cond(m)
+        except np.linalg.LinAlgError:
+            continue
+        if not np.isfinite(cond) or cond > max_condition:
+            continue
         try:
             _ = np.linalg.inv(m)
             return m
         except np.linalg.LinAlgError:
             continue
-    return np.eye(d)
+    raise RuntimeError(
+        "failed to sample a well-conditioned invertible %dx%d matrix "
+        "after 1000 attempts" % (d, d))
 
 
 def evaluate_bp(matrices: list[np.ndarray], input_vector: np.ndarray) -> np.ndarray:
