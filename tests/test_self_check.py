@@ -335,10 +335,16 @@ class TestSelfCheckerTests:
     """
     @staticmethod
     def _isolate_tests_root(monkeypatch, tmp_path):
-        """Point the auditor at a small synthetic repository test tree."""
+        """Point the auditor at a small synthetic repository test tree.
+
+        These tests exercise the probe's STANDALONE behavior, so they drop
+        the pytest-run marker: the production guard correctly skips nested
+        probes inside a real pytest run, and what remains to validate here
+        is exactly the standalone path."""
         import importlib
         checker_mod = importlib.import_module("scripts.self_check.checker")
         monkeypatch.setattr(checker_mod, "_ROOT", str(tmp_path))
+        monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
         tests_dir = tmp_path / "tests"
         tests_dir.mkdir(exist_ok=True)
         return tests_dir

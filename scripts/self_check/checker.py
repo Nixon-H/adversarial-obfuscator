@@ -362,6 +362,17 @@ class SelfChecker:
         """
         import subprocess
         result = {"evidence_kind": "sampled execution", "executed": False}
+        # Nested-execution guard: when the self-checker runs inside a pytest
+        # process (benchmark/integration tests driving auditor.run), these
+        # subprocess probes multiply catastrophically -- pytest-benchmark
+        # repeats the callable for calibration, so each iteration spawned
+        # minutes of nested pytest, hanging the enclosing suite for hours
+        # (the security-licensing partition stall). Inside pytest the
+        # pin-test signal is already being measured by the enclosing run;
+        # the probes exist for standalone operation.
+        if os.environ.get("PYTEST_CURRENT_TEST"):
+            result["skipped_nested_pytest"] = True
+            return result
         try:
             coll = subprocess.run(
                 [sys.executable, "-m", "pytest", "--co", "-q", tests_dir,
