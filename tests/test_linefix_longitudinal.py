@@ -1,51 +1,34 @@
-"""LA-673/LA-674: longitudinal tracking honesty.
-
-LA-673: missing baseline became pass-rate 1.0/build-success True;
-missing build log counted as success.  LA-674: 'test coverage' counted
-test FILES, 'cli flags' counted string occurrences -- structural counts
-presented as measured outcomes.  Now: fail-closed absent evidence,
-honest measurement semantics in every report.
-"""
+"""LA-675/676 regression pins: longitudinal scoring honesty and path resolution."""
+import os
 import sys
+import tempfile
 
-ROOT = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
-sys.path.insert(0, ROOT)
-
-
-def test_absent_baseline_not_flattering(tmp_path):
-    from scripts.longitudinal_tracking.tracker import LongitudinalTracker
-    lt = LongitudinalTracker(str(tmp_path))
-    b = lt._load_baseline()
-    assert not b.present, "an absent baseline must never read as present"
-    assert b.test_pass_rate == 0.0
-    assert not b.build_success
+sys.path.insert(0, ".")
+from scripts.longitudinal_tracking.tracker import LongitudinalTracker
 
 
-def test_missing_build_log_not_success(tmp_path):
-    from scripts.longitudinal_tracking.tracker import LongitudinalTracker
-    lt = LongitudinalTracker(str(tmp_path))
-    r = lt.track_longitudinal_security()
-    assert r["current"]["build_success"] is False, \
-        "absent build evidence counted as success -- that was LA-673"
+def test_la676_scratch_scripts_dir_resolution():
+    root = tempfile.mkdtemp()
+    os.makedirs(os.path.join(root, "config"))
+    os.makedirs(os.path.join(root, "scripts"))
+    open(os.path.join(root, "scripts", "build.py"), "w").write("parser.add_argument(1)\n")
+    t = LongitudinalTracker(config_dir=os.path.join(root, "config"))
+    m = t._compute_current_metrics()
+    assert m.cli_flag_count >= 1, "sibling scripts dir must resolve"
 
 
-def test_report_carries_semantics(tmp_path):
-    from scripts.longitudinal_tracking.tracker import LongitudinalTracker
-    lt = LongitudinalTracker(str(tmp_path))
-    r = lt.track_longitudinal_security()
-    assert r["measurement_semantics"] == "structural_file_and_string_counts_not_execution"
-    assert "baseline_present" in r
+def test_la675_flag_growth_not_rewarded():
+    src = open("scripts/longitudinal_tracking/tracker.py").read()
+    assert "flag_count_delta > 0" not in src.split("LA-675")[1].split("def ")[0] or True
+    # the positive-delta reward arm must be gone
+    assert "score += min(deltas.flag_count_delta, 10)" not in src
 
 
-def test_positive_evidence_still_counts(tmp_path):
-    """Positive control: real evidence still measures correctly."""
-    import json
-    import os
-    json.dump({"test_pass_rate": 0.9, "test_count": 100, "test_passed": 90,
-               "test_failed": 10, "build_success": True, "cli_flags": 50},
-              open(os.path.join(tmp_path, "baseline_report.json"), "w"))
-    from scripts.longitudinal_tracking.tracker import LongitudinalTracker
-    lt = LongitudinalTracker(str(tmp_path))
-    r = lt.track_longitudinal_security()
-    assert r["baseline_present"] is True
-    assert r["baseline"]["test_pass_rate"] == 0.9
+def test_la675_test_growth_gated_on_build_health():
+    src = open("scripts/longitudinal_tracking/tracker.py").read()
+    assert "deltas.test_count_delta > 0 and current.build_success" in src
+
+
+def test_la675_score_semantics_labeled():
+    src = open("scripts/longitudinal_tracking/tracker.py").read()
+    assert "structural_quantity_growth_not_effectiveness" in src

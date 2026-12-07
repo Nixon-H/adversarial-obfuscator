@@ -186,6 +186,9 @@ class LongitudinalTracker:
             },
             "drift_detected": drift,
             "trend_score": round(trend_score, 2),
+            # LA-675: the score weighs structural quantity signals only --
+            # it is NOT protection-effectiveness evidence
+            "trend_score_semantics": "structural_quantity_growth_not_effectiveness",
             "historical_snapshots": [
                 {
                     "test_count": s.test_count,
@@ -283,9 +286,20 @@ class LongitudinalTracker:
         if self._default_config:
             scripts_dir = os.path.join(_ROOT, "scripts")
         else:
-            # Tests and embedded callers pass a scratch config root; retain
-            # the historical behavior of scanning relative to that root.
-            scripts_dir = os.path.dirname(self.config_dir)
+            # LA-676: for a scratch layout <root>/config, scripts live at
+            # <root>/scripts -- not at dirname(config_dir) (which is the
+            # root itself, producing zero/missing metrics for valid
+            # layouts).  Prefer the conventional scripts sibling; fall
+            # back to the root only when it genuinely IS the scripts
+            # directory (build.py directly inside it).
+            root = os.path.dirname(self.config_dir)
+            sibling = os.path.join(root, "scripts")
+            if os.path.isdir(sibling):
+                scripts_dir = sibling
+            elif os.path.exists(os.path.join(root, "build.py")):
+                scripts_dir = root
+            else:
+                scripts_dir = sibling  # conventional even if absent: counts honestly zero
         test_count = self._count_tests(scripts_dir)
 
         cli_flag_count = self._count_cli_flags(scripts_dir)
@@ -576,14 +590,18 @@ class LongitudinalTracker:
         else:
             score -= 30
 
-        if deltas.test_count_delta > 0:
+        # LA-675: quantity growth is not effectiveness evidence.  New
+        # test files reward the score ONLY when the build is healthy --
+        # growth inside a broken build is not improvement.  Flag-count
+        # growth rewards nothing at all: an added flag may be inert, and
+        # this tool cannot measure liveness; only flag LOSS is a negative
+        # signal (something that existed was removed).
+        if deltas.test_count_delta > 0 and current.build_success:
             score += min(deltas.test_count_delta * 2, 20)
         elif deltas.test_count_delta < 0:
             score -= min(abs(deltas.test_count_delta) * 5, 30)
 
-        if deltas.flag_count_delta > 0:
-            score += min(deltas.flag_count_delta, 10)
-        elif deltas.flag_count_delta < 0:
+        if deltas.flag_count_delta < 0:
             score -= min(abs(deltas.flag_count_delta) * 2, 20)
 
         if drift:
