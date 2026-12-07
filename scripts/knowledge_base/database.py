@@ -56,9 +56,235 @@ class KnowledgeEntry:
     # report_content / tested_failure_modes / unvalidated_extraction.
     evidence_basis: str = "unvalidated_extraction"
     evidence: list[str] = field(default_factory=list)
+    # LA-646: structured per-source facts needed for downstream reasoning.
+    # `evidence` remains the human/audit string projection; this additive
+    # field preserves exact commit hashes, classifications, paths, and
+    # regression-pin verification states without string scraping.
+    metadata: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+_FIX_KIND_KEYWORDS: dict[str, tuple[str, ...]] = {
+    # Ordered, transparent lexical labels.  They classify the recorded fix
+    # evidence; they are not a claim that the commit was independently
+    # re-reviewed or that the label is a formal root-cause taxonomy.
+    "security_vulnerability": (
+        "vulnerability", "vulnerable", "exploit", "attack", "attacker",
+        "bypass", "tamper", "secret", "plaintext", "credential", "key leak",
+        "authentication", "authorization", "privilege", "injection",
+        "integrity", "cryptographic", "crypto", "security",
+    ),
+    "correctness": (
+        "incorrect", "wrong", "off-by-one", "crash", "broken", "corrupt",
+        "malformed", "invalid", "error", "exception", "failure", "regression",
+        "misclassif", "false positive", "false negative",
+    ),
+    "platform_capability": (
+        "linux", "procfs", "platform", "windows", "darwin", "macos",
+        "kernel", "capability", "unsupported", "gpu", "backend", "ptrace",
+    ),
+    "performance_scaling": (
+        "performance", "scaling", "quadratic", "complexity", "slow",
+        "timeout", "memory usage", "duplicate scan", "single-pass",
+    ),
+    "state_lifecycle": (
+        "stale", "duplicate", "deduplicat", "fresh", "state", "lifecycle",
+        "leak", "race", "accumulat", "scope",
+    ),
+    "memory_safety": (
+        "memory", "mprotect", "buffer", "overflow", "underflow", "guard",
+        "isolation", "page-span", "allocation",
+    ),
+    "assurance_analysis": (
+        "detection", "detector", "tautology", "invariant", "reviewer",
+        "validation", "verifier", "proof", "metric", "scoring", "reachability",
+        "classifier", "scan", "analysis",
+    ),
+    "interface_integration": (
+        "binding", "boundary", "integration", "wiring", "invertible",
+        "transform", "schema", "api", "caller", "interface", "facade",
+    ),
+    "documentation_evidence": (
+        "document", "documentation", "docstring", "evidence", "provenance",
+        "report", "audit trail", "citation",
+    ),
+}
+
+
+def _dedupe_ordered(items: list[str]) -> list[str]:
+    """Return items without duplicates while preserving first occurrence."""
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in items:
+        if item and item not in seen:
+            seen.add(item)
+            out.append(item)
+    return out
+
+
+def _classify_fix_record(subject: str, body: str, files: list[str]) -> list[str]:
+    """Classify a fix commit with transparent keyword/path heuristics.
+
+    The result deliberately carries a heuristic basis in metadata.  It makes
+    the recorded commit actionable without pretending that lexical labels are
+    independent semantic adjudication of the commit.
+    """
+    text = (subject + "\n" + body).lower()
+    labels: list[str] = []
+    for label, keywords in _FIX_KIND_KEYWORDS.items():
+        if any(keyword in text for keyword in keywords):
+            labels.append(label)
+
+    non_audit_files = [p for p in files if not p.startswith("audit/")]
+    if non_audit_files and all(
+        p.startswith(("tests/", "scripts/verify/", "scripts/self_check/"))
+        or "/test" in p
+        for p in non_audit_files
+    ):
+        labels.append("test_infrastructure")
+    if not labels:
+        # A commit selected by the fix miner is at least a recorded corrective
+        # change.  Use the broad correctness label rather than pretending the
+        # heuristic extracted a more specific root-cause class.
+        labels.append("correctness")
+    return _dedupe_ordered(labels)
+
+
+def _components_from_paths(files: list[str]) -> list[str]:
+    """Derive stable component names from changed repo-relative paths."""
+    components: list[str] = []
+    for path in files:
+        normalized = path.strip().replace("\\", "/")
+        if not normalized or normalized.startswith("audit/"):
+            # Audit ledgers document the fix; they are bookkeeping evidence,
+            # not a product component affected by the defect.
+            continue
+        no_suffix = re.sub(r"\.(?:py|rs|sh|md|json|ya?ml|toml)$", "", normalized)
+        if no_suffix.startswith("scripts/"):
+            components.append(no_suffix[len("scripts/"):])
+        elif no_suffix.startswith("tests/"):
+            stem = no_suffix[len("tests/"):]
+            stem = re.sub(r"^(test(?:_linefix)?_)", "", stem)
+            components.append("tested:" + stem)
+        else:
+            components.append(no_suffix)
+    return _dedupe_ordered(components)
+
+
+_FEATURE_MATCHER_CACHE: tuple[re.Pattern[str] | None, dict[str, str]] | None = None
+
+
+def _feature_matcher() -> tuple[re.Pattern[str] | None, dict[str, str]]:
+    """Compile the registry feature alternation once per process."""
+    global _FEATURE_MATCHER_CACHE
+    if _FEATURE_MATCHER_CACHE is not None:
+        return _FEATURE_MATCHER_CACHE
+    try:
+        from scripts.knowledge_graph.feature_registry import FEATURE_NAMES
+    except ImportError:
+        _FEATURE_MATCHER_CACHE = (None, {})
+        return _FEATURE_MATCHER_CACHE
+
+    variant_to_feature: dict[str, str] = {}
+    for feature_id, feature_name in FEATURE_NAMES.items():
+        variants = {
+            feature_id.lower(),
+            feature_id.lower().replace("_", "-"),
+            feature_id.lower().replace("_", " "),
+            str(feature_name).lower(),
+        }
+        for variant in variants:
+            if variant:
+                variant_to_feature.setdefault(variant, feature_id)
+    alternatives = sorted(variant_to_feature, key=len, reverse=True)
+    if not alternatives:
+        _FEATURE_MATCHER_CACHE = (None, {})
+        return _FEATURE_MATCHER_CACHE
+    pattern = re.compile(
+        r"(?<![A-Za-z0-9_])("
+        + "|".join(re.escape(v) for v in alternatives)
+        + r")(?![A-Za-z0-9_])"
+    )
+    _FEATURE_MATCHER_CACHE = (pattern, variant_to_feature)
+    return _FEATURE_MATCHER_CACHE
+
+
+def _registry_feature_matches(text: str) -> list[str]:
+    """Match known registry feature IDs/names mentioned in fix evidence.
+
+    The registry is optional enrichment: repositories or isolated unit-test
+    fixtures that cannot import it still receive exact path/audit links.  One
+    combined literal alternation keeps comprehensive history scans linear in
+    commit text rather than re-searching every feature independently.
+    """
+    pattern, variant_to_feature = _feature_matcher()
+    if pattern is None:
+        return []
+    haystack = text.lower()
+    return sorted({
+        variant_to_feature[match.group(1)]
+        for match in pattern.finditer(haystack)
+    })
+
+
+def _link_fix_record(subject: str, body: str, files: list[str]) -> dict[str, Any]:
+    """Extract explicit audit/feature links and path-derived components."""
+    text = subject + "\n" + body + "\n" + "\n".join(files)
+    audit_ids = sorted(set(re.findall(r"\bLA-\d+\b", text)))
+    explicit_feature_refs = sorted(set(re.findall(r"\bF\d{1,4}\b", text)))
+    registry_ids = _registry_feature_matches(text)
+    components = _components_from_paths(files)
+    if audit_ids or explicit_feature_refs or registry_ids:
+        basis = "explicit_identifier_or_registry_text_match"
+    else:
+        basis = "path_derived_component_only"
+    return {
+        "audit_finding_ids": audit_ids,
+        "explicit_feature_references": explicit_feature_refs,
+        "registry_feature_ids": registry_ids,
+        "affected_components": components,
+        "linkage_basis": basis,
+    }
+
+
+def _parse_git_log_name_only(output: str) -> list[dict[str, Any]]:
+    """Parse NUL/record-separated `git log --name-only` output.
+
+    Format contract (with `-z`):
+    `%x1e%H%x00%aI%x00%an%x00%s%x00%b%x00` followed by NUL-separated
+    file names.  Commit subjects/bodies cannot contain NUL in practice, so
+    this avoids newline ambiguity in multi-line commit messages and file
+    names.  Malformed fragments are skipped rather than silently merged into
+    a neighbouring commit.
+    """
+    records: list[dict[str, Any]] = []
+    for raw_record in output.split("\x1e"):
+        raw_record = raw_record.strip("\x00")
+        if not raw_record.strip():
+            continue
+        parts = raw_record.split("\x00", 4)
+        if len(parts) != 5:
+            continue
+        commit_hash, author_date, author, subject, rest = parts
+        body, separator, files_blob = rest.partition("\x00")
+        if not separator:
+            files_blob = ""
+        files: list[str] = []
+        for token in files_blob.split("\x00"):
+            clean = token.strip("\x00\r\n").strip()
+            if clean:
+                files.append(clean)
+        records.append({
+            "commit_hash": commit_hash.strip(),
+            "author_date": author_date.strip(),
+            "author": author.strip(),
+            "subject": subject.strip(),
+            "body": body.strip(),
+            "files": files,
+        })
+    return records
 
 
 class SecurityKnowledgeBase:
@@ -72,10 +298,18 @@ class SecurityKnowledgeBase:
     Lifecycle:
     Created on demand; build() runs all scans; to_dict() returns results.
     """
-    def __init__(self, root: str = "") -> None:
+    def __init__(self, root: str = "", *, fix_commit_limit: int | None = None) -> None:
+        if fix_commit_limit is not None:
+            if isinstance(fix_commit_limit, bool) or not isinstance(fix_commit_limit, int):
+                raise TypeError("fix_commit_limit must be a positive integer or None")
+            if fix_commit_limit < 1:
+                raise ValueError("fix_commit_limit must be a positive integer or None")
         self.root = root or _ROOT
         self.entries: list[KnowledgeEntry] = []
         self._counter: int = 0
+        # None means comprehensive history.  A positive integer is an explicit
+        # caller-selected recency window, not the previous hidden -50 cap.
+        self._fix_commit_limit = fix_commit_limit
 
     def scan_assumptions(self) -> None:
         """
@@ -182,62 +416,193 @@ class SecurityKnowledgeBase:
                     )
                 )
 
+    def _regression_pin_verification(
+        self,
+        subject: str,
+        body: str,
+        files: list[str],
+        audit_ids: list[str],
+    ) -> dict[str, Any]:
+        """Statically verify regression-pin presence and explicit linkage.
+
+        Knowledge-base construction must not execute arbitrary historical
+        tests.  Verification here therefore means current-tree existence of
+        the test files recorded by the commit and, when the commit names LA
+        findings, whether those identifiers are visibly linked in the pin
+        file.  The status is explicitly `not_executed` so downstream reasoning
+        cannot mistake this for a fresh pytest pass.
+        """
+        text_pins = re.findall(
+            r"tests/[A-Za-z0-9_./-]*test[A-Za-z0-9_./-]*\.py",
+            subject + "\n" + body,
+        )
+        file_pins = [
+            p for p in files
+            if p.startswith("tests/") and p.endswith(".py") and "test" in os.path.basename(p)
+        ]
+        pins = _dedupe_ordered(file_pins + text_pins)
+        rows: list[dict[str, Any]] = []
+        for pin in pins:
+            row: dict[str, Any] = {
+                "path": pin,
+                "present": False,
+                "explicitly_linked": False,
+                "content_inspected": False,
+                "status": "unchecked",
+            }
+            if os.path.isabs(pin) or pin.startswith("../") or "/../" in pin:
+                row["status"] = "invalid_repo_relative_path"
+                rows.append(row)
+                continue
+            full_path = os.path.join(self.root, pin)
+            if not os.path.isfile(full_path):
+                row["status"] = "missing_in_current_tree"
+                rows.append(row)
+                continue
+            row["present"] = True
+            try:
+                with open(full_path, encoding="utf-8", errors="replace") as f:
+                    content = f.read()
+                row["content_inspected"] = True
+                row["explicitly_linked"] = bool(
+                    audit_ids and any(audit_id in content for audit_id in audit_ids)
+                )
+                row["status"] = (
+                    "present_explicitly_linked_not_executed"
+                    if row["explicitly_linked"]
+                    else "present_not_executed"
+                )
+            except OSError as exc:
+                row["status"] = "unreadable_in_current_tree"
+                row["error"] = str(exc)
+            rows.append(row)
+
+        if not rows:
+            overall = "no_test_file_evidence_not_executed"
+        elif any(row["status"] == "missing_in_current_tree" for row in rows):
+            overall = "pin_file_missing"
+        elif any(row["status"] == "unreadable_in_current_tree" for row in rows):
+            overall = "pin_file_unreadable"
+        elif any(row["explicitly_linked"] for row in rows):
+            overall = "pin_files_present_and_explicitly_linked_not_executed"
+        elif audit_ids:
+            overall = "pin_files_present_not_executed_explicit_link_not_found"
+        else:
+            overall = "pin_files_present_not_executed_no_audit_id_to_link"
+        return {
+            "overall": overall,
+            "scope": "static_pin_presence_and_linkage_only_not_test_execution",
+            "pins": rows,
+        }
+
     def scan_fixes(self) -> None:
         """
         scan_fixes
 
         Purpose:
-        Runs git log to find fix-related commits and adds them as knowledge
-        entries with evidence from commit messages.
+        Mines fix-related commits as individual actionable knowledge records.
+        Each record preserves the exact commit hash/date/message, changed
+        files, transparent fix-type labels, audit/feature/component links, and
+        current-tree regression-pin evidence.  The pre-fix aggregate count
+        discarded all of that actionable structure.
 
         Inputs:
         None
 
         Outputs:
-        None (appends to self.entries)
+        None (appends one entry per mined fix commit)
         """
-        git_dir = os.path.join(self.root, ".git")
-        if not os.path.isdir(git_dir):
-            return
         try:
+            git_cmd = [
+                "git",
+                "log",
+                "-z",
+                "-i",
+                "--grep=fix",
+                "--format=%x1e%H%x00%aI%x00%an%x00%s%x00%b%x00",
+                "--name-only",
+            ]
+            if self._fix_commit_limit is not None:
+                git_cmd.insert(2, f"--max-count={self._fix_commit_limit}")
             result = subprocess.run(
-                [
-                    "git",
-                    "log",
-                    "--oneline",
-                    "--grep=fix",
-                    "--grep=Fix",
-                    "--grep=FIX",
-                    "-50",
-                ],
+                git_cmd,
                 capture_output=True,
                 text=True, encoding="utf-8", errors="replace",
                 cwd=self.root,
                 timeout=30,
             )
-            if result.returncode != 0:
-                return
-            lines = [l for l in result.stdout.strip().split("\n") if l]
-            if not lines:
-                return
+        except (subprocess.SubprocessError, FileNotFoundError):
+            return
+        if result.returncode != 0:
+            return
+
+        for record in _parse_git_log_name_only(result.stdout):
+            commit_hash = record["commit_hash"]
+            if not commit_hash:
+                continue
+            subject = record["subject"]
+            body = record["body"]
+            files = record["files"]
+            labels = _classify_fix_record(subject, body, files)
+            links = _link_fix_record(subject, body, files)
+            regression = self._regression_pin_verification(
+                subject, body, files, links["audit_finding_ids"]
+            )
+            short_hash = commit_hash[:12]
             self._counter += 1
+            evidence = [
+                "commit_hash=" + commit_hash,
+                "author_date=" + record["author_date"],
+                "subject=" + subject,
+                "classification_basis=transparent_keyword_path_heuristic",
+                "regression_scope=" + regression["scope"],
+            ]
+            evidence.extend("changed_file=" + path for path in files)
+            evidence.extend(
+                "regression_pin={path}:{status}".format(**row)
+                for row in regression["pins"]
+            )
+            metadata: dict[str, Any] = {
+                "commit_hash": commit_hash,
+                "short_hash": short_hash,
+                "author": record["author"],
+                "author_date": record["author_date"],
+                "subject": subject,
+                "body": body,
+                "files_changed": files,
+                "file_count": len(files),
+                "fix_kinds": labels,
+                "classification_basis": "transparent_keyword_path_heuristic_not_semantic_adjudication",
+                "scan_commit_limit": self._fix_commit_limit,
+                **links,
+                "regression_verification": regression,
+            }
             self.entries.append(
                 KnowledgeEntry(
                     entry_id=f"KB-{self._counter:04d}",
                     category="fix",
-                    title=f"Git history: {len(lines)} fix-related commits",
-                    description=f"Found {len(lines)} commits matching 'fix' pattern",
-                    source="git log",
-                    timestamp=time.strftime(
-                        "%Y-%m-%dT%H:%M:%S", time.gmtime()
+                    title=f"Fix {short_hash}: {subject}",
+                    description=(
+                        f"Fix kinds: {', '.join(labels)}; "
+                        f"files changed: {len(files)}; "
+                        f"regression evidence: {regression['overall']}"
                     ),
-                    tags=["fix", "git"],
-                    evidence=lines[:10],
-                            evidence_basis="commit_record",
+                    source=f"git commit {commit_hash}",
+                    # Fix evidence time is the commit's author time, not the
+                    # later scan time.  Scan-time stamping would erase the
+                    # temporal ordering needed for remediation reasoning.
+                    timestamp=record["author_date"],
+                    tags=_dedupe_ordered(
+                        ["fix", "git"]
+                        + labels
+                        + links["audit_finding_ids"]
+                        + links["registry_feature_ids"]
+                    ),
+                    evidence=evidence,
+                    evidence_basis="commit_record",
+                    metadata=metadata,
                 )
             )
-        except (subprocess.SubprocessError, FileNotFoundError):
-            pass
 
     def scan_attack_discoveries(self) -> None:
         """
