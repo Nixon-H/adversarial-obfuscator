@@ -2153,3 +2153,9 @@ def test_la1545_clock_tri_state():
     src = open(ROOT + "/obfuscator/clock_bias.py", encoding="utf-8").read()
     assert "return None" in src
     assert "LA-1545" in src
+
+
+def test_la1544_rust_parity():
+    src = open(ROOT + "/tests/test_clock_bias.py", encoding="utf-8").read()
+    assert "test_constants_actually_cross_validated_against_rust_source" in src
+    assert "test_verdict_logic_parity_on_shared_vectors" in src

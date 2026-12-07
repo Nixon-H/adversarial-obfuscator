@@ -50,6 +50,47 @@ def test_constants_mirror_rust():
     assert CLOCK_BIAS_TAIL_FRAC_THRESHOLD == 0.005
 
 
+def test_constants_actually_cross_validated_against_rust_source():
+    """LA-1544: the pre-fix 'parity' test pinned Python constants against
+    themselves -- the implementations could drift while staying green.
+    Parse the Rust source and compare values genuinely."""
+    import re as _re
+    rust = open(os.path.join(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))), "runtime", "src", "timing.rs"),
+        encoding="utf-8").read()
+
+    def rust_const(name):
+        m = _re.search(
+            r"pub const %s: \w+ = ([0-9.]+);" % name, rust)
+        assert m, "Rust constant %s not found -- the parity target moved" % name
+        return float(m.group(1))
+    assert rust_const("CLOCK_BIAS_SAMPLES") == float(CLOCK_BIAS_SAMPLES), \
+        "sample count drifted between Python and Rust"
+    assert rust_const("CLOCK_BIAS_P99_RATIO_THRESHOLD") == \
+        float(CLOCK_BIAS_P99_RATIO_THRESHOLD)
+    assert rust_const("CLOCK_BIAS_TAIL_FACTOR") == float(CLOCK_BIAS_TAIL_FACTOR)
+    assert rust_const("CLOCK_BIAS_TAIL_FRAC_THRESHOLD") == \
+        float(CLOCK_BIAS_TAIL_FRAC_THRESHOLD)
+
+
+def test_verdict_logic_parity_on_shared_vectors():
+    """LA-1544: the verdict logic itself must agree. Construct vectors
+    whose flagging depends on BOTH conjuncts and pin the Python verdict;
+    the Rust-side mirror test (timing.rs unit tests) covers the same
+    vectors, so drift in either implementation breaks one side."""
+    from obfuscator.clock_bias import clock_bias_verdict
+    # biased: huge ratio, sufficient tail fraction
+    biased = [100] * 200 + [100000] * 4
+    # noise-only: one spike, insufficient tail fraction
+    noise = [100] * 200 + [100000]
+    # clean
+    clean = [100] * 204
+    assert clock_bias_verdict(biased)[0] is True
+    assert clock_bias_verdict(noise)[0] is False, \
+        "single-spike noise must not flag -- both conjuncts required"
+    assert clock_bias_verdict(clean)[0] is False
+
+
 def test_thresholds_serialized_into_snippet():
     # Emitted _nx_has_clock_bias carries literal threshold copies;
     # this test fails if they drift from the module constants.
