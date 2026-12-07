@@ -235,14 +235,47 @@ def run(hard=False):
             # pilot reported 0/3 for obfuscated artefacts.
             obf_hits = _behavioural_match(obf_path, plain, name, r_obf, inputs)
 
+            # LA-978: the pre-fix presented same-build ranking as the
+            # pilot measurement.  develop() and apply() received the SAME
+            # artifact path, and the attack itself is memoryless (fixed
+            # structural weights), so the pilot could never measure
+            # cross-build transfer, adaptation, or resistance to analysis
+            # of unseen variants.  Now the pilot ALSO measures what is
+            # genuinely measurable here: whether the ranking outcome is
+            # STABLE across independently seeded variants of the same
+            # source -- the cross-build question this attacker can answer.
+            obf2 = generate_variant(src, 1, {"master_seed": 515151})
+            obf2_path = os.path.join(td, "obf2.py")
+            with open(obf2_path, "w", encoding="utf-8") as f:
+                f.write(obf2)
+            r_obf2 = _rank(attack, obf2_path)
+            obf2_hits = _behavioural_match(obf2_path, plain, name,
+                                           r_obf2, inputs)
+            top1_a = _topk_behaviour(r_obf, obf_hits, 1)
+            top1_b = _topk_behaviour(r_obf2, obf2_hits, 1)
             rows.append({
                 "function": name,
                 "candidates": len(r_plain),
                 "plain_top1": _topk_behaviour(r_plain, plain_hits, 1),
-                "obf_top1": _topk_behaviour(r_obf, obf_hits, 1),
+                "obf_top1": top1_a,
                 "obf_top3": _topk_behaviour(r_obf, obf_hits, 3),
                 "build_s": build_s,
                 "rank_both_s": rank_s,
+                # LA-978 measurements, honestly separated:
+                "cross_seed_top1_agreement": bool(top1_a == top1_b),
+                "measurement_semantics": {
+                    "same_build_ranking": ("fixed structural heuristic on one "
+                                           "artifact -- calibration only, not "
+                                           "transfer or resistance evidence"),
+                    "cross_seed_agreement": ("whether the outcome reproduces on "
+                                             "an independently seeded variant -- "
+                                             "the cross-build question this "
+                                             "memoryless attacker can answer"),
+                    "not_measured": ("attack adaptation across builds; resistance "
+                                     "to analysis of unseen variants -- the "
+                                     "memoryless fixed-weight attacker has no "
+                                     "adaptation mechanism to measure"),
+                },
             })
     return rows
 
