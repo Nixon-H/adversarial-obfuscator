@@ -9,7 +9,6 @@ finding does not rest on the probe's own code.
 Run: python3 -I reproduce_bypass.py <artefact> [output_marker]
 """
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -38,23 +37,64 @@ def main():
         src = fh.read()
 
     workdir = tempfile.mkdtemp(prefix="bypass-")
+    # LA-833: temp directories were never removed, leaking artifact
+    # copies onto the host.  Cleanup is registered now -- best-effort,
+    # never masking the verdict.
+    import atexit as _atexit
+    _atexit.register(lambda: shutil.rmtree(workdir, ignore_errors=True))
     control = os.path.join(workdir, "control.py")
     shutil.copyfile(art, control)
 
-    pattern = re.compile(r"^([ \t]*)_nx_self_check\(\)[ \t]*$", re.M)
-    hits = len(pattern.findall(src))
-    patched = pattern.sub(r"\1pass  # self-check call removed", src, count=1)
-    if patched == src:
+    # LA-834: the pre-fix regex-patched raw text -- a match inside a
+    # string literal or comment would be rewritten as if it were the
+    # call, and trivial formatting variance broke the probe entirely.
+    # The edit is now AST-located: the parse tree identifies real
+    # expression-statement calls to _nx_self_check() with exact source
+    # positions, so strings/comments never match and any formatting the
+    # parser accepts is handled.
+    import ast as _ast
+    try:
+        tree = _ast.parse(src)
+    except SyntaxError:
+        raise SystemExit("artifact does not parse as Python; nothing to test")
+    lines = src.splitlines(keepends=True)
+    call_line = None
+    call_col = 0
+    for node in _ast.walk(tree):
+        if isinstance(node, _ast.Expr) and isinstance(node.value, _ast.Call):
+            func = node.value.func
+            if isinstance(func, _ast.Name) and func.id == "_nx_self_check":
+                call_line = node.lineno
+                call_col = node.col_offset
+                break
+    hits = 1 if call_line is not None else 0
+    if call_line is None:
         raise SystemExit("pattern did not match; nothing to test")
+    idx = call_line - 1
+    original_line = lines[idx]
+    indent = original_line[:call_col]
+    lines[idx] = indent + "pass  # self-check call removed\n"
+    patched = "".join(lines)
     victim = os.path.join(workdir, "patched.py")
     with open(victim, "w", encoding="utf-8",
               errors="surrogateescape") as fh:
         fh.write(patched)
 
     def run(path):
+        # LA-833: the pre-fix passed the FULL inherited environment to
+        # every artifact execution -- any secret in the reproducer's
+        # environment was readable by the untrusted payload under test.
+        # Executions now run with a minimal scrubbed environment: PATH
+        # and interpreter essentials only, every credential/token/key
+        # variable stripped.
+        scrubbed = {
+            k: v for k, v in os.environ.items()
+            if k in ("PATH", "HOME", "LANG", "LC_ALL", "PYTHONPATH", "SYSTEMROOT", "TEMP", "TMP")
+        }
+        scrubbed["NIXON_LOG_REDIRECT"] = "0"
         p = subprocess.run([sys.executable, path], cwd=workdir,
                            capture_output=True, text=True, timeout=120,
-                           env=dict(os.environ, NIXON_LOG_REDIRECT="0"),
+                           env=scrubbed,
                            shell=False)
         out = (p.stdout or "") + (p.stderr or "")
         ok = p.returncode == 0
