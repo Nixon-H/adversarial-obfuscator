@@ -81,10 +81,23 @@ def _fragment_crypto_auth_key(chain_key: bytes) -> bytes:
     return hashlib.sha256(b"fragment-compiler-auth-v1" + chain_key).digest()
 
 
-def _fragment_crypto_tag(auth_key: bytes, fragment_id: int, plaintext_len: int, ciphertext: bytes) -> bytes:
+def _fragment_crypto_tag(
+    auth_key: bytes, fragment_id: int, plaintext_len: int, ciphertext: bytes,
+    chain_context: bytes = b"",
+) -> bytes:
+    """Authentication tag over position, length, ciphertext, AND chain state.
+
+    LA-1600: the pre-fix tag bound only fragment_id/len/ciphertext -- a
+    correct ciphertext supplied with the WRONG chain state authenticated
+    successfully and then decrypted to garbage, because the decryption
+    key depends on chain state the tag never covered.  Binding the chain
+    context into the tag makes wrong-chain decryption fail closed at the
+    authentication step instead of releasing corrupted plaintext.
+    """
     h = hmac.new(auth_key, digestmod=hashlib.sha256)
     h.update(struct.pack("<I", fragment_id))
     h.update(struct.pack("<I", plaintext_len))
+    h.update(hashlib.sha256(chain_context).digest())
     h.update(ciphertext)
     return h.digest()
 
@@ -331,7 +344,9 @@ class FragmentCompiler:
             # LA-550: chain fragments carry the same authentication
             # framing as encrypt_single -- ciphertext || HMAC tag
             auth_key = _fragment_crypto_auth_key(self.chain_key)
-            tag = _fragment_crypto_tag(auth_key, frag.id, len(frag.instructions), encrypted)
+            tag = _fragment_crypto_tag(
+                auth_key, frag.id, len(frag.instructions), encrypted,
+                chain_context=prev_output or b"")
             encrypted = encrypted + tag
             cf = CompiledFragment(
                 id=frag.id,
@@ -374,7 +389,9 @@ class FragmentCompiler:
         # ciphertext || HMAC-SHA256(fragment_id, plaintext_len, ciphertext)
         # and decryption verifies before returning any plaintext.
         auth_key = _fragment_crypto_auth_key(self.chain_key)
-        tag = _fragment_crypto_tag(auth_key, fragment_id, len(plaintext), encrypted)
+        tag = _fragment_crypto_tag(
+            auth_key, fragment_id, len(plaintext), encrypted,
+            chain_context=prev_output or b"")
         return encrypted + tag, len(plaintext), key
 
 
@@ -396,7 +413,12 @@ class FragmentCompiler:
         ciphertext, tag = encrypted_data[:-32], encrypted_data[-32:]
         auth_key = _fragment_crypto_auth_key(self.chain_key)
         plen = plaintext_len if plaintext_len is not None else len(ciphertext)
-        expected = _fragment_crypto_tag(auth_key, fragment_id, plen, ciphertext)
+        # LA-1600: the tag binds the chain state used for key derivation --
+        # a caller presenting correct ciphertext under the wrong chain
+        # state fails authentication rather than decrypting to garbage
+        expected = _fragment_crypto_tag(
+            auth_key, fragment_id, plen, ciphertext,
+            chain_context=prev_output or b"")
         if not hmac.compare_digest(tag, expected):
             raise ValueError(
                 "fragment authentication failed -- ciphertext tampered or wrong key")

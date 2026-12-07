@@ -136,10 +136,16 @@ class TestFragmentCompiler:
         prev_output = None
         first = c.decrypt_fragment(compiled[0].encrypted_data, compiled[0].id, prev_output)
         fake_out = struct.pack('<Q', hash(first) & 0xFFFFFFFFFFFFFFFF)
-        wrong = c.decrypt_fragment(compiled[1].encrypted_data, compiled[1].id, None)
-        correct = c.decrypt_fragment(compiled[1].encrypted_data, compiled[1].id, fake_out)
-        assert wrong != correct
-        assert bytes(first[0:min(len(first), len(correct))]) == sample_bytecode[0:len(first)]
+        # LA-1600 reconciliation: the pre-fix asserted wrong-chain garbage
+        # merely DIFFERED from correct plaintext -- unauthenticated corruption
+        # counted as a "security failure".  Chain-state-bound authentication
+        # now makes wrong-chain decryption fail closed with ValueError.
+        with pytest.raises(ValueError):
+            c.decrypt_fragment(compiled[1].encrypted_data, compiled[1].id, None)
+        with pytest.raises(ValueError):
+            c.decrypt_fragment(compiled[1].encrypted_data, compiled[1].id, fake_out)
+        # positive control: correct chain state decrypts fragment 0 exactly
+        assert bytes(first) == sample_bytecode[:len(first)]
 
     def test_encrypt_single(self, chain_key):
         c = FragmentCompiler(chain_key=chain_key)
@@ -269,9 +275,11 @@ class TestChainBinding:
         cf0, cf1 = compiled[0], compiled[1]
         d0 = c.decrypt_fragment(cf0.encrypted_data, cf0.id, None)
         d1 = c.decrypt_fragment(cf1.encrypted_data, cf1.id, hashlib.sha256(d0).digest()[:8])
-        # Decrypt with wrong key
-        d1_wrong = c.decrypt_fragment(cf1.encrypted_data, cf1.id, None)
-        assert d1_wrong != d1
+        assert len(d1) > 0  # correct chain decrypts without raising
+        # LA-1600 reconciliation: wrong chain state fails closed at
+        # authentication rather than returning garbage bytes
+        with pytest.raises(ValueError):
+            c.decrypt_fragment(cf1.encrypted_data, cf1.id, None)
 
 
 # =========================================================================
