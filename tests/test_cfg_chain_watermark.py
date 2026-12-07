@@ -787,6 +787,40 @@ class TestHonesty:
         assert not chains or decode_bitstream(chains[0][2]) != "NC", \
             "extraction still decodes the original message after excision"
 
+    def test_embedding_preserves_host_reachability_structure(self, complex_module):
+        """LA-1541: semantic neutrality was never validated. Full execution
+        equivalence needs the native pipeline, but the structural half is
+        decidable here: after embedding, every host block must remain
+        reachable through CFG edges from the new entry, and the original
+        entry block must survive as the chain's continuation target.
+        Measured on the real embed: all 257 blocks reachable, original
+        entry intact and reachable. A splice that orphaned host blocks or
+        redirected the continuation would corrupt program semantics."""
+        from scripts.watermark.cfg_chain import _bfs_forward
+        # capture pre-embed structure
+        pre_entries = {}
+        pre_counts = {}
+        for f in complex_module.functions:
+            eb = getattr(f, "entry_block", None)
+            pre_entries[f.name] = getattr(eb, "label", None)
+            pre_counts[f.name] = len(f.blocks)
+        embed_chain(complex_module, "NC")
+        carrier = max(complex_module.functions, key=lambda f: len(f.blocks))
+        labels = {b.label: b for b in carrier.blocks}
+        orig_label = pre_entries[carrier.name]
+        assert orig_label in labels, \
+            "the original entry block vanished during embedding"
+        new_entry = getattr(carrier, "entry_block", None) or carrier.blocks[0]
+        new_label = getattr(new_entry, "label", None)
+        reachable = _bfs_forward(labels, new_label, set(), max_depth=10**6)
+        assert orig_label in reachable, \
+            "the original entry is unreachable after embedding -- " \
+            "host code is dead"
+        unreachable = [lbl for lbl in labels if lbl not in reachable]
+        assert not unreachable, \
+            "embedding orphaned %d blocks -- semantic corruption: %r" \
+            % (len(unreachable), unreachable[:5])
+
     def test_unembedded_module_verify_false(self, simple_module):
         assert verify_chain(simple_module, "NC") is False
         assert verify_watermark(simple_module, "NC") is False

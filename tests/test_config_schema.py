@@ -136,6 +136,24 @@ def test_unknown_keys_strict_error():
         validate_config(_mut([SC, "evil_feature"], True), strict=True)
 
 
+def test_unknown_protection_key_fails_closed_even_nonstrict():
+    """LA-1548: inside the protection namespace a misspelled feature name
+    is a protection silently absent -- `opaque_predicats` reads exactly
+    like the real feature while doing nothing. Feature names are
+    version-fixed, so there is no same-version forward-compat case."""
+    d = _mut([SC, "advanced_protection", "features", "opaque_predicats"], True)
+    with pytest.raises(ConfigError, match="protection"):
+        validate_config(d)
+    # extras subtree is also protection-critical
+    d2 = _mut([SC, "advanced_protection", "extras", "features", "microjitt"], True)
+    with pytest.raises(ConfigError, match="protection"):
+        validate_config(d2)
+    # positive control: outside the protection namespace, forward-compat
+    # warn-and-drop is preserved
+    clean, warnings = validate_config(_mut([SC, "future_cosmetic_key"], 1))
+    assert any("future_cosmetic_key" in w for w in warnings)
+
+
 # --- wrong types ----------------------------------------------------------------
 
 @pytest.mark.parametrize("path,value", [

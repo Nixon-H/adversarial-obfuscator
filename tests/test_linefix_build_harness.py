@@ -2140,3 +2140,10 @@ def test_la1533_1540_batch():
     assert "strict discrimination" in src
     csrc = open(ROOT + "/tests/test_cfg_chain_watermark.py", encoding="utf-8").read()
     assert "test_structural_tamper_of_embedded_chain_rejected" in csrc
+
+
+def test_la1541_1548():
+    csrc = open(ROOT + "/tests/test_cfg_chain_watermark.py", encoding="utf-8").read()
+    assert "test_embedding_preserves_host_reachability_structure" in csrc
+    ssrc = open(ROOT + "/scripts/config_schema.py", encoding="utf-8").read()
+    assert "protection namespace" in ssrc

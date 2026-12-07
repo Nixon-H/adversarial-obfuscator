@@ -513,10 +513,24 @@ def _validate_node(node, prefix, strict, warnings, depth, counter,
             # Unknown subtrees are dropped WITHOUT recursing into them:
             # a nested bomb under an unknown key is neutralized here, in
             # O(1) walker depth, instead of being traversed.
+            #
+            # LA-1548: inside the protection namespace a misspelled key is
+            # a protection silently absent -- `opaque_predicats: true`
+            # reads exactly like the real feature to the operator while
+            # doing nothing. Feature names are version-fixed (the schema
+            # auto-generates entries for every known feature), so there
+            # is no same-version forward-compatibility case: fail closed
+            # even without strict mode. Other namespaces keep warn-and-
+            # drop for genuine forward compatibility.
+            in_protection_ns = path.startswith(
+                "shadow_compiler.advanced_protection")
             if len(warnings) < 500:
                 msg = "unknown config key %r ignored" % path
-                if strict:
-                    _fail(path, "unknown config key (strict mode)")
+                if strict or in_protection_ns:
+                    _fail(path, "unknown config key in the protection "
+                                "namespace -- a misspelled feature is a "
+                                "protection silently absent" if in_protection_ns
+                          else "unknown config key (strict mode)")
                 warnings.append(msg)
             elif len(warnings) == 500:
                 warnings.append("... further unknown-key warnings suppressed")
