@@ -342,30 +342,51 @@ class CodeGenomeEvolver:
         best_genome = base_genome
         best_fitness = 0.0
 
+        def tournament(select_from, fitness):
+            # LA-576: the tournament_size parameter was accepted but never
+            # used -- selection always compared exactly two candidates,
+            # so the API lied about selection pressure.  A real
+            # k-way tournament now samples tournament_size distinct
+            # candidates and takes the best.
+            if len(select_from) == 1:
+                return select_from[0]
+            k = max(2, min(tournament_size, len(select_from)))
+            idxs = []
+            while len(idxs) < k:
+                c = int(self._rng() % len(select_from))
+                if c not in idxs:
+                    idxs.append(c)
+            best = max(idxs, key=lambda i: fitness[i])
+            return select_from[best]
+
         for gen in range(generations):
-            others = [p for i, p in enumerate(population)]
-            scores = [self.compute_fitness(ind, others, reference=base_genome) for ind in population]
+            # LA-575: the comparison pool previously included the genome
+            # being scored -- the zero-distance self-comparison diluted
+            # every diversity measurement (a lone genome scored maximal
+            # diversity against itself).  Each individual is now scored
+            # against the population EXCLUDING itself.
+            scores = [
+                self.compute_fitness(
+                    ind,
+                    [p for j, p in enumerate(population) if j != i],
+                    reference=base_genome,
+                )
+                for i, ind in enumerate(population)
+            ]
             max_idx = max(range(len(scores)), key=lambda i: scores[i])
             if scores[max_idx] > best_fitness:
                 best_fitness = scores[max_idx]
                 best_genome = population[max_idx]
 
             new_pop: List[CodeGenome] = []
-            for _ in range(population_size):
-                idx_a = int(self._rng() % population_size)
-                idx_b = int(self._rng() % population_size)
-                if scores[idx_a] > scores[idx_b]:
-                    parent_a = population[idx_a]
-                else:
-                    parent_a = population[idx_b]
-
-                idx_c = int(self._rng() % population_size)
-                idx_d = int(self._rng() % population_size)
-                if scores[idx_c] > scores[idx_d]:
-                    parent_b = population[idx_c]
-                else:
-                    parent_b = population[idx_d]
-
+            # LA-576: elitism -- the best-scoring genome survives into the
+            # next generation unchanged.  Without it the best individual
+            # could silently disappear while its historical fitness was
+            # still reported as the run's result.
+            new_pop.append(population[max_idx])
+            while len(new_pop) < population_size:
+                parent_a = tournament(population, scores)
+                parent_b = tournament(population, scores)
                 child = self._crossover_subtree(parent_a, parent_b)
                 if (self._rng() % 100) < mutation_rate * 100:
                     child = self._mutate_subtree(child)
