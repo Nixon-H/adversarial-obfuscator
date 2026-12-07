@@ -270,10 +270,31 @@ class ProtectionOptimizer:
                 full = [nm for nm in self._base_protections if nm in self._costs] + selected
                 if _real_overhead(full) > max_overhead or _real_size(full) > max_size:
                     if selected:
-                        drop = min(selected,
-                                   key=lambda nm: self._costs[nm].security_gain
-                                   / max(self._costs[nm].overhead_percent, 0.1)
-                                   if nm in self._costs else 0.0)
+                        # LA-1447: dropping the lowest gain-density item is not
+                        # constraint repair -- it can discard the globally best
+                        # feasible plan (e.g. keep cheap+weak while dropping
+                        # costly+strong even though the strong item alone fits).
+                        # Evaluate each single-item removal against the REAL
+                        # full composition and keep the feasible remainder with
+                        # the highest security gain.  If no single removal fits,
+                        # fall back to the greatest cost reduction and iterate.
+                        base_names = [nm for nm in self._base_protections if nm in self._costs]
+                        feasible = []
+                        for cand in list(selected):
+                            trial = [nm for nm in selected if nm != cand]
+                            trial_full = base_names + trial
+                            if (_real_overhead(trial_full) <= max_overhead
+                                    and _real_size(trial_full) <= max_size):
+                                gain = sum(self._costs[nm].security_gain
+                                           for nm in trial_full if nm in self._costs)
+                                feasible.append((gain, cand))
+                        if feasible:
+                            _gain, drop = max(feasible, key=lambda item: (item[0], -selected.index(item[1])))
+                        else:
+                            drop = max(selected,
+                                       key=lambda nm: (self._costs[nm].overhead_percent
+                                                       + (self._costs[nm].size_multiplier - 1.0) * 100.0)
+                                       if nm in self._costs else 0.0)
                         selected.remove(drop)
                         changed = True
 

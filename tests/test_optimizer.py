@@ -142,7 +142,7 @@ class TestCostOptimizer:
                 if p in PROTECTION_COSTS:
                     total_cpu += (PROTECTION_COSTS[p]['cpu'] - 1.0) * weights.get(fn.name, 1.0)
         cpu_pct = (total_cpu / total_weight) * 100
-        assert cpu_pct <= optimizer.max_overhead * 100 + 10
+        assert cpu_pct <= optimizer.max_overhead * 100
 
     def test_optimizer_respects_size_budget(self, optimizer, sample_functions, all_passes):
         result = optimizer.optimize(sample_functions, all_passes)
@@ -154,7 +154,7 @@ class TestCostOptimizer:
                 if p in PROTECTION_COSTS:
                     total_size += (PROTECTION_COSTS[p]['size'] - 1.0) * weights.get(fn.name, 1.0)
         size_mult = 1 + (total_size / total_weight)
-        assert size_mult <= optimizer.max_size_mult + 0.5
+        assert size_mult <= optimizer.max_size_mult
 
     def test_optimizer_meets_min_security(self, optimizer, sample_functions, all_passes):
         result = optimizer.optimize(sample_functions, all_passes)

@@ -125,8 +125,11 @@ def test_transform_is_polymorphic():
     a = transform_c(CYX_C, b"seed-a")
     b = transform_c(CYX_C, b"seed-b")
     assert a.source != b.source
-    assert a.transforms_applied != b.transforms_applied or \
-        a.strings_encrypted == b.strings_encrypted  # both encrypt
+    # LA-1470: the old second clause was tautological because both outputs
+    # encrypt the same strings.  These seeds are pinned because they select a
+    # measurably different transform set; output bytes must differ as well.
+    assert set(a.transforms_applied) != set(b.transforms_applied)
+    assert a.source != b.source
 
 
 def test_transform_correctness_all_transforms():

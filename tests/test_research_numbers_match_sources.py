@@ -93,8 +93,9 @@ def test_readme_defect_count_matches_the_paper_table():
     words = {5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine",
              10: "ten", 11: "eleven", 12: "twelve", 13: "thirteen"}
     word = words.get(n_rows)
-    if word is None:
-        return
+    assert word is not None, (
+        "defect table count %d is outside the guard's word table; update the "
+        "guard instead of silently disabling it" % n_rows)
     assert word + " product" in readme or word + " defects" in readme, (
         "the paper lists %d defects but the research README does not say %r"
         % (n_rows, word))
@@ -229,12 +230,13 @@ def test_documented_artefact_count_matches_the_gate_record():
     import re
     rec_path = os.path.join(DOCS, "gate-count.json")
     if not os.path.exists(rec_path):
-        return
+        import pytest
+        pytest.skip("gate-count.json absent because the artefact gate has not run")
     with open(rec_path, encoding="utf-8") as f:
         rec = json.load(f)
     actual = rec.get("artefacts")
-    if not isinstance(actual, int) or actual <= 0:
-        return
+    assert isinstance(actual, int) and actual > 0, (
+        "gate-count.json is present but malformed; refusing to disable the count guard")
     wrong = {}
     # Only the two documents that speak for the programme as a whole. Every other
     # document is either historical or about one measurement, and scoping this to
@@ -268,8 +270,7 @@ def test_readme_fixed_count_matches_the_table():
     n_rows = len(_defect_rows(_read(PAPER)))
     readme = _read(README)
     m = re.search(r"\*{0,2}([A-Za-z]+) of ([A-Za-z]+) are fixed", readme)
-    if not m:
-        return
+    assert m, "README no longer states the fixed/total defect split this guard checks"
     words = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
              "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11,
              "twelve": 12, "thirteen": 13}
@@ -318,9 +319,8 @@ def test_paper_document_count_matches_the_directory():
     import re
     paper = _read(PAPER)
     actual = len([f for f in os.listdir(DOCS) if f.endswith(".md")])
-    m = re.search(r"\((\d+) files\)", paper)
-    if not m:
-        return
+    m = re.search(r"\((\d+) files(?:[^)]*)\)", paper)
+    assert m, "paper no longer states the research-document file count this guard checks"
     assert int(m.group(1)) == actual, (
         "the paper says %s research documents, the directory holds %d"
         % (m.group(1), actual))

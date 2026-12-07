@@ -129,15 +129,46 @@ def test_greedy_optimization():
 
 
 def test_knapsack_optimization():
+    """LA-1447 positive oracle on a small controlled cost model.
+
+    The production mandatory base composition is intrinsically large enough
+    that the bounded dense DP refuses realistic-size envelopes; that failure is
+    tested separately below.  This controlled model keeps the lattice small
+    while requiring exact constraint and target satisfaction.
+    """
+    costs = {
+        "cfg_flatten": ProtectionCost("cfg_flatten", 8.0, 2.0, 1.1),
+        "extra_a": ProtectionCost("extra_a", 12.0, 3.0, 1.2),
+        "extra_b": ProtectionCost("extra_b", 20.0, 6.0, 1.5),
+    }
+    optimizer = ProtectionOptimizer(costs)
+    optimizer._base_protections = ["cfg_flatten"]
+    plan = optimizer.optimize_with_knapsack({
+        "target_security": 25.0,
+        "max_overhead": 10.0,
+        "max_size": 2.0,
+    })
+    assert plan is not None
+    assert len(plan.protections) > 0
+    assert plan.expected_security_score >= 25.0
+    assert plan.expected_overhead <= 10.0
+    assert plan.expected_size_multiplier <= 2.0
+    assert not str(plan.rationale.get("_constraint_status", "")).startswith(
+        ("INFEASIBLE", "VIOLATED"))
+
+
+def test_knapsack_infeasible_constraints_are_explicit_not_satisfied():
+    """LA-1447 negative control: mandatory base protections cannot fit the
+    original 40%/2.5x envelope, so the optimizer must say infeasible rather
+    than present a violating plan as constraint satisfaction."""
     optimizer = ProtectionOptimizer(PROTECTION_COSTS)
     plan = optimizer.optimize_with_knapsack({
         "target_security": 50.0,
         "max_overhead": 40.0,
         "max_size": 2.5,
     })
-    assert plan is not None
-    assert len(plan.protections) > 0
-    assert plan.expected_security_score >= 0
+    assert str(plan.rationale.get("_constraint_status", "")).startswith("INFEASIBLE")
+    assert plan.expected_size_multiplier > 2.5
 
 
 def test_generate_flags():
@@ -262,8 +293,9 @@ def test_engine_solve_respects_constraints():
     engine = SynthesisEngine()
     engine.load_protection_costs()
     plan = engine.solve_optimization(target_security=10.0, max_overhead=100.0, max_size=5.0)
-    assert plan.expected_overhead <= 110.0
-    assert plan.expected_size_multiplier <= 5.5
+    assert plan.expected_security_score >= 10.0
+    assert plan.expected_overhead <= 100.0
+    assert plan.expected_size_multiplier <= 5.0
 
 
 def test_optimize_protections_function():
