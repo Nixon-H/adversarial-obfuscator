@@ -56,7 +56,12 @@ class TestKnownConflicts:
             assert isinstance(c.resolution, str) and c.resolution
 
     def test_known_conflicts_minimum_entries(self):
-        assert len(KNOWN_CONFLICTS) >= 20, f"Expected >=20 conflicts, got {len(KNOWN_CONFLICTS)}"
+        # LA-366 removed dead rules referencing nonexistent flags (the
+        # pre-cleanup count was inflated by rules that could never fire).
+        # The floor now guards the truthful LIVE baseline against mass
+        # accidental deletion; rule liveness itself is meta-pinned.
+        assert len(KNOWN_CONFLICTS) >= 15, \
+            f"live-conflict baseline regressed: {len(KNOWN_CONFLICTS)}"
 
 
 class TestConflictDataclass:
@@ -298,7 +303,12 @@ class TestConvenienceFunctions:
     check_flag_conflicts and generate_conflict_report.
     """
     def test_check_flag_conflicts(self):
-        conflicts = check_flag_conflicts({"skip_obfuscate": True, "obfuscate": True})
+        # Positive control must use a LIVE conflict pair: `obfuscate` was
+        # never a real flag (obfuscation is the default action), so the
+        # pre-LA-366 rule for it was dead.  skip_obfuscate conflicts with
+        # the protection features it would disable.
+        conflicts = check_flag_conflicts(
+            {"skip_obfuscate": True, "speculation_obfuscation": True})
         assert len(conflicts) >= 1
 
     def test_generate_conflict_report(self):

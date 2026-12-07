@@ -267,9 +267,17 @@ def test_challenge_response_locks_only_on_failure():
 
     proto = ChallengeResponse(max_failures=2)
     proto._record_failure("peer-a")
-    assert not proto.is_self_destructed()
+    assert proto.create_challenge("peer-a") is not None
     proto._record_failure("peer-a")
-    assert proto.is_self_destructed()
+    # LA-841 secure contract: repeated failure locks the FAILING peer
+    # (challenges refused), never the whole instance -- global destruct
+    # on attacker-controlled failures was a trivial remote DoS.
+    assert proto.create_challenge("peer-a") is None, \
+        "a peer at the failure limit must be refused new challenges"
+    assert not proto.is_self_destructed(), \
+        "attacker-reachable failure must never globally destruct"
+    assert proto.create_challenge("peer-b") is not None, \
+        "lockout is per-peer: honest peers remain unaffected"
 
 
 def test_skip_flags_do_not_conflict_with_unused_features():
