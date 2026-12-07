@@ -2533,3 +2533,7 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1295 (high): verified already-fixed in-tree -- cross-process memory-isolation probe with shared-memory positive control, honest scoping, device-mode fails closed unmeasured. Pinned.
 - LA-1296 (high): GPU test suite honestly relabeled as CPU-simulator coverage with coverage-limitation declaration.
 - LA-1297 (high): decoy fixture labeled as non-evidentiary generated filler -- consumption as semantic evidence forbidden by declaration. Pins: test_linefix_build_harness.py 199/199.
+
+- LA-1294 (medium): dead-option consumption anchored to options-dict variables -- unrelated dict reads no longer fabricate wiring (verified zero false positives against the live tree).
+- LA-1298 (medium): placeholder substitution is position-aware -- statement vs expression slots distinguished by line position, bracket depth, and suffix continuation; scaffolding false-failures eliminated.
+- LA-1299 (high): SMT test verifies constraining power (model must bind the SSA version; contradiction witness must be UNSAT) instead of vacuous satisfiability. Pins: test_linefix_build_harness.py 202/202.

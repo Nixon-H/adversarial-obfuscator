@@ -1346,3 +1346,21 @@ def test_la1297_decoy_labeled():
     src = open(ROOT + "/tests/test_data/test_multi_func.py.decoy.py", encoding="utf-8").read()
     assert src.startswith("# GENERATED DECOY ARTIFACT")
     assert "never be consumed as a semantic fixture" in src
+
+
+def test_la1294_anchored_consumption():
+    src = open(ROOT + "/tests/test_ast_options_no_dead_keys.py", encoding="utf-8").read()
+    assert "LA-1294" in src
+    assert "ast_options" in src
+
+
+def test_la1298_position_aware_rendering():
+    src = open(ROOT + "/tests/test_emitted_sources_parse.py", encoding="utf-8").read()
+    assert "bracket depth" in src
+    assert "LA-1298" in src
+
+
+def test_la1299_constraining_power():
+    src = open(ROOT + "/tests/test_semantic_preservation.py", encoding="utf-8").read()
+    assert "CONSTRAINING POWER" in src
+    assert "z3.unsat" in src

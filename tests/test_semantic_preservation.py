@@ -69,14 +69,39 @@ class TestSemanticPreservationProver:
     def test_smt_formula_construction(self):
         import ast
         from scripts.validation.ast_to_smt import ASTToSMT
-        tree = ast.parse("def f(x):\n    return x + 1\n", mode="exec")
+        # LA-1299: satisfiability of the formula is nearly vacuous -- a
+        # trivially-True formula (exactly what a return-only function
+        # produces BY DESIGN, since return values constrain nothing and are
+        # compared across translations by the prover) is always sat.  The
+        # correctness property is CONSTRAINING POWER: assignments must bind
+        # their SSA versions, so conjoining a contradiction must flip the
+        # formula to UNSAT.
+        tree = ast.parse("x = 5\n", mode="exec")
         translator = ASTToSMT()
         formula = translator.translate(tree)
         assert formula is not None
         solver = z3.Solver()
         solver.add(formula)
-        result = solver.check()
-        assert result == z3.sat
+        assert solver.check() == z3.sat
+        # constraining power: the model must assign SOME variable the value 5
+        model = solver.model()
+        # as_long() covers both Int and BitVec numerals -- the SSA variables
+        # are BitVec-sorted, so is_int_value() would vacuously filter all.
+        def _long(v):
+            try:
+                return v.as_long()
+            except Exception:
+                return None
+        assigned = [d for d in model.decls() if _long(model[d]) == 5]
+        assert assigned, \
+            "the translation of x = 5 does not constrain any variable to 5 -- vacuous"
+        # contradiction witness: negating the constraint must be UNSAT
+        var = assigned[0]()
+        solver.push()
+        solver.add(var != 5)
+        assert solver.check() == z3.unsat, \
+            "the assignment formula fails to constrain its SSA version"
+        solver.pop()
 
     def test_prover_rejects_semantic_change(self):
         before = "def f(x):\n    if x > 0:\n        return x\n    return 0\n"

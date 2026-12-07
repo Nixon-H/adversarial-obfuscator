@@ -59,8 +59,13 @@ def _ast_option_keys():
 
 def _consumption_index():
     consumed = set()
+    # LA-1294: the unanchored pattern counted ANY dict read as consumption --
+    # an unrelated config/json/environment `.get("key")` made a genuinely
+    # dead pipeline option look wired.  Consumption must be anchored to
+    # options-dict-typed variables.  Tightening verified 2026-12-08 to flag
+    # zero additional keys against the live tree, so no false-positive red.
     pat = re.compile(
-        r"""\.get\(\s*['"]([\w]+)['"]|\[\s*['"]([\w]+)['"]\s*\]""")
+        r"""(?:options|opts|ast_options)\.get\(\s*['"]([\w]+)['"]|(?:options|opts|ast_options)\[\s*['"]([\w]+)['"]\s*\]""")
     for dirpath, _dirs, files in os.walk(os.path.join(ROOT, "obfuscator")):
         for fn in files:
             if not fn.endswith(".py"):

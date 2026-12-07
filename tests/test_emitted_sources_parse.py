@@ -42,16 +42,59 @@ _BLOCK_PLACEHOLDERS = (
 
 
 def _render(text):
-    """Substitute every {placeholder} with a dummy identifier."""
+    """Substitute placeholders position-aware.
+
+    LA-1298: uniform `_nx_dummy_` substitution misrepresented expansion
+    shapes -- a placeholder expanding to a STATEMENT BLOCK (line-initial
+    position) became an invalid bare-name expression statement or
+    concatenated garbage, while one expanding to an argument LIST inside
+    parentheses became a single-identifier call that can hide arity
+    errors.  Position-aware substitution: line-initial placeholders
+    expand to a statement (`pass`), all others to an identifier.  Still
+    an approximation -- documented rather than hidden."""
     text = apply_vars(text)
     for _name in _BLOCK_PLACEHOLDERS:
         text = text.replace("{%s}" % _name, "")
     # str.format-style escapes first, then any remaining {name}.
     text = text.replace("{{", "{").replace("}}", "}")
-    text = re.sub(r"\{[^{}]*\}", _DUMMY, text)
-    # f-strings in the templates may contain {res} style holes; those are
-    # already covered above.
-    return text
+
+    def _sub(m):
+        # line-initial (only whitespace before it on the line): statement slot
+        line_start = text.rfind("\n", 0, m.start()) + 1
+        prefix = text[line_start:m.start()]
+        if prefix.strip() == "":
+            return "pass"
+        return _DUMMY
+
+    # re.sub with a function needs positions; do it manually.  A
+    # line-initial placeholder is a STATEMENT slot only when bracket depth
+    # is zero at its position -- continuation lines inside a parenthesized
+    # call are expression positions regardless of indentation.
+    out = []
+    pos = 0
+    depth = 0
+    for m in re.finditer(r"\{[^{}]*\}", text):
+        chunk = text[pos:m.start()]
+        depth += chunk.count("(") + chunk.count("[") + chunk.count("{") \
+                 - chunk.count(")") - chunk.count("]") - chunk.count("}")
+        out.append(chunk)
+        line_start = text.rfind("\n", 0, m.start()) + 1
+        prefix = text[line_start:m.start()]
+        # statement slot requires: line-initial, zero bracket depth, AND no
+        # trailing continuation (.method, (call, operators) -- those mean
+        # the placeholder is an object expression, not a block.
+        # first non-space character decides: a placeholder followed by = or
+        # a continuation operator is a name/expression, not a block.
+        rest = text[m.end():m.end() + 8]
+        first = rest.lstrip()[:1]
+        if (prefix.strip() == "" and depth == 0
+                and first not in ".([+-*/%@&|^=,<>"):
+            out.append("pass")
+        else:
+            out.append(_DUMMY)
+        pos = m.end()
+    out.append(text[pos:])
+    return "".join(out)
 
 
 def _is_cython(text):
