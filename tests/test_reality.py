@@ -227,6 +227,9 @@ class TestComputeFeatureReality:
         fr = compute_feature_reality(feat, pipeline_state)
         assert fr.implemented_score > 0
         assert fr.reachability_score > 0
+        # Textual implementation/reachability evidence is not execution.
+        assert fr.runtime_execution_score == 0
+        assert "manifest_entry" in fr.missing_evidence
         assert fr.evidence_count >= 3
 
     def test_real_feature_rop(self):
@@ -236,6 +239,8 @@ class TestComputeFeatureReality:
         feat = {"name": "ROP Compilation", "module": "scripts.rop.rop_compiler", "class": "RopCompiler", "cli_flag": "--rop", "phase": "stage08_rop"}
         fr = compute_feature_reality(feat, pipeline_state)
         assert fr.implemented_score > 0
+        assert fr.runtime_execution_score == 0
+        assert "manifest_entry" in fr.missing_evidence
         assert fr.evidence_count >= 2
 
 
