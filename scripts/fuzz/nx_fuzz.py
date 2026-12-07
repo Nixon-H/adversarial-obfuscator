@@ -394,7 +394,15 @@ def main(argv):
               "The structured malformed-input matrix (tests/test_parser_fuzz"
               ".py) covers the same\nparsers without the tool and retains its "
               "fixtures as regressions." % target)
-        return 0
+        # LA-586: exit status must distinguish "no fuzzing happened" from
+        # a completed campaign.  The pre-fix returned 0 here -- the same
+        # status as a clean full campaign -- so automation could only
+        # tell the difference by parsing stdout prose.  Exit codes:
+        #   0 = campaign ran to completion without a crash finding
+        #   1 = (libFuzzer/atheris abnormal termination uses nonzero)
+        #   2 = unknown target / usage error
+        #   3 = fuzzing did NOT run (dependency missing) -- no evidence
+        return 3
     seconds = int(os.environ.get("NX_FUZZ_SECONDS", "60"))
     _load_parsers()
     corpus = _write_seed_corpus(target)
