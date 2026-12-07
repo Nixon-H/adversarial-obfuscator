@@ -382,3 +382,176 @@ def test_generated_artifacts_are_not_scan_targets_and_do_not_stall():
         assert elapsed < 5.0, (
             "scanning a directory dominated by generated output took "
             "%.1fs -- the pathological cost is back" % elapsed)
+
+
+class TestASTCorpusPrecisionRecall:
+    """LA-1495: semantic positive/negative corpus with measured quality.
+
+    The pre-fix detector was validated only by bespoke regex compilation and
+    toy strings.  This corpus measures case-level precision and recall for
+    each structural false-confidence pattern.  It includes AST variants that
+    regexes cannot understand and legitimate constructs the regex detector
+    used to flag: conditional True returns, abstract NotImplementedError,
+    assertion-bearing mock tests, None-returning procedures, exception
+    logging, module configuration constants, and local scaling constants.
+    """
+
+    POSITIVE = {
+        "always_true": (
+            "def check_proof(x):\n    assert (x == x) or True\n",
+            {"always true"}),
+        "fake_assert": (
+            "def test_proof():\n    assert True\n",
+            {"always true", "fake assertion"}),
+        "empty_verifier": (
+            "def verify_signature(blob):\n    \"\"\"Verify signature.\"\"\"\n    pass\n",
+            {"empty verifier", "empty function body", "empty pass"}),
+        "unconditional_true": (
+            "def verify_signature(blob):\n"
+            "    if not blob:\n        return True\n"
+            "    try:\n        parse(blob)\n"
+            "    except ValueError:\n        return True\n"
+            "    return True\n",
+            {"return True unconditionally", "unconditional except"}),
+        "both_branches_true": (
+            "def verify_cert(cert):\n"
+            "    if cert:\n        return True\n"
+            "    else:\n        return True\n",
+            {"always valid", "return True unconditionally"}),
+        "hardcoded_proof": (
+            "def verify_blob(blob):\n    verified = True\n"
+            "    return {\"verified\": verified}\n",
+            {"hardcoded proof"}),
+        "not_implemented": (
+            "class Verifier:\n    def verify(self, blob):\n"
+            "        raise NotImplementedError(\"todo\")\n",
+            {"NotImplemented"}),
+        "hardcoded_benchmark": (
+            "def bench_attack():\n    benchmark = {\"mean\": 42, \"samples\": []}\n"
+            "    return benchmark\n",
+            {"hardcoded benchmark"}),
+        "mock_without_assertion": (
+            "from unittest import mock\n@mock.patch(\"security.verify\")\n"
+            "def test_security(mock_verify):\n"
+            "    mock_verify.return_value = True\n    mock_verify(\"x\")\n",
+            {"mock all"}),
+        "empty_except": (
+            "def parse(data):\n    try:\n        return int(data)\n"
+            "    except ValueError:\n        pass\n",
+            {"empty except"}),
+        "constant_result": (
+            "def verify_artifact(x):\n    if x:\n        transform(x)\n"
+            "    return \"success\"\n",
+            {"constant result"}),
+        "constant_security_guard": (
+            "def run(data):\n    if True:\n        verify(data)\n",
+            {"false security check"}),
+        "bare_skip": (
+            "import unittest\n@unittest.skip\ndef test_security():\n"
+            "    assert verify()\n",
+            {"skip test"}),
+        "hardcoded_score": (
+            "def verify_security():\n    security_score = 98\n"
+            "    return {\"score\": security_score}\n",
+            {"hardcoded score"}),
+        "empty_test": (
+            "def test_security():\n    pass\n",
+            {"empty test", "empty function body", "empty pass"}),
+        "empty_benchmark": (
+            "def bench_security():\n    pass\n",
+            {"empty benchmark", "empty function body", "empty pass"}),
+    }
+
+    NEGATIVE = {
+        "legitimate_conditional_verifier":
+            "def verify_signature(blob):\n    if not blob:\n        return False\n"
+            "    return blob.startswith(\"sig:\") and len(blob) > 8\n",
+        "legitimate_abstract_method":
+            "import abc\nclass Verifier(abc.ABC):\n    @abc.abstractmethod\n"
+            "    def verify(self, blob):\n        raise NotImplementedError\n",
+        "legitimate_mock_with_assertions":
+            "from unittest import mock\n@mock.patch(\"security.verify\")\n"
+            "def test_security(mock_verify):\n    mock_verify.return_value = True\n"
+            "    assert security_check(\"x\")\n    mock_verify.assert_called_once()\n",
+        "module_configuration_constants":
+            "SECURITY_THRESHOLD = 90\nMAX_SCORE = 100\n\n"
+            "def verify(x):\n    return x >= SECURITY_THRESHOLD\n",
+        "logging_exception_handler":
+            "def parse(data):\n    try:\n        return int(data)\n"
+            "    except ValueError as exc:\n        log(exc)\n        return None\n",
+        "conditional_skip":
+            "import pytest\n@pytest.mark.skipif(not HAVE_HSM, reason=\"requires hardware\")\n"
+            "def test_hsm():\n    assert hsm_verify()\n",
+        "procedure_returning_none":
+            "def configure():\n    install_handler()\n    return None\n",
+        "local_scaling_constant":
+            "def verify_security(x):\n    score = 100\n"
+            "    return min(measure(x), score) / score\n",
+        "pattern_text_in_documentation":
+            "HELP = \"return True  # proof success\"\n"
+            "def verify(x):\n    return x == 1\n",
+        "pass_in_non_empty_loop":
+            "def consume(items):\n    for item in items:\n        pass\n"
+            "    return len(items)\n",
+    }
+
+    @classmethod
+    def _measure(cls, tmp_path):
+        from scripts.false_confidence.detector import FalseConfidenceDetector
+        labels = sorted(set().union(*(v[1] for v in cls.POSITIVE.values())))
+        rows = []
+        for case, (source, expected) in cls.POSITIVE.items():
+            case_dir = tmp_path / ("pos_" + case)
+            case_dir.mkdir()
+            (case_dir / (case + ".py")).write_text(source)
+            found = {p.pattern_name for p in FalseConfidenceDetector(str(case_dir)).scan_all().patterns_found}
+            rows.append((case, expected, found, True))
+        for case, source in cls.NEGATIVE.items():
+            case_dir = tmp_path / ("neg_" + case)
+            case_dir.mkdir()
+            (case_dir / (case + ".py")).write_text(source)
+            found = {p.pattern_name for p in FalseConfidenceDetector(str(case_dir)).scan_all().patterns_found}
+            rows.append((case, set(), found, False))
+
+        per_pattern = {}
+        for label in labels:
+            tp = sum(1 for _c, exp, got, _pos in rows if label in exp and label in got)
+            fp = sum(1 for _c, exp, got, _pos in rows if label not in exp and label in got)
+            fn = sum(1 for _c, exp, got, _pos in rows if label in exp and label not in got)
+            precision = tp / (tp + fp) if tp + fp else 1.0
+            recall = tp / (tp + fn) if tp + fn else 1.0
+            per_pattern[label] = {
+                "tp": tp, "fp": fp, "fn": fn,
+                "precision": precision, "recall": recall,
+            }
+        tp = sum(v["tp"] for v in per_pattern.values())
+        fp = sum(v["fp"] for v in per_pattern.values())
+        fn = sum(v["fn"] for v in per_pattern.values())
+        aggregate = {
+            "precision": tp / (tp + fp) if tp + fp else 1.0,
+            "recall": tp / (tp + fn) if tp + fn else 1.0,
+            "tp": tp, "fp": fp, "fn": fn,
+        }
+        return rows, per_pattern, aggregate
+
+    def test_per_pattern_precision_recall_on_semantic_corpus(self, tmp_path):
+        rows, per_pattern, aggregate = self._measure(tmp_path)
+        assert len(self.POSITIVE) >= 15
+        assert len(self.NEGATIVE) >= 10
+        defects = []
+        for label, m in sorted(per_pattern.items()):
+            if m["precision"] != 1.0 or m["recall"] != 1.0:
+                defects.append((label, m))
+        assert not defects, "per-pattern corpus defects: %r; rows=%r" % (defects, rows)
+        assert aggregate["precision"] == 1.0
+        assert aggregate["recall"] == 1.0
+        assert aggregate["tp"] >= 20
+
+    def test_negative_corpus_is_clean_and_positive_corpus_not_vacuous(self, tmp_path):
+        rows, _per_pattern, aggregate = self._measure(tmp_path)
+        unexpected = [(case, got) for case, exp, got, pos in rows if got - exp]
+        missed = [(case, exp - got) for case, exp, got, pos in rows if exp - got]
+        assert not unexpected
+        assert not missed
+        assert aggregate["tp"] >= 20
+        assert any(pos for _case, _exp, _got, pos in rows)

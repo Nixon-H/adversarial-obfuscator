@@ -2727,3 +2727,20 @@ def test_la1494_retirement_measured_evidence_channel():
     assert "--retirement-measurements" in cli
     assert "class TestRetirementMeasuredEvidence" in tests
     assert "test_no_execution_evidence_cannot_launder_zero_score_into_deprecation" in tests
+
+
+def test_la1495_false_confidence_ast_corpus_measurement():
+    src = open(ROOT + "/scripts/false_confidence/detector.py", encoding="utf-8").read()
+    tests = open(ROOT + "/tests/test_false_confidence.py", encoding="utf-8").read()
+    assert "_semantic_findings" in src
+    assert "_SEMANTIC_PATTERNS" in src
+    assert "ast.parse(content)" in src
+    assert "return True unconditionally" in src
+    assert "mocking is legitimate unit-test machinery" in src
+    assert "class TestASTCorpusPrecisionRecall" in tests
+    assert "test_per_pattern_precision_recall_on_semantic_corpus" in tests
+    assert "legitimate_abstract_method" in tests
+    assert "legitimate_mock_with_assertions" in tests
+    assert "local_scaling_constant" in tests
+    assert 'aggregate["precision"] == 1.0' in tests
+    assert 'aggregate["recall"] == 1.0' in tests

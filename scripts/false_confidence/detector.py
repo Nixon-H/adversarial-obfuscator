@@ -17,6 +17,7 @@ Security Relevance:
 
 from __future__ import annotations
 
+import ast
 import os
 import re
 import time
@@ -254,14 +255,296 @@ KNOWN_PATTERNS: List[ConfidencePattern] = [
         description="Test has been commented out — not running",
         suggested_fix="Remove or re-enable the test",
     ),
-    ConfidencePattern(
-        pattern_name="always None",
-        pattern_regex=r"return\s+None\s*$",
-        severity="minor",
-        description="Function always returns None — verify this is intentional",
-        suggested_fix="Add explicit return type annotation and verify None is correct",
-    ),
 ]
+
+
+_CANONICAL_REGEX = {p.pattern_name: p.pattern_regex for p in KNOWN_PATTERNS}
+
+# Patterns whose names assert control-flow/dataflow facts.  LA-1495: these
+# are answered from the AST; regexes cannot distinguish a conditional true
+# result from an unconditional hard-coded one, nor a legitimate abstract
+# method from an unimplemented verifier.
+_SEMANTIC_PATTERNS = {
+    "always true", "empty pass", "NotImplemented", "return True unconditionally",
+    "empty verifier", "empty except", "always valid", "fake assertion",
+    "empty function body", "hardcoded proof", "empty test", "skip test",
+    "mock all", "constant result", "unconditional except",
+    "false security check", "empty benchmark", "hardcoded score",
+    "hardcoded benchmark",
+}
+
+
+def _is_const(node, value) -> bool:
+    return isinstance(node, ast.Constant) and node.value is value
+
+
+def _meaningful_body(body):
+    body = list(body)
+    if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) and isinstance(body[0].value.value, str):
+        body = body[1:]
+    return body
+
+
+def _scope_statements(node):
+    """Yield statements in one callable scope, without descending into nested defs."""
+    stack = list(getattr(node, "body", []))
+    while stack:
+        cur = stack.pop()
+        yield cur
+        if isinstance(cur, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            continue
+        stack.extend(ast.iter_child_nodes(cur))
+
+
+def _return_nodes(func):
+    return [n for n in _scope_statements(func) if isinstance(n, ast.Return)]
+
+
+def _bool_or_true(node) -> bool:
+    return isinstance(node, ast.BoolOp) and isinstance(node.op, ast.Or) and any(
+        _is_const(v, True) for v in node.values)
+
+
+def _decorator_name(dec) -> str:
+    if isinstance(dec, ast.Name):
+        return dec.id
+    if isinstance(dec, ast.Attribute):
+        base = _decorator_name(dec.value)
+        return (base + "." if base else "") + dec.attr
+    if isinstance(dec, ast.Call):
+        return _decorator_name(dec.func)
+    return ""
+
+
+def _call_name(call) -> str:
+    if not isinstance(call, ast.Call):
+        return ""
+    return _decorator_name(call.func)
+
+
+def _contains_security_call(nodes) -> bool:
+    for node in nodes:
+        for sub in ast.walk(node):
+            name = ""
+            if isinstance(sub, ast.Call):
+                name = _decorator_name(sub.func)
+            elif isinstance(sub, ast.Name):
+                name = sub.id
+            if any(k in name.lower() for k in ("verify", "check", "prove", "validate")):
+                return True
+    return False
+
+
+def _semantic_findings(content: str, fpath: str, requested: set) -> dict:
+    """AST-first false-confidence evidence for structural pattern types.
+
+    The detector deliberately emits a finding only when the syntax tree proves
+    the false-confidence shape.  Legitimate conditional True returns, abstract
+    NotImplementedError methods, and normal mock-use tests are therefore not
+    laundered into critical evidence -- the regex-only detector did all three.
+    """
+    out = {name: [] for name in requested}
+    try:
+        tree = ast.parse(content)
+    except (SyntaxError, ValueError):
+        return out
+
+    def add(name, node):
+        if name not in requested or name not in _CANONICAL_REGEX:
+            return
+        canonical = next(p for p in KNOWN_PATTERNS if p.pattern_name == name)
+        out[name].append(ConfidencePattern(
+            pattern_name=canonical.pattern_name,
+            pattern_regex=canonical.pattern_regex,
+            severity=canonical.severity,
+            description=canonical.description,
+            suggested_fix=canonical.suggested_fix,
+            file_match=fpath,
+            line_number=getattr(node, "lineno", 1),
+        ))
+
+    verifierish = ("verify", "validate", "check", "prove", "test")
+
+    class Visitor(ast.NodeVisitor):
+        def __init__(self):
+            self.class_depth = 0
+            self.function_stack = []
+            self.function_nodes = []
+
+        def visit_ClassDef(self, node):
+            self.class_depth += 1
+            self.generic_visit(node)
+            self.class_depth -= 1
+
+        def visit_Assert(self, node):
+            if _is_const(node.test, True):
+                add("fake assertion", node)
+            if _is_const(node.test, True) or _bool_or_true(node.test):
+                add("always true", node)
+            self.generic_visit(node)
+
+        def visit_If(self, node):
+            if _is_const(node.test, True) or _is_const(node.test, False):
+                if _contains_security_call(node.body + node.orelse):
+                    add("false security check", node)
+            body_true = len(node.body) == 1 and isinstance(node.body[0], ast.Return) and _is_const(node.body[0].value, True)
+            else_true = len(node.orelse) == 1 and isinstance(node.orelse[0], ast.Return) and _is_const(node.orelse[0].value, True)
+            if body_true and else_true:
+                add("always valid", node)
+            self.generic_visit(node)
+
+        def visit_ExceptHandler(self, node):
+            body = _meaningful_body(node.body)
+            if not body or all(isinstance(x, ast.Pass) or (isinstance(x, ast.Expr) and _is_const(x.value, Ellipsis)) for x in body):
+                add("empty except", node)
+            returns = [x for x in body if isinstance(x, ast.Return)]
+            if returns and all(_is_const(r.value, True) for r in returns):
+                add("unconditional except", node)
+            self.generic_visit(node)
+
+        def visit_Assign(self, node):
+            self._assignment(node, node.targets, node.value)
+            self.generic_visit(node)
+
+        def visit_AnnAssign(self, node):
+            if node.value is not None:
+                self._assignment(node, [node.target], node.value)
+            self.generic_visit(node)
+
+        def _assignment(self, node, targets, value):
+            names = []
+            for target in targets:
+                if isinstance(target, ast.Name):
+                    names.append(target.id.lower())
+                elif isinstance(target, ast.Attribute):
+                    names.append(target.attr.lower())
+            proof_names = {"proof", "verified", "passed", "valid", "success"}
+            if _is_const(value, True) and any(n in proof_names or n.endswith("_verified") or n.endswith("_passed") for n in names):
+                add("hardcoded proof", node)
+            if any(n == "benchmark" or n.endswith("_benchmark") for n in names) and isinstance(value, ast.Dict):
+                for key, val in zip(value.keys, value.values):
+                    if isinstance(key, ast.Constant) and key.value == "mean" and isinstance(val, ast.Constant) and isinstance(val.value, (int, float)):
+                        add("hardcoded benchmark", node)
+            if isinstance(value, ast.Constant) and isinstance(value.value, (int, float)):
+                if any(n in ("score", "security", "resilience", "coverage", "leakage", "survivability") or n.endswith("_score") for n in names):
+                    # Numeric policy/configuration constants are legitimate.
+                    # The finding is specific to result-producing verification,
+                    # proof, reporting, or benchmark scopes where a constant is
+                    # being presented as a measured outcome.
+                    in_result_scope = any(
+                        any(k in fn for k in ("verify", "validate", "check", "prove", "report", "bench", "test"))
+                        for fn in self.function_stack)
+                    direct_result_use = False
+                    if in_result_scope and self.function_nodes:
+                        scope = self.function_nodes[-1]
+                        assigned = set(names)
+                        for stmt in _scope_statements(scope):
+                            if not isinstance(stmt, ast.Return):
+                                continue
+                            if isinstance(stmt.value, ast.Name) and stmt.value.id.lower() in assigned:
+                                direct_result_use = True
+                            if isinstance(stmt.value, ast.Dict):
+                                for val in stmt.value.values:
+                                    if isinstance(val, ast.Name) and val.id.lower() in assigned:
+                                        direct_result_use = True
+                    if direct_result_use:
+                        add("hardcoded score", node)
+
+        def visit_FunctionDef(self, node):
+            self._function(node)
+            self.function_stack.append(node.name.lower())
+            self.function_nodes.append(node)
+            self.generic_visit(node)
+            self.function_nodes.pop()
+            self.function_stack.pop()
+
+        def visit_AsyncFunctionDef(self, node):
+            self._function(node)
+            self.function_stack.append(node.name.lower())
+            self.function_nodes.append(node)
+            self.generic_visit(node)
+            self.function_nodes.pop()
+            self.function_stack.pop()
+
+        def _function(self, node):
+            name = node.name.lower()
+            body = _meaningful_body(node.body)
+            empty = (not body) or all(
+                isinstance(x, ast.Pass) or
+                (isinstance(x, ast.Expr) and _is_const(x.value, Ellipsis))
+                for x in body)
+            if empty:
+                if name.startswith("test"):
+                    add("empty test", node)
+                if name.startswith(("verify", "validate", "check", "prove")):
+                    add("empty verifier", node)
+                if name.startswith("bench"):
+                    add("empty benchmark", node)
+                add("empty function body", node)
+                add("empty pass", node)
+
+            decorators = {_decorator_name(d) for d in node.decorator_list}
+            abstract = any(d.endswith("abstractmethod") for d in decorators)
+            raises_ni = any(
+                isinstance(x, ast.Raise) and (
+                    (isinstance(x.exc, ast.Name) and x.exc.id == "NotImplementedError") or
+                    (isinstance(x.exc, ast.Call) and isinstance(x.exc.func, ast.Name) and x.exc.func.id == "NotImplementedError")
+                ) for x in _scope_statements(node))
+            if raises_ni and not abstract:
+                add("NotImplemented", node)
+
+            returns = _return_nodes(node)
+            value_returns = [r for r in returns if r.value is not None]
+            if value_returns and all(_is_const(r.value, True) for r in value_returns):
+                if any(k in name for k in verifierish):
+                    add("return True unconditionally", node)
+            if value_returns and all(
+                    isinstance(r.value, ast.Constant) and r.value.value in ("success", "ok", "pass")
+                    for r in value_returns):
+                if any(k in name for k in ("verify", "validate", "check", "prove", "bench", "test")):
+                    add("constant result", node)
+
+            bare_skip = False
+            for dec in node.decorator_list:
+                dname = _decorator_name(dec)
+                if dname in ("unittest.skip", "pytest.mark.skip", "skip"):
+                    bare_skip = True
+                elif isinstance(dec, ast.Call) and dname in ("unittest.skip", "pytest.mark.skip") and not dec.args and not dec.keywords:
+                    bare_skip = True
+            if bare_skip and name.startswith("test"):
+                add("skip test", node)
+
+    Visitor().visit(tree)
+
+    # File-level mock evidence: mocking is legitimate unit-test machinery.
+    # It becomes false-confidence evidence only when mock patching replaces
+    # the security boundary AND the file contains no assertion or mock-call
+    # assertion at all.
+    if "mock all" in requested:
+        mock_lines = []
+        assertion_present = False
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                for dec in node.decorator_list:
+                    dname = _decorator_name(dec)
+                    if "mock.patch" in dname or dname.endswith("patch.object"):
+                        mock_lines.append(dec.lineno)
+            if isinstance(node, ast.Call):
+                cname = _call_name(node)
+                if ("mock.patch" in cname or cname.endswith("patch.object")
+                        or cname in ("patch", "patch.object")):
+                    mock_lines.append(node.lineno)
+                tail = cname.rsplit(".", 1)[-1]
+                if tail.startswith("assert"):
+                    assertion_present = True
+            elif isinstance(node, ast.Assert):
+                assertion_present = True
+        if mock_lines and not assertion_present:
+            class Line:
+                lineno = min(mock_lines)
+            add("mock all", Line())
+
+    return out
 
 
 
@@ -400,7 +683,12 @@ class FalseConfidenceDetector:
         per pattern.  Returns {pattern_name: [matches]}.
         """
         specs = []
+        semantic_requested = set()
         for p in patterns:
+            if (p.pattern_name in _SEMANTIC_PATTERNS and
+                    _CANONICAL_REGEX.get(p.pattern_name) == p.pattern_regex):
+                semantic_requested.add(p.pattern_name)
+                continue
             specs.append((
                 p,
                 re.compile(p.pattern_regex, re.MULTILINE),
@@ -446,6 +734,10 @@ class FalseConfidenceDetector:
             # thousands of matches in a multi-megabyte file it scanned
             # gigabytes per file and the audit alone took five minutes.
             spans = _definition_spans(content)
+            if semantic_requested:
+                semantic = _semantic_findings(content, fpath, semantic_requested)
+                for name, found in semantic.items():
+                    out[name].extend(found)
             masks_cache = {}
             for pattern, compiled_re, mask_c, mask_s in specs:
                 mkey = (mask_c, mask_s)
