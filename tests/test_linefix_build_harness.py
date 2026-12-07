@@ -2242,3 +2242,8 @@ def test_la1585_decision_pins():
     src = open(ROOT + "/tests/test_proof_soundness.py", encoding="utf-8").read()
     assert "genuinely different programs not detected" in src
     assert "identity transform rejected" in src
+
+
+def test_la1615_tls_positive():
+    src = open(ROOT + "/tests/test_review_round2.py", encoding="utf-8").read()
+    assert "wrap_socket" in src and "_root" in src

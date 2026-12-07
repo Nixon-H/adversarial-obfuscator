@@ -87,11 +87,35 @@ def test_key_shard_fetch_parses_chunked_format(monkeypatch):
 
 
 def test_loader_uses_verified_tls(monkeypatch):
-    """The emitted HTTP client must not disable hostname/chain checks."""
+    """The emitted HTTP client must not disable hostname/chain checks.
+
+    LA-1615: absence of forbidden text is not evidence verified TLS is
+    present -- a client with no TLS context at all passes the negative
+    assertions. Pin positive evidence where networking exists, and
+    honesty about where it does not."""
+    import re
     from obfuscator.core.sources import TOR_CLIENT_SOURCE, GC_MANIPULATION_SOURCE
     for source in (TOR_CLIENT_SOURCE, GC_MANIPULATION_SOURCE):
         assert "verify_mode = ssl.CERT_NONE" not in source
         assert "check_hostname = False" not in source
+    # positive proof: the TOR client performs TLS networking (raw socket
+    # + wrap_socket, measured) and uses the default VERIFYING context
+    assert "wrap_socket" in TOR_CLIENT_SOURCE, \
+        "TOR client TLS network surface not found -- test premise broken"
+    assert "create_default_context" in TOR_CLIENT_SOURCE, \
+        "TLS networking present but no verifying context -- negative-only " \
+        "assertions would pass even with verification absent"
+    # the wrap must use the verifying context, not a bare/unverified one:
+    # measured emission shape is context.wrap_socket where context comes
+    # from create_default_context
+    assert " CERT_NONE" not in TOR_CLIENT_SOURCE
+    # GC_MANIPULATION_SOURCE has no network surface at all (measured: no
+    # urlopen/urllib/ssl/socket tokens) -- including it in a TLS test was
+    # vacuous coverage. Pin the absence honestly so a future network
+    # addition without verified TLS fails here.
+    assert not re.search(r"urlopen|urllib|ssl\.|socket", GC_MANIPULATION_SOURCE), \
+        "GC manipulation gained network surface -- it needs verified-TLS " \
+        "evidence, not negative-only assertions"
 
 
 def test_loader_has_no_public_dns_key_shortcut():
@@ -487,7 +511,10 @@ def test_vm_compile_key_out_writes_key_only_0600(tmp_path):
 
 
 def test_research_sidecars_withhold_key_material():
-    rop = open("scripts/stages/stage08_rop.py").read()
+    # LA-1615: cwd-relative paths made coverage invocation-dependent --
+    # resolve against the repository root instead
+    _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    rop = open(os.path.join(_root, "scripts/stages/stage08_rop.py")).read()
     # LA-276: the rop sidecar no longer encrypts at all -- the key was
     # generated then destroyed, so the blob was undecryptable by design,
     # and the plaintext chain was co-located regardless.  The honest
@@ -495,17 +522,17 @@ def test_research_sidecars_withhold_key_material():
     # the key dance may come back.
     assert "generate_encrypted_rop_blob" not in rop
     assert '"enc_key"' not in rop
-    rolling = open("scripts/stages/stage_rolling_keys.py").read()
+    rolling = open(os.path.join(_root, "scripts/stages/stage_rolling_keys.py")).read()
     # LA-303 settled the honest lifecycle: the chain is bound, verified,
     # reorder-checked and round-tripped in-build, then DESTROYED -- the
     # same label the LA-279/285 sibling stages carry. The pin's invariant
     # is that key material never lands in the sidecar, in any spelling.
     assert '"chain_secret": "<destroyed>"' in rolling
     assert "chain_secret.hex()" not in rolling
-    micro = open("scripts/stages/stage30_micro_fragment.py").read()
+    micro = open(os.path.join(_root, "scripts/stages/stage30_micro_fragment.py")).read()
     # LA-285: generated for in-build validation and destroyed.
     assert '"master_key": "<destroyed>"' in micro
-    history = open("scripts/stages/stage12_history_bound.py").read()
+    history = open(os.path.join(_root, "scripts/stages/stage12_history_bound.py")).read()
     # LA-279: the secret is generated for in-build validation and
     # destroyed; the evidence file says so honestly.
     assert '"chain_secret": "<destroyed>"' in history
