@@ -12,8 +12,10 @@ from .np_obfuscation import MatrixBranchingProgram
 _rng = None
 
 
-def _get_rng():
+def _get_rng(seed=None):
     global _rng
+    if seed is not None:
+        return np.random.default_rng(seed)
     if _rng is None:
         _rng = np.random.default_rng()
     return _rng
@@ -23,6 +25,7 @@ def verify_equivalence(
     ir_function,
     obfuscated_bp: MatrixBranchingProgram,
     num_samples: int = 100,
+    seed: int = None,
 ) -> dict:
     """Test input/output equivalence across random inputs.
 
@@ -40,10 +43,22 @@ def verify_equivalence(
     uninterpretable = 0
     first_error = None
 
-    for _ in range(num_samples):
+    # LA-631: the pre-fix sampled only narrow uniform integers in
+    # [-100, 99] -- edge magnitudes (0, +/-1, large values near the
+    # encoding width) were never exercised.  Sampling now mixes wide-range
+    # uniform values with boundary cases; the first samples are always
+    # deterministic edge values so coverage does not depend on luck.
+    edge_values = [0, 1, -1, 100, -100, 32767, -32768]
+    # generator created ONCE -- reseeding per-sample would produce the
+    # identical "random" value every iteration
+    gen = _get_rng(seed)
+    for sample_i in range(num_samples):
         inputs = []
-        for _p in range(param_count):
-            inputs.append(int(_get_rng().integers(-100, 100)))
+        for p in range(param_count):
+            if sample_i < len(edge_values):
+                inputs.append(edge_values[sample_i % len(edge_values)])
+            else:
+                inputs.append(int(gen.integers(-32768, 32768)))
         input_bits = _to_bits(inputs)
 
         bp_output = obfuscated_bp.evaluate(input_bits, param_values=np.array(inputs, dtype=float))
@@ -73,6 +88,14 @@ def verify_equivalence(
             'mismatches': [],
             'note': 'UNKNOWN — IR uninterpretable: ' + str(first_error),
         }
+    # LA-632: a clean pass over N random samples is not a proof and not
+    # a validation gate -- it bounds the error rate statistically.  With
+    # zero failures in N independent samples the true mismatch rate can
+    # still be as high as ~3/N at 95% confidence (rule of three); the
+    # verdict now carries that bound, the seed for reproducibility, and
+    # an explicit validation_semantics field so callers cannot mistake a
+    # stochastic partial pass for successful validation.
+    confidence_bound = 3.0 / max(evaluated, 1)
     return {
         'equivalent': len(mismatches) == 0,
         'score': score,
@@ -80,6 +103,13 @@ def verify_equivalence(
         'evaluated': evaluated,
         'uninterpretable': uninterpretable,
         'mismatches': mismatches,
+        'seed': seed,
+        'mismatch_rate_bound_95pct': confidence_bound if len(mismatches) == 0 else None,
+        'validation_semantics': (
+            'statistical-evidence-only: a passing verdict bounds the mismatch rate '
+            'below %.4f at 95%% confidence over sampled inputs; it is NOT proof of '
+            'equivalence and MUST NOT be used as a validation gate' % confidence_bound
+        ) if len(mismatches) == 0 else 'FAILED: mismatches observed on sampled inputs',
         'note': 'MEASURED equivalence — not a formal proof'
                 + ('' if uninterpretable == 0 else
                    f' ({uninterpretable} samples uninterpretable, verdict covers {evaluated})'),
@@ -93,11 +123,22 @@ def compute_equivalence_score(original_func, obfuscated_bp: MatrixBranchingProgr
 
 
 def _to_bits(values: list[int], bits_per_value: int = 16) -> list[int]:
+    """Encode integer inputs to bits for branching-program evaluation.
+
+    LA-631: the pre-fix encoded abs(v) -- negative inputs produced the
+    SAME bits as their positive counterparts, so the branching program
+    was evaluated on a different value than the IR oracle received, and
+    equivalence verdicts compared semantics at different inputs.  The
+    encoding is now two's-complement over bits_per_value bits: sign and
+    magnitude are both represented, distinct signed inputs map to
+    distinct bit strings, and the encoding is invertible.
+    """
     bits = []
+    mask = (1 << bits_per_value) - 1
     for v in values:
-        av = abs(v)
+        tc = int(v) & mask  # two's complement modulo 2^bits_per_value
         for j in range(bits_per_value):
-            bits.append((av >> j) & 1)
+            bits.append((tc >> j) & 1)
     return bits or [0]
 
 
