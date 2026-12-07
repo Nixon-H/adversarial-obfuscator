@@ -94,21 +94,28 @@ def test_polymorph_cpp_stub_uses_a_local_rng(tmp_path, monkeypatch):
     # `int f() {` is a function body: it is the line class that gets junk.
     stub.write_text("int f() {\n    return 1;\n}\n" * 40)
     monkeypatch.chdir(tmp_path)
-    random.seed(1234)                      # freeze the global stream
-    before = random.getstate()
+    # LA-1340: preserve and restore the ORIGINAL global RNG state --
+    # reseeding without restoring leaks test-controlled randomness into
+    # every later test in the session.
+    pristine = random.getstate()
+    try:
+        random.seed(1234)                      # freeze the global stream
+        before = random.getstate()
 
-    from obfuscator.core import pipeline as pl
-    pl.polymorph_cpp_stub()
-    after_first = stub.read_text()
-    assert "_jnk_" in after_first, "the fixture never triggered an injection"
+        from obfuscator.core import pipeline as pl
+        pl.polymorph_cpp_stub()
+        after_first = stub.read_text()
+        assert "_jnk_" in after_first, "the fixture never triggered an injection"
 
-    random.setstate(before)                # same starting state again
-    stub.write_text("int f() {\n    return 1;\n}\n" * 40)
-    pl.polymorph_cpp_stub()
-    after_second = stub.read_text()
-    assert after_first != after_second, (
-        "injected junk repeated after resetting the global RNG: the stub is "
-        "seeded from the shared stream, not per build")
+        random.setstate(before)                # same starting state again
+        stub.write_text("int f() {\n    return 1;\n}\n" * 40)
+        pl.polymorph_cpp_stub()
+        after_second = stub.read_text()
+        assert after_first != after_second, (
+            "injected junk repeated after resetting the global RNG: the stub is "
+            "seeded from the shared stream, not per build")
+    finally:
+        random.setstate(pristine)
 
 
 # ── defect 2: the secrets patch must be undone on the exception path ───────
@@ -141,15 +148,20 @@ def test_the_secrets_patch_is_restored_after_a_successful_transform():
 
 
 def test_the_global_random_state_is_restored_after_a_failed_transform(monkeypatch):
-    random.seed(99)
-    expected = random.getstate()
-    transformer = ObfuscationTransformer(seed=5)
+    # LA-1340: restore the original state after the test as well.
+    pristine = random.getstate()
+    try:
+        random.seed(99)
+        expected = random.getstate()
+        transformer = ObfuscationTransformer(seed=5)
 
-    def _boom(*_args, **_kwargs):
-        raise RuntimeError("boom")
+        def _boom(*_args, **_kwargs):
+            raise RuntimeError("boom")
 
-    monkeypatch.setattr("obfuscator.core.pipeline.apply_ast_mutation", _boom)
-    with pytest.raises(RuntimeError):
-        transformer.transform("x = 1\n", {})
-    assert random.getstate() == expected, (
-        "the global random stream was left reseeded by a failed build")
+        monkeypatch.setattr("obfuscator.core.pipeline.apply_ast_mutation", _boom)
+        with pytest.raises(RuntimeError):
+            transformer.transform("x = 1\n", {})
+        assert random.getstate() == expected, (
+            "the global random stream was left reseeded by a failed build")
+    finally:
+        random.setstate(pristine)

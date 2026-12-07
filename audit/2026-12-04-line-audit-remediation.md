@@ -2575,3 +2575,7 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-1341 (medium): dead-code filter pin strict -- outputs must differ, dropping the vacuous hashlib disjunct (measured filter genuinely selects).
 - LA-1342 (high): class-diversity pins strict -- measured 4/4 distinct in both NOP counts and register allocations, replacing the trivially-true >= 1 pins.
 - LA-1344 (high): affine regression pin is semantic -- encoder helper emission plus runtime value preservation (y == 43) verified by executing the transformed module.
+
+- LA-1340 (medium): path-confinement tests now save/restore the pristine global RNG state -- no more leaked test-controlled randomness into the rest of the session.
+- LA-1343 (medium): ruff gate now classifies nonzero exits -- syntax errors fail, UP-rule noise and summary lines pass, anything else (tool failure, bad invocation) fails the gate instead of silently passing.
+- LA-1345 (medium) disposition: deferred -- the VM harness has no calling convention at all (interpreter exposes no memory/register preload surface); driving the taken branch needs harness feature work, not a test tweak.

@@ -76,9 +76,32 @@ def test_no_python_312_only_syntax_in_live_tree():
     # UP is pyupgrade's rule set; the 3.12-only f-strings are reported
     # by ruff as syntax errors, which surface on stderr and a non-zero
     # exit even when no rule matches.
-    if proc.returncode != 0 and "SyntaxError" in (proc.stderr + proc.stdout):
-        pytest.fail("3.12-only syntax in the live tree:\n%s"
-                    % ((proc.stderr + proc.stdout)[:4000]))
+    out = proc.stderr + proc.stdout
+    if "SyntaxError" in out:
+        pytest.fail("3.12-only syntax in the live tree:\n%s" % out[:4000])
+    if proc.returncode != 0:
+        # LA-1343: a nonzero rc without the SyntaxError text used to PASS,
+        # so a broken ruff invocation or tool failure silently erased the
+        # gate. Distinguish: UP-rule violation lines (path:line:col UPnnn)
+        # are lint noise, anything else means the checker itself failed.
+        import re as _re
+        noise = []
+        for line in out.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            if _re.match(r"^[\w./-]+\.py:\d+:\d+: UP\d+", line):
+                continue
+            # ruff's run-summary lines are lint noise too
+            if _re.match(r"^Found \d+ errors?\.?$", line):
+                continue
+            if _re.match(r"^\[\*\] \d+ fixable", line):
+                continue
+            noise.append(line)
+        assert not noise, (
+            "ruff exited %d with output that is neither syntax errors "
+            "nor UP-rule violations -- the checker itself failed: %s"
+            % (proc.returncode, noise[:5]))
 
 
 def test_live_modules_parse_on_python_310():

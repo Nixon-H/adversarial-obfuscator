@@ -1590,3 +1590,15 @@ def test_la1344_affine_semantic_verification():
     src = open(ROOT + "/tests/advanced_protection/test_test_dataflow.py", encoding="utf-8").read()
     assert not any(l.strip().endswith("or result is not None") for l in src.splitlines())
     assert 'ns.get("y") == 43' in src
+
+
+def test_la1340_rng_state_restored():
+    src = open(ROOT + "/tests/test_path_confinement.py", encoding="utf-8").read()
+    assert "pristine = random.getstate()" in src
+    assert "random.setstate(pristine)" in src
+
+
+def test_la1343_ruff_gate_honest():
+    src = open(ROOT + "/tests/test_python310_compat.py", encoding="utf-8").read()
+    assert "the checker itself failed" in src
+    assert 'if proc.returncode != 0 and "SyntaxError"' not in src
