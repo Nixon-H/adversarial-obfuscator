@@ -1991,3 +1991,7 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 
 - LA-612 (high): GPU-path byte transformation destroyed most result bits -- root-fixed: lossy reduction replaced with keyed invertible transform; witnessed byte-exact, invertible. Pins: tests/test_linefix_gpu_path.py.
 - LA-613 (high): memory-isolation check proved only Python objects -- verified fixed in-tree: honestly scoped process-local evidence, device mode fails closed unmeasured. Pins: tests/test_linefix_gpu_path.py.
+
+- LA-616 (high): reachability review lexical heuristic presented as runtime truth -- root-fixed: honestly labeled static-lexical with explicit boundary (no dynamic imports/CLI gates/conditional flow). Pins: tests/test_linefix_reviewer.py.
+- LA-617 (high): proof/benchmark checks keyword-presence substring tests -- root-fixed: AST-based detection of executable solver invocations (z3 Solver construction, check/prove calls) and real assert statements/bench functions; comment/keyword noise no longer counts. Witnessed fake-vs-real fixtures in both directions. Pins: tests/test_linefix_reviewer.py.
+- LA-618 (high): evidence review inventoried file names/sizes only -- root-fixed: content validation (JSON parse/emptiness, text non-emptiness) with explicit structural-validity-not-content-correctness boundary. Witnessed empty/garbage/valid JSON distinctions. Pins: tests/test_linefix_reviewer.py.

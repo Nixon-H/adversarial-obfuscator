@@ -29,6 +29,7 @@ claims that could mislead reviewers into over-trusting the system.
 from __future__ import annotations
 
 import ast
+import json
 import os
 import re
 
@@ -231,6 +232,12 @@ class IndependentReviewer:
         Security:
         Unreachable phase functions represent dead code that may bypass security
         guarantees.
+
+        HONEST BOUNDARY (LA-616): this is a STATIC LEXICAL analysis of
+        build.py imports and call references.  It cannot account for dynamic
+        imports, CLI gates, conditional control flow, or indirect invocation;
+        a positive result means "referenced in build.py source", not
+        "executes at runtime".  Findings are labeled accordingly.
         """
         findings: list[dict] = []
         build_py = os.path.join(self.scripts_dir, "build.py")
@@ -328,11 +335,52 @@ class IndependentReviewer:
                 fpath = os.path.join(proofs_dir, fname)
                 with open(fpath, encoding="utf-8") as f:
                     content = f.read()
-                has_proof_logic = any(kw in content for kw in ["prove", "Prover", "z3", "solver", "theorem", "lemma"])
+                # LA-617: the pre-fix substring-matched proof keywords
+                # anywhere in the file -- comments, docstrings, dead code,
+                # and inactive strings all counted as proof logic.  The
+                # check is now AST-based: proof logic means an executable
+                # invocation of a solver/prover API (z3 Solver construction,
+                # prove/check calls) in live code, not keyword presence.
+                try:
+                    tree = ast.parse(content)
+                except SyntaxError:
+                    findings.append({
+                        "file": fpath,
+                        "has_proof_logic": False,
+                        "detail": "unparseable file; cannot assess proof logic",
+                        "evidence_type": "ast_analysis",
+                    })
+                    continue
+                solver_constructions = 0
+                proof_calls = 0
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.Call):
+                        func = node.func
+                        name = ""
+                        if isinstance(func, ast.Attribute):
+                            name = func.attr
+                            base = func.value
+                            if isinstance(base, ast.Name) and base.id in ("z3", "Solver"):
+                                solver_constructions += 1
+                        elif isinstance(func, ast.Name):
+                            name = func.id
+                        if name in ("Solver", "SolverFor", "Tactic"):
+                            solver_constructions += 1
+                        elif name in ("prove", "check", "is_valid", "prove_implies"):
+                            proof_calls += 1
+                has_proof_logic = solver_constructions > 0 or proof_calls > 0
                 findings.append({
                     "file": fpath,
                     "has_proof_logic": has_proof_logic,
-                    "detail": "Contains proof logic" if has_proof_logic else "No proof logic detected",
+                    "solver_constructions": solver_constructions,
+                    "proof_calls": proof_calls,
+                    "detail": (
+                        "executable solver/proof invocations detected"
+                        if has_proof_logic else
+                        "no executable solver/proof invocation detected"
+                    ),
+                    "evidence_type": "ast_analysis",
+                    "boundary": "AST detection of solver API invocation; does not verify the proofs succeed",
                 })
         return findings
 
@@ -362,14 +410,40 @@ class IndependentReviewer:
                 fpath = os.path.join(self.tests_dir, fname)
                 with open(fpath, encoding="utf-8") as f:
                     content = f.read()
-                has_assertion = "assert" in content
-                has_benchmark_fn = "bench_" in content or "def bench_" in content
+                # LA-617: AST-based -- count real assert statements and
+                # real bench function definitions, not substring presence
+                # (the pre-fix matched "assert" anywhere, including the
+                # word inside comments or string data).
+                try:
+                    tree = ast.parse(content)
+                except SyntaxError:
+                    findings.append({
+                        "file": fpath,
+                        "exists": True,
+                        "has_assertions": False,
+                        "has_benchmark_fn": False,
+                        "detail": "unparseable file",
+                        "evidence_type": "ast_analysis",
+                    })
+                    continue
+                assert_count = sum(1 for n in ast.walk(tree) if isinstance(n, ast.Assert))
+                bench_fns = [
+                    n.name for n in ast.walk(tree)
+                    if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+                    and n.name.startswith(("bench_", "test_"))
+                ]
+                has_assertion = assert_count > 0
+                has_benchmark_fn = len(bench_fns) > 0
                 findings.append({
                     "file": fpath,
                     "exists": True,
                     "has_assertions": has_assertion,
+                    "assert_count": assert_count,
                     "has_benchmark_fn": has_benchmark_fn,
-                    "detail": f"assertions={has_assertion}, benchmark_fn={has_benchmark_fn}",
+                    "benchmark_functions": bench_fns,
+                    "detail": f"asserts={assert_count}, bench_fns={len(bench_fns)}",
+                    "evidence_type": "ast_analysis",
+                    "boundary": "AST detection of assert statements and bench functions; does not execute the benchmarks",
                 })
         return findings
 
@@ -399,11 +473,45 @@ class IndependentReviewer:
         for fname in sorted(os.listdir(reports_dir)):
             if fname.endswith(".json") or fname.endswith(".md") or fname.endswith(".txt"):
                 fpath = os.path.join(reports_dir, fname)
-                findings.append({
+                # LA-618: the pre-fix counted any file with an evidence-like
+                # extension as evidence solely by existing -- an empty or
+                # garbage JSON file counted identically to a real artifact.
+                # Files are now content-validated: JSON must parse and be
+                # non-empty, markdown/text must have non-whitespace content;
+                # each entry records parse status so the distinction between
+                # "artifact exists" and "artifact is structurally valid" is
+                # visible.  HONEST BOUNDARY: structural validity is not
+                # content correctness -- this still does not verify the
+                # claims inside the artifact.
+                size = os.path.getsize(fpath)
+                entry = {
                     "file": fpath,
                     "exists": True,
-                    "size_bytes": os.path.getsize(fpath),
-                })
+                    "size_bytes": size,
+                    "evidence_type": "structural_validation",
+                    "boundary": "structural validity only; artifact claims not verified",
+                }
+                if fname.endswith(".json"):
+                    try:
+                        with open(fpath, encoding="utf-8") as fh:
+                            parsed = json.load(fh)
+                        entry["json_parses"] = True
+                        entry["json_keys"] = (
+                            sorted(parsed.keys())[:20] if isinstance(parsed, dict) else None
+                        )
+                        entry["non_empty"] = bool(parsed)
+                    except (json.JSONDecodeError, UnicodeDecodeError, ValueError) as e:
+                        entry["json_parses"] = False
+                        entry["non_empty"] = False
+                        entry["parse_error"] = str(e)[:120]
+                else:
+                    try:
+                        with open(fpath, encoding="utf-8") as fh:
+                            text = fh.read()
+                        entry["non_empty"] = bool(text.strip())
+                    except (UnicodeDecodeError, OSError):
+                        entry["non_empty"] = False
+                findings.append(entry)
         return findings
 
     def check_claims(self) -> list[dict]:
