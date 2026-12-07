@@ -455,11 +455,42 @@ class IrCodeGenomeEvolver:
         return (op_complexity * 0.6 + size_score * 0.4)
 
     def fitness_obfuscation_resistance(self, genome: IrGenome, original: IrGenome) -> float:
+        """Encoded-divergence score for an evolved IR genome.
+
+        LA-577: the pre-fix presented byte-level difference as
+        "obfuscation resistance", so evolutionary pressure favored
+        maximally CORRUPTED instruction streams -- random opcodes and
+        registers that no longer compute anything scored highest.  Two
+        honest corrections:
+
+        1. Validity gate: a genome whose encoding does not round-trip
+           through decode() -- i.e. it is structurally corrupted rather
+           than transformed -- scores 0.  Corruption is not obfuscation.
+        2. Truthful scope: without IR execution there is NO equivalence
+           evidence here; this metric measures encoded divergence of
+           still-valid instruction streams, not semantic-preserving
+           resistance.  Consumers must not read it as a resistance
+           measurement.
+        """
         if not genome.instructions or not original.instructions:
             return 0.0
-        enc_orig = original.encode()
         enc_gen = genome.encode()
+        # validity gate: the encoding must decode back to the same
+        # instruction stream; corruption is not obfuscation
+        try:
+            decoded = IrGenome.decode(enc_gen)
+        except Exception:
+            return 0.0
+        if len(decoded.instructions) != len(genome.instructions):
+            return 0.0
+        if any(d.opcode != g.opcode for d, g in zip(decoded.instructions, genome.instructions)):
+            return 0.0
+        enc_orig = original.encode()
         byte_diff = sum(1 for a, b in zip(enc_orig, enc_gen) if a != b) + abs(len(enc_orig) - len(enc_gen))
+        if byte_diff == 0:
+            # unchanged genome: zero divergence regardless of internal
+            # byte-pair patterns -- no transformation happened at all
+            return 0.0
         max_diff = max(len(enc_orig), len(enc_gen)) * 3
         if max_diff == 0:
             return 0.0
