@@ -55,9 +55,25 @@ class ProtectionOptimizer:
             "bogus_exceptions", "fragment_strings", "unicode_ids",
         ]
 
+    def unknown_entries(self, plan: ProtectionPlan) -> List[str]:
+        """LA-896: plan entries with no cost-model knowledge.
+
+        The pre-fix silently ignored unknown protections in scoring and
+        conflict logic -- a misspelled plan entry produced plausible-
+        looking but incomplete results.  Unknowns are now surfaced so
+        consumers can reject or repair them instead of trusting a plan
+        whose contents were never modeled.
+        """
+        return [p for p in plan.protections
+                if p not in self._costs and p not in self._base_protections]
+
     def _validate(self, plan: ProtectionPlan) -> bool:
         if not plan.protections:
             return True
+        # LA-896: unknown entries INVALIDATE the plan -- silent
+        # acceptance hid misspellings inside plausible-looking output.
+        if self.unknown_entries(plan):
+            return False
         pset = set(plan.protections)
         for p in plan.protections:
             cost = self._costs.get(p)
@@ -84,9 +100,13 @@ class ProtectionOptimizer:
         max_overhead = targets.get("max_overhead", 50.0)
         max_size = targets.get("max_size", 3.0)
 
-        if plan.expected_overhead > max_overhead * 1.5:
+        # LA-895: the pre-fix accepted plans up to 1.5x budget through
+        # soft scoring -- the optimizer "satisfied" targets it actually
+        # violated.  Budgets are now HARD constraints: any overage makes
+        # the plan infeasible rather than merely penalized.
+        if plan.expected_overhead > max_overhead:
             return -1e9
-        if plan.expected_size_multiplier > max_size * 1.5:
+        if plan.expected_size_multiplier > max_size:
             return -1e9
 
         security_score = plan.expected_security_score
@@ -288,11 +308,17 @@ class ProtectionOptimizer:
         targets: Dict[str, float],
         population: int = 50,
         generations: int = 100,
+        seed: int = 0,
     ) -> ProtectionPlan:
+        # LA-895: the pre-fix drew from process-global unseeded
+        # randomness -- irreproducible plans and inter-thread
+        # interference.  A local seeded generator makes optimization
+        # deterministic and reproducible by default.
+        rng = random.Random(seed)
         all_protections = [n for n in self._costs if n not in self._base_protections]
         pop: List[List[str]] = []
         for _ in range(population):
-            extra = [p for p in all_protections if random.random() < 0.3]
+            extra = [p for p in all_protections if rng.random() < 0.3]
             pop.append(list(self._base_protections) + extra)
 
         def make_plan(prots: List[str]) -> ProtectionPlan:
@@ -321,18 +347,26 @@ class ProtectionOptimizer:
 
             new_pop = list(parents)
             while len(new_pop) < population:
-                p1 = random.choice(parents)
-                p2 = random.choice(parents)
-                split = random.randint(0, min(len(p1), len(p2)))
+                p1 = rng.choice(parents)
+                p2 = rng.choice(parents)
+                split = rng.randint(0, min(len(p1), len(p2)))
                 child = list(set(p1[:split] + p2[split:]))
-                if random.random() < 0.2:
-                    if child and random.random() < 0.5:
-                        child.remove(random.choice(child))
+                if rng.random() < 0.2:
+                    removable = [c for c in child if c not in self._base_protections]
+                    if removable and rng.random() < 0.5:
+                        # LA-895: mutation may never drop mandatory
+                        # base protections -- the pre-fix removed any
+                        # entry including base entries the model says
+                        # are always included.
+                        child.remove(rng.choice(removable))
                     else:
-                        extra = [p for p in all_protections if p not in child and random.random() < 0.3]
+                        extra = [p for p in all_protections if p not in child and rng.random() < 0.3]
                         child.extend(extra)
-                if not child:
-                    child = list(self._base_protections)
+                # LA-895: base protections are ALWAYS present, whatever
+                # crossover produced -- repair, don't just patch empty.
+                for base in self._base_protections:
+                    if base not in child:
+                        child.insert(0, base)
                 new_pop.append(child)
             pop = new_pop
 
