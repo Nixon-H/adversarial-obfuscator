@@ -96,6 +96,37 @@ class ProtectionOptimizer:
                     return False
         return True
 
+    def _annotate_constraint_status(self, plan: ProtectionPlan, targets: Dict[str, float]) -> None:
+        """Mark honest non-satisfaction on every optimizer strategy.
+
+        LA-1447: hard-budget filtering can never repair a mandatory base
+        composition that is already over budget, and fitting overhead/size
+        does not imply the requested security target was reached.  A plan is
+        retained for diagnosis, but its rationale must not leave callers to
+        mistake either condition for a satisfied optimization.
+        """
+        max_overhead = targets.get("max_overhead", 50.0)
+        max_size = targets.get("max_size", 3.0)
+        target_security = targets.get("target_security", 50.0)
+        base_names = [nm for nm in self._base_protections if nm in self._costs]
+        base_overhead = self._compute_total_overhead(base_names)
+        base_size = self._compute_total_size(base_names)
+        statuses = []
+        if base_overhead > max_overhead or base_size > max_size:
+            statuses.append(
+                "INFEASIBLE: mandatory base protections alone exceed the "
+                "requested overhead/size budget -- no valid plan exists")
+        elif (plan.expected_overhead > max_overhead
+              or plan.expected_size_multiplier > max_size):
+            statuses.append(
+                "VIOLATED: final composition exceeds budget (optimizer defect)")
+        if plan.expected_security_score < target_security:
+            statuses.append(
+                "TARGET_UNMET: expected security "
+                f"{plan.expected_security_score} below target {target_security}")
+        if statuses:
+            plan.rationale["_constraint_status"] = "; ".join(statuses)
+
     def _score(self, plan: ProtectionPlan, targets: Dict[str, float]) -> float:
         max_overhead = targets.get("max_overhead", 50.0)
         max_size = targets.get("max_size", 3.0)
@@ -156,6 +187,7 @@ class ProtectionOptimizer:
         plan.expected_security_score = self._compute_total_security(plan.protections)
         plan.expected_overhead = self._compute_total_overhead(plan.protections)
         plan.expected_size_multiplier = self._compute_total_size(plan.protections)
+        self._annotate_constraint_status(plan, targets)
         return plan
 
     def optimize_with_knapsack(self, targets: Dict[str, float]) -> ProtectionPlan:
@@ -320,6 +352,7 @@ class ProtectionOptimizer:
         plan.expected_security_score = self._compute_total_security(plan.protections)
         plan.expected_overhead = self._compute_total_overhead(plan.protections)
         plan.expected_size_multiplier = self._compute_total_size(plan.protections)
+        self._annotate_constraint_status(plan, targets)
         for s in selected:
             plan.rationale[s] = "Knapsack: optimal under combined overhead+size budget"
         return plan
@@ -391,6 +424,7 @@ class ProtectionOptimizer:
                 new_pop.append(child)
             pop = new_pop
 
+        self._annotate_constraint_status(best_plan, targets)
         return best_plan
 
     def pareto_frontier(self, plans: List[ProtectionPlan]) -> List[ProtectionPlan]:

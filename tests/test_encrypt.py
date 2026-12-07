@@ -42,6 +42,30 @@ class TestAES:
         expected = bytes.fromhex("f3eed1bdb5d2a03c064b5a7e3db181f8")
         assert aes256_encrypt_block(plaintext, key) == expected
 
+    def test_ctr_multiblock_matches_independent_counter_mode_vector(self):
+        """LA-1483: the CTR composition itself, not only the AES block
+        primitive, is pinned against independent counter-mode output.
+
+        The expected ciphertext was generated with OpenSSL/cryptography's
+        AES-256-CTR using IV = nonce || zero64.  Three blocks cross the
+        counter increment twice, so byte ordering/counter-composition
+        errors cannot roundtrip-hide inside the implementation.
+        """
+        key = bytes.fromhex(
+            "603deb1015ca71be2b73aef0857d7781"
+            "1f352c073b6108d72d9810a30914dff4")
+        nonce = bytes.fromhex("f0f1f2f3f4f5f6f7")
+        plaintext = bytes.fromhex(
+            "6bc1bee22e409f96e93d7e117393172a"
+            "ae2d8a571e03ac9c9eb76fac45af8e51"
+            "30c81c46a35ce411e5fbc1191a0a52ef")
+        expected = bytes.fromhex(
+            "df7189ad91760b5e98dcac81b629048d"
+            "bc72a2eb7327b841792ecd5e5360d1d3"
+            "4a27c69ba792620b7b0cd90a977da1b1")
+        assert aes256_ctr_encrypt(plaintext, key, nonce) == expected
+        assert aes256_ctr_decrypt(expected, key, nonce) == plaintext
+
     def test_ctr_wrong_key_and_tampered_ciphertext_do_not_recover_plaintext(self):
         key = generate_encryption_seed()
         wrong_key = generate_encryption_seed()

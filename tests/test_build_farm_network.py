@@ -58,6 +58,87 @@ class _Response:
             raise FakeHTTPError(f"HTTP {self.status_code}")
 
 
+def _requests_timeout_offenders(source):
+    """Return line numbers of requests-shaped calls missing ``timeout``.
+
+    LA-1537: the scan must cover the spellings that can reach requests:
+    module aliases, sessions (including inline construction), the generic
+    ``request`` method, and direct function imports. Wrapper functions are
+    covered transitively because their underlying requests call is still in
+    this AST; an imported requests function is not, so it is scanned here.
+    """
+    import ast
+    tree = ast.parse(source)
+    methods = ("get", "post", "put", "delete", "patch", "head", "options",
+               "request")
+    module_aliases = {"requests"}
+    imported_functions = set()
+    session_names = set()
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "requests":
+                    module_aliases.add(alias.asname or alias.name)
+        elif isinstance(node, ast.ImportFrom) and node.module == "requests":
+            for alias in node.names:
+                if alias.name in methods:
+                    imported_functions.add(alias.asname or alias.name)
+        elif isinstance(node, ast.Assign):
+            value = node.value
+            if (isinstance(value, ast.Call)
+                    and isinstance(value.func, ast.Attribute)
+                    and value.func.attr.lower() == "session"
+                    and isinstance(value.func.value, ast.Name)
+                    and value.func.value.id in module_aliases):
+                for target in node.targets:
+                    if isinstance(target, ast.Name):
+                        session_names.add(target.id)
+
+    def requests_receiver(value):
+        if isinstance(value, ast.Name):
+            return value.id in module_aliases or value.id in session_names
+        if (isinstance(value, ast.Call)
+                and isinstance(value.func, ast.Attribute)
+                and value.func.attr.lower() == "session"
+                and isinstance(value.func.value, ast.Name)
+                and value.func.value.id in module_aliases):
+            return True  # inline requests.Session().get(...)
+        return False
+
+    offenders = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        if "timeout" in {keyword.arg for keyword in node.keywords}:
+            continue
+        if (isinstance(node.func, ast.Attribute)
+                and node.func.attr in methods
+                and requests_receiver(node.func.value)):
+            offenders.append(node.lineno)
+        elif isinstance(node.func, ast.Name) and node.func.id in imported_functions:
+            offenders.append(node.lineno)
+    return offenders
+
+
+def test_timeout_scan_covers_alias_session_imported_and_inline_shapes():
+    """Positive/negative controls for the LA-1537 scanner itself."""
+    bad_shapes = {
+        "alias": "import requests as rq\nrq.get('https://x')\n",
+        "session": "import requests\ns = requests.Session()\ns.post('https://x')\n",
+        "imported": "from requests import get as fetch\nfetch('https://x')\n",
+        "inline_session": "import requests\nrequests.Session().put('https://x')\n",
+        "generic": "import requests\nrequests.request('GET', 'https://x')\n",
+    }
+    for shape, source in bad_shapes.items():
+        assert _requests_timeout_offenders(source), (
+            "scanner missed %s shape" % shape)
+    good = "import requests\nrequests.get('https://x', timeout=30)\n"
+    assert _requests_timeout_offenders(good) == []
+    unrelated = "value = {'x': 1}\nvalue.get('x')\n"
+    assert _requests_timeout_offenders(unrelated) == []
+
+
 def test_retry_after_honours_the_header():
     resp = _Response(429, {"Retry-After": "17"})
     assert nutils._github_retry_after(resp, default=2.0) == 17
@@ -85,47 +166,9 @@ def test_retry_after_is_capped():
 
 def test_every_requests_call_in_the_farm_has_a_timeout():
     """A request without a timeout can hang the build forever."""
-    import ast
     src = open(os.path.join(ROOT, "obfuscator", "core", "utils.py"),
                encoding="utf-8").read()
-    # LA-1537: the original scan saw only the exact spelling
-    # `requests.get/post/...`. Calls through an import alias
-    # (`import requests as r`), a Session object, or the generic
-    # `.request()` method were invisible -- the invariant did not cover
-    # the actual request surface. Resolve the alias and session bindings
-    # first, then scan every shape.
-    tree = ast.parse(src)
-    aliases = {"requests"}
-    session_names = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for a in node.names:
-                if a.name == "requests":
-                    aliases.add(a.asname or a.name)
-        elif isinstance(node, ast.Assign):
-            # x = requests.Session() / x = requests.session()
-            val = node.value
-            if (isinstance(val, ast.Call)
-                    and isinstance(val.func, ast.Attribute)
-                    and val.func.attr.lower() == "session"
-                    and isinstance(val.func.value, ast.Name)
-                    and val.func.value.id in aliases):
-                for tgt in node.targets:
-                    if isinstance(tgt, ast.Name):
-                        session_names.add(tgt.id)
-    offenders = []
-    methods = ("get", "post", "put", "delete", "patch", "head", "options",
-               "request")
-    for node in ast.walk(tree):
-        if not (isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Attribute)
-                and node.func.attr in methods
-                and isinstance(node.func.value, ast.Name)):
-            continue
-        receiver = node.func.value.id
-        if receiver in aliases or receiver in session_names:
-            if "timeout" not in {k.arg for k in node.keywords}:
-                offenders.append(node.lineno)
+    offenders = _requests_timeout_offenders(src)
     assert not offenders, ("requests calls without a timeout at lines %r"
                            % (offenders,))
 

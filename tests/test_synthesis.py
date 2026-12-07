@@ -296,6 +296,55 @@ def test_engine_solve_respects_constraints():
     assert plan.expected_security_score >= 10.0
     assert plan.expected_overhead <= 100.0
     assert plan.expected_size_multiplier <= 5.0
+    assert "_constraint_status" not in plan.rationale
+
+
+def test_engine_solve_tight_constraints_are_explicitly_infeasible():
+    """LA-1447 live repro: the mandatory base composition itself exceeds the
+    source-derived envelope, so returning it without a status fabricates
+    constraint satisfaction."""
+    engine = SynthesisEngine()
+    engine.load_protection_costs()
+    plan = engine.solve_optimization(target_security=76.0, max_overhead=19.8, max_size=2.34)
+    assert plan.expected_overhead == 36.0
+    assert plan.expected_size_multiplier == 4.158
+    status = str(plan.rationale.get("_constraint_status", ""))
+    assert status.startswith("INFEASIBLE"), (
+        "silent constraint violation: overhead %s/%s and size %s/%s"
+        % (plan.expected_overhead, 19.8, plan.expected_size_multiplier, 2.34))
+
+
+def test_optimizer_strategies_tight_constraints_are_explicitly_infeasible():
+    """LA-1447 across every solver strategy: greedy, knapsack, and genetic
+    must all fail closed on the same mandatory-base infeasibility."""
+    targets = {"target_security": 76.0, "max_overhead": 19.8, "max_size": 2.34}
+    for method in ("optimize_with_greedy", "optimize_with_knapsack", "optimize_with_genetic"):
+        optimizer = ProtectionOptimizer(PROTECTION_COSTS)
+        solve = getattr(optimizer, method)
+        plan = (solve(targets, population=10, generations=5)
+                if method == "optimize_with_genetic" else solve(targets))
+        assert plan.expected_overhead == 36.0
+        assert plan.expected_size_multiplier == 4.158
+        assert str(plan.rationale.get("_constraint_status", "")).startswith("INFEASIBLE"), method
+
+
+def test_engine_solve_marks_unreachable_security_target():
+    """LA-1447: an unmet security target is not a satisfied optimization
+    merely because overhead and size happen to fit."""
+    costs = {
+        name: ProtectionCost(name, 1.0, 0.1, 1.0)
+        for name in (
+            "cfg_flatten", "opaque_predicates", "mba_subs",
+            "bogus_exceptions", "fragment_strings", "unicode_ids",
+        )
+    }
+    engine = SynthesisEngine()
+    engine.load_protection_costs(costs)
+    plan = engine.solve_optimization(target_security=50.0, max_overhead=10.0, max_size=2.0)
+    assert plan.expected_overhead <= 10.0
+    assert plan.expected_size_multiplier <= 2.0
+    assert plan.expected_security_score < 50.0
+    assert "TARGET_UNMET" in str(plan.rationale.get("_constraint_status", ""))
 
 
 def test_optimize_protections_function():

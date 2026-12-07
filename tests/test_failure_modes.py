@@ -569,10 +569,13 @@ def test_platform_github_farm_failure_refuses_single_os_cloud_artifact():
     src = open(os.path.join(os.path.dirname(os.path.dirname(
         os.path.abspath(__file__))), "obfuscator", "core", "pipeline.py"),
         encoding="utf-8").read()
-    assert '"platform=github requested but the Cython farm "' in src
-    assert 'run returned no id; refusing to ship' in src
-    assert 'repository was unavailable; refusing to ship' in src
-    assert 'build failed: {_farm_exc}; refusing to ship' in src
+    # LA-1513: message content and failure-shape behavior are pinned by
+    # test_platform_github_farm_failure_refusals_are_behavioral against the
+    # production function. This wiring pin proves the live branches delegate
+    # to it rather than merely carrying plausible dead strings.
+    assert 'platform_github_farm_refusal("missing-run-id")' in src
+    assert 'platform_github_farm_refusal("repository-unavailable")' in src
+    assert 'platform_github_farm_refusal(\n                            "build-failed", detail=_farm_exc, cause=_farm_exc)' in src
     assert 'other OSes fall back to bytecode' not in src[src.find("if _farm_platform == 'github'"):src.find('with UI.Task("Hybrid Loader"')]
 
 
@@ -589,6 +592,35 @@ def test_platform_github_token_refusal_is_behavioral():
         "the refusal must say what the artefact would have been"
     assert "--skip-cloud" in msg, \
         "the refusal must name the deliberate local path"
+
+
+def test_platform_github_farm_failure_refusals_are_behavioral():
+    """LA-1513: drive the production refusal for the failure shapes the
+    pre-fix tests only grepped for: upload/HTTP failure, missing run id,
+    and repository unavailability."""
+    from obfuscator.core.pipeline import platform_github_farm_refusal
+
+    with pytest.raises(SystemExit) as missing_run:
+        platform_github_farm_refusal("missing-run-id")
+    assert "run returned no id" in str(missing_run.value)
+    assert "single-OS" in str(missing_run.value)
+
+    with pytest.raises(SystemExit) as missing_repo:
+        platform_github_farm_refusal("repository-unavailable")
+    assert "repository was unavailable" in str(missing_repo.value)
+    assert "single-OS" in str(missing_repo.value)
+
+    simulated_http_failure = RuntimeError("payload upload failed: HTTP 400")
+    with pytest.raises(SystemExit) as upload_failure:
+        platform_github_farm_refusal(
+            "build-failed", detail=simulated_http_failure,
+            cause=simulated_http_failure)
+    assert "payload upload failed: HTTP 400" in str(upload_failure.value)
+    assert "single-OS" in str(upload_failure.value)
+    assert upload_failure.value.__cause__ is simulated_http_failure
+
+    with pytest.raises(ValueError):
+        platform_github_farm_refusal("invented-nonfailure")
 
 
 def test_farm_repo_lock_is_os_held_and_exclusive(tmp_path):

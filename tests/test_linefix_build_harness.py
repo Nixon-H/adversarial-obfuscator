@@ -2753,3 +2753,65 @@ def test_la1495_false_confidence_ast_corpus_measurement():
     assert "local_scaling_constant" in tests
     assert 'aggregate["precision"] == 1.0' in tests
     assert 'aggregate["recall"] == 1.0' in tests
+
+def test_la1447_1483_1513_1537_reconciliation_regressions():
+    engine = open(ROOT + "/scripts/synthesis/engine.py", encoding="utf-8").read()
+    synthesis_tests = open(ROOT + "/tests/test_synthesis.py", encoding="utf-8").read()
+    assert "INFEASIBLE: mandatory base protections alone exceed" in engine
+    assert "TARGET_UNMET: expected security" in engine
+    assert "test_engine_solve_tight_constraints_are_explicitly_infeasible" in synthesis_tests
+    assert "test_engine_solve_marks_unreachable_security_target" in synthesis_tests
+    assert "test_optimizer_strategies_tight_constraints_are_explicitly_infeasible" in synthesis_tests
+    optimizer_src = open(ROOT + "/scripts/synthesis/optimizer.py", encoding="utf-8").read()
+    assert optimizer_src.count("_annotate_constraint_status(plan, targets)") >= 2
+    assert "_annotate_constraint_status(best_plan, targets)" in optimizer_src
+
+    encrypt_tests = open(ROOT + "/tests/test_encrypt.py", encoding="utf-8").read()
+    assert "test_ctr_multiblock_matches_independent_counter_mode_vector" in encrypt_tests
+    assert "df7189ad91760b5e98dcac81b629048d" in encrypt_tests
+
+    pipeline = open(ROOT + "/obfuscator/core/pipeline.py", encoding="utf-8").read()
+    failure_tests = open(ROOT + "/tests/test_failure_modes.py", encoding="utf-8").read()
+    assert "def platform_github_farm_refusal" in pipeline
+    assert 'platform_github_farm_refusal("missing-run-id")' in pipeline
+    assert 'platform_github_farm_refusal("repository-unavailable")' in pipeline
+    assert "test_platform_github_farm_failure_refusals_are_behavioral" in failure_tests
+
+    farm_tests = open(ROOT + "/tests/test_build_farm_network.py", encoding="utf-8").read()
+    assert "def _requests_timeout_offenders" in farm_tests
+    assert "imported_functions" in farm_tests
+    assert "inline_session" in farm_tests
+    assert "test_timeout_scan_covers_alias_session_imported_and_inline_shapes" in farm_tests
+
+def test_la1444_runtime_truth_is_executed_trace_evidence():
+    src = open(ROOT + "/scripts/runtime_truth/monitor.py", encoding="utf-8").read()
+    tests = open(ROOT + "/tests/test_runtime_truth.py", encoding="utf-8").read()
+    stage = open(ROOT + "/scripts/stages/stage_runtime_truth.py", encoding="utf-8").read()
+    build = open(ROOT + "/scripts/build.py", encoding="utf-8").read()
+    # the tracing machinery exists and executes stages genuinely
+    assert "class StageTracer" in src
+    assert "class TruthTraceRecorder" in src
+    assert "class RuntimeTruthEvent" in src
+    assert "def execute_stage_traced" in src
+    assert "sys.settrace" in src
+    # evidence derivation is from emitted events, not static source shape:
+    # the old static evidence fields must be gone from the evidence model
+    assert "has_assertions" not in src
+    assert "validation_keywords" not in src
+    assert "assertion_count" not in src
+    assert "_runtime_evidence_from_events" in src
+    assert "no_runtime_trace" in src
+    assert "vacuous_validation" in src
+    # production wiring: the pipeline installs the tracer when the lane is
+    # enabled, and the stage consumes the emitted trace artifact
+    assert "StageTracer" in build
+    assert "runtime_truth_trace.jsonl" in build
+    assert "trace_path" in stage
+    # the tests are behavioral: real execution through the tracer, plus the
+    # negative controls the audit item demands
+    assert "test_uninstrumented_execution_emits_no_truth_events" in tests
+    assert "test_no_execution_means_zero_truth_despite_static_assertions" in tests
+    assert "test_vacuous_validation_gap_from_runtime_trace" in tests
+    assert "test_assertion_failure_is_runtime_evidence" in tests
+    assert "test_real_stage_execution_through_production_wiring" in tests
+    assert "monitor.execute_stage_traced" in tests

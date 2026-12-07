@@ -192,6 +192,37 @@ class SynthesisEngine:
         plan.expected_security_score = self.compute_security_score(plan)
         plan.expected_overhead = self.compute_overhead(plan)
         plan.expected_size_multiplier = self.compute_size(plan)
+
+        # LA-1447: the base composition is mandatory, so when IT alone
+        # exceeds the requested envelope no amount of greedy candidate
+        # filtering can make the returned plan satisfy the constraints.
+        # Returning that plan without a machine-readable status fabricates
+        # constraint satisfaction (measured on a 76/19.8/2.34 target:
+        # 98/36.0/4.158).  Likewise, fitting the cost budgets does not
+        # satisfy an unreachable security target.  Keep the plan for
+        # diagnosis, but mark the non-satisfaction explicitly.
+        base_plan = ProtectionPlan(protections=list(self._base_protections))
+        base_overhead = self.compute_overhead(base_plan)
+        base_size = self.compute_size(base_plan)
+        statuses = []
+        if base_overhead > max_overhead or base_size > max_size:
+            statuses.append(
+                "INFEASIBLE: mandatory base protections alone exceed the "
+                "requested overhead/size budget "
+                f"(overhead {base_overhead}/{max_overhead}, "
+                f"size {base_size}/{max_size})")
+        elif (plan.expected_overhead > max_overhead
+              or plan.expected_size_multiplier > max_size):
+            statuses.append(
+                "VIOLATED: final composition exceeds the requested "
+                "overhead/size budget (optimizer defect)")
+        if plan.expected_security_score < target_security:
+            statuses.append(
+                "TARGET_UNMET: expected security "
+                f"{plan.expected_security_score} below target {target_security}")
+        if statuses:
+            plan.rationale["_constraint_status"] = "; ".join(statuses)
+
         plan.flags = self.generate_flags(plan)
         plan.timestamp = datetime.datetime.now(datetime.timezone.utc).isoformat()
         return plan

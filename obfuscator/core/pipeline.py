@@ -6335,20 +6335,12 @@ def build_project(args):
                                         UI.item("Native blob", _os_name,
                                                 "EMBEDDED (farm)")
                             else:
-                                raise SystemExit(
-                                    "platform=github requested but the Cython farm "
-                                    "run returned no id; refusing to ship a "
-                                    "single-OS artefact as a cloud build")
+                                platform_github_farm_refusal("missing-run-id")
                         else:
-                            raise SystemExit(
-                                "platform=github requested but the Cython farm "
-                                "repository was unavailable; refusing to ship a "
-                                "single-OS artefact as a cloud build")
+                            platform_github_farm_refusal("repository-unavailable")
                     except Exception as _farm_exc:
-                        raise SystemExit(
-                            "platform=github requested but the Cython farm "
-                            f"build failed: {_farm_exc}; refusing to ship a "
-                            "single-OS artefact as a cloud build") from _farm_exc
+                        platform_github_farm_refusal(
+                            "build-failed", detail=_farm_exc, cause=_farm_exc)
                     finally:
                         # The disposable farm repo contains the uploaded
                         # payload source. Delete it by default once artifacts
@@ -8394,6 +8386,32 @@ def refuse_platform_github_without_token():
         "and darwin blobs; without it this artefact would be "
         "single-OS. Either provide a token, or pass "
         "--skip-cloud to build locally on purpose.")
+
+
+def platform_github_farm_refusal(kind, detail=None, cause=None):
+    """Fail a platform=github build for one named farm-failure shape.
+
+    LA-1513: extracted so tests can drive the production refusal for
+    upload/HTTP failure, missing run ids, and repository unavailability
+    rather than pinning message substrings in unreachable source. Always
+    raises SystemExit; ``cause`` is preserved when translating an exception.
+    """
+    prefix = "platform=github requested but the Cython farm "
+    if kind == "missing-run-id":
+        message = (prefix + "run returned no id; refusing to ship a "
+                   "single-OS artefact as a cloud build")
+    elif kind == "repository-unavailable":
+        message = (prefix + "repository was unavailable; refusing to ship a "
+                   "single-OS artefact as a cloud build")
+    elif kind == "build-failed":
+        message = (prefix + "build failed: %s; refusing to ship a "
+                   "single-OS artefact as a cloud build" % (detail,))
+    else:
+        raise ValueError("unknown platform=github farm refusal kind: %r" % (kind,))
+    refusal = SystemExit(message)
+    if cause is not None:
+        raise refusal from cause
+    raise refusal
 
 
 def _acquire_farm_repo_lock():
