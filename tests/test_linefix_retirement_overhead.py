@@ -32,3 +32,18 @@ def test_la530_positive_control_integration_varies():
     bare = a.compute_overhead("f", {})
     wired = a.compute_overhead("f", {"runtime_file": "x.rs", "impl_module": "scripts/a/b.py"})
     assert wired != bare, "integration surface differences must still register"
+
+
+def test_la1494_measured_performance_cost_replaces_integration_proxy():
+    a = RetirementAnalyzer()
+    info = {"runtime_file": "x.rs", "impl_module": "scripts/a/b.py"}
+    measured = {"performance_cost": 0.73}
+    assert a.compute_overhead("f", info, measured=measured) == 0.73
+    assert a.compute_overhead("f", info) != 0.73
+
+
+def test_la1494_measured_cost_validation_is_strict():
+    import pytest
+    a = RetirementAnalyzer()
+    with pytest.raises(ValueError):
+        a.compute_overhead("f", {}, measured={"performance_cost": 1.01})

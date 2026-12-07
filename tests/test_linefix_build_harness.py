@@ -2710,3 +2710,20 @@ def test_la1500_adversarial_bench_real_target_wiring():
     assert "class TestRealTargetExecution" in tests
     assert "test_watermark_extractor_and_verifier_roundtrip" in tests
     assert "test_leakage_scorer_exact_and_rename_controls" in tests
+
+
+def test_la1494_retirement_measured_evidence_channel():
+    src = open(ROOT + "/scripts/feature_retirement/analyzer.py", encoding="utf-8").read()
+    stage = open(ROOT + "/scripts/stages/stage_retirement.py", encoding="utf-8").read()
+    cli = open(ROOT + "/scripts/build.py", encoding="utf-8").read()
+    tests = open(ROOT + "/tests/test_retirement.py", encoding="utf-8").read()
+    assert "measured: Optional[dict] = None" in src
+    assert '"attack_resistance", "execution_evidence", "performance_cost"' in src
+    assert "evidence_basis: str" in src
+    assert "recommendation_authoritative: bool" in src
+    assert "measured_ineffectiveness" in src
+    assert "execution_strength == 1.0" in src
+    assert "measured_evidence=_measured_evidence_from_args(args)" in stage
+    assert "--retirement-measurements" in cli
+    assert "class TestRetirementMeasuredEvidence" in tests
+    assert "test_no_execution_evidence_cannot_launder_zero_score_into_deprecation" in tests

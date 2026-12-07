@@ -65,6 +65,14 @@ class RetirementAssessment:
     has_implementation: bool = False
     cli_flag_present: bool = False
     stage_present: bool = False
+    # LA-1494 evidence labels: integration metadata alone can describe wiring,
+    # never measured protection value.  A recommendation is authoritative only
+    # when attack-resistance, execution, and performance-cost measurements all
+    # came in through the explicit measured-evidence channel.
+    evidence_basis: str = "integration-proxy"
+    evidence_complete: bool = False
+    evidence_capped: bool = True
+    recommendation_authoritative: bool = False
 
 
 @dataclass
@@ -85,6 +93,10 @@ class RetirementReport:
     optimize_count: int
     total_features: int
     timestamp: str
+    measured_complete_count: int = 0
+    measured_partial_count: int = 0
+    integration_proxy_count: int = 0
+    authoritative_recommendation_count: int = 0
 
     def to_dict(self) -> dict:
         """Serialize the report to a plain dict for JSON export."""
@@ -95,6 +107,10 @@ class RetirementReport:
             "monitor_count": self.monitor_count,
             "keep_count": self.keep_count,
             "optimize_count": self.optimize_count,
+            "measured_complete_count": self.measured_complete_count,
+            "measured_partial_count": self.measured_partial_count,
+            "integration_proxy_count": self.integration_proxy_count,
+            "authoritative_recommendation_count": self.authoritative_recommendation_count,
             "assessments": {
                 name: {
                     "feature_name": a.feature_name,
@@ -109,6 +125,10 @@ class RetirementReport:
                     "has_implementation": a.has_implementation,
                     "cli_flag_present": a.cli_flag_present,
                     "stage_present": a.stage_present,
+                    "evidence_basis": a.evidence_basis,
+                    "evidence_complete": a.evidence_complete,
+                    "evidence_capped": a.evidence_capped,
+                    "recommendation_authoritative": a.recommendation_authoritative,
                 }
                 for name, a in self.assessments.items()
             },
@@ -123,8 +143,19 @@ class RetirementAnalyzer:
     RetirementStatus recommendation.
     """
 
-    def __init__(self, feature_map: Optional[Dict[str, dict]] = None):
+    def __init__(self, feature_map: Optional[Dict[str, dict]] = None,
+                 measured_evidence: Optional[Dict[str, dict]] = None):
         self.feature_map = feature_map or ALL_FEATURES
+        unknown_features = sorted(set(measured_evidence or {}) - set(self.feature_map))
+        if unknown_features:
+            raise KeyError(
+                "measured evidence supplied for unknown features: %s"
+                % ", ".join(unknown_features))
+        self.measured_evidence = dict(measured_evidence or {})
+        # Eager validation keeps malformed evidence from becoming a
+        # feature-specific recommendation later.
+        for feature, measured in self.measured_evidence.items():
+            self._validated_measured(measured)
         self._tests_dir: str = os.path.join(_ROOT, "tests")
         self._runtime_dir: str = os.path.join(_ROOT, "runtime", "src")
         self._scripts_dir: str = os.path.join(_ROOT, "scripts")
@@ -138,15 +169,65 @@ class RetirementAnalyzer:
         measured evidence the honest answer is always unmeasured."""
         return "unmeasured"
 
-    def compute_effectiveness(self, feature_name: str, info: dict) -> float:
-        """Score 0-1: integration-completeness evidence ONLY.
+    _MEASURED_KEYS = frozenset({
+        "attack_resistance", "execution_evidence", "performance_cost",
+    })
 
-        LA-529: no attack resistance, runtime behavior, benchmark result,
-        or measured protection outcome is available here, so this score
-        honestly reflects only how completely the feature is wired in
-        (CLI, stage, implementation, runtime, tests) -- NOT whether it
-        protects anything.  Consumers must not read it as protection
-        effectiveness."""
+    @staticmethod
+    def _measured_unit(measured: dict, key: str) -> Optional[float]:
+        """Validate one normalized measured input.
+
+        Measured evidence enters only through this explicit channel.  Values
+        are normalized unit scores: 1.0 means successful resistance/execution
+        or maximum measured cost depending on the key.  Rejecting malformed
+        values is deliberate -- silently clamping fabricated measurements
+        would recreate the false-confidence bookkeeping this channel removes.
+        """
+        value = measured.get(key)
+        if value is None:
+            return None
+        if isinstance(value, bool):
+            value = 1.0 if value else 0.0
+        if not isinstance(value, (int, float)):
+            raise TypeError("measured[%r] must be a normalized number in [0, 1]" % key)
+        value = float(value)
+        if not 0.0 <= value <= 1.0:
+            raise ValueError("measured[%r] outside [0, 1]: %r" % (key, value))
+        return value
+
+    @classmethod
+    def _validated_measured(cls, measured: Optional[dict]) -> dict:
+        if measured is None:
+            return {}
+        if not isinstance(measured, dict):
+            raise TypeError("measured evidence must be a dict")
+        unknown = sorted(set(measured) - cls._MEASURED_KEYS)
+        if unknown:
+            raise ValueError("unknown measured evidence keys: %s" % ", ".join(unknown))
+        return {
+            key: cls._measured_unit(measured, key)
+            for key in cls._MEASURED_KEYS
+        }
+
+    def compute_effectiveness(self, feature_name: str, info: dict,
+                              measured: Optional[dict] = None) -> float:
+        """Score 0-1: measured protection when supplied, wiring otherwise.
+
+        LA-1494: attack resistance is the only evidence that can measure
+        protection effectiveness, and it is meaningful only to the extent the
+        protected artifact actually executed.  Without those explicit measured
+        inputs this score remains integration-completeness evidence (LA-529),
+        never inferred protection.  A measured attack result without complete
+        execution evidence is capped at 0.5 because an unexecuted artifact
+        cannot have demonstrated protection in the measured lane.
+        """
+        evidence = self._validated_measured(measured)
+        attack = evidence.get("attack_resistance")
+        execution = evidence.get("execution_evidence")
+        if attack is not None:
+            if execution is None:
+                return round(min(attack, 0.5), 4)
+            return round(attack * execution, 4)
         base_map = {"high": 0.80, "medium": 0.55, "low": 0.25, "unmeasured": 0.0}
         base = base_map.get(self.classify_feature_type(feature_name), 0.0)
         bonus = 0.0
@@ -162,7 +243,8 @@ class RetirementAnalyzer:
             bonus += 0.05
         return min(base + bonus, 1.0)
 
-    def compute_overhead(self, feature_name: str, info: dict) -> float:
+    def compute_overhead(self, feature_name: str, info: dict,
+                         measured: Optional[dict] = None) -> float:
         """Integration-surface proxy 0-1 -- NOT a measured cost.
 
         LA-530: the pre-fix inferred runtime cost from name and path
@@ -171,7 +253,12 @@ class RetirementAnalyzer:
         measurement anywhere.  What honestly remains: the feature's
         integration surface -- how much machinery must ship with it --
         as a metadata heuristic.  Consumers must not read this as
-        measured overhead."""
+        measured overhead unless normalized measured.performance_cost was
+        explicitly supplied (LA-1494)."""
+        evidence = self._validated_measured(measured)
+        performance_cost = evidence.get("performance_cost")
+        if performance_cost is not None:
+            return performance_cost
         base = 0.30
         if info.get("runtime_file"):
             base += 0.25
@@ -253,11 +340,15 @@ class RetirementAnalyzer:
             return True
         return False
 
-    def assess_feature(self, feature_name: str) -> RetirementAssessment:
+    def assess_feature(self, feature_name: str,
+                       measured: Optional[dict] = None) -> RetirementAssessment:
         """Full retirement assessment for a single feature.
 
-        Computes effectiveness, overhead, survivability; checks file existence;
-        applies heuristic rules to determine RetirementStatus.
+        ``measured`` is the explicit normalized evidence channel:
+        ``attack_resistance``, ``execution_evidence``, and
+        ``performance_cost`` in [0, 1].  Integration metadata alone remains
+        useful bookkeeping but is capped, labelled non-authoritative, and can
+        never justify deprecation (LA-1494).
         """
         # LA-532: unknown feature names used to sail through with an
         # empty metadata dict and still receive numerical effectiveness/
@@ -271,9 +362,29 @@ class RetirementAnalyzer:
                 "verdict. Known features: %d entries in feature_map"
                 % (feature_name, len(self.feature_map)))
         info = self.feature_map.get(feature_name, {})
-        effectiveness = self.compute_effectiveness(feature_name, info)
-        overhead = self.compute_overhead(feature_name, info)
+        if measured is None:
+            measured = self.measured_evidence.get(feature_name)
+        evidence = self._validated_measured(measured)
+        effectiveness = self.compute_effectiveness(feature_name, info, measured=evidence)
+        overhead = self.compute_overhead(feature_name, info, measured=evidence)
         survivability = self.compute_survivability(feature_name, info)
+        attack_measured = evidence.get("attack_resistance") is not None
+        execution_measured = evidence.get("execution_evidence") is not None
+        cost_measured = evidence.get("performance_cost") is not None
+        measured_count = sum((attack_measured, execution_measured, cost_measured))
+        evidence_complete = measured_count == 3
+        if evidence_complete:
+            evidence_basis = "measured-complete"
+        elif measured_count:
+            evidence_basis = "measured-partial"
+        else:
+            evidence_basis = "integration-proxy"
+        execution_strength = evidence.get("execution_evidence") or 0.0
+        # Anything short of full execution evidence leaves the measured
+        # attack result capped: partial execution cannot authoritatively
+        # establish either protection or ineffectiveness.
+        evidence_capped = (not evidence_complete) or execution_strength < 1.0
+        recommendation_authoritative = evidence_complete and execution_strength == 1.0
 
         has_tests = self._find_test_file(feature_name, info)
         has_runtime = self._find_runtime_file(feature_name, info)
@@ -292,10 +403,17 @@ class RetirementAnalyzer:
         # positive evidence (measured ineffectiveness), which this
         # analyzer does not possess; unmeasured features can at most be
         # monitored.
-        effectiveness_measured = self.classify_feature_type(feature_name) != "unmeasured"
-        deprecate_cond = (effectiveness_measured and effectiveness < 0.40
-                          and overhead > 0.60 and survivability < 0.40)
-        low_impact_cond = (effectiveness_measured and effectiveness < 0.30
+        # LA-1494: deprecation is an affirmative removal decision.  It needs
+        # complete measured evidence and measured ineffectiveness -- never an
+        # empty/default integration proxy.  Partial measurements can raise or
+        # lower the descriptive scores, but their recommendations remain
+        # explicitly non-authoritative and cannot cross the deprecation gate.
+        measured_ineffectiveness = (evidence_complete and attack_measured
+                                    and execution_strength == 1.0
+                                    and effectiveness < 0.40)
+        deprecate_cond = (measured_ineffectiveness and overhead > 0.60
+                          and survivability < 0.40)
+        low_impact_cond = (measured_ineffectiveness and effectiveness < 0.30
                            and overhead < 0.30 and survivability < 0.30)
         optimize_cond = overhead > 0.70 and survivability > 0.50 and effectiveness > 0.50
         monitor_cond = (0.40 <= effectiveness < 0.60) or (0.40 <= survivability < 0.60)
@@ -330,18 +448,35 @@ class RetirementAnalyzer:
         elif overall >= 0.40:
             recommendation = RetirementStatus.MONITOR
             reason = f"Moderate overall score ({overall:.2f}), needs monitoring"
-        elif not effectiveness_measured:
-            # LA-529: no protection-effectiveness evidence exists -- the
-            # honest recommendation is monitor, never deprecation.
+        elif not evidence_complete:
+            # LA-529/LA-1494: absent or incomplete measured evidence is not
+            # evidence of ineffectiveness.  The honest operational action is
+            # to monitor and collect the missing attack/execution/cost data.
             recommendation = RetirementStatus.MONITOR
+            missing = []
+            if not attack_measured:
+                missing.append("attack-resistance")
+            if not execution_measured:
+                missing.append("execution")
+            if not cost_measured:
+                missing.append("performance-cost")
             reason = (
-                "Protection effectiveness unmeasured -- insufficient "
-                "evidence for any retirement decision; integration "
+                "Measured evidence incomplete (%s missing) -- integration "
+                "bookkeeping cannot authorize retirement; integration "
                 f"completeness={effectiveness:.2f}"
+                % ("+".join(missing) if missing else "no measured input")
             )
         else:
-            recommendation = RetirementStatus.DEPRECATE
-            reason = f"Low overall score ({overall:.2f}) across all dimensions"
+            recommendation = RetirementStatus.MONITOR
+            reason = (
+                f"Low overall score ({overall:.2f}) across measured dimensions; "
+                "insufficient positive evidence for deprecation"
+            )
+
+        if not recommendation_authoritative:
+            reason += " [non-authoritative: evidence-capped]"
+        else:
+            reason += " [authoritative: measured-complete]"
 
         return RetirementAssessment(
             feature_name=feature_name,
@@ -356,6 +491,10 @@ class RetirementAnalyzer:
             has_implementation=has_implementation,
             cli_flag_present=cli_flag_present,
             stage_present=stage_present,
+            evidence_basis=evidence_basis,
+            evidence_complete=evidence_complete,
+            evidence_capped=evidence_capped,
+            recommendation_authoritative=recommendation_authoritative,
         )
 
     def assess_all_features(self) -> Dict[str, RetirementAssessment]:
@@ -372,6 +511,10 @@ class RetirementAnalyzer:
         monitor = sum(1 for a in assessments.values() if a.recommendation == RetirementStatus.MONITOR)
         keep = sum(1 for a in assessments.values() if a.recommendation == RetirementStatus.KEEP)
         optimize = sum(1 for a in assessments.values() if a.recommendation == RetirementStatus.OPTIMIZE)
+        measured_complete = sum(1 for a in assessments.values() if a.evidence_basis == "measured-complete")
+        measured_partial = sum(1 for a in assessments.values() if a.evidence_basis == "measured-partial")
+        integration_proxy = sum(1 for a in assessments.values() if a.evidence_basis == "integration-proxy")
+        authoritative = sum(1 for a in assessments.values() if a.recommendation_authoritative)
         timestamp = datetime.now(timezone.utc).isoformat()
         return RetirementReport(
             assessments=assessments,
@@ -381,4 +524,8 @@ class RetirementAnalyzer:
             optimize_count=optimize,
             total_features=len(assessments),
             timestamp=timestamp,
+            measured_complete_count=measured_complete,
+            measured_partial_count=measured_partial,
+            integration_proxy_count=integration_proxy,
+            authoritative_recommendation_count=authoritative,
         )

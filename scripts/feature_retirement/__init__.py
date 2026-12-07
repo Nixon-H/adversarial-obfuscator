@@ -24,10 +24,10 @@ from .analyzer import (
 )
 
 
-def analyze_feature_retirement(feature_name: str) -> dict:
-    """Convenience: assess a single feature's retirement eligibility; return dict summary."""
+def analyze_feature_retirement(feature_name: str, measured=None) -> dict:
+    """Convenience: assess one feature, optionally with normalized measured evidence."""
     analyzer = RetirementAnalyzer()
-    a = analyzer.assess_feature(feature_name)
+    a = analyzer.assess_feature(feature_name, measured=measured)
     return {
         "feature_name": a.feature_name,
         "effectiveness_score": a.effectiveness_score,
@@ -41,12 +41,16 @@ def analyze_feature_retirement(feature_name: str) -> dict:
         "has_implementation": a.has_implementation,
         "cli_flag_present": a.cli_flag_present,
         "stage_present": a.stage_present,
+        "evidence_basis": a.evidence_basis,
+        "evidence_complete": a.evidence_complete,
+        "evidence_capped": a.evidence_capped,
+        "recommendation_authoritative": a.recommendation_authoritative,
     }
 
 
-def generate_retirement_report() -> RetirementReport:
-    """Convenience: run a full retirement analysis and return the report object."""
-    analyzer = RetirementAnalyzer()
+def generate_retirement_report(measured_evidence=None) -> RetirementReport:
+    """Convenience: run analysis, optionally with per-feature measured evidence."""
+    analyzer = RetirementAnalyzer(measured_evidence=measured_evidence)
     return analyzer.generate_report()
 
 

@@ -1360,6 +1360,11 @@ in config/default.json.
                              "build/ metadata but do not change the artefact), e.g. "
                              "cfg-mutation, code-genome, tee, gpu-execution. "
                              "'all' runs every research phase")
+    parser.add_argument("--retirement-measurements", type=str, default=None,
+                        help="JSON mapping feature names to normalized measured "
+                             "retirement evidence (attack_resistance, "
+                             "execution_evidence, performance_cost); without it "
+                             "retirement recommendations are evidence-capped bookkeeping")
     parser.add_argument("--skip", nargs="+", action=_AccumulateOpts, default=None, metavar="STAGE",
                         help="Skip build stages: conflict, obfuscate, irgen, "
                              "llvmgen, encrypt, relay, extras, generate-payload-h")

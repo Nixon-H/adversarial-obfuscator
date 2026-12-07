@@ -110,7 +110,7 @@ Every option `scripts/build.py` accepts, generated from its own `--help` by
 `scripts/gen_cli_reference.py` and checked by `tests/test_readme_matches_cli.py`,
 so it cannot drift. Editorial notes are marked where a flag is inert or archived.
 
-**30 options.**
+**31 options.**
 
 ### Input, output and build control
 
@@ -181,6 +181,7 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 | Option | What it does |
 |---|---|
 | `-h, --help` | show this help message and exit |
+| `--retirement-measurements RETIREMENT_MEASUREMENTS` | JSON mapping feature names to normalized measured retirement evidence (attack_resistance, execution_evidence, performance_cost); without it retirement recommendations are evidence-capped bookkeeping |
 
 > **Note verification status**: the per-flag notes in this reference are manually maintained assessments validated only for flag-existence drift, not behavioral re-verification. Treat them as orientation, not assurance evidence.
 <!-- END GENERATED CLI REFERENCE -->

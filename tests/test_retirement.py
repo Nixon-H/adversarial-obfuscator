@@ -367,3 +367,123 @@ class TestRetirementPositiveNegative:
             assert 0.0 <= a.overhead_score <= 1.0
             assert 0.0 <= a.survivability_score <= 1.0
             assert 0.0 <= a.overall_score <= 1.0
+
+
+class TestRetirementMeasuredEvidence:
+    """LA-1494: retirement decisions require an explicit measured-evidence channel."""
+
+    _WIRED = {
+        "cli_flag": "--feature", "stage_name": "stage_feature",
+        "impl_module": "scripts.feature", "runtime_file": "feature.rs",
+        "test_file": "test_feature.py",
+    }
+
+    def test_unmeasured_assessment_is_capped_and_nonauthoritative(self):
+        analyzer = RetirementAnalyzer(feature_map={"wired": dict(self._WIRED)})
+        a = analyzer.assess_feature("wired")
+        assert a.evidence_basis == "integration-proxy"
+        assert a.evidence_capped is True
+        assert a.recommendation_authoritative is False
+        assert a.recommendation is not RetirementStatus.DEPRECATE
+        assert "non-authoritative" in a.reason
+
+    def test_complete_measured_high_evidence_is_authoritative(self):
+        analyzer = RetirementAnalyzer(feature_map={"wired": dict(self._WIRED)})
+        measured = {
+            "attack_resistance": 0.9,
+            "execution_evidence": 1.0,
+            "performance_cost": 0.2,
+        }
+        a = analyzer.assess_feature("wired", measured=measured)
+        assert a.effectiveness_score == 0.9
+        assert a.overhead_score == 0.2
+        assert a.evidence_basis == "measured-complete"
+        assert a.evidence_capped is False
+        assert a.recommendation_authoritative is True
+        assert a.recommendation == RetirementStatus.KEEP
+
+    def test_partial_attack_evidence_is_execution_capped(self):
+        analyzer = RetirementAnalyzer(feature_map={"wired": dict(self._WIRED)})
+        a = analyzer.assess_feature("wired", measured={"attack_resistance": 0.9})
+        assert a.effectiveness_score == 0.5
+        assert a.evidence_basis == "measured-partial"
+        assert a.recommendation_authoritative is False
+        assert a.recommendation is not RetirementStatus.DEPRECATE
+
+    def test_measured_ineffectiveness_can_authorize_deprecation(self):
+        analyzer = RetirementAnalyzer(feature_map={"dead": {}})
+        a = analyzer.assess_feature("dead", measured={
+            "attack_resistance": 0.05,
+            "execution_evidence": 1.0,
+            "performance_cost": 0.9,
+        })
+        assert a.recommendation == RetirementStatus.DEPRECATE
+        assert a.recommendation_authoritative is True
+        assert a.evidence_basis == "measured-complete"
+
+    def test_no_execution_evidence_cannot_launder_zero_score_into_deprecation(self):
+        analyzer = RetirementAnalyzer(feature_map={"dead": {}})
+        a = analyzer.assess_feature("dead", measured={
+            "attack_resistance": 0.05,
+            "execution_evidence": 0.0,
+            "performance_cost": 0.9,
+        })
+        assert a.effectiveness_score == 0.0
+        assert a.recommendation != RetirementStatus.DEPRECATE, \
+            "an artifact that did not execute cannot yield measured ineffectiveness"
+
+    def test_constructor_measured_evidence_flows_into_report(self):
+        analyzer = RetirementAnalyzer(
+            feature_map={"dead": {}, "wired": dict(self._WIRED)},
+            measured_evidence={
+                "dead": {"attack_resistance": 0.1, "execution_evidence": 1.0,
+                         "performance_cost": 0.9},
+                "wired": {"attack_resistance": 0.9, "execution_evidence": 1.0,
+                          "performance_cost": 0.2},
+            })
+        report = analyzer.generate_report()
+        assert report.measured_complete_count == 2
+        assert report.authoritative_recommendation_count == 2
+        assert report.integration_proxy_count == 0
+        data = report.to_dict()
+        assert data["assessments"]["dead"]["recommendation_authoritative"] is True
+        assert data["assessments"]["wired"]["evidence_basis"] == "measured-complete"
+
+    def test_malformed_measured_evidence_is_rejected_not_clamped(self):
+        analyzer = RetirementAnalyzer(feature_map={"wired": dict(self._WIRED)})
+        import pytest
+        with pytest.raises(ValueError):
+            analyzer.assess_feature("wired", measured={
+                "attack_resistance": 1.2,
+                "execution_evidence": 1.0,
+                "performance_cost": 0.2,
+            })
+        with pytest.raises(ValueError):
+            analyzer.assess_feature("wired", measured={"attack_resistance": 0.2,
+                                                       "unexpected": 1.0})
+        with pytest.raises(KeyError):
+            RetirementAnalyzer(feature_map={"wired": dict(self._WIRED)},
+                               measured_evidence={"unknown": {}})
+
+    def test_stage_loads_explicit_measurement_file(self, tmp_path):
+        import scripts.stages.stage_retirement as _stage_alias  # noqa: F401 -- loads submodule
+        import sys as _sys
+        stage_mod = _sys.modules["scripts.stages.stage_retirement"]
+        measurements = tmp_path / "measurements.json"
+        measurements.write_text(json.dumps({
+            "obfuscation": {"attack_resistance": 0.8,
+                            "execution_evidence": 1.0,
+                            "performance_cost": 0.3}
+        }))
+        class Args:
+            retirement_measurements = str(measurements)
+        orig = stage_mod.BUILD_DIR
+        stage_mod.BUILD_DIR = str(tmp_path / "build")
+        try:
+            report = stage_mod.stage_retirement(Args())
+        finally:
+            stage_mod.BUILD_DIR = orig
+        assert report.measured_complete_count == 1
+        assert report.measured_partial_count == 0
+        assert report.integration_proxy_count == report.total_features - 1
+        assert report.assessments["obfuscation"].recommendation_authoritative is True

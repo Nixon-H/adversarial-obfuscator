@@ -43,3 +43,25 @@ def test_keyword_sets_not_used_for_classification():
     body = src[i:i+900]
     assert "_HIGH_EFFECTIVENESS" not in body, \
         "classification must not consult name-keyword tiers"
+
+
+def test_la1494_explicit_measured_channel_controls_effectiveness():
+    from scripts.feature_retirement.analyzer import RetirementAnalyzer
+    a = RetirementAnalyzer(feature_map={"f": {}})
+    measured = {"attack_resistance": 0.8, "execution_evidence": 1.0,
+                "performance_cost": 0.4}
+    assert a.compute_effectiveness("f", {}, measured=measured) == 0.8
+    unmeasured = a.assess_feature("f")
+    assert unmeasured.evidence_basis == "integration-proxy"
+    assert unmeasured.recommendation_authoritative is False
+    complete = a.assess_feature("f", measured=measured)
+    assert complete.evidence_basis == "measured-complete"
+    assert complete.recommendation_authoritative is True
+
+
+def test_la1494_no_deprecate_without_measured_ineffectiveness():
+    from scripts.feature_retirement.analyzer import RetirementAnalyzer, RetirementStatus
+    a = RetirementAnalyzer(feature_map={"f": {}})
+    assert a.assess_feature("f").recommendation != RetirementStatus.DEPRECATE
+    partial = a.assess_feature("f", measured={"attack_resistance": 0.01})
+    assert partial.recommendation != RetirementStatus.DEPRECATE
