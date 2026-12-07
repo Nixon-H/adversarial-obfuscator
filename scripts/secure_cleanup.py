@@ -1,11 +1,21 @@
 #!/usr/bin/env python3
-"""secure_cleanup.py — securely wipe a build tree (overwrite + unlink).
+"""secure_cleanup.py — overwrite-then-unlink a build tree.
 
 Library use:
     from scripts.secure_cleanup import secure_cleanup_tree
 
 CLI use:
     python3 -m scripts.secure_cleanup <dir> [--passes N] [--yes]
+
+LA-859 erasure-scope honesty: user-space overwriting CANNOT guarantee
+physical erasure on modern storage.  Wear leveling, compression,
+snapshots, copy-on-write filesystems, delayed allocation, and journal
+copies can all retain the original bytes regardless of pass count.
+This tool makes recovery harder through the filesystem API — it is NOT
+a certified secure-erase.  For genuine erasure use hardware-backed
+mechanisms (crypto-erase, ATA Secure Erase, full-disk encryption with
+key destruction).  Results carry ``erasure_scope`` machine-readably so
+no consumer can present this as guaranteed wiping.
 """
 
 from __future__ import annotations
@@ -41,7 +51,19 @@ def secure_cleanup_tree(root: str, passes: int = 3) -> dict:
     in ``errors``. Returns ``{'files': n, 'dirs': n, 'errors': [...]}``.
     A missing *root* yields ``errors`` entry with zero counts (no raise).
     """
-    result: dict = {"files": 0, "dirs": 0, "errors": []}
+    result: dict = {
+        "files": 0,
+        "dirs": 0,
+        "errors": [],
+        # LA-859: machine-readable erasure scope -- overwriting through
+        # the filesystem API cannot guarantee physical erasure on
+        # CoW/SSD/journaled storage.
+        "erasure_scope": "filesystem_api_overwrite_not_physical_erasure_guarantee",
+        # LA-860: hard-linked files are detected: overwriting one alias
+        # changes all of them but unlinking one leaves data readable
+        # through the others -- retention risk surfaced, never hidden.
+        "hardlinked_files": [],
+    }
     if not os.path.lexists(root):
         result["errors"].append(f"missing dir: {root}")
         return result
@@ -55,6 +77,14 @@ def secure_cleanup_tree(root: str, passes: int = 3) -> dict:
             for name in filenames:
                 fpath = os.path.join(dirpath, name)
                 try:
+                    # LA-860: a file with multiple hard links is a
+                    # retention risk: unlinking this path leaves the
+                    # data readable through every other alias.
+                    try:
+                        if os.stat(fpath, follow_symlinks=False).st_nlink > 1:
+                            result["hardlinked_files"].append(fpath)
+                    except OSError:
+                        pass
                     if os.path.islink(fpath):
                         result["errors"].append(f"skipped symlink: {fpath}")
                         continue
