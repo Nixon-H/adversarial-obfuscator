@@ -741,14 +741,56 @@ def verify_macho_bytes(data):
         # tests/test_native_harden.py.
         magic_be = struct.unpack_from(">I", data, 0)[0]
         if magic_be == 0xCAFEBABE:   # FAT
+            # LA-1564: the pre-fix verifier silently replaced the FAT
+            # input with its FIRST slice only -- a universal binary
+            # passed hardening verification on a hardened first
+            # architecture while the architecture that actually
+            # executed was unhardened or unsigned. Verify every slice
+            # and aggregate worst-case: a universal binary is only as
+            # hardened as its weakest architecture.
             nfat = struct.unpack_from(">I", data, 4)[0]
             if nfat < 1:
                 return out
-            offset = struct.unpack_from(">I", data, 16)[0]
-            data = data[offset:]
-            magic = struct.unpack_from("<I", data, 0)[0]
-        else:
-            magic = struct.unpack_from("<I", data, 0)[0]
+            slices = []
+            for i in range(min(nfat, 64)):
+                ent = 8 + i * 20
+                if ent + 20 > len(data):
+                    break
+                offset, size = struct.unpack_from(">II", data, ent + 8)
+                if offset + 4 <= len(data) and size >= 4:
+                    slices.append(data[offset:offset + size])
+            if not slices:
+                return out
+            reports = [verify_macho_bytes(s) for s in slices]
+            valid = [r for r in reports if r.get("valid")]
+            if not valid:
+                return out
+            out["slices"] = reports
+            out["slice_count"] = len(reports)
+            # worst-case aggregation: every boolean hardening property is
+            # only as strong as the weakest valid slice
+            out.update({
+                "valid": True,
+                "flags": valid[0].get("flags"),
+                "filetype": valid[0].get("filetype"),
+                "filetype_name": valid[0].get("filetype_name"),
+                "signature_expected": any(
+                    r.get("signature_expected") for r in valid),
+                "pie": all(r.get("pie") for r in valid),
+                "no_heap_exec": all(r.get("no_heap_exec") for r in valid),
+                "stack_exec": any(r.get("stack_exec") for r in valid),
+                "signed": all(
+                    r.get("signed") or not r.get("signature_expected")
+                    for r in valid),
+                "hardened_runtime": all(
+                    r.get("hardened_runtime") or not r.get("signature_expected")
+                    for r in valid),
+                "library_validation": all(
+                    r.get("library_validation") or not r.get("signature_expected")
+                    for r in valid),
+            })
+            return out
+        magic = struct.unpack_from("<I", data, 0)[0]
         if magic != 0xFEEDFACF:       # MH_MAGIC_64
             return out
         flags = struct.unpack_from("<I", data, 24)[0]

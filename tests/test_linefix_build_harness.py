@@ -2171,3 +2171,10 @@ def test_la1560_1571():
     assert "ratio - ratio_bare > 0.4" in src
     nsrc = open(ROOT + "/tests/test_native_security.py", encoding="utf-8").read()
     assert "refusal_codes" in nsrc
+
+
+def test_la1564_fat_worst_case():
+    src = open(ROOT + "/obfuscator/native_harden.py", encoding="utf-8").read()
+    assert "worst-case aggregation" in src
+    tsrc = open(ROOT + "/tests/test_native_harden.py", encoding="utf-8").read()
+    assert "laundered by hardened first slice" in tsrc

@@ -106,15 +106,24 @@ def _codesign(runtime=False, restrict=False):
     return bytearray(superblob + bytes(cd))
 
 
-def _fat(macho):
-    """A FAT (universal) wrapper around one slice."""
-    slice_off = 0x1000
+def _fat(*machos):
+    """A FAT (universal) wrapper around one or more slices."""
+    nfat = len(machos)
+    header_size = 8 + 20 * nfat
+    slice_off = max(0x1000, header_size)
     header = bytearray(slice_off)
     struct.pack_into(">I", header, 0, 0xCAFEBABE)
-    struct.pack_into(">I", header, 4, 1)          # one architecture
-    struct.pack_into(">I", header, 16, slice_off)  # offset of slice 0
-    struct.pack_into(">I", header, 20, len(macho))
-    return bytes(header) + macho
+    struct.pack_into(">I", header, 4, nfat)
+    pos = slice_off
+    body = b""
+    for i, macho in enumerate(machos):
+        ent = 8 + i * 20
+        struct.pack_into(">II", header, ent, 0x01000007, 3)   # cputype, cpusubtype
+        struct.pack_into(">II", header, ent + 8, pos, len(macho))
+        struct.pack_into(">I", header, ent + 16, 0)           # align
+        body += macho
+        pos += len(macho)
+    return bytes(header) + body
 
 
 # ── PE: the flags actually present ───────────────────────────────────────
@@ -289,10 +298,28 @@ def test_a_signature_without_those_flags_is_reported_unsigned_hardened():
     assert report["library_validation"] is False
 
 
-def test_a_fat_binary_is_parsed_through_its_first_slice():
-    report = nh.verify_macho_bytes(_fat(_macho(nh.MH_PIE | nh.MH_NO_HEAP_EXECUTION)))
+def test_a_fat_binary_is_verified_worst_case_across_all_slices():
+    """LA-1564: the pre-fix verifier silently inspected only the FIRST
+    slice -- a hardened first architecture laundered an unhardened
+    executing architecture. Every slice is now verified and the
+    aggregate is worst-case."""
+    hardened = _macho(nh.MH_PIE | nh.MH_NO_HEAP_EXECUTION)
+    unhardened = _macho(0)
+    # uniform hardening still passes
+    report = nh.verify_macho_bytes(_fat(hardened))
     assert report["valid"] is True
     assert report["pie"] is True and report["no_heap_exec"] is True
+    # the bypass shape: hardened first slice, unhardened second --
+    # worst-case aggregation must surface the weak architecture
+    mixed = nh.verify_macho_bytes(_fat(hardened, unhardened))
+    assert mixed["valid"] is True
+    assert mixed["pie"] is False, \
+        "unhardened second slice laundered by hardened first slice"
+    assert mixed["no_heap_exec"] is False
+    assert mixed.get("slice_count") == 2
+    # order-independence: weak-first reports the same worst case
+    mixed_rev = nh.verify_macho_bytes(_fat(unhardened, hardened))
+    assert mixed_rev["pie"] is False
 
 
 def test_a_non_macho_blob_is_not_reported_as_hardened():
