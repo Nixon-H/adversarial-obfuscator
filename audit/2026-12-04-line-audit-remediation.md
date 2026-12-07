@@ -2193,3 +2193,5 @@ Campaign state: criticals fixed this campaign now include LA-536/540/544/548/549
 - LA-922/923 (high/high): semantic-gate honesty -- root-fixed: LA-922 pass detail machine-readably declares smoke-similarity scope (fixed demo argv only, not equivalence proof). LA-923 stderr compared (divergence fails); broken originals invalidate the FIXTURE rather than excluding variants. Witnessed all four axes. Pins: test_linefix_semantic_gate.py.
 
 - LA-918 (high): survivor-bias visibility -- root-fixed: report carries exclusion_analysis with per-arm exclusion counts, overall exclusion_rate, and machine-readable survivor_bias_note so transfer inference cannot be read as covering the intended build distribution. Pins: test_linefix_exclusion_analysis.py.
+
+- LA-931 (high): perf-probe honest statistics -- root-fixed: all repeat timings retained with dt_best/dt_worst/dt_mean spread plus failure_count and repeat_count; intermittent failures visible instead of hidden by best-only timings and last-rc-only reporting. Witnessed all axes. Pins: test_linefix_perf_probe.py.

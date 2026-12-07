@@ -247,18 +247,32 @@ def perf_probe(module_path, demo_argv_sets, timeout=120, repeats=2):
             peaks.append(peak)
     runs = []
     for argv in demo_argv_sets:
-        best, rc0, pk = None, None, None
+        # LA-931: the pre-fix kept only the BEST time (hiding worst-case
+        # overhead and noise) and the LAST return code (intermittent
+        # failures vanished depending on ordering).  All timings are
+        # now retained with mean/worst spread and a failure count, so
+        # intermittent breakage is visible evidence, never hidden.
+        dts, rcs, pk = [], [], None
         for _ in range(max(repeats, 1)):
             rc, dt, peak, out, _ = _spawn_timed(
                 [sys.executable, module_path] + list(argv), timeout)
             if dt is not None:
-                best = dt if best is None else min(best, dt)
-            rc0 = rc
+                dts.append(dt)
+            rcs.append(rc)
             if peak is not None:
                 peaks.append(peak)
                 pk = peak if pk is None else max(pk, peak)
+        best = min(dts) if dts else None
+        worst = max(dts) if dts else None
+        mean = sum(dts) / len(dts) if dts else None
+        failures = sum(1 for r in rcs if r != 0)
         runs.append({"argv": list(argv), "dt_best": best,
-                     "ok": rc0 == 0, "rc": rc0, "peak_kb": pk})
+                     "dt_worst": worst, "dt_mean": mean,
+                     "ok": failures == 0 and bool(rcs),
+                     "failure_count": failures,
+                     "repeat_count": len(rcs),
+                     "rc": rcs[-1] if rcs else None, "peak_kb": pk})
     return {"startup_s": best_start,
             "runs": runs,
-            "peak_kb": max(peaks) if peaks else None}
+            "peak_kb": max(peaks) if peaks else None,
+            "measurement_note": "LA-931: dt_best/dt_worst/dt_mean + failure_count over all repeats; pre-fix best-only timings hid worst-case overhead and intermittent failures"}
