@@ -30,6 +30,9 @@ by construction (documented, not hidden); directionality lives in the
 arm-pair cells (H2->H0 vs H0->H0), not in the measure.
 """
 import dis
+import importlib.util
+import platform
+import sys
 from collections import Counter
 
 _UNCOND_JUMPS = {
@@ -40,6 +43,62 @@ _UNCOND_JUMPS = {
 _HAS_TARGET = set(dis.hasjabs) | set(dis.hasjrel)
 
 
+# LA-946: bytecode is an interpreter-versioned representation, not a
+# portable CFG format.  Profiles carry the exact environment and use a
+# small explicit canonicalization layer for known representation-only
+# opcode differences.  Canonicalization is deliberately conservative: it
+# does not pretend cross-version equivalence where control-flow semantics
+# changed, so cross-environment comparison is invalid unless the recorded
+# compatibility keys match.
+BYTECODE_PROFILE_FORMAT = "cpython-bytecode-cfg-canonical-v1"
+_CANONICAL_OPCODE_MAP = {
+    # CPython 3.14 small-int inline literals are constant loads in the
+    # semantic model used here (values are already normalized away).
+    "LOAD_SMALL_INT": "LOAD_CONST",
+    # Representation-only fast forms of the same semantic operations at
+    # the content-free granularity of this instrument.
+    "RETURN_CONST": "RETURN_VALUE",
+    "LOAD_FAST_AND_CLEAR": "LOAD_FAST",
+    "STORE_FAST_MAYBE_NULL": "STORE_FAST",
+    "LOAD_SUPER_ATTR": "LOAD_ATTR",
+}
+
+
+def canonical_opname(opname):
+    """Canonical semantic opcode label for the CFG profile."""
+    return _CANONICAL_OPCODE_MAP.get(opname, opname)
+
+
+def interpreter_metadata():
+    """Compatibility metadata required before a profile comparison is valid."""
+    return {
+        "profile_format": BYTECODE_PROFILE_FORMAT,
+        "implementation": platform.python_implementation(),
+        "python_version": sys.version.split()[0],
+        "python_version_major_minor": list(sys.version_info[:2]),
+        "bytecode_magic_hex": importlib.util.MAGIC_NUMBER.hex(),
+        "compile_optimize": 0,
+        "canonical_opcode_map_version": "v1-conservative",
+        "valid_comparison_scope": (
+            "same Python implementation, major.minor version, bytecode magic, "
+            "optimization level, and profile format"),
+        "residual_uncertainty": (
+            "canonicalization covers only explicitly mapped representation-"
+            "level opcode differences; cross-version semantic/compiler changes "
+            "are invalid evidence, not portable measurements"),
+    }
+
+
+def profiles_compatible(ext_a, ext_b):
+    """True only when two profiles share the recorded bytecode environment."""
+    ma = (ext_a or {}).get("environment") or {}
+    mb = (ext_b or {}).get("environment") or {}
+    keys = ("profile_format", "implementation", "python_version_major_minor",
+            "bytecode_magic_hex", "compile_optimize",
+            "canonical_opcode_map_version")
+    return all(ma.get(k) == mb.get(k) for k in keys)
+
+
 def _code_objects(source):
     """Module-level function code objects in definition order.
 
@@ -48,7 +107,9 @@ def _code_objects(source):
     under `if __name__`) excluded by name `_demo` or by trailing
     position? _demo keeps its name (entry contract) in all builds.
     """
-    top = compile(source, "<nxk>", "exec")
+    # optimize=0 removes host PYTHONOPTIMIZE variability; interpreter
+    # version/magic are still recorded and compatibility-gated (LA-946).
+    top = compile(source, "<nxk>", "exec", optimize=0)
     out = []
     counts = {}
     for const in top.co_consts:
@@ -82,7 +143,7 @@ def _blocks(code):
     blocks, bens = [], []
     for i, b in enumerate(bounds):
         e = bounds[i + 1] if i + 1 < len(bounds) else len(insns)
-        blocks.append(tuple(ins.opname for ins in insns[b:e]))
+        blocks.append(tuple(canonical_opname(ins.opname) for ins in insns[b:e]))
         bens.append((insns[b].offset, insns[e - 1]))
     edges = []
     for i, (start_off, last) in enumerate(bens):
@@ -181,7 +242,8 @@ def profile(source):
         }
     if not funcs:
         return {"ok": False, "reason": "no-functions"}
-    return {"ok": True, "functions": funcs}
+    return {"ok": True, "functions": funcs,
+            "environment": interpreter_metadata()}
 
 
 def pair_score(f_i, f_j):
@@ -216,6 +278,10 @@ def decode_score(target_source, ext_i):
     """
     ext_j = profile(target_source)
     if not ext_j["ok"]:
+        return None, None, None, 0, 0
+    if not profiles_compatible(ext_i, ext_j):
+        # LA-946 fail-closed portability boundary: unlike-profile bytecode
+        # environments are unmeasured evidence, never comparable scores.
         return None, None, None, 0, 0
     n_total = len(ext_j["functions"])
     st, se, sb, n = 0.0, 0.0, 0.0, 0
