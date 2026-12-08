@@ -9280,7 +9280,16 @@ def main():
                         # or a correctly bound artefact can never verify.
                         res = test_command(argparse.Namespace(
                             obfuscated=generated_files_map[suff],
-                            original=args.source, silent=True,
+                            # Sectioned/hybrid builds deliberately swap
+                            # args.source to the temporary loader while
+                            # packing and delete that file before this
+                            # verification phase. Compare against the
+                            # operator's real payload, not the missing temp
+                            # loader, or every sectioned build verifies as
+                            # INCONCLUSIVE.
+                            original=(getattr(args, '_original_source', None)
+                                      or args.source),
+                            silent=True,
                             variant=f"{suff} Version",
                             licence_token=getattr(args, 'licence_token', '')),
                             skip_header=True)

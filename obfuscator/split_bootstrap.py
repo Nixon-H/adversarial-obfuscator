@@ -100,17 +100,15 @@ Fragment placement (layout fragmentation, not a security boundary):
    exactly once, inside the loader's key reconstruction, after R is
    combined back in.
 
-Tamper-detection honesty note: a corrupted share does not ALWAYS raise.
-The split covers ASCII-hex bytes through ``GF(251)`` interpolation, so a
-small share flip can occasionally land back inside the hex alphabet
-(measured ~6% for single-bit tail flips) and combine to a wrong-but-valid
-key — a silent wrong key, NOT a guaranteed ``ValueError``. Fail-closed
-here means: (a) malformed shares (bad ``x:b64`` shape, length mismatch)
-always raise; (b) large corruptions raise via the bad-hex check; (c) any
-residual wrong-key output fails downstream at decrypt time (authenticated
-payload / decompression error), never as a valid decryption. Tests flip
-a full byte mid-share (reliably non-hex) for the deterministic raise
-case.
+Tamper-detection honesty note: generated fragments carry a keyed
+consistency tag. The tag key is derived from the recombined mask itself,
+so a mutated share reconstructs the wrong mask and fails the tag check
+before use; malformed shares still fail at parse/length/hex validation.
+This is consistency/anti-tamper evidence, not cryptographic secrecy: a
+static analyst who collects every share can reconstruct the same mask and
+recompute tags. True attacker-proof sharing still requires externalizing
+at least one share. Any residual wrong-key output would additionally fail
+downstream at authenticated decrypt time.
 
 Between the three literal groups the emitter injects ≥ 8 filler comment
 lines each, so the fragments are non-adjacent in the emitted stub. That is
@@ -142,6 +140,8 @@ Build-time API: :func:`split_bootstrap_key`, :func:`emit_bootstrap_snippet`,
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import os
 import sys
 
@@ -189,19 +189,60 @@ def _from_splittable(blob: bytes) -> bytes:
         raise ValueError("split-bootstrap combine produced bad hex: %s" % (e,))
 
 
-def _b64_indexed(share: tuple) -> str:
-    """Encode one ``(x, share_bytes)`` pair as ``\"x:base64\"`` text."""
+def _auth_key(secret: bytes) -> bytes:
+    """Derive the share-consistency key from the recombined secret."""
+    return hashlib.blake2s(b"nx-sb-auth-v1" + bytes(secret)).digest()
+
+
+def _share_tag(auth_key: bytes, x: int, data: bytes) -> bytes:
+    """Keyed consistency tag for one indexed share (8 bytes)."""
+    return hashlib.blake2s(
+        b"nx-sb-share-v1" + int(x).to_bytes(4, "big") + bytes(data),
+        key=bytes(auth_key), digest_size=8).digest()
+
+
+def _b64_indexed(share: tuple, auth_key: bytes | None = None) -> str:
+    """Encode one ``(x, share_bytes)`` pair as tagged indexed text.
+
+    Tagged form is ``"xT:base64(share || tag8)"``. The tag travels inside
+    the base64 body so the historical two-field shape remains parseable by
+    existing fragment-manipulation tooling; the ``T`` x-marker selects the
+    authenticated layout.
+    """
     x, data = share
-    return "%d:%s" % (int(x), base64.b64encode(bytes(data)).decode("ascii"))
+    payload = bytes(data)
+    xs = str(int(x))
+    if auth_key is not None:
+        payload += _share_tag(auth_key, int(x), payload)
+        xs += "T"
+    return "%s:%s" % (xs, base64.b64encode(payload).decode("ascii"))
+
+
+def _parse_indexed_parts(text: str) -> tuple:
+    """Parse indexed text to ``(x, share_bytes, tag_hex|None)``."""
+    try:
+        fields = str(text).split(":")
+        if len(fields) != 2:
+            raise ValueError("expected x[T]:base64")
+        xs, b64 = fields
+        tagged = xs.endswith("T")
+        if tagged:
+            xs = xs[:-1]
+        x = int(xs)
+        raw = base64.b64decode(b64)
+        if not tagged:
+            return (x, raw, None)
+        if len(raw) < 9:
+            raise ValueError("tagged share too short")
+        return (x, raw[:-8], raw[-8:].hex())
+    except Exception as e:
+        raise ValueError("bad split-bootstrap fragment: %s" % (e,))
 
 
 def _parse_indexed(text: str) -> tuple:
-    """Parse one ``\"x:base64\"`` fragment back to ``(x, share_bytes)``."""
-    try:
-        xs, b64 = str(text).split(":", 1)
-        return (int(xs), base64.b64decode(b64))
-    except Exception as e:
-        raise ValueError("bad split-bootstrap fragment: %s" % (e,))
+    """Parse one fragment back to ``(x, share_bytes)`` (compat helper)."""
+    x, data, _tag = _parse_indexed_parts(text)
+    return (x, data)
 
 
 def split_bootstrap_key(key: bytes, n: int = DEFAULT_N,
@@ -226,7 +267,8 @@ def split_bootstrap_key(key: bytes, n: int = DEFAULT_N,
     if len(shares) != n:
         raise ValueError("ShamirSharing returned %d shares, expected %d"
                          % (len(shares), n))
-    return {"fragments": [_b64_indexed(s) for s in shares], "k": int(k),
+    auth = _auth_key(key)
+    return {"fragments": [_b64_indexed(s, auth) for s in shares], "k": int(k),
             "n": int(n)}
 
 
@@ -235,18 +277,25 @@ def recover_bootstrap_key(fragments, k: int) -> bytes:
 
     Fails closed: fewer than ``k`` fragments -> ``ValueError`` (raised by
     :meth:`ShamirSharing.recover_secret`); malformed/tampered fragments ->
-    ``ValueError`` from parsing, length checks, or hex decoding.
+    ``ValueError`` from parsing, length checks, consistency-tag mismatch, or hex decoding.
     """
     frags = list(fragments or [])
     if len(frags) < int(k):
         raise ValueError("Not enough shares: need %d, got %d"
                          % (int(k), len(frags)))
-    shares = [_parse_indexed(f) for f in frags[:int(k)]]
+    parsed = [_parse_indexed_parts(f) for f in frags[:int(k)]]
+    shares = [(x, d) for x, d, _tag in parsed]
     lens = {len(d) for _, d in shares}
     if len(lens) != 1:
         raise ValueError("share length mismatch")
     raw = ShamirSharing.recover_secret(shares, int(k))
-    return _from_splittable(raw)
+    secret = _from_splittable(raw)
+    auth = _auth_key(secret)
+    for x, data, tag in parsed:
+        if tag is not None and not hmac.compare_digest(
+                _share_tag(auth, x, data).hex(), tag):
+            raise ValueError("split-bootstrap share consistency check failed")
+    return secret
 
 
 def _lit(text: str) -> str:
@@ -324,13 +373,30 @@ def emit_bootstrap_snippet(fragments, k: int,
     lines.append("def %s(parts):" % COMBINE_FN)
     lines.append('    """Lagrange-interpolate hex bytes at x=0; fail closed."""')
     lines.append("    import base64 as _sb_b64")
+    lines.append("    import hashlib as _sb_hash")
+    lines.append("    import hmac as _sb_hmac")
     lines.append("    _PRIME = 251")
     lines.append("    if len(parts) < 2:")
     lines.append('        raise ValueError("split-bootstrap: need 2 shares, got %d" % len(parts))')
     lines.append("    _shares = []")
+    lines.append("    _parsed = []")
     lines.append("    for _p in parts[:2]:")
-    lines.append('        _xs, _b64 = str(_p).split(":", 1)')
-    lines.append("        _shares.append((int(_xs), _sb_b64.b64decode(_b64)))")
+    lines.append('        _fields = str(_p).split(":")')
+    lines.append("        if len(_fields) != 2:")
+    lines.append('            raise ValueError("split-bootstrap: bad fragment format")')
+    lines.append("        _xs = _fields[0]")
+    lines.append("        _tagged = _xs.endswith(\"T\")")
+    lines.append("        if _tagged:")
+    lines.append("            _xs = _xs[:-1]")
+    lines.append("        _rawshare = _sb_b64.b64decode(_fields[1])")
+    lines.append("        if _tagged:")
+    lines.append("            if len(_rawshare) < 9:")
+    lines.append('                raise ValueError("split-bootstrap: tagged share too short")')
+    lines.append("            _sharebytes, _tag = _rawshare[:-8], _rawshare[-8:].hex()")
+    lines.append("        else:")
+    lines.append("            _sharebytes, _tag = _rawshare, None")
+    lines.append("        _shares.append((int(_xs), _sharebytes))")
+    lines.append("        _parsed.append((int(_xs), _sharebytes, _tag))")
     lines.append("    if len(_shares[0][1]) != len(_shares[1][1]):")
     lines.append('        raise ValueError("split-bootstrap: share length mismatch")')
     lines.append("    _out = bytearray(len(_shares[0][1]))")
@@ -347,9 +413,17 @@ def emit_bootstrap_snippet(fragments, k: int,
     lines.append("            _acc = (_acc + _yi * _num * pow(_den, -1, _PRIME)) % _PRIME")
     lines.append("        _out[_bi] = _acc & 0xFF")
     lines.append("    try:")
-    lines.append("        return bytes.fromhex(bytes(_out).decode('ascii'))")
+    lines.append("        _secret = bytes.fromhex(bytes(_out).decode('ascii'))")
     lines.append("    except Exception as _e:")
     lines.append('        raise ValueError("split-bootstrap: bad combined hex (%s)" % (_e,))')
+    lines.append("    _ak = _sb_hash.blake2s(b\"nx-sb-auth-v1\" + _secret).digest()")
+    lines.append("    for _xi, _yi_raw, _tag in _parsed:")
+    lines.append("        if _tag is None:")
+    lines.append("            continue")
+    lines.append("        _want = _sb_hash.blake2s(b\"nx-sb-share-v1\" + _xi.to_bytes(4, \"big\") + _yi_raw, key=_ak, digest_size=8).hexdigest()")
+    lines.append("        if not _sb_hmac.compare_digest(_want, _tag):")
+    lines.append('            raise ValueError("split-bootstrap: share consistency check failed")')
+    lines.append("    return _secret")
     lines.append("")
     # _activate: timing + salt only (lazy first use + wipe). Applies the
     # build-id salt — xor(raw, sha256(build_id)) — the same derivation as
