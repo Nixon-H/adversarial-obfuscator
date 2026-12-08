@@ -790,3 +790,29 @@ class TestStageIntegration:
         assert "StageTracer" in src
         assert "runtime_truth_trace.jsonl" in src
         assert ".install()" in src
+
+
+def test_la854_dead_helper_attribute_and_shadowed_calls_not_intended(tmp_path):
+    # Synthetic build: only the live main() pipeline call is intent.  Dead
+    # branches, test helpers, attribute lookalikes, and local shadows are not.
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    (scripts / "build.py").write_text(
+        "from scripts.stages import stage_live\n"
+        "def main():\n"
+        "    stage_live(opts)\n"
+        "    if False:\n"
+        "        stage_dead(opts)\n"
+        "def test_helper():\n"
+        "    stage_test(opts)\n"
+        "def helper():\n"
+        "    stage_nested(opts)\n"
+        "obj.stage_attr(opts)\n"
+        "stage_shadow = lambda opts: True\n"
+        "stage_shadow(opts)\n"
+    )
+    (scripts / "stages").mkdir()
+    (scripts / "stages" / "stage_live.py").write_text("def stage_live(opts):\n    return True\n")
+    monitor = RuntimeTruthMonitor(str(scripts))
+    intents = monitor._parse_intended_execution()
+    assert [i.stage_name for i in intents] == ["stage_live"]

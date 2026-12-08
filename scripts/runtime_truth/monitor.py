@@ -786,6 +786,93 @@ class RuntimeTruthMonitor:
                 node = p
             return None
 
+        # LA-854: intent is not every syntactic stage-shaped call.  Resolve
+        # the call spelling against stage imports, reject locally shadowed
+        # names, and exclude structurally dead/test/helper code.  Bare
+        # unresolved names in the pipeline entry function are retained so a
+        # genuinely missing implementation remains visible as
+        # missing_stage_file evidence rather than disappearing silently.
+        imported_stage_names: set[str] = set()
+        imported_stage_modules: set[str] = set()
+        shadowed_stage_names: set[str] = set()
+        for top in tree.body:
+            if isinstance(top, ast.ImportFrom):
+                if top.module == "scripts.stages":
+                    for al in top.names:
+                        bound = al.asname or al.name
+                        if bound.startswith("stage"):
+                            imported_stage_names.add(bound)
+                        if al.name.startswith("stage"):
+                            imported_stage_modules.add(al.name)
+                elif top.module and top.module.startswith("scripts.stages.stage"):
+                    for al in top.names:
+                        bound = al.asname or al.name
+                        if bound.startswith("stage"):
+                            imported_stage_names.add(bound)
+            elif isinstance(top, (ast.Assign, ast.AnnAssign, ast.FunctionDef,
+                                  ast.AsyncFunctionDef, ast.ClassDef)):
+                names = []
+                if isinstance(top, ast.Assign):
+                    names = [t.id for t in top.targets if isinstance(t, ast.Name)]
+                elif isinstance(top, ast.AnnAssign) and isinstance(top.target, ast.Name):
+                    names = [top.target.id]
+                elif isinstance(top, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    names = [top.name]
+                for name in names:
+                    if name.startswith("stage") and name not in imported_stage_names:
+                        shadowed_stage_names.add(name)
+
+        def _inside(node, root):
+            return any(n is node for n in ast.walk(root))
+
+        def _dead_branch(node):
+            cur = node
+            while id(cur) in parent:
+                p = parent[id(cur)]
+                if isinstance(p, ast.If):
+                    test = p.test
+                    false_lit = (isinstance(test, ast.Constant)
+                                 and test.value in (False, 0, None))
+                    true_lit = (isinstance(test, ast.Constant)
+                                and test.value is True)
+                    if false_lit and _inside(cur, ast.Module(body=p.body, type_ignores=[])):
+                        return True
+                    if true_lit and p.orelse and _inside(cur, ast.Module(body=p.orelse, type_ignores=[])):
+                        return True
+                cur = p
+            return False
+
+        def _enclosing_functions(node):
+            out = []
+            cur = node
+            while id(cur) in parent:
+                cur = parent[id(cur)]
+                if isinstance(cur, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    out.append(cur.name)
+            return out
+
+        def _resolved_stage_candidate(node, fname, is_attribute, base_name):
+            if fname in shadowed_stage_names:
+                return False
+            if _dead_branch(node):
+                return False
+            funcs = _enclosing_functions(node)
+            if funcs:
+                # Nested helper/test definitions are not pipeline intent.
+                # The real orchestrator entry is main(); module-top-level
+                # calls in small fixtures remain valid.
+                if any(f != "main" for f in funcs) or funcs[-1] != "main":
+                    return False
+            if is_attribute:
+                return base_name in imported_stage_modules
+            # Direct calls in build.py are normally bound by the scripts.stages
+            # import block.  In minimal synthetic fixtures there may be no
+            # import block; retain those as unresolved intent so the
+            # missing-stage-file diagnosis can fire.
+            if imported_stage_names:
+                return fname in imported_stage_names
+            return True
+
         seen: set[tuple[str, int]] = set()
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
@@ -806,6 +893,11 @@ class RuntimeTruthMonitor:
                     fname = cand
                     break
             if fname is None:
+                continue
+            if not _resolved_stage_candidate(
+                    node, fname, isinstance(func, ast.Attribute),
+                    func.value.id if isinstance(func, ast.Attribute)
+                    and isinstance(func.value, ast.Name) else None):
                 continue
             key = (fname, node.lineno)
             if key in seen:
