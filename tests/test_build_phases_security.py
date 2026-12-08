@@ -217,16 +217,23 @@ def test_vm_compile_standard_source_produces_no_orphans(tmp_path, monkeypatch):
 
 def test_synthesis_ir_protections_are_selectable():
     """Regression: skip_irgen/skip_llvmgen prereqs made vm/fhe/oram unselectable."""
+    from scripts.synthesis.costs import PROTECTION_COSTS
     from scripts.synthesis.engine import optimize_protections
 
-    # size multipliers compose multiplicatively in the cost model, so the
-    # size budget must be generous or EVERY added protection blows it —
-    # that is a property of the cost data, not of the prerequisite fix
-    plan = optimize_protections(target_security=95.0, max_overhead=400.0, max_size=1e6)
-    ir_dependent = {"fhe_vm", "vm_protection", "watermark", "state_isa", "oram"}
-    # with a generous budget at least one formerly-unselectable protection appears
-    assert ir_dependent & set(plan.protections), (
-        f"no IR-dependent protection selected: {plan.protections}")
+    # LA-897 correctly stops once the requested target is met: the mandatory
+    # base set already scores 98, so the old target=95 probe never entered the
+    # candidate loop at all.  Isolate the regression instead with a cost table
+    # in which the only way past the base score is an IR-dependent protection;
+    # selection then proves inverse ``skip_irgen`` prerequisites no longer
+    # invalidate the candidate merely because the skip flag is absent.
+    base = ["cfg_flatten", "opaque_predicates", "mba_subs",
+            "bogus_exceptions", "fragment_strings", "unicode_ids"]
+    costs = {name: PROTECTION_COSTS[name] for name in base + ["watermark"]}
+    plan = optimize_protections(
+        target_security=99.0, max_overhead=400.0, max_size=1e6, costs=costs)
+    assert "watermark" in plan.protections, (
+        f"IR-dependent protection still unselectable: {plan.protections}")
+    assert plan.expected_security_score >= 99.0
 
 
 def test_skip_prereq_violated_only_when_skip_flag_present():

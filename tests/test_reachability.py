@@ -250,7 +250,11 @@ class TestReachabilityAnalyzer:
         assert isinstance(report, ReachabilityReport)
         assert report.total_features >= 50
         total = report.reachable_count + report.partially_reachable_count + report.unreachable_count
-        assert total == report.total_features
+        # LA-790: archived features are a separate population.  The three
+        # live-status counters intentionally exclude them, while
+        # total_features remains the whole registry denominator.
+        assert total + report.archived_count == report.total_features
+        assert total == report.total_features - report.archived_count
 
 
 class TestReachabilityIntegration:

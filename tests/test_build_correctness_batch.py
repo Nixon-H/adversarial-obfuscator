@@ -114,8 +114,12 @@ def test_final_resign_after_all_mutation_points():
     assert BUILD.find("inject_proof_section") < resign_idx
     assert BUILD.find("_mark_diagnostic2") < resign_idx
     # and it must come before the error-count gate so a signing failure
-    # cannot mask real build errors
-    assert resign_idx < BUILD.find("if _scripts_common.ERROR_COUNT:")
+    # cannot mask real build errors.  The gate is now factored behind
+    # refuse_success_after_phase_errors(); pin the invariant to that live
+    # implementation rather than its former inline ERROR_COUNT spelling.
+    error_gate_idx = BUILD.find("_scripts_common.refuse_success_after_phase_errors()")
+    assert error_gate_idx > 0, "phase-error refusal gate missing"
+    assert resign_idx < error_gate_idx
 
 
 def test_skip_chain_rules_present():

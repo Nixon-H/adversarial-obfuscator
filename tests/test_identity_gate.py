@@ -53,12 +53,14 @@ def test_top_gate_kills_fake_main_without_file_context():
     assert exc.value.code == 2
 
 
-def test_gate_is_default_on_for_shipped_builds(monkeypatch):
-    # conftest flips the session default off (in-process tests exec the
-    # loader); the SHIPPED default is ON -- prove it by clearing the test
-    # flag and generating without an explicit kwarg.
+def test_gate_is_default_on_for_shipped_builds():
+    # The test-only gates-off escape hatch was removed from conftest and from
+    # the module namespace: protection is never optional in a shipped build.
+    # With no explicit kwarg, the None sentinel must therefore produce the
+    # default-ON loader directly.
     import obfuscator.core.pipeline as pl
-    monkeypatch.setattr(pl, "_NX_TEST_LOADER_GATES_OFF", False)
+    assert not hasattr(pl, "_NX_TEST_LOADER_GATES_OFF"), \
+        "the test-only loader-gate weakening switch must not exist"
     src, _, _ = pl.generate_hybrid_loader_script(dict(_BLANK_BLOBS), b"x", "11" * 32)
     assert "[BLOCKED] identity" in src
     assert "_nx_self_check()" in src

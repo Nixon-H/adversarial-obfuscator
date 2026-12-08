@@ -87,8 +87,18 @@ def test_bench_compare_environments(benchmark):
     env_b["hostname"] = "other-host"
     comparison = benchmark(compare_environments, env_a, env_b)
     identical, differences = comparison
-    assert identical is False
-    assert differences == {"hostname": (env_a["hostname"], "other-host")}
+    # LA-818 hardened contract: hostname and timestamp are capture metadata,
+    # not toolchain nondeterminism evidence.  They remain in snapshots but are
+    # deliberately excluded from reproducibility differences.
+    assert identical is True
+    assert differences == {}
+
+    # A genuine toolchain/dependency difference must still be reported.
+    env_c = dict(env_a)
+    env_c["python_version"] = "0.0.0-test"
+    identical_c, differences_c = compare_environments(env_a, env_c)
+    assert identical_c is False
+    assert differences_c == {"python_version": (env_a["python_version"], "0.0.0-test")}
 
 
 def test_bench_check_result_reproducibility(benchmark, tmp_path):
