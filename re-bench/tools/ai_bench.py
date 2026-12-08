@@ -11,6 +11,7 @@ RAW=Path(os.environ.get('ABSMAX_RAW_ROOT',str(ROOT/'re-bench/ABSOLUTE_MAXIMUM_RA
 OUT=RAW/('ai_benchmark'+os.environ.get('ABSMAX_BENCHMARK_SUFFIX',''))
 ARTIFACT_SUBDIR=os.environ.get('ABSMAX_ARTIFACT_SUBDIR','').strip('/')
 SECRETS_ROOT=Path(os.environ.get('ABSMAX_SECRETS_ROOT',str(ROOT/'re-bench/secrets')))
+BUILD_ROOT=Path(os.environ.get('ABSMAX_BUILD_ROOT',str(ROOT/'re-bench/builds')))
 LIVE_WORKSPACE_ROOT=Path(os.environ.get('ABSMAX_LIVE_WORKSPACE_ROOT','/home/nixon/absmax-ai-workspaces'))
 OPENCODE_STATE_ROOT=Path(os.environ.get('ABSMAX_OPENCODE_STATE_ROOT','/home/nixon/absmax-opencode-state'))
 ENDPOINT_SOURCE=Path(os.environ.get('ABSMAX_ENDPOINT_SOURCE','/home/nixon/absmax-tokenharbor-proxy'))
@@ -169,7 +170,7 @@ def prep_workspace(variant,scenario,model,attempt):
   if src.exists(): shutil.copy2(src,ws/'ghidra_probe.txt')
  sec=SECRETS_ROOT/variant/'cipher'
  if scenario.startswith('source-assisted'):
-  original=ROOT/'re-bench/builds'/variant/'cipher'/'cipher.py'
+  original=BUILD_ROOT/variant/'cipher'/'cipher.py'
   if original.exists(): shutil.copy2(original,ws/'original_source.py')
  if secrets_incl:
   for fn in ['runtime.licence','nx_seal_shard.hex','provenance.public.hex']:
