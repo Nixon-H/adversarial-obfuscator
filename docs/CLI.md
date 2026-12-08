@@ -205,15 +205,20 @@ python3 -m obfuscator.core.pipeline build payload.py \
   --licence token=<TOKEN> env-only bootstrap-encrypted chain
 ```
 
-per-profile packaging (from `re-bench/tools/build_absolute.py::PROFILE_CONFIG`):
+per-profile packaging (from `re-bench/tools/build_absolute.py::PROFILE_CONFIG`,
+with one staleness correction — the profiles as recorded still carry the
+`stego` package token, but the stego feature was removed entirely on 2026-12-06
+by operator directive and the loader now exits `unknown option` on it, a
+removal pinned by regression tests. The profiles below drop the dead token;
+with it left in, the invocations fail at parse time before any build work):
 
 | Profile | Packaging additions |
 |---|---|
-| `absolute` | `--section-count 8 --package native layers=25 zips=3 stego --lowering all` |
+| `absolute` | `--section-count 8 --package native layers=25 zips=3 --lowering all` |
 | `absolute-native-only` | `--package native-only layers=0 zips=0 --lowering all` |
-| `absolute-cloud` | `--section-count 8 --package native platform=github layers=25 zips=3 stego --lowering all` (cloud farm) |
-| `maximum-local` | `--section-count 8 --package native layers=25 zips=3 stego` |
-| `maximum-packed` | `--section-count 6 --package layers=25 stego` |
+| `absolute-cloud` | `--section-count 8 --package native platform=github layers=25 zips=3 --lowering all` (cloud farm) |
+| `maximum-local` | `--section-count 8 --package native layers=25 zips=3` |
+| `maximum-packed` | `--section-count 6 --package layers=25` |
 
 The build environment carries the key material: `NX_SEAL_SHARD` (string-seal
 shard, required at build *and* run time), `NIXON_LICENCE_PUBLIC_KEY` (issuer
