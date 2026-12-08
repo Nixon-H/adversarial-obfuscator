@@ -172,6 +172,22 @@ def _maybe_refresh_redactions():
         return
     try:
         fresh=load_redactions()
+    except SystemExit as exc:
+        # LA-1243: load_redactions signals incomplete coverage with
+        # SystemExit, which is a BaseException -- it escaped the
+        # ``except Exception`` below, killed the worker thread before any
+        # response or log line (threads swallow SystemExit silently), and
+        # because the refresh timestamp never advanced EVERY subsequent
+        # request died the same way: a total transport outage presented
+        # client-side as immediate ECONNRESET.  Honour the documented
+        # design instead: keep the last good inventory and never widen
+        # exposure.  Startup remains fail-closed; only refresh degrades.
+        fresh=None
+        try:
+            sys.stderr.write('proxy note: redaction refresh incomplete (%s); keeping previous inventory\n'
+                             % type(exc).__name__)
+        except Exception:
+            pass
     except Exception:
         fresh=None  # keep the last good inventory; never widen exposure
     if fresh:

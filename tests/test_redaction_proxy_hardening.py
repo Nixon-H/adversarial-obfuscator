@@ -157,3 +157,49 @@ def test_proxy_emit_source_matches_reference_clamp():
     assert 'earliest=cut' in src
     assert 'pending.find(secret)' in src
     assert 'pos<cut<end' in src
+
+
+# ---------- LA-1243: refresh must degrade, never kill worker threads ----------
+
+def test_refresh_systemexit_keeps_inventory_and_does_not_raise(monkeypatch):
+    """A broken-tree refresh raising SystemExit must be caught.
+
+    Before LA-1243 the SystemExit escaped ``except Exception`` (it is a
+    BaseException), killed the request thread silently, and -- because the
+    refresh timestamp is only updated on the success path in the original
+    cascade -- every later request died identically, surfacing client-side
+    as immediate ECONNRESET on the first step of every lane.
+    """
+    import opencode_go_unix_proxy as proxy
+
+    def boom():
+        raise SystemExit('redaction initialisation incomplete; refusing to serve traffic: test')
+
+    monkeypatch.setattr(proxy, 'load_redactions', boom)
+    monkeypatch.setitem(proxy.__dict__, '_redactions_last_refresh', [0.0])
+    before = list(proxy.REDACTIONS)
+    # Must not raise despite the SystemExit inside the loader.
+    proxy._maybe_refresh_redactions()
+    assert list(proxy.REDACTIONS) == before
+
+
+def test_refresh_success_union_merges(monkeypatch):
+    """The union-merge contract survives the fix: new secrets enter coverage."""
+    import opencode_go_unix_proxy as proxy
+    sentinel = (b'la1243-sentinel-secret', b'<redacted-la1243>')
+    monkeypatch.setattr(proxy, 'load_redactions', lambda: [sentinel])
+    monkeypatch.setitem(proxy.__dict__, '_redactions_last_refresh', [0.0])
+    try:
+        proxy._maybe_refresh_redactions()
+        assert sentinel in list(proxy.REDACTIONS)
+    finally:
+        if sentinel in proxy.REDACTIONS:
+            proxy.REDACTIONS.remove(sentinel)
+
+
+def test_all_three_proxies_catch_systemexit_in_refresh():
+    """Structural pin across the benchmark proxy family."""
+    tools = Path(__file__).resolve().parent.parent / 're-bench' / 'tools'
+    for name in ('opencode_go_unix_proxy.py', 'kern_unix_proxy.py', 'tokenharbor_unix_proxy.py'):
+        src = (tools / name).read_text()
+        assert 'except SystemExit' in src, name + ': refresh must catch SystemExit (LA-1243)'

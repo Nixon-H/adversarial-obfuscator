@@ -154,6 +154,17 @@ def _maybe_refresh_redactions():
         return
     try:
         fresh=load_redactions()
+    except SystemExit as exc:
+        # LA-1243: SystemExit is a BaseException -- it escaped the plain
+        # ``except Exception`` below, killing worker threads silently and
+        # resetting every client connection.  Refresh degrades to the last
+        # good inventory; startup stays fail-closed.
+        fresh=None
+        try:
+            sys.stderr.write('proxy note: redaction refresh incomplete (%s); keeping previous inventory\n'
+                             % type(exc).__name__)
+        except Exception:
+            pass
     except Exception:
         fresh=None  # keep the last good inventory; never widen exposure
     if fresh:
