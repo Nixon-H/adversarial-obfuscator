@@ -73,3 +73,13 @@ def test_la961_no_inprocess_exec_in_parent_paths():
     # parent-facing probes() must route through _run_isolated
     probes_body = src.split("def probes")[1].split("\ndef ")[0]
     assert "_run_isolated" in probes_body
+
+
+def test_la962_callable_count_matches_functiontype_attacker_universe():
+    from scripts.transfer.matched_families import callable_count
+    src = (
+        "def f():\n    return 1\n"
+        "async def af():\n    return 2\n"
+        "class C:\n    def m(self):\n        return 3\n"
+    )
+    assert callable_count(src) == 2

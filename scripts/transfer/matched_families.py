@@ -17,8 +17,11 @@ Method
 1. For each task and each of the three master seeds (11, 22, 33) used by
    `table_diversity()`, generate the artefact under each family with
    `generate_variant(src, 4, {"master_seed": s, "pass_sets": [fam]})`.
-2. Count module-level callables: `ast.FunctionDef`, `ast.AsyncFunctionDef`
-   and `ast.ClassDef` directly in `tree.body`.
+2. Count attacker-facing module-level functions: `ast.FunctionDef` and
+   `ast.AsyncFunctionDef` directly in `tree.body`.  Class definitions are
+   not in the attacker universe, which filters runtime bindings with
+   `types.FunctionType`; counting them would match the wrong control
+   variable (LA-962).
 3. Equalise each task/seed cell to the maximum of its three counts by
    appending N trivial no-op module-level functions to the artefacts that
    have fewer.  A pad is
@@ -101,7 +104,10 @@ FAMILIES = (("A", FAM_A), ("B", FAM_B), ("C", FAM_C))
 SEEDS = (11, 22, 33)
 BUILD_INDEX = 4
 PAIRINGS = (("A-vs-B", "A", "B"), ("A-vs-C", "A", "C"), ("B-vs-C", "B", "C"))
-CALLABLE_NODES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+# LA-962: the control variable is the attacker-facing candidate count.
+# AccumulatingAttack enumerates types.FunctionType bindings, so classes
+# are deliberately excluded even though Python classes are callable.
+CALLABLE_NODES = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
 # --------------------------------------------------------------------------
@@ -119,7 +125,7 @@ def tasks():
 
 
 def callables(code):
-    """Module-level callable nodes: ast.FunctionDef/AsyncFunctionDef/ClassDef."""
+    """Module-level attacker-candidate function nodes (LA-962: no classes)."""
     return [n for n in ast.parse(code).body if isinstance(n, CALLABLE_NODES)]
 
 
