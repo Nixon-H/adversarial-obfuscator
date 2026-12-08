@@ -1,17 +1,18 @@
 # Security Features, Objectives, and Wiring
 
-**Status:** current audit, 2026-11-10, with a control-surface caveat.
+**Status:** current audit, 2026-11-10; control surface rewritten to the live
+parsers on 2026-12-08, after the first security-default increment.
 
-> **2026-12-08 control-surface caveat.** The first security-default increment
-> landed after this audit: protection passes are default-on, the individual
-> `--no-<transform>` opt-outs and the protection tokens under `--transforms`
-> were removed, `--lowering` defaults to `all`, and the source emitter defaults
-> to O5. Sections below that enumerate pre-increment flag spellings are still
-> useful for objective classification but are **not** the live control reference.
-> [`FEATURES.md`](FEATURES.md) records the corrected implementation catalog;
-> [`CLI.md`](CLI.md) is the generated spelling authority. A full rewrite of the
-> audit's default-posture tables is deliberately a follow-up pass.
- It classifies what the CLI options are
+The 2026-12-08 posture increment (commits `f96dfa03`, `dd9bf835`) changed what
+the flag spellings *mean* as a posture statement: protection passes are
+unconditional in every build, the individual `--no-<transform>` opt-outs and
+the protection tokens under `--transforms` are deleted, `--lowering` defaults
+to `all`, the source emitter defaults to O5, and strict detection enforcement
+is unconditional since 2026-12-02. The tables below enumerate the **live**
+control surface as of 2026-12-08; where a measurement or finding is a dated
+artifact of the pre-increment surface the text says so inline.
+
+This document classifies what the CLI options are
 *for*, whether they reach the build, and what evidence exists. It deliberately
 separates **IP protection** from **licensing**, **provenance**, **anti-analysis**,
 and **runtime integrity**, because those are different objectives and a flag in
@@ -62,16 +63,16 @@ implementation (regex over `opts.<dest>`, `args.<dest>`, `getattr(...)`,
 
 | Finding | Evidence |
 |---|---|
-| **324 unique flags** across the two parsers (270 build, 79 loader, 25 shared names) | [`AUDIT-HISTORY.md`](archive/AUDIT-HISTORY.md) |
+| **324 unique flags** across the two parsers at the 2026-11-10 audit (270 build, 79 loader, 25 shared names). The consolidation since — the 2026-11-12 namespaces, the LA-237 campaign-flag removal, and the 2026-12-08 posture increment — reduced the live surface to **24 emitter options and 25 loader-build options** (the emitter count includes `--help`; the loader's suppressed help action does not print. The generated tables in [`CLI.md`](CLI.md) are the exact enumeration) | [`AUDIT-HISTORY.md`](archive/AUDIT-HISTORY.md) for the historical count; `python3 scripts/gen_cli_reference.py --check` for the live one |
 | Every option except `--version`/`--help` has at least one static consumer | consumer trace; see table |
 | **6 flags are metadata-only**: their phase writes a config file that no runtime component reads | `class_dispatch_config.json`, `ssa_mutation_variants.json`, `state_isa_config.json`, `per_exec_recompile_config.json`, `self_healing_config.json`; the Rust modules were archived |
 | **2 flags are inert**: `--research temporal-keys` (metadata nothing reads, ~24 s) and `--research crypto-binding` (build-time validation only) | phase logs; CLI notes |
 | **Loader-only gates do not exist on `build.py`**: `--access` is a hard refusal there (`SystemExit` with a pointer to the loader CLI), and the retired per-knob spellings (`--trial`, `--hwid`, `--kod`, ...) are unrecognized arguments on both parsers — the live spellings are `--access`/`--licence` sub-options on the loader | parser help and consumer trace |
 | **`--watermark` means two different things** | build.py: IR watermark; loader: loader HMAC watermark gate |
-| **Loader output is next to the payload**, not in `./dist` | `/tmp/hello.py` → `/tmp/dist/hello_protected.py` (verified) |
+| **Loader output is staged next to the payload**, not in `./dist`: `dist-staging/<name>-<time>/` beside the source by default, `<dirname(source)>/dist/` with `--in-place` | `/tmp/hello.py` → `/tmp/dist/hello_protected.py` (verified 2026-11-10, pre-staging); the staging default is in the live parser help |
 | **`--opt-level 0` is not a byte-identical copy** | 2,635-byte payload → 6,282 bytes; rename/checksums/string sealing still run |
 | **`--skip obfuscate` is the true copy path** | 2,635 → 2,635 bytes, `diff` clean |
-| **`--fast` (removed 2026-12-02: strict enforcement is unconditional) and `--strict-detections` share one dest** (loader) | last flag on the command line wins; order-dependent |
+| **Strict detection enforcement is unconditional** since 2026-12-02; the retired warn-only fast path and the strictness toggle it shared a dest with no longer exist as spellings | parser: no strictness or fast-path flags remain on either CLI |
 | **`--access hwid-lock` without `--access hwid=...` is a hard refusal** | `pipeline.py` exits: `refusing to ship an unlocked artefact` |
 | **`--licence token=FILE` overrides `--licence salt=STRING`** | the token's `key_material` becomes the customer salt |
 | **`--section-count` has no effect with `--package native-only`** (loader) | section split needs a fallback payload; code skips it |
@@ -85,23 +86,35 @@ Everything else is verification, reporting, research, or operational.
 
 ### 3.1 Static and semantic obfuscation
 
-`--opt-level 0..5` · `--lowering` · `--exclude advanced-protection` (the
-advanced-protection passes are ON by default; there are no
-`--advanced protection`/`--advanced-protection` flags) · `--transforms data` ·
-`--transforms data-level=N` · `--transforms speculation` ·
-`--transforms struct` · `--transforms struct-level=N` ·
-`--research ssa-variants=N` · `--research cfg-mutation-variants=N` ·
-`--research class-dispatch-count=N` · `--transforms function-intent` ·
-`--research poly-engine` ·
-`--no-cfg-flatten` · `--no-opaque-predicates` · `--no-bogus-exceptions` ·
-`--no-mba-subs` · `--no-fragment-strings` · `--no-unicode-ids` ·
-`--seed` · `--transforms seed=N` · `--build-id`
+`--opt-level 0..5` · `--lowering` (default `all` since 2026-12-08; `none` /
+`-family` are the documented cost-tradeoff opt-outs) ·
+`--seed` · `--build-id` ·
+`--research ssa-mutation` (`ssa-variants=N`) · `--research cfg-mutation`
+(`cfg-mutation-variants=N`) · `--research class-dispatch`
+(`class-dispatch-count=N`) · `--research struct-random` ·
+`--research poly-engine`
+
+Since the 2026-12-08 posture increment the strongest static passes are
+**unconditional** rather than flag-selected: the data-layout obfuscation pass
+(level 3), the function-intent renaming pass, the speculation-resistant pass,
+the advanced-protection feature set, and — at the default O5 ladder — the six
+canonical base transforms. The deleted surface, for readers of pre-increment
+documentation: the retired `--no-cfg-flatten`, `--no-opaque-predicates`,
+`--no-bogus-exceptions`, `--no-mba-subs`, `--no-fragment-strings`, and
+`--no-unicode-ids` per-transform opt-outs; the retired `--transforms`
+protection tokens (`data`, `data-level`, `function-intent`, `speculation`,
+`struct`, `struct-level`, `seed`); the retired `--exclude advanced-protection`
+and `--exclude transforms.*` escape families; and the emitter-side
+`--transforms` flag itself. None of those spellings parses today.
 
 **Wiring.** The ladder and lowering are live and run. `--research ssa-mutation`,
 `--research cfg-mutation`, `--research class-dispatch`, `--research state-isa`,
 `--research per-exec-recompile`, `--research self-healing` are metadata-only:
 the phase writes a JSON file and no runtime component reads it.
-`--transforms function-intent` and `--research poly-engine` are experimental.
+`--research struct-random` produces a `build/` sidecar with no artefact
+consumer — it was re-scoped to the research namespace in the increment for
+exactly that reason. The function-intent pass and `--research poly-engine` are
+experimental.
 
 **Evidence.** Build and run verified on the representative payload. Semantic
 lowering parity is tested (`tests/test_lowering_parity_141.py`); shim overhead
@@ -110,24 +123,32 @@ exists for any of these.**
 
 ### 3.2 Anti-analysis, counter-REA, and deception
 
-`--anti-rea` (loader) · `--anti-rea-level` · (removed: anti-REA shields are unconditional) ·
-(removed: use --exclude rea) / (removed: use --exclude rea-compliance) / (removed: use --exclude rea-cognitive) /
-(removed: use --exclude rea-bio) (loader) · `--exclude rea` / `--exclude rea.FAMILY`
-(`build.py`; families `poison`, `honey`, `decoy`, `attention`, `traps`,
-`storyline`, `llm-resilient`, `red-team`, `self-critique`, `manipulation`,
-`prompt`, `false-confidence`, `multi-agent`, `adversarial`) ·
-`--research adaptive-adversarial`
+`--anti-rea-level` (both pipelines) · `--exclude rea` / `--exclude rea.FAMILY`
+· `--research adaptive-adversarial`
+
+The exclusion vocabularies differ by pipeline. On `build.py` the families are
+`poison`, `honey`, `decoy`, `attention`, `traps`, `storyline`, `llm-resilient`,
+`red-team`, `self-critique`, `manipulation`, `prompt`, `false-confidence`,
+`multi-agent`, `adversarial` (fourteen). On the loader they are
+`rea.compliance`, `rea.cognitive`, `rea.bio` — three coarser layers — plus the
+integrity gates of §3.3; bare `--exclude rea` turns every bait layer off on
+both. The level vocabularies also differ: `build.py` accepts
+`off/stealth/balanced/maximum`, while the loader accepts only
+`stealth/balanced/maximum` — there is no `off` on the loader, because
+`--exclude rea` is the explicit disable there.
 
 The individual deception knobs (API poison, decoy APIs, honey functions,
 reasoning traps, prompt resistance, attention poison, multi-agent deception,
 …) have **no per-feature flags** — the retired per-knob spellings were
 removed in the CLI consolidation; the layers are default-on and steered only
-through the level and the exclusion families above.
+through the level and the exclusion families above. There is no bare
+`--anti-rea` toggle on either CLI: the shields are unconditional, so an enable
+switch would be meaningless and a disable switch would be a weakening opt-out.
 
 **Wiring.** The shields are on by default at level `maximum` in **both**
-pipelines; `--anti-rea-level` only lowers the intensity. A bare `--anti-rea`
-exists only on the loader and is a no-op (the default is already on);
-The native pipeline disables them with `--anti-rea-level off`; the loader pipeline keeps the (removed: anti-REA shields are unconditional) disable switch.
+pipelines; `--anti-rea-level` only lowers the intensity. On the emitter
+`--anti-rea-level off` disables every counter-REA/deception layer; on the
+loader `--exclude rea` is the equivalent.
 
 **Evidence.** Builds and runs. The effect on an analyst is **not measured**. The
 BLA paper's numbers do not transfer automatically; no study here reproduces
@@ -135,24 +156,29 @@ them.
 
 ### 3.3 Runtime integrity and anti-tamper
 
-`--strict-detections` (loader) · `--fast` (removed 2026-12-02: strict enforcement is unconditional) (loader) ·
 `--exclude integrity.snapshot` / `--exclude integrity.stdlib-audit` /
-`--exclude integrity.audit-hook` (loader opt-outs) · `--research attestation` ·
+`--exclude integrity.audit-hook` (loader opt-outs — the only ones) ·
+`--research attestation` ·
 `--research challenge-response` ·
 `--research rolling-keys` · `--research history-bound-decryption` ·
 `--research state-isa` ·
 `--verify invariant-engine` · `--access one-shot` (loader) · `--access kod` ·
 `--access hostguard` · `--access driver-check` · `--research temporal-keys` ·
 `--research crypto-binding` ·
-(removed: sections unconditional) / (removed: section splitting is unconditional) (loader) · `--section-count` (loader)
+`--section-count` (loader)
+
+There is no strictness or fast-path flag on either CLI: strict detection
+enforcement is unconditional since 2026-12-02, and the reduced-noise warn-only
+path was removed with it. Section splitting is default-on in the loader with
+no opt-out spelling; `--section-count` only tunes the section count (default
+4).
 
 **Wiring.** Frozen-stdlib snapshot, stdlib audit, audit-hook detector and
-traceback suppression are on by default in the loader. `--fast` (removed 2026-12-02: strict enforcement is unconditional) flips
-detections to warn-only and lowers noise; it is a reduced posture.
+traceback suppression are on by default in the loader.
 `--access kod` arms kill-on-detect. `--access driver-check` is read-only
 enumeration. `--research temporal-keys` is inert; `--research crypto-binding`
 is build-time only.
-(removed: sections unconditional) is on by default in the loader but needs a fallback payload;
+Section splitting is on by default in the loader but needs a fallback payload;
 it is skipped under `--package native-only`.
 
 **Evidence.** Unit and adversarial tests exist; hosted artifact probes cover
@@ -389,7 +415,7 @@ build/execution).
 
 `--sign-key-env` · `--licence salt=STRING` (loader) · `--licence token=FILE` ·
 `--licence env-only` · `--licence bootstrap-encrypted` · `--licence chain` ·
-(removed: sections unconditional) (loader) ·
+section splitting (loader; default-on, no opt-out spelling) ·
 `--web3 shards=URL1,URL2` (loader) · encrypted payload/string paths (no user flag)
 
 **Wiring.** The artifact core is sealed with the ChaCha20-Poly1305 (RFC 8439)
@@ -480,11 +506,24 @@ spelled through the unified `--licence` flag (`token=` / `env-only` /
 same consolidation into `--access` sub-options.
 All access gates are opt-in — none runs without its flag.
 
+**Network licence envelope crypto is `nx-ntru-v2`** since 2026-12-08 (commits
+`342b3b60`, `420a5001`): a proper sparse-trinary NTRU round trip
+(`N = 509`, `q = 2048`, `p = 3`) sealing the HWID request to the Cloudflare
+licence worker, implemented in `obfuscator/core/license_ntru.py`. The retired
+v1 algebra could not round-trip at all (its even-weight `f` is never
+invertible modulo a power-of-two `q`). Operational consequence: legacy v1
+envelopes and legacy array-shaped worker keys are rejected explicitly — the
+worker answers 403 rather than falling back — so migrating a deployment means
+**redeploying the worker and reissuing the artifacts**; there is no
+compatibility shim by design. [`CLI.md`](CLI.md) carries the operator-facing
+migration notes.
+
 **Enforced as of 2026-11-12 (previously accepted-but-ignored):**
 `--access expire=YYYY-MM-DD`
 now arms a real deadline gate — the boot sequence compares the wall clock to
 the embedded date and follows the sibling-gate pattern (hash-chain divergence
-in signal mode, exit under `--strict-detections`); before this the date sat in
+in signal mode, exit in the strict-enforcement posture that has been
+unconditional since 2026-12-02); before this the date sat in
 `VAR_EXP_DATE` unread. `--access block-countries=...` /
 `--access block-regions=...` now arm the
 geofence: the loader's `Geofence` class takes the blocked lists and rejects a
@@ -541,15 +580,21 @@ Survivability is a research instrument, not a guarantee.
 `--package rust-exe=PATH` / `--package python-dll=PATH` (`build.py`) ·
 `--package native` / `--package native-only` / `--package compile` /
 `--package cloud` / `--package layers=N` / `--package zips=N` /
-`--package stego` / `--package portable` (packed loader — same flag name,
+`--package portable` (packed loader — same flag name,
 different sub-options) · payload-in-C-header stage (`build.py`; on by
 default, off via `--skip generate-payload-h`) · `--research simd-vm`
 
+The loader's `compile` token parses but sets a destination nothing reads —
+inert; the cloud compile path is `cloud`/`platform=github`. The `stego` token
+was removed with the feature on 2026-12-06 and now exits unknown-option.
+
 **Wiring.** `--package pytoc` and `--package pyinstaller` are best-effort and
-never fail the build. `--package native-only` requires the cloud farm and
-disables the fallback and section split. Recursive layers are the dominant
-build-time cost (interactive default 100; `--package all` uses 25, which makes
-a hardened build practical).
+never fail the build. `--package native-only` builds locally or on the farm
+and disables the fallback and section split. Recursive layers are the dominant
+build-time cost and are strictly opt-in: the non-interactive default is 0
+layers (the old default of 100 performed a hundred-layer pack on every
+scripted build); `--package all` uses 25, which makes a hardened build
+practical.
 
 **Evidence.** Builds and runs; no measurement that native packaging resists
 analysis better than source obfuscation.
@@ -565,7 +610,7 @@ analysis better than source obfuscation.
 `--verify evidence-ledger` ·
 `--verify confidence-interval` · `--verify security-gates` ·
 `--verify require-live-features=LIST` ·
-`--verify claim-audit` · `--verify self-audit` · `--verify independent-audit` ·
+`--verify claim-verification` · `--verify self-check` · `--verify independent-review` ·
 red-team reports (no direct flag — the `red-team` counter-REA family is
 default-on; `--exclude rea.red-team` turns it off)
 
@@ -581,13 +626,17 @@ to reverse.
 `--research gpu-execution` / `--research gpu-hybrid` · `--research hpc` ·
 `--research kernel-assist` · `--research cpu-port` ·
 `--research uarch-diversity` · `--research code-genome` ·
-`--research synthesis` · `--research diversity=N` ·
-`--research adversarial-bench` · `--research adversarial-loop` ·
+`--research synthesis` · `--research adversarial-bench` · `--research adversarial-loop` ·
 `--research adaptive-classifier-loop` · `--verify classify` ·
 `--research io-research`
 
-**Wiring.** Names exist and some phases run, but they are not on the default
-path and have no security evaluation. `--research code-genome` is real but
+**Wiring.** Names exist and some phases run, but they have no security
+evaluation. Seven are **on by default** because they are non-destructive,
+cheap, non-cancelling, and consumed by the evidence chain: `gpu-hybrid`,
+`uarch-watermark`, `uarch-diversity`, `fhe-vm`, `io-research`,
+`kernel-assist`, and `rop` — the IR/LLVM-dependent four stand down
+automatically in stage-skipping builds. Opt out per-feature with
+`--research no-<name>`. `--research code-genome` is real but
 expensive (1,500 evaluations at defaults; did not finish in 300 s on a
 three-line file).
 
@@ -600,18 +649,24 @@ shared behaviour — and most loader gates have no `build.py` spelling at all.
 
 | Flag | `build.py` | Packed loader | Difference that matters |
 |---|---|---|---|
-| `--no-cfg-flatten`, `--no-opaque-predicates`, `--no-bogus-exceptions`, `--no-mba-subs`, `--no-fragment-strings`, `--no-unicode-ids` | the six AST transforms default **on**; these are the only spellings — there are no bare positive flags | not exposed individually; resolved from `--opt-level` (full set if absent) | Different granularity |
-| `--opt-level` | default **4** | default **None** = full set (O5-equivalent) | `--opt-level 5` is redundant on the loader; meaningful on `build.py` |
+| `--opt-level` | default **5** since 2026-12-08 (was 4) | default **None** = full set (O5-equivalent) | `--opt-level 5` is redundant on the loader; the default already is the maximum on both |
 | `--watermark` | IR watermark; needs IR | HMAC-tagged loader watermark gate | Different mechanism, different failure mode |
 | `--access ...` | **refused**: hard `SystemExit` with a pointer to the loader CLI | the live gate namespace: `hwid=STR hwid-lock lock-hwid=STR trial=SPEC expire=DATE bind-mac one-shot kod hostguard driver-check name-gate rename-internal allow/block-countries=… allow/block-regions=… webhook=URL net-url=URL vm-threshold=N` | Loader only; the retired per-knob spellings (`--trial`, `--hwid`, `--kod`, ...) are unrecognized arguments on **both** parsers |
 | `--licence token=FILE` | **not accepted** (unrecognized) | key bound to token; `salt=STRING` is the per-customer mask | Packed loader only — `build.py` has no payload key |
-| `--exclude ...` | `rea` / `rea.FAMILY` (14 families), `advanced-protection`, `transforms.X` | `rea` / `rea.compliance` / `rea.cognitive` / `rea.bio`, `integrity.snapshot` / `integrity.stdlib-audit` / `integrity.audit-hook` | Same flag name, different family vocabularies |
-| `--package ...` | `pytoc` `pyinstaller` `cross=` `rust-exe=` `python-dll=` `pytoc-out=` | `native` `native-only` `compile` `cloud` `layers=N` `zips=N` `stego` `portable` | Same flag name, disjoint sub-options |
-| `--transforms ...` | `data` `data-level=N` `function-intent` `speculation` `struct` `struct-level=N` `seed=N` | `data` `data-level=N` `function-intent` `speculation` `remote` `remote-bundle=` `remote-cloudflare=` `string-key-env=` — **no** `struct`/`seed` | Same flag name, overlapping but different sub-options |
-| (removed: the Shamir split bootstrap is unconditional) | does not exist (unrecognized) | opt-OUT of the default-on Shamir split bootstrap | Loader only; there is no positive `--split-bootstrap` anywhere — split bootstrap ships by default |
-| `--lowering` | source lowering; shim required | loader lowering | Both; deployment requirement |
-| `--output` / positional | `-o` is a staging path; final `build/<name>_obfuscated.py` | output next to source: `<dirname(source)>/dist/` | Different conventions |
+| `--exclude ...` | `rea` / `rea.FAMILY` (14 families) only — the `advanced-protection` and `transforms.*` escape families were removed 2026-12-08 | `rea` / `rea.compliance` / `rea.cognitive` / `rea.bio`, `integrity.snapshot` / `integrity.stdlib-audit` / `integrity.audit-hook` | Same flag name, different family vocabularies |
+| `--package ...` | `pytoc` `pytoc-out=` `pyinstaller` `cross=` `rust-exe=` `python-dll=` `all`/`everything` | `native` `native-only` `compile` `cloud`/`cloud=` `platform=` `layers=N` `zips=N` `portable` `all`/`everything` — the `stego` token was removed with the feature on 2026-12-06, and `compile` parses but has no consumer (inert) | Same flag name, disjoint sub-options |
+| `--transforms ...` | **flag deleted** 2026-12-08 (unrecognized) | operational tokens only: `remote` `remote-bundle=` `remote-cloudflare=` `remote-cloudflare-name=` `string-key-env=` — the protection tokens (`data` `function-intent` `speculation` …) were deleted because the passes are unconditional | Same flag name; what remains is key management and split shaping, not protection selection |
+| `--lowering` | source lowering, default `all` since 2026-12-08; self-contained inlined shim since the 2026-12-08 native pipeline fix | loader lowering, default `all` | Both; `none` / `-family` are the cost-tradeoff opt-outs |
+| `--output` / positional | `-o` is a staging path; final `build/<name>_obfuscated.py` | output beside the source: `dist-staging/<name>-<time>/` by default, `<dirname(source)>/dist/` with `--in-place` | Different conventions |
 | `--payload` | payload flag | `build` subcommand takes a positional `source` | Parser-level name collision |
+
+Features that are unconditional everywhere therefore have **no rows** because
+they have no spellings: the Shamir split bootstrap, section splitting
+(`--section-count` only tunes the count), strict detection enforcement, the
+data-layout/function-intent/speculation protection passes, the
+advanced-protection set, and the counter-REA shields. The pre-increment
+opt-out spellings for the ladder transforms (the six retired `--no-*` flags)
+do not parse on either CLI.
 
 The full per-flag table is [`AUDIT-HISTORY.md`](archive/AUDIT-HISTORY.md) (a historical,
 pre-consolidation audit — its spellings are the retired ones).
@@ -629,7 +684,7 @@ means the call graph reaches the code; it is **not** artefact evidence and
 |---|---|---|---|---|---|---|
 | AST ladder | Yes | Yes | Yes | Build + run only | No | **Implemented** |
 | Semantic lowering | Yes | Yes (`--lowering`) | Parity tests | Performance 1.46×–3.84× | No | **Implemented; performance measured, resistance not** |
-| Counter-REA / deception | Yes | Loader | Build/run | No analyst study | No | **Implemented hypothesis** |
+| Counter-REA / deception | Yes | Both pipelines | Build/run | No analyst study | No | **Implemented hypothesis** |
 | Runtime gates | Yes | Loader | Unit + adversarial | Artifact probes | No | **Implemented; bypass resistance unverified** |
 | Payload/string encryption | Yes | Both | Tests | Build/run | No crypto review | **Implemented; client-side by construction** |
 | Section splitting | Yes | Loader | Tests | Build/run | No | **Implemented** |
@@ -660,7 +715,7 @@ diagnostics, not protections.
 - **Verification, proofs, coverage, evidence ledgers.** These assure the builder
   that a transformation preserved behaviour. They do not execute on the target.
 - **Report-only flags** (`--verify metrics`, `--verify survivability`,
-  `--verify protection-roi`, `--verify claim-audit`). They produce evidence, not
+  `--verify protection-roi`, `--verify claim-verification`). They produce evidence, not
   protection.
 - **Inert and metadata-only flags.** They produce files nothing reads.
 - **Packaging alone**, without a measured attacker study. A native form is a
