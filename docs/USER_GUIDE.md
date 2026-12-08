@@ -328,7 +328,7 @@ at the linked location:
 | Geofence gates | `--access allow-countries=US,DE` / `block-countries=RU` | [`ARCHITECTURE.md`](ARCHITECTURE.md) §5.2 |
 | Hostile-host gates | `--access hostguard driver-check` | §8 below, [`ARCHITECTURE.md`](ARCHITECTURE.md) §5.2 |
 | Memory hardening (enforcement precedes blob operations in every loader) | automatic, no flag | [`ARCHITECTURE.md`](ARCHITECTURE.md) §4, invariant 8 |
-| Stego / recursive layers / ZIP wrappers / cloud farm | `--package stego` / `layers=N` / `zips=N` / `cloud` | [`ARCHITECTURE.md`](ARCHITECTURE.md) §5.4 |
+| Recursive layers / ZIP wrappers / cloud farm | `--package layers=N` / `zips=N` / `cloud` (the stego feature and its token were removed on 2026-12-06) | [`ARCHITECTURE.md`](ARCHITECTURE.md) §5.4 |
 | Runtime alerting | `--access webhook=URL net-url=URL` | [`ARCHITECTURE.md`](ARCHITECTURE.md) §5.2 |
 
 ## 10. Kernel-driver stance (why read-only)

@@ -315,9 +315,9 @@ native kernel and are **not reproduced** here. Lowered artefacts require
 Ported from [BLA](https://github.com/qybaihe/bla) and extended. On by default
 at level `maximum` in **both** pipelines. Both expose `--anti-rea-level`
 (pass it only to LOWER the intensity); in the native pipeline `off` is one of
-its choices and is the only whole-shield disable path, while the loader keeps
-a (removed: anti-REA shields are unconditional) disable switch and additionally accepts a bare
-`--anti-rea`, which is a no-op because the shields are already on. Fine-grained
+its choices and is the only whole-shield disable path, while the loader's level
+vocabulary starts at `stealth` — its whole-shield disable is `--exclude rea`.
+There is no bare `--anti-rea` toggle on either parser. Fine-grained
 opt-outs are namespaced: `--exclude rea` or `--exclude rea.FAMILY` on
 `scripts/build.py` (families: `poison`, `honey`, `decoy`, `attention`,
 `traps`, `storyline`, `llm-resilient`, `red-team`, `self-critique`,

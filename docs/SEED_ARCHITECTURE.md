@@ -102,8 +102,8 @@ its own RNG and patches `secrets` for the duration of the AST transform.
 ```
 --transforms seed=N  (one token of the --transforms flag)
   └─ if flag absent: NIXON_SEED, then SEED
-  └─ obfuscate_with_speculation(seed=N)       # only with --transforms speculation
-  └─ phase_struct_randomization(seed=N)       # only with --transforms struct
+  └─ obfuscate_with_speculation(seed=N)       # unconditional since 2026-12-08
+  └─ struct randomization sidecar (seed=N)    # research sidecar, not the pipeline
   └─ phase_cpu_port(seed=N)                   # only with --research cpu-port
 ```
 

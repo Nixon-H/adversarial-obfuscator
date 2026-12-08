@@ -637,7 +637,7 @@ product feature would be a false claim.
 |---|---|---|
 | `obfuscator/opt_levels.py` | The 17-flag ladder, levels 0–5 | wired via `--opt-level` |
 | `obfuscator/internal_rename.py`, `dataflow.py`, `cross_module.py` | Rename, data-flow and cross-module transforms | wired via ladder |
-| `obfuscator/function_intent.py` | Rename functions by inferred purpose (`--transforms function-intent`) | wired |
+| `obfuscator/function_intent.py` | Rename functions by inferred purpose (unconditional since 2026-12-08; the `--transforms` token was deleted) | wired |
 | `obfuscator/llm_resilient.py` + `algo_templates.py` | LLM-focused passes: context collapse, honey functions with real algorithm bodies | wired via stage01/anti-rea |
 | `obfuscator/reasoning_traps.py` | Circular dependency chains A→B→C→A trapping automated analyzers | wired via build.py |
 | `obfuscator/attention_poison.py`, `decoy_apis.py`, `honeypayload.py`, `replay_poison.py` | Counter-REA deception families | wired via `--anti-rea-level` |

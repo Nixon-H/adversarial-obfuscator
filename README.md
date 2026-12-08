@@ -112,7 +112,7 @@ opt-in and partially validated.
 
 | Layer | What it does | Status |
 |---|---|---|
-| **AST ladder** (`--opt-level 0..5`) | 17 canonical transforms; level 0 disables the ladder, level 4 is the default (14/17) | Implemented; ladder disabled at O0. **Not** byte-identical through the CLI: always-on rename/checksum/string passes still run |
+| **AST ladder** (`--opt-level 0..5`) | 17 canonical transforms; level 0 disables the ladder, level 5 is the default (17/17) since 2026-12-08 | Implemented; ladder disabled at O0. **Not** byte-identical through the CLI: always-on rename/checksum/string passes still run |
 | **Semantic lowering** (`--lowering`) | 20 families / 140 verified operations rewritten to per-build kernel calls | Implemented; Python shim overhead measured at **1.46×–3.84×** |
 | **Counter-REA shields** | Decoy call graphs, canary credentials, evidence poison, shadow logic, diagnostic rabbit holes | Implemented; effect on an analyst **not measured** |
 | **Deception** | Poisoned imports/APIs/paths, honey functions, traps aimed at automated analysis | Implemented; hypothesis, not a measured defence |
@@ -302,7 +302,8 @@ NIXON_LOG_REDIRECT=0 timeout 60 python3 build/hello_obfuscated.py
 ```
 
 About a second, and the artefact is ~15 KB from a 21-byte source at the default
-`--opt-level 4`. Level 0 disables the 17 ladder transforms but still runs the
+`--opt-level 5` (the default was 4 when that measurement was taken; O5 adds the
+four feature-family extras). Level 0 disables the 17 ladder transforms but still runs the
 pipeline's always-on passes (symbol rename, integrity checksums, string
 sealing), so it is **not** a byte-identical copy through the CLI;
 `--skip obfuscate` is the true copy path. The five skips remove IR generation,
@@ -362,9 +363,9 @@ The measured matrix (2,635-byte payload, Linux x86_64, CPython 3.13.5):
 
 | Configuration | Enabled protections | Compatibility | Build time / size | Security assessment |
 |---|---|---|---|---|
-| **Default (source)** | O4 ladder (14/17) + advanced-protection defaults | Runs standalone | ~2 s / ~34 KB | Basic static obfuscation; no loader gates |
+| **Default (source)** | O5 ladder (17/17 since the 2026-12-08 default raise; the measurements in this table predate it) + unconditional protection passes | Runs standalone | ~2 s / ~34 KB | Basic static obfuscation; no loader gates |
 | **Balanced (source + lowering)** | O5 (17/17) + 20-family lowering | Runs only with `obfuscator/` on `PYTHONPATH` | ~2 s / ~37 KB; shim 1.46×–3.84× | Stronger static surface; deployment cost |
-| **High (loader defaults)** | Full ladder, sections (4), anti-REA balanced, strict detections, integrity gates, 100 layers | Runs; 3.55 MB artefact | 387 s / 3.55 MB | Strongest default posture; all client-side |
+| **High (loader defaults)** | Full ladder, sections (4), anti-REA **maximum** (was balanced when measured), strict enforcement (unconditional since 2026-12-02), integrity gates; recursive layers are strictly opt-in now — the noninteractive default is **0**, not the measured 100 | Runs; 3.55 MB artefact | 387 s / 3.55 MB | Strongest default posture; all client-side |
 | **Maximum practical (verified)** | High + anti-REA **maximum**, 6 sections, watermark, trial 7 d, licence token, **25 layers** | Runs **with token**; exit 1 without | **69–99 s** / **1.46–8.25 MB** | Strongest verified under a ~2-min budget; anti-REA caused no refusal in the LLM probes |
 
 The verified maximum command (token generation included) is in

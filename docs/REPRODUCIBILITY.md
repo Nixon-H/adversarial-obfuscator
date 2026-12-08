@@ -185,7 +185,8 @@ NIXON_LOG_REDIRECT=0 timeout 60 python3 build/hello_obfuscated.py
 ```
 
 Measured: about one second; ~15 KB artefact from a 21-byte source at the
-default `--opt-level 4`. Level 0 disables the 17 ladder transforms but still
+default `--opt-level 5` (4 when the measurement was taken). Level 0 disables
+the 17 ladder transforms but still
 runs always-on passes, so it is **not** byte-identical through the CLI.
 `--skip obfuscate` is the byte-identical path: verified on a 2,635-byte
 payload, 2,635 bytes out, `diff` clean.

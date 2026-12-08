@@ -1,6 +1,8 @@
 # Defaults and Operational Behaviour
 
-**Status:** verified against the live parsers and modules on 2026-12-01. Every
+**Status:** verified against the live parsers and modules on 2026-12-01;
+parser-default tables re-verified against the post-increment parsers on
+2026-12-08. Every
 default below names its authoritative source. The warning that matters most
 when reading this file: **a parser default is not the final runtime
 behaviour** — config files, environment variables and namespace consolidation
@@ -17,17 +19,17 @@ Source: `scripts/build.py` `add_argument` calls.
 
 | Flag | Parser default | Effective behaviour |
 |---|---|---|
-| `--opt-level` | **4** | 14 of 17 ladder transforms on; the ladder only switches transforms ON, never off |
-| `--anti-rea-level` | **maximum** | counter-REA deception runs at maximum in every default source-emitter build |
-| `--cfg-flatten` … `--unicode-ids` (the six `--no-*` ladder flags) | **True** (on) | all six canonical transforms on unless explicitly disabled |
-| `--vm-dispatch` | None (unset) | `NIXON_VM_DISPATCH` env or pipeline default picks the family; `alternate` varies per build id |
+| `--opt-level` | **5** since 2026-12-08 (was 4) | all 17 ladder transforms on at the default; the ladder is the remaining posture selector — O0 is the explicit minimal debug tier, never a silent default |
+| `--anti-rea-level` | **maximum** | counter-REA deception runs at maximum in every default source-emitter build; `off`/`stealth`/`balanced` only lower it |
+| the six canonical base transforms (`cfg_flatten` … `unicode_ids`) | unconditional at the default ladder | the retired per-transform `--no-*` opt-outs no longer parse; protection is not optional |
+| `--vm-dispatch` | None (unset) | default ON at `alternate` in the native pipeline with no off opt-out; `a`/`b`/`alternate` select the family, `NIXON_VM_DISPATCH` env wins over the CLI value |
 | `--seed` | None | random keys and draws; setting it makes the **source emitter** byte-identical but never the packed loader |
-| `--access` / `--transforms` / `--package` | None | namespaces empty; `--access` on this CLI is a hard refusal pointing at the loader CLI |
-| `--validate` | None; bare `--validate` = `fail` | validation off unless requested |
+| `--access` / `--package` | None | namespaces empty; `--access` on this CLI is a hard refusal pointing at the loader CLI. There is no `--transforms` on this CLI at all (deleted 2026-12-08 — the protection passes are unconditional) |
+| `--validate` | None = **on, non-fatal** since 2026-12-08 | SMT validation runs in every default build; `fail` strengthens to abort-on-refutation, `false`/`no`/`0` opts out of the cost |
 | `--sign-key-env` | `""` | no provenance signing key read |
-| `--lowering` | `""` | no semantic lowering unless requested |
+| `--lowering` | `all` since 2026-12-08 | every implemented lowering family on in every build; `none` / `-family` are the documented cost-tradeoff opt-outs |
 | `--diagnostic` / `--build-id` | False / `""` | diagnostic mode off |
-| `--skip` / `--exclude` / `--verify` / `--research` | None | nothing skipped, excluded, or additionally run |
+| `--skip` / `--exclude` / `--verify` / `--research` | None | nothing skipped, excluded, or additionally run — but seven research lanes (`gpu-hybrid`, `uarch-watermark`, `uarch-diversity`, `fhe-vm`, `io-research`, `kernel-assist`, `rop`) are default-on regardless, standing down automatically in stage-skipping builds |
 
 ## 2. Packed loader (`obfuscator.core.pipeline`) parser defaults
 
@@ -35,20 +37,20 @@ Source: `obfuscator/core/pipeline.py` `add_argument` calls.
 
 | Flag | Parser default | Effective behaviour |
 |---|---|---|
-| `--anti-rea` / `--anti-rea-level` | on, **maximum** | counter-REA shielding on at maximum in every default loader build |
-| `--strict-detections` | **True** | strict detection verdicts unless relaxed |
-| (removed: sections unconditional) | **True** | Shamir section splitting on; `--section-count` default **4** |
-| (removed: the Shamir split bootstrap is unconditional) | split bootstrap **on** | the Shamir-fragmented key bootstrap runs unless explicitly disabled (obfuscation-grade; all shares co-located in the artifact — not cryptographic threshold secrecy) |
-| `--opt-level` | None | loader does not force a ladder level; payload transforms come via `--transforms` |
+| `--anti-rea-level` | **maximum** | counter-REA shielding on at maximum in every default loader build; there is no bare `--anti-rea` toggle and no `off` choice — `--exclude rea` is the explicit disable |
+| strict detection enforcement | unconditional since 2026-12-02 | no strictness or fast-path flag exists; the warn-only reduced profile was removed |
+| section splitting | **on**, no opt-out spelling | Shamir section splitting on; `--section-count` default **4**; skipped under `--package native-only` (no fallback payload) |
+| split bootstrap | **on**, no opt-out spelling | the Shamir-fragmented key bootstrap runs in every loader build (obfuscation-grade; all shares co-located in the artifact — not cryptographic threshold secrecy) |
+| `--opt-level` | None | loader applies the full transform set when absent; passing a level re-resolves the 17 ladder bits from it |
 | `--python` | current interpreter | target runtime version defaults to the building interpreter |
-| `--stego` / `--in-place` / `--public` / `--skip-cloud` / `--pin-structure` | False | off unless requested |
+| `--in-place` / `--public` / `--skip-cloud` / `--pin-structure` | False | off unless requested (the `--stego` spelling was removed with the feature on 2026-12-06) |
 | `--tor` / `--tor-proxy` | False / None | direct network; tor-proxy defaults to `127.0.0.1:9050` or `NIXON_TOR_PROXY` when enabled |
 | `--watermark` | `""` | no watermark unless given |
 | `--platform` | `'auto'` | farm platform auto-selection |
 
-Retired per-knob spellings (`--hwid`, `--trial`, `--cfg-flatten` …) still exist
-in the parser as **False-defaulted rejects**: passing one produces the
-consolidation error, not a silent ignore. Source: parser definitions and the
+Retired per-knob spellings (`--hwid`, `--trial`, `--cfg-flatten` …) are
+**unrecognized arguments** on both parsers: passing one fails the parse, not
+a silent ignore. Source: parser definitions and the
 `--access` help text ("the former per-knob spellings were removed 2026-11-12").
 
 ## 3. Configuration file defaults

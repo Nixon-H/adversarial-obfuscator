@@ -144,11 +144,11 @@ the *same* transform. Verified live: the Windows runner reported
 | kod | `--access kod` |
 | licence token | `--licence token=FILE` |
 | **keyless string sealing** | `--transforms string-key-env=NAME` |
-| stego | `--package stego` |
+| stego | removed 2026-12-06 with the feature; no token parses |
 | deep packaging | `--package layers=N zips=N` |
 | cross-OS blobs | `--package native platform=github` |
 | lowering families | `--lowering …` |
-| data / function-intent / speculation | `--transforms data function-intent speculation` |
+| data / function-intent / speculation | unconditional since 2026-12-08; the `--transforms` protection tokens were deleted |
 
 ---
 
