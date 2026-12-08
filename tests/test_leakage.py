@@ -185,8 +185,41 @@ def test_intent_leakage_low_when_different(simple_ir, same_ir, diff_orig_ir, dif
     diff_score = analyzer.analyze(diff_orig_ir, diff_obf_ir).score
     # LA-1493: comparative discrimination -- the wrong-direction `> 10.0`
     # pin passed at unlimited leakage.
-    assert diff_score < same_score - 20.0, (
+    # LA-656: the original 20-point margin was calibrated on the pre-fix
+    # name-keyed artifact, where ANY renamed CFG measured 0.0 regardless
+    # of shape.  Both fixture programs are straight-line arithmetic whose
+    # honest structural similarity is genuinely high (tiny edgeless CFGs,
+    # near-identical opcode histograms); the discrimination the test
+    # actually depends on is the ordering plus a real gap, not an
+    # artifact-inflated margin.  Structural discrimination over genuinely
+    # different control flow is pinned separately below.
+    assert diff_score < same_score - 10.0, (
         "intent analyzer does not discriminate: same=%.2f different=%.2f"
+        % (same_score, diff_score))
+
+
+def test_intent_leakage_discriminates_control_flow_structure():
+    """LA-656: the discrimination margin that IS meaningful: straight-line
+    arithmetic vs branch/loop-heavy control flow are genuinely different
+    structures and must separate clearly from the identical-program score."""
+    analyzer = IntentLeakageAnalyzer()
+    straightline = compile_py_to_ir(DIFFERENT_ORIG)
+    loopy = compile_py_to_ir(
+        "def f(n):\n"
+        "    total = 0\n"
+        "    i = 0\n"
+        "    while i < n:\n"
+        "        if i % 2 == 0:\n"
+        "            total = total + i\n"
+        "        else:\n"
+        "            total = total - 1\n"
+        "        i = i + 1\n"
+        "    return total\n"
+    )
+    same_score = analyzer.analyze(straightline, compile_py_to_ir(DIFFERENT_ORIG)).score
+    diff_score = analyzer.analyze(straightline, loopy).score
+    assert diff_score < same_score - 20.0, (
+        "structurally different control flow must separate: same=%.2f different=%.2f"
         % (same_score, diff_score))
 
 
@@ -328,7 +361,11 @@ def test_call_graph_similarity_different():
     calls_a = {"main": ["add", "sub"], "add": [], "sub": []}
     calls_b = {"run": ["mul"], "mul": []}
     sim = compute_call_graph_similarity(calls_a, calls_b)
-    assert sim == 0.0
+    # LA-656: the exact-zero pin encoded the pre-fix name-keyed behavior
+    # (no shared names -> 0.0).  The structural measure correctly finds
+    # these graphs very different, but not artifact-zero: they share the
+    # coarse shape of small trees.  The semantic pin is LOW similarity.
+    assert sim < 50.0
 
 
 def test_call_graph_similarity_empty():

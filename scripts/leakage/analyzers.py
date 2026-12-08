@@ -32,8 +32,17 @@ Maintenance Notes:
 - The VariableLeakageAnalyzer maps functions by name (obf_funcs[fname]).
   If function names are obfuscated, the mapping will be incomplete
   and the leakage score will be artificially lower.
-- The _build_cfg method in IntentLeakageAnalyzer uses a simplified
-  CFG model that may miss indirect jumps and computed branches.
+- LA-656: CFG and call-graph comparisons are structural (exact bounded
+  isomorphism plus a capped graded divergence heuristic), not name-keyed;
+  module structure compares renaming-invariant feature multisets; data
+  dependencies compare memory-operation count shapes.  Evidence dicts
+  record the comparison basis honestly.
+- LA-657: the _build_cfg terminator model is complete for the IR's
+  intra-function control flow: this IR's terminators are ret/jmp/br/
+  unreachable, of which only jmp/br have intra-function successors.
+  Operand extraction is defensive against both raw string labels (what
+  the compiler actually emits in target positions) and typed/value
+  operands.
 """
 
 from __future__ import annotations
@@ -42,11 +51,11 @@ from collections import Counter  # noqa: F401 (this line binds a name used by an
 
 from .taxonomy import LeakageLevel, LeakageScore
 from .metrics import (
-    compute_cfg_similarity,
+    compute_cfg_similarity_detailed,
     compute_opcode_histogram,
     compute_entropy,
     compute_name_preservation,
-    compute_call_graph_similarity,
+    compute_call_graph_similarity_detailed,
 )
 
 
@@ -254,34 +263,82 @@ class IntentLeakageAnalyzer:
         hist_similarity = max(0.0, 1.0 - hist_diff / 2.0)
         cfg_a = self._build_cfg(original_ir)
         cfg_b = self._build_cfg(obfuscated_ir)
-        cfg_sim = compute_cfg_similarity(cfg_a, cfg_b) / 100.0
+        cfg_score, cfg_evidence = compute_cfg_similarity_detailed(cfg_a, cfg_b)
+        cfg_sim = cfg_score / 100.0
         orig_ent = compute_entropy(original_ir)
         obf_ent = compute_entropy(obfuscated_ir)
         max_ent = max(orig_ent, obf_ent, 1)
         ent_similarity = max(0.0, 1.0 - abs(orig_ent - obf_ent) / max_ent)
         similarity = hist_similarity * 0.4 + cfg_sim * 0.35 + ent_similarity * 0.25
         leakage = similarity * 100.0
+        evidence = {
+            "opcode_histogram_similarity": round(hist_similarity, 4),
+            "cfg_similarity": round(cfg_sim, 4),
+            "entropy_similarity": round(ent_similarity, 4),
+            "original_entropy": round(orig_ent, 4),
+            "obfuscated_entropy": round(obf_ent, 4),
+            # LA-656: the comparison basis is part of the evidence --
+            # exact isomorphism proves full structural preservation,
+            # the graded path is a capped heuristic and says so.
+            "cfg_comparison_basis": cfg_evidence.get("basis"),
+        }
+        if cfg_evidence.get("basis", "").startswith("structural_graded"):
+            evidence["cfg_graded_detail"] = {
+                k: v for k, v in cfg_evidence.items() if k != "basis"
+            }
         return LeakageScore(
             level=LeakageLevel.INTENT,
             score=round(leakage, 2),
             method="structural",
             confidence=0.75,
-            evidence={
-                "opcode_histogram_similarity": round(hist_similarity, 4),
-                "cfg_similarity": round(cfg_sim, 4),
-                "entropy_similarity": round(ent_similarity, 4),
-                "original_entropy": round(orig_ent, 4),
-                "obfuscated_entropy": round(obf_ent, 4),
-            },
+            evidence=evidence,
         )
 
     def _build_cfg(self, ir_module: Any) -> dict[str, list[str]]:
         """
-        Build a simplified CFG from an IR module for comparison.
+        Build the intra-function CFG skeleton from an IR module for comparison.
 
         Maps each basic block (qualified as function::label) to its
-        successor blocks based on terminator opcodes (jmp, br).
+        successor blocks based on terminator opcodes.
+
+        LA-657 scope, verified against irgen/compile.py: this IR's
+        terminator kinds are ret/jmp/br/unreachable, of which ONLY jmp
+        and br carry intra-function successors -- ret and unreachable
+        end control flow by semantics, so their absence of outgoing
+        edges is correct rather than an omission, and the IR has no
+        indirect/computed-branch or exception terminator opcode at all.
+        The skeleton is therefore complete for the IR's intra-function
+        control flow.  What it deliberately does NOT encode: edges are
+        intra-procedural only (no call/return linking across functions)
+        and nodes carry no block content -- comparison over this skeleton
+        measures control-flow shape, which is exactly what the CFG
+        similarity metric claims to measure.
+
+        Branch target operands in this IR are plain string labels in the
+        target positions (jmp: operands[0]; br: operands[1], operands[2]
+        -- operands[0] is the condition value).  Extraction is defensive
+        anyway: if any pass ever emits a typed/value operand in a target
+        position, its label/name payload is recovered instead of being
+        interpolated into a bogus 'fn::<Operand object>' key that no
+        block could ever match; unresolvable operands yield no edge
+        rather than a fabricated one.
         """
+        def _label_of(operand):
+            if isinstance(operand, str):
+                return operand
+            for attr in ("label", "name", "block", "target"):
+                v = getattr(operand, attr, None)
+                if isinstance(v, str):
+                    return v
+            if isinstance(operand, (tuple, list)) and operand:
+                inner = operand[-1]
+                if isinstance(inner, str):
+                    return inner
+                v = getattr(inner, "label", None) or getattr(inner, "name", None)
+                if isinstance(v, str):
+                    return v
+            return None
+
         cfg: dict[str, list[str]] = {}
         for func in ir_module.functions:
             for block in func.blocks:
@@ -289,13 +346,14 @@ class IntentLeakageAnalyzer:
                 if block.terminator:
                     op = block.terminator.opcode
                     if op == "jmp" and block.terminator.operands:
-                        target = f"{func.name}::{block.terminator.operands[0]}"
-                        cfg.setdefault(qualified, []).append(target)
+                        lbl = _label_of(block.terminator.operands[0])
+                        if lbl is not None:
+                            cfg.setdefault(qualified, []).append(f"{func.name}::{lbl}")
                     elif op == "br" and len(block.terminator.operands or []) >= 3:
-                        t1 = f"{func.name}::{block.terminator.operands[1]}"
-                        t2 = f"{func.name}::{block.terminator.operands[2]}"
-                        cfg.setdefault(qualified, []).append(t1)
-                        cfg.setdefault(qualified, []).append(t2)
+                        for operand in block.terminator.operands[1:3]:
+                            lbl = _label_of(operand)
+                            if lbl is not None:
+                                cfg.setdefault(qualified, []).append(f"{func.name}::{lbl}")
                 cfg.setdefault(qualified, [])
         return cfg
 
@@ -320,7 +378,8 @@ class ArchitectureLeakageAnalyzer:
             )
         calls_a = self._extract_call_graph(original_ir)
         calls_b = self._extract_call_graph(obfuscated_ir)
-        call_sim = compute_call_graph_similarity(calls_a, calls_b) / 100.0
+        call_score, call_evidence = compute_call_graph_similarity_detailed(calls_a, calls_b)
+        call_sim = call_score / 100.0
         mod_a = self._module_structure(original_ir)
         mod_b = self._module_structure(obfuscated_ir)
         struct_sim = self._structure_similarity(mod_a, mod_b)
@@ -334,8 +393,18 @@ class ArchitectureLeakageAnalyzer:
             confidence=0.7,
             evidence={
                 "call_graph_similarity": round(call_sim, 4),
+                # LA-656: exact isomorphism proves full call-topology
+                # preservation; the graded path is a capped heuristic.
+                "call_graph_comparison_basis": call_evidence.get("basis"),
                 "structure_similarity": round(struct_sim, 4),
+                # LA-656: renaming-invariant multiset comparison, not a
+                # name-keyed join (see _structure_similarity).
+                "structure_comparison_basis": "feature_multiset",
                 "data_dependency_similarity": round(data_sim, 4),
+                # LA-656: SSA names never survive renaming by design, so
+                # the pre-fix name-keyed join measured nothing.  This is
+                # a memory-operation count-shape comparison only.
+                "data_dependency_comparison_basis": "memop_count_shape",
             },
         )
 
@@ -361,42 +430,63 @@ class ArchitectureLeakageAnalyzer:
         }
 
     def _structure_similarity(self, a: dict[str, Any], b: dict[str, Any]) -> float:
+        # LA-656: the pre-fix joined block_counts/return_types by exact
+        # function NAME -- after renaming no name matches, every function
+        # compared as 0-blocks-vs-N-blocks, and measured structure
+        # similarity collapsed exactly when protection worked.  Module
+        # structure is a renaming-invariant property, so compare the
+        # MULTISET of per-function (block_count, return_type_kind) feature
+        # vectors: identity of functions is irrelevant, their structural
+        # feature distribution is the honest invariant measure.
         if a["function_count"] == 0 and b["function_count"] == 0:
             return 1.0
         count_sim = 1.0 - abs(a["function_count"] - b["function_count"]) / max(a["function_count"], b["function_count"], 1)
-        all_funcs = set(a["block_counts"].keys()) | set(b["block_counts"].keys())
-        if not all_funcs:
+
+        def feature_multiset(mod: dict[str, Any]) -> Counter:
+            feats: Counter = Counter()
+            for fname, bc in mod["block_counts"].items():
+                feats[(bc, mod["return_types"].get(fname, "void"))] += 1
+            return feats
+
+        feats_a = feature_multiset(a)
+        feats_b = feature_multiset(b)
+        total_a = sum(feats_a.values())
+        total_b = sum(feats_b.values())
+        if total_a == 0 and total_b == 0:
             return count_sim
-        block_sim = 0.0
-        type_sim = 0.0
-        total = 0
-        for fname in all_funcs:
-            bc_a = a["block_counts"].get(fname, 0)
-            bc_b = b["block_counts"].get(fname, 0)
-            max_bc = max(bc_a, bc_b, 1)
-            block_sim += 1.0 - abs(bc_a - bc_b) / max_bc
-            rt_a = a["return_types"].get(fname, "void")
-            rt_b = b["return_types"].get(fname, "void")
-            type_sim += 1.0 if rt_a == rt_b else 0.0
-            total += 1
-        block_sim /= max(total, 1)
-        type_sim /= max(total, 1)
-        return count_sim * 0.2 + block_sim * 0.4 + type_sim * 0.4
+        overlap = sum((feats_a & feats_b).values())
+        feature_sim = overlap / max(total_a, total_b, 1)
+        return count_sim * 0.2 + feature_sim * 0.8
 
     def _data_dependency_similarity(self, original_ir: Any, obfuscated_ir: Any) -> float:
-        def extract_stores(ir: Any) -> set[str]:
-            deps: set[str] = set()
+        # LA-656: the pre-fix compared the exact SSA NAMES appearing in
+        # load/store operands.  SSA names are precisely what renaming
+        # destroys, so the intersection was empty and similarity zero
+        # whenever protection worked -- pure measurement noise.  What
+        # survives renaming and still says something real about data-
+        # dependency structure is the DISTRIBUTION of memory-operation
+        # counts per function.  This is a count-shape measure only --
+        # honestly narrower than true data-dependency recovery, and
+        # labeled as such in the analyzer evidence.
+        def memop_count_multiset(ir: Any) -> Counter:
+            counts: Counter = Counter()
             for func in ir.functions:
+                n = 0
                 for block in func.blocks:
                     for inst in block.instructions:
-                        if inst.opcode in ("store", "load") and inst.operands:
-                            for op in inst.operands:
-                                if hasattr(op, "name") and op.name.startswith("%"):
-                                    deps.add(op.name)
-            return deps
-        stores_a = extract_stores(original_ir)
-        stores_b = extract_stores(obfuscated_ir)
-        if not stores_a and not stores_b:
+                        if inst.opcode in ("store", "load"):
+                            n += 1
+                if n > 0:
+                    counts[n] += 1
+            return counts
+
+        counts_a = memop_count_multiset(original_ir)
+        counts_b = memop_count_multiset(obfuscated_ir)
+        total_a = sum(counts_a.values())
+        total_b = sum(counts_b.values())
+        if total_a == 0 and total_b == 0:
             return 1.0
-        intersection = stores_a & stores_b
-        return len(intersection) / max(len(stores_a | stores_b), 1)
+        if total_a == 0 or total_b == 0:
+            return 0.0
+        overlap = sum((counts_a & counts_b).values())
+        return overlap / max(total_a, total_b, 1)

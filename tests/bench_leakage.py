@@ -99,10 +99,35 @@ def main():
 
 
 def _make_dissimilar_source():
-    """Same-order-of-size workload with renamed and structurally edited functions."""
+    """Same-order-of-size workload with renamed and structurally edited functions.
+
+    LA-656: the structural edits must be genuinely structural, because the
+    leakage measurement is now genuinely structural: exact call-topology
+    isomorphism and renaming-invariant feature multisets correctly measure
+    the pre-LA-656 fixture as architecturally very similar (renames do not
+    alter call shape).  The edits below remove the recursion self-edge,
+    rewire compute()'s callee set, and reshape two functions' control flow,
+    so the comparison workload is what this fixture claims to be.
+    """
     variant = BENCH_SRC.replace(
         "def add(a, b):\n    return a + b",
         "def add(a, b):\n    return (a + b) * 3 - 7")
+    # factorial becomes iterative: recursion self-edge leaves the call graph,
+    # straight-line body becomes a loop CFG
+    variant = variant.replace(
+        "def factorial(n):\n    if n <= 1:\n        return 1\n    return n * factorial(n - 1)",
+        "def factorial(n):\n    acc = 1\n    i = 2\n    while i <= n:\n"
+        "        acc = acc * i\n        i = i + 1\n    return acc")
+    # compute() drops the add/div call edges and reorders operations
+    variant = variant.replace(
+        "def compute(a, b, c):\n    x = add(a, b)\n    y = mul(x, c)\n    z = sub(y, a)\n    return div(z, b)",
+        "def compute(a, b, c):\n    x = mul(a, b)\n    y = sub(x, c)\n    return (x + y) // (b + 1)")
+    # process_list gains a branch and a while shape instead of the for shape
+    variant = variant.replace(
+        "def process_list(items):\n    total = 0\n    for item in items:\n        total = total + item\n    return total",
+        "def process_list(items):\n    total = 0\n    idx = 0\n    while idx < len(items):\n"
+        "        total = total + items[idx]\n        idx = idx + 1\n"
+        "    if total < 0:\n        total = 0 - total\n    return total")
     variant = variant.replace(
         "return fibonacci(n - 1) + fibonacci(n - 2)",
         "return fibonacci(n - 1) + fibonacci(n - 2) + (n % 3)")

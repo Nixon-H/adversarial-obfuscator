@@ -115,6 +115,12 @@ def compute_sli(original_ir: Any, obfuscated_ir: Any) -> LeakageReport:
 
     report_inconclusive = len(inconclusive_levels) == len(scored)
     if report_inconclusive:
+        # LA-658: when NOTHING was measurable, the "low measured leakage"
+        # recommendation is not just uncalibrated but factually false --
+        # no channel measured anything.  Strip it before the honest
+        # inconclusive headline.
+        recommendations = [r for r in recommendations
+                           if not r.startswith("Low measured leakage")]
         recommendations.insert(0,
             "INCONCLUSIVE: malformed/missing IR -- no leakage component measurable; "
             "the SLI value is not evidence of protection quality")
@@ -220,5 +226,16 @@ def _generate_recommendations(
         recs.append("Use `--honey-functions` to inject decoy functions")
         recs.append("Enable `--adversarial-injection` for misleading call graphs")
     if not recs:
-        recs.append("Low semantic leakage across all levels. Current obfuscation is effective.")
+        # LA-658: the pre-fix stated "Current obfuscation is effective" --
+        # a categorical assurance derived from uncalibrated fixed weights
+        # and an arbitrary threshold-50 heuristic.  Low measured leakage
+        # on THESE metrics is evidence only about these metrics: the
+        # weights (0.2/0.3/0.3/0.2) and threshold have no validation
+        # evidence in the implementation, and measurement-inconclusive
+        # or attack-surface-specific leakage is invisible here.
+        recs.append(
+            "Low measured leakage across the four heuristic channels. "
+            "NOTE: this is not certification of effectiveness -- SLI weights "
+            "and the threshold-50 gate are uncalibrated heuristics, and "
+            "channels measured inconclusively are excluded from the aggregate.")
     return recs
