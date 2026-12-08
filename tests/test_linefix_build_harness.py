@@ -2863,11 +2863,9 @@ def test_la658_no_categorical_effectiveness_claim():
 
 def test_la_batch2_core_reconciliation_regressions(tmp_path):
     """Behavioral pins for medium/low reconciliation batch 2 core fixes."""
-    import json
     import math
     import os
     import sys
-    import xml.etree.ElementTree as ET
     sys.path.insert(0, ROOT)
 
     # LA-831/832: deterministic default indirection shuffle and no dead hex logic.
@@ -2934,7 +2932,7 @@ def test_la_batch2_core_reconciliation_regressions(tmp_path):
         update_baseline(str(tmp_path / "baseline.json"), {"ai_resistance": math.inf})
 
     # LA-880/881: inconsistent reachability input is refused; package star API is public.
-    from scripts.self_check import VerificationCategory, VerificationFinding, VerificationReport, score_to_grade
+    from scripts.self_check import score_to_grade
     assert score_to_grade(91) == "A"
     from scripts.self_check.checker import SelfChecker
     bad_report = {"total_features": 2, "reachable_count": 0, "partially_reachable_count": 0,
