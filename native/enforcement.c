@@ -41,6 +41,8 @@
 #endif
 
 #include <signal.h>
+#include <stdio.h>
+#include <string.h>
 #include <unistd.h>
 
 #if defined(_WIN32)
@@ -71,6 +73,51 @@ static void nixon_fatal_handler(int sig)
     _exit(137);
 }
 
+#if defined(__linux__)
+/* 0 = verified untraced, 1 = traced, -1 = verification unavailable. */
+static int nx_linux_tracer_state(void)
+{
+    FILE *fh = fopen("/proc/self/status", "r");
+    char line[256];
+    int found = 0;
+    long tracer = -1;
+    if (fh == NULL) return -1;
+    while (fgets(line, sizeof(line), fh) != NULL) {
+        if (strncmp(line, "TracerPid:", 10) == 0) {
+            char *p = line + 10;
+            while (*p == ' ' || *p == '\t') p++;
+            tracer = 0;
+            while (*p >= '0' && *p <= '9') {
+                tracer = tracer * 10 + (*p - '0');
+                p++;
+            }
+            found = 1;
+            break;
+        }
+    }
+    fclose(fh);
+    if (!found) return -1;
+    return tracer == 0 ? 0 : 1;
+}
+
+static void nx_refuse_traced_launch(void)
+{
+    static const char msg[] = "traced launch refused\n";
+    (void)!write(STDERR_FILENO, msg, sizeof(msg) - 1);
+    _exit(137);
+}
+
+/* dlopen constructors run before PyInit.  Even if the Python-side check is
+ * patched or bypassed, a blob loaded under a pre-existing ptrace tracer dies
+ * before payload initialisation.  This is cat-and-mouse, not a root boundary:
+ * the honest residual is documented with the loader implementation. */
+__attribute__((constructor))
+static void nx_launch_tracer_constructor(void)
+{
+    if (nx_linux_tracer_state() != 0) nx_refuse_traced_launch();
+}
+#endif
+
 // Returns a bitmask of what actually applied (1 = dumpable off, 2 = core
 // limit zero, 4 = deny-attach). The loader ignores the value; it exists so
 // a diagnostic build can print what the kernel accepted. On Windows the
@@ -79,6 +126,9 @@ static void nixon_fatal_handler(int sig)
 NX_EXPORT int nx_apply_protections(void)
 {
     int applied = 0;
+#if defined(__linux__)
+    if (nx_linux_tracer_state() != 0) nx_refuse_traced_launch();
+#endif
 #if defined(__linux__)
     {
         struct rlimit rl;

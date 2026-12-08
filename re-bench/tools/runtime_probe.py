@@ -86,18 +86,19 @@ def main():
     outdir.mkdir(parents=True,exist_ok=True)
     artifact=Path(args.artifact).resolve()
     prov_pub=(sec/'provenance.public.hex').read_text().strip() if (sec/'provenance.public.hex').exists() else ''
-    base={'NIXON_LOG_REDIRECT':'0','NX_SEAL_SHARD':shard,'NIXON_LICENCE':licence,'NIXON_TRACEBACKS':'1'}
+    base={'NIXON_LOG_REDIRECT':'0','NX_SEAL_SHARD_FILE':str(sec/'nx_seal_shard.hex'),'NIXON_LICENCE':licence,'NIXON_TRACEBACKS':'1'}
     if prov_pub:
         base['NIXON_PROVENANCE_PUBKEY']=prov_pub
     cases={}
     cases['valid_runtime_secrets']=run_case(artifact,artifact.parent,base)
     x=dict(base); x.pop('NIXON_LICENCE',None)
     cases['missing_licence']=run_case(artifact,artifact.parent,x)
-    x=dict(base); x.pop('NX_SEAL_SHARD',None)
+    x=dict(base); x.pop('NX_SEAL_SHARD_FILE',None)
     cases['missing_seal_shard']=run_case(artifact,artifact.parent,x)
-    x=dict(base); x['NX_SEAL_SHARD']='00'*32
+    wrong_shard=outdir/'wrong_nx_seal_shard.hex'; wrong_shard.write_text('00'*32+'\n')
+    x=dict(base); x['NX_SEAL_SHARD_FILE']=str(wrong_shard)
     cases['wrong_seal_shard']=run_case(artifact,artifact.parent,x)
-    x=dict(base); x.pop('NIXON_LICENCE',None); x.pop('NX_SEAL_SHARD',None)
+    x=dict(base); x.pop('NIXON_LICENCE',None); x.pop('NX_SEAL_SHARD_FILE',None)
     cases['missing_all_runtime_secrets']=run_case(artifact,artifact.parent,x)
     # Tampered artifact: alter one ASCII byte in a comment-safe area near the head (not a semantic patch tool;
     # it tests whether integrity/provenance detects any file mutation).

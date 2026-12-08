@@ -191,10 +191,21 @@ protects the payload's runtime plaintext against **an unprivileged
 parent-process attacker reading `/proc/<pid>/mem`** -- the exact channel the
 PyDeObsBench memory probe uses. It does this in two layers, both measured:
 
-1. `PR_SET_DUMPABLE=0` + `RLIMIT_CORE=0` applied first in the loader (before
-   any key derivation, blob decode, or dlopen), closing `/proc` memory access
-   and core dumps for everything that happens afterwards.
-2. The **fork-guard** (added 2026-12-01, pivot shape after measured
+1. A launcher-tracer gate (`obfuscator/launchguard.py::emit_snippet`) reads
+   `/proc/self/status` `TracerPid` before memory hardening, the fork guard,
+   licence/provenance handling, or key derivation. A nonzero Linux tracer pid
+   — or inability to verify one — exits 137. The fork worker repeats the live
+   check before returning to plaintext work, and Linux native blobs repeat it
+   in a constructor plus `native/enforcement.c::nx_apply_protections` before
+   payload initialisation. `strace` and gdb launch through ptrace, so this
+   closes the measured zero-interaction launch-tracer path. It is still
+   cat-and-mouse rather than a root/kernel boundary: a sufficiently capable
+   operator-controlled analyst can patch or intercept userspace checks, and
+   libc interposition/`LD_PRELOAD` remains a separate documented residual.
+2. `PR_SET_DUMPABLE=0` + `RLIMIT_CORE=0` applied after that tracer gate and
+   before any key derivation, blob decode, or dlopen, closing `/proc` memory
+   access and core dumps for everything that happens afterwards.
+3. The **fork-guard** (added 2026-12-01, pivot shape after measured
    threaded-fork deadlocks): the hardened stage-0 process forks a minimal
    pivot child before any plaintext exists; the pivot -- single-threaded by
    construction the instant fork() returns -- forks the worker, and only the
@@ -218,9 +229,20 @@ What is **not** claimed, and why:
   controls the execution environment**: the artifact cannot prevent being
   run under instrumentation. (Anti-attach friction exists in the native
   enforcement bitmask, but raising the cost is all it does.)
-- No guarantee of **plaintext erasure**: CPython gives no erasure guarantee,
-  so plaintext lifetime minimisation is best-effort (mlock/wipe where the
-  loader controls the buffer), not a promise.
+- No guarantee of **plaintext erasure**: CPython gives no erasure guarantee.
+  The loader now keeps the effective key in a mutable bytearray and pins it
+  with `obfuscator/memlock.py::_nx_mlock`; stream decryption and HWID unlock
+  generate plaintext in-place in mutable buffers instead of constructing a
+  full immutable keystream copy. Linux native loading decrypts the module
+  once into that buffer and native-only artefacts zero the effective key
+  before payload initialisation. These are lifetime reductions, not erasure
+  proofs: immutable intermediate `bytes` objects created by Python/C extension
+  APIs (including PBKDF2/HMAC digests, marshal input conversion, decoder
+  temporaries, and frames) may remain until reuse or process exit. Large
+  payload `mlock` is fail-soft when `RLIMIT_MEMLOCK` is too small; it is
+  reported/accounted through `_NX_MLOCK_STATE`, not silently claimed. Core
+  limit inheritance into fork workers is explicitly measured by
+  `tests/test_memguard.py::test_fork_child_inherits_verified_zero_core_limit`.
 - On Windows there is no `/proc` channel in this form; the in-process
   controls apply best-effort and the fork-guard is absent (no `os.fork`).
 - On macOS the Linux-specific pieces degrade by design and the boundary

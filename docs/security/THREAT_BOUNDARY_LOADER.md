@@ -583,9 +583,17 @@ scripts are committed. Full write-up: research log §5u.
 When `NX_SEAL_SHARD` or `NX_TABLE_SHARD` is present while the hybrid loader is
 packed, the effective payload/native-blob key includes a second
 domain-separated mask derived from those values. The shard values are not
-embedded in the artefact; the emitted loader derives the same mask only when
-the operator exports the same value(s) at run time. With neither variable set
-the derivation is byte-identical to the legacy unbound build.
+embedded in the artefact. At run time `obfuscator/core/pipeline.py::_nx_operator_secret`
+prefers file provisioning: an explicit `NX_SEAL_SHARD_FILE` /
+`NX_TABLE_SHARD_FILE` path first, then `nx_seal_shard.hex` /
+`nx_table_shard.hex` beside the artefact or in the current working directory.
+Files are opened with `O_NOFOLLOW` where available, must be regular files, and
+are capped at 4096 bytes. The legacy secret-bearing `NX_SEAL_SHARD` and
+`NX_TABLE_SHARD` environment variables remain as a final compatibility
+fallback; deployments should not use them because environment bytes are copied
+onto the kernel initial process stack and Python cannot erase that copy. With
+neither channel provisioned the derivation is byte-identical to the legacy
+unbound build.
 
 Scope and limitation: this is key-custody hardening for the hybrid/sectioned
 loader, not a proof that a client-side artefact is immune to a patient local

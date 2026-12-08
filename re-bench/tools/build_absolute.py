@@ -292,9 +292,18 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
         # LA-1196: a successful compile says nothing about whether the
         # artifact executes.  Smoke-run it bounded; the outcome is evidence
         # either way, recorded honestly rather than assumed.
+        # The build process needs shard bytes for sealing, but the runtime
+        # artifact does not need them in its environment.  Provision them by
+        # file path so the smoke run exercises the post-exposure channel and
+        # shard bytes never sit on the artifact's kernel initial stack.
+        run_env=dict(env)
+        run_env.pop('NX_SEAL_SHARD',None)
+        run_env.pop('NX_TABLE_SHARD',None)
+        if (sec/'nx_seal_shard.hex').exists(): run_env['NX_SEAL_SHARD_FILE']=str(sec/'nx_seal_shard.hex')
+        if (sec/'nx_table_shard.hex').exists(): run_env['NX_TABLE_SHARD_FILE']=str(sec/'nx_table_shard.hex')
         try:
             sp=subprocess.run([sys.executable,str(outdir/'artifact.py')],
-                              cwd=str(outdir),env=env,text=True,capture_output=True,timeout=60)
+                              cwd=str(outdir),env=run_env,text=True,capture_output=True,timeout=60)
             smoke={'ran':True,'returncode':sp.returncode,
                    'stdout_tail':_redact_build_output((sp.stdout or '')[-300:],env),
                    'stderr_tail':_redact_build_output((sp.stderr or '')[-300:],env)}

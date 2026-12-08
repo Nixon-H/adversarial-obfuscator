@@ -334,6 +334,18 @@ def _nx_fork_guard():
             pass
         if _nx_fg_d != 0:
             _nx_fg_os._exit(137)  # fail closed: no verified non-dumpability, no payload
+    # Re-check the live tracer state in the plaintext-bearing worker.  The
+    # loader-entry check runs in stage-0; this second check closes the small
+    # attach race before key derivation and catches followed fork children.
+    # The standalone memguard probe may not include the launchguard snippet,
+    # so absence of the helper is tolerated here; emitted hybrid loaders pin
+    # its presence and ordering separately.
+    try:
+        _nx_fg_tracer_check = globals().get("_nx_launch_tracer_check")
+        if _nx_fg_tracer_check is not None:
+            _nx_fg_tracer_check()
+    except BaseException:
+        raise
     return True
 
 

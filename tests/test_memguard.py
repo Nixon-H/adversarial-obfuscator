@@ -234,6 +234,26 @@ def test_fork_guard_child_is_born_non_dumpable(tmp_path):
         proc.wait()
 
 
+def test_fork_child_inherits_verified_zero_core_limit(tmp_path):
+    """RLIMIT_CORE=0 is an inherited rlimit, but inheritance is now measured."""
+    if not hasattr(os, "fork"):
+        pytest.skip("POSIX fork required")
+    import importlib.util
+    if importlib.util.find_spec("resource") is None:
+        pytest.skip("resource module required")
+    from obfuscator.memguard import emit_snippet, emit_fork_guard
+    probe = tmp_path / "corelimit.txt"
+    prog = (emit_snippet(native_enforced=False) + "\n" + emit_fork_guard()
+            + "\nimport resource\n"
+            + "with open(%r, 'w') as fh: fh.write(str(resource.getrlimit(resource.RLIMIT_CORE)[0]))\n" % str(probe))
+    script = tmp_path / "fg_core.py"
+    script.write_text(prog)
+    result = subprocess.run([sys.executable, str(script)],
+                            capture_output=True, timeout=15)
+    assert result.returncode == 0, result.stderr[-400:]
+    assert probe.read_text().strip() == "0"
+
+
 def test_fork_guard_preserves_exit_semantics(tmp_path):
     """Exit codes and signal deaths must survive the parent-wait wrapper."""
     if not hasattr(os, "fork"):

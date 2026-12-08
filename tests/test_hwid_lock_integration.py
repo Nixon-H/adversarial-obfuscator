@@ -230,7 +230,10 @@ def test_loader_native_path_invokes_hwid_unwrap():
         {"windows": "", "linux": "", "darwin": ""}, b"", "00" * 32,
         hwid_lock=True,
     )
-    # Both decryption points in _load_native must pass through the unwrap:
-    # the codec-detection candidate and the mutable dlopen buffer.
-    assert loader_src.count("_nx_hwid_unlock(bytes(") >= 2, (
-        "native path missing hwid unwrap at a decryption point")
+    # Native loading now decrypts once into one mutable buffer and unwraps
+    # that buffer once.  Pin the single-copy architecture explicitly: an
+    # immutable bytes round-trip here would recreate the old double-copy
+    # plaintext exposure.
+    assert "_plain = _xor_decrypt(_cand, _NX_EFF_KEY)" in loader_src
+    assert "_plain = _nx_hwid_unlock(_plain)" in loader_src
+    assert "_nx_hwid_unlock(bytes(" not in loader_src

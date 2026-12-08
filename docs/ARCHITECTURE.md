@@ -191,15 +191,20 @@ load-bearing** for the source emitter.
 The packed emitter is where the loader gates live. Inside `build_project`, the
 order is (from [`EMITTER_PIPELINE.md`](EMITTER_PIPELINE.md)):
 
-1. **Memory-hardening enforcement, then the fork-guard** — the full
-   Python-form enforcement (`obfuscator/memguard.py` `_nx_mem_harden`:
-   dumpable bit cleared, core limit zeroed) is emitted at the head of the
-   loader, immediately followed by the fork-guard
-   (`obfuscator/memguard.py::emit_fork_guard`), both **before** any key
-   derivation, blob decode, or `dlopen`. The ordering is structural, not
-   cosmetic: the parent's `prctl` must land before the fork so the child
-   inherits non-dumpability, and the fork must precede every sensitive
-   operation so plaintext only ever exists in the born-protected worker.
+1. **Launcher-tracer detection, memory-hardening enforcement, then the
+   fork-guard** — `obfuscator/launchguard.py::emit_snippet` reads
+   `/proc/self/status` `TracerPid` as the first executable loader gate and
+   fails closed on a nonzero or unverifiable Linux result. Only then does the
+   Python-form enforcement (`obfuscator/memguard.py::_nx_mem_harden`:
+   dumpable bit cleared, core limit zeroed) run, immediately followed by the
+   fork-guard (`obfuscator/memguard.py::emit_fork_guard`), all **before** any
+   key derivation, blob decode, or `dlopen`. The fork-guard worker re-reads
+   the live tracer state before returning to the key path, closing the small
+   attach race after stage-0. The ordering is structural, not cosmetic:
+   `PR_SET_DUMPABLE` cannot sever a tracer that was already present at launch,
+   the parent's `prctl` must land before the fork so the child inherits
+   non-dumpability, and the fork must precede every sensitive operation so
+   plaintext only ever exists in the born-protected worker.
    The runtime process architecture this creates — stage-0 (ciphertext
    only) → pivot → worker (the only plaintext-bearing process) — is
    documented in implementation detail in

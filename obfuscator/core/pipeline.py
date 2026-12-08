@@ -2653,11 +2653,18 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
         # additive: if it cannot be emitted for any reason, the memguard
         # enforcement still leads exactly as before.
         _nx_mg_text = _emit_mg(native_enforced=False)
+        # Launcher-tracer detection is the first executable bootstrap gate.
+        # PR_SET_DUMPABLE cannot sever a ptrace tracer that already controls
+        # the process, and key material must never be derived in that state.
+        # The worker re-checks after the fork; the native blob checks again
+        # before payload initialisation.
+        from obfuscator.launchguard import emit_snippet as _emit_lg
+        _nx_lg_text = _emit_lg() + "\n"
         # Fail CLOSED at build time (2026-12-01 audit): emission failure
         # must not silently ship an artefact with the fd-open race exposed.
         from obfuscator.memguard import emit_fork_guard as _emit_fg
         _nx_fg_text = _emit_fg() + "\n"
-        _phase4_prefix = (_nx_mg_text + "\n" + _nx_fg_text
+        _phase4_prefix = (_nx_lg_text + _nx_mg_text + "\n" + _nx_fg_text
                           + _phase4_prefix)
     except Exception as _mg_exc:
         # Fail-closed: the §4 memory-hardening + fork-guard snippets are
@@ -3290,29 +3297,45 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
         "    if _NX_HWID_LOCK == \"DISABLED\":\n"
         "        return blob_bytes\n"
         "    try:\n"
-        "        _pack = _hl_json.loads(bytes(blob_bytes).decode(\"utf-8\"))\n"
+        "        _pack = _hl_json.loads(blob_bytes)\n"
         "        _salt = bytes.fromhex(_pack[\"salt\"])\n"
         "        _nonce = bytes.fromhex(_pack[\"nonce\"])\n"
-        "        _enc = bytes.fromhex(_pack[\"data\"])\n"
+        "        # bytearray.fromhex allocates the ciphertext directly in a\n"
+        "        # mutable buffer.  Authentication is verified before\n"
+        "        # decryption, then the keystream is applied in-place in\n"
+        "        # digest-sized chunks.  This removes the old full-size\n"
+        "        # immutable plaintext AND full-size immutable keystream copies.\n"
+        "        _enc = bytearray.fromhex(_pack[\"data\"])\n"
         "        _mac = str(_pack[\"mac\"])\n"
         "    except Exception:\n"
         "        raise ValueError(\"bad hwid lock pack\")\n"
-        # Not uuid.getnode(): it can shell out to ip/ifconfig/arp and
-        # blocks for minutes inside this threaded loader.
         "    _hwid = _NX_HWID_STATIC if _NX_HWID_STATIC else _nx_hwid_dynamic()\n"
-        "    _key = _hl_hashlib.pbkdf2_hmac(\"sha256\", _hwid.encode(), _salt, 100000, dklen=32)\n"
-        "    def _ks(_k, _n, _ln):\n"
-        "        _out = bytearray()\n"
-        "        _c = 0\n"
-        "        while len(_out) < _ln:\n"
-        "            _out.extend(_hl_hashlib.sha256(_k + _n + _c.to_bytes(8, \"big\")).digest())\n"
-        "            _c += 1\n"
-        "        return bytes(_out[:_ln])\n"
-        "    _auth = _hl_hmac.new(_key, b\"nx-hwid-lock-auth-v1\", _hl_hashlib.sha256).digest()\n"
-        "    _expect = _hl_hmac.new(_auth, _salt + _nonce + _enc, _hl_hashlib.sha256).hexdigest()\n"
-        "    if not _hl_hmac.compare_digest(_expect, _mac):\n"
-        "        raise ValueError(\"hwid unlock failed: wrong host or tampered data\")\n"
-        "    return bytes(_a ^ _b for _a, _b in zip(_enc, _ks(_key, _nonce, len(_enc))))\n"
+        "    _key = bytearray(_hl_hashlib.pbkdf2_hmac(\"sha256\", _hwid.encode(), _salt, 100000, dklen=32))\n"
+        "    _auth = bytearray()\n"
+        "    try:\n"
+        "        _auth.extend(_hl_hmac.new(_key, b\"nx-hwid-lock-auth-v1\", _hl_hashlib.sha256).digest())\n"
+        "        _expect = _hl_hmac.new(_auth, _salt + _nonce + _enc, _hl_hashlib.sha256).hexdigest()\n"
+        "        if not _hl_hmac.compare_digest(_expect, _mac):\n"
+        "            raise ValueError(\"hwid unlock failed: wrong host or tampered data\")\n"
+        "        _pos = 0\n"
+        "        _ctr = 0\n"
+        "        while _pos < len(_enc):\n"
+        "            _h = _hl_hashlib.sha256()\n"
+        "            _h.update(_key)\n"
+        "            _h.update(_nonce)\n"
+        "            _h.update(_ctr.to_bytes(8, \"big\"))\n"
+        "            _block = _h.digest()\n"
+        "            _take = min(len(_block), len(_enc) - _pos)\n"
+        "            for _bi in range(_take):\n"
+        "                _enc[_pos + _bi] ^= _block[_bi]\n"
+        "            _pos += _take\n"
+        "            _ctr += 1\n"
+        "        return _enc\n"
+        "    finally:\n"
+        "        for _zi in range(len(_key)):\n"
+        "            _key[_zi] = 0\n"
+        "        for _zi in range(len(_auth)):\n"
+        "            _auth[_zi] = 0\n"
     )
     loader_template = r'''# -*- coding: utf-8 -*-
 __NX_ANTI_DUMP__
@@ -3501,14 +3524,59 @@ def _nx_wipe(obj):
     except Exception:
         pass
     return None
+def _nx_operator_secret(_secret_env, _file_env, _filename):
+    """Read an operator shard through a file channel before legacy env."""
+    import os as _nx_sec_os
+    import stat as _nx_sec_stat
+    _paths = []
+    _explicit = _nx_sec_os.environ.get(_file_env, "")
+    if _explicit:
+        _paths.append(_explicit)
+    try:
+        _base = _nx_sec_os.path.dirname(_nx_sec_os.path.abspath(globals().get("__file__", "")))
+    except Exception:
+        _base = ""
+    if _base:
+        _paths.append(_nx_sec_os.path.join(_base, _filename))
+    try:
+        _paths.append(_nx_sec_os.path.join(_nx_sec_os.getcwd(), _filename))
+    except Exception:
+        pass
+    _seen = set()
+    for _path in _paths:
+        if not _path or _path in _seen:
+            continue
+        _seen.add(_path)
+        _fd = None
+        try:
+            _flags = _nx_sec_os.O_RDONLY | getattr(_nx_sec_os, "O_NOFOLLOW", 0)
+            _fd = _nx_sec_os.open(_path, _flags)
+            _st = _nx_sec_os.fstat(_fd)
+            if (not _nx_sec_stat.S_ISREG(_st.st_mode)) or _st.st_size > 4096:
+                continue
+            _data = _nx_sec_os.read(_fd, 4097)
+            _text = _data.decode("utf-8", errors="strict").strip()
+            if _text:
+                return _text
+        except Exception:
+            pass
+        finally:
+            if _fd is not None:
+                try:
+                    _nx_sec_os.close(_fd)
+                except Exception:
+                    pass
+    return _nx_sec_os.environ.get(_secret_env, "") or ""
+
+
 def _nx_customer_mask(_key):
     """Apply customer/licence and operator-held masks to a derived key.
 
     One owner for every runtime key mask.  The build seals the payload with
     the same composition: build-id salt, then customer/licence mask, then the
     optional operator-shard mask.  The operator mask is the identity when
-    neither ``NX_SEAL_SHARD`` nor ``NX_TABLE_SHARD`` is exported, so legacy
-    unbound builds are unchanged; when either shard was present at build time
+    neither shard is provisioned by file or legacy environment variable, so
+    legacy unbound builds are unchanged; when either shard was present at build time
     the artefact alone does not carry enough material to decrypt offline.
     """
     try:
@@ -3543,9 +3611,10 @@ def _nx_customer_mask(_key):
             globals()['_NX_ROLLBACK_ROOT'] = _nx_hk.sha256(
                 b"nx-rollback-root:" + _salt.encode()).digest()
             _cmask = _nx_hk.sha256(b"nx-customer:" + _salt.encode()).digest()
-            _key = bytes(_b ^ _cmask[_i % len(_cmask)] for _i, _b in enumerate(_key))
-        _seal = str(_nx_os.environ.get("NX_SEAL_SHARD", "") or "")
-        _table = str(_nx_os.environ.get("NX_TABLE_SHARD", "") or "")
+            for _mi in range(len(_key)):
+                _key[_mi] ^= _cmask[_mi % len(_cmask)]
+        _seal = str(_nx_operator_secret("NX_SEAL_SHARD", "NX_SEAL_SHARD_FILE", "nx_seal_shard.hex") or "")
+        _table = str(_nx_operator_secret("NX_TABLE_SHARD", "NX_TABLE_SHARD_FILE", "nx_table_shard.hex") or "")
         if _NX_OPERATOR_BOUND and (_seal or _table):
             _seal_bytes = _seal.encode("utf-8")
             _table_bytes = _table.encode("utf-8")
@@ -3556,7 +3625,8 @@ def _nx_customer_mask(_key):
                 + str(len(_table_bytes)).encode("ascii") + b":" + _table_bytes
             )
             _omask = _nx_hk.sha256(_material).digest()
-            _key = bytes(_b ^ _omask[_i % len(_omask)] for _i, _b in enumerate(_key))
+            for _oi in range(len(_key)):
+                _key[_oi] ^= _omask[_oi % len(_omask)]
         return _key
     except Exception:
         pass
@@ -3582,8 +3652,15 @@ def _nx_key_reconstruct():
 __NX_SB_COMBINE_HOOK__
     import hashlib as _nx_hk
     _mask = _nx_hk.sha256(_NX_BUILD_ID.encode()).digest()
-    _key = bytes(_b ^ _mask[_i % len(_mask)] for _i, _b in enumerate(_raw))
+    _key = bytearray(_b ^ _mask[_i % len(_mask)] for _i, _b in enumerate(_raw))
     _key = _nx_customer_mask(_key)
+    try:
+        # 32-byte key material fits ordinary RLIMIT_MEMLOCK even when the
+        # multi-megabyte payload pin cannot.  Failure is fail-soft by the
+        # established memlock posture and is accounted in _NX_MLOCK_STATE.
+        _nx_mlock(_key)
+    except Exception:
+        pass
     _nx_wipe(_s0)
     _nx_wipe(_s1)
     _nx_wipe(_raw)
@@ -3597,25 +3674,47 @@ BLOB_KEY = _nx_key_reconstruct()
 # the shares without the fragments -- or the fragments without the
 # shares -- produces bytes that cannot decrypt the payload.
 _NX_EFF_KEY = BLOB_KEY
+def _nx_zeroize_key_material():
+    """Zero the mutable effective-key buffer; immutable temporaries are honestly out of scope."""
+    try:
+        _nx_wipe(globals().get("BLOB_KEY"))
+        _nx_wipe(globals().get("_NX_EFF_KEY"))
+    except Exception:
+        pass
+    return None
 del _BLOB_S0
 del _BLOB_S1
 def _xor_decrypt(data, key):
     # NXS1 is the current stream-envelope format. Legacy builds used
     # repeating-key XOR and are still accepted so older artifacts remain
     # loadable; new builds must use the envelope because the repeating key
-    # was recoverable from a known ELF header.
+    # was recoverable from a known ELF header.  The plaintext is returned in
+    # a mutable bytearray and generated block-by-block: the former form built
+    # a full keystream copy and then an immutable plaintext copy, leaving the
+    # payload image in un-wipeable interpreter memory more than once.
     if data[:4] == b"NXS1":
         import hashlib as _nx_sh
-        _nonce = data[4:20]
-        _ct = data[20:]
-        _out = bytearray()
+        _mv = memoryview(data)
+        _out = bytearray(len(data) - 20)
+        _pos = 0
         _ctr = 0
-        while len(_out) < len(_ct):
-            _out.extend(_nx_sh.sha256(bytes(key) + _nonce + _ctr.to_bytes(8, "big")).digest())
+        while _pos < len(_out):
+            _h = _nx_sh.sha256()
+            _h.update(key)
+            _h.update(_mv[4:20])
+            _h.update(_ctr.to_bytes(8, "big"))
+            _block = _h.digest()
+            _take = min(len(_block), len(_out) - _pos)
+            for _bi in range(_take):
+                _out[_pos + _bi] = _mv[20 + _pos + _bi] ^ _block[_bi]
+            _pos += _take
             _ctr += 1
-        return bytes(_c ^ _k for _c, _k in zip(_ct, _out[:len(_ct)]))
+        return _out
     k_len = len(key)
-    return bytes([b ^ key[i % k_len] for i, b in enumerate(data)])
+    _legacy = bytearray(len(data))
+    for _li in range(len(data)):
+        _legacy[_li] = data[_li] ^ key[_li % k_len]
+    return _legacy
 def _ct_unmarshal(raw):
     """Deserialize payload code object WITHOUT marshal.loads on the data path.
 
@@ -3868,7 +3967,7 @@ def _exec_fallback():
         # by the ladder block always emitted in _phase4_suffix.
         try:
             if _NX_HWID_LOCK != "DISABLED":
-                raw = bytearray(_nx_hwid_unlock(bytes(raw)))
+                raw = _nx_hwid_unlock(raw)
         except NameError:
             pass
         except Exception:
@@ -4118,6 +4217,7 @@ def _load_native():
                       b"\xfe\xed\xfa\xce", b"\xca\xfe\xba\xbe",
                       b"!<arch>\n")
         encrypted_blob = None
+        blob_data = None
         for _dec in (base64.b64decode, base64.b85decode):
             try:
                 _cand = _dec(_bx, validate=True) if _dec is base64.b64decode \
@@ -4126,29 +4226,21 @@ def _load_native():
                 continue
             _plain = _xor_decrypt(_cand, _NX_EFF_KEY)
             if _NX_HWID_LOCK != "DISABLED":
-                # Native-path hwid binding (round-3/4 benchmark finding):
-                # the module image is sealed inside a hwid lock pack, same
-                # construction as the fallback blob.  A wrong-host run
-                # cannot unwrap it -- and the fallback is hwid-locked too,
-                # so the artefact as shipped genuinely refuses foreign
-                # hosts instead of merely degrading to them.  Unlock
-                # failure here just disqualifies the candidate; the
-                # fallback path's own hwid gate fails closed after it.
                 try:
-                    _plain = bytes(_nx_hwid_unlock(bytes(_plain)))
+                    _plain = _nx_hwid_unlock(_plain)
                 except Exception:
+                    _nx_wipe(_plain)
                     continue
             # PREFIX match, not fixed-slice equality: PE's MZ magic is TWO
-            # bytes, and `plain[:4] in magics` / `plain[:8] in magics` can
-            # never equal it (4/8-byte slices vs a 2-byte entry, exact tuple
-            # equality) -- every Windows blob was rejected at detection before
-            # import ever ran (measured 2026-12-02, exit-78 on windows runners,
-            # no last-load-error because the import loop was never reached).
-            # ELF/Mach-O/arch pass only because they happen to be 4+ bytes.
+            # bytes, and fixed 4/8-byte slices can never equal its 2-byte
+            # magic.  Detection now retains the one mutable plaintext buffer
+            # instead of decrypting the whole module a second time.
             if any(_plain[:len(_m)] == _m for _m in _nx_magics):
                 encrypted_blob = _cand
+                blob_data = _plain
                 break
-        if encrypted_blob is None:
+            _nx_wipe(_plain)
+        if blob_data is None:
             # Neither codec produced a loadable image: refuse rather than
             # hand dlopen a file that cannot load.  (Previously this path
             # swallowed the ValueError and silently ran bytecode.)
@@ -4161,16 +4253,14 @@ def _load_native():
         # previous form kept it as immutable bytes -- nothing to lock, and the
         # plaintext module image sat in the heap unlocked until dlopen.
         # Measured: mlock genuinely raises VmLck (0 -> 68 kB for 64 KB).
-        blob_data = bytearray(_xor_decrypt(encrypted_blob, _NX_EFF_KEY))
-        if _NX_HWID_LOCK != "DISABLED":
-            # Deterministic inverse of the detection-loop unwrap above: the
-            # candidate was accepted only because its hwid pack opened, so
-            # this cannot fail on the same input.
-            blob_data = bytearray(_nx_hwid_unlock(bytes(blob_data)))
         try:
             _nx_mlock(blob_data)
         except Exception:
             pass
+        if __NX_NATIVE_ONLY_GUARD__:
+            # The native-only artifact has no Python fallback to decrypt later;
+            # the key's operational use ends before PyInit/payload execution.
+            _nx_zeroize_key_material()
         if "linux" in system:
             # Linux native blobs must never occupy a filesystem directory
             # entry.  The pre-memfd form wrote the plaintext module as
@@ -4354,6 +4444,7 @@ def _load_native():
         # §4: wipe the decrypted module image and release its pages once the
         # loader has finished with them.
         try:
+            _nx_zeroize_key_material()
             _nx_wipe(blob_data)
             _nx_munlock_all()
         except Exception:
@@ -7418,16 +7509,27 @@ def _VERIFY_INTEGRITY():
     """NIXON_PROTECTED"""
     if data[:4] == b"NXS1":
         import hashlib as _nx_sh
-        _nonce = data[4:20]
-        _ct = data[20:]
-        _out = bytearray()
+        _mv = memoryview(data)
+        _out = bytearray(len(data) - 20)
+        _pos = 0
         _ctr = 0
-        while len(_out) < len(_ct):
-            _out.extend(_nx_sh.sha256(bytes(key) + _nonce + _ctr.to_bytes(8, "big")).digest())
+        while _pos < len(_out):
+            _h = _nx_sh.sha256()
+            _h.update(key)
+            _h.update(_mv[4:20])
+            _h.update(_ctr.to_bytes(8, "big"))
+            _block = _h.digest()
+            _take = min(len(_block), len(_out) - _pos)
+            for _bi in range(_take):
+                _out[_pos + _bi] = _mv[20 + _pos + _bi] ^ _block[_bi]
+            _pos += _take
             _ctr += 1
-        return bytes(_c ^ _k for _c, _k in zip(_ct, _out[:len(_ct)]))
+        return _out
     k_len = len(key)
-    return bytes([b ^ key[i % k_len] for i, b in enumerate(data)])
+    _legacy = bytearray(len(data))
+    for _li in range(len(data)):
+        _legacy[_li] = data[_li] ^ key[_li % k_len]
+    return _legacy
 '''
                         decoded_source = re.sub(r'def _xor_decrypt\(.*?\):[\s\S]*?return.*?(?=\n\S)', xor_dec_source.strip(), decoded_source, count=1)
                     cur_opts = ast_options.copy()

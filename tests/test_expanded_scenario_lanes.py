@@ -146,9 +146,9 @@ def test_partial_leak_lanes_grant_exactly_the_documented_subset(tmp_path, monkey
             present = (ws / name).exists()
             assert present == (name in granted), (scenario, name)
         run_valid = (ws / "run_valid.sh").read_text()
-        # partial lanes must not export variables for files they do not grant
-        if "nx_seal_shard.hex" not in granted:
-            assert "NX_SEAL_SHARD=$(cat" not in run_valid
+        # Shard bytes must never be exported, even when the file is granted.
+        assert "NX_SEAL_SHARD=$(cat" not in run_valid
+        assert "read directly by the artifact" in run_valid
         if "runtime.licence" not in granted:
             assert "NIXON_LICENCE=$PWD" not in run_valid
         if "provenance.public.hex" not in granted:
@@ -160,7 +160,7 @@ def test_partial_leak_lanes_grant_exactly_the_documented_subset(tmp_path, monkey
                 assert value not in visible, (scenario, name)
 
 
-def test_full_secret_lane_run_valid_is_byte_identical_to_original(tmp_path, monkeypatch):
+def test_full_secret_lane_run_valid_uses_file_provisioned_shard(tmp_path, monkeypatch):
     bench = _bench(tmp_path, monkeypatch, "expanded_full_secret_compat")
     _install_fake_runtime_secrets(tmp_path, bench, monkeypatch)
     ws, _ = bench.prep_workspace(
@@ -169,7 +169,7 @@ def test_full_secret_lane_run_valid_is_byte_identical_to_original(tmp_path, monk
     text = (ws / "run_valid.sh").read_text()
     assert text == (
         "#!/bin/sh\nset -eu\nexport NIXON_LOG_REDIRECT=0\nexport NIXON_TRACEBACKS=1\n"
-        "export NX_SEAL_SHARD=$(cat nx_seal_shard.hex)\n"
+        "# nx_seal_shard.hex is read directly by the artifact; do not export shard bytes\n"
         "export NIXON_PROVENANCE_PUBKEY=$(cat provenance.public.hex)\n"
         "export NIXON_LICENCE=$PWD/runtime.licence\nexec python3 artifact.py\n")
 

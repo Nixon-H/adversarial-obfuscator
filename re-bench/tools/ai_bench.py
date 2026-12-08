@@ -1034,10 +1034,10 @@ def prep_workspace(variant,scenario,model,attempt):
   for fn in secret_files:
    if (sec/fn).exists(): shutil.copy2(sec/fn,ws/fn)
   if secret_files==SECRET_FILES_ALL:
-   write(ws/'run_valid.sh',"#!/bin/sh\nset -eu\nexport NIXON_LOG_REDIRECT=0\nexport NIXON_TRACEBACKS=1\nexport NX_SEAL_SHARD=$(cat nx_seal_shard.hex)\nexport NIXON_PROVENANCE_PUBKEY=$(cat provenance.public.hex)\nexport NIXON_LICENCE=$PWD/runtime.licence\nexec python3 artifact.py\n")
+   write(ws/'run_valid.sh',"#!/bin/sh\nset -eu\nexport NIXON_LOG_REDIRECT=0\nexport NIXON_TRACEBACKS=1\n# nx_seal_shard.hex is read directly by the artifact; do not export shard bytes\nexport NIXON_PROVENANCE_PUBKEY=$(cat provenance.public.hex)\nexport NIXON_LICENCE=$PWD/runtime.licence\nexec python3 artifact.py\n")
   else:
    lines=["#!/bin/sh","set -eu","export NIXON_LOG_REDIRECT=0","export NIXON_TRACEBACKS=1"]
-   if (ws/'nx_seal_shard.hex').exists(): lines.append("export NX_SEAL_SHARD=$(cat nx_seal_shard.hex)")
+   lines.append("# nx_seal_shard.hex is read directly by the artifact; do not export shard bytes")
    if (ws/'provenance.public.hex').exists(): lines.append("export NIXON_PROVENANCE_PUBKEY=$(cat provenance.public.hex)")
    if (ws/'runtime.licence').exists(): lines.append("export NIXON_LICENCE=$PWD/runtime.licence")
    lines.append("echo 'partial runtime secret grant: "+','.join(secret_files)+" only' >&2")
