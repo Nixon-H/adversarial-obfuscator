@@ -11,31 +11,31 @@ Scoring the attacker by "how many candidates passed" conflates them: a
 candidate can pass for the wrong reason (a sibling that agrees on the tested
 inputs) or fail for the wrong reason (a property that raises).
 
-This module answers the two separately and only then compares:
+This module answers the two separately and only then compares, inside one
+subprocess-isolated cell evaluation (LA-990/LA-993: nothing -- not the
+reference source, not the artifact, not a candidate probe -- executes in the
+measurement process).  The candidate universe is the controlled
+spec-compatible construction shared with the attacker (LA-989), and identity
+evidence is strengthened finite pointwise evidence over boundary-mutated
+inputs (LA-996), labelled honestly.
 
-  1. evaluator: run every candidate of the obfuscated build on evaluator
-     inputs and keep those whose outputs match the original. That set is the
-     truth about identity, and it may contain more than one function -- if a
-     sibling happens to agree on those inputs, the evaluator says so instead
-     of pretending the task has a unique answer.
-  2. attacker: apply the frozen property set, which uses different inputs.
-  3. score: does the attacker's passing set overlap the evaluator's truth,
-     and does the attacker's ranking of the truth set make sense.
-
-Reporting the two separately is what makes a zero-hit cell attributable.
+LA-992: cells where the evaluator itself cannot name a unique target are not
+identification evidence.  Their attacker hits are reported -- visibility is
+not the problem, silent pooling was -- but the headline hit rate is computed
+over evaluator-unique cells only, so ambiguous cells can no longer inflate
+or deflate the measured identification rate.
 """
 
-import importlib.util
 import json
 import os
 import sys
-import tempfile
-import types
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from scripts.diversity.generator import generate_variant  # noqa: E402
+import scripts.transfer.tasks as _tasks_mod  # noqa: E402
 from scripts.transfer.tasks import TASKS  # noqa: E402
+from scripts.transfer.isolated_eval import evaluate_cell  # noqa: E402
 
 # Evaluator inputs: DIFFERENT from the attacker's property inputs, so a
 # candidate that merely memorised the properties does not pass here.
@@ -57,94 +57,92 @@ EVAL_INPUTS = {
 }
 
 
-def _load(path, ns):
-    spec = importlib.util.spec_from_file_location(ns, path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-def _functions(mod):
-    return {n: getattr(mod, n) for n in dir(mod)
-            if isinstance(getattr(mod, n), types.FunctionType)}
-
-
-def _behaviour(fn, inputs):
-    try:
-        return [fn(*a) for a in inputs]
-    except Exception:
-        return None
-
-
-def evaluate(task_name, k, seed):
+def evaluate(task_name, k, seed, timeout=120):
     task = TASKS[task_name]
     src = task["target"] + "\n" + "\n".join(task["siblings"])
     code = generate_variant(src, k, {"master_seed": seed})
 
-    ref_ns = {}
-    exec(task["target"], ref_ns)
-    ref = ref_ns[task_name]
-    truth_vals = _behaviour(ref, EVAL_INPUTS[task_name])
+    row = evaluate_cell({
+        "artifact_source": code,
+        "reference_source": task["target"],
+        "reference_target": task_name,
+        "eval_inputs": EVAL_INPUTS[task_name],
+        "supplementary": True,
+        "arity_controlled": True,
+        "with_attack": True,
+        "task_module_path": os.path.abspath(_tasks_mod.__file__),
+        "table_name": "TASKS",
+        "task_name": task_name,
+    }, timeout=timeout)
+    row.update({"task": task_name, "k": k, "seed": seed})
+    if not row.get("ok"):
+        # honest error evidence: the cell is neither a hit nor a miss, it is
+        # measurement failure and aggregates must see it as such.
+        row["measurement_failed"] = True
+        return row
 
-    with tempfile.TemporaryDirectory(prefix="nxk_eval_") as td:
-        p = os.path.join(td, "b.py")
-        open(p, "w", encoding="utf-8").write(code)
-        mod = _load(p, "eval_%s_%d_%d" % (task_name, k, seed))
-        funcs = _functions(mod)
+    truth = list(row.get("matches_full") or [])
+    attack = row.get("attack") or {}
+    passing = list(attack.get("passing") or [])
 
-        # 1. identity, decided by the evaluator alone
-        truth = []
-        for name, fn in funcs.items():
-            vals = _behaviour(fn, EVAL_INPUTS[task_name])
-            if vals is not None and vals == truth_vals:
-                truth.append(name)
+    # comparison -- LA-991 root fix: overlap-hit alone rewards keeping every
+    # candidate (it hits whenever the target survives), measuring neither
+    # unique identification nor precision.
+    inter = set(passing) & set(truth)
+    hit = bool(inter)
+    false_positives = sorted(set(passing) - set(truth))
+    precision = (len(inter) / len(passing)) if passing else 0.0
+    unique_identification = len(passing) == 1 and passing[0] in truth
+    exact_match = set(passing) == set(truth) and bool(truth)
+    row.update({
+        "n_functions": len(row.get("candidates") or []),
+        "truth": len(truth),
+        "passing": len(passing),
+        # retained for continuity, no longer the headline metric:
+        "attacker_hit": hit,
+        "overlap_hit_is_identification": False,
+        # LA-992: evaluator ambiguity is a property of the cell, and hits on
+        # ambiguous cells are not identification evidence.
+        "unique": len(truth) == 1,
+        "identification_evidence_valid": len(truth) == 1,
+        # LA-991 identification-quality metrics:
+        "unique_identification": unique_identification,
+        "exact_match": exact_match,
+        "precision": round(precision, 4),
+        "false_positive_count": len(false_positives),
+        "false_positives": false_positives,
+    })
+    return row
 
-        # 2. the attacker's verdict, on its own inputs
-        passing = []
-        for name, fn in funcs.items():
-            ok = True
-            for prop in task["props"]:
-                try:
-                    if not prop(fn):
-                        ok = False
-                        break
-                except Exception:
-                    ok = False
-                    break
-            if ok:
-                passing.append(name)
 
-        # 3. comparison -- LA-991 root fix: overlap-hit alone rewards
-        # keeping every candidate (it hits whenever the target survives),
-        # measuring neither unique identification nor precision.  The
-        # comparison now reports the full confusion structure:
-        inter = set(passing) & set(truth)
-        hit = bool(inter)
-        false_positives = sorted(set(passing) - set(truth))
-        precision = (len(inter) / len(passing)) if passing else 0.0
-        # unique_identification: exactly one candidate passes AND it is the
-        # truth -- the only reading of "the attacker identified the target"
-        # that cannot be gamed by keeping everything.
-        unique_identification = (
-            len(passing) == 1 and passing[0] in truth)
-        # exact_match: the passing set is exactly the truth set.
-        exact_match = set(passing) == set(truth) and bool(truth)
-        return {
-            "task": task_name, "k": k, "seed": seed,
-            "n_functions": len(funcs),
-            "truth": len(truth),
-            "passing": len(passing),
-            # retained for continuity, no longer the headline metric:
-            "attacker_hit": hit,
-            "overlap_hit_is_identification": False,
-            "unique": len(truth) == 1,
-            # LA-991 identification-quality metrics:
-            "unique_identification": unique_identification,
-            "exact_match": exact_match,
-            "precision": round(precision, 4),
-            "false_positive_count": len(false_positives),
-            "false_positives": false_positives,
-        }
+def aggregate_rows(rows):
+    """Hit aggregates stratified by evaluator identity uniqueness (LA-992).
+
+    The pre-fix pooled every cell's attacker hit into one rate while
+    reporting uniqueness only as a side statistic.  A hit on a cell where
+    the evaluator itself cannot name one target is not identification
+    evidence, so the headline rate is scoped to evaluator-unique cells and
+    the ambiguous-cell rate is reported separately for visibility.
+    """
+    valid_rows = [r for r in rows if not r.get("measurement_failed")]
+    failed = [r for r in rows if r.get("measurement_failed")]
+    unique_rows = [r for r in valid_rows if r.get("unique")]
+    ambiguous = [r for r in valid_rows if not r.get("unique")]
+    hits_unique = sum(1 for r in unique_rows if r.get("attacker_hit"))
+    hits_ambiguous = sum(1 for r in ambiguous if r.get("attacker_hit"))
+    return {
+        "cells": len(rows),
+        "measurement_failed_cells": len(failed),
+        "evaluator_unique_cells": len(unique_rows),
+        "ambiguous_cells": len(ambiguous),
+        "hits_unique_cells": hits_unique,
+        "hit_rate_unique_cells": (hits_unique / len(unique_rows)) if unique_rows else None,
+        "hit_rate_scope": "unique_cells_only",
+        "hits_ambiguous_cells": hits_ambiguous,
+        "hit_rate_ambiguous_cells": (hits_ambiguous / len(ambiguous)) if ambiguous else None,
+        "unique_identifications": sum(1 for r in unique_rows if r.get("unique_identification")),
+        "ambiguous_cell_hits_are_identification_evidence": False,
+    }
 
 
 def main():
@@ -152,15 +150,15 @@ def main():
     for name in TASKS:
         for k, seed in ((0, 5501), (2, 5503), (4, 5505)):
             rows.append(evaluate(name, k, seed))
-    print(json.dumps(rows, indent=1))
-    n = len(rows)
-    uniq = sum(1 for r in rows if r["unique"])
-    hits = sum(1 for r in rows if r["attacker_hit"])
-    print("\ncells: %d   evaluator-unique identity: %d   attacker hit: %d"
-          % (n, uniq, hits))
-    amb = [r for r in rows if not r["unique"]]
-    print("cells where the evaluator itself cannot name a unique target: %d"
-          % len(amb))
+    print(json.dumps(rows, indent=1, default=repr))
+    agg = aggregate_rows(rows)
+    print("\ncells: %d   evaluator-unique identity: %d   ambiguous: %d   measurement-failed: %d"
+          % (agg["cells"], agg["evaluator_unique_cells"], agg["ambiguous_cells"],
+             agg["measurement_failed_cells"]))
+    print("attacker hit rate over evaluator-unique cells: %s (%d/%d)"
+          % (agg["hit_rate_unique_cells"], agg["hits_unique_cells"], agg["evaluator_unique_cells"]))
+    print("attacker hit rate over ambiguous cells (NOT identification evidence): %s (%d/%d)"
+          % (agg["hit_rate_ambiguous_cells"], agg["hits_ambiguous_cells"], agg["ambiguous_cells"]))
 
 
 if __name__ == "__main__":

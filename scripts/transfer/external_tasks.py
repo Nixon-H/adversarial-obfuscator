@@ -26,7 +26,6 @@ ATTACKER_MODEL = {
 }
 
 import os
-import types
 
 EXTERNAL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "corpus", "external", "recipes.py")
 EXTERNAL2 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "corpus", "external2", "statistics.py")
@@ -97,7 +96,7 @@ def module_source(name=None):
         return f.read()
 
 
-def functions(src, path=None):
-    ns = {}
-    exec(compile(src, path or EXTERNAL, "exec"), ns)
-    return {n: v for n, v in ns.items() if isinstance(v, types.FunctionType)}
+# LA-990: the in-process `functions()` exec helper is removed.  Vendored
+# third-party source executes only inside the subprocess-isolated evaluation
+# boundary (scripts.transfer.isolated_eval); consumers receive verdicts as
+# data, never live function objects sharing this process.

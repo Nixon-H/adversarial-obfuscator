@@ -321,19 +321,24 @@ def load_groups():
                 bad.append({"group": group, "task": name,
                             "reason": "module unavailable: %r" % (exc,)})
                 continue
-            fns = mod.functions(src, path)
-            if name not in fns:
+            # LA-990: the vendored module executes only inside the isolated
+            # child; the presence/property verdicts come back as data.
+            from scripts.transfer.isolated_eval import reference_probe
+            probe = reference_probe(
+                src, name, list(mod.TASKS[name].get("eval_inputs") or [(0,)]),
+                task_module_path=os.path.abspath(mod.__file__),
+                table_name="TASKS", task_name=name)
+            if not probe.get("ok"):
+                bad.append({"group": group, "task": name,
+                            "reason": "reference probe failed: %s" % probe.get("error")})
+                continue
+            if not probe.get("target_present"):
                 bad.append({"group": group, "task": name,
                             "reason": "target not a module-level function"})
                 continue
             props = mod.TASKS[name]["props"]
-            try:
-                ok = all(bool(p(fns[name])) for p in props)
-            except Exception as exc:  # noqa: BLE001 - reported, not hidden
-                bad.append({"group": group, "task": name,
-                            "reason": "property raised on original: %r" % (exc,)})
-                continue
-            if not ok:
+            props_verdict = probe.get("props_on_original") or {}
+            if not props_verdict.get("all_hold"):
                 bad.append({"group": group, "task": name,
                             "reason": "a property is false on the original"})
                 continue

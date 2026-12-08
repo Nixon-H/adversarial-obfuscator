@@ -24,7 +24,6 @@ Two questions the design can answer:
 import os
 import sys
 import time
-import types
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -101,7 +100,7 @@ class AccumulatingAttack:
                   if i in self.state["useful_props"] or not self.state["useful_props"]]
         return active, len(props) - len(active)
 
-    def apply(self, path, props):
+    def apply(self, path, props, input_arities=None):
         """Score a build, ordered by learned property power, with early stop.
 
         The accumulated state ranks properties by how many candidates they
@@ -114,24 +113,28 @@ class AccumulatingAttack:
             src = f.read()
         tree_mod = {}
         exec(compile(src, path, "exec"), tree_mod)
-        # LA-974: the pre-fix counted every function object in the module
-        # namespace as a candidate -- imported functions, aliases, and
-        # re-exported helpers inflated the candidate universe, so probe
-        # cost measured namespace accidents rather than obfuscation.
-        # Candidates are now functions the artifact itself DEFINES,
-        # established by AST analysis of the artifact source; imported
-        # or merely-aliased callables are visible-but-excluded and the
-        # exclusion count is surfaced in the result.
-        import ast as _ast
-        try:
-            defined = {n.name for n in _ast.walk(_ast.parse(src))
-                       if isinstance(n, (_ast.FunctionDef, _ast.AsyncFunctionDef))}
-        except SyntaxError:
-            defined = set()
-        all_funcs = {n: v for n, v in tree_mod.items()
-                     if isinstance(v, types.FunctionType)}
-        funcs = {n: v for n, v in all_funcs.items() if n in defined}
-        excluded_candidates = sorted(set(all_funcs) - set(funcs))
+        return self.apply_namespace(tree_mod, src, props,
+                                    input_arities=input_arities, _started=t0)
+
+    def apply_namespace(self, tree_mod, src, props, input_arities=None,
+                        _started=None):
+        """Probe one already-executed artifact namespace.
+
+        LA-989/994: the candidate universe is the SHARED construction in
+        scripts.transfer.candidate_universe -- artifact-defined functions,
+        alias-deduped, and (when input_arities is given) filtered to the
+        spec-compatible calling convention.  Evaluator and attacker probe
+        the same universe, and probe counts measure spec-plausible
+        discrimination work rather than namespace accidents.  The universe
+        accounting is surfaced in the result either way.
+        """
+        t0 = time.monotonic() if _started is None else _started
+        from scripts.transfer.candidate_universe import enumerate_universe
+        uni = enumerate_universe(src, tree_mod,
+                                 input_arities=input_arities or ())
+        funcs = uni["candidates"]
+        excluded_candidates = sorted(
+            set(uni["excluded_not_defined_names"]) | set(uni["arity_excluded_names"]))
 
         power = [] if self.reset_ordering_each_build else self.state.get("prop_power", [])
         order = sorted(range(len(props)),
@@ -174,9 +177,13 @@ class AccumulatingAttack:
         return {"passing": [n for n, _ in remaining], "cpu_s": cpu,
                 "family_guess": self.predict_family(), "probes": probes,
                 "candidate_universe": {
-                    "defined_in_artifact": len(funcs),
+                    "defined_in_artifact": uni["defined_in_artifact"],
+                    "candidates_probed": uni["candidates_count"],
                     "excluded_imported_or_aliased": len(excluded_candidates),
                     "excluded_names": excluded_candidates[:10],
+                    "arity_controlled": uni["arity_controlled"],
+                    "arity_excluded": uni["arity_excluded"],
+                    "aliases_deduped": uni["aliases_deduped"],
                 }}
 
 

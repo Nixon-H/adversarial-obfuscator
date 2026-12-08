@@ -49,12 +49,24 @@ def test_la974_parent_uncontaminated(tmp_path):
 
 
 def test_la974_consumers_migrated():
-    for f in ("reproduce.py", "evaluate_blind.py", "evaluate_external.py"):
+    # LA-990/993 superseded the partial boundary: evaluate_blind and
+    # evaluate_external no longer execute artifacts in-process at all --
+    # neither for the attack (apply_isolated) nor for candidate enumeration.
+    # The stronger contract pinned here: every artifact measurement in all
+    # three consumers goes through a subprocess isolation boundary.
+    src = open(ROOT + "/scripts/transfer/reproduce.py", encoding="utf-8").read()
+    assert "apply_isolated" in src, "reproduce.py"
+    for f in ("evaluate_blind.py", "evaluate_external.py"):
         src = open(ROOT + "/scripts/transfer/" + f, encoding="utf-8").read()
-        assert "apply_isolated" in src, f
+        assert "evaluate_cell" in src, f
+        assert "exec_module" not in src, f
+        assert "exec(compile" not in src, f
 
 
 def test_la974_blind_tempdir_cleanup():
     src = open(ROOT + "/scripts/transfer/evaluate_blind.py", encoding="utf-8").read()
     assert 'tempfile.mkdtemp(prefix="nxk_blind_")' not in src
-    assert "tempfile.TemporaryDirectory" in src
+    # the isolation boundary's own scratch is context-managed
+    iso = open(ROOT + "/scripts/transfer/isolated_eval.py", encoding="utf-8").read()
+    assert "tempfile.TemporaryDirectory" in iso
+    assert "mkdtemp" not in iso
