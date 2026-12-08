@@ -65,8 +65,16 @@ class ProofCoverage:
         # cannot name is evidence of nothing in particular.
         if self.proof_validated and not self.last_validated:
             self.last_validated = datetime.now(timezone.utc).isoformat()
-        if self.functions_total > 0 and self.coverage_percent == 0.0:
+        # LA-721: the ratio was only recomputed when coverage_percent was
+        # exactly 0.0, so any inconsistent nonzero supplied value survived
+        # next to contradicting counts.  The percentage is DERIVED data --
+        # the counts are the evidence -- so it is always recomputed from
+        # them.  With no counted functions there is no measurement base
+        # and the honest percentage is zero.
+        if self.functions_total > 0:
             self.coverage_percent = (self.functions_covered / self.functions_total) * 100.0
+        else:
+            self.coverage_percent = 0.0
 
     def to_dict(self) -> dict:
         return {
@@ -84,6 +92,36 @@ class ProofCoverage:
 
     @classmethod
     def from_dict(cls, d: dict) -> ProofCoverage:
+        # LA-721: the pre-fix splatted unchecked report keys straight into
+        # the constructor -- unknown keys raised a bare TypeError and
+        # wrong-typed values silently corrupted the derived fields.
+        # Malformed reports now fail with a validation error that names
+        # the problem, and unknown keys are rejected rather than crashing
+        # or being silently ignored.
+        if not isinstance(d, dict):
+            raise ValueError(
+                "proof coverage entry must be an object, got %s" % type(d).__name__)
+        import dataclasses
+        known = {f.name for f in dataclasses.fields(cls)}
+        unknown = set(d) - known
+        if unknown:
+            raise ValueError(
+                "proof coverage entry has unknown keys: %s"
+                % ", ".join(sorted(unknown)))
+        if "stage" not in d:
+            raise ValueError("proof coverage entry is missing its stage")
+        if not isinstance(d["stage"], str):
+            raise ValueError("proof coverage stage must be a string")
+        for numeric in ("functions_covered", "functions_total"):
+            if numeric in d and not isinstance(d[numeric], int):
+                raise ValueError(
+                    "proof coverage %s must be an int, got %s"
+                    % (numeric, type(d[numeric]).__name__))
+        for numeric in ("coverage_percent",):
+            if numeric in d and not isinstance(d[numeric], (int, float)):
+                raise ValueError(
+                    "proof coverage %s must be numeric, got %s"
+                    % (numeric, type(d[numeric]).__name__))
         return cls(**d)
 
 

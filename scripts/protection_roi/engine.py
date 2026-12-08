@@ -371,10 +371,16 @@ class ProtectionROIEngine:
         count = 0
         if not os.path.isdir(self.tests_dir):
             return count
-        for fname in os.listdir(self.tests_dir):
-            if feature_name in fname or feature_name in fname:
-                if fname.startswith("test_") or fname.startswith("bench_"):
-                    count += 1
+        # LA-777: the pre-fix scanned only top-level filenames and the
+        # match predicate was duplicated verbatim ("in fname or in fname")
+        # -- an unfinished rule that also missed every test living in a
+        # subdirectory.  The walk is recursive now; the duplicated noise
+        # condition is gone (one honest substring match on the basename).
+        for _root, _dirs, files in os.walk(self.tests_dir):
+            for fname in files:
+                if feature_name in fname:
+                    if fname.startswith("test_") or fname.startswith("bench_"):
+                        count += 1
         return count
 
     def _check_adversarial_benchmarks(self, feature_name: str) -> bool:

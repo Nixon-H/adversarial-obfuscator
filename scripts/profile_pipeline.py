@@ -11,7 +11,17 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-SOURCE = "def add(a, b):\n    return a + b\n" * 10
+# LA-772: the pre-fix repeated the SAME "def add" ten times, so the
+# profiled payload was one trivial function overwritten nine times -- not
+# a realistic complexity/size profile of what the pipeline transforms.
+# Distinct varied functions exercise real per-function work.
+SOURCE = "\n".join(
+    "def add_{i}(a, b):\n"
+    "    total = a + b * {i}\n"
+    "    for step in range({i} + 2):\n"
+    "        total = (total + step) ^ (total >> 1)\n"
+    "    return total\n".format(i=i)
+    for i in range(10))
 DEFAULT_OUTPUT = "pipeline.prof"
 
 

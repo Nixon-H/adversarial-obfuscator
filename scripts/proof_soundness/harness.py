@@ -129,7 +129,14 @@ class ProofSoundnessHarness:
     on soundness tests.
     """
 
-    def __init__(self):
+    def __init__(self, seed: int = 1337):
+        # LA-743: the harness drew from unseeded global randomness, so the
+        # generated test corpus differed run to run and soundness results
+        # were not reproducible.  The harness now owns a seeded RNG; the
+        # default seed makes runs reproducible and callers can pass a
+        # different seed deliberately (recorded on the instance).
+        self.seed = seed
+        self._rng = random.Random(seed)
         self.mutator = ProofMutationEngine()
         self.oracle = TransformationOracle()
         self.provers: Dict[str, Any] = {
@@ -197,7 +204,7 @@ class ProofSoundnessHarness:
             lines = original.split("\n")
             non_empty = [i for i, l in enumerate(lines) if l.strip()]
             if len(non_empty) > 1:
-                remove_idx = random.choice(non_empty[1:])
+                remove_idx = self._rng.choice(non_empty[1:])
                 lines.pop(remove_idx)
             return "\n".join(lines)
         elif transform_type == "wrong_constant":
@@ -211,7 +218,7 @@ class ProofSoundnessHarness:
                         idx += 1
                     orig_val = original[start:idx]
                     if orig_val not in ("0", "1"):
-                        replacement = random.choice([c for c in consts if c != orig_val])
+                        replacement = self._rng.choice([c for c in consts if c != orig_val])
                         result[start:idx] = replacement
                         break
                 else:
@@ -385,8 +392,16 @@ def generate_soundness_tests(
             "def f(a, b):\n    c = a + b\n    return c * 2\n",
             "def f(x):\n    y = x * x\n    z = y + 1\n    return z\n",
             "def f(n):\n    result = 0\n    for i in range(n):\n        result = result + i\n    return result\n",
+            # LA-743: the corpus was five tiny integer functions -- nothing
+            # exercised strings, containers, exceptions, mutable state, or
+            # control-flow complexity.  Those shapes are represented now.
+            "def f(s):\n    out = ''\n    for ch in s:\n        out = ch + out\n    return out\n",
+            "def f(items):\n    seen = []\n    for it in items:\n        if it not in seen:\n            seen.append(it)\n    return len(seen)\n",
+            "def f(x):\n    try:\n        return 10 // x\n    except ZeroDivisionError:\n        return -1\n",
+            "def f(xs):\n    total = 0\n    while xs:\n        total += xs.pop()\n    return total\n",
+            "def f(n):\n    for i in range(n):\n        if i % 2 == 0:\n            continue\n        if i > 10:\n            break\n    return i\n",
         ]
-        return random.choice(samples)
+        return harness._rng.choice(samples)
 
     transform_types = [
         "swap_add_sub",

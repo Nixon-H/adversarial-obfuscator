@@ -23,6 +23,28 @@ Security Relevance:
     analysis.
 """
 
+
+def control_polarity(cli_flag):
+    """LA-791: classify a CLI control by what its presence evidences.
+
+    A NEGATIVE control (--skip X, --exclude X, --no-X) is a way to DISABLE
+    a default-on feature.  Its presence in the CLI grammar proves only
+    that a control surface exists -- it is not evidence that the feature
+    executes, let alone that it protects the artifact.  A POSITIVE
+    control (--enable-X, opt-in flags) at least requires a deliberate
+    user action to activate the feature, which is stronger (though still
+    textual) evidence of wiring.
+
+    Returns "negative" or "positive".
+    """
+    if not cli_flag:
+        return "positive"
+    head = cli_flag.split()[0] if cli_flag.split() else cli_flag
+    if head.startswith("--no-") or head in ("--skip", "--exclude"):
+        return "negative"
+    return "positive"
+
+
 ALL_FEATURES = {
     "obfuscation": {
         "cli_flag": "--skip obfuscate",

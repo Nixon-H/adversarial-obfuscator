@@ -31,6 +31,7 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 sys.path.insert(0, _ROOT)
 
 from scripts.reachability.feature_map import ALL_FEATURES
+from scripts.reachability.feature_map import control_polarity
 
 
 class ReachabilityStatus(Enum):
@@ -133,6 +134,13 @@ class ReachabilityReport:
                 name: {
                     "feature_name": fr.feature_name,
                     "status": fr.status.value,
+                    # LA-791: expose WHAT the CLI evidence is -- a negative
+                    # (disable) control proves only a control surface, not
+                    # feature execution.  Consumers must not read
+                    # cli_flag_found on a negative control as reachability
+                    # evidence for the feature itself.
+                    "cli_control_polarity": control_polarity(
+                        getattr(fr, "cli_flag", "") or ""),
                     "cli_flag_found": fr.cli_flag_found,
                     "cli_flag_path": fr.cli_flag_path,
                     "stage_found": fr.stage_found,
