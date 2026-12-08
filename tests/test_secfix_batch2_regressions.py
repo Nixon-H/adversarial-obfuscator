@@ -245,7 +245,12 @@ def test_ntru_keygen_still_unconditional():
     """The if-True wrapper was cosmetic: key material generation must still
     run unconditionally (SystemRandom, no PRNG seeding)."""
     src = (ROOT / 'obfuscator/core/pipeline.py').read_text()
-    assert 'rng = secrets.SystemRandom()' in src
+    # LA-1328 keygen delegates to obfuscator.core.license_ntru's proven-
+    # invertible nx-ntru-v2 construction; the OS-backed unseeded entropy
+    # draw lives there now (342b3b60).
+    assert '_generate_ntru_v2_keypair' in src
+    ntru = (ROOT / 'obfuscator/core/license_ntru.py').read_text()
+    assert 'rng = secrets.SystemRandom()' in ntru
     # Parameter honesty: production keygen documents the exact ring
     # parameterisation it uses (N=107 -- exact NTRU algebra at feasible
     # pure-Python inversion cost) rather than claiming N=509 while being
