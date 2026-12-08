@@ -15,7 +15,10 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-RUNTIME_DIR = os.path.join(os.path.dirname(__file__), "..", "runtime")
+# Exercise the same runtime crate the pipeline validation stage uses; the
+# import is the explicit link between this direct Rust coverage and
+# scripts.stages.stage18_hpc.stage_hpc.
+from scripts.stages.stage18_hpc import RUNTIME_DIR  # noqa: E402
 
 
 def _run_cargo_tests(filter_str, extra_args=()):

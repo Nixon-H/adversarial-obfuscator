@@ -65,7 +65,9 @@ ALL_FEATURES = {
         "stage_name": "stage_llvm_codegen",
         "impl_module": "llvmgen.lower",
         "runtime_file": None,
-        "test_file": "test_native_compile.py",
+        # Directly exercises lower_ir_to_llvm emission validity; the
+        # previous native-compile test never touched llvmgen.lower.
+        "test_file": "test_llvmgen_float_emission.py",
     },
     "encryption": {
         "cli_flag": "--skip encrypt",
@@ -79,7 +81,7 @@ ALL_FEATURES = {
         "stage_name": "stage_compile_relay",
         "impl_module": "scripts.stages.stage03_compile",
         "runtime_file": None,
-        "test_file": "test_relay.py",
+        "test_file": "test_rust_relay.py",
     },
     "cross_compile": {
         "cli_flag": "--package cross=TARGETS",
@@ -98,7 +100,7 @@ ALL_FEATURES = {
     "runtime_manifest": {
         "cli_flag": None,
         "stage_name": "stage_runtime_manifest",
-        "impl_module": "scripts.stages.stage05_payload_h",
+        "impl_module": "runtime.gen_manifest",
         "runtime_file": None,
         "test_file": "test_runtime_manifest.py",
     },
@@ -112,23 +114,23 @@ ALL_FEATURES = {
     "cfg_flatten": {
         "cli_flag": "--no-cfg-flatten",
         "stage_name": None,
-        "impl_module": "obfuscator.core.pipeline",
+        "impl_module": "obfuscator.core.transforms",
         "runtime_file": None,
-        "test_file": "test_obfuscator.py",
+        "test_file": "test_flatten_entry.py",
     },
     "opaque_predicates": {
         "cli_flag": "--no-opaque-predicates",
         "stage_name": None,
-        "impl_module": "obfuscator.core.pipeline",
+        "impl_module": "obfuscator.core.transforms",
         "runtime_file": None,
-        "test_file": "test_obfuscator.py",
+        "test_file": "test_opaque_predicates_are_true.py",
     },
     "bogus_exceptions": {
         "cli_flag": "--no-bogus-exceptions",
         "stage_name": None,
-        "impl_module": "obfuscator.core.pipeline",
+        "impl_module": "obfuscator.core.transforms",
         "runtime_file": None,
-        "test_file": "test_obfuscator.py",
+        "test_file": "test_linefix_bogus_except_docstring.py",
     },
     "mba_substitutions": {
         "cli_flag": "--no-mba-subs",
@@ -140,23 +142,23 @@ ALL_FEATURES = {
     "string_fragmentation": {
         "cli_flag": "--no-fragment-strings",
         "stage_name": None,
-        "impl_module": "obfuscator.core.pipeline",
+        "impl_module": "obfuscator.core.transforms",
         "runtime_file": None,
-        "test_file": "test_obfuscator.py",
+        "test_file": "test_chacha20_strings.py",
     },
     "unicode_identifiers": {
         "cli_flag": "--no-unicode-ids",
         "stage_name": None,
-        "impl_module": "obfuscator.core.pipeline",
+        "impl_module": "obfuscator.core.transforms",
         "runtime_file": None,
-        "test_file": "test_obfuscator.py",
+        "test_file": "test_rename_not_invertible.py",
     },
     "adversarial_injection": {
         "cli_flag": "--exclude rea.adversarial",
         "stage_name": "stage_adversarial_injection",
-        "impl_module": "scripts.stages.stage09_adversarial",
+        "impl_module": "obfuscator.adversarial",
         "runtime_file": None,
-        "test_file": "test_provenance.py",
+        "test_file": "test_adversarial_deadcode.py",
     },
     "adversarial_loop": {
         "cli_flag": "--research adversarial-loop",
@@ -168,16 +170,16 @@ ALL_FEATURES = {
     "provenance_poisoning": {
         "cli_flag": "--exclude rea.poison",
         "stage_name": "stage_provenance_poison",
-        "impl_module": "scripts.stages.stage10_provenance",
-        "runtime_file": "replay_poison.rs",
+        "impl_module": "scripts.provenance.poisoner",
+        "runtime_file": None,
         "test_file": "test_provenance.py",
     },
     "provenance_removal": {
         "cli_flag": "--exclude rea.poison",
         "stage_name": "stage_provenance_removal",
-        "impl_module": "scripts.stages.stage07_advanced_protection",
+        "impl_module": "obfuscator.provenance",
         "runtime_file": None,
-        "test_file": "test_provenance.py",
+        "test_file": "test_item_fixes.py",
     },
     "cfg_mutation": {
         "cli_flag": "--research cfg-mutation",
@@ -189,16 +191,16 @@ ALL_FEATURES = {
     "class_dispatch": {
         "cli_flag": "--research class-dispatch",
         "stage_name": "stage_class_dispatch",
-        "impl_module": "scripts.stages.stage_class_dispatch",
+        "impl_module": "irgen.class_specializer",
         "runtime_file": None,
         "test_file": "test_class_dispatch.py",
     },
     "rolling_keys": {
         "cli_flag": "--research rolling-keys",
         "stage_name": "stage_rolling_keys",
-        "impl_module": "scripts.stages.stage_rolling_keys",
+        "impl_module": "scripts.binding.crypto_binding",
         "runtime_file": None,
-        "test_file": "test_watermark.py",
+        "test_file": "test_linefix_rolling_keys.py",
     },
     "ssa_mutation": {
         "cli_flag": "--research ssa-mutation",
@@ -352,9 +354,9 @@ ALL_FEATURES = {
     "gpu_hybrid": {
         "cli_flag": "--research gpu-hybrid",
         "stage_name": "stage_gpu_hybrid",
-        "impl_module": "scripts.stages.stage28_gpu_hybrid",
+        "impl_module": "scripts.gpu.hybrid_protection",
         "runtime_file": None,
-        "test_file": "test_gpu_execution.py",
+        "test_file": "test_hybrid_protection.py",
     },
     "micro_fragment": {
         "cli_flag": "--research micro-fragment",
@@ -373,7 +375,7 @@ ALL_FEATURES = {
     "temporal_keys": {
         "cli_flag": "--research temporal-keys",
         "stage_name": "stage_temporal_keys",
-        "impl_module": "scripts.stages.stage32_temporal_keys",
+        "impl_module": "scripts.binding.temporal_key",
         "runtime_file": None,
         "test_file": "test_temporal_key.py",
     },
@@ -487,7 +489,7 @@ ALL_FEATURES = {
         "stage_name": None,
         "impl_module": "scripts.runtime.challenge_response",
         "runtime_file": None,
-        "test_file": "test_attestation.py",
+        "test_file": "test_linefix_challenge_response.py",
     },
     "attestation": {
         "cli_flag": "--research attestation",
@@ -520,7 +522,7 @@ ALL_FEATURES = {
     "fragment_reassembly": {
         "cli_flag": "--research fragment",
         "stage_name": None,
-        "impl_module": None,
+        "impl_module": "scripts.fragment.micro_fragment",
         "runtime_file": None,
         "test_file": "test_microjit.py",
     },
@@ -541,14 +543,14 @@ ALL_FEATURES = {
     "semantic_leakage": {
         "cli_flag": "--verify semantic-leakage",
         "stage_name": "stage_leakage",
-        "impl_module": "scripts.stages.stage_leakage",
+        "impl_module": "scripts.leakage.scorer",
         "runtime_file": None,
         "test_file": "test_leakage.py",
     },
     "plaintext_exposure": {
         "cli_flag": "--verify plaintext-exposure",
         "stage_name": "stage_exposure",
-        "impl_module": "scripts.stages.stage_exposure",
+        "impl_module": "scripts.exposure.metric",
         "runtime_file": None,
         "test_file": "test_exposure.py",
     },
@@ -750,7 +752,7 @@ ALL_FEATURES = {
         "stage_name": "stage_adaptive_classifier_loop",
         "impl_module": "scripts.stages.stage07_advanced_protection",
         "runtime_file": None,
-        "test_file": "test_adaptive_classifier.py",
+        "test_file": "test_item_fixes.py",
     },
     "adaptive_adversarial": {
         "cli_flag": "--research adaptive-adversarial",

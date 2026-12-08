@@ -445,11 +445,25 @@ class TestSelfCheckerReachability:
 
     def test_check_reachability_with_report(self):
         auditor = SelfChecker()
+        # LA-873/LA-880 schema: integer count fields must agree with the
+        # per-feature status rows.  The pre-fix list keys belonged to the
+        # schema the analyzer never emitted and are now correctly rejected
+        # as an internally inconsistent report.
         report = {
             "total_features": 100,
-            "reachable": list(range(80)),
-            "partially_reachable": list(range(10)),
-            "unreachable": list(range(10)),
+            "reachable_count": 80,
+            "partially_reachable_count": 10,
+            "unreachable_count": 10,
+            "features": {
+                f"feature-{i}": {
+                    "status": (
+                        "reachable" if i < 80
+                        else "partially_reachable" if i < 90
+                        else "unreachable"
+                    )
+                }
+                for i in range(100)
+            },
         }
         cat = auditor.check_reachability(report)
         assert cat.score > 0
@@ -463,6 +477,9 @@ class TestSelfCheckerReachability:
         # like that audits as zero-unreachable regardless of content.
         report = {
             "total_features": 10,
+            "reachable_count": 0,
+            "partially_reachable_count": 0,
+            "unreachable_count": 10,
             "features": {
                 f"feature-{i}": {"status": "unreachable"}
                 for i in range(10)
