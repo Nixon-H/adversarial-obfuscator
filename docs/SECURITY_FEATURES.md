@@ -379,6 +379,12 @@ flowchart TD
 
 - **Payload confidentiality** (mandatory): plaintext never exists in a
   memory-readable process. Provided by construction, not by timing.
+- **Linux native-blob staging** (mandatory): the plaintext extension is held
+  only in a memory-backed `memfd_create` inode and reached through
+  `/proc/self/fd/N`; it never has a tempdir directory entry. Linux memfd
+  failure refuses native execution instead of silently re-creating the
+  measured `_nx_*.so` hardlink exposure. Non-Linux hybrid-loader platforms
+  lack this kernel primitive and remain documented tempfile-tier platforms.
 - **Enforcement confidentiality** (best-effort, ceilinged): the stage-0
   enforcement text is readable Python because it must execute before any
   blob exists on disk -- the native blob cannot carry the enforcement root

@@ -263,7 +263,7 @@ sequenceDiagram
     WK->>WK: 3. (born non-dumpable by inheritance) fork-guard returns True (~151)
     WK->>WK: 4. key reconstruction: shares combine, customer mask, effective key (~894)
     WK->>WK: 5. blob decode: zip sections, AEAD verify, fallback XOR chain
-    WK->>WK: 6. native blob written to temp file (mkstemp, delete-on-close)
+    WK->>WK: 6. Linux native blob written to memfd_create inode (no directory entry)
     WK->>NB: 7. dlopen + nx_apply_protections() (~1489) before PyInit
     NB-->>WK: protections bitmask (redundant on Linux, primary on macOS)
     WK->>WK: 8. gates evaluate: vm_check, hostguard, driver blocklist, licence/HWID
@@ -279,6 +279,14 @@ Key facts a reader must not miss:
   worker, which was born non-dumpable. Stage-0 holds only the ciphertext
   the artefact file itself contains. (Deep reference:
   [`SECURITY_FEATURES.md`](SECURITY_FEATURES.md) §3.3b.)
+- **Step 6 is memfd-only on Linux**: the plaintext extension is written to a
+  memory-backed `memfd_create` inode and dlopened through `/proc/self/fd/N`.
+  It never receives a directory entry, so the measured same-uid `_nx_*.so`
+  hardlink attack has no filesystem object to capture. If Linux cannot create
+  the memfd, native loading fails closed rather than falling back to a
+  plaintext tempfile. Non-Linux hybrid-loader platforms do not have this
+  kernel primitive and remain on their existing platform-specific tempfile
+  tier; that is a documented platform limit, not a silent Linux fallback.
 - **Step 7 precedes step 9 by construction**: the loader dlopens the blob,
   calls `nx_apply_protections()` and only then allows module
   initialisation to run payload code — fail-closed if the export is

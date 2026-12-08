@@ -5969,19 +5969,42 @@ NATIVE_LOADER_SOURCE = r'''class {NATIVE_BLOB}_Loader:
     @staticmethod
     def {METHOD_LOAD_ELF}(data):
         try:
-            import importlib.util, tempfile, os, sys, types
-            td = os.path.expanduser("~/.local/share")
-            if not os.path.exists(td): td = None
-            fd, path = tempfile.mkstemp(suffix='.so', dir=td)
-            os.write(fd, data)
-            os.close(fd)
-            spec = importlib.util.spec_from_file_location("payload", path)
-            mod = importlib.util.module_from_spec(spec)
-            sys.modules["payload"] = mod
-            spec.loader.exec_module(mod)
-            try: os.unlink(path)
-            except: pass
-            return mod
+            import importlib.util, os, sys, types
+            from importlib import machinery as _nx_mach
+            # A plaintext ELF must never occupy a filesystem directory entry:
+            # the temp-file form this replaces was recoverable byte-identical
+            # by a same-uid hardlink watcher.  Linux memfd_create gives dlopen
+            # a memory-backed inode through /proc/self/fd/<fd>; if the kernel
+            # cannot provide it, this loader declines the native path rather
+            # than recreating the tempfile exposure.
+            if not hasattr(os, "memfd_create"):
+                return None
+            fd = os.memfd_create("nx-payload", getattr(os, "MFD_CLOEXEC", 0))
+            try:
+                view = memoryview(data)
+                try:
+                    written = 0
+                    while written < len(data):
+                        n = os.write(fd, view[written:])
+                        if n <= 0:
+                            raise OSError("short memfd write")
+                        written += n
+                finally:
+                    view.release()
+                os.lseek(fd, 0, os.SEEK_SET)
+                path = "/proc/self/fd/%d" % (fd,)
+                loader = _nx_mach.ExtensionFileLoader("payload", path)
+                spec = importlib.util.spec_from_file_location(
+                    "payload", path, loader=loader)
+                if spec is None or spec.loader is None:
+                    return None
+                mod = importlib.util.module_from_spec(spec)
+                sys.modules["payload"] = mod
+                spec.loader.exec_module(mod)
+                return mod
+            finally:
+                try: os.close(fd)
+                except: pass
         except: return None
     @staticmethod
     def {METHOD_LOAD_PE}(data):

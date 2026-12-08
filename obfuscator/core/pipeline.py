@@ -4171,10 +4171,60 @@ def _load_native():
             _nx_mlock(blob_data)
         except Exception:
             pass
-        fd, path = tempfile.mkstemp(suffix=ext, prefix="_nx_")
-        with os.fdopen(fd, "wb") as f:
-            f.write(bytes(blob_data))
-        fpath = path 
+        if "linux" in system:
+            # Linux native blobs must never occupy a filesystem directory
+            # entry.  The pre-memfd form wrote the plaintext module as
+            # `_nx_*.so`; a same-uid watcher hardlinked that path during the
+            # payload window and recovered the byte-identical ELF even though
+            # the loader later overwrote and unlinked it.  memfd_create gives
+            # an anonymous memory-backed inode, and dlopen accepts it through
+            # /proc/self/fd/<fd>.  There is no compatibility fallback to a
+            # tempfile here: on Linux that fallback is the vulnerability.
+            try:
+                if not hasattr(os, "memfd_create"):
+                    raise OSError("memfd_create unavailable")
+                fd = os.memfd_create(
+                    "nx-payload", getattr(os, "MFD_CLOEXEC", 0))
+                _nx_view = memoryview(blob_data)
+                try:
+                    _nx_written = 0
+                    while _nx_written < len(blob_data):
+                        _nx_n = os.write(fd, _nx_view[_nx_written:])
+                        if _nx_n <= 0:
+                            raise OSError("short memfd write")
+                        _nx_written += _nx_n
+                finally:
+                    _nx_view.release()
+                os.lseek(fd, 0, os.SEEK_SET)
+                path = "/proc/self/fd/%d" % (fd,)
+                fpath = None
+            except Exception as _nx_memfd_err:
+                try:
+                    if fd is not None:
+                        os.close(fd)
+                except Exception:
+                    pass
+                fd = None
+                globals()["_NX_LAST_LOAD_ERR"] = (
+                    "linux memfd staging failed: %s: %s"
+                    % (type(_nx_memfd_err).__name__, _nx_memfd_err))
+                return None
+        else:
+            fd, path = tempfile.mkstemp(suffix=ext, prefix="_nx_")
+            try:
+                with os.fdopen(fd, "wb") as f:
+                    # Ownership moved to the file object as soon as fdopen
+                    # succeeded; this prevents a double-close in the error path.
+                    fd = None
+                    f.write(bytes(blob_data))
+            except Exception:
+                try:
+                    if fd is not None:
+                        os.close(fd)
+                except Exception:
+                    pass
+                raise
+            fpath = path
         try:
             from importlib import machinery as _nx_mach
             # MODULE NAME MUST MATCH THE .so EXPORT (audit 2026-11-18).
@@ -4308,6 +4358,11 @@ def _load_native():
             _nx_munlock_all()
         except Exception:
             pass
+        if fd is not None:
+            try:
+                os.close(fd)
+            except Exception:
+                pass
         if fpath is not None:
             if os.path.exists(fpath):
                 try: 
