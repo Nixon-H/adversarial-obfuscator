@@ -2,9 +2,11 @@
 __init__.py
 
 Purpose:
-Package initializer for the runtime security module. Exports the
-ChallengeResponse protocol and PythonORAM implementation for use
-by other components in the protection pipeline.
+Package initializer for the runtime security module. This initializer is
+intentionally empty: ChallengeResponse and PythonORAM live in their concrete
+submodules and are NOT re-exported here. Import them from
+``scripts.runtime.challenge_response`` or ``scripts.runtime.oram_sim``
+directly.
 
 Architectural Role:
 Serves as the namespace package for runtime-level security primitives

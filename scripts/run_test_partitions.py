@@ -6,12 +6,12 @@ import argparse
 import json
 import os
 from pathlib import Path
-import re
 import signal
 import subprocess
 import sys
 import tempfile
 import time
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = Path(os.environ.get("TEST_PARTITION_PYTEST_RUNNER", ROOT / "scripts" / "run_pytest.py")).resolve()
@@ -120,11 +120,39 @@ def partitions(files: list[Path]) -> dict[str, list[Path]]:
     return groups
 
 
+def _junit_counts(path: Path) -> tuple[dict[str, int], str | None]:
+    """Extract pytest result counts from structured JUnit XML.
+
+    LA-838: console-summary regexes miscount plugin/localized/wrapped output.
+    pytest's built-in JUnit emitter is the stable machine-readable result
+    channel already available in every supported pytest installation.
+    """
+    try:
+        root = ET.parse(path).getroot()
+    except (OSError, ET.ParseError) as exc:
+        return {}, "%s: %s" % (type(exc).__name__, exc)
+    suites = [root] if root.tag == "testsuite" else list(root.iter("testsuite"))
+    if not suites:
+        return {}, "no testsuite element"
+    totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
+    for suite in suites:
+        for key in totals:
+            try:
+                totals[key] += int(suite.attrib.get(key, "0"))
+            except ValueError:
+                return {}, "non-integer %s count" % key
+    totals["passed"] = max(
+        0, totals["tests"] - totals["failures"] - totals["errors"] - totals["skipped"])
+    return totals, None
+
+
 def run_partition(name: str, files: list[Path], timeout: int, test_timeout: int, out_dir: Path) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     output_path = out_dir / f"{name}.log"
+    junit_path = out_dir / f"{name}.junit.xml"
     command = [
         sys.executable, str(RUNNER), "-q", "--tb=short", "-p", "no:cacheprovider",
+        f"--junitxml={junit_path}",
         *[str(path.relative_to(ROOT)) for path in files],
     ]
     env = dict(os.environ)
@@ -161,11 +189,7 @@ def run_partition(name: str, files: list[Path], timeout: int, test_timeout: int,
             returncode = 124
     duration = time.monotonic() - started
     text = output_path.read_text(encoding="utf-8", errors="replace")
-    counts = {}
-    for count, label in re.findall(
-        r"(\d+) (passed|failed|skipped|xfailed|xpassed|errors?|deselected)", text
-    ):
-        counts[label] = int(count)
+    counts, counts_error = _junit_counts(junit_path)
     return {
         "name": name,
         "file_count": len(files),
@@ -174,8 +198,11 @@ def run_partition(name: str, files: list[Path], timeout: int, test_timeout: int,
         "timed_out": returncode == 124,
         "duration_seconds": round(duration, 3),
         "counts": counts,
+        "counts_source": "pytest-junitxml",
+        "counts_error": counts_error,
         "output_tail": text[-4000:],
         "log": str(output_path),
+        "junit_xml": str(junit_path),
     }
 
 

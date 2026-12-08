@@ -11,11 +11,12 @@ Architectural Role:
     file at start-up; this module is what writes it, at build time,
     from the binary that was just built.
 
-    The value is the CRC32 of the executable segment **exactly as the
-    kernel maps it**: the PT_LOAD with PF_X, page-aligned at both ends,
-    read from the file and zero-padded if the segment is shorter than
-    its memory image. ``verify_text_section`` hashes that same range
-    from ``/proc/self/maps``, so the two agree by construction.
+    The persisted integrity baseline is the CRC32/SHA-256 pair of the
+    **whole binary file**. The runtime reads ``/proc/self/exe`` and hashes
+    that same byte range. ``executable_segment()`` below is a validated
+    ELF-analysis helper retained for diagnostics and parser tests; it is
+    deliberately not the runtime integrity baseline, and its fixed-page
+    reconstruction contract must not be wired back into ``expected_crc``.
 
 Security Relevance:
     An integrity check with no expected value is decoration. This is

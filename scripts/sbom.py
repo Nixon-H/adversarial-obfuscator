@@ -35,10 +35,30 @@ _PIN_RE = re.compile(
 _COMMENT_RE = re.compile(r"\s+#.*$")
 
 
+def split_extras(name):
+    """Return ``(base_name, sorted_extras)`` for a requirement name."""
+    base, sep, rest = name.partition("[")
+    if not sep or not rest.endswith("]"):
+        return base.strip(), []
+    extras = sorted({part.strip().lower() for part in rest[:-1].split(",") if part.strip()})
+    return base.strip(), extras
+
+
 def canonical_name(name):
     """PEP 503-ish normalization for metadata lookups (no `packaging` dep)."""
-    base = name.split("[", 1)[0]
+    base, _extras = split_extras(name)
     return re.sub(r"[-_.]+", "-", base).lower()
+
+
+def requirement_identity(name):
+    """Deduplication identity preserving dependency extras.
+
+    LA-858: collapsing ``pkg[a]`` and ``pkg[b]`` to ``pkg`` erased the
+    resolution reason and merged distinct requirements.  Extras are part of
+    the identity; metadata lookup still uses the canonical base distribution.
+    """
+    base, extras = split_extras(name)
+    return canonical_name(base), tuple(extras)
 
 
 def parse_requirements(path, return_skipped=False):
@@ -118,16 +138,20 @@ def build_sbom(requirements_path):
     seen = set()
     packages = []
     for name, pin in pins:
-        key = canonical_name(name)
+        base_name, extras = requirement_identity(name)
+        key = (base_name, extras)
         if key in seen:
             continue
         seen.add(key)
-        installed = installed_version(name)
+        installed = installed_version(base_name)
         entry = {
-            "name": key,
-            "version": resolve_version(name, pin),
+            "name": base_name,
+            "version": resolve_version(base_name, pin),
             "source": "requirements.txt",
         }
+        if extras:
+            entry["extras"] = list(extras)
+            entry["requirement"] = "%s[%s]" % (base_name, ",".join(extras))
         if installed is not None:
             entry["installed_version"] = installed
             # LA-855: divergence between the pin and the environment is
@@ -142,16 +166,21 @@ def build_sbom(requirements_path):
     # LA-856: CycloneDX identity fields so standard consumers can ingest
     # and correlate.  Components mirror the package entries in
     # CycloneDX shape with purl identifiers.
-    components = [
-        {
+    components = []
+    for p in packages:
+        purl = "pkg:pypi/%s@%s" % (p["name"], p["version"])
+        if p.get("extras"):
+            purl += "?extras=" + ",".join(p["extras"])
+        comp = {
             "type": "library",
-            "bom-ref": "pkg:pypi/%s@%s" % (p["name"], p["version"]),
+            "bom-ref": purl,
             "name": p["name"],
             "version": p["version"],
-            "purl": "pkg:pypi/%s@%s" % (p["name"], p["version"]),
+            "purl": purl,
         }
-        for p in packages
-    ]
+        if p.get("extras"):
+            comp["extras"] = list(p["extras"])
+        components.append(comp)
     return {
         "bomFormat": "CycloneDX",
         "specVersion": "1.5",
