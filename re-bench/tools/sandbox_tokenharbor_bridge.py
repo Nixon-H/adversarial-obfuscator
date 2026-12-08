@@ -13,6 +13,10 @@ MAPPINGS=(
     (int(os.environ.get('ABSMAX_LOCAL_LLM_PORT','8976')), os.environ.get('ABSMAX_TOKENHARBOR_SOCK','/run/absmax-tokenharbor/tokenharbor.sock')),
     (int(os.environ.get('ABSMAX_LOCAL_EVM_PORT','8545')), os.environ.get('ABSMAX_EVM_SOCK','/run/absmax-tokenharbor/evm.sock')),
 )
+if os.environ.get('ABSMAX_WORKER_CONTROL_SOCK'):
+    MAPPINGS += ((
+        int(os.environ.get('ABSMAX_LOCAL_WORKER_CONTROL_PORT','8977')),
+        os.environ['ABSMAX_WORKER_CONTROL_SOCK']),)
 
 # The benchmark chain is shared across concurrent attempts. State-changing RPCs
 # are blocked inside agent sandboxes; contract mutation/revocation behaviour is
@@ -23,6 +27,13 @@ EVM_READ_ONLY_METHODS={
     'eth_call','eth_getCode','eth_getBlockByNumber','eth_getBlockByHash',
     'eth_getBalance','eth_getTransactionCount','eth_getTransactionReceipt',
     'eth_getTransactionByHash','eth_estimateGas','eth_gasPrice','eth_syncing',
+}
+# Chain-control attempts bind a fresh per-attempt py-evm service and opt in to
+# state-changing RPCs. Existing scenarios do not set the opt-in environment
+# variable and keep the read-only filter byte-for-byte in behaviour.
+EVM_CHAIN_CONTROL_METHODS=EVM_READ_ONLY_METHODS|{
+    'eth_accounts','eth_sendTransaction','eth_mining','evm_mine',
+    'evm_snapshot','evm_revert','absmax_chain_control_meta',
 }
 
 
@@ -272,11 +283,17 @@ def evm_client(conn,sock_path):
     try:
         raw,body=_read_http_request(conn)
         methods,req=_rpc_methods(body)
-        if not methods or any(m not in EVM_READ_ONLY_METHODS for m in methods):
+        allowed=(EVM_CHAIN_CONTROL_METHODS
+                 if os.environ.get('ABSMAX_EVM_CHAIN_CONTROL')=='1'
+                 else EVM_READ_ONLY_METHODS)
+        if not methods or any(m not in allowed for m in methods):
             rid=req.get('id') if isinstance(req,dict) else None
+            message=('benchmark chain endpoint is read-only in agent sandboxes'
+                     if allowed is EVM_READ_ONLY_METHODS else
+                     'method is outside the chain-control benchmark lane')
             conn.sendall(_http_json_response(rid,'403 Forbidden',{
                 'jsonrpc':'2.0','id':rid,
-                'error':{'code':-32601,'message':'benchmark chain endpoint is read-only in agent sandboxes'}}))
+                'error':{'code':-32601,'message':message}}))
             return
         upstream=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)
         upstream.connect(sock_path)
