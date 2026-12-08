@@ -268,7 +268,7 @@ _SEMANTIC_PATTERNS = {
     "always true", "empty pass", "NotImplemented", "return True unconditionally",
     "empty verifier", "empty except", "always valid", "fake assertion",
     "empty function body", "hardcoded proof", "empty test", "skip test",
-    "mock all", "constant result", "unconditional except",
+    "mock security", "mock all", "constant result", "unconditional except",
     "false security check", "empty benchmark", "hardcoded score",
     "hardcoded benchmark",
 }
@@ -333,6 +333,50 @@ def _contains_security_call(nodes) -> bool:
             if any(k in name.lower() for k in ("verify", "check", "prove", "validate")):
                 return True
     return False
+
+
+_MOCK_TERMS = frozenset({"mock", "mocked", "simulated", "simulation"})
+_SECURITY_CONTEXT_TERMS = frozenset({
+    "security", "secure", "verify", "verifier", "verification", "validate",
+    "validation", "proof", "prove", "protect", "protected", "protection",
+    "authentication", "authenticity", "integrity", "licence", "license",
+})
+
+
+class _LineRef:
+    """Duck-typed line carrier for evidence found outside the AST."""
+
+    def __init__(self, lineno):
+        self.lineno = lineno
+
+
+def _is_mock_security_confession(comment: str) -> bool:
+    """Whether a comment directly admits that a security control is mocked.
+
+    The old regex treated every occurrence of the word ``mock`` in every
+    comment as critical evidence.  That flagged explanatory prose about mock
+    mechanics -- including this detector's own documentation of when mocking
+    is legitimate -- while adding no semantic precision.  A confession needs
+    the mock/simulation term and the security context in close proximity (or
+    an explicit ``mock:``/``simulated:`` admission tied to an unreality claim).
+    """
+    words = re.findall(r"[a-z]+", comment.lower())
+    mock_positions = [i for i, word in enumerate(words) if word in _MOCK_TERMS]
+    if not mock_positions:
+        return False
+    security_positions = [
+        i for i, word in enumerate(words) if word in _SECURITY_CONTEXT_TERMS
+    ]
+    if any(abs(mock_pos - security_pos) <= 5
+           for mock_pos in mock_positions
+           for security_pos in security_positions):
+        return True
+    lowered = comment.lower()
+    explicit_marker = re.search(
+        r"\b(?:mock|mocked|simulated|simulation)\s*:", lowered)
+    unreality = ("not real" in lowered or "not actually" in lowered
+                 or "fake" in words or "placeholder" in words)
+    return bool(explicit_marker and unreality and security_positions)
 
 
 def _semantic_findings(content: str, fpath: str, requested: set) -> dict:
@@ -421,6 +465,16 @@ def _semantic_findings(content: str, fpath: str, requested: set) -> dict:
             proof_names = {"proof", "verified", "passed", "valid", "success"}
             if _is_const(value, True) and any(n in proof_names or n.endswith("_verified") or n.endswith("_passed") for n in names):
                 add("hardcoded proof", node)
+            simulation_flag = any(
+                n in {"simulation", "simulation_mode", "simulation_enabled",
+                      "use_simulation", "mock_security", "security_mock",
+                      "security_simulation"}
+                or n.endswith(("_simulation", "_simulation_mode",
+                               "_simulation_enabled", "_mock_security",
+                               "_security_mock"))
+                for n in names)
+            if _is_const(value, True) and simulation_flag:
+                add("mock security", node)
             if any(n == "benchmark" or n.endswith("_benchmark") for n in names) and isinstance(value, ast.Dict):
                 for key, val in zip(value.keys, value.values):
                     if isinstance(key, ast.Constant) and key.value == "mean" and isinstance(val, ast.Constant) and isinstance(val.value, (int, float)):
@@ -515,6 +569,23 @@ def _semantic_findings(content: str, fpath: str, requested: set) -> dict:
                 add("skip test", node)
 
     Visitor().visit(tree)
+
+    # Comment confessions are lexical evidence, not AST nodes.  Classify the
+    # comment text itself; merely discussing test doubles in explanatory
+    # prose is not a boundary admission.
+    if "mock security" in requested:
+        import io as _io
+        import tokenize as _tokenize
+        try:
+            comment_tokens = list(
+                _tokenize.generate_tokens(_io.StringIO(content).readline))
+        except (_tokenize.TokenError, IndentationError, SyntaxError):
+            # ast.parse already succeeded above, so this is defensive only.
+            comment_tokens = []
+        for tok in comment_tokens:
+            if (tok.type == _tokenize.COMMENT
+                    and _is_mock_security_confession(tok.string)):
+                add("mock security", _LineRef(tok.start[0]))
 
     # File-level mock evidence: mocking is legitimate unit-test machinery.
     # It becomes false-confidence evidence only when mock patching replaces

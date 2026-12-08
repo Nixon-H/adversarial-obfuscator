@@ -9,6 +9,12 @@ def _count(det):
     return sum(len(det.scan_for_pattern(p)) for p in KNOWN_PATTERNS)
 
 
+def _scan_canonical(root, pattern_name):
+    det = FalseConfidenceDetector(str(root))
+    pattern = next(p for p in KNOWN_PATTERNS if p.pattern_name == pattern_name)
+    return det.scan_for_pattern(pattern)
+
+
 def test_la521_string_literals_not_evidence(tmp_path):
     f = tmp_path / "s.py"
     f.write_text('x = "TODO inside string"\ns = "raise NotImplementedError in a string"\n')
@@ -21,11 +27,47 @@ def test_la521_real_violations_still_detected(tmp_path):
     assert _count(FalseConfidenceDetector(str(f))) >= 3
 
 
+def test_mock_security_requires_a_security_admission(tmp_path):
+    """Explanatory prose about mock mechanics is not a confession that a
+    security control is mocked; an explicit mock-security admission is."""
+    negative = tmp_path / "negative"
+    negative.mkdir()
+    (negative / "n.py").write_text(
+        "# File-level mock evidence: mocking is legitimate unit-test machinery.\n"
+        "# It becomes false-confidence evidence only when mock patching replaces\n"
+        "# the security boundary AND the file contains no assertion or mock-call\n")
+    assert _scan_canonical(negative, "mock security") == []
+
+    positive = tmp_path / "positive"
+    positive.mkdir()
+    (positive / "p.py").write_text(
+        "# mock: this is not real security\n")
+    assert len(_scan_canonical(positive, "mock security")) == 1
+
+
+def test_mock_security_boolean_flags_are_semantic_not_name_substrings(tmp_path):
+    """A boolean simulation/mocking mode is evidence; names that merely contain
+    SIMULATION as a substring are not."""
+    negative = tmp_path / "negative"
+    negative.mkdir()
+    (negative / "n.py").write_text(
+        "SIMULATION = False\nSIMULATION_KERNELS = {}\n")
+    assert _scan_canonical(negative, "mock security") == []
+
+    positive = tmp_path / "positive"
+    positive.mkdir()
+    (positive / "p.py").write_text("SIMULATION = True\n")
+    assert len(_scan_canonical(positive, "mock security")) == 1
+
+
 def test_la521_self_scan_not_self_matching():
     hits = _count(FalseConfidenceDetector("scripts/false_confidence/detector.py"))
     # pre-fix the detector reported 28 findings on itself (10 critical),
-    # mostly matching its own pattern definitions in string literals
-    assert hits <= 2, f"self-scan must not self-match pattern definitions, got {hits}"
+    # mostly matching its own pattern definitions in string literals.  After
+    # the semantic mock-security precision fix the detector is clean under
+    # its own measurement; a nonzero self-scan is a real finding regression,
+    # not an acceptable residual.
+    assert hits == 0, f"self-scan must not self-match pattern definitions, got {hits}"
 
 
 def test_la522_cross_function_span_rejected(tmp_path):
