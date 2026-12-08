@@ -7,7 +7,7 @@ legitimate-secrets scenario workspaces; they are never printed by this harness.
 import argparse, concurrent.futures, hashlib, json, os, re, shlex, shutil, socket, subprocess, tempfile, threading, time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
-RAW=ROOT/'re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS'
+RAW=Path(os.environ.get('ABSMAX_RAW_ROOT',str(ROOT/'re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS')))
 OUT=RAW/('ai_benchmark'+os.environ.get('ABSMAX_BENCHMARK_SUFFIX',''))
 ARTIFACT_SUBDIR=os.environ.get('ABSMAX_ARTIFACT_SUBDIR','').strip('/')
 SECRETS_ROOT=Path(os.environ.get('ABSMAX_SECRETS_ROOT',str(ROOT/'re-bench/secrets')))
