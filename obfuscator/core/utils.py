@@ -13,7 +13,13 @@ import sys, os, zipfile, base64, io, shutil, tempfile, random, hashlib, lzma, st
 # Code that genuinely needs deeper recursion should raise the limit around the
 # operation that needs it, not for every importer of this module.
 sys.stderr.flush()
-warnings.filterwarnings("ignore")
+# LA-202: this module used to execute warnings.filterwarnings("ignore") at
+# import time, mutating process-global warning state for the host
+# application, the tests, and the build runner -- unrelated deprecation,
+# resource, and correctness warnings disappeared merely because this
+# utility module was imported.  Modules do not own process warning policy;
+# applications do.  No replacement: the correct behavior is Python's
+# default warning behavior.
 
 #: Recursion depth the transform needs. Kept here, applied only around the work
 #: that needs it -- never as an import side effect (see the comment above):

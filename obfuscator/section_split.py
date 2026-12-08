@@ -1210,10 +1210,20 @@ LOADER_STREAM_SOURCE = '''def {FUNC}(pack_b85, key):
             if not getattr(dec, "eof", False):
                 raise ValueError("truncated zstd section stream")
         else:
-            try:
+            # LA-201: bz2/lzma decompressors do not provide the zlib-style
+            # flush() shape, so the old try/except-pass both hid that fact
+            # and skipped the truncation check entirely: a truncated BZ2 or
+            # LZMA stream yielded a partial `out` accepted as valid.  Every
+            # stdlib streaming decompressor (zlib decompressobj, BZ2, LZMA)
+            # exposes .eof -- a complete stream MUST end exactly at end of
+            # stream, so eof False after the final section means the stream
+            # was truncated and the output is incomplete: fail closed.
+            if hasattr(dec, "flush"):
                 out.extend(dec.flush())
-            except Exception:
-                pass
+            if not getattr(dec, "eof", False):
+                raise ValueError(
+                    "truncated compressed section stream: decompressor "
+                    "never reached end of stream")
         return out
     except Exception:
         return None
