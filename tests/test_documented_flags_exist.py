@@ -79,7 +79,11 @@ def _other_tool_flags():
                 # build CLI. Their flags are real; the guard just had not been
                 # told where to look.
                 "scripts/transfer/artefact_gate.py",
-                "scripts/transfer/reproduce.py"):
+                "scripts/transfer/reproduce.py",
+                # The offline licence-token CLI (issue/verify/pubkey), whose
+                # flags LICENSING.md and CLI.md document. Same class: real
+                # user-facing parser the guard had not been told about.
+                "obfuscator/licensing.py"):
         path = os.path.join(ROOT, rel)
         if not os.path.exists(path):
             continue

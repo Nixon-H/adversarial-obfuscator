@@ -53,7 +53,7 @@ def test_cli_doc_has_the_generated_markers():
 
 
 def test_loader_reference_is_not_stale():
-    """The loader CLI has its own 69-flag surface, documented the same way."""
+    """The loader CLI has its own flag surface, documented the same way."""
     proc = _gen("--check")
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "loader" in proc.stdout, proc.stdout
@@ -89,6 +89,6 @@ def test_inert_flags_carry_a_warning(name):
          if l.startswith(f"| `--{name}")), None)
     assert row is not None, f"--{name} missing from the generated reference"
     markers = ("Inert", "Archived", "Build-time only", "Partial seeding only",
-               "Reproducibility seed", "Lowering-kernel seed only",
+               "Reproducibility seed", "PyTOC-path seed only",
                "Structure only")
     assert any(m in row for m in markers), row

@@ -5,26 +5,32 @@ they write to different places.
 
 | Entry point | Output | What it is for |
 |---|---|---|
-| `python3 scripts/build.py --payload P` | `build/<name>_obfuscated.py` | the source emitter: AST ladder, lowering, IR/LLVM, encryption, packaging |
+| `python3 scripts/build.py --payload P` | `build/<name>_obfuscated.py` | the source emitter: AST ladder, semantic lowering, IR/LLVM, encryption, packaging |
 | `python3 -m obfuscator.core.pipeline build P` | `<dirname(P)>/dist/<name>_protected.py` (+ `_dbg`), `nixon_core.so`, cert | the packed loader: counter-REA, section splitting, licensing, attestation |
 
 For task-oriented examples, see [`USER_GUIDE.md`](USER_GUIDE.md). For the
 minimum build with no toolchain, see the quick start in
-[`../README.md`](../README.md).
+[`../README.md`](../README.md). For what each feature *is*, see
+[`FEATURES.md`](FEATURES.md); this document is the spelling and default
+authority, not the mechanism catalog.
+
+Verified against the live parsers on 2026-12-08.
 
 ## Which entry point do I want?
 
 - **AST/advanced-protection obfuscation only, no external toolchain:** `scripts/build.py`
   with `--skip irgen llvmgen encrypt relay extras generate-payload-h` (the stages
   are unified under one `--skip` flag since the 2026-11-12 flag consolidation —
-  there are no per-stage `--skip-*` spellings; this sentence itself was stale
-  until 2026-12-03). Advanced-protection features from `config/default.json`
-  still run; add `--exclude advanced-protection` for the ladder alone.
+  there are no per-stage `--skip-*` spellings). Advanced-protection features from
+  `config/default.json` still run; there is no longer any way to exclude them
+  (see the next section).
 - **Full source pipeline (IR, LLVM, encryption, Rust relay):**
   `scripts/build.py` without the skips; needs `cargo`, `gcc`, `llc`.
 - **Licensing, trial, HWID, watermark, section splitting, loader gates:** the
   packed loader (`python3 -m obfuscator.core.pipeline build`). The source
-  emitter has no payload key, so it refuses those flags.
+  emitter has no payload key, so it refuses those flags — `--access` on
+  `scripts/build.py` is a hard error with a pointer to the loader CLI, not a
+  silent no-op.
 
 `-o` on `scripts/build.py` is a staging path, not the final output. The artefact
 is always packaged as `build/<payload>_obfuscated.py`; writing outside the build
@@ -34,21 +40,256 @@ directory is refused unless `--force-output` is given.
 to the console. The loader CLI writes `build.log` unless you set
 `NIXON_LOG_REDIRECT=0`.
 
+## The security-default posture (2026-12-08)
+
+The first security-default increment (commits `f96dfa03`, `dd9bf835`) inverted
+the control philosophy: **protection is not optional**. A protection tool whose
+strongest posture is opt-in ships the weakest posture to every user who does not
+read the whole manual, so the defaults are now the protected artefact and the
+remaining controls select cost tradeoffs, not protection removal.
+
+Unconditional in every build, on both pipelines:
+
+- the data-layout obfuscation pass (level 3), the function-intent renaming pass,
+  and the speculation-resistant pass — these existed as opt-in `--transforms`
+  tokens before the increment and are now simply part of the pipeline;
+- the advanced-protection feature set from `config/default.json`;
+- the six canonical AST base transforms at the default ladder level (O5);
+- counter-REA shields at `maximum` intensity (both pipelines);
+- semantic lowering with family spec `all` — every implemented lowering family;
+- SMT semantic validation in the non-fatal mode (source emitter);
+- function-level virtualisation (`--vm-dispatch`, default `alternate` in the
+  native pipeline) — there is no off opt-out; the family selectors `a`, `b`,
+  `alternate` choose the dispatcher shape and anything else fails closed.
+
+Deleted because they existed purely to weaken security posture:
+
+- the retired `--no-cfg-flatten` and `--no-opaque-predicates` opt-outs, plus the
+  retired `--no-bogus-exceptions`, `--no-mba-subs`, `--no-fragment-strings`, and
+  retired `--no-unicode-ids` per-transform opt-outs;
+- the retired `--exclude transforms.*` and `--exclude advanced-protection`
+  escape families;
+- the retired protection tokens `data`, `data-level`, `function-intent`,
+  `speculation`, `struct`, and `struct-level` under the loader's `--transforms`
+  (what remains there is operational: `remote*`, `string-key-env` — see the
+  generated loader table);
+- the retired `--transforms` flag on `scripts/build.py` itself (the native
+  pipeline never had operational tokens to keep).
+
+What still legitimately weakens a build, by design:
+
+- `--opt-level` below 5 is the informed-choice ladder: it resolves fewer of the
+  17 canonical transform bits (semantics below). O0 is the explicit minimal
+  debug tier, not a silent default.
+- `--lowering none` / `--lowering -family` is the documented cost-tradeoff
+  opt-out: lowering is measured at 1.46×–3.84× per-op overhead
+  (`scripts/benchmark/lowering_perf.py`), and a performance-critical payload may
+  deliberately pay less.
+- `--validate false` opts out of the SMT validation *cost* (the assurance, not
+  a protection pass).
+- `--anti-rea-level stealth|balanced|off` and `--exclude rea.FAMILY` lower or
+  selectively disable the *deception* layers — counter-REA is a time-wasting
+  objective, not a cryptographic boundary, so per-family control remains.
+- `--exclude integrity.snapshot` / `integrity.stdlib-audit` /
+  `integrity.audit-hook` on the loader omit one default-on integrity gate each.
+
+The `obfuscate` subcommand's weakest-posture trap is closed (`dd9bf835`): the
+bare invocation used to write explicit `False` for the six transform flags into
+the options dict, overriding the transformer's secure defaults, so the command
+that looked like the safe one produced the weakest output in the product. The
+flags are deleted; the transforms are unconditional there too.
+
+## `--opt-level` semantics (O0–O5)
+
+The ladder is defined in `obfuscator/opt_levels.py::resolve` over the 17
+canonical flags in `obfuscator/opt_levels.py::ALL_FLAGS` — six pipeline base
+flags plus eleven extras. Levels are monotonic: each is a superset of the
+previous one. [`FEATURES.md`](FEATURES.md) §3.1 maps each canonical flag to its
+implementing transform; the membership table is:
+
+| Level | Name | Base flags (6) | Extra flags enabled |
+|---|---|---|---|
+| 0 | none | all off | none |
+| 1 | safe | all on | `minify` |
+| 2 | balanced | all on | + `junk`, `const_unfold`, `call_indirection`, `reflection` |
+| 3 | strong | all on | + `decoys` |
+| 4 | recommended | all on | + `dataflow`, `provenance` |
+| 5 | aggressive | all on | + `watermark`, `variant_pool`, `fragmentation` (all 11 extras) |
+
+The six base flags are `cfg_flatten`, `opaque_predicates`, `bogus_exceptions`,
+`mba_subs`, `fragment_strings`, `unicode_ids`. An honest caveat from the
+implementation: the top four extras (`watermark`, `variant_pool`,
+`fragmentation`, `provenance`) are *feature-family bits* whose realisation
+depends on downstream stages, so O4 and O5 are close in byte-level effect on the
+source emitter today; the benchmark maximum-posture lanes build at O5 and the
+default follows them.
+
+How the level applies differs by entry point:
+
+- **`scripts/build.py`:** `--opt-level` defaults to **5** since 2026-12-08
+  (previously 4), so a bare build is the maximum ladder. Because the default is
+  always set, the ladder decides all 17 canonical bits in every emitter build;
+  explicit per-transform flags no longer exist to override it.
+- **The packed loader:** `--opt-level` defaults to *absent*, and an absent level
+  applies the **full transform set** (the loader's historical behaviour).
+  Passing a level re-resolves the 17 ladder-controlled bits from it — so
+  `--opt-level 5` on the loader is redundant, and `--opt-level 0` is the
+  explicit minimal debug tier there as well. Flags the ladder does not control
+  (the loader's structural requirements) are untouched either way.
+- **`obfuscate` subcommand:** same rule — a level decides the canonical flags;
+  without it the unconditional defaults apply.
+- Level 0 also resolves `vm_dispatch` off (the explicit minimal tier), but the
+  always-on correctness/packaging passes still change bytes: `--opt-level 0` is
+  **not** a byte-identical copy. `--skip obfuscate` is the copy path.
+
+## The `--verify` lane namespace
+
+`scripts/build.py --verify NAME [NAME ...]` runs verification, measurement, and
+reporting lanes. **A report is not protection**: these lanes produce evidence
+about the build; they do not make the artefact harder to break. There are 64
+lanes registered in `scripts/build.py::_VERIFY_CATALOG`; the per-lane catalog
+with implementation anchors is [`FEATURES.md`](FEATURES.md) §13 and is not
+duplicated here.
+
+Mechanics (implemented in `scripts/build.py::_run_report_namespace`):
+
+- `--verify all` expands the whole catalog inline, except the deliberately
+  mutating lane `update-baseline`;
+- `no-<name>` negates an expanded or explicit entry, so
+  `--verify all no-benchmark` works;
+- `key=value` tunes a lane parameter, e.g. `--verify security-gates
+  gate-threshold=0.8` or `--verify confidence-interval confidence-level=0.99`.
+  Tunable parameters: `attack-store`, `artifacts-output`, `benchmark-model`,
+  `confidence-level` (0.95), `coverage-output`, `gate-threshold`,
+  `knowledge-graph-output`, `max-cpu-overhead` (20.0), `max-size-mult` (3.0),
+  `min-resilience`, `min-security` (0.5), `require-live-features`,
+  `verification-bundle-output`.
+
+Both space- and comma-separated values work (`--verify reality-score,metrics`).
+
+## The `--research` lane namespace
+
+`scripts/build.py --research NAME [NAME ...]` runs experimental/sidecar phases —
+the ones that write `build/` metadata but do not change the artefact (where they
+do change it, the catalog entry says so). There are 57 lanes registered in
+`scripts/build.py::_RESEARCH_CATALOG`; the per-lane catalog is
+[`FEATURES.md`](FEATURES.md) §14.
+
+Same mechanics as `--verify`: `all` expansion, `no-<name>` negation,
+`key=value` tuning (`genome-generations`, `genome-population`,
+`fragment-size`, `ssa-variants`, `tee-type`, `remote-unlock-ttl`, … — the
+parameter defaults are in `scripts/build.py::_RESEARCH_PARAMS`).
+
+Seven lanes are **on by default** because they are non-destructive, cheap,
+non-cancelling, and consumed by the evidence chain: `gpu-hybrid`,
+`uarch-watermark`, `uarch-diversity`, plus the IR/LLVM-dependent `fhe-vm`,
+`io-research`, `kernel-assist`, and `rop` — the last four stand down
+automatically in stage-skipping builds rather than erroring (graceful
+degradation in `scripts/build.py::_degrade_unsupported_defaults`). Opt out
+per-feature with `--research no-<name>`.
+
+## The canonical absolute-maximum invocation
+
+The benchmark maximum-posture lanes are built by
+`re-bench/tools/build_absolute.py`; its profiles are the canonical "strongest
+configuration" invocations, measured in the ABSOLUTE MAXIMUM campaigns rather
+than assembled by hand. The common spine (all profiles):
+
+```bash
+python3 -m obfuscator.core.pipeline build payload.py \
+  --watermark NX-ABS-MAX-CIPHER-001 \
+  --opt-level 5 \
+  --transforms string-key-env=NX_SEAL_SHARD \
+  --access trial=45d expire=<DATE> hwid=<HWID> hwid-lock kod hostguard \
+          driver-check name-gate rename-internal bind-mac vm-threshold=65 \
+  --licence token=<TOKEN> env-only bootstrap-encrypted chain
+```
+
+per-profile packaging (from `re-bench/tools/build_absolute.py::PROFILE_CONFIG`):
+
+| Profile | Packaging additions |
+|---|---|
+| `absolute` | `--section-count 8 --package native layers=25 zips=3 stego --lowering all` |
+| `absolute-native-only` | `--package native-only layers=0 zips=0 --lowering all` |
+| `absolute-cloud` | `--section-count 8 --package native platform=github layers=25 zips=3 stego --lowering all` (cloud farm) |
+| `maximum-local` | `--section-count 8 --package native layers=25 zips=3 stego` |
+| `maximum-packed` | `--section-count 6 --package layers=25 stego` |
+
+The build environment carries the key material: `NX_SEAL_SHARD` (string-seal
+shard, required at build *and* run time), `NIXON_LICENCE_PUBLIC_KEY` (issuer
+pin), `NIXON_ARTEFACT_SIGN_KEY`, `NIXON_BUILD_MANIFEST_KEY`,
+`NIXON_REQUIRE_PROVENANCE=1`, `NIXON_VM_DISPATCH=alternate`, `NX_BUILD_SEED`.
+[`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §5.3 walks the same recipe with the
+operational setup; note `--lowering` no longer needs to be passed explicitly —
+`all` is the default since 2026-12-08 — and the protection tokens that used to
+appear in these commands are gone because the passes are unconditional.
+
 ## Loader-CLI subcommands
 
-`python3 -m obfuscator.core.pipeline` is itself a multi-command CLI. Verified
-against the live parser on 2026-12-03:
+`python3 -m obfuscator.core.pipeline` is itself a multi-command CLI:
 
 | Subcommand | What it does |
 |---|---|
 | `build` | the packed-loader build described above — the main artifact path |
 | `init` | first-run onboarding: pinned digest-verified gh/glab install, GitHub/GitLab auth (browser or token), optional TOTP seed, web3 chain binding, docker detection. Every step skippable, safe to re-run |
 | `ci` | native binary CI distribution: `ci configure/status/providers/auth`, remote build trigger, attested artifact retrieval — see [NATIVE_DISTRIBUTION.md](NATIVE_DISTRIBUTION.md) |
-| `obfuscate` | AST transformations only, no compilation — the shared mutation implementation without packing |
-| `build-farm` | trigger a GitHub Actions build-farm workflow and wait for artifacts |
-| `auth` | register a target-machine HWID to the Cloudflare licensing system |
+| `obfuscate` | AST transformations only, no compilation — the shared mutation implementation without packing. Flags: `-o/--output` (default stdout), `--rename-internal` (opt-in, default off), `--opt-level` |
+| `build-farm` | trigger a GitHub Actions build-farm workflow and wait for artifacts. Flags: `--payload`, `--resume`, `--python`, `--public`, `--tor`/`--tor-proxy`, `--platform {auto,github}` |
+| `auth` | register a target-machine HWID to the Cloudflare licensing system (`--hwid` required, `--token-file` optional) |
 | `clean` | obliterate all traces of the project from your Cloudflare account — destructive, read the prompt twice |
 | `version` | version information |
+
+## Licensing, the licence worker, and the nx-ntru-v2 migration
+
+Two different licensing surfaces exist and are easy to confuse:
+
+1. **Offline licence tokens** — `python3 -m obfuscator.licensing` with
+   subcommands `pubkey`, `issue`, `verify` (Ed25519 over canonical JSON). These
+   are the tokens `--licence token=FILE` consumes. Full flag reference:
+   [`LICENSING.md`](LICENSING.md). Typical flow:
+
+   ```bash
+   python3 -m obfuscator.licensing pubkey --key-file issuer.seed
+   python3 -m obfuscator.licensing issue --key-file issuer.seed \
+       --customer acme --days 365 --features pro --out acme.licence
+   python3 -m obfuscator.licensing verify acme.licence --pubkey-hex "$PUB"
+   ```
+
+   Prefer `--key-file` over `--key-hex`: the hex form is visible in process
+   lists.
+
+2. **The Cloudflare licence worker** — the network gate behind HWID/network
+   authorisation. It is deployed automatically by the loader build when
+   Cloudflare credentials are in play (`--cf-token`/`--cf-account`, or the
+   stored config from `init`, on the `--package cloud` path), author HWIDs are
+   registered with the `auth` subcommand, and `clean` tears the whole
+   deployment down.
+
+**nx-ntru-v2 (commits `342b3b60`, `420a5001`).** The worker's licence envelope
+encryption is now a proper sparse-trinary NTRU round trip:
+`N = 509`, `q = 2048`, `p = 3`, `f` distributed as T(127,126) — implemented in
+`obfuscator/core/license_ntru.py`, with the artifact-side encryptor embedded as
+stdlib-only source and the JavaScript worker decryptor generated from the same
+spec. The wire envelope is version-domain-separated
+(`nx-ntru-v2 || len || ntru_blob || iv || AES-256-GCM`) and the worker secret is
+a JSON object with `scheme == "nx-ntru-v2"` including both `f` and `fp`. The
+retired v1 construction sampled an even-weight `f` that is never invertible
+modulo a power-of-two `q`, so v1 could not round-trip at all.
+
+Migration consequences, operator-visible:
+
+- **Legacy ciphertexts fail closed.** A length-first v1 envelope, an envelope
+  with damaged v2 magic, or a legacy array-shaped worker key is rejected
+  explicitly — the worker answers 403 (`Unsupported license envelope` /
+  `Invalid license envelope`) rather than falling back to the broken algebra.
+- **The worker must be redeployed.** A worker still holding a v1 key cannot
+  decrypt a v2 request; redeploy through the normal loader-build cloud path (or
+  `clean` first if the deployment state is uncertain). Deployment validates the
+  complete v2 private key, including `fp`, before upload.
+- **Artifacts must be reissued.** An artifact built before the migration speaks
+  the v1 envelope and cannot authenticate against a v2 worker, and vice versa.
+  There is no compatibility shim by design: silent fallback was exactly the
+  failure mode the redesign removed.
 
 ## Verified minimal build
 
@@ -63,26 +304,36 @@ NIXON_LOG_REDIRECT=0 timeout 60 python3 build/hello_obfuscated.py
 # hello-nixon
 ```
 
-About one second; ~15 KB from a 21-byte source at the default `--opt-level 4`.
+About one second; ~15 KB from a 21-byte source at the default `--opt-level 5`.
 Level 0 disables the ladder but not the always-on passes; `--skip obfuscate`
 is the byte-identical copy path.
 
 The packed loader writes **next to the payload**, not to the current directory:
-`<dirname(payload)>/dist/<name>_protected.py`. A build of `/tmp/hello.py`
-therefore writes `/tmp/dist/hello_protected.py` (verified 2026-11-10).
+`<dirname(payload)>/dist/<name>_protected.py` when `--in-place` is given, and
+`dist-staging/<name>-<time>/` beside the payload otherwise (the staging default
+keeps the source directory clean — a build directory is a different trust
+boundary from the artefact). A build of `/tmp/hello.py` therefore writes under
+`/tmp/dist-staging/` or `/tmp/dist/`.
 
 ## What the skips buy
 
+`--skip` accepts the stage names in `scripts/build.py::_SKIP_CATALOG` plus
+`generate-payload-h`, space- or comma-separated:
+
 | Skip | Stage removed | Needs |
 |---|---|---|
+| `--skip conflict` | the conflict-detector pre-pass | — |
+| `--skip obfuscate` | the entire AST mutation stage — the byte-identical copy path | — |
 | `--skip irgen` | IR construction | — |
 | `--skip llvmgen` | LLVM codegen | `llc` |
 | `--skip encrypt` | Post-link encryption | — |
 | `--skip relay` | Rust relay build | `cargo` |
 | `--skip extras` | Optional native extras | — |
+| `--skip generate-payload-h` | the payload-header emission step | — |
 
 Drop them only when the toolchain is present; a full build is minutes, not
-seconds.
+seconds. Skipping stages also stands down the default-on research lanes that
+depend on them (graceful degradation, logged as `DEGRADED`).
 
 ## Flags that need a warning
 
@@ -90,7 +341,7 @@ seconds.
 |---|---|
 | `--research temporal-keys` | **Inert.** ~19 s of hashing to produce metadata nothing reads. |
 | `--research crypto-binding` | **Build-time only.** Nothing decrypts at run time. |
-| `--research code-genome` | Real but expensive: 50 × 30 = 1,500 evaluations by default. Use `genome-generations=N 2 genome-population=N 4`. |
+| `--research code-genome` | Real but expensive: 50 × 30 = 1,500 evaluations by default. Tune with `genome-generations=N genome-population=N`. |
 
 The generated tables below carry the long-form notes next to each affected
 flag.
@@ -102,6 +353,7 @@ flag.
 The blocks below are machine-generated from the parsers' own `--help` by
 `scripts/gen_cli_reference.py`. They are checked in CI by
 `tests/test_readme_matches_cli.py`, so they cannot drift from the code.
+
 
 <!-- BEGIN GENERATED CLI REFERENCE -->
 
@@ -115,7 +367,7 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 
 | Option | What it does |
 |---|---|
-| `--build-id BUILD_ID` | Stable build id: seeds the semantic-lowering kernel and is recorded in the signature sidecar, so two builds with the same --build-id lower identically. It does not by itself make the whole build reproducible (default: empty = random per build) **Lowering-kernel seed only.** Seeds the `--package pytoc` semantic-lowering symbol map and is recorded in the manifest. It does not make the whole build reproducible, and a build without `--package pytoc` does not use it. |
+| `--build-id BUILD_ID` | Stable build id: seeds the semantic-lowering kernel and is recorded in the signature sidecar, so two builds with the same --build-id lower identically. It does not by itself make the whole build reproducible (default: empty = random per build) **PyTOC-path seed only.** The kernel-seed consumer is the `--package pytoc` native-extension path, and `--seed` overrides it there; in every other build the id is only recorded in the signature sidecar. It does not make the whole build reproducible. |
 | `--diagnostic` | Diagnostic build: per-stage timings + transform counts + NOT-FOR-RELEASE marker |
 | `--force-output` | Allow -o/--output outside the repo build dir (default: refuse absolute/escaping paths) |
 | `--include-original` | Include original payload in build/ |

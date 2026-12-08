@@ -259,7 +259,7 @@ def render(options: list[tuple[str, str, str]], start: str = START,
 #: next to the flag a reader is actually looking at.
 NOTES = {
     'build-id': (
-        '**Lowering-kernel seed only.** Seeds the `--package pytoc` semantic-lowering symbol map and is recorded in the manifest. It does not make the whole build reproducible, and a build without `--package pytoc` does not use it.'
+        '**PyTOC-path seed only.** The kernel-seed consumer is the `--package pytoc` native-extension path, and `--seed` overrides it there; in every other build the id is only recorded in the signature sidecar. It does not make the whole build reproducible.'
     ),
     'pin-structure': (
         '**Structure only.** Pins emitter draws and the build timestamp; key material is not pinned, so artefacts are not byte-identical.'
