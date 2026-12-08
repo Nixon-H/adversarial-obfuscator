@@ -128,6 +128,18 @@ def stage_obfuscate(payload, output, opts):
             extra_opts['adaptive_rewrite'] = True
         if getattr(opts, 'rename_internal', False):
             extra_opts['rename_internal'] = True
+        # Semantic lowering is applied INSIDE the mutation layer through this
+        # key: lower_source_self_contained inlines the kernel shim before the
+        # other transforms, so the shim is renamed/obfuscated together with
+        # the payload and the artifact stays self-contained.  This is the
+        # loader pipeline's proven composition; the earlier post-hoc pass
+        # below prepended a bare `from lowering_shim import` line instead,
+        # and nothing outside the --pytoc lane ever resolved it -- every
+        # python-artifact build shipped a dangling import that raised
+        # ImportError at startup.
+        _low_spec = str(getattr(opts, "lowering", "") or "")
+        if _low_spec:
+            extra_opts['lowering'] = _low_spec
         # Thread --seed into the transformer itself, not only into the option
         # dict. The transformer only patches `secrets` and pins its own RNG
         # when it owns a seed; without this argument string-encryption keys
@@ -173,30 +185,6 @@ def stage_obfuscate(payload, output, opts):
             tree = protector.protect(tree)
             result = ast.unparse(tree)
 
-        # V10 semantic lowering (opt-in via --lowering CSV): rewrite covered
-        # call sites to _nxk_* kernel calls + prepend the shim import.
-        # Runs AFTER the main pipeline so lowering sees final call shapes.
-        if getattr(opts, "lowering", ""):
-            try:
-                from obfuscator.lowering import (
-                    emit_shim_import as _low_import,
-                    lower_source as _low_src,
-                    resolve_families as _low_resolve,
-                )
-                _low_active = _low_resolve(getattr(opts, "lowering", ""))
-                if _low_active:
-                    _low_body, _low_n = _low_src(result, _low_active)
-                    _low_imp = _low_import(_low_active)
-                    if _low_n:
-                        result = (_low_imp + _low_body) if _low_imp else _low_body
-                        log("LOWERING", f"Semantic lowering: {len(_low_active)} families, {_low_n} call sites")
-            except Exception as _le:
-                # Line audit LA-268: --lowering is an OPERATOR-REQUESTED
-                # transform; swallowing every error as "non-fatal" meant
-                # the requested protection could be completely absent
-                # while the build exited successfully.  ERROR trips the
-                # error-count gate so the build fails honestly.
-                log("ERROR", f"requested semantic lowering failed: {_le}")
 
         with open(output, "w", encoding="utf-8") as f:
             f.write(result)

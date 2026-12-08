@@ -91,11 +91,17 @@ config-gated native stages with the caveats above.
 Level 0 enables none of the 17. It is **not** a byte-identical copy through
 the CLI: always-on passes (symbol rename, integrity checksums, string sealing,
 adversarial injection) still run. `--skip obfuscate` is the byte-identical
-path (verified: 2,635 bytes in, 2,635 bytes out, `diff` clean). The ladder is
-the only way to enable a transform; individual transforms are disabled with
-`--no-cfg-flatten`, `--no-opaque-predicates`, `--no-bogus-exceptions`,
-`--no-mba-subs`, `--no-fragment-strings`, `--no-unicode-ids`. There is no
-`--mba-subs` because the ladder owns enablement.
+path (verified: 2,635 bytes in, 2,635 bytes out, `diff` clean).
+
+**2026-12-08 posture redesign:** the six base transforms (CFG flattening,
+opaque predicates, bogus exceptions, MBA substitution, string fragmentation,
+Unicode identifiers) are unconditional in every build — the `--no-*` opt-out
+flags are deleted, because they existed purely to weaken security posture and
+protection is not optional. The `--opt-level` ladder survives as the
+documented explicit-tier mechanism: the default level is 5 (the maximum, and
+what the benchmark maximum-posture lanes build at), and an operator who
+deliberately passes a lower tier makes an informed explicit choice — the same
+category as `--skip obfuscate`, not a silent weakening.
 
 ### 2.1 Beyond the ladder
 
@@ -104,26 +110,29 @@ the only way to enable a transform; individual transforms are disabled with
 | `--research ssa-mutation` | IR | SSA-level mutation variants | Sidecar only — see note |
 | `--research cfg-mutation` | CFG | CFG mutation variants | Sidecar only — see note |
 | `--research class-dispatch` | CFG | Class-based dispatch rewriting | Sidecar only — see note |
-| `--transforms struct` | DATA | Structure randomisation (`struct-level=N` tunes intensity) | Experimental; `scripts/build.py` only |
-| `--transforms speculation` | EXPR | Speculative-execution-shaped rewriting | Experimental |
-| `--transforms data` | DATA | Storage virtualisation / inlining (`data-level=N` tunes intensity) | Experimental; several defects fixed |
+| structure randomisation | DATA | **Research sidecar since 2026-12-08** (`--research struct-random`): it writes `struct_randomization_config.json` into `build/` and nothing — no pipeline stage, no runtime loader — reads it back, so it was never a protection pass in practice | Sidecar only |
+| speculation-resistant rewriting | EXPR | Speculative-execution-shaped rewriting | **Unconditional in every build since 2026-12-08** (both pipelines); no token exists any more |
+| data-layout obfuscation | DATA | Storage virtualisation / inlining at intensity level 3 | **Unconditional in every build since 2026-12-08** (both pipelines); no token exists any more |
+| function-intent renaming | DATA | Renames functions by what they do | **Unconditional in every build since 2026-12-08** (both pipelines) |
 | `--research micro-fragment` | REP | Micro-fragmentation | Sidecar only — see note |
 | `--research fragment` | REP | Semantic fragmentation | Sidecar only — see note |
 | `--research per-exec-recompile` | REP | Recompile per execution | Sidecar only — see note |
 | `--research self-healing` | INT | Rebuild on tamper | Sidecar only — see note |
 
-These are not on the default path. "Experimental" here means the code exists
-and has tests, but it has not been evaluated against an attacker and has a
-history of edge-case defects.
-
 The `--research` rows are sidecar phases: each writes a JSON config into
 `build/`, and no pipeline stage or runtime loader reads it back (verified in
 `scripts/build.py`; the native runtime modules behind several of them were
 archived — see `tests/test_no_dead_code.py`). They document what a build
-would do; they do not change the artefact. The `--transforms` rows are real
-opt-in passes: `data` and `speculation` are accepted by both pipelines, while
-`struct` configures the LLVM/IR flow and stays `scripts/build.py`-only (the
-packed loader's `--transforms` refuses it).
+would do; they do not change the artefact.
+
+The three protection passes that used to be `--transforms` opt-ins (data,
+speculation, function-intent) moved onto the default path on 2026-12-08:
+verification builds at maximum posture — the same composition the benchmark
+lanes ship — execute correctly, and the measured per-op lowering overhead
+(1.46x-3.84x) plus the build-time inflation cost are the accepted tradeoff,
+not a reason to ship less protection. The loader pipeline's `--transforms`
+survives only for the operational tokens (`remote*`, `string-key-env`);
+the native pipeline's `--transforms` flag is deleted entirely.
 
 
 ### 2.2 Server-side split execution (`--transforms remote`)
