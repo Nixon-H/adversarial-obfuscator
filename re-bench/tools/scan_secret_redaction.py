@@ -71,7 +71,10 @@ def license_secret_scan_values():
 
 def main():
  raw_secrets=[]
- for sec in sorted((ROOT/'re-bench/secrets').glob('*/cipher')):
+ _sec_cipher_dirs=[]
+ for _secroot in sorted((ROOT/'re-bench').glob('secrets*')):
+  _sec_cipher_dirs.extend(sorted(_secroot.glob('*/cipher')))
+ for sec in _sec_cipher_dirs:
   try:
    lic_text=(sec/'runtime.licence').read_text().strip();raw_secrets.append(('runtime.licence',lic_text))
    lic=json.loads(lic_text);payload=lic.get('payload') or {}
@@ -108,6 +111,11 @@ def main():
  hits=[];files=0;bytes_scanned=0;content_cache={};cache_hits=0
  # LA-1179: discovered roots merge with the static floor; duplicates removed
  _discovered = discover_evidence_roots()
+ # Continuation campaigns write sibling raw-evidence roots inside the repo
+ # (e.g. POSTURE2026_RAW_RESULTS); the fixed RAW pin alone would omit them.
+ for _rawcand in sorted((ROOT/'re-bench').glob('*_RAW_RESULTS')):
+  if _rawcand.is_dir():
+   _discovered.append(_rawcand)
  _all_roots = list(dict.fromkeys([RAW, LIVE, STATE, *EXTRA_EVIDENCE_ROOTS, *_discovered]))
  scan_roots=[root for root in _all_roots if root.exists()]
  # LA-1178: historical/rotated secret material.  Values that once were live
