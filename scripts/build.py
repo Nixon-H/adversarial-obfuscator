@@ -3303,7 +3303,7 @@ in config/default.json.
             _low_spec = str(getattr(opts, "lowering", "") or "")
             if _low_spec:
                 try:
-                    from obfuscator.kernel_gen import build_kernel as _kb, cythonize_kernel as _kc, emit_native_import as _ke
+                    from obfuscator.kernel_gen import build_kernel as _kb, cythonize_kernel as _kc
                     from obfuscator.lowering import resolve_families as _kr
                     import ast as _ka
                     # One reproducibility knob: --seed seeds every domain
@@ -3338,8 +3338,22 @@ in config/default.json.
                             f"from {_k_mod} import",
                         )
                         if _k_new == _k_src and _k_tokens:
-                            # No shim import line (shim inlined?) — prepend.
-                            _k_new = _ke(_k_mod, _k_tokens) + _k_src
+                            # Inline-shim regime: lowering now inlines the
+                            # kernel definitions into the artifact (no
+                            # ``from lowering_shim import`` line exists).
+                            # A prepended import CANNOT win here — module
+                            # bodies execute top-to-bottom, so the inlined
+                            # definitions rebind every ``_nxk_*`` name after
+                            # the import, shadowing the native kernel.  The
+                            # prepend would be a silent no-op that still adds
+                            # a hard runtime dependency on ``nxk_build*.so``,
+                            # breaking the self-contained artifact wherever
+                            # the module is not shipped alongside.  Skip the
+                            # swap instead of pretending acceleration.
+                            log("PYTOC", "kernel swap skipped: shim is inlined "
+                                         "(self-contained artifact); native "
+                                         "kernel cannot override inlined defs")
+                            _k_new = _k_src
                         if _k_new != _k_src:
                             with open(_pytoc_src, "w", encoding="utf-8") as _kf:
                                 _kf.write(_k_new)

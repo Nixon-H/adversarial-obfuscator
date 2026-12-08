@@ -3165,3 +3165,34 @@ def test_quantum_crypto_source_is_not_half_wired_into_hybrid_loader():
     assert "'VAR_QUANTUM_CRYPTO_CLS'" not in pipe
     assert "{quantum_crypto_source}" not in sources
     assert "QUANTUM_CRYPTO_SOURCE" in sources
+
+
+def test_pytoc_kernel_swap_skips_inline_shim_regime():
+    """Regression pin: in the inline-shim regime (the default since
+    lowering became self-contained) the pytoc kernel swap must NOT
+    prepend a native import — it would be shadowed by the inlined
+    definitions while adding a hard runtime dependency on nxk_build*.so
+    that breaks the self-contained artifact when the module is absent."""
+    src = open(ROOT + "/scripts/build.py", encoding="utf-8").read()
+    assert "kernel swap skipped: shim is inlined" in src, (
+        "inline-regime guard missing from the pytoc kernel swap"
+    )
+    # The prepend branch must not feed the foreign import into the artifact.
+    assert "emit_native_import as _ke" not in src, (
+        "the ineffective prepend path must be gone, not merely unreachable"
+    )
+    # Behavioural check of the decision logic on both regimes.
+    import ast as _ka
+
+    def decision(text, mod="nxk_build_t"):
+        tokens = sorted({
+            t.id for t in _ka.walk(_ka.parse(text))
+            if isinstance(t, _ka.Name) and t.id.startswith("_nxk_")
+        })
+        new = text.replace("from lowering_shim import", "from %s import" % mod)
+        if new == text and tokens:
+            return "skip"
+        return "swap" if new != text else "noop"
+
+    assert decision("from lowering_shim import _nxk_add\nprint(_nxk_add(1,2))\n") == "swap"
+    assert decision("def _nxk_add(a,b):\n    return a+b\nprint(_nxk_add(1,2))\n") == "skip"
