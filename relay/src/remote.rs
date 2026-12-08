@@ -762,9 +762,21 @@ fn run_worker(
     let stderr = child.stderr.take().ok_or("worker stderr unavailable")?;
 
     let writer_payload = payload.to_vec();
-    let writer = std::thread::spawn(move || -> std::io::Result<()> {
+    // LA-120: the pre-fix unconditionally JOINED the writer thread after
+    // the child exited.  The write end of the pipe stays open in the
+    // writer thread; if the child exits while a grandchild inherited the
+    // stdin read end (or otherwise keeps it open without reading), the
+    // blocking write_all never returns and join() deadlocked the remote
+    // call forever.  Rust cannot cancel or timeout a thread join, so the
+    // writer now reports completion over a channel: after child exit we
+    // wait BOUNDED time for the writer and otherwise detach it (the
+    // blocked thread is released when its pipe finally closes, and the
+    // caller gets an error instead of hanging forever).
+    let (writer_tx, writer_rx) = std::sync::mpsc::channel();
+    let writer = std::thread::spawn(move || {
         let mut stdin = stdin;
-        std::io::Write::write_all(&mut stdin, &writer_payload)
+        let result = std::io::Write::write_all(&mut stdin, &writer_payload);
+        let _ = writer_tx.send(result);
     });
     let stdout_reader = std::thread::spawn(move || read_worker_pipe(stdout, stdout_limit));
     let stderr_reader = std::thread::spawn(move || read_worker_pipe(stderr, stderr_limit));
@@ -780,7 +792,9 @@ fn run_worker(
                         Ok(_) => {}
                         Err(error) => return Err(format!("worker reap failed: {error}")),
                     }
-                    let _ = writer.join();
+                    // LA-120: do not join the writer here -- it may be
+                    // blocked in write_all on a pipe nobody drains.
+                    drop(writer);
                     let _ = stdout_reader.join();
                     let _ = stderr_reader.join();
                     return Err("worker deadline exceeded".to_string());
@@ -795,9 +809,22 @@ fn run_worker(
         }
     };
 
-    let writer_result = writer
-        .join()
-        .map_err(|_| "worker writer thread failed".to_string())?;
+    // LA-120: bounded wait for writer completion.  If the writer is
+    // still blocked after the child has exited, its pipe is being held
+    // open without a reader -- waiting forever would deadlock the call,
+    // so detach the thread and report the failure instead.
+    let writer_result = match writer_rx.recv_timeout(Duration::from_secs(10)) {
+        Ok(result) => result,
+        Err(_) => {
+            drop(writer);
+            let _ = stdout_reader.join();
+            let _ = stderr_reader.join();
+            return Err(
+                "worker stdin writer never finished: pipe held open without a reader"
+                    .to_string(),
+            );
+        }
+    };
     writer_result.map_err(|error| format!("worker stdin failed: {error}"))?;
     let (stdout, stdout_overflow) = stdout_reader
         .join()
