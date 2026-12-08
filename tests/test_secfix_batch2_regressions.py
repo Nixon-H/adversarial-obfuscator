@@ -251,14 +251,13 @@ def test_ntru_keygen_still_unconditional():
     assert '_generate_ntru_v2_keypair' in src
     ntru = (ROOT / 'obfuscator/core/license_ntru.py').read_text()
     assert 'rng = secrets.SystemRandom()' in ntru
-    # Parameter honesty: production keygen documents the exact ring
-    # parameterisation it uses (N=107 -- exact NTRU algebra at feasible
-    # pure-Python inversion cost) rather than claiming N=509 while being
-    # unable to generate keys at runtime.  The pin covers unconditional
-    # generation with honest parameters, not a specific size.
-    keygen_src = (ROOT / 'obfuscator/core/sources.py').read_text()
-    assert 'N = 107' in keygen_src and 'Q = 2048' in keygen_src, \
-        "keygen parameters must be present and honestly documented"
+    # Parameter honesty: the licensing keygen pins the exact nx-ntru-v2 ring
+    # parameterisation it uses.  N=107 belongs only to the separate
+    # anti-analysis QUANTUM_CRYPTO_SOURCE surface and must not be used as
+    # evidence for the licensing worker path.
+    assert 'NTRU_V2_N = 509' in ntru and 'NTRU_V2_Q = 2048' in ntru, \
+        "licensing keygen parameters must be present and honestly documented"
+    assert 'NTRU_V2_CORRECTNESS_BOUND = ' in ntru
 
 
 def test_f13_deploy_master_no_dead_auth_params():
