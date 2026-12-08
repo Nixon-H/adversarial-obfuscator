@@ -1322,6 +1322,7 @@ logs, or test reports.
 | `NIXON_NATIVE_CC` | C compiler selection for native blobs |
 | `NIXON_BUILD_ID` | Build identity |
 | `NIXON_SOURCE_COMMIT` | Explicit 40-hex source revision for VCS-less builds (Docker source `COPY`, sdists). Used only when `git rev-parse HEAD` is unavailable; `GITHUB_SHA` is the CI fallback. It is provenance metadata, not secret material |
+| `NIXON_MANIFEST_VALID_DAYS` | Build-manifest validity bound in days. `sign_manifest` uses this when no explicit `valid_days` argument is supplied; the default is 180 and every value is capped at the hard maximum of 366 days. The resulting `valid_until` is inside the signed manifest body, so extending it invalidates the signature |
 | `NIXON_KEY_SALT`, `NIXON_OBF_KEY` | Key-derivation inputs |
 | `NIXON_FARM_ID` | Farm identity |
 | `NIXON_FARM_REPO_PUBLIC` | When `=1`, disposable build-farm repositories are created PUBLIC so GitHub-hosted Actions minutes are free; default is private. Only safe because farm repos carry ciphertext, never secrets. |

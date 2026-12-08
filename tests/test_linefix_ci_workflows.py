@@ -13,7 +13,10 @@ def test_la1057_acceptance_report_path():
 def test_la1058_build_linux_installs_deps():
     src = open(ROOT + "/.github/workflows/build.yml", encoding="utf-8").read()
     bl = src[src.index("  build-linux:"):]
-    assert "pip install -r requirements.lock" in bl
+    # LA-1058's dependency-install requirement is strengthened by the
+    # supply-chain lock contract: installation must use the hashed lock, not
+    # merely name requirements.lock in an unpinned command.
+    assert "--require-hashes -r requirements.lock" in bl
 
 
 def test_la1059_cross_artifact_gate():

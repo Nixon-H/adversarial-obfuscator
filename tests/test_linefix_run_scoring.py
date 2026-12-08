@@ -24,7 +24,7 @@ def test_loader_vocabulary_names_leave_the_denominator():
     target = TARGETS["tiny"]
     assert "main" in target["names"], "fixture assumption"
     block = benchrun.score(
-        target, {"payload_strings": {"joined_text": "main seal sign"}},
+        target, {"payload_strings": {"_transient_strings": ["main seal sign"]}},
         target_name="tiny")
     sr = block["source_reconstruction"]
     assert "main" in sr["unmeasurable_names"]
@@ -34,9 +34,10 @@ def test_loader_vocabulary_names_leave_the_denominator():
 
 def test_measurable_names_can_still_reach_full_recovery():
     target = TARGETS["tiny"]
-    joined = " ".join(target["names"] + target["secrets"])
+    # LA-1127 moved analysis onto the transient string-list channel; the
+    # legacy joined_text key is intentionally no longer consumed.
     block = benchrun.score(
-        target, {"payload_strings": {"joined_text": joined}},
+        target, {"payload_strings": {"_transient_strings": target["names"] + target["secrets"]}},
         target_name="tiny")
     sr = block["source_reconstruction"]
     assert sr["names_from_payload"] == sr["names_total"], \

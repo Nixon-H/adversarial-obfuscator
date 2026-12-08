@@ -24,13 +24,23 @@ def test_setup_python_present():
 
 def test_pinned_deps_installed_before_build():
     steps = _job()["steps"]
+
+    def active_lines(step):
+        # Comments inside the dependency-install script mention
+        # scripts/build.py as explanation.  They are not the builder invocation;
+        # matching them made dep_idx == build_idx even though the workflow was
+        # correctly ordered.  Measure executable shell lines only.
+        return [ln.strip() for ln in str(step.get("run", "")).splitlines()
+                if ln.strip() and not ln.strip().startswith("#")]
+
     dep_idx = next((i for i, s in enumerate(steps)
-                    if "requirements.lock" in str(s.get("run", ""))), None)
+                    if any("requirements.lock" in ln for ln in active_lines(s))), None)
     build_idx = next((i for i, s in enumerate(steps)
-                      if "scripts/build.py" in str(s.get("run", ""))), None)
+                      if any("scripts/build.py" in ln for ln in active_lines(s))), None)
     assert dep_idx is not None and build_idx is not None
     assert dep_idx < build_idx, "deps must install before the builder runs"
-    assert "--require-hashes" in str(steps[dep_idx].get("run", "")), \
+    assert any("--require-hashes" in ln and "-r requirements.lock" in ln
+               for ln in active_lines(steps[dep_idx])), \
         "unpinned install would reintroduce supply-chain drift"
 
 

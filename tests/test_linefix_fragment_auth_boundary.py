@@ -56,7 +56,14 @@ def test_compiler_module_docstring_states_architectural_boundary():
 
 
 def test_compiler_chain_bound_crypto_positive_control():
-    payload = b"OPAQUE-BYTE-RANGE" * 20
+    # LA-551 hardened analysis fail-closed on bytes that do not parse under
+    # the repository VM opcode encoding; arbitrary opaque text is the negative
+    # control, not a valid compiler input.  Build a genuinely parseable stream
+    # (opcode 1 = 3 bytes, opcode 0 = 1 byte, opcode 16 = 5-byte boundary op).
+    stream = bytearray()
+    for _ in range(24):
+        stream += bytes([1, 0, 0, 0, 16, 0, 0, 0, 0])
+    payload = bytes(stream)
     compiler = FragmentCompiler(chain_key=b"c" * 32, min_instructions=2, max_instructions=5)
     compiled = compiler.compile_all(payload)
     assert len(compiled) > 1
