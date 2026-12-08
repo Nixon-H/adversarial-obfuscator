@@ -21,6 +21,7 @@ import ast
 import os
 import re
 import time
+import tokenize
 from dataclasses import dataclass
 from typing import List, Optional
 
@@ -360,23 +361,45 @@ def _is_mock_security_confession(comment: str) -> bool:
     the mock/simulation term and the security context in close proximity (or
     an explicit ``mock:``/``simulated:`` admission tied to an unreality claim).
     """
-    words = re.findall(r"[a-z]+", comment.lower())
+    lowered = comment.lower()
+    words = re.findall(r"[a-z]+", lowered)
     mock_positions = [i for i, word in enumerate(words) if word in _MOCK_TERMS]
     if not mock_positions:
         return False
     security_positions = [
         i for i, word in enumerate(words) if word in _SECURITY_CONTEXT_TERMS
     ]
+    explicit_marker = re.search(
+        r"\b(?:mock|mocked|simulated|simulation)\s*:", lowered)
+    meta_discussion = any(phrase in lowered for phrase in (
+        "not evidence", "no evidence", "not a confession", "not an admission",
+        "does not mean", "do not mean", "explanatory", "discussing",
+        "merely mentioning"))
+    # Positive legitimacy discussion is meta-commentary about test practice;
+    # negating that legitimacy is itself an admission and must survive.
+    if re.search(r"\b(?:is|are|remains?|can be|may be)\s+legitimate\b", lowered):
+        meta_discussion = True
+    if meta_discussion and not explicit_marker:
+        return False
     if any(abs(mock_pos - security_pos) <= 5
            for mock_pos in mock_positions
            for security_pos in security_positions):
         return True
-    lowered = comment.lower()
-    explicit_marker = re.search(
-        r"\b(?:mock|mocked|simulated|simulation)\s*:", lowered)
     unreality = ("not real" in lowered or "not actually" in lowered
                  or "fake" in words or "placeholder" in words)
     return bool(explicit_marker and unreality and security_positions)
+
+
+def _comment_tokens(content: str):
+    """Yield lexer tokens for as long as tokenization can continue.  Syntax
+    errors do not erase comments already present in the source, and lexical
+    evidence must remain visible in unparseable files."""
+    import io
+    import tokenize
+    try:
+        yield from tokenize.generate_tokens(io.StringIO(content).readline)
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        return
 
 
 def _semantic_findings(content: str, fpath: str, requested: set) -> dict:
@@ -388,10 +411,6 @@ def _semantic_findings(content: str, fpath: str, requested: set) -> dict:
     laundered into critical evidence -- the regex-only detector did all three.
     """
     out = {name: [] for name in requested}
-    try:
-        tree = ast.parse(content)
-    except (SyntaxError, ValueError):
-        return out
 
     def add(name, node):
         if name not in requested or name not in _CANONICAL_REGEX:
@@ -406,6 +425,21 @@ def _semantic_findings(content: str, fpath: str, requested: set) -> dict:
             file_match=fpath,
             line_number=getattr(node, "lineno", 1),
         ))
+
+    # Comment confessions are lexical evidence, not AST nodes.  Scan them
+    # before the AST gate so a syntax error elsewhere cannot erase a direct
+    # admission; merely discussing test doubles in explanatory prose is not a
+    # boundary admission.
+    if "mock security" in requested:
+        for tok in _comment_tokens(content):
+            if (tok.type == tokenize.COMMENT
+                    and _is_mock_security_confession(tok.string)):
+                add("mock security", _LineRef(tok.start[0]))
+
+    try:
+        tree = ast.parse(content)
+    except (SyntaxError, ValueError):
+        return out
 
     verifierish = ("verify", "validate", "check", "prove", "test")
 
@@ -569,23 +603,6 @@ def _semantic_findings(content: str, fpath: str, requested: set) -> dict:
                 add("skip test", node)
 
     Visitor().visit(tree)
-
-    # Comment confessions are lexical evidence, not AST nodes.  Classify the
-    # comment text itself; merely discussing test doubles in explanatory
-    # prose is not a boundary admission.
-    if "mock security" in requested:
-        import io as _io
-        import tokenize as _tokenize
-        try:
-            comment_tokens = list(
-                _tokenize.generate_tokens(_io.StringIO(content).readline))
-        except (_tokenize.TokenError, IndentationError, SyntaxError):
-            # ast.parse already succeeded above, so this is defensive only.
-            comment_tokens = []
-        for tok in comment_tokens:
-            if (tok.type == _tokenize.COMMENT
-                    and _is_mock_security_confession(tok.string)):
-                add("mock security", _LineRef(tok.start[0]))
 
     # File-level mock evidence: mocking is legitimate unit-test machinery.
     # It becomes false-confidence evidence only when mock patching replaces

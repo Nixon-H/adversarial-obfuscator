@@ -60,6 +60,31 @@ def test_mock_security_boolean_flags_are_semantic_not_name_substrings(tmp_path):
     assert len(_scan_canonical(positive, "mock security")) == 1
 
 
+def test_mock_security_meta_discussion_is_not_a_confession(tmp_path):
+    """Negated/meta discussion of the detection rule is not itself evidence."""
+    (tmp_path / "n.py").write_text(
+        "# not evidence that the security boundary is mocked.\n"
+        "# mock security testing is legitimate when the boundary is asserted.\n")
+    assert _scan_canonical(tmp_path, "mock security") == []
+
+
+def test_mock_security_not_legitimate_is_a_confession(tmp_path):
+    """The legitimacy meta-discussion guard must not invert meaning: saying a
+    mock security control is not legitimate is still direct evidence."""
+    (tmp_path / "p.py").write_text(
+        "# mock security is not legitimate\n")
+    assert len(_scan_canonical(tmp_path, "mock security")) == 1
+
+
+def test_mock_security_comment_survives_unparseable_python(tmp_path):
+    """Comment evidence is lexical: a syntax error elsewhere in the file does
+    not erase a direct confession."""
+    (tmp_path / "broken.py").write_text(
+        "# mock: this is not real security\n"
+        "def broken(:\n")
+    assert len(_scan_canonical(tmp_path, "mock security")) == 1
+
+
 def test_la521_self_scan_not_self_matching():
     hits = _count(FalseConfidenceDetector("scripts/false_confidence/detector.py"))
     # pre-fix the detector reported 28 findings on itself (10 critical),
