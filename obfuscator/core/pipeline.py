@@ -1334,6 +1334,7 @@ def test_protected_file(filepath, original_source, licence_path=None):
         # with the verification gate now failing the build, could never ship.
         if licence_path:
             ver_env['NIXON_LICENCE'] = licence_path
+        _verify_budget = 300
         # Popen + faulthandler rather than subprocess.run: a verification
         # run that hangs must name the frame it is stuck in.  On the
         # 3.13/3.14 runners this run blocks for the full 500 s timeout
@@ -1345,12 +1346,24 @@ def test_protected_file(filepath, original_source, licence_path=None):
                                  stdout=subprocess.PIPE,
                                  stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", env=ver_env)
         try:
-            # 300s, not 120. A sectioned artefact reaches ~7.6 MB across
-            # 70 layers; on a loaded runner (and py3.14 specifically) starting
-            # one can exceed two minutes, which read as a failed variant and,
-            # since the gate now fails on real divergence, failed the build.
-            # This bounds a hang, it is not a performance budget.
-            _out, _err = _proc.communicate(timeout=300)
+            # Scale the bound to the artefact's decode-chain work. 300s
+            # covers a sectioned artefact (~7.6 MB across 70 layers) on a
+            # loaded runner, but the documented maximal recursive-packaging
+            # form (25 layers over a native core) reaches tens of megabytes
+            # whose unwrap chain is proportional in cost: measured 280s for a
+            # 50 MB artefact on a memory-constrained host *standalone* -- under
+            # concurrent build load the same correct artefact exceeded 300s and
+            # the build refused to ship verified-correct bytes. 8s/MB is the
+            # measured-cost curve with margin; the floor stays 300s.  This
+            # bounds a hang, it is not a performance budget: a hung artefact
+            # still fails, just later, while correct large artefacts are no
+            # longer misjudged as divergence-adjacent INCONCLUSIVE.
+            try:
+                _artefact_mb = os.path.getsize(filepath) / (1024 * 1024)
+            except OSError:
+                _artefact_mb = 0.0
+            _verify_budget = max(300, int(300 + 8 * max(0.0, _artefact_mb - 10)))
+            _out, _err = _proc.communicate(timeout=_verify_budget)
         except subprocess.TimeoutExpired:
             try:
                 import signal as _signal
@@ -1374,7 +1387,7 @@ def test_protected_file(filepath, original_source, licence_path=None):
                 except Exception:
                     pass
                 _out, _err = "", ""
-            print("[!] verification run timed out after 300s; child stack:")
+            print("[!] verification run timed out after %ds; child stack:" % _verify_budget)
             print((_err or "")[-4000:])
             raise
         obf_result = subprocess.CompletedProcess(
@@ -1389,7 +1402,7 @@ def test_protected_file(filepath, original_source, licence_path=None):
     except subprocess.TimeoutExpired:
         results['obfuscated'] = {
             'status': 'FAIL', 'returncode': 124, 'stdout': '', 'stderr': '',
-            'error': 'obfuscated execution timed out after 300s',
+            'error': 'obfuscated execution timed out after %ds' % _verify_budget,
         }
     except Exception as e: results['obfuscated'] = {'status': 'ERROR', 'error': str(e)}
     if results.get('original', {}).get('status') == 'PASS' and results.get('obfuscated', {}).get('status') == 'PASS':
