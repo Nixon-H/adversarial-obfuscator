@@ -2,8 +2,22 @@
 LLM Fingerprinting — embed detectable signatures unique to each AI model.
 
 LLMFingerprinter embeds subtle AST patterns that are invisible to humans
-but detectable programmatically, allowing identification of which AI tool
-produced or analyzed a given code fragment.
+but detectable programmatically.
+
+LA-141 — honest attribution semantics: the pre-fix shipped FIXED PUBLIC
+per-model constants and ``detect_fingerprint`` returned whichever model's
+constant was present, presenting that as model attribution.  Anyone who
+reads this file can embed any constant, so a public constant is evidence
+of NOTHING about which model produced the code.  Two modes now exist:
+
+* keyed mode (``secret=`` supplied): the opaque constants are derived
+  with HMAC(secret, model) -- only holders of the secret can embed or
+  detect them.  Detection then attributes the mark to THIS DEPLOYMENT's
+  watermarking of output for the named model lane, which is the strongest
+  claim a watermark can honestly make.
+* unkeyed legacy mode: the historical public constants.  Detection is
+  honestly reported as attribution_basis="public-constant-unverifiable":
+  the mark is forgeable by anyone and attribution is nominal only.
 """
 
 import ast
@@ -47,14 +61,39 @@ _MODEL_BY_SENTINEL = {sig["sentinel_value"]: name for name, sig in _MODEL_SIGNAT
 class LLMFingerprinter:
     """Embeds and detects model-specific fingerprints in ASTs."""
 
-    def __init__(self, seed: int | None = None):
+    def __init__(self, seed: int | None = None, secret: bytes | None = None):
         self._rng = secrets.SystemRandom() if seed is None else random.Random(seed)
+        # LA-141: with a deployment secret the constants are HMAC-derived,
+        # binding embed/detect to holders of the secret.  Without one the
+        # public legacy constants are used and detection is unverifiable
+        # attribution (see module docstring).
+        self._secret = secret
+        if secret is not None:
+            import hmac as _hmac
+            self._signatures = {}
+            for name, sig in _MODEL_SIGNATURES.items():
+                derived = dict(sig)
+                derived["opaque_constant"] = int.from_bytes(
+                    _hmac.new(secret, ("nx-fp-const:" + name).encode(),
+                              hashlib.sha256).digest()[:4], "big") | 0x80000000
+                derived["sentinel_value"] = _hmac.new(
+                    secret, ("nx-fp-sentinel:" + name).encode(),
+                    hashlib.sha256).hexdigest()[:8]
+                self._signatures[name] = derived
+        else:
+            self._signatures = _MODEL_SIGNATURES
+        self._by_constant = {
+            sig["opaque_constant"]: name
+            for name, sig in self._signatures.items()}
+        self.attribution_basis = (
+            "deployment-keyed-watermark" if secret is not None
+            else "public-constant-unverifiable")
 
     def embed_fingerprint(self, tree: ast.AST, model_name: str) -> ast.AST:
         """Embed a model-specific fingerprint into an AST."""
-        sig = _MODEL_SIGNATURES.get(model_name.lower())
+        sig = self._signatures.get(model_name.lower())
         if sig is None:
-            raise ValueError(f"Unknown model: {model_name}. Choose from: {list(_MODEL_SIGNATURES.keys())}")
+            raise ValueError(f"Unknown model: {model_name}. Choose from: {list(self._signatures.keys())}")
 
         tag = self._rng.randint(0, 2**32)
         guard_name = f"{sig['guard_var']}_{tag:x}"
@@ -103,17 +142,23 @@ class LLMFingerprinter:
         return tree
 
     def detect_fingerprint(self, code: str) -> str:
-        """Detect which model's fingerprint is present in source code."""
+        """Detect which model-lane watermark constant is present.
+
+        LA-141: this is watermark detection, NOT proof of model
+        provenance.  In keyed mode it attributes the mark to this
+        deployment's watermarking; in unkeyed mode the constants are
+        public and forgeable -- read self.attribution_basis before
+        treating the result as evidence of anything."""
         tree = ast.parse(code)
 
         for node in ast.walk(tree):
             if isinstance(node, ast.Assign) and len(node.targets) == 1:
                 if isinstance(node.targets[0], ast.Name) and node.targets[0].id.startswith("_nx_fp_"):
                     if isinstance(node.value, ast.Constant) and isinstance(node.value.value, int):
-                        if node.value.value in _MODEL_BY_CONSTANT:
-                            return _MODEL_BY_CONSTANT[node.value.value]
+                        if node.value.value in self._by_constant:
+                            return self._by_constant[node.value.value]
 
         return "unknown"
 
     def supported_models(self) -> list[str]:
-        return list(_MODEL_SIGNATURES.keys())
+        return list(self._signatures.keys())

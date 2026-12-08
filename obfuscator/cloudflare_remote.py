@@ -1175,32 +1175,66 @@ async function main() {
   }
   // When the enrolment link's customer is still visible in the fragment,
   // prefer the matching device record over an arbitrary one.
-  let chosen = valid[0];
+  let chosen = null;
+  let hinted = false;
   if (location.hash && location.hash.indexOf("customer=") >= 0) {
     const wanted = new URLSearchParams(location.hash.slice(1)).get("customer");
     const match = valid.filter((r) => r.customer === wanted);
-    if (match.length > 0) chosen = match[0];
+    if (match.length > 0) { chosen = match[0]; hinted = true; }
   }
   const staleNote = valid.length < records.length
     ? " (" + (records.length - valid.length) + " outdated pre-passkey enrolment(s) on this browser are ignored)"
     : "";
-  currentRecord = chosen;
-  const keybox = document.getElementById("keybox");
-  keybox.hidden = false;
-  keybox.textContent = "device: " + (currentRecord.label || "phone")
-    + " · customer " + currentRecord.customer;
-  document.getElementById("checkwrap").hidden = false;
-  document.getElementById("check").onclick = async () => {
-    try {
-      say("authenticating…", "info");
-      subscribePush(currentRecord);
-      await checkPending(currentRecord);
-    } catch (err) {
-      say(err.message || "check failed", "err");
-    }
-  };
-  say("Tap \"Check for pending requests\" and authenticate to review pending operations." + staleNote, "info");
-}
+
+  // LA-210: the pre-fix silently fell back to valid[0] -- the first
+  // enrolment in storage order.  On a device enrolled for MULTIPLE
+  // customers the approver then reviewed and approved operations under
+  // the wrong customer identity with no indication anything was amiss.
+  // Approval context is a security decision: whenever the customer is
+  // ambiguous (no fragment hint and more than one enrolled customer),
+  // the user must pick explicitly before anything proceeds.
+  function activate(record) {
+    currentRecord = record;
+    const keybox = document.getElementById("keybox");
+    keybox.hidden = false;
+    keybox.textContent = "device: " + (currentRecord.label || "phone")
+      + " \u00b7 customer " + currentRecord.customer;
+    document.getElementById("checkwrap").hidden = false;
+    document.getElementById("check").onclick = async () => {
+      try {
+        say("authenticating\u2026", "info");
+        subscribePush(currentRecord);
+        await checkPending(currentRecord);
+      } catch (err) {
+        say(err.message || "check failed", "err");
+      }
+    };
+    say("Tap \"Check for pending requests\" and authenticate to review pending operations." + staleNote, "info");
+  }
+
+  const distinctCustomers = [...new Set(valid.map((r) => r.customer))];
+  if (chosen) {
+    activate(chosen);
+  } else if (distinctCustomers.length === 1) {
+    // one customer identity only: no ambiguity, the record is determined
+    activate(valid[0]);
+  } else {
+    say("This device holds enrolments for multiple customers. Choose which identity you are approving for." + staleNote, "info");
+    const pickwrap = document.createElement("div");
+    valid.forEach((r) => {
+      const btn = document.createElement("button");
+      btn.textContent = "Approve as " + r.customer
+        + (r.label ? " (" + r.label + ")" : "");
+      btn.style.display = "block";
+      btn.style.margin = "8px 0";
+      btn.onclick = () => {
+        pickwrap.remove();
+        activate(r);
+      };
+      pickwrap.appendChild(btn);
+    });
+    document.body.appendChild(pickwrap);
+  }}
 main().catch((err) => say(err.message || "setup failed", "err"));
 </script></body></html>"""
 
@@ -1304,9 +1338,18 @@ class SecurityRegistry(DurableObject):
         self._increment(key, float(minute + 120))
         return "ok"
 
-    async def finish_totp_success(self, customer, now):
-        now = float(now)
-        minute = int(now // 60) * 60
+    async def finish_totp_success(self, customer, now, attempt_minute=None):
+        # LA-208: the decrement must hit the counter begin_totp_attempt
+        # actually incremented.  Recomputing the minute from a later clock
+        # crosses minute boundaries and permanently leaks the failure
+        # budget; the caller now passes the minute captured at begin time.
+        # `now` is retained for signature compatibility but the charged
+        # minute governs.
+        if attempt_minute is not None:
+            minute = int(attempt_minute)
+        else:
+            now = float(now)
+            minute = int(now // 60) * 60
         key = str(customer) + "|af|" + str(minute)
         self.sql.exec(
             "UPDATE usage_windows SET hits = hits - 1 "
@@ -2382,6 +2425,10 @@ class Default(WorkerEntrypoint):
             or _truthy(_env(self.env, "NIXON_REMOTE_TOTP_WITH_APPROVAL")))
         totp_fingerprint = ""
         if totp_required:
+            # LA-208: capture the charged minute BEFORE the attempt so the
+            # success decrement below provably targets the same counter,
+            # even if verification work crosses a minute boundary.
+            attempt_minute = int(float(now) // 60) * 60
             try:
                 attempt_status = await stub.begin_totp_attempt(
                     customer, now, auth_failure_limit)
@@ -2398,7 +2445,8 @@ class Default(WorkerEntrypoint):
                 and _valid_totp(totp_secondary_secret, doc.get("totp_secondary"), now))
             if totp_valid:
                 try:
-                    finished = await stub.finish_totp_success(customer, now)
+                    finished = await stub.finish_totp_success(
+                        customer, now, attempt_minute)
                 except Exception:
                     return _response({"error": "remote replay protection unavailable"})
                 if finished != "ok":
