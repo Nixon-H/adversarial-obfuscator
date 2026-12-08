@@ -21,6 +21,7 @@ Two questions the design can answer:
      cold start wearing a warm label? (transfer)
 """
 
+import ast
 import os
 import sys
 import time
@@ -47,16 +48,41 @@ class AccumulatingAttack:
 
     # ---- observation -------------------------------------------------
     def _fingerprint(self, src):
-        """Crude transform fingerprint: shapes that survive renaming."""
-        marks = {
-            "opaque_if": src.count("if "),
-            "loops": src.count("for "),
-            "try": src.count("try:"),
-            "hexblobs": sum(1 for line in src.splitlines()
-                            if "'" in line and len(line) > 60),
-            "underscore_names": sum(1 for line in src.splitlines()
-                                    if line.startswith("def _")),
-        }
+        """Crude AST transform fingerprint: shapes that survive renaming.
+
+        LA-975: lexical substring counts measured comments, string data,
+        and formatting as though they were program structure.  Control-flow
+        markers are now parsed AST nodes.  String constants are still
+        observable payload data (so long hex-like constants can count as
+        blobs), but their text never counts as an ``if``, loop, or handler.
+        Unparseable source is explicit invalid evidence rather than a
+        plausible all-zero fingerprint.
+        """
+        marks = {"opaque_if": 0, "loops": 0, "try": 0,
+                 "hexblobs": 0, "underscore_names": 0,
+                 "parse_error": 0,
+                 "basis": "ast_structure_not_lexical_substrings"}
+        try:
+            tree = ast.parse(src)
+        except (SyntaxError, ValueError):
+            marks["parse_error"] = 1
+            marks["basis"] = "invalid_unparseable_source"
+            return marks
+        for node in ast.walk(tree):
+            if isinstance(node, ast.If):
+                marks["opaque_if"] += 1
+            elif isinstance(node, (ast.For, ast.AsyncFor, ast.While)):
+                marks["loops"] += 1
+            elif isinstance(node, ast.Try):
+                marks["try"] += 1
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if node.name.startswith("_"):
+                    marks["underscore_names"] += 1
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+                text = node.value
+                if len(text) >= 32 and all(c in "0123456789abcdefABCDEF"
+                                           for c in text):
+                    marks["hexblobs"] += 1
         return marks
 
     def observe(self, path):

@@ -70,3 +70,21 @@ def test_la974_blind_tempdir_cleanup():
     iso = open(ROOT + "/scripts/transfer/isolated_eval.py", encoding="utf-8").read()
     assert "tempfile.TemporaryDirectory" in iso
     assert "mkdtemp" not in iso
+
+
+def test_la975_fingerprint_uses_ast_not_comments_or_strings():
+    from scripts.transfer.accumulating_attack import AccumulatingAttack
+    src = '''\n# if this comment had for loops and try: markers they must not count\nTEXT = "if string for loop try: text is data, not control flow"\ndef target(xs):\n    if xs:\n        for x in xs:\n            pass\n    try:\n        return 1\n    except Exception:\n        return 0\ndef _hidden():\n    return None\n'''
+    fp = AccumulatingAttack()._fingerprint(src)
+    assert fp["basis"] == "ast_structure_not_lexical_substrings"
+    assert fp["opaque_if"] == 1
+    assert fp["loops"] == 1
+    assert fp["try"] == 1
+    assert fp["underscore_names"] == 1
+
+
+def test_la975_unparseable_fingerprint_is_invalid_not_zero_evidence():
+    from scripts.transfer.accumulating_attack import AccumulatingAttack
+    fp = AccumulatingAttack()._fingerprint("def broken(:\n")
+    assert fp["parse_error"] == 1
+    assert fp["basis"] == "invalid_unparseable_source"
