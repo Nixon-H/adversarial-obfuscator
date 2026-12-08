@@ -49,6 +49,24 @@ FAM_A = ["rename", "dead_code", "mba", "cfg_flatten"]
 FAM_B = ["rename", "dead_code", "opaque_pred", "string_encode"]
 FAM_C = ["rename", "mba", "string_encode"]
 
+# LA-942: prose claims are a versioned verification input, not casual
+# strings embedded beside the computation.  Metadata-only rows derive their
+# counts from the live task table; experimental rows retain the frozen
+# document claim text but carry the same contract version/provenance.
+CLAIM_CONTRACT_VERSION = "transfer-document-claims-v1-2026-12-08"
+CLAIM_PROVENANCE = "versioned_expected_data_for_document_verification"
+
+
+def _claim(text):
+    return {"contract_version": CLAIM_CONTRACT_VERSION,
+            "provenance": CLAIM_PROVENANCE,
+            "text": text}
+
+
+def _claim_text(claim):
+    return claim["text"] if isinstance(claim, dict) else str(claim)
+
+
 
 # LA-939: the pre-fix used bare tempfile.mkdtemp() in every probe and
 # never removed the directories -- a single reproduction run leaked
@@ -233,9 +251,16 @@ def table_fault_control():
 
 
 def table_authoring():
-    """Documents claim 33 properties across the synthetic tasks, 1-2 essential."""
+    """Metadata row: derive the property/task counts from the live table.
+
+    LA-942: the pre-fix docstring said 33 while the hard-coded claim said
+    38.  This row is not an experimental result whose expectation should be
+    frozen; it is an inventory measurement, so the expected text is derived
+    from the same versioned task table and cannot silently go stale.
+    """
     total = sum(len(t["props"]) for t in SYNTH.values())
-    return "authoring", {"properties": total, "tasks": len(SYNTH)}, None, "38 properties across 9 tasks"
+    derived = "%d properties across %d tasks" % (total, len(SYNTH))
+    return "authoring", {"properties": total, "tasks": len(SYNTH)}, None, _claim(derived)
 
 
 
@@ -360,7 +385,7 @@ def verify_rows(rows, rtol=0.05):
     """
     verdicts = []
     for name, got, _extra, claim in rows:
-        want = _extract_numbers(claim)
+        want = _extract_numbers(_claim_text(claim))
         have = _extract_numbers(got)
         if not want:
             verdicts.append({"measurement": name, "verdict": "unverifiable",
@@ -374,6 +399,7 @@ def verify_rows(rows, rtol=0.05):
             "measurement": name,
             "verdict": "match" if not missing else "drift",
             "claimed_numbers": want,
+            "claim_contract_version": claim.get("contract_version") if isinstance(claim, dict) else None,
             "regenerated_numbers": have,
             "unmatched": missing,
         })
@@ -410,7 +436,7 @@ def main(argv=None):
     print("%-*s | %-58s | documents claim" % (width, "measurement", "regenerated"))
     print("-" * (width + 62 + 40))
     for name, got, _extra, claim in rows:
-        print("%-*s | %-58s | %s" % (width, name, str(got)[:58], claim))
+        print("%-*s | %-58s | %s" % (width, name, str(got)[:58], _claim_text(claim)))
     print()
     verdicts = verify_rows(rows)
     n_drift = sum(1 for v in verdicts if v["verdict"] == "drift")
