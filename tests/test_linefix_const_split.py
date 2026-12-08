@@ -69,3 +69,22 @@ def test_la964965966_behavioral(tmp_path):
     if rep["gate_failures"]:
         assert "INVALID ENDPOINT" in rep["verdict"]
         assert rep["endpoint_valid"] is False
+
+
+def test_la967_low_power_cells_are_machine_gated():
+    from scripts.transfer.run_const_split import _aggregate
+    rows = {"C0>C1": [{"S": 1.0, "T": 1.0, "S_int": 1.0, "T_int": 1.0,
+                       "S_str": 1.0, "S_control": 1.0, "delta": 0.0,
+                       "n_int": 1, "n_pairs": 1}]}
+    out = _aggregate(rows)
+    cell = out["C0>C1"]
+    assert cell["low_power"] is True
+    assert "pairs<2" in cell["low_power_reasons"]
+    assert cell["power_gate"]["min_pairs_per_cell"] == 2
+
+
+def test_la967_report_declares_survivor_bias_power_analysis():
+    src = open("scripts/transfer/run_const_split.py", encoding="utf-8").read()
+    assert "power_analysis" in src
+    assert "complete-case survivor measurements" in src
+    assert "UNMEASURED/LOW-POWER" in src

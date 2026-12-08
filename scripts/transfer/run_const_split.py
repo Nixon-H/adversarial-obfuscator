@@ -42,6 +42,10 @@ PASS_SET = ["rename"]
 SEED_BLOCK = 201
 N_BUILDS = 3
 MIN_CONSTANTS = 3
+# LA-967: survivor means need a minimum independent-pair count and a
+# minimum integer-pool size before they can license a substantive verdict.
+MIN_PAIRS_PER_CELL = 2
+MIN_INT_CONSTANTS_FOR_POWER = 2
 MIN_GATE_S = 0.80
 STR_GATE_TOL = 1e-9
 
@@ -59,6 +63,8 @@ def freeze_hash(flatten=True):
         "seed_block": SEED_BLOCK,
         "n_builds": N_BUILDS,
         "min_constants": MIN_CONSTANTS,
+        "min_pairs_per_cell": MIN_PAIRS_PER_CELL,
+        "min_int_constants_for_power": MIN_INT_CONSTANTS_FOR_POWER,
         "min_gate_s": MIN_GATE_S,
         "min_text_len": const_attack.MIN_TEXT_LEN,
         "isolation": arms_mod.ISOLATION_OFF,
@@ -335,21 +341,44 @@ def _aggregate(cells_by_key):
             "n_int": _mean("n_int"),
             "n_pairs": sum(r["n_pairs"] for r in rows),
         }
+    # LA-967: power is part of the evidence, not a prose footnote.  Cells
+    # below the minimum pair count or integer-pool size are explicitly
+    # low-power and excluded from substantive verdict inference.
+    for key, cell in out.items():
+        n_pairs = cell.get("n_pairs") or 0
+        n_int = cell.get("n_int")
+        reasons = []
+        if n_pairs < MIN_PAIRS_PER_CELL:
+            reasons.append("pairs<%d" % MIN_PAIRS_PER_CELL)
+        if n_int is None or n_int < MIN_INT_CONSTANTS_FOR_POWER:
+            reasons.append("integer_constants<%d" % MIN_INT_CONSTANTS_FOR_POWER)
+        cell["low_power"] = bool(reasons)
+        cell["low_power_reasons"] = reasons
+        cell["power_gate"] = {
+            "min_pairs_per_cell": MIN_PAIRS_PER_CELL,
+            "min_int_constants_for_power": MIN_INT_CONSTANTS_FOR_POWER,
+        }
     return out
 
 
 def _verdict(aggregate):
     """Verdict + worst delta/loss, from the matched same-arm controls."""
     cross = {k: c for k, c in aggregate.items()
-             if k.split(">")[0] != k.split(">")[1]}
+             if k.split(">")[0] != k.split(">")[1]
+             and not c.get("low_power")}
+    low_power_cross = [k for k, c in aggregate.items()
+                       if k.split(">")[0] != k.split(">")[1]
+                       and c.get("low_power")]
     deltas = [c["delta"] for c in cross.values() if c.get("delta") is not None]
     min_cross = min((c["S"] for c in cross.values() if c.get("S") is not None),
                     default=None)
     max_loss = None if min_cross is None else 1.0 - min_cross
     max_delta = min(deltas) if deltas else None
     if max_delta is None:
-        return ("UNMEASURED: no cross-arm cell produced a score, so the "
-                "endpoint has no value in this corpus."), None, None
+        detail = ("; low-power cells excluded: " + ", ".join(sorted(low_power_cross))) if low_power_cross else ""
+        return ("UNMEASURED/LOW-POWER: no adequately powered cross-arm cell "
+                "produced a score, so the endpoint has no inferential value "
+                "in this corpus%s." % detail), None, None
     if max_delta < -0.05:
         return (("TRANSFER RESISTANCE OBSERVED: the worst cross-arm cell is "
                  "%.3f below its matched same-arm control. Absolute loss %.3f. "
@@ -521,6 +550,13 @@ def run(out_dir, max_programs=None):
         "gate_failures": gate_failures,
         "endpoint_valid": not gate_failures,
         "unmeasured_cells": sorted(unmeasured_cells),
+        "power_analysis": {
+            "min_pairs_per_cell": MIN_PAIRS_PER_CELL,
+            "min_int_constants_for_power": MIN_INT_CONSTANTS_FOR_POWER,
+            "low_power_cells": sorted(k for k, c in aggregate.items() if c.get("low_power")),
+            "cell_exclusion_counts": [len(p.get("cell_exclusions", [])) for p in per_program],
+            "survivor_bias_semantics": "failed semantic-gate builds and low-constant pairs are exclusions; aggregated means are complete-case survivor measurements, not power-corrected population estimates",
+        },
         "ungated_verdict_diagnostic_only": substantive_verdict,
         "verdict": verdict,
         "verdict_pre": verdict_pre,
