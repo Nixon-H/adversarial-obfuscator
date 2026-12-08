@@ -1,5 +1,9 @@
 import sys, os, zipfile, base64, io, shutil, tempfile, random, hashlib, lzma, struct, time, json, uuid, inspect, platform, marshal, secrets, ctypes, importlib.util, atexit, warnings, zlib, codecs, string, dis, types, traceback, gc, ast, socket, threading, concurrent.futures, logging  # noqa: F401 (this line binds a name used by an embedded template)
 from .artifact_aead import PURE_PYTHON_AEAD_SOURCE
+from .license_ntru import (
+    NTRU_V2_MESSAGE_BYTES, NTRU_V2_N, NTRU_V2_P, NTRU_V2_Q,
+    NTRU_V2_R_MINUS, NTRU_V2_R_PLUS, NTRU_V2_SCHEME,
+)
 from .utils import (
     FUNC_DECOY_XFORM, FUNC_FAKE_DEC, FUNC_FAKE_ENC, FUNC_GC_RESTORE, FUNC_GC_SHIELD, FUNC_HIDE_OBJ,
     FUNC_NEXT_H, FUNC_PIPE_WRAP, FUNC_PROT_EXEC, FUNC_REM_ENT, FUNC_SEC_WIPE, FUNC_STACK_XOR,
@@ -2046,6 +2050,277 @@ WHITEBOX_AES_INV_SBOX = [
     0xa0, 0xe0, 0x3b, 0x4d, 0xae, 0x2a, 0xf5, 0xb0, 0xc8, 0xeb, 0xbb, 0x3c, 0x83, 0x53, 0x99, 0x61,
     0x17, 0x2b, 0x04, 0x7e, 0xba, 0x77, 0xd6, 0x26, 0xe1, 0x69, 0x14, 0x63, 0x55, 0x21, 0x0c, 0x7d
 ]
+
+# Stdlib-only network cryptography for the Cloudflare licence envelope.  This
+# source is substituted into the loader and is also exec'ed directly by tests,
+# so the implementation measured in tests is byte-identically the one shipped
+# in artifacts.  The NTRU algebra and correctness proof are documented in
+# obfuscator/core/license_ntru.py; the constants below are generated from that
+# module rather than copied, so the artifact cannot drift to another parameter
+# set silently.
+_LICENSE_NETWORK_CONSTANTS = (
+    "_NX_LICENSE_SCHEME = %r\n" % NTRU_V2_SCHEME
+    + "_NX_LICENSE_N = %d\n" % NTRU_V2_N
+    + "_NX_LICENSE_P = %d\n" % NTRU_V2_P
+    + "_NX_LICENSE_Q = %d\n" % NTRU_V2_Q
+    + "_NX_LICENSE_R_PLUS = %d\n" % NTRU_V2_R_PLUS
+    + "_NX_LICENSE_R_MINUS = %d\n" % NTRU_V2_R_MINUS
+    + "_NX_LICENSE_MESSAGE_BYTES = %d\n" % NTRU_V2_MESSAGE_BYTES
+)
+LICENSE_NETWORK_CRYPTO_SOURCE = (
+    _LICENSE_NETWORK_CONSTANTS
+    + "_NX_LICENSE_MAGIC = _NX_LICENSE_SCHEME.encode('ascii')\n"
+    + "_NX_LICENSE_REQUEST_AAD = b'nx-ntru-v2-request'\n"
+    + "_NX_LICENSE_RESPONSE_AAD = b'nx-ntru-v2-response'\n"
+    + "_NX_LICENSE_AES_SBOX = " + repr(WHITEBOX_AES_SBOX) + "\n"
+    + r'''
+_NX_LICENSE_AES_RCON = (0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40)
+
+
+def _nx_license_fixed_trinary(plus_count, minus_count):
+    import secrets as _nx_lic_secrets
+    positions = _nx_lic_secrets.SystemRandom().sample(
+        range(_NX_LICENSE_N), plus_count + minus_count)
+    poly = [0] * _NX_LICENSE_N
+    for pos in positions[:plus_count]:
+        poly[pos] = 1
+    for pos in positions[plus_count:]:
+        poly[pos] = -1
+    return poly
+
+
+def _nx_license_convolution(a, b, modulus):
+    out = [0] * _NX_LICENSE_N
+    for i, av in enumerate(a):
+        if not av:
+            continue
+        for j, bv in enumerate(b):
+            if not bv:
+                continue
+            idx = (i + j) % _NX_LICENSE_N
+            out[idx] = (out[idx] + av * bv) % modulus
+    return out
+
+
+def _nx_license_ntru_encrypt(session_token, public_key):
+    """Encrypt 32 session bytes as e = r*h + m in the v2 NTRU ring.
+
+    The exact correctness bound is in license_ntru.py: wt(f)=253 and
+    p*min(wt(r),wt(g))=762, so the noise is at most 1015 < q/2=1024 and
+    centre-lifting in the worker is exact.  The first 256 coefficients carry
+    bit 0..7 of the 32 session bytes; the remaining coefficients are zero.
+    """
+    if len(session_token) != _NX_LICENSE_MESSAGE_BYTES:
+        raise ValueError("nx-ntru-v2 session token must be exactly 32 bytes")
+    if (len(public_key) != _NX_LICENSE_N
+            or any(not isinstance(v, int) or not 0 <= v < _NX_LICENSE_Q
+                   for v in public_key)):
+        raise ValueError("nx-ntru-v2 public key must be N canonical coefficients")
+    message = [0] * _NX_LICENSE_N
+    for byte_index, byte in enumerate(session_token):
+        for bit in range(8):
+            message[byte_index * 8 + bit] = (byte >> bit) & 1
+    r_poly = _nx_license_fixed_trinary(_NX_LICENSE_R_PLUS, _NX_LICENSE_R_MINUS)
+    e_poly = _nx_license_convolution(r_poly, public_key, _NX_LICENSE_Q)
+    e_poly = [(e_poly[i] + message[i]) % _NX_LICENSE_Q
+              for i in range(_NX_LICENSE_N)]
+    blob = bytearray()
+    for coeff in e_poly:
+        blob.extend(coeff.to_bytes(2, 'big'))
+    return e_poly, bytes(blob)
+
+
+def _nx_license_aes_xtime(value):
+    return ((value << 1) ^ 0x1B) & 0xFF if value & 0x80 else (value << 1) & 0xFF
+
+
+def _nx_license_aes_expand_key(key):
+    if len(key) != 32:
+        raise ValueError("AES-256-GCM key must be 32 bytes")
+    words = list(key)
+    while len(words) < 240:
+        temp = words[-4:]
+        if len(words) % 32 == 0:
+            temp = temp[1:] + temp[:1]
+            temp = [_NX_LICENSE_AES_SBOX[x] for x in temp]
+            temp[0] ^= _NX_LICENSE_AES_RCON[(len(words) // 32) - 1]
+        elif len(words) % 32 == 16:
+            temp = [_NX_LICENSE_AES_SBOX[x] for x in temp]
+        for value in temp:
+            words.append(words[-32] ^ value)
+    return words
+
+
+def _nx_license_aes_shift_rows(state):
+    old = state[:]
+    for row in range(4):
+        for col in range(4):
+            state[row + 4 * col] = old[row + 4 * ((col + row) % 4)]
+
+
+def _nx_license_aes_mix_columns(state):
+    for col in range(4):
+        idx = 4 * col
+        a0, a1, a2, a3 = state[idx:idx + 4]
+        state[idx:idx + 4] = [
+            _nx_license_aes_xtime(a0) ^ (_nx_license_aes_xtime(a1) ^ a1) ^ a2 ^ a3,
+            a0 ^ _nx_license_aes_xtime(a1) ^ (_nx_license_aes_xtime(a2) ^ a2) ^ a3,
+            a0 ^ a1 ^ _nx_license_aes_xtime(a2) ^ (_nx_license_aes_xtime(a3) ^ a3),
+            (_nx_license_aes_xtime(a0) ^ a0) ^ a1 ^ a2 ^ _nx_license_aes_xtime(a3),
+        ]
+
+
+def _nx_license_aes_encrypt_block(block, round_keys):
+    if len(block) != 16:
+        raise ValueError("AES block must be 16 bytes")
+    state = list(block)
+    for i in range(16):
+        state[i] ^= round_keys[i]
+    for round_number in range(1, 14):
+        state = [_NX_LICENSE_AES_SBOX[x] for x in state]
+        _nx_license_aes_shift_rows(state)
+        _nx_license_aes_mix_columns(state)
+        for i in range(16):
+            state[i] ^= round_keys[round_number * 16 + i]
+    state = [_NX_LICENSE_AES_SBOX[x] for x in state]
+    _nx_license_aes_shift_rows(state)
+    for i in range(16):
+        state[i] ^= round_keys[14 * 16 + i]
+    return bytes(state)
+
+
+def _nx_license_inc32(block):
+    out = bytearray(block)
+    out[-4:] = ((int.from_bytes(out[-4:], 'big') + 1) & 0xFFFFFFFF).to_bytes(4, 'big')
+    return bytes(out)
+
+
+def _nx_license_gf128_mul(x, y):
+    # NIST SP 800-38D bit ordering: x is scanned MSB-first and R is the
+    # right-shifted polynomial x^128 + x^7 + x^2 + x + 1.
+    z = 0
+    v = y
+    for bit in range(128):
+        if (x >> (127 - bit)) & 1:
+            z ^= v
+        if v & 1:
+            v = (v >> 1) ^ 0xE1000000000000000000000000000000
+        else:
+            v >>= 1
+    return z
+
+
+def _nx_license_ghash(hash_subkey, aad, ciphertext):
+    h_int = int.from_bytes(hash_subkey, 'big')
+    y = 0
+
+    def _blocks(data):
+        for offset in range(0, len(data), 16):
+            block = data[offset:offset + 16]
+            yield block + b'\x00' * (-len(block) % 16)
+
+    for block in _blocks(aad):
+        y = _nx_license_gf128_mul(y ^ int.from_bytes(block, 'big'), h_int)
+    for block in _blocks(ciphertext):
+        y = _nx_license_gf128_mul(y ^ int.from_bytes(block, 'big'), h_int)
+    lengths = ((len(aad) * 8) << 64) | (len(ciphertext) * 8)
+    y = _nx_license_gf128_mul(y ^ lengths, h_int)
+    return y.to_bytes(16, 'big')
+
+
+def _nx_license_aesgcm_encrypt(key, iv, plaintext, aad):
+    """AES-256-GCM encrypt, returning ciphertext||tag as WebCrypto does.
+
+    The artifact cannot assume a third-party crypto package on a customer
+    host, so this implementation is stdlib-only.  It accepts only 96-bit IVs,
+    the size the worker and this artifact both generate.  Tests compare it
+    byte-for-byte with cryptography's AESGCM and with a FIPS AES-256 known
+    answer; it is not a fallback to an unauthenticated construction.
+    """
+    if len(iv) != 12:
+        raise ValueError("AES-GCM IV must be 12 bytes")
+    round_keys = _nx_license_aes_expand_key(key)
+    hash_subkey = _nx_license_aes_encrypt_block(b'\x00' * 16, round_keys)
+    j0 = iv + b'\x00\x00\x00\x01'
+    ciphertext = bytearray()
+    counter = _nx_license_inc32(j0)
+    for offset in range(0, len(plaintext), 16):
+        stream = _nx_license_aes_encrypt_block(counter, round_keys)
+        chunk = plaintext[offset:offset + 16]
+        ciphertext.extend(value ^ mask for value, mask in zip(chunk, stream))
+        counter = _nx_license_inc32(counter)
+    ciphertext = bytes(ciphertext)
+    tag_mask = _nx_license_aes_encrypt_block(j0, round_keys)
+    ghash = _nx_license_ghash(hash_subkey, aad, ciphertext)
+    tag = bytes(value ^ mask for value, mask in zip(tag_mask, ghash))
+    return ciphertext + tag
+
+
+def _nx_license_aesgcm_decrypt(key, iv, envelope, aad):
+    import hmac as _nx_lic_hmac
+    if len(iv) != 12:
+        raise ValueError("AES-GCM IV must be 12 bytes")
+    if len(envelope) < 16:
+        raise ValueError("AES-GCM envelope is truncated")
+    ciphertext = envelope[:-16]
+    tag = envelope[-16:]
+    round_keys = _nx_license_aes_expand_key(key)
+    hash_subkey = _nx_license_aes_encrypt_block(b'\x00' * 16, round_keys)
+    j0 = iv + b'\x00\x00\x00\x01'
+    tag_mask = _nx_license_aes_encrypt_block(j0, round_keys)
+    ghash = _nx_license_ghash(hash_subkey, aad, ciphertext)
+    expected = bytes(value ^ mask for value, mask in zip(tag_mask, ghash))
+    if not _nx_lic_hmac.compare_digest(expected, tag):
+        raise ValueError("AES-GCM authentication failed")
+    plaintext = bytearray()
+    counter = _nx_license_inc32(j0)
+    for offset in range(0, len(ciphertext), 16):
+        stream = _nx_license_aes_encrypt_block(counter, round_keys)
+        chunk = ciphertext[offset:offset + 16]
+        plaintext.extend(value ^ mask for value, mask in zip(chunk, stream))
+        counter = _nx_license_inc32(counter)
+    return bytes(plaintext)
+
+
+def _nx_license_encrypt_request(session_token, public_key, auth_input):
+    """Build the exact v2 wire envelope sent by the artifact.
+
+    Returns ``(envelope, ntru_blob)``.  The blob is retained by the caller
+    because the worker's encrypted response uses it as response AAD context.
+    The AEAD plaintext is JSON with an explicit v field; legacy implicit raw
+    HWID plaintext is deliberately not emitted.
+    """
+    import json as _nx_lic_json
+    import secrets as _nx_lic_secrets
+    import time as _nx_lic_time
+    _e_poly, ntru_blob = _nx_license_ntru_encrypt(session_token, public_key)
+    plaintext = _nx_lic_json.dumps({
+        "v": _NX_LICENSE_SCHEME,
+        "hw": str(auth_input),
+        "ts": int(_nx_lic_time.time()),
+        "nonce": _nx_lic_secrets.token_hex(8),
+    }, separators=(",", ":")).encode("utf-8")
+    iv = _nx_lic_secrets.token_bytes(12)
+    request_aad = _NX_LICENSE_REQUEST_AAD + ntru_blob
+    encrypted = _nx_license_aesgcm_encrypt(session_token, iv, plaintext, request_aad)
+    envelope = bytearray(_NX_LICENSE_MAGIC)
+    envelope.extend(len(ntru_blob).to_bytes(2, 'big'))
+    envelope.extend(ntru_blob)
+    envelope.extend(iv)
+    envelope.extend(encrypted)
+    return bytes(envelope), ntru_blob
+
+
+def _nx_license_decrypt_response(session_token, response, ntru_blob):
+    if len(response) < 12 + 16:
+        raise ValueError("nx-ntru-v2 worker response is truncated")
+    iv = response[:12]
+    response_aad = _NX_LICENSE_RESPONSE_AAD + ntru_blob
+    return _nx_license_aesgcm_decrypt(session_token, iv, response[12:], response_aad)
+'''
+)
+
+
 def generate_whitebox_tables(build_seed):
     rng = random.Random(build_seed)
     tables = []
@@ -7748,45 +8023,19 @@ def {FUNC_STAGE0}():
         return dec.decode('utf-8')
     except Exception as e:
         {FUNC_LOG}(f"[FATAL] Stage0 Decode Error: {{e}}"); _nixon_システム시스템.exit(1)
+{license_network_source}
 def {FUNC_FETCH_CRITICAL}(auth_input):
     try:
         import ssl, struct
         url = {FUNC_STR_DEC}({VAR_NET_URL})
         if not url: return False
         session_token = bytes.fromhex("{SESSION_TOKEN}")
-        cipher = {VAR_CIPHER_CLS}(session_token)
-        nonce = _nixon_シークレット시크릿.token_bytes(12)
-        enc_pass = cipher.encrypt(auth_input.encode(), nonce)
         pub_key = {NTRU_PUB_KEY}
-        N = 509; Q = 2048
-        m_poly = [0] * N
-        session_bits = "".join(format(b, '08b')[::-1] for b in session_token)
-        for i, bit in enumerate(session_bits):
-            if i < N: m_poly[i] = int(bit)
-        r_poly = [0] * N
-        for i in range(N): r_poly[i] = _nixon_シークレット시크릿.choice([-1, 0, 1])
-        e_poly = list(m_poly)
-        for i in range(N):
-            if r_poly[i] == 0: continue
-            for j in range(N):
-                idx = (i + j) % N
-                term = (r_poly[i] * pub_key[j]) % Q
-                e_poly[idx] = (e_poly[idx] + term) % Q
-        ntru_blob = bytearray()
-        for coeff in e_poly:
-            if coeff < 0: coeff += Q
-            ntru_blob.extend(coeff.to_bytes(2, 'big'))
-        final_payload = bytearray()
-        final_payload.extend(len(ntru_blob).to_bytes(2, 'big'))
-        final_payload.extend(ntru_blob)
-        final_payload.extend(nonce)
-        final_payload.extend(enc_pass)
+        final_payload, ntru_blob = _nx_license_encrypt_request(session_token, pub_key, auth_input)
         req = _nixon_ウラルユーアールエル유알엘.request.Request(url, data=bytes(final_payload), headers={{"User-Agent": "Nixon/2.0"}})
         ctx = {FUNC_TLS_CTX}()
         resp_raw = _nixon_ウラルユーアールエル유알엘.request.urlopen(req, timeout=15, context=ctx).read()
-        resp_iv = resp_raw[:12]
-        resp_blob = resp_raw[12:]
-        final_key = cipher.decrypt(resp_blob, resp_iv)
+        final_key = _nx_license_decrypt_response(session_token, resp_raw, ntru_blob)
         if len(final_key) > 10:
             globals()['_RUNTIME_KEY'] = final_key.decode()
             return True

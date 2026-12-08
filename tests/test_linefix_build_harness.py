@@ -3081,3 +3081,87 @@ def test_posture_20261208_struct_is_research_sidecar():
     assert "'struct-random': 'struct_randomization'" in src
     fmp = open(ROOT + "/scripts/reachability/feature_map.py", encoding="utf-8").read()
     assert '"--research struct-random"' in fmp
+
+
+def test_license_ntru_v2_correctness_construction_is_pinned():
+    """Licence NTRU root-fix pins: invertible key relation and closing bounds."""
+    src = open(ROOT + "/obfuscator/core/license_ntru.py", encoding="utf-8").read()
+    assert 'NTRU_V2_SCHEME = "nx-ntru-v2"' in src
+    assert "NTRU_V2_CORRECTNESS_BOUND = NTRU_V2_FM_BOUND + NTRU_V2_P * NTRU_V2_RG_BOUND" in src
+    assert "h = [(p * coeff) % q for coeff in convolution_mod(fq, g, n, q)]" in src
+    assert "invert_mod_power_of_two" in src and "invert_mod_prime" in src
+    assert "_is_ring_inverse(f, fq, n, q)" in src
+    assert "_is_ring_inverse(" in src and "fp" in src
+    # The retired non-invertible relation h = g*f must not return.
+    assert "g_poly[i] * priv[j]" not in src
+
+    import obfuscator.core.license_ntru as ln
+    assert ln.NTRU_V2_CORRECTNESS_BOUND == 1015
+    assert ln.NTRU_V2_CORRECTNESS_BOUND < ln.NTRU_V2_Q // 2
+
+
+def test_license_ntru_v2_worker_is_single_sourced_and_domain_separated():
+    src = open(ROOT + "/obfuscator/core/pipeline.py", encoding="utf-8").read()
+    assert "def _license_worker_js(rate_limited=False):" in src
+    assert src.count("worker_js = _license_worker_js(rate_limited=True)") == 1
+    assert "PHANTOM_NODE_JS = _license_worker_js(rate_limited=False)" in src
+    assert 'NX_LICENSE_V2_SCHEME = "nx-ntru-v2"' in src
+    assert "nxLicenseV2DecryptSession" in src
+    assert "keyMaterial.fp" in src
+    assert "centred -= NX_LICENSE_V2_Q" in src
+    # The broken threshold-at-Q/4 decryption heuristic is gone from every copy.
+    assert "Math.abs(val) < Q/4" not in src
+    # Deployment fails closed instead of uploading a worker with a legacy or
+    # missing private key shape.
+    assert "_validate_ntru_v2_private_key(ntru_priv)" in src
+
+
+def test_license_ntru_v2_artifact_path_uses_exact_embedded_crypto():
+    src = open(ROOT + "/obfuscator/core/sources.py", encoding="utf-8").read()
+    pipe = open(ROOT + "/obfuscator/core/pipeline.py", encoding="utf-8").read()
+    assert "LICENSE_NETWORK_CRYPTO_SOURCE" in src
+    assert "b'nx-ntru-v2-request'" in src and "b'nx-ntru-v2-response'" in src
+    assert "'license_network_source': LICENSE_NETWORK_CRYPTO_SOURCE" in pipe
+    assert "{license_network_source}" in src
+    start = src.index("def {FUNC_FETCH_CRITICAL}")
+    end = src.index("def {FUNC_BOOT}", start)
+    fetch = src[start:end]
+    assert "_nx_license_encrypt_request" in fetch
+    assert "_nx_license_decrypt_response" in fetch
+    assert "m_poly" not in fetch
+    assert "choice([-1, 0, 1])" not in fetch
+    assert "VAR_CIPHER_CLS" not in fetch
+
+
+def test_license_ntru_v2_cross_language_evidence_is_pinned():
+    src = open(ROOT + "/tests/test_license_ntru_v2.py", encoding="utf-8").read()
+    assert "positive_count = 56" in src
+    assert 'output["comparedBits"] == positive_count * 256' in src
+    assert 'output["totalBitErrors"] == 0' in src
+    assert '"wrong-key"' in src
+    assert '"tamper-ntru"' in src
+    assert '"tamper-aes-tag"' in src
+    assert '"legacy-envelope"' in src
+    assert '"legacy-key"' in src
+    assert '"bad-magic"' in src
+    assert "_nx_license_decrypt_response" in src
+    assert "PHANTOM_NODE_JS" in src
+
+
+def test_quantum_crypto_source_is_not_half_wired_into_hybrid_loader():
+    """Disposition pin for the related unwired-source finding.
+
+    QUANTUM_CRYPTO_SOURCE is an explicitly probabilistic N=107 anti-analysis
+    surface, not a protection boundary.  Wiring it into licence or payload
+    control flow would be false security and would add a runtime cost to every
+    artifact; leaving a dead build-context entry falsely implied it was part
+    of the hybrid loader.  The honest resolution is therefore deliberate
+    non-wiring: the standalone source remains tested, but the hybrid context
+    no longer carries unused quantum keys.
+    """
+    pipe = open(ROOT + "/obfuscator/core/pipeline.py", encoding="utf-8").read()
+    sources = open(ROOT + "/obfuscator/core/sources.py", encoding="utf-8").read()
+    assert "'quantum_crypto_source'" not in pipe
+    assert "'VAR_QUANTUM_CRYPTO_CLS'" not in pipe
+    assert "{quantum_crypto_source}" not in sources
+    assert "QUANTUM_CRYPTO_SOURCE" in sources
